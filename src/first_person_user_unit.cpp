@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "first_person_storage.h"
 #include "first_person_users.h"
+#include "first_person_user_unit.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -22,9 +23,11 @@ inline void first_person_user_set_unit(long unit_index, long user_index, long ch
 		{
 			first_person_weapon_set_active(user_index, equipped_slot_index, false);
 		}
-		SET_FLAG(user->flags, _first_person_user_active_bit, false);
+		// A turn between two different units should never contribute to weapon sway.
+		SET_FLAG(user->flags, _first_person_user_has_last_angles_bit, false);
 		user->unit_index = unit_index;
 		user->character_index = character_index;
+
 		for (equipped_slot_index = 0; equipped_slot_index < MAXIMUM_FIRST_PERSON_WEAPONS; equipped_slot_index++)
 		{
 			first_person_weapon_rebuild(user_index, equipped_slot_index);

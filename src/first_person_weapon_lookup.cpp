@@ -1,6 +1,4 @@
 // @flags /O1 /Gr
-/* Lookups in the first person state of the local users: who holds a weapon object, and where the nodes of its
-   model are. */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"
@@ -29,6 +27,7 @@ long first_person_find_user_of_weapon(long weapon_index)
 	return matching_group_index;
 }
 
+// Keep the ownership test as a separate call in the effects code.
 __declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 
 // Checks the stored weapon index even when the user is outside first person view.
@@ -53,10 +52,10 @@ transform4x3f *first_person_node_matrix_pointer(long user_index, long weapon_ind
 
 // Apply the view transform to place the weapon node in the world.
 // @retail 0x1664da
-void first_person_node_matrix_to_world(long user_index, long weapon_index, short node_index, transform4x3f *out)
+void first_person_node_matrix_to_world(long user_index, long weapon_index, short node_index, transform4x3f *world_matrix)
 {
 	s_first_person_user *user = &first_person_users[user_index];
 	long slot_index = first_person_user_find_weapon_slot(user_index, weapon_index);
 
-	matrix4x3_concatenate(&user->matrix, &user->weapons[slot_index].nodes[node_index], out);
+	matrix4x3_concatenate(&user->matrix, &user->weapons[slot_index].nodes[node_index], world_matrix);
 }

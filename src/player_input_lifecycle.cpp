@@ -9,7 +9,7 @@
 #include "player_input_lifecycle.h"
 #include "input_gamepad_preferences.h"
 
-byte g_input_gamepad_globals[0x6f * 4];
+byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 
 // Clears gamepad preferences, button states and connection flags. Only the PC version also clears
 // the start time of the grace period for gamepad changes.
@@ -19,15 +19,6 @@ void player_input_clear_all(void)
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 }
 
-struct s_gamepad_preferences
-{
-	real look_sensitivity_horizontal;
-	real look_sensitivity_vertical;
-	char button_map[16];
-	short unknown18;
-	bool unknown1a;
-	bool unknown1b;
-};
 #if !GAME_BUILD // in the PC version this is a field of g_input_gamepad_globals (globals.h)
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
@@ -43,15 +34,17 @@ void input_gamepad_state_initialize(void)
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 	for (long index = 0; index != NONE; )
 	{
+		// Keep the index on the stack across the call to input_preferences_set_defaults.
 		long const *index_reference = &index;
-		input_preferences_set_defaults(&((s_gamepad_preferences *)g_input_gamepad_globals)[*index_reference]);
-		(g_input_gamepad_globals + 0x1b4)[index] = g_input_globals.gamepads[(short)index] != 0;
+		input_preferences_set_defaults(&((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[*index_reference]);
+		((s_player_gamepad_storage *)g_input_gamepad_globals)->has_mapped_state[index] =
+			g_input_globals.gamepads[(short)index] != 0;
 		long next = NONE;
-		if (index >= 0 && index < 3)
+		if (index >= 0 && index < (long)k_maximum_gamepads - 1)
 			next = index + 1;
 		index = next;
 	}
 	g_input_gamepad_change_grace_start_time = GetTickCount();
-	g_input_gamepad_globals[0x1b8] = true;
+	((s_player_gamepad_storage *)g_input_gamepad_globals)->initialized = true;
 }
 #pragma inline_depth()

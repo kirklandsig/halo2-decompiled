@@ -4,7 +4,7 @@
 #include "unit_weapon_queries.h"
 #include "weapons.h"
 
-// An empty hand supplies NONE in place of a slot.
+// The hand stores a slot number. The slot holds the weapon object index.
 // @retail 0xcbd50
 long unit_inventory_weapon_index(long unit_index, short slot_index)
 {
@@ -17,11 +17,11 @@ long unit_inventory_weapon_index(long unit_index, short slot_index)
 	return result;
 }
 
-// The weapon can start its recovery animation while it is still overheated.
+// Once recovery has started, the hand need not wait for the overheat flag to clear.
 // @retail 0xee8a0
 bool unit_weapon_is_awaiting_recovery(long unit_index, long hand)
 {
-	bool result = false;
+	bool awaiting_recovery = false;
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	short slot_index = unit->current_weapon_indices[hand];
 
@@ -33,10 +33,12 @@ bool unit_weapon_is_awaiting_recovery(long unit_index, long hand)
 		{
 			// Keep the second load of the object array when looking up the weapon.
 			s_weapon_firing_view *weapon = (s_weapon_firing_view *)
-				((s_object_header_datum *)((s_record_pool volatile *)g_object_headers)->data)[weapon_object_index & 0xffff].object;
+				((s_object_header_datum *)((s_record_pool volatile *)g_object_headers)->data)
+				[weapon_object_index & 0xffff].object;
 
-			result = TEST_FIELD_BIT(weapon->is_overheated) && !TEST_FIELD_BIT(weapon->has_started_overheat_recovery);
+			awaiting_recovery = TEST_FIELD_BIT(weapon->is_overheated) &&
+				!TEST_FIELD_BIT(weapon->has_started_overheat_recovery);
 		}
 	}
-	return result;
+	return awaiting_recovery;
 }

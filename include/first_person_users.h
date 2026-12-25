@@ -94,7 +94,7 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index);
 /* Follows each local user's unit and weapon slots, and updates the first person weapons for a tick. */
 void __fastcall first_person_users_tick_all(void);
 
-/* Primary fire adds recoil. Drawing or removing a weapon rebuilds both slots.
+/* Primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
    Later reload stages let the previous sound continue. */
 void __fastcall first_person_weapon_play_state(
 	long user_index, long weapon_index, long equipped_slot_index, long state);

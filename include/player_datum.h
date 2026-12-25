@@ -48,7 +48,10 @@ struct s_player_datum
 	enum
 	{
 		k_name_capacity = 32,
-		k_appearance_size = 0x10
+		k_appearance_size = 0x10,
+		k_active_camouflage_effect = 0,
+		k_second_timed_effect = 1,
+		k_timed_effect_count = 2
 	};
 
 	short identifier;
@@ -136,7 +139,7 @@ struct s_player_datum
 	long latched_ticks;
 	long betrayal_prompt_start_time;
 	long spawn_protection_ticks;
-	long effect_timers;
+	short effect_timers[k_timed_effect_count];
 	real speed_scale;
 	union
 	{

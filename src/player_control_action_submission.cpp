@@ -3,42 +3,41 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "network_message_types.h"
+#include "player_action.h"
 #include "player_control_action_submission.h"
 #include "player_control_action_builder.h"
 #include "simulation_world_and_updates.h"
 #include "local_player_lookup.h"
 
-class c_simulation_world_state;
-struct s_1870a0
+enum
 {
-    byte field_0[0x24];
+	k_local_user_count = sizeof(g_player_control_globals->entries) / sizeof(s_player_control_view)
 };
 
 struct s_player_control_world_view
 {
-    byte field_0[8];
-    long state;
+	byte unknown00[8];
+	long state;
 };
+CHECK_OFFSET(s_player_control_world_view, state, 8);
 
-// Each mask bit marks a user with an action. Actions are still built when the simulation is halted
-// or the world state is zero, but neither case allows submission. frame_seconds measures real time
-// and elapsed_seconds measures game time.
+// Keep sampling while the simulation is halted. Only submit actions for occupied user slots.
 // @retail 0x1870a0
 void __stdcall player_control_submit_local_actions(real frame_seconds, real elapsed_seconds)
 {
-    s_player_action actions[4];
-    dword mask = 0;
+	s_player_action actions[k_local_user_count];
+	dword user_mask = 0;
 
-    for (long i = 0; i < 4; i++)
-    {
-        long player_index = player_get_index(i);
-        if (player_index != NONE)
-        {
-            player_control_build_action(player_index, frame_seconds, elapsed_seconds, &actions[i]);
-            mask |= 1 << i;
-        }
-    }
-    if (!g_simulation_halted && ((s_player_control_world_view *)g_simulation_shared_game)->state)
-        simulation_world_submit_local_actions((c_simulation_world_state *)g_simulation_shared_game, actions, mask);
+	for (long user_index = 0; user_index < (long)k_local_user_count; user_index++)
+	{
+		long player_index = player_get_index(user_index);
+		if (player_index != NONE)
+		{
+			player_control_build_action(player_index, frame_seconds, elapsed_seconds, &actions[user_index]);
+			user_mask |= 1 << user_index;
+		}
+	}
+
+	if (!g_simulation_halted && ((s_player_control_world_view *)g_simulation_shared_game)->state)
+		simulation_world_submit_local_actions((c_simulation_world_state *)g_simulation_shared_game, actions, user_mask);
 }

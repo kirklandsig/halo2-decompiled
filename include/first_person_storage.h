@@ -14,27 +14,26 @@
 
 enum
 {
+	k_first_person_poses_per_weapon = 2,
 	k_first_person_pose_bytes = MAXIMUM_FIRST_PERSON_NODES * (long)sizeof(s_animation_node_orientation),
-	k_first_person_orientation_bytes = 2 * k_first_person_pose_bytes,
+	k_first_person_orientation_bytes = k_first_person_poses_per_weapon * k_first_person_pose_bytes,
 	k_first_person_orientation_alignment_bits = 4
 };
 
-/* The flags of a first person weapon: the view shows it, it has the node map of the weapon model, and it has
-   that of the arms. */
+// A slot can keep its node maps when the camera hides the weapon.
 enum
 {
 	_first_person_weapon_active_bit = 0,
-	_first_person_weapon_animated_bit,
-	_first_person_weapon_arms_animated_bit
+	_first_person_weapon_has_node_map_bit,
+	_first_person_weapon_has_arms_node_map_bit
 };
 
-/* The flags of a first person user: the look angles of the last tick are known, a pose has been built, and
-   adjustment is valid. */
+// Both hands share the previous view angles and the camera adjustment.
 enum
 {
-	_first_person_user_active_bit = 0,
-	_first_person_user_animated_bit,
-	_first_person_user_adjusted_bit
+	_first_person_user_has_last_angles_bit = 0,
+	_first_person_user_has_pose_bit,
+	_first_person_user_has_adjustment_bit
 };
 
 /* The ids of the aiming, sway and ammunition overlays, each a graph and an animation index, and the recoil:

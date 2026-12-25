@@ -4,6 +4,45 @@
 #ifndef PLAYER_INPUT_LIFECYCLE_H
 #define PLAYER_INPUT_LIFECYCLE_H
 
+#include "gamepad_preferences.h"
+#include "input_gamepads.h"
+
+// input_apply_layouts maps physical buttons to actions before the player reads them.
+struct s_player_control_gamepad_state
+{
+	byte button_frame_count[k_gamepad_action_count];
+	word button_hold_time[k_gamepad_action_count]; /* Hold times are in milliseconds. */
+	real left_trigger_pressure;
+	real right_trigger_pressure;
+	real move_forward;
+	real move_left;
+	real look_yaw;
+	real look_pitch;
+	real uninverted_pitch;
+	byte dual_fire_button_index;
+	byte b_button_action_index;
+	bool are_triggers_swapped;
+	byte unknown4f;
+};
+
+CHECK_SIZE(s_player_control_gamepad_state, 0x50);
+
+// The console keeps the grace timer separately. Only the port uses the word at 0x1b0.
+struct s_player_gamepad_storage
+{
+	s_gamepad_preferences preferences[k_maximum_gamepads];
+	s_player_control_gamepad_state mapped[k_maximum_gamepads];
+	dword change_grace_start_time;
+	byte has_mapped_state[k_maximum_gamepads];
+	byte initialized;
+	byte unknown1b9[3];
+};
+CHECK_OFFSET(s_player_gamepad_storage, mapped, 0x70);
+CHECK_OFFSET(s_player_gamepad_storage, change_grace_start_time, 0x1b0);
+CHECK_OFFSET(s_player_gamepad_storage, has_mapped_state, 0x1b4);
+CHECK_OFFSET(s_player_gamepad_storage, initialized, 0x1b8);
+CHECK_SIZE(s_player_gamepad_storage, 0x1bc);
+
 /* Clears gamepad preferences, button states and connection flags. Only the PC version also clears the
    start time of the grace period for gamepad changes. */
 void player_input_clear_all(void);

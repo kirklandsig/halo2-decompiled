@@ -16,6 +16,6 @@ transform4x3f *__fastcall first_person_node_matrix_pointer(long user_index, long
 /* Gives the matrix of a node of a first person weapon in the world. The user must hold the weapon here
    too. */
 void __fastcall first_person_node_matrix_to_world(
-	long user_index, long weapon_index, short node_index, transform4x3f *out);
+	long user_index, long weapon_index, short node_index, transform4x3f *world_matrix);
 
 #endif

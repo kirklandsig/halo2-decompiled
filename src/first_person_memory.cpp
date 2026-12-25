@@ -1,14 +1,12 @@
 // @flags /O1 /Gr
-/* The memory of the first person weapons, which lies in the game state. */
 
-#include "base_definitions.h"
 #include "first_person_storage.h"
 #include "game_state_memory.h"
 #include "first_person_memory.h"
 
 void *g_first_person_orientation_memory;
 
-// Keep both poses for every slot so a change of animation can blend from the old pose.
+// Each slot keeps its current pose followed by the pose saved for blending.
 // @retail 0x165cc3
 void first_person_weapons_allocate(void)
 {

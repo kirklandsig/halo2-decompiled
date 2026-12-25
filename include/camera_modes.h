@@ -47,7 +47,10 @@ struct s_camera_mode_state
 	void *proc; /* the update routine */
 	real mode_state_data;
 	real second_state_word;
-	byte unknown18[0x58 - 0x18];
+	byte unknown18[0x55 - 0x18];
+	byte blocks_look;
+	byte blocks_input;
+	byte unknown57;
 	word seat_phase;
 	byte unknown5a[0x108 - 0x5a];
 	/* set with each new routine; nothing reads them */
@@ -74,6 +77,8 @@ struct s_camera_mode_globals
 };
 extern s_camera_mode_globals g_camera_modes;
 CHECK_SIZE(s_camera_mode_state, 0x140);
+CHECK_OFFSET(s_camera_mode_state, blocks_look, k_camera_mode_blocks_look_offset);
+CHECK_OFFSET(s_camera_mode_state, blocks_input, k_camera_mode_blocks_input_offset);
 CHECK_SIZE(s_camera_mode_globals, 0x50c);
 
 union point3f;

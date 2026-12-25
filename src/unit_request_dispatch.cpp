@@ -1,7 +1,7 @@
 ﻿// @flags /O2 /Gr
-// Each request type selects a set of handlers. Several types share the same set.
+// A request starts here. unit_action_advance_active_requests runs the updates on later ticks.
+// An action can have separate handlers for finishing normally and being interrupted.
 
-#include "base_definitions.h"
 #include "globals.h"
 #include "unit_record.h"
 #include "unit_requests.h"
@@ -14,14 +14,15 @@
 	{ (t_unit_request_proc)(perform), (t_unit_request_update_proc)(update), (t_unit_request_end_proc)(finished), \
 	(t_unit_request_end_proc)(interrupted) }
 
-// An interruption cancels the ejection without forcing the rider out.
+// Only a completed ejection forces the rider out. An interruption leaves the rider in the seat.
 static void __stdcall unit_request_ignore(long unit_index, long type)
 {
 }
 
 // Weapons and grenades
 s_unit_request_definition g_unit_request_weapon_reload =
-	UNIT_REQUEST_DEFINITION(unit_action_weapon_reload, unit_action_weapon_reload_update, 0, unit_action_weapon_reload_interrupted);
+	UNIT_REQUEST_DEFINITION(unit_action_weapon_reload, unit_action_weapon_reload_update, 0,
+		unit_action_weapon_reload_interrupted);
 s_unit_request_definition g_unit_request_weapon_animation =
 	UNIT_REQUEST_DEFINITION(unit_action_play_weapon_animation, 0, 0, 0);
 s_unit_request_definition g_unit_request_weapon_switch =
@@ -56,7 +57,8 @@ s_unit_request_definition g_unit_request_vehicle_exit =
 s_unit_request_definition g_unit_request_vehicle_exit_immediate =
 	UNIT_REQUEST_DEFINITION(unit_action_vehicle_exit_immediate, 0, 0, 0);
 s_unit_request_definition g_unit_request_vehicle_board =
-	UNIT_REQUEST_DEFINITION(unit_action_vehicle_board, unit_action_vehicle_board_update, unit_action_complete_boarding_transfer, 0);
+	UNIT_REQUEST_DEFINITION(unit_action_vehicle_board, unit_action_vehicle_board_update,
+		unit_action_complete_boarding_transfer, 0);
 s_unit_request_definition g_unit_request_vehicle_ejection =
 	UNIT_REQUEST_DEFINITION(unit_action_vehicle_ejection, unit_action_vehicle_ejection_update,
 		unit_action_finish_forced_dismount, unit_request_ignore);
@@ -107,7 +109,8 @@ s_unit_request_definition g_unit_request_melee_flurry =
 s_unit_request_definition g_unit_request_plant_weapon =
 	UNIT_REQUEST_DEFINITION(unit_action_plant_weapon, unit_action_plant_weapon_update, unit_action_plant_weapon_finished, 0);
 
-// The request number is also its bit in s_unit_actions::active.
+// Keep the order of e_unit_request_type. Each index also selects a bit in s_unit_actions::active.
+// Shared handlers read the request type to distinguish hands and animations.
 s_unit_request_definition *g_unit_request_definition_table[k_unit_request_count] =
 {
 	&g_unit_request_weapon_reload, // reload 0
@@ -178,23 +181,24 @@ s_unit_request_definition *g_unit_request_definition_table[k_unit_request_count]
 	&g_unit_request_weapon_animation // offhand recover
 };
 
-// Record the result for the local player controlling the unit after the handler returns.
+// Wake the unit and its parents before acting. The local player's hints use both successes and failures.
+// Look up the controlling player afterwards because the action can change who controls the unit.
 // @retail 0xe6900
 bool unit_request_dispatch(long unit_index, s_unit_request *request)
 {
 	s_unit_request_definition *definition = g_unit_request_definition_table[request->type];
-	bool result;
+	bool accepted;
 
 	object_wake_with_parents(unit_index);
-	result = definition->perform(unit_index, request);
+	accepted = definition->perform(unit_index, request);
 
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 
 		if (unit->controlling_player != NONE)
-			player_request_record_unit_action(unit->controlling_player, request->type, result);
+			player_request_record_unit_action(unit->controlling_player, request->type, accepted);
 	}
 
-	return result;
+	return accepted;
 }

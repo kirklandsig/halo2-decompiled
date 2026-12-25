@@ -7,11 +7,11 @@
 
 void *g_first_person_users;
 
-// Returns the first matching slot or -1. Passing NONE as the weapon finds the first empty slot.
+// Inactive slots still count. Passing NONE finds the first empty slot.
 // @retail 0x16658d
 long first_person_user_find_weapon_slot(long user_index, long weapon_index)
 {
-	long result = NONE;
+	long matching_slot = NONE;
 
 	if (user_index != NONE)
 	{
@@ -22,7 +22,7 @@ long first_person_user_find_weapon_slot(long user_index, long weapon_index)
 		{
 			if (user->weapons[slot_index].weapon_index == weapon_index)
 			{
-				result = slot_index;
+				matching_slot = slot_index;
 				break;
 			}
 			slot_index++;
@@ -30,5 +30,5 @@ long first_person_user_find_weapon_slot(long user_index, long weapon_index)
 		while (slot_index < MAXIMUM_FIRST_PERSON_WEAPONS);
 	}
 
-	return result;
+	return matching_slot;
 }

@@ -5,13 +5,14 @@
 #define PLAYER_INTERACTION_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_target_candidate;
-struct s_tail_traits;
+struct s_player_action;
+struct s_player_loadout;
 struct s_tail_transfer_options;
 
-/* Only available power-ups with a positive duration in ticks can be used. Kind 1 is reported and consumed
-   without an effect. Other kinds stay in place if the shield, health or timed effect fails. */
+/* A successful activation consumes the item. The caller removes carried equipment even on failure. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
 
 /* Tells whether the object of a target still exists and is of one of the types in the mask. */
@@ -20,11 +21,28 @@ bool __fastcall player_interaction_target_has_type(s_target_candidate *candidate
 /* Makes the controls of a local player take their weapon choice from the unit again. */
 void __fastcall player_reset_weapon_selection(long player_index);
 
-/* Records whether all players are dead and whether any is; one that has not spawned yet is not dead. */
+/* Initial spawns count as alive. In the port a kept unit also prevents a death report. */
 void __fastcall players_update_dead_flags(void);
 
+// The first starting location selects the representation whose loadout carries across levels.
+struct s_scenario_starting_location_view
+{
+	byte unknown00[0x2c];
+	short representation_index;
+	byte unknown2e[0x34 - 0x2e];
+};
+CHECK_SIZE(s_scenario_starting_location_view, 0x34);
+
+struct s_scenario_starting_locations_view
+{
+	byte unknown000[0x100];
+	long starting_location_count;
+	s_scenario_starting_location_view *starting_locations;
+};
+CHECK_OFFSET(s_scenario_starting_locations_view, starting_locations, 0x104);
+
 /* Finds the loadout that the game options hold for a player by its identifier, or NULL. */
-s_tail_traits *__fastcall player_get_saved_loadout(long player_index);
+s_player_loadout *__fastcall player_get_saved_loadout(long player_index);
 
 /* For a deleted biped or vehicle, clears player references to it as a current unit, previous unit or last
    shot target. For any object, clears local aim at it. Listed in g_object_deletion_callback_table. */
@@ -37,11 +55,11 @@ void __fastcall unit_apply_idle_control(long unit_index);
    time. */
 void __fastcall player_leave_game(long player_index);
 
-/* The first scenario entry selects which loadout to update for the next level. */
+/* The first starting location selects which loadout to update for the next level. */
 void __fastcall players_save_loadouts(s_tail_transfer_options *options);
 
 /* Riding blocks both hands. */
-void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *modes);
+void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *options);
 
 /* Makes the player turn over the target vehicle, or asks the host to; false if that is not the target. */
 bool __fastcall player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate);
@@ -68,10 +86,10 @@ void __fastcall players_reapply_configurations();
 
 /* An invalid loadout leaves the unit unchanged and returns false. Otherwise replace its weapons and
    grenades. If a weapon cannot be created or given, the unit keeps the rest and the call returns false. */
-bool __fastcall unit_apply_loadout(byte const *loadout, long unit_index);
+bool __fastcall unit_apply_loadout(s_player_loadout const *loadout, long unit_index);
 
 /* Turns the action of a player into controls for its unit: directions, movement, triggers and weapons. */
-void __fastcall player_apply_action_to_unit(long player_index, long unit_index, byte const *input);
+void __fastcall player_apply_action_to_unit(long player_index, long unit_index, s_player_action const *input);
 
 /* Finds the best thing near the player to use, take, enter or flip, and the enemy in melee reach. The
    output is an s_target_candidate followed by the index of that enemy. A player who rides finds

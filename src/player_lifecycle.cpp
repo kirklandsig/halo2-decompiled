@@ -148,22 +148,6 @@ void players_deactivate_on_map_unload(void)
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* Each scenario starting location occupies 0x34 bytes. s_scenario_spawn_view reads the same
-   starting_locations array. */
-struct s_scenario_starting_location_view
-{
-	byte unknown00[0x2c];
-	short representation_index;
-	byte unknown2e[0x34 - 0x2e];
-};
-
-struct s_scenario_starting_locations_view
-{
-	byte unknown000[0x100];
-	long starting_location_count;
-	s_scenario_starting_location_view *starting_locations;
-};
-
 /* A player model of the globals tag (0xbc bytes): the tag of its unit and the variant the unit is made
    with. */
 struct s_player_representation
@@ -1116,7 +1100,6 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 
 struct s_location;
 struct s_effect_owner;
-struct s_tail_traits;
 void game_engine_give_starting_equipment(long);
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter);
 
@@ -1307,10 +1290,10 @@ bool __stdcall player_spawn_unit(long player_index)
 						}
 						if (!initial && (scenario->scenario_flags & 0x20))
 						{
-							s_tail_traits *loadout = player_get_saved_loadout(player_index);
+							s_player_loadout *loadout = player_get_saved_loadout(player_index);
 							if (loadout)
 							{
-								loaded = unit_apply_loadout((byte const *)loadout, unit_index);
+								loaded = unit_apply_loadout(loadout, unit_index);
 							}
 						}
 						if (!loaded && profile_index >= 0 && profile_index < scenario->starting_profile_count)
@@ -2367,7 +2350,6 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 #include "game_engine_shared_rules.h"
 #include "game_state_module_callbacks.h"
 struct s_effect_owner;
-struct s_tail_traits;
 struct s_marker_position_angle { point3f position; real angle; };
 
 /* Does the same as data_datum_iterator_next. The separate address is there to match the original's code. */
@@ -2810,7 +2792,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
                 player_action_update_latches(index, &current);
                 player_hint_record_action(index, &current);
                 player_apply_unit_action(index, player->unit_index, &current);
-                player_apply_action_to_unit(index, player->unit_index, (byte const *)&current);
+                player_apply_action_to_unit(index, player->unit_index, &current);
             }
             else if (((s_unit_record *)object)->actor_index == NONE) unit_apply_idle_control(player->unit_index);
         }

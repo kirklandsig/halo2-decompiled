@@ -83,7 +83,7 @@ struct s_current_game
 	byte unknown04[4];
 	long game_type;
 	char simulation_mode;
-	byte unknown0d;
+	byte network_session_kind;
 	short ticks_per_second;
 	long id_a;
 	long id_b;
@@ -1877,7 +1877,7 @@ struct s_player_control_view
    input_lock_mask stays blocked until its button is let go. */
 struct s_player_control_globals_view
 {
-	byte flag;
+	byte initialized;
 	byte unknown01[3];
 	union
 	{
