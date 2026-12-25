@@ -15,6 +15,7 @@ import csv
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -47,7 +48,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pc", default="mac", help="the PC pass's folder under build/port (mac)")
     ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--game", action="store_true", help="compile the game's files again (after a change to them or to the pass)")
     args = ap.parse_args()
     os.chdir(ROOT)
     pc, out = ROOT / "build/port" / args.pc, ROOT / "build/port/macos"
@@ -61,9 +61,10 @@ def main():
     arm.ENV = env
     pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
 
+    # every time, and from nothing: an object kept from an earlier build holds the game as it was before an update
     game = ROOT / "build/port/macos-game/obj"
-    if args.game or not game.exists():
-        print(run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", "arm64-32", "--objects", "--opt", "2",
+    shutil.rmtree(game, ignore_errors=True)
+    print(run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", "arm64-32", "--objects", "--opt", "2",
                "--tag", "macos-game", "--jobs", args.jobs]).split("\n")[0])
     for name in ("own", "units", "copies"):
         (out / name).mkdir(parents=True, exist_ok=True)
