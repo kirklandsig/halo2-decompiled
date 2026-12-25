@@ -204,7 +204,9 @@ void port_fragment_lods(struct port_fragment *f, uint32_t entry)
    31 or more either way, or no number, counts as 0, whose low bits
    port_to_whole's 0x80000000 has. Clamped: held within the level while still a
    float; a place of 2 to the 31 or more, or no number, counts as -1, as
-   port_to_whole's 0x80000000 is below 0 */
+   port_to_whole's 0x80000000 is below 0. The clamp gives 0 for no number, so
+   that no driver reads outside the level, whatever it makes of the compare
+   before it */
 static void port_shader_settled_places(struct port_spirv *s, uint32_t low, uint32_t size, uint32_t size_f, int wraps,
 	uint32_t out[2])
 {
@@ -224,10 +226,8 @@ static void port_shader_settled_places(struct port_spirv *s, uint32_t low, uint3
 		uint32_t last = port_sub(s, size_f, one),
 			x = port_select(s, port_relation(s, OP_FLESS, low, far), low, port_const_f(s, -1.0f));
 		uint32_t next = port_add(s, x, one);
-		x = port_select(s, port_relation(s, OP_FGREATER, x, zero), x, zero);
-		next = port_select(s, port_relation(s, OP_FGREATER, next, zero), next, zero);
-		out[0] = port_to_whole_small(s, port_select(s, port_relation(s, OP_FLESS, x, last), x, last));
-		out[1] = port_to_whole_small(s, port_select(s, port_relation(s, OP_FLESS, next, last), next, last));
+		out[0] = port_to_whole_small(s, port_glsl3(s, GLSL_NCLAMP, x, zero, last));
+		out[1] = port_to_whole_small(s, port_glsl3(s, GLSL_NCLAMP, next, zero, last));
 	}
 }
 

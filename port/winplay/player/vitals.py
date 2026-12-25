@@ -57,9 +57,8 @@ class Vitals:
 
     def read_vitals(self, second):
         """The units read again, when it is time."""
-        w = self.watcher
-        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects") or \
-                self.vital_at is not None and second - self.vital_at < self.vitals_every():
+        w = self.program()
+        if w is None or self.vital_at is not None and second - self.vital_at < self.vitals_every():
             return
         self.vital_at = second
         handle = self.watch_value(PLAYER_UNIT_HANDLE)

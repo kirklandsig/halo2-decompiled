@@ -539,8 +539,6 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 		probes > (DWORD)port_qos_probe_room ? port_qos_probe_room : (int)probes;
 	lookup->gap = lookup->data_only ? port_qos_ask_time : port_qos_send_time / (unsigned)lookup->sends;
 	lookup->rate = bits_per_second;
-	XNADDR own;
-	bool have_own = port_own_address(&own, NULL);
 	for (int target = 0; target < lookup->count; target++)
 	{
 		lookup->qos->axnqosinfo[target].dwUpBitsPerSec = bits_per_second;
@@ -551,13 +549,6 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 		{
 			lookup->kids[target] = *kids[target];
 			lookup->to[target] = *address;
-			if (have_own && memcmp(address, &own, sizeof(own)) == 0)
-			{
-				/* this machine itself, over the loopback interface alone */
-				DWORD loopback = port_loopback();
-				memcpy(&lookup->to[target], &loopback, 4);
-				memset((BYTE *)&lookup->to[target] + port_address_others, 0, PORT_NET_OTHERS * 4);
-			}
 		}
 		else
 			port_qos_finish(lookup, target);

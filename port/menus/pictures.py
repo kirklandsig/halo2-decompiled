@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/menus/pictures.py: compare the pictures two runs kept of each screen.
 
-run.py and set.py keep one picture of each screen a path's presses found, in
+run.py and suite.py keep one picture of each screen a path's presses found, in
 the folder --pictures names, as PATH-LINE-SCREEN.bmp. The same path played on
 the Linux and on the Windows program gives pictures of the same names, taken
 at the same step with the same row in the focus, so text, list rows and button
@@ -33,7 +33,6 @@ import struct
 import sys
 import zlib
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 NAME_RE = re.compile(r"^(?P<path>.+)-(?P<line>\d+)-(?P<screen>0x[0-9a-f]+)\.bmp$")
 # a pixel is writing when it is this much brighter than the pixels SIDE to its
 # left and right, and this bright at least
@@ -223,7 +222,8 @@ def main(argv=None):
         for words, some in (("different in every pair", [s for s in sorted(found) if all(found[s])]),
                             ("in some", [s for s in sorted(found) if any(found[s]) and not all(found[s])])):
             if some:
-                print("%s: %s" % (words, ", ".join("0x%x (%d of %d)" % (s, sum(found[s]), len(found[s])) for s in some)))
+                print("%s: %s" %
+                      (words, ", ".join("0x%x (%d of %d)" % (s, sum(found[s]), len(found[s])) for s in some)))
         if args.sheets and flat:
             os.makedirs(args.sheets, exist_ok=True)
             jobs = []

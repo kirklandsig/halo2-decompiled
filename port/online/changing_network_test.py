@@ -12,11 +12,16 @@ that nothing leaves the machine and nothing of its is changed:
 - which card is taken: cards (a virtual machine's first), tunnel (the
   system sends everything through a private network's tunnel);
 - when it changes: cable (a better one comes while a session is on), late
-  (a better one comes in the menus), moved (the card gets another address),
-  gap, long-gap, gap-after-a-wait and gone (the network is away for 1.5, 8,
-  1.5 and 13 seconds with a session on), none (no card at first);
+  (a better one comes in the menus), tunnel-later (a private network is
+  started after the game), moved (the card gets another address), gap,
+  long-gap, gap-after-a-wait and gone (the network is away for 1.5, 8, 1.5
+  and 13 seconds with a session on), none (no card at first);
+- ports: taken (every set of them, until one comes free), robbed (another
+  program takes one of the copy's while the network is away);
 - what comes twice, or to the wrong machine, or from another state of the
   port: doubles;
+- what is told, and to whom: others (the PC's address on its other network),
+  nobody (a session that names everybody's address, or the PC's own);
 - what a stranger sends: flood (5,000 and 10,000 datagrams a second beside
   a member's), drown (all four ports, as fast as four senders can), probes
   (one machine asks for a session's data again and again).
@@ -36,7 +41,8 @@ sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
 import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
-WAITING = ["cards", "tunnel", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles", "taken"]
+WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles",
+           "others", "nobody", "taken", "robbed"]
 MEASURING = ["flood", "drown", "probes"]
 HOST_SIDE = ("online_host.c", "online_host_posix.c", "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c",
              "voice_speakers_test_stand_in.c", "changing_network_test_host.c")

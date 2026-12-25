@@ -1,0 +1,290 @@
+"""Watches one run: starts it, reads its game from outside until it ends, and stops it where it must not go on.
+
+The windows' screens and the row in focus are read ten times a second, and at once when a button is first seen down; the
+counts of the buttons at every look. The guard ends a run whose game opens the campaign's screens or starts a game that
+its script did not ask for: port/play plays those."""
+import os
+import subprocess
+import sys
+import time
+
+from films import FILM, read_film
+from measures.probe import Probe
+from runner import ROOT
+from runner.facts import (
+    GAME_OPTIONS, SAVED_CACHE, TAGS, TIME_GLOBALS, facts_key, read_builtins, read_facts, read_level)
+from runner.gamepads import DPAD, INPUT, read_counts
+from runner.memory import read_word, write_memory
+from runner.pictures_drawn import BLACK_PART, FrameReader
+from runner.press_times import JOBS, FrameWatcher
+from runner.processes import STOPPING, TAKES_INTERRUPT, alive, end_run
+from runner.saves_folders import count_saves
+from runner.screens import GUARD_SCREENS, MANAGER, WINDOWS, read_focus, read_page, read_screens, top_screen
+from runner.session import (
+    MANAGER_SESSION, PLAYER_SLOTS, SESSION_MANAGER, read_members, read_session, read_slots, session_start)
+
+GLOBALS = (MANAGER, INPUT, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE, FILM)
+# what the guard ends a run for: nothing, a screen of the campaign's, or that and any game's start
+GUARD_NOTHING, GUARD_CAMPAIGN, GUARD_STARTS = range(3)
+# seconds between two looks, and between two readings of the screens, the pictures, the saves and the built-in variants
+LOOK_EVERY, SCREENS_EVERY, FRAMES_EVERY, SAVES_EVERY, BUILTINS_EVERY = 0.01, 0.1, 0.03, 1.0, 5.0
+# a list that is being built again cannot be read for a moment, which leaves the last reading standing; one that cannot
+# be read for so many seconds has no row
+ROW_LOST_AFTER = 1.0
+# for so many seconds after a d-pad press the row is read at every look: a press can come a frame or two after the move,
+# and would else be held to the row from before it
+CLOSER_LOOKS = 1.0
+# a game whose screens cannot be read at all for so many seconds is stopped too: the guard would see nothing
+BLIND_AFTER = 20.0
+
+
+class Changes:
+    """The values of one reading, [second, ...], each time they changed."""
+
+    def __init__(self):
+        self.rows, self.last = [], None
+
+    def see(self, second, values, key=None):
+        """VALUES were read at SECOND; KEY is what they are compared by, where that is not all of them."""
+        key = values if key is None else key
+        if not self.rows or key != self.last:
+            self.rows.append([second] + list(values))
+            self.last = key
+
+
+class Watch:
+    """The watch over the game of one run. PROGRAM reads it: a LinuxProgram or a WindowsProgram.
+
+    GUARD: what the run is stopped for. SAVES_ROOT: the folder whose saves are counted. EVERY_FRAME: the run's picture
+    file, of which each picture is read (--every-frame). DRIVER: the StepDriver that makes the steps (--ready), which
+    goes by the newest picture in the file PICTURE. TIMES: a folder for small build files; the game is then read at each
+    of its frames (--times)."""
+
+    def __init__(self, program, guard=GUARD_STARTS, saves_root=None, every_frame=None, driver=None, picture=None,
+                 times=None):
+        self.program, self.guard, self.saves_root, self.driver, self.times = program, guard, saves_root, driver, times
+        self.frames = FrameReader(every_frame, time.time()) if every_frame else None
+        self.pictures = FrameReader(picture, time.time()) if driver is not None and picture else None
+        self.game = self.mem = self.watcher = self.start = None
+        self.at = {}                        # the game's variables' addresses, by name
+        self.stop = self.ended = None       # the guard's stop; the driver's end
+        self.lines_from = None              # when the driver's first line could be made
+        self.seen, self.focus, self.sessions, self.slots, self.saves, self.facts, self.builtins = (
+            Changes() for _ in range(7))
+        self.reads, self.down = [], {}      # each press the game read; those that are still down, by gamepad and button
+        self.counts_known, self.counts_at = False, 0.0
+        self.screens, self.sighted, self.row_at = None, 0.0, 0.0
+        self.closer_until = self.screens_read = self.frames_read = self.saves_read = self.builtins_read = 0.0
+
+    def run(self, command):
+        """Runs COMMAND to its end, or to the watch's; what was read (readings)."""
+        process = subprocess.Popen(command if self.driver is None
+                                   else [sys.executable, "-c", TAKES_INTERRUPT] + command,
+                                   cwd=ROOT, stdout=subprocess.DEVNULL)
+        try:
+            while process.poll() is None and not self.stop and not STOPPING.is_set():
+                time.sleep(LOOK_EVERY)
+                if self.attached(process.pid):
+                    self.look()
+        finally:
+            # (every way out, an error of the runner's own too: no game may go on with nothing to guard it)
+            if self.mem is not None:
+                self.mem.close()
+            if self.watcher is not None:
+                self.watcher.stop()
+            if self.driver is not None:
+                self.driver.clock.leave(self.driver.who, time.time())
+            end_run(process)
+            self.program.close()
+        return self.readings(process.returncode)
+
+    def second(self):
+        """The seconds since the game's process began, which are the run report's within a few hundredths."""
+        return round(time.time() - self.start, 2)
+
+    # finding the game
+
+    def attached(self, pid):
+        """Whether the game that PID started runs and can be read."""
+        if self.game is not None and os.path.exists("/proc/%d" % self.game):
+            return True
+        self.game = self.program.find(pid)
+        if self.game is None:
+            return False
+        if self.mem is not None:
+            self.mem.close()
+            self.mem = None
+        try:
+            self.mem = open("/proc/%d/mem" % self.game, "rb", buffering=0)
+        except OSError:
+            self.game = None
+            return False
+        self.at = {name: self.program.address(name) for name in GLOBALS}
+        self.start = self.program.started(self.game) or time.time()
+        if self.times and self.watcher is None:
+            self.watcher = FrameWatcher(self.game, self.counters, WINDOWS, self.start)
+            self.watcher.start()
+        if self.driver is not None and self.lines_from is None:
+            self.driver.prober = self.probe()
+            self.lines_from = self.second()
+            self.driver.clock.begin(self.driver.who, self.start)
+        return True
+
+    def counters(self):
+        """What the FrameWatcher reads, by address."""
+        jobs = self.program.address("async_globals")
+        return {"manager": self.at[MANAGER], "frames": self.program.counter(self.times), "jobs": jobs and jobs + JOBS}
+
+    def probe(self):
+        """The measurements of a script's steps, on this game."""
+        driver, at = self.driver, self.at
+        return Probe(
+            lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), self.program.address,
+            lambda mem: at[SESSION_MANAGER] and read_word(mem, at[SESSION_MANAGER] + MANAGER_SESSION),
+            put=lambda place, data: write_memory(self.game, place, data),
+            page=lambda: read_page(self.mem, at[MANAGER]), members=lambda: read_members(self.mem, at[SESSION_MANAGER]),
+            shared=driver.clock.shared, front=lambda: (driver.top, driver.row) if driver.top is not None else None,
+            clock=(lambda: (self.level() or (None, None))[1]) if at[TIME_GLOBALS] is not None else None)
+
+    # reading it
+
+    def look(self):
+        """One look at the game."""
+        now, menus = time.time(), self.at[MANAGER] is not None
+        if self.frames is not None and now - self.frames_read >= FRAMES_EVERY:
+            self.frames_read = now
+            self.frames.poll(self.second())
+        if self.saves_root and now - self.saves_read >= SAVES_EVERY:
+            self.saves_read = now
+            count = count_saves(self.saves_root)
+            if count is not None:
+                self.saves.see(self.second(), [count])
+        if menus and now - self.screens_read >= SCREENS_EVERY:
+            self.screens_read = now
+            self.look_at_state(now)
+        elif menus and now < self.closer_until:
+            self.screens = self.look_at_screens() or self.screens
+        if self.screens is not None:
+            self.sighted = now
+        elif self.guard and now - max(self.sighted, self.start) > BLIND_AFTER and alive(self.game):
+            self.stop = {"second": self.second(), "screen": None, "what": "blind",
+                         "text": "it could not read the game's screens for %g s" % BLIND_AFTER}
+        if not self.stop:
+            self.make_steps()
+            self.look_at_buttons()
+
+    def look_at_screens(self):
+        """The windows' screens and the row in focus now, each kept when it changed; the screens, or None."""
+        got = read_screens(self.mem, self.at[MANAGER]) if self.at[MANAGER] is not None else None
+        if got is not None:
+            self.seen.see(self.second(), got)
+        row = read_focus(self.mem, self.at[MANAGER]) if got is not None else None
+        if row is not None:
+            self.row_at = self.second()
+        elif self.second() - self.row_at > ROW_LOST_AFTER:
+            row = [None] * 4
+        if row is not None:
+            self.focus.see(self.second(), row)
+        return got
+
+    def look_at_state(self, now):
+        """The screens, and with them the session, the player slots and what the game holds about its teams."""
+        self.screens = self.look_at_screens()
+        session = read_session(self.mem, self.at[SESSION_MANAGER]) if self.at[SESSION_MANAGER] is not None else None
+        if session is not None:
+            self.sessions.see(self.second(), session)
+        slots = read_slots(self.mem, self.at[PLAYER_SLOTS]) if self.at[PLAYER_SLOTS] is not None else None
+        if slots is not None:
+            self.slots.see(self.second(), slots)
+        if self.driver is not None and self.driver.prober is not None:
+            self.driver.prober.rules.look(self.mem, self.running_tick())
+        facts = read_facts(self.mem, self.at)
+        self.facts.see(self.second(), [facts], facts_key(facts))
+        if now - self.builtins_read >= BUILTINS_EVERY:      # (at each look until there are some)
+            builtins = read_builtins(self.mem, self.at)
+            if builtins:
+                self.builtins_read = now
+                self.builtins.see(self.second(), [builtins])
+        if self.screens is not None and self.guard:
+            self.look_for_a_stop(session)
+
+    def look_for_a_stop(self, session):
+        """The guard: a screen of the campaign's, or a game's start that the script did not ask for."""
+        campaign = sorted(s for s in self.screens[0].values() if s in GUARD_SCREENS)
+        start = session_start(session) if self.guard == GUARD_STARTS else None
+        if campaign:
+            self.stop = {"second": self.second(), "screen": campaign[0], "what": GUARD_SCREENS[campaign[0]]}
+        elif start:
+            self.stop = {"second": self.second(), "screen": top_screen(self.screens[0]), "what": "a game start",
+                         "text": start}
+
+    def level(self):
+        """(whether a level runs, its tick), or None."""
+        return read_level(self.mem, self.at[TIME_GLOBALS]) if self.at[TIME_GLOBALS] is not None else None
+
+    def running_tick(self):
+        """The tick of the level that runs, or None."""
+        level = self.level()
+        return level[1] if level and level[0] else None
+
+    def make_steps(self):
+        """Hands the driver what the game shows, and ends the run when the driver is through."""
+        driver = self.driver
+        if driver is None:
+            return
+        if driver.prober is not None and driver.prober.active:
+            driver.prober.look(self.mem, self.running_tick(), time.time() - self.start)
+        if self.screens is None or self.ended is not None:
+            return
+        now, top = time.time(), top_screen(self.screens[0])
+        row = self.focus.rows[-1] if self.focus.rows else None
+        driver.see(now, top, row[3:5] if row and row[2] == top and top is not None else None, self.running_tick())
+        if self.pictures is not None:
+            self.pictures.poll(self.second())
+        newest = self.pictures.frames[-1] if self.pictures is not None and self.pictures.frames else None
+        driver.film = read_film(self.mem, self.at[FILM])
+        driver.poll(now, now - self.start, newest and (newest[1], newest[2] * BLACK_PART < newest[3]))
+        why = driver.over(now)
+        if why:
+            self.ended = {"second": self.second(), "why": why, "whole": driver.stopped or not driver.clock.failed,
+                          "stopped": driver.stopped}
+            (self.program.stop if driver.stopped else self.program.end)(self.game)
+
+    def look_at_buttons(self):
+        """The game's counts of the reads each button has been down: a press is there from the first to the last."""
+        counts = read_counts(self.mem, self.at[INPUT]) if self.at[INPUT] is not None else None
+        if counts is None:
+            return
+        self.counts_known = True
+        before, self.counts_at = self.counts_at, self.second()
+        for key, count in sorted(counts.items()):
+            read = self.down.get(key)
+            if count and read is None:
+                self.screens = self.look_at_screens() or self.screens
+                gamepad, button = key
+                self.down[key] = {"button": button, "gamepad": gamepad, "second": self.second(), "most": count,
+                                  "top": top_screen(self.screens[0]) if self.screens else None, "before": before}
+                self.reads.append(self.down[key])
+                if button in DPAD:
+                    self.closer_until = time.time() + CLOSER_LOOKS
+            elif count:
+                read["most"] = max(read["most"], count)
+            elif read is not None:
+                read["up"] = self.second()
+                del self.down[key]
+
+    def readings(self, status):
+        """What the watch read, by the names the table's file has for it. STATUS is the run's own."""
+        driver = self.driver
+        return {"status": status, "guard": self.stop, "seen": self.seen.rows, "focus": self.focus.rows,
+                "reads": self.reads, "reads known": self.counts_known, "saves": self.saves.rows,
+                "sessions": self.sessions.rows, "slots": self.slots.rows, "facts": self.facts.rows,
+                "builtins": self.builtins.rows, "ended": self.ended,
+                "frames": self.frames.frames if self.frames is not None else None,
+                "pictures": [f[:2] for f in self.pictures.frames] if self.pictures is not None else None,
+                "samples": self.watcher.samples if self.watcher is not None else None,
+                "taps": None if self.lines_from is None else {"second": self.lines_from, "lines": driver.lines},
+                "settings": None if driver is None or driver.prober is None else driver.prober.results,
+                "ready": None if driver is None
+                         else {"made": driver.made, "failed": driver.failed, "most": driver.most, "moves": driver.moves,
+                               "finds": driver.finds, "films": driver.films.played}}

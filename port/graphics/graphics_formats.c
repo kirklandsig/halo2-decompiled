@@ -13,7 +13,7 @@
 
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_core.h"
 
 /* ---- formats ---- */
 

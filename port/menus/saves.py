@@ -190,7 +190,8 @@ def started(folder, program):
     with tempfile.TemporaryDirectory() as d:
         drive = os.path.join(d, "u")
         shutil.copytree(drive_of(folder), drive)
-        subprocess.run([program], env=dict(os.environ, HALO2_PORT_DRIVE_U=drive, HALO2_PORT_ROOT=os.path.join(d, "root")),
+        subprocess.run([program],
+                       env=dict(os.environ, HALO2_PORT_DRIVE_U=drive, HALO2_PORT_ROOT=os.path.join(d, "root")),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=60)
         return saves_in(drive)
 
@@ -265,7 +266,8 @@ def watched_table(seen):
             lines.append("  %-24s %s%s" % ("for %d ms" % until if until else "", judged(now, letter),
                                            "   LOST: " + said if said else ""))
         before = after
-    lines.append("%d states in %d actions; a program ended in %d of them would lose a save" % (len(seen), len(groups), lost))
+    lines.append("%d states in %d actions; a program ended in %d of them would lose a save" %
+                 (len(seen), len(groups), lost))
     return lines, lost
 
 
@@ -338,8 +340,9 @@ def build(out):
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     for compiler in ("clang", "gcc"):
         if shutil.which(compiler):
-            r = subprocess.run([compiler, "-m32", "-O1", "-Wall", "-Wextra", "-shared", "-fPIC", "-o", out, LIBRARY, "-ldl",
-                                "-lpthread"], capture_output=True, text=True)
+            r = subprocess.run([compiler, "-m32", "-O1", "-Wall", "-Wextra", "-shared", "-fPIC", "-o", out, LIBRARY,
+                                "-ldl", "-lpthread"],
+                               capture_output=True, text=True)
             return r.stderr if r.returncode or r.stderr else None
     return "no compiler"
 

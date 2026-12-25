@@ -46,6 +46,8 @@ struct voice_settings {
 
 #ifndef __cplusplus
 
+#include <float.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 #include "output.h"
@@ -116,6 +118,15 @@ static inline double sound_low_band(struct sound_split *s, double input, double 
     s->low = step * (input + s->previous) + (1 - 2 * step) * s->low;
     s->previous = input;
     return s->low;
+}
+/* What a filter keeps, once a block: a value too small for a float is silence.
+   Left alone it would never get to zero (among the smallest numbers each step
+   rounds back to the same one), and a processor can take a hundred times as
+   long over those. */
+static inline void sound_settle(double *kept)
+{
+    if (fabs(*kept) < FLT_MIN)
+        *kept = 0;
 }
 void sound_bands_set(struct sound_bands *bands, double low, double high, double hz);
 double sound_level(double volume);

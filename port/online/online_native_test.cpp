@@ -21,6 +21,7 @@
 #ifdef PORT_ONLINE_NATIVE
 
 #include "xhv.h"   /* xonline.h comes with it */
+#include "online_bytes.h"
 #include "online_host.h"   /* the headset's push to talk and what was heard */
 #include "test_checks.h"
 #include <stdio.h>
@@ -1089,6 +1090,29 @@ static bool free_link_base(unsigned *base)
 	return false;
 }
 
+/* Whoever knew the number of a copy's next search could send one with it
+   first, and the copy's own would be dropped as one that came before */
+static void numbers_tell_nothing(long s, long reader)
+{
+	const test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
+	DWORD last = 0;
+	bool told = false;
+	int count = 0;
+	for (; count < 16; count++)
+	{
+		port_net_frame frame;
+		port_net_address from;
+		char buffer[8];
+		sendto(s, "x", 1, 0, (const sockaddr *)&everyone, 0x10);
+		if (!wait_readable(reader, 2000) || port_net_receive_frame((int)reader, &frame, buffer, sizeof(buffer), &from) != 1 || !frame.again)
+			break;
+		DWORD number = port_read_le32(frame.number);
+		told = told || (count && number - last + 256 < 512);
+		last = number;
+	}
+	check(count == 16 && !told, "broadcasts: the number of one says nothing of the next one's");
+}
+
 /* The system link broadcasts: system_link_search_update 0xb2ea0 sends its session
    query, and network_message_handler_answer_search 0x93fa0 the answer, to
    255.255.255.255 on the game's port 1001. Natively a broadcast goes to the
@@ -1128,6 +1152,8 @@ static void broadcasts(void)
 		"this copy's own base gets it too, as a console hears its own broadcast");
 	check(!wait_readable(s_listed, 50), "the listed base gets it once (a base listed twice is sent once)");
 	check(!wait_readable(s_unlisted, 300), "a base not listed does not get it");
+	numbers_tell_nothing(s_own, s_listed);
+	read_out(s_own);
 
 	/* PORT_ONLINE_BROADCAST names the address; one that does not read is
 	   left out */

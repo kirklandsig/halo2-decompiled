@@ -207,6 +207,10 @@ class ArmLink:
         if not (self.pc / "objects.rsp").exists():
             sys.exit("link_arm.py: build/port/%s has no link of port/link.py's" % args.pc)
         self.probe, self.link = load("port_probe", ROOT / "port/probe.py"), load("port_link", ROOT / "port/link.py")
+        others = self.link.other_files(self.pc)
+        if others:
+            sys.exit("link_arm.py: the program in build/port/%s was made of other files than the tree has now (%s): link %s again "
+                     "first, with port/link.py" % (args.pc, others, args.pc))
         self.pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
         self.choose_commands()
         for name in ("own", "units", "copies"):
@@ -363,9 +367,6 @@ class ArmLink:
         more += ["pads", "android_window", "aaudio"] if self.args.android else []
         more += ["low_memory"] if self.args.arm64 else []
         self.objects += [own / (stem + ".o") for stem in more if own / (stem + ".o") not in self.objects]
-        missing = set(self.own) - {obj.stem for obj in self.objects}
-        if self.args.arm64 and missing:
-            sys.exit("port objects missing from the PC list: " + ", ".join(sorted(missing)))
 
     # ---- the names ----
 

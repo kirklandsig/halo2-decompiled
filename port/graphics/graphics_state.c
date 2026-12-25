@@ -10,7 +10,9 @@
 #define _GNU_SOURCE
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_vertex.h"
+#include "graphics_shapes.h"
+#include "graphics_passed.h"
 
 /* the render state table: a dword per state, indexed by the render state
    (sprite_set_default_states clears D3DRS_ALPHATESTENABLE's entry itself); 0x100

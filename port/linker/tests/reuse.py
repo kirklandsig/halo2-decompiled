@@ -139,6 +139,35 @@ def check_changed_meanwhile(link, out):
     return verdict("changed", faults, "a file changed while the link ran takes its objects' records with it")
 
 
+def check_leftovers(link, out):
+    """What lies in a folder of objects for a file that is not in the tree any more goes; the rest and other folders stay."""
+    folder, faults = fresh(out / "leftovers"), []
+    kept = ["a.o", "a.log", "a.cmd", "a.try0.o", "a_b.o", "port__link__a.o"]
+    gone = ["b.o", "b.cmd", "b.cpp", "a-5b16cace.o.tmp", "port__link__b.o"]
+    for name in kept + gone + ["port/b.o"]:
+        (folder / name).parent.mkdir(exist_ok=True)
+        (folder / name).write_text("")
+    link.delete_leftovers(folder, {"a", "a_b", "port__link__a"})
+    left = sorted(rel(path)[len(rel(folder)) + 1:] for path in folder.rglob("*") if path.is_file())
+    if left != sorted(kept + ["port/b.o"]):
+        faults.append("left there: %s" % left)
+    link.delete_leftovers(folder / "none", set())                 # a folder no link has made yet
+    (folder / "objects.rsp").write_text("\n".join("x/" + name for name in ("obj/a.o", "copies/00002_b.o", "copies/00003_work-call.o",
+                                                                            "copies/00004_port__link__a.o")) + "\n")
+    for game, port, want in ((["src/a.cpp", "src/b.cpp"], ["port/link/a.c"], ""),
+                             (["src/a.cpp", "src/c.cpp"], ["port/link/a.c", "port/link/d.c"],
+                              "not in the tree any more: b; not in that link: c, port/link/d"),
+                             (["src/a.cpp"] + ["src/b%s.cpp" % n for n in ("", 1, 2, 3, 4, 5, 6)], ["port/link/a.c"],
+                              "not in that link: b1, b2, b3, b4 and 2 more")):
+        with link.replaced(expand_files=lambda patterns: game, port_link_files=lambda root=None: port):
+            said = link.other_files(folder)
+        if said != want:
+            faults.append("a list held to %s: %r, expected %r" % (game + port, said, want))
+    shutil.rmtree(folder)
+    return verdict("leftovers", faults, "what an earlier link left for a file that is gone is deleted, and a list of other files than "
+                   "the tree's is known")
+
+
 def check_records(link, out):
     """The record beside an object built under one tag and copied to another: the object is kept for the same command and the
     same texts, and for nothing else."""

@@ -1260,19 +1260,53 @@ static void port_script_pass_over(struct port_script *script, int at, double now
 	}
 }
 
+/* the log's word, every half a minute, on a step that still waits */
+static void port_script_say_waits(struct port_script_step *step, const struct port_script_front *front, int players,
+	double now)
+{
+	char text[128], wanted[64];
+	if (step->waits_since <= 0)
+		step->waits_since = now;
+	if (now - step->waits_since < PORT_SCRIPT_WAIT_TOLD * (step->told + 1))
+		return;
+	step->told++;
+	port_script_say_front(front, text, sizeof(text));
+	if (step->wait == PORT_SCRIPT_WAIT_PLAYERS)
+	{
+		fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for %u players (%d are there; %s)\n",
+			now, step->line, step->wanted, players, text);
+		return;
+	}
+	if (step->wait_row)
+		snprintf(wanted, sizeof(wanted), "row %d of screen 0x%x", step->wait_row, step->wanted);
+	else
+		snprintf(wanted, sizeof(wanted), "screen 0x%x", step->wanted);
+	fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for %s (%s)\n", now, step->line,
+		wanted, text);
+}
+
+/* whether the screen in front is already the one the script waits for after the
+   maybe at AT: then the maybe's own did not come */
+static int port_script_next_is_there(const struct port_script *script, int at, const struct port_script_front *front)
+{
+	int i;
+	for (i = at + 1; i < script->count; i++)
+		if (script->steps[i].wait == PORT_SCRIPT_WAIT_SCREEN && !script->steps[i].maybe)
+			return front->ready && front->screen == (int)script->steps[i].wanted;
+	return 0;
+}
+
 /* The steps that wait for a screen or for players, just before a read of
    the first pad: one whose line before is made, and that finds what it
    wants, gets this read for its time. The lock is held. */
 static void port_script_look_waiting(struct port_script *script)
 {
 	struct port_script_front front;
-	int i, k, looked = 0;
-	int players = 0;
-	double now = port_script_now();
+	int i, looked = 0, players = 0;
+	const double now = port_script_now();
 	for (i = port_script_first; i < script->count; i++)
 	{
 		struct port_script_step *step = &script->steps[i];
-		char text[128];
 		if (!step->wait || step->made || step->resolved || (step->anchor >= 0 && !script->steps[step->anchor].made))
 			continue;
 		if (!looked)
@@ -1287,35 +1321,14 @@ static void port_script_look_waiting(struct port_script *script)
 		{
 			step->at = (double)port_script_reads;
 			step->resolved = 1;
-			continue;
 		}
-		for (k = i + 1; step->maybe && k < script->count; k++)
-			if (script->steps[k].wait == PORT_SCRIPT_WAIT_SCREEN && !script->steps[k].maybe)
-			{
-				if (front.ready && front.screen == (int)script->steps[k].wanted)
-					port_script_pass_over(script, i, now, front.screen);
-				break;
-			}
-		if (step->made)
+		else if (step->maybe && port_script_next_is_there(script, i, &front))
 		{
+			port_script_pass_over(script, i, now, front.screen);
 			i = port_script_first - 1; /* the next one waits for its own now */
-			continue;
 		}
-		if (step->waits_since <= 0)
-			step->waits_since = now;
-		if (now - step->waits_since < PORT_SCRIPT_WAIT_TOLD * (step->told + 1))
-			continue;
-		step->told++;
-		port_script_say_front(&front, text, sizeof(text));
-		if (step->wait == PORT_SCRIPT_WAIT_PLAYERS)
-			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for %u players (%d are there; %s)\n",
-				now, step->line, step->wanted, players, text);
-		else if (step->wait_row)
-			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for row %d of screen 0x%x (%s)\n", now,
-				step->line, step->wait_row, step->wanted, text);
 		else
-			fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): still waits for screen 0x%x (%s)\n", now,
-				step->line, step->wanted, text);
+			port_script_say_waits(step, &front, players, now);
 	}
 }
 
@@ -1578,6 +1591,52 @@ static void PORT_HOST_CALL port_script_before_read(int port)
 	pthread_mutex_unlock(&port_script_lock);
 }
 
+/* the lines added to a followed file since it was last read: a now counts
+   from this moment, and so does a +TIME on the first of them. The lock is
+   held. */
+static void port_script_take_added(struct port_script *script, const char *added, long size)
+{
+	const double now = port_script_now();
+	const int before = script->count;
+	long used = 0;
+	int clock;
+	if (port_script_counts_game(script))
+		port_script_game_look();
+	script->previous = -1;
+	for (clock = 0; clock < PORT_SCRIPT_CLOCKS; clock++)
+		script->base[clock] = port_script_clock_now(clock, now);
+	port_script_take_text(script, port_script_path, added, size, &used, &port_script_lines, 1);
+	port_script_offset += used;
+	__atomic_store_n(&port_script_owned, 1u << PORT_SCRIPT_PORT | script->pads, __ATOMIC_RELEASE);
+	if (script->count > before)
+		fprintf(stderr, "port runtime: gamepad script: %.2f s: %d more steps read (up to line %d)\n", now,
+			script->count - before, port_script_lines);
+}
+
+/* When the thread looks again: at the next step in seconds, soon when that
+   is due but waits for a tap before it. While a tap waits for the game's read
+   every 2 ms; while a step waits on the reads every 10 ms (the game's call
+   before a read makes those: this is only the thread's own look), or on the
+   game's ticks or levels; and every 50 ms to count the levels for a step that
+   comes later. The lock is held. */
+static double port_script_next_look(const struct port_script *script)
+{
+	const int next = port_script_next(script, PORT_SCRIPT_SECONDS);
+	const double now = port_script_now();
+	double wake = next >= 0 ? script->steps[next].at : now + 3600.0;
+	if (wake <= now || port_script_any_tap_waits())
+		return wake > now && wake < now + PORT_SCRIPT_POLL ? wake : now + PORT_SCRIPT_POLL;
+	if (port_script_waits_on(script, 0) && wake > now + PORT_SCRIPT_READS_POLL)
+		wake = now + PORT_SCRIPT_READS_POLL;
+	if (port_script_counts_game(script))
+	{
+		const double poll = port_script_waits_on(script, 1) ? PORT_SCRIPT_GAME_POLL : PORT_SCRIPT_LEVELS_POLL;
+		if (wake > now + poll)
+			wake = now + poll;
+	}
+	return wake;
+}
+
 static void *port_script_thread(void *unused)
 {
 	struct port_script *script = &port_script_running;
@@ -1586,62 +1645,22 @@ static void *port_script_thread(void *unused)
 	port_host_fault_stack(); /* a stack overflow here is reported too */
 	for (;;)
 	{
-		double now, wake;
-		int next, ended;
-		char *added = NULL;
+		const int follow_now = port_script_follow && port_script_now() >= next_follow;
 		long added_size = 0;
 		/* a followed file's bytes since the last whole line, read before
 		   the lock is taken (the game's reads take it too) */
-		if (port_script_follow && port_script_now() >= next_follow)
-			added = port_script_load(port_script_path, port_script_offset, &added_size, 0);
+		char *added = follow_now ? port_script_load(port_script_path, port_script_offset, &added_size, 0) : NULL;
+		double wake;
+		int ended;
 		pthread_mutex_lock(&port_script_lock);
-		now = port_script_now();
 		if (added)
-		{
-			/* the lines added since: a now counts from this moment, and
-			   so does a +TIME on the first of them */
-			int before = script->count, i;
-			long used = 0;
-			if (port_script_counts_game(script))
-				port_script_game_look();
-			script->previous = -1;
-			for (i = 0; i < PORT_SCRIPT_CLOCKS; i++)
-				script->base[i] = port_script_clock_now(i, now);
-			port_script_take_text(script, port_script_path, added, added_size, &used, &port_script_lines, 1);
-			port_script_offset += used;
-			__atomic_store_n(&port_script_owned, 1u << PORT_SCRIPT_PORT | script->pads, __ATOMIC_RELEASE);
-			if (script->count > before)
-				fprintf(stderr, "port runtime: gamepad script: %.2f s: %d more steps read (up to line %d)\n", now,
-					script->count - before, port_script_lines);
-			free(added);
-		}
-		if (port_script_follow && now >= next_follow)
-			next_follow = now + PORT_SCRIPT_FOLLOW_POLL;
+			port_script_take_added(script, added, added_size);
+		free(added);
+		if (follow_now)
+			next_follow = port_script_now() + PORT_SCRIPT_FOLLOW_POLL;
 		port_script_taps();
 		port_script_make_all_due(script, 0);
-		/* when to look again: at the next step in seconds (soon when it is
-		   due but waits for a tap before it); every 2 ms while a tap waits
-		   for the game's read, every 10 ms while a step waits on the reads
-		   (one in reads, or one whose time comes when another is made: the
-		   game's call before a read makes those, so this is only the
-		   thread's own look) or on the game's ticks or levels, and every
-		   50 ms to count the levels for a step that comes later */
-		next = port_script_next(script, PORT_SCRIPT_SECONDS);
-		now = port_script_now();
-		wake = next >= 0 ? script->steps[next].at : now + 3600.0;
-		if (wake <= now || port_script_any_tap_waits())
-			wake = wake > now && wake < now + PORT_SCRIPT_POLL ? wake : now + PORT_SCRIPT_POLL;
-		else
-		{
-			if (port_script_waits_on(script, 0) && wake > now + PORT_SCRIPT_READS_POLL)
-				wake = now + PORT_SCRIPT_READS_POLL;
-			if (port_script_counts_game(script))
-			{
-				double poll = port_script_waits_on(script, 1) ? PORT_SCRIPT_GAME_POLL : PORT_SCRIPT_LEVELS_POLL;
-				if (wake > now + poll)
-					wake = now + poll;
-			}
-		}
+		wake = port_script_next_look(script);
 		if (port_script_follow && wake > next_follow)
 			wake = next_follow;
 		ended = !port_script_follow && port_script_first >= script->count && !port_script_any_tap_down();
@@ -1655,14 +1674,26 @@ static void *port_script_thread(void *unused)
 	return NULL;
 }
 
+/* the log's line at the start: LINES of the file were read as steps */
+static void port_script_say_start(int lines)
+{
+	char others[16] = "";
+	int pad;
+	for (pad = 1; pad < PORT_SCRIPT_PADS; pad++)
+		if (port_script_running.pads & (1u << pad))
+			snprintf(others + strlen(others), sizeof(others) - strlen(others), "%s%d", others[0] ? ", " : "", pad + 1);
+	fprintf(stderr, "port runtime: gamepad script: %s: %d lines, %d steps; a gamepad in the first port%s%s%s%s\n",
+		port_script_path, lines, port_script_running.count, others[0] ? "; pads " : "", others,
+		others[0] ? " at their first steps" : "", port_script_follow ? "; the file is followed" : "");
+}
+
 static pthread_once_t port_script_once = PTHREAD_ONCE_INIT;
 
 static void port_script_start_once(void)
 {
 	pthread_t thread;
 	pthread_attr_t attributes;
-	int lines, pad;
-	char others[16];
+	int lines;
 	const char *follow = port_setting("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW");
 	/* a copy of the file's name: the thread reads the file again by it,
 	   and host code may change the environment while the game runs (on
@@ -1696,12 +1727,7 @@ static void port_script_start_once(void)
 	memset(port_script_pads, 0, sizeof(port_script_pads));
 	port_script_pads[PORT_SCRIPT_PORT].plugged = 1;
 	port_script_pads[PORT_SCRIPT_PORT].begun = 1;
-	for (pad = 1, others[0] = 0; pad < PORT_SCRIPT_PADS; pad++)
-		if (port_script_running.pads & (1u << pad))
-			snprintf(others + strlen(others), sizeof(others) - strlen(others), "%s%d", others[0] ? ", " : "", pad + 1);
-	fprintf(stderr, "port runtime: gamepad script: %s: %d lines, %d steps; a gamepad in the first port%s%s%s%s\n",
-		port_script_path, lines, port_script_running.count, others[0] ? "; pads " : "", others,
-		others[0] ? " at their first steps" : "", port_script_follow ? "; the file is followed" : "");
+	port_script_say_start(lines);
 	port_script_plug(PORT_SCRIPT_PORT);
 	if (port_script_counts_game(&port_script_running))
 		port_script_game_look();

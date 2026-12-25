@@ -1,0 +1,195 @@
+"""The menus' screens in the running game's memory: which screen each window shows, and which row has the focus."""
+from measures.results import RESULTS, results_page
+from runner.memory import read_word
+
+# The window manager (include/window_channels.h): where the pointer to each window's screen is, by channel and index as
+# window_manager_get_channel_window maps them, from the top down, as c_widget::widget_has_overlying_window lists the
+# windows over a screen. In a game each player's pause screen opens in channel 5, in that player's own window
+# (controller_get_window_index), and its dialogs and pages in the same one. (tests/readings.py holds the offsets here to
+# the source.)
+MANAGER = "g_window_manager"
+WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc),
+           ("4", 0x450), ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c),
+           ("other", 0x34)]
+SCREEN_ID = 0x70                                        # c_ui_screen::screen_id
+# A dialog's own number (c_dialog_screen::dialog_id), the windows it can open in (a controller's reconnect dialog opens
+# in channel 0: controller_reconnect_dialog_update) and the screens that are dialogs
+DIALOG_ID = 0x610
+DIALOG_WINDOWS = [window for window in WINDOWS if window[0] in ("0", "1.4", "3.4", "5.3", "5.2", "5.1", "5.0")]
+DIALOG_SCREENS = (7, 8, 0xf0)
+# The screens of a variant's settings share a number for each kind. Which one is open says the field that the game's own
+# load procedures write (src/profile_and_variant_screens.cpp): the category a variant editing entry or the lobby's game
+# options opened (variant_category_screen_open), or the setting whose values are listed (variant_setting_screen_open).
+SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
+# The campaign's screens, which the guard ends a run for: a d-pad move that lands on the main menu's campaign entry can
+# never go on to the level select (main_menu_list_choose_campaign loads campaign_options_dialog_load's screen, 0xda)
+GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
+
+# The row in focus. A window keeps the widget its input goes to (c_window_channel::focus), and a widget is in the focus
+# when that widget or one of its parents is it (c_ui_widget::has_focus_in_subtree). A menu's rows are the used entries
+# of its list's data (a record pool); a list item holds the datum it shows (c_ui_list_entry::datum_index), which says
+# its row on a list longer than its screen too, whose items stay where they are while their data move. Buttons have no
+# data: their row is their place among the buttons beside them.
+WINDOW_FOCUS = 0x2c                                     # past the window's screen
+WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
+WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
+WIDGET_DEPTH, WIDGETS_MAX = 16, 256                     # how deep and how long a chain of widgets is followed
+LIST_DATA, ITEM_DATUM = 0x70, 0x70                      # c_ui_item_list::data, c_ui_list_entry::datum_index
+# a record pool: its room, a record's size, the first index never used, its records, and a bit for each that is in use
+POOL_MAXIMUM, POOL_SIZE, POOL_HIGH_WATER, POOL_DATA, POOL_BITMAP = 0x20, 0x24, 0x38, 0x44, 0x48
+# (the longest list a menu makes, the variants', has room for 0x1066 rows)
+POOL_ROWS_MAX = 0x2000
+
+
+def describe(screens, dialogs, names):
+    """A watch row in words: each window's screen from the top down."""
+    parts = []
+    for window, _ in WINDOWS:
+        if window in screens:
+            sid = screens[window]
+            text = "%s %s (0x%x)" % (window, names.get(sid, "screen"), sid)
+            if window in dialogs:
+                text += " %s 0x%x" % (SCREEN_DETAILS[sid][1] if sid in SCREEN_DETAILS else "dialog",
+                                      dialogs[window])
+            parts.append(text)
+    return "; ".join(parts) or "no screen"
+
+
+def top_screen(screens):
+    for window, _ in WINDOWS:
+        if window in screens:
+            return screens[window]
+    return None
+
+
+def state_at(watch, second):
+    """The newest watch row at or before SECOND (None before the first)."""
+    found = None
+    for row in watch:
+        if row[0] <= second:
+            found = row
+        else:
+            break
+    return found
+
+
+def row_words(row, rows):
+    """A focus reading (or an expected one) in words."""
+    def word(v):
+        return "?" if v is None else str(v)
+    return "no row" if row == 0 and rows is None else "row %s of %s" % (word(row), word(rows))
+
+
+def screens_in_order(watch, names):
+    """The run's screens in the order they came: each change of the windows' screens, with its second."""
+    out, prev = [], None
+    for seconds, screens, dialogs in watch:
+        text = describe(screens, dialogs, names)
+        if text != prev:
+            out.append({"second": seconds, "screens": text, "top": top_screen(screens)})
+            prev = text
+    return out
+
+
+def read_screens(mem, base):
+    """Each window's screen id and each dialog window's dialog id (or a variant settings screen's category or setting,
+    SCREEN_DETAILS), read from the running game's memory: ({window: screen id}, {window: dialog id or detail}), or None
+    when the memory cannot be read."""
+    screens, dialogs = {}, {}
+    for window, off in WINDOWS:
+        ptr = read_word(mem, base + off)
+        if ptr is None:
+            return None
+        if ptr:
+            sid = read_word(mem, ptr + SCREEN_ID)
+            if sid is not None:
+                screens[window] = sid
+                if (window, off) in DIALOG_WINDOWS and sid in DIALOG_SCREENS:
+                    did = read_word(mem, ptr + DIALOG_ID)
+                    if did is not None:
+                        dialogs[window] = did
+                elif sid in SCREEN_DETAILS:
+                    detail = read_word(mem, ptr + SCREEN_DETAILS[sid][0])
+                    if detail is not None:
+                        dialogs[window] = detail
+    return screens, dialogs
+
+
+def read_page(mem, base):
+    """The page a results screen on top shows, 1 to 6, or None."""
+    for _, off in WINDOWS:
+        screen = read_word(mem, base + off)
+        if screen:
+            return results_page(mem, screen) if read_word(mem, screen + SCREEN_ID) in RESULTS else None
+    return None
+
+
+def read_pool_row(mem, pool, datum):
+    """The row DATUM is in a record pool and the pool's rows: (row counted from 1 or 0 for no datum, rows), or None when
+    the memory cannot be read or the pool does not hold the datum (it is being rebuilt)."""
+    maximum = read_word(mem, pool + POOL_MAXIMUM)
+    high = read_word(mem, pool + POOL_HIGH_WATER)
+    bitmap = read_word(mem, pool + POOL_BITMAP)
+    if maximum is None or high is None or not bitmap or not 0 <= high <= maximum <= POOL_ROWS_MAX:
+        return None
+    used = 0
+    for i in range((high + 31) // 32):
+        word = read_word(mem, bitmap + 4 * i)
+        if word is None:
+            return None
+        used |= word << (32 * i)
+    used &= (1 << high) - 1
+    rows = bin(used).count("1")
+    if datum == 0xffffffff:
+        return 0, rows
+    index = datum & 0xffff
+    size = read_word(mem, pool + POOL_SIZE)
+    data = read_word(mem, pool + POOL_DATA)
+    if not size or not data or not used >> index & 1 or read_word(mem, data + size * index, 2) != datum >> 16:
+        return None
+    return bin(used & ((1 << index) - 1)).count("1") + 1, rows
+
+
+def read_focus(mem, base):
+    """The row that has the focus on the screen on top: [window, screen id, row counted from 1, rows], with row 0 when
+    the screen's focus is on no row (the sign-in screen, a list with nothing in it) and rows None when it is on no list;
+    or None when the memory cannot be read or was caught while the screen changed."""
+    for window, off in WINDOWS:
+        screen = read_word(mem, base + off)
+        if screen is None:
+            return None
+        if screen:
+            break
+    else:
+        return None
+    sid = read_word(mem, screen + SCREEN_ID)
+    widget = read_word(mem, base + off + WINDOW_FOCUS)
+    chain = []
+    while widget and widget != screen and len(chain) < WIDGET_DEPTH:
+        chain.append((widget, read_word(mem, widget + WIDGET_TYPE)))
+        widget = read_word(mem, widget + WIDGET_PARENT)
+    if sid is None or (chain and widget != screen):
+        return None
+    for i, (widget, kind) in enumerate(chain):
+        parent = chain[i + 1][0] if i + 1 < len(chain) else screen
+        if kind == WIDGET_ITEM:
+            pool = read_word(mem, parent + LIST_DATA) if parent != screen else None
+            datum = read_word(mem, widget + ITEM_DATUM)
+            if pool is None or datum is None:
+                return None
+            if pool:
+                got = read_pool_row(mem, pool, datum)
+                return None if got is None else [window, sid, got[0], got[1]]
+        if kind in (WIDGET_ITEM, WIDGET_BUTTON):
+            row = rows = 0
+            other = read_word(mem, parent + WIDGET_CHILD)
+            for _ in range(WIDGETS_MAX):
+                if not other:
+                    break
+                if read_word(mem, other + WIDGET_TYPE) == kind:
+                    rows += 1
+                    if other == widget:
+                        row = rows
+                other = read_word(mem, other + WIDGET_NEXT)
+            return [window, sid, row, rows] if row else None
+    return [window, sid, 0, None]

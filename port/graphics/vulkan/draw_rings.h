@@ -209,13 +209,15 @@ static void port_vk_pixel_flushed(void)
 }
 
 /* a buffer in the PC's memory, mapped: for the processor to write in order and the card to read,
-   for both to do both, or for the processor to read what the card wrote (memory.h) */
+   for both to do both, or for the processor to read what the card wrote (memory.h). 0, and nothing
+   left of it, where there is no room */
 static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuffer *buffer, VkDeviceMemory *memory,
 	unsigned char **bytes)
 {
 	VkBufferCreateInfo info;
 	VkMemoryRequirements requirements;
 	void *mapped = NULL;
+	*memory = VK_NULL_HANDLE;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	info.size = size;
@@ -225,11 +227,14 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuff
 		return 0;
 	vkGetBufferMemoryRequirements(port_vk_device, *buffer, &requirements);
 	if (!(use != PORT_VK_FOR_CARD ? port_vk_allocate_read(&requirements, use == PORT_VK_FOR_PROCESSOR, memory) :
-		port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, memory)))
+		port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, memory)) ||
+		vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) != VK_SUCCESS ||
+		vkMapMemory(port_vk_device, *memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped)
+	{
+		PORT_VK_GO(vkDestroyBuffer, *buffer);
+		PORT_VK_GO(vkFreeMemory, *memory);
 		return 0;
-	if (vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) != VK_SUCCESS ||
-		vkMapMemory(port_vk_device, *memory, 0, size, 0, &mapped) != VK_SUCCESS || !mapped)
-		return 0;
+	}
 	*bytes = mapped;
 	return 1;
 }

@@ -58,19 +58,22 @@ static void check(const char *part, const char *what, int passed)
 }
 
 /* ---- the made-up system: one display, 1280 x 1024, its lowest 40 rows the
-   task bar's; a window's frame 8 wide, 31 at the top; one window ---- */
+   task bar's (or its highest); a window's frame 8 wide, 31 at the top; one
+   window ---- */
 
+#define BAR 40
 #define FRAME 8
 #define FRAME_TOP 31
 #define MAXIMISED_STYLE 0x01000000u
 #define THE_WINDOW ((void *)(uintptr_t)0x10)
 #define THE_DISPLAY ((void *)(uintptr_t)0x20)
 #define THE_SECOND_DISPLAY ((void *)(uintptr_t)0x30)
+#define SHOWN_OR_HIDDEN 0x18
+#define STUCK 0x7fff /* a message at which a hook of another program's stops the window's thread */
 
 /* the display, and a second one of half as many points again to the inch
    (made_up.second: plugged in) */
-static const struct port_system_rect display_place = {0, 0, 1280, 1024}, work_place = {0, 0, 1280, 984};
-static const struct port_system_rect second_place = {1280, 0, 3840, 1440}, second_work = {1280, 0, 3840, 1400};
+static const struct port_system_rect display_place = {0, 0, 1280, 1024}, second_place = {1280, 0, 3840, 1440};
 static struct
 {
 	intptr_t (PORT_SYSTEM_CALL *procedure)(void *, uint32_t, uintptr_t, intptr_t);
@@ -91,7 +94,9 @@ static struct
 	int control_held, shift_presses, questions, start_menus, focus;
 	int shifts[2]; /* the left and the right shift key are down */
 	int second;    /* the second display is there */
+	int bar_on_top; /* each display's task bar */
 	uint32_t display_kept;
+	int shown, session_ends, hidden_in_time; /* hidden_in_time: hidden before the session's end was answered */
 } made_up;
 /* held for as long as made_up is read or written, never while the
    backend's procedure is called */
@@ -114,6 +119,7 @@ static struct
 	pthread_cond_t told;
 	struct port_system_message posted[QUEUE_ROOM];
 	int count, waiting; /* waiting: that thread stands in its wait for a message */
+	int stuck; /* it stands in a hook of another program's, which does not return */
 	struct sent *sent, **sent_end;
 	unsigned long owner, late, full;
 	uint32_t timer; /* asked for, in milliseconds */
@@ -132,6 +138,8 @@ static void run_sent(void)
 		pthread_mutex_unlock(&queue.lock);
 		one->answer = made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
 		pthread_mutex_lock(&queue.lock);
+		if (one->message == PORT_SYSTEM_SESSION_END)
+			made_up.session_ends = 0;
 		one->done = 1;
 		pthread_cond_broadcast(&queue.told);
 	}
@@ -202,13 +210,13 @@ static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr
 		*result = (uintptr_t)made_up.procedure(window, message, wparam, lparam);
 		return 1;
 	}
-	clock_gettime(CLOCK_REALTIME, &until);
-	until.tv_sec += milliseconds / 1000 + 8; /* a busy host is not the window's fault */
 	one = (struct sent *)calloc(1, sizeof(*one));
 	one->message = message;
 	one->wparam = wparam;
 	one->lparam = lparam;
 	pthread_mutex_lock(&queue.lock);
+	clock_gettime(CLOCK_REALTIME, &until);
+	until.tv_sec += milliseconds / 1000 + (queue.stuck ? 0 : 8); /* a busy host is not the window's fault */
 	if (queue.sent)
 		*queue.sent_end = one;
 	else
@@ -273,8 +281,12 @@ static void *PORT_SYSTEM_CALL my_create(uint32_t extended, const char *class_nam
 	made_up.at = made_up.normal = at;
 	return THE_WINDOW;
 }
+/* the window is told, by a message of the system's own that is waited for however long
+   it takes: here 20 s, so that a check of that wait ends */
 static int PORT_SYSTEM_CALL my_show(void *window, int how)
 {
+	uintptr_t answer;
+	my_send(window, SHOWN_OR_HIDDEN, how != PORT_SYSTEM_HIDE, 0, 0, 20000, &answer);
 	return 1;
 }
 static int PORT_SYSTEM_CALL my_peek(struct port_system_message *message, void *window, uint32_t first, uint32_t last,
@@ -293,6 +305,20 @@ static intptr_t PORT_SYSTEM_CALL my_dispatch(const struct port_system_message *m
 }
 static intptr_t PORT_SYSTEM_CALL my_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
+	if (message == SHOWN_OR_HIDDEN)
+	{
+		made_up.shown = (int)wparam;
+		made_up.hidden_in_time = !wparam && made_up.session_ends;
+	}
+	if (message == STUCK)
+	{
+		pthread_mutex_lock(&queue.lock);
+		queue.stuck = 1;
+		pthread_cond_broadcast(&queue.told);
+		while (queue.stuck)
+			pthread_cond_wait(&queue.told, &queue.lock);
+		pthread_mutex_unlock(&queue.lock);
+	}
 	return 0;
 }
 static int PORT_SYSTEM_CALL my_adjust(struct port_system_rect *rect, uint32_t style, int menu, uint32_t extended)
@@ -450,10 +476,20 @@ static void *PORT_SYSTEM_CALL my_monitor_of(void *window, uint32_t flags)
 	pthread_mutex_unlock(&made_up_lock);
 	return second ? THE_SECOND_DISPLAY : there ? THE_DISPLAY : NULL;
 }
+/* a display without its task bar */
+static struct port_system_rect work_of(int second)
+{
+	struct port_system_rect work = second ? second_place : display_place;
+	if (made_up.bar_on_top)
+		work.top += BAR;
+	else
+		work.bottom -= BAR;
+	return work;
+}
 static int PORT_SYSTEM_CALL my_monitor_info(void *monitor, struct port_system_monitor *info)
 {
 	info->whole = monitor == THE_SECOND_DISPLAY ? second_place : display_place;
-	info->work = monitor == THE_SECOND_DISPLAY ? second_work : work_place;
+	info->work = work_of(monitor == THE_SECOND_DISPLAY);
 	return 1;
 }
 static uint32_t PORT_SYSTEM_CALL my_density(void *window)
@@ -477,7 +513,7 @@ static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *v
 		2 : -1;
 	uint32_t *words = (uint32_t *)value;
 	if (what == 0x30)
-		*(struct port_system_rect *)value = work_place;
+		*(struct port_system_rect *)value = work_of(0);
 	else if (help < 0 || words[0] != (help == 2 ? 24u : 8u) || ((what & 1) && update))
 		return 0; /* another one, a wrong size, or one written to the player's profile */
 	else
@@ -534,14 +570,14 @@ static int PORT_SYSTEM_CALL my_title(void *window, const char *text)
 /* a maximised window covers the work area, its frame outside it */
 static void maximise(void)
 {
-	const struct port_system_rect *work;
+	struct port_system_rect work;
 	pthread_mutex_lock(&made_up_lock);
-	work = on_second(&made_up.normal) ? &second_work : &work_place;
+	work = work_of(on_second(&made_up.normal));
 	made_up.style |= MAXIMISED_STYLE;
-	made_up.at.left = work->left - FRAME;
-	made_up.at.top = work->top - FRAME;
-	made_up.at.right = work->right + FRAME;
-	made_up.at.bottom = work->bottom + FRAME;
+	made_up.at.left = work.left - FRAME;
+	made_up.at.top = work.top - FRAME;
+	made_up.at.right = work.right + FRAME;
+	made_up.at.bottom = work.bottom + FRAME;
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
 }
@@ -553,6 +589,7 @@ static void restore(void)
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
 }
+/* (a placement counts its rows from the work area's top, all else from the display's) */
 static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_placement *placement)
 {
 	if (placement->size != 44 || made_up.no_placement)
@@ -560,6 +597,8 @@ static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_pl
 	pthread_mutex_lock(&made_up_lock);
 	placement->show = made_up.minimised ? 2 : made_up.style & MAXIMISED_STYLE ? 3 : 1;
 	placement->normal = made_up.normal;
+	placement->normal.top -= made_up.bar_on_top * BAR;
+	placement->normal.bottom -= made_up.bar_on_top * BAR;
 	pthread_mutex_unlock(&made_up_lock);
 	return 1;
 }
@@ -569,6 +608,8 @@ static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_sys
 		return 0;
 	pthread_mutex_lock(&made_up_lock);
 	made_up.normal = placement->normal;
+	made_up.normal.top += made_up.bar_on_top * BAR;
+	made_up.normal.bottom += made_up.bar_on_top * BAR;
 	if (!on_display(&made_up.normal)) /* a place on no display is moved onto one */
 	{
 		made_up.normal.right -= made_up.normal.left;
@@ -663,7 +704,19 @@ void port_window_on_message_time(unsigned milliseconds) {}
 void port_window_on_motion(int dx, int dy) {}
 void port_window_on_wheel(int steps) {}
 void port_window_on_close(void) {}
-void port_window_end(void) {}
+/* The session's end on the window's own thread, while the game's thread ends the window too:
+   it goes on once that one has asked for the window to be hidden */
+void port_window_end(void)
+{
+	if (!own_threads)
+		return;
+	pthread_mutex_lock(&queue.lock);
+	made_up.session_ends = 1;
+	pthread_cond_broadcast(&queue.told);
+	while (!queue.sent)
+		pthread_cond_wait(&queue.told, &queue.lock);
+	pthread_mutex_unlock(&queue.lock);
+}
 void port_window_on_resize(void) {}
 void port_window_on_refit(void) {}
 void port_window_on_event_part(int part, double seconds) {}
@@ -919,13 +972,15 @@ static void shift_checks(void)
 
 /* full screen on a second display of another scale, which is unplugged (a
    notebook taken from its dock) before the player leaves full screen */
-static void display_checks(void)
+static void display_checks(int bar_on_top)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
 	static const int lefts[2] = {1500, 1200};
 	const struct port_system_rect before = made_up.at;
-	struct port_system_rect at, inside;
+	struct port_system_rect at, inside, work;
 	int i, maximised;
+	made_up.bar_on_top = bar_on_top;
+	work = work_of(0);
 	for (i = 0; i < 2; i++)
 		for (maximised = 0; maximised < 2; maximised++)
 		{
@@ -960,10 +1015,12 @@ static void display_checks(void)
 			check("displays", maximised ? "unplugged during full screen, a maximised window: its restore button gives the "
 				"same size to the eye as before" : "unplugged during full screen, and back: the same size to the eye as "
 				"before", inside.right >= 699 && inside.right <= 701 && inside.bottom >= 399 && inside.bottom <= 401);
-			check("displays", "and all of it on the display that is left", made_up.at.left >= work_place.left &&
-				made_up.at.top >= work_place.top && made_up.at.right <= work_place.right &&
-				made_up.at.bottom <= work_place.bottom);
+			check("displays", bar_on_top ? "and it stands in the middle of the display that is left, below the task bar" :
+				"and it stands in the middle of the display that is left, above the task bar",
+				abs(made_up.at.left - work.left - (work.right - made_up.at.right)) <= 1 &&
+				abs(made_up.at.top - work.top - (work.bottom - made_up.at.bottom)) <= 1);
 		}
+	made_up.bar_on_top = 0;
 	my_place(THE_WINDOW, NULL, before.left, before.top, before.right - before.left, before.bottom - before.top, 0);
 }
 
@@ -979,6 +1036,56 @@ static void rest_checks(void)
 	minimise(0);
 	later();
 	check("rest", "shown again: kept on again", made_up.display_kept == 0x80000002u);
+}
+
+/* ---- the end of the program, asked for on the game's thread ---- */
+
+static double seconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+static void *session_ends(void *unused)
+{
+	tell(PORT_SYSTEM_SESSION_END, 1, 0);
+	return NULL;
+}
+static void end_checks(void)
+{
+	const struct port_window_backend *window = &port_window_system_backend;
+	pthread_t system;
+	double from;
+	check("end", "the window is hidden at the end", window->hide() && !made_up.shown);
+	if (!own_threads)
+		return;
+
+	/* the PC is shut down at the moment at which the game ends the window */
+	pthread_create(&system, NULL, session_ends, NULL);
+	pthread_mutex_lock(&queue.lock);
+	while (!made_up.session_ends)
+		pthread_cond_wait(&queue.told, &queue.lock);
+	pthread_mutex_unlock(&queue.lock);
+	window->hide();
+	pthread_join(system, NULL);
+	check("end", "the session ends as the game's thread hides the window: that thread is answered before the system is, "
+		"which may end the program with its answer", made_up.hidden_in_time);
+
+	my_post(THE_WINDOW, STUCK, 0, 0);
+	my_post(THE_WINDOW, PORT_SYSTEM_DO_MARK, 0, 0); /* with "wait" the thread takes the queue at a mark alone */
+	pthread_mutex_lock(&queue.lock);
+	while (!queue.stuck)
+		pthread_cond_wait(&queue.told, &queue.lock);
+	pthread_mutex_unlock(&queue.lock);
+	from = seconds();
+	window->hide();
+	from = seconds() - from;
+	pthread_mutex_lock(&queue.lock);
+	queue.stuck = 0;
+	pthread_cond_broadcast(&queue.told);
+	pthread_mutex_unlock(&queue.lock);
+	printf("the window's thread stuck: the call to hide the window came back after %.1f s\n", from);
+	check("end", "another program's hook holds the window's thread for good: the end goes on without it", from < 10);
 }
 
 /* ---- two threads at once ---- */
@@ -1055,6 +1162,7 @@ int main(int count, char **words)
 	struct port_system_rect first, largest;
 	char why[200] = "";
 	unsigned long clips;
+	int bar_on_top;
 	thread_word = count > 2 ? words[2] : "1";
 	made_up.no_placement = strcmp(mode, "no-placement") == 0;
 	made_up.room = display_place;
@@ -1113,8 +1221,8 @@ int main(int count, char **words)
 	check("system", "and so does its restore button", !all || on_display(&made_up.at));
 	my_place(THE_WINDOW, NULL, first.left, first.top, first.right - first.left, first.bottom - first.top, 0);
 
-	if (all)
-		display_checks();
+	for (bar_on_top = 0; all && bar_on_top < 2; bar_on_top++)
+		display_checks(bar_on_top);
 
 	/* the pointer's room */
 	tell(PORT_SYSTEM_SET_FOCUS, 0, 0);
@@ -1188,6 +1296,7 @@ int main(int count, char **words)
 	shift_checks();
 	rest_checks();
 	check("system", "every call between the two threads was answered in time", queue.late == 0 && queue.full == 0);
+	end_checks();
 	printf("done %d\n", failures);
 	return failures ? 1 : 0;
 }

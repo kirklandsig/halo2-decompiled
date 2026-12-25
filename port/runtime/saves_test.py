@@ -213,7 +213,8 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     """The checks, each (state, call, what), and the program's lines. mark: puts test.py's mark into a folder made here; prefix: goes
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
-    parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("pair", pair)]
+    parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
+             ("pair", pair)]
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
     parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "power", "filled") for row in range(ROWS)]

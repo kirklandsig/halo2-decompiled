@@ -24,6 +24,7 @@
 #include "data_array.h"
 #include "network_voice.h"
 #include "kill_volumes.h"
+#include "program_lifecycle.h"
 #include "object_markers.h"
 #include "online_host.h"   /* the scripted headset's push to talk and what was heard */
 #include "system_link_test_host.h"
@@ -301,6 +302,7 @@ bool network_session_interface_get_user_xuid(long index, XUID *xuid);
 bool network_session_manager_host_system_link(void);
 bool network_session_manager_get_hosted_session(c_network_game_session **session);
 void session_search_menu_open(bool flag);
+void session_search_menu_close(void);
 long session_search_menu_next(long start);
 void session_search_menu_join(long index);
 const char *level_get_scenario_path(long campaign_id, long map_id);

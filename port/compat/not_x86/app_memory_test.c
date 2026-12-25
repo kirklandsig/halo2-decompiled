@@ -125,13 +125,9 @@ static void *failed_worker(void *unused)
 	return unused;
 }
 
-int port_low_main(int argc, uint32_t *argv)
+static void check_words(int argc, const uint32_t *argv)
 {
-	pthread_t thread;
 	char line[32];
-	CHECK(fegetround() == FE_TONEAREST);
-	if (fail_primary)
-		port_app_word((uintptr_t)session, "test high return");
 	CHECK(argc == 1 && !strcmp((char *)(uintptr_t)*argv, "game"));
 	CHECK(record[0] == (uintptr_t)sample && record[1] == 0x12345678);
 	puts("PASS native text stored in one game word");
@@ -145,6 +141,11 @@ int port_low_main(int argc, uint32_t *argv)
 	CHECK(port_app_mmap(NULL, 16384, both, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0) == MAP_FAILED);
 	CHECK(port_app_mprotect((void *)port_app_heap, 16384, both) == -1);
 	puts("PASS writable executable pages refused");
+}
+
+static void check_threads(uint32_t *argv)
+{
+	pthread_t thread;
 	CHECK(!pthread_create(&thread, NULL, foreign, NULL));
 	CHECK(!pthread_join(thread, NULL));
 	puts("PASS foreign callback on its original thread with a low stack");
@@ -165,6 +166,12 @@ int port_low_main(int argc, uint32_t *argv)
 	pthread_mutex_unlock(&lock);
 	CHECK(!port_app_pthread_join(thread, NULL));
 	puts("PASS signal during timeout and mutex reacquisition");
+}
+
+/* The game's clock stands still while the app is paused. The clock of its
+   files goes on. */
+static void check_clocks(void)
+{
 	struct timespec first, second;
 	session->pause_start = port_monotonic_ns();
 	port_app_clock_gettime(CLOCK_MONOTONIC, &first);
@@ -181,14 +188,31 @@ int port_low_main(int argc, uint32_t *argv)
 	CHECK(second.tv_sec >= first.tv_sec && second.tv_sec <= first.tv_sec + 1);
 	session->paused_duration = 0;
 	puts("PASS file clock after five seconds paused");
-	check_gap();
-	pthread_t writer;
+}
+
+static void check_pause(void)
+{
+	pthread_t player, writer;
 	session->pause = saving = 1;
-	CHECK(!pthread_create(&thread, NULL, resume, NULL));
+	CHECK(!pthread_create(&player, NULL, resume, NULL));
 	CHECK(!pthread_create(&writer, NULL, save, NULL));
 	port_app_frame();
-	CHECK(!pthread_join(thread, NULL) && !pthread_join(writer, NULL));
+	CHECK(!pthread_join(player, NULL) && !pthread_join(writer, NULL));
 	puts("PASS pause waits for the save");
+}
+
+int port_low_main(int argc, uint32_t *argv)
+{
+	pthread_t thread;
+	CHECK(fegetround() == FE_TONEAREST);
+	if (fail_primary)
+		port_app_word((uintptr_t)session, "test high return");
+	check_words(argc, argv);
+	check_threads(argv);
+	check_clocks();
+	check_gap();
+	check_pause();
+	/* The run ends as a worker fails while the game's own thread waits. */
 	CHECK(!port_app_pthread_create(&thread, NULL, failed_worker, NULL));
 	pthread_mutex_lock(&lock);
 	for (;;)

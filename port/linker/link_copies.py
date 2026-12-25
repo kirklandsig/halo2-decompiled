@@ -2,7 +2,6 @@
 
 import collections
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -117,7 +116,7 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
     done = list(kept_or_built(range(len(objs)), keep, make, jobs))
     copied = [k for k, (path, ok) in enumerate(done) if ok and path != objs[k]]
     if reuse:
-        delete_others(outdir, copied)
+        delete_others(outdir, dict((k, done[k][0].name) for k in copied))
     count = lambda sets: sum(len(names) for names in sets.values())
     failed = sum(1 for _, ok in done if not ok)
     calls = len(set(name for key, names in own_maps.items() for name in names if name not in aside.get(key, ())))
@@ -129,11 +128,11 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
         "; %d objects objcopy could not copy, linked as they are" % failed if failed else "")
 
 
-def delete_others(outdir, numbers):
-    """Deletes the copies that an earlier link of other objects left."""
-    ours = set("%05d" % k for k in numbers)
+def delete_others(outdir, copies):
+    """Deletes what an earlier link of other objects left beside these copies, {number: file name}, and their records."""
+    ours = set(copies.values()) | set("%05d.%s" % (k, end) for k in copies for end in ("cmd", "map"))
     for file in outdir.iterdir():
-        if file.is_file() and re.split(r"[_.]", file.name, maxsplit=1)[0] not in ours:
+        if file.is_file() and file.name not in ours:
             file.unlink()
 
 

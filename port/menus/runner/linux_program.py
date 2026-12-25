@@ -1,0 +1,86 @@
+"""The port's Linux program as the watch reads it: its process, its variables' addresses, its end."""
+import os
+import re
+import signal
+import subprocess
+
+from runner.press_times import linux_counter
+from runner.processes import descendants, end_game, process_start
+from runner.screens import MANAGER
+
+
+def symbol_address(image, name=MANAGER):
+    """A global's address in the run image (nm; link.py writes a Microsoft name's '@' as '~~'), or None."""
+    wanted = re.compile(r"^\??%s(?:$|[^\w])" % re.escape(name))
+    for address, symbol in image_data_symbols(image):
+        if wanted.match(symbol):
+            return address
+    return None
+
+
+def image_data_symbols(image):
+    """The run image's data symbols, [(address, name)], from one nm for every name a run looks up: a busy machine takes
+    half a second for an nm. They are read again when the image is another file or was linked again."""
+    try:
+        now = os.stat(image)
+        path, key = os.path.abspath(image), (now.st_mtime_ns, now.st_size, now.st_ino)
+        kept = IMAGE_SYMBOLS.get(path)
+        if kept is not None and kept[0] == key:
+            return kept[1]
+        out = subprocess.run(["nm", image], capture_output=True, text=True, errors="replace").stdout
+    except OSError:
+        return []
+    found = [(int(parts[0], 16), parts[2]) for parts in map(str.split, out.splitlines())
+             if len(parts) == 3 and parts[1] in "BbDd"]
+    if found:
+        # one entry an image, set whole: --parallel's threads read several
+        IMAGE_SYMBOLS[path] = (key, found)
+    return found
+
+
+IMAGE_SYMBOLS = {}    # the image's path -> (its change time, size and file, its data symbols)
+
+
+def find_game(pid, image):
+    real = os.path.realpath(image)
+    for p in descendants(pid):
+        try:
+            if os.path.realpath("/proc/%d/exe" % p) == real:
+                return p
+        except OSError:
+            continue
+    return None
+
+
+class LinuxProgram:
+    """The game of one Linux run, as the watch reads it: the process whose file is the run's IMAGE, its globals at the
+    image's own addresses, its seconds from its start, its end through port/play/link.py. WindowsProgram is the same
+    for a run of the Windows program (--windows)."""
+
+    def __init__(self, image):
+        self.image = image
+
+    def find(self, pid):
+        return find_game(pid, self.image)
+
+    def address(self, name):
+        return symbol_address(self.image, name)
+
+    def counter(self, folder):
+        return linux_counter(self.image, folder)
+
+    def started(self, game):
+        return process_start(game)
+
+    def end(self, game):
+        end_game(game)
+
+    def stop(self, game):
+        """Ends the program at once and without a word, as a machine whose power goes."""
+        try:
+            os.kill(game, signal.SIGKILL)
+        except OSError:
+            pass
+
+    def close(self):
+        pass

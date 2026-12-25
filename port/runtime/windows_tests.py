@@ -120,6 +120,9 @@ RUNS = {
         pads("Switch Pro Controllers that do not do as they are told", "switch-silent"),
         pads("a Switch Pro Controller's motor stop at the end", "switch-end"),
         pads("a Switch Pro Controller's motor stop at a crash", "switch-crash"),
+        pads("gamepads in two halves", "halves"),
+        pads("halves in the charging grip, and one that does not do as it is told", "halves-grip"),
+        pads("two halves that Windows shows as an Xbox pad too", "halves-beside"),
         pads("the crash report's motor stop", "crash"),
         pads("the time limit's motor stop", "timed", HALO2_PORT_WINDOWS_SECONDS="5"),
         pads("the main thread's stack overflow's motor stop", "overflow"),
@@ -147,6 +150,7 @@ RUNS = {
     "sse_fixup_test.cpp": [
         (None, {}),
         ("a fault it leaves ends in the crash report", {"HALO2_PORT_TEST_MODE": "crash"}),
+        ("a call to address 0 does too, and the report names who made it", {"HALO2_PORT_TEST_MODE": "nowhere"}),
     ],
 }
 # The runs whose program is linked once more over a Windows as strict as its documents (STRICT below), since Wine lets more
@@ -160,7 +164,7 @@ LETTERS = "with a space \u0418\u0433\u0440\u044b"
 LETTERS_LOCALE = "C.UTF-8"
 # the exit status of a mode, where it is not 0: the crash report gives 3, the time limit 5, an event of the text window the
 # system's 0xc000013a
-STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "playstation-crash": 3, "switch-crash": 3, "timed": 5,
+STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "nowhere": 3, "playstation-crash": 3, "switch-crash": 3, "timed": 5,
           "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A, "close": 0xC000013A,
           **output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS}
 # the modes in which Ctrl+C is typed: the line of the output it waits for, and how many times

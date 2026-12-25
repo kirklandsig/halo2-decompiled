@@ -4,9 +4,9 @@ them."""
 import struct
 
 from winplay import geometry, memory
-from winplay.player import aim, arms, common, device, level, look, view, volume, weapons
-from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS
-from winplay.tests.level_worlds import BackScripts, BackWorld, LevelWatcher
+from winplay.player import arms, common, device, look, weapons
+from winplay.tests.worlds import DeviceWorld
+from winplay.tests.level_worlds import BackWorld, LevelWatcher, answer_of, play
 
 
 class FireWorld(BackWorld):
@@ -83,23 +83,9 @@ def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=No
     boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
                       12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     w = (kind or FireWorld)([0.0, 0.0, 1.6], boxes, (9, 12), scene_end=20.0, **world)
-    w.yaw = 0.0
-    d = device.DeviceAnswer(dict(DEVICE_COLS))
-    d.state, d.set_at = "done", 0.0
-    v = volume.VolumeAnswer(dict(VOLUME_COLS))
-    v.state = "another level"
-    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, BackScripts(w, 2.0),
-                         (watcher or UnitWatcher)(w), ways=ways)
+    lv = answer_of(w, watcher or UnitWatcher, ways=ways)
     lv.retreat_on, lv.fight_on = retreat, fight
-    a = view.ViewAnswer(0.0, camera=(0, 1), device=d)
-    a.volume, a.level, a.phase, a.next_at, a.frame_time = v, lv, "device", 1e9, DeviceWorld.FRAME
-    samples, next_read = [], 0.0
-    while w.t < limit:
-        w.read()
-        if w.t >= next_read:
-            samples.append((w.t, w.values()))
-            next_read = round(w.t + read_every, 3)
-        a.poll(w, w.t, w.t, samples)
+    play(w, lv, limit, read_every)
     return w, lv
 
 
@@ -202,7 +188,7 @@ class SquadWorld(FightWorld):
 
 
 class RuleWorld(ClimbWorld):
-    """ClimbWorld whose look stick turns the view by the game's own rule (run.LookRule) with settings made up here, slowed
+    """ClimbWorld whose look stick turns the view by the game's own rule (look.py) with settings made up here, slowed
     near the enemy; whose enemy walks round in a circle; whose pad drops waiting steps; and where a shot tells only on the
     enemy's own width. LATE: the camera is a picture's, renewed each LATE seconds only; the look itself is in the control
     record (RECORD: it can be read)."""
@@ -213,7 +199,7 @@ class RuleWorld(ClimbWorld):
     def __init__(self, *args, circle=0.8, pace=1.2, late=0.0, record=True, **world):
         ClimbWorld.__init__(self, *args, **world)
         self.late, self.record, self.picture = late, record, None
-        self.rule = look.LookRule(self.CURVE, self.SIDE[0], (tuple(self.SIDE[1:]), tuple(self.UP)), tuple(self.SPEED))
+        self.rule = look.game_look.Look(self.CURVE, self.SIDE[0], (tuple(self.SIDE[1:]), tuple(self.UP)), tuple(self.SPEED))
         self.circle, self.pace, self.middle, self.look_held, self.first_told = circle, pace, list(self.foe), [0.0, 0.0], None
         self.dropped = 0
 
@@ -253,7 +239,8 @@ class RuleWorld(ClimbWorld):
         self.foe[1] = self.middle[1] + self.circle * self.math.sin(a)
         was, self.wall = self.foe_vital[0], True        # (what tells is worked out here)
         ClimbWorld.read(self)
-        part = [max(0.0, abs(v) - look.LOOK_DEAD) / (1.0 - look.LOOK_DEAD) for v in self.sticks["right"]]
+        dead = look.game_look.DEAD
+        part = [max(0.0, abs(v) - dead) / (1.0 - dead) for v in self.sticks["right"]]
         big, small = max(part), min(part)
         once = (1.0 + (small / big) ** 2) ** 0.5 if big > 0.0 else 1.0
         by = once * once if small > 0.1 * once else once
@@ -283,10 +270,11 @@ class RuleWatcher(FightWatcher):
 
     def value(self, spec):
         w, name = self.world, spec[0]
-        got = {look.LOOK_COUNT: len(w.CURVE), look.LOOK_SIDE: w.SIDE, look.LOOK_UP: w.UP, common.LOOK_SPEED: w.SPEED,
-               common.LOOK_HELP: w.AID, common.LOOK_AT_NOW: w.look_held}
-        got.update((look.LOOK_POINT % (4 * k), v) for k, v in enumerate(w.CURVE))
-        got[aim.LOOK_FACING] = [w.math.radians(w.yaw), w.math.radians(w.pitch)] if w.record else None
+        rule, curve = look.game_look, w.CURVE + [9.9] * 3       # (what lies past the curve's end is anything)
+        got = {rule.COUNT: len(w.CURVE), rule.RAMPS[0]: w.SIDE, rule.RAMPS[1]: w.UP, rule.SPEED: w.SPEED, rule.HELP: w.AID,
+               rule.HELD: w.look_held, rule.VIEW: [w.math.radians(w.yaw), w.math.radians(w.pitch)] if w.record else None}
+        got.update((rule.CURVE[k], curve[4 * k:4 * k + 4]) for k in range(2))
+        got = {look.our_spec(place): value for place, value in got.items()}
         return got[name] if name in got else FightWatcher.value(self, spec)
 
 

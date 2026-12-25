@@ -80,12 +80,11 @@ struct port_net_address
 
    A machine can be reached over more than one of its cards, and a search
    goes out on all of this one's, so the same datagram may be sent several
-   times: again is then 1, and number tells the far end's which it has had
-   already (a number is never used twice by one copy, nor soon by the next
-   one on the same PC, since it starts at a random one). for_whom is a mark
-   made from the name of the machine a datagram is for, and zeros in one
-   for everybody: the same private address can belong to another PC on
-   another of a machine's networks, and that PC has the session's key too. */
+   times: again is then 1, and number, a random one, tells the far end's
+   which it has had already. for_whom is a mark made from the name of the
+   machine a datagram is for, and zeros in one for everybody: the same private
+   address can belong to another PC on another of a machine's networks, and
+   that PC has the session's key too. */
 #define PORT_NET_FRAME_SIZE 60
 #define PORT_NET_FRAME_PLAIN 1     /* sent to a host address or a broadcast */
 #define PORT_NET_FRAME_SECURE 2    /* sent to a peer's secure address */
@@ -99,9 +98,9 @@ struct port_net_frame
 	unsigned char kind;            /* PORT_NET_FRAME_* */
 	unsigned char again;           /* 1: sent more than once, each time with this number */
 	unsigned char unused[2];
-	unsigned char number[4];
+	unsigned char number[4];       /* zeros in one that is sent once */
 	unsigned char for_whom[4];
-	unsigned char sender[0x24];    /* the sender's title address, as the game stores it */
+	unsigned char sender[0x24];    /* the sender's title address, as the game stores it; its other addresses in a secure one only */
 	unsigned char kid[8];          /* the key the sender's secure address was made under */
 };
 
@@ -120,6 +119,7 @@ struct port_net_frame
 #define PORT_NET_PORT_BASE_DEFAULT 30000
 #define PORT_NET_PORT_BASE_STEP 100
 #define PORT_NET_PORT_BASES 4
+#define PORT_NET_PORT_BASE_MOST (65535 - 1006)   /* the highest whose ports are all ports */
 
 #ifdef __cplusplus
 extern "C" {
@@ -188,9 +188,10 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
      the one the system sends to far hosts from (port_net_interface_worth,
      online_host_system.h); with none, there is no address. On Android,
      where the app has no network play, it is "off" when it is not set.
-   - PORT_ONLINE_PORT_BASE: the port base (0 to 65535). Without it, the
-     first of the bases above whose ports nobody has. The copy holds port
-     1003 plus the base across starts of the transport.
+   - PORT_ONLINE_PORT_BASE: the port base (0 to PORT_NET_PORT_BASE_MOST).
+     Without it, or with one that is none, the first of the bases above
+     whose ports nobody has. The copy holds port 1003 plus the base across
+     starts of the transport.
    port_net_title gives the address (4 bytes, network order) and the base;
    it returns 0 with an address and -1 without one (the base is filled
    either way). Without PORT_ONLINE_ADDRESS it looks at the interfaces at
@@ -225,7 +226,10 @@ void PORT_NET_CALL port_net_reload(void);
      the base. Where the host does not tell the hardware addresses it is
      random.
    - others, PORT_NET_OTHERS addresses of 4 bytes: this machine's on its
-     other cards, first those that can broadcast; zeros for none.
+     other cards, first those that can broadcast; zeros for none. When a
+     card with another address comes and port_net_keep is off, the address is
+     given up for one look, as for a better one, and the new one is among
+     them after it.
    0, or -1 (and zeros) without an address. */
 #define PORT_NET_NAME 6
 #define PORT_NET_OTHERS 4
@@ -233,11 +237,14 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others);
 
 /* where an address is: one of this machine's own; on the network of one of
    its cards, or one the system has a way of its own to; one
-   PORT_ONLINE_BROADCAST names; or none of these */
+   PORT_ONLINE_BROADCAST names; none of these; or no other machine's at all:
+   everybody's on a card's network, or a loopback one, unless this copy's
+   own address is one too */
 #define PORT_NET_PLACE_OWN 0
 #define PORT_NET_PLACE_NEAR 1
 #define PORT_NET_PLACE_NAMED 2
 #define PORT_NET_PLACE_FAR 3
+#define PORT_NET_PLACE_NOBODY 4
 int PORT_NET_CALL port_net_place(const unsigned char *address);
 
 /* 1 while the base is the port's own choice, not PORT_ONLINE_PORT_BASE's */
@@ -246,6 +253,9 @@ int PORT_NET_CALL port_net_base_chosen(void);
    port_net_report_bind does, once. The bases are tried again when the
    settings are read again (port_net_reload) */
 int PORT_NET_CALL port_net_base_refused(void);
+/* reads the settings again, and gives up the base the port chose, so that it
+   chooses one whose ports are free now */
+void PORT_NET_CALL port_net_base_anew(void);
 
 /* Lines on the standard error for the player, or for who helps the player,
    when the others' games do not show: a copy heard for the first time,

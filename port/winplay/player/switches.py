@@ -73,8 +73,8 @@ class Switches:
     def moved_by(self, at):
         """The level's switches and machines, but for its doors, near the place AT: {object index: how far it is on its way,
         0 to 1}."""
-        w, got = self.watcher, {}
-        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects"):
+        w, got = self.program(), {}
+        if w is None:
             return got
         for index, kind, obj in w.objects((OBJECT_MACHINE, OBJECT_SWITCH)):
             raw = w.read_at(obj, MACHINE_AT["open"] + 4)

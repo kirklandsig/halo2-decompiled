@@ -37,8 +37,10 @@
 #include <string.h>
 #include <time.h>
 
-#include "graphics.h"
+#include "graphics_target.h"
+#include "graphics_time.h"
 #ifdef PORT_ANDROID_APP
+#include "graphics_shapes.h"
 #include "../android/host/pictures.h"
 #endif
 

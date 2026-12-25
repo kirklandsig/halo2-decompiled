@@ -5,12 +5,12 @@
    game has few words for a drive that fails, and on a PC they are the
    wrong ones: when a copy of a map cannot be written, because the disk is
    full or the folder may not be written to, it says that the disc is dirty
-   or damaged (the same words as for a map that cannot be read), and when a
-   profile cannot be made for one of those reasons, that there are too many
-   profiles. This file writes the true reason, a line for the player
-   (host_player.h): on the standard error, on Windows in the text window
-   too, and on Linux in a message window where the game was started with no
-   terminal:
+   or damaged, or in a lobby that a player failed to load the map (the same
+   words as for a map that cannot be read), and when a profile cannot be made
+   for one of those reasons, that there are too many profiles. This file
+   writes the true reason, a line for the player (host_player.h): on the
+   standard error, on Windows in the text window too, and on Linux in a
+   message window where the game was started with no terminal:
 
    - port_drives_start, at the game's start (its call for the utility
      drive): whether the drives' folders can be made and written to,
@@ -18,10 +18,9 @@
      copy of the game has one of the same folders. Two would write over
      each other's maps and saved games (the console's game opens those files
      for itself alone, and the runtime does not enforce that), so the second
-     one ends. It
-     also has the saves that were ended in the middle of their making taken
-     away (console.c, port_saves_start), and the copy of the menu's map
-     and those of maps the player has no longer emptied
+     one ends. It also has the saves that were ended in the middle of their
+     making taken away (console.c, port_saves_start), and the copy of the
+     menu's map and those of maps the player has no longer emptied
      (port_menu_copy_empty, port_copies_compare);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
@@ -268,9 +267,10 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 				"written, whatever reason the game gives. Make room and save again.", shown);
 		else
 			snprintf(line, sizeof(line), "the disk of %s is full: the game could not write its copy of a map, "
-				"its settings or a level's checkpoint there. Its own words for the first are a dirty or damaged disc; "
-				"your copy of the game is not to blame. Without the checkpoint a death begins the level anew. Make "
-				"room (it keeps up to 1.5 GB there) and start it again.", shown);
+				"its settings or a level's checkpoint there. Its own words for the first are a dirty or damaged disc, "
+				"or in a lobby that you failed to load the map; your copy of the game is not to blame. Without the "
+				"checkpoint a death begins the level anew. Make room (it keeps up to 1.5 GB there) and start it "
+				"again.", shown);
 		break;
 	case PORT_KIND_FORBIDDEN:
 		if (group == PORT_GROUP_SAVES)

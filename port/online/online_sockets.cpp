@@ -92,22 +92,22 @@ static int port_option(int level, int name)
 
 const unsigned char port_frame_magic[4] = { PORT_NET_MAGIC[0], PORT_NET_MAGIC[1], PORT_NET_MAGIC[2], PORT_NET_MAGIC[3] };
 
-/* a header of this machine's, with the next running number; for_whom NULL:
-   for everybody */
+/* A header of this machine's; for_whom NULL: for everybody. The machine's
+   other addresses are for the members of its session, who have them from
+   the game and compare the whole address; nobody else is told of the PC's
+   other networks */
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const XNADDR *for_whom)
 {
-	static DWORD number;
 	XNADDR own;
-	if (!number && port_net_random(&number, sizeof(number)))
-		number = port_net_milliseconds();
 	memset(frame, 0, sizeof(*frame));
 	memcpy(frame->magic, port_frame_magic, sizeof(frame->magic));
 	frame->kind = (unsigned char)kind;
-	port_write_le32(frame->number, ++number);
 	if (for_whom)
 		port_write_le32(frame->for_whom, port_mark_of(for_whom));
 	port_own_address(&own, NULL);
 	memcpy(frame->sender, &own, sizeof(frame->sender));
+	if (kind != PORT_NET_FRAME_SECURE)
+		memset(frame->sender + port_address_others, 0, PORT_NET_OTHERS * 4);
 	if (kid)
 		memcpy(frame->kid, kid, sizeof(frame->kid));
 }
@@ -155,12 +155,22 @@ bool port_came_before(long s, const port_net_frame *frame)
 	return false;
 }
 
-/* sends one datagram each of the ways: the byte count when one is sent, or
-   the last failure */
+/* Sends one datagram each of the ways: the byte count when one is sent, or
+   the last failure; with no way at all, no route. The number of one that goes
+   several ways is random: whoever could tell the next one would send a
+   datagram with it first, and this machine's own would be dropped as one that
+   came before */
 int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *ways, int count)
 {
-	int sent = -1, reason = PORT_NET_ERROR_OTHER, detail = 0;
+	int sent = -1, reason = PORT_NET_ERROR_UNREACHABLE, detail = 0;
 	frame->again = count > 1;
+	if (frame->again)
+	{
+		static DWORD number;
+		if (port_net_random(&number, sizeof(number)))
+			number += port_net_milliseconds() | 1;
+		port_write_le32(frame->number, number);
+	}
 	for (int i = 0; i < count; i++)
 	{
 		int result = port_net_send_frame(s, frame, buffer, length, &ways[i]);
@@ -383,45 +393,44 @@ static unsigned port_taken_time;                  /* the host's clock when it wa
 
 void port_ports_anew(void) { port_taken.family = 0; }
 
+/* whether the port of the setting's own base is still taken */
+static bool port_still_taken(void)
+{
+	int reason = port_net_last_reason(), detail = port_net_last_detail();
+	int s = port_net_socket(port_taken.family, PORT_NET_DATAGRAM);
+	if (s >= 0 && port_net_bind(s, &port_taken) == 0)
+		port_taken.family = 0;
+	if (s >= 0)
+		port_net_close(s);
+	port_net_set_last(reason, detail);
+	return port_taken.family != 0;
+}
+
 bool port_is_taken(void)
 {
 	unsigned now = port_net_milliseconds();
-	if (port_net_base_refused())
+	bool again = now - port_taken_time >= port_taken_again;
+	if (!port_net_base_refused())
 	{
-		if (now - port_taken_time >= port_taken_again)
+		if (!port_taken.family)
+			return false;
+		if (!port_taken_shown)
 		{
-			port_taken_time = now;
-			port_net_reload();
-			port_net_title(NULL, NULL);        /* it tries the bases */
+			port_taken_shown = true;
+			return false;
 		}
-		return port_net_base_refused() != 0;
 	}
-	if (!port_taken.family)
-		return false;
-	if (!port_taken_shown)
-	{
-		port_taken_shown = true;
-		return false;
-	}
-	if (now - port_taken_time >= port_taken_again && port_net_base_chosen())
-	{
-		/* another program took a port of this copy's set after the choice:
-		   the game asks again, with the same base */
-		port_net_reload();
-		port_taken.family = 0;
-	}
-	else if (now - port_taken_time >= port_taken_again)
-	{
-		int reason = port_net_last_reason(), detail = port_net_last_detail();
-		int s = port_net_socket(port_taken.family, PORT_NET_DATAGRAM);
-		if (s >= 0 && port_net_bind(s, &port_taken) == 0)
-			port_taken.family = 0;
-		if (s >= 0)
-			port_net_close(s);
-		port_net_set_last(reason, detail);
-		port_taken_time = now;
-	}
-	return port_taken.family != 0;
+	if (!again)
+		return true;
+	port_taken_time = now;
+	if (!port_net_base_chosen())
+		return port_still_taken();
+	/* the port chooses its base: a set that is free now, since another
+	   program may keep the port it has */
+	port_taken.family = 0;
+	port_net_base_anew();
+	port_net_title(NULL, NULL);
+	return port_net_base_refused() != 0;
 }
 
 /* the game binds its datagram ports on any address

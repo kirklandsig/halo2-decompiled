@@ -11,6 +11,7 @@
 PORT_VULKAN_CALLS(X)
 #undef X
 VkResult (*real_version)(uint32_t *);
+VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
 void (*real_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
 VkResult (*real_image_most)(VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, VkFlags,
@@ -249,6 +250,7 @@ __attribute__((constructor)) static void watch_start(void)
 	PORT_VULKAN_CALLS(X)
 #undef X
 	real_version = (VkResult (*)(uint32_t *))dlsym(l, "vkEnumerateInstanceVersion");
+	*(void **)&real_layers = dlsym(l, "vkEnumerateInstanceLayerProperties");
 	real_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(l,
 		"vkGetPhysicalDeviceProperties2");
 	*(void **)&real_features2 = dlsym(l, "vkGetPhysicalDeviceFeatures2");

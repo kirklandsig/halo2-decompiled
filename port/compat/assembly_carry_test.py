@@ -16,13 +16,13 @@ the compiler's own output. It fails where the compiler writes the register there
 Needs clang. It checks itself first, on a piece of code in which the compiler does write the register."""
 
 import concurrent.futures
-import importlib.util
-import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import game_tests
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANT = """int f(int *a, int b)
@@ -145,34 +145,22 @@ def judge(listing):
     return got
 
 
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def main():
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(ROOT / "port"))
-    os.chdir(ROOT)
-    probe, link = load("probe", "port/probe.py"), load("link", "port/link.py")
-    game = load("blocks", "port/compat/game_build_blocks_test.py")
-    levels = (("-O0", ["-O0"]), ("-O2", ["-O2"] + link.GAME_OPT_FLAGS["clang"]))
+    compiler = game_tests.Compiler()
     systems = (("Linux", None), ("Windows", "--target=i686-pc-windows-msvc"))
     failed = total = 0
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(6) as pool:
         def compiled(source, target, flags):
-            command = [target if target and c.startswith("--target=") else c for c in game.game_command(probe, source, folder)]
+            command = [target if target and c.startswith("--target=") else c for c in compiler.command(source, folder)]
             return subprocess.run(command[:-1] + flags + ["-S", "-mllvm", "-x86-asm-syntax=intel", "-o", "-", command[-1]], capture_output=True,
                                   text=True, errors="replace")
         plant = Path(folder) / "plant.cpp"
         plant.write_text(PLANT)
-        if not any(wrong for _, _, wrong, _ in judge(compiled(str(plant), None, levels[1][1]).stdout)):
+        if not any(wrong for _, _, wrong, _ in judge(compiled(str(plant), None, compiler.levels["-O2"]).stdout)):
             print("FAIL the check itself: it does not see a register that the compiler writes")
             return 1
         runs = [(source, system, level, pool.submit(compiled, source, target, flags)) for source in candidates()
-                for system, target in systems for level, flags in levels]
+                for system, target in systems for level, flags in compiler.levels.items()]
         for source, system, level, run in runs:
             done = run.result()
             if done.returncode:

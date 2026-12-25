@@ -34,7 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_shapes.h"
 
 #define PORT_SHAPES_NAME "halo2 port shapes\n"
 #define PORT_SHAPES_VERSION 2u           /* one more when a key's numbers change their meaning */

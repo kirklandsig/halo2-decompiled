@@ -13,7 +13,7 @@ goals of PAST it runs, and fights only what holds it up."""
 
 import math
 
-from winplay.driver_rules import goal_now, insert_goals, stand_still, step_at
+from winplay.driver_rules import Rule, goal_now, stand_still, step_at
 
 LEVEL = 112                     # the ninth level, by its count of trigger volumes
 GOAL, STEP = "board9", "board"  # the driver's name for its last fight, and the word of its step
@@ -103,21 +103,22 @@ def goes_on(driver, tick, pos):
     return tick - since <= GIVE_UP
 
 
-class Boarding:
+class Boarding(Rule):
     """The car before all else, and the ways that are run."""
 
     USES = ("dry", "enemy", "fight", "fight_end", "later_board", "later_go", "later_hunt", "later_level", "later_sample", "later_stop",
             "later_walk", "log", "middle_of_actor", "passed", "restored", "send", "shield", "take", "where")
-    NEEDS = ()
+    NEEDS = ("levels.later.LEVELS", "levels.later.ALL_GOALS")
 
     @classmethod
-    def begin(cls, names):
+    def begin(cls, parts):
         """The goal at the ramp's foot put into the driver's list of the ninth level."""
-        later = names.get("later")
-        level = getattr(later, "LEVELS", {}).get(LEVEL)
+        later = parts.levels.later
+        level = later.LEVELS.get(LEVEL)
         if level is not None and FOOT not in level["goals"] and BEFORE in level["goals"]:
             i = level["goals"].index(BEFORE) + 1
-            insert_goals(later, LEVEL, level["goals"][:i] + (FOOT,) + level["goals"][i:])
+            level["goals"] = level["goals"][:i] + (FOOT,) + level["goals"][i:]
+            later.ALL_GOALS = tuple(goal for one in later.LEVELS.values() for goal in one["goals"])
             level["waits"][FOOT] = (("fall", FOOT_AT + (1.5,), ("near", FOOT_AT, 0.5), ("ticks", 600)),)
         return True
 

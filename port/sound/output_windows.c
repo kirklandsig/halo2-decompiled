@@ -54,7 +54,7 @@ static int started;
    all its blocks: from the open, and again after it ran dry. */
 static int paused;
 /* The channels the device was opened with: the output's, or two when it
-   refused six (fold_down). */
+   refused six (sound_fold_down). */
 static unsigned device_channels;
 
 /* The system writes the state from a thread of its own. */
@@ -112,19 +112,6 @@ static int device_lost(void)
     return 0;
 }
 
-/* Six speakers on a device that takes only two: the front pair, with the
-   centre and the rear at the usual 0.707 (181 parts in 256) on their
-   sides; the low frequency is left out. */
-static void fold_down(int16_t *pair, const int16_t *six, unsigned frames)
-{
-    for (unsigned i = 0; i < frames; ++i, six += sound_output_most)
-        for (unsigned side = 0; side < 2; ++side) {
-            long sum = six[speaker_front_left + side] +
-                       (six[speaker_centre] + (long)six[speaker_rear_left + side]) * 181 / 256;
-            *pair++ = (int16_t)(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
-        }
-}
-
 static int wave_play(const int16_t *frames_in, unsigned frames)
 {
     if (!device) /* none opened at the start */
@@ -145,7 +132,7 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     if (device_channels == sound_output_channels())
         memcpy(set->samples[next], frames_in, frames * device_channels * sizeof(*frames_in));
     else
-        fold_down(set->samples[next], frames_in, frames);
+        sound_fold_down(set->samples[next], frames_in, frames);
     memset(block, 0, sizeof(*block));
     block->data = (char *)set->samples[next];
     block->length = frames * device_channels * sizeof(*frames_in);
@@ -344,7 +331,6 @@ unsigned sound_windows_speakers(void)
    call takes no notice (0). 0 when no device opens. */
 static int open_device(void)
 {
-    static int told;
     union {
         struct port_wave_format plain;
         unsigned char bytes[wave_extended_bytes];
@@ -372,10 +358,8 @@ static int open_device(void)
         return 0;
     }
     paused = 1;
-    if (device_channels != channels && !told) {
-        fputs("sound: windows output: the device takes no six channels, playing them as two\n", stderr);
-        told = 1;
-    }
+    if (device_channels != channels)
+        sound_tell_folded("windows");
     return 1;
 }
 

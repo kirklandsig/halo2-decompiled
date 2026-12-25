@@ -177,6 +177,8 @@ static int port_vk_allocate_read(VkMemoryRequirements const *requirements, int b
 	return port_vk_allocate(requirements, seen | coherent, memory);
 }
 
+/* all of a piece. It has to be mapped to its end for that: a mapping that
+   ends earlier must end on a step of the card's own (nonCoherentAtomSize) */
 static VkMappedMemoryRange port_vk_all_of(VkDeviceMemory memory)
 {
 	VkMappedMemoryRange range;

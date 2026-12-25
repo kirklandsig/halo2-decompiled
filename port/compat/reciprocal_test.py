@@ -102,6 +102,53 @@ def blocks(folder):
     return ran.returncode
 
 
+def run(command):
+    return subprocess.run([str(word) for word in command], cwd=ROOT, capture_output=True, text=True, errors="replace")
+
+
+def made(what, command):
+    """whether a part of the Windows programs was built; what went wrong is printed"""
+    done = run(command)
+    if done.returncode:
+        print(done.stdout + done.stderr)
+        print("FAIL: %s was not built" % what)
+    return not done.returncode
+
+
+# the three Windows programs: the optimiser's level and the source (None: ASKS); the first alone needs no runtime
+PROGRAMS = {"table": ("-O2", "reciprocal_test.c"), "asks": ("-O1", None), "blocks": ("-O1", "reciprocal_block_test.c")}
+
+
+def windows_objects(probe, folder):
+    """{part: its object} of the programs and of the runtime, or None"""
+    compat = str(ROOT / "port/compat")
+    cc = ["clang", "--target=i686-pc-windows-msvc", "-w"] + probe.HOST_FP_FLAGS + ["-I", compat]
+    host = [word for d in probe.host_include_dirs() for word in ("-idirafter", d)]
+    (folder / "asks.c").write_text(ASKS)
+    objects = {part: folder / (part + ".obj") for part in ["runtime", *PROGRAMS]}
+    if not made("the runtime", probe.windows_runtime_command(probe.settings(compat=compat), objects["runtime"])):
+        return None
+    for part, (optimise, source) in PROGRAMS.items():
+        source = Path(compat, source) if source else folder / "asks.c"
+        if not made("the program %s" % part, cc + [optimise, "-c", source, "-o", objects[part]] + host):
+            return None
+    return objects
+
+
+def windows_checks(wine, programs, more):
+    """runs the three programs of one C library: how many of them fail"""
+    failed, clean = 0, {name: value for name, value in os.environ.items() if name != SETTING}
+    for part, arguments in (("table", more), ("blocks", [])):
+        ran = subprocess.run([wine, str(programs[part])] + arguments, env=clean, capture_output=True, text=True,
+                             errors="replace", stdin=subprocess.DEVNULL)
+        text = ran.stdout.replace("\r", "")
+        print(text, end="")
+        if ran.returncode or "ok: " not in text:
+            print("FAIL: the program %s (exit status %d)" % (part, ran.returncode))
+            failed += 1
+    return failed + (setting_read([wine, str(programs["asks"])]) != 0)
+
+
 def windows(more):
     """the three programs as Windows programs, with each C library: 0 when every check of every one passes"""
     sys.path.insert(0, str(ROOT / "port"))
@@ -116,61 +163,29 @@ def windows(more):
     for name in ("DISPLAY", "WAYLAND_DISPLAY"):
         os.environ.pop(name, None)
     with tempfile.TemporaryDirectory() as name:
-        folder = Path(name)
-
-        def run(command):
-            return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, errors="replace")
-
-        def made(what, command):
-            done = run(command)
-            if done.returncode:
-                print(done.stdout + done.stderr)
-                print("FAIL: %s was not built" % what)
-            return not done.returncode
-
-        compat = str(ROOT / "port/compat")
-        cc = ["clang", "--target=i686-pc-windows-msvc", "-w"] + probe.HOST_FP_FLAGS + ["-I", compat]
-        host = [word for d in probe.host_include_dirs() for word in ("-idirafter", d)]
-        (folder / "asks.c").write_text(ASKS)
-        objects = {part: folder / (part + ".obj") for part in ("runtime", "table", "asks", "blocks")}
-        sources = {"table": ("-O2", compat + "/reciprocal_test.c"), "asks": ("-O1", str(folder / "asks.c")),
-                   "blocks": ("-O1", compat + "/reciprocal_block_test.c")}
-        runtime = probe.windows_runtime_command(probe.settings(compat=compat), objects["runtime"])
-        if not made("the runtime", runtime):
+        folder, failed = Path(name), 0
+        objects = windows_objects(probe, folder)
+        if not objects:
             return 1
-        for part, (optimise, source) in sources.items():
-            if not made("the program %s" % part, cc + [optimise, "-c", source, "-o", str(objects[part])] + host):
-                return 1
         start, bad = probe.windows_start_objects(folder, run)
         if not start:
             print("FAIL: the start-up's %s was not built" % bad)
             return 1
         libraries = probe.windows_import_libraries(tools, dll_dir, folder, run)
         system = probe.windows_decorated_libraries(tools, dll_dir, folder, run, list(start.values()))[0]
-        failed = 0
         for library in probe.WINDOWS_C_LIBRARIES:
             if library not in libraries:
                 print("not run: no %s.dll in %s" % (library, dll_dir))
                 return 2
-            programs = {}
-            for part in sources:
-                programs[part] = folder / ("%s-%s.exe" % (part, library))
+            programs = {part: folder / ("%s-%s.exe" % (part, library)) for part in PROGRAMS}
+            for part, program in programs.items():
                 parts = [objects[part]] + ([] if part == "table" else [objects["runtime"]])
                 if not made("the program %s with %s" % (part, library), [tools["lld"]] + probe.WINDOWS_LINK_FLAGS +
-                            ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(programs[part])] +
-                            [str(o) for o in parts + [start["start"], start[library], libraries[library][0]] + system]):
+                            ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:%s" % program] + parts +
+                            [start["start"], start[library], libraries[library][0]] + system):
                     return 1
             print("with %s.dll:" % library)
-            clean = {name: value for name, value in os.environ.items() if name != SETTING}
-            for part, arguments in (("table", more), ("blocks", [])):
-                ran = subprocess.run([wine, str(programs[part])] + arguments, env=clean, capture_output=True, text=True,
-                                     errors="replace", stdin=subprocess.DEVNULL)
-                text = ran.stdout.replace("\r", "")
-                print(text, end="")
-                if ran.returncode or "ok: " not in text:
-                    print("FAIL: the program %s (exit status %d)" % (part, ran.returncode))
-                    failed += 1
-            failed += setting_read([wine, str(programs["asks"])]) != 0
+            failed += windows_checks(wine, programs, more)
         return 1 if failed else 0
 
 

@@ -9,7 +9,7 @@ import struct
 
 from winplay.geometry import bearing, flat, frame_to_world, off, off_leg
 from winplay.memory import UNIT_CENTRE
-from winplay.player.common import LOOK_LEAST, OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT
+from winplay.player.common import OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT
 
 NOTES_KEPT = 40                 # the flights the report keeps
 FLY_FROM = 9.0                  # a vehicle this near a place of the "board" line is one to take
@@ -54,8 +54,8 @@ class Riding:
 
     def seat_now(self):
         """What the player's unit sits in: {"index", "address", "seat"}, or None on foot."""
-        w = self.watcher
-        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects"):
+        w = self.program()
+        if w is None:
             return None
         me = w.object_address(self.watch_value(PLAYER_UNIT_HANDLE))
         raw = w.read_at(me + OBJECT_PARENT, 4) if me else None
@@ -277,7 +277,7 @@ class Riding:
         else:
             ahead = 1.0 if far > FLY_FAR or f["at"] < last - 1 else 0.6 if far > FLY_MID else 0.35
         side, up = (max(-60.0, min(60.0, e)) for e in (side if abs(side) >= 1.0 else 0.0, up if abs(up) >= 2.0 else 0.0))
-        v, long = self.rule.push(side, up, LOOK_LEAST, self.look_held())
+        v, long = self.rule.push(side, up, self.least_push(view), self.look_held())
         a, b = self.look_stick(view, v)
         steps = [("drop", []), ("stick", ["left", "0", "%.2f" % ahead])]
         if a or b:

@@ -131,15 +131,6 @@ static int port_vk_broke(VkResult result, char const *what)
 	return 0;
 }
 
-/* one thing destroyed, where it was made */
-#define PORT_VK_GO(destroy, handle) \
-	do \
-	{ \
-		if (handle) \
-			destroy(port_vk_device, handle, NULL); \
-		handle = VK_NULL_HANDLE; \
-	} while (0)
-
 /* nothing is out from here on: no commands, no count awaited (a visibility
    test whose count was still out keeps what it has: graphics_visibility.c),
    nothing carried. The command buffers go first, with the commands of one
@@ -283,6 +274,7 @@ static void port_vk_release_device(void)
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
 		PORT_VK_GO(vkDestroyFence, port_vk_fences[i]);
 	PORT_VK_GO(vkDestroyFence, port_vk_idle_fence);
+	port_vk_idle_out = 0;
 #ifdef PORT_VK_ROOM_WATCH
 	port_window_room_driver(NULL);
 #endif
@@ -550,6 +542,13 @@ static void port_vk_open_again(int take)
 	   an image or a texture is made from it */
 	port_raster_wait(PORT_STEP_BACKEND);
 	pthread_mutex_lock(&port_vulkan_lock);
+	/* (the program's end had the lock before: what it let go stays so) */
+	if (__atomic_load_n(&port_vk_ending, __ATOMIC_ACQUIRE))
+	{
+		pthread_mutex_unlock(&port_vulkan_lock);
+		port_stop_end();
+		return;
+	}
 	if (back)
 	{
 		/* from a card that still draws: its commands end, its counts are

@@ -332,7 +332,10 @@ bool port_source_fits(const XNADDR *sender, const unsigned char *source)
    all, and a second copy on one PC has ports of its own that a broadcast
    does not reach. They are kept for port_neighbour_time, which is longer
    than a player looks for a game or waits in a lobby. The oldest gives way
-   to a new one. */
+   to a new one.
+   Nothing proves who sent such a datagram. So a machine heard from a second
+   address is one more entry and leaves the first as it is: a stranger that
+   says hello in another's name takes nothing from it. */
 struct port_neighbour
 {
 	bool used;
@@ -349,18 +352,24 @@ bool port_same_machine(const XNADDR *a, const XNADDR *b)
 	return memcmp((const BYTE *)a + 8, (const BYTE *)b + 8, 2 + PORT_NET_NAME) == 0;
 }
 
-static port_neighbour *port_find_neighbour(const XNADDR *address)
+/* the machine as it is heard from this host address */
+static port_neighbour *port_find_neighbour(const XNADDR *address, const unsigned char *source)
 {
 	for (int i = 0; i < port_neighbour_room; i++)
-		if (port_neighbours[i].used && port_same_machine(&port_neighbours[i].address, address))
+		if (port_neighbours[i].used && port_same_machine(&port_neighbours[i].address, address) &&
+			memcmp(port_neighbours[i].source, source, 4) == 0)
 			return &port_neighbours[i];
 	return NULL;
 }
 
+/* whether an address is on a network of this PC's cards, or one the settings name */
+static bool port_is_here(int place)
+{
+	return place == PORT_NET_PLACE_OWN || place == PORT_NET_PLACE_NEAR || place == PORT_NET_PLACE_NAMED;
+}
+
 /* A datagram of another copy came from this host address: true when the
-   copy is a new one. The way it came last stays its way as long as it is
-   in use, so that a machine heard over two of its cards does not change
-   from one to the other all the time. Only a machine of this network, or
+   copy was not heard from there before. Only a machine of this network, or
    one the settings name, is kept: what is sent to one goes to the address
    the datagram said it came from. One address has as many places as a PC
    can have copies with ports of their own choice, or somebody could have
@@ -369,10 +378,10 @@ bool port_heard(const XNADDR *sender, const port_net_address *from)
 {
 	XNADDR own;
 	if (from->family != PORT_NET_FAMILY_IPV4 || !port_is_machine(sender) || !port_own_address(&own, NULL) ||
-		port_same_machine(sender, &own) || port_net_place(from->address) == PORT_NET_PLACE_FAR)
+		port_same_machine(sender, &own) || !port_is_here(port_net_place(from->address)))
 		return false;
 	unsigned now = port_net_milliseconds();
-	port_neighbour *entry = port_find_neighbour(sender);
+	port_neighbour *entry = port_find_neighbour(sender, from->address);
 	bool is_new = !entry;
 	if (is_new)
 	{
@@ -393,83 +402,82 @@ bool port_heard(const XNADDR *sender, const port_net_address *from)
 		if (there >= PORT_NET_PORT_BASES)
 			entry = oldest;
 		entry->used = true;
+		entry->address = *sender;
+		memcpy(entry->source, from->address, 4);
 		port_net_report_heard(from->address, port_address_base(sender));
 	}
-	else if (memcmp(entry->source, from->address, 4) != 0 && now - entry->time < port_association_silence)
-		return false;
-	entry->address = *sender;
-	memcpy(entry->source, from->address, 4);
 	entry->time = now;
 	return is_new;
 }
 
 /* ---- the ways to a machine ----
    The host addresses, each with the port, that a datagram for a machine's
-   game port goes to; how many there are, at least one and at most
-   port_way_room. While the machine is heard, the one its datagrams come
-   from. Before that, or when it has fallen silent, each address it may
-   have here: the last it was heard from, and those its console address
-   names that are on a network of this machine's cards. Which of them is
-   the right one is not known then: a virtual machine's network has the
-   same addresses on every PC, and the mark (port_mark_of) keeps a
-   datagram that comes to the wrong one from being taken. With none of
-   those, the first address of all, and the system finds the way or does
-   not */
+   game port goes to: how many there are, at most port_way_room. While the
+   machine is heard under a session's key, the one its datagrams come from.
+   Before that, or when it has fallen silent, each address it may have here:
+   the last it was heard from, those its console address names that are on a
+   network of this PC's cards, and those a datagram in its name came from.
+   Which of them is the right one is not known then: a virtual machine's
+   network has the same addresses on every PC, and the mark (port_mark_of)
+   keeps a datagram that comes to the wrong one from being taken. With none
+   of those, the first address of all, if it is another network's, and the
+   system finds the way or does not. This machine itself is sent to over the
+   loopback interface alone */
 const unsigned port_way_fresh = 3000;             /* milliseconds */
+
+/* whether the machine may have an address that it names: one of this PC's
+   own is another's only when that is a second copy here, with other ports */
+static bool port_may_be_at(const XNADDR *address, const BYTE *named)
+{
+	if (named[0] == 0 || named[0] >= 224)
+		return false;
+	unsigned own_base = 0;
+	int place = port_net_place(named);
+	port_net_title(NULL, &own_base);
+	return port_is_here(place) && (place != PORT_NET_PLACE_OWN || port_address_base(address) != own_base);
+}
+
+/* one more way, unless it is there already or there is no room; how many there are now */
+static int port_add_way(port_net_address *ways, int count, const void *host)
+{
+	for (int i = 0; i < count; i++)
+		if (memcmp(ways[i].address, host, 4) == 0)
+			return count;
+	if (count == port_way_room)
+		return count;
+	memset(&ways[count], 0, sizeof(ways[count]));
+	ways[count].family = PORT_NET_FAMILY_IPV4;
+	memcpy(ways[count].address, host, 4);
+	return count + 1;
+}
 
 int port_ways(const XNADDR *address, unsigned game_port, port_net_address *ways)
 {
 	const port_association *entry = port_find_peer(address);
-	const port_neighbour *neighbour = port_find_neighbour(address);
-	unsigned now = port_net_milliseconds(), base = port_address_base(address), own_base = 0;
-	const BYTE *source = NULL;
-	unsigned silent = 0;
+	bool heard = entry && entry->heard, sure = heard && port_net_milliseconds() - entry->heard_time < port_way_fresh;
+	const BYTE *named;
+	XNADDR own;
 	int count = 0;
-	if (entry && entry->heard)
+	if (port_own_address(&own, NULL) && memcmp(address, &own, sizeof(own)) == 0)
 	{
-		source = entry->source;
-		silent = now - entry->heard_time;
+		DWORD loopback = port_loopback();
+		count = port_add_way(ways, count, &loopback);
+		sure = true;
 	}
-	if (neighbour && (!source || now - neighbour->time < silent))
-	{
-		source = neighbour->source;
-		silent = now - neighbour->time;
-	}
-	port_net_title(NULL, &own_base);
-	const BYTE *candidates[port_way_room] = { source };
-	int most = source && silent < port_way_fresh ? 1 : port_way_room;
-	for (int i = 1; i < most; i++)
-		candidates[i] = port_address_at(address, i - 1);
-	for (int i = 0; i < most; i++)
-	{
-		const BYTE *candidate = candidates[i];
-		static const BYTE none[4] = { 0, 0, 0, 0 };
-		bool there = false;
-		if (!candidate || memcmp(candidate, none, 4) == 0 || candidate[0] >= 224)
-			continue;
-		for (int j = 0; j < count; j++)
-			there = there || memcmp(ways[j].address, candidate, 4) == 0;
-		int place = candidate == source ? PORT_NET_PLACE_NEAR : port_net_place(candidate);
-		/* an address of this machine's own is the other's only when it is a
-		   second copy here */
-		if (there || place == PORT_NET_PLACE_FAR || (place == PORT_NET_PLACE_OWN && base == own_base))
-			continue;
-		memset(&ways[count], 0, sizeof(ways[count]));
-		ways[count].family = PORT_NET_FAMILY_IPV4;
-		memcpy(ways[count].address, candidate, 4);
-		count++;
-	}
-	if (!count)
-	{
-		memset(&ways[0], 0, sizeof(ways[0]));
-		ways[0].family = PORT_NET_FAMILY_IPV4;
-		memcpy(ways[0].address, address, 4);
-		count = 1;
-	}
+	if (heard)
+		count = port_add_way(ways, count, entry->source);
+	for (int i = 0; !sure && (named = port_address_at(address, i)) != NULL; i++)
+		if (port_may_be_at(address, named))
+			count = port_add_way(ways, count, named);
+	for (int i = 0; !sure && i < port_neighbour_room; i++)
+		if (port_neighbours[i].used && port_same_machine(&port_neighbours[i].address, address))
+			count = port_add_way(ways, count, port_neighbours[i].source);
+	if (!count && port_net_place((const BYTE *)address) == PORT_NET_PLACE_FAR)
+		count = port_add_way(ways, count, address);
 	for (int i = 0; i < count; i++)
 	{
 		port_write_be16(ways[i].port, game_port);
-		if (!port_add_base(&ways[i], base))
+		if (!port_add_base(&ways[i], port_address_base(address)))
 			return 0;
 	}
 	return count;

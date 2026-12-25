@@ -1,0 +1,573 @@
+"""A game's rules: rounds, waits, lives, hills and ends, held to its variant."""
+import math
+import os
+import re
+import struct
+import types
+
+from measures.campaign import LINE_AT, TEXT_SIZE
+from measures.carrying import hill_points, stand_in_hill
+from measures.game import (
+    CLOCK, EXTRAS, GLOBALS_SIZE, GOING, GUEST, HILL_AT, HILL_MIDDLE, MODE_AT, NEAR_BY, NEAR_RULES, OWN_AT,
+    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, ROUNDS_AT, ROUND_BEGAN,
+    ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE, SCORE_WORDS, STATE_AT, TEAM_SCORES,
+    TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE, UNIT_CAMOUFLAGE, WEAPONS_LISTED, WINS, Level,
+    has_teams, player_at, read_game, start_choices, weapon_choices)
+from measures.layout import (
+    DIFFICULTY, ENGINE, HEADER_SIZE, MAP_GLOBALS, MAP_NAME, OBJECTS, PLAYER_SIZE, PLAYER_UNIT, SCENARIO,
+    STORE_SAVED, STORE_TIME, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
+from measures.places import PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, MapPlace
+from measures.probe import Probe
+from measures.results import PAGES, PAGE_AT
+from measures.rules import (
+    HANDICAPS, HUDS, HUD_SENSOR, HUD_SIZE, SHIELDS, clock_within, is_grown, judge_end, judge_hills, judge_level,
+    judge_standings, same_end_as_others, standings, team_score)
+from measures.steps import step_measurement
+from measures.variant import FIELDS, VARIANT_AT
+from measures.vehicles import OBJECT_CARRIER, PLACE_AT, PLACE_LEFT, Vehicle, comes_back, is_there, seat_of, sits_in
+from measures.walking import feet
+from measures.words import measurement_faults
+from runner import ROOT
+from runner.facts import FINISH_FLAG
+from runner.memory import read_word
+from runner.screens import POOL_DATA
+from tests.common import check, deed, hold_places, read_file, replaced
+from tests.made_up import FakeMemory, PlayedGame, walking_sticks
+
+
+@check
+def the_games_readings_are_where_the_source_keeps_them():
+    """The offsets of a game's globals against the source's records (clang, the console's layout) and its tables of what
+    a setting's values give against the source's own code."""
+    choices, starts = weapon_choices(ROOT), start_choices(ROOT)
+    assert sorted(choices) == list(range(1, 19)) and choices[1] == -1, choices
+    assert sorted(starts) == list(range(3, 21)) and sorted(starts.values()) == list(range(18)), starts
+    text = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+
+    def function(name):
+        body = text[text.index("\n%s" % name):]
+        return body[:body.index("\n}")]
+    shield = function("real game_engine_get_maximum_shield(")
+    shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->shield_mode)"):]
+    scales = [float(x) for x in re.findall(r"result \*?= ([\d.]+)f;", shield)]
+    assert scales == [SHIELDS[n] for n in range(3)] + [HANDICAPS[n] for n in range(4)], scales
+    page = "c_postgame_statistics_screen"
+    records = {"game_engine_shared_rules": [
+        ("offsetof(s_current_game, game_type)", STATE_AT), ("offsetof(s_current_game, simulation_mode)", MODE_AT),
+        ("offsetof(s_current_game, difficulty)", DIFFICULTY), ("offsetof(s_current_game, map_path)", MAP_NAME),
+        ("offsetof(s_current_game, mode_setting)", VARIANT_AT + FIELDS[0x28][1]),
+        ("offsetof(s_game_engine_globals, round_state)", ROUND_STATE),
+        ("offsetof(s_game_engine_globals, current_round_index)", ROUND_NUMBER),
+        ("offsetof(s_engine_round_clock, start_time)", ROUND_BEGAN),
+        ("offsetof(s_game_engine_globals, round_time)", CLOCK),
+        ("offsetof(s_game_engine_globals, requested_round_state)", GOING),
+        ("offsetof(s_game_engine_globals, engine_index) + 4", THINGS),
+        ("offsetof(s_game_engine_globals, statborg.players)", SCORES), ("sizeof(s_statborg_player)", SCORE_SIZE),
+        ("offsetof(s_game_engine_globals, statborg.teams)", TEAM_SCORES), ("sizeof(s_statborg_team)", TEAM_SCORE_SIZE),
+        ("offsetof(s_engine_player, local_index)", PLAYER_LOCAL),
+        ("offsetof(s_engine_player, unit_index)", PLAYER_UNIT), ("offsetof(s_engine_player, team)", PLAYER_TEAM),
+        ("offsetof(s_engine_player, handicap)", PLAYER_HANDICAP),
+        ("offsetof(s_engine_player, respawn_ticks)", PLAYER_WAIT),
+        ("offsetof(s_engine_player, remaining_life_count)", PLAYER_LIVES), ("sizeof(s_engine_player)", PLAYER_SIZE),
+        ("offsetof(s_multiplayer_globals_blocks, count)", WEAPONS_LISTED),
+        ("offsetof(s_multiplayer_globals_data, paired_pickups)", EXTRAS[0]),
+        ("offsetof(s_multiplayer_globals_data, individual_pickup_references)", EXTRAS[1])],
+               "postgame_statistics": [("offsetof(%s, tab_bar.focused)" % page, PAGE_AT)] +
+                                      [("offsetof(%s, tab%d)" % (page, i + 1), at) for i, at in enumerate(PAGES)],
+               "hill_game_engine": [("offsetof(s_hill_move_state, hill_index)", HILL_AT),
+                                    ("offsetof(s_hill_move_state, time_to_move)", HILL_AT + 4)],
+               "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", TERRITORIES_AT),
+                                        ("offsetof(s_territories_state, territory_count)", TERRITORIES_AT + 4)],
+               "new_hud_state_and_layouts": [("sizeof(s_hud_player_status)", HUD_SIZE)],
+               "game_engine_team_lookup": [("offsetof(s_team_globals, object_count)", THINGS),
+                                           ("offsetof(s_team_globals, objects)", THINGS + 4),
+                                           ("sizeof(s_game_engine_object_entry)", THING_SIZE)],
+               "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", LINE_AT),
+                                  ("offsetof(s_draw_string_globals, color)", 16),
+                                  ("offsetof(s_draw_string_globals, justification)", 12),
+                                  ("offsetof(s_draw_string_globals, shadow)", TEXT_SIZE)],
+               "weapons": [("offsetof(s_weapon, magazines) + 6", ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
+               "game_state_memory": [("offsetof(s_game_state_globals, has_valid_save)", STORE_SAVED),
+                                     ("offsetof(s_game_state_globals, time)", STORE_TIME)],}
+    assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_SIZE
+    for name, holds in records.items():
+        hold_places([os.path.join(ROOT, "src", name + ".cpp")], holds)
+
+
+@check
+def a_running_game_shows_what_its_variant_sets():
+    """{game holds NAME} on a made-up game: each thing the variant sets is found right when the game has it so, and is
+    named, and it alone, when the game has it another way. (The map's places need a map: the runs have those.)"""
+
+    def held(engine, variant, change=lambda game: None, teams=None, handicaps=(0, 2), shields=(1.0, 0.5), hidden=0.0,
+             grenades=2, sensor=1, waits=None):
+        game = PlayedGame(engine, {0x13: 0, 0x14: 1, 0x15: 0, 0x58: 1} | variant, teams=teams)
+        headers, units, huds = 0x6000 + 0x1c00, 0x7000, 0x200
+        game.names.update({OBJECTS: 0x110, HUDS: huds, MAP_GLOBALS: 0x114, SCENARIO: 0x118})
+        game.put(0x110, "<I", 0x120)
+        game.put(0x120 + POOL_DATA, "<I", headers)
+        for i in range(2):
+            unit = units + i * 0x400
+            game.put(headers + (0x10 + i) * HEADER_SIZE + 8, "<I", unit)
+            game.put(unit + UNIT_LIFE, "<ff", 1.0, shields[i])
+            game.put(unit + UNIT_CAMOUFLAGE, "<f", hidden)
+            game.put(unit + UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
+            game.put(unit + UNIT_GRENADES, "<BB", grenades, 0)
+            game.put(game.player(i) + PLAYER_HANDICAP, "<B", handicaps[i])
+            game.put(huds + i * HUD_SIZE + HUD_SENSOR, "<B", sensor)
+        game.run(3)
+        change(game)
+        probe = Probe(None, game.names.get, lambda mem: None)
+        probe.mem, probe.tick = game, game.tick
+        said = judge_level(probe, read_game(game, game.names.get), weapon_choices(ROOT))
+        assert is_grown(probe) != bool(waits), (engine, variant, shields, hidden)
+        return [what for what, _, _, right in said if not right]
+    assert held(2, {}) == [], held(2, {})
+    assert held(2, {}, shields=(1.0, 1.0)) == ["shields"] and held(2, {0x13: 1}, shields=(0.0, 0.0)) == []
+    assert held(2, {0x13: 2}, shields=(3.0, 1.5)) == [] and held(2, {0x13: 1}) == ["shields"]
+    assert held(2, {0x14: 0}) == ["motion sensor"] and held(2, {0x14: 0}, sensor=0) == []
+    assert held(2, {0x15: 1}) == ["camouflage"] and held(2, {0x15: 1}, hidden=1.0) == []
+    assert held(2, {0x58: 0}) == ["grenades"] and held(2, {0x58: 0}, grenades=0) == []
+    assert held(2, {0x5b: 1}, teams=(0, 1)) == [] and held(2, {}, teams=(0, 0)) == ["teams"]
+    assert held(2, {0x10: 3}, lambda game: game.put(game.player(1) + PLAYER_LIVES, "<h", 5)) == ["lives"]
+    assert held(2, {0xa: 60}, lambda game: game.put(game.ENGINE + CLOCK, "<h", 30)) == ["the clock"]
+    own = PlayedGame.ENGINE + OWN_AT
+    one = {0x47: 1, 0x48: 0, 0x49: 1}
+    assert held(7, one, lambda game: game.put(own, "<H", 1), shields=(3.0, 0.5)) == []
+    assert held(7, one, lambda game: game.put(own, "<H", 1), waits=True) == ["shields"]
+    hides = one | {0x48: 1}         # (both come up over some seconds, and the look waits for them)
+    assert held(7, hides, lambda game: game.put(own, "<H", 1), shields=(3.0, 0.5), waits=True, hidden=0.3) == [
+            "camouflage"]
+    assert held(7, one, waits=True) == ["juggernaut"]
+    waits = {0x4a: 3, 0x62: 7, 0x63: 9}
+    assert [bool(has_teams({0x5b: bit}, engine)) for bit, engine in ((1, 2), (0, 2), (0, 8), (0, 1), (1, 7))] == [
+        True, False, True, True, False]
+    assert held(8, waits, lambda game: game.put(own + TERRITORIES_AT, "<3H", 210, 270, 3)) == []
+    assert held(8, waits, lambda game: game.put(own + TERRITORIES_AT, "<3H", 210, 30, 3)) == ["territories"]
+    assert held(4, {0x28: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 400)) == []
+    assert held(4, {0x28: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 900)) == ["the hill"]
+
+    def things(*sides):
+        def put(game):
+            game.put(PlayedGame.ENGINE + THINGS, "<I", len(sides) + 1)
+            game.put(PlayedGame.ENGINE + THINGS + 4, "<ih", -1, 5)          # (one that is not in the level)
+            for i, side in enumerate(sides):
+                game.put(PlayedGame.ENGINE + THINGS + 4 + (i + 1) * THING_SIZE, "<ih", 0x30000 + i, side)
+        return put
+    assert held(3, {0x2b: 3}, things(0, 1, 2)) == [] and held(3, {0x2b: 3}, things(0)) == ["balls"]
+    for engine, setting, what in ((1, 0x32, "flags"), (9, 0x3b, "bombs")):
+        for sides, value in (((0, 1), 0), ((1,), 1), ((8,), 2)):
+            for asked in (0, 1, 2):
+                wrong = held(engine, {setting: asked, 0x5b: 1}, things(*sides), teams=(0, 1))
+                assert wrong == ([] if asked == value else [what]), (engine, sides, asked, wrong)
+    # (one side alone: its flag stands there, and nobody has a bomb for it)
+    alone = {0x32: 1, 0x3b: 1, 0x5b: 1}
+    assert [held(1, alone, things(*sides), teams=(0, 0)) for sides in ((0,), ())] == [[], ["flags"]]
+    assert [held(9, alone, things(*sides), teams=(0, 0)) for sides in ((), (0,))] == [[], ["bombs"]]
+
+    # what stands at the map's places: a made-up rules' list of four weapons (tags 0 to 3), grenades 10 and 11,
+    # camouflage 12, overshield 13; a thing the rules do not name (20) always stands
+    def stands(values, *places):
+        level, was = Level, dict((n, getattr(Level, n)) for n in ("listed", "extras", "places"))
+        try:
+            level.listed, level.extras = lambda self: [0, 1, 2, 3], lambda self: [[10, 11], [12, 13]]
+            level.places = lambda self, kinds: [MapPlace(i, kind, 30, names, there, wait)
+                                                for i, (kind, names, there, wait) in enumerate(places)]
+            return held(2, {0x53: 0, 0x54: 1, 0x55: 1, 0x56: 1, 0x57: 0, 0x59: 0, 0x5e: 0} | values)
+        finally:
+            for name, one in was.items():
+                setattr(level, name, one)
+    full = (9, [10], 10, 0), (8, [12], 12, 0), (8, [13], 13, 0), (9, [20], 20, 0)
+    empty = tuple((kind, names, None if names != [20] else 20, 0) for kind, names, _, _ in full)
+    every = ["grenades on the map", "overshields on the map", "camouflage on the map"]
+    none = {0x54: 0, 0x55: 0, 0x56: 0}
+    assert stands({}, *full) == [] and stands(none, *empty) == [], (stands({}, *full), stands(none, *empty))
+    assert stands({}, *empty) == every and stands(none, *full) == every
+    assert stands({0x13: 1, 0x54: 1}, *full)[-1:] == every[1:2]       # (without shields there are no overshields)
+    assert stands({0x56: 0}, (9, [10, 20], 20, 0)) == [] == stands({0x56: 0}, (9, [10, 20], None, 0))
+    # (an empty place counts its wait down from the round's begin, and over again; three seconds are over here)
+    assert stands({0x53: 1}, (0, [1], None, 27)) == [] and stands({0x53: 1}, (0, [1], None, 12)) == ["weapon respawn"]
+
+
+@check
+def the_hills_points_go_to_whom_its_settings_say():
+    """{game stands N}: a player that walks into a made-up hill, in a game that keeps to the hill's settings and in ones
+    that do not. The points are counted as hill_update_scores counts them, tick by tick, on teams and without."""
+    for teams, inside, contested, each, wants in (
+            (None, (0,), 1, 0, [((0,), 9), ((1,), 0)]), (None, (0, 1), 1, 0, [((0,), 0), ((1,), 0)]),
+            (None, (0, 1), 0, 0, [((0,), 9), ((1,), 9)]), ([0, 0], (0, 1), 1, 0, [((0, 1), 9)]),
+            ([0, 0], (0, 1), 1, 1, [((0,), 9), ((1,), 9)]), ([0, 1], (0, 1), 1, 1, [((0,), 0), ((1,), 0)]),
+            ([0, 1], (0, 1), 0, 0, [((0,), 9), ((1,), 9)])):
+        sides = dict(enumerate(teams or (0, 1)))
+        assert hill_points({0x26: contested, 0x27: each}, bool(teams), sides, inside, 9) == wants, (
+                teams, inside, contested, each)
+    source = read_file(os.path.join(ROOT, "src", "hill_and_territories.cpp"))
+    rule = source[source.index("void hill_update_scores()\n{"):]
+    assert rule.index("engine_flags & 1") < rule.index("((teams - 1) & teams)") < rule.index(
+            "!(g_current_game->engine_flags & 2)")
+    hidden, before = {}, (feet, player_at, Level)
+
+    class LevelWithHill:
+        """Who is hidden, and where the players are: the first walks to the middle of the hill."""
+        def __init__(self, probe):
+            self.at = probe
+
+        def carried(self, unit):
+            return (1.0, hidden["shows"], [0, 0], [], (max(0.0, 9 - self.at.tick / 10.0), 0.0, 0.0))
+    with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0, Level=LevelWithHill):
+        for setting, does, shows, wrong in (
+                ({}, {}, 0.0, []), ({0x26: 1}, {}, 0.0, []), ({0x26: 1}, {0x26: 0}, 0.0, ["the hill's points"]),
+                ({0x65: 1}, {}, 1.0, []), ({0x65: 1}, {}, 0.0, ["camouflage in the hill"]),
+                ({}, {}, 1.0, ["camouflage in the hill"]), ({0x5b: 1}, {}, 0.0, []), ({0x5b: 1, 0x27: 1}, {}, 0.0, []),
+                ({0x5b: 1}, {0x27: 1}, 0.0, ["the hill's points"])):
+            values = {0x26: 0, 0x27: 0, 0x65: 0, 0x5b: 0, **setting}
+            keeps = {**values, **does}
+            game, lines, hidden["shows"] = PlayedGame(4, values, teams=[0, 0] if values[0x5b] else None), [], shows
+            game.put(game.ENGINE + OWN_AT + HILL_MIDDLE, "<4f", 0.0, 0.0, 0.0, 3.0)
+            probe = Probe(None, game.names.get, lambda mem: None)
+            probe.mem, probe.pad_line, probe.control = game, lambda text, pad=None: lines.append(
+                text), lambda pad=None: (
+                1, math.pi, 0.0)
+            ticks, scores, steps, wait = [0, 0], [0, 0], stand_in_hill(probe, 9), lambda: True
+            for tick in range(2000):
+                probe.tick, probe.now, game.tick = tick, tick / 30.0, tick
+                # (the second player has stood in the hill all the time)
+                ticks = [ticks[0] + 1 if max(0.0, 9 - tick / 10.0) < 3 else 0, ticks[1] + 1]
+                sides = [i for i in (0, 1) if ticks[i]]
+                teams = keeps[0x5b]
+                if tick % 30 == 0 and (teams or not (keeps[0x26] and len(sides) > 1)):
+                    for i in sides if keeps[0x27] or not teams else [max(sides, key=lambda i: ticks[i])]:
+                        scores[i] += 1
+                        if teams and not keeps[0x27]:
+                            ticks[i] = 1
+                for i in (0, 1):
+                    game.put(game.player(i) + PLAYER_INSIDE, "<h", ticks[i] % 30000)
+                    game.put(game.ENGINE + SCORES + i * SCORE_SIZE, "<h", scores[i])
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        break
+            assert probe.results and [w.split(",")[0] for w in measurement_faults(probe.results)] == wrong, (
+                    setting, does, shows, probe.results)
+            assert lines[-1] == "stick right 0 0", lines[-3:]
+
+
+@check
+def a_vehicle_driven_away_is_replaced_by_the_games_rule():
+    """{game drives N}: when the next vehicle must come, by the wait, by who is near and by how long the old one was
+    left behind; and a place read out of a stand-in's memory, against the source."""
+    for wait, begun, off, free, left, due in ((50, 300, True, 900, 0, 1800), (50, 300, True, 2400, 0, 2400),
+                                              (25, 300, True, 900, 0, 1050), (50, 300, True, 900, 10, 1230),
+                                              (50, 300, False, 900, 10, 1800), (-1, None, True, 900, 10, None),
+                                              (50, None, True, 900, 10, 1230), (50, None, True, 900, 0, None)):
+        assert comes_back(wait, begun, off, free, left) == due, (wait, begun, off, free, left)
+    mem, names = FakeMemory(0x4000), {ENGINE: 0x10, SCENARIO: 0x14, OBJECTS: 0x18, MAP_GLOBALS: 0x1c}
+    level = types.SimpleNamespace(mem=mem, at=names.get, objects=0x3000)
+    level.object = lambda index: read_word(mem,
+                                           level.objects + (index & 0xffff) * HEADER_SIZE + 8) if index != -1 else None
+    mem.put(0x10, 0x100)
+    mem.put(0x14, 0x1000)
+    mem.put(0x1000 + PLACES, 3)
+    mem.put(0x1000 + PLACES + 4, 0x2000)
+    place, state = 0x2000 + 2 * PLACE_SIZE, 0x100 + STATES_AT + 2 * STATE_SIZE
+    mem.put(place, 2, 1), mem.put(place + PLACE_LEFT, 40, 2), mem.put(place + PLACE_LEFT + 2, 1, 2)
+    mem.data[place + PLACE_AT:place + PLACE_AT + 12] = struct.pack("<3f", 1.0, 2.0, 3.0)
+    mem.put(state, 0x70005), mem.put(state + 4, 29, 2), mem.put(state + 6, 4, 2)
+    mem.put(0x3000 + 5 * HEADER_SIZE, 7, 2)
+    mem.put(0x3000 + 5 * HEADER_SIZE + 8, 0x3800)
+    mem.put(0x3800 + OBJECT_CARRIER, 0x90006)
+    one = Vehicle(level, 2)
+    assert (one.goes, one.left, one.missed, one.home, one.first, one.now()) == (
+            True, 40, 1, (1.0, 2.0, 3.0), 0x70005, (0x70005, 29, 4))
+    assert is_there(level, 0x70005) and not is_there(level, 0x80005) and not is_there(level, -1)
+    assert sits_in(level, 0x70005) == 0x90006 and sits_in(level, -1) == -1 and seat_of(level, -1) is None
+    mem.put(0x3000 + 6 * HEADER_SIZE + 8, 0x3a00)
+    for at, seat in ((0x248, "driver"), (0x24c, "gunner"), (0x3fc, "passenger")):
+        mem.put(0x3a00 + 0x248, 0x10001)
+        mem.put(0x3a00 + 0x24c, 0x20002)
+        mem.put(0x3a00 + at, 0x70005)
+        assert seat_of(level, 0x70005) == seat, seat
+    crew = read_file(os.path.join(ROOT, "src", "actor_lifecycle.cpp"))
+    for at, seat in ((0x248, "driver_index"), (0x24c, "gunner_index")):
+        assert re.search(r"if \((\*\(long \*\)\(\w+ \+ 0x%x\)|\w+->%s) == actor->unit_index\)" % (at, seat), crew), seat
+    code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    code = code[code.index("void __stdcall game_engine_update_map_items("):]
+    for words in ("distance_squared > 100.0f", "distance_squared > 1.0f", "*(real *)(preset + 0x%x)" % NEAR_BY,
+                  "+ 0x%x);" % NEAR_RULES, "abandoned_time > *(short *)(placement + 0x%x)" % PLACE_LEFT,
+                  "switch (*(short *)(placement + 0x%x))" % (PLACE_LEFT + 2),
+                  "(point3f *)(placement + 0x%x)" % PLACE_AT, "(placement[0] & 2)", "case 2: delay >>= 1;"):
+        assert words in code[:7000], words
+
+
+@check
+def a_tie_is_nobodys_and_settled_only_by_its_setting():
+    """A round of a game that goes on until one has won so many counts for nobody while two share the first place, and
+    one more follows; and the results' places are those of the source's lists of criteria, with setting 0xc and
+    without."""
+    code = read_file(os.path.join(ROOT, "src", "game_engine_standings.cpp"))
+    lists = [[int(x, 0) for x in re.search(r"const byte %s\[\] = \{([^}]*)\}" % name, code).group(1).split(",")][:-1]
+             for name in ("g_game_engine_final_criteria_table", "g_game_engine_tiebreaker_criteria_table")]
+    # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
+    assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
+    assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % SCORE_TABLE in read_file(
+            os.path.join(ROOT, "include", "globals.h"))
+    assert (SCORES - SCORE_TABLE, SCORES + WINS - SCORE_TABLE) == (2 * 2, 9 * 2)      # (the criteria's words 2 and 9)
+    even, dead = [0] * SCORE_WORDS, [0] * SCORE_WORDS
+    dead[5] = 1
+    assert standings([even, dead], 0) == [0, 0] and standings([even, dead], 1) == [0, 1]
+    assert standings([dead, even, even], 1) == [2, 0, 0]
+    for settled, shown, right in ((0, [0, 0], True), (0, [0, 1], False), (1, [1, 0], True), (1, [0, 0], False)):
+        game = PlayedGame(2, {0xa: 50, 0xc: settled})
+        for n in (5, 6):        # (a life lost, by the player's own doing: what the game counts there)
+            game.put(game.ENGINE + SCORE_TABLE + SCORE_SIZE + 2 * n, "<h", 1)
+        game.run(50)
+        game.over()
+        assert judge_standings(game.rules.games[-1], shown)[3] == right, (settled, shown)
+
+    def played(won, more=True, wrong=0):
+        """Three rounds: the first ends by the time with nobody ahead, then player 0 wins two; WON: what a tie gives."""
+        game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
+        wins = 0
+        game.run(50)
+        if won:
+            wins += 1
+            game.put(game.ENGINE + SCORES + WINS, "<h", wins)
+        game.over(last=not more)
+        for n in range(1, (4 if not wrong else 3) - (1 if not won else 0)) if more else ():
+            game.put(game.ENGINE + SCORES, "<h", 0)
+            game.round(n)
+            game.run(5)
+            game.put(game.ENGINE + SCORES, "<h", 1)
+            wins += 1
+            game.put(game.ENGINE + SCORES + WINS, "<h", wins)
+            game.run(0.2)
+            game.over(last=wins == 2)
+            if wins == 2:
+                break
+        return game.wrongs("score" if more else "time")
+    assert played(False) == [], played(False)
+    assert "a tie" in played(True), played(True)
+    assert "a tie" in played(False, more=False), played(False, more=False)
+
+
+@check
+def a_game_of_two_copies_ends_the_same_on_both():
+    """The second copy's final scores are held to the first's, and one that has others is named; {session N} waits until
+    the session has so many machines and this copy its part in it, and gives up after two minutes."""
+    shared = {}
+    probes = [Probe(None, None, None, shared=shared) for _ in range(2)]
+    rows = [(0, 0, 3, 1), (1, 1, 2, 0)]
+    game = {"rounds": [{"scores": rows}]}
+    assert same_end_as_others(probes[0], game) == []
+    assert [v[3] for v in same_end_as_others(probes[1], game)] == [True]
+    other = {"rounds": [{"scores": [(0, 0, 3, 1), (1, 1, 1, 0)]}]}
+    assert [v[3] for v in same_end_as_others(probes[0], other)] == [False]
+    assert same_end_as_others(probes[0], None) == []
+    for asked, members, hosts, comes, right in (("1 host", 1, True, 25.0, True), ("1 host", 1, False, 25.0, False),
+                                                ("2 guest", 2, False, 0.0, True), ("2", 1, True, 0.0, False),
+                                                ("1", 1, False, 60.0, True)):
+        probe = Probe(None, None, None, members=lambda: {
+            "members": members if probe.now >= comes else 3, "players": members, "hosts": hosts, "leads": hosts})
+        name, second = "session " + asked, 0.0
+        while not probe.done(name) and second < 200:
+            second += 0.5
+            probe.look(None, None, second)
+        said, = probe.results[-1]["said"]
+        assert said[3] == right and (abs(second - comes) < 3 if right else 119 < second < 125), (asked, second, said)
+
+
+@check
+def a_guests_game_ends_by_what_a_guest_keeps():
+    """Only the host keeps the state it asks a round for and the tick of a death (game_engine_update_round_clock asks
+    for the first only where the copy is no guest): on a guest the end, the clock and a wait are read from what the game
+    sends it."""
+    source = " ".join(open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"), errors="replace").read().split())
+    assert "if (first_mode == %d || globals->requested_round_state == 1)" % GUEST in source
+    for guest in (False, True):
+        game = PlayedGame(2, {0x2: 1}, guest=guest)
+        game.run(8)
+        game.dies(1)
+        game.run(7)
+        game.dies(1, score=0)
+        game.over()
+        assert game.wrongs("score") == [], (guest, judge_end(game.rules.games[-1], "score"))
+        assert game.wrongs("time") and game.wrongs("menu")
+        waits = [d for d in game.rules.games[-1]["deaths"] if d["back"] is not None]
+        assert len(waits) == 1 and abs(waits[0]["back"] - waits[0]["tick"] - 150) <= 6, waits
+        game = PlayedGame(2, {0xa: 40}, guest=guest)
+        game.run(40)
+        game.over()
+        assert game.wrongs("time") == [] and game.wrongs("menu"), judge_end(game.rules.games[-1], "time")
+        game = PlayedGame(2, {0xa: 40}, guest=guest)
+        game.run(12)                    # (the host's pause screen ends it: no round is over)
+        game.put(game.OPTIONS + FINISH_FLAG, "<B", 1)
+        game.run(0.2)
+        assert game.wrongs("menu") == [] and game.wrongs("time"), judge_end(game.rules.games[-1], "menu")
+        # (a guest that comes in with 29 of the 40 seconds left sees those; a host's round has them all)
+        game = PlayedGame(2, {0xa: 40}, guest=guest, wrong={0xa: 29})
+        game.run(29)
+        game.over()
+        assert game.wrongs("time") == ([] if guest else ["the clock"]), judge_end(game.rules.games[-1], "time")
+        # (the clock of a slow host is behind a guest's own ticks, and ahead of a slow guest's; a host's own is neither)
+        for before, after, right in ((20, 9, guest), (20, -9, guest)):
+            game = PlayedGame(2, {0xa: 40}, guest=guest)
+            game.run(before)
+            for _ in range(max(after, 0) * 30):     # (the clock stands still)
+                game.tick += 1
+                game.rules.look(game, game.tick)
+            game.began += after * 30
+            game.run(40 + min(after, 0) - before)
+            game.over()
+            assert game.wrongs("time") == ([] if right else ["the clock"]), (guest, after,
+                                                                             judge_end(game.rules.games[-1], "time"))
+
+
+@check
+def a_measurement_waits_for_its_game():
+    """A step that measures a player can come while the lobby still counts down: it waits for the game and a living
+    player, and says after two minutes that none came."""
+    for comes, late in ((True, 40.0), (False, 125.0)):
+        game = PlayedGame(2, {})
+        for i in (0, 1):
+            game.put(game.player(i) + PLAYER_UNIT, "<i", -1)
+        probe = Probe(None, game.names.get, lambda mem: None)
+        probe.mem, probe.now, probe.tick = game, 0.0, 100
+        steps, ran = step_measurement(probe, "game runs 5"), []
+        with deed("runs", lambda probe, seconds: ran.append((probe.now, seconds)) or iter(())):
+            wait = next(steps)
+            while not wait():
+                assert not ran
+                probe.now += 0.5
+                if comes and probe.now >= late:
+                    game.put(game.player(0) + PLAYER_UNIT, "<i", 0x10)
+            assert list(steps) == [] and abs(probe.now - (late if comes else 120)) < 1, probe.now
+        assert ran == ([(late, 5)] if comes else []) and bool(measurement_faults(probe.results)) != comes
+
+
+@check
+def a_game_is_held_to_its_variant():
+    """The look at a made-up game finds why the game ended, and a time, rounds, a wait or lives that are not as
+    the variant sets them is named, and it alone."""
+    def timed(wrong=None, seconds=20, rounds=1):
+        game = PlayedGame(2, {0xa: 20, 0x0: 1 if rounds > 1 else 0, 0x2: 5}, 1, wrong=wrong)
+        for n in range(rounds):
+            if n:
+                game.round(n)
+            game.run(seconds)
+            game.over(n == rounds - 1)
+        return game
+    assert timed().wrongs("time") == [] and timed(rounds=2).wrongs("time") == []
+    assert timed({0xa: 12}, 12).wrongs("time") == ["the clock"]
+    assert timed().wrongs("score") == ["the end"] and timed().wrongs("menu") == ["the end"]
+    for value, stays, right in ((0, True, True), (0, False, False), (1, False, True), (1, True, False)):
+        game = PlayedGame(2, {0xa: 20, 0x0: 1, 0xb: value}, 1)
+        for n in range(2):
+            if n:
+                game.round(n)
+            for i in range(12):
+                game.put(game.ENGINE + STATES_AT + i * STATE_SIZE, "<i", 0x90000 + i + (0 if stays else n << 16))
+            game.run(20)
+            game.over(n)
+        assert game.wrongs("time") == ([] if right else ["the map between rounds"]), (value, stays, game.wrongs("time"))
+    short = timed(rounds=2)
+    short.rules.games[-1]["rounds"].pop()
+    assert short.wrongs("time") == ["rounds"], short.wrongs("time")
+
+    def fought(wrong=None, own=False, lives=0):
+        game = PlayedGame(2, {0x2: 1, 0x10: lives}, wrong=wrong)
+        game.run(2)
+        game.dies(1, own, None)
+        game.run(12)
+        if not lives:
+            game.dies(1, own, 0)
+        game.over()
+        return game
+    assert fought().wrongs("score") == [] and fought(own=True).wrongs("score") == []
+    for one, any_death, score, right in ((0, 0, 0, True), (1, 0, -1, True), (1, 1, -2, True), (0, 1, 0, False)):
+        game = PlayedGame(2, {0x2: 0, 0x1d: one, 0x1e: any_death, 0x10: 2})
+        game.run(2)
+        game.dies(1, True, None)
+        game.put(game.ENGINE + SCORES + SCORE_SIZE, "<h", score)
+        game.run(12)
+        game.over()
+        assert game.wrongs("menu") == ([] if right else ["points for one's own death"]), (
+                one, any_death, game.wrongs("menu"))
+    assert fought({0x11: 3}).wrongs("score") == ["respawn time"]
+    assert fought({0x12: 0}, True).wrongs("score") == ["respawn time"] and fought({0x12: 0}).wrongs("score") == []
+    assert fought(lives=2).wrongs("menu") == [] and fought(lives=1).wrongs("left") == []
+    assert fought({0x10: 3}, lives=2).wrongs("menu") == ["lives"]
+    level = fought()
+    assert [d["back"] is not None for d in level.rules.games[-1]["deaths"]] == [True, False]
+    assert not clock_within(read_game(level, level.names.get), 99) and clock_within({"going": 1, "clock": 3}, 3)
+    assert [team_score(way, (3, 1)) for way in (0, 1, 2)] == [4, 1, 3] and [
+        team_score(way, (-1, 0)) for way in (0, 1, 2)] == [-1, 0, 0]
+    # (both on one side from the start: the game goes on, so what ended it is the pause screen; of two sides one must
+    # not go)
+    for sides, asked, right in (((0, 0), "menu", True), ((0, 0), "left", False), ((0, 1), "menu", True)):
+        game = PlayedGame(2, {0xa: 300, 0x5b: 1}, teams=sides)
+        game.run(5)
+        game.over()
+        assert game.wrongs(asked) == ([] if right else ["the end"]), (sides, asked, game.wrongs(asked))
+    for way, shown, right in ((0, 4, True), (0, 3, False), (1, 1, True), (2, 3, True), (2, 4, False)):
+        game = PlayedGame(2, {0xa: 20, 0x5b: 1, 0x17: way}, teams=(1, 1))
+        for i, score in enumerate((3, 1)):
+            game.put(game.ENGINE + SCORES + i * SCORE_SIZE, "<h", score)
+        game.put(game.ENGINE + TEAM_SCORES + TEAM_SCORE_SIZE, "<h", shown)
+        game.run(20)
+        game.over()
+        assert game.wrongs("time") == ([] if right else ["team scoring"]), (way, shown, game.wrongs("time"))
+    hills = {"hills": [[0, 0, 3, 298], [0, 1, 301, 300], [0, 2, 603, 298]]}
+    assert judge_hills(hills, 10)[3] and not judge_hills(hills, 15)[3] and not judge_hills(hills, 0)[3]
+
+
+@check
+def who_may_come_back_and_when_is_held_to_the_variant():
+    """The wait for the next life with teams, by setting 0x19 (with the first of the side, in waves, each for itself),
+    and how many of a side may play at once, by 0x5a and 0x6f: each against the source, a game that keeps to it, and one
+    that does something else."""
+    code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")).split())
+    assert "if (game_engine_is_team_variant()) mode = g_current_game->team_respawn_mode;" in code
+    assert "CHECK_OFFSET(s_current_game, team_respawn_mode, 0x%x);" % (
+        VARIANT_AT + FIELDS[0x19][1]) in read_file(os.path.join(ROOT, "include", "globals.h"))
+    assert "long next = (now / interval + 1) * interval; while (next < now + delay) next += interval;" in code
+    code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_respawn_rules.cpp")).split())
+    assert ("0x%x" % (VARIANT_AT + FIELDS[0x5a][1]) == "0x1b4"
+            and "g_current_game->living_player_limit > living_count" in code)
+    assert ">> %d) & 1)" % FIELDS[0x6f][2] in code and "if (minimum <= 2) minimum = 2;" in code
+
+    def together(way, does=None):
+        game = PlayedGame(2, {0x5b: 1, 0x19: way, 0x11: 15, 0x12: 0, 0xa: 300}, 4, teams=(0, 0, 0, 1), wrong=does)
+        for i, seconds in ((0, 4), (1, 3), (3, 2), (2, 20)):
+            game.run(seconds)
+            game.dies(i, True)
+        game.run(20)
+        game.over()
+        return game.rules.games[-1], game.wrongs("menu")
+    for way in (0, 1, 2):
+        game, wrong = together(way)
+        assert wrong == [], (way, wrong, game["deaths"])
+        for other in {0, 1, 2} - {way}:
+            assert together(way, {0x19: other})[1] == ["respawn time"], (way, other)
+
+    code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")).split())
+    assert "else if (!(flags & 0x4000) && !player_is_out_of_lives(player_index)) result = true;" in code
+    assert ("if (game_engine_player_is_in_play(player_index) && game_engine_is_round_active()) "
+            "{ if (player->respawn_ticks > 0)") in code
+    alone, sides = (0, 1, 2, 3), (0, 0, 0, 1)
+    even = {0x5b: 1, 0x19: 2, 0x6f: 1}
+    for variant, teams, side, most, hurries, right in (
+            ({0x5a: 2}, alone, (0,) * 4, 2, False, True), ({0x5a: 2}, alone, (0,) * 4, 0, False, False),
+            ({0x5a: 2}, alone, (0,) * 4, 2, True, False), ({0x5a: 3}, alone, (0,) * 4, 2, False, False),
+            (even, sides, sides, 2, False, True), (even, sides, sides, 0, False, False),
+            ({0x5b: 1, 0x19: 2}, sides, sides, 0, False, True)):
+        game = PlayedGame(2, {0x11: 5, 0x12: 0, 0xa: 300, **variant}, 4, teams=teams)
+        game.teams, game.most, game.hurries = side, most, hurries
+        for i in (0, 1, 2):
+            game.run(4)
+            game.dies(i, True)
+        game.run(12)
+        game.over()
+        wrong = game.wrongs("menu")
+        assert wrong == ([] if right else ["players at once"]), (variant, most, hurries,
+                                                                 judge_end(game.rules.games[-1], "menu"))

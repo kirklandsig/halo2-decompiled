@@ -1,0 +1,203 @@
+"""Plays one gamepad by itself, each stick axis and each button alone, and reads what the level makes of it."""
+import struct
+
+from measures.layout import (
+    AXES, GAMEPAD_PREFERENCES, LANGUAGE, LOOKS_SIZE, MAP_GLOBALS, MAP_LANGUAGE, PLAYERS, PLAYERS_MOST,
+    PLAYER_LOOKS, PLAYER_SIZE, PLAYER_UNIT, PREFERENCES_SIZE, PROBE_MOST, PROFILE, PROFILE_SIZE, SCENARIO, TRIED,
+    VOICE, VOICE_ENGINE)
+from measures.level_things import level_census
+from measures.profile import read_preferences, read_profile, view_speed, wanted_preferences
+from measures.variant import VARIANT_AT, VARIANT_SIZE
+from runner.facts import GAME_OPTIONS, SESSION_VARIANT
+from runner.gamepads import BUTTONS, INPUT
+from runner.memory import read_block, read_word
+from runner.screens import POOL_DATA
+from runner.session import PLAYER_SLOTS, SLOT_SIZE
+
+# new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
+VIEWS_LEAST = 12
+SWEEPS_MOST = 3             # times a sweep is made for them
+RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
+VOICE_PORTS, VOICE_READY = 0x130, 0x140
+# the look control of the map's globals (player_control_read_gamepad): the stick's curve
+# (its places and where they are) and, across and up, how long a turn at full
+# stick is held until it is at its fastest, and how much faster it is then
+MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
+FIRE = 7                                                # the action that fires the weapon
+AXIS_STEPS = (("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1))
+
+
+def quickest_turns(probe):
+    """How much of its table's speed the view has at full stick, as a turn begins and at its fastest: [across, up], each
+    (at first, at most)."""
+    world = read_word(probe.mem, probe.at(MAP_GLOBALS))
+    look = world and read_word(probe.mem, world + MAP_LOOK)
+    raw = read_block(probe.mem, look, LOOK_HOLDS[1] + 8)
+    curve = read_block(probe.mem, look and look + LOOK_CURVE, 8)
+    count, places = struct.unpack("<hxxI", curve) if raw and curve else (0, 0)
+    last = read_block(probe.mem, places and count > 0 and places + (count - 1) * 4, 4)
+    if last is None:
+        return None
+    full, = struct.unpack("<f", last)
+    return [[full, full * max(struct.unpack_from("<ff", raw, at)[1], 1.0)] for at in LOOK_HOLDS]
+
+
+def motor_speed(probe):
+    raw = read_block(probe.mem, probe.at(INPUT) + RUMBLE_AT + probe.pad * 4, 4)
+    return max(struct.unpack("<HH", raw)) if raw else 0
+
+
+def aim_view(probe, look, pitch):
+    """Brings the view to PITCH degrees with the LOOK's stick (its name, and which way of it is up), gently: a tick's
+    step stays small."""
+    side = 1 if pitch > probe.pitch() else -1
+    if abs(probe.pitch() - pitch) > 4:
+        probe.pad_line("stick %s 0 %g" % (look[0], 0.5 * side * look[1]))
+        yield probe.until(lambda: (probe.pitch() - pitch) * side >= 0, 150)
+        probe.pad_line("stick %s 0 0" % look[0])
+        yield probe.ticks(6)
+
+
+def read_without_hands(probe, got, profile):
+    """What needs no hand on the gamepad."""
+    got["level"] = level_census(probe)
+    voice, engine = probe.at(VOICE), probe.at(VOICE_ENGINE)
+    raw = read_block(probe.mem, voice and voice + VOICE_PORTS, 0x14)
+    got["voice"] = None if raw is None else {
+        "output": struct.unpack_from("<i", raw, probe.pad * 4)[0], "ready": bool(raw[VOICE_READY - VOICE_PORTS]),
+        "engine": engine is not None}
+    language = read_word(probe.mem, probe.at(LANGUAGE))
+    spoken = 0
+    if read_word(probe.mem, probe.at(SCENARIO)):
+        raw = read_word(probe.mem, (read_word(probe.mem, probe.at(MAP_GLOBALS)) or 0) + MAP_LANGUAGE)
+        spoken = raw if raw is not None and raw < 9 else 0
+    got["subtitles"] = profile["subtitles"] == 1 or (profile["subtitles"] == 0 and language != spoken)
+    got["same language"] = language == spoken
+    pool = read_word(probe.mem, probe.at(PLAYERS))
+    data = read_word(probe.mem, pool + POOL_DATA) if pool else None
+    unit = (probe.control() or (-1,))[0]
+    mine = [i for i in range(PLAYERS_MOST) if data and unit != -1 and
+            read_word(probe.mem, data + i * PLAYER_SIZE + PLAYER_UNIT) == unit & 0xffffffff]
+    raw = read_block(probe.mem, data and data + (mine or [probe.pad])[0] * PLAYER_SIZE + PLAYER_LOOKS, LOOKS_SIZE)
+    got["looks"] = list(raw) if raw else None
+    options = read_word(probe.mem, probe.at(GAME_OPTIONS))
+    raw = read_block(probe.mem, options and options + VARIANT_AT, VARIANT_SIZE)
+    got["variant"] = raw.hex() if raw else None
+    session = probe.session(probe.mem)
+    kept = read_block(probe.mem, session and session + SESSION_VARIANT, VARIANT_SIZE)
+    got["variant as the session's"] = None if raw is None or kept is None else raw[0x44:] == kept[0x44:]
+
+
+def sweep_axis(probe, axis, drives, look, likely):
+    """Pushes one stick AXIS alone (its stick, x and y), which DRIVES one part of the player, for as long as it takes to
+    see how fast that goes; what came of it. LOOK is the look's stick and which way of it is up, LIKELY the turn's
+    speed."""
+    stick, x, y = axis
+    sweeps = []
+    for _ in range(SWEEPS_MOST):
+        # (the whole way up for the look, from below: its sweep is short)
+        yield from aim_view(probe, look, -70.0 * look[1] if drives == "look" else 0.0)
+        probe.pad_line("stick %s %d %d" % (stick, x, y))
+        path, moves = [], [0.0, 0.0]
+
+        def sample():
+            control = probe.control()
+            if control:
+                moves[:] = control[3:5]
+                if not path or control[1:3] != path[-1][1:]:
+                    path.append((probe.now,) + control[1:3])
+        # (the turn goes on for longer, past its run-up; the look comes to its limit)
+        yield probe.seconds(3.0 if drives == "turn" else 1.5, sample)
+        probe.pad_line("stick %s 0 0" % stick)
+        sweeps.append((round(view_speed(path, 1, likely), 1), round(view_speed(path, 2, 0.0), 1)))
+        # (a busy machine may draw too few views for a speed: the sweep is made again, and if none has enough of them
+        # the middle one of all counts)
+        if drives not in ("turn", "look") or len(path) >= VIEWS_LEAST:
+            sweeps = sweeps[-1:]
+            break
+        yield probe.ticks(6)
+    turn, look_speed = (sorted(way)[len(sweeps) // 2] for way in zip(*sweeps))
+    yield probe.ticks(6)
+    return {"stick": stick, "x": x, "y": y, "views": len(path), "turn": turn, "look": look_speed,
+            "ahead": round(moves[0], 2), "side": round(moves[1], 2)}
+
+
+def walk_ahead(probe, stick, look):
+    """A look up, then a walk with no hand on the look: whether the view levels itself."""
+    yield from aim_view(probe, look, 30.0)
+    before, levelled = probe.pitch(), []
+    probe.pad_line("stick %s 0 1" % stick)
+
+    def walked():
+        levelled.append((probe.control() or [False])[-1])
+        return abs(probe.pitch()) < abs(before) / 2
+    yield probe.until(walked, 200)
+    probe.pad_line("stick %s 0 0" % stick)
+    after = probe.pitch()
+    yield probe.ticks(10)
+    return {"pitch before": round(before, 1), "pitch after": round(after, 1), "levelling seen": any(levelled)}
+
+
+def try_button(probe, button):
+    """BUTTON alone: the actions the game reads it as."""
+    probe.pad_line("down %s" % button)
+    pressed = set()
+
+    def held():
+        raw = probe.mapped()
+        if raw:
+            pressed.update(i for i in range(16) if raw[i])
+        return pressed
+    # (the game reads the gamepad once a frame, and a slow frame is many ticks)
+    yield probe.until(held, 30)
+    yield probe.ticks(3, held)
+    probe.pad_line("up %s" % button)
+    actions = sorted(pressed)
+    yield probe.until(lambda: not any((probe.mapped() or b"")[:16]), 30)
+    yield probe.ticks(3)
+    return actions
+
+
+def fire_weapon(probe, button):
+    """The weapon fired with BUTTON: the quickest its motors went."""
+    felt = [0]
+    probe.pad_line("down %s" % button)
+    yield probe.ticks(45, lambda: felt.append(motor_speed(probe)))
+    probe.pad_line("up %s" % button)
+    yield probe.ticks(20)
+    return max(felt)
+
+
+def profile_measurement(probe):
+    """{probe NAME}: plays the gamepad by itself, each stick axis and each button alone, and keeps what the level made
+    of it beside the profile of its player; a generator of waits."""
+    began, most = probe.now, probe.now + PROBE_MOST
+    yield lambda: (probe.control() or (-1,))[0] != -1 or probe.now > most
+    yield probe.ticks(45)
+    got = {"name": probe.name, "second": None, "tick": probe.tick, "pad": probe.pad + 1}
+    probe.results.append(got)
+    probe.others, probe.stirred, probe.beside = {}, set(), set()
+    slot = probe.at(PLAYER_SLOTS) + probe.pad * SLOT_SIZE
+    profile = got["profile"] = read_profile(read_block(probe.mem, slot + PROFILE, PROFILE_SIZE))
+    got["preferences"] = read_preferences(read_block(
+        probe.mem, probe.at(GAMEPAD_PREFERENCES) + probe.pad * PREFERENCES_SIZE, PREFERENCES_SIZE))
+    got["quickest"] = quickest_turns(probe)
+    read_without_hands(probe, got, profile)
+    wanted = wanted_preferences(profile)
+    names = AXES[wanted["sticks"]]
+    likely = wanted["across"] * sum((got["quickest"] or [[1.0, 1.0]])[0]) / 2
+    look = AXIS_STEPS[names.index("look")][0], -1 if wanted["inverted"] else 1
+    got["axes"] = []
+    for axis, drives in zip(AXIS_STEPS, names):
+        got["axes"].append((yield from sweep_axis(probe, axis, drives, look, likely)))
+    got["walk"] = yield from walk_ahead(probe, AXIS_STEPS[names.index("ahead")][0], look)
+    got["buttons"] = {}
+    for button in TRIED:
+        got["buttons"][button] = yield from try_button(probe, button)
+    # (one of them throws a grenade, and a wall near by can send it back: the player has to be there to fire)
+    yield probe.until(lambda: (probe.control() or (-1,))[0] != -1, 600)
+    yield probe.ticks(20)
+    got["motors"] = yield from fire_weapon(probe, BUTTONS[wanted["actions"][FIRE]])
+    got["took"] = round(probe.now - began, 1)
+    probe.others = None
+    got["others"] = {"gamepads": sorted(p + 1 for p in probe.beside), "stirred": sorted(probe.stirred)}

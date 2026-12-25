@@ -662,9 +662,10 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 	if (!special || !(network || (name[1] == ':' && port_separator(name[2]))))
 	{
 		/* the plain form: a name alone, a whole path with nothing special
-		   in it, or a form given in full already */
+		   in it, or the longer form given already, in which the system
+		   knows no other separator */
 		for (i = 0; i <= length; i++)
-			wide[i] = name[i];
+			wide[i] = name[i] == '/' ? '\\' : name[i];
 		return 0;
 	}
 	port_build_extended_path(name, length, network, wide);
@@ -1443,8 +1444,7 @@ static __attribute__((noinline)) int port_rename_from(const unsigned short *from
 	name.flags = PORT_RENAME_FLAGS;
 	name.root = NULL;
 	for (name.bytes = 0; name.name[name.bytes / 2]; name.bytes += 2)
-		if (name.name[name.bytes / 2] == '/')
-			name.name[name.bytes / 2] = '\\';
+		;
 	while ((error = port_rename_once(from, &name)) != 0)
 		if (!port_try_again(error, &tries, PORT_NAME_TAKEN))
 			return port_fails_with(error == PORT_NAME_GOING ? 5 : error);
@@ -2574,6 +2574,10 @@ int port_host_report_pad(unsigned long model)
 		return PORT_HOST_PAD_PLAYSTATION;
 	case 0x057e2009ul:
 		return PORT_HOST_PAD_SWITCH;
+	case PORT_HOST_JOY_CON_LEFT:
+	case PORT_HOST_JOY_CON_RIGHT:
+	case PORT_HOST_JOY_CON_GRIP:
+		return PORT_HOST_PAD_JOY_CON;
 	default:
 		return 0;
 	}

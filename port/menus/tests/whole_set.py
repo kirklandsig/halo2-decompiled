@@ -1,0 +1,295 @@
+"""suite.py with a stand-in for the runner, and the README's lists of paths and screens."""
+import glob
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+
+import suite
+from runner import MENUS, ROOT, SCRIPTS
+from runner.screen_names import screen_names
+from runner.scripts import expected_screen, script_settings
+from tests.common import check, read_file, scratch_root, scripts, steps_of, written
+
+
+@check
+def the_set_has_every_path_with_its_partners():
+    """suite.py's groups: every script is in one, each group's copies name each other's port bases and no other's, a
+    script that names other copies' bases is never alone, and the parts share the paths out among them."""
+    groups = suite.all_groups()
+    names = sorted(os.path.splitext(os.path.basename(p))[0] for p in scripts())
+    assert sorted(set(n for g in groups for n in g["names"])) == names
+    for g in groups:
+        assert len(g["names"]) <= suite.PLACES, g
+        own = [script_settings(os.path.join(SCRIPTS, n + ".txt"))[0] for n in g["names"]]
+        bases = [o.get("--online-loopback", [""])[-1].split(",") for o in own]
+        if len(g["names"]) == 1:
+            assert len(bases[0]) == 1, "%s has partners and no group" % g["names"][0]
+        else:
+            firsts = [b[0] for b in bases]
+            assert len(set(firsts)) == len(firsts), g
+            for b in bases:
+                assert set(b) <= set(firsts), (g, b)
+        said = {}
+        for n in g["names"]:
+            said[n] = read_file(os.path.join(SCRIPTS, n + ".txt"))
+        for n in g["names"]:
+            # (a host that waits for more than one guest in turn does not name each)
+            assert len(g["names"]) == 1 or any(x in said[n] or n in said[x] for x in g["names"] if x != n), (n, g)
+    # (a path on saves that nobody has laid out is left out, unless it is asked for by its name)
+    apart = [g["names"][0] for g in groups for o in [script_settings(os.path.join(SCRIPTS, g["names"][0] + ".txt"))[0]]
+             if "--saves-given" in o]
+    assert apart
+    for there in (False, True):
+        for g in groups:
+            g["given"] = there or g["names"][0] not in apart
+        parts = dict((part, suite.chosen(groups, [], [part])) for part in suite.PARTS)
+        left = 0 if there else len(apart)
+        assert (sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups) - left
+                and all(parts.values())), parts
+        assert [g["names"] for g in suite.chosen(groups, apart[:1], [])] == [apart[:1]]
+    # two groups on the same network ports are never played at once: the later game would take its network for unplugged
+    alone = [g for g in groups if g["ports"] == ["51300"]]
+    assert len(alone) > 2 and all(g["native"] == bool(g["ports"]) for g in groups)
+    assert (suite.next_group(alone, 2, True, False, [alone[0]]) is None
+            and suite.next_group(alone, 2, True, False, []) is alone[0])
+    other = next(g for g in groups if g["part"] == "menus" and not g["ports"])
+    assert suite.next_group(alone[1:] + [other], 2, True, False, [alone[0], other]) is other
+    # a path on kept saves brings the one that makes them, from any part
+    for g in (g for g in groups if g["needs"]):
+        maker = [x for x in groups if x["makes"] == g["needs"]]
+        assert len(maker) == 1 and maker[0] in suite.chosen(groups, g["names"], []), (g, maker)
+    # a path by its name brings its partners, a pattern all it fits
+    assert [g["names"] for g in suite.chosen(groups, ["game-link-guest"], [])] == [
+            ["game-link-host", "game-link-guest"]]
+    assert len(suite.chosen(groups, ["game-team-*"], [])) == 4 and suite.chosen(groups, [], []) == groups
+    for wrong in ("no-such-path", "game-teem-*"):
+        try:
+            suite.chosen(groups, [wrong], [])
+        except SystemExit as e:
+            assert wrong in str(e), e
+        else:
+            raise AssertionError("%s was taken" % wrong)
+
+
+# a stand-in for run.py as suite.py starts it: each path's table is written as its plan asks (NAME: a letter a run: g
+# good, w a press read on another screen, n no table at all), and each run's start and end are noted
+SET_RUNNER = textwrap.dedent("""\
+    import argparse, json, os, signal, sys, time
+    ap = argparse.ArgumentParser()
+    ap.add_argument("names", nargs="*")
+    for o in ("--ready", "--draw-frames", "--pace", "--preferences", "--caches", "--tags", "--menus-out"):
+        ap.add_argument(o)
+    for o in ("--parallel", "--windows", "--relink"):
+        ap.add_argument(o, action="store_true")
+    a = ap.parse_args()
+    d = os.environ["MENUS_TEST_SET"]
+    with open("/proc/self/stat") as f:
+        began = int(f.read().rsplit(")", 1)[1].split()[19])     # the kernel's own start time of this run
+    def note(what):
+        with open(os.path.join(d, "log"), "a") as f:
+            f.write(json.dumps([what, time.time(), a.names, a.caches, a.tags, a.pace, a.windows, began]) + "\\n")
+    if a.relink:
+        note("relink")
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, lambda *x: (note("stopped"), sys.exit(1)))
+    note("start")
+    plans = json.load(open(os.path.join(d, "plans")))
+    time.sleep(0.15)
+    if a.names == ["game-split-screen-statistics"]:
+        z = os.path.join(d, "cache", a.caches, "z")
+        os.makedirs(z, exist_ok=True)
+        with open(os.path.join(z, "preferences.dat"), "w") as f:
+            f.write("as left")
+    for n in a.names:
+        runs = os.path.join(d, n + ".runs")
+        k = os.path.getsize(runs) if os.path.exists(runs) else 0
+        open(runs, "a").write("x")
+        how = plans.get(n, "g")[min(k, len(plans.get(n, "g")) - 1)]
+        if how == "s":
+            time.sleep(30)
+        if how == "n":
+            print("the stand-in says no")
+            continue
+        press = {"line": 7, "note": "main menu [0x6 1/5]: up", "as expected": "yes" if how == "g" else "no",
+                 "read": {"on": 9}, "row as expected": "-"}
+        with open(os.path.join(a.menus_out, n + ".json"), "w") as f:
+            json.dump({"name": n, "presses": [press], "wrong": [] if how == "g" else ["1 press"]}, f)
+    note("end")
+    sys.exit(0)
+""")
+
+
+def play_stand_in_set(d, plans, *extra, wait=True, env=None):
+    """suite.py on SET_RUNNER with its state, tables and caches in D; the finished process, or the running one."""
+    for name in ("menus", "cache"):
+        os.makedirs(os.path.join(d, name), exist_ok=True)
+    runner = os.path.join(d, "runner.py")
+    for name, text in ((runner, SET_RUNNER), (os.path.join(d, "plans"), json.dumps(plans))):
+        written(name, text)
+    cmd = [sys.executable, os.path.join(MENUS, "suite.py")] + list(extra) + [
+        "--runner", runner, "--state", os.path.join(d, "set"), "--menus-out", os.path.join(d, "menus"),
+        "--cache-out", os.path.join(d, "cache")]
+    env = dict(dict(os.environ, MENUS_TEST_SET=d, HALO2_PORT_DRIVE_D=d, HALO2_PORT_XBE="none"), **(env or {}))
+    if not wait:
+        return subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=100)
+
+
+def set_log(d):
+    with open(os.path.join(d, "log")) as f:
+        return [json.loads(line) for line in f]
+
+
+@check
+def the_set_plays_every_path_three_copies_at_most():
+    """The whole set on a stand-in runner: every group once and its copies in one run, never more than three copies at a
+    time, each place's cache and link tag in one run at a time, the path that fills the cache before any other that
+    starts a game and its cache copied for the other places; a path that went wrong once is played again with its
+    partners, after all the others and at the longer waits, and is good; one that goes wrong twice is WRONG in the table
+    with its first wrong step, which comes first, and the status is 1. The caches go at the end."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = play_stand_in_set(d, {"settings": "wg", "game-link-guest": "ww", "online": "wg"})
+        assert p.returncode == 1, p.stdout[-3000:] + p.stderr
+        log = set_log(d)
+        groups = [g for g in suite.all_groups() if g["given"]]
+        starts = [e for e in log if e[0] == "start"]
+        want = sorted([g["names"] for g in groups] + [["settings"], ["online"], ["game-link-host", "game-link-guest"]])
+        assert sorted(e[2] for e in starts) == want, len(starts)
+        live, most = {}, 0
+        for what, _, names, caches, tags, *_ in log:
+            if what == "end":
+                del live[tuple(names)]
+                continue
+            places = caches.split(",") + tags.split(",")
+            assert len(places) == 2 * len(names), (names, places)
+            for other in live.values():
+                assert not set(places) & set(other), (names, places, other)
+            live[tuple(names)] = places
+            most = max(most, sum(len(n) for n in live))
+        assert most == suite.PLACES and not live, (most, live)
+        games = [g["names"] for g in groups if g["game"]]
+        ended = next(e[1] for e in log if e[0] == "end" and e[2] == [suite.FILLER])
+        assert all(e[1] >= ended or e[2] == [suite.FILLER] for e in starts if e[2] in games)
+        again = [e for i, e in enumerate(starts) if e[2] in [x[2] for x in starts[:i]]]
+        assert sorted(e[2] for e in again) == [["game-link-host", "game-link-guest"], ["online"], ["settings"]], again
+        # (by the kernel's times: a run notes its start once its own Python is up, later on a busy machine)
+        assert min(e[7] for e in again) >= max(e[7] for e in starts if e not in again), (again, starts)
+        assert set(e[5] for e in again) == {"%g" % suite.PACE_AGAIN}, again
+        table = p.stdout[p.stdout.index("\npath "):].strip().splitlines()
+        assert table[1].split()[:2] == ["game-link-guest", "WRONG"], table[:3]
+        assert table[1].endswith("line 7, main menu [0x6 1/5]: up: read on screen 0x9"), table[1]
+        paths = len(set(n for g in groups for n in g["names"]))
+        assert (len(table) == 2 + paths and table[-1].startswith("%d of %d paths went as written on the Linux program" %
+                                                                 (paths - 1, paths))), table[-1]
+        settings = next(t for t in table if t.startswith("settings "))
+        assert "good, run 2" in settings and "run 1: line 7" in settings, settings
+        # (a second run writes over the first one's table: those that went wrong are kept)
+        kept = os.listdir(os.path.join(d, "set", "wrong", "linux"))
+        assert sorted(kept) == ["game-link-guest-run-1.json", "game-link-guest-run-2.json", "online-run-1.json",
+                                "settings-run-1.json"], kept
+        assert os.listdir(os.path.join(d, "cache")) == [], os.listdir(os.path.join(d, "cache"))
+        # a path on kept saves starts when the one that makes them is over
+        for g in (g for g in groups if g["needs"]):
+            maker = next(x["names"] for x in groups if x["makes"] == g["needs"])
+            over = next(i for i, e in enumerate(log) if e[0] == "end" and e[2] == maker)
+            assert over < next(i for i, e in enumerate(log) if e[0] == "start" and e[2] == g["names"]), g
+
+
+@check
+def a_stopped_set_goes_on_where_it_was():
+    """A termination request ends the runs that are going, writes the table so far and gives status 130; --resume plays
+    only what was not finished, with the set's own paths and options; the cache filled before the stop is not filled
+    again. With nothing to go on with, and with paths of its own, --resume is refused. A set all good ends with status
+    0."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        none = play_stand_in_set(d, {}, "--resume")
+        assert none.returncode == 2 and "no set to go on with" in none.stdout, none.stdout
+        # (the filling path, two others, and one that takes for ever at first)
+        chosen = ["game-split-screen", "game-split-screen-statistics", "settings", "online"]
+        p = play_stand_in_set(d, {"game-split-screen": "sg"}, "--pace", "0.2", *chosen, wait=False)
+        for _ in range(300):
+            if os.path.exists(os.path.join(d, "log")) and sum(e[0] == "end" for e in set_log(d)) == 3 and any(
+                    e[0] == "start" and e[2] == ["game-split-screen"] for e in set_log(d)):
+                break
+            time.sleep(0.1)
+        time.sleep(0.6)
+        p.send_signal(signal.SIGTERM)
+        said = p.communicate(timeout=30)[0]
+        assert p.returncode == 130 and "--resume goes on from here" in said, said
+        assert "3 of 4 paths went as written" in said and "not played" in said, said
+        assert set_log(d)[-1][0] == "stopped", set_log(d)[-1]
+        before = len(set_log(d))
+        refused = play_stand_in_set(d, {}, "--resume", "settings")
+        assert refused.returncode == 2 and "give none" in refused.stdout, refused.stdout
+        p = play_stand_in_set(d, {"game-split-screen": "sg"}, "--resume")
+        assert p.returncode == 0 and "4 of 4 paths went as written" in p.stdout, p.stdout + p.stderr
+        after = [e for e in set_log(d)[before:] if e[0] == "start"]
+        assert [e[2] for e in after] == [["game-split-screen"]] and after[0][5] == "0.2", after
+
+
+@check
+def a_set_that_cannot_play_says_so():
+    """Three runs one after another that leave no table end the set (no data, a fault of the runner's) with what the
+    last of them said, not 98 failures; without the player's executable the paths that start a game are refused and the
+    others are played; the Windows set links its images first, gives no link tags and has a state of its own."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        menus_only = [g["names"][0] for g in suite.chosen(suite.all_groups(), [], ["menus"])]
+        p = play_stand_in_set(d, dict((n, "n") for n in menus_only), "--part", "menus")
+        assert p.returncode == 2 and "nothing can be played" in p.stdout, p.stdout
+        assert "it left no table: the stand-in says no" in p.stdout, p.stdout[-800:]
+        assert sum(e[0] == "start" for e in set_log(d)) < 9, len(set_log(d))
+        for part, status, words in (("games", 2, "HALO2_PORT_XBE"), ("lobbies", 0, "went as written")):
+            os.path.exists(os.path.join(d, "log")) and os.unlink(os.path.join(d, "log"))
+            p = play_stand_in_set(d, {}, "--part", part, env={"HALO2_PORT_XBE": ""})
+            assert p.returncode == status and words in p.stdout, (part, p.stdout + p.stderr)
+        os.unlink(os.path.join(d, "log"))
+        p = play_stand_in_set(d, {}, "--windows", "settings", "online-native")
+        assert p.returncode == 0 and "on the Windows program" in p.stdout, p.stdout + p.stderr
+        log = set_log(d)
+        assert [e[0] for e in log[:2]] == ["relink", "relink"] and [e[0] for e in log].count("relink") == 2, log
+        assert all(e[6] and e[4] is None for e in log if e[0] == "start"), log
+        assert sorted(n for n in os.listdir(os.path.join(d, "set")) if n.endswith("jsonl")) == [
+            "linux.jsonl", "windows.jsonl"]
+
+
+@check
+def every_path_is_in_the_readmes_table():
+    """The table of paths in README.md names each script once at least, and no script that is not there. A name that
+    begins with a hyphen takes the place of the last word of the name before it, and the table of the games of two and
+    three copies leaves out the beginning all its names share."""
+    text = read_file(os.path.join(MENUS, "README.md"))
+    named, shared, before = set(), "", None
+    for line in text[text.index("\n## The paths\n"):text.index("\n## What the game does\n")].split("\n"):
+        m = re.match(r"\| Scripts? \(`([a-z-]+)` before each\)", line)
+        shared = m.group(1) if m else "" if line.startswith("### ") else shared
+        for name in re.findall(r"`([a-z0-9-]+)`", line.split("|")[1]) if line.startswith("| `") else ():
+            before = before.rsplit("-", 1)[0] + name if name.startswith("-") else name
+            named.add(shared + before)
+    there = set(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(SCRIPTS, "*.txt")))
+    assert named == there, (sorted(there - named), sorted(named - there))
+
+
+@check
+def every_screen_is_named_or_accounted_for():
+    """Every screen the game's source names is on some script's way, or in the README's list of the screens no path
+    opens."""
+    text = read_file(os.path.join(MENUS, "README.md"))
+    section = text[text.index("## The screens no path opens"):].split("\n## ")[0]
+    listed = set(int(x, 16) for x in re.findall(r"\b0x[0-9a-f]+\b", section))
+    opened = set(expected_screen(s["note"]) for path in scripts() for s in steps_of(path))
+    names = screen_names()
+    assert len(names) >= 75, "the source names %d screens" % len(names)
+    missing = sorted(set(names) - opened - listed)
+    assert not missing, "no path opens, and the README does not list: %s" % " ".join(
+        "0x%x (%s)" % (i, names[i]) for i in missing)
+    both = sorted(opened & listed)
+    assert not both, "listed as not opened, and opened: %s" % " ".join("0x%x" % i for i in both)
+    counts = re.search(r"The source gives (\d+) screen ids a name; the scripts name (\d+) of them", section)
+    assert [int(x) for x in counts.groups()] == [len(names), len(opened & set(names))], (
+        counts.groups(), len(names), len(opened & set(names)))

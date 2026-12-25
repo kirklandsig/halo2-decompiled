@@ -2,23 +2,21 @@
 
 import json
 import os
-import shutil
+from unittest import mock
 
 from winplay import drives, run_summary, wine
 from winplay.paths import ROOT
-from winplay.tests.support import capture, change, check, put_back
+from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
 
 
 @check
-def prefix_rules():
+def prefix_refused():
     """The harness's Wine prefix is outside the checkout (a prefix links a drive to the whole disk) and is its own: a folder
     inside the checkout, Wine's default prefix, the home folder and a folder with things in it that the harness did not mark
-    are refused before anything runs. Only a marked prefix is deleted, and never while a Wine server runs in it."""
+    are refused before anything runs. A folder not there yet, an empty one and a marked one are its own."""
     with Stage() as stage:
-        foreign = os.path.join(stage.prefix_home, "someone-elses")
-        os.makedirs(os.path.join(foreign, "drive_c"))
-        open(os.path.join(foreign, "system.reg"), "w").close()
+        foreign = foreign_prefix(stage)
         inside = (os.path.join(ROOT, "build", "winplay", "prefix"), os.path.join(ROOT, "port", "prefix"), ROOT)
         others = (os.path.expanduser("~/.wine"), os.path.expanduser("~"), foreign)
         for bad in inside + others:
@@ -29,78 +27,84 @@ def prefix_rules():
             assert status != 0 and "Wine prefix" in err, (bad, err)
             assert ("outside the checkout" in err) == (bad in inside), (bad, err)
         assert not os.path.exists(stage.calls) and not os.path.exists(stage.seen), "something ran"
-        assert os.listdir(foreign) == ["drive_c", "system.reg"] or sorted(os.listdir(foreign)) == \
-            ["drive_c", "system.reg"], "a refused folder was written to"
-        # a work tree's main checkout counts as the checkout too
-        tree = os.path.join(stage.dir, "tree")
+        assert sorted(os.listdir(foreign)) == ["drive_c", "system.reg"], "a refused folder was written to"
+        # (a work tree's main checkout counts as the checkout too)
+        tree, main = os.path.join(stage.dir, "tree"), os.path.join(stage.dir, "main")
         os.makedirs(tree)
         with open(os.path.join(tree, ".git"), "w") as f:
-            f.write("gitdir: %s\n" % os.path.join(stage.dir, "main", ".git", "worktrees", "tree"))
-        assert wine.checkout_folders(tree) == [os.path.realpath(tree), os.path.realpath(os.path.join(stage.dir, "main"))]
-        assert wine.prefix_problem(os.path.join(stage.dir, "main", "build", "prefix"), tree)
-        # the harness's own: a folder not there yet, an empty one, a marked one
+            f.write("gitdir: %s\n" % os.path.join(main, ".git", "worktrees", "tree"))
+        assert wine.checkout_folders(tree) == [os.path.realpath(tree), os.path.realpath(main)]
+        assert wine.prefix_problem(os.path.join(main, "build", "prefix"), tree)
+
         assert wine.prefix_problem(stage.prefix) is None
         os.makedirs(stage.prefix)
         assert wine.prefix_problem(stage.prefix) is None
         wine.mark_prefix(stage.prefix)
         os.makedirs(os.path.join(stage.prefix, "drive_c"))
         assert wine.prefix_problem(stage.prefix) is None
-        # the default: the setting's folder, or one in the user's cache folder; never in the checkout
-        saved = dict((k, os.environ.get(k)) for k in (wine.PREFIX_SETTING, "XDG_CACHE_HOME"))
-        try:
-            os.environ.pop(wine.PREFIX_SETTING, None)
-            os.environ["XDG_CACHE_HOME"] = os.path.join(stage.prefix_home, "cache")
-            assert wine.default_prefix() == os.path.join(stage.prefix_home, "cache", "halo2-port-winplay", "prefix")
-            os.environ.pop("XDG_CACHE_HOME")
-            assert wine.default_prefix().startswith(os.path.expanduser("~") + os.sep)
-            assert not (os.path.realpath(wine.default_prefix()) + os.sep).startswith(os.path.realpath(ROOT) + os.sep)
-            os.environ[wine.PREFIX_SETTING] = stage.prefix
-            assert wine.default_prefix() == stage.prefix
-        finally:
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-        env = wine.wine_environment(stage.prefix)
-        assert env["WINEPREFIX"] == stage.prefix
-        assert "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env
-        assert "winemenubuilder.exe=d" in env["WINEDLLOVERRIDES"]
-        # deleting: not a foreign folder, not while a server runs, then the marked one
+    return "%d refused" % len(inside + others)
+
+
+def foreign_prefix(stage):
+    """A prefix that the harness did not make."""
+    path = os.path.join(stage.prefix_home, "someone-elses")
+    os.makedirs(os.path.join(path, "drive_c"))
+    open(os.path.join(path, "system.reg"), "w").close()
+    return path
+
+
+@check
+def prefix_default():
+    """The prefix is the setting's folder, or one in the user's cache folder, never in the checkout; and Wine's environment
+    has it, no display, and no menu entries made."""
+    home, given = os.path.expanduser("~"), "/a/folder/of/the/setting"
+    with mock.patch.dict(os.environ):
+        os.environ.pop(wine.PREFIX_SETTING, None)
+        os.environ["XDG_CACHE_HOME"] = "/a/cache"
+        assert wine.default_prefix() == "/a/cache/halo2-port-winplay/prefix", wine.default_prefix()
+        del os.environ["XDG_CACHE_HOME"]
+        usual = wine.default_prefix()
+        assert usual.startswith(home + os.sep) and \
+            not (os.path.realpath(usual) + os.sep).startswith(os.path.realpath(ROOT) + os.sep), usual
+        os.environ[wine.PREFIX_SETTING] = given
+        assert wine.default_prefix() == given
+        os.environ.update(DISPLAY=":99", WAYLAND_DISPLAY="wayland-99")
+        env = wine.wine_environment(given)
+    assert env["WINEPREFIX"] == given and "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env, env
+    assert "winemenubuilder.exe=d" in env["WINEDLLOVERRIDES"], env["WINEDLLOVERRIDES"]
+
+
+@check
+def prefix_deleted():
+    """Only a marked prefix is deleted, and never while a Wine server runs in it: also one whose socket is in the user's run
+    folder, where some systems' Wine keeps it."""
+    with Stage() as stage:
+        def delete(prefix):
+            return capture(["--prefix", prefix, "--delete-prefix"], stage.env())
+        foreign = foreign_prefix(stage)
         done, why = wine.delete_prefix(foreign)
-        assert not done and os.path.isdir(os.path.join(foreign, "drive_c")), why
-        status, out, err = capture(["--prefix", foreign, "--delete-prefix"], stage.env())
-        assert status != 0 and "the prefix is kept" in err and os.path.isdir(os.path.join(foreign, "drive_c")), err
+        status, _, err = delete(foreign)
+        assert not done and status != 0 and "the prefix is kept" in err and os.path.isdir(os.path.join(foreign, "drive_c")), (why, err)
+
+        os.makedirs(os.path.join(stage.prefix, "drive_c"))
+        wine.mark_prefix(stage.prefix)
         folders = wine.server_folders(stage.prefix)
         assert len(folders) >= 2 and all(os.path.basename(f).startswith("server-") for f in folders)
         assert not wine.server_running(stage.prefix)
-        # a server's socket in the user's run folder, where some systems' Wine keeps it, holds the prefix
-        saved = os.environ.get("XDG_RUNTIME_DIR")
-        try:
-            os.environ["XDG_RUNTIME_DIR"] = os.path.join(stage.prefix_home, "run")
-            there = os.path.join(stage.prefix_home, "run", "wine", os.path.basename(folders[0]))
-            os.makedirs(there)
-            open(os.path.join(there, "socket"), "w").close()
+        run = os.path.join(stage.prefix_home, "run")
+        there = os.path.join(run, "wine", os.path.basename(folders[0]))
+        os.makedirs(there)
+        open(os.path.join(there, "socket"), "w").close()
+        with mock.patch.dict(os.environ, XDG_RUNTIME_DIR=run):
             assert wine.server_running(stage.prefix)
             done, why = wine.delete_prefix(stage.prefix, wait=0)
-            assert not done and "server" in why and os.path.isdir(stage.prefix), why
-            shutil.rmtree(there)
-            assert not wine.server_running(stage.prefix)
-        finally:
-            if saved is None:
-                os.environ.pop("XDG_RUNTIME_DIR", None)
-            else:
-                os.environ["XDG_RUNTIME_DIR"] = saved
-        with put_back():
-            change(server_running=lambda prefix: True)
-            done, why = wine.delete_prefix(stage.prefix, wait=0)
-            assert not done and "server" in why and os.path.isdir(stage.prefix), why
-        status, out, err = capture(["--prefix", stage.prefix, "--delete-prefix"], stage.env())
+        assert not done and "server" in why and os.path.isdir(stage.prefix), why
+
+        status, out, err = delete(stage.prefix)
         assert status == 0 and "is deleted" in out and not os.path.exists(stage.prefix), out + err
-        status, out, err = capture(["--prefix", stage.prefix, "--delete-prefix"], stage.env())
+        status, out, err = delete(stage.prefix)
         assert status == 0 and "no Wine prefix to delete" in out, out + err
         assert not os.path.exists(stage.seen), "Wine was started"
-    return "6 prefixes refused, 1 deleted"
 
 
 @check

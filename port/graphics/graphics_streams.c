@@ -10,6 +10,9 @@
 #include <emmintrin.h>
 
 #include "graphics_draw_internal.h"
+#include "graphics_target.h"
+#include "graphics_frames.h"
+#include "graphics_time.h"
 
 /* where a stream's vertices are: the buffer word is a resource header
    whose data word is the vertices' physical address (decal_vertex_cache_initialize sets

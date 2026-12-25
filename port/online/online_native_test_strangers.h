@@ -312,6 +312,84 @@ static void answers_not_asked_for(void)
 	XNetQosRelease(probe);
 }
 
+/* a socket of another machine's, on its port 1000 */
+static long port_of(DWORD host, unsigned base)
+{
+	set_base(base);
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address at = test_ipv4(host, 1000);
+	if (s != -1 && bind(s, (const sockaddr *)&at, 0x10) != 0)
+	{
+		closesocket(s);
+		s = -1;
+	}
+	return s;
+}
+
+/* how many datagrams with the port's header wait on another machine's socket */
+static int came_to(long s)
+{
+	port_net_frame frame;
+	port_net_address from;
+	char buffer[64];
+	int count = 0;
+	while (wait_readable(s, 0) && port_net_receive_frame((int)s, &frame, buffer, sizeof(buffer), &from) >= 0)
+		count++;
+	return count;
+}
+
+/* A stranger that says hello in a member's name, again and again: what is for
+   the member goes to the member, whether the game has not heard from it yet,
+   hears it now, or has not for a while. The member and the stranger are on a
+   network of this copy's (PORT_ONLINE_BROADCAST names both) */
+static void hello_in_a_members_name(void)
+{
+	static const char *const when[3] = { "before it was heard", "while it is heard", "after 3 seconds of silence" };
+	const BYTE asks = 0;
+	unsigned base = 0, member_base = 0;
+	check(port_test_free_base(&base) == 0 && port_test_free_base(&member_base) == 0 && base != member_base, "in a member's name: two bases");
+	long member_port = port_of(elsewhere, member_base), strangers_port = port_of(third, member_base);
+	check(member_port != -1 && strangers_port != -1, "in a member's name: the member's port, and the stranger's");
+	XNetCleanup();
+	port_test_setenv("PORT_ONLINE_BROADCAST", "127.0.0.2,127.0.0.3");
+	set_base(base);
+	const XNADDR member = test_console_address(elsewhere, member_base);
+	XNKID kid;
+	XNKEY key;
+	IN_ADDR in, from;
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0 && XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0 &&
+		XNetXnAddrToInAddr(&member, &kid, &in) == 0, "in a member's name: a session with the member");
+	test_socket_address to = test_ipv4(byte_swap(in.s_addr), 1000);
+	for (int i = 0; i < 3; i++)
+	{
+		char buffer[64], what[96];
+		if (i == 1)
+		{
+			send_forged(elsewhere, base + 1000, PORT_NET_FRAME_SECURE, &member, &kid, "mine", 4);
+			check(read_now(s, buffer, sizeof(buffer), &from) == 4 && from.s_addr == in.s_addr, "in a member's name: the member is heard");
+		}
+		else if (i == 2)
+			port_test_sleep(3100);
+		port_test_sleep(20);
+		send_forged(third, base + 1002, PORT_NET_FRAME_HELLO, &member, &kid, &asks, 1);
+		XNetGetEthernetLinkStatus();
+		bool sent = sendto(s, "for the member", 14, 0, (const sockaddr *)&to, 0x10) == 14;
+		int strangers = came_to(strangers_port);
+		sprintf(what, "in a member's name: %s, the member gets what is for it", when[i]);
+		check(sent && came_to(member_port) == 1, what);
+		if (i == 1)
+			check(strangers == 0, "in a member's name: and the stranger gets nothing");
+	}
+	closesocket(s);
+	closesocket(member_port);
+	closesocket(strangers_port);
+	XNetUnregisterKey(&kid);
+	port_test_setenv("PORT_ONLINE_BROADCAST", NULL);
+	set_base(0);
+}
+
 static void outsiders(void)
 {
 	victim_is_there();
@@ -331,6 +409,7 @@ static void outsiders(void)
 	closesocket(victim.far_probes);
 	XNetUnregisterKey(&victim.kid);
 	set_base(0);
+	hello_in_a_members_name();
 }
 
 /* a frame of the asking copy, then every probe that has come to the other

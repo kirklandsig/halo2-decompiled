@@ -86,7 +86,7 @@ static __int64 time_stamp(void)
 	return (__int64)(((unsigned __int64)high << 32) | low);
 }
 
-/* what stands in the instruction's place (port_time_stamp) leaves all but edx and eax as it was: four registers, the
+/* what stands in the instruction's place (port_time_stamp_in_place) leaves all but edx and eax as it was: four registers, the
    carry, a value on the x87 unit's stack and a vector. The block's words are no locals: the compiler may find those by a
    register the block changes */
 static unsigned long before[4] = { 0x11111111, 0x22222222, 0x33333333, 0x44444444 }, after[4], carry, one;

@@ -2226,19 +2226,61 @@ static unsigned long look_at_library_pads(void *library)
 	return found;
 }
 
-/* the pads that the library does not know: a PlayStation's and a Switch's, those
-   the game has a list of buttons for, and the others. FOUND: how many it knows */
+/* the gamepads that Nintendo's Joy-Con among these pads make, two halves each,
+   and a word about a half that is alone */
+static int pairs_of_halves(const struct port_host_pad *pads, int count)
+{
+	int left = 0, right = 0, grip = 0, pairs, k;
+	for (k = 0; k < count; k++)
+	{
+		left += pads[k].model == PORT_HOST_JOY_CON_LEFT;
+		right += pads[k].model == PORT_HOST_JOY_CON_RIGHT;
+		grip += pads[k].model == PORT_HOST_JOY_CON_GRIP;
+	}
+	pairs = left < right ? left : right;
+	if (left != right)
+		result(TO_KNOW, "Halves of a gamepad without their other half: %d. The left and the right half play as one gamepad, so connect "
+			"both.", left + right - 2 * pairs);
+	if (grip)
+		result(TO_KNOW, "A charging grip for the two halves of a gamepad is plugged in. The game plays with it once both sit in it.");
+	return pairs;
+}
+
+/* the pads that the game reads by their own reports, KNOWN of each kind.
+   BESIDE: there is an Xbox pad too */
+static void tell_report_pads(const int known[PORT_HOST_PAD_KINDS], int beside)
+{
+	static const struct { const char *one, *all; } kinds[PORT_HOST_PAD_KINDS] = {
+		[PORT_HOST_PAD_PLAYSTATION] = {"PlayStation gamepad", "PlayStation gamepads"},
+		[PORT_HOST_PAD_SWITCH] = {"Switch Pro Controller", "Switch Pro Controllers"},
+		[PORT_HOST_PAD_JOY_CON] = {"gamepad in two halves", "Gamepads in two halves"}};
+	int k;
+	for (k = 1; k < PORT_HOST_PAD_KINDS; k++)
+	{
+		if (known[k] && beside)
+			result(TO_KNOW, "A %s is plugged in too. It may be the same one as the Xbox pad, shown to Windows twice. If it "
+				"is another, it plays from the first button that you press on it.", kinds[k].one);
+		else if (known[k])
+			result(PASSED, "%s found: %d. The game reads them and drives their motors.", kinds[k].all, known[k]);
+	}
+}
+
+/* the pads that the library does not know: those that the game reads by their own
+   reports, those it has a list of buttons for, and the others. FOUND: how many it knows */
 static void look_at_other_pads(void *library, unsigned long found)
 {
-	struct port_host_pad pads[8];
-	const int listed = port_host_other_gamepads(library, pads, 8);
-	static const char *const kinds[3] = {"", "PlayStation gamepad", "Switch Pro Controller"};
-	unsigned long model = 0, mapped = 0;
-	int others = 0, known[3] = {0, 0, 0}, k;   /* known: how many of each kind; 0: of them all */
-	for (k = 0; k < listed && k < 8; k++)
+	struct port_host_pad pads[PORT_HOST_PADS];
+	int listed = port_host_other_gamepads(library, pads, PORT_HOST_PADS);
+	unsigned long model = 0, mapped = 0; /* the first that nobody knows, and the first with a list of its buttons */
+	int others = 0, by_reports = 0, known[PORT_HOST_PAD_KINDS] = {0}, k;
+	listed = listed < PORT_HOST_PADS ? listed : PORT_HOST_PADS;
+	for (k = 0; k < listed; k++)
 	{
 		if (port_host_report_pad(pads[k].model))
+		{
 			known[port_host_report_pad(pads[k].model)]++;
+			by_reports++;
+		}
 		else if (port_joypad_mapped(pads[k].model))
 			mapped = mapped ? mapped : pads[k].model;
 		else
@@ -2247,20 +2289,13 @@ static void look_at_other_pads(void *library, unsigned long found)
 			others++;
 		}
 	}
-	for (k = 1; k < 3; k++)
-	{
-		if (known[k] && found)
-			result(TO_KNOW, "A %s is plugged in too. It may be the same one as the Xbox pad, shown to Windows twice. If it "
-				"is another, it plays from the first button that you press on it.", kinds[k]);
-		else if (known[k])
-			result(PASSED, "%ss found: %d. The game reads them and drives their motors.", kinds[k], known[k]);
-		known[0] += known[k];
-	}
+	known[PORT_HOST_PAD_JOY_CON] = pairs_of_halves(pads, listed);
+	tell_report_pads(known, found != 0);
 	if (mapped)
 		result(PASSED, "Windows%s has a gamepad that its gamepad library does not know (%04lx:%04lx), and the game was given a list of its "
 			"buttons: it plays, and does not rumble.%s", found ? " also" : "", mapped >> 16, mapped & 0xffff, found ? " If a program "
 			"shows the same pad to Windows as an Xbox pad, the game takes only one of the two." : "");
-	if (others && (found || mapped || known[0]))
+	if (others && (found || mapped || by_reports))
 		result(TO_KNOW, "Windows also has %d gamepad%s or joystick%s that neither its gamepad library nor the game knows (%04lx:%04lx). The "
 			"game cannot use %s as it is, unless a program already shows it to Windows as an Xbox pad, or you give the game " MAP_LINE,
 			others, others > 1 ? "s" : "", others > 1 ? "s" : "", model >> 16, model & 0xffff, others > 1 ? "one" : "it",
@@ -2273,7 +2308,7 @@ static void look_at_other_pads(void *library, unsigned long found)
 			PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
 		needless(9);
 	}
-	else if (!found && !mapped && !known[0])
+	else if (!found && !mapped && !by_reports)
 	{
 		result(NOT_CHECKED, "No gamepad is plugged in or switched on. The keyboard and the mouse play too. To have a gamepad looked "
 			"at, plug it in and start this again.");
@@ -2686,12 +2721,28 @@ static void look_at_address(const char *chosen)
 	}
 }
 
+/* whether PORT_ONLINE_PORT_BASE names a base, by the game's own rule
+   (port/online/online_host.c): a number whose ports are all ports */
+static int port_base_named(unsigned int *base)
+{
+	const char *set = port_setting("PORT_ONLINE_PORT_BASE");
+	char *end;
+	unsigned long value;
+	if (!set || !*set)
+		return 0;
+	value = strtoul(set, &end, 10);
+	if (*end || value > PORT_NET_PORT_BASE_MOST)
+		return 0;
+	*base = (unsigned int)value;
+	return 1;
+}
+
 static void part_network(void)
 {
-	const char *fault = port_setting("PORT_PC_CHECK_NETWORK"), *set = port_setting("PORT_ONLINE_PORT_BASE");
+	const char *fault = port_setting("PORT_PC_CHECK_NETWORK");
 	const char *chosen = port_setting("PORT_ONLINE_ADDRESS");
-	unsigned int base = set && *set ? (unsigned int)atoi(set) : PORT_NET_PORT_BASE_DEFAULT;
-	unsigned int other;
+	unsigned int base = PORT_NET_PORT_BASE_DEFAULT, other;
+	int named = port_base_named(&base);
 	int s, held;
 	if (fault && !strcmp(fault, "none"))
 		port_net_host_stand_in("WSAIoctl", (void *)no_networks, &real_control);
@@ -2711,12 +2762,12 @@ static void part_network(void)
 		look_at_networks();
 	look_at_firewall();
 	held = ports_held(base + 1000, base + 1006);
-	/* the game's own rule (port/online/online_host.c): with no base set it
-	   takes the first of its sets of ports that is free */
-	for (other = 1; held > 0 && !(set && *set) && other < PORT_NET_PORT_BASES; other++)
+	/* with no base named the game takes the first of its sets of ports that
+	   is free */
+	for (other = 1; held > 0 && !named && other < PORT_NET_PORT_BASES; other++)
 		if (!ports_held(base + other * PORT_NET_PORT_BASE_STEP + 1000, base + other * PORT_NET_PORT_BASE_STEP + 1006))
 			break;
-	if (held > 0 && !(set && *set) && other < PORT_NET_PORT_BASES)
+	if (held > 0 && !named && other < PORT_NET_PORT_BASES)
 		result(TO_KNOW, "%d of the 7 ports the game takes first (%u to %u) are held by another program, or by a copy of the game "
 			"that is running. The game takes %u to %u instead, so system link works all the same.", held, base + 1000, base + 1006,
 			base + other * PORT_NET_PORT_BASE_STEP + 1000, base + other * PORT_NET_PORT_BASE_STEP + 1006);
@@ -3426,11 +3477,8 @@ int __cdecl main(int count, char **words)
 
 /* the test's gamepad library: one gamepad in the first place.
    PORT_PC_CHECK_PC has "pad-still" (its motors take no speed), "pad-low"
-   (its battery is low), "pad-none" (there is none), "pad-other" (Windows
-   has one more, which neither the library nor the port knows) or
-   "pad-mapped" (one more, which the case gives a list of buttons for)
-   or "pad-playstation" and "pad-switch" (pads the game reads by their own
-   reports) */
+   (its battery is low), "pad-none" (there is none), and words of listed_pads
+   (Windows has these pads too, which the library does not present) */
 static int pad_has(const char *word) { return port_setting("PORT_PC_CHECK_PC") && strstr(port_setting("PORT_PC_CHECK_PC"), word); }
 
 unsigned long __stdcall stand_in_state(unsigned long port, void *state)
@@ -3442,40 +3490,55 @@ unsigned long __stdcall stand_in_state(unsigned long port, void *state)
 }
 
 /* Windows's own list of input devices */
+static const struct
+{
+	const char *word, *name;
+	unsigned long maker, model;
+} listed_pads[] = {
+	/* one that nobody knows, and one that the case gives a list of buttons for */
+	{"pad-other", "\\\\?\\HID#VID_1234&PID_5678#1", 0x1234, 0x5678},
+	{"pad-mapped", "\\\\?\\HID#VID_1234&PID_5679#2", 0x1234, 0x5679},
+	/* those that the game reads by their own reports */
+	{"pad-playstation", "\\\\?\\HID#VID_054C&PID_0CE6#3", 0x054c, 0x0ce6},
+	{"pad-switch", "\\\\?\\HID#VID_057E&PID_2009#4", 0x057e, 0x2009},
+	{"pad-left-half", "\\\\?\\HID#VID_057E&PID_2006#5", 0x057e, 0x2006},
+	{"pad-right-half", "\\\\?\\HID#VID_057E&PID_2007#6", 0x057e, 0x2007},
+	{"pad-grip", "\\\\?\\HID#VID_057E&PID_200E#7", 0x057e, 0x200e}};
+#define LISTED_PADS (sizeof(listed_pads) / sizeof(listed_pads[0]))
+
 unsigned int __stdcall stand_in_devices(void **list, unsigned int *count, unsigned int size)
 {
-	const unsigned int have = (pad_has("pad-other") ? 1 : 0) + (pad_has("pad-mapped") ? 1 : 0) +
-		(pad_has("pad-playstation") ? 1 : 0) + (pad_has("pad-switch") ? 1 : 0);
-	if (*count < have || size != 8)
-		return (unsigned int)-1;
-	/* (1: the one nobody knows; 2: the one with a list; 3: a DualSense; 4: a Switch Pro Controller) */
-	if (pad_has("pad-other"))
-		*list++ = (void *)1, *list++ = (void *)2;
-	if (pad_has("pad-mapped"))
-		*list++ = (void *)2, *list++ = (void *)2;
-	if (pad_has("pad-playstation"))
-		*list++ = (void *)3, *list++ = (void *)2;
-	if (pad_has("pad-switch"))
-		*list++ = (void *)4, *list++ = (void *)2;
+	unsigned int have = 0, i;
+	for (i = 0; i < LISTED_PADS; i++)
+	{
+		if (!pad_has(listed_pads[i].word))
+			continue;
+		if (*count <= have || size != 8)
+			return (unsigned int)-1;
+		list[2 * have] = (void *)(i + 1);
+		list[2 * have++ + 1] = (void *)2; /* neither a mouse nor a keyboard */
+	}
 	return have;
 }
 
 unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *data, unsigned int *size)
 {
-	static const char names[4][28] = {"\\\\?\\HID#VID_1234&PID_5678#1", "\\\\?\\HID#VID_1234&PID_5679#2", "\\\\?\\HID#VID_054C&PID_0CE6#3",
-		"\\\\?\\HID#VID_057E&PID_2009#4"};
-	static const unsigned long told[4][8] = {
-		{32, 2, 0x1234, 0x5678, 0x100, 5ul << 16 | 1},
-		{32, 2, 0x1234, 0x5679, 0x100, 5ul << 16 | 1},
-		{32, 2, 0x054c, 0x0ce6, 0x100, 5ul << 16 | 1},
-		{32, 2, 0x057e, 0x2009, 0x100, 5ul << 16 | 1}};
-	const unsigned int length = what == 0x20000007 ? sizeof(names[0]) : sizeof(told[0]);
 	const unsigned int which = (unsigned int)device - 1;
-	if (which >= 4)
+	unsigned long told[8] = {sizeof(told), 2, 0, 0, 0x100, 5ul << 16 | 1};
+	unsigned int length = sizeof(told);
+	const void *from = told;
+	if (which >= LISTED_PADS)
 		return (unsigned int)-1;
+	told[2] = listed_pads[which].maker;
+	told[3] = listed_pads[which].model;
+	if (what == 0x20000007)
+	{
+		from = listed_pads[which].name;
+		length = (unsigned int)strlen(from) + 1;
+	}
 	if (*size < length)
 		return (unsigned int)-1;
-	memcpy(data, what == 0x20000007 ? (const void *)names[which] : (const void *)told[which], length);
+	memcpy(data, from, length);
 	return length;
 }
 

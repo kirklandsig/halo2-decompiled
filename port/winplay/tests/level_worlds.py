@@ -26,16 +26,26 @@ class LevelScripts:
         return self.threads, self.read_at
 
     def game_time(self):
-        return None
+        """The world's game time as of the newest read; None for a world without one."""
+        return self.world.game_time() if self.read_at is not None and hasattr(self.world, "game_time") else None
 
 
 class LevelWatcher:
     """A stand-in watcher for a LevelWorld's trigger volumes: value(spec) gives a volume's field by the spec volume_specs()
-    makes for it."""
+    makes for it. No objects are in it."""
 
     def __init__(self, world):
         self.world, self.mem = world, object()
         self.reads = 0
+
+    def objects(self, types=(), most=0):
+        return []
+
+    def object_address(self, handle):
+        return None
+
+    def read_at(self, address, size):
+        return None
 
     def value(self, spec):
         self.reads += 1
@@ -123,37 +133,41 @@ class LevelWorld(VolumeWorld):
         return v
 
 
-def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scripts_every=2.0, also=None,
-                    kind=None, cell=None, start=None, fine=None, ways=None, **world):
-    """The view answer with its device answer done and its volume answer at another level, and the level answer, polled
-    against a LevelWorld (or the world class KIND): (world, answer). CELL: the search's cell (the harness's own when None).
-    WAYS: a way file's lines as read_ways() gives them."""
-    import math
-    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-                      12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
-    w = (kind or LevelWorld)(list(start) if start else [0.0, 0.0, 1.6], boxes, waits, scene_end, also, **world)
+def answer_of(w, watcher=LevelWatcher, scripts_every=2.0, **kw):
+    """A level answer that reads the world W by the class WATCHER, its scripts each SCRIPTS_EVERY seconds."""
+    return level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w, scripts_every), watcher(w), **kw)
+
+
+def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
+    """The world W played to LIMIT seconds, or until OVER() is so, with the level answer LV at the pad from the second BEGINS
+    on: behind a view answer whose device answer is done and whose volume answer is at another level, which it gives back.
+    The watches are read each READ_EVERY seconds."""
     w.yaw = 0.0
-    d = device.DeviceAnswer(dict(DEVICE_COLS))
-    d.state, d.set_at = "done", 0.0
-    v = volume.VolumeAnswer(dict(VOLUME_COLS))
-    v.state = "another level"
-    watcher = getattr(w, "watcher_class", LevelWatcher)(w)
-    scripts = (BackScripts if hasattr(w, "game_time") else LevelScripts)(w, scripts_every)
-    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, scripts, watcher,
-                         cell=common.LEVEL_CELL if cell is None else cell,
-                         fine=level.LEVEL_FINE_CELL if fine is None else fine, ways=ways)
+    d, v = device.DeviceAnswer(dict(DEVICE_COLS)), volume.VolumeAnswer(dict(VOLUME_COLS))
+    d.state, d.set_at, v.state = "done", 0.0, "another level"
     a = view.ViewAnswer(0.0, camera=(0, 1), device=d)
-    a.volume, a.level = v, lv
-    a.phase, a.next_at = "device", 1e9
-    a.frame_time = DeviceWorld.FRAME
-    samples, next_read, end = [], 0.0, limit
-    while w.t < end:
+    a.volume, a.phase, a.next_at, a.frame_time = v, "device", 1e9, DeviceWorld.FRAME
+    samples, next_read = [], 0.0
+    while w.t < limit and not over():
+        a.level = lv if w.t >= begins else None
         w.read()
         if w.t >= next_read:
             samples.append((w.t, w.values()))
-            next_read = round(w.t + 0.5, 3)
+            next_read = round(w.t + read_every, 3)
         a.poll(w, w.t, w.t, samples)
-    return w, a
+    return a
+
+
+def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, also=None, kind=None, cell=None, start=None,
+                    fine=None, ways=None, **world):
+    """The level answer played against a LevelWorld (or the world class KIND): (the world, the view answer before it). CELL,
+    FINE: the search's cells (the harness's own when None). WAYS: a way file's lines as read_ways() gives them."""
+    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                      12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w = (kind or LevelWorld)(list(start) if start else [0.0, 0.0, 1.6], boxes, waits, scene_end=scene_end, also=also, **world)
+    lv = answer_of(w, getattr(w, "watcher_class", LevelWatcher), cell=common.LEVEL_CELL if cell is None else cell,
+                   fine=level.LEVEL_FINE_CELL if fine is None else fine, ways=ways)
+    return w, play(w, lv, limit)
 
 
 class StandWorld(LevelWorld):
@@ -361,13 +375,6 @@ class BackWorld(LevelWorld):
 
     def game_time(self):
         return int((self.t - self.base) * 30)
-
-
-class BackScripts(LevelScripts):
-    """LevelScripts with the game time of a BackWorld."""
-
-    def game_time(self):
-        return self.world.game_time() if self.read_at is not None else None
 
 
 class SaveWorld(BackWorld):

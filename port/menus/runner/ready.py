@@ -1,0 +1,186 @@
+"""--ready: a script's steps as the runner makes them itself, their times, and the clock the copies of one game
+share."""
+import os
+import threading
+
+from measures.probe import probe_name
+from runner.script_copies import slack_moments
+from runner.scripts import expected_row, expected_screen, level_offsets, read_steps
+
+# With --ready the runner makes a script's steps itself, one by one, through the followed copy of the script: each at
+# its time, but a press no earlier than when the screen and the row its comment names are up, and as a tap, which the
+# runtime holds until the game has read it once. On a machine so loaded that the game stands still for some seconds, a
+# press by the clock would come before its screen.
+READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds
+# so many presses made without their screen or row end the run: nothing after them can go right
+READY_FAILS = 2
+# a run ends so many seconds after the last step of its group: on the screen its path ends on, or on whatever is there
+READY_END, READY_END_MOST = 12.0, 60.0
+READY_ROOM = 900.0                          # more seconds for the time limit, since the runner ends the run
+# {program stops} in a step's comment: the program ends there, without a word
+PROGRAM_STOPS = "program stops"
+READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
+
+
+def ready_steps(play, path):
+    """The steps of a script for --ready, in the file's order, and its problems: {line, text (as the runner adds it),
+    level (a level mark), press, pad (from 0), button, screen (the id a press's comment names, or None), row ([row,
+    rows] or None)}. The runner has a clock in seconds and the level's start; a time in the game's reads or ticks is a
+    problem."""
+    steps, _ = read_steps(play, path)
+    offsets, mark = level_offsets(path)
+    out, problems = [], []
+    for s in steps:
+        level = s["line"] == mark
+        if not level and s["time"] is None and s["line"] not in offsets or s.get("clock") in ("reads", "ticks"):
+            problems.append((s["line"], "--ready takes times in seconds and one level mark, not this one"))
+            continue
+        press = s["action"] in ("press", "tap")
+        words = s["words"][:1] if press else s["words"]
+        pad = s.get("pad", 1)
+        screen = expected_screen(s["note"]) if press else None
+        out.append({"line": s["line"], "level": level, "press": press, "pad": pad - 1,
+                    "button": words[0] if press else None, "screen": screen if isinstance(screen, int) else None,
+                    "row": expected_row(s["note"]) if press else None, "probe": probe_name(s["note"]),
+                    "stops": probe_name(s["note"]) == PROGRAM_STOPS,
+                    "text": "level mark" if level else " ".join(
+                        ["+0"] + (["pad %d" % pad] if pad != 1 else []) + ["tap" if press else s["action"]] + words)})
+    return out, problems
+
+
+def ready_times(play, group, pace=1.0):
+    """The second of each step of a group's scripts on one clock, one {line: second} for each path of GROUP: the first
+    pads' own seconds up to a game's start, and from there the place slack_moments gives each copy's level, so a step
+    made in one copy's level comes in the scripts' order with the other copies'. A copy's steps never go back in time.
+    PACE is the factor for every one of them."""
+    scripts = []
+    for path in group:
+        offsets, mark = level_offsets(path)
+        scripts.append({"steps": read_steps(play, path)[0], "offsets": offsets, "mark": mark})
+    _, clocks = slack_moments(scripts)
+    zero = [s["time"] - clock[s["line"]] for x, (_, clock) in zip(scripts, clocks) for s in x["steps"]
+            if s["time"] is not None and s["line"] in clock and s["line"] not in x["offsets"]]
+    out = []
+    for x, (level, clock) in zip(scripts, clocks):
+        times, last = {}, 0.0
+        start = None
+        for s in x["steps"]:
+            n = s["line"]
+            if n == x["mark"]:
+                at = start = zero[0] + level if zero else last
+            elif n in x["offsets"]:
+                at = (start if start is not None else last) + x["offsets"][n]
+            else:
+                at = s["time"] if s["time"] is not None else last
+            last = max(last, at)
+            times[n] = last * pace
+        out.append(times)
+    return out
+
+
+def ready_copy(path, out_dir, write=True):
+    """The script as port/play/run.py gets it with --ready: a copy in OUT_DIR, line for line, with every step as a
+    comment, and its count of lines."""
+    with open(path) as f:
+        lines = f.read().splitlines()
+    copy = os.path.abspath(os.path.join(out_dir, os.path.basename(path)))
+    if write:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(copy, "w") as f:
+            f.write("".join("%s%s\n" % (READY_COMMENT if l.split("#", 1)[0].strip() else "", l) for l in lines))
+    return copy, len(lines)
+
+
+class ReadyClock:
+    """The clock of the COPIES of one game: it starts when the last of them runs and stands still while any has a step
+    that waits. It also knows which copies have made their last step, how many presses were made without their screen,
+    and why the whole group ends early (FAILED), if it does."""
+
+    def __init__(self, copies):
+        self.copies = copies
+        self.lock = threading.Lock()
+        self.begun, self.held, self.done = set(), set(), set()
+        self.start = self.since = self.last = self.failed = None
+        self.lost, self.fails = 0.0, 0
+        self.shared = {}        # (what the copies' measurements tell each other)
+
+    def begin(self, who, now):
+        with self.lock:
+            self.begun.add(who)
+            if len(self.begun) == self.copies and self.start is None:
+                self.start = now
+
+    def time(self, now):
+        with self.lock:
+            if self.start is None:
+                return None
+            return (self.since if self.held else now) - self.start - self.lost
+
+    def hold(self, who, now):
+        with self.lock:
+            if not self.held:
+                self.since = now
+            self.held.add(who)
+
+    def let_go(self, who, now):
+        with self.lock:
+            if who in self.held:
+                self.held.discard(who)
+                if not self.held:
+                    self.lost += now - self.since
+
+    def finish(self, who, now):
+        with self.lock:
+            self.done.add(who)
+            self.last = now
+
+    def gave_up(self):
+        with self.lock:
+            self.fails += 1
+            if self.fails >= READY_FAILS and not self.failed:
+                self.failed = "%d presses were made without the screen or row their steps name" % self.fails
+
+    def fail(self, why):
+        with self.lock:
+            self.failed = self.failed or why
+
+    def leave(self, who, now):
+        """A copy whose run is over: the others do not wait for it."""
+        self.let_go(who, now)
+        if who not in self.done:
+            self.fail("%s ended before its last step" % who)
+
+
+def ready_words(ready):
+    """The table's line on --ready's waits."""
+    made = ready["made"]
+    late = [m for m in made if m[2] >= 0.05]
+    text = "steps made by the runner, each once its screen and row were up (--ready): %d, of which %d waited, %.1f s " \
+           "in all" % (len(made), len(late), sum(m[2] for m in late))
+    if late:
+        longest = max(late, key=lambda m: m[2])
+        text += ", the longest %.1f s (line %d)" % (longest[2], longest[0])
+    if ready["failed"]:
+        text += "; made without them after %g s: line%s %s" % (
+            ready["most"], "" if len(ready["failed"]) == 1 else "s", ", ".join(str(n) for n in ready["failed"]))
+    moves = ready.get("moves")
+    if moves:
+        text += "; the main menu opened on row %d of %d, the choice made last in the kept preferences: %d move%s of " \
+                "the runner's own brought the focus to row %d for line %d" % (
+                    moves[0][2], moves[0][4], len(moves), "" if len(moves) == 1 else "s", moves[0][3], moves[0][5])
+    finds = ready.get("finds")
+    if finds:
+        text += ("; the games list lost its focus to its first entry: %d move%s of the runner's own brought it back "
+                 "for line %s" % (len(finds), "" if len(finds) == 1 else "s",
+                                  ", ".join(sorted(set(str(f[1]) for f in finds)))))
+    if ready.get("films"):
+        text += "; films in front of the screens, which no step's wait counts: %s" % ", ".join(
+            "from %.1f s to %s" % (a, "the end" if b is None else "%.1f s" % b) for a, b in ready["films"])
+    return text
+
+
+def append_lines(script, lines):
+    """Adds LINES to the end of the followed SCRIPT, which the runtime goes on reading: it takes a new one within 50
+    ms."""
+    with open(script, "a") as f:
+        f.write("".join(lines))

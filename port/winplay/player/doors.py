@@ -72,9 +72,8 @@ class Doors:
 
     def read_doors(self, second):
         """The level's doors read again, when it is time."""
-        w, u = self.watcher, None if self.vital is None else self.vital.get("centre")
-        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects") or u is None or \
-                self.doors_at is not None and second - self.doors_at < DOOR_EVERY:
+        w, u = self.program(), None if self.vital is None else self.vital.get("centre")
+        if None in (w, u) or self.doors_at is not None and second - self.doors_at < DOOR_EVERY:
             return
         self.doors_at, self.doors_near = second, {}
         for index, _, obj in w.objects((OBJECT_MACHINE,)):
@@ -118,8 +117,8 @@ class Doors:
 
     def things_on(self, u, goal):
         """The loose objects on the leg from the unit at U to GOAL: [(type, index, centre, radius)], the nearest first."""
-        w, got = self.watcher, []
-        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects"):
+        w, got = self.program(), []
+        if w is None:
             return got
         for index, kind, obj in w.objects(OBJECT_THINGS):
             raw = w.read_at(obj, THING_SIZE)

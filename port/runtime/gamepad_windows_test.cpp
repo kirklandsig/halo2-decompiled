@@ -16,6 +16,7 @@
      gamepad_windows_test_joypads.h      pads read by the joystick calls
      gamepad_windows_test_playstation.h  PlayStation pads, by their reports
      gamepad_windows_test_switch.h       Switch Pro Controllers, the same
+     gamepad_windows_test_halves.h       gamepads in two halves, the same
 
    The test runs in one of some thirty ways, by HALO2_PORT_TEST_MODE (test.py
    sets the variables of each). The table above main has them all, and each
@@ -106,6 +107,22 @@ static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD millisecon
 			return;
 		Sleep(10);
 	}
+}
+
+/* whether nobody comes or goes for so long */
+static bool nothing_changes(DWORD milliseconds)
+{
+	DWORD seen_in, seen_out;
+	wait_for_changes(0, 0, milliseconds, &seen_in, &seen_out);
+	return seen_in == 0 && seen_out == 0;
+}
+
+/* whether the ports of these bits, and no others, get and lose a gamepad */
+static bool changes_are(DWORD wanted_in, DWORD wanted_out)
+{
+	DWORD seen_in, seen_out;
+	wait_for_changes(wanted_in, wanted_out, 6000, &seen_in, &seen_out);
+	return seen_in == wanted_in && seen_out == wanted_out;
 }
 
 static XINPUT_STATE g_state;
@@ -309,6 +326,7 @@ static int run_with_others(const char *mode, void *library)
 #include "gamepad_windows_test_joypads.h"
 #include "gamepad_windows_test_playstation.h"
 #include "gamepad_windows_test_switch.h"
+#include "gamepad_windows_test_halves.h"
 
 /* ---- short presses between two of the game's reads ---- */
 
@@ -736,6 +754,9 @@ static const struct
 	{"switch-silent", true, run_switch_silent},
 	{"switch-end", true, run_switch_end},
 	{"switch-crash", true, run_switch_end},
+	{"halves", true, run_halves},
+	{"halves-grip", true, run_halves_grip},
+	{"halves-beside", true, run_halves_beside},
 };
 
 int main()

@@ -35,7 +35,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "graphics.h"
+#include "graphics_core.h"
 
 #define PORT_RECORD_ROWS 1024
 

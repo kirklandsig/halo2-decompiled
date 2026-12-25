@@ -17,10 +17,6 @@ The game's source is not changed for it, and nothing here is part of the console
 build. A copy of the port plays only with other copies of the port: its
 datagrams have a header and its voice a codec of its own.
 
-**To play,** read [Playing together](#playing-together-on-a-home-network). **To
-change something,** read [The files](#the-files) and the part on your subject,
-then run [the tests](#testing-a-change).
-
 | Part | What it tells |
 | --- | --- |
 | [The files](#the-files) | which file does what |
@@ -252,15 +248,21 @@ A PC with a virtual machine's network or a VPN has several cards, and another
 PC's virtual card can have the very same address. So the name is made from the
 hardware addresses of all the PC's cards and the port base (from the host
 address and the base when a setting gives the address), and the machine's
-address also carries the addresses of up to four other cards.
+address also carries the addresses of up to four other cards. Those go to a
+session's members, and in the host's answer to who looks for games, which the
+game writes; the port's other datagrams leave them out. When a card comes with a
+new address, as a VPN's does, the link goes down for a second and comes up with
+it, but never in a session.
 
-**The ways to a machine.** While a machine is heard, what is for it goes to the
-address its datagrams come from. Before that, and once it has been silent for 3
-seconds, it goes to each address it may have: the last one, and those it names
-that are near: on a network of this PC's cards, or one the system has a way of
-its own to, as in a VPN that joins PCs one by one. Each datagram carries a mark
-of the machine it is for, so another PC with the same address drops it, and a
-number, so one that came two ways is read once.
+**The ways to a machine.** While a machine is heard under a session's key, what
+is for it goes to the address its datagrams come from. Before that, and once it
+has been silent for 3 seconds, it goes to each address it may have: the last
+one; those it names that are near, on a network of this PC's cards, or one the
+system has a way of its own to, as in a VPN that joins PCs one by one; and those
+a search or a hello in its name came from. An address that is everybody's on a
+network, or this PC's own, is no other machine's. Each datagram carries a mark
+of the machine it is for, so another PC with the same address drops it, and one
+that goes two ways a random number, so it is read once.
 
 **Secure addresses.** The game takes only 0.x.y.z as a peer's address, and
 127.0.0.1 as its own. Turning a machine's address into one to send to gives an
@@ -345,7 +347,8 @@ own datagrams about 12 times a second.
   less than 60 ms of that talker's sound is left, with 15 waiting at most. A
   frame 32 or more away from the expected number, or the first after half a
   second, begins a new run.
-- *A flood.* A talker gets one frame for each 20 ms, with 512 saved up.
+- *A flood.* A talker gets one frame for each 20 ms, with 512 saved up. A number
+  that never came counts as a frame, since filling it in costs as much.
 - *Talking.* A talker counts as talking until 0.25 seconds after its last frame.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's own
   format, and plays it back. Another format does not play.
@@ -372,12 +375,11 @@ the one a player uses: a microphone and an earpiece, each the host's sound or a
 file. Nothing listens to a microphone unless its setting names the host's sound.
 It sends frames only while somebody speaks, with the 40 ms before a word and the
 300 ms after it. The earpiece plays all of its talkers at once, each with 120 ms
-or more in hand. The devices are the system's default ones. One that is not
+or more in hand. The devices are the system's default ones, opened on the
+headset's own threads, so a slow one does not hold the game up. One that is not
 there yet, is pulled out or hangs, or a sound server that is started anew, is
 asked for again every two seconds, with a line that says so. Until then the
-earpiece drops what it is given, and the microphone gives a quiet room and not
-silence: the headset would take that for the room's own, and send the real room
-as speech once the device is back.
+earpiece is silent, and the microphone gives a quiet room.
 
 **The speakers** are the engine's port 4. Each talker's speech is decoded and
 fed to the sound device's voice source (`port/sound/voice_source.h`) with the
@@ -392,7 +394,7 @@ half a millisecond at most.
 | Table | Room | The game's use | One past it |
 | --- | --- | --- | --- |
 | Session keys | 8 | the game asks for 8 and uses one a session | registering a ninth fails |
-| Copies heard lately | 32 | 15 in a full session | the one silent for longest gives way |
+| Copies heard lately, by where from | 32 | 15 in a full session, 30 if each has two cards | the one silent for longest gives way |
 | Network cards | 32, and four others named to a peer | | left out |
 | Peers | 40, as the game asks | 15 machines in a full session | the peer that only a datagram made longest ago gives way, or one the game asked for that has been silent for a minute; when there is none, the new one is refused and its datagram dropped |
 | Sockets | the host's own limit; 256 on Windows | four for datagrams, and one stream | the call that makes it fails |
@@ -418,15 +420,17 @@ be sent, and what stops it:
 | --- | --- |
 | Datagrams under the session's key with made-up senders, to fill the peers' table | a sender the game never asked for gives its place to the next one |
 | A datagram with a member's address, from another machine | dropped, unless the member has been silent for 2 seconds or its own address is the one it came from |
+| A search or a hello in a member's name | the sender is one more way to that member, beside its own, and none at all while the member is heard |
+| A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
 | A member's datagram under another registered key | the member stays while any key it was used under is registered |
-| This machine, a group's address, everyone's or 0.x.y.z as the sender | dropped, and no such address is a peer's |
+| This machine's address, a group's, everybody's on a network or 0.x.y.z, as a sender's or as the address of a session's host | dropped, and nothing is sent there |
 | The port's header with nothing after it, which the game reads as the end of the socket | dropped, and the next one is read |
 | Datagrams faster than the game reads them | the socket reads as empty after 8 ms |
 | Many searches in one datagram (99 fit), each answered with a broadcast | at most 32 broadcasts at once, then 20 a second |
 | Probes for a session's data with a made-up sender | a machine gets the data 16 times at once and then 10 times a second, all together 256 and 250; past that the answer says "later" |
 | Answers to a lookup's probes | the lookup's number is random, and the key has to be the one asked under |
 | Voice frames made to upset the decoder | the decoder starts again when its sound grows past every number |
-| Voice frames faster than talk | a frame for each 20 ms, with up to 512 saved up |
+| Voice frames faster than talk, or with gaps between their numbers | a frame or a missing one for each 20 ms, with up to 512 saved up |
 
 Nothing in a datagram is signed or encrypted. So:
 
@@ -450,13 +454,14 @@ on the standard error:
 
 Without `PORT_ONLINE_PORT_BASE` a copy tries the bases 30000, 30100, 30200 and
 30300 in turn and says when it passes over the first. It takes port 1003 plus
-the base before trying the others and keeps it for the rest of the run. So even
-four copies started together take different ports. With the base the settings
-name taken, or none of the four free, the link reads as down, so the main menu's
-system link item says that there is no network. The ports are tried again once a
-second. That line comes once, and again only for another reason or another set
-of ports; a line that begins with `port online: a set of ports came free` or
-`the port came free` says when the copy has them, and System Link opens at once.
+the base before trying the others and keeps it, so even four copies started
+together take different ports. With the base the settings name taken, or none of
+the four free, the link reads as down, so the main menu's system link item says
+that there is no network. The ports are tried again once a second. When another
+program takes one while the copy has them closed, the copy chooses another base.
+That line comes once, and again only for another reason or another set of ports;
+a line that begins with `port online: a set of ports came free` or `the port
+came free` says when the copy has them, and System Link opens at once.
 
 ### When the network goes away
 
@@ -524,8 +529,7 @@ and one more when the main menu's Xbox Live item is chosen:
 | --- | --- | --- | --- |
 | the first frame | the start-up | `transport_start_network_libraries` | it succeeds and the transport starts |
 | START on the title | the accepted invitation | `online_get_accepted_game_invite`, 0x6d210 | none, so the first user picks a profile |
-| the profile taken | the list of accounts | `online_get_users`, 0x6c800 | the port's accounts, if any |
-| the main menu's Xbox Live item | the same | the same | the same |
+| the profile taken, and the main menu's Xbox Live item | the list of accounts | `online_get_users`, 0x6c800 | the port's accounts, if any |
 | an account chosen | the sign-in | `online_logon_add_user`, from `sign_in_live`, 0x24b824 | a task that ends without a service |
 
 The sign-in ends at the network problems dialog. Cancel gives the title again;
@@ -709,7 +713,7 @@ secure layer starts up.
 | Setting | What it does |
 | --- | --- |
 | `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. In the Android app, which has no network play, `off` is the default. |
-| `PORT_ONLINE_PORT_BASE` | Added to the game's datagram ports, 1000 to 1006, and to the port's own, 1002. Without it 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
+| `PORT_ONLINE_PORT_BASE` | A number from 0 to 64529, added to the game's datagram ports, 1000 to 1006, and to the port's own, 1002. Without it, or with one that is none, 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
 | `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
 | `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 for a 127 address, or 255.255.255.255. |
 | `PORT_ONLINE_ACCOUNTS` | The machine's accounts: up to 16 gamertags with commas between them, each of 1 to 15 letters, digits and spaces. One that does not read so is left out. |
@@ -768,9 +772,9 @@ links `voice_sound.c` or `menu_pad.c` links `port/runtime/sse_fixup.c` too.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 390 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with 70 checks of a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
-| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; and one that finds no ports says so once. | Linux with user namespaces |
-| `changing_network_test.py` | 15 parts, 20 seconds: every set of ports taken, which card is taken, a cable out, another address, a network away for 1.5 to 13 seconds, a datagram that comes twice or to the wrong machine, floods. | the same |
+| `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 400 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with 70 checks of a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; and the highest base a setting may name. | Linux with user namespaces |
+| `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | the same |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
@@ -867,11 +871,9 @@ image with the native families:
         --copy client=system-link-join-game-end             # a game from the title to its end
 
 Its first comment has every option and output file, and `menu_plans.py` every
-plan and step: two copies that meet in a lobby, a game to its end or several,
-players who fight until it ends by its own rules, guests on more gamepads,
-somebody who leaves, a sign-in with an account. On a slow machine give `--taps`,
-since a hold can fall between two reads of the gamepad, and `--env
-HALO2_PORT_DRAW_FRAMES=8s`, since drawing takes most of the time.
+plan and step. On a slow machine give `--taps`, since a hold can fall between two
+reads of the gamepad, and `--env HALO2_PORT_DRAW_FRAMES=8s`, since drawing takes
+most of the time.
 
 ## What is not done, or was never tried
 
@@ -884,11 +886,9 @@ HALO2_PORT_DRAW_FRAMES=8s`, since drawing takes most of the time.
   has a made-up library for that).
 - **Windows's own firewall.** What a "no" to its question does was tried with a
   Linux filter that lets in only answers. Windows may let in more.
-- **Most real networks.** System link between two Windows PCs in one home works.
-  The tests have their copies on one machine, on the loopback interface or in
-  private networks.
+- **Most real networks.** Two Windows PCs in one home have played. The tests have
+  all their copies on one machine.
 - **The internet.** Copies find each other on one network, and nothing here gets
   through a router with address translation. Players have played over a VPN that
   makes one network of two homes; one that joins PC by PC is tested here alone.
-- **Protection.** Nothing is signed or encrypted.
 - **IPv6** works for the socket calls and carries no game.

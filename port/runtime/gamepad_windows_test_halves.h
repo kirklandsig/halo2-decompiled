@@ -1,0 +1,303 @@
+/* port/runtime/gamepad_windows_test_halves.h: part of the Windows gamepad test
+   (gamepad_windows_test.cpp): Nintendo's Joy-Con, gamepads in two halves that
+   are each a device of its own (gamepad_reports.c, "a gamepad in two halves").
+   To the stand-in a half is a Switch pad with one side alone. */
+
+/* a half comes: SITS is 1 for a left one, 2 for a right one */
+static void half_in(int half, int sits)
+{
+	fake_switch_pad &one = g_switch_pads[half];
+	one.sits = sits;
+	one.wireless = half < FAKE_GRIP_SIDE;
+	one.full = one.greeted = one.line = one.stays = one.asked = one.motors_on = one.turn = 0;
+	one.motor_reports = one.left_step = one.right_step = one.lamps = one.lamp_orders = 0;
+	switch_pad_in(half);
+}
+
+/* each key of a whole pad, pressed on the half that has it */
+static bool halves_buttons(HANDLE pad, int left, int right)
+{
+	bool good = true;
+	for (int i = 0; i < SWITCH_KEYS; i++)
+	{
+		const unsigned key = switch_game_keys[i].key;
+		switch_keys(left, key & 0xff2900);
+		switch_keys(right, key & 0x0016ff);
+		if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
+			continue;
+		printf("NOTE wrong for the keys %06x: digital %04x\n", key, g_state.Gamepad.wButtons);
+		good = false;
+	}
+	switch_keys(left, 0);
+	switch_keys(right, 0);
+	return read_state(pad) && buttons_are(0, -1, 0) && good;
+}
+
+/* both sticks from end to end, each on its own half */
+static bool halves_sticks(HANDLE pad, int left, int right)
+{
+	bool good = true;
+	for (int value = 0; value < 4096; value += 65)
+	{
+		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
+		int want[4];
+		for (int i = 0; i < 4; i++)
+		{
+			g_switch_pads[i < 2 ? left : right].place[i] = (unsigned short)places[i];
+			want[i] = switch_place(places[i], switch_ends[i]);
+		}
+		switch_keys(left, 0);
+		switch_keys(right, 0);
+		good = read_state(pad) && sticks_are(want[0], want[1], want[2], want[3]) && good;
+	}
+	for (int i = 0; i < 4; i++)
+		g_switch_pads[i < 2 ? left : right].place[i] = (unsigned short)switch_ends[i][1];
+	switch_keys(left, 0);
+	switch_keys(right, 0);
+	return good && read_state(pad) && sticks_are(0, 0, 0, 0);
+}
+
+static bool half_was_asked(int half, long orders)
+{
+	const fake_switch_pad &one = g_switch_pads[half];
+	return one.asked == orders && one.motors_on && one.full && one.wrong == 0;
+}
+
+/* a left half, and then a right one. Gives the game's handle */
+static HANDLE check_halves_start()
+{
+	half_in(FAKE_HALF_LEFT, 1);
+	XInitDevices(3, g_device_types);
+	const bool alone = nothing_changes(3000);
+	TEST_CHECK("WriteFile", "a half without a cable is asked for its measures, its motors and full reports, once each",
+		half_was_asked(FAKE_HALF_LEFT, 4) && g_switch_pads[FAKE_HALF_LEFT].greeted == 0);
+	switch_keys(FAKE_HALF_LEFT, 0x010000);
+	TEST_CHECK("XGetDeviceChanges", "alone it is in no port, pressed or not, and its lamps blink on", alone && nothing_changes(300) &&
+		g_switch_pads[FAKE_HALF_LEFT].lamp_orders == 0);
+	switch_keys(FAKE_HALF_LEFT, 0);
+	half_in(FAKE_HALF_LEFT_2, 1);
+	TEST_CHECK("XGetDeviceChanges", "two left halves are no gamepad", nothing_changes(2500) && half_was_asked(FAKE_HALF_LEFT_2, 4));
+	switch_pad_out(FAKE_HALF_LEFT_2);
+	half_in(FAKE_HALF_RIGHT, 2);
+	TEST_CHECK("XGetDeviceChanges", "with a right half it is one gamepad, in one port", changes_are(1, 0) && nothing_changes(1500));
+	TEST_CHECK("WriteFile", "both light the lamp of that port", switch_lamps_reach(FAKE_HALF_LEFT, 1) && switch_lamps_reach(FAKE_HALF_RIGHT, 1));
+	return XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+}
+
+static void check_halves_play(HANDLE pad)
+{
+	TEST_CHECK("XInputGetState", "each key, on the half that has it; the small ones on the edges do nothing",
+		halves_buttons(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT));
+	TEST_CHECK("XInputGetState", "each stick from end to end, by its half's own measures", halves_sticks(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT));
+	g_switch_pads[FAKE_HALF_LEFT].place[1] = (unsigned short)switch_ends[1][2];
+	g_switch_pads[FAKE_HALF_RIGHT].place[2] = (unsigned short)switch_ends[2][0];
+	switch_keys(FAKE_HALF_LEFT, 0x020000);
+	switch_keys(FAKE_HALF_RIGHT, 0x000004);
+	const bool both = read_state(pad) && buttons_are(1, 0, 0xff) && sticks_are(0, 32767, -32767, 0);
+	switch_keys(FAKE_HALF_LEFT, 0);
+	const bool one = read_state(pad) && buttons_are(0, 0, 0xff) && sticks_are(0, 32767, -32767, 0);
+	TEST_CHECK("XInputGetState", "both halves at once, and one let go while the other is held", both && one);
+	switch_pad_in(FAKE_HALF_LEFT); /* at rest */
+	switch_pad_in(FAKE_HALF_RIGHT);
+}
+
+/* the right half goes while the motors run; a spare one takes its place; and
+   the first one plays with another left half */
+static void check_halves_change(HANDLE pad)
+{
+	static XINPUT_FEEDBACK feedback;
+	rumble(pad, 0x8000, 0x4000, &feedback);
+	TEST_CHECK("XInputSetState", "the motors: both halves are sent both speeds, and each has the motor of its side",
+		switch_motors_reach(FAKE_HALF_LEFT, 69, 37) && switch_motors_reach(FAKE_HALF_RIGHT, 69, 37));
+	switch_pad_out(FAKE_HALF_RIGHT);
+	TEST_CHECK("XGetDeviceChanges", "one half goes: the game sees its gamepad go", changes_are(0, 1));
+	TEST_CHECK("XInputSetState", "and the other one's motor stops", switch_motors_reach(FAKE_HALF_LEFT, 0, 0));
+	half_in(FAKE_HALF_RIGHT, 2);
+	TEST_CHECK("XGetDeviceChanges", "it comes back: the gamepad has its port again", changes_are(1, 0) && switch_lamps_reach(FAKE_HALF_RIGHT, 1));
+	half_in(FAKE_HALF_RIGHT_2, 2);
+	TEST_CHECK("XGetDeviceChanges", "a third half waits", nothing_changes(2500) && half_was_asked(FAKE_HALF_RIGHT_2, 4));
+	switch_pad_out(FAKE_HALF_RIGHT);
+	TEST_CHECK("XGetDeviceChanges", "and plays at once when the like one goes", changes_are(1, 1) && switch_lamps_reach(FAKE_HALF_RIGHT_2, 1));
+	half_in(FAKE_HALF_RIGHT, 2);
+	half_in(FAKE_HALF_LEFT_2, 1);
+	TEST_CHECK("XGetDeviceChanges", "a second pair is a second gamepad", changes_are(2, 0) && switch_lamps_reach(FAKE_HALF_LEFT_2, 3) &&
+		switch_lamps_reach(FAKE_HALF_RIGHT, 3) && g_switch_pads[FAKE_HALF_LEFT].lamps == 1);
+}
+
+static void check_more_pairs()
+{
+	static XINPUT_FEEDBACK feedback;
+	HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL), second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	if (!first || !second)
+	{
+		TEST_CHECK("XInputOpen", "both gamepads open", false);
+		return;
+	}
+	switch_keys(FAKE_HALF_RIGHT, 0x000008);
+	switch_keys(FAKE_HALF_LEFT, 0x040000);
+	TEST_CHECK("XInputGetState", "each pair plays for its own player", read_state(first) && buttons_are(8, -1, 0) && read_state(second) &&
+		buttons_are(0, 1, 0xff));
+	rumble(second, 0x2000, 0x1000, &feedback);
+	TEST_CHECK("XInputSetState", "with its own motors", switch_motors_reach(FAKE_HALF_LEFT_2, 18, 12) && switch_motors_reach(FAKE_HALF_RIGHT, 18, 12) &&
+		switch_motors_reach(FAKE_HALF_LEFT, 0, 0) && switch_motors_reach(FAKE_HALF_RIGHT_2, 0, 0));
+	port_gamepad_stop_rumble();
+	bool right = true;
+	for (int half = FAKE_HALF_LEFT; half < FAKE_GRIP_SIDE; half++)
+		right = right && g_switch_pads[half].wrong == 0 && g_switch_pads[half].left_step == 0;
+	TEST_CHECK("port_gamepad_stop_rumble", "stops them all, and nothing that a half was sent was wrong", right);
+	XInputClose(first);
+	XInputClose(second);
+	half_in(FAKE_GRIP_SIDE, 2);
+	half_in(FAKE_GRIP_SIDE_2, 1);
+	TEST_CHECK("XGetDeviceChanges", "a pair in the charging grip is a third gamepad", changes_are(4, 0) && switch_lamps_reach(FAKE_GRIP_SIDE, 7));
+}
+
+/* halves that fall silent, with no word from the system that they are gone: one
+   out of reach, and one taken out of the grip, with another put in for it */
+static void check_silent_halves()
+{
+	static XINPUT_FEEDBACK feedback;
+	fake_switch_pad &far = g_switch_pads[FAKE_HALF_RIGHT_2], &grip = g_switch_pads[FAKE_GRIP_SIDE];
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	if (pad)
+		rumble(pad, 0x8000, 0x8000, &feedback);
+	switch_keys(FAKE_HALF_RIGHT_2, 0x000004);
+	switch_motors_reach(FAKE_HALF_RIGHT_2, 69, 69);
+	far.quiet = 1;
+	TEST_CHECK("XGetDeviceChanges", "a half out of reach: the game sees its gamepad go", changes_are(0, 1));
+	const long writes = far.writes;
+	TEST_CHECK("WriteFile", "it is sent nothing meanwhile, and the others play on", nothing_changes(1000) && far.writes == writes);
+	switch_pad_in(FAKE_HALF_RIGHT_2); /* at rest */
+	if (pad)
+		XInputClose(pad);
+	far.quiet = 0;
+	TEST_CHECK("XGetDeviceChanges", "back in reach it plays in its port, without being asked anew, and its motor is stopped", changes_are(1, 0) &&
+		far.asked == 4 && switch_motors_reach(FAKE_HALF_RIGHT_2, 0, 0));
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputGetState", "with each key and nothing held", pad && halves_buttons(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT_2));
+	if (pad)
+		XInputClose(pad);
+	grip.mute = 1;
+	grip.full = 0;
+	const bool gone = changes_are(0, 4);
+	grip.greeted = grip.stays = grip.asked = 0;
+	grip.mute = 0;
+	TEST_CHECK("XGetDeviceChanges", "a half taken out of the grip goes too, and the next one there is greeted and plays", gone && changes_are(4, 0) &&
+		half_was_asked(FAKE_GRIP_SIDE, 5) && grip.greeted == 2);
+}
+
+/* "halves": halves without a cable: one alone, two as one gamepad, one that
+   goes, a third and a fourth one, and those that fall silent */
+static int run_halves(const char *, void *library)
+{
+	if (!switch_pads_there(library))
+		return 1;
+	HANDLE pad = check_halves_start();
+	if (!pad)
+		return 1;
+	check_halves_play(pad);
+	check_halves_change(pad);
+	XInputClose(pad);
+	check_more_pairs();
+	check_silent_halves();
+	return test_done();
+}
+
+/* "halves-grip": the charging grip on a cable, whose two sides have the same
+   model: one empty side, then both filled, then with something else in it; and
+   a half that does not do as it is told at first */
+static int run_halves_grip(const char *, void *library)
+{
+	if (!switch_pads_there(library))
+		return 1;
+	fake_switch_pad &empty = g_switch_pads[FAKE_GRIP_SIDE], &late = g_switch_pads[FAKE_HALF_RIGHT];
+	empty.mute = 1;
+	half_in(FAKE_GRIP_SIDE, 0);
+	half_in(FAKE_GRIP_SIDE_2, 1);
+	XInitDevices(3, g_device_types);
+	const bool waits = nothing_changes(4500);
+	TEST_CHECK("WriteFile", "a half in the grip is greeted and asked which one it is", waits && half_was_asked(FAKE_GRIP_SIDE_2, 5) &&
+		g_switch_pads[FAKE_GRIP_SIDE_2].greeted == 2 && g_switch_pads[FAKE_GRIP_SIDE_2].stays == 1);
+	TEST_CHECK("WriteFile", "the empty side is greeted on", empty.writes >= 4 && empty.asked == 0 && empty.wrong == 0);
+	empty.sits = 2;
+	empty.mute = 0;
+	TEST_CHECK("XGetDeviceChanges", "as soon as a right half sits there the two play", changes_are(1, 0) && half_was_asked(FAKE_GRIP_SIDE, 5));
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputGetState", "with every key and both sticks", pad && halves_buttons(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE) &&
+		halves_sticks(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE));
+	if (pad)
+		XInputClose(pad);
+	switch_pad_out(FAKE_GRIP_SIDE);
+	const bool gone = changes_are(0, 1);
+	half_in(FAKE_GRIP_SIDE, 13);
+	TEST_CHECK("XGetDeviceChanges", "something in it that is no half plays with nobody", gone && nothing_changes(3000) && half_was_asked(FAKE_GRIP_SIDE, 5));
+
+	late.mute = 1;
+	half_in(FAKE_HALF_RIGHT, 2);
+	const bool none = nothing_changes(6000);
+	switch_keys(FAKE_HALF_RIGHT, 0x000004);
+	switch_keys(FAKE_HALF_RIGHT, 0);
+	TEST_CHECK("XGetDeviceChanges", "a half's short reports, made for one held on its side, bring it into no port", none && nothing_changes(300));
+	TEST_CHECK("WriteFile", "it is asked on for the full ones", late.asked > 12 && late.asked <= 18 && late.wrong == 0);
+	late.full = 1;
+	TEST_CHECK("XGetDeviceChanges", "and plays once it sends them, answered or not", changes_are(1, 0));
+	return test_done();
+}
+
+/* the right half's A for 60 ms, with the left half's stick at a place; COPY as
+   in press_report */
+static void press_halves(int copy, int place)
+{
+	g_switch_pads[FAKE_HALF_LEFT].place[0] = (unsigned short)place;
+	switch_keys(FAKE_HALF_LEFT, 0);
+	switch_keys(FAKE_HALF_RIGHT, 0x000004);
+	if (copy >= 0)
+	{
+		Sleep(20);
+		g_fake[copy].left_x = (short)switch_place(place, switch_ends[0]);
+		set_buttons(copy, FAKE_A);
+	}
+	Sleep(60);
+	switch_keys(FAKE_HALF_RIGHT, 0);
+	if (copy >= 0)
+	{
+		Sleep(20);
+		set_buttons(copy, 0);
+	}
+	Sleep(400);
+}
+
+/* "halves-beside": a program shows the two halves to Windows as one Xbox pad,
+   as many players have it: from the start, and later */
+static int run_halves_beside(const char *, void *library)
+{
+	if (!switch_pads_there(library))
+		return 1;
+	DWORD seen_in, seen_out;
+	g_fake[0].plugged_in = 1;
+	half_in(FAKE_HALF_LEFT, 1);
+	half_in(FAKE_HALF_RIGHT, 2);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(0, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", seen_in == 1 && seen_out == 0);
+	for (int i = 0; i < 6; i++)
+		press_halves(0, i & 1 ? 2101 : 3200);
+	TEST_CHECK("XGetDeviceChanges", "two halves whose presses it shares never get a port", nothing_changes(300));
+	press_halves(-1, 2101);
+	TEST_CHECK("XGetDeviceChanges", "a press of their own puts them into the next one", changes_are(2, 0));
+	g_fake[0].plugged_in = 0;
+	bool changed = changes_are(0, 1);
+	g_fake[2].plugged_in = 1;
+	changed = changes_are(1, 0) && changed;
+	/* (a busy host may hold a press back so long that the count begins anew) */
+	seen_in = seen_out = 0;
+	int presses = 0;
+	for (; presses < 40 && !seen_in; presses++)
+	{
+		press_halves(2, presses & 1 ? 1000 : 2101);
+		wait_for_changes(0, 0, 20, &seen_in, &seen_out);
+	}
+	TEST_CHECK("XGetDeviceChanges", "a copy of the two that comes later has their port after twelve shared presses, and its first one is empty",
+		changed && presses >= 12 && seen_in == 2 && seen_out == 3);
+	return test_done();
+}

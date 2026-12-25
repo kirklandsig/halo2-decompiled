@@ -68,7 +68,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
-| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name another program holds, ends at any moment (`test.py --kills N`: how many) |
+| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, ends at any moment (`test.py --kills N`: how many) |
 | `power_cut.py` | works out each disk that a power cut can leave after every call of a save made, changed, renamed and deleted, about 900 in all; `saves_test.py` starts the program on each. Under Wine on one in four (`--every-cut`: all) |
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
@@ -77,7 +77,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `gamepad_test.cpp`, `gamepad_map_test.cpp`, `gamepad_twice_test.cpp` | stand-in Linux devices, maps, ports and a pad that a program shows twice |
 | `gamepad_halves_test.cpp` | Linux: a gamepad in two halves: each button and stick, one half alone, one that goes and comes back, two such gamepads |
 | `gamepad_kinds_test.cpp` | Linux: every button, stick and trigger of thirteen kinds of pad, most with numbers of their own, some with a line in a made-up window library; a pad that has not spoken yet; a keyboard that claims a pad's button |
-| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter and the Switch Pro Controller: its start and its lamps, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Its parts are the `gamepad_windows_test_*.h` beside it |
+| `gamepad_windows_test.cpp` | stand-ins for the Windows library, joystick maps, pads of other makers and a wheel, and the reports of PlayStation pads, their adapter, the Switch Pro Controller and the Joy-Con: start and lamps, two halves as one gamepad, silent, busy and duplicate pads, stick and trigger ranges, and stopping the motors. Its parts are the `gamepad_windows_test_*.h` beside it |
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
@@ -289,10 +289,10 @@ game lists the profiles in one order on every system.
 
 - **Whole or not at all.** The game writes a save's file over the old one. The runtime gives it a file beside that
   (`NAME.port-new-NUMBER`), puts it on the disk as the game closes it, and renames it to `NAME.port-whole`, from where
-  on it is the save, and then to `NAME`. So a crash, a program ended in the task list or a power cut leaves the save
-  before or the new one, and once the game was told that a save is done, that one. A name another program holds is
-  tried again for a second. Then the file is copied over the old one, and stays beside it until that is on the disk: a
-  copy that was cut off is made again at the next start.
+  on it is the save, and then to `NAME`. So a crash or a power cut leaves the save before or the new one, and once the
+  game was told that a save is done, that one. A name another program holds is tried again for a second. Then the file
+  is copied over the old one, and stays beside it until that is on the disk: a copy cut off is made again at the next
+  start. A new file that a virus scanner holds is tried for six seconds, and else takes its place at the next start.
 - **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
   keeps the old one, without its name (`savename.old-` and the new folder's number), until the new file is whole.
   After an end in between the old save has its name back at the next start.
@@ -302,8 +302,7 @@ game lists the profiles in one order on every system.
   runtime keeps the room for one more campaign beside the saves (`port~saves.room`, 4 MB) and gives it up when a save
   finds none. The old save's room then takes its place. It never takes the 4.6 MB that the game wants to find free as
   a player signs in, so a disk with 4.6 to 8.8 MB free has none. Where there is none and the disk is full, a save is
-  written over the old one in place: gathered in memory, and in one go as the game closes it. Only an end in that
-  write costs the save.
+  gathered in memory and written over the old one in one go at its close. Only an end in that write costs the save.
 - **One call at a time.** Making, deleting and searching lock the folder against the program's other threads and
   against other programs. A lock held for longer than two seconds is not waited for any further.
 - **Leftovers.** A save that a program ended in the middle of making is not listed, and its name is free. The start
@@ -339,7 +338,7 @@ in the Windows terminal or a Linux message when nobody reads the log.
 
 | What happens | What the game shows | The line says |
 | --- | --- | --- |
-| the disk is full | a dirty or damaged disc, and the program ends; a checkpoint that finds no room is not mentioned, and a death then begins the level anew | that it is full, and at the start how much room there is and how much the copies of the maps may still take |
+| the disk is full | a dirty or damaged disc, and the program ends; in a lobby, to all, that somebody failed to load the map, and no match begins with that map until the next start; a checkpoint that finds no room is not mentioned, and a death then begins the level anew | that it is full, and at the start how much room there is and how much the copies of the maps may still take |
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the folder of the game's files goes away | problems reading the disc; that map is not tried again until the next start | that the folder is no longer there |
@@ -432,7 +431,7 @@ compile option answers that; the game source's own answer would be to align the 
   instructions of SSE and SSE2 that compute on 16 bytes of memory (`addps`, `mulps`, `shufps`, `paddd` and the rest),
   with any 32-bit memory operand. The optimised game has 32 of those that read through a pointer or an index, 31 of
   them in the physics. The result, the rounding and the marks the processor keeps are its own.
-- **What it leaves:** the rest, and what cannot be read or written, goes to what handled faults before.
+- **What it leaves** to what handled faults before: the rest, what cannot be read or written, a call to no code.
 - **What it says** (`port runtime: sse fix-up: ...`): each new place once, up to 64 places, and the count at 1,000 and
   each power of ten after.
 - **In front.** A constructor puts it in place. On Linux, host code that sets a SIGSEGV action of its own afterwards
@@ -445,8 +444,8 @@ arithmetic fault and an abort:
 
     port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at 0xe83541c5 in liblate.so + 0x000011c5; callers 0x084ea980
 
-The fault then goes on to the handler that was there, or to the system's own end. A signal that another program sent
-is no crash.
+For a call to where there is no code it names the address and what called it. The fault then goes on to the handler that
+was there, or to the system's own end. A signal that another program sent is no crash.
 
 At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack of its own.
 `port_host_fault_stack()` gives the calling thread one until it ends, with a page below it that faults. The runtime
@@ -533,8 +532,7 @@ callers, then where every thread is, and at the end one line in words, which a p
 Where `make-report.cmd` is beside the program the line ends with the file to send, as does Linux's crash line with
 `make-report.sh`. The program ends with status 3. The list of threads is written by a thread of the report's own,
 since the one that crashed may hold any lock, and ends after 10 seconds at the latest. After a stack overflow that
-thread writes the first line too; each thread keeps 16 KB of its stack for it. On Linux the kernel does the same with
-signal stacks (above).
+thread writes the first line too; each thread keeps 16 KB of its stack for it.
 
 **A timed run** (`HALO2_PORT_WINDOWS_SECONDS`) ends the program through `exit` with status 5 and the same list;
 `HALO2_PORT_WINDOWS_PLACES_FILE` asks for the list while the program runs: make the file, wait until it is gone, and
@@ -756,14 +754,15 @@ one with the same version goes first, then one with a check of the pad's name. T
 
 `gamepad_windows.c` loads the system's gamepad library as it runs (`xinput1_4.dll`, then `xinput1_3.dll`, then
 `xinput9_1_0.dll`; `HALO2_PORT_GAMEPAD_LIBRARY` names another), since its two calls bear names of the game's
-own. One thread polls library and mapped pads every 8 ms. The game also polls them at each read. Another thread
-checks for new pads once a second, for returning ones four times a second, and sends motor speeds.
+own. One thread polls library and mapped pads every 8 ms, and the game does at each read. Another looks for new pads
+once a second and for returning ones four times a second, and sends motor speeds.
 
-**Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads and the Switch Pro Controller.
-`gamepad_reports.c` reads them, wired or wireless, and drives their motors; `gamepad_playstation.c` and
+**Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads, the Switch Pro Controller and the
+Joy-Con. `gamepad_reports.c` reads them, wired or wireless, and drives their motors; `gamepad_playstation.c` and
 `gamepad_nintendo.c` know each kind's reports, in the forms of open drivers. No real pad was tried on Windows. A pad
 takes a port with its first readable report. No report to a pad is waited for, so one out of reach does not hold up
-the others; after three that it refuses or keeps for two seconds it is sent no more.
+the others; after three that it refuses or keeps for two seconds it is sent no more. Those that report steadily
+(Nintendo's, and a PlayStation pad in its long form) are out of their port after two silent seconds, until they speak.
 
 - **PlayStation.** A wireless pad changes to a longer form with the first motor report from any program, and is read
   in both. The game sends none before its first rumble, and repeats held speeds every two seconds. The PlayStation 4
@@ -772,17 +771,20 @@ the others; after three that it refuses or keeps for two seconds it is sent no m
   asked for the measures of its sticks and for full reports. A wireless one that does not answer is read by its short
   reports, without measures, and as the program ends each goes back to those. Held speeds are repeated 20 times a
   second. One to four of its lamps show its port, as on a Linux PC; left alone, a wireless one's blink on.
+- **Joy-Con.** A left and a right one play as one gamepad, in the order they come; a half alone waits in no port, which
+  the log says. When one goes, the game sees its gamepad go, and a spare half that waits steps in. The left half has the
+  strong motor. SL and SR do nothing. Each side of the charging grip is asked which half sits there.
 - **Shown twice.** If an Xbox pad already plays, such a pad waits for a press of its own, unless it had a port before
   and the Xbox pad stayed while it was away. If the Xbox pad comes later, the reader compares press times and sticks.
   After twelve matching presses in a row at nearly constant delay, at least four with a stick pushed, the Xbox copy
   takes over the player's port.
 
-**Other pads and custom maps.** `gamepad_windows_maps.c` reads the others, and one of those above that has a line in
-the port's two settings, by a map. It takes `platform:Windows` lines with a GUID ending in `0000`: from the port's map
+**Other pads and custom maps.** `gamepad_windows_maps.c` reads the others, and one of those above that has a line in the
+port's two settings, by a map. It takes `platform:Windows` lines with a GUID ending in `0000`: from the port's map
 setting first, then its file, then SDL's lines and file. One map is built in: other makers' pads for the PlayStation 4
-have the DualShock 4's numbers, and are known by their buttons and axes. This reader drives no motors. A new mapped pad joining
-library pads, or the reverse, waits for a button press. Presses within 150 ms of the other kind count as one. A
-returning pad with a previous port skips this wait.
+have the DualShock 4's numbers, and are known by their buttons and axes. This reader drives no motors. A new mapped pad
+joining library pads, or the reverse, waits for a button press, unless it had a port before. Presses within 150 ms of
+the other kind count as one.
 
 ### A scripted gamepad
 
@@ -854,13 +856,11 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
   free RAM without reclaimable file cache.
 - The default heap aligns to 16 bytes. There are no memory units. Every section name gives the same stand-in address,
   because the whole image stays in memory.
-- **Floating-point state** is kept for each thread, up to 8 deep. **Launching** a console program returns at once: the
-  port cannot run one.
+- **Floating-point state** is kept for each thread, up to 8 deep. **Launching** a console program does nothing.
 
 ## What is not done
 
-- **The runtime tests use Linux and Wine.** Players report games on Windows 10 and 11. The tests of PlayStation and
-  Switch pads, controller maps and duplicate pads use stand-ins.
+- **The tests use Linux and Wine,** and stand-ins for pads. Players report games on Windows 10 and 11.
 - A power cut in a save is worked out ("The tests"), not made. A disk that says it has written what it has not was
   not tried. A stick's file system (FAT) and a server's folder were tried as stand-ins, not as the real things.
 - Two pads that report one number and one place are not told apart ("Gamepads").

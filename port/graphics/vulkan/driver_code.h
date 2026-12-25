@@ -126,7 +126,7 @@ void port_android_keep_programs(void)
 	if (port_vk_code_runs == 1 && !port_vk_code_ends)
 	{
 		port_vk_code_requested = port_vk_code_made != port_vk_code_kept;
-		pthread_cond_signal(&port_vk_code_signal);
+		pthread_cond_broadcast(&port_vk_code_signal);
 		while (port_vk_code_requested || port_vk_code_writing)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 	}
@@ -181,6 +181,11 @@ static void *port_vk_code_main(void *unused)
 		pthread_cond_broadcast(&port_vk_code_signal);
 #endif
 	}
+#ifdef PORT_ANDROID_APP
+	/* (a pause may wait for words that a lost device will not give) */
+	port_vk_code_requested = 0;
+	pthread_cond_broadcast(&port_vk_code_signal);
+#endif
 	pthread_mutex_unlock(&port_vk_code_lock);
 	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);
 	return NULL;
@@ -204,7 +209,7 @@ static void port_vk_code_more(void)
 			port_vk_code_runs = pthread_create(&port_vk_code_thread, NULL, port_vk_code_main, NULL) == 0 ? 1 : 2;
 		}
 		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_kept + 1)
-			pthread_cond_signal(&port_vk_code_signal);
+			pthread_cond_broadcast(&port_vk_code_signal);
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
@@ -216,7 +221,7 @@ static void port_vk_code_close(void)
 {
 	pthread_mutex_lock(&port_vk_code_lock);
 	port_vk_code_ends = port_vk_lost || port_vk_hung ? 2 : 1;
-	pthread_cond_signal(&port_vk_code_signal);
+	pthread_cond_broadcast(&port_vk_code_signal);
 	pthread_mutex_unlock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1)
 	{

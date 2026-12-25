@@ -76,8 +76,11 @@ void sound_game_back(void)
 void sound_waits_tick(unsigned ms)
 {
     static unsigned seen, waited;
-    unsigned now = __atomic_load_n(&entered, __ATOMIC_ACQUIRE);
-    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != game_waits || now != seen) {
+    /* The state first: a wait counts itself before it says that it waits. The other way round, the start of a
+       wait could be taken for a long one that is over. */
+    int waiting = __atomic_load_n(&state, __ATOMIC_ACQUIRE) == game_waits;
+    unsigned now = __atomic_load_n(&entered, __ATOMIC_RELAXED);
+    if (!waiting || now != seen) {
         seen = now;
         waited = 0;
         return;

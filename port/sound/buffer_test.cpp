@@ -1,10 +1,11 @@
-/* Sample allocation, lock spans, clocked playback, routing and source readback. */
+/* Sample allocation, lock spans, clocked playback, routing and source
+   readback. */
 #include "checks.h"
 
-int main()
+/* A buffer of 1,000 bytes with a bin of its own, whose list and format the
+   caller may change afterwards. NULL when there is none. */
+static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
 {
-    test_clock(1000);
-    LPDIRECTSOUND sound = open_device();
     WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 1, 1000, 2000, 2, 16, 0};
     DSBUFFERDESC desc = buffer_desc(&wave, 1000);
     DSMIXBINVOLUMEPAIR pair = {14, -40};
@@ -15,19 +16,27 @@ int main()
     CHECK(IDirectSound_CreateSoundBuffer, FAILED(sound->CreateSoundBuffer(NULL, &rejected, NULL)) && !rejected);
     HRESULT hr = sound->CreateSoundBuffer(&desc, &b, NULL);
     CHECK(IDirectSound_CreateSoundBuffer, SUCCEEDED(hr) && b && test_buffer_count() == 1);
-    if (!b) return finish();
+    if (!b)
+        return NULL;
     DSVOICEPROPS properties;
     pair.lVolume = -1;
     b->GetVoiceProperties(&properties);
     CHECK(IDirectSound_CreateSoundBuffer, properties.port_unknown00[1] == 14 &&
           (LONG)properties.port_unknown00[2] == -40);
-    wave.nAvgBytesPerSec = 10;
+    wave.nAvgBytesPerSec = 10;  /* the buffer has a copy of its own */
+    return b;
+}
 
+/* The spans of a lock, also over the buffer's end; the samples are filled
+   with their places. The buffer's own memory, or NULL. */
+static BYTE *lock_spans(LPDIRECTSOUNDBUFFER b)
+{
     void *head, *tail;
     DWORD first = 0, second = ~0ul;
     IDirectSoundBuffer_Lock(b, 0, 1000, &head, &first, &tail, &second, 0);
     CHECK(IDirectSoundBuffer_Lock, first == 1000 && head && !tail && !second);
-    if (first != 1000 || !head) return finish();
+    if (first != 1000 || !head)
+        return NULL;
     BYTE *owned = (BYTE *)head;
     for (DWORD i = 0; i < first; ++i) owned[i] = (BYTE)i;
     IDirectSoundBuffer_Lock(b, 980, 36, &head, &first, &tail, &second, 0);
@@ -35,7 +44,13 @@ int main()
     CHECK(IDirectSoundBuffer_Lock, ((BYTE *)head)[19] == (BYTE)999 && ((BYTE *)tail)[15] == 15);
     IDirectSoundBuffer_Lock(b, 1000, 5, &head, &first, NULL, NULL, 0);
     CHECK(IDirectSoundBuffer_Lock, !head && !first);
+    return owned;
+}
 
+/* Play, pause, position and stop on the test's clock, at 1,000 samples a
+   second. */
+static void play_on_the_clock(LPDIRECTSOUNDBUFFER b)
+{
     CHECK(IDirectSoundBuffer_GetStatus, buffer_status(b) == 0);
     b->Play(0, 0, 0);
     CHECK(IDirectSoundBuffer_Play, buffer_status(b) == DSBSTATUS_PLAYING);
@@ -58,8 +73,14 @@ int main()
     b->StopEx(0, 0);
     test_advance(300);
     CHECK(IDirectSoundBuffer_StopEx, !buffer_status(b) && test_cursor(b) == 8);
+}
 
-    BYTE game_memory[1002] = {};
+/* The game's memory in the place of the buffer's own, from its second byte
+   on, and back again. */
+static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&game_memory)[1002])
+{
+    void *head;
+    DWORD first = 0;
     IDirectSoundBuffer_SetBufferData(b, game_memory + 1, 1000);
     IDirectSoundBuffer_Lock(b, 0, 1000, &head, &first, NULL, NULL, 0);
     CHECK(IDirectSoundBuffer_SetBufferData, head == game_memory + 1 && first == 1000);
@@ -69,15 +90,19 @@ int main()
     b->Play(0, 0, 1);
     IDirectSoundBuffer_SetBufferData(b, NULL, 0);
     CHECK(IDirectSoundBuffer_SetBufferData, !buffer_status(b) && owned[999] == (BYTE)999);
+}
 
+static void set_voice(LPDIRECTSOUNDBUFFER b)
+{
     DSMIXBINVOLUMEPAIR pairs[] = {{6, -100}, {7, -500}, {6, -300}};
-    bins = (DSMIXBINS){3, pairs};
+    DSMIXBINS bins = {3, pairs};
+    DSVOICEPROPS properties;
     b->SetMixBins(&bins);
     pairs[0].dwMixBin = 0;
     b->GetVoiceProperties(&properties);
     CHECK(IDirectSoundBuffer_SetMixBins, properties.port_unknown00[0] == 3 &&
           properties.port_unknown00[1] == 6 && properties.port_unknown00[5] == 6);
-    pair = (DSMIXBINVOLUMEPAIR){6, -321};
+    DSMIXBINVOLUMEPAIR pair = {6, -321};
     bins = (DSMIXBINS){1, &pair};
     IDirectSoundBuffer_SetMixBinVolumes(b, &bins);
     memset(&properties, 0xff, sizeof(properties));
@@ -93,7 +118,12 @@ int main()
     DSFILTERDESC filter = {DSFILTER_MODE_DLS2, 6, {41, 42, 43, 44}};
     IDirectSoundBuffer_SetFilter(b, &filter);
     CHECK(IDirectSoundBuffer_SetFilter, !memcmp(&test_buffer_voice(b)->filter, &filter, sizeof(filter)));
+}
 
+/* A source's settings count from the commit on, but for the one that asks for
+   it at once. */
+static void set_source(LPDIRECTSOUND sound, LPDIRECTSOUNDBUFFER b)
+{
     DSI3DL2BUFFER environment = {};
     environment.lDirect = -600;
     environment.Occlusion.flLFRatio = 0.25f;
@@ -115,15 +145,35 @@ int main()
     CHECK(IDirectSoundBuffer_SetRolloffFactor, source->rolloff == 0.5f);
     CHECK(IDirectSoundBuffer_SetDopplerFactor, source->doppler == 0.125f);
     CHECK(IDirectSoundBuffer_SetConeOutsideVolume, source->cone_volume == -3000);
+}
 
+/* A buffer without samples, which other sounds play into, never ends. */
+static void play_input()
+{
     LPDIRECTSOUNDBUFFER routing = NULL;
-    desc = buffer_desc(NULL, 0);
+    DSBUFFERDESC desc = buffer_desc(NULL, 0);
     desc.dwFlags = DSBCAPS_FXIN2;
     DirectSoundCreateBuffer(&desc, &routing);
     CHECK(DirectSoundCreateBuffer, routing && test_buffer_count() == 2);
     routing->Play(0, 0, 0);
     test_advance(30000);
     CHECK(IDirectSoundBuffer_Play, buffer_status(routing) == DSBSTATUS_PLAYING);
+}
+
+int main()
+{
+    test_clock(1000);
+    LPDIRECTSOUND sound = open_device();
+    LPDIRECTSOUNDBUFFER b = make_buffer(sound);
+    const BYTE *owned = b ? lock_spans(b) : NULL;
+    if (!owned)
+        return finish();
+    BYTE game_memory[1002] = {};
+    play_on_the_clock(b);
+    play_game_memory(b, owned, game_memory);
+    set_voice(b);
+    set_source(sound, b);
+    play_input();
     IDirectSoundBuffer_Release(b);
     CHECK(IDirectSoundBuffer_Release, test_buffer_count() == 1 && game_memory[512] == 0x81);
     IDirectSound_Release(sound);

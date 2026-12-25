@@ -388,6 +388,7 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 		if (at >= o->size || (n != ~(VkDeviceSize)0 && at + n > o->size))
 			report("memory mapped past its end");
 		o->mapped = 1;
+		o->mapped_end = n == ~(VkDeviceSize)0 ? o->size : at + n;
 		/* (where the card has a kind both sides may use that the processor
 		   reads quickly) */
 		if (memory_kind_count && o->copied_into && !(kind_flags(o->memory_kind) & 8) && memory_read_quickly())
@@ -440,6 +441,9 @@ static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int 
 		   ends where the piece of memory does */
 		if (r[k].offset % 256 || (r[k].size != ~0ull && r[k].size % 256 && r[k].offset + r[k].size != o->size))
 			report("memory %s from a place or for a size that is no multiple of 256 bytes (what a card may ask)",
+				flush ? "flushed" : "asked to be seen");
+		if (r[k].size == ~0ull && o->mapped_end % 256 && o->mapped_end != o->size)
+			report("memory %s to its end, which is not mapped and no multiple of 256 bytes (what a card may ask)",
 				flush ? "flushed" : "asked to be seen");
 		if (flush)
 			o->flushed = submission_recorded;

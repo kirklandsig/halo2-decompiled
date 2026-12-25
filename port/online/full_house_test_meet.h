@@ -112,6 +112,7 @@ static long try_to_join(unsigned int *found, unsigned int *took)
 		pace();
 	}
 	*took = port_link_test_milliseconds() - start;
+	session_search_menu_close();           /* as the list's screen does when the player leaves it for the lobby */
 	return joining->join_result;
 }
 

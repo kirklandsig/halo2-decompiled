@@ -206,6 +206,7 @@ static void diffuse_input(struct sound_reverb *r, const struct sound_pair *in, i
         x[i] = high * v + rest * sound_low_band(&band, v, step);
         sounding[i] = 0;
     }
+    sound_settle(&band.low);
     r->input_band = band;
     if (r->diffusion) {
         double diffusion = r->diffusion;
@@ -240,6 +241,7 @@ static void step_feedback_lines(struct sound_reverb *r, int *sounding, unsigned 
             double past = l->past[(from + i) & (line_size - 1)];
             end[k][i] = past * high + sound_low_band(&band, past, step) * rest;
         }
+        sound_settle(&band.low);
         l->band = band;
     }
     mix_ends(end, frames);

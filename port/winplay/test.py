@@ -47,9 +47,9 @@ def main():
             print("PASS  %s%s" % (fn.__name__, ": " + note if note else ""))
         except Skip as e:
             print("SKIP  %s: %s" % (fn.__name__, e))
-        except AssertionError as e:
+        except Exception as e:                  # (whatever it is, the other checks still run)
             failed += 1
-            print("FAIL  %s: %s" % (fn.__name__, str(e)[:1500] or "an assertion"))
+            print("FAIL  %s: %s: %s" % (fn.__name__, type(e).__name__, str(e)[:1500]))
     print("port/winplay/test.py: %s" % ("%d check%s failed" % (failed, "" if failed == 1 else "s") if failed
                                         else "every check passed"))
     return 1 if failed else 0

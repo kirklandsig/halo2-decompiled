@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_shapes.h"
 
 /* (what a row of the tables leaves out is 0) */
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"

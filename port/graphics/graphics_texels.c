@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
 #include "graphics_plan.h"
 
 /* The backend's image of a texture holds each channel as the whole number it

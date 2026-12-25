@@ -1,0 +1,173 @@
+"""The measurements of a run: which one a step's comment asks for, and what it reads of the game and waits for."""
+import re
+import struct
+
+from measures.campaign import CAMPAIGN_STEPS
+from measures.gamepad import profile_measurement
+from measures.layout import (
+    CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, CONTROL_UNIT, GAMEPAD_PREFERENCES,
+    MAPPED, MAPPED_SIZE)
+from measures.profile import angle_between
+from measures.rules import Rules
+from measures.steps import DEEDS, LOOKS, step_measurement
+from measures.variant_steps import variant_measurement
+from runner.facts import TAGS
+from runner.gamepads import PADS
+from runner.memory import read_block, read_word
+
+# what a step's comment can ask for: {probe NAME}, a player's gamepad and profile, or one of the others by its words
+PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(%s))\}" % "|".join((
+    r"variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*",
+    r"game (?:%s) [a-z0-9-]+" % "|".join(LOOKS), r"game (?:%s) \d+" % "|".join(DEEDS),
+    r"campaign (?:%s)(?: [0-3])?" % "|".join(CAMPAIGN_STEPS), r"page [1-6]", r"session \d+(?: host| guest)?",
+    r"film (?:comes|(?:ends|stays) [a-z0-9-]+)", r"program stops")))
+# those that are read with no level running, too
+TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ", "film ")
+STILL_VIEW, STILL_WALK = 0.5, 0.05                      # degrees between two looks, and a part of the stick's way
+
+
+def probe_name(note):
+    """The measurement a step's comment asks for, or None."""
+    m = PROBE_RE.search(note or "")
+    return m.group(1) or m.group(2) if m else None
+
+
+class Probe:
+    """One run's measurements. The step driver asks done(NAME) when the step that carries it could be made; from then on
+    look() is called at every look of the runner until the measurement is over.
+
+    ADD adds one line to the end of the script the game follows, ADDRESS gives a global's place by its name, SESSION the
+    session's in the memory given, and PUT writes bytes at an address. PAGE gives the results' page on top, MEMBERS who
+    is in the session (runner.session.read_members), FRONT the screen on top and its row in focus, and CLOCK the level's
+    tick at the moment it is asked. SHARED is what the copies of one game tell each other."""
+
+    def __init__(self, add, address, session, pad=0, put=None, page=None, members=None, shared=None, front=None,
+                 clock=None):
+        self.front, self.clock = front, clock or (lambda: self.tick)
+        self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
+        self.members, self.shared = members, {} if shared is None else shared
+        self.page, self.rules, self.kept = page, Rules(address), {}
+        self.name = self.steps = self.wait = None
+        self.addresses, self.results, self.finished = {}, [], set()
+        self.mem = self.tick = None
+        self.now = 0.0
+        self.others = None      # while a measurement plays: {another player's gamepad: its control as last read}
+        self.stirred, self.beside = set(), set()
+
+    @property
+    def active(self):
+        return self.steps is not None
+
+    def done(self, name, pad=0):
+        if name in self.finished:
+            return True
+        if self.steps is None:
+            self.name, self.wait, self.pad = name, None, pad
+            self.steps = variant_measurement(self) if name.startswith("variant ") else \
+                step_measurement(self, name) if " " in name else profile_measurement(self)
+        return False
+
+    def leave(self, name):
+        """The step that asked for NAME was made: a later step that asks for the same is measured anew, and one not over
+        by now is given up."""
+        self.finished.discard(name)
+        if self.steps is not None and self.name == name:
+            self.steps = self.wait = self.others = None
+
+    def look(self, mem, tick, now):
+        """One look: goes on with the measurement when what it waits for came."""
+        self.mem, self.tick, self.now = mem, tick, now
+        if self.others is not None:
+            self.watch_others()
+        if self.steps is None or (tick is None and not self.name.startswith(TICKLESS)) or (
+                self.wait is not None and not self.wait()):
+            return      # (between two levels there is no tick, and no wait is over)
+        try:
+            self.wait = next(self.steps)
+        except StopIteration:
+            self.finished.add(self.name)
+            self.steps = self.wait = None
+
+    def said(self, verdicts, **more):
+        """Ends a measurement: its verdicts, [(what, what was asked, what the game showed, whether that is right)]."""
+        self.results.append(dict(more, name=self.name, tick=self.tick, pad=self.pad + 1,
+                                 said=[list(v) for v in verdicts]))
+
+    def at(self, name):
+        if name not in self.addresses:
+            self.addresses[name] = self.address(name)
+        return self.addresses[name]
+
+    def control(self, pad=None):
+        """(unit, yaw, pitch, movement ahead and aside, whether the view is levelling) of the player at the gamepad
+        measured, or at PAD."""
+        base = read_word(self.mem, self.at(CONTROL))
+        raw = read_block(self.mem, base and base + CONTROL_FIRST + (self.pad if pad is None else pad) * CONTROL_SIZE,
+                    CONTROL_SIZE)
+        if raw is None:
+            return None
+        unit, = struct.unpack_from("<i", raw, CONTROL_UNIT)
+        yaw, pitch, ahead, side = struct.unpack_from("<ffff", raw, CONTROL_ANGLES)
+        return unit, yaw, pitch, ahead, side, bool(raw[CONTROL_LEVELS])
+
+    def mapped(self, pad=None):
+        return read_block(self.mem,
+                          self.at(GAMEPAD_PREFERENCES) + MAPPED + (self.pad if pad is None else pad) * MAPPED_SIZE,
+                          MAPPED_SIZE)
+
+    def watch_others(self):
+        """What the other players at this screen did while this gamepad alone was played: a view that turned, a walk, or
+        a button, in self.stirred. (A view is held to the one before only while its unit is the same: a player who comes
+        back into the game looks where the game puts them.)"""
+        for pad in range(PADS):
+            now = pad != self.pad and self.control(pad)
+            if not now or now[0] == -1:
+                self.others.pop(pad, None)
+                continue
+            self.beside.add(pad)
+            before = self.others.get(pad)
+            if before and before[0] == now[0] and (abs(angle_between(before[1], now[1])) > STILL_VIEW or
+                                                   abs(angle_between(before[2], now[2])) > STILL_VIEW and not now[5]):
+                self.stirred.add("%d's view" % (pad + 1))
+            if abs(now[3]) > STILL_WALK or abs(now[4]) > STILL_WALK:
+                self.stirred.add("%d's walk" % (pad + 1))
+            raw = self.mapped(pad)
+            if raw and any(raw[:16]):
+                self.stirred.add("%d's buttons" % (pad + 1))
+            self.others[pad] = now
+
+    def ticks(self, count, each=None):
+        """A wait of COUNT game ticks; EACH is called at every look of it."""
+        start = self.tick
+
+        def over():
+            if each:
+                each()
+            return self.tick is not None and (start is None or self.tick < start or self.tick - start >= count)
+        return over
+
+    def seconds(self, count, each):
+        """The same for COUNT real seconds, what a view's turn goes by."""
+        start = self.now
+
+        def over():
+            each()
+            return self.now - start >= count
+        return over
+
+    def until(self, come, most):
+        """A wait for COME, for no more than MOST ticks."""
+        late = self.ticks(most)
+        return lambda: come() or late()
+
+    def pitch(self):
+        """How far up the view looks, in degrees."""
+        return angle_between(0.0, (self.control() or (0, 0.0, 0.0))[2])
+
+    def pad_line(self, text, pad=None):
+        pad = self.pad if pad is None else pad
+        self.add("+0 %s%s\n" % ("pad %d " % (pad + 1) if pad else "", text))
+
+    def tag(self, index):
+        tags = read_word(self.mem, self.at(TAGS))
+        return read_word(self.mem, tags + (index & 0xffff) * 16 + 8) if tags else None

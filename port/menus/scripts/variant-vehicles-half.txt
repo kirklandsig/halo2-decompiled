@@ -3,7 +3,7 @@
 # game's code knows that value of setting 0x4b (game_engine_update_map_items), but the menu
 # lists three only, the map's own time, twice as long and never, and none of the
 # built-in variants has it. So a variant of the first game type gets one of the
-# menu's values, and {variant puts 4b-2} (settings.py) puts the fourth in its
+# menu's values, and {variant puts 4b-2} (measures/) puts the fourth in its
 # place right before the press that has the game save it. The variant changes
 # nothing else, so the map's own vehicles stand at its places. It is played as a
 # split screen game on two maps which begin with some of their places empty.

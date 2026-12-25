@@ -9,8 +9,8 @@ import math
 
 from winplay.geometry import angles, bearing, distance, flat, off
 from winplay.player.common import (
-    LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_THROW_FAR, LOOK_AT_NOW, LOOK_LEAST)
-from winplay.player.look import LookRule
+    LEVEL_FIGHT_SHIELD, LEVEL_PULL_EVERY, LEVEL_PULL_TICKS, LEVEL_THROW_FAR, LOOK_LEAST, LOOK_LEAST_FRAMES)
+from winplay.player.look import LOOK_HELD, LOOK_VIEW, read_look
 from winplay.player.pushes import toward
 
 LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
@@ -23,9 +23,6 @@ LOOK_TOLD = 1.0                 # seconds between two rows of the report about i
 PULL_QUICK = 8                  # one pull in so many ticks for a weapon that fires at each
 PULLS_AHEAD = 3                 # the pulls written ahead
 ENEMY_FAST = 8.0                # an enemy's step quicker than this is none: it is another place of its
-# where the player looks (the turn and the up-down angle, in radians), of the first player's control record: the stick moves it
-# at each of the game's steps, while the camera follows with a frame that is drawn, and looks some degrees higher
-LOOK_FACING = "g_player_control_globals->0x24:f32x2"
 # a grenade goes at an enemy with much of its shield, or with another by it, no nearer than this (on board: DECK) and with no
 # unit at peace by it; so many a fight, so many seconds apart
 THROWS, THROW_EVERY = 3, 5.0
@@ -63,20 +60,24 @@ class Aim:
         if not getattr(pad, "drops", False):
             return None
         if self.rule_at is None or second - self.rule_at >= LOOK_RULE_KEPT:
-            self.rule_at, self.rule = second, LookRule.read(self.watch_value)
+            self.rule_at, self.rule = second, read_look(self.watch_value)
         return self.rule
+
+    def least_push(self, view):
+        """The seconds a push of the look stick lasts at the least, at the pace the game's frames come now."""
+        return max(LOOK_LEAST, LOOK_LEAST_FRAMES * view.frame_time)
 
     def look_now(self):
         """Where the player looks now, as angles() gives a direction, from the control record; None when it is not read or is
         no such thing."""
-        v = self.watch_value(LOOK_FACING)
+        v = self.watch_value(LOOK_VIEW)
         if not isinstance(v, (list, tuple)) or len(v) != 2 or not (abs(v[0]) < 10.0 and abs(v[1]) < 1.6):
             return None
         return math.degrees(v[1]), off(0.0, math.degrees(v[0]))
 
     def look_held(self):
         """How long each axis has been held past its threshold."""
-        held = self.watch_value(LOOK_AT_NOW)
+        held = self.watch_value(LOOK_HELD)
         return [min(5.0, max(0.0, h)) if h == h else 0.0 for h in held] if held else [0.0, 0.0]
 
     def look_stick(self, view, v):
@@ -113,17 +114,17 @@ class Aim:
         if last is not None and (now - last["at"] > 3.0 or not self.tracked):
             last = None
         more = self.still_turning(last, pad, now, seen, (yaw, pitch), frame, held) if last is not None else [0.0, 0.0]
-        long = LOOK_LEAST
+        least = long = self.least_push(view)
         for _ in range(2):                      # (how long the push is depends on where the enemy will be as it ends)
             ahead = min(0.5, self.look_lag + frame + long) * min(1.0, s.away / 1.5)
             x, y = off_by([a + ahead * v for a, v in zip(o["at"], speed)])
             wants = off(0.0, x - more[0]), y - more[1]
             v, long = rule.push(*[math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
-                                  for k, e in enumerate(wants)], LOOK_LEAST, held)
+                                  for k, e in enumerate(wants)], least, held)
         side, up = off_by(o["at"])
         on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, s.away)) + LOOK_OVER and \
             abs(up) <= math.degrees(math.atan2(LOOK_HIGH, s.away)) + LOOK_OVER
-        begin = 0.0 if on else long if long <= LOOK_SOON else None      # (when the trigger may go down)
+        begin = 0.0 if on else long if long <= max(LOOK_SOON, least) else None  # (when the trigger may go down)
         firing = s.loaded and not (s.unarmed or s.reach) and begin is not None and not self.hot()
         if firing and f["fired"] is None:
             self.fires(s, second, 0.0, sure=on)

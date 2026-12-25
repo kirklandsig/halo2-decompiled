@@ -153,6 +153,24 @@ static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 	imports++;
 }
 
+/* An address that the link has put into the image. The linked value
+   already includes its addend. A game's table can begin between two
+   aligned words. */
+static void move_address(uintptr_t at, size_t size)
+{
+	void *slot = low(at, size);
+	uint64_t value = 0;
+	memcpy(&value, slot, size);
+	if (!value)
+		return;
+	value = (uintptr_t)low(value, 1);
+	memcpy(slot, &value, size);
+	if (size == 4)
+		words++;
+	else
+		pointers++;
+}
+
 static void relocate(const Elf64_Shdr *section)
 {
 	const Elf64_Rela *entries = inside(section->sh_offset, section->sh_size);
@@ -174,25 +192,11 @@ static void relocate(const Elf64_Shdr *section)
 			bind_name(&sections[section->sh_link], rel);
 			break;
 		case R_AARCH64_ABS32:
-		case R_AARCH64_ABS64:
-		{
-			/* The linked value already includes its addend. A game's
-			   table can begin between two aligned words. */
-			size_t size = kind == R_AARCH64_ABS32 ? 4 : 8;
-			uint64_t value = 0;
-			void *slot = low(rel->r_offset, size);
-			memcpy(&value, slot, size);
-			if (value)
-			{
-				value = (uintptr_t)low(value, 1);
-				memcpy(slot, &value, size);
-				if (size == 4)
-					words++;
-				else
-					pointers++;
-			}
+			move_address(rel->r_offset, 4);
 			break;
-		}
+		case R_AARCH64_ABS64:
+			move_address(rel->r_offset, 8);
+			break;
 		/* Moving by whole pages leaves both distances and the low
 		   twelve bits unchanged. Calls out go through the local PLT. */
 		case R_AARCH64_NONE:
@@ -227,12 +231,8 @@ static void protect(const Elf64_Phdr *part, int mode)
 	}
 }
 
-static void map_image(void)
+static void check_header(void)
 {
-	long page = sysconf(_SC_PAGESIZE);
-	unsigned i;
-	if (page != 4096 && page != PAGE)
-		fail("unsupported page size");
 	header = inside(0, sizeof(*header));
 	if (memcmp(header->e_ident, ELFMAG, SELFMAG) || header->e_machine != EM_AARCH64 ||
 		header->e_ident[EI_CLASS] != ELFCLASS64 || header->e_ident[EI_DATA] != ELFDATA2LSB ||
@@ -241,6 +241,12 @@ static void map_image(void)
 		fail("wrong embedded image");
 	parts = inside(header->e_phoff, header->e_phnum * sizeof(*parts));
 	sections = inside(header->e_shoff, header->e_shnum * sizeof(*sections));
+}
+
+/* base and limit: the pages from the first segment to the last */
+static void measure_segments(void)
+{
+	unsigned i;
 	for (i = 0; i < header->e_phnum; i++)
 	{
 		const Elf64_Phdr *part = &parts[i];
@@ -258,10 +264,11 @@ static void map_image(void)
 	}
 	if (!base || limit <= base)
 		fail("no low image");
-#ifndef PORT_APP
-	if (getenv("HALO2_PORT_TEST_OCCUPY") && !reserve(base, PAGE))
-		fail("cannot occupy the first page for the test");
-#endif
+}
+
+/* slide: how far from its linked place the image finds free addresses */
+static void find_place(void)
+{
 #ifdef PORT_APP
 	uintptr_t at = port_find_space(limit - base, reserve);
 	if (!at)
@@ -273,6 +280,8 @@ static void map_image(void)
 	slide = at - base;
 	mapped = 1;
 #else
+	if (getenv("HALO2_PORT_TEST_OCCUPY") && !reserve(base, PAGE))
+		fail("cannot occupy the first page for the test");
 	while (!reserve(base + slide, limit - base))
 	{
 		slide += 0x100000;
@@ -280,6 +289,17 @@ static void map_image(void)
 			fail("no low address range for the image");
 	}
 #endif
+}
+
+static void map_image(void)
+{
+	long page = sysconf(_SC_PAGESIZE);
+	unsigned i;
+	if (page != 4096 && page != PAGE)
+		fail("unsupported page size");
+	check_header();
+	measure_segments();
+	find_place();
 	/* Only the segments become writable. Their tails start zeroed
 	   and the gaps keep the reservation's PROT_NONE. */
 	for (i = 0; i < header->e_phnum; i++)

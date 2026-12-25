@@ -1,0 +1,254 @@
+"""--ready: makes each step of a script once the game shows the screen and the row it is for."""
+from films import BUTTON, Films
+from measures.layout import WALK_MOST
+from runner.ready import READY_END, READY_END_MOST
+
+# A press waits until its screen is on top and its row in focus for so many seconds, and until the game has gone on so
+# many times since that screen came and since the last step (its tick count changed: once a frame at most, so a frame
+# that takes seconds counts once): a dialog takes no press while it opens. Where nothing ticks, so many seconds stand
+# for that: a screen where nothing runs, and the campaign's pause screen, which stops the ticks.
+READY_SCREEN, READY_ROW = 0.7, 0.15
+READY_OPEN, READY_TURNS = 20, 10
+READY_BLIND, READY_PAUSED, CAMPAIGN_PAUSE = 30.0, 3.0, 0x12
+# The first step in a level waits for so many of its frames, since its first pictures are black, and for so many seconds
+# after them, or after the newest picture stopped being black (a player who changed teams comes back over a black one):
+# the harness keeps a picture every 3 s, and the path is judged by those.
+READY_FRAMES, READY_SHOWN = 60, 5.0
+READY_LEVEL = 300.0                 # the longest wait for a level mark, in seconds
+# A start in the game names no screen to wait for. The level mark holds a first game's; in a second one the game's own
+# countdown and the load come before it, so it waits until a level has begun since one of these screens was on top: the
+# main menu, the title, the games list, a lobby, the statistics and the sign-in. The last of them may still be there for
+# READY_GOES of the new level's ticks. And it waits until no screen is left: a system link game opens behind the joining
+# screen (0xe7: 1 to 23 s of it), and a pause screen or a dialog that the step before closed takes the press for itself
+# for a moment.
+READY_MENUS, READY_GOES = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30
+# With --pictures a press also waits for a picture of its own screen, drawn so many seconds after the screen and the
+# press before came (screens and lists slide and fade in), and so many more until the harness has kept it. (The first
+# new picture may have been drawn with the screen still on its way: it is the one after it that counts.)
+READY_STILL, READY_KEPT = 1.2, 0.7
+# The main menu opens on the choice made last, which the game keeps in its preferences. The scripts are written for a
+# first start, so on kept preferences the runner brings the focus to the row that the first step there names, with moves
+# of its own.
+MAIN_MENU = 0x6
+# The games list puts its focus back on its first entry, a new game, when a game goes off it, as one does whose answers
+# come two seconds apart (port/online/README.md, "The game's own limits"). The runner moves it down again, as a person
+# would, so many times at the most.
+GAMES_LIST, FINDS_MOST = 0xd, 20
+
+
+class StepDriver:
+    """Makes one copy's steps (ready_steps) at their TIMES on the group's CLOCK: poll() looks once and makes at most one
+    step, by ADD, which gets the line for the end of the followed script (LINES long before the first). MOST: how long a
+    press waits for its screen and row before it is made without them. ENDS: the screen the path ends on (path_faults).
+    KEPT: the run begins on an earlier run's preferences, so the main menu may open on another row than the script's
+    first step there names (MAIN_MENU)."""
+
+    def __init__(self, who, steps, times, clock, lines, add, most, ends=None, pictures=False, kept=False):
+        self.who, self.steps, self.times, self.clock = who, steps, times, clock
+        self.count, self.add, self.most, self.ends = lines, add, most, ends
+        self.next, self.lines, self.made, self.failed = 0, {}, [], []
+        self.top = self.row = self.tick = None
+        self.top_at = self.row_at = 0.0
+        self.levels = self.levels_then = 0
+        self.turns = self.turns_top = self.turns_then = 0
+        self.made_at = self.hold_from = None
+        self.levels_shown, self.frame_from, self.frames_at, self.dark_at = 0, 0, None, None
+        self.marked = self.stands = False
+        self.turns_level = self.turns_menus = None
+        self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
+        self.kept, self.moves, self.finds = kept, [], []
+        self.prober = None      # a measures.probe.Probe: measures before a step that names a measurement
+        # (what films.read_film gave last; how long a step had waited as a film began)
+        self.film = self.stood = None
+        self.films = Films(self.end_film)
+        self.stopped = False    # (the step {program stops} was made)
+
+    def see(self, now, top, row, tick):
+        """The game's screen on top, its row with the focus and its tick."""
+        if top != self.top:
+            self.top, self.top_at, self.turns_top = top, now, self.turns
+        if row != self.row:
+            self.row, self.row_at = row, now
+        if tick is not None:
+            if self.tick is None or tick < self.tick:
+                self.levels += 1        # the tick count gone back: a level began
+                self.turns_level = self.turns
+            self.turns += tick != self.tick
+            self.stands = top == CAMPAIGN_PAUSE or self.stands and tick == self.tick
+            self.tick = tick
+        if top in READY_MENUS:
+            self.turns_menus = self.turns
+
+    def playing(self):
+        """Whether the last level that began is a game's: no screen of the menus was on top in it, but for the moment
+        the last one takes to go. (A copy back from a game is in the menus' own level.)"""
+        return self.tick is None or self.turns_menus is None or \
+            self.turns_menus - self.turns_level <= READY_GOES
+
+    def ran(self, now, since, turns, most):
+        """Whether the game has gone on MOST times since SINCE, when it had TURNS of them (yes in a program with no tick
+        count to read). A campaign's pause stops the ticks: there its seconds count."""
+        return self.tick is None or self.turns - turns >= most or now - since >= (
+            READY_PAUSED if self.stands else READY_BLIND)
+
+    def ready(self, step, now):
+        if step["level"]:
+            return self.levels != self.levels_then
+        if self.made_at is not None and not self.ran(now, self.made_at, self.turns_then, READY_TURNS):
+            return False
+        if step["button"] == "start-button" and step["screen"] is None and (
+                self.top is not None or now - self.top_at < READY_SCREEN or not self.playing()):
+            return False
+        if self.pictures and step["press"] and self.still_at is None or \
+                self.still_at is not None and now - self.still_at < READY_KEPT:
+            return False
+        if step["screen"] is not None:
+            if self.top != step["screen"] or now - self.top_at < READY_SCREEN or \
+                    not self.ran(now, self.top_at, self.turns_top, READY_OPEN):
+                return False
+            if step["row"] is not None and (self.row is None or now - self.row_at < READY_ROW or any(
+                    w is not None and w != g for w, g in zip(step["row"], self.row))):
+                return False
+        if not all(at is not None and now - at >= READY_SHOWN for at in [self.frames_at] + (
+                [] if self.dark_at is None else [self.dark_at])):
+            return False
+        return not step.get("probe") or step.get("stops") or self.prober is None or \
+            self.prober.done(step["probe"], step["pad"])
+
+    def move(self, step, now, second):
+        """Whether the main menu opened on another row than STEP, the script's first there, names, and a move towards
+        that row was made: a tap of the first pad's, no step of the script's (its line is None)."""
+        want = step["row"] or (None, None)
+        if not self.kept or step["screen"] != MAIN_MENU or None in want or not self.row or None in self.row:
+            return False
+        row, rows = self.row
+        if rows != want[1] or row == want[0] or len(self.moves) >= rows or now - self.row_at < READY_ROW or \
+                not self.ready(dict(step, row=None), now):
+            return False
+        button = "dpad-up" if (row - want[0]) % rows <= (want[0] - row) % rows else "dpad-down"
+        self.moves.append([round(second, 2), button, row, want[0], rows, step["line"]])
+        self.put({"text": "+0 tap " + button, "line": None})
+        self.made_at, self.turns_then = now, self.turns
+        return True
+
+    def find_again(self, step, now, second):
+        """Whether STEP waits for a game on the games list whose focus is back on a row above it, and a tap down was
+        made: no step of the script's (its line is None)."""
+        want = (step["row"] or (None,))[0]
+        if step["screen"] != GAMES_LIST or want is None or not self.row or None in self.row:
+            return False
+        row, rows = self.row
+        if row >= want or rows < want or len(self.finds) >= FINDS_MOST or now - self.row_at < READY_ROW or \
+                not self.ready(dict(step, row=None, probe=None), now):
+            return False
+        self.finds.append([round(second, 2), step["line"]])
+        self.put({"text": "+0 tap dpad-down", "line": None})
+        self.made_at, self.turns_then = now, self.turns
+        return True
+
+    def pass_film(self, now, second):
+        """While a film plays every wait stands still, and a button ends the film as soon as the game takes one for it.
+        A step's own wait goes on after it from where it stood: the game plays a film whenever nobody presses for a
+        while, and a step whose screen never comes would else never be given up."""
+        played = self.films.plays()
+        if not self.films.look(self.film, second):
+            if played:
+                self.hold_from = None if self.stood is None else now - self.stood
+                if self.hold_from is None:
+                    self.clock.let_go(self.who, now)
+            return False
+        if not played:
+            self.stood = None if self.hold_from is None else now - self.hold_from
+        if self.hold_from is None:
+            self.clock.hold(self.who, now)
+        self.hold_from = now
+        return True
+
+    def end_film(self):
+        """The tap that ends a film, but for one that a measurement watches."""
+        if self.prober is None or not (self.prober.active and self.prober.name.startswith("film ")):
+            self.put({"text": "+0 tap " + BUTTON, "line": None})
+
+    def put(self, step):
+        self.add(step["text"] + "\n")
+        self.count += 1
+        self.lines[self.count] = step["line"]
+
+    def shown(self, now, picture):
+        """The newest picture: (its frame's number, whether it is black), or None for a run without one."""
+        number, black = picture or (None, False)
+        if self.levels != self.levels_shown:
+            self.levels_shown, self.frame_from, self.frames_at = self.levels, number or 0, None
+        if self.frames_at is None and (number is None or number - self.frame_from >= READY_FRAMES):
+            self.frames_at = now if number is not None else now - READY_SHOWN
+        if black:
+            self.dark_at = now
+        if self.pictures:
+            came = max(self.top_at, self.made_at or 0.0)
+            if self.still_at is not None and self.still_at < came:
+                self.still_at = None
+            if number != self.number:
+                self.number = number
+                if self.still_at is None and now - came >= READY_STILL:
+                    if self.new_at is not None and self.new_at >= came:
+                        self.still_at = now
+                    self.new_at = now
+
+    def poll(self, now, second, picture=None):
+        """One look at NOW (SECOND of the run), PICTURE as for shown."""
+        self.shown(now, picture)
+        if self.pass_film(now, second):
+            return
+        at = self.clock.time(now)
+        if self.next >= len(self.steps) or at is None or at < self.times[self.steps[self.next]["line"]]:
+            return
+        step = self.steps[self.next]
+        if not self.ready(step, now):
+            if self.hold_from is None:
+                self.hold_from = now
+                self.clock.hold(self.who, now)
+            if self.move(step, now, second) or self.find_again(step, now, second) or now - self.hold_from < (
+                    READY_LEVEL if step["level"] else self.most + (WALK_MOST if step.get("probe") else 0)):
+                return
+            self.failed.append(step["line"])
+            if step["level"]:
+                self.clock.fail("no level began within %g s of the step before the level mark" % READY_LEVEL)
+                return
+            self.clock.gave_up()
+        waited = 0.0
+        if self.hold_from is not None:
+            waited, self.hold_from = now - self.hold_from, None
+            self.clock.let_go(self.who, now)
+        self.made.append([step["line"], round(second, 2), round(waited, 2)])
+        if step.get("probe") and self.prober is not None:
+            self.prober.leave(step["probe"])
+        if step.get("stops"):
+            self.stopped = True         # (the runner ends the program in the middle of what it does)
+        elif not step["level"]:
+            self.put(step)
+        if step["screen"] == MAIN_MENU:
+            self.kept = False       # from here on the menu's rows are the script's own
+        self.next += 1
+        self.made_at, self.turns_then, self.levels_then = now, self.turns, self.levels
+        if self.next == len(self.steps):
+            self.clock.finish(self.who, now)
+        elif self.steps[self.next]["level"] and not self.marked:
+            # the runtime counts the levels that begin after the line before its mark, so it gets the mark with that
+            # line
+            self.marked = True
+            self.put(self.steps[self.next])
+
+    def over(self, now):
+        """Why the run may end now, or None: its group failed, or every copy has made its last step and this one is
+        where its path ends."""
+        if self.stopped:
+            return "the program was stopped, as its script asks"
+        if self.clock.failed:
+            return self.clock.failed
+        if len(self.clock.done) < self.clock.copies:
+            return None
+        since = now - self.clock.last
+        there = self.ends == "any" or (self.top == self.ends and now - self.top_at >= READY_END / 4)
+        if since >= READY_END_MOST or since >= READY_END and there:
+            return "%.0f s after the last step" % since
+        return None

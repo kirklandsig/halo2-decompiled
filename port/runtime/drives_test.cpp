@@ -240,21 +240,22 @@ static void the_saves()
 		is_there("u:\\Halo\\savename.port") && is_there("u:\\00000005"));
 }
 
-static void the_reasons()
+/* nothing of these is a disk's fault: no line */
+static void no_fault_of_a_disk()
 {
-	char block[64];
-	char path[100];
-	DWORD count;
-	HANDLE file;
-	test_fill(block, 7, sizeof(block));
-
-	/* nothing of these is a disk's fault: no line */
 	TEST_CHECK("CreateFileA", "a missing map fails as a missing file", create("d:\\none.map", GENERIC_READ, OPEN_EXISTING) ==
 		INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 	CreateDirectoryA("z:\\twice", NULL);
 	TEST_CHECK("CreateDirectoryA", "a folder that exists fails", CreateDirectoryA("z:\\twice", NULL) == 0);
+}
 
-	/* a full disk: a copy of a map, a saved game */
+/* a full disk: a copy of a map, a saved game */
+static void a_full_disk()
+{
+	char block[64];
+	DWORD count;
+	HANDLE file;
+	test_fill(block, 7, sizeof(block));
 	put("HALO2_PORT_DRIVE_N", "full");
 	file = create("n:\\cache004.map", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
 	TEST_CHECK("CreateFileA", "opens a file on a full disk", file != INVALID_HANDLE_VALUE);
@@ -267,8 +268,12 @@ static void the_reasons()
 	file = create("u:\\profile", GENERIC_WRITE, OPEN_EXISTING);
 	TEST_CHECK("WriteFile", "fails for a profile on a full disk", WriteFile(file, block, sizeof(block), &count, NULL) == 0);
 	CloseHandle(file);
+}
 
-	/* a folder that may not be written in: a copy of a map, a profile */
+/* a folder that may not be written in: a copy of a map, a profile */
+static void a_forbidden_folder()
+{
+	char path[100];
 	put("HALO2_PORT_DRIVE_N", "forbidden");
 	TEST_CHECK("CreateFileA", "fails as access denied where nothing may be written",
 		create("n:\\cache005.map", GENERIC_WRITE, OPEN_ALWAYS) == INVALID_HANDLE_VALUE &&
@@ -280,16 +285,26 @@ static void the_reasons()
 	put("HALO2_PORT_DRIVE_N", "held");
 	TEST_CHECK("CreateFileA", "fails for a file that is held", create("n:\\cache003.map", GENERIC_WRITE, OPEN_EXISTING) ==
 		INVALID_HANDLE_VALUE);
+}
 
-	/* a disk that fails as it is read: a file whose first bytes cannot be
-	   (a link to the program's own memory, at address 0) */
+/* a disk that fails as it is read: a file whose first bytes cannot be (a
+   link to the program's own memory, at address 0) */
+static void a_failing_disk()
+{
+	char block[64];
+	DWORD count;
+	HANDLE file;
 	put("HALO2_PORT_DRIVE_D", "failing");
 	file = create("d:\\a.map", GENERIC_READ, OPEN_EXISTING);
 	TEST_CHECK("ReadFile", "fails on a disk that fails, with no bytes counted",
 		file != INVALID_HANDLE_VALUE && ReadFile(file, block, sizeof(block), &count, NULL) == 0 && count == 0);
 	CloseHandle(file);
+}
 
-	/* a drive that is unplugged: the folder was there and has gone */
+/* the player's folder on a drive that is unplugged: it was there and has gone */
+static void the_players_folder_goes()
+{
+	HANDLE file;
 	put("HALO2_PORT_DRIVE_D", "copy");
 	/* (a line of the test's own between the runtime's: none for this folder
 	   before it is there) */
@@ -307,6 +322,12 @@ static void the_reasons()
 	RemoveDirectoryA("p:\\copy");
 	TEST_CHECK("CreateFileA", "fails once the player's folder has gone", create("d:\\a.map", GENERIC_READ, OPEN_EXISTING) ==
 		INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND && !is_there("p:\\copy"));
+}
+
+/* and one of the game's own drives, which the runtime makes once and not again */
+static void another_folder_goes()
+{
+	HANDLE file;
 	put("HALO2_PORT_DRIVE_U", "stick");
 	file = create("u:\\profile", GENERIC_WRITE, CREATE_NEW);
 	TEST_CHECK("CreateFileA", "a folder for another drive is made", file != INVALID_HANDLE_VALUE && is_there("p:\\stick\\profile"));
@@ -319,6 +340,17 @@ static void the_reasons()
 	file = create("u:\\profile", GENERIC_WRITE, CREATE_NEW);
 	TEST_CHECK("CreateFileA", "goes on once it is back", file != INVALID_HANDLE_VALUE);
 	CloseHandle(file);
+}
+
+/* every reason that the runtime has a line for */
+static void the_reasons()
+{
+	no_fault_of_a_disk();
+	a_full_disk();
+	a_forbidden_folder();
+	a_failing_disk();
+	the_players_folder_goes();
+	another_folder_goes();
 }
 
 /* the start's lock is the program's own, so a save's making does not wait
@@ -375,11 +407,67 @@ static void ask_for_room(const char *mode)
 	printf("FAIL XLaunchNewImage the page for making room returned\n");
 }
 
+/* the start while another copy has a drive's folder: it ends the program. test.py looks for the lines before that */
+static int a_second_copy(const char *mode)
+{
+	int lock = -1;
+	bool have = other_copy_takes(test_same(mode, "second") ? "z:\\" : test_same(mode, "second-saves") ? "u:\\" : "n:\\", &lock);
+	TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", have);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+	if (have)
+		XMountSecondaryUtilityDrive();
+	printf("FAIL XMountSecondaryUtilityDrive ends a second copy of the game\n");
+	return 1;
+}
+
+static void beside_an_ending_copy()
+{
+	static int lock = -1;
+	DWORD from = GetTickCount();
+	TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", other_copy_takes("z:\\", &lock));
+	CloseHandle(CreateThread(NULL, 0x4000, end_other_copy, &lock, 0, NULL));
+	XMountSecondaryUtilityDrive();
+	TEST_CHECK("XMountSecondaryUtilityDrive", "waits for a copy that is still ending", GetTickCount() - from >= 900);
+}
+
+static void only_a_look()
+{
+	char folder[1024];
+	int lock = -1;
+	/* (as port/link/data_folder.c asks for the maps when no copy is named) */
+	TEST_CHECK("XMountSecondaryUtilityDrive", "a program that only looks makes no folder for a drive",
+		port_host_path("d:\\maps", folder, sizeof(folder)) == 0 && !is_there("p:\\d"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
+}
+
+/* the game's own start */
+static void a_start(const char *mode)
+{
+	const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");
+	int lock = -1;
+	if (after_another)
+		an_earlier_start();
+	XMountSecondaryUtilityDrive();
+	if (after_another)
+		the_menu_copy(keep);
+	TEST_CHECK("XMountSecondaryUtilityDrive", "returns, and has the copies' folders for itself",
+		!other_copy_takes("z:\\", &lock) && !other_copy_takes("n:\\", &lock));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "and the saved games' folder", !other_copy_takes("u:\\", &lock));
+	XMountSecondaryUtilityDrive();
+	TEST_CHECK("XMountSecondaryUtilityDrive", "may be called again, and leaves no file of its own",
+		is_empty_of_trials("z:\\*") && is_empty_of_trials("n:\\*") && is_empty_of_trials("u:\\*"));
+	the_own_lock();
+	if (!test_same(mode, "one-folder"))
+		the_saves();
+	if (test_same(mode, ""))
+		the_reasons();
+}
+
 int main()
 {
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
-	int lock = -1;
 	if (!mode)
 		mode = "";
 	test_copy(g_root, getenv("HALO2_PORT_ROOT"));
@@ -389,16 +477,7 @@ int main()
 			!is_there("p:\\z") && !is_there("p:\\n"));
 	printf("ROOT %s\n", g_root);
 	if (test_same(mode, "second") || test_same(mode, "second-saves") || test_same(mode, "second-maps"))
-	{
-		bool have = other_copy_takes(test_same(mode, "second") ? "z:\\" : test_same(mode, "second-saves") ? "u:\\" : "n:\\", &lock);
-		TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", have);
-		printf("done %s\n", test_failures ? "with failures" : "ok");
-		fflush(NULL);
-		if (have)
-			XMountSecondaryUtilityDrive();
-		printf("FAIL XMountSecondaryUtilityDrive ends a second copy of the game\n");
-		return 1;
-	}
+		return a_second_copy(mode);
 	if (test_same(mode, "room") || test_same(mode, "room-now") || test_same(mode, "room-forbidden") || test_same(mode, "room-many"))
 	{
 		XMountSecondaryUtilityDrive();
@@ -406,41 +485,11 @@ int main()
 		return 1;
 	}
 	if (test_same(mode, "ending"))
-	{
-		DWORD from = GetTickCount();
-		TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", other_copy_takes("z:\\", &lock));
-		CloseHandle(CreateThread(NULL, 0x4000, end_other_copy, &lock, 0, NULL));
-		XMountSecondaryUtilityDrive();
-		TEST_CHECK("XMountSecondaryUtilityDrive", "waits for a copy that is still ending", GetTickCount() - from >= 900);
-	}
+		beside_an_ending_copy();
 	else if (test_same(mode, "look"))
-	{
-		char folder[1024];
-		/* (as port/link/data_folder.c asks for the maps when no copy is named) */
-		TEST_CHECK("XMountSecondaryUtilityDrive", "a program that only looks makes no folder for a drive",
-			port_host_path("d:\\maps", folder, sizeof(folder)) == 0 && !is_there("p:\\d"));
-		TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
-	}
+		only_a_look();
 	else
-	{
-		const bool keep = test_same(mode, "keep"), after_another = keep || test_same(mode, "");
-		if (after_another)
-			an_earlier_start();
-		XMountSecondaryUtilityDrive();
-		if (after_another)
-			the_menu_copy(keep);
-		TEST_CHECK("XMountSecondaryUtilityDrive", "returns, and has the copies' folders for itself",
-			!other_copy_takes("z:\\", &lock) && !other_copy_takes("n:\\", &lock));
-		TEST_CHECK("XMountSecondaryUtilityDrive", "and the saved games' folder", !other_copy_takes("u:\\", &lock));
-		XMountSecondaryUtilityDrive();
-		TEST_CHECK("XMountSecondaryUtilityDrive", "may be called again, and leaves no file of its own",
-			is_empty_of_trials("z:\\*") && is_empty_of_trials("n:\\*") && is_empty_of_trials("u:\\*"));
-		the_own_lock();
-		if (!test_same(mode, "one-folder"))
-			the_saves();
-		if (test_same(mode, ""))
-			the_reasons();
-	}
+		a_start(mode);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

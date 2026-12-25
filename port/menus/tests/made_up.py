@@ -1,0 +1,304 @@
+"""Made-up games in memory, which keep the source's rules or break the one a check names."""
+import itertools
+import math
+import struct
+
+from measures.game import (
+    CLOCK, GOING, GUEST, MODE_AT, PLAYER_DIED, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, ROUND_BEGAN,
+    ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SHARED, STATE_AT)
+from measures.gamepad import FIRE, RUMBLE_AT
+from measures.layout import (
+    AXES, CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, ENGINE, GAMEPAD_PREFERENCES,
+    LANGUAGE, LOOKS_AT, LOOKS_SIZE, MAPPED, MAPPED_SIZE, MAP_GLOBALS, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_LOOKS,
+    PLAYER_SIZE, PLAYER_UNIT, PREFERENCES_SIZE, PROFILE, SCENARIO, TICKS, VOICE, VOICE_ENGINE)
+from measures.places import STATES_AT, STATE_SIZE
+from measures.probe import Probe
+from measures.profile import FLAGS_AT, OUTPUT_AT, SUBTITLES_AT, wanted_preferences
+from measures.rules import Rules, judge_end
+from measures.variant import FIELDS, VARIANT_AT, VARIANT_SIZE
+from runner.facts import FINISH_FLAG, GAME_OPTIONS, SESSION_VARIANT, TAGS, VARIANT_ENGINE
+from runner.gamepads import BUTTONS, INPUT, PADS
+from runner.screens import MANAGER, POOL_DATA
+from runner.session import PLAYER_SLOTS, SLOT_SIZE
+
+
+class FakeMemory(object):
+    """A stand-in for /proc/PID/mem: a byte buffer read at addresses."""
+
+    def __init__(self, size=0x200000):
+        self.data = bytearray(size)
+        self.at = 0
+
+    def seek(self, at):
+        self.at = at
+
+    def read(self, n):
+        return bytes(self.data[self.at:self.at + n])
+
+    def put(self, at, value, size=4):
+        self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+
+    def close(self):
+        pass
+
+
+class PlayedLevel(object):
+    """A made-up game for a Probe: its memory at made-up addresses, a clock of ticks, and a player at gamepad PAD (from
+    0) of a screen with all four that does what the gamepad lines and the profile say, but for the FAULTS named:
+    settings that are kept and do nothing, or one pad's sticks that turn another player's view."""
+
+    def __init__(self, faults=(), pad=0, **settings):
+        self.pad = pad
+        self.faults, self.settings = faults, dict(
+            {"inverted": False, "vibration off": False, "auto level": False, "buttons": 0, "sticks": 0, "speed": 3,
+             "voice output": 0, "subtitles": 0}, **settings)
+        self.bytes, self.names, self.end = {}, {}, 0x1000
+        self.tick, self.sticks, self.down = 0, {"left": (0.0, 0.0), "right": (0.0, 0.0)}, set()
+        self.yaw = self.pitch = 0.0
+        self.levels = False
+        for name in PROBE_GLOBALS:
+            self.names[name] = self.room(0x4000)
+        self.control, self.options, self.session = self.room(0x400), self.room(0x400), self.room(0x6000)
+        self.players, self.data = self.room(0x100), self.room(PLAYER_SIZE * PLAYERS_MOST)
+        for name, at in ((CONTROL, self.control), (GAME_OPTIONS, self.options), (PLAYERS, self.players)):
+            self.put(self.names[name], "<I", at)
+        self.put(self.players + POOL_DATA, "<I", self.data)
+        s = self.settings
+        profile = self.names[PLAYER_SLOTS] + pad * SLOT_SIZE + PROFILE
+        # (the players' records come in another order than their gamepads)
+        for i in range(PLAYERS_MOST):
+            self.put(self.data + i * PLAYER_SIZE + PLAYER_UNIT, "<i", self.unit(3 - i) if i < PADS else -1)
+        self.put(profile + FLAGS_AT, "<IBBB", s["inverted"] | s["vibration off"] << 1 | s["auto level"] << 3,
+                 s["buttons"], s["sticks"], s["speed"])
+        self.put(profile + OUTPUT_AT, "<i", s["voice output"])
+        self.put(profile + SUBTITLES_AT, "<B", s["subtitles"])
+        for i in range(LOOKS_SIZE):
+            self.put(profile + LOOKS_AT + i, "<B", i + 1)
+            self.put(self.data + (3 - pad) * PLAYER_SIZE + PLAYER_LOOKS + i, "<B", 9 if "looks" in faults else i + 1)
+        wanted = wanted_preferences(dict(s, **({"speed": 3} if "speed" in faults else {})))
+        self.put(self.names[GAMEPAD_PREFERENCES] + pad * PREFERENCES_SIZE, "<ff16BhBB", wanted["across"], wanted["up"],
+                 *(wanted["actions"] + [wanted["sticks"], int(wanted["inverted"]), 0]))
+        self.wanted = wanted
+        for i in range(VARIANT_SIZE):
+            self.put(self.options + VARIANT_AT + i, "<B", i & 0xff)
+            self.put(self.session + SESSION_VARIANT + i, "<B", i & 0xff)
+        self.put(self.names[VOICE], "<I", self.room(0x400))
+        self.show()
+
+    @staticmethod
+    def unit(pad):
+        return 0x70007 + pad
+
+    def room(self, size):
+        at, self.end = self.end, self.end + size
+        return at
+
+    def put(self, at, form, *values):
+        for i, b in enumerate(struct.pack(form, *values)):
+            self.bytes[at + i] = b
+
+    # the runner's side: a file of the game's memory, and the followed script
+    def seek(self, at):
+        self.at = at
+
+    def read(self, size):
+        return bytes(self.bytes.get(self.at + i, 0) for i in range(size))
+
+    def line(self, text):
+        words = text.split()
+        assert words[0] == "+0", text
+        if self.pad:
+            assert words[1:3] == ["pad", str(self.pad + 1)], text
+            del words[1:3]
+        if words[1] == "stick":
+            self.sticks[words[2]] = (float(words[3]), float(words[4]))
+        elif words[1] == "down":
+            self.down.add(words[2])
+        else:
+            self.down.discard(words[2])
+
+    def show(self):
+        for pad in range(PADS):
+            mine = pad == self.pad
+            at = self.control + CONTROL_FIRST + pad * CONTROL_SIZE
+            self.put(at, "<i", self.unit(pad))
+            self.put(at + CONTROL_ANGLES, "<ffff", self.yaw if mine or "others" in self.faults else 1.0,
+                     self.pitch if mine else 0.0, *(
+                         (self.ahead, self.side) if mine and self.tick else (0.0, 0.0)))
+            self.put(at + CONTROL_LEVELS, "<B", self.levels if mine else 0)
+        mapped = self.names[GAMEPAD_PREFERENCES] + MAPPED + self.pad * MAPPED_SIZE
+        for action, button in enumerate(self.wanted["actions"]):
+            self.put(mapped + action, "<B", 0xff if BUTTONS[button] in self.down else 0)
+        fires = BUTTONS[self.wanted["actions"][FIRE]] in self.down
+        quiet = self.settings["vibration off"] and "vibration" not in self.faults
+        self.put(self.names[INPUT] + RUMBLE_AT + self.pad * 4, "<HH",
+                 *((0, 0) if quiet or not fires else (20000, 9000)))
+
+    def view(self, seconds):
+        """The view's part of a frame, by the SECONDS since the one before."""
+        drives = dict(zip(AXES[0 if "sticks" in self.faults else self.wanted["sticks"]],
+                          self.sticks["left"] + self.sticks["right"]))
+        look = -drives["look"] if self.wanted["inverted"] and "inversion" not in self.faults else drives["look"]
+        self.ahead, self.side = drives["ahead"], -drives["side"]
+        self.yaw = math.remainder(self.yaw - math.radians(self.wanted["across"]) * seconds * drives["turn"],
+                                  2 * math.pi)
+        self.pitch = max(-1.45, min(1.45, self.pitch + math.radians(self.wanted["up"]) * seconds * look))
+        self.levels = self.settings["auto level"] and "auto level" not in self.faults and self.ahead > 0.5 and not look
+        if self.levels:
+            self.pitch *= 0.95 ** (30 * seconds)
+        self.show()
+
+    def measure(self, name="here", frames=(1,), looks=(1,)):
+        """One measurement from its asking to its end: its reading. The game
+        goes on in frames of so many thirtieths of a second (FRAMES, over and
+        over), and the runner looks after so many sixtieths (LOOKS). As in the game's own loop,
+        a frame begins with the view, which moves by the time the one before
+        took, and then runs its ticks, two at most."""
+        probe = Probe(self.line, self.names.get, lambda mem: self.session)
+        assert not probe.done(name, self.pad)
+        now, before, due, looks = 0, 1, 0, itertools.cycle(looks)
+        for long in itertools.islice(itertools.cycle(frames), 8000):
+            self.view(before / 30.0)
+            self.tick += min(before, 2)
+            for _ in range(2 * long):
+                if now >= due:
+                    probe.look(self, self.tick, now / 60.0)
+                    due = now + next(looks)
+                now += 1
+            before = long
+            if not probe.active:
+                break
+        assert probe.done(name, self.pad) and not self.down and set(self.sticks.values()) == {(0.0, 0.0)}, (
+            "the pad was not left alone: %s %s" % (self.down, self.sticks))
+        return probe.results
+
+
+class PlayedGame(object):
+    """A made-up lobby game for games.Rules: the options, the engine's globals and the players' records in one block of
+    memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
+    guest, where the host's own fields stay as they were."""
+
+    OPTIONS, ENGINE, POOL, DATA, SIZE = 0x1000, 0x3000, 0x4000, 0x5000, 0x8000
+    most = 0        # how many players of a side may play at once (0: all)
+    hurries = False     # whether a wait runs down while no place is free, too
+
+    def __init__(self, engine, variant, players=2, teams=None, wrong=None, guest=False):
+        self.guest = guest
+        self.raw, self.tick, self.variant = bytearray(self.SIZE), 0, {0x0: 0, 0xa: 0, 0x10: 0, 0x11: 5, 0x12: 5}
+        self.variant.update(variant)
+        self.does = dict(self.variant)
+        self.does.update(wrong or {})
+        for i, name in enumerate((GAME_OPTIONS, ENGINE, PLAYERS)):
+            self.put(0x100 + i * 4, "<I", (self.OPTIONS, self.ENGINE, self.POOL)[i])
+        self.names = {GAME_OPTIONS: 0x100, ENGINE: 0x104, PLAYERS: 0x108}
+        self.put(self.POOL + POOL_DATA, "<I", self.DATA)
+        self.put(self.OPTIONS + STATE_AT, "<I", SHARED)
+        self.put(self.OPTIONS + MODE_AT, "<b", GUEST if guest else 3)
+        at = self.OPTIONS + VARIANT_AT
+        self.put(at + VARIANT_ENGINE, "<i", engine)
+        for setting, value in self.variant.items():
+            kind, field = FIELDS[setting][:2]
+            if kind == "bit":
+                old, = struct.unpack_from("<I", self.raw, at + field)
+                self.put(at + field, "<I", old | bool(value) << FIELDS[setting][2])
+            else:
+                self.put(at + field, {"byte": "<B", "word": "<H", "long": "<i"}[kind], value)
+        self.players, self.number, self.began, self.waits = players, 0, 0, {}
+        self.lives, self.teams = {}, teams or list(range(players))
+        for i in range(players):
+            self.put(self.player(i), "<hH", 0x71 + i, 0)
+            self.put(self.player(i) + PLAYER_LOCAL, "<h", i)
+            self.put(self.player(i) + PLAYER_TEAM, "<b", teams[i] if teams else i)
+        self.put(self.ENGINE + ROUND_STATE, "<h", 1)
+        for i in range(7):      # (five of the map's seven places hold something; past them the table is zeros)
+            self.put(self.ENGINE + STATES_AT + i * STATE_SIZE, "<i", 0x100 + i if i < 5 else -1)
+        self.rules = Rules(self.names.get)
+        self.round(0)
+
+    def seek(self, at):
+        self.at = at
+
+    def read(self, size):
+        return bytes(self.raw[self.at:self.at + size])
+
+    def put(self, at, form, *values):
+        struct.pack_into(form, self.raw, at, *values)
+
+    def player(self, i):
+        return self.DATA + i * PLAYER_SIZE
+
+    def round(self, number):
+        self.put(self.ENGINE + ROUND_NUMBER, "<H", number)
+        if number:
+            self.run(1)         # (a second in which the round has its number and still the start of the one before)
+        self.put(self.ENGINE + ROUND_BEGAN, "<i", self.tick)
+        self.number, self.began, self.waits = number, self.tick, {}
+        self.put(self.ENGINE + GOING, "<i", 1)
+        self.put(self.ENGINE + ROUND_STATE, "<h", 1)
+        for i in range(self.players):
+            self.lives[i] = self.does[0x10] or -1
+            self.put(self.player(i) + PLAYER_UNIT, "<i", 0x10 + i)
+            self.put(self.player(i) + PLAYER_WAIT, "<i", 0)
+            self.spend(i)
+
+    def spend(self, i):
+        if self.lives[i] > 0:
+            self.lives[i] -= 1
+        self.put(self.player(i) + PLAYER_LIVES, "<h", self.lives[i])
+
+    def run(self, seconds):
+        for _ in range(int(seconds * TICKS)):
+            self.tick += 1
+            gone = (self.tick - self.began) // 30
+            self.put(self.ENGINE + CLOCK, "<h", self.does[0xa] - gone if self.does[0xa] else gone)
+            for i in list(self.waits):      # (in the order they died)
+                side = [n for n in range(self.players) if self.teams[n] == self.teams[i]]
+                ahead = [n for n in list(self.waits)[:list(self.waits).index(i)] if n in side]
+                free = not self.most or len([n for n in side if n not in self.waits]) + len(ahead) < self.most
+                self.waits[i] -= bool(free or self.hurries and self.waits[i] > 1)
+                self.put(self.player(i) + PLAYER_WAIT, "<i", self.waits[i])
+                if not self.waits[i]:
+                    del self.waits[i]
+                    if self.lives[i]:
+                        self.put(self.player(i) + PLAYER_UNIT, "<i", 0x20 + i)
+                        self.spend(i)
+            if self.tick % 3 == 0:
+                self.rules.look(self, self.tick)
+
+    def dies(self, i, own=False, score=None):
+        self.put(self.player(i) + PLAYER_UNIT, "<i", -1)
+        if not self.guest:
+            self.put(self.player(i) + PLAYER_DIED, "<i", self.tick - self.began)
+        wait = max(self.does[0x11] + (self.does[0x12] if own else 0), 1) * 30
+        if self.does.get(0x19) == 0:
+            wait = min([n for k, n in self.waits.items() if self.teams[k] == self.teams[i] and n >= 30] + [wait])
+        elif self.does.get(0x19) == 1:
+            wait = next(n for n in range(30, 9999) if (self.tick - self.began + n) % (self.does[0x11] * 30) == 0)
+        self.waits[i] = wait
+        self.put(self.player(i) + PLAYER_WAIT, "<i", self.waits[i])
+        self.run(0.2)
+        if own:
+            self.rules.suicide(i, self.tick)
+        if score is not None:
+            self.put(self.ENGINE + SCORES + score * SCORE_SIZE, "<h", 1)
+
+    def over(self, last=True):
+        if not self.guest:
+            self.put(self.ENGINE + GOING, "<i", 2)
+        self.put(self.ENGINE + ROUND_STATE, "<h", 2)
+        self.put(self.OPTIONS + FINISH_FLAG, "<B", last)
+        self.run(0.2)
+
+    def wrongs(self, why):
+        return [v[0] for v in judge_end(self.rules.games[-1], why) if not v[3]]
+
+
+# the variables of the game's that a level in memory has
+PROBE_GLOBALS = (MANAGER, PLAYER_SLOTS, GAMEPAD_PREFERENCES, CONTROL, INPUT, PLAYERS, OBJECTS, GAME_OPTIONS, VOICE,
+                 VOICE_ENGINE, LANGUAGE, MAP_GLOBALS, SCENARIO, TAGS, ENGINE)
+
+
+def walking_sticks(probe, pad=None):
+    """What feet() gives for a player with the first layouts: the left stick walks, the right one turns and looks."""
+    return ({"ahead": ("left", 1), "side": ("left", 0), "turn": ("right", 0), "look": ("right", 1)},
+            {"actions": list(range(16)), "inverted": False})

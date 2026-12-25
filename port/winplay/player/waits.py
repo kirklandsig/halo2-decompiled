@@ -8,7 +8,6 @@ import math
 
 from winplay.geometry import box_centre, flat
 from winplay.carriers import carried_box
-from winplay.memory import watch_specs
 from winplay.script_threads import script_expression
 from winplay.player.common import LEVEL_GO_ON, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE
 from winplay.player.scripts_read import expr_calls, never_ends, volume_tests, volumes_out
@@ -52,8 +51,7 @@ class Waits:
         """A volume's fields as they are now: {role: value}."""
         roles = ("volume count", "volume object", "volume forward", "volume up", "volume position", "volume extents")
         specs = volume_specs(index, VOLUME_PLAYER, -1)
-        read = self.watcher is not None and getattr(self.watcher, "mem", None) is not None
-        got = dict((role, self.watcher.value(watch_specs([specs[role]])[0][0]) if read else None) for role in roles)
+        got = dict((role, self.watch_value(specs[role])) for role in roles)
         if got["volume object"] not in (None, VOLUME_NONE):
             got = carried_box(self.watcher, index, got) or got
         return got

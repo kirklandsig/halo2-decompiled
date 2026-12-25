@@ -85,7 +85,8 @@ struct port_voice_device
 {
 	int record;
 	struct wave_stream *stream;        /* NULL while there is no device */
-	unsigned int asked;                /* when one was last asked for */
+	int tried;                         /* one has been asked for */
+	unsigned int asked;                /* when that was, the last time */
 	unsigned int due;                  /* with none: when the next block's time is over */
 	int told;                          /* port_voice_device_tell's */
 };
@@ -201,19 +202,25 @@ static void wave_lost(struct port_voice_device *device)
 }
 
 /* the time of one block without a device; 1 when a device is there after
-   it. The first ask after a loss comes with the time between two */
+   it. The headset's own thread asks for it, the first time too: a wireless
+   headset that changes over to its microphone holds the open up for seconds,
+   and the game's thread must not wait for that. The first ask after a loss
+   comes with the time between two */
 static int wave_none(struct port_voice_device *device)
 {
 	unsigned int now = port_net_milliseconds();
-	if (now - device->asked >= WAVE_AGAIN)
+	if (!device->tried || now - device->asked >= WAVE_AGAIN)
 	{
+		int first = !device->tried;
+		device->tried = 1;
 		device->asked = now;
 		device->stream = wave_stream_open(device->record);
-		if (device->stream)
-		{
+		if (first && !device->stream)
+			port_voice_device_tell(device->record, port_voice_device_missing, &device->told);
+		else if (!first && device->stream)
 			port_voice_device_tell(device->record, port_voice_device_back, &device->told);
+		if (device->stream)
 			return 1;
-		}
 		now = port_net_milliseconds();
 	}
 	/* the blocks keep their pace, unless this thread was held far longer */
@@ -228,8 +235,8 @@ static int wave_none(struct port_voice_device *device)
 	return 0;
 }
 
-/* NULL only when the library or one of its calls is missing: with no
-   device to open now, one is looked for from here on */
+/* NULL only when the library or one of its calls is missing. The device
+   itself is opened at the first block (wave_none) */
 struct port_voice_device *port_voice_device_open(int record, const char *what)
 {
 	struct port_voice_device *device;
@@ -240,10 +247,7 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 	if (!device)
 		return NULL;
 	device->record = record;
-	device->stream = wave_stream_open(record);
-	device->asked = device->due = port_net_milliseconds();
-	if (!device->stream)
-		port_voice_device_tell(device->record, port_voice_device_missing, &device->told);
+	device->due = port_net_milliseconds();
 	return device;
 }
 

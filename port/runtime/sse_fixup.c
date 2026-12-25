@@ -107,7 +107,8 @@
    arithmetic fault, the program's own abort), each with the action that
    was there before as its next, and it writes one line in words ("port
    runtime: the game crashed: ...": what, the access, the instruction and
-   the library it is in with the distance from its start, the callers)
+   the library it is in with the distance from its start, the callers; for
+   a call to where there is no code, the place that made the call)
    where no other handler has a report to give, or where the fault is in a
    library: the run image's report has addresses alone, and a library lies
    somewhere else in each run. Then the message window where nobody reads
@@ -778,6 +779,8 @@ typedef char port_sse_extended_check[offsetof(struct port_sse_context, extended)
 
 #define PORT_SSE_ACCESS_VIOLATION 0xc0000005UL      /* a general protection fault comes as this */
 #define PORT_SSE_PRIVILEGED 0xc0000096UL            /* or, from some hosts, as this */
+#define PORT_SSE_RUNNING 8                          /* an access violation's kind: the memory was run */
+#define PORT_SSE_LONGEST 15                         /* the bytes an instruction has at most */
 #define PORT_SSE_CONTEXT_EXTENDED 0x00010020UL      /* the state holds the FXSAVE image */
 #define PORT_SSE_XMM 160                            /* XMM0 in the FXSAVE image */
 #define PORT_SSE_MXCSR 24                           /* and the word of rounding and marks */
@@ -786,6 +789,17 @@ typedef char port_sse_extended_check[offsetof(struct port_sse_context, extended)
 
 static void *port_sse_handle;
 
+/* whether the fault is the reading of the instruction itself: a call to
+   address 0, or to any place that holds no code. The system calls that kind 8
+   where memory has its no-run mark on; without it, the address tells. Nothing
+   may be read there: this handler would fault in its turn, and the crash's
+   report would name it and not the call */
+static int port_sse_no_code(const struct port_sse_record *record, uint32_t at)
+{
+	return record->code == PORT_SSE_ACCESS_VIOLATION && record->parameters >= 2 &&
+		(record->information[0] == PORT_SSE_RUNNING || record->information[1] - at < PORT_SSE_LONGEST);
+}
+
 static long __stdcall port_sse_vectored(void *pointers)
 {
 	struct port_sse_record *record = ((struct port_sse_pointers *)pointers)->record;
@@ -793,7 +807,8 @@ static long __stdcall port_sse_vectored(void *pointers)
 	struct port_sse_move move;
 	uint32_t registers[8];
 	if ((record->code != PORT_SSE_ACCESS_VIOLATION && record->code != PORT_SSE_PRIVILEGED) ||
-			(state->flags & PORT_SSE_CONTEXT_EXTENDED) != PORT_SSE_CONTEXT_EXTENDED)
+			(state->flags & PORT_SSE_CONTEXT_EXTENDED) != PORT_SSE_CONTEXT_EXTENDED ||
+			port_sse_no_code(record, state->eip))
 		return PORT_SSE_SEARCH;
 	registers[0] = state->eax;
 	registers[1] = state->ecx;
@@ -1208,6 +1223,34 @@ static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start
 	return found;
 }
 
+/* whether an address is in the program's own code */
+static int port_fault_own(uint32_t at)
+{
+	uint32_t image_start = 0, image_end = 0;
+	port_sse_image(&image_start, &image_end);
+	return at >= image_start && at < image_end;
+}
+
+/* an address in code: outside the program's own with its library's name
+   and the distance from that one's start */
+static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
+{
+	char name[64];
+	uint32_t start;
+	port_sse_put_hex(line, at);
+	if (port_fault_own(at))
+		return;
+	if (!port_fault_file(at, name, sizeof(name), &start))
+	{
+		port_sse_put(line, " in no file");
+		return;
+	}
+	port_sse_put(line, " in ");
+	port_sse_put(line, name);
+	port_sse_put(line, " + ");
+	port_sse_put_hex(line, at - start);
+}
+
 /* player.c's: the log left alone, and the message window; weak names, null
    in a program without it */
 void port_log_settle(void) __attribute__((weak));
@@ -1218,16 +1261,19 @@ void port_player_crashed(void) __attribute__((weak));
 static void port_fault_crash(int which, siginfo_t *information, ucontext_t *state, int reported)
 {
 	greg_t *r = state->uc_mcontext.gregs;
-	const uint32_t at = (uint32_t)r[REG_EIP];
-	uint32_t image_start = 0, image_end = 0, start;
+	const uint32_t at = (uint32_t)r[REG_EIP], address = (uint32_t)(uintptr_t)information->si_addr;
 	const int itself = port_fault_signals[which].number == SIGABRT;
+	/* a page fault's access, from the processor's error code */
+	const int page_fault = r[REG_TRAPNO] == 14 && information->si_code > 0;
+	const int ran = page_fault && (r[REG_ERR] & 16 || address == at);
+	/* a call to a place that holds no code: what called it is on top of the
+	   stack, and in no frame yet */
+	uint32_t caller = 0, start;
+	const int called = ran && port_sse_read((uint32_t)r[REG_ESP], &caller, sizeof(caller));
+	const uint32_t code = called ? caller : at;
 	char name[64];
-	int file, own;
 	struct port_sse_line line;
-	port_sse_image(&image_start, &image_end);
-	own = at >= image_start && at < image_end;
-	file = !own && port_fault_file(at, name, sizeof(name), &start);
-	if (reported && (!file || itself))
+	if (reported && (itself || port_fault_own(code) || !port_fault_file(code, name, sizeof(name), &start)))
 		return;
 	line.length = 0;
 	port_sse_put(&line, "port runtime: the game crashed: ");
@@ -1235,27 +1281,17 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	port_sse_put(&line, " (signal ");
 	port_sse_put_number(&line, (unsigned long)port_fault_signals[which].number);
 	port_sse_put(&line, ")");
-	if (r[REG_TRAPNO] == 14 && information->si_code > 0)
+	if (page_fault)
 	{
-		/* a page fault: the access, from the processor's error code */
-		port_sse_put(&line, r[REG_ERR] & 16 ? ", a call to " : r[REG_ERR] & 2 ? ", a write to " : ", a read of ");
-		port_sse_put_hex(&line, (uint32_t)(uintptr_t)information->si_addr);
+		port_sse_put(&line, ran ? ", a call to " : r[REG_ERR] & 2 ? ", a write to " : ", a read of ");
+		port_sse_put_hex(&line, address);
 	}
 	/* (a program that stops itself does so in the kernel's own page, which
 	   says nothing) */
 	if (!itself)
 	{
-		port_sse_put(&line, ", at ");
-		port_sse_put_hex(&line, at);
-		if (file)
-		{
-			port_sse_put(&line, " in ");
-			port_sse_put(&line, name);
-			port_sse_put(&line, " + ");
-			port_sse_put_hex(&line, at - start);
-		}
-		else if (!own)
-			port_sse_put(&line, ", where the program has no code");
+		port_sse_put(&line, called ? ", where there is no code, called from " : ", at ");
+		port_fault_put_place(&line, code);
 	}
 	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
 	port_fault_put_help(&line);

@@ -2,52 +2,67 @@
 fetched."""
 
 import struct
+import types
 
 from winplay import geometry, image, memory, player_report
 from winplay.player import arms, common, level, pickups, plans, weapons
 from winplay.tests.support import change, check, put_back
-from winplay.tests.level_worlds import BackScripts
+from winplay.tests.level_worlds import answer_of
 from winplay.tests.fight_worlds import ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, fire_world_run
+
+
+def armed_run(kind=ArmsWorld, foe=None, **kw):
+    """A walk with the weapons and rounds given, past an enemy at FOE (the usual one's place when None): the world, the level
+    answer, what is told of the unit's strength and weapons."""
+    if foe is not None:
+        kw["foe"] = foe
+    w, lv = fire_world_run(watcher=ArmsWatcher, kind=kind, foe_until=1e9, fight=True, **kw)
+    return w, lv, lv.summary()["vitality"]
+
+
+FAR = (30.0, 30.0, 1.0)         # an enemy there takes no part
 
 
 @check
 def level_arms():
-    """The weapons the unit holds, read with their rounds: an empty one in hand is changed for the other; an enemy at
-    touching distance is struck; with every weapon empty the unit walks up to the enemy and strikes it; with next to no
-    rounds and no enemy near it goes to a weapon that lies near its walk and takes it; one it cannot take is let be; the
-    report says each."""
-    in_hands = lambda **kw: fire_world_run(watcher=ArmsWatcher, kind=ArmsWorld, foe_until=1e9, fight=True, **kw)
-    w, lv = in_hands(shield=0.05, body=0.02)
-    s = lv.summary()["vitality"]
+    """The weapons the unit holds, read with their rounds: an empty one in hand is changed for the other; an enemy at touching
+    distance is struck; with every weapon empty the unit walks up to the enemy and strikes it; the report says each. One that
+    the blows do not tell on is struck once a fight, then the trigger is held."""
+    hurt, beside = dict(shield=0.05, body=0.02), dict(foe=(0.8, 0.5, 1.0), foe_shield=0.0, rounds=((200, 0), (0, 0)))
+    w, _, s = armed_run(**hurt)
     assert w.foe_gone is not None and w.deaths == 0 and s["arms"]["swaps"] >= 1 and w.slot == 1 and \
         [p[0] for p in w.passed] == [9, 12], (w.foe_gone, w.deaths, s["arms"], s["fights"], w.passed)
-    w2, lv2 = in_hands(rounds=((3, 0), (4, 0)), shield=0.05, body=0.02)
-    s2 = lv2.summary()["vitality"]
-    assert w2.foe_gone is not None and w2.blown >= 2 and sum(f["charges"] for f in s2["fights"]) >= 1 and \
-        [p[0] for p in w2.passed] == [9, 12], (w2.foe_gone, w2.blown, s2["fights"], w2.passed)
+    w2, lv2, s2 = armed_run(rounds=((3, 0), (4, 0)), **hurt)
+    charges = sum(f["charges"] for f in s2["fights"])
+    assert w2.foe_gone is not None and w2.blown >= 2 and charges >= 1 and [p[0] for p in w2.passed] == [9, 12], (
+        w2.foe_gone, w2.blown, s2["fights"], w2.passed)
     assert any("a blow at an enemy" in r["what"] for r in lv2.rows), "no blow with an empty weapon"
-    # an enemy at touching distance, rounds in the weapon: a blow and a burst in one push
-    w5, lv5 = in_hands(rounds=((200, 0), (0, 0)), foe=(0.8, 0.5, 1.0), shield=0.05, body=0.02,
-                   foe_shield=0.0)
-    assert w5.foe_gone is not None and w5.blown >= 1 and w5.held_weapons[0][1][0] < 200 and \
-        any("a blow and a burst at an enemy" in r["what"] for r in lv5.rows), (w5.foe_gone, w5.blown, w5.held_weapons)
-    # one the blows do not tell on: one of them a fight, then the trigger
-    w6, lv6 = in_hands(rounds=((200, 0), (0, 0)), foe=(0.8, 0.5, 1.0), shield=0.05, body=0.02, foe_shield=0.0, tells=False)
-    f6 = lv6.summary()["vitality"]["fights"]
-    assert w6.foe_gone is not None and f6 and max(f["blows"] for f in f6) <= 1 and sum(f["bursts"] for f in f6) >= 2, (
-        w6.foe_gone, w6.blown, f6)
-    w3, lv3 = in_hands(rounds=((0, 2), (1, 0)), foe=(30.0, 30.0, 1.0), lying=[[2.0, 4.5, 1.0], [30, 90]])
-    s3 = lv3.summary()["vitality"]
-    t3 = s3["arms"]["weapons gone to"]
-    assert t3 and t3[0]["taken"] and w3.lying is None and [p[0] for p in w3.passed] == [9, 12], (t3, w3.passed)
-    # one empty weapon beside one with rounds is given up for it too, one with some is not
-    w7, lv7 = in_hands(rounds=((0, 2), (90, 0)), foe=(30.0, 30.0, 1.0), lying=[[2.0, 4.5, 1.0], [30, 90]])
-    w8, lv8 = in_hands(rounds=((20, 2), (90, 0)), foe=(30.0, 30.0, 1.0), lying=[[2.0, 4.5, 1.0], [30, 90]])
-    assert w7.lying is None and sorted(x[0] for x in w7.held_weapons) == [11, 12] and w8.lying is not None, (
-        w7.held_weapons, w8.held_weapons)
-    text = "\n".join(player_report.level_text(dict(lv3.summary(), rows=lv3.rows)) + player_report.level_text(
-        dict(lv2.summary(), rows=lv2.rows)))
-    assert "the weapons held" in text and "a weapon gone to at" in text and "blows" in text and "taken at" in text, text
+    text = "\n".join(player_report.level_text(dict(lv2.summary(), rows=lv2.rows)))
+    assert "the weapons held" in text and "blows" in text, text
+    w3, lv3, _ = armed_run(**beside, **hurt)
+    assert w3.foe_gone is not None and w3.blown >= 1 and w3.held_weapons[0][1][0] < 200 and \
+        any("a blow and a burst at an enemy" in r["what"] for r in lv3.rows), (w3.foe_gone, w3.blown, w3.held_weapons)
+    w4, _, s4 = armed_run(tells=False, **beside, **hurt)
+    fights = s4["fights"]
+    assert w4.foe_gone is not None and fights and max(f["blows"] for f in fights) <= 1 and \
+        sum(f["bursts"] for f in fights) >= 2, (w4.foe_gone, w4.blown, fights)
+    return "the enemy gone at %.0f s; no rounds: %d blows after %d pushes up to it" % (w.foe_gone, w2.blown, charges)
+
+
+@check
+def level_arms_near():
+    """With next to no rounds and no enemy near the unit goes to a weapon that lies near its walk and takes it, also for one
+    empty weapon beside one with rounds. One it cannot take is let be, and one in another unit's keeping, in no hand, neither
+    gone to nor pressed over."""
+    lying = lambda: [[2.0, 4.5, 1.0], [30, 90]]
+    w, lv, s = armed_run(rounds=((0, 2), (1, 0)), foe=FAR, lying=lying())
+    gone_to = s["arms"]["weapons gone to"]
+    assert gone_to and gone_to[0]["taken"] and w.lying is None and [p[0] for p in w.passed] == [9, 12], (gone_to, w.passed)
+    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    assert "a weapon gone to at" in text and "taken at" in text, text
+    empty, some = [armed_run(rounds=((left, 2), (90, 0)), foe=FAR, lying=lying())[0] for left in (0, 20)]
+    assert empty.lying is None and sorted(x[0] for x in empty.held_weapons) == [11, 12] and some.lying is not None, (
+        empty.held_weapons, some.held_weapons)
 
     class FixedWorld(ArmsWorld):
         """A weapon no hold of the action button takes."""
@@ -57,46 +72,49 @@ def level_arms():
             ArmsWorld.read(self)
             if self.lying is None:
                 self.lying, self.held_weapons[self.slot] = keep, [10 + self.slot, [0, 0]]
-    w4, lv4 = fire_world_run(watcher=ArmsWatcher, kind=FixedWorld, foe_until=1e9, fight=True, rounds=((0, 2), (1, 0)),
-                             foe=(30.0, 30.0, 1.0), lying=[[2.0, 4.5, 1.0], [30, 90]])
-    t4 = lv4.summary()["vitality"]["arms"]["weapons gone to"]
-    assert len(t4) == 1 and t4[0]["taken"] is None and t4[0]["holds"] == pickups.ARMS_TRIES and \
-        [p[0] for p in w4.passed] == [9, 12], (t4, w4.passed)
-    # one in another unit's keeping, in no hand: neither gone to nor pressed over
-    w9, lv9 = in_hands(rounds=((0, 2), (1, 0)), foe=(30.0, 30.0, 1.0), lying=[[2.0, 4.5, 1.0], [30, 90]], kept=True)
-    assert not lv9.summary()["vitality"]["arms"]["weapons gone to"] and w9.lying and not lv9.lying_arms(w9.unit(), ()) and \
-        [p[0] for p in w9.passed] == [9, 12], (lv9.takes, w9.passed)
-    # one that a machine or a crate holds is the player's to take, one that a unit or a vehicle holds is not
-    reads, wa = {common.OBJECT_PARENT: struct.pack("<i", 0x120063), weapons.ITEM_FLAGS: struct.pack("<I", 4)}, ArmsWatcher(w9)
-    wa.read_at = lambda address, size: reads[address]
-    got = {}
-    for holder in (0, 1, 7, 11, None):
-        wa.object_type = lambda handle: holder if handle == 0x120063 else 99
-        got[holder] = weapons.lies_free(wa, 0)
-    assert got == {0: False, 1: False, 7: True, 11: True, None: False}, got
-    # a weapon that heats: let go at HEAT_STOP of its most or when the game has shut it, held again at HEAT_GO
-    now, seen = {}, []
-    lv9.arms = {"slot": 0, "held": [{"slot": 0, "index": 10, "loaded": 50, "spare": 0, "kind": 0x770010}]}
-    lv9.weapon_at, lv9.heat_most, lv9.cools = {10: 0x1000}, {}, set()
-    lv9.watcher = wa
-    wa.record, wa.read_at = lambda group, handle: 0x8000 if handle == 0x770010 else None, lambda address, size: now.get(address)
-    for most, part, shut in ((2.0, 0.0, 0), (2.0, 0.5, 0), (2.0, 0.62, 0), (2.0, 0.4, 0), (2.0, 0.2, 0), (2.0, 0.4, 0),
-                             (2.0, 0.3, 2), (2.0, 0.1, 2), (2.0, 0.1, 0)):
-        now = {0x8000 + arms.DEFINITION_HEAT: struct.pack("<f", most), 0x1000 + arms.WEAPON_HEAT: struct.pack("<f", most * part),
-               0x1000 + arms.WEAPON_STATE: struct.pack("<H", shut)}
-        seen.append(lv9.hot())
-    assert seen == [False, False, True, True, False, False, True, True, False], seen
-    lv9.heat_most = {10: 0.0}
-    assert not lv9.hot()                    # (one that does not heat)
-    # the type byte, through the headers: 12 bytes an element, its type the fourth
-    real, cells = object.__new__(memory.Watcher), {0x500000: 0x600000, 0x600044: 0x700000}
-    real.addresses, real.base, real.mem = {memory.UNIT_HEADERS: 0x500000}, image.IMAGE_BASE, 1
-    real._read = lambda mem, address, size: struct.pack("<I", cells[address]) if address in cells else \
+    w2, _, s2 = armed_run(FixedWorld, FAR, rounds=((0, 2), (1, 0)), lying=lying())
+    tried = s2["arms"]["weapons gone to"]
+    assert len(tried) == 1 and tried[0]["taken"] is None and tried[0]["holds"] == pickups.ARMS_TRIES and \
+        [p[0] for p in w2.passed] == [9, 12], (tried, w2.passed)
+    w3, lv3, s3 = armed_run(rounds=((0, 2), (1, 0)), foe=FAR, lying=lying(), kept=True)
+    assert not s3["arms"]["weapons gone to"] and w3.lying and not lv3.lying_arms(w3.unit(), ()) and \
+        [p[0] for p in w3.passed] == [9, 12], (lv3.takes, w3.passed)
+    return "one %.1f away taken in %d pushes" % (gone_to[0]["away"], gone_to[0]["pushes"])
+
+
+@check
+def weapon_held_by():
+    """A weapon that a machine or a crate holds is the player's to take, one that a unit or a vehicle holds is not. What holds
+    it is known by its type, read through the object headers: 12 bytes an element, its type the fourth."""
+    holder, reads = 0x120063, {common.OBJECT_PARENT: struct.pack("<i", 0x120063), weapons.ITEM_FLAGS: struct.pack("<I", 4)}
+    for kind, free in ((0, False), (1, False), (7, True), (11, True), (None, False)):
+        watcher = types.SimpleNamespace(read_at=lambda address, size: reads[address],
+                                        object_type=lambda handle: kind if handle == holder else 99)
+        assert weapons.lies_free(watcher, 0) == free, kind
+    w, cells = object.__new__(memory.Watcher), {0x500000: 0x600000, 0x600044: 0x700000}
+    w.addresses, w.base, w.mem = {memory.UNIT_HEADERS: 0x500000}, image.IMAGE_BASE, 1
+    w._read = lambda mem, address, size: struct.pack("<I", cells[address]) if address in cells else \
         bytes([11]) if (address, size) == (0x700000 + 12 * 0x63 + 3, 1) else None
-    assert real.object_type(0x120063) == 11 and real.object_type(0x120064) is None and real.object_type(-1) is None
-    return "the other weapon after %d rounds, the enemy gone at %.0f s; no rounds: %d blows after %d pushes up to " \
-        "it; a weapon %.1f away taken in %d pushes; one that cannot be taken let be, one in a unit's keeping not gone to" % (
-            3, w.foe_gone, w2.blown, sum(f["charges"] for f in s2["fights"]), t3[0]["away"], t3[0]["pushes"])
+    assert w.object_type(holder) == 11 and w.object_type(holder + 1) is None and w.object_type(-1) is None
+
+
+@check
+def weapon_heat():
+    """The trigger of a weapon that heats is let go at HEAT_STOP of its most, or when the game has shut it, and held again at
+    HEAT_GO; one that does not heat is never hot."""
+    lv = answer_of(FightWorld([0.0, 0.0, 1.6], {}, (9,)), FightWatcher)
+    lv.arms = {"slot": 0, "held": [{"slot": 0, "index": 10, "loaded": 50, "spare": 0, "kind": 0x770010}]}
+    lv.weapon_at, lv.heat_most, lv.cools = {10: 0x1000}, {}, set()
+    now, most = {}, 2.0
+    lv.watcher = types.SimpleNamespace(mem=1, read_at=lambda address, size: now.get(address),
+                                       record=lambda group, handle: 0x8000 if handle == 0x770010 else None)
+    for part, shut, hot in ((0.0, 0, False), (0.5, 0, False), (0.62, 0, True), (0.4, 0, True), (0.2, 0, False), (0.4, 0, False),
+                            (0.3, 2, True), (0.1, 2, True), (0.1, 0, False)):
+        now.update({0x8000 + arms.DEFINITION_HEAT: struct.pack("<f", most), 0x1000 + arms.WEAPON_HEAT: struct.pack("<f", most * part),
+                    0x1000 + arms.WEAPON_STATE: struct.pack("<H", shut)})
+        assert lv.hot() is hot, (part, shut)
+    lv.heat_most = {10: 0.0}
+    assert not lv.hot()
 
 
 @check
@@ -123,7 +141,7 @@ def level_trigger_kind():
     got = [weapons.weapon_trigger(Kinds(), k) for k in (0x10, 0x20, 0x30, 0x40)]
     assert got == [0, 1, 2, None], got
     w = FightWorld([0.0, 0.0, 1.6], {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (9,))
-    lv = level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, BackScripts(w, 2.0), FightWatcher(w))
+    lv = answer_of(w, FightWatcher)
     lv.with_rounds, lv.most_loaded, lv.triggers = {1, 2}, {1: 30, 2: 80}, dict(zip((0x10, 0x20, 0x30, 0x40), got))
     pulls = [[lv.pulls({"index": i, "kind": k}) for k in (0x10, 0x20, 0x30, 0x40)] for i in (1, 2)]
     assert pulls == [[False, True, True, True], [False, True, True, False]] and not lv.pulls(None), pulls
@@ -211,31 +229,95 @@ def level_charge():
             t3[0]["rounds"], t3[0]["taken"])
 
 
+class PlannerStub:
+    """A planner that answers each request at once: a straight way ROUND times as long as the distance, or none."""
+    problem = None
+
+    def __init__(self, whole=True):
+        self.whole, self.requests, self.round = whole, [], 1.0
+
+    def ask(self, request):
+        self.requests.append(request)
+        return len(self.requests)
+
+    def answer(self, number):
+        q = self.requests[number - 1]
+        if "to" not in q or not self.whole:
+            return {"id": number, "whole": False, "way": None, "why": "no way", "seconds": 0.1}
+        u, to = q["from"], q["to"]
+        way = [[u[0] + (to[0] - u[0]) * k / 4.0, u[1] + (to[1] - u[1]) * k / 4.0, u[2], "walk"] for k in (1, 2, 3)]
+        return {"id": number, "whole": True, "length": self.round * geometry.flat(u, to), "left": 0.0, "seconds": 0.1,
+                "way": way + [[to[0], to[1] - 0.3, to[2], "walk"]]}
+
+
+def fetch_run(whole=True, rounds=((40, 60), (0, 0)), lying=(60, 120), kind=ArmsWorld, **kw):
+    """A walk with a weapon of LYING rounds at (2, 9), off the way, and a planner that finds a way there or, with WHOLE off,
+    none: the ways asked for, the world, the level answer and the weapons fetched."""
+    stub, begin = PlannerStub(whole), level.LevelAnswer.__init__
+
+    def with_planner(self, *args, **more):
+        begin(self, *args, **more)
+        self.planner = stub
+    with put_back():
+        level.LevelAnswer.__init__ = with_planner
+        w, lv = fire_world_run(watcher=ArmsWatcher, kind=kind, foe_until=1e9, fight=True, foe=(40.0, 40.0, 1.0),
+                               rounds=rounds, lying=[[2.0, 9.0, 1.0], list(lying)], **kw)
+    return [q for q in stub.requests if "to" in q], w, lv, lv.summary()["vitality"]["arms"]["weapons fetched"]
+
+
+def place(x, y):
+    """The unit's read at (X, Y)."""
+    return {"unit centre": [x, y, 1.0], "direction": [1.0, 0.0, 0.0]}
+
+
+class BesideAWeapon:
+    """A unit south of the weapon at (2, 9), at the end of a walk on which there was no way to it."""
+
+    def __init__(self):
+        _, self.world, self.answer, _ = fetch_run(whole=False)
+
+    def asks(self, y, shield=1.0, kept=None):
+        """How many ways to the weapon it asks for from (2, Y), with none fetched before and KEPT the way it is on."""
+        lv = self.answer
+        lv.fetch, lv.fetched, lv.kept, lv.vital = None, set(), kept, dict(lv.vital, shield=shield)
+        before = len(lv.planner.requests)
+        lv.fetch_step(None, None, 0.0, 500.0, place(2.0, y))
+        return len(lv.planner.requests) - before
+
+
 @check
 def level_fetch():
-    """A weapon with many more rounds that lies further off is fetched by a planned way while the unit still has some, and
-    the way broken off for it is taken up again, back by the places it was left by; one of a kind the unit carries gives its
-    rounds as it is walked over, and is not changed for; with rounds enough, or a weapon with few, or no way to it, none is.
-    """
-    class Stub:
-        problem = None
+    """A weapon with many more rounds that lies further off is fetched by a planned way while the unit still has some. None is
+    with rounds enough, for a weapon with few, or with no way to it, which is asked for once."""
+    asked, w, lv, got = fetch_run()
+    assert len(asked) == 1 and asked[0]["to"][:2] == [2.0, 9.0] and got[0]["taken"] and w.lying is None and \
+        sorted(x[0] for x in w.held_weapons) == [10, 12] and [p[0] for p in w.passed] == [9, 12], (
+            asked, got, w.held_weapons, w.passed)
+    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    assert "a weapon with 180 rounds" in text and "; the button held 0." in text and "the weapon is taken, at" in text, text
+    assert not fetch_run(rounds=((40, 60), (60, 30)))[0] and not fetch_run(lying=(20, 20))[0]
+    asked2, w2, _, got2 = fetch_run(whole=False)
+    assert len(asked2) == 1 and not got2 and w2.lying and [p[0] for p in w2.passed] == [9, 12], (asked2, got2, w2.passed)
+    return "one %.1f away with %d rounds taken at %.0f s of a walk begun with %d" % (
+        got[0]["away"], got[0]["rounds"], got[0]["taken"], got[0]["had"])
 
-        def __init__(self, whole=True):
-            self.whole, self.requests, self.round = whole, [], 1.0
 
-        def ask(self, request):
-            self.requests.append(request)
-            return len(self.requests)
+@check
+def level_fetch_off_way():
+    """A way file's way broken off for a weapon is taken up again, back by the places it was left by."""
+    line = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
+        9: [[1.0, 0.4, 0.0], [2.0, 1.0, 0.0], [3.0, 2.0, 0.0]],
+        12: [[2.4, 3.0, 0.0], [1.0, 3.6, 0.0], [-1.0, 4.4, 0.0], [-3.0, 5.0, 0.0], [-6.0, 6.0, 0.0]]}}
+    _, w, lv, got = fetch_run(ways=line)
+    walked = [n for n in lv.kept_notes if n["volume"] == 9]
+    assert got[0]["taken"] and [p[0] for p in w.passed] == [9, 12] and len(walked) == 1 and walked[0]["reached"] >= 3, (
+        got, w.passed, lv.kept_notes)
 
-        def answer(self, number):
-            q = self.requests[number - 1]
-            if "to" not in q or not self.whole:
-                return {"id": number, "whole": False, "way": None, "why": "no way", "seconds": 0.1}
-            u, to = q["from"], q["to"]
-            return {"id": number, "whole": True, "length": self.round * geometry.flat(u, to), "left": 0.0, "seconds": 0.1, "way": [
-                [u[0] + (to[0] - u[0]) * k / 4.0, u[1] + (to[1] - u[1]) * k / 4.0, u[2], "walk"] for k in (1, 2, 3)] + [
-                    [to[0], to[1] - 0.3, to[2], "walk"]]}
 
+@check
+def level_fetch_same_kind():
+    """A weapon of a kind the unit carries gives its rounds as it is walked over, and is not changed for; one of a kind that
+    has all the rounds it can gives none, and is let be until some are fired."""
     class SameKind(ArmsWorld):
         """The one that lies is of a kind the unit holds: its rounds are the unit's once it is walked over."""
 
@@ -244,129 +326,110 @@ def level_fetch():
             if self.lying and sum(self.lying[1]) and geometry.flat(self.unit(), self.lying[0]) <= 0.7:
                 self.held_weapons[0][1][1] += sum(self.lying[1])
                 self.lying[1] = [0, 0]
+    _, w, _, got = fetch_run(kind=SameKind)
+    assert "its rounds are taken" in got[0]["ended"] and sorted(x[0] for x in w.held_weapons) == [10, 11] and \
+        w.held_weapons[0][1][1] == 240 and [p[0] for p in w.passed] == [9, 12], (got, w.held_weapons)
 
-    def go(whole=True, rounds=((40, 60), (0, 0)), lying=(60, 120), kind=ArmsWorld, **kw):
-        stub, begin = Stub(whole), level.LevelAnswer.__init__
-
-        def noted(self, *args, **more):
-            begin(self, *args, **more)
-            self.planner = stub
-        with put_back():
-            level.LevelAnswer.__init__ = noted
-            w, lv = fire_world_run(watcher=ArmsWatcher, kind=kind, foe_until=1e9, fight=True, foe=(40.0, 40.0, 1.0), rounds=rounds,
-                                   lying=[[2.0, 9.0, 1.0], list(lying)], **kw)
-        return [q for q in stub.requests if "to" in q], w, lv, lv.summary()["vitality"]["arms"]["weapons fetched"]
-    asked, w, lv, got = go()
-    assert len(asked) == 1 and asked[0]["to"][:2] == [2.0, 9.0] and got[0]["taken"] and w.lying is None and \
-        sorted(x[0] for x in w.held_weapons) == [10, 12] and [p[0] for p in w.passed] == [9, 12], (
-            asked, got, w.held_weapons, w.passed)
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
-    assert "a weapon with 180 rounds" in text and "; the button held 0." in text and "the weapon is taken, at" in text, text
-    # from a way file's way: broken off, and taken up again from the place it was left at
-    line = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
-        9: [[1.0, 0.4, 0.0], [2.0, 1.0, 0.0], [3.0, 2.0, 0.0]],
-        12: [[2.4, 3.0, 0.0], [1.0, 3.6, 0.0], [-1.0, 4.4, 0.0], [-3.0, 5.0, 0.0], [-6.0, 6.0, 0.0]]}}
-    asked2, w2, lv2, got2 = go(ways=line)
-    k2 = [n for n in lv2.kept_notes if n["volume"] == 9]
-    assert got2[0]["taken"] and [p[0] for p in w2.passed] == [9, 12] and len(k2) == 1 and k2[0]["reached"] >= 3, (
-        got2, w2.passed, lv2.kept_notes)
-    asked3, w3, lv3, got3 = go(kind=SameKind)
-    assert "its rounds are taken" in got3[0]["ended"] and sorted(x[0] for x in w3.held_weapons) == [10, 11] and \
-        w3.held_weapons[0][1][1] == 240 and [p[0] for p in w3.passed] == [9, 12], (got3, w3.held_weapons)
-    # none: rounds enough, few in the other, no way to it (asked for once)
-    assert not go(rounds=((40, 60), (60, 30)))[0] and not go(lying=(20, 20))[0]
-    asked4, w4, lv4, got4 = go(whole=False)
-    assert len(asked4) == 1 and not got4 and w4.lying and [p[0] for p in w4.passed] == [9, 12], (asked4, got4, w4.passed)
-    # One within FETCH_BY is asked for with the shield low too, one further off only with the shield full
-    for shield, y, more in ((0.5, 9.0 - pickups.FETCH_BY + 0.2, 1), (0.5, 9.0 - pickups.FETCH_BY - 0.5, 0), (1.0, 9.0 - pickups.FETCH_BY - 0.5, 1)):
-        lv4.fetch, lv4.fetched, lv4.vital = None, set(), dict(lv4.vital, shield=shield)
-        before = len(lv4.planner.requests)
-        lv4.fetch_step(None, None, 0.0, 500.0, {"unit centre": [2.0, y, 1.0], "direction": [1.0, 0.0, 0.0]})
-        assert len(lv4.planner.requests) - before == more, (shield, y, more, lv4.planner.requests[before:])
-    # one near by, but with a long way round to it, lies past an edge: let be
-    for round_, went in ((1.0, True), (pickups.FETCH_ROUND - 0.1, True), (pickups.FETCH_ROUND + 1.5, False)):
-        lv4.fetch, lv4.fetched, lv4.vital, lv4.kept = None, set(), dict(lv4.vital, shield=1.0), None
-        lv4.planner.whole, lv4.planner.round = True, round_
-        here = {"unit centre": [2.0, 7.4, 1.0], "direction": [1.0, 0.0, 0.0]}
-        assert lv4.fetch_step(None, None, 0.0, 500.0, here) and lv4.fetch_step(None, None, 0.0, 500.2, here) is went and \
-            (lv4.kept is not None) is went, (round_, went, lv4.fetch, lv4.kept)
-    # a plan that comes when the unit has left the place it was asked from is not walked (its first place lies across what
-    # is between them): asked for anew, PLAN_STALES times at most
-    far, tries = {"unit centre": [2.0 + plans.PLAN_LEFT + 0.5, 7.4, 1.0], "direction": [1.0, 0.0, 0.0]}, []
-    lv4.fetch, lv4.fetched, lv4.kept, lv4.planner.round = None, set(), None, 1.0
-    for k in range(plans.PLAN_STALES + 1):
-        asked6 = len(lv4.planner.requests)
-        lv4.fetch_step(None, None, 0.0, 500.0, here)
-        lv4.fetch_step(None, None, 0.0, 500.2, far)
-        tries.append((len(lv4.planner.requests) - asked6, lv4.kept is not None))
-    assert tries == [(1, False)] * plans.PLAN_STALES + [(1, True)] and lv4.stales == plans.PLAN_STALES, tries
-    lv4.fetch, lv4.kept = None, None
-    assert lv4.ask_plan(77, {"to": [2.0, 9.0, 1.0]}, 500.0, here) and lv4.take_plan(500.2, far) is None and \
-        lv4.planned is None and lv4.plan_tries[77] == 0 and lv4.kept is None
-    assert lv4.ask_plan(77, {"to": [2.0, 9.0, 1.0]}, 500.0, here) and lv4.take_plan(500.2, here) and lv4.kept is not None
-    lv4.fetch, lv4.kept, lv4.planner.whole = None, None, False
-    # an enemy near, and no fight with it: only a weapon close by, and only with the shield full
-    whole, foes = lv4.vital, lv4.enemies
-    for shield, y, foe, more in ((1.0, 9.0 - pickups.FETCH_BY + 0.2, 7.5, 1), (1.0, 9.0 - pickups.FETCH_BY - 0.5, 7.5, 0),
-                                 (0.5, 9.0 - pickups.FETCH_BY + 0.2, 7.5, 0), (1.0, 9.0 - pickups.FETCH_BY + 0.2, 6.0, 1)):
-        lv4.fetch, lv4.fetched, lv4.vital = None, set(), dict(whole, shield=shield)
-        lv4.enemies = lambda: [{"distance": foe}]
-        before = len(lv4.planner.requests)
-        lv4.fetch_step(None, None, 0.0, 500.0, {"unit centre": [2.0, y, 1.0], "direction": [1.0, 0.0, 0.0]})
-        assert len(lv4.planner.requests) - before == more, (shield, y, foe, more, lv4.planner.requests[before:])
-    lv4.enemies = foes
-    # and none that the way passes close by further on
-    for places, more in (([[2.0, 7.0, 1.0], [2.0, 8.5, 1.0]], 0), ([[3.0, 5.0, 1.0], [6.0, 5.0, 1.0]], 1),
-                         ([[4.0, 4.0, 1.0]] * pickups.FETCH_AHEAD + [[2.0, 8.5, 1.0]], 1)):
-        lv4.fetch, lv4.fetched, lv4.vital, before = None, set(), dict(whole), len(lv4.planner.requests)
-        lv4.kept = {"volume": 9, "places": places, "runs": [False] * len(places), "at": 0}
-        lv4.fetch_step(None, None, 0.0, 500.0, {"unit centre": [2.0, 5.3, 1.0], "direction": [1.0, 0.0, 0.0]})
-        assert len(lv4.planner.requests) - before == more, (places, more, lv4.planner.requests[before:])
-    lv4.kept = None
-    # and one so near needs only FETCH_BY_MORE more than the held one with least
-    for rounds, y, more in ((pickups.FETCH_BY_MORE, 6.0, 1), (pickups.FETCH_BY_MORE - 1, 6.0, 0), (pickups.FETCH_BY_MORE, 4.0, 0)):
-        lv4.fetch, lv4.fetched, w4.lying[1][:] = None, set(), [rounds, 0]
-        before = len(lv4.planner.requests)
-        lv4.fetch_step(None, None, 0.0, 500.0, {"unit centre": [2.0, y, 1.0], "direction": [1.0, 0.0, 0.0]})
-        assert len(lv4.planner.requests) - before == more, (rounds, y, more, lv4.arms, lv4.planner.requests[before:])
-    # one of a kind held that has all the rounds it can gives none: let be until some are fired
-    in_hands, w4.lying[1][:], pressed = lv4.arms, [90, 0], []
+    beside, pressed = BesideAWeapon(), []
+    w2, lv = beside.world, beside.answer
+    w2.lying[1][:] = [90, 0]
+    held = {"index": 10, "loaded": 30, "spare": 90, "slot": 0, "kind": 7}
+    lv.arms, lv.brim = {"slot": 0, "held": [held, {"index": 11, "loaded": 9, "spare": 0, "slot": 1, "kind": 8}]}, {}
+    lv._push, lv.kept, lv.vital = lambda *a, **k: pressed.append(a[5]), None, dict(lv.vital, second=510.0)
+    lv.fetch = {"index": next(i for i, _, _ in lv.watcher.objects(common.OBJECT_WEAPON_TYPES) if i not in (10, 11)),
+                "walk": {"at": 0}, "place": list(w2.lying[0]), "asked": 500.0, "there": 500.0, "tries": 0,
+                "note": {"had": 129}, "way": [], "from": [0.0, 0.0, 1.0], "old": None, "came": 0, "pushes": 0}
     with put_back():
         change(weapon_kinds=lambda watcher, obj: [7])
-        held = {"index": 10, "loaded": 30, "spare": 90, "slot": 0, "kind": 7}
-        lv4.arms, lv4.brim = {"slot": 0, "held": [held, {"index": 11, "loaded": 9, "spare": 0, "slot": 1, "kind": 8}]}, {}
-        here, push, lv4.kept = {"unit centre": list(w4.lying[0]), "direction": [1.0, 0.0, 0.0]}, lv4._push, None
-        index = next(i for i, _, _ in lv4.watcher.objects(common.OBJECT_WEAPON_TYPES) if i not in (10, 11))
-        lv4._push, lv4.vital = lambda *a, **k: pressed.append(a[5]), dict(whole, second=510.0)
-        lv4.fetch = {"index": index, "walk": {"at": 0}, "place": list(w4.lying[0]), "asked": 500.0, "there": 500.0,
-                     "tries": 0, "note": {"had": 129}, "way": [], "from": [0.0, 0.0, 1.0], "old": None, "came": 0,
-                     "pushes": 0}
-        while lv4.fetch_step(None, None, 0.0, 510.0, here) and len(pressed) < 20:
+        while lv.fetch_step(None, None, 0.0, 510.0, place(*w2.lying[0][:2])) and len(pressed) < 20:
             pass
-        assert "take" in pressed and lv4.brim == {7: 120}, (pressed, lv4.brim, lv4.fetch)
-        for spare, more in ((90, 0), (81, 0), (60, 1)):
-            held["spare"], lv4.fetch, lv4.fetched, before = spare, None, set(), len(lv4.planner.requests)
-            lv4.fetch_step(None, None, 0.0, 520.0, {"unit centre": [2.0, 6.0, 1.0], "direction": [1.0, 0.0, 0.0]})
-            assert len(lv4.planner.requests) - before == more, (spare, more, lv4.planner.requests[before:])
-    lv4.arms, lv4._push, lv4.brim, lv4.fetch = in_hands, push, {}, None
-    # While a planned way to one weapon is walked no push goes to another that lies nearer, and the pushes at
-    # one that cannot be come to are counted over all the times it is gone for
-    pushes, (w5, lv5) = [], (w4, lv4)
-    lv5._push = lambda *a, **k: pushes.append(a[5])
-    lv5.arms = {"held": [{"index": 10, "loaded": 2, "spare": 0, "slot": 0}, {"index": 11, "loaded": 0, "spare": 0, "slot": 1}]}
-    lv5.with_rounds, lv5.retreat, lv5.fetch, lv5.kept, lv5.arm, lv5.arms_left = {10, 11}, None, {"walk": {"at": 0}}, None, None, {}
-    lv5.arms_pushed = {}
-    r5 = {"unit centre": [2.0, 6.0, 1.0], "direction": [1.0, 0.0, 0.0]}
-    assert w5.lying and not lv5.arm_step(None, None, 0.0, 500.0, r5) and not pushes, pushes
-    lv5.fetch = None
+        assert "take" in pressed and lv.brim == {7: 120}, (pressed, lv.brim, lv.fetch)
+        asked = []
+        for spare in (90, 81, 60):
+            held["spare"] = spare
+            asked.append(beside.asks(6.0))
+    assert asked == [0, 0, 1], asked
+    return "180 rounds of its own kind walked over; with 120 of 120 none"
+
+
+@check
+def level_fetch_when():
+    """When a way to a weapon is asked for: from within FETCH_BY with the shield low too, from further off only with it full;
+    with an enemy near only close by and with the shield full; not for one that the way passes close by further on; and close
+    by for FETCH_BY_MORE rounds more than the held one with least."""
+    beside = BesideAWeapon()
+    w, lv = beside.world, beside.answer
+    near, off = 9.0 - pickups.FETCH_BY + 0.2, 9.0 - pickups.FETCH_BY - 0.5
+    alone = [beside.asks(y, shield) for y, shield in ((near, 0.5), (off, 0.5), (off, 1.0))]
+    assert alone == [1, 0, 1], alone
+    with put_back():
+        threatened = []
+        for y, shield, foe in ((near, 1.0, 7.5), (off, 1.0, 7.5), (near, 0.5, 7.5), (near, 1.0, 6.0)):
+            level.LevelAnswer.enemies = lambda self: [{"distance": foe}]
+            threatened.append(beside.asks(y, shield))
+    assert threatened == [1, 0, 0, 1], threatened
+    on_way = [beside.asks(5.3, kept={"volume": 9, "places": places, "runs": [False] * len(places), "at": 0}) for places in (
+        [[2.0, 7.0, 1.0], [2.0, 8.5, 1.0]], [[3.0, 5.0, 1.0], [6.0, 5.0, 1.0]],
+        [[4.0, 4.0, 1.0]] * pickups.FETCH_AHEAD + [[2.0, 8.5, 1.0]])]
+    assert on_way == [0, 1, 1], on_way
+    more = []
+    for rounds, y in ((pickups.FETCH_BY_MORE, 6.0), (pickups.FETCH_BY_MORE - 1, 6.0), (pickups.FETCH_BY_MORE, 4.0)):
+        w.lying[1][:] = [rounds, 0]
+        more.append(beside.asks(y))
+    assert more == [1, 0, 0], (more, lv.arms)
+
+
+@check
+def level_fetch_long_way():
+    """A weapon near by with a long way round to it lies past an edge, and is let be."""
+    lv = BesideAWeapon().answer
+    lv.planner.whole = True
+    for times, went in ((1.0, True), (pickups.FETCH_ROUND - 0.1, True), (pickups.FETCH_ROUND + 1.5, False)):
+        lv.fetch, lv.fetched, lv.kept, lv.vital = None, set(), None, dict(lv.vital, shield=1.0)
+        lv.planner.round = times
+        steps = [lv.fetch_step(None, None, 0.0, second, place(2.0, 7.4)) for second in (500.0, 500.2)]
+        assert steps == [True, went] and (lv.kept is not None) is went, (times, steps, lv.fetch, lv.kept)
+
+
+@check
+def level_plan_stale():
+    """A plan that comes when the unit has left the place it was asked from is not walked, for its first place lies across what
+    is between them: it is asked for anew, PLAN_STALES times at most."""
+    lv = BesideAWeapon().answer
+    here, far, tries = place(2.0, 7.4), place(2.0 + plans.PLAN_LEFT + 0.5, 7.4), []
+    lv.planner.whole, lv.vital = True, dict(lv.vital, shield=1.0)
+    lv.fetch, lv.fetched, lv.kept = None, set(), None
+    for _ in range(plans.PLAN_STALES + 1):
+        before = len(lv.planner.requests)
+        lv.fetch_step(None, None, 0.0, 500.0, here)
+        lv.fetch_step(None, None, 0.0, 500.2, far)
+        tries.append((len(lv.planner.requests) - before, lv.kept is not None))
+    assert tries == [(1, False)] * plans.PLAN_STALES + [(1, True)] and lv.stales == plans.PLAN_STALES, tries
+    # (the same for a volume's plan)
+    lv.fetch, lv.kept = None, None
+    assert lv.ask_plan(77, {"to": [2.0, 9.0, 1.0]}, 500.0, here) and lv.take_plan(500.2, far) is None and \
+        lv.planned is None and lv.plan_tries[77] == 0 and lv.kept is None
+    assert lv.ask_plan(77, {"to": [2.0, 9.0, 1.0]}, 500.0, here) and lv.take_plan(500.2, here) and lv.kept is not None
+
+
+@check
+def level_arms_pushes():
+    """While a planned way to one weapon is walked no push goes to another that lies nearer. The pushes at one that cannot be
+    come to are counted over all the times it is gone for, and are fewer at one behind a wall, that none brings nearer."""
+    beside, pushes = BesideAWeapon(), []
+    lv = beside.answer
+    lv._push = lambda *a, **k: pushes.append(a[5])
+    lv.arms = {"held": [{"index": 10, "loaded": 2, "spare": 0, "slot": 0}, {"index": 11, "loaded": 0, "spare": 0, "slot": 1}]}
+    lv.with_rounds, lv.retreat, lv.fetch, lv.kept, lv.arm = {10, 11}, None, {"walk": {"at": 0}}, None, None
+    lv.arms_left, lv.arms_pushed = {}, {}
+    assert beside.world.lying and not lv.arm_step(None, None, 0.0, 500.0, place(2.0, 6.0)) and not pushes, pushes
+    lv.fetch = None
     for k in range(3 * common.LEVEL_ARMS_PUSHES):
-        lv5.arm_step(None, None, 0.0, 500.0 + k, r5)
-        lv5.arm = None                      # (as another step does that takes the unit in between)
+        lv.arm_step(None, None, 0.0, 500.0 + k, place(2.0, 6.0))
+        lv.arm = None                       # (as another step does that takes the unit in between)
     assert pushes == ["walk"] * common.LEVEL_ARMS_PUSHES, pushes
-    # (at one behind a wall, that no push brings nearer, fewer)
-    pushes[:], lv5.arms_left, lv5.arms_pushed = [], {}, {}
+    pushes[:], lv.arms_left, lv.arms_pushed = [], {}, {}
     for k in range(3 * common.LEVEL_ARMS_PUSHES):
-        lv5.arm_step(None, None, 0.0, 600.0 + k, r5)
+        lv.arm_step(None, None, 0.0, 600.0 + k, place(2.0, 6.0))
     assert pushes == ["walk"] * pickups.ARMS_VAIN, pushes
-    return "one %.1f away with %d rounds taken at %.0f s of a walk begun with %d; the way broken off walked to its end; one of its " \
-        "own kind: its rounds alone; one close by with the shield low too" % (got[0]["away"], got[0]["rounds"], got[0]["taken"], got[0]["had"])
+    return "%d pushes, %d at one behind a wall" % (common.LEVEL_ARMS_PUSHES, pickups.ARMS_VAIN)

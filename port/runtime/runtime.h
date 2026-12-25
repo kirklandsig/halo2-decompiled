@@ -44,15 +44,9 @@ unsigned long __stdcall XGetAutoLogonFlag(void);
 
 /* ---- the processor's time stamp counter at the console's rate (clock_threads.c) ---- */
 
-/* port_time_stamp_scale makes the processor's count in EDX:EAX the console's
-   and keeps every other register: no C function, so not declared here. The
-   game's assembly alone calls it, behind each reading (port/compat/msvc.h) */
-/* the same count, for C code */
 unsigned long long port_time_stamp(void);
-#if defined(__i386__)
-/* for the tests: the rate is measured anew, or the clock answers for good */
-void port_time_stamp_test(int by_clock);
-#endif
+/* (port_time_stamp_in_place gives the same count to the game's assembly, behind
+   each reading (port/compat/msvc.h), and is no C function) */
 
 /* ---- errors (errors.c) ---- */
 

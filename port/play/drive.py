@@ -17,15 +17,14 @@ from driver.driving import Driving  # noqa: E402
 from driver.enemies import Enemies  # noqa: E402
 from driver.fight import Fight  # noqa: E402
 from driver.flying import Flying  # noqa: E402
-from driver.geometry import box, centre, flat, inside  # noqa: E402
 from driver.goals import START_TICK, Goals  # noqa: E402
 from driver.later_play import LaterPlay  # noqa: E402
 from driver.later_rides import LaterRides  # noqa: E402
 from driver.later_steps import LaterSteps  # noqa: E402
 from driver.level_changes import LevelChanges  # noqa: E402
 from driver.level_state import LevelState  # noqa: E402
-from driver.levels import ARMOURED, later, level7  # noqa: E402, F401 (ARMOURED: port/winplay reads it here)
-from driver.menus import MENUS, Menus  # noqa: E402
+from driver.levels import later, level7  # noqa: E402
+from driver.menus import Menus  # noqa: E402
 from driver.objects import Objects  # noqa: E402
 from driver.options import DEFAULTS, parse_opts, read_ways  # noqa: E402
 from driver.pace import Pace  # noqa: E402
@@ -40,7 +39,7 @@ from driver.shooting import Shooting  # noqa: E402
 from driver.steps import Steps  # noqa: E402
 from driver.view import View  # noqa: E402
 from driver.walk import Walk  # noqa: E402
-from driver.watches import HELD, POOL, VOLUMES, WATCHES, charged, magazine_specs, rounds, triple, weapon_specs  # noqa: E402
+from driver.watches import VOLUMES, WATCHES, rounds, triple  # noqa: E402, F401 (WATCHES: run.py asks link.py for them)
 from driver.weapons import Weapons  # noqa: E402
 from driver.levels.level2 import Level2  # noqa: E402
 from driver.levels.level3 import Level3  # noqa: E402
@@ -57,9 +56,6 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
              Driving, Flying, SharedCampaign, Level2, Level3, Level4, Level5, Platform, Level6, Level7, Top, LaterPlay,
              Conditions, LaterSteps, PlannedWalk, LaterRides):
     """One run's driver. What it knows of the run is in the dict s, and its options are in the dict o (options.py)."""
-
-    # port/winplay's additions for the later levels find these here
-    box_of, inside_of, flat = staticmethod(box), staticmethod(inside), staticmethod(flat)
 
     def __init__(self, send, script, log, held=None, opts=None):
         """send(lines) appends lines to the run's followed script; script() gives its text so far; log(text) writes a
@@ -144,13 +140,8 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
             return None
 
     def rounds_now(self, reads, blade):
-        """watches.rounds, looked up here: port/winplay's rule for the weapons puts a count of its own in its place."""
+        """watches.rounds, as a method: port/winplay's rule for the weapons has a count of its own in its place."""
         return rounds(reads, blade)
-
-    def menus(self, seconds, tick, reads):
-        """The menus' presses (driver/menus.py). port/winplay/driven.py finds this file's names, MENUS
-        among them, by this method."""
-        self.press_menus(seconds, tick, reads)
 
     def sample(self, seconds, tick, reads, scripts=None):
         """One look at the run: its second, the game's tick (or None), {watch place: value} and link.py's script threads
@@ -164,7 +155,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         count = reads.get(VOLUMES)
         self.status(seconds, tick, count, pos)
         if not self.pass_film(seconds, reads) and self.o["menus"] and not s.get("menus_done"):
-            self.menus(seconds, tick, reads)
+            self.press_menus(seconds, tick, reads)
         self.lead_others(seconds, tick, reads, pos)
         self.tell_game_state(seconds, tick, reads, pos)
         self.first_scenes(seconds, tick, count, pos)

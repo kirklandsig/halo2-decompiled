@@ -27,6 +27,8 @@ CRASHES = {
     "crash-thread": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
     "crash-library": (r"a bad address \(signal 11\), a read of 0x00000000, at (?P<at>0x[0-9a-f]{8}) in libc\.so\.6 \+ "
                       r"(?P<past>0x[0-9a-f]{8}); callers.*", 11),
+    "crash-nowhere": (r"a bad address \(signal 11\), a call to 0x00000000, where there is no code, called from "
+                      r"(?P<caller>0x[0-9a-f]{8}); callers.*", 11),
     "divide": (r"an arithmetic fault \(signal 8\), at 0x[0-9a-f]{8}; callers.*", 8),
     "abort": (r"it stopped itself \(signal 6\); callers.*", 6),
 }
@@ -344,6 +346,10 @@ class Ways:
         if start:
             yield said("port_player_crashed", "%s: the place in the library counts from its start" % mode, bool(at) and
                        int(at.group("at"), 16) - int(at.group("past"), 16) == int(start.group(1), 16), run)
+        made = re.search(r"^called in (0x[0-9a-f]{8})$", run.output, re.M)
+        if made:
+            yield said("port_player_crashed", "%s: the place named is in the function that made the call" % mode, bool(at) and
+                       0 < int(at.group("caller"), 16) - int(made.group(1), 16) < 0x100, run)
         yield said("port_player_crashed", "%s: a reader has its line, and no message comes" % mode, run.status == -number and
                    len(want.findall(run.written.decode())) == 1 and run.logs() == [] and run.message(QUIET) is None, run)
 

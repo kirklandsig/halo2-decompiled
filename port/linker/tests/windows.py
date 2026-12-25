@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import pathlib
 import re
 import shutil
 import struct
@@ -9,7 +10,6 @@ import subprocess
 import sys
 import time
 import types
-from pathlib import Path
 
 import version_resource
 
@@ -483,7 +483,7 @@ def check_orphans(link):
     try:
         p = subprocess.run(["sh", "-c", "sleep 1 & echo $!"], capture_output=True, text=True)
         orphan = int(p.stdout.split()[0])
-        stat = Path("/proc/%d/stat" % orphan).read_text()
+        stat = pathlib.Path("/proc/%d/stat" % orphan).read_text()
     finally:
         link.child_subreaper(False)
     parent = int(stat[stat.rindex(")") + 2:].split()[1])

@@ -526,10 +526,43 @@ static unsigned long long port_net_hardware_sum(void)
 	return sum ? sum : (sum = 1);
 }
 
+/* the addresses of the other cards, at most PORT_NET_OTHERS; those that
+   cannot broadcast come last: a private network's tunnel */
+static void port_net_other_addresses(unsigned char *others)
+{
+	int i, broadcasts, count = 0;
+	memset(others, 0, PORT_NET_OTHERS * 4);
+	for (broadcasts = 1; broadcasts >= 0; broadcasts--)
+	{
+		for (i = 0; i < port_net_card_count && count < PORT_NET_OTHERS; i++)
+		{
+			if (port_net_is_zero(port_net_cards[i].broadcast) != broadcasts && memcmp(port_net_cards[i].address, port_net_address_bytes, 4))
+				memcpy(others + 4 * count++, port_net_cards[i].address, 4);
+		}
+	}
+}
+
+/* whether a card has come with an address that the machine's does not name:
+   a VPN that was started after the game. One that went is no matter */
+static int port_net_card_came(void)
+{
+	unsigned char now[PORT_NET_OTHERS * 4];
+	int i, k;
+	port_net_other_addresses(now);
+	for (i = 0; i < PORT_NET_OTHERS && !port_net_is_zero(now + 4 * i); i++)
+	{
+		for (k = 0; k < PORT_NET_OTHERS && memcmp(now + 4 * i, port_net_others + 4 * k, 4); k++)
+			;
+		if (k == PORT_NET_OTHERS)
+			return 1;
+	}
+	return 0;
+}
+
 /* an address was taken: the name and the others that go with it */
 static void port_net_take_address(void)
 {
-	int i, broadcasts, count = 0;
+	int i;
 	memset(port_net_name, 0, sizeof(port_net_name));
 	memset(port_net_others, 0, sizeof(port_net_others));
 	if (!port_net_address_found)
@@ -548,15 +581,7 @@ static void port_net_take_address(void)
 		/* as a hardware address that was made up says of itself */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
-	/* those that cannot broadcast come last: a private network's tunnel */
-	for (broadcasts = 1; broadcasts >= 0; broadcasts--)
-	{
-		for (i = 0; i < port_net_card_count && count < PORT_NET_OTHERS; i++)
-		{
-			if (port_net_is_zero(port_net_cards[i].broadcast) != broadcasts && memcmp(port_net_cards[i].address, port_net_address_bytes, 4))
-				memcpy(port_net_others + 4 * count++, port_net_cards[i].address, 4);
-		}
-	}
+	port_net_other_addresses(port_net_others);
 }
 
 /* ---- the port base ---- */
@@ -607,40 +632,57 @@ static int port_net_claim_base(unsigned int base)
 	return claim;
 }
 
+static int port_net_claim = -1;           /* the socket that holds the chosen base */
+
+static void port_net_give_up_claim(void)
+{
+	if (port_net_claim >= 0)
+		port_net_host_close(port_net_claim);
+	port_net_claim = -1;
+}
+
+/* takes the base the setting names: 0, or -1 without one that can be taken */
+static int port_net_take_given_base(void)
+{
+	static int said;
+	const char *text = getenv("PORT_ONLINE_PORT_BASE");
+	char *end;
+	unsigned long value;
+	if (!text || !*text)
+		return -1;
+	value = strtoul(text, &end, 10);
+	if (*end || value > PORT_NET_PORT_BASE_MOST)
+	{
+		if (!said)
+			fprintf(stderr, "port online: PORT_ONLINE_PORT_BASE is no number from 0 to %d, so this copy chooses its ports itself\n",
+				PORT_NET_PORT_BASE_MOST);
+		said = 1;
+		return -1;
+	}
+	port_net_give_up_claim();
+	port_net_base_error = 0;
+	port_net_base = (unsigned int)value;
+	port_net_base_own_choice = 0;
+	return 0;
+}
+
 /* The base: the setting's, or the first whose ports are free, so that a
    second copy on one PC plays beside the first. */
 static void port_net_choose_base(void)
 {
-	const char *base = getenv("PORT_ONLINE_PORT_BASE");
 	static unsigned int told;
-	static int claim = -1;
 	int i, first_error = 0;
-	if (base && *base)
-	{
-		char *end;
-		unsigned long value = strtoul(base, &end, 10);
-		if (!*end && value <= 0xffff)
-		{
-			if (claim >= 0)
-				port_net_host_close(claim);
-			claim = -1;
-			port_net_base_error = 0;
-			port_net_base = (unsigned int)value;
-			port_net_base_own_choice = 0;
-			return;
-		}
-	}
 	/* Starting the transport reads the settings again. Keep the same
 	   ports even while the transport is down. */
-	if (claim >= 0)
+	if (!port_net_take_given_base() || port_net_claim >= 0)
 		return;
 	port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 	port_net_base_own_choice = 1;
 	for (i = 0; i < PORT_NET_PORT_BASES; i++)
 	{
 		unsigned int candidate = PORT_NET_PORT_BASE_DEFAULT + i * PORT_NET_PORT_BASE_STEP;
-		claim = port_net_claim_base(candidate);
-		if (claim < 0)
+		port_net_claim = port_net_claim_base(candidate);
+		if (port_net_claim < 0)
 		{
 			if (!i)
 				first_error = port_net_host_last_detail();
@@ -649,8 +691,8 @@ static void port_net_choose_base(void)
 		port_net_base = candidate;
 		break;
 	}
-	port_net_base_error = claim < 0 ? first_error : 0;
-	if (claim >= 0 && port_net_refused.said)
+	port_net_base_error = port_net_claim < 0 ? first_error : 0;
+	if (port_net_claim >= 0 && port_net_refused.said)
 	{
 		told = port_net_base;
 		port_net_bind_again("a set of ports", port_net_base + 1000, port_net_base + 1006);
@@ -665,6 +707,12 @@ static void port_net_choose_base(void)
 }
 
 int PORT_NET_CALL port_net_base_chosen(void) { return port_net_base_own_choice; }
+
+void PORT_NET_CALL port_net_base_anew(void)
+{
+	port_net_give_up_claim();
+	port_net_reload();
+}
 
 int PORT_NET_CALL port_net_base_refused(void)
 {
@@ -747,12 +795,13 @@ void port_net_know_settings(void)
 
 /* the look at the interfaces, once a second (online_host.h): the address
    stays the port's while an interface holds it, with a session on while
-   any is up, and for a while longer,
-   counted from the first look that misses it (a game that loads a map does
-   not look for many seconds). An address that is given up leaves the port
-   without one until the next look, so the game sees the link go down and
-   stops its transport before it starts again with another one: the game
-   asks for its own address only then (transport_title_address_update 0x7a9b0) */
+   any is up, and for a while longer, counted from the first look that misses
+   it (a game that loads a map does not look for many seconds). With no
+   session on it is given up for a better one, or when a card came that the
+   others are to know of. That leaves the port without an address until the
+   next look, so the game sees the link go down and stops its transport
+   before it starts again: the game asks for its own address only then
+   (transport_title_address_update 0x7a9b0) */
 static void port_net_look(time_t now)
 {
 	unsigned char other[4];
@@ -766,7 +815,8 @@ static void port_net_look(time_t now)
 	if (port_net_holds_address(port_net_address_bytes) || (port_net_address_kept && port_net_card_count > 0))
 	{
 		port_net_address_missed = 0;
-		if (port_net_address_kept || port_net_best_address(other) || !memcmp(other, port_net_address_bytes, 4))
+		if (port_net_address_kept || port_net_best_address(other) ||
+			(!memcmp(other, port_net_address_bytes, 4) && !port_net_card_came()))
 			return;
 	}
 	else
@@ -850,6 +900,8 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 	for (i = 0; i < port_net_card_count; i++)
 	{
 		const struct port_net_card *card = &port_net_cards[i];
+		if (!memcmp(address, card->broadcast, 4))
+			return PORT_NET_PLACE_NOBODY;
 		for (k = 0; k < 4 && !((address[k] ^ card->address[k]) & card->mask[k]); k++)
 			;
 		if (k == 4 && !port_net_is_zero(card->mask))
@@ -860,6 +912,8 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 		if (!memcmp(address, port_net_named[i], 4))
 			return PORT_NET_PLACE_NAMED;
 	}
+	if (address[0] == 127 && port_net_address_bytes[0] != 127)
+		return PORT_NET_PLACE_NOBODY;
 	return port_net_has_own_way(address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
 

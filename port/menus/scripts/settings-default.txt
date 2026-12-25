@@ -4,7 +4,7 @@
 # look speed settings-changed.txt leaves out are set from the pause screen and
 # measured. Each step's comment names the screen the press is meant for and, in
 # brackets, the screen id the game source gives it, with the row in focus;
-# {probe NAME} is a measurement the runner makes before the step (settings.py;
+# {probe NAME} is a measurement the runner makes before the step (measures/;
 # port/menus/README.md). Needs the player's executable for the physics
 # library's start-up values.
 # menus: --seconds 1500 --game-start --cache menus-game

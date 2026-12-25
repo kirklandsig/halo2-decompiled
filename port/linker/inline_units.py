@@ -8,6 +8,7 @@ import shutil
 
 from .common import ROOT, from_root, run, say, stem_of
 from .compiler_errors import first_error
+from .leftovers import delete_leftovers
 from .names import demangle_all, name_parts, other_variant, split_signature
 from .objects import STRONG_TYPES, Symbols, WEAK_TYPES, read_symbols, symbols_of
 from .reuse import headers_state, made_of, reusable, reuse_record, tools_state, write_record
@@ -256,6 +257,7 @@ def keep_inline_functions(link):
                     result = results[unit.file]
                     result.update(plain_object=result["object"], object=from_root(unit.object),
                                   kept=[name for _, _, name, said in unit.rows if said.startswith("kept")])
+    delete_leftovers(link.out / "keep", [stem_of(file) for file in wanted])
     link.settle()
     kept = [r for r in rows if r[3].startswith("kept")]
     say("inline-only functions: %d of %d kept, from %d files" % (len(kept), len(rows), len(set(r[0] for r in kept))))

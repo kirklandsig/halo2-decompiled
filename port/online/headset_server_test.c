@@ -16,12 +16,14 @@ int main(void)
 	int (*blocks)[2] = library ? dlsym(library, "stand_in_blocks") : NULL, *open = library ? dlsym(library, "stand_in_open") : NULL;
 	int *asked = library ? dlsym(library, "stand_in_asked") : NULL, bad, sent = 0, i;
 	unsigned char frame[PORT_VOICE_HEADSET_SIZE];
-	unsigned int before;
+	unsigned int before, waited;
 	if (!blocks)
 		return 2;
 	setenv("PORT_ONLINE_HEADSET_MICROPHONE", "host", 1);
 	setenv("PORT_ONLINE_HEADSET_EARPIECE", "host", 1);
+	before = port_net_milliseconds();
 	port_voice_sound_settings();
+	waited = port_net_milliseconds() - before;
 	for (i = 0; i < 800; i++)
 	{
 		usleep(10000);
@@ -38,6 +40,9 @@ int main(void)
 	printf("  %s: the headset plays and records once the sound server is there\n", bad ? "FAIL" : "ok  ");
 	i = blocks[0][1] < 50 || blocks[1][1] < 50 || *open;
 	printf("  %s: and again once it is back\n", i ? "FAIL" : "ok  ");
+	bad = bad || i;
+	i = waited > 400;
+	printf("  %s: a server that takes 600 ms to answer holds the game up for %u ms\n", i ? "FAIL" : "ok  ", waited);
 	bad = bad || i;
 	printf("  %s: a room in which nobody speaks is not sent (%d frames)\n", sent ? "FAIL" : "ok  ", sent);
 	bad = bad || sent;

@@ -1,0 +1,65 @@
+# port/checks/host/menus.txt: the presses that take states.py's gamepads from the title screen into a level or a game, in
+# port/runtime's script format. It is no script by itself: states.py puts one together from the parts below, each of which
+# goes from its "== NAME" to the next, and writes a number in the place of a word in capitals. Each press is made as its
+# screen comes, so a slow start takes it to the same place as a quick one.
+
+== start
+screen:0x9     tap start-button         # title screen: start
+screen:0xa     focus 1                  # choose profile: to the new profile (the first entry)
+screen:0xa:1   tap a-button             # choose profile: A on it
+screen:0xa7    tap start-button         # profile name keyboard: start (the offered name)
+maybe:0x14     tap a-button             # online sign-in offer, if it comes: A on the first option (no sign-in)
+
+== campaign
+screen:0x6     focus 1                  # main menu: to its first entry (the campaign)
+screen:0x6:1   tap a-button             # main menu: A on it
+screen:0xda    pad 2 plug               # campaign options: the second gamepad goes in, or there is no second entry
++1             focus 2                  # campaign options: to the second entry (a game for several)
+screen:0xda:2  tap a-button             # campaign options: A on it
+
+== split screen
+screen:0x6     focus 3                  # main menu: to its third entry (split screen)
+screen:0x6:3   tap a-button             # main menu: A on it
+
+== another player
+screen:0x1e    pad PAD plug             # sign-in: the player's gamepad goes in, if it is not there yet
++1             pad PAD tap a-button     # sign-in: its A
+screen:0xa     pad PAD focus 1          # choose profile: to the new profile
+screen:0xa:1   pad PAD tap a-button     # choose profile: A on it
+screen:0xa7    pad PAD tap start-button # profile name keyboard: start
+screen:0x26    pad PAD tap b-button     # the new profile: B, back to the sign-in
+
+== lobby
+screen:0x1e    tap a-button             # sign-in: A (all go to the lobby)
+
+== difficulty
+screen:0xe     tap dpad-right           # the lobby: to its second entry (the settings)
+screen:0xe:2   tap a-button             # the lobby: A on it
+screen:0x17    focus 2                  # the settings: to the second entry (the difficulty)
+screen:0x17:2  tap a-button             # the settings: A on it
+screen:0xc     focus DIFFICULTY         # the difficulties: to one
+screen:0xc:DIFFICULTY tap a-button      # the difficulties: A; the lobby comes back
+screen:0xe:2   tap dpad-left            # the lobby: to its first entry (the start)
+
+== level
+screen:0xe     mark                     # the lobby; its level is the third of the list, the first for several
++3             tap a-button             # the lobby: A on the start; the level follows after some seconds
+
+== game
+maybe:0x10     tap b-button             # the last game's results: B, back to the lobby
+screen:0xe     tap dpad-right           # the lobby: to its second entry (the settings)
+screen:0xe:2   tap a-button             # the lobby: A on it
+screen:0x17    focus 1                  # the settings: to the first entry (the map)
+screen:0x17:1  tap a-button             # the settings: A on it
+screen:0xce    focus MAP                # the maps: to one
+screen:0xce:MAP tap a-button            # the maps: A; the lobby comes back
+screen:0xe:2   tap a-button             # the lobby: the settings again
+screen:0x17    focus 2                  # the settings: to the second entry (the type of game)
+screen:0x17:2  tap a-button             # the settings: A on it
+screen:0xcf    focus TYPE               # the types: to one
+screen:0xcf:TYPE tap a-button           # the types: A
+screen:0xd0    focus 1                  # the type's variants: to the first
+screen:0xd0:1  tap a-button             # the type's variants: A; the lobby comes back
+screen:0xe:2   tap dpad-left            # the lobby: to its first entry (the start)
+screen:0xe:1   tap a-button             # the lobby: A on it; the game follows after some seconds
+level mark                              # the game begins

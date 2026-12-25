@@ -59,10 +59,26 @@ def stack_overflow_checks(output, errors):
              "each names callers from the frame pointer chain (%d of %d)" % (callers, len(whole)))]
 
 
+def call_to_nowhere_checks(output, errors):
+    """A call to address 0 on Windows: the crash report names that address and the function that made the call (its place
+    is the test's NOTE line), and not the fix-up's handler."""
+    caller = re.search(r"^NOTE the call to nowhere is made in 0x([0-9a-f]{8})$", output, re.M)
+    first = re.search(r"^port windows: crash: exception 0xc0000005 at 0x00000000 \(image base 0x[0-9a-f]{8}\); running 0x00000000; "
+                      r"stack: 0x([0-9a-f]{8})", errors, re.M)
+    last = re.search(r"^port windows: the program crashed: it ran memory that holds no code, at 0x00000000, called from "
+                     r"0x([0-9a-f]{8}) in the program itself; in no library, exception 0xc0000005 at 0x00000000 ", errors, re.M)
+
+    def named(found):
+        return found and caller and 0 < int(found.group(1), 16) - int(caller.group(1), 16) < 0x100
+    return [("PASS" if named(first) else "FAIL", "port_sse_fixup_install",
+             "a call to address 0 is the crash report's: that address, and the caller first"),
+            ("PASS" if named(last) else "FAIL", "port_sse_fixup_install", "and its line in words names both")]
+
+
 def fixup_report_checks(output, errors, mode):
     """The fix-up's report on the test's standard error: every line of it
     whole, and a line for each place the test counted (its NOTE line; the
-    Linux run's child adds one of its own); in the crash way, the
+    Linux run's child adds one of its own); in the ways that crash, the
     start-up's crash report of the fault the fix-up left; on Linux the
     stack overflows' reports (stack_overflow_checks)."""
     lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port runtime: sse fix-up: 0x")]
@@ -94,6 +110,8 @@ def fixup_report_checks(output, errors, mode):
     if mode == "crash":
         checks.append(("PASS" if "port windows: crash: exception 0xc0000005 at " in errors else "FAIL",
                        "port_sse_fixup_install", "the fault it left is the crash report's"))
+    if mode == "nowhere":
+        checks += call_to_nowhere_checks(output, errors.replace("\r", ""))
     if "NOTE stack overflow reports: " in output or "port runtime: stack overflow on thread " in errors:
         checks += stack_overflow_checks(output, errors.replace("\r", ""))
     return checks
@@ -381,6 +399,19 @@ def gamepad_line_checks(output, errors, mode):
         wanted = {"switch": [4, 0, 0, 4], "switch-silent": [5, 1, 1, 7], "switch-end": [2, 0, 0, 2], "switch-crash": [2, 0, 0, 2]}[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search",
                  "what is said of the pads (it plays: %d, it does not answer: %d, its motors are kept: %d, all lines: %d)" % tuple(said))]
+    if (mode or "").startswith("halves"):
+        said = [len(re.findall("port runtime: gamepads: " + words, errors)) for words in (
+            r"the (?:left|right) half of a gamepad is there \(057e:20\w\w\)\. It plays once the (?:left|right) one is there too",
+            r"the two halves of a gamepad \(057e:20\w\w and 057e:20\w\w\) play in port \d",
+            r"a side of a charging grip \(057e:200e\) does not answer",
+            r"a Joy-Con \(057e:2007\) is plugged in and does not answer\. Switch it off",
+            r"a Joy-Con \(057e:2006\) is there beside an Xbox pad",
+            r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
+            r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", "")]
+        wanted = {"halves": [9, 7, 0, 0, 0, 0, 2, 18], "halves-grip": [2, 2, 1, 1, 0, 0, 0, 6], "halves-beside": [1, 1, 0, 0, 1, 1, 0, 4]}[mode]
+        return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
+                 "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"
+                 % tuple(said))]
     if (mode or "").startswith("playstation"):
         said = [(name, len(re.findall(words, errors.replace("\r", "")))) for name, words in (
             ("it plays", r"a PlayStation gamepad \(054c:0(?:ce6|9cc|ba0)\) plays in port \d"),
@@ -389,11 +420,12 @@ def gamepad_line_checks(output, errors, mode):
             ("its form is its own", r"a PlayStation gamepad \(054c:0ce6\) reports in a form of its own"),
             ("nobody knows it", r"gamepad library does not know"),
             ("its motors are kept", r"the PlayStation gamepad \(054c:09cc\) takes nothing for its motors"),
-            ("it refuses them", r"the PlayStation gamepad \(054c:(?:09cc|0ce6)\) refuses what its motors are sent"))]
-        wanted = {"playstation": [6, 0, 0, 0, 0, 1, 1], "playstation-beside": [5, 3, 1, 0, 0, 0, 0],
-                  "playstation-form": [1, 0, 0, 1, 0, 0, 0], "playstation-wireless": [3, 0, 0, 0, 0, 0, 0],
-                  "playstation-crash": [1, 0, 0, 0, 0, 0, 0], "playstation-kept": [1, 0, 0, 0, 0, 0, 0],
-                  "playstation-adapter": [3, 0, 0, 0, 0, 0, 0], "playstation-busy": [3, 0, 0, 0, 0, 0, 1]}[mode]
+            ("it refuses them", r"the PlayStation gamepad \(054c:(?:09cc|0ce6)\) refuses what its motors are sent"),
+            ("it fell silent", r"nothing comes from the PlayStation gamepad \(054c:0ce6\) any more"))]
+        wanted = {"playstation": [6, 0, 0, 0, 0, 1, 1, 0], "playstation-beside": [5, 3, 1, 0, 0, 0, 0, 0],
+                  "playstation-form": [1, 0, 0, 1, 0, 0, 0, 0], "playstation-wireless": [5, 0, 0, 0, 0, 0, 0, 1],
+                  "playstation-crash": [1, 0, 0, 0, 0, 0, 0, 0], "playstation-kept": [1, 0, 0, 0, 0, 0, 0, 0],
+                  "playstation-adapter": [3, 0, 0, 0, 0, 0, 0, 0], "playstation-busy": [3, 0, 0, 0, 0, 0, 1, 0]}[mode]
         return [("PASS" if [n for _, n in said] == wanted else "FAIL", "port_report_pads_search",
                  "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
     if mode == "others":
@@ -697,8 +729,8 @@ def log_file_checks(root, output, mode):
 
 def counter_reading_checks(root, output, mode):
     """the processor's counter in the whole of the game's source: each file
-    that names the instruction is built. A reading calls port_time_stamp
-    (which reads and scales), or scales the instruction's result at once. A
+    that names the instruction is built. A reading calls port_time_stamp, or
+    port_time_stamp_in_place right behind the instruction. A
     header that names it has to be in one of those files, or a new one would
     pass unseen"""
     naming = {}
@@ -721,14 +753,14 @@ def counter_reading_checks(root, output, mode):
             return 0, 0
         direct = len(re.findall(r"\bcalll?\s+port_time_stamp\b", p.stdout))
         return (direct + len(re.findall(r"\brdtsc\b", p.stdout)),
-                direct + len(re.findall(r"\brdtsc\s+calll?\s+port_time_stamp_scale\b", p.stdout)))
+                direct + len(re.findall(r"\brdtsc\s+calll?\s+port_time_stamp_in_place\b", p.stdout)))
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         found = list(pool.map(readings, files))
-    wrong += ["%s: %d of %d" % (path.name, scaled, all_of_them) for path, (all_of_them, scaled) in zip(files, found)
-              if not all_of_them or scaled != all_of_them]
-    return [("FAIL" if wrong or not files else "PASS", "port_time_stamp_scale",
-             "scales every reading in the %d game files that name the instruction%s" % (
+    wrong += ["%s: %d of %d" % (path.name, right, all_of_them) for path, (all_of_them, right) in zip(files, found)
+              if not all_of_them or right != all_of_them]
+    return [("FAIL" if wrong or not files else "PASS", "port_time_stamp_in_place",
+             "every reading is the console's in the %d game files that name the instruction%s" % (
                  len(files), " (%s)" % "; ".join(wrong) if wrong else ""))]
 
 

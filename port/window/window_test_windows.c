@@ -38,8 +38,9 @@
    Windows of today, on one without the newer calls, and on one where
    those are there and refuse), session-end
    (the session ends: the program ends within the message, its exit-time
-   functions run), text-window (the program's text window comes in front
-   of the game's; the third argument says how).
+   functions run), close-stuck (the window's thread stands still for good:
+   the program ends all the same), text-window (the program's text window
+   comes in front of the game's; the third argument says how).
    Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
@@ -3209,6 +3210,61 @@ static void mode_close(int in_hold)
 	test_check("close", "the program ended at the close", 0);
 }
 
+/* ---- the window's thread held for good ----
+
+   An overlay puts a procedure of its own before the window's, which runs on the window's
+   thread and may never return. The game's thread ends the window then as at any other time,
+   and the program must still come to its end. */
+#define MESSAGE_STUCK 0x7ffe
+typedef intptr_t (TEST_SYSTEM_CALL *window_procedure)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+static window_procedure own_procedure;
+static intptr_t (TEST_SYSTEM_CALL *call_procedure)(window_procedure procedure, void *window, uint32_t message, uintptr_t wparam,
+	intptr_t lparam);
+static volatile int thread_stuck;
+static double stuck_from;
+
+static intptr_t TEST_SYSTEM_CALL overlay_procedure(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	while (message == MESSAGE_STUCK)
+	{
+		thread_stuck = 1;
+		test_sleep(1000);
+	}
+	return call_procedure(own_procedure, window, message, wparam, lparam);
+}
+
+static void stuck_exit_checks(void)
+{
+	const double seconds = test_now() - stuck_from;
+	char text[200];
+	snprintf(text, sizeof(text), "at the exit after the close: the window's thread stands in another program's hook for good, "
+		"and the program came to its end all the same (after %.1f s)", seconds);
+	test_check("close", text, seconds < 10);
+}
+
+static void mode_close_stuck(void)
+{
+	void *user = dlopen("user32.dll", RTLD_NOW);
+	int32_t (TEST_SYSTEM_CALL *set_long)(void *window, int index, int32_t value);
+	*(void **)&call_procedure = dlsym(user, "CallWindowProcA");
+	*(void **)&set_long = dlsym(user, "SetWindowLongA");
+	present_test_frame();
+	test_window = find_test_window();
+	test_check("close", "the window is open", test_window != NULL);
+	if (!test_window)
+		return;
+	own_procedure = (window_procedure)system_get_long(test_window, -4);
+	set_long(test_window, -4, (int32_t)overlay_procedure);
+	system_post(test_window, MESSAGE_STUCK, 0, 0);
+	while (!thread_stuck)
+		test_sleep(10);
+	atexit(stuck_exit_checks);
+	stuck_from = test_now();
+	port_window_end();
+	test_sleep(20000);
+	test_check("close", "the program ended at the close", 0);
+}
+
 /* ---- the picture's filter (README.md, "Sharp or smooth pixels"), worked
    out here again from its rule ---- */
 
@@ -4355,6 +4411,8 @@ int main(int argc, char **argv)
 		mode_display();
 	else if (strcmp(mode, "close") == 0)
 		mode_close(argc > 3);
+	else if (strcmp(mode, "close-stuck") == 0)
+		mode_close_stuck();
 	else if (strcmp(mode, "answer") == 0)
 		mode_answer();
 	else if (strcmp(mode, "no-display") == 0)

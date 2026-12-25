@@ -23,7 +23,7 @@ WATCH_RECORDS = {"@": (UNIT_HEADERS, True, 12, 8), "#": (UNIT_HEADERS, True, 12,
                  "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, 16, 8)}
 # the kinds of value; "unit" is an object's handle, and its value that object's centre
 WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "i16": "<h", "f32": "<f", "f32x2": "<2f",
-               "f32x3": "<3f", "unit": "<i"}
+               "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
 WATCH_EVERY = 1.0               # seconds between two reads (--watch-every)
 # names for groups of specs: the render camera's point and forward vector, the first player's unit, and the count of the
 # game's sound calls, which port/link.py's Windows images keep
@@ -37,7 +37,7 @@ OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
 # the object headers: a pool with its count, the highest index in use and its data at these places, 12 bytes an object with its
 # identifier first, its type and the object's address; an object's centre
 POOL_COUNT, POOL_HIGHEST, POOL_DATA = 0x20, 0x38, 0x44
-HEADER_SIZE, HEADER_TYPE, HEADER_OBJECT, UNIT_CENTRE = 12, 3, 8, 0x30
+HEADER_SIZE, HEADER_TYPE, UNIT_CENTRE = 12, 3, 0x30
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096
 

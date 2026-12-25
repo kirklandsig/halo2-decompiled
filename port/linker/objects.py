@@ -44,68 +44,50 @@ def elf_symbols(data):
     if data[:7] != b"\x7fELF\x01\x01\x01":
         return None
     try:
-        shoff, shentsize, shnum = struct.unpack_from("<I", data, 32) + struct.unpack_from("<HH", data, 46)
-        shstrndx = struct.unpack_from("<H", data, 50)[0]
+        shoff, shentsize, shnum, shstrndx = struct.unpack_from("<I", data, 32) + struct.unpack_from("<HHH", data, 46)
         if not shoff or shentsize != 40 or not shnum:
             return None
         heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(shnum)]
-
-        def text(base, off):
-            at = heads[base][4] + off
-            return data[at:data.index(b"\0", at)].decode("utf-8")
-        tabs = [h for h in heads if h[1] == 2]                      # SHT_SYMTAB
-        if len(tabs) != 1 or any(h[1] == 18 for h in heads):        # SHT_SYMTAB_SHNDX
+        tables = [h for h in heads if h[1] == 2]                    # SHT_SYMTAB
+        if len(tables) != 1 or any(h[1] == 18 for h in heads):      # SHT_SYMTAB_SHNDX
             return None
-        tab = tabs[0]
-        letters = []
-        for h in heads:
-            name = text(shstrndx, h[0])
-            letters.append(section_letter(name, h[1], h[2]))
-        raw = data[tab[4]:tab[4] + tab[5]]
-        names = data[heads[tab[6]][4]:heads[tab[6]][4] + heads[tab[6]][5]]
-        entries = list(struct.iter_unpack("<IIIBBH", raw))
-
-        def name_of(e):
-            return names[e[0]:names.index(b"\0", e[0])].decode("utf-8")
-        comdat = set()
-        for h in heads:
-            if h[1] == 17 and struct.unpack_from("<I", data, h[4])[0] & 1:       # SHT_GROUP, GRP_COMDAT
-                comdat.add(h[7])
-        comdat = set(name_of(entries[i]) for i in comdat)
-        syms = []
-        for e in entries[1:]:
-            _, value, size, info, other, shndx = e
-            bind, kind = info >> 4, info & 15
-            if kind in (3, 4):                                       # a section's or a file's: nm leaves them out
+        content = lambda head: data[head[4]:head[4] + head[5]]
+        text = lambda names, at: names[at:names.index(b"\0", at)].decode("utf-8")
+        sections, names = content(heads[shstrndx]), content(heads[tables[0][6]])
+        letters = [section_letter(text(sections, h[0]), h[1], h[2]) for h in heads]
+        entries = list(struct.iter_unpack("<IIIBBH", content(tables[0])))
+        groups = [h[7] for h in heads if h[1] == 17 and struct.unpack_from("<I", data, h[4])[0] & 1]    # SHT_GROUP, GRP_COMDAT
+        comdat = set(text(names, entries[i][0]) for i in groups)
+        symbols = []
+        for at, _, size, info, _, section in entries[1:]:
+            if info & 15 in (3, 4):                                 # a section's or a file's: nm leaves them out
                 continue
-            # 10: one in the whole program (GNU); 6: a thread's own
-            if bind > 2 and bind != 10 or kind > 2 and kind != 6:
+            name, letter = text(names, at), symbol_letter(info >> 4, info & 15, section, letters)
+            if letter is None or not name or " " in name:
                 return None
-            name = name_of(e)
-            if not name or " " in name:
-                return None
-            if shndx == 0:
-                t = "U" if bind != 2 else "v" if kind == 1 else "w"
-                syms.append((name, t, None))
-                continue
-            if shndx == 0xfff2:                                      # common
-                t = "C"
-            elif bind == 2:
-                t = "V" if kind == 1 else "W"
-            elif bind == 10:
-                t = "u"
-            else:
-                t = "a" if shndx == 0xfff1 else letters[shndx] if shndx < shnum else None
-                if t is None:
-                    return None
-                if bind == 1:
-                    t = t.upper()
-            if t in STRONG_TYPES and name in comdat:
-                t = "W"
-            syms.append((name, t, size or None))         # nm writes no size of 0
-        return syms
+            if letter in STRONG_TYPES and name in comdat:
+                letter = "W"
+            symbols.append((name, letter, size or None if section else None))       # nm writes no size of 0
+        return symbols
     except (struct.error, ValueError, IndexError, UnicodeDecodeError):
         return None
+
+
+def symbol_letter(bind, kind, section, letters):
+    """nm's letter of a symbol, or None for one that is left to the tools. bind 10: one in the whole program (GNU); kind 6: a
+    thread's own."""
+    if bind > 2 and bind != 10 or kind > 2 and kind != 6:
+        return None
+    if section == 0:
+        return "U" if bind != 2 else "v" if kind == 1 else "w"
+    if section == 0xfff2:                                           # common
+        return "C"
+    if bind == 2:
+        return "V" if kind == 1 else "W"
+    if bind == 10:
+        return "u"
+    letter = "a" if section == 0xfff1 else letters[section] if section < len(letters) else None
+    return letter.upper() if letter and bind == 1 else letter
 
 
 def read_symbols(obj):

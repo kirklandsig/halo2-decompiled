@@ -73,6 +73,12 @@ unsigned sound_host_behind(void);
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
+/* Six speakers on a device that takes only two: the front pair, with each of
+   the others as loud on its side as in the stereo mix (routing.c). And the
+   line that says so, once a process. */
+void sound_fold_down(int16_t *pair, const int16_t *six, unsigned frames);
+void sound_tell_folded(const char *output);
+
 /* The outputs (the output table in output.c names them, opens them through
    sound_host_call and starts the queue). Each has what it gives the queue
    and its open, which loads its library at run time and opens the host's

@@ -23,6 +23,10 @@ enum { alsa_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 
 
 static void *library;
 static struct alsa_stream *stream;
+/* The channels the device was opened with: the output's, or two when it
+   refused six (sound_fold_down). The library's usual device takes any
+   number and turns them into its own; one named without that does not. */
+static unsigned device_channels;
 
 static int kept;
 
@@ -97,11 +101,14 @@ static int six_places(const struct alsa_map *map, unsigned char order[6])
    after a suspend), then the same frames are written. */
 static int alsa_play(const int16_t *samples, unsigned frames)
 {
-    unsigned retries = 0, width = sound_output_channels();
+    unsigned retries = 0, width = device_channels;
     int16_t ordered[6 * sound_host_period];
     if (!stream)
         return 0; /* no device yet: the queue looks for one */
-    if (width == 6) {
+    if (width != sound_output_channels()) {
+        sound_fold_down(ordered, samples, frames);
+        samples = ordered;
+    } else if (width == 6) {
         for (unsigned i = 0; i < frames && i < sound_host_period; ++i)
             for (unsigned c = 0; c < 6; ++c)
                 ordered[6 * i + c] = samples[6 * i + alsa_order[c]];
@@ -172,10 +179,11 @@ static void device_order(void)
    (the same one playback opens) is opened without waiting and without the
    library's own channel conversion (flag 0x20000), so it answers with the
    channels it takes itself, and is closed again; nothing is written. A
-   device that takes six channels or more and no fewer has them (a
-   surround device); one that takes six among others (a card that can
-   carry six) has them when it offers a channel map of the six speakers;
-   one that takes fewer than six, or offers no such map, has the pair. */
+   device that takes six channels and no fewer has them (a surround device);
+   one that takes six among others (a card that can carry six) has them when
+   it offers a channel map of the six speakers. One that takes fewer than
+   six, or only more (a studio's interface, whose first two play), or offers
+   no such map, has the pair. */
 enum { alsa_own_channels = 0x20000 };
 struct alsa_shape;
 
@@ -219,7 +227,7 @@ unsigned sound_alsa_speakers(void)
         unsigned fewest = 0, largest = 0;
         if (shape_new(&shape) >= 0 && shape) {
             if (shape_all(device, shape) >= 0 && least(shape, &fewest) >= 0 && most(shape, &largest) >= 0)
-                answer = fewest >= 6 ? 6 : largest < 6 ? 2 : offers_six(lib, device) ? 6 : 2;
+                answer = fewest == 6 || (largest >= 6 && offers_six(lib, device)) ? 6 : 2;
             shape_free(shape);
         }
         close_device(device);
@@ -227,6 +235,11 @@ unsigned sound_alsa_speakers(void)
     if (messages)
         messages(NULL);
     return answer;
+}
+
+static int take_shape(unsigned channels)
+{
+    return set_shape(stream, alsa_s16le, alsa_interleaved, channels, sound_output_rate, 1, alsa_latency_us) >= 0;
 }
 
 const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
@@ -257,10 +270,16 @@ int sound_alsa_open(void)
     if (usable &&
         open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) >= 0 &&
         stream) {
-        if (set_waiting(stream, 0) >= 0 &&
-            set_shape(stream, alsa_s16le, alsa_interleaved, sound_output_channels(), sound_output_rate, 1,
-                      alsa_latency_us) >= 0) {
-            if (sound_output_channels() == 6)
+        int opened = set_waiting(stream, 0) >= 0;
+        device_channels = sound_output_channels();
+        if (opened && !take_shape(device_channels)) {
+            opened = device_channels == 6 && take_shape(2);
+            device_channels = 2;
+            if (opened)
+                sound_tell_folded("alsa");
+        }
+        if (opened) {
+            if (device_channels == 6)
                 device_order();
             return 1;
         }

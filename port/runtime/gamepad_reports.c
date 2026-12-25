@@ -56,7 +56,7 @@
 #include "gamepad_reports.h"
 #include "host_settings.h"
 
-#define PORT_REPORT_PADS 4
+#define PORT_REPORT_PADS 8           /* four that play, each in two halves */
 #define PORT_REPORT_UNREAD 500       /* reports in another form before a word about it */
 #define PORT_REPORT_FINE 0x00110000l /* the library's word for "done" */
 #define PORT_REPORT_BEFORE_MS 40     /* a copy seen before its press, by a busy PC */
@@ -70,6 +70,7 @@
 #define PORT_REPORT_GOES_ON 0x103ul  /* and what its record has until the end; then 0, or why not */
 #define PORT_REPORT_LAST_MS 100      /* how long the last reports are waited for */
 #define PORT_REPORT_LONGEST_MS 2000  /* a report that takes longer is taken back */
+#define PORT_REPORT_SILENT_MS 2000   /* so long without a report from one that has many a second: it is gone */
 
 /* ---- the system's calls, found by name ---- */
 
@@ -130,8 +131,7 @@ static int port_report_load(void *library)
 
 /* ---- the pads ---- */
 
-static struct port_report_pad port_report_pads[PORT_REPORT_PADS] = {
-	{.port = -1, .last_port = -1}, {.port = -1, .last_port = -1}, {.port = -1, .last_port = -1}, {.port = -1, .last_port = -1}};
+static struct port_report_pad port_report_pads[PORT_REPORT_PADS]; /* (one with no name yet was never used) */
 static int port_report_beside; /* a gamepad of the library plays, */
 static long long port_report_newest; /* and when the last one came */
 /* taken before the runtime's own locks, and never with gamepad_windows.c's */
@@ -145,6 +145,7 @@ static const struct port_report_kind *port_report_kind_of(unsigned long model)
 	{
 	case PORT_HOST_PAD_PLAYSTATION: return &port_playstation_kind;
 	case PORT_HOST_PAD_SWITCH: return &port_switch_kind;
+	case PORT_HOST_PAD_JOY_CON: return &port_joy_con_kind;
 	default: return NULL;
 	}
 }
@@ -196,6 +197,14 @@ static unsigned port_report_down(const struct port_report_state *state)
 	for (i = 0; i < PORT_ANALOG_LEFT_TRIGGER; i++)
 		down |= state->analog[i] ? 0x100u << i : 0;
 	return down;
+}
+
+/* the presses that are looked at, and those that were shared so far */
+static void port_report_forget_presses(struct port_report_pad *pad)
+{
+	pad->pressed = 0;
+	pad->down = 0;
+	pad->shared = pad->pushed = 0;
 }
 
 /* looks whether a gamepad of the library shares this pad's presses; 1 when
@@ -302,7 +311,10 @@ static void port_report_publish(struct port_report_pad *pad, const struct port_r
 		port_gamepad_set_state(pad->port, state->buttons, state->analog, state->stick[0], state->stick[1], state->stick[2],
 			state->stick[3]);
 	}
-	if (came)
+	if (came && pad->other_half)
+		fprintf(stderr, "port runtime: gamepads: the two halves of a gamepad (%04lx:%04lx and %04lx:%04lx) play in port %d\n",
+			pad->model >> 16, pad->model & 0xffff, pad->other_half->model >> 16, pad->other_half->model & 0xffff, pad->port + 1);
+	else if (came)
 		fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) plays in port %d\n", pad->kind->name, pad->model >> 16,
 			pad->model & 0xffff, pad->port + 1);
 	pthread_mutex_unlock(&port_report_lock);
@@ -322,15 +334,138 @@ static void port_report_leaves(struct port_report_pad *pad)
 	pad->gone = port_report_milliseconds();
 }
 
-/* the pad at the other end of a wireless adapter went: its port is free */
-static void port_report_left(struct port_report_pad *pad)
+/* ---- a gamepad in two halves ----
+
+   Each of Nintendo's Joy-Con is a device of its own, with a thread of its
+   own, and the game needs both sticks. So a left and a right half play as one
+   gamepad, in the order they come, and a half alone waits, in no port. The
+   left one's record stands for the two: it has the port and the presses that
+   are looked at. When a half goes, the game sees its gamepad go, and the
+   other half waits again. */
+
+/* one thread at a time hands a pad's state on or takes a pad out. Taken before
+   the locks of the table and of gamepad_windows.c. Which halves belong
+   together is changed with the table's lock held as well, so either is enough
+   to read it */
+static pthread_mutex_t port_report_turn_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* the record that has a pad's port */
+static struct port_report_pad *port_report_front(struct port_report_pad *pad)
 {
+	return pad->half == PORT_REPORT_RIGHT_HALF && pad->other_half ? pad->other_half : pad;
+}
+
+static void port_report_tell_half(const struct port_report_pad *pad)
+{
+	const int left = pad->half == PORT_REPORT_LEFT_HALF;
+	fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04lx:%04lx). It plays once the %s one is there too.\n",
+		left ? "left" : "right", pad->model >> 16, pad->model & 0xffff, left ? "right" : "left");
+}
+
+/* puts a half that waits together with the first of the other kind that does,
+   if there is one */
+static void port_report_match(struct port_report_pad *pad)
+{
+	const int is_new = pad->half == PORT_REPORT_WHOLE;
+	struct port_report_pad *other;
 	pthread_mutex_lock(&port_report_lock);
-	port_report_leaves(pad);
+	if (is_new)
+		pad->half = pad->kind->half(pad);
+	for (other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
+		if (other->half != PORT_REPORT_WHOLE && other->half != pad->half && !other->other_half)
+		{
+			pad->other_half = other;
+			other->other_half = pad;
+			break;
+		}
 	pthread_mutex_unlock(&port_report_lock);
-	pad->pressed = 0;
-	pad->down = 0;
-	pad->shared = pad->pushed = 0;
+	if (is_new && !pad->other_half)
+		port_report_tell_half(pad);
+}
+
+/* the state that the game gets from a half's share of it: the other half's
+   put to it, and the record with their port, or NULL while there is no other
+   half. (Of what the console's pad has, neither has anything of the other's) */
+static struct port_report_pad *port_report_join(struct port_report_pad *pad, struct port_report_state *state)
+{
+	const struct port_report_state *other;
+	int i;
+	if (!pad->other_half)
+		port_report_match(pad);
+	pad->share = *state;
+	if (!pad->other_half)
+		return NULL;
+	other = &pad->other_half->share;
+	state->buttons |= other->buttons;
+	for (i = 0; i < PORT_ANALOG_COUNT; i++)
+		state->analog[i] |= other->analog[i];
+	for (i = 0; i < 4; i++)
+		state->stick[i] |= other->stick[i];
+	return port_report_front(pad);
+}
+
+/* a state that a pad has told of */
+static void port_report_take(struct port_report_pad *pad, struct port_report_state *state)
+{
+	struct port_report_pad *front;
+	pthread_mutex_lock(&port_report_turn_lock);
+	front = pad->kind->half ? port_report_join(pad, state) : pad;
+	if (front)
+	{
+		if (port_report_compare(front, state))
+			port_report_give_way(front);
+		port_report_publish(front, state);
+	}
+	pthread_mutex_unlock(&port_report_turn_lock);
+}
+
+/* a pad out of its port, and a half apart from its other one. CLOSED: it was
+   pulled out or switched off, and its place in the table is free */
+static void port_report_out(struct port_report_pad *pad, int closed)
+{
+	struct port_report_pad *front, *other;
+	pthread_mutex_lock(&port_report_turn_lock);
+	pthread_mutex_lock(&port_report_lock);
+	front = port_report_front(pad);
+	port_report_leaves(front);
+	port_report_forget_presses(front);
+	other = pad->other_half;
+	if (other)
+	{
+		other->other_half = pad->other_half = NULL;
+		port_report_tell_half(other);
+	}
+	pad->half = PORT_REPORT_WHOLE;
+	if (closed)
+		pad->open = 0;
+	pthread_mutex_unlock(&port_report_lock);
+	pthread_mutex_unlock(&port_report_turn_lock);
+}
+
+/* whether a pad with steady reports has stopped sending them: it is out of
+   reach, its battery is empty, or a half was taken out of the grip. The system
+   can take long to say so, and the game would go on with the last state. So
+   the pad leaves its port, is sent nothing, and has the port again with its
+   next report. The sending lock held */
+static int port_report_is_silent(struct port_report_pad *pad, long long now)
+{
+	const unsigned heard = __atomic_load_n(&pad->heard, __ATOMIC_ACQUIRE);
+	const int was = pad->silent, stood_still = now - pad->looked_at > PORT_REPORT_SILENT_MS / 2;
+	pad->looked_at = now;
+	/* (the whole program did, as when the PC slept: the pad gets its time anew) */
+	if (heard && !was && stood_still)
+		__atomic_store_n(&pad->heard, (unsigned)now | 1, __ATOMIC_RELEASE);
+	else
+		pad->silent = heard && (int)((unsigned)now - heard) > PORT_REPORT_SILENT_MS;
+	if (pad->silent && !was)
+	{
+		fprintf(stderr, "port runtime: gamepads: nothing comes from the %s (%04lx:%04lx) any more: it is out of reach, or its battery is "
+			"empty. It plays on as soon as it is back.\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
+		port_report_out(pad, 0);
+		if (pad->kind->silent)
+			pad->kind->silent(pad);
+	}
+	return pad->silent;
 }
 
 /* ---- what a pad is sent ---- */
@@ -392,12 +527,14 @@ static int port_report_busy(struct port_report_pad *pad, int *taken)
 	return 0;
 }
 
-/* the same, but waits for the end */
+/* the same, but waits for the end (by the clock: a sleep of a millisecond can
+   take sixteen) */
 static int port_report_busy_for(struct port_report_pad *pad, int milliseconds)
 {
 	const struct timespec step = {0, 1000000L};
+	const long long until = port_report_milliseconds() + milliseconds;
 	int taken;
-	while (port_report_busy(pad, &taken) && milliseconds-- > 0)
+	while (port_report_busy(pad, &taken) && port_report_milliseconds() < until)
 		nanosleep(&step, NULL);
 	return pad->waits;
 }
@@ -463,7 +600,7 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 	int port, open, speeds, taken, waited;
 	pthread_mutex_lock(&port_report_lock);
 	open = pad->open;
-	port = pad->port;
+	port = port_report_front(pad)->port;
 	pthread_mutex_unlock(&port_report_lock);
 	if (!open || pad->ended || pad->refused >= PORT_REPORT_REFUSED_MOST)
 		return;
@@ -474,6 +611,8 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 		port_report_pad_off(pad);
 		return;
 	}
+	if (port_report_is_silent(pad, now))
+		return;
 	waited = pad->waits;
 	if (port_report_busy(pad, &taken))
 	{
@@ -529,15 +668,12 @@ void port_report_pads_send(void)
 void port_report_pads_off(void)
 {
 	const struct timespec step = {0, 1000000L};
-	int i, held = 0;
+	const long long until = port_report_milliseconds() + PORT_REPORT_LAST_MS;
+	int i, held;
 	/* (the sender is let finish, but the thread that crashed may be the one
 	   that has the lock) */
-	for (i = 0; i < PORT_REPORT_LAST_MS && !held; i++)
-	{
-		held = pthread_mutex_trylock(&port_report_send_lock) == 0;
-		if (!held)
-			nanosleep(&step, NULL);
-	}
+	while (!(held = pthread_mutex_trylock(&port_report_send_lock) == 0) && port_report_milliseconds() < until)
+		nanosleep(&step, NULL);
 	for (i = 0; i < PORT_REPORT_PADS; i++)
 	{
 		port_report_pads[i].ended = 1;
@@ -566,20 +702,20 @@ static void *port_report_thread(void *argument)
 		memset(report, 0, pad->length);
 		if (!port_report_calls.read(pad->file, report, pad->length, &got, NULL))
 			break;
+		if (got && report[0] && (report[0] == pad->kind->steady[0] || report[0] == pad->kind->steady[1]))
+			__atomic_store_n(&pad->heard, (unsigned)port_report_milliseconds() | 1, __ATOMIC_RELEASE);
 		switch (got ? pad->kind->read(pad, report, got, &state) : PORT_REPORT_UNREADABLE)
 		{
 		case PORT_REPORT_READ:
 			unread = 0;
-			if (port_report_compare(pad, &state))
-				port_report_give_way(pad);
-			port_report_publish(pad, &state);
+			port_report_take(pad, &state);
 			break;
 		case PORT_REPORT_NOTHING:
 			unread = 0;
 			break;
 		case PORT_REPORT_NOBODY:
 			unread = 0;
-			port_report_left(pad);
+			port_report_out(pad, 0);
 			break;
 		default:
 			if (++unread == PORT_REPORT_UNREAD)
@@ -589,8 +725,9 @@ static void *port_report_thread(void *argument)
 			break;
 		}
 	}
-	/* pulled out, or switched off */
+	/* pulled out, or switched off: it is sent nothing more */
 	pthread_mutex_lock(&port_report_send_lock);
+	pad->ended = 1;
 	if (pad->out)
 	{
 		/* (a report it still had is over before its room is used again) */
@@ -606,10 +743,7 @@ static void *port_report_thread(void *argument)
 	pthread_mutex_unlock(&port_report_send_lock);
 	port_report_calls.close(pad->file);
 	port_report_calls.forget(pad->told);
-	pthread_mutex_lock(&port_report_lock);
-	port_report_leaves(pad);
-	pad->open = 0;
-	pthread_mutex_unlock(&port_report_lock);
+	port_report_out(pad, 1);
 	return NULL;
 }
 
@@ -652,59 +786,89 @@ static int port_report_open(struct port_report_pad *pad)
 	return started ? 1 : -1;
 }
 
+/* a place in the table for the pad of this name, the table's lock held: its
+   own, or one that nobody had, or one whose pad is out. NULL: it is read
+   already, or there is none */
+static struct port_report_pad *port_report_place(const char *name)
+{
+	int k;
+	for (k = 0; k < PORT_REPORT_PADS; k++)
+		if (strcmp(port_report_pads[k].name, name) == 0)
+			return port_report_pads[k].open ? NULL : &port_report_pads[k];
+	for (k = 0; k < PORT_REPORT_PADS; k++)
+		if (!port_report_pads[k].name[0])
+			return &port_report_pads[k];
+	for (k = 0; k < PORT_REPORT_PADS; k++)
+		if (!port_report_pads[k].open)
+			return &port_report_pads[k];
+	return NULL;
+}
+
+/* a record for a pad that is not read yet, or NULL */
+static struct port_report_pad *port_report_new(const struct port_host_pad *found, const struct port_report_kind *kind, int swap_xy)
+{
+	struct port_report_pad *pad;
+	pthread_mutex_lock(&port_report_lock);
+	pad = port_report_place(found->name);
+	if (pad)
+	{
+		if (strcmp(pad->name, found->name) != 0)
+		{
+			pad->last_port = -1;
+			pad->apart = 0;
+		}
+		port_report_forget_presses(pad);
+		pad->like = -1;
+		strcpy(pad->name, found->name);
+		pad->model = found->model;
+		pad->kind = kind;
+		pad->swap_xy = swap_xy;
+		pad->port = -1;
+		pad->told_out = 0;
+		/* (no thread sends to a pad that is not open) */
+		pad->refused = 0;
+		pad->sent = 0;
+		pad->stops = 0;
+		pad->ended = 0;
+		pad->silent = 0;
+		pad->heard = 0;
+		memset(&pad->begun, 0, sizeof(pad->begun));
+		pad->open = 1;
+	}
+	pthread_mutex_unlock(&port_report_lock);
+	return pad;
+}
+
+/* says once of each pad that another program keeps it */
+static void port_report_tell_kept(const struct port_host_pad *found, const struct port_report_kind *kind)
+{
+	static char told[PORT_REPORT_PADS][PORT_HOST_PAD_NAME];
+	static int count;
+	int k;
+	for (k = 0; k < count; k++)
+		if (strcmp(told[k], found->name) == 0)
+			return;
+	if (count == PORT_REPORT_PADS)
+		return;
+	strcpy(told[count++], found->name);
+	fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) is plugged in, but another program keeps "
+		"it for itself. Where that program shows it to Windows as an Xbox pad, the game plays with that.\n",
+		kind->name, found->model >> 16, found->model & 0xffff);
+}
+
 void port_report_pads_search(void *library)
 {
-	static char refused[PORT_REPORT_PADS][PORT_HOST_PAD_NAME]; /* those already named */
-	static int refused_count;
 	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
-	struct port_host_pad pads[8];
-	int count = port_host_other_gamepads(library, pads, 8), i, k, opened;
-	for (i = 0; i < count && i < 8; i++)
+	struct port_host_pad pads[PORT_HOST_PADS];
+	const int count = port_host_other_gamepads(library, pads, PORT_HOST_PADS);
+	int i, opened;
+	for (i = 0; i < count && i < PORT_HOST_PADS; i++)
 	{
-		struct port_report_pad *pad = NULL;
 		const struct port_report_kind *kind = port_report_kind_of(pads[i].model);
+		struct port_report_pad *pad;
 		if (!kind || port_joypad_chosen(pads[i].model) || !port_report_load(library))
 			continue;
-		/* read already, or its own place in the table, or one nobody had,
-		   or one whose pad is out */
-		pthread_mutex_lock(&port_report_lock);
-		for (k = 0; k < PORT_REPORT_PADS; k++)
-			if (strcmp(port_report_pads[k].name, pads[i].name) == 0)
-				pad = &port_report_pads[k];
-		for (k = 0; k < PORT_REPORT_PADS && !pad; k++)
-			if (!port_report_pads[k].name[0])
-				pad = &port_report_pads[k];
-		for (k = 0; k < PORT_REPORT_PADS && !pad; k++)
-			if (!port_report_pads[k].open)
-				pad = &port_report_pads[k];
-		if (pad && pad->open)
-			pad = NULL;
-		if (pad)
-		{
-			if (strcmp(pad->name, pads[i].name) != 0)
-			{
-				pad->last_port = -1;
-				pad->apart = 0;
-			}
-			pad->shared = pad->pushed = 0;
-			pad->like = -1;
-			pad->pressed = 0;
-			pad->down = 0;
-			strcpy(pad->name, pads[i].name);
-			pad->model = pads[i].model;
-			pad->kind = kind;
-			pad->swap_xy = swap && swap[0] == '1';
-			pad->port = -1;
-			pad->told_out = 0;
-			/* (no thread sends to a pad that is not open) */
-			pad->refused = 0;
-			pad->sent = 0;
-			pad->stops = 0;
-			pad->ended = 0;
-			memset(&pad->begun, 0, sizeof(pad->begun));
-			pad->open = 1;
-		}
-		pthread_mutex_unlock(&port_report_lock);
+		pad = port_report_new(&pads[i], kind, swap && swap[0] == '1');
 		if (!pad)
 			continue;
 		opened = port_report_open(pad);
@@ -714,15 +878,8 @@ void port_report_pads_search(void *library)
 		pthread_mutex_lock(&port_report_lock);
 		pad->open = 0;
 		pthread_mutex_unlock(&port_report_lock);
-		for (k = 0; k < refused_count && strcmp(refused[k], pads[i].name) != 0; k++)
-			;
-		if (opened == 0 && k == refused_count && refused_count < PORT_REPORT_PADS)
-		{
-			strcpy(refused[refused_count++], pads[i].name);
-			fprintf(stderr, "port runtime: gamepads: a %s (%04lx:%04lx) is plugged in, but another program keeps "
-				"it for itself. Where that program shows it to Windows as an Xbox pad, the game plays with that.\n",
-				kind->name, pads[i].model >> 16, pads[i].model & 0xffff);
-		}
+		if (opened == 0)
+			port_report_tell_kept(&pads[i], kind);
 	}
 }
 

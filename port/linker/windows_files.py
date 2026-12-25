@@ -13,6 +13,7 @@ from .commands import ONLINE_NATIVE_DEFINE, game_command, with_port_opt
 from .common import LEFT_OUT_FLAG, ROOT, file_size, from_root, plural, run, stem_of, write_table
 from .compiler_errors import first_error
 from .compiles import kept_or_built
+from .leftovers import delete_leftovers, game_names, port_names
 from .port_files import (
     LEFT_OUT_COMPILE, PORT_SOURCE_GLOBS, is_port_test, left_out_failing, left_out_named, left_out_rules, port_files_by_rule,
     port_object_stem
@@ -71,15 +72,16 @@ class WindowsFiles:
         self.compile_start()
 
     def empty_folder(self):
-        """windows/ without what an earlier link left, but for the objects with --reuse."""
+        """windows/ without what an earlier link left, but with --reuse for the objects of today's files."""
         for path in self.out.iterdir() if self.out.exists() else ():
             if path.is_dir() and not path.is_symlink():
                 if not self.args.reuse or path.name not in OBJECT_FOLDERS:
                     shutil.rmtree(path)
             else:
                 path.unlink()
-        for name in OBJECT_FOLDERS:
+        for name, today in zip(OBJECT_FOLDERS, (game_names(self.link.files), port_names(), [unit.stem for unit in self.units()])):
             (self.out / name).mkdir(parents=True, exist_ok=True)
+            delete_leftovers(self.out / name, today)
 
     def run(self, command, **more):
         """A tool, its command and words kept for windows/link.log."""
@@ -130,6 +132,9 @@ class WindowsFiles:
         write_record(record, reuse_record(command, self.link.out, made=made), file)
         return file, obj, ""
 
+    def units(self):
+        return sorted((self.link.out / "keep").glob("*.cpp"))
+
     def compile_units(self):
         """The units the Linux link made of the inline functions. Each is written anew by every link, so it is held to its
         text."""
@@ -153,7 +158,7 @@ class WindowsFiles:
             write_record(record, reuse_record(words, self.link.out, digest=digest, made=made), unit, own=False)
             return obj, True
 
-        units = sorted((self.link.out / "keep").glob("*.cpp"))
+        units = self.units()
         done = dict(zip(units, kept_or_built(units, keep, build, self.args.jobs)))
         self.put_units_in(done)
 

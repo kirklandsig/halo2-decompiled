@@ -278,7 +278,10 @@ static int run_playstation_form(const char *, void *library)
 	g_report_pads[0].report[0] = 0x33;
 	XInitDevices(3, g_device_types);
 	wait_until_opened(0);
-	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	/* (the word about it comes after 500 such reports) */
+	for (DWORD start = GetTickCount(); g_report_pads[0].reads < 510 && GetTickCount() - start < 20000;)
+		Sleep(10);
+	wait_for_changes(0, 0, 100, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "a pad that reports in a form of its own is in no port",
 		seen_in == 0 && seen_out == 0 && g_report_pads[0].opened == 1);
 	report_pad_out(0);
@@ -590,6 +593,27 @@ static int run_playstation_wireless(const char *, void *library)
 	report_pad_in(0);
 	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "one that is in the maker's own form already plays at once", seen_in == 1 && seen_out == 0);
+	/* that form comes many times a second. Once it stops, the pad is out of reach */
+	static XINPUT_FEEDBACK feedback;
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	if (pad)
+		rumble(pad, 0x5000, 0x2000, &feedback);
+	const bool runs = report_motors_reach(0, 0x50, 0x20);
+	g_report_pads[0].silent = 1;
+	const bool gone = changes_are(0, 1);
+	const long writes = g_report_pads[0].writes;
+	TEST_CHECK("XGetDeviceChanges", "one that says nothing any more is out of its port, and is sent nothing", gone && nothing_changes(1000) &&
+		g_report_pads[0].writes == writes);
+	if (pad)
+		XInputClose(pad);
+	g_report_pads[0].silent = 0;
+	TEST_CHECK("XGetDeviceChanges", "and has it again with its next report, and its motors are stopped", changes_are(1, 0) && runs &&
+		report_motors_reach(0, 0, 0));
+	/* on a cable a pad need not tell of what stays the same */
+	report_pad_in(1);
+	const bool there = changes_are(4, 0);
+	g_report_pads[1].silent = 1;
+	TEST_CHECK("XGetDeviceChanges", "one on a cable keeps its port", there && nothing_changes(3000));
 	return test_done();
 }
 

@@ -24,17 +24,32 @@ The campaign's levels are not here: port/play plays those, and a run that lands 
 | --- | --- |
 | `scripts/*.txt` | one path each: a scripted gamepad in the port runtime's format (port/runtime/README.md, "A scripted gamepad") |
 | `run.py` | plays one path or several and writes a table for each |
-| `set.py` | plays the whole set, three copies of the game at a time, and writes one table for all |
-| `windows.py` | what `run.py --windows` needs to play a path on the Windows program |
-| `frames.py` | what `run.py --times` reads: the frames between a press and its finished screen |
-| `settings.py` | measures in a level what each setting of a profile and of a variant does |
-| `games.py` | says how a game ended, whether it kept to its variant's rules, and what the campaign's menus did |
-| `films.py` | knows whether a film plays in front of the screens and ends it; for any runner of the game ("Films, for other runners") |
+| `suite.py` | plays the whole set, three copies of the game at a time, and writes one table for all |
 | `opening.py` | starts the game on one folder a few times and says whether the menu and its music wait for the opening film ("The opening film") |
 | `saves.py` | judges the player's saves a run left, and copies or damages saves for a test |
-| `disk_test_library.c` | goes into a run of the Linux program and notes, keeps or stops each step on the saves' drive |
 | `pictures.py` | compares the pictures two runs kept of the same screens |
-| `test.py` | checks the scripts and all of the above without the game's data |
+| `films.py` | knows whether a film plays in front of the screens and ends it; for any runner of the game ("Films, for other runners") |
+| `test.py` | runs the checks of all this, without the game's data; they are in `tests/`, a file for each subject |
+| `disk_test_library.c` | goes into a run of the Linux program and notes, keeps or stops each step on the saves' drive |
+
+The parts of `run.py` are in `runner/`, those of a path in this order:
+
+| Files in `runner/` | What they do |
+| --- | --- |
+| `arguments.py`, `path_run.py`, `commands.py` | the options; one path's run; the harness's command for it |
+| `scripts.py`, `script_copies.py` | read a script and hold it to its rules; make the copies with longer or shorter waits |
+| `ready.py`, `step_driver.py` | the steps the runner makes itself, and the copies' common clock; when each one is made |
+| `watch.py` | looks at the running game until it ends, and stops it where it must not go on |
+| `linux_program.py`, `windows_program.py`, `processes.py` | find the game's process and its variables' addresses, and end it |
+| `memory.py`, `screens.py`, `gamepads.py`, `session.py`, `facts.py` | what is read of the game: the screens and the row in focus, the buttons, the session and its players, the variant and the end of a game |
+| `pictures_drawn.py`, `press_times.py`, `saves_folders.py` | the frames drawn; what the frames after a press went on; the folders of kept saves |
+| `run_report.py`, `presses.py`, `path_faults.py` | the harness's report; each press with what came of it; whether the path went as written |
+| `tables.py`, `table_text.py`, `screen_names.py` | the three files of a table; the one to read; the source's name for each screen |
+
+What a step measures in a running game is in `measures/`: `steps.py` finds what a step's comment asks
+for, and the other files have a subject each (`gamepad.py` and `profile.py` a player's settings,
+`variant.py` and `places.py` a variant's, `rules.py` a game's rules, `fights.py`, `carrying.py`,
+`vehicles.py` and `markers.py` what the players do, `campaign.py`, `idle.py`, `results.py`).
 
 ## Running it
 
@@ -55,11 +70,11 @@ about two.
 
 **The whole set**, after a change to the port or to the game's source:
 
-    python3 port/menus/set.py                       # every path, on the Linux program
-    python3 port/menus/set.py --windows             # every path, on the Windows program
-    python3 port/menus/set.py --part menus --part lobbies   # parts: menus, lobbies, games, campaign, link-games
-    python3 port/menus/set.py settings 'game-team-*'   # by name or pattern, each with its partners
-    python3 port/menus/set.py --resume              # go on where the last set was stopped
+    python3 port/menus/suite.py                       # every path, on the Linux program
+    python3 port/menus/suite.py --windows             # every path, on the Windows program
+    python3 port/menus/suite.py --part menus --part lobbies   # parts: menus, lobbies, games, campaign, link-games
+    python3 port/menus/suite.py settings 'game-team-*'   # by name or pattern, each with its partners
+    python3 port/menus/suite.py --resume              # go on where the last set was stopped
 
 **Other things to do:**
 
@@ -68,11 +83,11 @@ about two.
     python3 port/menus/run.py --check               # read the scripts, no run
     python3 port/menus/run.py settings --dry-run    # the harness's command, no run
     python3 port/menus/run.py settings --table-only # the table again from the last run
-    python3 port/menus/set.py --list                # the groups in the order they are tried
+    python3 port/menus/suite.py --list                # the groups in the order they are tried
     python3 port/menus/run.py --clean               # delete kept pictures, scratch folders and map copies
 
 `run.py` ends with status 0 only when every path it was given went as written. Ctrl+C or a
-termination request to `set.py`, and a termination request to `run.py`, end the runs that are going,
+termination request to `suite.py`, and a termination request to `run.py`, end the runs that are going,
 write the tables they have, and leave no game running.
 
 ## The settings
@@ -82,24 +97,24 @@ with `# menus:`; the script's value goes before the command line's.
 
 | Setting | Where | What it does |
 | --- | --- | --- |
-| `HALO2_PORT_DRIVE_D` | environment | the folder with the game's data; `--data` on run.py and set.py is the same |
+| `HALO2_PORT_DRIVE_D` | environment | the folder with the game's data; `--data` on run.py and suite.py is the same |
 | `HALO2_PORT_XBE` | environment | your copy of the game's executable, for the paths that start a game |
 | `HALO2_PORT_WINPLAY_PREFIX` | environment | the Wine folder of the Windows runs, so that two people's runs do not wait for each other (port/winplay/README.md) |
-| `LP_NUM_THREADS` | environment | the threads the software renderer draws with; set.py sets 4 when it is unset. Set it for run.py too when more than one copy plays |
-| `--ready SECONDS` | run.py, set.py (90) | the runner makes each press itself, once its screen and row are up, waiting up to SECONDS (5 to 600); see "Presses that wait" |
-| `--draw-frames WHAT` | run.py, set.py (1s) | the port draws only one frame in N (`3`) or one in so many seconds (`1s`, 5 s at most); the game itself plays every frame |
-| `--pace FACTOR` | run.py, set.py | every wait and hold of the script times FACTOR (0.05 to 1). set.py takes 0.1 for one copy with no game, 0.15 for the others |
+| `LP_NUM_THREADS` | environment | the threads the software renderer draws with; suite.py sets 4 when it is unset. Set it for run.py too when more than one copy plays |
+| `--ready SECONDS` | run.py, suite.py (90) | the runner makes each press itself, once its screen and row are up, waiting up to SECONDS (5 to 600); see "Presses that wait" |
+| `--draw-frames WHAT` | run.py, suite.py (1s) | the port draws only one frame in N (`3`) or one in so many seconds (`1s`, 5 s at most); the game itself plays every frame |
+| `--pace FACTOR` | run.py, suite.py | every wait and hold of the script times FACTOR (0.05 to 1). suite.py takes 0.1 for one copy with no game, 0.15 for the others |
 | `--slack SECONDS` | run.py | so many seconds more after each game's start and for its end, for a slow machine that draws every frame |
 | `--parallel` | run.py | plays the scripts of each link tag in a thread of its own |
 | `--spread TAG,TAG` | run.py | with `--parallel`: shares the scripts that give no tag among these |
-| `--windows` | run.py, set.py | plays on the Windows program under Wine (run.py needs `--ready`) |
-| `--relink`, `--no-relink` | run.py, set.py | run.py: link the Windows images again and end; set.py: play on the ones that are there |
+| `--windows` | run.py, suite.py | plays on the Windows program under Wine (run.py needs `--ready`) |
+| `--relink`, `--no-relink` | run.py, suite.py | run.py: link the Windows images again and end; suite.py: play on the ones that are there |
 | `--times` | run.py | counts the frames from each press to its finished screen and what they went on (needs `--ready` and every frame drawn) |
-| `--pictures FOLDER` | run.py, set.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
+| `--pictures FOLDER` | run.py, suite.py | keeps one picture of each screen a press came to (run.py needs `--ready`) |
 | `--look`, `--every-frame` | run.py | keeps the run's pictures, as PNG; reads every drawn frame's numbers (pixels lit, a checksum) and keeps no picture |
 | `--preferences MODE` | run.py, script | what a run with a kept map cache does with the preferences the game left there: `reset`, `frozen`, `kept`; see "Map copies and preferences" |
 | `--cache NAME` | script | keeps the game's map copies under `build/play/cache/NAME` from run to run |
-| `--caches`, `--tags` | run.py | the cache and the link tag of each script in the order given, in place of its own (set.py gives them) |
+| `--caches`, `--tags` | run.py | the cache and the link tag of each script in the order given, in place of its own (suite.py gives them) |
 | `--seconds N`, `--tag TAG` | run.py, script | the run's time limit (300); the build it uses (`menus`; two runs at once need two) |
 | `--online-loopback BASE[,OTHER...]` | script | turns the port's own network on, on this machine's loopback address, with this copy's port base first and the other copies' after it |
 | `--game-start` | script | the script starts a game from a lobby on purpose |
@@ -108,15 +123,14 @@ with `# menus:`; the script's value goes before the command line's.
 | `--saves-given NAME` | script | starts on a copy of saves that no path makes: lay the `u` and `t` folders of kept saves in `build/menus/saves/NAME`, or for the Windows program in `build/menus/windows/saves/NAME`; the set leaves the path out while they are not there |
 | `--saves-harm KIND` | script | with `--saves`: starts on a copy with the newest save damaged (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`) |
 | `--ends SCREEN` | script | the screen the path ends on, when it is not the main menu; `any`, or `dashboard:REASON` for one that leaves the game |
-| `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--sample`, `--every` | script | handed on to port/play/run.py (`--sample` and `--every` on run.py too) |
-| `--copies N`, `--part PART` | set.py | copies of the game at once (3); a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
-| `--resume`, `--table`, `--list`, `--keep-cache` | set.py | go on with the last set; its table as far as it went; the groups; leave the map copies for the next set |
-| `--no-gate`, `--dpad-hold SECONDS` | run.py | for a script from elsewhere that holds the d-pad; see "One tap, one move" |
+| `--env NAME=VALUE`, `--link-arg`, `--graphics`, `--port-opt`, `--every` | script | handed on to port/play/run.py (`--every` on run.py too) |
+| `--copies N`, `--part PART` | suite.py | copies of the game at once (3); a part of the set: `menus`, `lobbies`, `games`, `campaign`, `link-games` |
+| `--resume`, `--table`, `--list`, `--keep-cache` | suite.py | go on with the last set; its table as far as it went; the groups; leave the map copies for the next set |
 | `--no-guard`, `--play-arg OPTION` | run.py | does not stop a run at a campaign screen or a game start; any other option of port/play/run.py |
 
 ## The whole set
 
-`set.py` plays the copies of one system link game together and the groups one after another, never
+`suite.py` plays the copies of one system link game together and the groups one after another, never
 more than three copies of the game at once. Only one set can go at a time, for either program. The
 largest groups go first and smaller ones fill the free places. A path that needs the saves of
 another is played after it, and brings it when only the one is asked for.
@@ -152,8 +166,6 @@ all of this is true:
 - the run ended on the screen the path ends on;
 - every measurement in it says yes.
 
-A wrong text or picture passes; `--look` and `--pictures` are there to look for that.
-
 The tables are in `build/menus/` (`build/menus/windows/` for the Windows program): `NAME.txt` to
 read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with one line for each path. A
 table has the run's settings, each press (the second it came, the second the game read it, the
@@ -167,8 +179,8 @@ names the reason.
 ## How the runner reads the game
 
 A program may read the memory of the programs it started, so run.py reads the game at the addresses
-its build gives each global. Offsets are those of the console's layout; test.py checks them against
-the source with clang.
+its build gives each global. Offsets are those of the console's layout; the checks hold them to the
+source with clang.
 
 | What | How often | Where the game keeps it |
 | --- | --- | --- |
@@ -239,11 +251,11 @@ test.py holds every script to these rules:
   only right after B on the post-game statistics, for a second game.
 - **An OK dialog (8) closes only with A. A choice dialog (7)** opens with its second choice focused:
   up and A take the first, and B is the second.
-- **Copies that play together** need a line in `GROUPS` in set.py, a link tag and a port base each, and
-  each names the others' bases, its own first. The bases in use are 51300 for one copy alone
-  (tag `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to
-  `menus-g`. A game whose base another has takes its network for unplugged, so set.py plays paths
-  that share one apart.
+- **Copies that play together** need a line in `GROUPS` in suite.py, a link tag and a port base each,
+  and each names the others' bases, its own first. The bases in use are 51300 for one copy alone (tag
+  `menus-online`), and 51500, 51600, 51700, 51800 and 51900 for the tags `menus-c` to `menus-g`. A
+  game whose base another has takes its network for unplugged, so suite.py plays paths that share one
+  apart.
 - **A step can ask for a measurement** in braces in its comment: `{probe NAME}` or `{variant ...}`
   (see "A player's settings"), `{game ...}`, `{page N}`, `{session ...}` or `{campaign ...}` (see
   "How a game ends"). `{program stops}` is no measurement: instead of making the step the runner
@@ -286,27 +298,19 @@ script's own seconds, every frame drawn and longer waits at the start and the en
 ### Films, for other runners
 
 The game opens a film before its title screen and takes no other press while it plays, so a runner
-that presses by the clock loses its first presses to it. `films.py` stands alone: load it by its
-path, as one loads port/play/run.py, and give it the running program's memory (`/proc/PID/mem`,
-opened with `buffering=0`), the place of `films.FILM` by the program's own symbols, and a function
-that makes one short press of `films.BUTTON` on the first gamepad.
-
-- A runner that looks at the game all the time keeps a `films.Films(tap)`, calls
-  `look(films.read_film(mem, address), now)` at each look and makes no step while that is true. Its
-  `played` has each film's first and last second. `run.py` does this (`StepDriver.pass_film`).
-- One whose script goes by fixed seconds calls `films.pass_films(mem, address, tap, there)` before
-  the script begins. `there` says whether the title is up, by whatever the runner reads that from;
-  the call gives the seconds it took, by which the script is then moved.
-
-A button ends a film only where the game allows it (`bink_playback_poll_frame_and_skip`), and `read_film` says which.
+that presses by the clock loses its first presses to it. `films.py` ends it for any runner: put
+port/menus on Python's path, import `films`, and give it the running program's memory
+(`/proc/PID/mem`, opened with `buffering=0`), the place of `films.FILM` by the program's own symbols,
+and a function that makes one short press of `films.BUTTON` on the first gamepad. Its first lines say
+how. A button ends a film only where the game allows it (`bink_playback_poll_frame_and_skip`).
 
 ### The opening film
 
-On the console the opening film has nothing under it: it ends, by itself or by a button, the
-picture stays black for three seconds, and then the menu fades in with its music. The game does this
-only when its copy of the menu's map is not there as it starts
-([port/runtime/README.md](../runtime/README.md), "Console paths"). `opening.py` holds a
-program to that order, at a first start and at a later one on the same folder:
+On the console the opening film has nothing under it: it ends, by itself or by a button, the picture
+stays black for three seconds, and then the menu fades in with its music. The game does this only when
+its copy of the menu's map is not there as it starts ([port/runtime/README.md](../runtime/README.md),
+"Console paths"). `opening.py` holds a program to that order, at a first start and at a later one on
+the same folder:
 
     python3 port/menus/opening.py --image build/port/TAG/image-run.elf --root build/menus/opening-root
     python3 port/menus/opening.py --image .../image-msvcrt.exe --windows --root ... --press 8
@@ -320,10 +324,11 @@ with a kept copy does. Where the Windows program finds a place in memory taken a
 (port/runtime/places_windows.c), the reading goes on in the second process and says so.
 
 The exit status is 0 when every start had that order, 1 when one had not, and 2 when one could not be
-judged: the films' decoder (on Windows two files beside the program, [port/library/README.md](../library/README.md)),
-the data's films (`bink`, beside `maps`) or the program's map file is missing, and the words say which.
-A start with no film is timed all the same: the game counts to 100 % on its loading screen while it
-copies the menu's map, and the three seconds of black follow.
+judged: the films' decoder (on Windows two files beside the program,
+[port/library/README.md](../library/README.md)), the data's films (`bink`, beside `maps`) or the
+program's map file is missing, and the words say which. A start with no film is timed all the same:
+the game counts to 100 % on its loading screen while it copies the menu's map, and the three seconds
+of black follow.
 
 ### The film over an idle menu
 
@@ -336,14 +341,10 @@ slower than the clock's on a machine too slow for them. `idle-film` holds the ga
 ## One tap, one move
 
 The game moves a list's focus on the first frame that reads the d-pad down and on every frame from
-the third on, so no fixed hold moves once at every speed; a tap does. A script from elsewhere may
-still hold the d-pad: the runner then stops the game after it has read the press twice and lets it
-go on when the hold is over ("the gate"). `--no-gate` turns that off and `--dpad-hold SECONDS`
-changes the holds (`auto`: from the frame times of the last runs). No script here needs it.
-
-The runtime reads the taps and the second gamepad's steps itself. A line port/play's script reader
-does not know goes to the game through a followed copy of the script instead, under
-`build/menus/run-scripts/`; a line number in a table is always the script's own.
+the third on, so no fixed hold moves once at every speed; a tap does. The runner refuses a script
+that holds the d-pad down. With `--ready` the game follows a copy of the script under
+`build/menus/run-scripts/`, to whose end the runner adds each step; a line number in a table is
+always the script's own.
 
 ## On the Windows program
 
@@ -353,14 +354,14 @@ does not know goes to the game through a followed copy of the script instead, un
 The same scripts are judged by the same rules. port/winplay starts the program under Wine, in a Wine
 folder of its own and with no display. There are two images, one for the paths that play alone, kept
 off the network as on Linux, and one for those whose copies meet on it. A run takes the image that
-is there; it cannot tell that a source file changed, so link again after a change (`set.py --windows`
+is there; it cannot tell that a source file changed, so link again after a change (`suite.py --windows`
 does at its start). A kept map cache is the Linux runs' own: the two programs read each other's
 copies. A run ends as with Ctrl+C, by the program's own handler.
 
 ## A picture of each screen
 
-    python3 port/menus/set.py --pictures build/menus/pictures/linux settings
-    python3 port/menus/set.py --windows --pictures build/menus/pictures/windows settings
+    python3 port/menus/suite.py --pictures build/menus/pictures/linux settings
+    python3 port/menus/suite.py --windows --pictures build/menus/pictures/windows settings
     python3 port/menus/pictures.py build/menus/pictures/linux build/menus/pictures/windows --sheets build/menus/pictures/sheets
 
 `--pictures` keeps the newest picture before each press, drawn 1.2 s after its screen came or later,
@@ -548,12 +549,11 @@ What the scripts rest on, as the source says it and the runs showed it on both p
 - B in a lobby signs that player out while more than one is signed in; the last one's B leaves the
   lobby. A player who quits a game leaves the others in it, the first player too, and can sign in
   again in the lobby.
-- A gamepad that comes out opens a dialog for its port (0x1c to 0x1f), in the menus, in a lobby and
-  in the game, over that player's own pause screen too. A cannot close it while the gamepad of a
-  signed-in player is out (`controller_reconnect_dialog_accepted`); with two out it names the last of them, and the other
-  once that one is back. It covers the whole screen for everybody, but a multiplayer game goes on
-  under it, to its end and its results.
-- Each gamepad has the settings of the profile signed in on it.
+- A gamepad that comes out opens a dialog for its port (0x1c to 0x1f), in the menus, in a lobby and in
+  the game, over that player's own pause screen too. A cannot close it while the gamepad of a
+  signed-in player is out (`controller_reconnect_dialog_accepted`); with two out it names the last of
+  them, and the other once that one is back. It covers the whole screen for everybody, but a
+  multiplayer game goes on under it, to its end and its results.
 
 ### A game
 
@@ -579,8 +579,8 @@ What the scripts rest on, as the source says it and the runs showed it on both p
 ### Teams
 
 Engines 1 and 9 always have teams, engine 7 never, the others as the variant says
-(`game_variant_validate_or_reset`). Change teams is in the pause list only when the variant has teams and lets
-players change them (setting 0x16). The handicap page opens on the player's own value.
+(`game_variant_validate_or_reset`). Change teams is in the pause list only when the variant has teams
+and lets players change them (setting 0x16). The handicap page opens on the player's own value.
 
 Every player starts on team 0, from however many copies, until it picks another: the game balances
 teams in matchmaking only, which needs the online service. The host keeps the team a player asks for
@@ -591,11 +591,12 @@ when the variant has teams, and gives each player its own when it has none.
 A session has a host, whose machine keeps it, and a leader, whose copy may start and end the game,
 take everybody back to the lobby and hand the lead on. At first they are the same copy.
 
-- **The lead is handed on** in the lobby: the leader's B, with one player of its own and three or
-  more machines in the session, opens the squad leader screen (0xb1), which lists the other copies'
+- **The lead is handed on** in the lobby: the leader's B, with one player of its own and three or more
+  machines in the session, opens the squad leader screen (0xb1), which lists the other copies'
   players, the last to join first. A makes that player's copy the leader, whether or not the leader
   hosts. The lead belongs to a machine, not a player. With two machines the host's B asks whether to
-  leave instead (dialog 0x8b, `session_lobby_back_pressed`), and the other machine takes the lobby over.
+  leave instead (dialog 0x8b, `session_lobby_back_pressed`), and the other machine takes the lobby
+  over.
 - **A leader that does not host** starts and ends the game, and has dialog 0xa1; the host then has
   0x37 and no end game.
 - **The leader quits a game:** the lead goes to the session's first machine. **The host quits:**
@@ -608,9 +609,9 @@ take everybody back to the lobby and hand the lead on. At first they are the sam
   and at the results alike. If it hosted, another takes the session over, which is settled some 20 s
   later, and the lobby, the results or the game goes on there. The round's clock stands still while
   nobody hosts, so that round lasts longer than its limit (10 and 23 s in two runs).
-- **With two or more others left**, each of them asks to be the host, and the others follow the one that
-  reaches the most machines; of those that reach as many, the one with the better line, and then the
-  one that joined first (`network_session_handle_election`).
+- **With two or more others left**, each of them asks to be the host, and the others follow the one
+  that reaches the most machines; of those that reach as many, the one with the better line, and then
+  the one that joined first (`network_session_handle_election`).
 - **The first host can come back** as a guest: it finds the new host's lobby in its games list.
 
 ### Map copies and preferences
@@ -624,7 +625,7 @@ beside them: the last game type, the last profile of each gamepad, the main menu
 - `reset` (the default) deletes them, so the lobby opens on the game's own defaults; the game then
   copies its maps again;
 - `frozen` gives every run the preferences the first such run found, and the copies stay. Fill the
-  cache with a path that leaves the default game type and map (set.py takes
+  cache with a path that leaves the default game type and map (suite.py takes
   `game-split-screen-statistics`): a list opens on what was played last, and a path that counts on
   another row goes wrong;
 - `kept` leaves them as the last run left them.
@@ -635,12 +636,10 @@ Two pages of the settings hold everything a player can set: the profiles and the
 (There is no page for the display or the volume.) The `settings-*` and `variant-*` paths change
 them, start a level, and start the program again on the saves they left.
 
-    python3 port/menus/set.py 'settings-*' 'variant-*'
-
-**A measurement** (`settings.py`) is asked for in a step's comment. Before the step with `{probe
-NAME}` the runner plays that step's gamepad by itself for some twenty seconds and reads what came of
-it. The table says of each setting what the profile asks, what the level showed, and yes or WRONG.
-What a setting should do comes from the game's own code:
+**A measurement** is asked for in a step's comment. Before the step with `{probe NAME}` the runner
+plays that step's gamepad by itself for some twenty seconds and reads what came of it. The table
+says of each setting what the profile asks, what the level showed, and yes or WRONG. What a setting
+should do comes from the game's own code:
 
 | Setting | Read by | What is measured |
 | --- | --- | --- |
@@ -664,16 +663,16 @@ kept NAME}` as it is saved (every setting of the pages played must have another 
 value.
 
 **The places for vehicles** are watched with `{variant places NAME}`. A map says what stands at each
-place and how many seconds an empty one waits. Settings 0x4c to 0x52 choose instead of the map for
-the places of kinds 1 to 7 (`c_engine_equipment::choose`), and 0x4b changes the wait (`game_engine_update_map_items`):
-never, half as long, twice as long. The menu lists three values, the map's own, twice as long and
-never; half as long is in no menu and in none of the 39 built-in variants, so no player can choose
-it. The table says for each kind whether what stands there is what was asked for, and in the line
-`respawn` whether every empty place's wait is, and after how many seconds of the game each wait ran
-out. A place is empty from the start where neither the map nor the variant names a vehicle for it:
-when its wait runs out the game places nothing and begins the wait again (`game_engine_create_map_item`), so
-there the setting shows in the seconds only. The watch lasts until every wait has run out, 220 s at
-most; a wait longer than 150 s is judged by what is left of it.
+place and how many seconds an empty one waits. Settings 0x4c to 0x52 choose instead of the map for the
+places of kinds 1 to 7 (`c_engine_equipment::choose`), and 0x4b changes the wait
+(`game_engine_update_map_items`): never, half as long, twice as long. The menu lists three values, the
+map's own, twice as long and never; half as long is in no menu and in none of the 39 built-in
+variants, so no player can choose it. The table says for each kind whether what stands there is what
+was asked for, and in the line `respawn` whether every empty place's wait is, and after how many
+seconds of the game each wait ran out. A place is empty from the start where neither the map nor the
+variant names a vehicle for it: when its wait runs out the game places nothing and begins the wait
+again (`game_engine_create_map_item`), so there the setting shows in the seconds only. The watch lasts
+until every wait has run out, 220 s at most; a wait longer than 150 s is judged by what is left of it.
 
 **A value that no menu offers** is put in with `{variant puts SETTING-VALUE}`, both in hexadecimal:
 `{variant puts 4b-2}` in the comment of the B that saves a variant writes 2 into setting 0x4b of the
@@ -682,13 +681,13 @@ One value outside its setting's range (`game_variant_validate_or_reset`), and th
 saved with the game's defaults; the tests hold every script to those ranges.
 
 **Kept saves.** `--saves-new NAME` keeps the two drives the game saves on in `build/menus/saves/NAME`,
-empty at first; `--saves NAME` starts a run on them. set.py deletes them at the end.
+empty at first; `--saves NAME` starts a run on them. suite.py deletes them at the end.
 
 ## How a game ends
 
-    python3 port/menus/set.py 'end-*' 'rules-*' 'campaign-*'
+    python3 port/menus/suite.py 'end-*' 'rules-*' 'campaign-*'
 
-`games.py` looks at the running game ten times a second and keeps, for each game that is played, its
+The runner looks at the running game ten times a second and keeps, for each game that is played, its
 rounds, its scores, each death with its wait and the next life, and its end. A step's comment asks
 for a verdict, given before the press is made:
 
@@ -760,17 +759,18 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 - **The campaign.** The main menu's first entry opens 0xda. Without a saved game it lists a new
   campaign and the cooperative game, with one the saved game first. A new campaign goes through the
   list of levels (0xb, only those reached so far) and the difficulty (0xc, which opens on the one
-  chosen there last, whatever the saved game's is) to the level. The cooperative game goes through the sign-in (0x1e) to a lobby whose
-  squad settings are the level, the difficulty and the way back to a multiplayer lobby. The pause
-  screen (0x12) has five entries: resume, back to the last save, restart, the settings, save and
-  quit; the third and the last ask first. The game's ticks stand still under it. A level keeps its
-  first save at a place its script names; until then "back to the last save" begins the level again
-  (`game_state_restore_last_save`), and "save and quit" keeps the moment the pause was asked for
-  (`game_state_save_to_profile`), from which the saved game goes on. Its way out leads to the main menu, and
-  to the title after a cooperative game (`main_perform_quit` gives the menus another reason then).
-- **A cooperative game is never saved** (`main_perform_quit`, `game_state_save_to_profile`): the pause screen's last
-  entry is quit, its dialog says that the level's progress is lost, and the saved game of the player
-  who started it stays the one it was.
+  chosen there last, whatever the saved game's is) to the level. The cooperative game goes through the
+  sign-in (0x1e) to a lobby whose squad settings are the level, the difficulty and the way back to a
+  multiplayer lobby. The pause screen (0x12) has five entries: resume, back to the last save, restart,
+  the settings, save and quit; the third and the last ask first. The game's ticks stand still under
+  it. A level keeps its first save at a place its script names; until then "back to the last save"
+  begins the level again (`game_state_restore_last_save`), and "save and quit" keeps the moment the
+  pause was asked for (`game_state_save_to_profile`), from which the saved game goes on. Its way out
+  leads to the main menu, and to the title after a cooperative game (`main_perform_quit` gives the
+  menus another reason then).
+- **A cooperative game is never saved** (`main_perform_quit`, `game_state_save_to_profile`): the pause
+  screen's last entry is quit, its dialog says that the level's progress is lost, and the saved game
+  of the player who started it stays the one it was.
 
 ## The player's saves
 
@@ -778,7 +778,7 @@ The port keeps each profile and each variant in a folder of its own on the saves
 the save's name, which makes the folder a save, and the game's file, which ends in a signature over
 the rest. The game lists every save that has a name and takes only one whose signature is right.
 
-    python3 port/menus/set.py 'saves-*'
+    python3 port/menus/suite.py 'saves-*'
 
 A program can end in the middle of a save. `disk_test_library.c` goes into a run of the Linux
 program, notes every step on the saves' drive, and can keep the state before each, end the program
@@ -838,9 +838,9 @@ What it shows:
   textures itself for 12 to 17 % of it, also those of a screen it had drawn before
   (`port_vk_texture_filled` in port/graphics). A graphics card would take the wait away and not the
   decoding; no path has been played on one.
-- **Linux and Windows are alike**, and the seconds follow the machine's load. A quiet machine draws
-  more frames in the same animation. The 60 presses that open another screen take 0.8 s there at the
-  median, 0.5 s of it the animation itself; the others, a move in a list for one, 0.1 s:
+- **Linux and Windows are alike**, and the seconds follow the machine's load. On a quiet one the 60
+  presses that open another screen take 0.8 s at the median, 0.5 s of it the animation itself; the
+  others, a move in a list for one, 0.1 s:
 
 | Program | Presses | Frames, median | Processor time of a frame, median | Seconds, median | The machine's load |
 | --- | --- | --- | --- | --- | --- |
@@ -863,12 +863,13 @@ that). Of the rest:
 - those that need a user signed in to the online service, which the port answers as unreachable:
   0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8, 0xd9, 0xe6, 0xec;
 - two that nothing in this build opens: 0xcb, the legal notice (its flag is only ever cleared), and
-  0x11, the maps from the second kind of variant list (`variant_game_engine_type_screen_load_with_maps` has no caller).
+  0x11, the maps from the second kind of variant list
+  (`variant_game_engine_type_screen_load_with_maps` has no caller).
 
 ## What is not done
 
 - No path has been played on a real gamepad, on a screen, or with more than three copies in one set.
-- No path notices a wrong text or picture; `pictures.py` only says where the two programs differ.
+- No path notices a wrong text or picture: `--look` keeps them, and `pictures.py` says where two runs differ.
 - The voice mask and appearing offline are checked as kept, not by what they change.
 - A full disk has been tried on the Linux program only.
 - Markers have been looked for with one player only: not what a player sees of a flag, a bomb or a ball
@@ -877,8 +878,7 @@ that). Of the rest:
 
 ## The checks
 
-    python3 port/menus/test.py              # every check, four at a time (-j N for another number)
-    python3 port/menus/test.py -k ready     # the checks with "ready" in their name
+    python3 port/menus/test.py -k ready     # the checks with "ready" in their name; all without -k (-j N: N at a time)
 
 They need Python 3 and clang (a check that needs a 32-bit build is skipped where clang makes none)
 and no game data: every data setting is cleared first, and small programs that lay their memory out
@@ -894,8 +894,7 @@ like the game stand in for it. They hold, among other things:
   the commands for both programs;
 - **the measurements**: a stand-in level where one setting at a time does something else, which must
   be caught; every step of a save;
-- **the films**: made-up starts in the console's order and in the wrong ones, each of which is named, with
-  no film, and of a program that starts itself again; an idle title whose film is wrong;
+- **the films**: made-up starts in the console's order and in wrong ones, each of which is named;
 - **the set**: every script in a group with the partners its settings name, never more than three
   copies, no two runs on one tag, cache or network port, a stopped set that goes on;
 - **the pictures**: a missing, a cut and a moved line are different, a moving backdrop is not.

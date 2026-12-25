@@ -31,7 +31,7 @@ game files and the first start.
 | the first start: the build, then the game | about a minute to the window | about 110 MB |
 | each later start | about 2 seconds to the window | none |
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, allow about 2 GB in play |
-| the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 MB in each folder |
+| the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 to 9 MB in each folder |
 
 Allow about 2.5 GB beside the tools and the disc files. If you start from an
 image, allow another 4 to 5 GB for the extracted files.
@@ -102,7 +102,8 @@ the folder and either `DIR.zip` or `DIR.tar.gz`.
   `HALO2_PORT_*` or `PORT_ONLINE_*`. Windows stores it in the program. The environment takes priority
   over `settings.txt`, which takes priority over the defaults in `HALO2_PORT_FILE_FIRST`.
 - `--jobs N` limits simultaneous compiles. Arguments after `--` go to `port/link.py`.
-  `--built TAG` packages existing programs from `build/port/TAG` and takes no link arguments.
+  `--built TAG` packages existing programs from `build/port/TAG` and takes no link arguments. One that was linked before
+  the source changed is refused: `built-from.txt` would name a commit it is not of.
 
 **What the folders need.** The Linux folder maker accepts only `libc.so.6` and `libm.so.6` as linked libraries,
 with names through glibc 2.35 (Ubuntu 22.04). The runtime test checks a stricter limit of 2.34.
@@ -136,7 +137,7 @@ What the game does without each:
 | the music's decoder | plays without its music, and says so |
 
 It does not start on Ubuntu 20.04 and Debian 11 (version 2.31), on the systems of Red Hat's version 8 (2.28), or where
-there is another C library (Alpine). Of the 246 names the program asks the C library for, 37 are newer than 2.31. Each
+there is another C library (Alpine). Of the 245 names the program asks the C library for, 38 are newer than 2.31. Each
 has an older form or the kernel's own call behind it, so an older system could be reached; the port does not do it.
 
 `check-pc.sh` runs on a system with no 32-bit part at all, looks for each and ends with the one command that installs
@@ -257,10 +258,10 @@ whole folder gets no line, and neither do missing films.
 **A map that is damaged inside** has its line once the game has met it. The look does not read 4 GB, but the game reads
 each map whole: it plays from a copy on its own drive and holds the copy to the checksum in the map's header. After three
 tries in vain it gives the map up, goes back to its menu and shows a box that speaks of a dirty or damaged disc. (Where it
-was the next level's map, the A button on that box ends the program.) Which file it was it says nowhere. So the program
-looks at the game's table of failed copies once a second and once more at its end (`start.cpp`), finds out what is wrong
-with such a file, and says it, each file once: in the log and in a message window. A level's next map is copied while the
-level is played, so its line comes before the level ends.
+was the next level's map, the A button on that box ends the program. A system link lobby stays, and says that the map
+failed to load.) Which file it was it says nowhere. So the program looks at the game's table of failed copies once a
+second and once more at its end (`start.cpp`), finds out what is wrong with such a file, and says it, each file once: in
+the log and in a message window. The next level's map is copied during a level, so its line comes before the level ends.
 
 | The map the game gave up | What the line says |
 | --- | --- |
@@ -320,7 +321,7 @@ function of one thing, the `Link` (`state.py`): it reads there what the steps be
 | Files | What they do |
 | --- | --- |
 | `options.py`, `tools_needed.py`, `tag_folder.py` | the command line, the tools looked for before anything is built, the folder one link works in |
-| `commands.py`, `compiles.py`, `reuse.py`, `compiler_errors.py` | how a file is compiled, several at once, when an earlier object is kept, and what a compiler said |
+| `commands.py`, `compiles.py`, `reuse.py`, `leftovers.py`, `compiler_errors.py` | how a file is compiled, several at once, when an earlier object is kept and when it is deleted, and what a compiler said |
 | `game_files.py`, `port_files.py`, `inline_units.py`, `stand_ins.py` | the objects: the game's, the port's, the units for inline functions, `--stand-in` |
 | `source_index.py`, `names.py`, `objects.py`, `host.py` | what is read: the source's text, the names' spellings, objects and programs, the PC's libraries |
 | `linux_names.py`, `runtime_calls.py`, `replacements.py`, `own_copies.py`, `link_copies.py`, `doubled.py`, `joined_names.py` | what is changed in the copies that the linkers take, a section below for each |
@@ -414,7 +415,7 @@ one aligned step that faults on the game's stack. The port's own code keeps the 
 A function that is inline in its own file and called from other files gets no copy a linker could take. For each file
 that defines one, link.py compiles a generated unit (`keep/<file>.cpp`) that includes the game file and uses each
 such function; the unit's object takes the file's place. `keep.tsv` says which form kept each. In the port's link
-these are 71 functions of 50 files, and 109 of 75 with `--game-opt 2`, where more functions are expanded in place
+these are 71 functions of 51 files, and 111 of 76 with `--game-opt 2`, where more functions are expanded in place
 and lose their copy. No compiler flag does the same.
 
 ### An optimised game build
@@ -425,7 +426,7 @@ worth:** its own code then takes about two thirds of the time for each frame.
 Plain `-O2` would hang before the title screen: the game waits in places for memory that another thread writes, plain
 memory by the language's rules, and the compiler may read it once and keep the answer. The console's compiler did
 not. link.py therefore adds flags that take away what clang would assume and the game's source does not keep to. The
-last column is how many of some 1,830 objects each one changes at `-O2`, beside the others:
+last column is how many of some 1,870 objects each one changes at `-O2`, beside the others:
 
 | Flag | What it keeps | Objects |
 | --- | --- | --- |
@@ -534,8 +535,7 @@ Optimised code may name such a place and never read it (a loop that counts from 
 is left out with `--game-opt`, and of the port's C files, which are always optimised, it reads the start values only.
 
 An index or a pointer known only while the game plays is found by a program with the compiler's own checks
-(`--flag=-fsanitize=...` for the game's files). What it finds in the game is the console's own, except where "What the
-link needs next" says otherwise.
+(`--flag=-fsanitize=...` for the game's files). What it finds is the console's own, but for "What the link needs next", 3.
 
 ### A campaign saved by another build
 
@@ -582,15 +582,13 @@ a Windows build of the port needs"). It takes the lists and commands from their 
 - the start is the port's own, and the import libraries are made from the export lists of a folder of 32-bit DLLs;
 - one program is linked for each C library the folder has.
 
-When one cannot be made, link.py ends with status 7, and its last line says why: the linker's first error, or what the PC
-lacks for such a link. The Linux program is there all the same.
-
 A name that one of the port's own files uses and an image lacks fails the step, each on a line of its own (status 4),
 as a function of the game's does ("A program with a function missing"); `--allow-missing` goes on. A port file that
 does not compile, for Linux or for Windows, fails its link too (status 3), named with the compiler's first error;
 `--allow-left-out` goes on without it. A program that is not made for any other reason, such as a name defined twice
-or a tool that is missing, fails the link as well (status 7). GCC alone leaves out a port file that reads one of the game's headers with inline
-assembly, as it does the game's own files.
+or a tool that is missing, fails the link as well (status 7), and the last line says why; the Linux program is there all
+the same. GCC alone leaves out a port file that reads one of the game's headers with inline assembly, as it does the
+game's own files.
 
 **Both programs are held against each other at every such link** (`two_programs_test.py`, a few seconds), because one
 line of the game's source may not become the same in both, and then a network game between the two systems drifts
@@ -764,7 +762,8 @@ for the console settings, measurements and test switches.
 
 `--reuse` keeps every object whose source, headers, compilers and command are what they were, and what was read in each
 unchanged file. It compares the texts: a file with an old date and another text is compiled, and one with a new date and
-the same text is not. A tag can begin from a copy of another tag's `obj/`.
+the same text is not. A tag can begin from a copy of another tag's `obj/`. What an earlier link left for a file that is not
+in the tree any more is deleted.
 
 ## The tests
 
@@ -777,7 +776,7 @@ image and every game file in the others is made up by the test itself.
 | `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine, there at the system's own windows too | under a minute |
 | `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on 50 made-up PCs that each lack something; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
 | `python3 port/link/player_folder_test.py game --program FILE --data COPY` | the game itself on such PCs, each library missing in its turn, and from the menu on the other system. The one test here that needs the game's files; `--xbe FILE` where the executable is not in COPY, `--only NAME,NAME` for some | 1 minute each |
-| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game: whole, with a hole, without the network, as another game on each system, with a variable the port names wrongly, and with a Windows program that cannot be made | 1 minute |
+| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game: whole, with a hole, without the network, as another game on each system, with a variable the port names wrongly, with a Windows program that cannot be made, and after a file got another name | 1 minute |
 | `python3 port/link/same_objects_test.py` | that a change leaves every game object as it was, against the last commit ("A change that must change nothing") | seconds; 2 minutes when a header that every file reads is another one |
 | `python3 port/link/link_test.py` | link.py and every file here, with the port's compiler | 2 to 5 minutes |
 | `python3 port/link/link_test.py --target linux` | the same in a clang link with Linux names | 2 to 3 minutes |

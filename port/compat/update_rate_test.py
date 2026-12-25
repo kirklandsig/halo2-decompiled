@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/compat/update_rate_test.py: what of the game runs once per update and what once per drawn picture, counted.
 
-    python3 port/compat/update_rate_test.py                                   # the small program alone, no game data
+    python3 port/compat/update_rate_test.py                 # the small program and the README's names, no game data
     python3 port/compat/update_rate_test.py --tag TAG --data FOLDER --script FILE [--seconds N] [--list FILE]
     python3 port/compat/update_rate_test.py --tag TAG --counts FILE [--list FILE]     # a kept count, read again
 
@@ -17,7 +17,8 @@ The program is one of port/link.py's for Linux, with a call at the start of each
 FOLDER is the one that holds the player's maps folder (only read), FILE a script for the gamepad that reaches a game
 (port/play/scripts). The run has its own scratch folder under build/, which is deleted at the end.
 
-The small program is made and counted first: it has a function of each kind, and the sorting has to find them.
+The small program is made and counted first: it has a function of each kind, and the sorting has to find them. And each
+function that the README's tables name has to be in the game's source, where a renaming leaves a README behind.
 
 Needs Linux, nm and clang with a 32-bit host C library. The exit status is 0 when everything agrees, 1 when something does
 not, 2 when there is no program to start."""
@@ -34,6 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 COUNTER = Path(__file__).with_name("update_rate_test_count.c")
+README = Path(__file__).with_name("README.md")
 KINDS = ("no game", "campaign", "several players", "menus")
 LEAST = 40  # pictures of a sort that make its mean worth reading
 
@@ -207,6 +209,31 @@ def report(program, counts, list_file):
     return bool(met) and not wrong
 
 
+def names_in_source():
+    """Whether the functions that the README's tables name are in the source: a row's own in the files beside them."""
+    text = README.read_text()
+    part = text[text.index("## The console's picture and its clock"):text.index("## The tests")]
+    source = {path.name: path.read_text(errors="replace") for path in (ROOT / "src").glob("*.cpp")}
+    where = collections.defaultdict(set)
+    for file, code in source.items():
+        for name in re.findall(r"^\w[^;{}()\n]*?\b(\w+)\(", code, re.M):
+            where[name].add(file)
+    gone, count = [], 0
+    for line in part.splitlines():
+        cells = line.split("|")
+        own = set(re.findall(r"`(\w+)`", cells[1])) if len(cells) > 3 else set()
+        beside = set(re.findall(r"\w+\.cpp", cells[2])) if own else set()
+        for name in set(re.findall(r"`([a-z]\w+)`", line)):
+            if name.startswith("g_"):
+                continue        # (a variable)
+            count += 1
+            if not where[name] or name in own and beside and not where[name] & beside:
+                gone.append(name)
+    print("the README's tables: %d functions named%s" % (count, ", not where they say: " + ", ".join(gone) if gone else
+                                                         ", each where they say"))
+    return not gone
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tag", help="the program's folder, build/port/TAG")
@@ -220,7 +247,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that a run told to stop ends its game and clears up
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="update-rate-", dir=ROOT / "build") as folder:
-        good = small_program(folder)
+        good = small_program(folder) and names_in_source()
         if not args.tag:
             return 0 if good else 1
         program = ROOT / "build" / "port" / args.tag / "image-run.elf"

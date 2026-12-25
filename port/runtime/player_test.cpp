@@ -16,8 +16,8 @@
      line between their pieces;
    - say, note: a line for the player, with and without a message;
    - hold: the game's begin, and the end once the standard input ends;
-   - crash, crash-library, crash-thread, divide, abort: the ends by a
-     fault; with PORT_TEST_HANDLER the program has its own handler of a bad
+   - crash, crash-library, crash-nowhere, crash-thread, divide, abort: the
+     ends by a fault; with PORT_TEST_HANDLER the program has its own handler of a bad
      address, put in before the runtime's. */
 
 #include "test.h"
@@ -176,6 +176,14 @@ static DWORD WINAPI fault_thread(void *)
 /* where what a fault would give goes, so the compiler keeps the fault */
 static volatile DWORD g_never;
 
+/* a call through a pointer that holds nothing (volatile, so that the compiler makes nothing of it) */
+static void (__cdecl *volatile g_nowhere)(void);
+static __declspec(noinline) void call_nowhere()
+{
+	g_nowhere();
+	g_nowhere = NULL; /* so that the call is no jump */
+}
+
 static void ends()
 {
 	const char *volatile no_text = NULL;
@@ -195,6 +203,12 @@ static void ends()
 		printf("library at 0x%08lx\n", (unsigned long)library[1]);
 		fflush(NULL);
 		g_never = length(no_text);
+	}
+	if (mode_is("crash-nowhere"))
+	{
+		printf("called in 0x%08lx\n", (unsigned long)call_nowhere);
+		fflush(NULL);
+		call_nowhere();
 	}
 	if (mode_is("crash-thread"))
 	{

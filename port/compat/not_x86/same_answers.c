@@ -196,42 +196,76 @@ static void processor_state(void)
 #endif
 }
 
+/* the made-up values for a call, in words; how many words */
+static int make_values(const char *kinds, uint64_t *state, uint32_t *in)
+{
+	int k = 0;
+	for (; *kinds && k < 2 * VALUES - 1; kinds++) {
+		union { double d; uint32_t u[2]; } wide;
+		union { float f; uint32_t u; } v;
+		switch (*kinds) {
+		case 'p': in[k] = MEMORY + (uint32_t)(k + 1) * 0x400u; k++; break;
+		case 'f': in[k++] = float_bits(state); break;
+		case 'd': v.u = float_bits(state); wide.d = v.f; in[k++] = wide.u[0]; in[k++] = wide.u[1]; break;
+		case 'l': in[k++] = small_number(state); in[k] = (int32_t)in[k - 1] < 0 ? 0xffffffffu : 0; k++; break;
+		case '1': in[k++] = next(state) & 1; break;
+		default: in[k++] = small_number(state); break;
+		}
+	}
+	return k;
+}
+
+/* the values, and the first words of the memory that a pointer among them leads to */
+static void print_values(const char *kinds, const uint32_t *in, int count, const uint32_t *memory)
+{
+	printf("%s:", kinds);
+	for (int i = 0; i < count; i++)
+		printf(" %08x", in[i]);
+	printf("\n");
+	for (int i = 0; i < count; i++)
+		if (in[i] - MEMORY < MEMORY_WORDS * 4 - 32 && !(in[i] & 3)) {
+			printf("  at %08x:", in[i]);
+			for (int w = 0; w < 8; w++)
+				printf(" %08x", memory[(in[i] - MEMORY) / 4 + w]);
+			printf("\n");
+		}
+	fflush(stdout);
+}
+
+/* the words of the memory that the call has changed */
+static void note_changes(struct answer *a, const uint32_t *memory)
+{
+	a->sum = 2166136261u;
+	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
+		uint32_t word = memory[i];
+		if (word == before[i])
+			continue;
+		word = plain(word);
+		if (a->changed < KEPT) {
+			a->words[a->changed][0] = i * 4;
+			a->words[a->changed][1] = word;
+			a->words[a->changed][2] = before[i];
+		}
+		a->changed++;
+		a->sum = (a->sum ^ i) * 16777619u;
+		a->sum = (a->sum ^ word) * 16777619u;
+	}
+}
+
+/* one call and its answer */
 static void one(int number, int trial, struct answer *a, int print)
 {
 	uint32_t *memory = (uint32_t *)(uintptr_t)MEMORY, in[2 * VALUES], out[2] = { 0, 0 };
 	uint64_t state = (uint64_t)number * 1000003u + (uint64_t)trial * 7919u + 17;
-	int k = 0;
+	int count;
 	memset(a, 0, sizeof *a);
 	a->row = (uint32_t)number;
 	a->trial = (uint32_t)trial;
 	fill(memory, trial % 5, &state);
 	memcpy(before, memory, MEMORY_WORDS * 4);
-	for (const char *kind = rows[number].kinds; *kind && k < 2 * VALUES - 1; kind++) {
-		union { double d; uint32_t u[2]; } wide;
-		union { float f; uint32_t u; } v;
-		switch (*kind) {
-		case 'p': in[k] = MEMORY + (uint32_t)(k + 1) * 0x400u; k++; break;
-		case 'f': in[k++] = float_bits(&state); break;
-		case 'd': v.u = float_bits(&state); wide.d = v.f; in[k++] = wide.u[0]; in[k++] = wide.u[1]; break;
-		case 'l': in[k++] = small_number(&state); in[k] = (int32_t)in[k - 1] < 0 ? 0xffffffffu : 0; k++; break;
-		case '1': in[k++] = next(&state) & 1; break;
-		default: in[k++] = small_number(&state); break;
-		}
-	}
-	if (print) {
-		printf("%s:", rows[number].kinds);
-		for (int i = 0; i < k; i++)
-			printf(" %08x", in[i]);
-		printf("\n");
-		for (int i = 0; i < k; i++)
-			if (in[i] - MEMORY < MEMORY_WORDS * 4 - 32 && !(in[i] & 3)) {
-				printf("  at %08x:", in[i]);
-				for (int w = 0; w < 8; w++)
-					printf(" %08x", memory[(in[i] - MEMORY) / 4 + w]);
-				printf("\n");
-			}
-		fflush(stdout);
-	}
+	count = make_values(rows[number].kinds, &state, in);
+	if (print)
+		print_values(rows[number].kinds, in, count, memory);
 	stopped = 0;
 	if (sigsetjmp(back, 1) == 0) {
 		clear_stack();
@@ -248,21 +282,7 @@ static void one(int number, int trial, struct answer *a, int print)
 		return;
 	a->result[0] = plain(out[0]);
 	a->result[1] = out[1];
-	a->sum = 2166136261u;
-	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
-		uint32_t word = memory[i];
-		if (word == before[i])
-			continue;
-		word = plain(word);
-		if (a->changed < KEPT) {
-			a->words[a->changed][0] = i * 4;
-			a->words[a->changed][1] = word;
-			a->words[a->changed][2] = before[i];
-		}
-		a->changed++;
-		a->sum = (a->sum ^ i) * 16777619u;
-		a->sum = (a->sum ^ word) * 16777619u;
-	}
+	note_changes(a, memory);
 }
 
 /* what the game does before main: its variables' starting values. One that needs the missing side is left */
@@ -286,77 +306,99 @@ static int starts(void)
 	return count;
 }
 
-static char **words;
+/* one call, with everything that is known of it */
+static void show(int number, int trial)
+{
+	showing = 1;
+	alarm(60);
+	one(number, trial, shared, 1);
+	printf("status %u, result %08x %08x, %u words changed, sum %08x\n", shared->status, shared->result[0], shared->result[1],
+		shared->changed, shared->sum);
+	if (shared->status)
+		printf("stopped at %08lx, called from %08lx, on the address %lx\n", (unsigned long)stop_place, (unsigned long)stop_caller,
+			(unsigned long)stop_address);
+	for (uint32_t i = 0; i < shared->changed && i < KEPT; i++)
+		printf("  %04x: %08x -> %08x\n", shared->words[i][0], before[shared->words[i][0] / 4], shared->words[i][1]);
+}
+
+/* the calls of a function from one trial on, in a process of its own, until one stops; how that process ended, or -1 */
+static int call_in_a_process(int number, int trial, int trials)
+{
+	int how = 0;
+	for (int i = trial; i < trials; i++)
+		shared[i].status = 0xffffffffu;
+	pid_t child = fork();
+	if (child == 0) {
+		alarm(60); /* whatever a function has done to this process, it ends */
+		for (int i = trial; i < trials; i++) {
+			one(number, i, &shared[i], 0);
+			if (shared[i].status)
+				_exit(1);
+		}
+		_exit(0);
+	}
+	return child < 0 || waitpid(child, &how, 0) != child ? -1 : how;
+}
+
+/* a function's answers to all trials into the file; 0 when no process could be made */
+static int write_answers(int number, int trials, FILE *out)
+{
+	int crashes = 0, slow = 0;
+	for (int trial = 0; trial < trials;) {
+		int how = call_in_a_process(number, trial, trials);
+		if (how == -1)
+			return 0;
+		while (trial < trials && shared[trial].status != 0xffffffffu) {
+			struct answer *a = &shared[trial++];
+			crashes = a->status ? crashes + 1 : 0;
+			slow += a->status == SIGVTALRM;
+			fwrite(a, 4, 7 + 3 * (a->changed < KEPT ? a->changed : KEPT), out);
+		}
+		if (how && WIFSIGNALED(how)) {
+			/* it ended without a word: this trial has no answer */
+			struct answer a = { .row = (uint32_t)number, .trial = (uint32_t)trial++, .status = (uint32_t)WTERMSIG(how) };
+			fwrite(&a, 4, 7, out);
+			crashes++;
+		} else if (how && WEXITSTATUS(how) != 1)
+			trial++; /* the function ended the program, or spoilt this one's variables */
+		/* one call with each kind of memory, and none came back: no other will */
+		if (slow > 1 || (crashes >= 5 && crashes == trial))
+			break;
+	}
+	return 1;
+}
+
+static void catch_signals(void)
+{
+	static const int caught[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT, SIGVTALRM, SIGSYS };
+	stack_t other = { .ss_sp = malloc(65536), .ss_size = 65536 };
+	struct sigaction action = { .sa_sigaction = on_signal, .sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO };
+	sigaltstack(&other, NULL);
+	for (unsigned i = 0; i < sizeof caught / sizeof *caught; i++)
+		sigaction(caught[i], &action, NULL);
+}
+
+static char **words; /* the program's arguments */
 static int word_count, status;
 
 static void *work(void *unused)
 {
-	int first = atoi(words[2]), step = atoi(words[3]), trials = atoi(words[4]);
-	stack_t other = { .ss_sp = malloc(65536), .ss_size = 65536 };
-	struct sigaction action = { .sa_sigaction = on_signal, .sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO };
-	static const int caught[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT, SIGVTALRM, SIGSYS };
 	(void)unused;
-	sigaltstack(&other, NULL);
-	for (unsigned i = 0; i < sizeof caught / sizeof *caught; i++)
-		sigaction(caught[i], &action, NULL);
+	catch_signals();
 	int made = starts();
 	if (word_count > 6) {
-		showing = 1;
-		alarm(60);
-		one(atoi(words[5]), atoi(words[6]), shared, 1);
-		printf("status %u, result %08x %08x, %u words changed, sum %08x\n", shared->status, shared->result[0], shared->result[1],
-			shared->changed, shared->sum);
-		if (shared->status)
-			printf("stopped at %08lx, called from %08lx, on the address %lx\n", (unsigned long)stop_place, (unsigned long)stop_caller,
-				(unsigned long)stop_address);
-		for (uint32_t i = 0; i < shared->changed && i < KEPT; i++)
-			printf("  %04x: %08x -> %08x\n", shared->words[i][0], before[shared->words[i][0] / 4], shared->words[i][1]);
+		show(atoi(words[5]), atoi(words[6]));
 		return NULL;
 	}
+	int first = atoi(words[2]), step = atoi(words[3]), trials = atoi(words[4]);
 	FILE *out = fopen(words[1], "wb");
 	if (!out) {
 		status = 1;
 		return NULL;
 	}
 	fprintf(stderr, "%d functions, %d starting values\n", row_count, made);
-	for (int number = first; number < row_count; number += step) {
-		int crashes = 0, slow = 0;
-		for (int trial = 0; trial < trials;) {
-			for (int i = trial; i < trials; i++)
-				shared[i].status = 0xffffffffu;
-			pid_t child = fork();
-			if (child == 0) {
-				alarm(60); /* whatever a function has done to this process, it ends */
-				for (int i = trial; i < trials; i++) {
-					one(number, i, &shared[i], 0);
-					if (shared[i].status)
-						_exit(1);
-				}
-				_exit(0);
-			}
-			int how = 0;
-			if (child < 0 || waitpid(child, &how, 0) != child) {
-				status = 1;
-				return NULL;
-			}
-			while (trial < trials && shared[trial].status != 0xffffffffu) {
-				struct answer *a = &shared[trial++];
-				crashes = a->status ? crashes + 1 : 0;
-				slow += a->status == SIGVTALRM;
-				fwrite(a, 4, 7 + 3 * (a->changed < KEPT ? a->changed : KEPT), out);
-			}
-			if (how && WIFSIGNALED(how)) {
-				/* it ended without a word: this trial has no answer */
-				struct answer a = { .row = (uint32_t)number, .trial = (uint32_t)trial++, .status = (uint32_t)WTERMSIG(how) };
-				fwrite(&a, 4, 7, out);
-				crashes++;
-			} else if (how && WEXITSTATUS(how) != 1)
-				trial++; /* the function ended the program, or spoilt this one's variables */
-			/* one call with each kind of memory, and none came back: no other will */
-			if (slow > 1 || (crashes >= 5 && crashes == trial))
-				break;
-		}
-	}
+	for (int number = first; number < row_count && !status; number += step)
+		status = !write_answers(number, trials, out);
 	fclose(out);
 	return NULL;
 }

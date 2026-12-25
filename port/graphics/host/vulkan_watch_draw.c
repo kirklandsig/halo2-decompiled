@@ -237,6 +237,10 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 			!(own[i->pCode[k + 2] / 32] >> i->pCode[k + 2] % 32 & 1))
 			report("a shader's sum, product or quotient that a card may join with another (instruction %u, stage %u)",
 				op, stage);
+		/* (the one set of instructions the port takes, GLSL.std.450: its FMin, FMax and FClamp) */
+		if (op == 12 && (i->pCode[k + 4] == 37 || i->pCode[k + 4] == 40 || i->pCode[k + 4] == 43))
+			report("a shader's bound whose answer for no number a card may choose (instruction %u, stage %u)",
+				i->pCode[k + 4], stage);
 		if (op == 138 || op == 139)
 			report("a shader's signed remainder, which a card may answer as it likes below 0 (instruction %u, stage %u)",
 				op, stage);

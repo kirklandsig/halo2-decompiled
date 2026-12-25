@@ -77,6 +77,9 @@ enum { film_skip_limit = 30 };
 /* Seconds of slack beyond one packet and of waiting for a stalled device. */
 #define FILM_CLOCK_SLACK 0.010
 #define FILM_DEVICE_PATIENCE 1.0
+/* Longer than this between two looks, the PC slept or the program was held.
+   The sound leaves such a time out too (port/sound/mixer.c). */
+#define FILM_ASLEEP 2.0
 /* The low flag bits select 32-bit pixels, blue first. */
 enum { film_surface_32 = 3 };
 
@@ -97,7 +100,8 @@ struct film {
 
     /* Seconds on the game thread. Only the host timestamps are absolute. */
     int running, device_stalled;
-    double mix_time, heard, last_update, period, last_progress, opened;
+    double mix_time, heard, last_update, period, opened;
+    double waited;               /* for the sound device to finish a packet */
     uint64_t last_played;
 
     /* Sound queue shared by the game thread and the feeder. */
@@ -113,6 +117,7 @@ struct film {
     int16_t *filling; /* Only the feeder writes the current slot. */
     unsigned filled;
     uint64_t frames_received; /* includes silence for damaged packets */
+    unsigned packet_frames;   /* the last packet's */
     pthread_mutex_t lock;    /* guards what follows, between the two threads */
     int stop, feeder_done;
     unsigned first, pending; /* the oldest slot the device has, and how many */
@@ -323,12 +328,17 @@ static int film_queue_samples(void *context, const int16_t *samples, unsigned fr
 }
 
 /* The packet declares its decoded length in bytes. Replace missing
-   samples with silence so later sound stays in sync with the pictures. */
+   samples with silence so later sound stays in sync with the pictures.
+   Each holds a part of a second. More than two are a damaged length, for
+   which the packet before stands in: its silence would last for hours. */
 static int film_feed_packet(struct film *film, uint32_t bytes)
 {
     enum { silence_frames = 256 };
     static const int16_t silence[silence_frames * 2];
     unsigned frames = film_word(film->sound_buffer) / (2 * film->channels);
+    if (frames > 2 * film->file.track_rate)
+        frames = film->packet_frames;
+    film->packet_frames = frames;
     uint64_t end = film->frames_received + frames;
     if (!film_sound_decode(&film->sounds, film->sound_buffer, bytes, film->channels,
                            frames, film_queue_samples, film))
@@ -376,7 +386,7 @@ static void film_sound_start(struct film *film)
     film->stop = film->feeder_done = film->device_stalled = 0;
     film->first = film->pending = film->filled = 0;
     film->filling = NULL;
-    film->played = film->last_played = film->frames_received = 0;
+    film->played = film->last_played = film->frames_received = film->packet_frames = 0;
     IDirectSoundStream_Pause(film->stream, DSSTREAMPAUSE_PAUSE);
     film->feeder_started = pthread_create(&film->feeder, NULL, film_feeder, film) == 0;
     if (!film->feeder_started) {
@@ -485,15 +495,17 @@ static void film_start(struct film *film)
 {
     film->running = 1;
     film->mix_time = film->heard = 0;
-    film->last_update = film->last_progress = film_host_seconds();
+    film->last_update = film_host_seconds();
+    film->waited = 0;
     if (film->stream)
         IDirectSoundStream_Pause(film->stream, DSSTREAMPAUSE_RESUME);
 }
 
 /* Interpolate between completed packets, at most one slot ahead.
    A drained queue releases the clock. A stalled device does too, after
-   one second without progress. */
-static double film_follow_sound(struct film *film, double host, double time)
+   one second without progress, in which one look counts for a twentieth of
+   a second at most: a PC that slept wakes with nothing played. */
+static double film_follow_sound(struct film *film, double step, double time)
 {
     uint64_t played;
     unsigned pending;
@@ -514,8 +526,8 @@ static double film_follow_sound(struct film *film, double host, double time)
             time = high;
         if (played != film->last_played || !pending) {
             film->last_played = played;
-            film->last_progress = host;
-        } else if (host - film->last_progress > FILM_DEVICE_PATIENCE) {
+            film->waited = 0;
+        } else if ((film->waited += fmin(step, 0.05)) > FILM_DEVICE_PATIENCE) {
             film->device_stalled = 1;
             film_report_once(film->name, "the sound device takes none of its sound: the film goes on by the clock");
         }
@@ -527,13 +539,16 @@ static double film_follow_sound(struct film *film, double host, double time)
    but never run the picture clock backwards if that delay increases. */
 static double film_now(struct film *film)
 {
-    double host, time;
+    double host, step, time;
     if (!film->running)
         return film->heard;
     host = film_host_seconds();
-    time = film->mix_time + (host - film->last_update);
+    step = host - film->last_update;
+    if (step > FILM_ASLEEP)
+        step = 0;
+    time = film->mix_time + step;
     if (film->stream && !film->device_stalled)
-        time = film_follow_sound(film, host, time);
+        time = film_follow_sound(film, step, time);
     film->mix_time = time;
     film->last_update = host;
     if (film->stream && !film->device_stalled && film_has(sound_output_behind))

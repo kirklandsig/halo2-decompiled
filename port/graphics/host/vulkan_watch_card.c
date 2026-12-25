@@ -103,6 +103,25 @@ EXPORT VkResult vkEnumerateInstanceVersion(uint32_t *v)
 	return real_version ? real_version(v) : -3;
 }
 
+/* the loader's layers: the host's own, or those named by WATCH_ADDED */
+EXPORT VkResult vkEnumerateInstanceLayerProperties(uint32_t *n, VkLayerProperties *p)
+{
+	char const *name = getenv("WATCH_ADDED");
+	uint32_t const room = *n;
+	if (!name)
+		return real_layers ? real_layers(n, p) : -3;
+	for (*n = 0; *name; (*n)++)
+	{
+		size_t const length = strcspn(name, ",");
+		if (p && *n == room)
+			return 5;   /* VK_INCOMPLETE */
+		if (p)
+			snprintf(p[*n].layerName, sizeof(p[*n].layerName), "%.*s", (int)length, name);
+		name += length + (name[length] == ',');
+	}
+	return VK_SUCCESS;
+}
+
 EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, VkInstance *o)
 {
 	check_driver_data("vkCreateInstance");

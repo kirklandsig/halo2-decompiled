@@ -563,6 +563,49 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 	return result;
 }
 
+/* a write failed, with errno's reason: the player is told, and so is the game */
+static BOOL port_write_fails(struct port_file *file)
+{
+	port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
+	port_set_error(port_error_from_errno(errno, 1));
+	return FALSE;
+}
+
+/* a flush of the file that failed since its last write is this write's
+   failure (port_flush_failed, which has told the player) */
+static BOOL port_write_owes_nothing(struct port_file *file)
+{
+	int owed;
+	pthread_mutex_lock(&port_flusher_lock);
+	owed = file->owed;
+	file->owed = 0;
+	pthread_mutex_unlock(&port_flusher_lock);
+	if (owed)
+		port_set_error(port_error_from_errno(owed, 1));
+	return !owed;
+}
+
+/* SIZE bytes to the host's file. *TOTAL: how many it took */
+static BOOL port_write_host(struct port_file *file, const char *buffer, DWORD size, DWORD *total)
+{
+	while (*total < size)
+	{
+		const ssize_t n = write(file->descriptor, buffer + *total, size - *total);
+		if (n > 0)
+			*total += (DWORD)n;
+		else
+		{
+			if (!n)
+				errno = EIO;
+			if (errno == EINTR || (errno == ENOSPC && port_save_release_room(file)))
+				continue;
+			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
+			return port_write_fails(file);
+		}
+	}
+	return TRUE;
+}
+
 PORT_EXPORT(WriteFile, "_WriteFile@20");
 BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped)
 {
@@ -577,47 +620,17 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 	if (!file->write_counted)
 		port_writing_begin(0);
 	if (file->unbuffered)
-	{
-		int owed;
-		pthread_mutex_lock(&port_flusher_lock);
-		owed = file->owed;
-		file->owed = 0;
-		pthread_mutex_unlock(&port_flusher_lock);
-		if (owed)
-		{
-			port_set_error(port_error_from_errno(owed, 1));
-			result = FALSE;
-		}
-	}
+		result = port_write_owes_nothing(file);
 	if (result && file->gathered)
 	{
 		const int done = port_save_gathered_write(file, buffer, size);
 		if (done > 0)
 			total = size;
 		else if (done < 0)
-		{
-			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
-			port_set_error(port_error_from_errno(errno, 1));
-			result = FALSE;
-		}
+			result = port_write_fails(file);
 	}
-	while (result && total < size)
-	{
-		ssize_t n = write(file->descriptor, (const char *)buffer + total, size - total);
-		if (n <= 0)
-		{
-			if (!n)
-				errno = EIO;
-			if (errno == EINTR || (errno == ENOSPC && port_save_release_room(file)))
-				continue;
-			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
-			port_set_error(port_error_from_errno(errno, 1));
-			__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
-			result = FALSE;
-			break;
-		}
-		total += (DWORD)n;
-	}
+	if (result)
+		result = port_write_host(file, (const char *)buffer, size, &total);
 	if (result && file->unbuffered)
 		port_behind_add(handle, file, total);
 	if (!file->write_counted)
@@ -797,7 +810,7 @@ BOOL WINAPI port_DeleteFileA(const char *path)
 	char host_path[PORT_PATH_SIZE];
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
 		return FALSE;
-	port_save_remove_whole(host_path);
+	port_save_remove_waiting(host_path);
 	if (unlink(host_path) != 0)
 	{
 		port_path_error(host_path, errno);
@@ -1036,14 +1049,25 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 	return 0;
 }
 
+/* where the name in a console path begins: past the drive, and past the last
+   separator of either kind, as port_host_path takes both */
+static const char *port_find_name(const char *console_pattern)
+{
+	const char *name = console_pattern[0] && console_pattern[1] == ':' ? console_pattern + 2 : console_pattern;
+	const char *letter;
+	for (letter = name; *letter; letter++)
+		if (*letter == '\\' || *letter == '/')
+			name = letter + 1;
+	return name;
+}
+
 /* a search of a folder for a pattern, with its first name; NULL (last
    error set) when the folder is missing or nothing matches. Shared with the
    saved-game search (console.c). */
 void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 {
 	char console_folder[PORT_PATH_SIZE];
-	const char *name = console_pattern;
-	const char *letter;
+	const char *name;
 	struct port_find *find;
 	size_t folder_length;
 	if (!console_pattern)
@@ -1051,13 +1075,7 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return NULL;
 	}
-	/* past the drive, and past the last separator of either kind, as
-	   port_host_path takes both */
-	if (console_pattern[0] && console_pattern[1] == ':')
-		name = console_pattern + 2;
-	for (letter = name; *letter; letter++)
-		if (*letter == '\\' || *letter == '/')
-			name = letter + 1;
+	name = port_find_name(console_pattern);
 	folder_length = (size_t)(name - console_pattern);
 	if (folder_length >= sizeof(console_folder))
 	{

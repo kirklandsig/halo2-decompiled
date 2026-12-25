@@ -171,46 +171,46 @@ took.
 
 **The queue.** The mixer never waits for the sound card. `host_output.c` keeps a
 queue between the two: the mixer copies its frames in, and one thread hands them
-to the system in pieces of 10 ms. The first frames wait until half the queue is
-full, 100 ms, so the mixer or the card can be held up that long and nothing is
-lost. When the card runs dry the queue fills to half again before it goes on. When
-the queue is full the oldest frames give way. The system's library is asked to hold
-the whole 100 ms: what still waits in the queue is no help while the thread that hands
-it on is held up, as happens on a PC whose processors all draw. A sound is heard no
+to the system in whole pieces of 10 ms, as the Windows output keeps ten of them,
+however short they are. The first frames wait until half the queue is full, 100 ms, so
+the mixer or the card can be held up that long and nothing is lost. When the card runs
+dry the queue fills to half again before it goes on. When the queue is full the oldest
+frames give way. The system's library is asked to hold the whole 100 ms: what waits in
+the queue is no help while the thread that hands it on is held up. A sound is heard no
 later for it: through a real sound server, 119 to 131 ms after it was mixed, with 50 ms
 at the server as with 100. At the end of a run one line gives the dry spells and the
-frames that gave way, if there were any (`sound: NAME output: N underruns, M frames
-dropped`).
+frames that gave way, if any (`sound: NAME output: N underruns, M frames dropped`).
 
 **How far behind.** `sound_output_behind` says how many frames after the mixer the
 card plays: what waits in the queue and what the card still holds, right within 2 ms,
-and again within a few seconds of a change of devices. A film's pictures go by it
-(`port/library/README.md`). Nothing else is moved for it, so the game's sounds are
-heard about 0.1 s after their pictures.
+and again within a few seconds of a change of devices; a PC's sleep is no delay. A
+film's pictures go by it (`port/library/README.md`). Nothing else is moved for it, so
+the game's sounds are heard about 0.1 s after their pictures.
 
 **The card's own clock** (`clock_follow.c`) runs a little fast or slow beside the
 PC's. The queue's level shows by how much, and the thread leaves out or repeats
-single frames, two in 10 ms at most, spread evenly. A card 3,000 parts in a million off, far more
-than real ones are, plays an hour without a gap. A player who changes to another
-device gets that device's longer delay; the jump is not taken for a slow clock.
+single frames, two in 10 ms at most, spread evenly. A card 3,000 parts in a million
+off, far more than real ones are, plays an hour without a gap. A change to a device
+with a longer delay is not taken for a slow clock.
 
 **A host that fails.** All calls into the system's sound library are made on the
 queue's thread, so none can hold the game up for long:
 
-- The start waits five seconds at most for an answer. A host that answers later is
-  heard from then on.
-- With no sound card, or with one that another program has to itself, the game
-  starts all the same and the queue looks for one every second. It does the same
-  after a write that fails: a headset pulled out, a server started again. The
-  mixer goes on meanwhile, so the sound comes back where the game is by then.
+- The start waits five seconds at most; a host that answers later is heard then.
+- With no sound card, with one that another program has to itself, or after a write
+  that fails (a headset pulled out, a server started again), the queue looks for one
+  every second. The mixer goes on, so the sound comes back where the game is by then.
 - Only a library that is missing, or lacks the calls, ends it for the run
   (`unavailable, using silence`).
 - The end waits for the queued sound and three seconds more. A thread that is
   still in the library then is left behind.
 
-The library is never unloaded, and the thread stays when an output closes: a
-program that ends in the middle of either can fault. On Windows the calls come
-from the runtime's one loader of the wave calls (`port/runtime/host_wave.h`).
+The thread stays when an output closes: a program that ends as one of its threads
+does can fault. On Windows the library stays loaded too, by the runtime's one loader
+(`port/runtime/host_wave.h`). The Linux libraries go with their device, so a card
+plugged in later is seen. The Android output (`android/aaudio.c`) waits up to two
+seconds for room in a write, since a wireless headset can take long until it plays,
+and counts the way to the headset into its delay.
 
 **The wave file** is written as the mixer goes, its header kept true, so a run that
 is stopped leaves a file that plays. A device made again in the same run goes on
@@ -232,15 +232,13 @@ on where it was. Without the thread one call renders a minute at most.
 
 The device opens its output when the game makes it, and lets the queue play out
 when the game gives it back or the program ends. Both threads start with the first
-device and stay. Each has a signal stack of its own, so that a stack overflow on
-it is reported like any other fault.
+device and stay. Each has a signal stack of its own, for a stack overflow's report.
 
 On Windows both go before the program's other threads (`urgent.h`): there, threads of
 one priority take turns on a busy processor, for some tens of milliseconds each, and
-drawing or shader threads could so hold the sound up for longer than the card has.
-As it comes, Linux lets no player's program raise a thread. It mostly lets one that
-slept go first, but on a PC whose processors all draw, the thread that feeds the card
-can be held up for 50 to 150 ms. That is why the card is given the whole 100 ms.
+could so hold the sound up for longer than the card has. Linux lets no player's
+program raise a thread. On a PC whose processors all draw, the one that feeds the card
+can be held up for 50 to 150 ms: that is why the card is given the whole 100 ms.
 
 **While the graphics driver holds the game up.** The game hands on its music, its
 speech and its longer effects piece by piece, once a picture, and is two pieces ahead
@@ -252,8 +250,7 @@ says when the game's thread goes into the driver and when it is back (`waits.h`)
 the 60th millisecond on, the clock's thread calls the game's routine in its place. The
 two never run at once: the game's thread goes on only when no such call is under way.
 In a cutscene the sounds stop with the picture instead, so that the words stay with the
-lips. A sound that was asked for just before the driver held the game up begins when it
-is back.
+lips.
 
 The graphics folder makes the two calls round every wait for the driver
 (`port_stop_begin`, `port_stop_end`). Without them the menus' music stopped for up to
@@ -271,7 +268,10 @@ the pair. The device answers the game's question about the speakers by that, as 
 console did by its own setting, and the game then sends its sounds as it does for
 that many. A change of the speakers counts from the next start on. A card without
 a server that could play six says so even when only two are plugged in;
-`CHANNELS=2` helps there.
+`CHANNELS=2` helps there. One that takes more than six and no fewer gets the pair.
+A device that then refuses six, as headphones in the speakers' place, gets them mixed
+to two: the centre and the rear at 0.7071 and the low frequency at 1/2 on the front
+pair's sides. One line says so. A sound server does that by itself.
 
 The order in a frame is front left, front right, centre, low frequency, rear left,
 rear right; an output puts it into the system's order. The low frequency channel

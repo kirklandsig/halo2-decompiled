@@ -406,6 +406,15 @@ static char *port_decimal(char *text, unsigned long value);
 
 /* ---- 1. the crash filter ---- */
 
+/* whether an access violation (its record: what it did at word 5, the address
+   at 6, the instruction's at 3) is the run of a place that holds no code. The
+   system says so (8) where memory has its no-run mark on; without it, the
+   address is the instruction's own */
+static int port_crash_ran(const unsigned long *record)
+{
+	return record[5] == 8 || record[6] == record[3];
+}
+
 /* the crash report's line, for the exception given and the faulting
    thread's stack: its lowest committed address and its top. The scan
    stays inside them, so a crash near the top of a stack, or with the
@@ -433,8 +442,7 @@ static __attribute__((noinline)) void port_crash_line(void *information, unsigne
 	at = port_text(at, ")");
 	if (record[0] == 0xc0000005ul && record[4] >= 2)
 	{
-		/* 8: an address run as code that the system lets no one run */
-		at = port_text(at, record[5] == 8 ? "; running " : record[5] ? "; writing " : "; reading ");
+		at = port_text(at, port_crash_ran(record) ? "; running " : record[5] ? "; writing " : "; reading ");
 		at = port_hex(at, record[6]);
 	}
 	/* the callers, most recent first */
@@ -546,12 +554,14 @@ static int port_report_there;
    places come after the crash's own line and are thousands of words, and
    whoever opens the log is told to look at its end; the start file shows
    this line to the player (play.cmd looks for its first words). It ends with
-   the file to send, where the program's folder has what makes it */
-static void port_crash_in_words(void *information)
+   the file to send, where the program's folder has what makes it. STACK_LIMIT
+   and STACK_UPPER as for port_crash_line */
+static void port_crash_in_words(void *information, unsigned long stack_limit, unsigned long stack_upper)
 {
 	static volatile long said;
 	static char text[500];
 	const unsigned long *record = ((unsigned long **)information)[0];
+	const unsigned long stack = *(const unsigned long *)(((unsigned char **)information)[1] + 0xc4);
 	char *at = text;
 	const char *words = "a fault";
 	size_t i;
@@ -563,9 +573,19 @@ static void port_crash_in_words(void *information)
 	at = port_text(at, "port windows: the program crashed: ");
 	if (record[0] == 0xc0000005ul && record[4] >= 2)
 	{
-		at = port_text(at, record[5] == 8 ? "it ran memory that holds no code, at " : record[5] ?
+		const int ran = port_crash_ran(record);
+		at = port_text(at, ran ? "it ran memory that holds no code, at " : record[5] ?
 			"it wrote to memory it does not have, at " : "it read memory it does not have, at ");
 		at = port_hex(at, record[6]);
+		if (ran && stack >= stack_limit && stack <= stack_upper - 4)
+		{
+			/* the place says nothing; who called it is on top of the stack */
+			const unsigned long caller = *(const unsigned long *)stack;
+			at = port_text(at, ", called from ");
+			at = port_hex(at, caller);
+			at = port_text(at, " ");
+			at = port_text_whose(at, caller);
+		}
 	}
 	else
 		at = port_text(at, words);
@@ -618,7 +638,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 		__atomic_store_n(&report->listed, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
 	}
-	port_crash_in_words(report->information);
+	port_crash_in_words(report->information, report->stack_limit, report->stack_upper);
 	/* should a stream's lock be held, the thread that crashed ends the
 	   process after its wait */
 	_flushall();
@@ -713,7 +733,7 @@ static long __stdcall port_crashed(void *information)
 		__ATOMIC_SEQ_CST);
 	if (!overflow && !report.places)
 	{
-		port_crash_in_words(information);
+		port_crash_in_words(information, stack_limit, stack_upper);
 		port_end_process(3);
 	}
 	report.information = information;
@@ -727,7 +747,7 @@ static long __stdcall port_crashed(void *information)
 	if (overflow && !__atomic_load_n(&report.said, __ATOMIC_SEQ_CST))
 		port_crash_line(information, stack_limit, stack_upper);
 	port_motors_off();
-	port_crash_in_words(information);
+	port_crash_in_words(information, stack_limit, stack_upper);
 	port_end_process(3);
 }
 

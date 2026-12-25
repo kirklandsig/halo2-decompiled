@@ -60,7 +60,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_vulkan.h"
+#include "graphics_frames.h"
+#include "graphics_visibility.h"
 
 /* visibility_slots_draw's indices are slot * 3 + set, with 511 slots
    (visibility_slot.h's s_visibility_storage) and three sets: below 1533 */

@@ -7,7 +7,7 @@
 #ifndef GRAPHICS_SHADER_INTERNAL_H
 #define GRAPHICS_SHADER_INTERNAL_H
 
-#include "graphics.h"
+#include "graphics_shader.h"
 
 struct port_words
 {
@@ -110,7 +110,7 @@ enum
 /* the GLSL450 extended instructions, */
 enum
 {
-	GLSL_ROUND_EVEN = 2, GLSL_FABS = 4, GLSL_FLOOR = 8, GLSL_SQRT = 31, GLSL_FCLAMP = 43, GLSL_SCLAMP = 45
+	GLSL_ROUND_EVEN = 2, GLSL_FABS = 4, GLSL_FLOOR = 8, GLSL_SQRT = 31, GLSL_SCLAMP = 45, GLSL_NCLAMP = 81
 };
 /* what a decoration says, */
 enum
@@ -220,11 +220,13 @@ static inline uint32_t port_glsl3(struct port_spirv *s, uint32_t which, uint32_t
 	return id;
 }
 
-/* within low and high, as graphics_pixel.c's port_clamp (a value below
-   low gives low, above high gives high) */
+/* within low and high, as graphics_plan.h's port_clamp (a value below
+   low gives low, above high gives high). No number gives low: the plain
+   clamp leaves open which end it gives then, and a card may show a full
+   channel where another shows a black one */
 static inline uint32_t port_clamp_between(struct port_spirv *s, uint32_t a, float low, float high)
 {
-	return port_glsl3(s, GLSL_FCLAMP, a, port_const_f(s, low), port_const_f(s, high));
+	return port_glsl3(s, GLSL_NCLAMP, a, port_const_f(s, low), port_const_f(s, high));
 }
 
 static inline uint32_t port_extract(struct port_spirv *s, uint32_t vector, int part)

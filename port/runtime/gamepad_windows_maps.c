@@ -217,67 +217,83 @@ static int port_joy_kept_elsewhere(unsigned long model)
 	"leftshoulder:b4,rightshoulder:b5,leftx:a0,lefty:a1,a:b1,b:b2,x:b0,y:b3,rightx:a2,righty:a5,lefttrigger:a3,righttrigger:a4"
 static int port_joy_like_playstation(unsigned long model);
 
-/* the map of a model: its fields, or NULL with none. *CHOSEN: a line in the
-   port's own settings gives it (a launcher sets SDL's two for pads that need
-   none), or a launcher's list keeps the pad from the game */
+/* the texts of the two files that settings name, read once. The player is told
+   then what is wrong in the lines that are the port's own */
+static const char *port_joy_file, *port_joy_other_file;
+static void port_joy_read_files(void)
+{
+	const char *lines = port_setting("HALO2_PORT_GAMEPAD_MAP");
+	if (port_joy_file)
+		return;
+	port_joy_file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
+	port_joy_other_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
+	if (lines)
+		port_map_tell("HALO2_PORT_GAMEPAD_MAP", lines, strlen(lines), "Windows");
+	if (*port_joy_file)
+		port_map_tell("HALO2_PORT_GAMEPAD_MAP_FILE", port_joy_file, strlen(port_joy_file), "Windows");
+}
+
+/* a model's fields from the first place that has any, or NULL. *CHOSEN: the
+   port's own settings have them (a launcher sets SDL's two for pads that
+   need none) */
+static const char *port_joy_find(unsigned long model, size_t *length, int *chosen)
+{
+	const char *fields = port_joy_text_map(port_setting("HALO2_PORT_GAMEPAD_MAP"), model, length);
+	if (!fields)
+		fields = port_joy_text_map(port_joy_file, model, length);
+	*chosen = fields != NULL;
+	if (!fields)
+		fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
+	if (!fields)
+		fields = port_joy_text_map(port_joy_other_file, model, length);
+	if (!fields && port_joy_like_playstation(model))
+	{
+		fields = PORT_JOY_PLAYSTATION;
+		*length = strlen(fields);
+	}
+	return fields;
+}
+
+/* the map of a model: its fields, or NULL with none. *CHOSEN: as above, or a
+   launcher's list keeps the pad from the game */
 static const char *port_joy_map(unsigned long model, size_t *length, int *chosen)
 {
 	/* what was found for the last few models, since the search asks for the
 	   same ones every second */
-	static struct { unsigned long model; const char *fields; size_t length; int chosen; } kept[8];
+	enum { KEPT = 8 };
+	static struct { unsigned long model; const char *fields; size_t length; int chosen; } kept[KEPT];
 	static int count, next;
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-	static const char *file, *other_file;
 	const char *fields = NULL;
 	int k, known = 1;
 	pthread_mutex_lock(&lock);
 	for (k = 0; k < count && kept[k].model != model; k++)
 		;
-	if (k == count)
+	if (k < count)
+	{
+		fields = kept[k].fields;
+		*length = kept[k].length;
+		*chosen = kept[k].chosen;
+	}
+	else
 	{
 		*length = 0;
 		*chosen = 1;
-		if (!file)
-		{
-			file = port_joy_file_text("HALO2_PORT_GAMEPAD_MAP_FILE");
-			other_file = port_joy_file_text("SDL_GAMECONTROLLERCONFIG_FILE");
-			if (port_setting("HALO2_PORT_GAMEPAD_MAP"))
-				port_map_tell("HALO2_PORT_GAMEPAD_MAP", port_setting("HALO2_PORT_GAMEPAD_MAP"),
-					strlen(port_setting("HALO2_PORT_GAMEPAD_MAP")), "Windows");
-			if (*file)
-				port_map_tell("HALO2_PORT_GAMEPAD_MAP_FILE", file, strlen(file), "Windows");
-		}
+		port_joy_read_files();
 		if (!port_joy_kept_elsewhere(model))
 		{
-			fields = port_joy_text_map(port_setting("HALO2_PORT_GAMEPAD_MAP"), model, length);
-			if (!fields)
-				fields = port_joy_text_map(file, model, length);
-			*chosen = fields != NULL;
-			if (!fields)
-				fields = port_joy_text_map(port_setting("SDL_GAMECONTROLLERCONFIG"), model, length);
-			if (!fields)
-				fields = port_joy_text_map(other_file, model, length);
-			if (!fields && port_joy_like_playstation(model))
-			{
-				fields = PORT_JOY_PLAYSTATION;
-				*length = strlen(fields);
-			}
+			fields = port_joy_find(model, length, chosen);
 			known = fields != NULL; /* (one that rests may still show what it is) */
 		}
-		if (!known)
+		if (known)
 		{
-			pthread_mutex_unlock(&lock);
-			return NULL;
+			k = count < KEPT ? count++ : next++ % KEPT;
+			kept[k].model = model;
+			kept[k].fields = fields;
+			kept[k].length = *length;
+			kept[k].chosen = *chosen;
 		}
-		k = count < (int)(sizeof(kept) / sizeof(kept[0])) ? count++ : next++ % (int)(sizeof(kept) / sizeof(kept[0]));
-		kept[k].model = model;
-		kept[k].fields = fields;
-		kept[k].length = *length;
-		kept[k].chosen = *chosen;
 	}
-	fields = kept[k].fields;
-	*length = kept[k].length;
-	*chosen = kept[k].chosen;
 	pthread_mutex_unlock(&lock);
 	return fields;
 }

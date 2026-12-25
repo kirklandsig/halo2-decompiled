@@ -97,7 +97,7 @@ def small_link(folder, built=(), port_built=(), args=None, **holds):
     link = linker.state.Link(args or linker.options.read_options([]))
     link.out = folder
     link.built, link.port_built = ([{"object": obj, "file": file} for obj, file in objects] for objects in (built, port_built))
-    link.results = link.built
+    link.results, link.files = link.built, [file for _, file in built]
     link.settle()
     vars(link).update(holds)
     return link

@@ -385,7 +385,7 @@ static size_t port_wide_length(const WCHAR *text)
 #define PORT_SAVE_BARE_SECONDS (24 * 60 * 60)
 /* and a change of a save's name that was not finished for this long, where
    the folder cannot be locked: another program may be making it just now */
-#define PORT_SAVE_PAIR_SECONDS 3
+#define PORT_SAVE_PAIR_MS 3000
 
 static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
 static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
@@ -577,6 +577,16 @@ static void port_save_made_forget(const char *folder_name)
 			port_save_made[i][0] = 0;
 }
 
+/* how far a folder's last change is from now, in milliseconds. Its time may lie
+   ahead of the PC's clock: a server has a clock of its own, and the PC's may
+   have been set back */
+static int64_t port_save_change_apart(const struct stat *status)
+{
+	const struct timespec now = port_wall_time();
+	const int64_t apart = ((int64_t)now.tv_sec - status->st_mtim.tv_sec) * 1000 + (now.tv_nsec - status->st_mtim.tv_nsec) / 1000000;
+	return apart < 0 ? -apart : apart;
+}
+
 /* whether the save was being made when a program ended. The game makes a
    file that is empty, or all zeros, closes it, and writes it after that;
    listed, such a save would only be one the game calls damaged. One that this program is making, or
@@ -589,17 +599,13 @@ static int port_save_half_made(const char *folder)
 {
 	const char *own = strrchr(folder, '/') + 1;
 	struct stat status;
-	struct timespec now;
 	int i;
 	if (!port_save_folder_named(own))
 		return 0;
 	for (i = 0; i < PORT_SAVES_MADE; i++)
 		if (strcmp(port_save_made[i], own) == 0)
 			return 0;
-	now = port_wall_time();
-	return stat(folder, &status) == 0 &&
-		((int64_t)now.tv_sec - status.st_mtim.tv_sec) * 1000 + (now.tv_nsec - status.st_mtim.tv_nsec) / 1000000 >= PORT_SAVE_MAKING_MS &&
-		!port_save_has_files(folder);
+	return stat(folder, &status) == 0 && port_save_change_apart(&status) >= PORT_SAVE_MAKING_MS && !port_save_has_files(folder);
 }
 
 /* the display name stored in a save's folder: 1; 0 when it has none, as a
@@ -962,7 +968,7 @@ static void port_save_put_right(const char *host_root)
 				*mark = 0; /* this program's own, under way */
 		if (!*mark)
 			continue;
-		if (port_save_folder == -1 && (stat(folder, &status) != 0 || port_wall_time().tv_sec - status.st_mtim.tv_sec < PORT_SAVE_PAIR_SECONDS))
+		if (port_save_folder == -1 && (stat(folder, &status) != 0 || port_save_change_apart(&status) < PORT_SAVE_PAIR_MS))
 			all = 0;
 		else
 			port_save_put_right_one(host_root, folder, mark);

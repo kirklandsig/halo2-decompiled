@@ -104,32 +104,36 @@ static int copy_settings(const struct port_setting_pair *settings, size_t count)
 	return 1;
 }
 
-int port_start(const struct port_setting_pair *settings, size_t count)
+/* The game's thread with these settings. The lock is held. */
+static int start_monitor(const struct port_setting_pair *settings, size_t count)
 {
-	int result = -1;
-	pthread_mutex_lock(&app.lock);
-	if (started)
-	{
-		snprintf(app.last, sizeof(app.last), "port app: call port_stop before another start");
-		goto done;
-	}
 	if (!copy_settings(settings, count))
-		goto bad;
+		return 0;
 	app.progress = (struct port_progress){.state = PORT_STARTING};
 	app.last[0] = 0;
 	app.pause = app.stop = app.worker_failed = 0;
 	app.began = port_monotonic_ns();
 	app.pause_start = app.paused_duration = 0;
-	if (pthread_create(&monitor, NULL, run_game, NULL))
-		goto bad;
-	started = 1;
-	result = 0;
-	goto done;
-bad:
-	clear_settings();
-	snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
-	app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
-done:
+	return !pthread_create(&monitor, NULL, run_game, NULL);
+}
+
+int port_start(const struct port_setting_pair *settings, size_t count)
+{
+	int result = -1;
+	pthread_mutex_lock(&app.lock);
+	if (started)
+		snprintf(app.last, sizeof(app.last), "port app: call port_stop before another start");
+	else if (start_monitor(settings, count))
+	{
+		started = 1;
+		result = 0;
+	}
+	else
+	{
+		clear_settings();
+		snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
+		app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
+	}
 #ifdef __ANDROID__
 	if (result)
 		__android_log_print(ANDROID_LOG_ERROR, "halo2-port", "%s", app.last);

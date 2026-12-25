@@ -109,7 +109,7 @@ unsigned __cdecl port_stream_rows_try(BYTE const *const first[16], DWORD const s
    with a corner of no finite place */
 void __cdecl port_eye_counts(unsigned long counts[2]);
 
-/* ---- the software path's queue (graphics_raster.c) ---- */
+/* ---- the software path's queue (graphics_queue.c) ---- */
 
 /* the draws' numbers start at NUMBER (asked before the first draw: the
    queue's thread keeps the next one while it sleeps) */
@@ -274,7 +274,7 @@ int __cdecl port_vulkan_checking(void);
 /* the images dropped, their pixels not copied back, when the game handed their memory on
    (vulkan/handed_on.h), since the program started */
 unsigned long __cdecl port_vulkan_images_dropped(void);
-/* the targets that share memory (graphics_vulkan.c): images
+/* the targets that share memory (vulkan/shared_memory.h): images
    parked with their pixels carried on the host device, images filled over
    carried bytes, times carried bytes came to the memory (each a wait),
    parked images taken up again, targets not filled because their first
@@ -342,7 +342,7 @@ int __cdecl port_vulkan_lost(void);
 int __cdecl port_vulkan_on_other_card(void);
 void __cdecl port_vulkan_again(void);
 void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
-/* the shapes of the run before (graphics_vulkan.c): read from the list, made
+/* the shapes of the run before (vulkan/shapes_ahead.h): read from the list, made
    ahead by its thread, of them taken by a draw, waited for by one, and
    pipelines a draw made itself */
 void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);

@@ -109,8 +109,10 @@ enum { STATES_NEW_FILE = 01 | 0100 | 01000 };
 #else
 enum { STATES_NEW_FILE = 0x1 | 0x100 | 0x200 | 0x8000 };
 #endif
-enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_PLACE = 0x64, STATES_DRAWN = 0xcc, STATES_HALF_SET = 0x148,
-	STATES_GROUND_KEY = 0x364, STATES_PASSED = 30 };
+enum { STATES_POOLS = 96, STATES_BEGINNING = 100000, STATES_PASSED = 30 };
+/* the kinds of object that are looked at, and the places of an object's words that are left out or summed alone */
+enum { STATES_BIPED = 0, STATES_VEHICLE = 1, STATES_PROJECTILE = 5 };
+enum { STATES_PLACE = 0x64, STATES_DRAWN = 0xcc, STATES_HALF_SET = 0x148, STATES_GROUND_KEY = 0x364 };
 
 static int states_file = -2;		/* -2: the setting is not read yet; -1: nothing is written */
 static s_record_pool *states_pools[STATES_POOLS];
@@ -139,11 +141,15 @@ void __stdcall states_real_object_after(long object_index) __asm__("__real_?obje
 void __stdcall states_object_after(long object_index) __asm__("__wrap_?object_update_after_physics@@YGXJ@Z");
 void states_real_shots(void) __asm__("__real_?weapons_fire_pending_shots@@YIXXZ");
 void states_shots(void) __asm__("__wrap_?weapons_fire_pending_shots@@YIXXZ");
-real states_real_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index) __asm__("__real_?sound_permutation_sample_weight@@YIMJFFJ@Z");
-real states_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index) __asm__("__wrap_?sound_permutation_sample_weight@@YIMJFFJ@Z");
+real states_real_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index)
+	__asm__("__real_?sound_permutation_sample_weight@@YIMJFFJ@Z");
+real states_voice_weight(long tag_index, short set_index, short permutation_index, long sample_index)
+	__asm__("__wrap_?sound_permutation_sample_weight@@YIMJFFJ@Z");
 struct s_sound_animation_curve_set;
-void states_real_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time) __asm__("__real_?unit_animation_apply_sound_curves@@YIXJJPAUs_sound_animation_curve_set@@M@Z");
-void states_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time) __asm__("__wrap_?unit_animation_apply_sound_curves@@YIXJJPAUs_sound_animation_curve_set@@M@Z");
+void states_real_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time)
+	__asm__("__real_?unit_animation_apply_sound_curves@@YIXJJPAUs_sound_animation_curve_set@@M@Z");
+void states_voice_curves(long object_index, long tag_index, s_sound_animation_curve_set *curves, real time)
+	__asm__("__wrap_?unit_animation_apply_sound_curves@@YIXJJPAUs_sound_animation_curve_set@@M@Z");
 void states_real_run_ticks(long count, real *elapsed) __asm__("__real_?game_loop_run_ticks@@YIXJPAM@Z");
 void states_run_ticks(long count, real *elapsed) __asm__("__wrap_?game_loop_run_ticks@@YIXJPAM@Z");
 
@@ -423,15 +429,15 @@ static dword states_sum_object(dword sum, const s_object_header_datum *header)
 	const s_object_common_datum *common = header->object;
 	long size = *(const word *)header->unknown06, at = 0;
 	sum = states_sum_to(sum, object, &at, STATES_DRAWN, 4);
-	if (header->type == 5)
+	if (header->type == STATES_PROJECTILE)
 		sum = states_sum_to(sum, object, &at, STATES_HALF_SET, 4);
-	if (header->type == 0)
+	if (header->type == STATES_BIPED)
 		sum = states_sum_to(sum, object, &at, STATES_GROUND_KEY, 4);
 	sum = states_sum_to(sum, object, &at, common->attachments_offset, common->attachments_size);
 	sum = states_sum_to(sum, object, &at, common->node_matrices_offset, common->node_matrices_size);
 	sum = states_sum_to(sum, object, &at, common->orientations_offset, common->orientations_size);
 	sum = states_sum_to(sum, object, &at, common->root_node_offset, common->root_node_size);
-	if (header->type <= 1)
+	if (header->type == STATES_BIPED || header->type == STATES_VEHICLE)
 	{
 		const s_unit_record *unit = (const s_unit_record *)object;
 		sum = states_sum_to(sum, object, &at, unit->dialogue_offset, unit->unknown340);
@@ -570,11 +576,15 @@ static void states_put_objects(void)
 		places = states_sum(places, (const byte *)header->object + STATES_PLACE, sizeof(point3f));
 		objects = states_sum_object(objects, header);
 	}
-	/* (a player aims in the first person and from behind; a scene's camera and that of a player who is down are only seen) */
+	/* (a player aims in the first person and from behind; a scene's camera and that of a player who is down are only seen,
+	   and in the tick that gives the player a unit the camera still stands where they left it) */
+	static bool aimed[4];
 	for (long i = 0; i < 4; i++)
 	{
-		if (camera_get_view_type(i) <= 1)
+		bool aims = camera_get_view_type(i) <= 1;
+		if (aims && aimed[i])
 			cameras = states_sum(cameras, &g_camera_observer_cameras[i].state.position, sizeof(point3f));
+		aimed[i] = aims;
 	}
 	states_format(text, sizeof(text), "%ld\t%ld\t%lx\t%ld:%lx\t%lx\t%lx", states_key, states_map,
 		(unsigned long)g_random_seeds->deterministic_seed, count, (unsigned long)objects, (unsigned long)places, (unsigned long)cameras);

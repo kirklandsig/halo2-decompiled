@@ -1,0 +1,299 @@
+"""port/winplay/tests/test_on_board.py: the fight on board of an object, by a way file's deck lines.
+
+The object is a ship with a slope from its upper floor to its lower one, where the waited volume hangs; the crew of one stands
+below, where no line reaches it."""
+
+import os
+import struct
+
+from winplay import geometry, image, player_report
+from winplay.player import deck, level, way_files
+from winplay.tests.support import check, put_back, scratch_folder
+from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
+
+# where the tables, the object and its definition lie in the stand-in's memory
+NAMES, TAGS, SCENARIO, VOLUMES, MODEL, NODES, SHIP, DEFINITION = (0x900000 + 0x10000 * k for k in range(8))
+# the object's frame: its front toward the start, its middle 10 from it, its upper floor at the world's
+MATRIX = (1.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, -2.31)
+UPRIGHT = (1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+
+
+class DeckWatcher(FightWatcher):
+    """FightWatcher with the object, its box and the tables it is read by."""
+    base = image.IMAGE_BASE
+
+    def __init__(self, world):
+        FightWatcher.__init__(self, world)
+        self.addresses = {"g_object_indices_by_name": 0x800000, "g_tag_instances": 0x800004, "g_scenario": 0x800008}
+
+    def object_address(self, handle):
+        return SHIP if handle & 0xffff == 7 else FightWatcher.object_address(self, handle)
+
+    def read_at(self, address, size):
+        if address < 0x800000:
+            return FightWatcher.read_at(self, address, size)
+        known = {0x800000: ("<I", NAMES), 0x800004: ("<I", TAGS), 0x800008: ("<I", SCENARIO),
+                 SCENARIO + 0x10c: ("<I", VOLUMES), VOLUMES + 0x44 * 9 + 8: ("<i", 0x1234), NAMES + 4 * 102: ("<i", 0x120007),
+                 SHIP: ("<I", 0xe1230005), SHIP + 0x116: ("<h", 0x200), TAGS + 16 * 5 + 8: ("<I", DEFINITION),
+                 DEFINITION + 0x38: ("<i", 0x770006), TAGS + 16 * 6 + 8: ("<I", MODEL), MODEL + 0x78: ("<i", 1),
+                 MODEL + 0x7c: ("<I", NODES), NODES: ("<i", 0x1234), SHIP + 0x200: ("<13f",) + MATRIX}
+        raw = struct.pack(*known[address]) if address in known else None
+        return raw if raw is not None and len(raw) == size else None
+
+
+class DeckWorld(FightWorld):
+    """FightWorld on board. The one of the crew stands on the lower floor beside the slope's foot; a trigger pulled near the slope's head
+    brings it up, 3 s later, to stand in the slope's head."""
+    called, most_down = None, 9.0
+    hurt, below = None, None
+
+    def frame(self, point=None):
+        return geometry.to_node(MATRIX, point or self.unit())
+
+    def play(self, now, steps):
+        x, y, z = self.frame()
+        if self.called is None and -1.2 <= x <= 0.6 and z > 3.0 and any(
+                s[1] == "press" and s[2][0].endswith("trigger") for s in steps):
+            self.called = self.t
+        return FightWorld.play(self, now, steps)
+
+    def read(self):
+        FightWorld.read(self)
+        x, y, _ = self.frame()
+        if self.t > self.scene_end and -6.0 <= x <= 7.0:
+            floor = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
+            self.eye[2] = geometry.from_node(MATRIX, [x, y, floor])[2] + 0.6
+            self.most_down = min(self.most_down, x)
+        up = self.called is not None and self.t - self.called >= 3.0
+        self.foe = geometry.from_node(MATRIX, [0.0, 0.0, 3.31] if up else [-5.2, 1.6, 1.55])
+        if self.hurt is not None and 3.6 <= self.frame()[0] <= 4.4 and self.t >= self.hurt:
+            self.shield, self.hurt, self.quiet = 0.2, None, 0.0
+        if self.below == "slope" and self.t > self.scene_end and x <= -1.6:
+            self.shield, self.below, self.quiet = 0.2, self.t, 0.0
+
+    def inside_box(self, k):
+        if k != 9:
+            return FightWorld.inside_box(self, k)
+        x, y, z = self.frame()
+        return -4.91 <= x <= -2.93 and abs(y) <= 1.7 and 1.18 <= z <= 3.02
+
+
+class Eyes:
+    """A planner who knows no way, and by whom one on a floor sees who is on the same."""
+    problem, sights = None, True
+
+    def __init__(self):
+        self.answers, self.named = {}, 0
+
+    def ask(self, request):
+        n = len(self.answers) + 1
+        if "eye" in request:
+            self.named += 1 if request.get("on") == [SHIP, TAGS] else 0
+            high = lambda q: geometry.to_node(MATRIX, q)[2] > 3.0
+            self.answers[n] = {"id": n, "sees": [high(request["eye"]) == high(q) for q in request["at"]]}
+        else:
+            self.answers[n] = {"id": n, "way": None, "whole": False, "why": "no way", "seconds": 0.1}
+        return n
+
+    def answer(self, number):
+        return self.answers.get(number)
+
+    take = answer
+
+
+LINES = "level 30\ngoals 9 12\ndeck 9  -6 -2.9 0.95  7 2.9 5.65\ndeck 9 post  0.8 1.6 3.31  3.4 1.5 3.31\n" \
+    "deck 9 post 3.7 0.6 3.31  4 0 3.31\ndeck 9 down  4 0 3.31  2 0 3.31  -0.6 0 3.31  -2.6 0 2.39  -3.3 0 1.9  -4 0 1.55\n" \
+    "deck 9 call  4 0 3.31  2 0 3.31  -0.5 0 3.31\ndeck 9 foot  -4.3 0 1.3\ndeck 9 face  -1.2 0 3.55\n"
+ROOF = "deck 9 roof  3.4 1.5 3.31  0.8 1.6 3.31  -0.5 1.6 3.31\n"
+BOXES = {9: ((0.0, 0.0, 0.0), 0.0, (1.98, 3.41, 1.84), 102), 12: ((-6.0, -6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+
+
+def read_lines(text):
+    with scratch_folder() as folder:
+        path = os.path.join(folder, "way.txt")
+        with open(path, "w") as f:
+            f.write(text)
+        return dict(way_files.read_ways(path), path=None)
+
+
+def go(ways, limit, hurt=None, below=None):
+    """A run on board: (the world, the level answer, the planner). HURT: when the unit is hurt at its post; BELOW: "slope" for
+    one that is hurt on the slope."""
+    begin, eyes, asked = level.LevelAnswer.__init__, Eyes(), {"hurt": hurt, "below": below}
+
+    def noted(self, *a, **k):
+        begin(self, *a, **k)
+        self.planner = eyes
+
+    class World(DeckWorld):
+        def __init__(self, *a, **k):
+            DeckWorld.__init__(self, *a, **k)
+            self.hurt, self.below = asked["hurt"], asked["below"]
+            self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], 102)
+    with put_back():
+        level.LevelAnswer.__init__ = noted
+        return fire_world_run(watcher=DeckWatcher, kind=World, foe_until=1e9, fight=True, foe=(0.0, 3.0, 1.0),
+                              boxes=BOXES, ways=ways, shield=0.02, foe_shield=0.2, limit=limit) + (eyes,)
+
+
+@check
+def deck_lines():
+    """The deck lines are read, and one with an unknown word or a number too few is refused."""
+    assert set(read_lines(LINES + ROOF)["decks"][9]) == {"box", "post", "down", "call", "foot", "face", "roof"}
+    for bad in ("deck 9 aft 1 2 3\n", "deck 9 post 1 2 3\n", "deck 9 1 2 3 4 5\n"):
+        try:
+            read_lines("level 30\n" + bad)
+        except ValueError:
+            continue
+        raise AssertionError("taken: " + bad)
+
+
+@check
+def deck_fight():
+    """The unit that comes on board goes to the post and not down into the volume below; one of the crew that no line reaches
+    is not fired at; after a while a shot down the slope brings it up to where the unit sees it, and it is gone; then the unit
+    goes down until the volume's wait has passed, comes up again, and with nobody left the walk goes on."""
+    w, lv, eyes = go(read_lines(LINES), 480.0)
+    rows, d = [r["what"] for r in lv.rows], lv.summary()["on board"]
+    assert [p[0] for p in w.passed] == [9, 12] and w.foe_gone is not None and w.called is not None and eyes.named > 20, (
+        w.passed, w.foe_gone, w.called, d, rows[-25:])
+    order = [next((k for k, q in enumerate(rows) if t in q), -1) for t in (
+        "on board of object 7", "the call down the slope", "a fight begins", "down to volume 9", "the walk's turn")]
+    assert -1 not in order and order == sorted(order) and d[0]["posts"] >= 3 and d[0]["calls"] == d[0]["throws"] == 1 and \
+        d[0]["downs"] == 1 and w.deaths == 0 and -3.9 < w.most_down < -2.93, (order, d, w.most_down, rows)
+    first = [r["run second"] for r in lv.rows if "a burst" in r["what"] or "the view kept on" in r["what"]]
+    assert first and min(first) > w.called and not lv.retreats, (first[:3], w.called)
+    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    assert "On board of an object" in text, text
+    return "at the post, called up after %.0f s, gone at %.0f; down and up again; on to 12 at %.0f s" % (
+        w.called - d[0]["run second"], w.foe_gone, w.passed[1][1])
+
+
+@check
+def deck_no_lines():
+    """Without the lines the unit goes straight down to the one below."""
+    w, lv, _ = go(dict(read_lines(LINES), decks={}), 120.0)
+    assert w.called is None and w.most_down < -2.0 and not lv.summary()["on board"], (w.called, w.most_down)
+
+
+@check
+def deck_hurt_above():
+    """Hurt on the upper floor it goes to the roof until it is whole."""
+    w, lv, _ = go(read_lines(LINES + ROOF), 220.0, hurt=55.0)
+    d = lv.summary()["on board"]
+    assert w.hurt is None and d[0]["roofs"] == 1 and d[0]["posts"] >= 2 and w.deaths == 0, (w.hurt, d)
+
+
+@check
+def deck_hurt_on_slope():
+    """Hurt on the slope it goes up again to the post, and down once more when it is whole."""
+    w, lv, _ = go(read_lines(LINES), 480.0, below="slope")
+    d = lv.summary()["on board"]
+    assert isinstance(w.below, float) and d[0]["ups"] == 1 and [q[0] for q in w.passed] == [9, 12] and w.deaths == 0, (
+        w.below, d, w.passed, [r["what"] for r in lv.rows][-25:])
+
+
+def level_on_board():
+    """The level answer of a run that has come on board, for the rules one by one."""
+    _, lv, eyes = go(read_lines(LINES), 60.0)
+    lv.planner = eyes
+    return lv
+
+
+@check
+def deck_sight_and_throws():
+    """On board only one that is seen counts as in sight, but for one at arm's length; a weapon that bursts is told by how few
+    rounds it holds; and no grenade is thrown at one close by."""
+    lv = level_on_board()
+    lv.deck, lv.sight, lv.last_second = {"released": False}, {}, 10.0
+    assert not lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0}) and lv.in_sight({"index": 5, "distance": 1.0, "height": 0.0})
+    lv.deck = None
+    assert lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0})
+    lv.with_rounds, lv.most_loaded = {1, 2}, {1: 8, 2: 36}
+    assert lv.bursting({"index": 1}) and not lv.bursting({"index": 2}) and not lv.bursting({"index": 3})
+    lv.grenades, lv.threw_at, foe = 2, None, {"index": 5, "distance": 3.5, "shield": 1.0, "at": [0.0, 0.0, 0.0]}
+    got = []
+    for deck_places in (None, {}):
+        lv.deck, lv.others = deck_places, []
+        got.append(lv.may_throw(foe, [foe], {}, 10.0, False))
+    assert got == [True, False], got
+
+
+@check
+def deck_step_down():
+    """A place under an edge 0.3 before the unit: a push long enough to step off it, with no jump however often it was tried;
+    one as near on the unit's own floor: a short one, and a jump after three that gained nothing."""
+    lv = level_on_board()
+    pushed = []
+    lv._push = lambda *a, **k: pushed.append((len(a[6]), k["reads"]))
+    lv.carrier = {"matrix": UPRIGHT, "lines": {}}
+    for low in (True, False):
+        at = [2.8, 0.0, 5.24 if low else 3.31]
+        lv.deck = {"walk": {"name": "post", "places": [[3.3, 0.0, 3.31]], "at": 0, "held": 4, "best": 0.5}, "note": {}}
+        assert lv.deck_walk(None, None, 0.0, 10.0, {"unit centre": at, "direction": [1.0, 0.0, 0.0]}, "post", at)
+    assert pushed[0][0] == 2 and pushed[0][1] >= deck.DECK_DOWN > pushed[1][1] and pushed[1][0] == 3, pushed
+
+
+def stubbed():
+    """level_on_board() at the ship's own frame, whose walks and errands are only written down: (the answer, the list)."""
+    lv, said = level_on_board(), []
+    lv.centre = None                            # (no volume is gone for)
+    lv.carrier = {"matrix": UPRIGHT, "volume": 9, "by": 7, "lines": {
+        "box": [-9.0] * 3 + [9.0] * 3, "post": [[2.0, 0.0, 3.31], [4.0, 0.0, 3.31]]}}
+    lv.crew, lv.in_hand, lv.fight_step, lv.load_step = lambda: [], lambda: None, lambda *a: False, lambda *a: False
+    lv.arm_step, lv.deck_walk = lambda *a: said.append("weapon") or True, lambda *a: said.append(a[5]) or True
+    return lv, said
+
+
+def aboard(lv, phase):
+    """On board for ten seconds, with a fight in the second one."""
+    lv.begin_deck(0.0, {"unit centre": [1.0, 0.0, 3.31]}, [1.0, 0.0, 3.31])
+    lv.deck.update({"phase": phase, "on at": 9.9, "post at": 5.0, "fought": 2.0})
+
+
+@check
+def deck_errands():
+    """A weapon that lies there and is gone for comes before the walk back to the post, until it is let be or the unit is hit.
+    Just set back, a place on board is one of before it: no push, and none of the rest of its rules."""
+    lv, said = stubbed()
+    for arm, hit in ((None, None), ({"index": 12}, None), ({"index": 12}, 9.5)):
+        aboard(lv, "post")
+        lv.arm, lv.hit_at, lv.last_second = arm, hit, 10.0
+        assert lv.deck_step(None, None, 0.0, 10.0, {"unit centre": [1.0, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}, None)
+    assert said == ["post", "weapon", "post"], said
+    lv.deck, lv.deck_height, told = None, (8.0, 3.31), len(said)
+    for back, on in ((10.0 - 0.5 * deck.DECK_STALE, False), (10.0 - 2.0 * deck.DECK_STALE, True)):
+        lv.back_at, lv.deck_height = back, (8.0, 3.31)
+        assert lv.deck_step(None, None, 0.0, 10.0, {"unit centre": [1.0, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}, None) == on and \
+            (lv.deck is not None) == on, (back, on, lv.deck)
+    assert len(said) == told + 1, said
+
+
+@check
+def deck_hide():
+    """Hurt it goes up to the roof, but behind the wall when that way leads past one of the crew and the wall is near."""
+    lv, said = stubbed()
+    lv.carrier["lines"].update(roof=[[2.0, 1.5, 3.31], [-4.0, 1.4, 3.91]], hide=[[3.6, 0.8, 3.31], [2.5, 0.7, 3.31]],
+                               down=[[4.0, 0.0, 3.31], [-0.6, 0.0, 3.31], [-4.0, 0.0, 1.55]])
+    lv.arm, lv.fight, lv.vital, got = None, None, dict(lv.vital, shield=0.2, **{"max shield": 70.0}), []
+    for x, foe in ((4.0, [-1.3, -0.6, 3.4]), (4.0, [-1.3, -0.6, 1.6]), (4.0, [-1.3, -1.8, 3.4]), (0.0, [-1.3, -0.6, 3.4])):
+        lv.crew, lv.hit_at = (lambda: [foe]), 9.5
+        aboard(lv, "watch")
+        lv.deck_step(None, None, 0.0, 10.0, {"unit centre": [x, 0.0, 3.31], "direction": [1.0, 0.0, 0.0]}, None)
+        got.append((lv.deck["phase"], said[-1], lv.deck["note"]["hides"]))
+    assert got == [("hide", "hide", 1), ("roof", "roof", 0), ("roof", "roof", 0), ("roof", "roof", 0)], got
+
+
+@check
+def deck_joined():
+    """A line is joined where the unit can come up to it: not at a place far over it, nor past one with a wall between."""
+    lv, _ = stubbed()
+    aboard(lv, "watch")
+    del lv.deck_walk                            # (the answer's own again)
+    lv.carrier["lines"].update(roof=[[3.4, 1.5, 3.31], [0.8, 1.6, 3.31], [-3.8, 1.4, 3.91], [-3.6, 0.0, 4.07], [-2.4, 0.0, 4.65]])
+    lv._push, got = lambda *a, **k: None, []
+    for at in ([-1.3, 0.0, 3.3], [-1.7, 1.3, 3.5], [3.5, 1.0, 3.31], [-3.0, 0.1, 4.4]):
+        lv.deck.update(walk=None, side=1)
+        assert level.LevelAnswer.deck_walk(lv, None, None, 0.0, 10.0, {"unit centre": at, "direction": [1.0, 0.0, 0.0]}, "roof", at)
+        got.append(lv.deck["walk"]["at"] + 1)
+    assert got == [2, 3, 1, 5], got

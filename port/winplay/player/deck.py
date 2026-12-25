@@ -10,7 +10,7 @@ import math
 
 from winplay.geometry import angles, bearing, flat, from_node, off, off_line, to_node, volume_inside
 from winplay.player.common import (
-    LEVEL_FIGHT_LEAST, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LOOK_LEAST)
+    LEVEL_FIGHT_LEAST, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW)
 from winplay.player.pushes import reads_for
 
 CARRIERS_NEAR = 40.0            # an object that carries a volume's box counts for a planned way from this near, flat
@@ -406,7 +406,7 @@ class Deck:
         up = math.degrees(math.atan2(point[2] - p[2], max(flat(p, point), 0.3))) - pitch
         if max(abs(side), abs(up)) <= most:
             return False
-        v, long = rule.push(side, up, LOOK_LEAST)
+        v, long = rule.push(side, up, self.least_push(view))
         self.turns += 1
         self._push(view, pad, now, second, r, "aim", [
             ("stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]), ("stick", ["right", "0", "0"], "+%.3f" % long)],

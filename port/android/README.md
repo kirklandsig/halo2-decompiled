@@ -295,7 +295,7 @@ to ignore that file. The app need not modify its environment.
 | `HALO2_PORT_WINDOW_FILTER` | `sharp` (default here), `nearest` or `linear`: see [Sharp or smooth pixels](../window/README.md#sharp-or-smooth-pixels). |
 | `HALO2_PORT_WINDOW_FIT` | `any` fills the available space keeping the aspect ratio. `whole` prefers whole multiples of the frame height. Android sets the surface size, so desktop `HALO2_PORT_WINDOW_SCALE` cannot resize it. |
 | `HALO2_PORT_RASTER_THREADS` | Limit software drawing workers, for example to `4`. |
-| `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. An empty value gives silence. Output retries after a route loss. |
+| `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. `off`, or an empty value, gives silence. Output retries after a route loss. |
 | `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1` exchanges X and Y. |
 | `PORT_ONLINE_ADDRESS` | Defaults to `off`. |

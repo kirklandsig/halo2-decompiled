@@ -116,7 +116,7 @@ SETTING("HALO2_PORT_GAMEPAD_MAP", "*", "")
 SETTING("HALO2_PORT_GAMEPAD_MAP_FILE", "file", "")
 
 GROUP("The campaign on one screen", "runtime")
-ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. It is for the first cooperative levels: friends played by the computer mostly overlook players three and four, and the later levels were not tried")
+ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, but the computer's friends mostly overlook players three and four, and the seventh level's flight has machines for the last two alone. No later level was played to its end by more than two")
 SETTING("HALO2_PORT_CAMPAIGN_PLAYERS", "2|3|4", "2")
 
 GROUP("The log", "runtime")
@@ -167,7 +167,7 @@ SETTING("HALO2_PORT_WINDOW_WALK", "0.001..1.0", "0.5")
 
 GROUP_VARIABLES("The network, but for a build with --no-online-native", "online")
 ROW("added to the game's ports; two copies on one PC need two")
-SETTING("PORT_ONLINE_PORT_BASE", "0..65535", "30000")
+SETTING("PORT_ONLINE_PORT_BASE", "0..64529", "30000")
 
 GROUP_VARIABLES("What the console's own menus would have set", "runtime")
 ROW("the game's language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own")

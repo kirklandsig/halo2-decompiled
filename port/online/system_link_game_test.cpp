@@ -440,6 +440,7 @@ static void client(const char *directory)
 		frame();
 		pace();
 	}
+	session_search_menu_close();           /* as the list's screen does when the player leaves it for the lobby */
 	printf("%sthe join ended with %ld\n", who, joining->join_result);
 	check(joining->join_result == 2, "the join succeeds (2)");
 	session_status("joined");

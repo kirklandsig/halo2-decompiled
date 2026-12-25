@@ -1,61 +1,69 @@
 """port/winplay/tests/test_memory.py: the running program's memory: watched places, and the room left below 4 GB."""
 
+import math
 import os
-import shutil
 import struct
-import tempfile
 
 from winplay import image, memory, pad_scripts, room, watched
-from winplay.tests.support import capture, check, scratch
+from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import ScriptMemory
 
 
+def watcher_of(mem, **addresses):
+    """A memory.Watcher that reads MEM, with the image at 0x10000000: it, and how far the image lies from its own base."""
+    w = memory.Watcher.__new__(memory.Watcher)
+    w.mem, w.base, w.addresses = mem, 0x10000000, addresses
+    return w, w.base - image.IMAGE_BASE
+
+
 @check
-def watch_pieces():
-    """--watch's parts: its specs (the camera's name for two, the sound work count's for one, the first player's unit for
-    one, a bad kind or form refused), a unit's centre read through the object headers from its handle (none for no unit or an
-    object not there), a global's address in the map by its C++ or C name and never a longer name's, a program's header read
-    from its file, the second script's steps found in a run's script copy (numbered in each round, steps at the same second
-    with no span but the last), and what a run's values did in each step's span: a point's path inside it, a direction's
-    turn, the idle reads apart and a jump left out."""
+def watch_spec_forms():
+    """--watch's specs: the camera's name stands for two, the sound work count's and the first player's unit's for one, and a
+    bad kind or form is refused; a global's address is found in the map by its C++ or C name, never by a longer name's."""
     got, bad = memory.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
     assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
                                    "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
     assert got[2][2] == [("->", 0x44), ("+", 8)] and got[2][3] == "u16", got[2]
-    rows = [(0x401000, "?g_xy@@3HA"), (0x402000, "?g_x@@3Us_x@@A"), (0x403000, "_g_c"), (0x404000, "?g_x2@@3HA")]
-    assert image.symbol_address(rows, "g_x") == 0x402000 and image.symbol_address(rows, "g_c") == 0x403000
-    assert image.symbol_address(rows, "g_y") is None
-    # the first player's unit: its handle in the players' data, its centre through the object headers, at the image's base
-    got, bad = memory.watch_specs(["player"])
-    assert [g[0] for g in got] == ["g_player_records->0x44->0x2c:unit"] and not bad, got
-    w = memory.Watcher.__new__(memory.Watcher)
+    for name, spec in (("player", "g_player_records->0x44->0x2c:unit"), ("sound-work", "port_link_work_calls:u32")):
+        got, bad = memory.watch_specs([name])
+        assert [g[0] for g in got] == [spec] and not bad, got
+    rows = [(0x401000, "?g_xy@@3HA"), (0x402000, "?g_x@@3Us_x@@A"), (0x403000, "_g_c"), (0x404000, "?g_x2@@3HA"),
+            (0x405000, "_port_link_work_calls")]
+    found = [image.symbol_address(rows, name) for name in ("g_x", "g_c", "port_link_work_calls", "g_y")]
+    assert found == [0x402000, 0x403000, 0x405000, None], found
+    return "4 specs, 3 addresses"
+
+
+@check
+def watch_unit_centre():
+    """The first player's unit is read as its centre: its handle from the players' data, the unit through the object headers;
+    none for no unit or an object that is not there."""
     mem = ScriptMemory()
-    w.mem, w.base = mem, 0x10000000
-    d = w.base - image.IMAGE_BASE
-    w.addresses = {"g_player_records": 0x410000, memory.UNIT_HEADERS: 0x410010}
+    w, d = watcher_of(mem, **{"g_player_records": 0x410000, memory.UNIT_HEADERS: 0x410010})
     mem.word(0x410000 + d, 0x600000)            # the players' pool
     mem.word(0x600000 + 0x44, 0x610000)         # its data: the first player
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
     mem.word(0x620000 + 0x44, 0x630000)
     mem.put(0x640000 + 0x30, struct.pack("<3f", 1.5, -2.0, 3.25))
-    spec = got[0]
+    spec = memory.watch_specs(["player"])[0][0]
     for handle, want in ((0x12ab00cd, None), (0x7fff00cd, [1.5, -2.0, 3.25]), (-1, None)):
         mem.word(0x610000 + 0x2c, handle)
         if want:
             mem.word(0x630000 + 12 * 0xcd + 8, 0x640000)
         assert w.value(spec) == want, (hex(handle & 0xffffffff), w.value(spec))
-    # the record steps: an object's data and header, a device group and a tag's data, each from a handle or index read at the
-    # address; -1 or an unread record reads nothing
+
+
+@check
+def watch_record_steps():
+    """A spec's record steps: an object's data and header, a device group and a tag's data, each from a handle or index read at
+    the address; -1 or an unread record reads nothing."""
     got, bad = memory.watch_specs(["g_n->0x74c@0x140:f32", "g_n->0x74c@0x13c%4:f32", "g_n->0x74c#2:u8",
                                 "g_n->0x74c@0!0xc8:f32", "g_n->0x74c@0x13c%2:u16", "g_n->0x74c$4", "g_n@:f32"])
     assert bad == ["g_n->0x74c$4", "g_n@:f32"] and len(got) == 5, (got, bad)
     assert got[1][2] == [("->", 0x74c), ("@", 0x13c), ("%", 4)], got[1]
-    w = memory.Watcher.__new__(memory.Watcher)
     mem = ScriptMemory()
-    w.mem, w.base = mem, 0x10000000
-    d = w.base - image.IMAGE_BASE
-    w.addresses = {"g_n": 0x410000, "g_object_headers": 0x410010, "g_device_groups": 0x410020, "g_tag_instances": 0x410030}
+    w, d = watcher_of(mem, g_n=0x410000, g_object_headers=0x410010, g_device_groups=0x410020, g_tag_instances=0x410030)
     mem.word(0x410000 + d, 0x500000)            # the object-name table
     mem.word(0x500000 + 0x74c, 0x00120007)      # name 467: object 7
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
@@ -79,20 +87,21 @@ def watch_pieces():
     mem.word(0x500000 + 0x74c, 0x00120009)      # an object whose header holds nothing
     assert w.value(got[0]) is None and w.value(got[2]) is None
     mem.word(0x500000 + 0x74c, 0x00120007)
-    w.addresses["g_tag_instances"] = None              # a map without the tag table
+    w.addresses["g_tag_instances"] = None       # a map without the tag table
     assert w.value(got[3]) is None and w.value(got[0]) == 0.75
-    # port/link.py's count of the game's sound work calls: a C name in the map
-    got, bad = memory.watch_specs(["sound-work"])
-    assert [g[0] for g in got] == ["port_link_work_calls:u32"] and not bad, got
-    assert image.symbol_address([(0x405000, "_port_link_work_calls")], "port_link_work_calls") == 0x405000
-    d = scratch()
-    try:
+    return "5 values, none read from a record that is not there"
+
+
+@check
+def watch_program_header():
+    """A program's header is read from its file, and nothing from a file that is no program."""
+    head = bytearray(0x200)
+    head[0:2] = b"MZ"
+    struct.pack_into("<I", head, 0x3c, 0x80)
+    head[0x80:0x84] = b"PE\0\0"
+    head[0x84:0x86] = b"\x4c\x01"
+    with scratch_folder() as d:
         exe = os.path.join(d, "a.exe")
-        head = bytearray(0x200)
-        head[0:2] = b"MZ"
-        struct.pack_into("<I", head, 0x3c, 0x80)
-        head[0x80:0x84] = b"PE\0\0"
-        head[0x84:0x86] = b"\x4c\x01"
         with open(exe, "wb") as f:
             f.write(bytes(head))
         at, sig = image.image_header(exe)
@@ -100,74 +109,92 @@ def watch_pieces():
         with open(exe, "wb") as f:
             f.write(b"not a program")
         assert image.image_header(exe) == (None, None)
-        # the steps of a copy with a second script of two rounds
-        second = os.path.join(d, "second.txt")
-        with open(second, "w") as f:
-            f.write("# a comment\n0 stick left 0 1 # forward\n\n4 stick left 0 0\n4 stick right 0 1 # up\n"
-                    "8 release\n")
-        then = {"path": second, "at": 10.0, "length": 10.0, "rounds": 2}
-        copy = os.path.join(d, "copy.txt")
-        pad_scripts.delayed_script(None, 0, copy, 0, then)
-        own = watched.then_steps(copy)
-        assert sorted(own.values()) == [(r, k, t) for r in (1, 2) for k, t in
-                                        ((1, "stick left 0 1 # forward"), (2, "stick left 0 0"),
-                                         (3, "stick right 0 1 # up"), (4, "release"))], own
+
+
+STEPS = ((1, 0, "stick left 0 1 # forward", "left stick 0.00 1.00"), (2, 4, "stick left 0 0", "left stick 0.00 0.00"),
+         (3, 4, "stick right 0 1 # up", "right stick 0.00 1.00"), (4, 8, "release", "release"))
+
+
+def copy_of_two_rounds(folder):
+    """A run's script copy with a second script of STEPS (number, second, line, what the pad does), played twice from 10 s on,
+    10 s a round."""
+    second, copy = os.path.join(folder, "second.txt"), os.path.join(folder, "copy.txt")
+    with open(second, "w") as f:
+        f.write("# a comment\n" + "".join("%d %s\n" % (at, line) for _, at, line, _ in STEPS))
+    pad_scripts.delayed_script(None, 0, copy, 0, {"path": second, "at": 10.0, "length": 10.0, "rounds": 2})
+    return copy
+
+
+def spans_of_two_rounds(copy):
+    """The steps' spans in a run that played COPY."""
+    line_of = dict(((r, k), n) for n, (r, k, _) in watched.then_steps(copy).items())
+    pad = [{"what": "a line of the runtime's own"}] + [
+        {"run second": 10.0 * r + at, "line": line_of[(r, k)], "what": what} for r in (1, 2) for k, at, _, what in STEPS]
+    return watched.pad_spans(pad, copy)
+
+
+@check
+def watch_script_steps():
+    """The second script's steps are found in a run's script copy, numbered in each round, and each has the span up to the next
+    one; of steps at the same second only the last has one."""
+    with scratch_folder() as d:
+        copy = copy_of_two_rounds(d)
+        own, spans = watched.then_steps(copy), spans_of_two_rounds(copy)
         with open(copy) as f:
             lines = f.read().splitlines()
-        for n, (r, k, t) in own.items():
-            assert lines[n - 1].split(None, 1)[1] == t, (n, lines[n - 1], t)
-        line_of = dict(((r, k), n) for n, (r, k, _) in own.items())
-        pad = []
-        for r in (1, 2):
-            base = 10.0 * r
-            pad += [{"run second": base, "line": line_of[(r, 1)], "what": "left stick 0.00 1.00"},
-                    {"run second": base + 4, "line": line_of[(r, 2)], "what": "left stick 0.00 0.00"},
-                    {"run second": base + 4, "line": line_of[(r, 3)], "what": "right stick 0.00 1.00"},
-                    {"run second": base + 8, "line": line_of[(r, 4)], "what": "release"}]
-        pad.insert(0, {"what": "a line of the runtime's own"})
-        spans = watched.pad_spans(pad, copy)
-        assert [(a, b, o[:2]) for a, b, _, _, o in spans][:4] == [(10.0, 14.0, (1, 1)), (14.0, 14.0, (1, 2)),
-                                                                  (14.0, 18.0, (1, 3)), (18.0, 20.0, (1, 4))], spans
-        # the values: idle to 10 s, the point moves 0.5 a second while the left stick is forward (one jump of 50 in the
-        # second round), the direction turns up 5 degrees a second while the right stick is up
-        import math
-        samples, x, up = [], 1.0, 0.0
-        for t in range(0, 30):
-            sec = t + 0.5
-            if sec < 10:
-                samples.append((sec, [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 7]))
-                continue
-            phase = sec % 10
-            if phase < 4:
-                x += 0.5 + (50.0 if sec == 22.5 else 0.0)
-            elif phase < 8:
-                up += 5.0
-            r = math.radians(up)
-            samples.append((sec, [[x, 2.0, 3.0], [math.cos(r), 0.0, math.sin(r)], 7]))
-        w = watched.watch_summary(["p:f32x3", "d:f32x3", "n:u32"], samples, spans, 2, {"image base": "0x400000"})
-        p, dr, n = w["specs"]
-        assert p["kind"] == "point" and dr["kind"] == "direction" and "kind" not in n, w["specs"]
-        assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1, (p, n)
-        assert p["jumps"] == 1 and abs(p["path"] - 0.5 * 6) < 1e-6 and p["moving reads"] == 6, p
-        by = dict((e["step"], e) for e in w["second script steps"])
-        assert sorted(by) == [1, 3, 4], by
-        fwd, look = by[1]["per spec"], by[3]["per spec"]
-        assert fwd["p:f32x3"]["moved"] == 2 and fwd["p:f32x3"]["jumps"] == 1 and fwd["d:f32x3"]["turned"] == 0, fwd
-        assert look["p:f32x3"]["moved"] == 0 and look["d:f32x3"]["up"] == 2 and \
-            abs(look["d:f32x3"]["up-down change, median"] - 15.0) < 0.1, look
-        assert by[1]["line"] == "stick left 0 1 # forward", by[1]
-        text = "\n".join(watched.watch_text(w))
-        assert "| 1 | `stick left 0 1 # forward` | 2 | moved in 2 of 2" in text and "1 jumps left out" in text, text
-        assert "(10 of them idle" in text, text
-        # watch.tsv read back as it was written
+    assert sorted(own.values()) == [(r, k, line) for r in (1, 2) for k, _, line, _ in STEPS], own
+    for n, (_, _, line) in own.items():
+        assert lines[n - 1].split(None, 1)[1] == line, (n, lines[n - 1], line)
+    assert [(a, b, o[:2]) for a, b, _, _, o in spans][:4] == [
+        (10.0, 14.0, (1, 1)), (14.0, 14.0, (1, 2)), (14.0, 18.0, (1, 3)), (18.0, 20.0, (1, 4))], spans
+    return "%d steps in two rounds" % len(own)
+
+
+def two_rounds_of_samples():
+    """A point, a direction and a number read once a second for 30 s: idle to 10 s; the point moves 0.5 a second while the left
+    stick is forward, with one jump of 50 in the second round; the direction turns up 5 degrees a second while the right stick
+    is up."""
+    samples, x, up = [], 1.0, 0.0
+    for t in range(0, 30):
+        second, phase = t + 0.5, (t + 0.5) % 10
+        if second > 10 and phase < 4:
+            x += 0.5 + (50.0 if second == 22.5 else 0.0)
+        elif second > 10 and phase < 8:
+            up += 5.0
+        turn = math.radians(up)
+        point = [0.0, 0.0, 0.0] if second < 10 else [x, 2.0, 3.0]
+        samples.append((second, [point, [math.cos(turn), 0.0, math.sin(turn)], 7]))
+    return samples
+
+
+@check
+def watch_values_by_step():
+    """What a run's values did in each step's span: a point's path inside it, a direction's turn, the idle reads apart and a
+    jump left out; and watch.tsv is read back as it was written."""
+    samples = two_rounds_of_samples()
+    with scratch_folder() as d:
+        spans = spans_of_two_rounds(copy_of_two_rounds(d))
         table = os.path.join(d, "watch.tsv")
         watched.write_watch_table(table, [("p:f32x3",), ("d:f32x3",), ("n:u32",)], samples[:12] + [(40.0, [None] * 3)])
         specs, back = watched.read_watch_table(table)
-        assert specs == ["p:f32x3", "d:f32x3", "n:u32"] and len(back) == 13 and back[-1] == (40.0, [None] * 3)
-        assert back[11][1][0] == [round(samples[11][1][0][0], 4), 2.0, 3.0] and back[11][1][2] == 7, back[11]
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
-    return "4 specs, 3 steps with spans, 13 rows read back"
+    w = watched.watch_summary(["p:f32x3", "d:f32x3", "n:u32"], samples, spans, 2, {"image base": "0x400000"})
+    p, dr, n = w["specs"]
+    assert p["kind"] == "point" and dr["kind"] == "direction" and "kind" not in n, w["specs"]
+    assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1, (p, n)
+    assert p["jumps"] == 1 and abs(p["path"] - 0.5 * 6) < 1e-6 and p["moving reads"] == 6, p
+    by = dict((e["step"], e) for e in w["second script steps"])
+    assert sorted(by) == [1, 3, 4], by
+    fwd, look = by[1]["per spec"], by[3]["per spec"]
+    assert fwd["p:f32x3"]["moved"] == 2 and fwd["p:f32x3"]["jumps"] == 1 and fwd["d:f32x3"]["turned"] == 0, fwd
+    assert look["p:f32x3"]["moved"] == 0 and look["d:f32x3"]["up"] == 2 and \
+        abs(look["d:f32x3"]["up-down change, median"] - 15.0) < 0.1, look
+    assert by[1]["line"] == "stick left 0 1 # forward", by[1]
+    text = "\n".join(watched.watch_text(w))
+    assert "| 1 | `stick left 0 1 # forward` | 2 | moved in 2 of 2" in text and "1 jumps left out" in text, text
+    assert "(10 of them idle" in text, text
+    assert specs == ["p:f32x3", "d:f32x3", "n:u32"] and len(back) == 13 and back[-1] == (40.0, [None] * 3)
+    assert back[11][1][0] == [round(samples[11][1][0][0], 4), 2.0, 3.0] and back[11][1][2] == 7, back[11]
+    return "3 steps with spans, 13 rows read back"
 
 
 @check
@@ -236,7 +263,7 @@ def address_room():
     process that is gone adds none."""
     held, free = room.read_room(os.getpid())
     assert held >= 0 and 0 < free <= 4096 and room.read_room(2 ** 30) is None, (held, free)
-    with tempfile.TemporaryDirectory() as folder:
+    with scratch_folder() as folder:
         path, got = os.path.join(folder, "room.tsv"), iter([(10, 900), None, (30, 300), (20, 500)])
         log = room.RoomLog(path, lambda pid: next(got))
         assert log.summary() is None

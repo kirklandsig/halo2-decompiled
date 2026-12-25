@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """port/online/online_host_test.py: two to four copies on one PC, each
-stopped between choosing its ports and binding them; and a copy that tries
+stopped between choosing its ports and binding them; a copy that tries
 for its ports again and again, which has to say so once and not at every
-try. Nothing is sent. It runs in a network of its own (user namespaces), where
+try; and the highest base a setting may name. Nothing is sent. It runs in a network of its own (user namespaces), where
 no other program of this PC has a port.
 
     python3 port/online/online_host_test.py
@@ -120,6 +120,20 @@ def refused_once():
     return good
 
 
+def last_base():
+    """The highest base whose ports are all ports, and one past it, which is
+    no base: the copy says so and chooses its own."""
+    good = []
+    for setting, base, words in (("64529", "64529", []), ("64530", "30000", ["PORT_ONLINE_PORT_BASE"])):
+        with copy(PORT_ONLINE_PORT_BASE=setting) as player:
+            output, errors = player.communicate("\n\n")
+            lines = errors.splitlines()
+            good.append(output == base + "\nbound\n" and len(lines) == len(words) and all(w in x for w, x in zip(words, lines)))
+            if not good[-1]:
+                print("FAIL: PORT_ONLINE_PORT_BASE=%s: %r, %r" % (setting, output, errors))
+    return good
+
+
 def main():
     if sys.argv[1:] != ["--alone"]:
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode
@@ -138,7 +152,7 @@ def main():
                 if not good:
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
-    passed += refused_once()
+    passed += refused_once() + last_base()
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1
 

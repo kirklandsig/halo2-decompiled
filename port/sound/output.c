@@ -40,6 +40,24 @@ unsigned sound_output_channels(void)
     return fixed ? fixed : __atomic_load_n(&detected, __ATOMIC_RELAXED);
 }
 
+void sound_fold_down(int16_t *pair, const int16_t *six, unsigned frames)
+{
+    enum { surround = 181, half = 128, whole = 256 }; /* 0.707, 0.5 and 1 */
+    for (unsigned i = 0; i < frames; ++i, six += sound_output_most)
+        for (unsigned side = 0; side < 2; ++side) {
+            long others = (six[speaker_centre] + (long)six[speaker_rear_left + side]) * surround + six[speaker_low] * half;
+            long sum = six[speaker_front_left + side] + others / whole;
+            *pair++ = (int16_t)(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
+        }
+}
+
+void sound_tell_folded(const char *output)
+{
+    static int told;
+    if (!told++)
+        fprintf(stderr, "sound: %s output: the device takes no six channels, playing them as two\n", output);
+}
+
 /* The host outputs, in the order auto tries them, each with its question
    to the host about its speakers and the line an explicit choice prints
    when its library cannot be used. On ELF hosts each output's file may be left

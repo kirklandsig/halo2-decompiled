@@ -1,0 +1,56 @@
+// port/compat/console_results/menu_model_fog.cpp: a model of the menus is drawn with no fog, whatever the stack held
+// (src/render_single_views.cpp). A record on the stack has fields that nobody sets and that are read.
+// @with port/compat/msvc_runtime.c
+
+#include "../../../src/render_single_views.cpp"
+#include "check.h"
+
+long g_render_world_view_count;
+dword g_render_default_near_clip, g_render_default_far_clip;
+static s_saved_frame_view port_frame;
+static int port_frames;
+
+void location_find_for_position(s_location *, point3f const *) {}
+void view_compute_projection_matrices(s_view_camera_fields const *, box2f const *, byte *) {}
+bool render_camera_get_clip_bounds(s_render_camera_viewport const *, real *) { return true; }
+void first_person_render_models_update(void) {}
+void sky_model_build_nodes(void) {}
+void lights_update_distance_fades(void) {}
+void __stdcall render_view_passes(long, bool, bool, bool, long, long, real) {}
+void view_stack_pop(void) { g_render_view_stack_top--; }
+void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
+{
+	port_frame = *frame;
+	port_frames++;
+}
+
+/* what an earlier call leaves on the stack (under 4 KB: a larger frame would call the console's stack check) */
+static __declspec(noinline) dword port_fill_stack(dword value)
+{
+	dword volatile words[0x3e0];
+	for (int i = 0; i < 0x3e0; i++)
+		words[i] = value;
+	return words[0x3df];
+}
+
+static void port_test(void)
+{
+	static dword const left[] = { 0, 0xffffffff, 0x3f3f3f3f, 0x42000995 };
+	static vector3f const up = { 0.0f, 1.0f, 0.0f }, forward = { 0.0f, 0.0f, 1.0f };
+	static point3f const position = { 0.0f, 0.0f, 0.0f };
+
+	for (int i = 0; i < (int)(sizeof(left) / sizeof(left[0])); i++)
+	{
+		int fog = 0;
+
+		port_fill_stack(left[i]);
+		render_scene_in_rectangle(0, 0, 640, 240, &up, 1.0f, &forward, &position);
+		for (int j = 0; j < (int)sizeof(port_frame.records); j++)
+			fog += port_frame.records[j] != 0;
+		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", left[i],
+			port_frame.view_effects[0], fog, port_frame.scaled);
+		port_check(port_frame.view_effects[0] != 0 && !fog, "the view has fog of its own, and that is none");
+		port_check(!port_frame.scaled, "and only its own part of a picture is cleared");
+	}
+	port_check(port_frames == 4 && g_render_view_stack_top == NONE, "each view was drawn once");
+}

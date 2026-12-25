@@ -1,0 +1,38 @@
+/* port/compat/console_results/body_step.h: the angle that a rigid body turned in a physics step, for the three
+   kinds of motion that body_step_*.cpp test. */
+
+unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
+void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &, c_havok_rotation_quaternion const &) { vector = _mm_setzero_ps(); }
+void s_havok_rotation_quaternion::havok_quaternion_normalize() {}
+void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *) {}
+void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &, s_havok_quaternion_rotated_vector const &) { v = _mm_setzero_ps(); }
+
+/* turn: one step of the kind T_MOTION, a thirtieth of a second, at the angular speed about three axes. Each row of STEPS has
+   the body's radius, that speed, and the length the console keeps for the step. */
+template <class t_motion>
+static void port_check_steps(unsigned long const (*steps)[5], void (*turn)(t_motion *motion, unsigned long const *speed))
+{
+	static __m128 room[sizeof(t_motion) / 16 + 1];
+	t_motion *motion = (t_motion *)room;
+	int wrong = 0;
+
+	for (int i = 0; i < 6; i++)
+	{
+		memset(room, 0, sizeof(room));
+		memcpy(&motion->sweep_radius, &steps[i][0], 4);
+		turn(motion, &steps[i][1]);
+		wrong += memcmp((real *)&motion->previous_centre_and_sweep + 3, &steps[i][4], 4) != 0;
+	}
+	printf("%d of 6 steps otherwise than the console's\n", wrong);
+	port_check(!wrong, "the length a rigid body turned in a step");
+}
+
+static unsigned long const port_steps[][5] =
+{
+	{ 0xbee4ece0, 0x3f0f5eea, 0x3eec14e0, 0xbe7ca928, 0xbc3b1ba7 },
+	{ 0xbf44d128, 0x3e808da0, 0x3eadf6c8, 0xbdd245a0, 0xbc368d32 },
+	{ 0xbeb8baf0, 0xbe339808, 0x3eef1dfc, 0x3ef996d4, 0xbc097089 },
+	{ 0x3f42129e, 0xbf22d18c, 0x3e448d08, 0x3f03d80e, 0x3cae02ea },
+	{ 0xbec6b068, 0xbf2df6c0, 0x3f3fe120, 0x3e5ebf98, 0xbc5b51aa },
+	{ 0x3f29919a, 0xbf530fd2, 0xbd603600, 0x3e142370, 0x3c97b97a }
+};

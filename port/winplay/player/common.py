@@ -14,9 +14,6 @@ PLAYER_UNIT_HANDLE = "g_player_records->0x44->0x2c:i32"
 VOLUME_COUNT_SPEC = "g_scenario->0x108:i32"         # the level's trigger volumes; the count tells the levels apart
 TEAMS_AT_PEACE = "g_game_allegiance_globals->0x%x:u16"  # the teams at peace with one, a bit each
 TEAMS_AT_PEACE_AT, TEAMS = 0xc4, 16
-LOOK_SETTINGS = "g_globals_tag->0xf4->"             # the game's settings for the look stick (look.LookRule)
-LOOK_HELP, LOOK_SPEED = LOOK_SETTINGS + "0x0:f32x2", "g_input_gamepad_globals:f32x2"
-LOOK_AT_NOW = "g_player_control_globals->0x8c:f32x2"    # how long each axis has been held past its threshold
 TRIGGER_HELD = 0                # a weapon's trigger that fires on while it is held; with every other a pull is a shot or a few
 
 # ---- the level's scripts, by the numbers of their functions
@@ -38,7 +35,9 @@ FOLLOW_UNDER = 0.3              # nearer than this (flat) a bearing means nothin
 FOLLOW_SWEEP = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
 FOLLOW_STEP_READS = 6
 LEVEL_SEARCH_READS = 12         # the most reads of a walk in the later levels
-LOOK_LEAST = 0.1                # seconds: no push of the aim is shorter
+# no push of the aim is shorter than so many seconds, nor than so many of the game's frames: the game holds the stick for the
+# whole of a frame, so a push for less than that turns the view too far, and the next one back again
+LOOK_LEAST, LOOK_LEAST_FRAMES = 0.1, 3
 # a turn of the fight this long has the look stick right over, which turns some GAIN times as fast as the usual push
 LEVEL_TURN_FAST, LEVEL_TURN_GAIN = 40.0, 2.0
 

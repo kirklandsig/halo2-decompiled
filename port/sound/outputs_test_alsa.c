@@ -81,6 +81,8 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
     (void)s;
     snprintf(line, sizeof(line), "shape %d %d %u %u %d %u", format, access, channels, hz, resample, latency);
     note(line);
+    if (refused("six") && channels > 2)
+        return -EINVAL;
     frame_bytes = 2 * (channels ? channels : 2);
     opened_channels = channels;
     buffer_frames = latency / 1000 * (rate / 1000);

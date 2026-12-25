@@ -1,0 +1,18 @@
+// port/compat/two_forms/sound_parameter.cpp: a sound effect's parameter in fixed point, sound_dsp_encode_fixed24.
+// @part a differ: a sound effect's parameter
+
+#include "../../../src/sound_dsp_fixed_point.cpp"
+#include "numbers.h"
+
+static void port_test(void)
+{
+	for (int i = 0; i <= 100000; i++)
+	{
+		real value = (real)(i - 50000) * (1.0f / 40000.0f);
+		real held = value < -1.0f ? -1.0f : value > 1.0f ? 1.0f : value;
+		long console = held < 0.0f ? 0x1000000 - (long)((double)held * -8388608.0) : (long)((double)held * 8388607.0);
+
+		port_put('a', true, console, sound_dsp_encode_fixed24(value));
+		__asm { fninit }
+	}
+}

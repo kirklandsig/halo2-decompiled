@@ -30,7 +30,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_pixel.h"
+#include "graphics_shapes.h"
 
 /* The game's own pointers: its table of loaded tags, the level's
    structure, the level itself and the globals' bitmaps. Named by the

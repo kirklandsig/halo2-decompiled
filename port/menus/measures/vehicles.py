@@ -1,0 +1,412 @@
+"""Steps with a vehicle: getting in from whichever side it goes, driving off, and its replacement."""
+import math
+import struct
+
+from measures.game import (
+    ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, Level, carries_something, player_at, read_game, settings_of,
+    unit_of)
+from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, PROBE_MOST, SCENARIO, TICKS
+from measures.places import PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, respawn_seconds
+from measures.profile import angle_between
+from measures.walking import Walker, feet
+from runner.gamepads import BUTTONS
+from runner.memory import read_block, read_word
+
+OBJECT_CARRIER, PLACE_LEFT, PLACE_AT = 0x14, 0x10, 0x40    # what carries an object; a place's rules and its middle
+# a vehicle's: the unit that drives it, and the one that fires its weapon
+SEATS = (0x248, "driver"), (0x24c, "gunner")
+# and the setting that lets it drive (game_engine_carrier_barred_from_vehicles)
+RIDES = {CTF: 0x39, ASSAULT: 0x42, ODDBALL: 0x2e}
+
+
+class Vehicle:
+    """A vehicle that stands at one of the map's places, and the place's state (game_engine_update_map_items): the
+    seconds until the next one comes (0: none is to come), and the ones for which this one has stood left behind."""
+
+    def __init__(self, level, index):
+        self.index, self.mem, engine = index, level.mem, read_word(level.mem, level.at(ENGINE))
+        scenario = read_word(level.mem, level.at(SCENARIO))
+        self.entry = engine + STATES_AT + index * STATE_SIZE
+        raw = read_block(level.mem, read_word(level.mem, scenario + PLACES + 4) + index * PLACE_SIZE, PLACE_SIZE)
+        # (it goes when the next one comes; the seconds after which one left behind goes; how it is missed: 0 moved, 1
+        # destroyed)
+        self.goes, (self.left, self.missed) = bool(raw[0] & 2), struct.unpack_from("<2h", raw, PLACE_LEFT)
+        self.home = struct.unpack_from("<3f", raw, PLACE_AT)
+        self.objects, self.first = level.objects, self.now()[0]
+
+    def is_one(self):
+        """Whether it is a vehicle, by its kind of object."""
+        raw = (read_block(self.mem, self.objects + (self.first & 0xffff) * HEADER_SIZE + 3, 1) if self.first != -1
+               else None)
+        return raw == b"\1"
+
+    def now(self):
+        """(the object that stands for the place, the seconds until the next, those this one was left behind)."""
+        return struct.unpack("<i2h", read_block(self.mem, self.entry, STATE_SIZE) or b"\xff\xff\xff\xff" + bytes(4))
+
+
+def is_there(level, index):
+    """Whether an object's index still names it, and not another in its place in the pool."""
+    raw = read_block(level.mem, level.objects + (index & 0xffff) * HEADER_SIZE, 2) if index != -1 else None
+    return raw is not None and struct.unpack("<H", raw)[0] == index >> 16 & 0xffff
+
+
+def sits_in(level, unit):
+    """The vehicle a player's unit sits in, or -1 (the object that carries it)."""
+    raw = read_block(level.mem, level.object(unit), OBJECT_CARRIER + 4) if unit != -1 else None
+    return struct.unpack_from("<i", raw, OBJECT_CARRIER)[0] if raw else -1
+
+
+def seat_of(level, unit):
+    """The seat a player's unit has in what it sits in: "driver", "gunner", "passenger", or None outside."""
+    index = sits_in(level, unit)
+    if index == -1:
+        return None
+    return next((name for at, name in SEATS if read_word(level.mem, level.object(index) + at) == unit & 0xffffffff),
+                "passenger")
+
+
+# what the game offers a player, found anew each tick (player_find_interaction_target) and kept beside its gamepad's
+# angles (player_control_build_action): the kind, 4 to 6 for a seat, its number and its object; and a unit's list of
+# seats in its tag, with the flag of those that steer (s_unit_seat_definition)
+OFFER, OFFERS_SEAT, SEATS_LISTED, SEAT_SIZE, STEERS = 0x6c, (4, 5, 6), 0x1cc, 0xb0, 4
+
+
+def offered(probe, level):
+    """The seat the game offers the step's player: (its object, whether it steers), or None where it offers none."""
+    base = read_word(probe.mem, probe.at(CONTROL))
+    raw = read_block(probe.mem, base and base + CONTROL_FIRST + probe.pad * CONTROL_SIZE + OFFER, 8)
+    kind, seat, index = struct.unpack("<hhi", raw) if raw else (0, 0, -1)
+    if kind not in OFFERS_SEAT or index == -1:
+        return None
+    tag = read_word(probe.mem, level.object(index))
+    data = None if tag is None else probe.tag(tag)
+    seats = read_word(probe.mem, data and data + SEATS_LISTED)
+    return index, bool((read_word(probe.mem, seats and seats + seat * SEAT_SIZE) or 0) & STEERS)
+
+
+def comes_back(wait, begun, moved_off, free, left):
+    """The level's tick at which the next vehicle must come, or None for never: WAIT the seconds of setting 0x4b (below
+    0: never), BEGUN the tick at which they began, FREE the last one at which somebody sat in the old one or stood near
+    it, and LEFT the seconds after which one that is left behind goes, if it was MOVED_OFF ten units or more."""
+    if wait < 0:
+        return None
+    ways = [] if begun is None else [max(begun + wait * TICKS, free)]
+    return min(ways + ([free + (left + 1) * TICKS] if left and moved_off else []), default=None)
+
+
+NO_NEARER = 25.0          # seconds
+# a vehicle may stand on another floor than the player, in the garage below it: a unit of height counts as so many of
+# the way to it, and who is more than LEVEL_WITH above or below one does not stand at it
+FLOORS_APART, LEVEL_WITH = 10.0, 1.8
+SIDES = tuple(math.radians(angle) for angle in range(0, 360, 45))
+
+
+class Boarding:
+    """The player at the step's gamepad (UNIT() is its unit) goes to the nearest vehicle on its floor that stands at its
+    place, and holds the button that gets it in once the game offers it the driver's seat. A seat is offered by the side
+    the player comes from and the way it looks (vehicle_seat_accepts_approach), so it comes straight on first, and then
+    from each of eight sides, a few steps off and up to the vehicle.
+
+    With a TOTAL of tries it holds the button wherever it can get no nearer, and gets out of any other seat again. A
+    vehicle it cannot get into in TRIES_MOST tries, or comes no nearer to for NO_NEARER seconds, is left for another."""
+
+    def __init__(self, probe, level, walker, unit, tries_most=8, total=None):
+        self.probe, self.level, self.walker, self.unit = probe, level, walker, unit
+        self.tries_most, self.total = tries_most, total
+        self.take = BUTTONS[feet(probe)[1]["actions"][2]]
+        self.vehicle, self.refused = None, set()    # the one it goes for, and the places of those it has left
+        self.seats, self.tries = [], 0              # the seats it had on the way, and how often it stood at a vehicle
+        self.nearest = math.inf                     # how near it came to any
+        self.waits_since = probe.now
+        # at this vehicle: the tries, the side it comes from now, the first one
+        self.tried, self.side, self.first = 0, None, 0.0
+        self.steps_off = False                      # whether it goes to where its way up to the vehicle begins
+        # the tick this way began at; how near it came by it, and when
+        self.begun, self.closest = 0, (math.inf, 0)
+        self.near = math.inf, probe.now             # how near it came to this vehicle, and when
+
+    def drives(self):
+        """Whether it sits in the vehicle, to drive."""
+        one, unit = self.vehicle, self.unit()
+        return one is not None and sits_in(self.level, unit) == one.first and seat_of(self.level, unit) == "driver"
+
+    def run(self, longest, look=None):
+        """The way into a vehicle, for no more than LONGEST seconds: a generator of waits. LOOK(vehicle) is called at
+        each look."""
+        probe, walker, late = self.probe, self.walker, self.probe.now + longest
+        walker.patient = True
+        while probe.now < late and not self.drives() and not (self.total and self.tries >= self.total):
+            mine = self.level.carried(self.unit())
+            if mine and self.vehicle is None and not self.choose(mine[4]):
+                if not self.refused and probe.now - self.waits_since > 15:
+                    break
+                # (a game's first moments have none yet; and once each was tried, they are tried again)
+                self.refused.clear()
+                yield probe.ticks(10)
+                continue
+            there = (self.level.place(self.vehicle.first) if self.vehicle and is_there(self.level, self.vehicle.first)
+                     else None)
+            if not mine or there is None:
+                self.vehicle = self.vehicle if there else None
+                yield probe.ticks(10)
+                continue
+            if look:
+                look(self.vehicle)
+            yield from self.come_nearer(mine[4], there)
+            yield probe.ticks(3)
+        walker.stop()
+        walker.patient = False
+
+    def choose(self, mine):
+        """Whether there is a vehicle to go to from the place MINE."""
+        places = [Vehicle(self.level, p.index) for p in self.level.places(range(1, 8))
+                  if p.stands is not None and p.index not in self.refused]
+        places = [v for v in places if v.is_one() and math.dist(self.level.place(v.first), v.home) < 1]
+        self.vehicle = min(places, key=lambda v: math.dist(v.home, mine) + FLOORS_APART * abs(v.home[2] - mine[2]),
+                           default=None)
+        if self.vehicle:
+            self.tried, self.side, self.waits_since, self.near = 0, None, self.probe.now, (math.inf, self.probe.now)
+        return self.vehicle is not None
+
+    def leave(self):
+        """This vehicle is left for another."""
+        self.refused.add(self.vehicle.index)
+        self.vehicle = self.side = None
+
+    def come_nearer(self, mine, there):
+        """One look on the way from MINE to the vehicle, which is THERE."""
+        probe, walker = self.probe, self.walker
+        far, bearing = math.dist(there[:2], mine[:2]), math.atan2(mine[1] - there[1], mine[0] - there[0])
+        self.nearest = min(self.nearest, math.dist(there, mine))
+        if self.side is None:
+            self.first = self.first if self.tried else bearing
+            self.side = self.first + SIDES[self.tried % len(SIDES)]
+            self.steps_off, self.begun, self.closest = self.tried > 0, probe.tick, (far, probe.tick)
+            walker.best, walker.since = math.inf, probe.tick        # (another way from here)
+        if self.steps_off and self.step_off(mine, there, far, bearing):
+            self.closest = far, probe.tick
+        else:
+            self.steps_off, askew = False, walker.step(mine, there, 0.6)
+            # (nearer still, or it has yet to turn to it)
+            if far < self.closest[0] - 0.05 or askew is None or abs(askew) > 15:
+                self.closest = far, probe.tick
+            steers = offered(probe, self.level) == (self.vehicle.first, True)
+            stopped = far < 3.2 and abs(there[2] - mine[2]) < LEVEL_WITH and probe.tick - self.closest[1] > 12
+            if steers or stopped:           # (up to it, and it stands in the way)
+                yield from self.try_seat(steers)
+            elif probe.now - self.near[1] > NO_NEARER:
+                self.leave()
+        if far < self.near[0] - 0.5:
+            self.near = far, probe.now
+
+    def step_off(self, mine, there, far, bearing):
+        """A step to where the way up to the vehicle begins, on the side it comes from now: round the vehicle, not
+        through it. False once the player is there, or has taken too long."""
+        begin = there[0] + 3.0 * math.cos(self.side), there[1] + 3.0 * math.sin(self.side), mine[2]
+        if math.dist(begin, mine) <= 0.7 or self.probe.tick - self.begun >= 8 * TICKS:
+            return False
+        turn = angle_between(bearing, self.side)
+        if abs(turn) > 50 and far < 5:
+            part = bearing + math.radians(math.copysign(40, turn))
+            begin = there[0] + 3.4 * math.cos(part), there[1] + 3.4 * math.sin(part), mine[2]
+        self.walker.since = self.probe.tick           # (its aim moves with it: no reason to stray)
+        self.walker.step(mine, begin, 0.3)
+        return True
+
+    def hold_button(self, after):
+        """Holds the button that gets it in or out, and waits AFTER ticks."""
+        self.probe.pad_line("down %s" % self.take)
+        yield self.probe.ticks(24)
+        self.probe.pad_line("up %s" % self.take)
+        yield self.probe.ticks(after)
+
+    def try_seat(self, steers):
+        """One try at the vehicle; STEERS: the game offers the driver's seat."""
+        self.walker.stop()
+        if steers or self.total:
+            yield from self.hold_button(20)
+        self.tried, self.tries, self.side, seat = self.tried + 1, self.tries + 1, None, seat_of(self.level, self.unit())
+        if seat:
+            self.seats.append(seat)
+        if self.drives():
+            return
+        for _ in range(4):                          # (another seat: out of it again)
+            if seat_of(self.level, self.unit()) is None:
+                break
+            yield from self.hold_button(40)
+        self.near = self.near[0], self.probe.now
+        if self.tried >= self.tries_most:
+            self.leave()
+
+
+TRIED_LEAST = 3         # from so many sides a carrier must have tried, for its staying out to count
+
+
+def board_vehicle(probe, times):
+    """The player at the step's gamepad, who carries a flag, a bomb or a ball, goes to the nearest vehicle and tries so
+    many TIMES to drive it: setting 0x2e, 0x39 or 0x42 lets a carrier take the driver's seat, and without it the thing
+    it carries keeps it out of that and of the gunner's (weapon_prevents_driver_seat, weapon_prevents_gunner_seat, which
+    ask game_engine_bars_carrier_from_vehicles). A passenger's seat is open to it either way."""
+    me, got, began = player_at(probe), read_game(probe.mem, probe.at), probe.tick
+    values, engine = settings_of(got)
+    lets, had = bool(values.get(RIDES.get(engine))), carries_something(got, me)
+    way = Boarding(probe, Level(probe), Walker(probe, probe.pad), lambda: unit_of(probe, me), times, times)
+    yield from way.run(PROBE_MOST - 20)
+    after, sits = read_game(probe.mem, probe.at), way.drives()
+    kept, seats = bool(after) and carries_something(after, me), set(way.seats)
+    where = "no vehicle" if way.vehicle is None and not way.tries else "in it" if sits else "not in it"
+    probe.said([("the carrier", "has it as it comes to the vehicle", "so" if had else "no", had),
+                ("the driver's seat", "setting 0x%x %s: %s" % (RIDES.get(engine, 0), "on" if lets else "off",
+                                                               "it gets in" if lets else "it stays out"),
+                 "%s after %.0f s and %d tries%s, and %s it" %
+                 (where, (probe.tick - began) / TICKS, way.tries, ", as " + ", ".join(sorted(seats)) if seats else "",
+                  "still has" if kept else "has lost"), kept and (sits if lets else not sits and way.tries >= min(
+                      times, TRIED_LEAST) and not {"driver", "gunner"} & seats))])
+
+
+class DrivenAway:
+    """A vehicle that a player drives away from its place and leaves: when the next one comes there
+    (game_engine_update_map_items), and what becomes of the old one."""
+
+    def __init__(self, probe, me):
+        self.probe, self.me, self.level, self.walker = probe, me, Level(probe), Walker(probe, probe.pad)
+        self.near_by, = struct.unpack("<f", read_block(
+            probe.mem, read_word(probe.mem, self.level.rules + NEAR_RULES) + NEAR_BY, 4))
+        self.vehicle, self.far = None, 0.0
+        # the tick at which the place's wait began, its seconds; the next one: (tick, it)
+        self.wait_began = self.wait_asked = self.came = None
+        self.free_since = probe.tick                            # since when nobody is near the old one
+
+    def unit(self):
+        return unit_of(self.probe, self.me)
+
+    def look(self, vehicle=None):
+        """One look at the place and its vehicle: where the vehicle is, or None once it is gone."""
+        one, level, tick = vehicle or self.vehicle, self.level, self.probe.tick
+        there, wait, _ = one.now()
+        at, mine = level.place(one.first) if is_there(level, one.first) else None, level.carried(self.unit())
+        if there != one.first:
+            self.came = self.came or (tick, there)
+        elif wait > 0 and self.wait_began is None:
+            self.wait_began, self.wait_asked = tick, wait
+        if at:
+            self.far = max(self.far, math.dist(at, one.home))
+            if sits_in(level, self.unit()) == one.first or mine and math.dist(at, mine[4]) < self.near_by:
+                self.free_since = tick
+        return at
+
+    def drive_off(self, units):
+        """Drives UNITS away: on, and where it is held back with a turn."""
+        probe, axes = self.probe, self.walker.axes
+        late, last, back = probe.tick + 40 * TICKS, [], False
+        while probe.tick < late:
+            at = self.look()
+            if at is None or math.dist(at, self.vehicle.home) >= units:
+                break
+            last = (last + [at])[-8:]
+            if len(last) == 8 and math.dist(last[0], at) < 0.4:
+                back, last = not back, []
+                probe.pad_line("stick %s %.2f 0" % (axes["turn"][0], 0.8 if back else 0.0))
+            probe.pad_line("stick %s 0 %d" % (axes["ahead"][0], -1 if back else 1))
+            yield probe.ticks(5)
+        self.walker.stop()
+
+    def leave(self, boarding):
+        """Gets out, once the vehicle stands, and walks away from it."""
+        probe, level = self.probe, self.level
+        for _ in range(6):
+            yield probe.ticks(20)
+            self.look()
+            yield from boarding.hold_button(20)
+            if sits_in(level, self.unit()) == -1:
+                break
+        late = probe.tick + 45 * TICKS
+        while probe.tick < late and self.came is None:
+            at, mine = self.look(), level.carried(self.unit())
+            if at is None or mine and math.dist(at, mine[4]) > self.near_by + 3:
+                break
+            if mine:
+                way = [m - a for m, a in zip(mine[4][:2], at[:2])]
+                size = math.hypot(*way) or 1.0
+                self.walker.step(mine[4], tuple(m + 8 * w / size for m, w in zip(mine[4][:2], way)) + (mine[4][2],),
+                                 0.5)
+            yield probe.ticks(4)
+        self.walker.stop()
+
+    def due(self, wait):
+        """The tick at which the next one should come, with a WAIT of so many seconds, or None."""
+        one = self.vehicle
+        return comes_back(wait, None if one.missed else self.wait_began, self.far > 10, self.free_since, one.left)
+
+    def await_next(self, wait, seconds, late):
+        """Watches the place until the next one has come, or should have. Where none may come it is watched past both
+        times by which one could: SECONDS is the place's own time, WAIT what the variant makes of it."""
+        while (self.came is None and self.probe.now < late
+               and self.probe.tick < (self.free_since + (max(seconds, self.vehicle.left) + 12) * TICKS
+                                      if self.due(wait) is None else self.due(wait) + 20 * TICKS)):
+            self.look()
+            yield self.probe.ticks(5)
+
+    def since(self, tick):
+        """A TICK in seconds after the wait began, and with nobody near."""
+        return "%safter %.1f s with nobody near" % (
+            "" if self.wait_began is None else "%.1f s after the wait began, " % ((tick - self.wait_began) / TICKS),
+            (tick - self.free_since) / TICKS)
+
+    def verdicts(self, units, value, seconds, wait):
+        """What setting 0x4b at VALUE makes of a place of so many SECONDS: a WAIT."""
+        one, wanted, came, asked = self.vehicle, self.due(wait), self.came, self.wait_asked
+        out = [("the old vehicle", "driven %d units away" % units, "%.1f units from its place" % self.far,
+                self.far >= units - 1)]
+        if not one.missed:
+            out.append(("the wait", "setting 0x4b at %d, a place of %d s: %s" %
+                                    (value, seconds, "none" if wait < 0 else "%d s" % wait),
+                        "none" if asked in (None, -1) else "%d s" % asked,
+                        asked in (None, -1) if wait < 0 else asked is not None and wait - 2 <= asked <= wait))
+        # (a wait that never began, and should have, has no tick to hold the next one to)
+        asks = (self.since(wanted) if wanted is not None else "never" if wait < 0 or one.missed
+                else "%d s after the wait begins" % wait)
+        out.append(("the next vehicle", asks,
+                    self.since(came[0]) if came else "none in %.0f s" % ((self.probe.tick - self.free_since) / TICKS),
+                    came is None and asks == "never" if wanted is None
+                    else came is not None and abs(came[0] - wanted) <= 3 * TICKS))
+        return out
+
+    def place_verdict(self):
+        """Where the next one stands, and whether the old one is still there."""
+        one = self.vehicle
+        new, kept = Level(self.probe).place(self.came[1]), is_there(self.level, one.first)
+        return [("the place",
+                 "the next one stands there, the old one is %s" % ("gone" if one.goes else "where it was left"),
+                 "%s, the old one is %s" % ("%.1f units from it" % math.dist(new, one.home) if new else "nothing there",
+                                            "there" if kept else "gone"),
+                 new is not None and math.dist(new, one.home) < 1.5 and kept != one.goes)]
+
+
+def drive_vehicle(probe, units):
+    """The player at the step's gamepad goes to the nearest vehicle that stands at its place, gets in, drives it so many
+    UNITS away, gets out and leaves it: when the next one comes to the place, and what becomes of the old one."""
+    began, late = probe.tick, probe.now + PROBE_MOST - 10
+    away = DrivenAway(probe, player_at(probe))
+    way = Boarding(probe, away.level, away.walker, away.unit)
+    yield from way.run(PROBE_MOST - 100, away.look)
+    sits, away.vehicle = way.drives(), way.vehicle
+    took = (probe.tick - began) / TICKS
+    out = [("the vehicle", "the player gets into it, to drive",
+            "after %.0f s, at place %d" % (took, way.vehicle.index) if sits
+            else "it did not drive one in %.0f s, %.1f from one at the nearest%s" % (
+                took, way.nearest, "".join(", as " + seat for seat in sorted(set(way.seats)))),
+            sits)]
+    if sits:
+        yield from away.drive_off(units)
+        yield from away.leave(way)
+        value = settings_of(read_game(probe.mem, probe.at))[0][0x4b]
+        seconds = next(p.seconds for p in away.level.places(range(1, 8)) if p.index == way.vehicle.index)
+        wait = respawn_seconds(seconds, value)
+        yield from away.await_next(wait, seconds, late)
+        out += away.verdicts(units, value, seconds, wait)
+        if away.came:
+            yield probe.ticks(10)
+            out += away.place_verdict()
+    probe.said(out)

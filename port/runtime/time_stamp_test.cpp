@@ -4,8 +4,7 @@
    and the wait for memory (include/texture_cache_allocation_retry.h). Each is held against the
    performance counter, which is the steady clock in nanoseconds, read before
    and after it, so a thread that is held up between two readings fails no
-   check. Everything is done three times: while the rate is being measured, once
-   it is known, and with the clock answering for good. */
+   check. */
 
 #include "test.h"
 #include "test_root.h"
@@ -15,8 +14,6 @@
 #include "havok_processor_clock.h"
 
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
-extern "C" int __cdecl sprintf(char *text, char const *format, ...);
-extern "C" void __cdecl port_time_stamp_test(int by_clock) PORT_C_LABEL("port_time_stamp_test");
 extern "C" unsigned __int64 __cdecl port_time_stamp(void) PORT_C_LABEL("port_time_stamp");
 timing_counter *timing_counter_start(timing_counter *c);
 __int64 timing_counter_stop(timing_counter *c);
@@ -49,13 +46,12 @@ static __int64 now_ns(void)
 	return count;
 }
 
-/* the console's count for a time on the clock, and a counter that lies too far
-   outside the two readings around it. A few parts in a million of a second or
-   two, and the clock's own step, are far below the 50 us allowed */
+/* whether the console's count was read between two readings of the clock: a
+   count is 15/11 of a nanosecond, and the last one is not whole */
 static bool counts_with_clock(__int64 before, __int64 count, __int64 after)
 {
 	double const at = (double)count * (15.0 / 11.0);
-	return at >= (double)before - 50000.0 && at <= (double)after + 50000.0;
+	return at >= (double)before - 3.0 && at <= (double)after + 3.0;
 }
 
 /* ---- the registers around a reading ---- */
@@ -121,6 +117,20 @@ static bool keeps_registers(void)
 }
 #endif
 
+/* the count behind the instruction, on a PC whose counter began again at 0 when it woke from a sleep */
+#ifdef __i386__
+static __declspec(naked) __int64 __cdecl count_after_sleep(void)
+{
+	__asm
+	{
+		xor eax, eax
+		xor edx, edx
+		call port_time_stamp_in_place
+		ret
+	}
+}
+#endif
+
 /* ---- several threads at once ---- */
 
 static volatile long g_go;
@@ -145,9 +155,7 @@ static unsigned long __stdcall reader(void *parameter)
 		__int64 const count = timing_read_timestamp_counter();
 		__int64 const after = now_ns();
 		own->with_clock = own->with_clock && counts_with_clock(before, count, after);
-		/* where the clock gives way to the processor's counter the count may
-		   step by the clock's own step; the game takes less than none for none */
-		own->forward = own->forward && count >= last - 733;
+		own->forward = own->forward && count >= last;
 		last = count;
 		own->readings++;
 		if (after > until)
@@ -155,11 +163,9 @@ static unsigned long __stdcall reader(void *parameter)
 	}
 }
 
-static void check_way(char const *way)
+static void check_readers(void)
 {
-	char what[160];
-#define WAY(text) (sprintf(what, "%s: %s", way, text), what)
-	TEST_CHECK("port_time_stamp_scale", WAY("changes no register but EDX and EAX"), keeps_registers());
+	TEST_CHECK("port_time_stamp_in_place", "changes no register but EDX and EAX", keeps_registers());
 
 	/* the game's timing counter around a sleep */
 	{
@@ -172,9 +178,18 @@ static void check_way(char const *way)
 		__int64 const ticks = timing_counter_stop(&counter);
 		__int64 const outside_end = now_ns();
 		double const seconds = timing_ticks_to_seconds(ticks);
-		TEST_CHECK("port_time_stamp_scale", WAY("the game's timer gives a sleep its length in seconds"),
+		TEST_CHECK("port_time_stamp_in_place", "the game's timer gives a sleep its length in seconds",
 			seconds >= (double)(inside_end - inside) * 1e-9 - 0.0001 && seconds <= (double)(outside_end - outside) * 1e-9 + 0.0001);
 	}
+
+#ifdef __i386__
+	{
+		__int64 const before = now_ns();
+		__int64 const count = count_after_sleep();
+		TEST_CHECK("port_time_stamp_in_place", "a counter that began again at 0 changes nothing",
+			counts_with_clock(before, count, now_ns()));
+	}
+#endif
 
 	/* the wait for memory: it gives up when its time has passed, not before */
 	{
@@ -185,7 +200,7 @@ static void check_way(char const *way)
 		__int64 const start = now_ns();
 		long const result = texture_cache_borrow_with_timeout(0x1000, 0, 0, 0, 30, 0.1f);
 		__int64 const waited = now_ns() - start;
-		TEST_CHECK("port_time_stamp_scale", WAY("the wait for memory lasts the tenth of a second it asks for"),
+		TEST_CHECK("port_time_stamp_in_place", "the wait for memory lasts the tenth of a second it asks for",
 			result == 0 && g_pumps == 30 && g_kicks > 0 && waited >= 99900000);
 	}
 
@@ -199,54 +214,41 @@ static void check_way(char const *way)
 			unsigned __int64 const rate = ((c_havok_processor_clock *)&g_clock)->c_havok_processor_clock::havok_clock_get_ticks_per_second();
 			most = rate > most ? rate : most;
 		}
-		TEST_CHECK("port_time_stamp_scale", WAY("the physics library finds the console's rate"),
+		TEST_CHECK("port_time_stamp_in_place", "the physics library finds the console's rate",
 			most >= 726000000 && most <= 741000000);
 	}
-#undef WAY
+}
+
+static void check_threads(void)
+{
+	s_reader readers[4];
+	HANDLE threads[4];
+	bool with_clock = true, forward = true;
+	for (long i = 0; i < 4; i++)
+	{
+		readers[i].readings = 0;
+		threads[i] = CreateThread(NULL, 0x4000, reader, &readers[i], 0, NULL);
+	}
+	g_go = 1;
+	for (long i = 0; i < 4; i++)
+	{
+		WaitForSingleObject(threads[i], INFINITE);
+		CloseHandle(threads[i]);
+		with_clock = with_clock && readers[i].with_clock && readers[i].readings > 0;
+		forward = forward && readers[i].forward;
+	}
+	TEST_CHECK("port_time_stamp_in_place", "four threads read the console's count", with_clock);
+	TEST_CHECK("port_time_stamp_in_place", "no thread sees it go back", forward);
 }
 
 int main()
 {
 	test_own_root();
-
-	/* from the first reading on, through the change to the processor's counter */
-	for (long by_clock = 0; by_clock < 2; by_clock++)
-	{
-		s_reader readers[4];
-		HANDLE threads[4];
-		g_go = 0;
-		port_time_stamp_test(by_clock);
-		for (long i = 0; i < 4; i++)
-		{
-			readers[i].readings = 0;
-			threads[i] = CreateThread(NULL, 0x4000, reader, &readers[i], 0, NULL);
-		}
-		g_go = 1;
-		bool with_clock = true, forward = true;
-		for (long i = 0; i < 4; i++)
-		{
-			WaitForSingleObject(threads[i], INFINITE);
-			CloseHandle(threads[i]);
-			with_clock = with_clock && readers[i].with_clock && readers[i].readings > 0;
-			forward = forward && readers[i].forward;
-		}
-		TEST_CHECK("port_time_stamp_scale", by_clock ? "by the clock: four threads read the console's count" :
-			"measured meanwhile: four threads read the console's count", with_clock);
-		TEST_CHECK("port_time_stamp_scale", by_clock ? "by the clock: no thread sees it go back" :
-			"measured meanwhile: no thread sees it go back", forward);
-	}
-
-	port_time_stamp_test(0);
-	check_way("not measured yet");
-	check_way("measured");
-	{
-		__int64 const before = now_ns();
-		__int64 const count = (__int64)port_time_stamp();
-		TEST_CHECK("port_time_stamp", "gives C code the same count", counts_with_clock(before, count, now_ns()));
-	}
-	port_time_stamp_test(1);
-	check_way("by the clock");
-
+	check_threads();
+	check_readers();
+	__int64 const before = now_ns();
+	__int64 const count = (__int64)port_time_stamp();
+	TEST_CHECK("port_time_stamp", "gives C code the same count", counts_with_clock(before, count, now_ns()));
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

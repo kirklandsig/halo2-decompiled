@@ -124,13 +124,15 @@ def clock_edges_part(bench, check):
     check(f"a wave file keeps the game's pace (no clock thread, the three sounds whole, {len(data) // 4} frames)",
           pause_problems(run) + cut_sounds(data) + ([] if run.value("CLOCK_THREAD") == ["none"] and run.value("LIVE") == ["0"]
                                                     else ["there is a clock thread"]))
-    # a tail left to decay goes exactly silent, and then costs no more than with sound going in
-    text = bench.run([bench.programs["clock_test"], "rooms"])
-    loud_ns, last_ns, sounding, silent = map(int, re.search(r"^ROOMS (\d+) (\d+) (\d+) (\d+)$", text, re.M).groups())
-    check(f"the rooms' tails go silent and then cost no more (2 s of sound into both rooms, then 30 s of none: {loud_ns} ns a "
-          f"frame with sound, {last_ns} over the last {ROOMS_LAST_S} s, the last {silent / 48000:.1f} s exactly zero)",
-          ([f"{sounding} frames of the last {ROOMS_LAST_S} s not silent"] if sounding else []) +
-          (["they cost more"] if last_ns > loud_ns else []))
+    # a tail left to decay goes exactly silent, and then costs no more than with sound going in, however the highs decay
+    for highs, ratio in (("-300", "0.83"), ("0", "1"), ("-3000", "0.5")):
+        text = bench.run([bench.programs["clock_test"], "rooms", highs, ratio])
+        loud_ns, last_ns, sounding, silent = map(int, re.search(r"^ROOMS (\d+) (\d+) (\d+) (\d+)$", text, re.M).groups())
+        check(f"the rooms' tails go silent and then cost no more (highs {highs}, their decay {ratio}; 2 s of sound into both "
+              f"rooms, then 30 s of none: {loud_ns} ns a frame with sound, {last_ns} over the last {ROOMS_LAST_S} s, the last "
+              f"{silent / 48000:.1f} s exactly zero)",
+              ([f"{sounding} frames of the last {ROOMS_LAST_S} s not silent"] if sounding else []) +
+              (["they cost more"] if last_ns > loud_ns else []))
     # with an output playing, the clock's thread looks every 10 ms, so a long jump is a program that was stopped
     for label, settings, wanted, text in (
             ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_FRAMES // 48000} s of sound and goes on"),

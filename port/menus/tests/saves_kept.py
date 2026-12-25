@@ -1,0 +1,229 @@
+"""The saves: every step of one, the damaged copies, and those that go from one path to the next."""
+import os
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+
+from runner.saves_folders import SAVES, ready_saves, saves_env, saves_folder
+from runner.scripts import script_settings
+from saves import (
+    ACTION_MS, HARMS, NAME_FILE, build, harm, many, read_log, saves_in, sign, signed, split_name, started,
+    steps_table, watch, watched_table)
+from tests.common import Skip, check, scratch_root, scripts, written
+
+
+@check
+def kept_saves_go_from_one_path_to_the_next():
+    """--saves-new and --saves: both programs' commands put the saves' two drives in the named folder, each program in
+    one of its own; a script on kept saves names a folder another script makes."""
+    made, used = set(), set()
+    for path in scripts():
+        own, _ = script_settings(path)
+        for option, those in (("--saves-new", made), ("--saves", used)):
+            if option in own:
+                those.add(own[option][-1])
+    assert used and used <= made, (sorted(used), sorted(made))
+    folder, there = saves_folder({"--saves": ["x"]}), saves_folder({"--saves-new": ["x"]}, "-windows")
+    assert os.path.basename(folder) == "x" and os.path.basename(there) == "x-windows"
+    assert saves_folder({}) is None
+    hurt = saves_folder({"--saves": ["x"], "--saves-harm": ["cut"]}, "-windows")
+    assert os.path.basename(hurt) == "x-cut-windows"
+    env = saves_env(folder)
+    assert env == ["HALO2_PORT_DRIVE_U=" + os.path.join(folder, "u"), "HALO2_PORT_DRIVE_T=" + os.path.join(folder, "t")]
+
+
+# a 32-bit program that makes the steps it is told, one a line, in a folder
+STEPS_PROGRAM = r"""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+static char bytes[4096];
+int main(int count, char **words)
+{
+	char line[512], what[32], place[256], from[256], at[1024];
+	while (count == 3 && fgets(line, sizeof(line), stdin))
+	{
+		int file, in, answer = 0, n = sscanf(line, "%31s %255s %255s", what, place, from);
+		ssize_t size = 0, half;
+		if (n < 2)
+			return 2;
+		snprintf(at, sizeof(at), "%s/%s", words[2], from);
+		if (n == 3 && (in = open(at, O_RDONLY)) >= 0)
+		{
+			size = read(in, bytes, sizeof(bytes));
+			close(in);
+		}
+		snprintf(at, sizeof(at), "%s/%s", words[1], place);
+		half = strcmp(what, "parts") == 0 ? size - 20 : size;
+		if (strcmp(what, "wait") == 0)
+			usleep(1000 * (unsigned)strtoul(place, NULL, 10));
+		else if (strcmp(what, "folder") == 0)
+			answer = mkdir(at, 0777);
+		else if (strcmp(what, "delete") == 0)
+			answer = unlink(at);
+		else if (strcmp(what, "remove") == 0)
+			answer = rmdir(at);
+		else if ((file = open(at, O_WRONLY | O_CREAT, 0666)) < 0)
+			answer = -1;
+		else
+		{
+			if (write(file, bytes, (size_t)half) != half || (half != size && write(file, bytes + half, 20) != 20))
+				answer = -1;
+			n = errno;
+			close(file);
+			errno = n;
+		}
+		puts(answer < 0 ? strerror(errno) : "0");
+		fflush(stdout);
+	}
+	return 0;
+}
+"""
+
+
+@check
+def every_step_of_a_save_is_judged():
+    """saves.py and disk_test_library.c on a small 32-bit program that makes a save, writes over it in place, gives it
+    another name as the game does (a new one made, the old one deleted, and only then the new one's bytes) and deletes
+    it: each step is seen, and those that would leave neither the old nor the new one are named; on a full disk a write
+    fails with its reason; a program told to stop is gone before its step."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        def at(*parts):
+            return os.path.join(d, *parts)
+        source, program, library = at("steps.c"), at("steps"), at("disk.so")
+        written(source, STEPS_PROGRAM)
+        p = subprocess.run(["gcc", "-m32", "-D_FILE_OFFSET_BITS=64", "-o", program, source], capture_output=True,
+                           text=True) if shutil.which("gcc") else None
+        if p is None or p.returncode:
+            raise Skip("no 32-bit C compiler")
+        assert build(library) is None
+        old, new = (sign(bytes([i]) * 480 + bytes(20)) for i in (1, 2))
+        assert signed(old) and not signed(old[:-1] + b"\0")
+        for name, data in (("old", old), ("new", new), ("name-a", "Kind: a".encode("utf-16le")),
+                           ("name-b", "Kind: b".encode("utf-16le"))):
+            with open(at(name), "wb") as f:
+                f.write(data)
+
+        def run(name, lines, **env):
+            os.makedirs(at(name, "u"), exist_ok=True)
+            os.makedirs(at(name + ".keep"), exist_ok=True)
+            p = subprocess.run(
+                [program, at(name, "u"), d], input="".join(x + "\n" for x in lines), text=True, capture_output=True,
+                env=dict(os.environ, LD_PRELOAD=library, HALO2_MENUS_DISK=at(name, "u"),
+                         HALO2_MENUS_DISK_LOG=at(name + ".log"), HALO2_MENUS_DISK_KEEP=at(name + ".keep"), **env))
+            return p.returncode, p.stdout.split("\n")[:-1]
+
+        def make(folder, name):
+            return ["folder " + folder, "whole %s/savename.port %s" % (folder, name)]
+        wait = ["wait %d" % (ACTION_MS + 200)]
+        status, said = run("all", make("1", "name-a") + ["whole 1/profile old"] + wait + ["parts 1/profile new"] +
+                                  wait + make("2", "name-b") +
+                                  ["delete 1/savename.port", "delete 1/profile", "remove 1", "parts 2/profile old"] +
+                                  wait + ["delete 2/savename.port", "delete 2/profile", "remove 2"])
+        assert status == 0 and set(said) == {"0"}, (status, said)
+        lines, lost = steps_table(at("all.keep"), at("all.log"), at("all"))
+        kinds = [re.sub(r"^action \d+: |; .*", "", x) for x in lines if x.startswith("action")]
+        assert kinds == ["a save made", "a save changed or renamed", "a save changed or renamed",
+                         "a save deleted"], lines
+        bad = [x.split()[2:4] for x in lines if "LOST: neither" in x]
+        # (in place: after its first part is written, until its signature is; renamed: from the old one's name gone to
+        # the new one's signature)
+        assert [x[1] for x in bad] == ["write", "delete", "remove", "open", "write", "write"], (bad, lines)
+        assert sum("LOST" in x for x in lines) == lost
+        # the same with no library, from looks at the folder: the states between, one after another
+        states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, 23)]
+        looks, times = iter(states), dict((s[0], s[5]) for s in read_log(at("all.log")))
+        seen = watch("", lambda: False, lambda: next(looks, states[-1]), 0)
+        assert [s for _, s in seen] == [s for s, before in zip(states, [None] + states) if s != before], seen
+        table, caught = watched_table([(times[n], s) for n, s in enumerate(states, 1) if n == 1 or s != states[n - 2]])
+        assert caught == sum("LOST" in x for x in table) >= 1 and "neither the old nor the new one" in "".join(
+                table), table
+        status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL="4")
+        assert status == 0 and said[:2] == ["0", "0"] and said[2] == "No space left on device", said
+        assert [s for s, _, _ in saves_in(at("full")).values()] == ["no file"], saves_in(at("full"))
+        status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP="6")
+        assert status == -signal.SIGKILL and [s for s, _, _ in saves_in(at("stop")).values()] == ["damaged"], (
+            status, said, saves_in(at("stop")))
+
+
+@check
+def saves_are_copied_and_damaged_for_a_test():
+    """saves.py's folders for a test: as many whole saves as asked for, each with a name of its own, and one save
+    damaged in each way, the others left alone."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        first, name = os.path.join(d, "a", "u", "00000001"), "Kind: somebody"
+        os.makedirs(first)
+        for n, data in ((NAME_FILE, name.encode("utf-16le")), (
+                "profile", sign("somebody".encode("utf-16le") + bytes(100) + bytes(20)))):
+            with open(os.path.join(first, n), "wb") as f:
+                f.write(data)
+        many(os.path.join(d, "a"), os.path.join(d, "b"), 30)
+        found = saves_in(os.path.join(d, "b"))
+        assert len(found) == 30 and set(s for s, _, _ in found.values()) == {"whole"}, found
+        assert len(set(n for _, n, _ in found.values())) == len(set(c for _, _, c in found.values())) == 30
+        assert split_name("Kind: M00001") == ("Kind: ", "M00001")
+        for kind in HARMS:
+            target = os.path.join(d, kind)
+            harm(os.path.join(d, "b"), target, kind)
+            states = [s for s, _, _ in saves_in(target).values()]
+            assert states == ["whole"] * 29 + [{"gone": "no file", "unnamed": "no name"}.get(kind, "damaged")], (
+                    kind, states)
+        # a copy beside a save's file that has not taken its place is not the save's
+        hurt = os.path.join(d, "cut", "u", "%08X" % 30)
+        for side in ("profile.port-new", "profile.port-new-0000abcd", "profile.new"):
+            shutil.copy(os.path.join(d, "b", "u", "%08X" % 30, "profile"), os.path.join(hurt, side))
+            assert saves_in(os.path.join(d, "cut"))["%08X" % 30][0] == "damaged", side
+        os.remove(os.path.join(hurt, "profile.port-new"))
+        os.remove(os.path.join(hurt, "profile.port-new-0000abcd"))
+        # one that waits to take its place is the save, and the file it replaces is not
+        good = os.path.join(d, "b", "u", "%08X" % 30, "profile")
+        shutil.copy(good, os.path.join(hurt, "profile.port-whole"))
+        assert saves_in(os.path.join(d, "cut")) == found
+        os.remove(os.path.join(hurt, "profile.port-whole"))
+        # the room the runtime keeps for a full disk is no save
+        with open(os.path.join(d, "cut", "u", "port~saves.room"), "wb") as f:
+            f.write(bytes(100))
+        assert len(saves_in(os.path.join(d, "cut"))) == 30
+        os.remove(os.path.join(d, "cut", "u", "port~saves.room"))
+        # a name put away for another save counts until that one is whole; one put away for a delete does not
+        old = os.path.join(d, "b", "u", "%08X" % 29)
+        for other, there in ((30, "no name"), (0x99, "whole"), (0, "no name")):
+            away = os.path.join(old, "savename.old-%08x" % other)
+            os.rename(os.path.join(old, NAME_FILE), away)
+            assert saves_in(os.path.join(d, "b"))["%08X" % 29][0] == there, (other, there)
+            os.rename(away, os.path.join(old, NAME_FILE))
+        assert saves_in(os.path.join(d, "b")) == found
+        # what a program leaves that begins on a state, the state itself left alone
+        program = written(
+            os.path.join(d, "begins"),
+            "#!/bin/sh\nmv \"$HALO2_PORT_DRIVE_U/%08X/profile.new\" \"$HALO2_PORT_DRIVE_U/%08X/profile\"\n" % (30, 30))
+        os.chmod(program, 0o755)
+        assert started(os.path.join(d, "cut"), program) == found
+        assert os.path.exists(os.path.join(hurt, "profile.new"))
+        # a run finds the folder its script asks for: a damaged copy, made anew each time, the saves themselves left
+        # alone
+        kept = os.path.join(d, "out", SAVES, "x")
+        shutil.copytree(os.path.join(d, "b"), kept)
+        own, out = {"--saves": ["x"], "--saves-harm": ["cut"]}, os.path.join(d, "out")
+        for _ in range(2):
+            hurt = saves_folder(own, out=out)
+            ready_saves(own, hurt, out=out)
+            assert sorted(os.listdir(hurt)) == ["t", "u"]
+            assert [s for s, _, _ in saves_in(hurt).values()] == ["whole"] * 29 + ["damaged"]
+            assert saves_in(kept) == found
+        ready_saves({"--saves": ["x"]}, kept, out=out)
+        assert saves_in(kept) == found
+        ready_saves({"--saves-new": ["x"]}, kept, out=out)
+        assert saves_in(kept) == {}
+        try:
+            ready_saves(own, hurt, out=out)
+        except SystemExit as e:
+            assert "no saves to damage" in str(e), e
+        else:
+            raise AssertionError("no saves were damaged")

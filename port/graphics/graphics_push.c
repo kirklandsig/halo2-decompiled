@@ -12,6 +12,9 @@
 #include <string.h>
 
 #include "graphics_draw_internal.h"
+#include "graphics_target.h"
+#include "graphics_visibility.h"
+#include "graphics_time.h"
 
 /* the device pointer: the game reads the push pointer +0 and the limit +4 and the flag
    word +8 through it (immediate_primitive_end, immediate_draw_line_strip,

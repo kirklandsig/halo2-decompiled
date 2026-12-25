@@ -64,6 +64,8 @@ static int port_vk_pixel_start(void)
 	VkDescriptorSetLayoutBinding bindings[PORT_TEXTURE_STAGES + 4];
 	VkDescriptorSetLayoutCreateInfo set_info;
 	VkPipelineLayoutCreateInfo layout_info;
+	/* (the target's and the depth buffer's places, on a card whose shaders read them) */
+	uint32_t const places = PORT_TEXTURE_STAGES + 2 + (uint32_t)(port_vk_blend_reads != 0) + (uint32_t)(port_vk_depth_reads != 0);
 	uint32_t *words, i;
 	size_t count = 0;
 	if (port_vk_pixel_ready)
@@ -83,7 +85,7 @@ static int port_vk_pixel_start(void)
 	   no feature of the host). The depth buffer's depth part as an input
 	   attachment too (binding 7, read by the shaders with the early depth
 	   test) */
-	for (i = 0; i <= PORT_TEXTURE_STAGES + 3; i++)
+	for (i = 0; i < places; i++)
 	{
 		bindings[i].binding = i;
 		bindings[i].descriptorType = i < PORT_TEXTURE_STAGES ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER :
@@ -96,7 +98,7 @@ static int port_vk_pixel_start(void)
 	}
 	memset(&set_info, 0, sizeof(set_info));
 	set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	set_info.bindingCount = PORT_TEXTURE_STAGES + 4;
+	set_info.bindingCount = places;
 	set_info.pBindings = bindings;
 	if (vkCreateDescriptorSetLayout(port_vk_device, &set_info, NULL, &port_vk_pixel_set_layout) != VK_SUCCESS)
 		return 0;

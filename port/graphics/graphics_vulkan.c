@@ -32,7 +32,11 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "graphics.h"
+#include "graphics_shader.h"
+#include "graphics_vulkan.h"
+#include "graphics_shapes.h"
+#include "graphics_visibility.h"
+#include "graphics_time.h"
 #include "vulkan_api.h"
 #include "../runtime/host_memory.h"
 #include "../window/window.h"
@@ -67,6 +71,7 @@ enum { PORT_WINDOW_ROOM_FITS, PORT_WINDOW_ROOM_HOLD, PORT_WINDOW_ROOM_LET_GO };
 #define PORT_VULKAN_SIZE(type, bytes, windows_bytes, arm64_bytes) \
 	typedef char port_vulkan_size_of_##type[sizeof(type) == (bytes) ? 1 : -1];
 #endif
+PORT_VULKAN_SIZE(VkLayerProperties, 520, 520, 520)
 PORT_VULKAN_SIZE(VkMemoryHeap, 12, 16, 16)
 PORT_VULKAN_SIZE(VkPhysicalDeviceMemoryProperties, 456, 520, 520)
 PORT_VULKAN_SIZE(VkMemoryRequirements, 20, 24, 24)

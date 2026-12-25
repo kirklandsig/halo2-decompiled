@@ -338,6 +338,42 @@ void port_app_no_room(const char *what)
 	fprintf(port_app_stderr, "port app: no room for %s%s\n", what, map);
 }
 
+/* The settings below 4 GB, where the game can read them. */
+static int copy_environment(char **settings)
+{
+	size_t n = 0;
+	while (settings[n])
+		n++;
+	port_app_environ = port_app_malloc((n + 1) * sizeof(char *));
+	if (!port_app_environ)
+		return 0;
+	for (size_t i = 0; i < n; i++)
+		if (!(port_app_environ[i] = port_app_strdup(settings[i])))
+			return 0;
+	port_app_environ[n] = NULL;
+	return 1;
+}
+
+static void close_files(void)
+{
+	while (streams)
+		port_stream_fclose(streams);
+	port_app_files_close();
+	port_app_drives_close();
+}
+
+/* Whether the system has every mapping back. */
+static int release_mappings(void)
+{
+	while (maps)
+		if (port_app_munmap(maps->start, maps->size))
+		{
+			fprintf(port_app_stderr, "port app: cannot release %p\n", maps->start);
+			return 0;
+		}
+	return 1;
+}
+
 int port_image_start(struct port_session *host, port_init *starts, size_t count)
 {
 	int result = 125;
@@ -352,39 +388,21 @@ int port_image_start(struct port_session *host, port_init *starts, size_t count)
 	if (!port_app_stderr)
 		return 125;
 	setvbuf(port_app_stderr, NULL, _IONBF, 0);
-	size_t n = 0;
-	while (host->settings[n])
-		n++;
-	port_app_environ = port_app_malloc((n + 1) * sizeof(char *));
-	if (!port_app_environ)
-		goto done;
-	for (size_t i = 0; i < n; i++)
-		if (!(port_app_environ[i] = port_app_strdup(host->settings[i])))
-			goto done;
-	port_app_environ[n] = NULL;
-	result = port_run(game);
-	fprintf(port_app_stderr, "port app: heap %zu bytes, stacks peak %zu bytes with guards\n",
-		port_heap_bytes, port_stack_peak);
-	while (streams)
-		port_stream_fclose(streams);
-	port_app_files_close();
-	port_app_drives_close();
-done:
+	if (copy_environment(host->settings))
+	{
+		result = port_run(game);
+		fprintf(port_app_stderr, "port app: heap %zu bytes, stacks peak %zu bytes with guards\n",
+			port_heap_bytes, port_stack_peak);
+		close_files();
+	}
 #ifdef __ANDROID__
 	/* The low executable has no crtend. Release compiler-rt's emulated
 	   TLS key after all its workers have gone, before unmapping it. */
 	extern void __emutls_unregister_key(void);
 	__emutls_unregister_key();
 #endif
-	while (maps)
-	{
-		if (port_app_munmap(maps->start, maps->size))
-		{
-			fprintf(port_app_stderr, "port app: cannot release %p\n", maps->start);
-			result = 125;
-			break;
-		}
-	}
+	if (!release_mappings())
+		result = 125;
 	fprintf(port_app_stderr, "port app: ended with status %d\n", result);
 	fclose(port_app_stderr);
 	pthread_mutex_lock(&host->lock);
