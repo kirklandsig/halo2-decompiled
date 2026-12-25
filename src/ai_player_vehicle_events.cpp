@@ -29,7 +29,7 @@ PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const 
 void ai_players_update_vehicles()
 {
  long ai_player_index = 0;
- long ai_players_left = 2;
+ long ai_players_left = MAXIMUM_AI_PLAYERS;
  do
  {
   s_ai_player *ai_player = &g_ai_player_records[ai_player_index];

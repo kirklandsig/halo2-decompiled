@@ -440,7 +440,7 @@ static dword states_sum_object(dword sum, const s_object_header_datum *header)
 	if (header->type == STATES_BIPED || header->type == STATES_VEHICLE)
 	{
 		const s_unit_record *unit = (const s_unit_record *)object;
-		sum = states_sum_to(sum, object, &at, unit->dialogue_offset, unit->unknown340);
+		sum = states_sum_to(sum, object, &at, unit->dialogue_offset, unit->dialogue_size);
 	}
 	return states_sum(sum, object + at, size - at);
 }

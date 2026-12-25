@@ -1557,9 +1557,29 @@ struct s_ai_player
 	byte unknown10[0x1c - 0x10];
 };
 
+#if GAME_BUILD
+#include "campaign_players.h"
+
+/* A campaign on one screen can have a third and a fourth player. What the AI keeps about them stands at the end of the
+   saved memory, behind all its blocks: a saved game is only taken while every block has its old size. */
+extern s_ai_player *g_extra_ai_player_records;
+
+/* No larger than the original's pointer: another variable follows it at once in the console's memory. */
+struct s_ai_player_records
+{
+	s_ai_player *first_two;
+
+	s_ai_player &operator[](long index) const { return index < 2 ? first_two[index] : g_extra_ai_player_records[index - 2]; }
+};
+
+#define MAXIMUM_AI_PLAYERS campaign_ai_player_count()
+
+extern s_ai_player_records g_ai_player_records;
+#else
 #define MAXIMUM_AI_PLAYERS 2
 
 extern s_ai_player *g_ai_player_records;
+#endif
 
 /* the sets of firing points that are made while the game runs (dynamic_firing_points.cpp), and the
    vocalizations of the actors */

@@ -57,7 +57,12 @@
 #include "props.h"
 #include "ai_team_sides.h"
 
+#if GAME_BUILD
+s_ai_player_records g_ai_player_records;
+s_ai_player *g_extra_ai_player_records;
+#else
 s_ai_player *g_ai_player_records;
+#endif
 
 #include "ai_projectile_clearance.h"
 
@@ -133,7 +138,11 @@ inline void ai_players_reset(void)
 {
 	long i;
 
+#if GAME_BUILD // all there is, as a third player may be added after this
+	for (i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; i++)
+#else
 	for (i = 0; i < MAXIMUM_AI_PLAYERS; i++)
+#endif
 	{
 		g_ai_player_records[i].player_index = NONE;
 		g_ai_player_records[i].unit_index = NONE;
@@ -509,7 +518,13 @@ void actor_storage_initialize(void)
 void ai_allocate_game_state(void)
 {
 	g_ai_shared_state = (s_ai_globals *)game_state_reserve_block("ai globals", NULL, sizeof(s_ai_globals));
+#if GAME_BUILD
+	enum { k_saved_memory_size = 0x3be000 }; // the processor's part of it (game_state_allocate_storage)
+	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block("ai players", NULL, 2 * sizeof(s_ai_player));
+	g_extra_ai_player_records = (s_ai_player *)(game_state_globals.base_address + k_saved_memory_size) - 2;
+#else
 	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
+#endif
 	ai_globals_clear();
 	actor_storage_initialize();
 	swarm_storage_initialize();

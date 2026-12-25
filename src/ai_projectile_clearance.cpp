@@ -7,6 +7,9 @@
 #include "ai.h"
 #include "collision_queries.h"
 #include "quaternion_and_segment_math.h"
+#if GAME_BUILD
+#include "campaign_players.h"
+#endif
 
 struct s_collision_test_result
 {
@@ -44,7 +47,11 @@ PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin,
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
  real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)
 {
+#if GAME_BUILD // the players are put behind the 32, also where these are full
+ s_ai_capsule_view capsules[32 + MAXIMUM_CAMPAIGN_PLAYERS];
+#else
  s_ai_capsule_view capsules[32];
+#endif
  short capsule_count = ai_collect_friendly_fire_capsules(actor_index, 32, capsules);
  long trace_flags = k_collision_ai_sight_any_hit_mask;
  if (ignore_vehicles)

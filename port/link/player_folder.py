@@ -327,11 +327,10 @@ wide picture, 16:9, which shows more of a level at the sides:
     HALO2_PORT_WIDESCREEN = 1
 
 Two can play the campaign on one screen, as in the original game. Three or four can
-as an experiment. The levels are made for two: the computer's friends mostly
-overlook players three and four, who wait where a level has machines for two
-alone, as in the seventh level's flight, until one of the two gets out. No later
-level was played to its end by more than two. For four players, a gamepad each or
-the keyboard for one of them:
+as an experiment. The levels are made for two: where one has machines for two
+alone, as in the seventh level's flight, players three and four wait until one of
+the two gets out. No later level was played to its end by more than two. For four
+players, a gamepad each or the keyboard for one of them:
 
     HALO2_PORT_CAMPAIGN_PLAYERS = 4
 

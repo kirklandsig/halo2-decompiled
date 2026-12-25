@@ -81,7 +81,11 @@ enum
 	k_first_stare_seconds = 3,
 	k_second_stare_seconds = 15,
 	k_stare_shot_grace_seconds = 3,
+#if GAME_BUILD
+	k_stare_player_slots = MAXIMUM_CAMPAIGN_PLAYERS,
+#else
 	k_stare_player_slots = 2,
+#endif
 	k_stare_alert_limit = 8,
 	k_attention_loss_recovery_ticks = 2,
 	k_attention_vehicle_type_0 = 0,

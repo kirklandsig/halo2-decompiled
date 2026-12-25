@@ -29,8 +29,6 @@
 #include "simulation_entity_create.h"
 #if GAME_BUILD
 #include "campaign_players.h"
-#include "object_deletion.h"
-#include "object_list_creation.h"
 #endif
 
 // Direct writes to the member make the port read a full dword for a word update.
@@ -122,192 +120,6 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 	}
 	return result;
 }
-
-#if GAME_BUILD // a campaign on one screen for three or four, whose levels and scripts are made for two
-void player_reserve_unit_for_respawn(long player_index, long target_index);
-void players_start_countdown(void);
-
-static bool campaign_has_extra_players()
-{
-	return g_current_game->game_type == _game_state_campaign && port_campaign_players() > k_campaign_start_slots
-		&& ((s_players_globals *)g_local_player_assignments)->player_count > k_campaign_start_slots;
-}
-
-static void players_iterator_begin(s_data_datum_iterator *iterator)
-{
-	iterator->data = g_player_records;
-	iterator->index = NONE;
-	iterator->datum_index = NONE;
-}
-
-static long next_player_unit(s_data_datum_iterator *iterator)
-{
-	while (data_datum_iterator_next(iterator))
-		if (((s_player_datum *)iterator->datum)->unit_index != NONE)
-			return ((s_player_datum *)iterator->datum)->unit_index;
-	return NONE;
-}
-
-/* A level has starting places for two players. For one who finds none free in a campaign of three or four: the
-   unit of the first teammate who has one, or NONE. */
-long campaign_find_unit_to_start_beside(long player_index)
-{
-	if (!campaign_has_extra_players())
-		return NONE;
-	s_data_datum_iterator iterator;
-	players_iterator_begin(&iterator);
-	long unit_index = next_player_unit(&iterator);
-	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
-}
-
-/* An initial spawn has no countdown to pick a teammate. Keep the new unit until every
-   place has been tried, then keep it for the next tick if none was clear. */
-bool campaign_start_beside_teammate(long player_index)
-{
-	s_data_datum_iterator iterator;
-	players_iterator_begin(&iterator);
-	long last_teammate = NONE;
-	long unit_index;
-	while ((unit_index = next_player_unit(&iterator)) != NONE)
-	{
-		if (iterator.datum_index == player_index)
-			continue;
-		s_object_common_datum *unit = (s_object_common_datum *)object_try_get(unit_index, k_object_unit_mask);
-		if (!unit)
-			continue;
-		last_teammate = unit_index;
-		point3f position = unit->bounds_center;
-		if (player_teleport_biped(player_index, last_teammate, &position))
-			return true;
-	}
-	player_reserve_unit_for_respawn(player_index, last_teammate);
-	return false;
-}
-
-void campaign_release_kept_unit(long player_index)
-{
-	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	if (player->kept_unit_index != NONE && g_current_game->game_type == _game_state_campaign &&
-		port_campaign_players() > k_campaign_start_slots)
-	{
-		long unit_index = player->kept_unit_index;
-		player->kept_unit_index = NONE;
-		object_request_deletion(unit_index);
-	}
-}
-
-/* The units of the living players, in the players' order, and NONE behind them. */
-static long campaign_player_units(long units[MAXIMUM_CAMPAIGN_PLAYERS])
-{
-	for (long i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; ++i)
-		units[i] = NONE;
-	long count = 0;
-	s_data_datum_iterator iterator;
-	players_iterator_begin(&iterator);
-	while (count < MAXIMUM_CAMPAIGN_PLAYERS && (units[count] = next_player_unit(&iterator)) != NONE)
-		++count;
-	return count;
-}
-
-/* A script takes its two players from the first two entries of this list. They are the first two living players,
-   the second one ahead as in the original, and a third and a fourth player come behind them. */
-bool campaign_list_player_units(long list_index)
-{
-	if (!campaign_has_extra_players())
-		return false;
-	long units[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = campaign_player_units(units);
-	for (long i = k_campaign_start_slots; i < count; ++i)
-		object_list_prepend(list_index, units[i]);
-	for (long i = 0; i < count && i < k_campaign_start_slots; ++i)
-		object_list_prepend(list_index, units[i]);
-	return true;
-}
-
-/* For the unit of a player whom scripts know: the unit of the player who does the same. The third goes with the
-   first, the fourth with the second. */
-long campaign_script_partner(long unit_index)
-{
-	if (unit_index == NONE || !campaign_has_extra_players())
-		return NONE;
-
-	long units[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = campaign_player_units(units);
-	for (long i = k_campaign_start_slots; i < count; ++i)
-		if (units[i - k_campaign_start_slots] == unit_index)
-			return units[i];
-	return NONE;
-}
-
-/* A script has seated one of its two players in a machine, and has none for the others. They wait like a player
-   who fell, and come back once a teammate is on foot. */
-void campaign_players_wait_for_rider(long rider_index)
-{
-	if (rider_index == NONE || !campaign_has_extra_players())
-		return;
-
-	long units[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = campaign_player_units(units);
-	if (rider_index != units[0] && rider_index != units[1])
-		return;
-	for (long i = k_campaign_start_slots; i < count; ++i)
-	{
-		s_unit_record *unit = (s_unit_record *)object_try_get(units[i], k_object_unit_mask);
-		player_reserve_unit_for_respawn(unit->controlling_player, rider_index);
-	}
-	// One who found no room where the script put the players before has a kept unit already, and a retry pending.
-	s_data_datum_iterator iterator;
-	players_iterator_begin(&iterator);
-	while (data_datum_iterator_next(&iterator))
-	{
-		s_player_datum *player = (s_player_datum *)iterator.datum;
-		player->waits_for_ride = player->kept_unit_index != NONE;
-	}
-	((s_players_globals *)g_local_player_assignments)->is_respawn_pending = false;
-	players_start_countdown();
-}
-
-bool campaign_all_players_ride()
-{
-	long units[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = campaign_player_units(units);
-	for (long i = 0; i < count; ++i)
-		if (object_get_root(units[i]) == units[i])
-			return false;
-	return true;
-}
-
-static void campaign_retry_placement()
-{
-	// As after a BSP switch, wait for the scene to end even on difficulties
-	// where a dead player cannot respawn.
-	s_players_globals *state = (s_players_globals *)g_local_player_assignments;
-	state->is_respawn_pending = true;
-	state->bypass_respawn_checks = true;
-	state->respawn_delay_ticks = 0;
-}
-
-void campaign_players_follow_placed_unit(long unit_index)
-{
-	long partner = campaign_script_partner(unit_index);
-	if (partner == NONE || object_get_root(partner) == object_get_root(unit_index))
-		return;
-	s_unit_record *unit = (s_unit_record *)object_try_get(partner, k_object_unit_mask);
-	s_object_common_datum *placed = (s_object_common_datum *)object_try_get(unit_index, k_object_unit_mask);
-	if (!unit || unit->controlling_player == NONE || !placed)
-		return;
-	point3f position = placed->bounds_center;
-	if (!player_teleport_biped(unit->controlling_player, unit_index, &position))
-		campaign_retry_placement();
-}
-
-void campaign_players_hide_with_unit(long unit_index, bool hidden)
-{
-	long partner = campaign_script_partner(unit_index);
-	if (partner != NONE)
-		object_hide_or_show(partner, hidden);
-}
-#endif
 
 // After a BSP switch, leaves riders on the target's root object in place. Other riders try the alternate
 // position with an eligible vehicle or request an exit. If placement on foot fails, requests an immediate
@@ -620,6 +432,10 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 #if GAME_BUILD
 		// At the start of a level another teammate may still have room.
 		if (target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players())
+			return false;
+		// A vehicle without room after a BSP switch: the rider gets out and tries on foot, for which the unit is needed.
+		// The original gives the unit up here and then goes on without one.
+		if (play_effect && ((s_object_common_datum *)unit)->parent_index != NONE)
 			return false;
 #endif
 		player_reserve_unit_for_respawn(player_index, target_index);

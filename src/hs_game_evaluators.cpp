@@ -60,7 +60,7 @@
 #include "sound_effect_tracks.h"
 #include "player_hint_state.h"
 #if GAME_BUILD // the third and the fourth player of a campaign on one screen
-#include "player_relocation.h"
+#include "campaign_players.h"
 #endif
 #include "sound_driver_voices_and_fades.h"
 #include "simulation_entity_create.h"
@@ -2520,10 +2520,12 @@ void __stdcall hs_evaluate_object_place_at_flag(short function_index, long threa
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
+#if GAME_BUILD /* scripts place two players: a third and a fourth come along, also with one whom this move keeps back */
+		long partner = campaign_script_partner(arguments[0]);
+#endif
 		hs_object_apply_cutscene_flag(arguments[0], *(short *)&arguments[1], true, true);
-#if GAME_BUILD /* scripts place two players: a third and a fourth come along */
-		if (*(short *)&arguments[1] != NONE)
-			campaign_players_follow_placed_unit(arguments[0]);
+#if GAME_BUILD
+		campaign_player_follows_to_flag(partner, arguments[0], *(short *)&arguments[1]);
 #endif
 		hs_thread_return_value(thread_index, 0);
 	}
