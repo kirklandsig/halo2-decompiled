@@ -10,6 +10,9 @@ for t in readelf objcopy nm ar objdump strip; do ln -sf "$LLVM/llvm-$t" "$tools/
 ln -sf "$LLVM/llvm-cxxfilt" "$tools/c++filt"
 printf '#!/bin/sh\nexit 0\n' > "$tools/ldd"
 chmod +x "$tools/ldd"
+# link.py writes the units it still needs and leaves the others, and link_game.py builds every one it finds: a unit
+# for a file that has since moved would fail the build.
+rm -rf build/port/mac/keep
 PATH="$tools:$LLVM:$(brew --prefix lld@22)/bin:$PATH" python3 port/link.py --compiler clang --no-host-link \
     --allow-missing --allow-left-out --tag mac --game-opt 2 --port-opt 3 \
     --flag=-include --flag=port/macos/include/llvm22_x86.h > build/port/macos/link_pc.log 2>&1
