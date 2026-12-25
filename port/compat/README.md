@@ -18,7 +18,8 @@ and its pace ([below](#the-consoles-picture-and-its-clock-in-the-games-source)).
 | `runtime/control_word.h`, `runtime/reciprocal_blocks.h` | the float unit's control word and the reciprocal instructions in assembly blocks |
 | `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
-| `float_unit.py` | the step between clang's optimiser and its code writer that rounds a float where the console does ([below](#where-a-float-is-rounded)) |
+| `float_unit.py`, `float_rules.py` | the step between clang's optimiser and its code writer that rounds a float where the console does ([below](#where-a-float-is-rounded)) |
+| `kept_objects.py` | objects of earlier compiles, for those who ask for them |
 | `float_order.py` | the part of that step that adds three products in the console's order |
 | `float_returns.txt` | the game's functions that hand a float back rounded, for that step |
 | `reciprocal.h` | the console's approximate reciprocals from a table |
@@ -112,6 +113,9 @@ found to matter: a value that the console's compiler stored although they would 
 - **To leave it out**: `port/probe.py --plain-floats`, `port/link.py --flag=-DPORT_PLAIN_FLOATS` for a whole game, or an
   unoptimised build. A build with clang's run-time checks (`port/checks`) goes without it by itself.
 - **Cost**: a build of the whole game takes about as long as without it, and the program is no larger.
+- **To compile less often**: `HALO2_PORT_KEPT_OBJECTS=FOLDER` keeps the objects of the game's files in a folder that
+  several checkouts and tests may share (`kept_objects.py`). A file is compiled again when its command, the compiler or
+  the text of anything it reads is another one. Unset, nothing is kept. `kept_objects.py --trim GB` limits the room.
 - A function that returns a float returns the double in it. On an x86 both come back in one register,
   so the port's C files call and are called as before. On ARM they do not
   ([not_x86/README.md](not_x86/README.md)).
@@ -432,6 +436,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`; one that is not listed there is known by its code). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
 | `python3 port/compat/float_unit_test.py` | 158 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float |
+| `python3 port/compat/kept_objects_test.py` | that an object of an earlier compile (`kept_objects.py`) comes back exactly when nothing that it was made of has changed: a small file with two headers, compiled again after one change at a time |
 | `python3 port/compat/console_code_test.py --tag TAG` | the game's functions that work on nothing but their arguments, called in the console's program (`build/halo2.exe`, from `tools/check.py`) and in the port's objects (`port/link.py --tag TAG --game-opt 2`) with the same 20,000 made-up inputs, compared bit by bit. Its `KNOWN` says why a few still differ; `--show FUNCTION` prints the first differences of one |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |

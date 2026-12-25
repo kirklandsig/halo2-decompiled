@@ -148,14 +148,16 @@ def functions(path, rename):
 def objects(tree, probe, sources, folder, jobs, defines=()):
     """Each source of TREE as an object of the player's build, in FOLDER; stops when one does not compile."""
     folder.mkdir(parents=True)
-    (folder / "places.h").write_text(NO_PLACES)
+    places = Path("build/port/places.h")    # (under the same name in each tree: kept_objects.py goes by the command's words)
+    (tree / places).parent.mkdir(parents=True, exist_ok=True)
+    (tree / places).write_text(NO_PLACES)
     args = load("probe", ROOT / "port" / "probe.py").settings()   # (an earlier commit's own may have none)
     flags = load("link", ROOT / "port" / "link.py").GAME_OPT_FLAGS["clang"]
 
     def one(source):
         command = [c for c in probe.command(args, source, folder) if c != "-fsyntax-only"]
         made = folder / (re.sub(r"\W", "_", source) + ".o")
-        done = subprocess.run(command[:-1] + ["-include", str(folder / "places.h"), "-O2"] + flags + list(defines) +
+        done = subprocess.run(command[:-1] + ["-include", str(places), "-O2"] + flags + list(defines) +
                               ["-Wno-builtin-macro-redefined", "-c", "-o", str(made), source],
                               cwd=tree, capture_output=True, text=True, errors="replace")
         return made if not done.returncode else sys.exit("%s in %s does not compile:\n%s" % (source, tree, done.stderr[-1500:]))

@@ -222,14 +222,15 @@ def float_unit(args):
     """The program that stands before clang and rounds the game's floats where
     the console does (compat/float_unit.py). It goes to work on an optimised
     object of a game file only, and runs clang as it is for anything else. A
-    mark of its own text and of the two files it reads is part of the command,
+    mark of its own text and of the files it reads is part of the command,
     so that an object it made before a change is not taken for one of today."""
     if not args.target.startswith("msvc") or not game_build(args) or getattr(args, "strip_asm", False) or \
             getattr(args, "plain_floats", False):
         return []
     if not FLOAT_UNIT:
         path = ROOT / "port" / "compat" / "float_unit.py"
-        text = b"".join(path.with_name(name).read_bytes() for name in ("float_unit.py", "float_order.py", "float_returns.txt"))
+        text = b"".join(path.with_name(name).read_bytes() for name in (
+            "float_unit.py", "float_rules.py", "float_order.py", "float_returns.txt"))
         # (the program itself comes first where it may be run: port/link/reach.py asks a command's first word for clang's opt)
         FLOAT_UNIT[:] = ([] if os.access(path, os.X_OK) else [sys.executable]) + [
             str(path), "--version=" + hashlib.sha1(text).hexdigest()[:12]]
