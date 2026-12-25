@@ -271,6 +271,26 @@ static int port_vk_shapes_start(int wanted)
 	return port_vk_shapes_started;
 }
 
+#ifdef __APPLE__
+/* On a Mac the threads that stay beside the game all begin with the first, not only when a level comes: they make
+   shapes side by side (no cache object, vulkan/driver_code.h), and what is listed before the first level is then made
+   sooner. (Not port_vk_shapes_start with their number: that is the level's hurry) */
+static void port_vk_shapes_start_stay(void)
+{
+	while (port_vk_shapes_started && port_vk_shapes_started < port_vk_shapes_stay)
+	{
+		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
+		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
+			(void *)(intptr_t)port_vk_shapes_started) != 0)
+		{
+			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
+			break;
+		}
+		port_vk_shapes_started++;
+	}
+}
+#endif
+
 /* how many are waiting or in a thread's hand (the list's lock held); the
    level's alone, or all */
 static int port_vk_shapes_open(int level)
@@ -346,6 +366,10 @@ static void port_vk_shapes_begin(void)
 	port_vk_shapes_hurry = 0;
 	port_vk_shapes_stay_set();
 	port_vk_make_lost = 0;
+#ifdef __APPLE__
+	if (port_vk_shapes_count && port_vk_shapes_start(1))
+		port_vk_shapes_start_stay();
+#endif
 	if (port_vk_shapes_count && port_vk_shapes_start(1) && wait && *wait == '1')
 	{
 		pthread_mutex_lock(&port_vk_shapes_lock);

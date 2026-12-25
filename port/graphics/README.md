@@ -736,8 +736,8 @@ Unset, these suit the computer the game runs on.
 | `HALO2_PORT_OWN_SHAPES` | the game's own passes: `0` none, `1` the usual 38, `2` all 137 (unset: `2` on a card, else `1`) |
 | `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST` | the seconds a level may wait for its shapes (unset 4; `0`: none are made for it; the game's own passes have the next setting); how many of them are made (unset: all on a card, 120 where the processor draws) |
 | `HALO2_PORT_VULKAN_OPEN_SHAPES` | `1`: one pipeline for a material whatever its bitmaps' states; `0`: a settled one for each too (unset: `1` where the processor draws) |
-| `HALO2_PORT_DRIVER_CODE` | `0`: the driver's finished code is not kept in the port's folder, neither the file nor the folder; one that is there is neither read nor deleted |
-| `HALO2_PORT_MAC_WARM` | on a Mac, `0`: shapes made ahead are compiled once, under the driver's one lock, not first beside it |
+| `HALO2_PORT_DRIVER_CODE` | `0`: the driver's finished code is not kept in the port's folder, neither the file nor the folder; one that is there is neither read nor deleted. On a Mac the file is kept only with `1`: MoltenVK's holds Metal source alone, and its one lock keeps the threads that make shapes from working side by side |
+| `HALO2_PORT_MAC_WARM` | on a Mac with `HALO2_PORT_DRIVER_CODE=1`, `0`: shapes made ahead are compiled once, under the driver's one lock, not first beside it |
 | **Shading** | |
 | `HALO2_PORT_VULKAN_LIGHT` | `1`: [the lighter way](#the-lighter-way), pixels a step or two apart; `0`: the exact one (unset: the lighter one on a phone's small chip) |
 | **Room and waits** | |

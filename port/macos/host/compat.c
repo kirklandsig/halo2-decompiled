@@ -136,6 +136,7 @@ char *port_mac_strdup(const char *text)
 /* the drawing code asks for Linux's Vulkan loader; MoltenVK is opened itself (HALO2_PORT_MACOS_VULKAN for another).
    The films' and the music's decoder asks for FFmpeg by Linux's names: libavX.so.N is Homebrew's libavX.N.dylib, or
    the one in the folder HALO2_PORT_MACOS_LIBRARIES names (the application bundle's, port/macos/bundle.py). */
+void port_mac_metal_inline(void);  /* metal_source.c */
 void *port_mac_dlopen(const char *name, int how)
 {
     char library[1200];
@@ -152,6 +153,7 @@ void *port_mac_dlopen(const char *name, int how)
         /* MoltenVK reads this when it is opened; the player's own word counts first. The cache's Metal source
            compressed (LZFSE): a fifth of the bytes to write and read */
         setenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM", "1", 0);
+        port_mac_metal_inline();
     }
     return dlopen(name, how);
 }

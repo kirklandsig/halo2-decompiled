@@ -51,6 +51,18 @@ static void port_vk_code_open(void)
 	port_vk_code = VK_NULL_HANDLE;
 	if (!port_code_wanted())
 		return;
+#ifdef __APPLE__
+	/* No cache object on a Mac, and so no driver-code.bin, unless HALO2_PORT_DRIVER_CODE=1. MoltenVK's holds Metal
+	   source alone, no compiled code (Metal keeps that in a cache of its own, with or without the object). It costs
+	   much: one lock of the object is held over a shader's translation and compile, so the threads that make shapes
+	   ahead, and a draw behind them, take turns; and every source read from the file is compiled again, one after
+	   another, as the object is made. Without it each shape is made once, beside the others */
+	{
+		char const *v = getenv("HALO2_PORT_DRIVER_CODE");
+		if (!v || v[0] != '1' || v[1])
+			return;
+	}
+#endif
 	memset(&properties, 0, sizeof(properties));
 	vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
 	port_vk_code_card.vendor = properties.vendorID;
