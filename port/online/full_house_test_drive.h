@@ -1,0 +1,244 @@
+/* port: players who drive about, in the full house (PORT_TEST_DRIVE 1).
+   full_house_test.cpp includes this file and nothing else does.
+
+   The host puts players on foot beside vehicles that nobody drives, one after
+   another, and they get in with X as in full_house_test_board.h. Who drives
+   heads for some other player at full speed, for another one every few
+   seconds, backs off when it stands against something, and fires what the
+   vehicle has for its driver. Whose vehicle lies on its roof gets out and turns
+   it over. Everybody else runs and shoots as in every full house. So people are
+   run over, shot and blown up in a crowd of vehicles, over whatever network the
+   script has made.
+
+   The copies write who sits where (full_house_test_board.h) and which vehicles
+   jump on their screens (full_house_test_jumps.h), and the results of the game
+   have who killed whom: the script compares them. */
+
+enum
+{
+	DRIVE_PUTS = 700,	/* the host puts somebody beside a vehicle so often, */
+	DRIVE_AGAIN = 9000,	/* the same player so long after the last time, */
+	DRIVE_SAME = 6000,	/* and one beside the same vehicle */
+	DRIVE_ASKS = 4500,	/* who was put there holds X for so long at most */
+	DRIVE_HEADS = 7000,	/* a driver heads for another player after so long */
+	DRIVE_STUCK = 1500,	/* it stood for so long: it backs off, */
+	DRIVE_BACKS = 1200,	/* for so long */
+	DRIVE_OUT = 1500	/* on its roof for so long: its driver gets out */
+};
+static const real DRIVE_FAR = 6.0f;	/* a driver heads for somebody farther away than this */
+
+static struct
+{
+	bool known;
+	real at[3];
+	unsigned int asked;	/* X since then, or 0 */
+	unsigned int heads;	/* for this one since then */
+	long target;
+	unsigned int moved;	/* when it moved last */
+	unsigned int backs;	/* it backs off since then, or 0 */
+	unsigned int out;	/* X to get out since then, or 0 */
+} drive_local[4];
+static long drive_frames;		/* frames of a player here with a wheel in its hands */
+static long drive_fires;		/* frames of these in which the vehicle's gun fired */
+static long drive_puts;
+
+/* whether a player on foot may drive a vehicle: it stands on its wheels, has a
+   seat for a driver, and nobody sits in it */
+static bool drive_is_free(long vehicle)
+{
+	const byte *object = object_data(vehicle);
+	bool free = object && !vehicle_is_overturned(vehicle) && board_seat_of(object, true) != NONE;
+	for (long seat = 0; free && seat < vehicle_seats(object); seat++)
+		free = board_rider(vehicle, seat) == NONE;
+	return free;
+}
+
+/* the player somebody at a place aims at: the nearest one farther than so
+   much that sits in another vehicle or none, after skipping so many */
+static long drive_target(long player, const real *at, real farther, long skip)
+{
+	long mine = NONE, best = NONE;
+	player_unit(player, &mine);
+	for (; skip >= 0; skip--)
+	{
+		real least = best == NONE ? farther : 0.0f, there[3];
+		if (best != NONE && player_unit_position(best, there))
+			least = separation(at, there);
+		long next = NONE;
+		real nearest = 1000000.0f;
+		for (long i = 0; i < PLAYERS; i++)
+		{
+			long parent = NONE;
+			if (i == player || player_unit(i, &parent) == NONE || (parent != NONE && parent == mine) || !voice_player_is_alive(i) ||
+				voice_players_on_same_side(i, player) || !player_unit_position(i, there))
+				continue;
+			real apart = separation(at, there);
+			if (apart > least && apart < nearest)
+			{
+				nearest = apart;
+				next = i;
+			}
+		}
+		if (next == NONE)
+			break;
+		best = next;
+	}
+	return best;
+}
+
+static bool drive_looks_at(long local, const real *at, long target)
+{
+	real there[3];
+	if (target == NONE || !player_unit_position(target, there))
+		return false;
+	vector3f along;
+	along.i = there[0] - at[0];
+	along.j = there[1] - at[1];
+	along.k = there[2] + FIRE_AIM - at[2] - 0.6f;
+	real length = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
+	if (length < 0.05f)
+		return false;
+	along.i /= length;
+	along.j /= length;
+	along.k /= length;
+	player_control_point_view(local, &along);
+	return true;
+}
+
+static void drive_pad(long local, s_pad_state *pad)
+{
+	if (!drive_asked)
+		return;
+	unsigned int now = port_link_test_milliseconds();
+	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, parent = NONE;
+	real at[3];
+	long unit = player == NONE ? NONE : player_unit(player & 15, &parent);
+	if (unit == NONE || !player_unit_position(player & 15, at) || !voice_player_is_alive(player & 15))
+	{
+		memset(&drive_local[local], 0, sizeof(drive_local[local]));
+		return;
+	}
+	if (parent != NONE)
+	{
+		bool wheel = driven_by(player & 15) == parent;
+		pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
+		memset(pad->analog, 0, sizeof(pad->analog));
+		drive_local[local].known = false;
+		drive_local[local].asked = 0;
+		drive_frames += wheel;
+		drive_fires += wheel && vehicle_barrel_firing(parent);
+		if (!drive_local[local].heads || now - drive_local[local].heads >= DRIVE_HEADS)
+		{
+			drive_local[local].heads = marked(now);
+			drive_local[local].moved = now;
+			drive_local[local].target = drive_target(player & 15, at, DRIVE_FAR, (now / 1000 + local) % 3);
+		}
+		/* out of one on its roof, or of another seat than the driver's */
+		if (vehicle_is_overturned(parent) || !wheel)
+		{
+			if (!drive_local[local].out)
+				drive_local[local].out = marked(now);
+			if (now - drive_local[local].out >= DRIVE_OUT && board_presses(now - drive_local[local].out))
+				pad->analog[2] = 255;
+			return;
+		}
+		drive_local[local].out = 0;
+		bool aims = drive_looks_at(local, at, drive_local[local].target);
+		if (!aims)
+			drive_local[local].heads = 0;
+		pad->analog[7] = aims && now % 3000 < 2200 ? 255 : 0;
+		real along[2];
+		if (board_speed(parent, along) > 0.6f)
+			drive_local[local].moved = now;
+		if (now - drive_local[local].moved >= DRIVE_STUCK && !drive_local[local].backs)
+			drive_local[local].backs = marked(now);
+		if (drive_local[local].backs && now - drive_local[local].backs >= DRIVE_BACKS)
+		{
+			drive_local[local].backs = 0;
+			drive_local[local].moved = now;
+			drive_local[local].heads = 0;
+		}
+		pad->left_y = drive_local[local].backs ? -32767 : 32767;
+		return;
+	}
+	drive_local[local].heads = drive_local[local].backs = drive_local[local].out = 0;
+	long best = board_nearest(unit, at);
+	/* the host has put it there, or a vehicle lies on its roof beside it */
+	if ((drive_local[local].known && separation(at, drive_local[local].at) > 2.0f) ||
+		(!drive_local[local].asked && best != NONE && vehicle_is_overturned(best)))
+		drive_local[local].asked = marked(now);
+	drive_local[local].known = true;
+	memcpy(drive_local[local].at, at, sizeof(at));
+	if (!drive_local[local].asked || now - drive_local[local].asked > DRIVE_ASKS || best == NONE)
+	{
+		drive_local[local].asked = 0;
+		return;
+	}
+	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
+	memset(pad->analog, 0, sizeof(pad->analog));
+	unsigned int asks = now - drive_local[local].asked;
+	const byte *object = object_data(best);
+	real marker;
+	if (vehicle_is_overturned(best))
+		board_turns_over(player, asks, pad);
+	else if (drive_is_free(best))
+		board_takes_seat(local, player, unit, best, seat_definition(object, board_seat_of(object, true)), asks, pad, &marker);
+	else
+		drive_local[local].asked = 0;
+}
+
+/* the host: the next player on foot, beside the next vehicle that nobody drives */
+static void drive_host_frame(void)
+{
+	static unsigned int last, put_at[PLAYERS], filled_at[MAXIMUM_VEHICLES];
+	static long turn, filled[MAXIMUM_VEHICLES];
+	unsigned int now = port_link_test_milliseconds();
+	if (now - last < DRIVE_PUTS || !g_game_time_globals || g_game_time_globals->game_time < 150)
+		return;
+	last = now;
+	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
+	for (long i = 0; i < PLAYERS; i++)
+	{
+		long player = (turn + i) % PLAYERS, parent = NONE;
+		if (player_unit(player, &parent) == NONE || parent != NONE || !voice_player_is_alive(player) ||
+			(put_at[player] && now - put_at[player] < DRIVE_AGAIN))
+			continue;
+		for (long k = 0; k < count; k++)
+		{
+			long vehicle = vehicles[(turn + k) % count], slot = 0;
+			real place[3], along[2];
+			/* its place in the list of those somebody was put at, or the oldest one's */
+			for (long m = 0; m < MAXIMUM_VEHICLES; m++)
+				slot = filled[m] == vehicle ? m : filled_at[m] < filled_at[slot] && filled[slot] != vehicle ? m : slot;
+			if (!drive_is_free(vehicle) || (filled[slot] == vehicle && now - filled_at[slot] < DRIVE_SAME) || board_speed(vehicle, along) > 0.5f ||
+				!board_place(vehicle, board_seat_of(object_data(vehicle), true), place) || !objective_put(player, place))
+				continue;
+			filled[slot] = vehicle;
+			filled_at[slot] = now;
+			put_at[player] = marked(now);
+			turn = player + 1;
+			drive_puts++;
+			return;
+		}
+	}
+	turn++;
+}
+
+static void drive_frame(void)
+{
+	if (drive_asked && leads())
+		drive_host_frame();
+}
+
+static void drive_ends(void)
+{
+	if (!drive_asked)
+		return;
+	printf("%sdriving: this copy's players had a wheel for %ld s and fired for %ld of them; the vehicles they drove went %.0f, the others' %.0f, "
+		"the fastest at %.1f a second\n", who, drive_frames / 30, drive_fires / 30, jump_way[0], jump_way[1], jump_fastest * 30.0f);
+	check(jump_way[0] + jump_way[1] > 0.0f, "this copy saw somebody drive");
+	if (leads())
+		printf("%sthe host put somebody beside a vehicle %ld times\n", who, drive_puts);
+	drive_frames = drive_fires = drive_puts = 0;
+	memset(drive_local, 0, sizeof(drive_local));
+}

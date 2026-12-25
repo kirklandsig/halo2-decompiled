@@ -1,17 +1,11 @@
-/* port/graphics/outside_test.cpp: the triangles left out because they lie
-   outside the draw's rectangle (graphics_target.c's port_target_inside,
-   round 370). Random triangles in and around a small viewport (many with
-   a corner or a side within 2.5 pixels of its edge, some far outside,
-   some with a corner behind the eye or a small w), in draws of 1 to 24,
-   some of them wholly outside, are drawn added up in steps of one (so
-   each triangle stays in the sum) and with each of the three depth
-   settings (none, z, w); then the same draws again with every
-   triangle drawn, as before round 370 (port_outside_choose). The two
-   pictures and the two depth buffers must be the same, byte for byte, and
-   the first way must have left triangles and whole draws out. test.py
-   runs it on the headless device, on the Vulkan backend and there with
-   the backend's check, where the memory's twin of each draw is made with
-   every triangle and each presented frame compared. */
+/* port/graphics/outside_test.cpp: the triangles left out because they lie outside the draw's rectangle (graphics_target.c's
+   port_target_inside). Random triangles in and around a small viewport (many with a corner or a side within 2.5 pixels of its edge,
+   some far outside, some with a corner behind the eye or a small w), in draws of 1 to 24, some of them wholly outside, are drawn
+   added up in steps of one (so each triangle stays in the sum) and with each of the three depth settings (none, z, w); then the
+   same draws again with every triangle drawn (port_outside_choose). The two pictures and the two depth buffers must be the same,
+   byte for byte, and the first way must have left triangles and whole draws out. test.py runs it on the headless device, on the
+   Vulkan backend and there with the backend's check, where the memory's twin of each draw is made with every triangle and each
+   presented frame compared. */
 
 #include "test.h"
 

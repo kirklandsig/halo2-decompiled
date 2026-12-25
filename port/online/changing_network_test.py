@@ -38,8 +38,8 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 WAITING = ["cards", "tunnel", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles", "taken"]
 MEASURING = ["flood", "drown", "probes"]
 GAME_SIDE = ("online_offline.cpp", "online_native.cpp", "changing_network_test.cpp")
-HOST_SIDE = ("online_host.c", "voice_codec.c", "voice_sound.c", "voice_speakers_test_stand_in.c",
-             "changing_network_test_host.c")
+HOST_SIDE = ("online_host.c", "online_host_posix.c", "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c",
+             "voice_speakers_test_stand_in.c", "changing_network_test_host.c")
 PART_SECONDS = 120
 
 

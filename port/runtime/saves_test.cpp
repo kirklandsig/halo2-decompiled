@@ -531,6 +531,11 @@ int __cdecl HOST_CLOSE(__wrap_)(int file)
 		counted();
 		g_saves_file[file] = g_second_file[file] = false;
 	}
+	if (file >= 0 && file < 4096 && g_recorded[file])
+	{
+		g_recorded[file] = false;
+		recorded("close", file, 0, 0);
+	}
 	for (int i = 0; i < MOST_PATHS; i++)
 		if (g_open_file[i] == file + 1)
 			g_open_file[i] = 0;

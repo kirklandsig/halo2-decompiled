@@ -35,7 +35,7 @@
 
 extern "C" void *__cdecl malloc(unsigned int size);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
-/* round 352: the host C library's, for the vertex stage's switches */
+/* the host C library's, for the vertex stage's switches */
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
@@ -46,7 +46,7 @@ static D3DSurface *g_back;
 static D3DSurface *g_depth;
 static DWORD g_width = 640, g_height = 480;
 static DWORD *g_expected;
-/* the copy of the front buffer (round 349: the device flips as the
+/* the copy of the front buffer (the device flips as the
    console does, so after a Swap the back buffer is the other memory and
    the frame presented is the front buffer's; the two copies change places
    at every Swap) */
@@ -677,7 +677,7 @@ int main()
 				quad(x, y, x + 40, y + 40, color);
 				expect_rectangle(column * 40, row * 40, column * 40 + 40, row * 40 + 40, 0xffffffffu, color);
 			}
-		/* round 364: presented straight after its draws, with nothing
+		/* presented straight after its draws, with nothing
 		   that waits for the software path's queued draws between (no
 		   read of the back buffer before the present, where the earlier
 		   frames have one): the frame file takes this frame, so it must
@@ -789,20 +789,18 @@ int main()
 		else
 			apart = ~0ul;
 		printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
-		/* where the backend's pixel stage weighs the colours in the
-		   software path's steps, every draw goes through it (graphics_target.c)
-		   and the two frames are the same, byte for byte */
+		/* every draw goes through the backend's pixel stage, which weighs the colours in the
+		   software path's steps, so the two frames are the same, byte for byte */
 		TEST_CHECK("draw", "the back buffer's memory holds the frame the backend drew, through a lock (with the check: "
-			"the software rasteriser's frame, the same where the backend weighs in its steps, else at most a few "
-			"blended pixels one step apart)",
-			checking && !port_vulkan_weighs() ? apart <= 31 && most <= 1 : apart == 0);
+			"the software rasteriser's frame, the same)",
+			apart == 0);
 		present();
 	}
 
 	/* ---- frame 6: the push words the game writes itself ---- */
 	{
 		clear_viewport(0, 0, 640, 480, 0xff000000);
-		/* immediate_draw_line_strip's form (round 348): the primitive begun by a call,
+		/* immediate_draw_line_strip's form: the primitive begun by a call,
 		   its colour written through the device's pointer (register 9 as
 		   four bytes, red the lowest), its corners given by calls; the
 		   register held another colour before, and words written after the
@@ -962,7 +960,7 @@ int main()
 		streams[1][2] = 16 * sizeof(stream_vertex) + 4;
 		unsigned long drawn0, read0, undrawn0;
 		port_stream_counts(&drawn0, &read0, &undrawn0);
-		/* round 352: the vertices reused within a draw through indices */
+		/* the vertices reused within a draw through indices */
 		unsigned long reused0, rerun0, apart0;
 		port_stream_reuse_counts(&reused0, &rerun0, &apart0);
 		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
@@ -975,7 +973,7 @@ int main()
 		/* the colour from stream 1: two streams, one with an offset */
 		table[9].stream = 1;
 		table[9].offset = 0;
-		/* round 364: and registers the game's program does not read given
+		/* and registers the game's program does not read given
 		   every other kind of part from stream 0's bytes (the places'
 		   floats and the colour word read as shorts over 32767 and plain,
 		   as bytes and as three packed parts, with each count; the colour
@@ -1074,13 +1072,13 @@ int main()
 			"temporary 1 (the test's own program places its quad through it)", shown_holds_expected());
 		printf("stream draws %lu vertices %lu undrawn %lu\n", drawn1, read1, undrawn1);
 		{
-			/* round 357: the stream draws' vertices run four at once */
+			/* the stream draws' vertices run four at once */
 			unsigned long four_runs = 0, four_lanes = 0;
 			port_program_four_counts(&four_runs, &four_lanes);
 			printf("vertices four at once %lu %lu\n", four_runs, four_lanes);
 		}
 		{
-			/* round 358: the scalar steps of those runs (the game's program
+			/* the scalar steps of those runs (the game's program
 			   takes the clamped reciprocal of w) on all lanes at once, and
 			   the stream draws whose reads were worked out once */
 			unsigned long wide = 0, lanes = 0, planned = 0, plan_checked = 0, plan_different = 0;
@@ -1088,12 +1086,12 @@ int main()
 			port_stream_plan_counts(&planned, &plan_checked, &plan_different);
 			printf("scalar steps wide %lu %lu\n", wide, lanes);
 			printf("stream plan %lu %lu %lu\n", planned, plan_checked, plan_different);
-			/* round 368: the blocks whose attributes were read straight
+			/* the blocks whose attributes were read straight
 			   into the vertex stage's rows */
 			unsigned long row_blocks = 0, rows_checked = 0, rows_different = 0;
 			port_stream_rows_counts(&row_blocks, &rows_checked, &rows_different);
 			printf("stream rows %lu %lu %lu\n", row_blocks, rows_checked, rows_different);
-			/* round 368: the blocks run by their program's own code */
+			/* the blocks run by their program's own code */
 			unsigned long code[6];
 			port_program_code_counts(code);
 			printf("vertex code %lu %lu %lu %lu %lu %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);

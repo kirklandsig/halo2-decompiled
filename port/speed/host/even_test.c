@@ -41,6 +41,7 @@
    pixels written, <wrong> wrong". */
 
 #include "../../graphics/graphics_pixel.c"
+#include "../../runtime/host_memory.h"
 #include <sys/mman.h>
 
 /* the other files' parts */

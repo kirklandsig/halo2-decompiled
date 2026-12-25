@@ -314,9 +314,9 @@ int main()
 		unsigned long counts[8], drawn[PORT_VULKAN_PIXEL_COUNTS];
 		port_backend_counts(counts);
 		port_vulkan_pixel_counts(drawn);
-		printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu (%lu %lu %lu %lu %lu)\n", counts[6],
-			counts[7], drawn[0], drawn[1] + drawn[2] + drawn[3] + drawn[4] + drawn[5], drawn[1],
-			drawn[2], drawn[3], drawn[4], drawn[5]);
+		printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu (%lu %lu %lu %lu)\n", counts[6],
+			counts[7], drawn[PORT_VKP_DRAWN], drawn[PORT_VKP_SHADER] + drawn[PORT_VKP_TEXTURE] + drawn[PORT_VKP_DEPTH] + drawn[PORT_VKP_OTHER], drawn[PORT_VKP_SHADER],
+			drawn[PORT_VKP_TEXTURE], drawn[PORT_VKP_DEPTH], drawn[PORT_VKP_OTHER]);
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);

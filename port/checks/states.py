@@ -3,6 +3,7 @@
 each of two optimisation levels, and where the states they reach part.
 
     python3 port/checks/states.py --data DIR [--xbe FILE]      # builds, plays, compares
+    python3 port/checks/states.py --windows --play 2 --levels 3000 --data DIR --xbe FILE -- --seconds 1500
     python3 port/checks/states.py --compare A.tsv B.tsv [AGAIN.tsv]
     python3 port/checks/states.py --fields A.state B.state [AGAIN.state]
 
@@ -16,6 +17,19 @@ seed and a sum of each table of the game's state. What differs between the
 two runs of one build is the clock's or the machine's doing; what differs
 between the two builds and not between those is the compiler's, and the exit
 status is then 1.
+
+The step that rounds an optimised file's floats where the console does
+(port/compat/float_unit.py) works on what the optimiser leaves, so two
+levels round in different places, and that would hide the rest: the other
+build goes without it. --rounded asks about that step itself: both builds
+are optimised and have it, the usual one at the player's level (2) and the
+other at 1 or the level given.
+
+With --windows the other build is the player's Windows program under Wine,
+and the usual one the player's Linux program: both at level 2 with the
+console's roundings. The Windows linker cannot put a function in front of a
+C++ one, so there the game's own functions get another name in their
+objects, and those of host/states.cpp take theirs (windows_image).
 
 With --flag the other build has options of the compiler's own as well, or,
 with --game-opt 0, those alone. --flag=-ftrivial-auto-var-init=zero clears
@@ -32,7 +46,15 @@ options for it: another script, more seconds.
 With --play PADS that many gamepads play in the level: what each holds on a
 tick is worked out from the tick alone (host/states.cpp), so every run has the
 same buttons on the same ticks. A gamepad script's own presses are read a
-frame earlier or later in every run, so a script is for the menus only.
+frame earlier or later in every run, so a script is for the menus only: one of
+one player's or two players' campaign (host/two_players.txt), each press made
+as its screen comes.
+
+With --levels TICKS each level of the campaign is won after so many ticks, by
+the game's own function, and the next one begins, so one run goes through them
+all; after the last the program ends. It needs more time than a run has
+otherwise: -- --seconds 1500 for 3,000 ticks a level. --map NUMBER gives them
+to the level of one map alone, and the levels before it 30 ticks each.
 
 Each run also writes its whole state once, after the tick --whole names, and
 the words in which the two builds' states differ, and the two runs of one
@@ -49,6 +71,9 @@ import argparse
 import collections
 import importlib.util
 import os
+import re
+import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -65,14 +90,21 @@ NAMES = ("?game_state_cache_allocate@@YIPAXJJ@Z", "?main_time_advance_frame@@YIM
          "?game_options_apply@@YIXPBUs_game_options@@@Z", "?resource_loading_start_requested_waits@@YIXXZ",
          "?game_loop_run_ticks@@YIXJPAM@Z", "?input_update_all@@YIXXZ", "_GetTickCount@0",
          "?object_tick_before_physics@@YG_NJ@Z",
-         "?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z")
+         "?sound_choose_permutation@@YIXJPAUs_sound_permutation_reference@@PA_N@Z",
+         "?main_time_wait_for_vblank@@YIXXZ", "?effect_advance_events@@YI_NJM@Z",
+         "?object_update_after_physics@@YGXJ@Z", "?weapons_fire_pending_shots@@YIXXZ",
+         "?animation_graph_choose_variant@@YIPAUc_animation_in_graph@@PAUs_graph_tag@@PAU1@U1@_N@Z")
 START = "port/link/start.cpp=port/checks/host/states.cpp"
 # the opening alone: nothing pressed in it, and the next level left as it begins
 PLAY = ["--script", "campaign", "--drive", "--drive-opt", "skip=0", "--drive-opt", "level2=0", "--no-trace",
         "--graphics", "software", "--difficulty", "normal"]
+# with gamepads that play: only the menus are pressed, by a script that waits for their screens
+TWO_PLAYERS = str(CHECKS / "host" / "two_players.txt")
 SECONDS = 300
 WHOLE = 5700
 RUNS = (("first", False), ("again", False), ("other", True))
+PLAYERS = "2"                       # the level of a player's program (port/link/player_folder.py)
+PLAIN = "-DPORT_PLAIN_FLOATS"       # port/compat/float_unit.py leaves a file with this word to clang
 
 
 # ------------------------------------------------------------- the comparison
@@ -100,21 +132,61 @@ def part(a, b):
     return ticks, found
 
 
+BEGINNING = 100000          # the first column: a level's beginnings, or its returns to a checkpoint, and the tick
+
+
+def by_level(a, b):
+    """For each level that both runs played: (its map's number, the ticks both have, and for the random seed and for the
+    objects' places the first of them that differs, counted from the level's start, and how many do, or None)."""
+    names, first = a
+    second = b[1]
+    if not {"map", "seed", "places"} <= set(names):
+        return []
+    at = {name: names.index(name) for name in ("map", "seed", "places")}
+    found = collections.OrderedDict()
+    for t in sorted(set(first) & set(second)):
+        row = found.setdefault(first[t][at["map"]], [0, None, None])
+        for i, name in enumerate(("seed", "places"), 1):
+            if first[t][at[name]] != second[t][at[name]]:
+                row[i] = (row[i][0], row[i][1] + 1) if row[i] else (row[0] + 1, 1)
+        row[0] += 1
+    return [(level,) + tuple(row) for level, row in found.items()]
+
+
+# the tables of what is only seen and heard: every picture and every sound writes them, so no two runs agree in them, and
+# a pair that does by chance would lay a difference at the compiler's door
+SEEN = {"lights", "decals", "decal_vertex_cache", "cached_object_render_states", "particles", "particle_system",
+        "particle_emitter", "particle_location", "effect", "effect_location", "contrail", "contrail_point",
+        "cluster_light_reference", "light_cluster_reference", "object_looping_sounds", "vocalization_records"}
+
+
 def compare(a, b, again=None):
     """The two builds' runs, and the first build's second run: (the summary's lines, {column: first tick} of what is
     the compiler's)."""
     ticks, found = part(a, b)
     if not ticks:
         return ["states: the two runs have no tick in common"], {"tick": 0}
-    noise = part(a, again)[1] if again else {}
+    noise = dict(part(a, again)[1] if again else {})
+    seen = {name: found.pop(name) for name in SEEN & set(found)}
+    seen.update({name: noise.pop(name) for name in SEEN & set(noise)})
     own = collections.OrderedDict((n, t[0]) for n, t in sorted(found.items(), key=lambda x: x[1]) if n not in noise)
-    lines = ["states: %d ticks in both builds' runs, %d columns: %d the same all through, %d differ between runs of "
-             "one build too, %d differ between the builds alone" % (
-                 len(ticks), len(a[0]) - 1, len(a[0]) - 1 - len(set(found) | set(noise)), len(noise), len(own))]
+    lines = ["states: %d ticks in both builds' runs, %d columns: %d the same all through, %d of what is only seen and heard "
+             "differ, %d others differ between runs of one build too, %d differ between the builds alone" % (
+                 len(ticks), len(a[0]) - 1, len(a[0]) - 1 - len(set(found) | set(noise) | set(seen)), len(seen), len(noise),
+                 len(own))]
     for name in own:
         lines.append("  BUILDS %s: from tick %d, in %d ticks" % ((name,) + found[name]))
     for name, (tick, count) in sorted(noise.items(), key=lambda x: x[1]):
         lines.append("  runs   %s: from tick %d, in %d ticks" % (name, tick, count))
+    if seen:
+        lines.append("  seen   " + ", ".join(sorted(seen)))
+    own_runs = {row[0]: row[2:] for row in by_level(a, again)} if again else {}
+    for level, count, seed, places in by_level(a, b):
+        words = ["%s from its tick %d, in %d ticks" % ((what,) + where)
+                 for what, where in (("the random seed", seed), ("the objects' places", places)) if where]
+        lines.append("  level %s: %d ticks in both builds' runs: %s%s" % (
+            level, count, "; ".join(words) or "the same random seed and objects' places",
+            " (one build's two runs part there too)" if any(own_runs.get(level, ())) else ""))
     return lines, own
 
 
@@ -187,11 +259,20 @@ def fields(a, b, again=None, most=60):
 
 # ------------------------------------------------------------------- the runs
 
+def menus(args):
+    """The script of the menus' presses for a play by so many gamepads; what follows -- can name another."""
+    return TWO_PLAYERS if args.play > 1 else "campaign"
+
+
 def run_command(args, name, other, rest):
     """One run, of the usual build or of the other one: (port/play/run.py's command, its environment)."""
-    game_opt, flags = (args.game_opt, args.flag) if other else ("0", [])
-    tag = args.tag + ("-" + args.game_opt if other else "") + ("-flags" if flags else "")
-    cmd = [sys.executable, str(checks.PLAY)] + PLAY
+    game_opt, flags = (args.game_opt, list(args.flag)) if other else (PLAYERS if args.rounded else "0", [])
+    tag = args.tag + ("-" + game_opt if other or args.rounded else "") + ("-flags" if flags else "") + (
+        "-rounded" if args.rounded else "")
+    if game_opt != "0" and not args.rounded:
+        flags.append(PLAIN)
+    cmd = [sys.executable, str(checks.PLAY)] + (
+        ["--script", menus(args), "--no-trace", "--graphics", "software"] if args.play else PLAY)
     # (a script's presses come at their seconds: on a cache that an earlier play has used the menus open on other entries)
     cache = "%s-%s" % (args.tag, name) if args.play else args.tag
     cmd += ["--seconds", str(SECONDS), "--tag", tag, "--name", "%s-%s" % (args.tag, name), "--jobs", str(args.jobs),
@@ -205,30 +286,148 @@ def run_command(args, name, other, rest):
     states = checks.OUT / args.tag / (name + ".tsv")
     cmd += ["--env", "HALO2_PORT_CHECKS_STATES=%s" % states, "--env", "HALO2_PORT_DRAW_FRAMES=1s"]
     cmd += ["--env", "HALO2_PORT_CHECKS_STATES_PLAY=%d" % args.play] if args.play else []
+    cmd += ["--env", "HALO2_PORT_CHECKS_STATES_LEVEL=%d" % args.levels] if args.levels else []
+    cmd += ["--env", "HALO2_PORT_CHECKS_STATES_MAP=%d" % args.map] if args.map else []
     env = dict(os.environ)
     env[checks.OVERRIDE_SETTING] = "# " + " ".join(
         ["+-Wl,--wrap=" + checks.link_name(n) for n in NAMES] + ["+-Wno-unused-command-line-argument"])
     return cmd + list(rest), env
 
 
+WINPLAY = checks.ROOT / "port" / "winplay" / "run.py"
+WINDOWS_LIBRARY = "ucrtbase"        # the C library DLL of today's Windows
+
+
+def llvm(name):
+    """One of LLVM's tools, of the same version as clang where there are several."""
+    path = subprocess.run(["clang++", "-print-prog-name=" + name], capture_output=True, text=True).stdout.strip()
+    found = shutil.which(path) or shutil.which(name)
+    if not found:
+        raise ValueError("--windows needs %s" % name)
+    return found
+
+
+def said(cmd, **options):
+    done = subprocess.run([str(w) for w in cmd], capture_output=True, text=True, cwd=checks.ROOT, **options)
+    if done.returncode:
+        raise ValueError("%s ends with %d: %s" % (Path(str(cmd[0])).name, done.returncode, (done.stdout + done.stderr)[-800:]))
+    return done.stdout
+
+
+def in_front(objects, before, folder, names=NAMES):
+    """What --wrap does for a Linux link: every call of a game's function in names from another object reaches the one
+    that the object before has as __wrap_NAME, which knows the game's as __real_NAME. {object: its changed copy in folder}"""
+    where = collections.defaultdict(list)
+    for i in range(0, len(objects), 300):
+        for line in said([llvm("llvm-nm"), "-A", "--defined-only"] + objects[i:i + 300]).splitlines():
+            m = re.match(r"(.*?): ?\S+ [Tt] (\S+)$", line)
+            if m and m.group(2) in names:
+                where[m.group(1)].append(m.group(2))
+    lacking = set(names) - {n for found in where.values() for n in found}
+    if lacking:
+        raise ValueError("no object of the Windows program has " + ", ".join(sorted(lacking)))
+    swap = {}
+    for obj, found in where.items():
+        swap[obj] = str(folder / Path(obj).name)
+        said([llvm("llvm-objcopy")] + [w for n in found for w in ("--redefine-sym", "%s=__real_%s" % (n, n))] + [obj, swap[obj]])
+    said([llvm("llvm-objcopy")] + [w for n in names for w in ("--redefine-sym", "__wrap_%s=%s" % (n, n))] + [before])
+    return swap
+
+
+def windows_image(args, tag):
+    """The player's Windows program with host/states.cpp in it: linked once more from the objects of port/link.py's
+    link and by the commands in its log. The program's path; its map lies beside it."""
+    folder = checks.ROOT / "build" / "port" / tag / "windows"
+    said([sys.executable, checks.ROOT / "port" / "link.py", "--compiler", "clang", "--tag", tag, "--jobs", args.jobs, "--reuse",
+          "--port-opt", "3", "--game-opt", PLAYERS, "--windows", "--windows-library", WINDOWS_LIBRARY])
+    out = folder / "states"
+    out.mkdir(exist_ok=True)
+    commands = [line[2:] for line in (folder / "link.log").read_text().splitlines() if line.startswith("$ ")]
+    start, image = "port/link/start.cpp", folder / ("image-%s.exe" % WINDOWS_LIBRARY)
+    compiled = shlex.split([c for c in commands if " -c %s " % start in c][0])
+    before, made = str(out / "states.obj"), compiled[compiled.index("-o") + 1]
+    compiled[compiled.index(start)], compiled[compiled.index("-o") + 1] = START.partition("=")[2], before
+    said(compiled)
+    objects = [line.strip().strip('"') for line in open(image.with_suffix(".rsp")) if line.strip()]
+    swap = in_front(objects, before, out)
+    swap[made] = before
+    (out / "image.rsp").write_text("".join('"%s"\n' % swap.get(o, o) for o in objects))
+    changed = {"/MAP:": out / "image.map", "/OUT:": out / "image.exe", "@": out / "image.rsp"}
+    linked = shlex.split([c for c in commands if "/OUT:%s" % image in c][0])
+    said([next((k + str(v) for k, v in changed.items() if w.startswith(k)), w) for w in linked])
+    return out / "image.exe"
+
+
+def windows_settings(args, name, script, seconds, folder):
+    """The Windows program's settings, a host path spelled for Wine's drive Z:."""
+    on = lambda path: "Z:" + str(Path(path).resolve())
+    got = {"HALO2_PORT_CHECKS_STATES": on(checks.OUT / args.tag) + "/%s.tsv" % name, "HALO2_PORT_DRAW_FRAMES": "1s",
+           "HALO2_PORT_ROOT": on(folder / "root"), "HALO2_PORT_DRIVE_Z": on(folder / "z"), "HALO2_PORT_DRIVE_N": on(folder / "n"),
+           "HALO2_PORT_GAMEPAD_SCRIPT": on(script), "HALO2_PORT_GAMEPADS": "0", "HALO2_PORT_WINDOWS_SECONDS": str(seconds),
+           "PORT_ONLINE_ADDRESS": "off"}
+    got.update({"HALO2_PORT_DRIVE_D": on(args.data)} if args.data else {})
+    got.update({"HALO2_PORT_XBE": on(args.xbe)} if args.xbe else {})
+    got.update({"HALO2_PORT_CHECKS_STATES_PLAY": str(args.play)} if args.play else {})
+    got.update({"HALO2_PORT_CHECKS_STATES_LEVEL": str(args.levels)} if args.levels else {})
+    got.update({"HALO2_PORT_CHECKS_STATES_MAP": str(args.map)} if args.map else {})
+    return got
+
+
+def windows_run(args, name, rest, whole, image, log):
+    """The Windows program under Wine, with no display and in port/winplay's own prefix. (Its harness goes by seconds, and
+    these scripts by the screens.) The program ends itself, after the last level or at its time limit: nothing of Wine's is
+    ever stopped from here."""
+    asked = argparse.ArgumentParser(prog="states.py --windows: what follows --")
+    asked.add_argument("--script", default=menus(args))
+    asked.add_argument("--seconds", type=int, default=SECONDS)
+    asked = asked.parse_args(rest)
+    spec = importlib.util.spec_from_file_location("port_winplay_run", WINPLAY)
+    winplay = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(winplay)
+    script = asked.script if os.path.isfile(asked.script) else checks.PLAY.parent / "scripts" / (asked.script + ".txt")
+    prefix = winplay.default_prefix()
+    problem = winplay.prefix_problem(prefix) or winplay.ensure_prefix("wine", prefix, str(checks.OUT / args.tag / "prefix.log"))
+    if problem:
+        raise ValueError("--windows: " + problem)
+    folder = checks.OUT / args.tag / (name + "-drives")
+    shutil.rmtree(folder, ignore_errors=True)
+    for drive in ("root", "z", "n"):
+        (folder / drive).mkdir(parents=True)
+    env = winplay.wine_environment(prefix)
+    env.update(windows_settings(args, name, script, asked.seconds, folder), HALO2_PORT_CHECKS_STATES_DUMP=str(whole))
+    if "HALO2_PORT_RASTER_THREADS" in os.environ:
+        env["HALO2_PORT_RASTER_THREADS"] = os.environ["HALO2_PORT_RASTER_THREADS"]
+    try:
+        subprocess.run(["wine", str(image)], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=log,
+                       stderr=subprocess.STDOUT, preexec_fn=winplay.no_randomisation)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)       # copies of the player's maps, and saves
+
+
 def play(args, name, other, rest, whole):
+    windows = other and args.windows
+    image = windows_image(args, args.tag + "-windows") if windows else None
     cmd, env = run_command(args, name, other, rest)
     cmd += ["--env", "HALO2_PORT_CHECKS_STATES_DUMP=%d" % whole]
     out = checks.OUT / args.tag
     path = out / (name + ".tsv")
     if path.exists():
         path.unlink()
-    print("states: the run %s, on the %s build" % (name, "other" if other else "usual"), flush=True)
+    print("states: the run %s, on the %s" % (name, "usual build" if not other else "Windows program" if windows else
+                                             "other build"), flush=True)
     with open(out / (name + ".log"), "w") as log:
-        subprocess.run(cmd, cwd=checks.ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        if windows:
+            windows_run(args, name, rest, whole, image, log)
+        else:
+            subprocess.run(cmd, cwd=checks.ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     if not path.exists():
         raise ValueError("the run %s wrote no states: %s says why" % (name, out / (name + ".log")))
     return read_states(path)
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
-                                 epilog="What follows -- goes to port/play/run.py.")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="What follows -- goes to port/play/run.py; "
+                                 "with --windows it is --script and --seconds alone, for both programs.")
     ap.add_argument("--compare", nargs="+", metavar="FILE", help="compare the lines of two runs that are there (a "
                     "third: the first build's second run) and play nothing")
     ap.add_argument("--fields", nargs="+", metavar="FILE", help="name the fields two whole states differ in (a third: "
@@ -237,14 +436,22 @@ def main(argv=None):
                     "run writes its whole state (%d, near the opening's end)" % WHOLE)
     ap.add_argument("--play", type=int, default=0, choices=range(5), metavar="PADS", help="how many gamepads play in the "
                     "level, 0 to 4, with the same buttons on the same ticks in every run (0: nothing is pressed)")
-    ap.add_argument("--game-opt", choices=["0", "1", "2", "3", "s"], default="2",
-                    help="the other build's level (2; 0: as the usual build's)")
+    ap.add_argument("--levels", type=int, default=0, metavar="TICKS", help="each level of the campaign is won after so "
+                    "many ticks, by the game's own function, and the next begins (0: only as the play wins it)")
+    ap.add_argument("--map", type=int, default=0, metavar="NUMBER", help="with --levels: only the level of this map (its "
+                    "number in the summary's lines) has them, those before it are won after 30 ticks")
+    ap.add_argument("--game-opt", choices=["0", "1", "2", "3", "s"], default=None,
+                    help="the other build's level (2, with --rounded 1; 0: as the usual build's)")
+    ap.add_argument("--rounded", action="store_true", help="both builds optimised and with the console's roundings "
+                    "(port/compat/float_unit.py), the usual one at the player's level")
+    ap.add_argument("--windows", action="store_true", help="the other build is the player's Windows program, played under "
+                    "Wine, and the usual one the player's Linux program (as with --rounded, both at level 2)")
     ap.add_argument("--flag", action="append", default=[], help="an option of the compiler's for the other build's "
                     "game files (repeatable)")
     ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"), help="the player's game data")
     ap.add_argument("--xbe", default=os.environ.get("HALO2_PORT_XBE"), help="the player's own executable")
     ap.add_argument("--tag", default="states", help="the usual build's folder under build/port (states; the other "
-                    "one's has -LEVEL behind it, and -flags), and the runs' under build/checks")
+                    "one's has -LEVEL behind it, and -flags, and with --rounded both have), and the runs' under build/checks")
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (6)")
     argv = list(sys.argv[1:] if argv is None else argv)
     rest = []
@@ -252,6 +459,12 @@ def main(argv=None):
         rest = argv[argv.index("--") + 1:]
         argv = argv[:argv.index("--")]
     args = ap.parse_args(argv)
+    if args.windows and (args.game_opt or args.flag):
+        ap.error("--windows: both programs are the player's, at one level and with no --flag")
+    args.rounded = args.rounded or args.windows
+    if args.map and not args.levels:
+        ap.error("--map: --levels says how many ticks that level gets")
+    args.game_opt = args.game_opt or (PLAYERS if args.windows else "1" if args.rounded else "2")
     if args.fields:
         if len(args.fields) not in (2, 3):
             ap.error("--fields takes two files, or three")
@@ -265,8 +478,10 @@ def main(argv=None):
         return 1 if own else 0
     out = checks.OUT / args.tag
     out.mkdir(parents=True, exist_ok=True)
-    if args.game_opt == "0" and not args.flag:
-        ap.error("--game-opt 0 without a --flag is the usual build")
+    if args.game_opt == (PLAYERS if args.rounded else "0") and not args.flag and not args.windows:
+        ap.error("--game-opt %s without a --flag is the usual build" % args.game_opt)
+    if args.rounded and args.game_opt == "0":
+        ap.error("--rounded: a build without optimisation has no roundings of the console's")
     lines, own, at = [], {}, args.whole
     try:
         while True:

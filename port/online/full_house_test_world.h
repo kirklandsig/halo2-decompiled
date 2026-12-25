@@ -190,7 +190,7 @@ static void switch_pad(long local, s_pad_state *pad)
 		return;
 	}
 	if (!switch_visit[local].since)
-		switch_visit[local].since = (now - 1) | 1;
+		switch_visit[local].since = marked(now);
 	unsigned int since = now - switch_visit[local].since;
 	if (since > SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT)
 		return;		/* and it runs on */
@@ -211,7 +211,7 @@ static void switch_pad(long local, s_pad_state *pad)
 	if (!switch_visit[local].done)
 	{
 		switch_visit[local].done = true;
-		switch_visit[local].pressed = (now - 1) | 1;
+		switch_visit[local].pressed = marked(now);
 		switch_visit[local].before = switch_is_on(object);
 		switch_presses++;
 	}

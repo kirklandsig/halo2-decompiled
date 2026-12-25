@@ -46,7 +46,7 @@ static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
 static unsigned long port_blanks = PORT_BLANKS_FROM;
 static unsigned long port_shown_blank = PORT_BLANKS_FROM;
 
-/* round 363: what port_host_fault_stack gave the vertical blank's thread
+/* what port_host_fault_stack gave the vertical blank's thread
    (1 an alternate signal stack, 0 none), -1 before the thread first ran;
    for the tests (port_vblank_fault_stack) */
 static volatile int port_vblank_stack = -1;
@@ -56,20 +56,18 @@ int port_vblank_fault_stack(void)
 	return port_vblank_stack;
 }
 
-/* round 375: the blanks of a stop. The game takes a frame's length from its
-   count of blanks (main_time_advance_frame, at most 10 seconds) and hands all of it
-   to what goes by seconds: the view turned by the stick, the fades. (Its
-   ticks have a limit of their own, two a frame: game_time_compute_frame_ticks.) On the
-   console a frame is late by a blank or two; here the host's driver can
-   hold one draw for seconds (it makes shaders, or draws on a slow or busy
-   processor), and the frame after it turned the view by all of those
-   seconds at once. So while the game's thread is inside a call of the
-   device that draws, presents or waits for the host, the blanks reach the
-   game's callback up to a quarter of a second's worth from one present to
-   the next, and are held back past that. The game cannot be waiting for a
-   blank then. Outside such a call every blank is given, however long the
-   frame. The device's own count (port_blanks, D3DDevice_Swap's pace) goes
-   on by the clock. */
+/* the blanks of a stop. The game takes a frame's length from its count of blanks
+   (main_time_advance_frame, at most 10 seconds) and hands all of it to what goes by
+   seconds: the view turned by the stick, the fades. (Its ticks have a limit of their
+   own, two a frame: game_time_compute_frame_ticks.) On the console a frame is late by
+   a blank or two; here the host's driver can hold one draw for seconds (it makes
+   shaders, or draws on a slow or busy processor), and the frame after it turned the
+   view by all of those seconds at once. So while the game's thread is inside a call of
+   the device that draws, presents or waits for the host, the blanks reach the game's
+   callback up to a quarter of a second's worth from one present to the next, and are
+   held back past that. The game cannot be waiting for a blank then. Outside such a
+   call every blank is given, however long the frame. The device's own count
+   (port_blanks, D3DDevice_Swap's pace) goes on by the clock. */
 static int port_stop_depth;                  /* calls of the device the game is in now */
 static unsigned long port_stop_given;        /* blanks given inside them since the last present */
 static struct port_stop_counts port_stop_counted;
@@ -113,11 +111,10 @@ static int port_stop_blank(long period)
 	return 0;
 }
 
-/* the time from one blank to the next, in nanoseconds: the rate the game
-   asked for (render_device_create_basic and render_device_configure pass g_video_refresh_rate: 60, or 50 for
-   a 50 Hz standard, video_settings_read); 60 when none. Round 373: read at every
-   blank, so that a reset to another rate changes the next one; until then
-   it was read when the thread started and a reset changed nothing */
+/* the time from one blank to the next, in nanoseconds: the rate the game asked for
+   (render_device_create_basic and render_device_configure pass g_video_refresh_rate: 60, or 50 for a 50 Hz
+   standard, video_settings_read); 60 when none. Read at every blank, so that a reset to another rate changes
+   the next one */
 static long port_vblank_period(void)
 {
 	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
@@ -126,17 +123,13 @@ static long port_vblank_period(void)
 	return 1000000000L / (long)rate;
 }
 
-/* round 376 (lane 1's review, its round 276): the blanks of a time in which
-   the program did not run. The thread waits for each blank's own time and
-   makes up for one it wakes late for, so that a busy computer loses none.
-   But after a night asleep (Windows' steady clock counts the sleep; on Linux
-   a program stopped and let go on is the same) every blank of the night was
-   given at once, 191,004 in the first second by lane 1's count, and the
-   game's clock ran through them. The console never had such a time. So a
-   thread later than the quarter of a second a stop inside the device's calls
-   may give (port_stop_blank) goes on from now: the blanks missed are neither
-   given nor counted. The device's own count leaves them out too, so
-   D3DDevice_Swap's pace goes on from where it was. */
+/* the blanks of a time in which the program did not run. The thread waits for each blank's own time
+   and makes up for one it wakes late for, so that a busy computer loses none. After a night asleep
+   that would give every blank of the night at once (Windows' steady clock counts the sleep; on
+   Linux a program stopped and let go on is the same), and the game's clock would run through them.
+   So a thread later than the quarter of a second a stop inside the device's calls may give
+   (port_stop_blank) goes on from now: the blanks missed are neither given nor counted. The device's
+   own count leaves them out too, so D3DDevice_Swap's pace goes on from where it was */
 static void port_vblank_missed(struct timespec *next)
 {
 	struct timespec now;
@@ -162,9 +155,9 @@ static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
 	(void)unused;
-	/* round 363 (lane 12's request of its round 290): this thread's own
-	   alternate signal stack first, so a stack overflow on it is reported
-	   by the runtime rather than ending the run with no line */
+	/* this thread's own alternate signal stack first, so a stack
+	   overflow on it is reported by the runtime rather than ending the
+	   run with no line */
 	port_vblank_stack = port_host_fault_stack();
 	clock_gettime(CLOCK_MONOTONIC, &next);
 	while (!port_vblank_stopping)
@@ -208,8 +201,8 @@ void port_vblank_start(void)
 	if (pthread_create(&port_vblank_thread, NULL, port_vblank_main, NULL) == 0)
 		port_vblank_running = 1;
 	else
-		/* (lane 7's round 348: main_time_wait_for_vblank then waits for
-		   a count that never moves, with nothing else to tell why) */
+		/* (main_time_wait_for_vblank then waits for a count that never moves,
+		   with nothing else to tell why) */
 		port_graphics_note("graphics: the host gave no thread for the vertical blank: the game's frames wait for it "
 			"and will not come. End other programs and start the game again");
 }
@@ -237,13 +230,11 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
 
 /* ---- the frame buffers ---- */
 
-/* the memory of frame buffers a reset gave another size or format, each in a
-   header of its own (round 373). The game's views may still point at it, so
-   it is not given back then; until round 373 it never was, and each reset to
-   another size took more of the video memory. Now it goes when a frame
-   buffer of its size is made again, and with the device: a reset between two
-   sizes, back and forth, takes no more after the first (the game makes its
-   views again after a reset, frame_buffers_create). Past the room it stays */
+/* the memory of frame buffers a reset gave another size or format, each in a header of its own. The
+   game's views may still point at it, so it is not given back then. It goes when a frame buffer of
+   its size is made again, and with the device: a reset between two sizes, back and forth, takes no
+   more after the first (the game makes its views again after a reset, frame_buffers_create). Past
+   the room it stays */
 #define PORT_KEPT_FRAMES 8
 static struct port_resource *port_kept_frames[PORT_KEPT_FRAMES];
 
@@ -462,15 +453,14 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 	port_graphics.depth_target = fresh[2] ? &fresh[2]->header.surface : NULL;
 }
 
-/* D3DDevice_Release(): render_device_show_blank_frame releases the device it created to
-   show the first frame (through its pointer) and sets g_render_device to null;
-   the shutdown (render_device_dispose) does the same after releasing its
-   surfaces. Then the game may create a device again (render_device_initialize
-   after render_device_show_blank_frame). So: the device, its push buffer and frame
-   buffers go, D3D__pDevice becomes null; the vertical blank callback and
-   the push buffer size stay for the next device. Lane 7's round 348: the
-   stages let go of their textures and palettes too, as a new device has
-   none set, and one the game had released goes with this. */
+/* D3DDevice_Release(): render_device_show_blank_frame releases the device it created
+   to show the first frame (through its pointer) and sets g_render_device to null; the
+   shutdown (render_device_dispose) does the same after releasing its surfaces. Then the
+   game may create a device again (render_device_initialize after
+   render_device_show_blank_frame). So: the device, its push buffer and frame buffers
+   go, D3D__pDevice becomes null; the vertical blank callback and the push buffer size
+   stay for the next device. The stages let go of their textures and palettes too, as a
+   new device has none set, and one the game had released goes with this. */
 PORT_GFX_EXPORT(D3DDevice_Release, "_D3DDevice_Release@0");
 PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
 PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
@@ -521,9 +511,9 @@ static void port_present_wait(void)
 		blanks = 4;
 	pthread_mutex_lock(&port_blank_lock);
 	target = port_shown_blank + blanks;
-	/* round 377 (lane 8's round 352): by the difference of the two. The count
-	   comes round after 2^32 blanks, 828 days, and a frame late just there
-	   waited for all of them again */
+	/* by the difference of the two. The count comes round after 2^32
+	   blanks, 828 days, and a frame late just there would wait for all of
+	   them again */
 	if ((long)(port_blanks - target) >= 0)
 		port_shown_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
@@ -535,22 +525,18 @@ static void port_present_wait(void)
 	pthread_mutex_unlock(&port_blank_lock);
 }
 
-/* the flip (round 349): the back and front buffers exchange their memory,
-   so the frame just presented is the front buffer's and the back buffer
-   is the memory shown before it. The game follows which memory is which
-   by the parity of its frame count: frame_buffers_create makes a texture view
-   over each buffer's memory once (g_frame_buffer_textures[0] over the back buffer's,
-   [1] over the front buffer's, from GetBackBuffer(0) and (-1) into
-   g_frame_buffer_surfaces), and texture_stage_bind_render_target reads "the back buffer" as
-   g_frame_buffer_textures[(g_render_frame_count - 1) % 2] (its cases 0 and 23) and "the last frame"
-   as g_frame_buffer_textures[g_render_frame_count % 2] (case 4), where g_render_frame_count starts at 1
-   (shader_pass_parameters.cpp) and back_buffer_swap counts it up right after its
-   Swap; surface_select_with_viewport's target 0 is g_frame_buffer_surfaces[0] and its target 4
-   g_frame_buffer_surfaces[1]. The surfaces stay the same headers (the game holds them);
-   their data words and memory change places. The backend keeps an image
-   per memory, so each image goes with its memory. (Lane 3's round 388
-   found every other menu frame drawn over the never-written front
-   buffer's memory before this.) */
+/* the flip: the back and front buffers exchange their memory, so the frame just presented is the
+   front buffer's and the back buffer is the memory shown before it. The game follows which memory is
+   which by the parity of its frame count: frame_buffers_create makes a texture view over each buffer's
+   memory once (g_frame_buffer_textures[0] over the back buffer's, [1] over the front buffer's, from
+   GetBackBuffer(0) and (-1) into g_frame_buffer_surfaces), and texture_stage_bind_render_target reads
+   "the back buffer" as g_frame_buffer_textures[(g_render_frame_count - 1) % 2] (its cases 0 and 23) and
+   "the last frame" as g_frame_buffer_textures[g_render_frame_count % 2] (case 4), where
+   g_render_frame_count starts at 1 (shader_pass_parameters.cpp) and back_buffer_swap counts it up right
+   after its Swap; surface_select_with_viewport's target 0 is g_frame_buffer_surfaces[0] and its target
+   4 g_frame_buffer_surfaces[1]. The surfaces stay the same headers (the game holds them); their data
+   words and memory change places. The backend keeps an image per memory, so each image goes with its
+   memory. */
 static void port_flip(void)
 {
 	struct port_resource *back = port_graphics.back_buffer, *front = port_graphics.front_buffer;
@@ -567,17 +553,15 @@ static void port_flip(void)
 	port_graphics.flips++;
 }
 
-/* D3DDevice_Swap(flags): render_device_show_blank_frame (flags 0, right after the first
-   creation) and back_buffer_swap at the end of each frame; no result. It
-   returns when the frame is shown, at the pace above. The frame then
-   counts as presented (the vertical blank data's +4 changes). With the
-   push recorder on, the words the game wrote so far belong to this
-   frame. The frame is the back buffer as the game left it
-   (back_buffer_swap calls screen_overlay_draw, which writes into it, right
-   before this call): the target layer brings the drawing backend's image
-   up to date with it and writes the frame file when one is asked for
-   (graphics_target.c). Then (round 349) the back and front buffers
-   exchange their memory, as the console's flip does (port_flip above;
+/* D3DDevice_Swap(flags): render_device_show_blank_frame (flags 0, right after the
+   first creation) and back_buffer_swap at the end of each frame; no result. It returns
+   when the frame is shown, at the pace above. The frame then counts as presented (the
+   vertical blank data's +4 changes). With the push recorder on, the words the game
+   wrote so far belong to this frame. The frame is the back buffer as the game left it
+   (back_buffer_swap calls screen_overlay_draw, which writes into it, right before this
+   call): the target layer brings the drawing backend's image up to date with it and
+   writes the frame file when one is asked for (graphics_target.c). Then the back and
+   front buffers exchange their memory, as the console's flip does (port_flip above;
    before, the back buffer stayed the same memory). */
 PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");
 void WINAPI port_D3DDevice_Swap(DWORD flags)
@@ -589,7 +573,7 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_target_present();
 	port_stop_end();
 	port_flip();
-	/* round 349: the wait for the interval is a part of its own, and the
+	/* the wait for the interval is a part of its own, and the
 	   frame's time ends here (graphics_time.c) */
 	port_time_enter(PORT_TIME_PACE);
 	port_present_wait();
@@ -598,10 +582,10 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 #ifdef PORT_APP
 	port_app_frame();
 #endif
-	/* round 375: the next frame's own blanks inside the device's calls */
+	/* the next frame's own blanks inside the device's calls */
 	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
 	port_time_frame();
-	/* round 371: whether the frame that begins here is drawn
+	/* whether the frame that begins here is drawn
 	   (graphics_frames.c) */
 	port_frames_next();
 }
@@ -763,9 +747,9 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	if (count || rectangles)
 		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
 	port_push_run();
-	/* round 377: a level that has just come has its shapes made first */
+	/* a level that has just come has its shapes made first */
 	port_vulkan_level();
-	/* round 349: the clear's time (graphics_time.c) */
+	/* the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
 	/* (a clear can be the first thing that waits for the driver's shaders) */
 	port_stop_begin();

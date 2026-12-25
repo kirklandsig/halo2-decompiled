@@ -1,7 +1,6 @@
-/* port/graphics/watch_test.cpp: the backend's review by lane 1 (its round
-   275), one part of the program for each fault it found (round 374). test.py
-   runs each part, most of them with the stand-in for the host's Vulkan
-   loader (host/vulkan_watch.c), which follows the order of the commands, what
+/* port/graphics/watch_test.cpp: the backend's order, layouts and lost cards, one part of the
+   program for each fault that was once there. test.py runs each part, most of them with the stand-in
+   for the host's Vulkan loader (host/vulkan_watch.c), which follows the order of the commands, what
    is still in use, and can stand for host devices this machine has not.
 
      inside  textures and a lock whose memory holds a newer render target
@@ -27,19 +26,18 @@
              the backend goes on (fault 9: WATCH_MB)
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (fault 10: WATCH_FAIL)
-     again   the same with a device that can be opened again (round 376):
+     again   the same with a device that can be opened again:
              frames with a texture, a target drawn anew and read, the depth
              buffer and a visibility test, every one but those a device was
              lost in read back right, on whichever path (WATCH_LOST)
      slept   says when it is ready to be stopped from outside; the blanks
-             given in the second after it is let go on (round 376)
-     days    the counts that come round after days (round 377, lane 8's round
-             352): visibility tests while the backend's number of its
+             given in the second after it is let go on
+     days    the counts that come round after days: visibility tests while the backend's number of its
              submissions goes past 2^32, and frames late while the blanks'
              count does (built with PORT_VK_GIVEN_FROM and PORT_BLANKS_FROM
              just before; the word after it: the blanks before)
      stop    the vertical blanks the game is given while a call of the
-             device takes long (round 375): its own marks around a wait, and
+             device takes long: its own marks around a wait, and
              a lock, a draw and a present on a host device whose waits or
              pipelines take a second and more (WATCH_SLOW)
      work    random work on render targets that share memory: clears, draws,
@@ -513,6 +511,48 @@ static void room_part(void)
 		port_backend_name()[0] != 'v' || (rooms > TEXTURES ? let_go == 0 : let_go >= (FRAMES - 1) * TEXTURES));
 }
 
+/* ---- fresh ---- */
+
+/* each frame has a texture that none before had, and nothing waits between
+   them: what the last frame drew is under way when the next one's texture is
+   made */
+static void fresh_part(void)
+{
+	enum { FRAMES = 8 };
+	D3DTexture *t[FRAMES];
+	long wrong = 0;
+	stage_states(1, 3);
+	one_register(1, 8);
+	for (int frame = 0; frame < FRAMES; frame++)
+	{
+		static float const xs[4] = { 0, 1, 1, 0 }, ys[4] = { 0, 0, 1, 1 };
+		D3DLOCKED_RECT r;
+		if (frame)
+			D3DDevice_Swap(0);
+		t[frame] = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DTexture_LockRect(t[frame], 0, &r, NULL, 0);
+		for (int y = 0; y < 16; y++)
+			for (int x = 0; x < 16; x++)
+				((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = 0xff102030 + frame;
+		D3DTexture_UnlockRect(t[frame], 0);
+		clear_all(0xff000000);
+		D3DDevice_SetTexture(0, t[frame]);
+		D3DDevice_Begin(D3DPT_QUADLIST);
+		for (int k = 0; k < 4; k++)
+		{
+			D3DDevice_SetVertexData4f(2, xs[k] * 16, ys[k] * 16, 0.0f, 1.0f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[k] * 64 - 320.0f) / 320.0f, (240.0f - ys[k] * 64) / 240.0f, 0.5f, 1.0f);
+		}
+		D3DDevice_End();
+	}
+	read_back();
+	for (int y = 0; y < 64; y++)
+		for (int x = 0; x < 64; x++)
+			wrong += g_pixels[y * WIDTH + x] != 0xff102030 + FRAMES - 1;
+	printf("note fresh: %ld pixels wrong\n", wrong);
+	TEST_CHECK("fresh", "the last frame's texture is on the screen", wrong == 0);
+}
+
 /* ---- kill ---- */
 
 /* a quad across a texture whose left half has an alpha of 0, but for its
@@ -794,7 +834,7 @@ static DWORD again_pixel(int x, int y)
 /* LOSSES devices are lost on the way; the backend is on (ON) or off at the
    end, opened again OPENED times. REST milliseconds a frame while there is no
    device, or another one than the first: such a run lasts until the last one
-   is open (round 379), FRAMES frames at the least and MOST at the most */
+   is open, FRAMES frames at the least and MOST at the most */
 static void again_part(int losses, int opened, int on, int rest)
 {
 	enum { FRAMES = 40, MOST = 1200 };
@@ -806,7 +846,7 @@ static void again_part(int losses, int opened, int on, int rest)
 	unsigned long counts[3], last = 0;
 	int wrong = 0, wrong_counts = 0, looked = 0, skipped = 0, software = 0, late = 0, unknown = 0;
 	int const from_software = !port_vulkan_on();
-	/* round 379: drawn once, by a card that took a lost one's place, and
+	/* drawn once, by a card that took a lost one's place, and
 	   only read since: 1 from then on, until a device is lost */
 	int drawn_once = 0;
 	/* a texture written once, before the first frame */
@@ -1357,6 +1397,8 @@ int main(int count, char **words)
 		hours_part();
 	else if (!strcmp(part, "room"))
 		room_part();
+	else if (!strcmp(part, "fresh"))
+		fresh_part();
 	else if (!strcmp(part, "kill"))
 		kill_part();
 	else if (!strcmp(part, "full"))
@@ -1381,7 +1423,7 @@ int main(int count, char **words)
 	else if (strcmp(part, "card"))
 		TEST_CHECK("watch", "the program's word names a part", 0);
 	{
-		/* round 376: with the check, what it compared */
+		/* with the check, what it compared */
 		unsigned long counts[8];
 		port_backend_counts(counts);
 		if (port_vulkan_checking())

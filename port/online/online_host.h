@@ -1,13 +1,13 @@
 /* port: the boundary between the port's native networking and the host's
    sockets. online_native.cpp (built as a game file is built) defines the
    console calls the game makes and translates the console's constants and
-   address bytes into the plain forms below; online_host.c (built as host
-   code) carries them out on the host's own sockets, and reads the port's
-   network settings (the host address and port base). The host's sockets
-   are a POSIX host's (in online_host.c) or a Windows host's
-   (online_host_windows.c), and every call here means the same on both. Neither side sees the
-   other's headers: the console's socket names and the host's are the same
-   words with different values, so they cannot share a file.
+   address bytes into the plain forms below. The host side (host code) reads
+   the port's settings (online_host.c) and carries the calls out on the
+   host's own sockets (online_host_posix.c or online_host_windows.c), and
+   has the headset (voice_headset.c); every call here means the same on every
+   host. Neither side sees the other's headers: the console's socket names
+   and the host's are the same words with different values, so they cannot
+   share a file.
 
    Every function here is a plain C call with the cdecl convention written
    out, since the port's compiler gives game files the fastcall default. Only
@@ -186,7 +186,8 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
      or "off" for none. Without it, the address of an interface that is up
      and running and is not the loopback one: of those that can broadcast,
      the one the system sends to far hosts from (port_net_interface_worth,
-     online_host_system.h); with none, there is no address.
+     online_host_system.h); with none, there is no address. On Android,
+     where the app has no network play, it is "off" when it is not set.
    - PORT_ONLINE_PORT_BASE: the port base (0 to 65535). Without it, the
      first of the bases above whose ports nobody has. The copy holds port
      1003 plus the base across starts of the transport.
@@ -402,13 +403,12 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
    - PORT_ONLINE_HEADSET_MICROPHONE and PORT_ONLINE_HEADSET_EARPIECE:
      either one makes the headset the sound one. "host" is the host's
      own sound, its default microphone or output: the sound server on a
-     POSIX host, the wave devices on Windows ("pulse", the older word,
-     means the same). The microphone is listened to only with this
-     setting. Anything else is a file's name, 16-bit samples, one
-     channel, 8,000 a second: the microphone's is spoken, the earpiece's
-     is written. The one that is not set is silent. There is one microphone and one
-     earpiece: the first port's in PORT_ONLINE_HEADSET, or port 0 without
-     that setting.
+     POSIX host, the wave devices on Windows. The microphone is listened
+     to only with this setting. Anything else is a file's name, 16-bit
+     samples, one channel, 8,000 a second: the microphone's is spoken, the
+     earpiece's is written. The one that is not set is silent. There is
+     one microphone and one earpiece: the first port's in
+     PORT_ONLINE_HEADSET, or port 0 without that setting.
    - PORT_ONLINE_HEADSET_TALK: "on" makes every headset talk all the
      time. Without it the scripted headset talks, and a microphone that is
      a file speaks, only while port_voice_talk says so (a test's push of

@@ -1,6 +1,6 @@
 /* port: the sound headset (voice_sound.c), the one that captures and plays
-   sound, behind online_host.c's headset calls; online_host.h says which
-   settings turn it on. Host code; only online_host.c uses it, and the
+   sound, behind voice_headset.c's calls; online_host.h says which
+   settings turn it on. Host code; only voice_headset.c uses it, and the
    file with a host's sound devices defines the last four calls. */
 #ifndef PORT_ONLINE_VOICE_SOUND_H
 #define PORT_ONLINE_VOICE_SOUND_H
@@ -19,7 +19,7 @@ int port_voice_sound_settings(void);
    an earpiece that is a file going, so it is called all the time */
 int port_voice_sound_capture(int talking, const float *mask, unsigned char *frame);
 
-/* a frame for the earpiece from a talker (an ear of online_host.c's:
+/* a frame for the earpiece from a talker (an ear of voice_headset.c's:
    the game's talkers 0 to 15, then the ports' voice mail); frame NULL: the
    talker's next frame was lost */
 void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
@@ -28,18 +28,31 @@ void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
    talk, or -1 when no talk of it is playing */
 int port_voice_sound_left(unsigned int ear);
 
+/* samples of a room in which nobody speaks, as loud as the headset takes one
+   to be at first, for a microphone that has none to give. They are never
+   sent. Silence itself would teach the headset a quieter room, and the real
+   one would count as speech when the microphone is back */
+void port_voice_quiet_room(short *samples, int count);
+
+/* tells the player what became of a device. told: how often this one's player
+   was told already; one that comes and goes all the time is not told of for
+   ever */
+enum port_voice_device_news { port_voice_device_missing, port_voice_device_lost, port_voice_device_back };
+void port_voice_device_tell(int record, enum port_voice_device_news news, int *told);
+
 /* ---- the host's own sound, for voice_sound.c: a device of 16-bit
    samples, one channel, 8,000 a second. Each kind of host has its own:
-   the sound server of a POSIX desktop (in voice_sound.c), the wave
+   the sound server of a POSIX desktop (voice_sound_posix.c), the wave
    devices of Windows (voice_sound_windows.c) ---- */
 
 struct port_voice_device;
 
 /* the host's default microphone (record 1) or its default output (0),
-   under a name for the host's own lists; NULL when the host has none
-   (on Windows only when it has no library for them: a device that is
-   missing, or goes away, is looked for again while the headset is on, and
-   the read and the write then keep their pace without one).
+   under a name for the host's own lists; NULL only when the host has no
+   library for them. A device that is not there, or goes away, is looked for
+   every two seconds while the headset is on (port_voice_device_tell says so);
+   until it is there the read gives a quiet room (port_voice_quiet_room) and
+   the write plays nothing, each at the device's pace.
    The setting PORT_ONLINE_HEADSET_LIBRARY names the library to reach
    them through, in place of the host's usual one (for tests) */
 struct port_voice_device *port_voice_device_open(int record, const char *what);

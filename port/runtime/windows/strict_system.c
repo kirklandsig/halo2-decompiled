@@ -17,6 +17,7 @@
    - A disk may fill up between two steps: while port_strict_full is above
      0, each move to a name it is not to take from another file counts it
      down and fails (error 112).
+   - port_strict_disk set: that is the name of every disk's file system.
    - port_strict_old set: the file system has no delete and no rename by
      POSIX's rule (error 87), as an older Windows or a memory stick has none.
    - Otherwise the rename by POSIX's rule works, as on a Windows PC: the
@@ -78,6 +79,9 @@ PORT_IMPORT int __stdcall RemoveDirectoryW(const unsigned short *path);
 PORT_IMPORT int __stdcall GetFileAttributesExW(const unsigned short *path, int level, void *data);
 PORT_IMPORT int __stdcall GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
 	uint64_t *free_bytes);
+PORT_IMPORT int __stdcall GetVolumeInformationByHandleW(void *file, unsigned short *name, unsigned long name_size,
+	unsigned long *serial, unsigned long *longest_name, unsigned long *flags, unsigned short *system,
+	unsigned long system_size);
 PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size);
 PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection);
@@ -111,6 +115,7 @@ int *__cdecl _errno(void);
 
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
+const char *port_strict_disk;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 volatile int port_strict_selecting;
@@ -241,6 +246,18 @@ int __stdcall port_strict_GetFileAttributesExW(const unsigned short *path, int l
 		words[7] = words[8] = 0;
 	}
 	return 1;
+}
+
+int __stdcall port_strict_GetVolumeInformationByHandleW(void *file, unsigned short *name, unsigned long name_size,
+	unsigned long *serial, unsigned long *longest_name, unsigned long *flags, unsigned short *system,
+	unsigned long system_size)
+{
+	unsigned long i;
+	const int good = GetVolumeInformationByHandleW(file, name, name_size, serial, longest_name, flags, system, system_size);
+	if (good && port_strict_disk)
+		for (i = 0; i < system_size && (i == 0 || port_strict_disk[i - 1]); i++)
+			system[i] = (unsigned char)port_strict_disk[i];
+	return good;
 }
 
 int __stdcall port_strict_GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,

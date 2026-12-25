@@ -11,7 +11,7 @@
    the test program, with its two calls exported under the system library's
    names); built without, it is the test.
 
-   The test runs in one of twenty ways, by HALO2_PORT_TEST_MODE (test.py sets
+   The test runs in one of some thirty ways, by HALO2_PORT_TEST_MODE (test.py sets
    the variables of each):
    - (unset) the stand-in library: gamepads found at the start and later,
      every button, trigger and stick as the game reads it, the motor
@@ -74,13 +74,17 @@
      reads what the program said: one line for each, once ("others"), and
      only the two kept ones while a gamepad plays ("others-playing");
    - "joypads", "joypads-twin" and "joypads-map": the stand-in library also
-     has the system's joystick calls, and the list has a DualSense, a Switch
-     Pro Controller and a pad nobody knows. Every button, stick and trigger
+     has the system's joystick calls, and the list has a DualSense and a
+     Switch Pro Controller that the player has lines for and a pad nobody
+     knows. Every button, stick and trigger
      of the first two as the game reads it, a pad pulled out and put back
      under another number, and a pad of the library's that comes later
      ("joypads"); one pad that Windows shows twice, as both kinds, which is
      one player's ("joypads-twin"); and the player's own lines
      ("joypads-map");
+   - "joypads-form": two pads of other makers with a PlayStation 4 pad's
+     buttons and axes, one of them with a trigger held as it comes, and a
+     wheel with as many buttons and axes, which is no gamepad;
    - "playstation" and "playstation-beside": the PlayStation pads open, and
      the stand-in library has the system's calls that read a device's reports.
      Every button, trigger, direction and stick step as the game reads it, and
@@ -94,11 +98,25 @@
      report for its motors, and is read the same way after it;
    - "playstation-kept": a launcher's list of pads that it keeps names the
      first kind, which is left alone; the other kind plays;
-   - "playstation-crash": such a pad's motors running as the program crashes.
+   - "playstation-crash": such a pad's motors running as the program crashes;
+   - "playstation-adapter": the wireless adapter for a PlayStation 4 pad, which
+     is there with and without its pad;
+   - "playstation-busy": a pad that keeps a report for its motors, as one out of
+     reach does, while the others go on;
+   - "switch": a Switch Pro Controller on a cable, which says nothing until it
+     is greeted, and one without: what each is told before it plays, every
+     button, direction and stick place, the measures the pads tell of, and the
+     motors;
+   - "switch-silent": one that does not answer at first, one that knows no
+     orders, one that another program has started, and one that lets nobody
+     write to it;
+   - "switch-end" and "switch-crash": both kinds' motors running as the
+     program ends through exit, or crashes; the one without a cable is told to
+     go back to its short reports.
 
-   A report for the motors is looked at by the stand-in itself: its number and
-   its length by the kind of pad, its marks, its checksum, and that nothing
-   else of the pad is touched. */
+   A report for the motors or a start-up is looked at by the stand-in itself:
+   its number and its length by the kind of pad, its marks, its checksum or its
+   count, and that nothing else of the pad is touched. */
 
 /* ---- what both sides share: the stand-in's gamepads ---- */
 
@@ -108,7 +126,7 @@ struct fake_joypad
 {
 	volatile long plugged_in;
 	unsigned short maker, model;
-	unsigned int has;
+	unsigned int has, count; /* and how many buttons, where that counts */
 	volatile unsigned long axis[6]; /* X, Y, Z, R, U, V, from 0 to 65535 */
 	volatile unsigned long buttons;
 	volatile unsigned long direction;
@@ -150,6 +168,32 @@ struct fake_report_pad
 	volatile long out_kept;         /* another program lets nobody write to it */
 	volatile long out_opened, out_closed, writes, wrong;
 	volatile unsigned char strong, weak; /* the motors, as last sent */
+	volatile long busy;             /* set by the test: a report stays on its way, 1 until it is taken back, 2 until this is 0 */
+	unsigned long *volatile on_its_way; /* that one's record of the system's */
+	volatile long taken_back;
+};
+
+/* a Switch Pro Controller of the stand-in's */
+struct fake_switch_pad
+{
+	/* set by the test */
+	volatile long here;
+	volatile long wireless;        /* it has no cable: short reports at first, each for a change */
+	volatile long mute;            /* it answers nothing */
+	volatile long out_kept;        /* another program lets nobody write to it */
+	volatile unsigned char keys[3]; /* the bytes of its full report */
+	volatile unsigned short place[4]; /* the sticks: 12 bits each, right and up positive */
+	volatile unsigned char makers[18], players[22]; /* what it was measured to be */
+	/* kept by the library, but the test may set the first */
+	volatile long full;            /* it sends full reports, by itself */
+	volatile long greeted, line, stays, asked, motors_on, shortened;
+	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
+	volatile long left_step, right_step; /* the motors: 0 to 100 */
+	/* its own: the answer that waits, the next count, the short report last sent */
+	volatile long answer;
+	volatile unsigned char answers[64];
+	volatile long turn;
+	volatile unsigned char sent[12];
 };
 
 /* the library's button bits (gamepad_windows.c) */
@@ -241,14 +285,21 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
    parts, a bit each. 1: a mouse, a keyboard's volume keys, a gamepad that the
    gamepad library presents (its name says so), two that nobody knows, and
    one more of the first of these; 2: a DualSense; 4: a Switch Pro
-   Controller; 8, 32 and 64: three pads with reports of their own, the last
-   a PlayStation 4 one */
+   Controller; 8, 32, 64 and 128: four pads with reports of their own, the
+   third a PlayStation 4 one and the fourth the wireless adapter for such a
+   pad; 256 and 512: two Switch Pro Controllers with theirs; 1024: two pads of
+   other makers and a wheel */
 long port_fake_listed;
-#define FAKE_REPORT_PADS 3
-fake_report_pad port_fake_report_pads[FAKE_REPORT_PADS]; /* the last three of the list */
+#define FAKE_REPORT_PADS 4
+#define FAKE_FIRST_REPORT_PAD 8 /* their places in the list */
+#define FAKE_FIRST_SWITCH 12
+fake_report_pad port_fake_report_pads[FAKE_REPORT_PADS];
+fake_switch_pad port_fake_switch_pads[2];
 /* set by the test in its "playstation-crash" way: called after each report
    for a pad's motors */
 void (__cdecl *port_fake_report_motor_hook)(int pad, int strong, int weak);
+/* and in its "switch-crash" way: after each report a Switch pad was sent */
+void (__cdecl *port_fake_switch_hook)(int pad);
 /* the test's wait of a moment (this library has no calls of its own) */
 void (__cdecl *port_fake_wait_hook)(void);
 
@@ -272,6 +323,12 @@ static const fake_device port_fake_devices[] = {
 	{8, 2, 0x054c, 0x0ce6, 1, 5, "\\\\?\\HID#VID_054C&PID_0CE6&MI_03#9"},
 	{32, 2, 0x054c, 0x0ce6, 1, 5, "\\\\?\\HID#VID_054C&PID_0CE6&MI_03#10"},
 	{64, 2, 0x054c, 0x09cc, 1, 5, "\\\\?\\HID#VID_054C&PID_09CC&MI_03#11"},
+	{128, 2, 0x054c, 0x0ba0, 1, 5, "\\\\?\\HID#VID_054C&PID_0BA0&MI_03#12"},
+	{256, 2, 0x057e, 0x2009, 1, 4, "\\\\?\\HID#VID_057E&PID_2009#13"},
+	{512, 2, 0x057e, 0x2009, 1, 4, "\\\\?\\HID#VID_057E&PID_2009#14"},
+	{1024, 2, 0x0f0d, 0x0066, 1, 5, "\\\\?\\HID#VID_0F0D&PID_0066#15"},
+	{1024, 2, 0x0f0d, 0x0067, 1, 5, "\\\\?\\HID#VID_0F0D&PID_0067#16"},
+	{1024, 2, 0x1234, 0x0005, 1, 4, "\\\\?\\HID#VID_1234&PID_0005#17"},
 };
 
 /* ---- the joystick calls ---- */
@@ -296,6 +353,7 @@ unsigned int __stdcall port_fake_joy_caps(unsigned long id, fake_joy_caps *caps,
 	for (int i = 0; i < 6; i++)
 		caps->ends[i] = caps->more_ends[i] = i & 1 ? 65535 : 0;
 	caps->has = port_fake_joypads[id].has;
+	caps->buttons = port_fake_joypads[id].count;
 	return 0;
 }
 
@@ -383,29 +441,237 @@ unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, vo
 #define FAKE_OPEN ((unsigned long)0x200)
 #define FAKE_OPEN_OUT ((unsigned long)0x280) /* for writing */
 #define FAKE_TOLD ((unsigned long)0x300)
+#define FAKE_SWITCH ((unsigned long)0x400)
+#define FAKE_SWITCH_OUT ((unsigned long)0x480)
+#define FAKE_SWITCH_TOLD ((unsigned long)0x500)
 
 /* a report's length: 64 bytes on a cable; without one 78 for the PlayStation
    5 pads, and what the longest of a PlayStation 4 pad's many has */
 static unsigned long fake_length(int pad)
 {
-	return !port_fake_report_pads[pad].wireless ? 64 : pad == 2 ? 547 : 78;
+	return !port_fake_report_pads[pad].wireless ? 64 : pad >= 2 ? 547 : 78;
 }
 
 static unsigned long fake_out_length(int pad)
 {
-	return port_fake_report_pads[pad].wireless ? 547 : pad == 2 ? 32 : 48;
+	return port_fake_report_pads[pad].wireless ? 547 : pad >= 2 ? 32 : 48;
 }
 
-void *__stdcall port_fake_open(const unsigned short *path, unsigned long access, unsigned long share, void *, unsigned long how,
-	unsigned long, void *)
+static bool fake_same_path(const unsigned short *path, const char *name)
 {
+	int k = 0;
+	while (name[k] && path[k] == (unsigned char)name[k])
+		k++;
+	return !name[k] && !path[k];
+}
+
+/* the calling thread's last error, as the system's own calls leave it */
+static int fake_fails(unsigned long error)
+{
+	__asm__ volatile("movl %0, %%fs:0x34" : : "r"(error));
+	return 0;
+}
+
+/* ---- the Switch Pro Controllers ---- */
+
+/* an answer to an order: the front of a full report, then whether it was
+   done, the order again, and MORE */
+static void fake_switch_answers(fake_switch_pad &pad, unsigned char order, const volatile unsigned char *more, int size)
+{
+	for (int i = 0; i < 64; i++)
+		pad.answers[i] = 0;
+	pad.answers[0] = 0x21;
+	pad.answers[13] = 0x80;
+	pad.answers[14] = order;
+	for (int i = 0; i < size; i++)
+		pad.answers[15 + i] = more[i];
+	__atomic_store_n(&pad.answer, 1, __ATOMIC_SEQ_CST);
+}
+
+/* the four bytes for one side's motor: its step, or -1 when they are none.
+   Both pitches' strengths have to be the same step's */
+static long fake_switch_motor(const unsigned char *side)
+{
+	const long step = (side[1] - 1) / 2, low = (long)side[2] << 8 | side[3];
+	return side[0] == 0 && side[1] % 2 == 1 && step <= 100 && low == (step % 2 ? 0xc040 : 0x4040) + step / 2 ? step : -1;
+}
+
+static int fake_switch_write(int which, const unsigned char *data, unsigned long size)
+{
+	fake_switch_pad &pad = port_fake_switch_pads[which];
+	if (!pad.here)
+		return fake_fails(31);
+	__atomic_add_fetch(&pad.writes, 1, __ATOMIC_SEQ_CST);
+	bool right = size == (pad.wireless ? 49u : 64u);
+	int used = 0;
+	if (data[0] == 0x80)
+	{
+		/* the words for a cable, in their order */
+		used = 2;
+		right = right && !pad.wireless && data[1] >= 2 && data[1] <= 4 && (data[1] == 2 || pad.greeted) && (data[1] != 4 || pad.greeted >= 2);
+		if (!pad.mute)
+		{
+			pad.greeted += data[1] == 2;
+			pad.line += data[1] == 3;
+			pad.stays += data[1] == 4;
+			if (data[1] != 4)
+			{
+				pad.answers[0] = 0x81;
+				pad.answers[1] = data[1];
+				__atomic_store_n(&pad.answer, 1, __ATOMIC_SEQ_CST);
+			}
+		}
+	}
+	else
+	{
+		const long left = fake_switch_motor(data + 2), weak = fake_switch_motor(data + 6);
+		right = right && (data[0] == 0x01 || data[0] == 0x10) && data[1] == (pad.turn & 15) && left >= 0 && weak >= 0 &&
+			(pad.wireless || pad.stays || pad.full);
+		pad.turn++;
+		pad.left_step = left;
+		pad.right_step = weak;
+		used = 10;
+		if (data[0] == 0x10)
+			pad.motor_reports++;
+		else if (data[0] == 0x01)
+		{
+			const unsigned long at = data[11] | data[12] << 8 | (unsigned long)data[13] << 16 | (unsigned long)data[14] << 24;
+			used = data[10] == 0x10 ? 16 : 12;
+			pad.asked++;
+			if (data[10] == 0x10)
+			{
+				/* (the answer says again where and how much) */
+				unsigned char more[27];
+				const bool makers = at == 0x603d && data[15] == 18, players = at == 0x8010 && data[15] == 22;
+				right = right && (makers || players);
+				for (int i = 0; i < 5; i++)
+					more[i] = data[11 + i];
+				for (int i = 0; i < 22; i++)
+					more[5 + i] = players ? pad.players[i] : i < 18 ? pad.makers[i] : 0;
+				if (!pad.mute)
+					fake_switch_answers(pad, 0x10, more, 5 + data[15]);
+			}
+			else
+			{
+				right = right && ((data[10] == 0x48 && data[11] == 1) || (data[10] == 0x03 && data[11] == 0x30) ||
+					(data[10] == 0x03 && data[11] == 0x3f && pad.wireless));
+				if (!pad.mute)
+				{
+					pad.motors_on |= data[10] == 0x48;
+					if (data[10] == 0x03)
+						pad.full = data[11] == 0x30;
+					pad.shortened += data[10] == 0x03 && data[11] == 0x3f;
+					fake_switch_answers(pad, data[10], 0, 0);
+				}
+			}
+		}
+	}
+	for (unsigned long i = used; right && i < size; i++)
+		right = data[i] == 0;
+	if (!right)
+		__atomic_add_fetch(&pad.wrong, 1, __ATOMIC_SEQ_CST);
+	if (port_fake_switch_hook)
+		port_fake_switch_hook(which);
+	return 1;
+}
+
+/* the pad's short report: the buttons by number, the direction pad, the
+   sticks with 16 bits, down positive */
+static void fake_switch_short(const fake_switch_pad &pad, unsigned char *report)
+{
+	static const unsigned char numbers[16] = {4, 8, 1, 2, 0, 0, 0x20, 0x80, 0, 0, 0, 0, 0, 0, 0x10, 0x40};
+	static const unsigned char ways[16] = {8, 4, 0, 8, 2, 3, 1, 8, 6, 5, 7, 8, 8, 8, 8, 8};
+	report[0] = 0x3f;
+	report[1] = 0;
+	for (int i = 0; i < 8; i++)
+		report[1] |= (pad.keys[0] >> i & 1 ? numbers[i] : 0) | (pad.keys[2] >> i & 1 ? numbers[8 + i] : 0);
+	report[2] = (unsigned char)((pad.keys[1] & 3) | (pad.keys[1] & 8) >> 1 | (pad.keys[1] & 4) << 1 | (pad.keys[1] & 0x30));
+	report[3] = ways[pad.keys[2] & 15];
+	for (int i = 0; i < 4; i++)
+	{
+		const unsigned value = (unsigned)pad.place[i] << 4, down = i & 1 ? 65535 - value : value;
+		report[4 + 2 * i] = (unsigned char)down;
+		report[5 + 2 * i] = (unsigned char)(down >> 8);
+	}
+}
+
+static int fake_switch_read(int which, unsigned char *to, unsigned long size, unsigned long *got)
+{
+	fake_switch_pad &pad = port_fake_switch_pads[which];
+	for (;;)
+	{
+		port_fake_wait_hook();
+		if (!pad.here || size != (pad.wireless ? 362u : 64u))
+			return 0;
+		if (__atomic_load_n(&pad.answer, __ATOMIC_SEQ_CST))
+		{
+			for (int i = 0; i < 64; i++)
+				to[i] = pad.answers[i];
+			*got = pad.wireless ? 49 : 64;
+			__atomic_store_n(&pad.answer, 0, __ATOMIC_SEQ_CST);
+			return 1;
+		}
+		if (pad.full)
+			break;
+		if (!pad.wireless)
+			continue; /* not a word before it is asked */
+		unsigned char report[12];
+		bool same = true;
+		fake_switch_short(pad, report);
+		for (int i = 0; i < 12; i++)
+			same = same && report[i] == pad.sent[i];
+		if (same || !pad.sent[0])
+		{
+			/* (what it does as it comes is no change) */
+			for (int i = 0; i < 12; i++)
+				pad.sent[i] = report[i];
+			continue;
+		}
+		for (int i = 0; i < 12; i++)
+			to[i] = pad.sent[i] = report[i];
+		*got = 12;
+		__atomic_add_fetch(&pad.reads, 1, __ATOMIC_SEQ_CST);
+		return 1;
+	}
+	*got = pad.wireless ? 49 : 64;
+	to[0] = 0x30;
+	to[1] = (unsigned char)pad.reads;
+	to[2] = 0x8e;
+	for (int i = 0; i < 3; i++)
+		to[3 + i] = pad.keys[i];
+	for (int i = 0; i < 2; i++)
+	{
+		const unsigned x = pad.place[2 * i], y = pad.place[2 * i + 1];
+		to[6 + 3 * i] = (unsigned char)x;
+		to[7 + 3 * i] = (unsigned char)(x >> 8 | (y & 15) << 4);
+		to[8 + 3 * i] = (unsigned char)(y >> 4);
+	}
+	__atomic_add_fetch(&pad.reads, 1, __ATOMIC_SEQ_CST);
+	return 1;
+}
+
+/* ---- the calls ---- */
+
+void *__stdcall port_fake_open(const unsigned short *path, unsigned long access, unsigned long share, void *, unsigned long how,
+	unsigned long flags, void *)
+{
+	/* (one for writing has to be opened so that no write waits) */
+	if (flags != (access == 0x40000000ul ? 0x40000000ul : 0))
+		return (void *)-1;
+	for (int i = 0; i < 2; i++)
+	{
+		fake_switch_pad &pad = port_fake_switch_pads[i];
+		if (!fake_same_path(path, port_fake_devices[FAKE_FIRST_SWITCH + i].name))
+			continue;
+		const bool out = access == 0x40000000ul;
+		if (!pad.here || share != 3 || how != 3 || (!out && access != 0x80000000ul) || (out && pad.out_kept))
+			return (void *)-1;
+		__atomic_add_fetch(out ? &pad.out_opened : &pad.opened, 1, __ATOMIC_SEQ_CST);
+		return (void *)((out ? FAKE_SWITCH_OUT : FAKE_SWITCH) + i);
+	}
 	for (int i = 0; i < FAKE_REPORT_PADS; i++)
 	{
-		const char *name = port_fake_devices[8 + i].name;
-		int k = 0;
-		while (name[k] && path[k] == (unsigned char)name[k])
-			k++;
-		if (name[k] || path[k])
+		if (!fake_same_path(path, port_fake_devices[FAKE_FIRST_REPORT_PAD + i].name))
 			continue;
 		if (access == 0x40000000ul && share == 3 && how == 3 && !port_fake_report_pads[i].out_kept && port_fake_report_pads[i].here)
 		{
@@ -422,6 +688,12 @@ void *__stdcall port_fake_open(const unsigned short *path, unsigned long access,
 
 int __stdcall port_fake_close(void *file)
 {
+	if ((unsigned long)file >= FAKE_SWITCH)
+	{
+		fake_switch_pad &pad = port_fake_switch_pads[(unsigned long)file & 1];
+		__atomic_add_fetch((unsigned long)file >= FAKE_SWITCH_OUT ? &pad.out_closed : &pad.closed, 1, __ATOMIC_SEQ_CST);
+		return 1;
+	}
 	if ((unsigned long)file >= FAKE_OPEN_OUT)
 	{
 		__atomic_add_fetch(&port_fake_report_pads[(unsigned long)file - FAKE_OPEN_OUT].out_closed, 1, __ATOMIC_SEQ_CST);
@@ -433,6 +705,8 @@ int __stdcall port_fake_close(void *file)
 
 int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigned long *got, void *)
 {
+	if ((unsigned long)file >= FAKE_SWITCH)
+		return fake_switch_read((int)((unsigned long)file - FAKE_SWITCH), (unsigned char *)data, size, got);
 	const int which = (int)((unsigned long)file - FAKE_OPEN);
 	fake_report_pad &pad = port_fake_report_pads[which];
 	unsigned char *to = (unsigned char *)data;
@@ -441,6 +715,13 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 		port_fake_wait_hook();
 		if (!pad.here || size != fake_length(which))
 			return 0;
+		if (!pad.busy && pad.on_its_way)
+		{
+			/* it takes the report after all */
+			unsigned long *const record = pad.on_its_way;
+			pad.on_its_way = 0;
+			__atomic_store_n(record, 0, __ATOMIC_SEQ_CST);
+		}
 	} while (pad.silent);
 	if (pad.own_form)
 	{
@@ -451,8 +732,8 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 		static const unsigned char five[11] = {0x31, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10};
 		static const unsigned char four[12] = {0x11, 0xc0, 0, 1, 2, 3, 4, 8, 9, 10, 5, 6};
 		*got = 78;
-		to[0] = which == 2 ? 0x11 : 0x31;
-		if (which == 2)
+		to[0] = which >= 2 ? 0x11 : 0x31;
+		if (which >= 2)
 		{
 			to[1] = pad.sound_only ? 0x40 : 0xc0;
 			for (int i = 3; i < 12; i++)
@@ -496,17 +777,45 @@ static unsigned long fake_sum(const unsigned char *report, int length)
 	return ~turned;
 }
 
-int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned long size, unsigned long *put, void *)
+/* the system takes a report back that a pad has not taken */
+int __stdcall port_fake_cancel(void *file, void *record)
 {
+	fake_report_pad &pad = port_fake_report_pads[(unsigned long)file & 3];
+	if ((unsigned long)file >= FAKE_SWITCH || pad.on_its_way != record || !pad.on_its_way)
+		return 0;
+	if (pad.busy == 1)
+	{
+		pad.on_its_way = 0;
+		pad.taken_back++;
+		__atomic_store_n((unsigned long *)record, 0xc0000120ul, __ATOMIC_SEQ_CST);
+	}
+	return 1;
+}
+
+int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned long size, unsigned long *put, void *record)
+{
+	if ((unsigned long)file >= FAKE_SWITCH_OUT)
+	{
+		*put = size;
+		return fake_switch_write((int)((unsigned long)file - FAKE_SWITCH_OUT), data, size);
+	}
 	const int which = (int)((unsigned long)file - FAKE_OPEN_OUT);
 	if (which < 0 || which >= FAKE_REPORT_PADS)
 		return 0;
 	fake_report_pad &pad = port_fake_report_pads[which];
 	__atomic_add_fetch(&pad.writes, 1, __ATOMIC_SEQ_CST);
 	if (!pad.here || pad.refuses)
-		return 0;
+		return fake_fails(31);
+	if (pad.on_its_way)
+		__atomic_add_fetch(&pad.wrong, 1, __ATOMIC_SEQ_CST); /* one more while the last is still on its way */
+	if (pad.busy)
+	{
+		pad.on_its_way = (unsigned long *)record;
+		*(unsigned long *)record = 0x103;
+		return fake_fails(997);
+	}
 	/* where the weak motor's byte is, and what stands before it */
-	const int five = which != 2, at = pad.wireless ? five ? 5 : 6 : five ? 3 : 4;
+	const int five = which < 2, at = pad.wireless ? five ? 5 : 6 : five ? 3 : 4;
 	const unsigned char marks[2][2][6] = {{{0x05, 1, 0, 0}, {0x11, 0xc4, 0, 1, 0, 0}},
 		{{0x02, 3, 0}, {0x31, data[1], 0x10, 3, 0}}};
 	bool right = size == fake_out_length(which);
@@ -536,7 +845,8 @@ int __stdcall port_fake_write(void *file, const unsigned char *data, unsigned lo
 
 unsigned char __stdcall port_fake_describe(void *file, void **told)
 {
-	*told = (void *)(FAKE_TOLD + ((unsigned long)file - FAKE_OPEN));
+	*told = (void *)((unsigned long)file >= FAKE_SWITCH ? FAKE_SWITCH_TOLD + ((unsigned long)file - FAKE_SWITCH) :
+		FAKE_TOLD + ((unsigned long)file - FAKE_OPEN));
 	return 1;
 }
 
@@ -546,6 +856,13 @@ long __stdcall port_fake_sizes(void *told, unsigned short *sizes)
 {
 	sizes[0] = 5;
 	sizes[1] = 1;
+	if ((unsigned long)told >= FAKE_SWITCH_TOLD)
+	{
+		const fake_switch_pad &pad = port_fake_switch_pads[(unsigned long)told - FAKE_SWITCH_TOLD];
+		sizes[2] = pad.wireless ? 362 : 64;
+		sizes[3] = pad.wireless ? 49 : 64;
+		return 0x00110000;
+	}
 	sizes[2] = (unsigned short)fake_length((int)((unsigned long)told - FAKE_TOLD));
 	sizes[3] = (unsigned short)fake_out_length((int)((unsigned long)told - FAKE_TOLD));
 	return 0x00110000;
@@ -995,6 +1312,47 @@ static int run_with_joypads(void *library)
 	return test_failures != 0;
 }
 
+/* pads of other makers that are known by their form */
+static int run_with_forms(void *library)
+{
+	DWORD seen_in, seen_out;
+	if (!joypads_there(library))
+		return 1;
+	joypad_in(3, 0x0f0d, 0x0066, 31);
+	joypad_in(6, 0x0f0d, 0x0067, 31);
+	joypad_in(9, 0x1234, 0x0005, 31);
+	g_joypads[3].count = 14;
+	g_joypads[6].count = g_joypads[9].count = 13;
+	g_joypads[3].axis[4] = g_joypads[3].axis[5] = g_joypads[6].axis[5] = 0; /* the triggers, let go, but for one */
+	g_joypads[6].axis[4] = 65535;
+	for (int i = 1; i < 6; i++)
+		g_joypads[9].axis[i] = 65535; /* the wheel's pedals */
+	*g_listed = 1024;
+	XInitDevices(3, g_device_types);
+	wait_for_changes(3, 0, 3500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "of two pads with a PlayStation 4 pad's form and a wheel the pad that rests is in a port", seen_in == 1 && !seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	static const joypad_button numbers[] = {{0, 0, 2}, {1, 0, 0}, {2, 0, 1}, {3, 0, 3}, {4, 0, 5}, {5, 0, 4}, {8, 0x20, -1}, {9, 0x10, -1},
+		{10, 0x40, -1}, {11, 0x80, -1}, {6, 0, -1}, {7, 0, -1}, {12, 0, -1}, {13, 0, -1}};
+	TEST_CHECK("XInputGetState", "each of its buttons is where that pad's is", pad != NULL && joypad_buttons(pad, 3, numbers, 14));
+	static const int sticks[] = {0, 1, 2, 3};
+	TEST_CHECK("XInputGetState", "and its sticks", joypad_sticks(pad, 3, sticks));
+	g_joypads[3].axis[4] = 65535;
+	bool pulls = read_state(pad) && buttons_are(0, 6, 0xff);
+	g_joypads[3].axis[4] = 0;
+	g_joypads[3].axis[5] = 65535;
+	pulls = pulls && read_state(pad) && buttons_are(0, 7, 0xff);
+	g_joypads[3].axis[5] = 0;
+	TEST_CHECK("XInputGetState", "and its triggers", pulls && read_state(pad) && buttons_are(0, -1, 0));
+	g_joypads[6].axis[4] = 0;
+	wait_for_changes(2, 0, 4000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "the other one is in the next port once its trigger is let go", seen_in == 2 && !seen_out);
+	XInputClose(pad);
+	port_gamepad_stop_rumble();
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
 /* a press on both, the second a little later, as a program that shows a pad
    twice hands it on */
 static void press_twins(unsigned short button, unsigned long joypad_button)
@@ -1134,16 +1492,18 @@ static void reports_pass(int pad)
 		Sleep(1);
 }
 
+static const long report_pad_part[4] = {8, 32, 64, 128}; /* their places in the stand-in's list */
+
 static void report_pad_in(int pad)
 {
 	set_report(pad, 128, 128, 128, 128, 0, 0, 8, 0);
 	g_report_pads[pad].here = 1;
-	__atomic_or_fetch(g_listed, pad == 2 ? 0x40 : pad ? 0x20 : 8, __ATOMIC_SEQ_CST);
+	__atomic_or_fetch(g_listed, report_pad_part[pad], __ATOMIC_SEQ_CST);
 }
 
 static void report_pad_out(int pad)
 {
-	__atomic_and_fetch(g_listed, pad == 2 ? ~0x40 : pad ? ~0x20 : ~8, __ATOMIC_SEQ_CST);
+	__atomic_and_fetch(g_listed, ~report_pad_part[pad], __ATOMIC_SEQ_CST);
 	g_report_pads[pad].here = 0;
 }
 
@@ -1228,6 +1588,25 @@ static int run_playstation_beside()
 	g_fake[1].plugged_in = 1;
 	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "a gamepad of the library that comes then takes a port of its own", seen_in == 2 && seen_out == 0);
+	/* it goes and comes back while the friend's stays: no copy of it, which would have gone too */
+	report_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "one that played before the friend's came is back in its port with no press", seen_in == 1 && seen_out == 0);
+	/* and a gamepad of the library that came while it was away may be its copy */
+	report_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	g_fake[1].plugged_in = 0;
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	g_fake[1].plugged_in = 1;
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	report_pad_in(0);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	const bool waited = seen_in == 0 && seen_out == 0;
+	press_report(0, -1, 128);
+	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "beside one that came while it was away it waits for a press of its own", waited && seen_in == 1 && seen_out == 0);
 	for (int i = 0; i < 6; i++)
 	{
 		set_buttons(1, FAKE_B);
@@ -1386,7 +1765,115 @@ static void run_wireless_pad(int number, int port)
 	XInputClose(pad);
 }
 
-static int run_playstation(void *library, bool beside, bool own_form, bool wireless, bool kept)
+/* the wireless adapter for a PlayStation 4 pad: it reports with nobody at its
+   other end, sticks at the end of their way, and says so in a bit */
+static int run_playstation_adapter()
+{
+	DWORD seen_in, seen_out;
+	fake_report_pad &one = g_report_pads[3];
+	set_report(3, 0, 0, 0, 0, 0, 0, 8, 0);
+	one.report[31] = 4;
+	one.here = 1;
+	__atomic_or_fetch(g_listed, report_pad_part[3], __ATOMIC_SEQ_CST);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(0, 0, 2500, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "an adapter whose pad is off is in no port", seen_in == 0 && seen_out == 0 && one.opened == 1 && one.reads > 100);
+	set_report(3, 128, 128, 128, 128, 0, 0, 8, 0);
+	one.report[31] = 0;
+	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	set_report(3, 0, 255, 128, 64, 90, 200, 3, 2 | 0x100);
+	reports_pass(3);
+	TEST_CHECK("XInputGetState", "the pad switched on is in the first port, and plays", seen_in == 1 && pad && read_state(pad) &&
+		g_state.Gamepad.wButtons == (10 | 0x20) && g_state.Gamepad.bAnalogButtons[0] == 0xff && g_state.Gamepad.bAnalogButtons[6] == 90 &&
+		g_state.Gamepad.bAnalogButtons[7] == 200 && sticks_are(-32768, -32768, 128, 16319));
+	if (!pad)
+		return 1;
+	static XINPUT_FEEDBACK feedback;
+	rumble(pad, 0x5000, 0x20ff, &feedback);
+	TEST_CHECK("XInputSetState", "its motors run, by the reports of a pad on a cable", report_motors_reach(3, 0x50, 0x20) && one.wrong == 0);
+	XInputClose(pad);
+	one.report[31] = 4;
+	wait_for_changes(0, 1, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "switched off it leaves its port, while the adapter stays", seen_in == 0 && seen_out == 1 && one.closed == 0);
+	/* another pad takes the first port meanwhile; back it has the next one, and then the first again */
+	report_pad_in(0);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	one.report[31] = 0;
+	wait_for_changes(2, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "switched on again it plays, in the next port where another pad has its own", seen_in == 2 && seen_out == 0);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+/* a pad without a cable that goes out of reach keeps the report it is sent:
+   nobody else waits for it */
+static int run_playstation_busy()
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK first, second;
+	fake_report_pad &one = g_report_pads[0], &two = g_report_pads[2];
+	one.wireless = 1;
+	report_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	report_pad_in(2);
+	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	HANDLE a = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL), b = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	if (!a || !b)
+		return 1;
+	rumble(a, 0x5000, 0x2000, &first);
+	rumble(b, 0x6000, 0x3000, &second);
+	TEST_CHECK("XInputSetState", "two pads' motors run", report_motors_reach(0, 0x50, 0x20) && report_motors_reach(2, 0x60, 0x30));
+	one.busy = 2;
+	rumble(a, 0x7000, 0x7000, &first);
+	Sleep(60);
+	const long writes = one.writes;
+	rumble(b, 0, 0, &second);
+	DWORD start = GetTickCount();
+	const bool stopped = report_motors_reach(2, 0, 0);
+	printf("NOTE the other pad's motors stopped after %lu ms\n", GetTickCount() - start);
+	TEST_CHECK("WriteFile", "while one pad keeps a report, the other's motors stop at once", stopped && one.on_its_way != NULL &&
+		GetTickCount() - start < 500);
+	report_pad_in(1);
+	wait_for_changes(4, 0, 4000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a third one that is plugged in then plays", seen_in == 4 && seen_out == 0);
+	TEST_CHECK("WriteFile", "the busy one is sent no more meanwhile", one.writes == writes && one.wrong == 0);
+	one.busy = 0;
+	rumble(a, 0x4000, 0x1000, &first);
+	TEST_CHECK("WriteFile", "once it has taken the report it gets the newest speeds", report_motors_reach(0, 0x40, 0x10) && one.wrong == 0);
+	/* one that never takes it: it is taken back after two seconds, three times */
+	one.busy = 1;
+	rumble(a, 0x8000, 0x8000, &first);
+	start = GetTickCount();
+	while (one.taken_back < 3 && GetTickCount() - start < 12000)
+		Sleep(10);
+	const DWORD took = GetTickCount() - start;
+	const long after = one.writes;
+	Sleep(2600); /* (longer than a held speed goes without being sent) */
+	printf("NOTE three reports were taken back in %lu ms\n", took);
+	TEST_CHECK("CancelIoEx", "a report that a pad never takes is taken back, and after three it is sent no more", one.taken_back == 3 && took > 5500 &&
+		one.writes == after && one.wrong == 0);
+	reports_pass(0);
+	TEST_CHECK("XInputGetState", "it still plays", read_state(a));
+	/* and the end does not wait for one that is busy */
+	rumble(b, 0x6000, 0x3000, &second);
+	report_motors_reach(2, 0x60, 0x30);
+	two.busy = 2;
+	rumble(b, 0x7000, 0x3000, &second);
+	Sleep(60);
+	start = GetTickCount();
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "returns with a pad that keeps its report", GetTickCount() - start < 1000 && two.on_its_way != NULL);
+	/* pulled out while it has one */
+	report_pad_out(2);
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	TEST_CHECK("CloseHandle", "a pad that is pulled out with a report on its way leaves its port", seen_out == 2 && two.closed == 1 && two.out_closed == 1);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+static int run_playstation(void *library, bool beside, bool own_form, bool wireless, bool kept, bool adapter, bool busy)
 {
 	DWORD seen_in, seen_out;
 	void (__cdecl **wait)(void) = (void (__cdecl **)(void))GetProcAddress(library, "port_fake_wait_hook");
@@ -1399,6 +1886,10 @@ static int run_playstation(void *library, bool beside, bool own_form, bool wirel
 	*g_listed = 0; /* only the report pads are listed here */
 	if (beside)
 		return run_playstation_beside();
+	if (adapter)
+		return run_playstation_adapter();
+	if (busy)
+		return run_playstation_busy();
 	if (wireless)
 	{
 		XInitDevices(3, g_device_types);
@@ -1593,6 +2084,393 @@ static int run_playstation(void *library, bool beside, bool own_form, bool wirel
 		g_report_pads[2].out_opened == 1 && read_state(four) && buttons_are(0, 1, 0xff));
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
+}
+
+/* ---- the Switch Pro Controller ---- */
+
+static fake_switch_pad *g_switch_pads;
+
+/* the measure of one stick in the pad's own packing: six numbers of 12 bits */
+static void put_measure(volatile unsigned char *to, int a, int b, int c, int d, int e, int f)
+{
+	const int numbers[6] = {a, b, c, d, e, f};
+	for (int i = 0; i < 6; i += 2)
+	{
+		*to++ = (unsigned char)numbers[i];
+		*to++ = (unsigned char)(numbers[i] >> 8 | (numbers[i + 1] & 15) << 4);
+		*to++ = (unsigned char)(numbers[i + 1] >> 4);
+	}
+}
+
+/* what the stand-in's pads were measured to be: least, middle and most of
+   each axis */
+static const int switch_ends[4][3] = {{620, 2101, 3490}, {555, 1987, 3333}, {701, 2222, 3601}, {480, 1899, 3207}};
+static const int switch_player[4][3] = {{420, 2040, 3700}, {433, 2060, 3650}, {410, 2011, 3777}, {401, 2077, 3696}};
+static const int switch_common[4][3] = {{500, 2000, 3500}, {500, 2000, 3500}, {500, 2000, 3500}, {500, 2000, 3500}};
+
+static void put_measures(volatile unsigned char *left, volatile unsigned char *right, const int ends[4][3])
+{
+	/* (the left stick: the way up, the middle, the way down; the right one:
+	   the middle, the way down, the way up) */
+	put_measure(left, ends[0][2] - ends[0][1], ends[1][2] - ends[1][1], ends[0][1], ends[1][1], ends[0][1] - ends[0][0], ends[1][1] - ends[1][0]);
+	put_measure(right, ends[2][1], ends[3][1], ends[2][1] - ends[2][0], ends[3][1] - ends[3][0], ends[2][2] - ends[2][1], ends[3][2] - ends[3][1]);
+}
+
+static void switch_pad_in(int pad)
+{
+	fake_switch_pad &one = g_switch_pads[pad];
+	put_measures(one.makers, one.makers + 9, switch_ends);
+	for (int i = 0; i < 4; i++)
+		one.place[i] = (unsigned short)switch_ends[i][1];
+	for (int i = 0; i < 3; i++)
+		one.keys[i] = 0;
+	one.here = 1;
+	__atomic_or_fetch(g_listed, pad ? 512 : 256, __ATOMIC_SEQ_CST);
+}
+
+static void switch_pad_out(int pad)
+{
+	__atomic_and_fetch(g_listed, pad ? ~512 : ~256, __ATOMIC_SEQ_CST);
+	g_switch_pads[pad].here = 0;
+}
+
+static void switch_keys(int pad, unsigned keys)
+{
+	const long from = g_switch_pads[pad].reads;
+	for (int i = 0; i < 3; i++)
+		g_switch_pads[pad].keys[i] = (unsigned char)(keys >> 8 * i);
+	DWORD start = GetTickCount();
+	while (g_switch_pads[pad].reads < from + (g_switch_pads[pad].full ? 3 : 1) && GetTickCount() - start < 3000)
+		Sleep(1);
+	if (!g_switch_pads[pad].full)
+		Sleep(5);
+}
+
+static bool switch_motors_reach(int pad, long left, long right)
+{
+	DWORD start = GetTickCount();
+	while (GetTickCount() - start < 1000 && (g_switch_pads[pad].left_step != left || g_switch_pads[pad].right_step != right))
+		Sleep(2);
+	return g_switch_pads[pad].left_step == left && g_switch_pads[pad].right_step == right;
+}
+
+/* a stick's place as the kernel of a Linux PC gives it */
+static int switch_place(int value, const int ends[3])
+{
+	const double far = value > ends[1] ? (double)(value - ends[1]) / (ends[2] - ends[1]) : -(double)(ends[1] - value) / (ends[1] - ends[0]);
+	return far >= 1 ? 32767 : far <= -1 ? -32767 : (int)(far * 32767 + (far < 0 ? -1e-7 : 1e-7));
+}
+
+/* every key and direction of a pad as the game reads it. SHORTER: the short
+   reports, which know no two directions that face each other */
+static bool switch_buttons(HANDLE pad, int number, bool shorter)
+{
+	static const struct { unsigned key; unsigned short digital; int analog; } keys[] = {{0x000001, 0, 2}, {0x000002, 0, 3}, {0x000004, 0, 0},
+		{0x000008, 0, 1}, {0x000040, 0, 4}, {0x000080, 0, 7}, {0x000100, 0x20, -1}, {0x000200, 0x10, -1}, {0x000400, 0x80, -1},
+		{0x000800, 0x40, -1}, {0x001000, 0, -1}, {0x002000, 0, -1}, {0x010000, 2, -1}, {0x020000, 1, -1}, {0x040000, 8, -1},
+		{0x080000, 4, -1}, {0x050000, 10, -1}, {0x060000, 9, -1}, {0x090000, 6, -1}, {0x0a0000, 5, -1}, {0x400000, 0, 5}, {0x800000, 0, 6},
+		{0x000030, 0, -1}, {0x300000, 0, -1}, {0x030000, 0, -1}, {0x0c0000, 0, -1}, {0x070000, 8, -1}, {0x0f0000, 0, -1}};
+	bool good = true;
+	for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]) - (shorter ? 6 : 0); i++)
+	{
+		switch_keys(number, keys[i].key);
+		if (read_state(pad) && buttons_are(keys[i].digital, keys[i].analog, 0xff))
+			continue;
+		printf("NOTE wrong for the keys %06x: digital %04x\n", keys[i].key, g_state.Gamepad.wButtons);
+		good = false;
+	}
+	switch_keys(number, 0);
+	return read_state(pad) && buttons_are(0, -1, 0) && good;
+}
+
+static bool switch_sticks(HANDLE pad, int number, const int ends[4][3])
+{
+	fake_switch_pad &one = g_switch_pads[number];
+	bool good = true;
+	for (int value = 0; value < 4096; value += 13)
+	{
+		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
+		for (int i = 0; i < 4; i++)
+			one.place[i] = (unsigned short)places[i];
+		switch_keys(number, 0);
+		if (read_state(pad) && sticks_are(switch_place(places[0], ends[0]), switch_place(places[1], ends[1]), switch_place(places[2], ends[2]),
+			switch_place(places[3], ends[3])))
+			continue;
+		if (good)
+			printf("NOTE wrong for the places %d %d %d %d: %d %d %d %d\n", places[0], places[1], places[2], places[3], g_state.Gamepad.sThumbLX,
+				g_state.Gamepad.sThumbLY, g_state.Gamepad.sThumbRX, g_state.Gamepad.sThumbRY);
+		good = false;
+	}
+	for (int i = 0; i < 4; i++)
+		one.place[i] = (unsigned short)ends[i][1];
+	switch_keys(number, 0);
+	return good && read_state(pad) && sticks_are(0, 0, 0, 0);
+}
+
+static bool switch_pads_there(void *library)
+{
+	void (__cdecl **wait)(void) = (void (__cdecl **)(void))GetProcAddress(library, "port_fake_wait_hook");
+	g_listed = (long *)GetProcAddress(library, "port_fake_listed");
+	g_switch_pads = (fake_switch_pad *)GetProcAddress(library, "port_fake_switch_pads");
+	TEST_CHECK("XInitDevices", "the stand-in library has the calls for a Switch Pro Controller", wait && g_listed && g_switch_pads);
+	if (!wait || !g_listed || !g_switch_pads)
+		return false;
+	*wait = wait_a_moment;
+	*g_listed = 0;
+	return true;
+}
+
+static int run_switch(void *library)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	if (!switch_pads_there(library))
+		return 1;
+	/* on a cable: it says nothing by itself */
+	fake_switch_pad &one = g_switch_pads[0];
+	switch_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a pad on a cable, which says nothing by itself, is in the first port", seen_in == 1 && seen_out == 0);
+	TEST_CHECK("WriteFile", "it was greeted, told of the faster line and greeted again, told to stay, and asked for its measures, its motors "
+		"and full reports, once each", one.greeted == 2 && one.line == 1 && one.stays == 1 && one.asked == 4 && one.motors_on &&
+		one.full && one.wrong == 0 && one.out_opened == 1);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	if (!pad)
+		return 1;
+	TEST_CHECK("XInputGetState", "at rest nothing is down, and its sticks are in the middle that the pad tells of", read_state(pad) &&
+		buttons_are(0, -1, 0) && sticks_are(0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "each of its keys, by its place, and its direction pad", switch_buttons(pad, 0, false));
+	TEST_CHECK("XInputGetState", "its sticks from end to end, by the measures the maker took", switch_sticks(pad, 0, switch_ends));
+	Sleep(300);
+	TEST_CHECK("XInputSetState", "it is sent nothing for its motors before the game asks for a rumble", one.motor_reports == 0 && one.asked == 4);
+	rumble(pad, 0xffff, 0x4000, &feedback);
+	TEST_CHECK("XInputSetState", "a rumble: the left motor at the left speed and the right one at the right", switch_motors_reach(0, 100, 37) &&
+		one.wrong == 0);
+	const long before = one.motor_reports;
+	DWORD start = GetTickCount();
+	Sleep(1500);
+	const long times = one.motor_reports - before, most = (long)(GetTickCount() - start) / 50 + 1;
+	printf("NOTE a held speed was sent %ld times in %lu ms\n", times, GetTickCount() - start);
+	TEST_CHECK("XInputSetState", "held, it is sent again and again, 20 times a second at most", times >= 10 && times <= most);
+	static const struct { WORD speed; long step; } steps[] = {{0x0100, 1}, {0x1000, 12}, {0x2000, 18}, {0x8000, 69}, {0xc000, 87}, {0x00ff, 0}};
+	bool good = true;
+	for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); i++)
+	{
+		rumble(pad, steps[i].speed, 0xffff, &feedback);
+		good = switch_motors_reach(0, steps[i].step, 100) && good;
+	}
+	TEST_CHECK("XInputSetState", "a weaker one by the pad's own steps", good && one.wrong == 0);
+	port_gamepad_away(15);
+	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", switch_motors_reach(0, 0, 0));
+	port_gamepad_away(0);
+	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));
+	port_gamepad_stop_rumble();
+	TEST_CHECK("port_gamepad_stop_rumble", "stops them before it returns", one.left_step == 0 && one.right_step == 0 && one.wrong == 0);
+	Sleep(700);
+	const long stops = one.motor_reports;
+	Sleep(400);
+	TEST_CHECK("XInputSetState", "a stop is sent a few times and no more", one.motor_reports == stops && one.asked == 4);
+
+	/* without a cable, and its player has measured the right stick alone */
+	fake_switch_pad &two = g_switch_pads[1];
+	two.wireless = 1;
+	put_measures(two.players + 2, two.players + 13, switch_player);
+	two.players[11] = 0xb2;
+	two.players[12] = 0xa1;
+	switch_pad_in(1);
+	wait_for_changes(2, 0, 6000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "one without a cable goes into the second port, with no button pressed", seen_in == 2 && seen_out == 0);
+	TEST_CHECK("WriteFile", "it is not greeted, and asked for the rest", two.greeted + two.line + two.stays == 0 && two.asked == 4 &&
+		two.motors_on && two.full && two.wrong == 0);
+	HANDLE second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	if (!second)
+		return 1;
+	const int ends[4][3] = {{620, 2101, 3490}, {555, 1987, 3333}, {410, 2011, 3777}, {401, 2077, 3696}};
+	TEST_CHECK("XInputGetState", "its keys", switch_buttons(second, 1, false));
+	TEST_CHECK("XInputGetState", "its left stick by the maker's measures and its right one by the player's", switch_sticks(second, 1, ends));
+	static XINPUT_FEEDBACK more;
+	rumble(second, 0x2000, 0x1000, &more);
+	TEST_CHECK("XInputSetState", "its motors run, and the other pad's do not", switch_motors_reach(1, 18, 12) && two.wrong == 0 &&
+		one.left_step == 0 && one.right_step == 0);
+	/* switched off while they run, and on again */
+	XInputClose(second);
+	switch_pad_out(1);
+	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
+	TEST_CHECK("CloseHandle", "one that goes is closed both ways", seen_out == 2 && two.closed == 1 && two.out_closed == 1);
+	two.full = two.motors_on = two.asked = two.turn = two.motor_reports = 0;
+	two.left_step = two.right_step = 0;
+	rumble(pad, 0, 0, &feedback);
+	switch_pad_in(1);
+	wait_for_changes(2, 0, 6000, &seen_in, &seen_out);
+	Sleep(300);
+	TEST_CHECK("XGetDeviceChanges", "back it is asked anew and has its port, and its motors stand still", seen_in == 2 && two.asked == 4 &&
+		two.full && two.motors_on && two.wrong == 0 && two.motor_reports == 0);
+	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
+	switch_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	one.full = one.greeted = one.stays = one.turn = 0;
+	switch_pad_in(0);
+	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
+	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "", 1);
+	switch_keys(0, 1);
+	TEST_CHECK("XInputGetState", "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y for one that is plugged in then", read_state(pad) &&
+		buttons_are(0, 3, 0xff) && one.wrong == 0);
+	XInputClose(pad);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+/* pads that do not do as they are told */
+static int run_switch_silent(void *library)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	if (!switch_pads_there(library))
+		return 1;
+	fake_switch_pad &one = g_switch_pads[0], &two = g_switch_pads[1];
+	one.mute = 1;
+	switch_pad_in(0);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(0, 0, 5000, &seen_in, &seen_out);
+	printf("NOTE a pad that says nothing was sent %ld reports in 5 s\n", one.writes);
+	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on", seen_in == 0 && seen_out == 0 &&
+		one.writes >= 4 && one.writes <= 9 && one.asked == 0 && one.wrong == 0);
+	one.mute = 0;
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "as soon as it answers it plays", seen_in == 1 && seen_out == 0 && one.greeted == 2 && one.wrong == 0);
+	switch_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+
+	/* without a cable, and it knows no orders: its short reports do */
+	two.wireless = two.mute = 1;
+	switch_pad_in(1);
+	wait_for_changes(0, 0, 5500, &seen_in, &seen_out);
+	const long asked = two.asked;
+	TEST_CHECK("WriteFile", "one without a cable that answers no order is asked three times for each", seen_in == 0 && asked == 12 && two.wrong == 0);
+	switch_keys(1, 4);
+	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputGetState", "its first press puts it into a port", seen_in == 1 && pad && read_state(pad) && buttons_are(0, 0, 0xff));
+	if (!pad)
+		return 1;
+	TEST_CHECK("XInputGetState", "its keys, by the short reports", switch_buttons(pad, 1, true));
+	bool good = true;
+	for (int value = 0; value < 4096; value += 65)
+	{
+		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
+		for (int i = 0; i < 4; i++)
+			two.place[i] = (unsigned short)places[i];
+		switch_keys(1, 0);
+		good = read_state(pad) && sticks_are(places[0] * 16 - 32768, places[1] * 16 - 32768, places[2] * 16 - 32768, places[3] * 16 - 32768) && good;
+	}
+	TEST_CHECK("XInputGetState", "and its sticks, up and right positive", good);
+	XInputClose(pad);
+	switch_pad_out(1);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+
+	/* on a cable, and another program has started it */
+	one.full = 1;
+	one.greeted = one.line = one.stays = one.asked = one.turn = 0;
+	const long wrong = one.wrong;
+	switch_pad_in(0);
+	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
+	TEST_CHECK("WriteFile", "one that reports already is not greeted", seen_in == 1 && one.greeted + one.line + one.stays == 0 && one.asked == 4 &&
+		one.wrong == wrong);
+	switch_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+
+	/* and nobody may write to it: a common pad's measures */
+	one.out_kept = 1;
+	one.asked = one.writes = 0;
+	switch_pad_in(0);
+	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputGetState", "one that nobody may write to plays by the measures of a common pad", seen_in == 1 && pad &&
+		switch_sticks(pad, 0, switch_common) && one.writes == 0);
+	if (pad)
+		rumble(pad, 0x4000, 0x4000, &feedback);
+	Sleep(100);
+	TEST_CHECK("XInputSetState", "without its motors", one.writes == 0);
+	/* a measure that cannot be: the common one too */
+	switch_pad_out(0);
+	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	one.out_kept = 0;
+	one.turn = 0;
+	switch_pad_in(0);
+	for (int i = 0; i < 18; i++)
+		one.makers[i] = 0xff;
+	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
+	TEST_CHECK("XInputGetState", "and so does one that was never measured", seen_in == 1 && pad && switch_sticks(pad, 0, switch_common));
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+/* both kinds' motors running, and the program ends: through exit, or by a
+   crash. The stand-in tells of each report it is sent */
+static bool g_switch_crash;
+static volatile long g_switch_over;
+
+static void switch_end_checks()
+{
+	for (int i = 0; i < 2; i++)
+		printf("NOTE pad %d: %ld reports, %ld wrong, %s, sent back to short reports %ld times\n", i, g_switch_pads[i].writes, g_switch_pads[i].wrong,
+			g_switch_pads[i].full ? "full" : "short", g_switch_pads[i].shortened);
+	const char *const call = g_switch_crash ? "port_windows_gamepads_motors_off" : "port_gamepad_stop_rumble";
+	TEST_CHECK(call, g_switch_crash ? "the crash report stops a Switch pad's motors before the program ends" :
+		"the program's end stops a Switch pad's motors", g_switch_pads[0].left_step == 0 && g_switch_pads[0].right_step == 0 &&
+		g_switch_pads[1].left_step == 0 && g_switch_pads[1].right_step == 0);
+	TEST_CHECK(call, "one without a cable is told to go back to its short reports, and nothing of what they were sent was wrong",
+		g_switch_pads[1].shortened == 1 && !g_switch_pads[1].full && g_switch_pads[0].full && g_switch_pads[0].wrong == 0 && g_switch_pads[1].wrong == 0);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	_flushall();
+}
+
+static void __cdecl switch_heard(int pad)
+{
+	/* (the last report of the two pads' is the second one's order) */
+	if (pad == 1 && g_switch_pads[1].shortened && !g_switch_over)
+	{
+		g_switch_over = 1;
+		switch_end_checks();
+	}
+}
+
+static void __cdecl switch_exit_function(void)
+{
+	Sleep(200);
+	switch_end_checks();
+}
+
+static int run_switch_end(void *library, bool crash)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK first, second;
+	void (__cdecl **heard)(int) = (void (__cdecl **)(int))GetProcAddress(library, "port_fake_switch_hook");
+	if (!switch_pads_there(library) || !heard)
+		return 1;
+	/* (registered before the runtime's stop, so it runs after it) */
+	g_switch_crash = crash;
+	if (!crash)
+		atexit(switch_exit_function);
+	g_switch_pads[1].wireless = 1;
+	switch_pad_in(0);
+	switch_pad_in(1);
+	XInitDevices(3, g_device_types);
+	wait_for_changes(3, 0, 6000, &seen_in, &seen_out);
+	HANDLE pads[2] = {XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL), XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL)};
+	if (pads[0] && pads[1])
+	{
+		rumble(pads[0], 0x8000, 0x8000, &first);
+		rumble(pads[1], 0x8000, 0x8000, &second);
+	}
+	TEST_CHECK("XInputSetState", "both pads' motors run", pads[0] && pads[1] && switch_motors_reach(0, 69, 69) && switch_motors_reach(1, 69, 69));
+	if (!crash)
+		return 0;
+	*heard = switch_heard;
+	_flushall();
+	*(volatile int *)16 = 1;
+	return 1;
 }
 
 /* ---- the ways out with no exit-time function ---- */
@@ -2034,12 +2912,21 @@ int main()
 		return run_with_twins(library);
 	if (mode && test_same(mode, "joypads-map"))
 		return run_with_maps(library);
+	if (mode && test_same(mode, "joypads-form"))
+		return run_with_forms(library);
 	if (mode && (test_same(mode, "playstation") || test_same(mode, "playstation-beside") || test_same(mode, "playstation-form") ||
-		test_same(mode, "playstation-wireless") || test_same(mode, "playstation-kept")))
+		test_same(mode, "playstation-wireless") || test_same(mode, "playstation-kept") || test_same(mode, "playstation-adapter") || test_same(mode, "playstation-busy")))
 		return run_playstation(library, test_same(mode, "playstation-beside"), test_same(mode, "playstation-form"),
-			test_same(mode, "playstation-wireless"), test_same(mode, "playstation-kept"));
+			test_same(mode, "playstation-wireless"), test_same(mode, "playstation-kept"), test_same(mode, "playstation-adapter"),
+			test_same(mode, "playstation-busy"));
 	if (mode && test_same(mode, "playstation-crash"))
 		return run_playstation_crash(library);
+	if (mode && test_same(mode, "switch"))
+		return run_switch(library);
+	if (mode && test_same(mode, "switch-silent"))
+		return run_switch_silent(library);
+	if (mode && (test_same(mode, "switch-end") || test_same(mode, "switch-crash")))
+		return run_switch_end(library, test_same(mode, "switch-crash"));
 	if (mode && (test_same(mode, "interrupt-twice") || test_same(mode, "close")))
 		return run_console_event(test_same(mode, "interrupt-twice"), library);
 

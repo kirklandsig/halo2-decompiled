@@ -1,6 +1,5 @@
-/* port/graphics/graphics_level.c: the shapes of pixel stage a level can
-   draw with, worked out from the materials the game has loaded for it
-   (round 377).
+/* port/graphics/graphics_level.c: the shapes of pixel stage a level can draw with, worked out
+   from the materials the game has loaded for it.
 
    The list a run leaves behind (graphics_shapes.c) helps with a level this
    computer has drawn before. A level never seen has its materials in
@@ -69,7 +68,7 @@ struct port_level_entry
 	unsigned char layer, surfaces;       /* the stages that read what the game has drawn, a bit each */
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
-	unsigned char kind;                  /* the first of the pass's implementations that comes to it (round 378) */
+	unsigned char kind;                  /* the first of the pass's implementations that comes to it */
 	unsigned char flat;                  /* its own states turn the depth test off */
 	unsigned uses, order;                /* the passes that come to it, and the first one's place */
 };
@@ -784,20 +783,19 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 	return 2;
 }
 
-/* Which passes a draw is likely for (round 378). Of all a level's shapes
-   only one in ten or so is ever drawn, and where the host device is the
-   processor the likeliest 120 are all that is made (graphics_vulkan.c). So
-   for each kind of pass this is how many of a hundred were drawn, counted
-   over the runs of rounds 377 and 378 on four maps. What tells most is the
-   layer and what the layer's drawing adds to a pass; then, for the layer
-   that is drawn with the light map (3), which of the pass's
-   implementations it is (the first is the level's own ground and walls,
-   the third the objects'; the second and the fourth are drawn seldom),
-   whether the pass turns the depth test off itself (then the first
-   layer never marks the stencil), and whether it is a lesser level of
-   detail's, a bitmap's second way or a part nobody names (the entry's
-   rank). How many materials share a pass says next to nothing: only the
-   order among passes as likely as each other. */
+/* Which passes a draw is likely for. Of all a level's shapes only one
+   in ten or so is ever drawn, and where the host device is the processor
+   the likeliest 120 are all that is made (graphics_vulkan.c). So for each
+   kind of pass this is how many of a hundred were drawn, counted over runs
+   on four maps. What tells most is the layer and what the layer's drawing
+   adds to a pass; then, for the layer that is drawn with the light map
+   (3), which of the pass's implementations it is (the first is the level's
+   own ground and walls, the third the objects'; the second and the fourth
+   are drawn seldom), whether the pass turns the depth test off itself
+   (then the first layer never marks the stencil), and whether it is a
+   lesser level of detail's, a bitmap's second way or a part nobody names
+   (the entry's rank). How many materials share a pass says next to
+   nothing: only the order among passes as likely as each other. */
 static unsigned port_level_chance(struct port_level_entry const *e, struct port_level_way const *way)
 {
 	int usual = !way->stencil && !way->stipple && !way->flat, second = e->rank != 0;

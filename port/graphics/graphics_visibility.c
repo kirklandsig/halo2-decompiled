@@ -1,8 +1,7 @@
-/* port/graphics/graphics_visibility.c: the visibility tests: the pixel
-   count the game's own push words clear and turn on, the draws' pixels
-   added to it (the software path's here, the drawing backend's through
-   its host occlusion queries), and the two calls that end a test and read
-   its result.
+/* port/graphics/graphics_visibility.c: the visibility tests: the pixel count the game's
+   own push words clear and turn on, the draws' pixels added to it (the software path's
+   here, the drawing backend's through its host occlusion queries), and the two calls that
+   end a test and read its result.
 
    What the game does (render_filters_and_visibility.cpp, visibility_slots_draw, for
    lens_flares_test_visibility's lens flares and water_test_visibility's one test): for each
@@ -18,14 +17,12 @@
    later and divides the pixels by what the draw covered: the flare's
    visible fraction (kept within 0 and 1, then times 256).
 
-   Round 369 (lane 2's request of its round 254): with the software path
-   alone, a test's draw stays in lane 2's queue like any other draw and
+   With the software path alone a test's draw stays in its queue like any other draw and
    its count comes when the draw is drawn; the test's result is whole by
    the time the game reads it (the read waits for the test's last draw if
-   it must). Before, each such draw stopped the device's thread until
-   every queued draw was drawn.
+   it must).
 
-   Round 371 (lane 3's request of its round 405): a frame left out
+   A frame left out
    (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing for its
    tests, and the count such a test gives is the last one known for the
    same slot. While frames are left out, or with
@@ -33,13 +30,13 @@
    driver or for the queued draws either: a count not there yet is
    answered with the last one known, and goes to the slot when it comes.
 
-   Round 379 (lane 5's finding of its round 354): the two tests' answers do
+   The two tests' answers do
    not weigh the same. The flares' go to a brightness. water_test_visibility's, of
    the quad at the water's depth, says whether water_render draws the
    water at all: it leaves it out when the test of two frames before counted
    no pixel, and draws it when there was no such test. So a last known count
-   of 0, from before the player turned to the sea, left the sea out of the
-   next drawn frame. Where a count is not known, that test's answer is the
+   of 0, from before the player turned to the sea, would leave the sea out of
+   the next drawn frame. Where a count is not known, that test's answer is the
    last known one or, where that is 0, one pixel, which is enough for the
    water (visibility_slots_read_results makes no fraction of a count above 0 less than
    one step); the depth test then hides what is hidden. The test is told by
@@ -68,13 +65,10 @@
 /* visibility_slots_draw's indices are slot * 3 + set, with 511 slots
    (visibility_slot.h's s_visibility_storage) and three sets: below 1533 */
 #define PORT_VISIBILITY_TESTS 2048
-/* the tests whose counts may still be out, by serial: the backend's
-   queries, and since round 369 the software path's queued draws. A test's
-   index is tested again three frames later and every slot is tested at
-   most once a frame (visibility_slots_draw), so the serials of the tests that
-   can still wait for a count lie within 3 * 512 of each other: 2048
-   keeps them apart (64 before round 369, when only the backend's few
-   queries were out) */
+/* the tests whose counts may still be out, by serial: the backend's queries, and the software
+   path's queued draws. A test's index is tested again three frames later and every slot is tested
+   at most once a frame (visibility_slots_draw), so the serials of the tests that can still wait for
+   a count lie within 3 * 512 of each other: 2048 keeps them apart */
 #define PORT_VISIBILITY_RING 2048
 
 struct port_visibility_test
@@ -86,7 +80,7 @@ struct port_visibility_test
 	unsigned long frame;      /* frames presented when it ended */
 	unsigned long seen, triangles, drawn;   /* its draws: given to the target layer, their triangles past the
 	                                           cull, drawn by either path (for the log) */
-	int decides;              /* round 379: its answer says whether the game draws something at all */
+	int decides;              /* its answer says whether the game draws something at all */
 };
 static struct port_visibility_test port_visibility_tests[PORT_VISIBILITY_TESTS];
 
@@ -97,7 +91,7 @@ static struct
 	unsigned long serial;     /* one more at each clear */
 	unsigned long pixels, software, pending;
 	unsigned long seen, triangles, drawn;
-	int decides;              /* round 379: the test's draw marked the stencil (port_visibility_drawing) */
+	int decides;              /* the test's draw marked the stencil (port_visibility_drawing) */
 	int ended;                /* a test took this count already */
 } port_visibility_now;
 
@@ -106,19 +100,19 @@ static struct
 {
 	unsigned long serial;
 	DWORD index;
-	/* round 371: a test whose index went to a later one while it still
+	/* a test whose index went to a later one while it still
 	   waited for counts: the counts so far and those still out, so that
 	   the slot's last known count follows a host's driver that is more
 	   than three frames behind */
 	unsigned long pixels, pending;
 } port_visibility_ring[PORT_VISIBILITY_RING];
 
-/* round 371: the last whole count of each slot (visibility_slots_draw's index is
+/* the last whole count of each slot (visibility_slots_draw's index is
    slot * 3 + set), and the tests ended in a frame left out, by index */
 static unsigned long port_visibility_known[PORT_VISIBILITY_TESTS / 3 + 1];
-static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];   /* round 379: 2 when its answer decides */
+static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];   /* 2 when its answer decides */
 
-/* round 379: what a read answers where the test's own count is not known */
+/* what a read answers where the test's own count is not known */
 static unsigned long port_visibility_guess(DWORD index, int decides)
 {
 	unsigned long const known = port_visibility_known[index / 3];
@@ -132,8 +126,8 @@ enum
 	PORT_VIS_LOST, PORT_VIS_UNCLEARED, PORT_VIS_PASSED, PORT_VIS_KNOWN
 };
 
-/* a count that comes after its draw (a backend query's result, or since
-   round 369 the count of a draw the software path kept in its queue): to
+/* a count that comes after its draw (a backend query's result, or the
+   count of a draw the software path kept in its queue): to
    the count still running when it is that one's, else to the test that
    took that count, found through the ring. SOFTWARE is what goes to the
    software path's own count beside the answer (the pixels again for a
@@ -163,7 +157,7 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 				port_visibility_known[port_visibility_ring[slot].index / 3] = test->pixels;
 			return;
 		}
-		/* round 371: its index went to a later test: the slot's last
+		/* its index went to a later test: the slot's last
 		   known count alone */
 		if (port_visibility_ring[slot].pending)
 		{
@@ -176,8 +170,8 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 	port_visibility_count[PORT_VIS_LOST]++;
 }
 
-/* round 369: the counts of the queued draws that are drawn by now, each
-   to its test (lane 2's queue gives them in the draws' order and stops at
+/* the counts of the queued draws that are drawn by now, each
+   to its test (the queue gives them in the draws' order and stops at
    the first not drawn yet). With the software path alone a queued draw's
    count is the test's answer and the software path's count both, as the
    same draw's was when it was drawn at once. */
@@ -189,8 +183,8 @@ static void port_visibility_collect(void)
 }
 
 /* everything a test still waits for brought in: the backend's queries for
-   it read (round 372: what is finished first, then a wait for the test's
-   own commands alone), and (round 369) the test's last queued draw drawn,
+   it read (what is finished first, then a wait for the test's
+   own commands alone), and the test's last queued draw drawn,
    which leaves every count queued before it finished too */
 static void port_visibility_settle(struct port_visibility_test const *test)
 {
@@ -199,7 +193,7 @@ static void port_visibility_settle(struct port_visibility_test const *test)
 	port_visibility_collect();
 }
 
-/* round 371: what has come in by now, with no wait: the queries of the
+/* what has come in by now, with no wait: the queries of the
    commands the host device has finished, the queued draws that are drawn */
 static void port_visibility_look(void)
 {
@@ -219,11 +213,11 @@ void port_visibility_clear(DWORD value)
 		port_graphics_note("graphics: a report clear other than the pixel count's (method 0x17c8): passed over");
 		return;
 	}
-	/* round 369: the counts finished since the last clear go to their
-	   tests before the serial moves on; and lane 2's queue is told, for
+	/* the counts finished since the last clear go to their
+	   tests before the serial moves on; and the queue is told, for
 	   this test, whether its draws' counts may come later: only while the
 	   software path alone draws (with the backend on, or its check, a
-	   test's draw is drawn at once and counted here, as before) */
+	   test's draw is drawn at once and counted here) */
 	port_visibility_collect();
 	port_raster_visibility_later(!port_vulkan_on());
 	/* (0 is no test: a count that comes round, after some 276 days, passes it by) */
@@ -248,10 +242,9 @@ unsigned long port_visibility_serial(void)
 
 /* ---- the draws' pixels ---- */
 
-/* round 379: a draw begins, in a drawn frame or one left out. Of the two
-   draws the game tests with, water_draw_visibility_quad's alone has the stencil on,
-   always passed and replaced; the flares' (lens_flares_test_visibility, lens_flare_draw_test_quad)
-   have it off (shader_state_reset) */
+/* a draw begins, in a drawn frame or one left out. Of the two draws the game tests with,
+   water_draw_visibility_quad's alone has the stencil on, always passed and replaced; the flares'
+   (lens_flares_test_visibility, lens_flare_draw_test_quad) have it off (shader_state_reset) */
 void port_visibility_drawing(void)
 {
 	if (port_visibility_serial() && D3D__RenderState[D3DRS_STENCILENABLE] &&
@@ -276,7 +269,7 @@ void port_visibility_software(unsigned long pixels, int answer)
 {
 	if (!port_visibility_serial())
 		return;
-	/* round 369: the draw stayed in lane 2's queue and its count comes
+	/* the draw stayed in the queue and its count comes
 	   later (port_visibility_collect): one more count out for this test,
 	   nothing to add yet and nothing to wait for. The answer PIXELS is 0
 	   then, and ANSWER is 1: only the software path alone queues so. */
@@ -285,8 +278,8 @@ void port_visibility_software(unsigned long pixels, int answer)
 		port_visibility_now.pending++;
 		return;
 	}
-	/* round 354: while a test counts, a draw's count is its whole count
-	   (lane 2's queue hands it over at its finish: graphics_target.c's
+	/* while a test counts, a draw's count is its whole count
+	   (the queue hands it over at its finish: graphics_target.c's
 	   port_target_drawn) */
 	port_raster_wait(PORT_STEP_VISIBILITY);
 	if (answer)
@@ -369,7 +362,7 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	if (!port_visibility_now.serial || port_visibility_now.ended)
 		port_visibility_count[PORT_VIS_UNCLEARED]++;
 	test = &port_visibility_tests[index];
-	/* round 371: in a frame left out nothing was drawn for the test: its
+	/* in a frame left out nothing was drawn for the test: its
 	   read gives the slot's last known count, and the index keeps its
 	   earlier test, which may still wait for counts */
 	port_visibility_passed[index] = port_frame_left_out ? 1 + port_visibility_now.decides : 0;
@@ -388,7 +381,7 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 			port_visibility_settle(test);
 		else
 			port_visibility_look();
-		/* round 371: not all there without a wait: the rest goes to the
+		/* not all there without a wait: the rest goes to the
 		   slot's last known count alone (port_visibility_late) */
 		if (test->pending && port_visibility_ring[test->serial % PORT_VISIBILITY_RING].serial == test->serial)
 		{
@@ -436,9 +429,9 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		return E_FAIL;
 	}
 	test = &port_visibility_tests[index];
-	/* round 371: a test of a frame left out, or one whose count is not
+	/* a test of a frame left out, or one whose count is not
 	   there yet where the read does not wait: the slot's last known count
-	   (0 before the slot's first; round 379: never 0 for the test that says
+	   (0 before the slot's first; never 0 for the test that says
 	   whether the water is drawn) */
 	if (port_visibility_passed[index] || (test->pending && !port_frames_visibility_waits()))
 	{
@@ -454,7 +447,7 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 			return S_OK;
 		}
 	}
-	/* round 369: and the test's queued draws drawn and counted (the game
+	/* and the test's queued draws drawn and counted (the game
 	   reads a result two frames after the test, when they are long drawn:
 	   the wait is for the test's own last draw alone) */
 	if (test->pending)
@@ -462,7 +455,7 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	if (test->pending)
 	{
 		/* the backend went off with queries out: the software path's count
-		   is all there is; round 376: without one (the test's draw was the
+		   is all there is; without one (the test's draw was the
 		   backend's alone) the slot's last known count, as for a frame left
 		   out, and not 0, which would put a light out for a moment */
 		test->pixels = test->software ? test->software : port_visibility_guess(index, test->decides);

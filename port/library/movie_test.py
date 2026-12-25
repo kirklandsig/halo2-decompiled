@@ -747,11 +747,11 @@ def run_cases(cases, check, play, films, drive):
     asked = [line[6:] for line in said["errors"].splitlines() if line.startswith("asked ")]
     beside = [name for name in asked if name.startswith(here + "/")]
     system = [name for name in asked if "/" not in name]
-    versions = [63, 62, 61, 60, 59, 58]
+    versions = [("63", "61"), ("62", "60"), ("61", "59"), ("60", "58"), ("59", "57"), ("58", "56"), ("58.134", "56.70")]
     check("the decoder is looked for beside the program first, then in the system, and nowhere else (%d asked)" % len(asked),
           said.get("open") == "yes" and asked == beside + system and
-          beside == ["%s/libavutil.so.%d" % (here, v - 2) for v in versions] and
-          0 < len(system) <= len(versions) and system == ["libavcodec.so.%d" % v for v in versions[:len(system)]])
+          beside == ["%s/libavutil.so.%s" % (here, utility) for _, utility in versions] and
+          0 < len(system) <= len(versions) and system == ["libavcodec.so.%s" % codec for codec, _ in versions[:len(system)]])
     said = play(plain, "repeat=3", environment={"LD_PRELOAD": cases.shim, "PORT_TEST_FILM_NO_LIBRARY": "1"})
     lines = [line for line in said["errors"].splitlines() if line.startswith("film: ")]
     check("without the decoder the film is skipped: one line says why and what to install, and one what a start looks like, "

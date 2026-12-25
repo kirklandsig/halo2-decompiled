@@ -204,3 +204,24 @@ T by_a_divisor_written_out(float *o, float a, float b, float c) { o[0] = (b - c)
 T by_a_divisor_with_a_name(float *o, float a, float b, float c) { float d = a * 2.0f; o[0] = (b - c) / d; o[1] = (c - a) / d; }
 T parameters_by_a_sum(float *o, float a, float b, float c) { o[0] = b / (a + c); o[1] = c / (a + c); o[2] = a / (a + c); }
 T product_with_its_sign_turned(float *o, float a, float b, float c, float e) { float k = a * b + c; o[0] = -(k * e); o[1] = k * a; }
+
+/* three products added in one expression (float_order.py): the highest rank is not left for last, unless they are squares of
+   numbers in memory. A sum over several statements, or with another term than a product, is added as it is written */
+struct rows { v3 i, j, k; float scale; };
+inline float dot(v3 const *a, v3 const *b) { return a->i * b->i + a->j * b->j + a->k * b->k; }
+inline float size(v3 const *a) { return a->i * a->i + a->j * a->j + a->k * a->k; }
+inline void away(v3 const *a, v3 const *b, v3 *r) { r->i = b->i - a->i; r->j = b->j - a->j; r->k = b->k - a->k; }
+T products_of_two_vectors(float *o, float const *v) { o[0] = dot((v3 const *)v, (v3 const *)(v + 3)); }
+T squares_in_memory(float *o, float const *v) { o[0] = size((v3 const *)(v + 3)); }
+T squares_of_two_differences(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 6), &d); o[0] = size(&d); away((v3 const *)(v + 3), (v3 const *)(v + 9), &d); o[1] = size(&d); }
+T squares_of_three_variables(float *o, float const *v) { float x = v[0] - v[3], y = v[1] - v[4], z = v[2] - v[5]; o[0] = x * x + y * y + z * z; }
+T squares_with_the_middle_first(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 3), &d); o[0] = d.j * d.j + d.i * d.i + d.k * d.k; }
+T squares_over_statements(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 3), &d); float s = d.i * d.i; s += d.j * d.j; s += d.k * d.k; o[0] = s; }
+T products_the_other_way(float *o, float const *v) { v3 const *a = (v3 const *)v, *b = a + 1; o[0] = a->k * b->k + a->j * b->j + a->i * b->i; }
+T products_over_statements(float *o, float const *v) { v3 const *a = (v3 const *)v, *b = a + 1; float s = a->i * b->i; s += a->j * b->j; s += a->k * b->k; o[0] = s; }
+T vector_turned(float *o, float const *v) { rows const *m = (rows const *)v; v3 const *a = (v3 const *)(v + 10); v3 *r = (v3 *)o; float i = a->i, j = a->j, k = a->k; r->i = m->i.i * i + m->j.i * j + m->k.i * k; r->j = m->i.j * i + m->j.j * j + m->k.j * k; r->k = m->i.k * i + m->j.k * j + m->k.k * k; }
+T vector_against_rows(float *o, float const *v) { rows const *m = (rows const *)v; v3 const *a = (v3 const *)(v + 10); v3 r; r.i = dot(&m->i, a); r.j = dot(&m->j, a); r.k = dot(&m->k, a); *(v3 *)o = r; }
+T rows_by_numbers_back(float *o, float const *v, float a, float b, float c) { rows const *m = (rows const *)v; o[0] = m->k.i * c + m->j.i * b + m->i.i * a; }
+T products_and_a_distance(float *o, float const *v) { rows const *m = (rows const *)v; o[0] = m->i.i * m->j.i + m->i.j * m->j.j + m->i.k * m->j.k - m->scale; }
+T two_products_and_a_number(float *o, float const *v, float a, float b) { rows const *m = (rows const *)v; o[0] = m->i.i * a + m->i.j * b + m->i.k; }
+T products_of_a_difference(float *o, float const *v) { v3 d; away((v3 const *)v, (v3 const *)(v + 3), &d); o[0] = dot(&d, (v3 const *)(v + 6)); }

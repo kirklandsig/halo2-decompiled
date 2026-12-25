@@ -72,17 +72,16 @@
    returns: Windows may leave a gamepad's motors running after the program
    that started them has ended.
 
-   The library presents some pads only. PlayStation pads can describe
-   their own reports (gamepad_playstation.c), which also lets us compare
-   their sticks with those of a possible copy. One that has a line in the
-   port's own settings goes to the joystick reader instead.
+   The library presents some pads only. PlayStation pads and the Switch Pro
+   Controller are read by their own reports (gamepad_reports.c), which also
+   lets us compare their sticks with those of a possible copy. One that has a
+   line in the port's own settings goes to the joystick reader instead.
 
-   Two kinds. Any other pad that Windows
-   lists, a Nintendo pad say, is read through the system's
-   older joystick calls and a map of its buttons (gamepad_windows_maps.c),
-   into the same state, and plays like the others but for the motors. For
-   one with no map the search says once that it cannot be used and what
-   helps, as long as no other pad plays.
+   Two kinds. Any other pad that Windows lists is read through the system's
+   older joystick calls and a map of its buttons that the player gives
+   (gamepad_windows_maps.c), into the same state, and plays like the others
+   but for the motors. For one with no map the search says once that it cannot
+   be used and what helps, as long as no other pad plays.
 
    Many players have a program that shows such a pad to Windows a second
    time, as one the library knows. Both would come here, and one pad would
@@ -93,8 +92,8 @@
    last one of the other kind is gone, the one that waits comes in. A pad
    that had a port and comes back does not wait.
 
-   Left for later: the motors of the pads the library does not present, and
-   the guide button. */
+   Left for later: the motors of a pad that is read by a map, and the guide
+   button. */
 
 #ifdef _WIN32
 
@@ -180,6 +179,7 @@ static pthread_mutex_t port_winpad_send_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t port_winpad_once = PTHREAD_ONCE_INIT;
 
 static void *port_winpad_library;
+static long long port_winpad_newest; /* when a gamepad of the library's last came */
 static int port_winpad_named; /* the library is HALO2_PORT_GAMEPAD_LIBRARY's */
 static char port_winpad_library_name[260];
 static port_winpad_get_call port_winpad_get;
@@ -350,7 +350,7 @@ static void PORT_HOST_CALL port_winpad_before_read(int port)
 static void PORT_HOST_CALL port_winpad_send_rumble(void)
 {
 	int number;
-	port_playstation_send_rumble();
+	port_report_pads_send();
 	if (!port_winpad_set)
 		return;
 	pthread_mutex_lock(&port_winpad_send_lock);
@@ -380,17 +380,18 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 
 /* every motor off at once, for the start-up's ways out that run no
    exit-time function (its crash report and its time limit,
-   windows/start.c): zero speeds sent to each PlayStation pad and to each
-   of the library's gamepad numbers whose speeds last sent were not zero. No lock is taken, since
-   the thread that crashed may hold one; the speeds last sent are read as
-   they are (a send that another thread has under way may come after this
-   one, and the process ends right after either way) */
+   windows/start.c): zero speeds sent to each pad that is read by its own
+   reports and to each of the library's gamepad numbers whose speeds last sent
+   were not zero. No lock is waited for long, since the thread that crashed
+   may hold one; the speeds last sent are read as they are (a send that
+   another thread has under way may come after this one, and the process ends
+   right after either way) */
 void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 {
 	struct port_winpad_motors motors;
 	int number;
 	port_winpad_set_call send = __atomic_load_n(&port_winpad_set, __ATOMIC_ACQUIRE);
-	port_playstation_motors_off();
+	port_report_pads_off();
 	if (!send)
 		return;
 	motors.left = 0;
@@ -434,10 +435,11 @@ static void port_winpad_search(int lost_only)
 		}
 		pthread_mutex_lock(&port_winpad_lock);
 		port_winpad_found(number, &state);
+		port_winpad_newest = port_winpad_milliseconds();
 		plugged_in = pad->port >= 0;
 		pthread_mutex_unlock(&port_winpad_lock);
 		if (plugged_in)
-			port_playstation_beside(1);
+			port_report_pads_beside(1, port_winpad_newest);
 	}
 }
 
@@ -496,7 +498,7 @@ static void port_winpad_search_others(const unsigned long *models, int count)
 	}
 }
 
-/* ---- a PlayStation gamepad that may be one of the library's ---- */
+/* ---- a gamepad read by its own reports that may be one of the library's ---- */
 
 #define PORT_WINPAD_ALIKE 8192 /* a quarter of the way: a copy may have a dead zone of its own */
 
@@ -554,7 +556,7 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 		const unsigned long model = models[i];
 		for (k = 0; k < told_count && told[k] != model; k++)
 			;
-		if (k < told_count || told_count == most || port_joypad_mapped(model) || port_host_playstation_pad(model))
+		if (k < told_count || told_count == most || port_joypad_mapped(model) || port_host_report_pad(model))
 			continue;
 		told[told_count++] = model;
 		fprintf(stderr, "port runtime: gamepads: Windows has a gamepad or joystick (%04lx:%04lx) that its gamepad library does not "
@@ -565,11 +567,12 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 	}
 }
 
-/* A pad must go to just one reader. A PlayStation pad goes to the joystick
-   reader where a line in the port's own settings says how to read it, since
-   that one alone knows such lines. What a launcher sets is no reason: the joystick
-   calls have no motors, and say nothing of a pad without a cable once the
-   launcher has it report in the maker's own form. */
+/* A pad must go to just one reader. One that the port reads by its own
+   reports goes to the joystick reader where a line in the port's own settings
+   says how to read it, since that one alone knows such lines. What a launcher
+   sets is no reason: the joystick calls have no motors, and say nothing of a
+   pad without a cable once the launcher has it report in the maker's own
+   form. */
 static void port_winpad_others(void)
 {
 	void *library = port_winpad_named ? port_winpad_library : NULL;
@@ -579,7 +582,7 @@ static void port_winpad_others(void)
 	int i, count = 0, playing = 0, reports = 0;
 	for (i = 0; i < listed && i < PORT_WINPAD_ALL; i++)
 	{
-		if (port_host_playstation_pad(pads[i].model) && !port_joypad_chosen(pads[i].model))
+		if (port_host_report_pad(pads[i].model) && !port_joypad_chosen(pads[i].model))
 			reports = 1;
 		else
 			models[count++] = pads[i].model;
@@ -588,9 +591,9 @@ static void port_winpad_others(void)
 	for (i = 0; i < PORT_WINPAD_COUNT; i++)
 		playing |= port_winpads[i].port >= 0;
 	pthread_mutex_unlock(&port_winpad_lock);
-	port_playstation_beside(playing);
+	port_report_pads_beside(playing, port_winpad_newest);
 	if (reports)
-		port_playstation_search(library);
+		port_report_pads_search(library);
 	port_winpad_search_others(models, count);
 	port_winpad_tell_others(models, count);
 }

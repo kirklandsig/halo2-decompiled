@@ -1,7 +1,6 @@
 /* port/graphics/host/limits_test.c: the device at its limits, a host C
    test of test.py's (one folder down, so port/link.py, which links every
-   C file one level under port/, never takes it into the game). Lane 7's
-   round 348, a review: what the device does
+   C file one level under port/, never takes it into the game). What the device does
 
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a

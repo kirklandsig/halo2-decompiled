@@ -111,6 +111,7 @@ int __cdecl _dup(int handle);
 #define dup(handle) _dup(handle)
 #endif
 #ifdef PORT_STRICT_SYSTEM
+extern const char *port_strict_disk;
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
@@ -1452,6 +1453,20 @@ static void test_strict_system(const char *root)
 			fclose(stream);
 		port_strict_hold = 0;
 	}
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	good = fd >= 0;
+	port_strict_disk = "FAT32";
+	good = good && port_host_disk_fills_room(fd);
+	port_strict_disk = "FAT";
+	good = good && port_host_disk_fills_room(fd);
+	port_strict_disk = "exFAT";
+	good = good && !port_host_disk_fills_room(fd);
+	port_strict_disk = "NTFS";
+	good = good && !port_host_disk_fills_room(fd);
+	port_strict_disk = 0;
+	TEST_CHECK("port_host_disk_fills_room", "FAT alone writes a longer length out", good && !port_host_disk_fills_room(-1));
+	if (fd >= 0)
+		close(fd);
 	port_strict_old = 1;
 	good = make_file(other, "new") && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0;
 	good = good && rename(other, path) == 0 && holds(path, "new");

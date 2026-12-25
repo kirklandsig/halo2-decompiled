@@ -1,6 +1,5 @@
 /* vulkan_watch.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) for
-   the backend's tests (round 374; from the one lane 1 wrote for its review of
-   its round 275, by the public specification). Every call goes on to the
+   the backend's tests, by the public specification. Every call goes on to the
    host's own loader, and on the way
 
    - the order of reads and writes between commands is followed as the
@@ -19,6 +18,10 @@
      environment:
        WATCH_LAZY=1          every submission is held back until something
                              waits for it (a slow device)
+       WATCH_LOCK=1          the driver has one lock, which it holds while it
+                             draws, as the software driver's: a view made while
+                             it draws is reported, since the thread that makes
+                             it stands in the driver until that is done
        WATCH_KINDS=1         three kinds of memory, as a card has: its own,
                              the processor's uncached, the processor's cached;
                              a copy the processor reads from the second is
@@ -30,38 +33,38 @@
                              discrete, other), one after another, each the
                              host's own first behind it; "renamed" is the
                              discrete one under another name, "second" a
-                             discrete one of another make (round 379)
+                             discrete one of another make
        WATCH_MB=n            device memory for n MB and no more
        WATCH_FAIL=call:first:count:result[,...]  those calls fail so
        WATCH_SLOW=call:ms    vkWaitForFences or vkCreateGraphicsPipelines
                              takes that much longer
-                             (round 375: a driver that stops the program)
+                             (a driver that stops the program)
        WATCH_LOST=n[,n...]   the first device is lost at its n-th submission,
                              the next one opened at its own n-th, and so on
-                             (round 376): from then on every call that can say
+                             from then on every call that can say
                              so says it, until another device is opened
                              (a WATCH_FAIL with the result -4 loses it at that
                              call, where no submission says it first)
        WATCH_GONE=k          after each loss no device can be opened k times
        WATCH_CARDS_LOST=a,b  the devices there once one was lost (WATCH_CARDS)
        WATCH_CARDS_BACK=ms:a,b  and those there so long after the first loss
-                             (round 379)
+
        WATCH_BROKEN=name     a card of WATCH_CARDS that cannot be opened
        WATCH_HANG=n[,n...]   as WATCH_LOST, but the device says nothing: what
                              it is given from its n-th submission on never
-                             ends (round 380); a wait for it without a limit
+                             ends; a wait for it without a limit
                              is reported, and whatever of it is let go
        WATCH_HANG_MS=n       and answers again so long after: it was only slow
        WATCH_HOLLOW=1        with WATCH_MB: what is past the room is given
                              all the same, and has no addresses: mapped, it
                              is at the system's word for failure (all bits
                              set), as the software driver's is; one that is
-                             used is reported (round 380)
+                             used is reported
        WATCH_LAYERS=n        the most layers of an image; one of more is
-                             reported (round 380)
+                             reported
        WATCH_SEEN=n          with WATCH_KINDS: a fourth kind of memory, the
                              card's own that the processor writes too, room
-                             for n MB (round 380)
+                             for n MB
        WATCH_CODE=ms         the driver compiles: a pipeline takes that much
                              longer, unless its code is in the cache object it
                              is asked for with. The object's bytes are the
@@ -107,7 +110,21 @@
                                       by the processor, one queue family, 8
                                       sets bound, 116 parts into a pixel
                                       shader, no 64-bit floats
-                             None of the three reads the target in the order
+                             and three phones' chips, by the same kind of
+                             lists, each with the least of what its makes
+                             were seen with:
+                               power  no 24-bit depth with a stencil, no
+                                      exact count in queries, 8,192 pixels
+                                      a side
+                               adreno no 64-bit integers in shaders; the
+                                      memory the processor reads quickly is
+                                      not coherent
+                               mali   that too; reads the target in the
+                                      order pixels are drawn, under the
+                                      extension's older name
+                             All of a phone's memory is one heap, and one
+                             kind of it is for targets that are never kept.
+                             None of the others reads the target in the order
                              pixels are drawn (the extension is hidden); a
                              feature or extension asked of one that it has
                              not makes vkCreateDevice fail as a driver's
@@ -157,8 +174,7 @@
    an older driver looks at them all.
    The program can ask of it while it runs (watch_ask) and have calls fail
    from then on (watch_fail); a thread still inside the driver when the
-   program ends is reported (these four from lane 15's reading, its round
-   254).
+   program ends is reported.
    It ends as a layer, an overlay or a driver does: a part of its data is made
    at the first pipeline, and a function registered there destroys it, before
    every exit-time function registered earlier. A call after that is reported
@@ -199,22 +215,24 @@ PORT_VULKAN_CALLS(X)
 #undef X
 static VkResult (*r_version)(uint32_t *);
 static void (*r_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
-/* the two calls for memory that is not coherent, which the backend never
-   makes (it takes coherent memory alone); a program that does finds them here */
+static void (*r_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
+static VkResult (*r_image_most)(VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, VkFlags, VkImageFormatProperties *);
+/* the calls for memory that is not coherent, and those that ask a card before it is given something */
 typedef struct { uint32_t sType; const void *pNext; VkDeviceMemory memory; VkDeviceSize offset, size; } mapped_range;
 static VkResult (*r_flush)(VkDevice, uint32_t, const mapped_range *), (*r_invalidate)(VkDevice, uint32_t, const mapped_range *);
 
 static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static pthread_mutex_t commands_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static int no_loader;
-static int o_lazy, o_kinds, o_fill, o_float, o_noorder, o_hollow;
+static int o_lazy, o_lock, o_kinds, o_fill, o_float, o_noorder, o_hollow;
 static int o_least;                    /* WATCH_LEAST */
 static int o_nodraw;                   /* WATCH_NODRAW */
 static unsigned long driver_made;      /* its pipelines, and the milliseconds they took */
 static double driver_time, driver_longest;
 static int family_computes[16], family_open;   /* WATCH_FAMILIES */
 /* WATCH_CARD: the made-up card played, and WATCH_STALE */
-enum { NO_CARD, GREEN, RED, BLUE };
+enum { NO_CARD, GREEN, RED, BLUE, POWER, ADRENO, MALI };
+#define PHONE (card >= POWER)
 static int card, o_stale;
 static char const *families_played;    /* WATCH_FAMILIES, or the card's own */
 /* the kinds of memory played (WATCH_KINDS, WATCH_CARD, WATCH_STALE): each
@@ -322,7 +340,7 @@ static int failing(char const *name, int *result)
 		}
 	return hit;
 }
-/* WATCH_SLOW's call, a rest before it (round 375) */
+/* WATCH_SLOW's call, a rest before it */
 static void slow(char const *name)
 {
 	char const *v = getenv("WATCH_SLOW");
@@ -433,15 +451,18 @@ static struct
 	{ "green", "watch green", 0x10de, 0x2484, 2, "both,copies,computes" },
 	{ "red", "watch red", 0x1002, 0x73bf, 2, "both,computes,copies" },
 	{ "blue", "watch blue", 0x8086, 0x9a49, 1, "both" },
+	{ "power", "watch power", 0x1010, 0x71061212, 1, "both" },
+	{ "adreno", "watch adreno", 0x5143, 0x43050a01, 1, "both" },
+	{ "mali", "watch mali", 0x13b5, 0xa8670000u, 1, "both" },
 };
 static int card_named(char const *v)
 {
 	int k;
-	for (k = 1; v && k < 4; k++)
+	for (k = 1; v && k <= MALI; k++)
 		if (!strcmp(v, made_cards[k].word))
 			return k;
 	if (v && *v)
-		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red or blue\n");
+		fprintf(stderr, "vulkan_watch: WATCH_CARD is green, red, blue, power, adreno or mali\n");
 	return NO_CARD;
 }
 static void kind_add(VkFlags flags, uint32_t heap)
@@ -471,6 +492,13 @@ static void kinds_set(void)
 	}
 	else if (card == BLUE)
 		kind_add(1, 0), kind_add(7, 0), kind_add(0xf, 0);
+	/* (0x10: for targets that are never kept, which alone may lie there) */
+	else if (card == POWER)
+		kind_add(0x11, 0), kind_add(7, 0), kind_add(0xf, 0);
+	else if (card == ADRENO)
+		kind_add(1, 0), kind_add(7, 0), kind_add(0xb, 0), kind_add(0x11, 0);
+	else if (card == MALI)
+		kind_add(7, 0), kind_add(0xb, 0), kind_add(0x11, 0);
 	else if (o_kinds || o_stale)
 	{
 		kind_add(1, 0), kind_add(6, 1), kind_add(0xe, 1);
@@ -494,10 +522,12 @@ static void kinds_set(void)
 	for (k = 0; k < kind_count; k++)
 	{
 		int const own = kinds[k].flags == 1;
+		if (kinds[k].flags & 0x10)
+			continue;
 		buffer_kinds |= 1u << k;
 		/* an image: in the card's own memory; on the red and the blue card,
 		   and with WATCH_IMAGES_ANY, in any that is coherent too */
-		if (own || ((card == RED || card == BLUE || (!card && getenv("WATCH_IMAGES_ANY") && kinds[k].flags == 6)) &&
+		if (own || PHONE || ((card == RED || card == BLUE || (!card && getenv("WATCH_IMAGES_ANY") && kinds[k].flags == 6)) &&
 			(kinds[k].flags & 4)))
 			image_kinds |= 1u << k;
 	}
@@ -530,9 +560,12 @@ __attribute__((constructor)) static void start(void)
 #undef X
 	r_version = (VkResult (*)(uint32_t *))dlsym(l, "vkEnumerateInstanceVersion");
 	r_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(l, "vkGetPhysicalDeviceProperties2");
+	*(void **)&r_features2 = dlsym(l, "vkGetPhysicalDeviceFeatures2");
+	*(void **)&r_image_most = dlsym(l, "vkGetPhysicalDeviceImageFormatProperties");
 	*(void **)&r_flush = dlsym(l, "vkFlushMappedMemoryRanges");
 	*(void **)&r_invalidate = dlsym(l, "vkInvalidateMappedMemoryRanges");
 	o_lazy = getenv("WATCH_LAZY") != NULL;
+	o_lock = getenv("WATCH_LOCK") != NULL;
 	o_kinds = getenv("WATCH_KINDS") != NULL;
 	o_fill = getenv("WATCH_FILL") != NULL;
 	o_float = getenv("WATCH_FLOAT") != NULL;
@@ -608,6 +641,7 @@ struct object
 	uint64_t size, memory;
 	uint32_t memory_kind;
 	void *own;                   /* memory's bytes (WATCH_NODRAW) */
+	VkFlags copied_into;         /* memory: the uses of a buffer in it that copies go into */
 	int hollow;                  /* memory with no addresses (WATCH_HOLLOW) */
 	/* views, framebuffers, passes */
 	uint64_t of, views[3];
@@ -1091,7 +1125,7 @@ EXPORT void vkDestroyInstance(VkInstance i, const void *a)
 	write_log();
 }
 /* WATCH_CARDS' devices: each a place of its own here, the host's first device
-   behind them all; an instance's own (two may be there at once: round 379) */
+   behind them all; an instance's own (two may be there at once) */
 struct card { char name[24]; uint32_t type, device; struct cards *of; };
 static struct cards { VkInstance instance; VkPhysicalDevice behind; int count; struct card cards[8]; } lists[4];
 static void read_cards(struct cards *l)
@@ -1189,6 +1223,7 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 {
 	return r_vkEnumerateInstanceExtensionProperties(l, n, p);
 }
+#define ORDER_OLDER "VK_ARM_rasterization_order_attachment_access"
 EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const char *l, uint32_t *n,
 	VkExtensionProperties *p)
 {
@@ -1196,7 +1231,7 @@ EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const c
 	uint32_t i;
 	for (i = 0; (o_noorder || o_least || card) && p && i < *n; i++)
 		if (strstr(p[i].extensionName, "rasterization_order_attachment"))
-			strcpy(p[i].extensionName, "VK_hidden");
+			strcpy(p[i].extensionName, card == MALI && !o_noorder && !o_least ? ORDER_OLDER : "VK_hidden");
 	return r;
 }
 static port_vk_limits_start own_limits;      /* the device's, as it last said them */
@@ -1295,6 +1330,24 @@ static void card_limits(port_vk_limits_start *l)
 		AT_LEAST(minUniformBufferOffsetAlignment, 16);
 		AT_LEAST(minStorageBufferOffsetAlignment, 4);
 	}
+	if (PHONE)
+	{
+		uint32_t const side = card == POWER ? 8192 : 16384;
+		AT_MOST(maxImageDimension2D, side);
+		AT_MOST(maxViewportDimensions[0], side);
+		AT_MOST(maxViewportDimensions[1], side);
+		AT_MOST(maxFramebufferWidth, side);
+		AT_MOST(maxFramebufferHeight, side);
+		AT_MOST(maxStorageBufferRange, 1u << 27);
+		AT_MOST(maxUniformBufferRange, 65536);
+		AT_MOST(maxPushConstantsSize, card == POWER ? 256 : 128);
+		AT_MOST(maxBoundDescriptorSets, 4);
+		AT_MOST(maxFragmentInputComponents, card == MALI ? 128 : 124);
+		AT_MOST(maxComputeWorkGroupInvocations, card == MALI ? 384 : 512);
+		AT_MOST(maxSamplerAllocationCount, 4000);
+		AT_LEAST(minUniformBufferOffsetAlignment, 64);
+		AT_LEAST(minStorageBufferOffsetAlignment, 64);
+	}
 	if (card == BLUE)
 	{
 		AT_MOST(maxPushConstantsSize, 256);
@@ -1390,7 +1443,7 @@ EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, 
 		p->optimalTilingFeatures &= ~(VkFlags)VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 	/* WATCH_CARD: no 24-bit depth on the red card, with a stencil (129) or
 	   without (125); no 16-bit depth with a stencil (128) on the green one */
-	if ((card == RED && (f == 125 || f == VK_FORMAT_D24_UNORM_S8_UINT)) || (card == GREEN && f == 128))
+	if (((card == RED || card == POWER) && (f == 125 || f == VK_FORMAT_D24_UNORM_S8_UINT)) || (card == GREEN && f == 128))
 		memset(p, 0, sizeof(*p));
 }
 static VkFlags format_uses(uint32_t format, int linear)
@@ -1411,11 +1464,44 @@ EXPORT void vkGetPhysicalDeviceFeatures(VkPhysicalDevice d, port_vk_physical_dev
 	   green and the red card; no 64-bit floats in shaders on the blue one */
 	if (card == GREEN || card == RED)
 		f->words[20] = f->words[21] = 0;
-	if (card == BLUE)
+	if (card == BLUE || PHONE)
 		f->words[F_FLOAT64] = 0;
+	if (card == POWER)
+		f->words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = 0;
+	if (card == ADRENO)
+		f->words[F_INT64] = 0;
+}
+EXPORT void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice d, port_vk_physical_device_features2 *f)
+{
+	if (r_features2)
+		r_features2(REAL(d), f);
+	vkGetPhysicalDeviceFeatures(d, &f->features);
+}
+/* what an image may be at most: the host's own device's answer, held to what
+   the card played says of the format and of a side and the layers */
+EXPORT VkResult vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice d, uint32_t f, uint32_t type, uint32_t tiling,
+	VkFlags usage, VkFlags flags, VkImageFormatProperties *most)
+{
+	VkResult const r = r_image_most(REAL(d), f, type, tiling, usage, flags, most);
+	port_vk_physical_device_properties p;
+	VkFormatProperties uses;
+	if (r != VK_SUCCESS)
+		return r;
+	vkGetPhysicalDeviceFormatProperties(d, f, &uses);
+	if (!uses.optimalTilingFeatures)
+		return -11;                                  /* VK_ERROR_FORMAT_NOT_SUPPORTED */
+	vkGetPhysicalDeviceProperties(d, &p);
+	if (most->maxExtent.width > p.rest.limits.maxImageDimension2D)
+		most->maxExtent.width = p.rest.limits.maxImageDimension2D;
+	if (most->maxExtent.height > p.rest.limits.maxImageDimension2D)
+		most->maxExtent.height = p.rest.limits.maxImageDimension2D;
+	if (most->maxArrayLayers > p.rest.limits.maxImageArrayLayers)
+		most->maxArrayLayers = p.rest.limits.maxImageArrayLayers;
+	return r;
 }
 EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, const void *a, VkDevice *d)
 {
+	static char const *const order_name = "VK_EXT_rasterization_order_attachment_access";
 	VkResult r;
 	FAIL(vkCreateDevice);
 	if (card_of(p) && getenv("WATCH_BROKEN") && strstr(card_of(p)->name, getenv("WATCH_BROKEN")))
@@ -1457,8 +1543,10 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 				for (k = 0; k < PORT_VK_FEATURE_WORDS; k++)
 					if (made_enabled[k] && !has.words[k])
 						return -8;               /* VK_ERROR_FEATURE_NOT_PRESENT */
-				if (made_ordered)
+				if (made_ordered && (card != MALI || strcmp(i->ppEnabledExtensionNames[0], ORDER_OLDER)))
 					return -7;                   /* VK_ERROR_EXTENSION_NOT_PRESENT */
+				if (made_ordered)
+					info.ppEnabledExtensionNames = &order_name;    /* (the host's own device has it under its newer name) */
 			}
 		}
 		r = r_vkCreateDevice(REAL(p), &info, a, d);
@@ -1990,6 +2078,8 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 		report("a view made of an image that is gone");
 	else
 		lies(image);
+	if (o_lock && finished < recording - 1)
+		report("a view made while the driver draws: the thread stands until that is done, and nobody answers for the window");
 	pthread_mutex_unlock(&lock);
 	if (!image)
 		return -3;
@@ -2081,12 +2171,11 @@ EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkD
 		VkFlags const kind = kind_flags(k->memory_kind);
 		if (k->hollow)
 			report("a buffer in memory that has no addresses");
-		/* (the card's own memory that the processor writes; and what the
-		   processor reads slowly) */
+		/* (the card's own memory that the processor writes) */
 		if (kind_count && (kind & 3) == 3)
 			seen_buffers++;
-		if (kind_count && (o->usage & 2) && (kind & 2) && !(kind & 8))
-			report("a buffer copies go into (usage %x, %s) in memory the processor reads uncached", o->usage, o->size > 32u << 20 ? "over 32 MB" : "under 32 MB");
+		if (o->usage & 2)
+			k->copied_into = o->usage;
 	}
 	pthread_mutex_unlock(&lock);
 	return r_vkBindBufferMemory(d, b, m, at);
@@ -2179,6 +2268,13 @@ EXPORT void vkFreeMemory(VkDevice d, VkDeviceMemory m, const void *a)
 	pthread_mutex_unlock(&lock);
 	r_vkFreeMemory(d, m, a);
 }
+static int quick_kind(void)
+{
+	uint32_t k;
+	for (k = 0; k < kind_count && (kinds[k].flags & 0xe) != 0xe; k++)
+		;
+	return k < kind_count;
+}
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;
@@ -2196,6 +2292,10 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 		if (at >= o->size || (n != ~(VkDeviceSize)0 && at + n > o->size))
 			report("memory mapped past its end");
 		o->mapped = 1;
+		/* (where the card has a kind both sides may use that the processor
+		   reads quickly) */
+		if (kind_count && o->copied_into && !(kind_flags(o->memory_kind) & 8) && quick_kind())
+			report("a buffer copies go into (usage %x) in memory the processor reads uncached", o->copied_into);
 	}
 	pthread_mutex_unlock(&lock);
 	if (!o || (kind_count && !(kind_flags(o->memory_kind) & 2)))
@@ -3854,9 +3954,9 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 	r_vkCmdCopyQueryPoolResults(c, q, f, n, b, at, stride, flags);
 	OUT;
 }
-/* round 379: what the program asks while it runs: the allocations live, the
-   pipelines asked for so far, the buffers in the fourth kind of memory (round
-   380: WATCH_SEEN), the device's memory live in MB; and calls that fail from now on, COUNT of them */
+/* what the program asks while it runs: the allocations live, the pipelines asked for so far,
+   the buffers in the fourth kind of memory (WATCH_SEEN), the device's memory live in MB; and
+   calls that fail from now on, COUNT of them */
 /* "inside": the threads that make a pipeline now; "silent": whether the device
    still hangs; "rest": the host's own driver comes to the end of what it was
    given before the pretended hang (its compiler would crash as the program

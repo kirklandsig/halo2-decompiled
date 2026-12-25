@@ -1,0 +1,227 @@
+/* port/graphics/vulkan/target_copies.h: a target read as a texture through a copy made on the card: the target drawn into, a depth buffer's words */
+
+static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t layout);
+
+/* what is read: PORT_VK_COPY_TARGET, a colour target as it was before the
+   draw (below); PORT_VK_COPY_DEPTH, a depth buffer's words as colours;
+   PORT_VK_COPY_RAW, its depths as floats */
+enum { PORT_VK_COPY_TARGET, PORT_VK_COPY_DEPTH, PORT_VK_COPY_RAW };
+
+/* a copy kept for a target of this size read in this format, or NULL. A
+   depth buffer has its own: a draw may read two of one size on two stages,
+   and the second's words would lie over the first's */
+static struct port_vulkan_texture *port_vk_copy_kept(struct port_sampler const *s, struct port_vulkan_image const *held,
+	int kind)
+{
+	int i;
+	for (i = 0; i < port_vk_texture_top; i++)
+	{
+		struct port_vulkan_texture *texture = &port_vk_textures[i];
+		if (texture->used && texture->format == s->format && texture->width == held->width &&
+			texture->height == held->height && (kind == PORT_VK_COPY_TARGET ? texture->snapshot :
+			texture->depth_colour && texture->snapshot_of == held))
+			return texture;
+	}
+	return NULL;
+}
+
+/* a new one: an image that copies go into and shaders read, through a view of
+   the texture's format (0x1e reads its alpha as 1). Raw depths are a float a
+   texel, read in all four parts, as the software path's texel read gives a
+   depth texture's (PORT_SHADOW_RAW) */
+static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *s, struct port_vulkan_image const *held,
+	uint64_t draw, DWORD format, int kind)
+{
+	struct port_vulkan_texture *texture = port_vk_texture_room((size_t)held->width * held->height * 4, draw);
+	VkImageCreateInfo image_info;
+	VkImageViewCreateInfo view_info;
+	VkMemoryRequirements requirements;
+	if (!texture)
+		return NULL;
+	memset(texture, 0, sizeof(*texture));
+	memset(&image_info, 0, sizeof(image_info));
+	image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	image_info.imageType = VK_IMAGE_TYPE_2D;
+	image_info.format = kind == PORT_VK_COPY_RAW ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_B8G8R8A8_UNORM;
+	image_info.extent.width = held->width;
+	image_info.extent.height = held->height;
+	image_info.extent.depth = 1;
+	image_info.mipLevels = 1;
+	image_info.arrayLayers = 1;
+	image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+	image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+	image_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	memset(&view_info, 0, sizeof(view_info));
+	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	view_info.format = image_info.format;
+	if (kind == PORT_VK_COPY_RAW)
+		view_info.components.r = view_info.components.g = view_info.components.b = view_info.components.a =
+			VK_COMPONENT_SWIZZLE_R;
+	else if (format == 0x1e)
+		view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
+	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	view_info.subresourceRange.levelCount = 1;
+	view_info.subresourceRange.layerCount = 1;
+	if (!port_vk_image_make(&image_info, &texture->image))
+	{
+		memset(texture, 0, sizeof(*texture));
+		return NULL;
+	}
+	vkGetImageMemoryRequirements(port_vk_device, texture->image, &requirements);
+	view_info.image = texture->image;
+	if (!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &texture->memory) ||
+		vkBindImageMemory(port_vk_device, texture->image, texture->memory, 0) != VK_SUCCESS ||
+		port_vk_create_view(&view_info, &texture->view) != VK_SUCCESS)
+	{
+		vkDestroyImage(port_vk_device, texture->image, NULL);
+		if (texture->memory)
+			vkFreeMemory(port_vk_device, texture->memory, NULL);
+		memset(texture, 0, sizeof(*texture));
+		return NULL;
+	}
+	texture->used = 1;
+	texture->filled = 1;
+	texture->snapshot = kind == PORT_VK_COPY_TARGET;
+	texture->depth_colour = kind != PORT_VK_COPY_TARGET;
+	texture->raw_depths = kind == PORT_VK_COPY_RAW;
+	texture->format = s->format;
+	texture->width = held->width;
+	texture->height = held->height;
+	texture->levels = 1;
+	texture->layers = 1;
+	texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	texture->bytes = (size_t)requirements.size;
+	port_vk_texture_held(texture);
+	return texture;
+}
+
+/* a render target read as a texture by a draw into that same target: once a frame in the menus the
+   game draws over the back buffer with the back buffer's own pixels on a stage. The draw cannot
+   read the image it writes, so the card copies the target's image, as it is before the draw, into
+   an image kept for it (one for each size and format), and the draw reads that. NULL when it could
+   not be made (the caller then goes through the memory) */
+static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler const *s,
+	struct port_vulkan_image *held, uint64_t draw, DWORD format)
+{
+	struct port_vulkan_texture *texture = port_vk_copy_kept(s, held, PORT_VK_COPY_TARGET);
+	VkImageCopy region;
+	if (!texture)
+		texture = port_vk_copy_make(s, held, draw, format, PORT_VK_COPY_TARGET);
+	/* another stage of this draw already has the copy */
+	if (texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw)
+		return texture;
+	/* what the game wrote into the target's memory goes to its image
+	   first; then the image as it is goes to the copy */
+	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
+		return NULL;
+	port_vk_layout(held, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	memset(&region, 0, sizeof(region));
+	region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.srcSubresource.layerCount = 1;
+	region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.dstSubresource.layerCount = 1;
+	region.extent.width = held->width;
+	region.extent.height = held->height;
+	region.extent.depth = 1;
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyImage(port_vk_commands, held->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture->image,
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	texture->snapshot_of = held;
+	texture->snapshot_at = draw;
+	texture->used_at = draw;
+	port_vk_pixel_count[PORT_VKP_TARGET_READS]++;
+	port_vk_carry_count[PORT_CARRY_SNAPSHOTS]++;
+	return texture;
+}
+
+/* for the notes (port_vulkan_depth_colour_counts, port_vulkan_shadow_raw_counts) */
+static struct
+{
+	unsigned long made, left, again;   /* made on the card, left to the way through the memory, made at an earlier draw */
+} port_vk_depth_reads_of[2];           /* a depth buffer's words, a shadow map's raw depths */
+
+/* the depth buffer read as a 32-bit colour texture, as a draw of the menus does once a frame: each
+   texel is the depth buffer's word there, the 24-bit depth above the 8-bit stencil
+   (PORT_DEPTH_WORD), read as blue (the stencil), green, red and alpha (the depth's high byte). The
+   card makes the words itself (card_words.h) and they are copied into a colour image kept for it,
+   one for each depth buffer and format; a shadow map's raw depths likewise. NULL when it cannot be
+   done here (the caller then takes the way through the memory) */
+static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler const *s,
+	struct port_vulkan_image *held, uint64_t draw, DWORD format)
+{
+	int const raw = format == PORT_SHADOW_FORMAT, kind = raw ? PORT_VK_COPY_RAW : PORT_VK_COPY_DEPTH;
+	struct port_vulkan_texture *texture;
+	VkBufferImageCopy region;
+	if (!port_vk_depth_words_ready(held))
+	{
+		port_vk_depth_reads_of[raw].left++;
+		return NULL;
+	}
+	texture = port_vk_copy_kept(s, held, kind);
+	if (!texture)
+		texture = port_vk_copy_make(s, held, draw, format, kind);
+	/* another stage of this draw already has it */
+	if (texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw)
+		return texture;
+	/* what the game wrote into the depth buffer's memory goes to its
+	   image first */
+	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
+		return NULL;
+	/* made from the image as it is now, at an earlier draw (a shadow map is
+	   read by every draw of a light pass) */
+	if (texture->snapshot_of == held && texture->snapshot_changes == held->changes)
+	{
+		texture->snapshot_at = draw;
+		texture->used_at = draw;
+		port_vk_depth_reads_of[raw].again++;
+		return texture;
+	}
+	memset(&region, 0, sizeof(region));
+	region.bufferOffset = port_vk_depth_words(held, raw);
+	region.bufferRowLength = held->width;
+	region.bufferImageHeight = held->height;
+	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.imageSubresource.layerCount = 1;
+	region.imageExtent.width = held->width;
+	region.imageExtent.height = held->height;
+	region.imageExtent.depth = 1;
+	port_vk_memory_barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+		VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	port_time_count(PORT_COUNT_COPIES);
+	vkCmdCopyBufferToImage(port_vk_commands, port_vk_words_buffer, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		1, &region);
+	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	texture->snapshot_of = held;
+	texture->snapshot_at = draw;
+	texture->snapshot_changes = held->changes;
+	texture->used_at = draw;
+	port_vk_pixel_count[PORT_VKP_TARGET_READS]++;
+	port_vk_depth_reads_of[raw].made++;
+	return texture;
+}
+
+/* a parked depth image's words carried: what it drew goes into the carry buffer where the memory
+   has it, as the depth buffer's words, all recorded with no wait. Not with the check (the memory
+   keeps its own copy) or for an image whose rows do not lie as the memory's. 1 when carried */
+static unsigned long port_vk_depth_carried;
+
+static int port_vk_depth_carry(struct port_vulkan_image *image)
+{
+	if (!image->depth || image->swizzled || image->shadow || image->pitch != image->width * 4 ||
+		image->physical >= PORT_VULKAN_CARRY_BYTES ||
+		(uint64_t)image->pitch * image->height > PORT_VULKAN_CARRY_BYTES - image->physical)
+		return 0;
+	if (!port_vk_carry_ready() || !port_vk_depth_words_ready(image) || !port_vk_begin() ||
+		!port_vk_ranges_add(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
+		return 0;
+	port_vk_words_carry(image, port_vk_depth_words(image, 0));
+	port_vk_depth_carried++;
+	return 1;
+}

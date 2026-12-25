@@ -1,5 +1,5 @@
 /* port/graphics/graphics_shapes.c: the shapes a run drew with, kept in a
-   file for the next run (round 373).
+   file for the next run.
 
    A shape of pixel stage is made into a shader and a pipeline when a draw
    first needs it, and the frame waits for that: seconds in a level's first
@@ -162,6 +162,25 @@ static int port_shapes_begun(FILE *file)
 	return at == size && (zero || named);
 }
 
+/* the entries without a first line that stands among them: two games that both
+   find no file each begin it, and the second line would put every entry after
+   it out of its place. How many bytes are left */
+static size_t port_shapes_heads_out(unsigned char *bytes, size_t length, size_t step)
+{
+	size_t at = 0;
+	while (length - at >= sizeof(struct port_shapes_head))
+		if (!memcmp(bytes + at, PORT_SHAPES_NAME, sizeof(PORT_SHAPES_NAME)))
+		{
+			length -= sizeof(struct port_shapes_head);
+			memmove(bytes + at, bytes + at + sizeof(struct port_shapes_head), length - at);
+		}
+		else if (length - at > step)
+			at += step;
+		else
+			break;
+	return length;
+}
+
 /* the list read and opened to add to: the number of its records, size
    bytes each (port_shapes_at gives them), 0 with no list or an empty one.
    At most room of them, those used last */
@@ -172,7 +191,7 @@ int port_shapes_open(size_t size, int room)
 	unsigned char *bytes = NULL, *kept = NULL;
 	size_t step = sizeof(struct port_shapes_entry) + size, length = 0;
 	int entries = 0, whole = 1, foreign = 0, count = 0, i, k;
-	int unread = 0;              /* no memory for it: the file stays as it is (round 379) */
+	int unread = 0;              /* no memory for it: the file stays as it is */
 	long end;
 	FILE *file;
 	port_shapes_close();
@@ -200,8 +219,9 @@ int port_shapes_open(size_t size, int room)
 			unread = !bytes || !places;
 			if (!unread && fread(bytes, 1, length, file) == length)
 			{
-				entries = (int)(length / step);
-				whole = length % step == 0;
+				size_t const good = port_shapes_heads_out(bytes, length, step);
+				entries = (int)(good / step);
+				whole = good == length && good % step == 0;
 			}
 		}
 		else

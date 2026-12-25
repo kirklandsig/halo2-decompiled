@@ -4,12 +4,13 @@ stand for them on a processor that is not an x86 (port/compat/x86_in_c.h), on
 this machine's processor, and compares every answer bit for bit.
 
 The blocks are read from the game's source and the calls from
-port/compat/not_x86/source.py, so that what is compared is what the game runs:
-BLOCKS names the file and the function each is in. x86_in_c_test_blocks.h has a
-function around each block, with the variables it names. The calls that a line
-of that program names and this test does not are the time stamp counter's
-(port/runtime/time_stamp_test.cpp) and two products in plain C. A second
-program does the same for the vector calls of the port's own C files
+port/compat/not_x86/source.py, so that what is compared is what the game runs.
+That program knows a block by its instructions, whatever the variables in it
+are called; here both the block and its call get the names that BLOCKS gives
+them, and x86_in_c_test_blocks.h has a function around each with variables of
+those names. So a name that changes in the source changes nothing here. A line
+of that program's CALLS that is neither in BLOCKS nor in ELSEWHERE is an error.
+A second program does the same for the vector calls of the port's own C files
 (port/compat/not_x86/emmintrin.h), beside the processor's instructions.
 
     python3 port/compat/x86_in_c_test.py [--inputs N] [--every] [--arm]
@@ -23,6 +24,7 @@ over all inputs. It needs clang and a 32-bit C library, and no game data;
 --arm also lld, qemu-arm and an ARM C library."""
 
 import argparse
+import collections
 import concurrent.futures
 import importlib.util
 import platform
@@ -37,38 +39,45 @@ OUT = ROOT / "build" / "port" / "x86-in-c"
 TEST = "port/compat/x86_in_c_test.cpp"
 VECTORS = "port/compat/vectors_test.c"
 
-# the name the test gives a block: the game's file, the function it is in, and
-# which of the function's blocks (most have one; the blocks right behind it go with it)
+# the function of x86_in_c_test_blocks.h: the line of source.py's CALLS (its first word, and which of the lines with
+# that word), and what $1, $2 and so on are called in that function
 BLOCKS = {
-    "real_to_long": ("include/x87_round.h", "real_to_long", 0),
-    "real_truncate": ("include/real_math_types.h", "real_truncate", 0),
-    "floor_to_long": ("include/floor_to_long.h", "floor_to_long_inline", 0),
-    "floor_016ae0": ("src/shader_pass_parameters.cpp", "real_floored_to_long", 0),
-    "floor_texture": ("src/render_filters_and_visibility.cpp", "texture_floor", 0),
-    "floor_180b60": ("src/decal_cluster_spread.cpp", "float_to_int_down", 0),
-    "inverse_sqrt_02b400": ("src/view_projection_and_weather.cpp", "particle_inverse_sqrt", 0),
-    "inverse_sqrt_249170": ("src/particle_spawn_parameters.cpp", "particle_inverse_sqrt", 0),
-    "inverse_sqrt_13b390": ("src/tag_function.cpp", "square_root_ratio_approximate", 0),
-    "highest_bit": ("src/bitset.cpp", "highest_set_bit", 0),
-    "first_bit": ("src/render_visibility_lists.cpp", "first_set_bit", 0),
-    "inverse_sqrt": ("include/reciprocal_normalize.h", "inverse_sqrt_2b96", 0),
-    "pack_color4f": ("src/color_packing.cpp", "pack_color4f", 0),
-    "pack_color3f": ("src/color_packing.cpp", "pack_color3f", 0),
-    "pack_alpha3f": ("src/color_packing.cpp", "pack_alpha_and_color3f", 0),
-    "pack_alpha": ("src/color_packing.cpp", "pack_alpha", 0),
-    "ribbon_pixel": ("src/contrail_rendering.cpp", "ribbon_pixel", 0),
-    "pixel32": ("src/tag_function.cpp", "pixel32_interpolate", 0),
-    "checksum": ("src/checksum_mmx.cpp", "checksum_buffer_mmx", 0),
-    "dot9": ("src/fullscreen_passes.cpp", "block_dot_product9", 0),
-    "distance": ("src/collision_bsp_queries.cpp", "point3f_distance_squared", 0),
-    "points": ("src/matrix_products.cpp", "matrix4x3_apply_to_point_array", 0),
-    "product": ("src/matrix_products.cpp", "matrix4x3_concatenate", 0),
-    "to_matrix": ("src/matrix4x3.cpp", "matrix4x3_to", 0),
-    "between": ("src/animation_channel_decoders.cpp", "animation_codec_blend_screen_rotation_interpolate", 0),
-    "load_first": ("src/animation_graph_lookups.cpp", "first_frame_rotation_unpack", 0),
-    "load_node": ("src/animation_node_sampling.cpp", "quantized_transform_decompress", 0),
-    "shorter": ("src/animation_node_sampling.cpp", "quaternion_blend", 0),
-    "multiply": ("src/animation_node_sampling.cpp", "quaternion_multiply", 0),
+    "real_to_long": ("round", 0, "value result"),
+    "real_truncate": ("truncate", 0, "value"),
+    "floor_to_long": ("floor", 0, "value zero"),
+    "first_bit": ("lowest_bit", 0, "mask result"),
+    "first_bit_or_none": ("lowest_bit_or_none", 0, "mask result"),
+    "highest_bit": ("highest_bit", 0, "value result"),
+    "inverse_sqrt": ("inverse_root", 0, "value result"),
+    "inverse_sqrt_two_ways": ("inverse_root", 1, "value result"),
+    "reciprocal": ("inverse", 0, "value result"),
+    "pack_alpha": ("pack_alpha", 0, "alpha scale pixel"),
+    "pack_color3f": ("pack_color3", 0, "color scale pixel"),
+    "pack_alpha3f": ("pack_alpha_and_color3", 0, "color alpha scale pixel"),
+    "pack_color4f": ("pack_color4", 0, "color scale b g r a pixel"),
+    "pixel32": ("color_between", 0, "first second zero t scale rounding"),
+    "checksum": ("checksum", 0, "seed count buffer no_seed done next"),
+    "dot9": ("dot_product9", 0, "a b result"),
+    "distance": ("distance_squared", 0, "result a b"),
+    "points": ("transform_points", 0, "matrix count done source destination again"),
+    "product": ("transform_product", 0, "a b result"),
+    "to_matrix": ("rotation_to_matrix", 0, "rotation matrix epsilon big one done sign"),
+    "between": ("rotation_between", 0, "a b t result"),
+    "load": ("rotation_load", 0, "packed result"),
+    "load_macro": ("rotation_load_macro", 0, "packed result"),
+    "blend_macro": ("rotation_blend_macro", 0, "a b result t0 t1"),
+    "shorter": ("rotation_blend_shorter", 0, "destination source fraction sign"),
+    "multiply": ("rotation_product", 0, "a b sign result"),
+}
+# the lines that are not tried here, and why
+ELSEWHERE = {
+    ("breakpoint", 0): "stops the program",
+    ("write_back", 0): "nothing to do on another processor",
+    ("time_stamp", 0): "port/runtime/time_stamp_test.cpp",
+    ("time_stamp", 1): "port/runtime/time_stamp_test.cpp",
+    ("time_stamp", 2): "port/runtime/time_stamp_test.cpp",
+    ("scale", 0): "a product in plain C",
+    ("inverse", 1): "port/compat/reciprocal_test.py: the block is the port's own macro",
 }
 
 
@@ -88,23 +97,6 @@ def arm_run():
     return [emulator, "-L", ARM_ROOT]
 
 
-def without_comments(text):
-    return re.sub(r"//[^\n]*|/\*.*?\*/", " ", text, flags=re.S)
-
-
-def block(path, function, index):
-    """The text between the braces of a function's assembly block. The
-    function is found by its body: its name, its parameters and a brace."""
-    text = without_comments((ROOT / path).read_text())
-    start = re.search(r"\b%s\s*\([^;{}]*\)\s*\{" % re.escape(function), text)
-    if not start:
-        sys.exit("%s: no function %s with a body" % (path, function))
-    found = re.compile(r"\b__asm\s*\{[^}]*\}(?:\s*__asm\s*\{[^}]*\})*").findall(text, start.end())
-    if len(found) <= index:
-        sys.exit("%s: %s has no assembly block" % (path, function))
-    return found[index]
-
-
 def source_program():
     spec = importlib.util.spec_from_file_location("not_x86_source", ROOT / "port" / "compat" / "not_x86" / "source.py")
     source = importlib.util.module_from_spec(spec)
@@ -112,17 +104,68 @@ def source_program():
     return source
 
 
-def call(source, path, function, block):
-    """What stands in the block's place in a build for another processor."""
-    found = [new for file, _, pattern, new in source.WHOLE if file == path and function in pattern]
-    if found:
-        return found[0]
-    text = source.short_form([" ".join(line.split()) for line in block[block.index("{") + 1:block.rindex("}")].split("\n")
-                              if line.strip()])
-    text = text or source.CALLS.get((path, function)) or source.CALLS.get((path, None))
-    if not text:
-        sys.exit("port/compat/not_x86/source.py has no call for %s, %s" % (path, function))
-    return text
+def lines_of_calls(source):
+    """{(first word, which of its lines): (the block as CALLS has it, the call)}, every one in BLOCKS or ELSEWHERE"""
+    lines, count = {}, collections.Counter()
+    for word, block, call in source.CALLS:
+        lines[word, count[word]] = block, call
+        count[word] += 1
+    known = {row[:2] for row in BLOCKS.values()} | set(ELSEWHERE)
+    wrong = ["port/compat/not_x86/source.py has a line \"%s\" (number %d of that name) in CALLS that this test does not try. "
+             "Add it to BLOCKS, or to ELSEWHERE with the reason" % (word, i + 1) for word, i in lines if (word, i) not in known]
+    wrong += ["this test tries the line \"%s\" (number %d of that name) of CALLS, and port/compat/not_x86/source.py has no such "
+              "line any more" % (word, i + 1) for word, i in sorted(known) if (word, i) not in lines]
+    if wrong:
+        sys.exit("\n".join(wrong))
+    return lines
+
+
+def source_blocks(source):
+    """{the block as CALLS has it: (the file, its text, the block's own text, its instructions, its names)}, the first of each"""
+    found = {}
+    for path in sorted([*ROOT.glob("src/**/*.cpp"), *ROOT.glob("src/**/*.h"), *ROOT.glob("include/**/*.h")]):
+        code = source.without_comments(path.read_text(errors="surrogateescape"))
+        for start, end, instructions in source.blocks(code):
+            block, names = source.numbered(instructions)
+            found.setdefault(block, (path.relative_to(ROOT).as_posix(), code, code[start:end], instructions, names))
+    return found
+
+
+def names_do_not_matter(source, found):
+    """What source.py has to do when the source is renamed, and when an instruction changes: the faults it shows"""
+    file, _, text, instructions, names = found[next(block for word, block, _ in source.CALLS if word == "highest_bit")]
+    whole, faults = (ROOT / file).read_text(errors="surrogateescape"), []
+    renamed = source.OPERAND.sub(lambda m: "other_" + m.group(0) if m.group(0) in names else m.group(0), whole)
+    try:
+        if "other_" + names[0] not in source.changed(file, renamed):
+            faults.append("a renamed variable is not in the call")
+    except source.Unknown as unknown:
+        faults.append("a renamed variable is an error: %s" % unknown)
+    try:
+        source.changed(file, whole.replace(instructions[0], instructions[0].replace("bsr", "bsf")))
+        faults.append("a block with another instruction is no error")
+    except source.Unknown as unknown:
+        if "no call is known for the assembly block here" not in str(unknown):
+            faults.append("a block with another instruction is not told in plain words: %s" % unknown)
+    return faults
+
+
+def block_text(source, found, names):
+    """a block of the source with the test's NAMES, and the lines that define the macros of the source in it"""
+    file, code, text, instructions, its = found
+    new = dict(zip(its, names))
+    lines = [line if line.lstrip().startswith("#") else source.OPERAND.sub(lambda m: new.get(m.group(0), m.group(0)), line)
+             for line in re.sub(r"\\[ \t]*$", "", text, flags=re.M).split("\n")]
+    before = []
+    for macro in sorted({m.group(0) for m in (re.match(r"[A-Z]\w*", line) for line in instructions) if m}):
+        if macro.startswith("PORT_"):
+            continue
+        choice = re.search(r"^#if[^\n]*\n(?:#define %s\b[^\n]*\n|#else[^\n]*\n)+#endif" % macro, code, re.M)
+        if not choice:
+            sys.exit("%s: a block has the macro %s for an instruction, and its definition (an #if with two #define lines) "
+                     "is not where this test looks for it, in the same file" % (file, macro))
+        before.append("#undef %s\n%s\n" % (macro, choice.group(0)))
+    return "/* %s */\n%s%s\n" % (file, "".join(before), "\n".join(lines))
 
 
 def main():
@@ -133,20 +176,17 @@ def main():
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     source = source_program()
-    for name, where in BLOCKS.items():
-        text, about = block(*where), "/* %s, %s */\n" % where[:2]
-        (OUT / (name + ".inc")).write_text(about + text + "\n")
-        (OUT / (name + ".call")).write_text(about + call(source, where[0], where[1], text) + "\n")
-    # the macros with the ones they are made of: every line for the preprocessor from the first of them to the last
-    header = (ROOT / "include" / "animation_channel_decoders.h").read_text()
-    lines = re.findall(r"^[ \t]*#.*(?:\\\n.*)*", without_comments(header), re.M)
-    of = [i for i, line in enumerate(lines) if "QUANTIZED_ROTATION" in line or "RECIPROCAL" in line]
-    if not of or not lines[of[0] - 1].startswith("#if") or not lines[of[-1] + 1].startswith("#endif"):
-        sys.exit("include/animation_channel_decoders.h: the macros are not where this test looks for them")
-    lines = lines[of[0] - 1:of[-1] + 2]
-    calls = [new for file, _, _, new in source.WHOLE if new.startswith("#define ")]
-    (OUT / "macros.inc").write_text("\n".join(lines) + "\n")
-    (OUT / "macros.call").write_text("\n".join(calls) + "\n")
+    lines, found = lines_of_calls(source), source_blocks(source)
+    for name, (word, which, names) in BLOCKS.items():
+        (block, call), names = lines[word, which], names.split()
+        if block not in found:
+            sys.exit("the game's source has no block \"%s\" (%s) any more: its instructions have changed, or the block is gone. "
+                     "Correct its line in port/compat/not_x86/source.py's CALLS" % (block, word))
+        its = found[block][4]
+        if its and len(its) != len(names):
+            sys.exit("BLOCKS gives \"%s\" %d names, and its block has %d" % (name, len(names), len(its)))
+        (OUT / (name + ".inc")).write_text(block_text(source, found[block], names))
+        (OUT / (name + ".call")).write_text(source.with_names(call, names) + "\n")
 
     arm = arm_run() if args.arm else None
 
@@ -168,7 +208,9 @@ def main():
         lines = (ran.stdout + ran.stderr).splitlines()
         return ran.returncode, [x for x in lines if not x.startswith("  sum ")], [x for x in lines if x.startswith("  sum ")]
 
-    failed = False
+    faults = names_do_not_matter(source, found)
+    print("names in the source: %s" % ("; ".join(faults) or "may change, an instruction may not"))
+    failed = bool(faults)
     names = {"bodies": "every body answers as its block", "vectors": "every vector call as its instruction"}
     jobs = [(kind, level, processor) for kind in names for level in ("0", "2") for processor in ["pc"] + ["arm"] * args.arm]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:

@@ -643,9 +643,11 @@ def load_version_resource():
 def load_past():
     """port/link/past.py as a module (the places past a variable's end)."""
     path = ROOT / "port" / "link" / "past.py"
-    spec = importlib.util.spec_from_file_location("port_link_past", path)
+    # Its readers run in processes of their own. From Python 3.14 on those begin with nothing of this
+    # program but its search path, and find the module there by its file's name.
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod                 # its readers run in processes of their own
+    sys.modules[spec.name] = mod
     sys.path.insert(0, str(path.parent))
     spec.loader.exec_module(mod)
     return mod
@@ -655,9 +657,10 @@ def load_two_programs():
     """port/link/two_programs_test.py as a module (the objects of the Linux and
     the Windows program held against each other)."""
     path = ROOT / "port" / "link" / "two_programs_test.py"
-    spec = importlib.util.spec_from_file_location("two_programs_test", path)
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod                 # its readers run in processes of their own
+    sys.modules[spec.name] = mod
+    sys.path.append(str(path.parent))            # its readers' processes find it there (load_past)
     spec.loader.exec_module(mod)
     return mod
 

@@ -294,9 +294,9 @@ In a split screen match for two under the same conditions, both forms run at the
 time, all sound stopped three times in the first 15 seconds without it, for 5.9 s at the
 longest, and not once with it. With it the sound also went on through one stop of 15.7 s
 in a match for four (18.7 s in the Windows program under Wine) and one of 24.7 s in a late
-campaign level. What stays silent is a stop before the game has begun its first sounds:
-the first 11 seconds or so of a system link match on the PC that hosts it, a match's first
-frames.
+campaign level. What stays silent is a stop before the game has begun its first sounds: in a
+system link match of three copies the first 9 to 16 seconds on each of them, in which the
+match itself had moved on by about one second.
 
 ## Six speakers
 

@@ -1,12 +1,12 @@
-/* port/speed/host/program_test.c: the colour program's code for eight pixels
-   (graphics_pixel.c's port_mix_make), in whichever processor's steps
-   HALO2_PORT_PIXEL_WIDE asks for, against the plan's own steps one after
-   another (port_span_combine). It takes the pixel stage in whole, with
-   host/dark_test.c's random programs and draws; here most programs also
-   choose between two sums, by the highest or the lowest bit of R0's alpha, which
-   the drawn tests have seldom. The registers get random numbers, now and
-   then 0, 1 or a half, and hold no number where the program is said to read
-   nothing.
+/* port/speed/host/program_test.c: the colour program for eight pixels
+   (graphics_pixel.c's port_mix_make), as code in whichever processor's steps
+   HALO2_PORT_PIXEL_WIDE asks for or, with HALO2_PORT_PIXEL_CODE=0, as a list
+   of steps, against the plan's own steps one after another
+   (port_span_combine). It takes the pixel stage in whole, with
+   host/dark_test.c's random programs and draws; here most programs also choose
+   between two sums, by the highest or the lowest bit of R0's alpha, which the
+   drawn tests have seldom. The registers get random numbers, now and then 0, 1
+   or a half, and hold no number where the program is said to read nothing.
 
    Prints "program: <programs> programs, <high> that choose by the highest bit,
    <low> by the lowest, <lanes> lanes compared, <wrong> wrong". A second number
@@ -24,7 +24,7 @@ static float test_number(void)
 
 /* the registers as a span's textures and colours fill them: what the plan
    says is held, no number elsewhere */
-static void test_fill(struct port_pixel_plan const *plan, port_wide8_vec (*s)[4])
+static void test_fill(struct port_pixel_plan const *plan, port_wideh_vec (*s)[4])
 {
 	int slot, part, lane, stage;
 	for (slot = 0; slot < 16; slot++)
@@ -58,11 +58,12 @@ static void test_fill(struct port_pixel_plan const *plan, port_wide8_vec (*s)[4]
 	}
 }
 
-__attribute__((target("sse4.1"))) int main(int argc, char **argv)
+PORT_BUILT_FOR("sse4.1")
+int main(int argc, char **argv)
 {
 	static struct port_pixel_plan plan;
 	static struct port_wide_register __attribute__((aligned(64))) registers;
-	port_wide8_vec (*s)[4] = (port_wide8_vec (*)[4])(void *)registers.s;
+	port_wideh_vec (*s)[4] = (port_wideh_vec (*)[4])(void *)registers.s;
 	unsigned long programs = argc > 1 ? strtoul(argv[1], NULL, 0) : 20000, d, made = 0, high = 0, low = 0, lanes = 0, wrong = 0;
 	unsigned k;
 	for (k = 0; argc > 2 && k < 1000u * (unsigned)atoi(argv[2]); k++)
@@ -86,15 +87,20 @@ __attribute__((target("sse4.1"))) int main(int argc, char **argv)
 			chooses |= (test_pixel.definition.PSRGBOutputs[i] | test_pixel.definition.PSAlphaOutputs[i]) >> 14 & 1;
 		}
 		plan.busy = 0;
-		if (!port_plan_begin_in(&plan, &test_pixel) || !plan.code_eight)
+		if (!port_plan_begin_in(&plan, &test_pixel) || !(plan.code_eight || plan.steps))
 			continue;
 		made++;
 		high += chooses && sign;
 		low += chooses && !sign;
 		test_fill(&plan, s);
-		plan.code_eight(s, got);
-		if (port_pixel_wide_halves())   /* (it does four) */
-			plan.code_eight((port_vec *)(void *)s + 1, (port_vec *)(void *)got + 1);
+		if (plan.steps)
+			PORT_FORM_OF_EIGHT(steps)(plan.steps, (void *)s, (void *)got);
+		else
+		{
+			plan.code_eight(s, got);
+			if (port_form() == PORT_FORM_HALVES)   /* (it does four) */
+				plan.code_eight((port_vec *)(void *)s + 1, (port_vec *)(void *)got + 1);
+		}
 		/* (the plain steps read the draw's constants from the band's registers) */
 		port_pixel_plan_band(&plan, 0, &test_pixel);
 		plan.code = NULL;
@@ -107,3 +113,4 @@ __attribute__((target("sse4.1"))) int main(int argc, char **argv)
 		"%lu wrong\n", made, high, low, lanes, wrong);
 	return wrong != 0;
 }
+PORT_BUILT_END

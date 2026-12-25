@@ -185,6 +185,11 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 {
 	const s_session_description *description = (const s_session_description *)session;
 	char name[32];
+#if GAME_BUILD
+	/* All 32 bytes are sent, to anybody on the network who looks for games. The original leaves behind the end of
+	   the name what the stack held, on a PC now and then addresses of the program. */
+	memset(name, 0, sizeof(name));
+#endif
 	utf16_string_to_utf8_string((const word *)description->name, name, 32);
 	stream_write_checked(stream, description->version, 8);
 	stream_write_checked(stream, description->unlisted, 2);

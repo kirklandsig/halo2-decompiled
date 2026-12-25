@@ -1,0 +1,220 @@
+/* port/graphics/vulkan/driver_code.h: the driver's compiled pipelines, kept for the next start (graphics_code.c has the file) */
+
+/* ---- the driver's finished code, kept for the next start ----
+
+   Every pipeline is asked for with the interface's cache object. The driver
+   looks there first and puts what it had to compile there, and the bytes it
+   gives for the object at the end of this run are what the next one's
+   object begins with (graphics_code.c has the file, and which bytes are
+   given back at all). So a second start waits for no compiler, whichever
+   shapes are made ahead and whichever are not.
+
+   The bytes are asked for and written on a thread of their own, some
+   seconds after a pipeline was made and once more when the device goes:
+   asking for them may take the driver a while, and they are megabytes. The
+   thread is begun by the first pipeline after which the object holds more
+   than its head. The driver that draws on the processor keeps its code in a
+   folder of its own and gives the object nothing (port_code_folder), so
+   there no thread is begun and no file written.
+
+   The interface lets the object be used by several threads at once. */
+#ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
+#define PORT_VK_CODE_REST 20000          /* milliseconds from a pipeline to the writing of its code */
+#endif
+#define PORT_VK_CODE_TRIES 16            /* the pipelines after which an object without a word is looked at again */
+static VkPipelineCache port_vk_code;
+static struct port_code_card port_vk_code_card;
+static pthread_mutex_t port_vk_code_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_vk_code_signal = PTHREAD_COND_INITIALIZER;
+static pthread_t port_vk_code_thread;
+static int port_vk_code_runs;            /* the thread: 0 none, 1 begun, 2 there is none to be had; */
+static int port_vk_code_ends;            /* it is to end: 1 with what is not written yet, 2 without */
+static int port_vk_code_alive;
+static unsigned long port_vk_code_made, port_vk_code_kept;   /* pipelines made, and of them those whose code is written */
+static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
+/* for the notes: the bytes this run began with, those written last, how often */
+static unsigned long port_vk_code_counts[3];
+
+void port_vulkan_code_counts(unsigned long counts[3])
+{
+	pthread_mutex_lock(&port_vk_code_lock);
+	memcpy(counts, port_vk_code_counts, sizeof(port_vk_code_counts));
+	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+static void port_vk_code_open(void)
+{
+	static port_vk_physical_device_properties properties;
+	VkPipelineCacheCreateInfo info;
+	void *bytes;
+	size_t size;
+	port_vk_code = VK_NULL_HANDLE;
+	if (!port_code_wanted())
+		return;
+	memset(&properties, 0, sizeof(properties));
+	vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
+	port_vk_code_card.vendor = properties.vendorID;
+	port_vk_code_card.device = properties.deviceID;
+	port_vk_code_card.driver = properties.driverVersion;
+	memcpy(port_vk_code_card.mark, properties.pipelineCacheUUID, sizeof(port_vk_code_card.mark));
+	bytes = port_code_read(&port_vk_code_card, &size);
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+	info.initialDataSize = size;
+	info.pInitialData = bytes;
+	if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
+	{
+		/* (the driver has no use for them, or no memory: from nothing) */
+		info.initialDataSize = size = 0;
+		info.pInitialData = NULL;
+		if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
+			port_vk_code = VK_NULL_HANDLE;
+	}
+	free(bytes);
+	port_vk_code_counts[0] = (unsigned long)size;
+	port_vk_code_made = port_vk_code_kept = 0;
+	port_vk_code_size = size;
+	port_vk_code_runs = port_vk_code_ends = 0;
+}
+
+/* the object's bytes to the file. An object only grows, by what earlier
+   versions of the port and other settings asked for too: when it has come past
+   the file's most the file goes, and the next start begins from nothing with
+   what it needs itself. Should that alone be too much, as much is kept as
+   there is room for: the interface says that this is whole for the driver
+   too */
+static void port_vk_code_write(void)
+{
+	size_t size = 0;
+	void *bytes;
+	VkResult got;
+	if (vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, NULL) != VK_SUCCESS || !size)
+		return;
+	/* (as many as last time: every pipeline since was found there) */
+	if (size == port_vk_code_size)
+		return;
+	port_vk_code_size = size;
+	if (size > PORT_CODE_BYTES && port_vk_code_counts[0])
+	{
+		port_code_forget();
+		return;
+	}
+	/* (some room more: another thread may be adding to it) */
+	size = size + size / 16 < PORT_CODE_BYTES ? size + size / 16 : PORT_CODE_BYTES;
+	bytes = malloc(size);
+	if (!bytes)
+		return;
+	got = vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, bytes);
+	if ((got == VK_SUCCESS || got == VK_INCOMPLETE) && port_code_write(&port_vk_code_card, bytes, size))
+	{
+		pthread_mutex_lock(&port_vk_code_lock);
+		port_vk_code_counts[1] = (unsigned long)size;
+		port_vk_code_counts[2]++;
+		pthread_mutex_unlock(&port_vk_code_lock);
+	}
+	free(bytes);
+}
+
+static void *port_vk_code_main(void *unused)
+{
+	(void)unused;
+	pthread_mutex_lock(&port_vk_code_lock);
+	for (;;)
+	{
+		struct timespec until;
+		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_kept)
+			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
+		/* (the others that a level brings come right behind the first) */
+		clock_gettime(CLOCK_MONOTONIC, &until);
+		until.tv_sec += PORT_VK_CODE_REST / 1000;
+		until.tv_nsec += PORT_VK_CODE_REST % 1000 * 1000000;
+		if (until.tv_nsec >= 1000000000)
+		{
+			until.tv_nsec -= 1000000000;
+			until.tv_sec++;
+		}
+		while (!port_vk_code_ends &&
+			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
+		{
+		}
+		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_kept)
+			break;
+		port_vk_code_kept = port_vk_code_made;
+		pthread_mutex_unlock(&port_vk_code_lock);
+		port_vk_code_write();
+		pthread_mutex_lock(&port_vk_code_lock);
+	}
+	pthread_mutex_unlock(&port_vk_code_lock);
+	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);
+	return NULL;
+}
+
+/* a pipeline was made with the object (any thread) */
+static void port_vk_code_more(void)
+{
+	size_t size = 0;
+	if (!port_vk_code)
+		return;
+	pthread_mutex_lock(&port_vk_code_lock);
+	if (!port_vk_code_ends)
+	{
+		port_vk_code_made++;
+		if (!port_vk_code_runs && port_vk_code_made <= PORT_VK_CODE_TRIES &&
+			vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, NULL) == VK_SUCCESS &&
+			size > PORT_CODE_DRIVER_HEAD)
+		{
+			port_vk_code_alive = 1;
+			port_vk_code_runs = pthread_create(&port_vk_code_thread, NULL, port_vk_code_main, NULL) == 0 ? 1 : 2;
+		}
+		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_kept + 1)
+			pthread_cond_signal(&port_vk_code_signal);
+	}
+	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+/* the device goes: what is not written yet is written, but not what a device
+   that was lost or hangs has to say; one that hangs may keep the thread, which
+   is then left where it is, as those that make shapes (port_vk_shapes_stop) */
+static void port_vk_code_close(void)
+{
+	pthread_mutex_lock(&port_vk_code_lock);
+	port_vk_code_ends = port_vk_lost || port_vk_hung ? 2 : 1;
+	pthread_cond_signal(&port_vk_code_signal);
+	pthread_mutex_unlock(&port_vk_code_lock);
+	if (port_vk_code_runs == 1)
+	{
+		struct timespec const rest = { 0, 5000000 };
+		int i;
+		for (i = 0; port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE) && i < 400; i++)
+			nanosleep(&rest, NULL);
+		if (port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE))
+		{
+			port_vk_hung = 2;
+			pthread_detach(port_vk_code_thread);
+		}
+		else
+			pthread_join(port_vk_code_thread, NULL);
+	}
+	port_vk_code_runs = 0;
+	if (port_vk_code)
+		vkDestroyPipelineCache(port_vk_device, port_vk_code, NULL);
+	port_vk_code = VK_NULL_HANDLE;
+}
+
+#ifdef __APPLE__
+/* MoltenVK holds one lock of the cache object over a shader's whole compile, so the threads that make shapes ahead
+   took turns, and a draw waited behind all of them. Such a thread first makes its pipeline with no object, which
+   runs beside the others and leaves the compiled code in Metal's own cache; the second making, with the object (for
+   the file), then finds it there and holds the lock for a moment only. HALO2_PORT_MAC_WARM=0: without */
+static __thread int port_vk_code_none;
+static int port_vk_mac_warm(void)
+{
+	static int wanted = -1;
+	if (wanted < 0)
+	{
+		char const *v = getenv("HALO2_PORT_MAC_WARM");
+		wanted = !(v && v[0] == '0' && !v[1]);
+	}
+	return wanted;
+}
+#endif

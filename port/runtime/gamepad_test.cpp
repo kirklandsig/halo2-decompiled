@@ -14,8 +14,9 @@
 
    A second run ("unreadable", HALO2_PORT_TEST_MODE) has two devices
    a plain user may not read (on ARM64, files with mode 000), and a
-   list of their keys as the kernel gives it: a gamepad's and a keyboard's.
-   test.py reads that the first is named, once, and the second is not. */
+   list of their keys and axes as the kernel gives it: a gamepad's and a
+   keyboard's that claims the gamepad's button too. test.py reads that the
+   first is named, once, and the second is not. */
 
 #include "test.h"
 #include "test_root.h"
@@ -106,7 +107,21 @@ static void made_folders(char *path, const char *root, const char *names)
 	}
 }
 
-static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, unsigned int length)
+static void made_file(char *path, const char *name, const char *text)
+{
+	int end = 0;
+	while (path[end])
+		end++;
+	const int folder = end;
+	for (; (path[end] = *name) != 0; end++, name++)
+		;
+	int file = creat(path, 0644);
+	write(file, text, (unsigned int)test_length(text));
+	close(file);
+	path[folder] = 0;
+}
+
+static void made_device(const char *root, const char *names, const char *target, const char *event, const char *keys, const char *axes)
 {
 	char path[1024];
 	made_folders(path, root, "dev/input");
@@ -123,13 +138,8 @@ static void made_device(const char *root, const char *names, const char *target,
 	symlink(target, path);
 #endif
 	made_folders(path, root, names);
-	for (end = 0; path[end]; end++)
-		;
-	for (const char *name = "/key"; (path[end] = *name) != 0; end++, name++)
-		;
-	int file = creat(path, 0644);
-	write(file, keys, length);
-	close(file);
+	made_file(path, "/key", keys);
+	made_file(path, "/abs", axes);
 }
 
 static int run_unreadable()
@@ -137,9 +147,9 @@ static int run_unreadable()
 #ifdef PORT_ARM64_32
 	/* The kernel groups keys by the reader's long. Button 0x130
 	   is bit 48 of word 4 for the host, bit 16 of word 9 below. */
-	static const char pad[] = "7cdb000000000000 0 0 0 0\n", keyboard[] = "10000 0 0 0 fffffffe\n";
+	static const char pad[] = "7cdb000000000000 0 0 0 0\n", keyboard[] = "1000000010000 0 0 0 fffffffe\n";
 #else
-	static const char pad[] = "7cdb0000 0 0 0 0 0 0 0 0 0\n", keyboard[] = "10000 0 0 0 0 0 0 0 fffffffe\n";
+	static const char pad[] = "7cdb0000 0 0 0 0 0 0 0 0 0\n", keyboard[] = "10000 10000 0 0 0 0 0 0 0 fffffffe\n";
 #endif
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals;
@@ -151,8 +161,8 @@ static int run_unreadable()
 	else
 #endif
 	{
-		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "event7", pad, sizeof(pad) - 1);
-		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "event8", keyboard, sizeof(keyboard) - 1);
+		made_device(root, "sys/class/input/event7/device/capabilities", "/dev/mem", "event7", pad, "3003f\n");
+		made_device(root, "sys/class/input/event8/device/capabilities", "/dev/port", "event8", keyboard, "0\n");
 		made_folders(input, root, "dev/input");
 		setenv("HALO2_PORT_INPUT_DIR", input, 1);
 		XInitDevices(1, device_types);

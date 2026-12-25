@@ -7582,8 +7582,9 @@ def loops_kept(ldir, bad):
     read again when an object, or the file itself, is not what it was. The
     rows are the same each time. The words for the check's line; what is
     wrong goes to bad."""
-    spec = importlib.util.spec_from_file_location("port_loops", ROOT / "port" / "link" / "loops.py")
-    loops = sys.modules["port_loops"] = importlib.util.module_from_spec(spec)      # its pool finds it by name
+    spec = importlib.util.spec_from_file_location("loops", ROOT / "port" / "link" / "loops.py")
+    loops = sys.modules["loops"] = importlib.util.module_from_spec(spec)      # its pool finds it by its file's name
+    sys.path.append(str(ROOT / "port" / "link"))
     spec.loader.exec_module(loops)
     kept, objects = ldir / "kept.json", [ldir / ("loops-%s.o" % m) for m in ("plain", "o2", "game")]
     kept.unlink(missing_ok=True)

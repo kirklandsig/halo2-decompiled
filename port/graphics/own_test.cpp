@@ -1,5 +1,5 @@
 /* port/graphics/own_test.cpp: the shapes of the game's own passes made
-   before their draws (round 378: graphics_own.c, graphics_vulkan.c's
+   before their draws (graphics_own.c, graphics_vulkan.c's
    port_vk_own_begin). test.py runs it on both paths, with a list of shapes
    from an earlier run and with none.
 

@@ -1,6 +1,6 @@
 /* port/graphics/host/wide_test.c: the Vulkan backend's record of a
    triangle written from the SSE registers (graphics_vulkan.c's
-   port_vk_record_wide, round 368) on random draws, a host C test of
+   port_vk_record_wide) on random draws, a host C test of
    test.py's (one folder down, so port/link.py, which links every C file
    one level under port/, never takes it into the game). Each draw has a
    random pixel state (stages on and off, their texture modes with the
@@ -206,7 +206,7 @@ static int test_same(float const *a, float const *b, DWORD on, DWORD planes)
 	return -1;
 }
 
-/* round 373: the triangles as vertices in a random order, three each, and
+/* the triangles as vertices in a random order, three each, and
    each triangle's three numbers among them */
 static void test_places(struct port_triangle const *triangles, unsigned count, struct port_vertex_out *vertices,
 	unsigned (*places)[3])
@@ -244,41 +244,34 @@ int main(void)
 	static struct port_triangle triangles[TEST_MOST];
 	static struct port_vertex_out vertices[3 * TEST_MOST];
 	static unsigned places[TEST_MOST][3];
-	static float room[3][TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
+	static float room[2][TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
 	unsigned long placed[2] = { 0, 0 }, placed_counts = 0;
 	static struct port_pixel_state state;
-	float *way[3];
-	unsigned long total = 0, wide = 0, handed = 0, past = 0, different[2] = { 0, 0 }, past_different[2] = { 0, 0 };
-	unsigned long compared = 0, checked_different = 0;
+	float *way[2];
+	unsigned long total = 0, wide = 0, handed = 0, past = 0, different = 0, past_different = 0;
 	long d;
 	int k;
-	for (k = 0; k < 3; k++)
+	for (k = 0; k < 2; k++)
 		way[k] = (float *)(((uintptr_t)room[k] + 15) & ~(uintptr_t)15);
 	for (d = 0; d < TEST_DRAWS; d++)
 	{
 		unsigned count = 1 + test_next() % TEST_MOST, t;
 		size_t first = (size_t)(test_next() % 1000) * PORT_PIXEL_TRIANGLE_FLOATS;
-		unsigned long counts[3][7];
+		unsigned long counts[2][5];
 		test_draw_state(&state);
 		for (t = 0; t < count; t++)
 			test_triangle(&triangles[t], &state);
-		/* 0 the old way; 1 the wide form; 2 the switch's check */
-		for (k = 0; k < 3; k++)
-		{
-			memset(way[k], 0x5a, (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float));
-			port_vulkan_record_triangles(&state, state.depth, k, triangles, count, way[k], first, counts[k]);
-		}
-		/* round 373: the wide form from the triangles' places among
-		   vertices, every float of the wide form's own; and the old way
-		   from the places */
+		/* 0 one number at a time; 1 the wide form; each from triangles
+		   written out and from their places among vertices */
 		test_places(triangles, count, vertices, places);
 		for (k = 0; k < 2; k++)
 		{
 			static float from_places[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
-			unsigned long mine[7];
+			unsigned long mine[5];
+			memset(way[k], 0x5a, (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float));
+			port_vulkan_record_test(&state, k, triangles, NULL, NULL, count, way[k], first, counts[k]);
 			memset(from_places, 0x5a, sizeof(from_places));
-			port_vulkan_record_places(&state, state.depth, k, vertices, (unsigned const (*)[3])places, count, from_places,
-				first, mine);
+			port_vulkan_record_test(&state, k, NULL, vertices, (unsigned const (*)[3])places, count, from_places, first, mine);
 			placed[k] += memcmp(from_places, way[k], (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float)) != 0;
 			placed_counts += memcmp(mine, counts[k], sizeof(mine)) != 0;
 		}
@@ -286,35 +279,28 @@ int main(void)
 		past += counts[0][0];
 		wide += counts[1][1];
 		handed += counts[1][2];
-		compared += counts[2][3];
-		checked_different += counts[2][4];
-		for (k = 1; k < 3; k++)
+		if (counts[1][0] != counts[0][0] && ++past_different <= 5)
+			printf("draw %ld: %lu triangles past level 0 against %lu\n", d, counts[1][0], counts[0][0]);
+		for (t = 0; t < count; t++)
 		{
-			if (counts[k][0] != counts[0][0] && ++past_different[k - 1] <= 5)
-				printf("draw %ld way %d: %lu triangles past level 0 against %lu\n", d, k, counts[k][0], counts[0][0]);
-			for (t = 0; t < count; t++)
-			{
-				DWORD needs = port_pixel_lookup_needs(state.texture_modes, counts[0][5]);
-				int at = test_same(way[k] + t * PORT_PIXEL_TRIANGLE_FLOATS, way[0] + t * PORT_PIXEL_TRIANGLE_FLOATS,
-					counts[0][5], test_weighed(&triangles[t]) ? counts[1][6] | needs : needs);
-				if (at >= 0 && ++different[k - 1] <= 5)
-					printf("draw %ld triangle %u way %d: float %d is %a against %a\n", d, t, k, at,
-						(double)way[k][t * PORT_PIXEL_TRIANGLE_FLOATS + (unsigned)at],
-						(double)way[0][t * PORT_PIXEL_TRIANGLE_FLOATS + (unsigned)at]);
-			}
+			DWORD needs = port_pixel_lookup_needs(state.texture_modes, counts[0][3]);
+			int at = test_same(way[1] + t * PORT_PIXEL_TRIANGLE_FLOATS, way[0] + t * PORT_PIXEL_TRIANGLE_FLOATS,
+				counts[0][3], test_weighed(&triangles[t]) ? counts[1][4] | needs : needs);
+			if (at >= 0 && ++different <= 5)
+				printf("draw %ld triangle %u: float %d is %a against %a\n", d, t, at,
+					(double)way[1][t * PORT_PIXEL_TRIANGLE_FLOATS + (unsigned)at],
+					(double)way[0][t * PORT_PIXEL_TRIANGLE_FLOATS + (unsigned)at]);
 		}
 	}
-	test_check("the old way's bits", different[0] == 0);
-	test_check("the old way's count past level 0", past_different[0] == 0);
+	test_check("the wide form's bits are those of one number at a time", different == 0);
+	test_check("and so is its count past level 0", past_different == 0);
 	test_check("the record from the triangles' places among vertices is the record from them written out",
 		placed[0] == 0 && placed[1] == 0);
 	test_check("and its counts are the same", placed_counts == 0);
-	test_check("the check takes the old way's record and finds none different", different[1] == 0 &&
-		past_different[1] == 0 && compared == wide && checked_different == 0);
 	test_check("both forms met, and both answers", wide > total / 2 && handed > total / 50 && past > total / 50 &&
 		past < total);
-	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu, compared by the check %lu\n",
-		total, wide, handed, past, different[0], compared);
+	printf("random records %lu: %lu written wide, %lu one at a time, %lu past level 0; different %lu\n", total, wide,
+		handed, past, different);
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

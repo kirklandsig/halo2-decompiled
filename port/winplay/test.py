@@ -11214,6 +11214,9 @@ def driven_pieces():
     first, lines, opts = d.followed_text(play, driver, script, [], "easy")
     ours = "MENUS" in vars(driver)
     assert lines and (not ours or opts == ["menus=new:easy"]), (len(lines), opts)
+    two = os.path.join(os.path.dirname(script), "split-campaign.txt")       # (a campaign for two: the lobby's own way, both gamepads)
+    if ours and os.path.isfile(two):
+        assert d.followed_text(play, driver, two, [], "easy")[1:] == ([], ["menus=shared:easy"]), d.followed_text(play, driver, two, [], "easy")[1:]
     with scratch_folder() as folder:
         followed, log, held = (os.path.join(folder, n) for n in ("followed.txt", "drive.log", "held.txt"))
         for path, text in ((followed, first), (held, "\n".join(lines) + "\n")):
@@ -11238,6 +11241,7 @@ def driven_pieces():
             made = driver.BESIDE[0].get()
             table = type(made).menus.__globals__["MENUS"]
             assert set(d.ONLINE_MENUS) <= set(table) and table is not driver.MENUS, "the press is not in the playing copy"
+            assert driver.WATCHES.count("g_tag_instances") == 1, "arms.py cannot find a weapon's definition"
             driver.end(view)
         for i in range(50):
             view.take(None, i / 10.0, 7, ["a line"] if i == 49 else [])
@@ -11570,9 +11574,21 @@ def driven_loose_arms():
     loaded weapon that nobody carries, by the game's own list, in place of the
     falls it remembers; a fight fought with nothing waits for one close by; one
     gone to is not gone to again at once; and with rounds left, or on an earlier
-    level, nothing changes."""
-    arms, pool = load_script("winplay_arms_test", os.path.join(HERE, "arms.py")), 0x10000
+    level, nothing changes. What a weapon is it reads from its definition."""
+    arms, pool, table = load_script("winplay_arms_test", os.path.join(HERE, "arms.py")), 0x10000, 0x80000
     held, records = {}, {}
+
+    def define(kind, most=0, does=0, triggers=1, barrel=0, recovers=0.05):
+        at = 0x90000 + 0x1000 * kind
+        records.update({table + 16 * kind + 8: struct.pack("<I", at), at + 0x900 + arms.MOST: struct.pack("<h", most),
+                        at + 0xa00 + arms.TRIGGER: struct.pack("<2h", does, barrel),
+                        at + 0xb00 + arms.BARREL * barrel + arms.RECOVERS: struct.pack("<f", recovers),
+                        at + arms.LISTS: struct.pack("<iIiIiI", 1 if most else 0, at + 0x900, triggers, at + 0xa00, 2 * triggers, at + 0xb00)})
+    define(7, 30)
+    define(8)
+    define(9)
+    define(10, 18, 4, barrel=1, recovers=0.35)
+    define(33, triggers=0)              # (a blade)
 
     def lay(i, place, rounds=(0, 0), spent=0.0, kind=7, sort=2, parent=0xffffffff, flags=1):
         raw = bytearray(0x240)
@@ -11607,6 +11623,18 @@ def driven_loose_arms():
         def dry(self):
             return self.s["rounds"] == (0, 0) and not self.s.get("fresh")
 
+        def actors(self, seconds, tick, reads, pos, fw):
+            self.calls.append("actors")
+
+        def single(self):
+            return "own"
+
+        def trigger(self, f, tick, fire):
+            return names["PULL"], names["PULL_ON"]
+
+        def calm(self, tick):
+            return not self.s.get("hit")
+
         def later_sample(self, seconds, tick, reads, scripts, pos, fw):
             self.calls.append("sample")
 
@@ -11626,6 +11654,9 @@ def driven_loose_arms():
             self.calls.append("back")
             return True
 
+        def restored(self, seconds, tick, pos):
+            return self.o.get("restore_stand", 300)
+
         def run_for(self, seconds, tick, pos, why, most=None):
             self.calls.append("run")
 
@@ -11636,16 +11667,20 @@ def driven_loose_arms():
             return "own"
 
         def take(self, tick, pos, fw):
+            self.s["took"] = self.s.get("take")             # (what add()'s rule has begun before it)
             self.s["take"] = {"t0": tick, "place": self.s["fallen"].pop()[0]} if self.s["fallen"] else getattr(self, "take_own", None)
             return bool(self.s["take"])
 
         def fight(self, seconds, tick, pos, fw, stand=False):
             self.calls.append("fight")
+            self.fought = self.o
             return True
     armoured = {}
-    names = {"ARMOURED": armoured, "HELD": "held", "POOL": "pool", "magazine_specs": lambda i: ["kind%d" % i], "charged": lambda reads, i: reads.get("charged%d" % i)}
+    names = {"ARMOURED": armoured, "HELD": "held", "POOL": "pool", "VOLUMES": "volumes", "magazine_specs": lambda i: ["kind%d" % i],
+             "charged": lambda reads, i: reads.get("charged%d" % i), "weapon_specs": lambda i: ("h%d" % i, "c%d" % i, "s%d" % i),
+             "PULL": 12, "PULL_ON": 5, "rounds": lambda reads, blade=None: [(reads.get("c%d" % i), reads.get("s%d" % i)) for i in range(4)]}
     assert not arms.add(Own, {}) and arms.add(Own, names) and not arms.add(Own, names), "added without the list, or twice"
-    here, reads = (0.0, 0.0, 0.0), {"pool": pool, "kind0": 9, "charged0": True, "kind1": 7, "charged1": False}
+    here, reads = (0.0, 0.0, 0.0), {"pool": pool, arms.TABLE: table, "volumes": 112}
     lay(3, (1.0, 0.0, 0.0))                                     # (empty, by a definition whose weapons have magazines)
     lay(4, (1.5, 0.0, 0.0), (0, 30), parent=0x1230005)          # (somebody carries it)
     lay(5, (1.2, 0.0, 0.0), (0, 30), sort=0)                    # (no weapon)
@@ -11654,7 +11689,8 @@ def driven_loose_arms():
     lay(8, (6.0, 0.0, 0.1), (60, 30))
     lay(9, (3.0, 0.0, 0.1), spent=0.4, kind=8)                  # (sixty hundredths of a charge)
     lay(10, (2.0, 0.0, 0.0), (0, 5))                            # (not worth the way)
-    lay(11, (2.5, 0.0, 0.0), kind=12)                           # (nobody knows: after those that are known)
+    lay(14, (0.6, 0.0, 0.0), (0, 30), kind=12)                  # (its definition cannot be read)
+    lay(13, (0.4, 0.0, 0.0), (0, 80), kind=33)                  # (a blade)
     d = Own()
     for later, have, spent in ((112, (0, 0), True), (112, (0, None), True), (112, (0, 9), False), (None, (0, 0), False)):
         d.s.update({"later": later, "rounds": have, "fresh": 5})        # (one just picked up, by what is read of it)
@@ -11663,12 +11699,13 @@ def driven_loose_arms():
     d.s.pop("fresh")
     d.later_sample(0.0, 100, reads, None, here, here)
     assert d.s["fallen"] == [((3.0, 0.0, struct.unpack("<f", struct.pack("<f", 0.1))[0]), 100)] and d.calls == ["sample"], d.s
-    assert len(d.said) == 1 and "6 weapons lie about: one with 60" in d.said[0], d.said
+    assert len(d.said) == 1 and "5 weapons lie about: one with 60" in d.said[0], d.said
     assert not d.fight(0.0, 101, here, here) and d.calls == ["sample"], "it fought with nothing, a weapon 3.0 away"
     assert d.take(102, here, here) and not d.fight(0.0, 103, here, here), d.s
     assert d.fight(0.0, 102 + 301, here, here), "it never fights again"
-    # the one gone to is left out; then the farther one, for which no fight waits and which is walked to over a way; then the
-    # unknown behind a hole, over a way too; none left; and later the first again
+    # the one gone to is left out; then a full one behind a hole, over a way; then the farther one, for which no fight waits,
+    # over a way too; none left; and later the first again
+    lay(11, (2.5, 0.0, 0.0), kind=8)
     got, ways = [], []
     for tick in (500, 1200, 1850):
         d.s["take"] = None
@@ -11682,9 +11719,9 @@ def driven_loose_arms():
             d.later_walk(0.0, tick + 2, reads, here, here, goal)
         ways.append(d.calls[:])
         d.later_walk(0.0, tick + 2 + arms.LONG + 1, reads, here, here, 9001)     # (never come to: given up)
-    assert got == [(6.0, False, True), (2.5, False, False), (None, False, True)], got
+    assert got == [(2.5, False, False), (6.0, False, True), (None, False, True)], got
     assert [[c if isinstance(c, str) else round(c[1], 1) for c in w] for w in ways] == [
-        [6.0] * 3 + ["walk"] * 2, [2.5] * 3 + ["walk"] * 2, ["walk"] * 5], ways
+        [2.5] * 3 + ["walk"] * 2, [6.0] * 3 + ["walk"] * 2, ["walk"] * 5], ways
     d.s["take"] = None
     d.later_sample(0.0, 102 + arms.AGAIN, reads, None, here, here)
     assert round(d.s["fallen"][0][0][0], 1) == 3.0, d.s
@@ -11712,46 +11749,71 @@ def driven_loose_arms():
     g.s["actors"] = [(1, 137, 4, (2.0, 0.0, 4.0), 3, 2.0), (2, 137, 4, (3.0, 0.0, 4.0), 3, 1.0)]
     assert arms.carried(g, {}) == [(1, 137, 4, (2.0, 0.0, 6.4), 3, 2.0), g.s["actors"][1]], arms.carried(g, {})
     # between two it stays with the one it chose, until the other is nearer by more than a step
-    two = [(1, (2.0, 0.0, 0.0), 50, True), (2, (-2.5, 0.0, 0.0), 50, True)]
+    two = [(1, (2.0, 0.0, 0.0), 50), (2, (-2.5, 0.0, 0.0), 50)]
     assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last)[0] for x, last in ((0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]
-    deep = [(1, (2.0, 0.0, z), 50, True) for z in (-1.4, 1.4)]          # (up 1.4 is a way; out of a trench as deep there may be none)
+    deep = [(1, (2.0, 0.0, z), 50) for z in (-1.4, 1.4)]          # (up 1.4 is a way; out of a trench as deep there may be none)
     assert not arms.choice(deep[:1], here, {}, 10) and arms.choice(deep[1:], here, {}, 10)
     assert arms.choice(two, here, {}, 10, None, 38)[0] == 1 and arms.choice(two, here, {}, 10, None, 39) is None, "for the same again"
-    # full, of a kind the unit has carried and that fires from a charge
-    lay(12, (0.5, 0.0, 0.0), kind=9)
-    assert (0x10c << 16 | 12, (0.5, 0.0, 0.0), 100, True) in arms.lying(d, pool, d.s["charged_kinds"])
     for more in ({"rounds": (40, 0)}, {"later": None}, {"take": {"t0": 1}}):
         e = Own()
         e.s.update(more)
         e.later_sample(0.0, 100, reads, None, here, here)
         assert e.s["fallen"] == [((1.0, 1.0, 0.0), 5)] and not e.said, (more, e.s)
-    # a weapon in hand that ten pulls of the trigger cost nothing: as good as none, and no other of its kind is gone to
+    # with a few rounds left the unit fetches one too, the poorer weapon into its hand first: where nobody is at it, or before the
+    # fight goes on where one lies close by, for so long at the most; not while it is hit, one a way off
+    for rounds, hit, x, spare in (((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
+                                  ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
+        c = Own()
+        c.send = c.calls.extend
+        c.s.update({"rounds": rounds, "hit": hit, "loose": (9, (x, 0.0, 0.0), 85), "fallen": [], "loose_went": {}})
+        c.take_own = None
+        fights = [bool(c.fight(0.0, 99, here, here))]
+        c.take(100, here, here)
+        c.s["take"] = begun = c.s.get("took")
+        fights += [bool(c.fight(0.0, tick, here, here)) for tick in (101, 101 + arms.FETCH)]
+        assert (begun or {}).get("spare") is spare and fights == [x > arms.QUICK or spare is None, spare is None, True], (rounds, hit, x, fights)
+        # (and what is left is fired from close by only, by a unit that goes up for a blow after the first burst)
+        assert (c.fought["fight_range"], c.fought.get("charge")) == ((9.0, None) if sum(rounds) > arms.SCANT else (arms.NIGH, 1)), (rounds, c.fought)
+        assert c.o is Own.o, "the rule outlived the fight's step"
+        # (nor does it stand at a checkpoint for more than its shield)
+        assert c.restored(0.0, 100, here) == (0 if sum(rounds) <= arms.SCANT else 300) and c.o is Own.o, rounds
+    # on the third level the driver's own rule goes to where enemies fell: it is told of those places that have something to fire,
+    # and not again of the one it has gone to; not with rounds left, and not on the sixth
+    for volumes, rounds, places in ((52, (0, 0), [3.0, 2.5, 6.0]), (52, (9, 0), [1.0]), (123, (0, 0), [1.0])):
+        c = Own()
+        c.s.update({"later": None, "rounds": rounds})
+        c.actors(0.0, 100, dict(reads, volumes=volumes), here, here)
+        assert sorted(round(x[0][0], 1) for x in c.s["fallen"]) == sorted(places), (volumes, rounds, c.s["fallen"])
+        if len(places) > 1:
+            c.take(101, here, here)
+            c.s["take"] = None
+            c.actors(0.0, 100 + arms.EVERY, dict(reads, volumes=volumes), here, here)
+            assert len(c.s["fallen"]) == len(places) - 1, c.s["fallen"]
+    # what a weapon is: one that fires once a pull is pulled as such from the first, on every level; one held for its shots is not;
+    # and where the definition is not read the driver goes by what it has seen itself. A blade's charge counts for nothing, and
+    # one that fires from a charge is counted by that alone: its other count holds what it likes
     b = Own()
-    lay(13, (0.4, 0.0, 0.0), (0, 80), kind=33)
-    few = arms.PULLS - 1
-    for tick, pulls, left in ((100, 0, 50), (110, few, 49), (120, 2 * few, 49), (130, 2 * few + 1, 49)):
-        b.s.update({"rounds": (left, 0), "weapon": 7, "pulls": pulls, "looked_round": -100})
-        b.later_sample(0.0, tick, dict(reads, held=2, kind2=33), None, here, here)
-        assert b.dry() is (pulls > 2 * few) and b.s["fallen"] == [((1.0, 1.0, 0.0), 5)] or pulls > 2 * few, (tick, b.s)
-    assert b.dry() and b.s["no_guns"] == {33} and b.s["fallen"][0][0][0] == 0.5, b.s
-    # (and a gun after all, as soon as one of the kind loses rounds; but a blade loses some of its charge too, at a stroke
-    # that meets an enemy, and not twice at once)
-    for tick, left, foe, blade in ((140, 48, 2.0, True), (200, 47, 2.0, True), (204, 46, 2.0, False), (300, 46, 9.0, True), (340, 45, 9.0, False)):
-        if blade and foe == 9.0:
-            b.s["no_guns"].add(33)
-        b.s.update({"rounds": (left, 0), "looked_round": -100, "actors": [[5, 9, 3, (foe, 0.0, 0.0), 3, 1.0]]})
-        b.later_sample(0.0, tick, dict(reads, held=2, kind2=33), None, here, here)
-        assert b.dry() is blade and b.s["no_guns"] == ({33} if blade else set()), (tick, b.s)
-    b.s["actors"] = []
-    # one that fires from a charge is counted by that alone: the other count holds what it likes
-    kinds, raw = {33: True}, bytearray(0x240)
-    struct.pack_into("<I", raw, 0, 33)
+    define(6, 0, 2)
+    assert b.trigger({}, 100, 0) == [(0, "up right-trigger")] and b.s["trigger"] is False, "pulled with nothing in it"
+    b.s["rounds"] = (30, 0)
+    for kind, once, pulls in ((10, True, (13, 10)), (6, True, (6, 3)), (7, False, (12, 5)), (12, "own", (12, 5)), (33, False, (12, 5))):
+        b.actors(0.0, 100, dict(reads, held=2, kind2=kind), here, here)
+        assert b.single() is once and b.calls[-1] == "actors" and b.trigger({}, 100, 0) == pulls, (kind, b.s, b.trigger({}, 100, 0))
+    assert (names["PULL"], names["PULL_ON"]) == (12, 5)
+    b.actors(0.0, 100, dict(reads, kind0=33, kind1=9, kind2=7), here, here)
+    count = {"kind0": 33, "c0": 80, "s0": 0.2, "kind1": 9, "c1": 42, "s1": 0.25, "charged1": True, "kind2": 7, "c2": 12, "s2": 0.0, "charged2": False}
+    assert names["rounds"](count) == [(0, 1.0), (0, 0.25), (12, 0.0), (None, None)], names["rounds"](count)
+    raw = bytearray(0x240)
     struct.pack_into("<f", raw, arms.SPENT, 0.25)
-    struct.pack_into("<2h", raw, arms.COUNTS, 42, 0)
-    assert arms.left_in(bytes(raw), kinds) == (75, True) and arms.left_in(bytes(raw), {}) == (75, True), arms.left_in(bytes(raw), {})
-    read = arms.counted({"rounds": lambda reads, blade=None: [reads.get(k) for k in ("c0", "c1", "c2", "c3")],
-                         "weapon_specs": lambda i: ("h%d" % i, "c%d" % i, "s%d" % i), "charged": lambda reads, i: reads.get("charged%d" % i)})
-    assert read({"c0": 42, "c1": 42, "charged0": True, "charged1": False}) == [0, 42, 0, None][:2] + [None, None], "not by its charge"
+    struct.pack_into("<2h", raw, arms.COUNTS, 42, 3)
+    assert [arms.left_in(bytes(raw), {"charged": c}) for c in (True, False)] == [75, 45]
+    # (another level's definitions have the same numbers for other things)
+    define(7, 18, 1)
+    b.actors(0.0, 100, dict(reads, held=2, kind2=7), here, here)
+    was = b.single()
+    b.actors(0.0, 100, dict(reads, held=2, kind2=7, volumes=79), here, here)
+    assert (was, b.single()) == (False, True), "kept from the level before"
+    define(7, 30)
     # a grenade at an armoured one, as long as the unit has any, and not beside a friend
     d.s.update({"armoured": {62}, "grenades": (0, 2), "actors": [[5, 62, 3, (4.0, 0.0, 0.0), 3, 0.8]]})
     foe, thrown = d.s["actors"][0], [d.throw({}, tick, here, 4.0, d.s["actors"][0]) for tick in (100, 110, 100 + arms.THROWN)]
@@ -11846,7 +11908,7 @@ def driven_loose_arms():
     d.s["loose"] = None
     d.later_sample(0.0, 9000, {}, None, here, here)
     assert d.s["fallen"] == [], "a list that is not read gives none"
-    return "of 9 things that lie there the one with 60 left, then 90, then the unknown"
+    return "of 9 things that lie there the one with 60 left, then the full one behind a hole, then 90"
 
 
 @check
@@ -12018,6 +12080,144 @@ def driven_boarding():
         d.later_board(0.0, 70, {}, here, here, (60,))
         assert d.calls[-1] == "board" and len(d.sent) == 3
     return "the car first, then blows alone every %d ticks" % boarding.BLOW
+
+
+@check
+def driven_checkpoint():
+    """checkpoint.py: a small world in which the game waits 240 ticks to make
+    a checkpoint, by its own rule for enemies: the unit goes back round a
+    corner and gets it, and one without the rule, which walks on, does not. It
+    stands still with nobody in the way, and does not stop on a ship, in a
+    seat, with a low shield, for one at arm's length, or for a request that
+    comes too soon after a checkpoint."""
+    cp = load_script("winplay_checkpoint_test", os.path.join(HERE, "checkpoint.py"))
+
+    class Own:
+        """What add() finds of the driver, in a corridor along x with a corner at 0: who stands past 0 is seen from (9, 0)."""
+        def __init__(self, x=1.0, foe=(9.0, 0.0, 0.0)):
+            self.at, self.x, self.tick, self.stage, self.since, self.safe, self.saw, self.made = [], x, 1000, 1, 1000, 0, 1000, None
+            self.goals, self.foe, self.said, self.sent = (9000, "there"), foe, [], []
+            self.s = {"later": 75, "goal": 0, "checkpoint": 0, "vit_now": (30.0, 70.0, 1.0, 1.0),
+                      "trail": [(-8.0 + 0.5 * n, 0.0, 0.0) for n in range(int(2 * (x + 8.0)) + 1)]}
+
+        def later_level(self):
+            return {"waits": {"there": (("stand", 1), ("aboard", 1))}}
+
+        def later_sample(self, *more):
+            pass
+
+        def enemy(self, team):
+            return team != 1
+
+        def sees(self, a):
+            return a[4] > 0
+
+        def send(self, lines):
+            self.sent += lines
+
+        def log(self, line):
+            self.said.append(line)
+
+        def where(self, p):
+            return "%.1f" % p[0]
+
+        def shield(self, seconds, tick, pos, fw):
+            return False
+
+        def fight(self, seconds, tick, pos, fw):
+            return abs(self.foe[0] - pos[0]) < 9.0
+
+        def fight_end(self, tick, why):
+            self.s["fight"]["on"] = False
+
+        def retreat_step(self, tick, pos, fw):
+            path = self.s["retreat_path"]
+            while path and abs(path[0][0] - pos[0]) < 0.45:
+                path.pop(0)
+            if path:
+                self.x -= 4 * 0.066
+            return bool(path)
+
+        def play(self, ticks, walks=0.05):
+            """The world for so many ticks: the unit's own rules, else it walks on; and the game's look every eleven."""
+            for self.tick in range(self.tick, self.tick + ticks, 4):
+                pos, d = (self.x, 0.0, 0.0), abs(self.foe[0] - self.x)
+                if self.x > 0.0:
+                    self.saw = self.tick
+                self.s["actors"] = [(5, 58, 7, self.foe, 3 if self.x > 0.0 else 0, 1.0)]
+                self.later_sample(0.0, self.tick, {cp.STAGE: self.stage, cp.SINCE: self.since}, None, pos, None)
+                if not self.shield(0.0, self.tick, pos, None) and not self.fight(0.0, self.tick, pos, None):
+                    self.x += 4 * walks
+                self.at.append(self.x)
+                if self.stage == 1 and self.tick % 12 == 0:
+                    self.safe = 0 if d < 4.0 or d < 12.0 and self.tick - self.saw < 90 or d < 15.0 and self.x > 0.0 else self.safe + 1
+                    if self.safe == 3:
+                        self.stage, self.made = 0, self.tick
+                    elif self.tick - self.since >= 240:
+                        self.stage = 0
+    without = Own()
+    without.play(400)
+    kept = type("Kept", (Own,), {})
+    names = {"WATCHES": ["a", cp.STAGE]}
+    assert cp.add(kept, names) and not cp.add(kept, names) and names["WATCHES"] == ["a", cp.STAGE, cp.SINCE, cp.HOLDS], names
+    assert not cp.add(type("Less", (), {}), names), "added to a driver that has nothing of it"
+    unit = kept()
+    unit.play(400)
+    assert without.made is None and unit.made and min(unit.at) < -1.0 and unit.at[-1] > 0.0, (without.made, unit.made, min(unit.at), unit.at[-1])
+    assert "keeping" not in unit.s and unit.s["return"] and unit.s["return"][-1][0] == 1.0, unit.s.get("return")
+    assert len([l for l in unit.said if "waits to make" in l]) == 1 and any("has made its checkpoint" in l for l in unit.said), unit.said
+    # near the middle of its volume the driver asks for no way back, only for a fight: the rule holds there too
+    near = kept()
+    near.shield, near.s["fight"] = lambda *a: False, {"on": True}
+    near.play(400)
+    assert near.made and min(near.at) < -1.0 and near.s["fight"] == {"on": False}, (near.made, near.at)
+    # nobody in the way: it stands still until the checkpoint is made
+    calm = kept(foe=(30.0, 0.0, 0.0))
+    calm.play(60)
+    assert calm.made and set(calm.at[:9]) == {1.0}, (calm.made, calm.at)
+    # where it does not stop
+    for change in ({"goal": 1, "later_step": {"there": (1, 0)}}, {"seat": {"seat": 0}}, {"vit_now": (30.0, 70.0, 1.0, 0.2)}, {"later": None},
+                   {"checkpoint": 950}, {"kept_at": 900}, {"retreat": 990}):
+        one = kept()
+        one.s.update(change)
+        one.play(20)
+        assert "keeping" not in one.s and not one.said, change
+    beside = kept(foe=(2.0, 0.0, 0.0))
+    beside.play(20)
+    assert not beside.said, "it turned its back on one at arm's length"
+    beside.foe = (30.0, 0.0, 0.0)               # (that one is beaten: the rest of the time is used)
+    beside.play(60)
+    assert beside.made and len(beside.said) == 2, (beside.made, beside.said)
+    # and with one in the way that only the game has found
+    told = kept()
+    told.s["actors"] = [(5, 58, 7, (20.0, 0.0, 0.0), 0, 1.0)]
+    for tick, holds in ((1000, cp.NOBODY), (1004, 77), (1000 + cp.LOOK, 77)):
+        told.later_sample(0.0, tick, {cp.STAGE: 1, cp.SINCE: 1000, cp.HOLDS: holds}, None, (1.0, 0.0, 0.0), None)
+        assert told.shield(0.0, tick, (1.0, 0.0, 0.0), None) and bool(told.s.get("retreat_path")) is (tick == 1000 + cp.LOOK), tick
+    # nor in a lift, as long as that carries it
+    ride = kept()
+    for tick, z in ((1000, 0.0), (1004, 1.0), (1008, 2.0), (1012, 2.0), (1008 + cp.SINCE_LIFT, 2.0)):
+        ride.s["actors"] = []
+        ride.later_sample(0.0, tick, {cp.STAGE: 1, cp.SINCE: 1000}, None, (1.0, 0.0, z), None)
+        assert ride.shield(0.0, tick, (1.0, 0.0, z), None) is (tick in (1000, 1008 + cp.SINCE_LIFT)), tick
+    # one that stays in the way: after the request's time the unit goes on, and does not wait for the next one at once
+    held = kept()
+    held.s["trail"] = [(1.0, 0.0, 0.0)]
+    held.play(8)
+    assert held.made is None and "keeping" not in held.s and len(held.said) == 2 and held.s["kept_at"] == 1000, held.said
+    # (and not back to one that it left behind)
+    held = kept()
+    held.s["trail"] = [(-6.0, 0.0, 0.0), (-3.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
+    held.s["actors"] = [(5, 58, 7, (9.0, 0.0, 0.0), 3, 1.0), (6, 58, 7, (-7.0, 0.0, 0.0), 0, 1.0)]
+    held.later_sample(0.0, 1000, {cp.STAGE: 1, cp.SINCE: 1000}, None, (3.0, 0.0, 0.0), None)
+    held.shield(0.0, 1000, (3.0, 0.0, 0.0), None)
+    assert held.s["retreat_path"] == [(0.0, 0.0, 0.0)], held.s
+    assert cp.way_back([(-3.0, 0.0, 0.0), (0.0, 0.0, 0.0)], (1.0, 0.0, 0.0), [(-4.0, 0.0, 0.0)], 9.0) == [], "toward the enemy"
+    # (up and down a hall and back again: the way is the hall's length, not the trail's)
+    hall = [(-0.5 * n, 0.0, 0.0) for n in range(17)]
+    loops = cp.way_back(hall[::-1] + hall + hall[::-1], (0.0, 0.0, 0.0), [(5.0, 0.0, 0.0)], 9.0)
+    assert loops[-1] == (-8.0, 0.0, 0.0) and len(loops) <= 9, loops
+    return "behind the corner at %.1f, made after %d ticks" % (min(unit.at), unit.made - unit.since)
 
 
 @check

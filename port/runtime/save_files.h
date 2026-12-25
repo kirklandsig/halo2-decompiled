@@ -15,6 +15,8 @@ struct port_file
 	int is_save_write; /* flush this file before closing it */
 	int failed;      /* a write did not work */
 	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (port_behind_add) */
+	off_t copy_length; /* a map's copy: the length the game gives its file; else 0 */
+	off_t promised;  /* that length, where the file itself is shorter (port_length_costs) */
 	int beside;      /* such a file's descriptor for the flushes beside the game, or -1 */
 	DWORD behind;    /* under port_flusher_lock: its bytes written since its last flush began, */
 	int owed;        /* the errno of a flush that failed, for the next write to give, */

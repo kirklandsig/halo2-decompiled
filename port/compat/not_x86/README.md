@@ -16,7 +16,7 @@ repository's source. There are two kinds of ARM program:
 
 | File | What it is for |
 | --- | --- |
-| `source.py` | copies of the 86 source files that have such blocks, with a call of a C body in each block's place, of two in which a member that threads share is made volatile, and of four that call a function by a declaration that only an x86 lets pass; and the option that makes the compiler read them. `source.py OUT --list` prints every place |
+| `source.py` | copies of the 86 source files that have such blocks, with a call of a C body in the place of each block, known by its instructions whatever its variables are called, of two in which a member that threads share is made volatile, and of four that call a function by a declaration that only an x86 lets pass; and the option that makes the compiler read them. `source.py OUT --list` prints every place |
 | `emmintrin.h`, `xmmintrin.h` | the vector calls that the port's own C files make, in plain C. On the include path of a build for another processor only |
 | `x86_names.h` | clang's names of single x86 instructions that the port's C files use, put in front of each of them |
 | `link_arm.py` | the whole game for either kind of ARM, out of a PC link's folder |

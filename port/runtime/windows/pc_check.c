@@ -1031,7 +1031,7 @@ static void part_last(void)
 {
 	enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 		FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
-		LOG_KINDS };
+		SILENT, SILENT_BY_ITSELF, LOG_KINDS };
 	/* each is in a line of the game's own (pc_check.py --test looks for them
 	   in the sources); the first one in every game that begins, and in no
 	   look at the player's files, which play.cmd keeps in the same log */
@@ -1041,7 +1041,7 @@ static void part_last(void)
 		" is no longer there: its drive was unplugged", "The drive was unplugged, its network is down, or it is failing.",
 		"port runtime: a fixed place of the program was taken as it started", "'s fixed place (",
 		"port online: another program on this PC has the ports ", "the game's music is silent: ",
-		FRAMES_WORDS, "graphics: Vulkan backend on (llvmpipe"};
+		FRAMES_WORDS, "graphics: Vulkan backend on (llvmpipe", ", using silence", "silence, as no way to the speakers opened"};
 	enum { OPENED, NOT_OPENED, WINDOW_KINDS };
 	static const char *const window_words[] = {"open: ", "none: "};
 	unsigned long log[LOG_KINDS] = {0}, window[WINDOW_KINDS] = {0};
@@ -1103,7 +1103,15 @@ static void part_last(void)
 		result(TO_KNOW, "The last game showed %d pictures a second as a rule and %d at the slowest (the menus and the loading "
 			"count too).", middle - 1, slowest);
 	}
-	if (log[LOST_SOUND])
+	if (log[SILENT] || log[SILENT_BY_ITSELF])
+		result(FAILED, "The last game had no sound: no way to the speakers opened. Look below, under \"Sound\". If nothing is wrong "
+			"there, restart the PC and start the game again.");
+	else if (log[LOST_SOUND] > log[SOUND_BACK])
+		result(FAILED, "The last game had no sound device at its end (it was without one %lu time%s, and found one again %lu "
+			"time%s). See whether another program is heard now. If none is, plug in or switch on speakers or headphones, or choose "
+			"a device in Windows's sound settings.", log[LOST_SOUND], log[LOST_SOUND] == 1 ? "" : "s", log[SOUND_BACK],
+			log[SOUND_BACK] == 1 ? "" : "s");
+	else if (log[LOST_SOUND])
 		result(TO_KNOW, "The last game was without a sound device %lu time%s and found one again %lu time%s.",
 			log[LOST_SOUND], log[LOST_SOUND] == 1 ? "" : "s", log[SOUND_BACK], log[SOUND_BACK] == 1 ? "" : "s");
 	if (log[PORT_TAKEN])
@@ -2187,7 +2195,8 @@ static void part_gamepads(void)
 	void *library = NULL;
 	unsigned long state[8], port, found = 0, no_motors = 0, low = 0, model = 0, mapped = 0;
 	struct port_host_pad pads[8];
-	int others = 0, listed, playstation = 0, k;
+	static const char *const kinds[3] = {"", "PlayStation gamepad", "Switch Pro Controller"};
+	int others = 0, listed, known[3] = {0, 0, 0}, k;
 	size_t i;
 	if (set && *set)
 		library = dlopen(set, RTLD_NOW);
@@ -2230,8 +2239,8 @@ static void part_gamepads(void)
 	listed = port_host_other_gamepads(set && *set ? library : NULL, pads, 8);
 	for (k = 0; k < listed && k < 8; k++)
 	{
-		if (port_host_playstation_pad(pads[k].model))
-			playstation++;
+		if (port_host_report_pad(pads[k].model))
+			known[port_host_report_pad(pads[k].model)]++;
 		else if (port_joypad_mapped(pads[k].model))
 			mapped = mapped ? mapped : pads[k].model;
 		else
@@ -2240,16 +2249,20 @@ static void part_gamepads(void)
 			others++;
 		}
 	}
-	if (playstation && found)
-		result(TO_KNOW, "A PlayStation gamepad is plugged in too. It may be the same one as the Xbox pad, shown to Windows twice. If it "
-			"is another, it plays from the first button that you press on it.");
-	else if (playstation)
-		result(PASSED, "PlayStation gamepads found: %d. The game reads them and drives their motors.", playstation);
+	for (k = 1; k < 3; k++)
+	{
+		if (known[k] && found)
+			result(TO_KNOW, "A %s is plugged in too. It may be the same one as the Xbox pad, shown to Windows twice. If it "
+				"is another, it plays from the first button that you press on it.", kinds[k]);
+		else if (known[k])
+			result(PASSED, "%ss found: %d. The game reads them and drives their motors.", kinds[k], known[k]);
+		known[0] += known[k];
+	}
 	if (mapped)
-		result(PASSED, "Windows%s has a gamepad that its gamepad library does not know (%04lx:%04lx), and the game has a list of its "
+		result(PASSED, "Windows%s has a gamepad that its gamepad library does not know (%04lx:%04lx), and the game was given a list of its "
 			"buttons: it plays, and does not rumble.%s", found ? " also" : "", mapped >> 16, mapped & 0xffff, found ? " If a program "
 			"shows the same pad to Windows as an Xbox pad, the game takes only one of the two." : "");
-	if (others && (found || mapped || playstation))
+	if (others && (found || mapped || known[0]))
 		result(TO_KNOW, "Windows also has %d gamepad%s or joystick%s that neither its gamepad library nor the game knows (%04lx:%04lx). The "
 			"game cannot use %s as it is, unless a program already shows it to Windows as an Xbox pad, or you give the game " MAP_LINE,
 			others, others > 1 ? "s" : "", others > 1 ? "s" : "", model >> 16, model & 0xffff, others > 1 ? "one" : "it",
@@ -2262,7 +2275,7 @@ static void part_gamepads(void)
 			PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
 		needless(9);
 	}
-	else if (!found && !mapped && !playstation)
+	else if (!found && !mapped && !known[0])
 	{
 		result(NOT_CHECKED, "No gamepad is plugged in or switched on. The keyboard and the mouse play too. To have a gamepad looked "
 			"at, plug it in and start this again.");
@@ -3365,8 +3378,9 @@ int __cdecl main(int count, char **words)
    PORT_PC_CHECK_PC has "pad-still" (its motors take no speed), "pad-low"
    (its battery is low), "pad-none" (there is none), "pad-other" (Windows
    has one more, which neither the library nor the port knows) or
-   "pad-mapped" (one more that the port has a list of buttons for)
-   or "pad-playstation" (a pad the game reads by its own reports) */
+   "pad-mapped" (one more, which the case gives a list of buttons for)
+   or "pad-playstation" and "pad-switch" (pads the game reads by their own
+   reports) */
 static int pad_has(const char *word) { return port_setting("PORT_PC_CHECK_PC") && strstr(port_setting("PORT_PC_CHECK_PC"), word); }
 
 unsigned long __stdcall stand_in_state(unsigned long port, void *state)
@@ -3381,29 +3395,33 @@ unsigned long __stdcall stand_in_state(unsigned long port, void *state)
 unsigned int __stdcall stand_in_devices(void **list, unsigned int *count, unsigned int size)
 {
 	const unsigned int have = (pad_has("pad-other") ? 1 : 0) + (pad_has("pad-mapped") ? 1 : 0) +
-		(pad_has("pad-playstation") ? 1 : 0);
+		(pad_has("pad-playstation") ? 1 : 0) + (pad_has("pad-switch") ? 1 : 0);
 	if (*count < have || size != 8)
 		return (unsigned int)-1;
-	/* (1: the one nobody knows; 2: a Switch Pro Controller; 3: a DualSense) */
+	/* (1: the one nobody knows; 2: the one with a list; 3: a DualSense; 4: a Switch Pro Controller) */
 	if (pad_has("pad-other"))
 		*list++ = (void *)1, *list++ = (void *)2;
 	if (pad_has("pad-mapped"))
 		*list++ = (void *)2, *list++ = (void *)2;
 	if (pad_has("pad-playstation"))
 		*list++ = (void *)3, *list++ = (void *)2;
+	if (pad_has("pad-switch"))
+		*list++ = (void *)4, *list++ = (void *)2;
 	return have;
 }
 
 unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *data, unsigned int *size)
 {
-	static const char names[3][28] = {"\\\\?\\HID#VID_1234&PID_5678#1", "\\\\?\\HID#VID_057E&PID_2009#2", "\\\\?\\HID#VID_054C&PID_0CE6#3"};
-	static const unsigned long told[3][8] = {
+	static const char names[4][28] = {"\\\\?\\HID#VID_1234&PID_5678#1", "\\\\?\\HID#VID_1234&PID_5679#2", "\\\\?\\HID#VID_054C&PID_0CE6#3",
+		"\\\\?\\HID#VID_057E&PID_2009#4"};
+	static const unsigned long told[4][8] = {
 		{32, 2, 0x1234, 0x5678, 0x100, 5ul << 16 | 1},
-		{32, 2, 0x057e, 0x2009, 0x100, 5ul << 16 | 1},
-		{32, 2, 0x054c, 0x0ce6, 0x100, 5ul << 16 | 1}};
+		{32, 2, 0x1234, 0x5679, 0x100, 5ul << 16 | 1},
+		{32, 2, 0x054c, 0x0ce6, 0x100, 5ul << 16 | 1},
+		{32, 2, 0x057e, 0x2009, 0x100, 5ul << 16 | 1}};
 	const unsigned int length = what == 0x20000007 ? sizeof(names[0]) : sizeof(told[0]);
 	const unsigned int which = (unsigned int)device - 1;
-	if (which >= 3)
+	if (which >= 4)
 		return (unsigned int)-1;
 	if (*size < length)
 		return (unsigned int)-1;

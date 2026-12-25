@@ -51,6 +51,9 @@ PORT_IMPORT int __stdcall GetThreadTimes(void *thread, uint64_t *creation, uint6
 PORT_IMPORT void __stdcall GetSystemInfo(void *information);
 PORT_IMPORT int __stdcall GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
 	uint64_t *free_bytes);
+PORT_IMPORT int __stdcall GetVolumeInformationByHandleW(void *file, unsigned short *name, unsigned long name_size,
+	unsigned long *serial, unsigned long *longest_name, unsigned long *flags, unsigned short *system,
+	unsigned long system_size);
 PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int code_page, unsigned long flags, const char *text,
 	int length, unsigned short *wide, int wide_length);
 
@@ -826,6 +829,14 @@ int port_host_ftruncate(int handle, long long size)
 	if (file == PORT_INVALID_HANDLE)
 		return -1; /* errno: the C library's */
 	return SetFileInformationByHandle(file, PORT_CHANGE_END_OF_FILE, &size, sizeof(size)) ? 0 : port_file_fails();
+}
+
+int port_host_disk_fills_room(int handle)
+{
+	unsigned short system[16];
+	void *file = (void *)_get_osfhandle(handle);
+	return file != PORT_INVALID_HANDLE && GetVolumeInformationByHandleW(file, NULL, 0, NULL, NULL, NULL, system, 16) &&
+		system[0] == 'F' && system[1] == 'A' && system[2] == 'T';
 }
 
 /* one try at a delete: by POSIX's rule (the name is free at once, whoever
@@ -2425,6 +2436,11 @@ int port_host_dlclose(void *library)
 	return FreeLibrary(library) ? 0 : -1;
 }
 
+unsigned long port_host_last_error(void)
+{
+	return RtlGetLastWin32Error();
+}
+
 /* ---- gamepads that Windows has and its gamepad library does not ---- */
 
 /* The system's list of input devices, as its documentation has it: the
@@ -2512,10 +2528,21 @@ int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most
 	return found;
 }
 
-int port_host_playstation_pad(unsigned long model)
+int port_host_report_pad(unsigned long model)
 {
-	return model == 0x054c05c4ul || model == 0x054c09ccul || /* PlayStation 4, first and second make */
-		model == 0x054c0ce6ul || model == 0x054c0df2ul;      /* PlayStation 5, the plain one and the Edge */
+	switch (model)
+	{
+	case 0x054c05c4ul: /* PlayStation 4, first and second make */
+	case 0x054c09ccul:
+	case 0x054c0ba0ul: /* the wireless adapter for these */
+	case 0x054c0ce6ul: /* PlayStation 5, the plain one and the Edge */
+	case 0x054c0df2ul:
+		return PORT_HOST_PAD_PLAYSTATION;
+	case 0x057e2009ul:
+		return PORT_HOST_PAD_SWITCH;
+	default:
+		return 0;
+	}
 }
 
 /* ---- the system's wave calls (host_wave.h) ---- */

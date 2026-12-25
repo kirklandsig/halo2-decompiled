@@ -1,0 +1,126 @@
+/* port/graphics/vulkan/clears.h: clears of a target's colours, depths and stencils */
+
+/* ---- what the target layer asks for ---- */
+
+/* the check: the caller does the same clear in the memory, so the copy of the
+   memory gets it too, and the two stay in step. mask: the bits of a word it
+   writes */
+static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
+	DWORD word)
+{
+	DWORD row, column;
+	for (row = y; row < y + height; row++)
+	{
+		DWORD *words = (DWORD *)(image->shadow + (size_t)row * image->pitch) + x;
+		for (column = 0; column < width; column++)
+			words[column] = (words[column] & ~mask) | (word & mask);
+	}
+}
+
+/* a target's image for a clear, its pixels up to date and the commands begun; NULL
+   where it cannot be cleared here. A clear that writes all of an image not
+   filled yet (whole) leaves nothing of what the memory or the carry buffer holds
+   for it, so the image is not filled */
+static struct port_vulkan_image *port_vk_clear_image(struct port_target const *target, DWORD x, DWORD y, DWORD width,
+	DWORD height, int whole)
+{
+	struct port_vulkan_image *image = port_vk_image_of(target, 1);
+	if (image && image->memory_newer && !image->shadow && whole && x == 0 && y == 0 && width == image->width &&
+		height == image->height)
+	{
+		image->memory_newer = 0;
+		port_vk_carry_count[PORT_CARRY_CLEARED]++;
+	}
+	return image && port_vk_bring_memory(image) && port_vk_begin() ? image : NULL;
+}
+
+/* a rectangle of an image cleared, in a pass of its own */
+static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkRenderPass kind, VkClearAttachment const *attachment,
+	DWORD x, DWORD y, DWORD width, DWORD height)
+{
+	VkRenderPassBeginInfo pass;
+	VkClearRect rectangle;
+	port_vk_layout(image, image->depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL :
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+	memset(&pass, 0, sizeof(pass));
+	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	pass.renderPass = kind;
+	pass.framebuffer = image->framebuffer;
+	pass.renderArea.extent.width = image->width;
+	pass.renderArea.extent.height = image->height;
+	memset(&rectangle, 0, sizeof(rectangle));
+	rectangle.rect.offset.x = (int32_t)x;
+	rectangle.rect.offset.y = (int32_t)y;
+	rectangle.rect.extent.width = width;
+	rectangle.rect.extent.height = height;
+	rectangle.layerCount = 1;
+	port_vk_close_pass();
+	port_time_pass((uint64_t)pass.framebuffer);
+	vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
+	vkCmdClearAttachments(port_vk_commands, 1, attachment, 1, &rectangle);
+	vkCmdEndRenderPass(port_vk_commands);
+	if (!image->shadow)
+		image->image_newer = 1;
+}
+
+int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
+{
+	struct port_vulkan_image *image;
+	int done = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	image = port_vulkan_state > 0 ? port_vk_clear_image(target, x, y, width, height, 1) : NULL;
+	if (image)
+	{
+		if (width && height)
+		{
+			/* the colour word's bytes as the image's channels: each byte
+			   over 255 comes back as that byte */
+			VkClearAttachment attachment;
+			memset(&attachment, 0, sizeof(attachment));
+			attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			attachment.clearValue.color.float32[0] = (float)((color >> 16) & 0xff) / 255.0f;
+			attachment.clearValue.color.float32[1] = (float)((color >> 8) & 0xff) / 255.0f;
+			attachment.clearValue.color.float32[2] = (float)(color & 0xff) / 255.0f;
+			attachment.clearValue.color.float32[3] = (float)(color >> 24) / 255.0f;
+			port_vk_clear_rectangle(image, port_vk_render_pass, &attachment, x, y, width, height);
+			if (image->shadow)
+				port_vk_shadow_clear(image, x, y, width, height, 0xffffffffu, color);
+		}
+		done = image->shadow ? 2 : 1;
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return done;
+}
+
+int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height,
+	DWORD aspects, DWORD word)
+{
+	struct port_vulkan_image *image;
+	int done = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	image = port_vulkan_state > 0 && port_vk_depth_format && target->depth ?
+		port_vk_clear_image(target, x, y, width, height, (aspects & 3) == 3) : NULL;
+	if (image)
+	{
+		if (width && height && (aspects & 3))
+		{
+			/* the word's 24-bit depth as the fraction the depth buffer
+			   holds for it (port_vulkan_depth_fraction: the shaders' own
+			   for the word), and its stencil byte; each part alone keeps
+			   the other */
+			VkClearAttachment attachment;
+			memset(&attachment, 0, sizeof(attachment));
+			attachment.aspectMask = ((aspects & 1) ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
+				((aspects & 2) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+			attachment.clearValue.depthStencil.depth = port_vulkan_depth_fraction(word >> 8, port_vk_depth_float);
+			attachment.clearValue.depthStencil.stencil = word & 0xffu;
+			port_vk_clear_rectangle(image, port_vk_depth_pass, &attachment, x, y, width, height);
+			if (image->shadow)
+				port_vk_shadow_clear(image, x, y, width, height,
+					((aspects & 1) ? 0xffffff00u : 0) | ((aspects & 2) ? 0xffu : 0), word);
+		}
+		done = image->shadow ? 2 : 1;
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return done;
+}

@@ -12,6 +12,7 @@ no game data, no Wine. Exit 0 when every check passes. Everything it
 writes goes under build/speed/test/.
 """
 
+import concurrent.futures
 import importlib.util
 import json
 import os
@@ -32,6 +33,30 @@ sys.path.append(os.path.join(ROOT, "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
 
 OUT = os.path.join(ROOT, "build", "speed", "test")
+
+# the files of the software drawing that a host test links with
+TRIANGLES = ["graphics_triangles.c"]
+RASTER = TRIANGLES + ["graphics_raster.c"]
+PIXEL = ["graphics_pixel.c"]
+# how such a test is built and started: for this PC, and as a 64-bit ARM program in the emulator
+PC = {"cc": ["clang", "--target=i686-linux-gnu", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse"],
+      "link": ["clang", "--target=i686-linux-gnu", "-no-pie"], "start": lambda number: [], "set": {}}
+ARM_FILES = os.path.join(ROOT, "port", "compat", "not_x86")
+
+
+def emulated(number):
+    """the emulator, held to one of this PC's processors: it does not keep ARM's rule that a thread's store is seen before
+    what the thread reads next, which the drawing threads sleep and wake by, and on one processor nothing can show it"""
+    allowed = sorted(os.sched_getaffinity(0))
+    return ["taskset", "-c", str(allowed[(os.getpid() + number) % len(allowed)]), "qemu-aarch64", "-L", "/usr/aarch64-linux-gnu"]
+
+
+# (four drawing threads, as on a PC with as many processors)
+ARM = {"cc": ["clang", "--target=aarch64-linux-gnu", "-O2", "-fsigned-char", "-ffp-contract=off", "-isystem",
+              "/usr/aarch64-linux-gnu/include", "-I" + ARM_FILES, "-include", os.path.join(ARM_FILES, "x86_names.h")],
+       "link": ["clang", "--target=aarch64-linux-gnu", "-fuse-ld=lld", "-no-pie"],
+       "start": emulated, "set": {"HALO2_PORT_RASTER_THREADS": "4"}}
+HOST = PC
 
 # the program the sampler is checked on: two functions of known work on the
 # main thread (three parts to one), one in a thread that starts with every
@@ -271,7 +296,10 @@ def test_analysis():
           text.split("## Threads busy")[-1][:400] if "## Threads busy" in text else "no section")
     # the stages by source file and library
     check("stages by source file", run.stage_of_file("/x/port/graphics/graphics_pixel.c").startswith(
-        "software pixel stage") and run.stage_of_file("src/foo.cpp") == "game code (src)" and
+        "software pixel stage") and
+          all(run.stage_of_file("port/graphics/graphics_" + name).startswith("software %s stage" % stage) for name, stage in (
+              ("pixel_lanes.h", "pixel"), ("raster.c", "raster"), ("raster_lanes.h", "raster"), ("triangles.c", "raster"))) and
+          run.stage_of_file("src/foo.cpp") == "game code (src)" and
         run.stage_of_file("/usr/include/stdio.h") is None)
     check("stages by library", run.stage_of_library("/usr/lib/i386-linux-gnu/libvulkan_lvp.so") ==
           "host Vulkan device (llvmpipe)" and run.stage_of_library("/lib/i386-linux-gnu/libm.so.6") ==
@@ -796,47 +824,30 @@ def test_band_check():
 
 
 def test_places():
-    """The corners' places (graphics_raster.c's
+    """The corners' places (graphics_triangles.c's
     port_assemble_places) against the assembly, the device's cuts and its
     cull on random draws, the C test host/places_test.c linked with the
     raster stage alone (the functions it reaches)."""
-    base = os.path.join(OUT, "places")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(base)
-    cc = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse", "-w",
-          "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
-          "-I" + os.path.join(ROOT, "port", "platform")]
-    parts = [(os.path.join(HERE, "host", "places_test.c"), os.path.join(base, "places_test.o")),
-             (os.path.join(ROOT, "port", "graphics", "graphics_raster.c"), os.path.join(base, "graphics_raster.o"))]
-    exe = os.path.join(base, "places_test")
-    log = ""
-    for source, out in parts:
-        p = subprocess.run(cc + ["-c", source, "-o", out], capture_output=True, text=True)
-        log += p.stderr
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--gc-sections"] + [o for _, o in parts] +
-                       ["-lpthread", "-lm", "-o", exe], capture_output=True, text=True)
-    log += p.stderr
-    if not os.path.exists(exe):
-        check("the corners' places: the test builds", False, log[-300:])
+    failed, ended = host_test("places", "places_test.c", RASTER, [(["200000"], {})])
+    if failed:
+        check("the corners' places: the test builds", False, failed)
         return
-    p = subprocess.run([exe, "200000"], capture_output=True, text=True)
-    line = p.stdout.strip()
+    code, line = ended[0]
     words = line.split()
     check("the corners' places: the assembly's triangles, cuts and cull, draw by draw",
-          p.returncode == 0 and line.startswith("places: 200000 draws, ") and line.endswith(", 0 wrong") and
+          code == 0 and line.startswith("places: 200000 draws, ") and line.endswith(", 0 wrong") and
           int(words[3]) > 50000, line)
-    shutil.rmtree(base, ignore_errors=True)
 
 
 def test_named():
-    """A draw made from its different vertices (graphics_raster.c's
+    """A draw made from its different vertices (graphics_triangles.c's
     port_assemble_named) against the device's whole way with the list
     written out, and that way with the triangles before the near plane left
     out as the list is put together against it with all of them, on random
     draws, cuts among them, and four faults put in on purpose, each of
     which must be told: the C test host/named_test.c, linked with the raster
     stage alone."""
-    failed, ended = host_test("named", "named_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("named", "named_test.c", RASTER,
                               [(["200000", str(fault)], {}) for fault in range(5)])
     if failed:
         check("the different vertices: the test builds", False, failed)
@@ -869,7 +880,7 @@ def test_kill():
              ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}, "0", "0"),
              ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"}, "0", "0"),
              ("a stage forgotten", {}, "0", "1"), ("a stage more", {}, "0", "2")]
-    failed, ended = host_test("kill", "kill_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("kill", "kill_test.c", RASTER,
                               [(["2000", row, fault], environment) for _, environment, row, fault in forms])
     if failed:
         check("the pixels an alpha of 0 leaves out: the test builds", False, failed)
@@ -905,7 +916,7 @@ def test_dark():
              ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"}, "0", "0"),
              ("the alpha forgotten", {}, "0", "1"), ("another blend", {}, "0", "2"),
              ("any program", {}, "0", "3"), ("one of two", {}, "0", "4")]
-    failed, ended = host_test("dark", "dark_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("dark", "dark_test.c", RASTER,
                               [(["3000", row, fault], environment) for _, environment, row, fault in forms])
     if failed:
         check("the pixels a draw leaves as they were: the test builds", False, failed)
@@ -924,17 +935,20 @@ def test_dark():
 
 
 def test_colours():
-    """The colour program's code for eight pixels, written in AVX2's steps
-    and in SSE4.1's (graphics_pixel.c's port_mix_make), against the plan's
-    own steps on random programs and registers: the C test
-    host/program_test.c, which takes the pixel stage in whole."""
+    """The colour program for eight pixels, as code in AVX2's steps and in
+    SSE4.1's and as a list of steps (graphics_pixel.c's port_mix_make),
+    against the plan's own steps on random programs and registers: the C test
+    host/program_test.c, which takes the pixel stage in whole. On ARM, where
+    no code is written, every run is a list's."""
     forms = [("as the processor has it", "0", {}), ("other programs", "3", {}),
              ("SSE4.1's steps", "0", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
-             ("SSE4.1's steps, other programs", "5", {"HALO2_PORT_PIXEL_WIDE": "halves"})]
-    failed, ended = host_test("program", "program_test.c", ["graphics_raster.c"],
+             ("SSE4.1's steps, other programs", "5", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+             ("a list", "7", {"HALO2_PORT_PIXEL_CODE": "0"}),
+             ("a list by halves", "8", {"HALO2_PORT_PIXEL_CODE": "0", "HALO2_PORT_PIXEL_WIDE": "halves"})]
+    failed, ended = host_test("program", "program_test.c", RASTER,
                               [(["40000", row], environment) for _, row, environment in forms])
     if failed:
-        check("the colour programs' code: the test builds", False, failed)
+        check("the colour programs: the test builds", False, failed)
         return
     if ended[0][1].startswith("program: 0 programs"):
         return   # (a processor without SSE4.1 has none)
@@ -942,9 +956,28 @@ def test_colours():
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
     bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms, ended, words)
            if code != 0 or len(w) != 5 or w[4]]
-    check("the colour programs' code: every lane as the plan's own steps give it, in four runs", not bad, "; ".join(bad))
-    check("the colour programs' code: tens of thousands, many that choose between two sums",
+    check("the colour programs: every lane as the plan's own steps give it, in six runs", not bad, "; ".join(bad))
+    check("the colour programs: tens of thousands, many that choose between two sums",
           all(len(w) == 5 and w[0] > 30000 and w[1] > 10000 and w[2] > 10000 for w in words), str(words))
+
+
+def test_steps():
+    """The vector steps that 64-bit ARM takes in its own way
+    (graphics_neon.h) against this PC's, the same numbers through both: the
+    C test host/steps_test.c, whose last line sums up every answer. Left out
+    where there is no ARM compiler or emulator."""
+    if lacks_arm():
+        print("the vector steps: not compared, %s" % lacks_arm())
+        return
+    ended = []
+    for host in (PC, ARM):
+        failed, lines = host_test("steps", "steps_test.c", [], [([], {})], host=host)
+        if failed:
+            check("the vector steps: the test builds", False, failed)
+            return
+        ended += lines
+    check("the vector steps: 64-bit ARM's answers are the PC's, in every rounding",
+          ended[0] == ended[1] and ended[0][1].startswith("steps: 100 sums, together "), str(ended))
 
 
 def test_levels():
@@ -986,32 +1019,33 @@ def test_levels():
     shutil.rmtree(base, ignore_errors=True)
 
 
-def host_test(name, source, stages, runs, words=()):
+def host_test(name, source, stages, runs, words=(), host=None):
     """A host C test of the stage files: SOURCE compiled as the port is
-    (32-bit, -O1), linked with STAGES (names of graphics/ files, none for a
-    test that takes one in whole), all at once and with the compiler's WORDS,
-    then each of RUNS (the arguments and the environment of one run) side by
-    side; the built program's error text, or None, and each run's (exit code,
-    last line)."""
-    base = os.path.join(OUT, name + "".join(words).replace("=", "-"))
+    (32-bit, -O1; with --arm or HOST 64-bit ARM), linked with STAGES (names of
+    graphics/ files, those the test does not take in whole), all at once and
+    with the compiler's WORDS, then each of RUNS (the arguments and the
+    environment of one run) side by side; the built program's error text, or
+    None, and each run's (exit code, last line)."""
+    host = host or HOST
+    base = os.path.join(OUT, name + "".join(words).replace("=", "-") + ("-arm" if host is ARM else ""))
     shutil.rmtree(base, ignore_errors=True)
     os.makedirs(base)
-    cc = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse", "-w",
-          "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
-          "-I" + os.path.join(ROOT, "port", "platform")] + list(words)
+    cc = host["cc"] + ["-std=c99", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
+                       "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform")] + list(words)
     sources = [os.path.join(HERE, "host", source)] + [os.path.join(ROOT, "port", "graphics", x) for x in stages]
     objects = [os.path.join(base, os.path.basename(x)[:-2] + ".o") for x in sources]
     exe = os.path.join(base, name)
     steps = [subprocess.Popen(cc + ["-c", x, "-o", o], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
              for x, o in zip(sources, objects)]
     log = "".join(p.communicate()[1] for p in steps)
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--gc-sections"] + objects +
-                       ["-lpthread", "-lm", "-o", exe], capture_output=True, text=True)
+    p = subprocess.run(host["link"] + ["-Wl,--gc-sections"] + objects + ["-lpthread", "-lm", "-o", exe],
+                       capture_output=True, text=True)
     if not os.path.exists(exe):
         shutil.rmtree(base, ignore_errors=True)
         return (log + p.stderr)[-300:] or "no program", []
-    going = [subprocess.Popen([exe] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                              env=dict(os.environ, **environment)) for arguments, environment in runs]
+    going = [subprocess.Popen(host["start"](number) + [exe] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, env=dict(os.environ, **dict(host["set"], **environment)))
+             for number, (arguments, environment) in enumerate(runs)]
     ended = []
     for p in going:
         lines = [x for x in p.communicate()[0].splitlines() if x.startswith(name + ":")]
@@ -1061,7 +1095,7 @@ def test_stipple():
              ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
-    failed, ended = host_test("stipple", "stipple_test.c", ["graphics_raster.c", "graphics_pixel.c"],
+    failed, ended = host_test("stipple", "stipple_test.c", RASTER + PIXEL,
                               [(["400"], environment) for _, environment in forms])
     if failed:
         check("the stipple pattern: the test builds", False, failed)
@@ -1093,7 +1127,7 @@ def test_half():
              ("columns too, no queue", ["count", "columns"], {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("columns too, each band both ways", ["whole", "columns"], {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("eight by halves", [], {"HALO2_PORT_PIXEL_WIDE": "halves"}), ("columns too, by halves", ["columns"], {"HALO2_PORT_PIXEL_WIDE": "halves"})]
-    failed, ended = host_test("half", "half_test.c", ["graphics_pixel.c"],
+    failed, ended = host_test("half", "half_test.c", TRIANGLES + PIXEL,
                               [(["240"] + more, environment) for _, more, environment in forms])
     if failed:
         check("every second row: the test builds", False, failed)
@@ -1118,7 +1152,7 @@ def test_water():
              ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
-    failed, ended = host_test("water", "water_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("water", "water_test.c", RASTER,
                               [(["300"], environment) for _, environment in forms])
     if failed:
         check("the water: the test builds", False, failed)
@@ -1143,7 +1177,7 @@ def test_shadow():
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("no plan", {"HALO2_PORT_PIXEL_PLAN": "0"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"})]
-    failed, ended = host_test("shadow", "shadow_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("shadow", "shadow_test.c", RASTER,
                               [(["400"], environment) for _, environment in forms])
     if failed:
         check("the lights' depth maps: the test builds", False, failed)
@@ -1175,7 +1209,7 @@ def test_spread():
              ("the levels' planes both ways", {"HALO2_PORT_RASTER_SETUP": "check"}),
              ("a read after another", {"HALO2_PORT_PIXEL_SPREAD_TOGETHER": "0"}),
              ("one read", {"HALO2_PORT_PIXEL_SPREAD": "0"})]
-    failed, ended = host_test("spread", "spread_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("spread", "spread_test.c", RASTER,
                               [(["210"], environment) for _, environment in forms])
     if failed:
         check("several reads a pixel: the test builds", False, failed)
@@ -1201,12 +1235,11 @@ def test_hidden():
     check: the C test host/hidden_test.c, in eight forms (one pixel at a
     time has no short way)."""
     forms = [("eight or four columns at a time", {}), ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
-            
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}),
              ("every second row and column", {"HALO2_PORT_RASTER_HALF": "2"}),
              ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
-    failed, ended = host_test("hidden", "hidden_test.c", ["graphics_pixel.c"],
+    failed, ended = host_test("hidden", "hidden_test.c", TRIANGLES + PIXEL,
                               [(["300"], environment) for _, environment in forms])
     if failed:
         check("hidden blocks: the test builds", False, failed)
@@ -1227,11 +1260,10 @@ def test_joined():
     with every draw apart: the C test host/joined_test.c, in nine forms
     (without the queue, and under its check, nothing is joined)."""
     forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
-            
              ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("clears at once", {"HALO2_PORT_RASTER_CLEAR": "0"}),
              ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("the queue's check", {"HALO2_PORT_RASTER_QUEUE": "check"})]
-    failed, ended = host_test("joined", "joined_test.c", ["graphics_pixel.c"],
+    failed, ended = host_test("joined", "joined_test.c", TRIANGLES + PIXEL,
                               [(["60"], environment) for _, environment in forms])
     if failed:
         check("small draws joined: the test builds", False, failed)
@@ -1262,40 +1294,7 @@ def test_list():
              ("none set up ahead", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_AHEAD": "0"}),
              ("whole draws waited for", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PASSES": "0"}),
              ("the bands' check", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PIPE": "check"})]
-    failed, ended = host_test("list", "list_test.c", ["graphics_pixel.c"],
-                              [([scenes], environment) for _, scenes, environment in forms])
-    if failed:
-        check("the bands that wait: the test builds", False, failed)
-        return
-    # scenes, draws, behind an earlier one, behind some rows, opened, sleeps, called, the second thread's waits, wrong
-    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
-    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms, ended, words)
-           if code != 0 or len(w) != 9 or w[0] != int(form[1]) or w[8]]
-    check("the bands that wait: the same memory, copies and all, as with each draw at once, in eleven forms", not bad,
-          "; ".join(bad))
-    check("the bands that wait: draws behind an earlier one and behind some rows in every form, and bands opened after",
-          all(len(w) == 9 and w[2] > 10 * w[0] and w[4] > 50 * w[0] and w[7] > w[0] for w in words) and
-          [len(w) == 9 and w[3] == 0 for w in words] == [False] * 9 + [True] * 2, str(words))
-
-
-def test_list():
-    """Draws that wait for an earlier one, handed to their bands all the
-    same: rows of draws, clears, copies and the game's own writes over
-    pictures that overlap in one memory, drawn at once and through the queue
-    with the waiting bands and with the hand-over that waits: the C test
-    host/list_test.c, under eleven forms of the threads' settings."""
-    forms = [("two threads", "20", {"HALO2_PORT_RASTER_THREADS": "2"}),
-             ("three, asleep at once", "20", {"HALO2_PORT_RASTER_THREADS": "3", "HALO2_PORT_RASTER_PIPE_SPIN": "0"}),
-             ("four", "20", {"HALO2_PORT_RASTER_THREADS": "4"}),
-             ("eight, a draw a band", "20", {"HALO2_PORT_RASTER_THREADS": "8", "HALO2_PORT_RASTER_PIPE_TAKE": "1"}),
-             ("a count that changes", "20", {"HALO2_PORT_RASTER_FOLLOW": "shake"}),
-             ("eight draws in flight", "20", {"HALO2_PORT_RASTER_THREADS": "6", "HALO2_PORT_RASTER_FLIGHT": "8"}),
-             ("128 in flight", "20", {"HALO2_PORT_RASTER_THREADS": "6", "HALO2_PORT_RASTER_FLIGHT": "128"}),
-             ("bands held back", "4", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_DELAY": "4"}),
-             ("none set up ahead", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_AHEAD": "0"}),
-             ("whole draws waited for", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PASSES": "0"}),
-             ("the bands' check", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PIPE": "check"})]
-    failed, ended = host_test("list", "list_test.c", ["graphics_pixel.c"],
+    failed, ended = host_test("list", "list_test.c", TRIANGLES + PIXEL,
                               [([scenes], environment) for _, scenes, environment in forms])
     if failed:
         check("the bands that wait: the test builds", False, failed)
@@ -1319,11 +1318,10 @@ def test_still():
     (one column at a time has no short way)."""
     forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}),
-            
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}), ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
-    failed, ended = host_test("still", "still_test.c", ["graphics_pixel.c"],
+    failed, ended = host_test("still", "still_test.c", TRIANGLES + PIXEL,
                               [(["60"], environment) for _, environment in forms])
     if failed:
         check("one colour a triangle: the test builds", False, failed)
@@ -1349,11 +1347,10 @@ def test_even():
     whole and links with the raster stage, in ten forms."""
     forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}),
-            
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}),
              ("both turned off", {"HALO2_PORT_PIXEL_EVEN": "0", "HALO2_PORT_PIXEL_ALIKE": "0"})]
-    failed, ended = host_test("even", "even_test.c", ["graphics_raster.c"],
+    failed, ended = host_test("even", "even_test.c", RASTER,
                               [(["10000", str(2 * int(k == 1))], environment) for k, (_, environment) in enumerate(forms)])
     if failed:
         check("the simple reads: the test builds", False, failed)
@@ -1542,7 +1539,7 @@ def test_code_stage():
     check("the machine codes' mappings: each its own stage; other anonymous code the host device's",
           got[0x1800][0] == run.CODE and got[0x3800][0] == run.JIT and got[0x5800][0] == run.VERTEX and
           run.owner_of(run.VERTEX) == run.owner_of("vertex stage (graphics_program.c)") and
-          run.owner_of(run.CODE) == "port, the drawing (graphics_pixel.c, graphics_raster.c)" and
+          run.owner_of(run.CODE) == "port, the drawing (the raster and the pixel stage)" and
           run.owner_of(run.JIT) == "host: the Vulkan device (llvmpipe)", str(got))
     # a library's code that it names to nobody, behind a function it does name
     library = os.path.join(OUT, "names.so")
@@ -1921,15 +1918,10 @@ def test_order_counts():
     section, none for a run without the line."""
     base = os.path.join(OUT, "order-counts")
     shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "without", "through"):
+    for name in ("with", "without"):
         os.makedirs(os.path.join(base, name))
     line = ("raster visibility: %d tests' draws queued with their counts to come, %d waits for their counts; check: %d "
             "counts compared, %d different; %d swizzled targets' rows queued\n")
-    # the passes' line with its count of the draws weighed through 1/w
-    with open(os.path.join(base, "through", "run.out"), "w") as f:
-        f.write(line % (12, 0, 0, 0, 7))
-        f.write("raster passes: 500 draws whose bands wait for rows alone, 90 times a band was found waiting; "
-                "120 of the draws with a triangle weighed through 1/w\n")
     with open(os.path.join(base, "with", "run.out"), "w") as f:
         f.write(line % (10, 1, 0, 0, 5) + "half a line " + line % (7806, 3, 400, 2, 5120))
         f.write("raster passes: 31689 draws whose bands wait for rows alone, 907 times a band was found waiting\n")
@@ -1947,12 +1939,6 @@ def test_order_counts():
           "| Draws whose bands wait for rows alone | 31689 |" in lines, "\n".join(lines))
     check("the device's steps in the queue's order: none in a run without the line",
           run.order_counts(os.path.join(base, "without")) is None)
-    got = run.order_counts(os.path.join(base, "through"))
-    lines = run.order_lines(got) if got else []
-    check("the passes' line: the draws with a triangle weighed through 1/w, counted and in the table",
-          got is not None and got.get("of those draws, with a triangle weighed through 1/w") == 120 and
-          got.get("draws whose bands wait for rows alone") == 500 and
-          "| Of those draws, with a triangle weighed through 1/w | 120 |" in lines, str(got))
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -2152,9 +2138,49 @@ def graphics_with(settings):
     return suite.main()
 
 
+# the tests of the drawing itself: C programs that share nothing, so several go side by side; and those of what a PC alone
+# has (AVX2), or that hold ARM against it
+DRAWING = [test_places, test_named, test_kill, test_dark, test_colours, test_levels, lambda: test_reads(True), test_stipple, test_water,
+           test_shadow, test_spread, test_hidden, test_joined, test_list, test_still, test_even, test_half]
+PC_ALONE = [test_reads, test_steps]
+
+
+def side_by_side(tests):
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for done in [pool.submit(test) for test in tests]:
+            done.result()
+
+
+def ended():
+    failed = [n for n, ok in results if not ok]
+    print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
+    return 1 if failed else 0
+
+
+def lacks_arm():
+    """what building and running an ARM program needs and is not here, or None"""
+    missing = [t for t in ("clang", "ld.lld", "qemu-aarch64", "taskset") if not have(t)] + \
+        [d for d in ("/usr/aarch64-linux-gnu/include",) if not os.path.isdir(d)]
+    return "missing: " + ", ".join(missing) if missing else None
+
+
+def on_arm():
+    """the tests of the drawing as 64-bit ARM programs in the emulator"""
+    global HOST
+    if lacks_arm():
+        sys.exit("speed test: --arm: %s (port/compat/not_x86/README.md names the packages)" % lacks_arm())
+    HOST = ARM
+    os.makedirs(OUT, exist_ok=True)
+    test_settings.own(os.path.join(OUT, "root"))
+    side_by_side(DRAWING)
+    return ended()
+
+
 def main():
     if sys.argv[1:2] == ["--graphics"]:
         return graphics_with(sys.argv[2:])
+    if sys.argv[1:] == ["--arm"]:
+        return on_arm()
     os.makedirs(OUT, exist_ok=True)
     test_settings.own(os.path.join(OUT, "root"))
     missing = [t for t in ("clang", "nm", "addr2line") if not have(t)]
@@ -2163,27 +2189,10 @@ def main():
     else:
         test_sampler()
         test_sampler_end()
-        test_places()
-        test_named()
-        test_kill()
-        test_dark()
-        test_colours()
         test_quiet_card()
         test_quiet_card_windows()
         test_bytes()
-        test_levels()
-        test_reads()
-        test_reads(True)
-        test_stipple()
-        test_water()
-        test_shadow()
-        test_spread()
-        test_hidden()
-        test_joined()
-        test_list()
-        test_still()
-        test_even()
-        test_half()
+        side_by_side(DRAWING + PC_ALONE)
     test_analysis()
     test_by_time()
     test_command()
@@ -2210,9 +2219,7 @@ def main():
     test_threads_busy()
     test_turns()
     test_few()
-    failed = [n for n, ok in results if not ok]
-    print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
-    return 1 if failed else 0
+    return ended()
 
 
 if __name__ == "__main__":

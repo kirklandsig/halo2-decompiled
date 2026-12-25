@@ -1,5 +1,5 @@
 /* port/graphics/behind_test.cpp: the frames handed on while the drawing
-   threads are behind (round 370). On the headless device the frame for
+   threads are behind. On the headless device the frame for
    the frame file, and the one for the window, is copied in the software
    path's queue, and the next present hands the copy on once it is whole.
    The other tests draw small scenes and lock what they drew, so their
@@ -21,7 +21,7 @@
    frame (pass 2's first) with that frame's line.
 
    Pass 3 is the waits for one resource's memory (graphics_resources.c's
-   port_resource_wait, round 370), again with the queue behind: a lock of
+   port_resource_wait), again with the queue behind: a lock of
    a texture no queued draw reads and a busy test of a vertex block come
    back while the draws are still queued; a lock of the texture the last
    queued draw reads waits for it, so what the test then writes there is
@@ -218,8 +218,7 @@ int main()
 	}
 	TEST_CHECK("behind", "the scenes differ from each other, so a frame of another's pixels is told apart", apart);
 	/* pass 2: the same scenes in turn, nothing read, each present at once
-	   after the draws, until one waited (round 380, lane 2's finding: but
-	   two at least, as on a busy host the first may wait already) */
+	   after the draws, until one waited */
 	int drawn = 0;
 	while (drawn < MOST && (drawn < 2 || longest < 10.0))
 	{

@@ -1149,6 +1149,31 @@ int main()
 	CHECK(abs(-5) == 5 && abs(-7L) == 7L && abs(-2.5f) == 2.5f);
 	CHECK(sqrt(16.0) == 4.0 && sqrt(2.25f) == 1.5f && floor(-1.5) == -2.0);
 	CHECK(fabs(atan2(1.0, 1.0) - 0.7853981633974483) < 1e-12);
+	/* the calls that are the processor's instructions on an x86 (math.h), against the functions' own values */
+	CHECK(fabs(sin(1.0) - 0.8414709848078965) < 3e-16 && fabs(cos(1.0) - 0.5403023058681398) < 3e-16);
+	CHECK(fabs(tan(1.0) - 1.5574077246549023) < 5e-16 && fabs(atan(2.0) - 1.1071487177940904) < 5e-16);
+	CHECK(fabs(log(10.0) - 2.302585092994046) < 1e-15 && fabs(log10(1000.0) - 3.0) < 1e-15 && log(1.0) == 0.0);
+	CHECK(fabs(asin(0.5) - 0.5235987755982989) < 3e-16 && fabs(acos(0.5) - 1.0471975511965979) < 5e-16);
+	{
+		/* (stored, since the float unit has more digits than a double) */
+		double volatile ends[7] = {asin(1.0), asin(-1.0), asin(0.0), acos(1.0), acos(-1.0), acos(0.0), atan2(-0.0, -1.0)};
+		CHECK(ends[0] == 1.5707963267948966 && ends[1] == -1.5707963267948966 && ends[2] == 0.0);
+		CHECK(ends[3] == 0.0 && ends[4] == 3.141592653589793 && ends[5] == 1.5707963267948966 && ends[6] == -3.141592653589793);
+	}
+	CHECK(fabs(atan2(1.0, -1.0) - 2.356194490192345) < 1e-15 && fabs(atan2(-1.0, -1.0) + 2.356194490192345) < 1e-15);
+	CHECK(atan2(0.0, 1.0) == 0.0 && atan2(1.0, 0.0) > 1.57 && atan2(-1.0, 0.0) < -1.57);
+	{
+		double beyond = acos(1.5), below = log(-1.0);	/* no number, as a library's */
+		CHECK(beyond != beyond && below != below);
+	}
+#if defined(__i386__)
+	/* The instruction knows pi to 66 bits, a library to many more: next to a half of pi they say 6.12303e-17 and
+	   6.12323e-17. The console's cosine is the instruction. */
+	{
+		volatile double half = 1.5707963267948966;
+		CHECK(fabs(cos(half) / 6.123031769111886e-17 - 1.0) < 1e-12);
+	}
+#endif
 	CHECK(time(0) > 0);
 	{
 		/* seconds since 1970 in 32 bits, as on the console; the game takes

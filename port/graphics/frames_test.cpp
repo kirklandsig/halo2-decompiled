@@ -1,5 +1,4 @@
-/* port/graphics/frames_test.cpp: the frames left out (graphics_frames.c,
-   round 371) and the visibility tests answered without a wait.
+/* port/graphics/frames_test.cpp: the frames left out (graphics_frames.c) and the visibility tests answered without a wait.
 
    With HALO2_PORT_DRAW_FRAMES in the environment (test.py's runs for the
    frame file and the window) it presents plain frames, one colour each,
@@ -21,20 +20,20 @@
    6  a visibility test's result read at once: with the wait its own
       count; without it the last one known, and its own a little later,
       also where its index has gone to a later test
-   7  (round 372) a read that waits waits for no more than it needs: two
+   7  a read that waits waits for no more than it needs: two
       frames after the test, as the game reads, and one frame after it the
       host is never made to finish everything, and every count is its own
       test's, with more tests than the backend's pool has places; and a
       finished test's count is there while the host draws on
-   8  (round 374) a target in rows, not one of the frame's own: made in a
+   8  a target in rows, not one of the frame's own: made in a
       frame left out while neither of the last two drawn frames drew into
-      it, passed over when one did; (round 375) and made by the first of
+      it, passed over when one did; and made by the first of
       several frames in a row that ask for it alone
-   9  (round 375) with the drawing backend, what a frame left out draws goes
+   9  with the drawing backend, what a frame left out draws goes
       to the host device at its own present
-   10 (round 375) a swizzled target asked for in frame after frame is made
+   10 a swizzled target asked for in frame after frame is made
       by the first 32 of them, and again after two that did not ask
-   11 (round 379) the test that says whether the game draws its water: where
+   11 the test that says whether the game draws its water: where
       its count is not known it never answers 0, so the water is in the
       first frame drawn after the player turned to it; the flares' tests
       answer the last count known, 0 or not */

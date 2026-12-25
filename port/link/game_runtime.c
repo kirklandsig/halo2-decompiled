@@ -1,9 +1,9 @@
 /* port/link/game_runtime.c: the C runtime functions the game's own objects
-   call and no game file defines, for the port's link: the 27 a run with
-   the game's data reaches, the 18 no run has reached yet (the file,
-   print and scan calls, asin, atoi, calloc, free, strchr, strcpy,
-   strncmp), and exp2, which clang writes for pow(2.0, x) where nothing keeps
-   it from that (port/probe.py's flag does, for both systems); and,
+   call and no game file defines, for the port's link: those a run with the
+   game's data reaches, those no run has reached yet (the file, print and
+   scan calls, atoi, calloc, free, strchr, strcpy, strncmp), and exp2, which
+   clang writes for pow(2.0, x) where nothing keeps it from that
+   (port/probe.py's flag does, for both systems); and,
    in a link whose game objects carry the host's names (GCC, clang's linux
    target), the 11 such a link's objects call besides (the last part).
 
@@ -231,12 +231,11 @@ PORT_GAME int port_game_atoi(const char *text)
    result on the x87 stack, as the game's objects call them (port/compat/
    math.h; the float forms there compute in these). The game calls each
    with the meaning the standard gives it: fmod's result takes the sign of
-   its first argument, atan2 gives the angle in all four quadrants, floor
-   and ceil round toward minus and plus infinity, acos of a value the game
-   has clamped to [-1, 1] (src/clamped_arccosine.cpp), asin of a clamped
-   value or of a radius over a longer distance. The last bits of a
-   result are the host's (the console's library has its own algorithms;
-   port/README.md, "Host differences"). No game file calls exp2 itself:
+   its first argument, floor and ceil round toward minus and plus infinity.
+   Sines, arc tangents and logarithms are not here: port/compat/math.h writes
+   the processor's instructions for them. The last bits of a result are the
+   host's (the console's library has its own algorithms; port/README.md,
+   "Host differences"). No game file calls exp2 itself:
    clang would make it of pow(2.0, x) in optimised files, and the probe's
    flag keeps it at pow, as on Windows. */
 
@@ -258,19 +257,10 @@ PORT_GAME int port_game_atoi(const char *text)
 	}
 
 PORT_GAME_MATH1(sqrt)
-PORT_GAME_MATH1(sin)
-PORT_GAME_MATH1(cos)
-PORT_GAME_MATH1(tan)
-PORT_GAME_MATH1(acos)
-PORT_GAME_MATH1(asin)
-PORT_GAME_MATH1(atan)
 PORT_GAME_MATH1(exp)
 PORT_GAME_MATH1(exp2)
-PORT_GAME_MATH1(log)
-PORT_GAME_MATH1(log10)
 PORT_GAME_MATH1(floor)
 PORT_GAME_MATH1(ceil)
-PORT_GAME_MATH2(atan2)
 PORT_GAME_MATH2(pow)
 PORT_GAME_MATH2(fmod)
 

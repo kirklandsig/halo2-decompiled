@@ -304,8 +304,8 @@ static void menu_pad_tap_names(char *out, size_t room, const struct menu_pad_but
 		snprintf(out + strlen(out), room - strlen(out), "%s%s", i ? ", " : "", buttons[i]->name);
 }
 
-/* what a line about a gamepad begins with: nothing for the first, whose
-   lines are the ones menu_run.py's older runs have */
+/* what a line about a gamepad begins with: nothing for the first, as
+   menu_run.py reads them */
 static const char *menu_pad_who(const struct menu_pad *pad)
 {
 	static const char *const names[MENU_PADS] = {"", "pad 2: ", "pad 3: ", "pad 4: "};

@@ -334,9 +334,18 @@ static void *test_waits(void *argument)
 	return NULL;
 }
 
+/* the processors that get a drawing thread: a PC's all, a phone's large ones */
+static int test_fast_ones(void)
+{
+	static long const alike[4] = { 1024, 1024, 1024, 1024 }, phone[8] = { 290, 290, 290, 290, 780, 780, 780, 1024 };
+	static long const two[8] = { 160, 160, 160, 160, 160, 160, 1024, 1024 }, near[4] = { 640, 640, 1024, 1024 };
+	return port_raster_fast_ones(alike, 4) == 4 && port_raster_fast_ones(phone, 8) == 4 &&
+		port_raster_fast_ones(two, 8) == 2 && port_raster_fast_ones(near, 4) == 4;
+}
+
 int main(int argc, char **argv)
 {
-	unsigned scenes = argc > 1 ? (unsigned)atoi(argv[1]) : 100, s, k, v, wrong = 0;
+	unsigned scenes = argc > 1 ? (unsigned)atoi(argv[1]) : 100, s, k, v, wrong = !test_fast_ones();
 	pthread_t other;
 	if (pthread_create(&other, NULL, test_waits, NULL) != 0)
 		return 2;

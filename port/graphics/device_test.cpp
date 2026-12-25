@@ -1,15 +1,13 @@
-/* port/graphics/device_test.cpp: tests of the headless graphics device
-   through the game's declarations, in the order the game's start-up
-   reaches the calls (lane 7's run order): creating the device and its
+/* port/graphics/device_test.cpp: tests of the headless graphics device through the game's
+   declarations, in the order the game's start-up reaches the calls: creating the device and its
    first frame (render_device_create_basic, render_device_show_blank_frame), the push buffer size
    (render_device_initialize), creating again (render_device_configure), the palette
-   (device_palette_new, palette_create_from_colors), the start-up states, the frame
-   buffers and the render textures (frame_buffers_create, small_render_targets_create,
+   (device_palette_new, palette_create_from_colors), the start-up states, the frame buffers and the
+   render textures (frame_buffers_create, small_render_targets_create,
    placeholder_textures_create), the vertical blank (main_frame_timing_reset), the reset
-   (render_device_configure), then the calls of a frame: the push buffer
-   (immediate_primitive_end, push_buffer_reserve, push_buffer_draw_vertices, the visibility tests),
-   resources and locks, states, shaders, drawing, presenting. Each check
-   is one thing the game's callers rely on. */
+   (render_device_configure), then the calls of a frame: the push buffer (immediate_primitive_end,
+   push_buffer_reserve, push_buffer_draw_vertices, the visibility tests), resources and locks,
+   states, shaders, drawing, presenting. Each check is one thing the game's callers rely on. */
 
 #include "test.h"
 
@@ -42,7 +40,7 @@ static volatile long g_vblank_calls;
 static volatile DWORD g_vblank_last_word4;
 static volatile DWORD g_vblank_changes;
 
-/* round 363: the calling thread's alternate signal stack as the host's C
+/* the calling thread's alternate signal stack as the host's C
    library tells it (Linux, 32-bit: the stack's start, its flags, its
    size; flag 2 when the thread has none), asked on the vertical blank's
    thread at its first call: 1 it has one, 0 none, -1 not asked yet */
@@ -421,8 +419,8 @@ int main()
 		usleep(60000);
 		TEST_CHECK("D3DDevice_Swap", "a swap changes the vertical blank data's +4 (render_device_count_vblanks)",
 			g_vblank_changes == changes + 1);
-		/* round 363: the thread that calls it took the runtime's alternate
-		   signal stack first (lane 12's round 290) */
+		/* the thread that calls it took the runtime's alternate
+		   signal stack first */
 		TEST_CHECK("D3DDevice_SetVerticalBlankCallback", "the vertical blank's thread has the runtime's alternate "
 			"signal stack (port_host_fault_stack gave it one, and the C library says so on that thread)",
 			port_vblank_fault_stack() == 1 && g_vblank_alternate == 1);
@@ -446,7 +444,7 @@ int main()
 		TEST_CHECK("D3DDevice_Reset", "the old memory stays readable for the game's views",
 			test_writable((void *)(data | 0x80000000), 640 * 480 * 4, 8));
 		D3DResource_Release(after);
-		/* round 373: between the two sizes, back and forth: the video
+		/* between the two sizes, back and forth: the video
 		   memory (64 MB) would be full after about ten if each reset
 		   took more */
 		D3DPRESENT_PARAMETERS first = first_parameters();
@@ -458,7 +456,7 @@ int main()
 		}
 		TEST_CHECK("D3DDevice_Reset", "forty resets between two sizes: each gets its size, so no memory is lost", fits);
 	}
-	/* round 373: another rate (video_settings_read's 50 Hz) from the next blank
+	/* another rate (video_settings_read's 50 Hz) from the next blank
 	   on: the blanks in half a second at 200 Hz and then at 50 */
 	{
 		D3DPRESENT_PARAMETERS parameters = first_parameters();
@@ -719,8 +717,7 @@ int main()
 		D3DDevice_SetViewport(&part);
 		D3DDevice_Clear(0, NULL, 0x80, 0x00ffffff, 1.0f, 0);
 		D3DDevice_SetViewport(&saved);
-		/* (lane 2's round 250: the game locks before it reads: a clear may
-		   still be in the software path's queue) */
+		/* (the game locks before it reads: a clear may be queued) */
 		D3DSurface_LockRect(back, &cleared, NULL, 0);
 		TEST_CHECK("D3DDevice_Clear", "one channel's flag (render_target_clear's 0x80) changes that byte of each pixel only",
 			inside[16] == 0x00112233 && inside[47] == 0x00112233 && inside[48] == 0);
@@ -751,7 +748,7 @@ int main()
 		usleep(60000);
 		TEST_CHECK("D3DDevice_Release", "the vertical blank stops with the device", g_vblank_calls <= calls + 1);
 		DWORD used = video_used();
-		TEST_CHECK("D3DDevice_Release", "the frame buffers' memory is free, that of the resets' old ones too (round 373)",
+		TEST_CHECK("D3DDevice_Release", "the frame buffers' memory is free, that of the resets' old ones too",
 			used == 0);
 	}
 

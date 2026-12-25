@@ -1,4 +1,4 @@
-/* port/graphics/stipple_test.cpp: the stipple pattern (round 373). The game
+/* port/graphics/stipple_test.cpp: the stipple pattern. The game
    fades an object in or out with a pattern of holes: it turns the stipple
    on (D3DRS_STIPPLEENABLE) and hands the device 32 rows of 32 bits
    (D3DDevice_SetStipple). A pixel of the target at a column and a row has
@@ -18,7 +18,7 @@
    bit a row, the game's own kind (some of the 16 pixels of each four by
    four), all holes, and none. test.py runs it on both paths and with the
    backend's check, and passes the headless device where its rasteriser has
-   no stipple yet (lane 2's part, known by the first line it prints). */
+   no stipple yet. */
 
 #include "test.h"
 

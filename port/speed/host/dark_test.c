@@ -26,6 +26,7 @@
    faults) */
 #define port_pixel_plan_dark port_pixel_plan_dark_own
 #include "../../graphics/graphics_pixel.c"
+#include "../../runtime/host_memory.h"
 #undef port_pixel_plan_dark
 
 /* the other files' parts */

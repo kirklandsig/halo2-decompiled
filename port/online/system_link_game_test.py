@@ -25,8 +25,7 @@ of the port's start-up. Then:
    (host-samples); the client checks its own against them: every player's
    unit where the host has it, the host's player walking on the ground as
    far as the host has it walk, and the other players standing. The
-   client plugs a gamepad in too and walks its own player
-   (--no-client-stick leaves that out); the host must see that player
+   client plugs a gamepad in too and walks its own player; the host must see that player
    walk, as far as the client has it walk. With --actions 1 both gamepads
    then press their buttons and triggers in a cycle (a jump, shots with a
    short step forward and back, a grenade, a melee, a reload, the other
@@ -101,9 +100,8 @@ of the port's start-up. Then:
    The sound files are deleted after they are judged, unless
    --keep-drives.
 
-   With --host-sound as well (--wave-devices
-   is the same option) the game copies play through the host's own sound
-   calls, as a player's copy would, with one library in their place for
+   With --host-sound as well the game copies play through the host's own
+   sound calls, as a player's copy would, with one library in their place for
    all of them: the sound headset test's stand-in
    (online_native_test_server.c), named in both the sound output's
    setting and the headset's. On Windows that is the wave calls
@@ -234,8 +232,6 @@ MAP_SECONDS = 10
 # port/link/README.md numbers 9), which the port's loader reads from the player's executable
 # (HALO2_PORT_XBE, or default.xbe beside maps/ on the --drive-d folder);
 # the script only says when a copy had none.
-STAND_INS = ()
-STAND_IN_LINE = "port link: stand-in: "
 NO_START_UP_VALUES = "Physics library start-up values were not found"
 
 
@@ -340,7 +336,7 @@ def raw_output_levels(path, rate, channels):
 WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio.drv=d",
                     "PULSE_SERVER": "unix:/nonexistent/port-online-test"}
 NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
-SYSTEM_WAVE_FAILURES = ("unavailable", "using silence", "nothing to play on", "nothing to record from",
+SYSTEM_WAVE_FAILURES = ("unavailable", "using silence", "sound library is not there",
                         "output stopped", "cannot be written", "looking for one")
 WINE_LOADED = re.compile(r"loaddll.*Loaded L?\"([^\"]+)\"", re.I)
 SYSTEM_WAVE_LIBRARIES = ("winmm.dll", "winealsa.drv")
@@ -611,7 +607,7 @@ def main():
                     help="with --speak: the last client has no headset, so its game plays the host's talk on the "
                     "speakers (in the lobby, and in the map when it talks there); the sound device's voice source "
                     "must play it, and the copy's whole sound output (speakers.wav) must follow the file")
-    ap.add_argument("--host-sound", "--wave-devices", dest="host_sound", nargs="?", const="stand-in",
+    ap.add_argument("--host-sound", nargs="?", const="stand-in",
                     choices=("stand-in", "system"), default=None,
                     help="with --speak: every game copy plays its whole sound output, and its headset plays and "
                     "records, through the host's own sound calls (the wave calls on Windows, the sound server's "
@@ -632,8 +628,6 @@ def main():
                     help="a worse link between the copies: every datagram is kept DELAY milliseconds and a "
                     "random part of JITTER more, and LOSS in a thousand are dropped, on every copy "
                     "(default: the host's own link)")
-    ap.add_argument("--no-client-stick", action="store_true",
-                    help="the client plugs no gamepad in")
     ap.add_argument("--no-end", action="store_true",
                     help="stop after the frames in the map: the host does not end the game")
     ap.add_argument("--one-game", action="store_true",
@@ -658,12 +652,8 @@ def main():
                          "(msvcrt, the default, or ucrtbase)")
     ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
-    ap.add_argument("--no-stand-in", action="store_true",
-                    help="kept so that older command lines run: the test asks port/link.py for no stand-in "
-                    "(the game source fills g_484b38 itself)")
     args = ap.parse_args()
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
-    link_args = ([] if args.no_stand_in else [a for n in STAND_INS for a in ("--stand-in", n)]) + args.link_arg
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")
     spoken = None
@@ -678,8 +668,8 @@ def main():
         sys.exit("--radio needs --voice, a game of teams (--variant 4, 5 or 6) and no --actions")
     if args.radio:
         args.map = args.map or "tables"
-    if args.mute and not args.voice:
-        sys.exit("--mute needs --voice")
+    if args.mute and (not args.voice or args.radio):
+        sys.exit("--mute needs --voice, and no --radio: with the host muted nobody of its team is left to be heard by radio")
     if args.speakers and not args.speak:
         sys.exit("--speakers needs --speak FILE")
     if args.host_sound and (not args.speak or args.mixed):
@@ -741,15 +731,15 @@ def main():
     if args.windows or args.mixed:
         exe = link_test.build_windows_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp",
                                               os.path.join(work, "windows-build") if args.mixed else work, step,
-                                              args.windows_library, link_args)
+                                              args.windows_library, args.link_arg)
     if exe is not None and args.mixed:
         posix_exe = link_test.build_program(args.tag, args.jobs, True, "system_link_game_test.cpp",
-                                            os.path.join(work, "posix-build"), step, link_args)
+                                            os.path.join(work, "posix-build"), step, args.link_arg)
         if posix_exe is None:
             exe = None
     elif not args.windows and not args.mixed:
         exe = link_test.build_program(args.tag, args.jobs, args.reuse, "system_link_game_test.cpp", work, step,
-                                      link_args)
+                                      args.link_arg)
     if exe is None:
         return finish(1)
     # --host-sound: the headset test's stand-in for the host's sound calls:
@@ -822,7 +812,6 @@ def main():
         run_env["PORT_TEST_MAP_SECONDS"] = str(args.map_seconds)
         run_env["PORT_TEST_VARIANT"] = str(args.variant)
         run_env["PORT_TEST_ACTIONS"] = str(args.actions)
-        run_env["PORT_TEST_CLIENT_STICK"] = "0" if args.no_client_stick else "1"
         run_env["PORT_TEST_END_GAME"] = "0" if args.no_end else "1"
         run_env["PORT_TEST_SECOND_GAME"] = "0" if args.no_end or args.one_game else "1"
         run_env["PORT_TEST_SSE_FIXUP"] = "0" if args.no_sse_fixup else "1"
@@ -931,9 +920,7 @@ def main():
                                                          others or "none"))
     status = 0
     deadline = time.time() + args.seconds
-    # the copies that had no physics start-up values, and those whose
-    # image set link.py's stand-in (each copy prints a line for each)
-    no_values, stood_in = [], []
+    no_values = []                  # the copies that had no physics start-up values
     for name, base, output, folder, on_windows, proc in procs:
         if on_windows:
             code = link_test.wait_windows(proc, deadline + link_test.WINDOWS_GRACE_SECONDS - time.time())
@@ -953,11 +940,14 @@ def main():
             text = f.read().replace("\r", "")
         print("run %s (base %d%s): exit %s" % (name, base, ", Windows" if on_windows and args.mixed else "",
                                                link_test.describe_windows_status(code) if on_windows else code))
-        print(text.strip()[-4000:])
+        shown = text.strip()[-4000:]
+        print(shown)
+        # a check that failed is shown wherever it was
+        for line in text.splitlines():
+            if line.startswith("FAIL") and line not in shown:
+                print(line)
         if NO_START_UP_VALUES in text:
             no_values.append(name)
-        if STAND_IN_LINE in text:
-            stood_in.append(name)
         own_exe = exe if on_windows or not args.mixed else posix_exe
         faults = symbolize(own_exe, text)
         if faults:
@@ -1125,10 +1115,6 @@ def main():
         print("note: %s had no physics start-up values: name the player's executable in HALO2_PORT_XBE (read in "
               "place); without them the game source as it is stops on the map's first tick (stop 6)"
               % ", ".join(no_values))
-    if STAND_INS and not args.no_stand_in and len(stood_in) < len(procs):
-        print("note: %s set no stand-in for %s: the image was linked without it (an earlier link, with --reuse?), "
-              "and the game source as it is stops on the map's first tick (stop 5): link again" % (
-                  ", ".join(n for n, *_ in procs if n not in stood_in), ", ".join(STAND_INS)))
     return finish(status)
 
 

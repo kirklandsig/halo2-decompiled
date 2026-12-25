@@ -6916,7 +6916,8 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
         assert g.seat_of(level, 0x70005) == seat, seat
     with open(os.path.join(ROOT, "src", "actor_lifecycle.cpp")) as f:
         crew = f.read()
-    assert "if (*(long *)(carrier_object + 0x248) == actor->unit_index)" in crew and "if (*(long *)(parent + 0x24c) == actor->unit_index)" in crew
+    for at, seat in ((0x248, "driver_index"), (0x24c, "gunner_index")):
+        assert re.search(r"if \((\*\(long \*\)\(\w+ \+ 0x%x\)|\w+->%s) == actor->unit_index\)" % (at, seat), crew), seat
     with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         code = f.read()
     code = code[code.index("void __stdcall game_engine_update_map_items("):]
@@ -7232,7 +7233,7 @@ def the_seat_a_player_is_offered_is_read():
     assert "*(short *)&candidate.flags = (short)seat_index;" in code
     code = text("include", "units.h")
     assert re.search(r"struct s_seat_definition_flags\s*\{\s*dword \w+ : 2;\s*dword can_steer : 1;", code) and g.STEERS == 1 << 2
-    assert "sizeof(s_unit_seat_definition) == 0x%x" % g.SEAT_SIZE in code
+    assert "CHECK_SIZE(s_unit_seat_definition, 0x%x);" % g.SEAT_SIZE in code
     assert "#define UNIT_SEATS(definition) (*(s_unit_seat_definition **)((definition) + 0x%x))" % g.SEATS_LISTED in text("src", "unit_object_type.cpp")
 
 
@@ -7436,7 +7437,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
     with open(os.path.join(ROOT, "include", "globals.h")) as f:
-        assert "offsetof(s_mp_globals, scores) == 0x%x" % g.SCORE_TABLE in f.read()
+        assert "CHECK_OFFSET(s_mp_globals, scores, 0x%x);" % g.SCORE_TABLE in f.read()
     assert (g.SCORES - g.SCORE_TABLE, g.SCORES + g.WINS - g.SCORE_TABLE) == (2 * 2, 9 * 2)      # (the criteria's words 2 and 9)
     even, dead = [0] * g.SCORE_WORDS, [0] * g.SCORE_WORDS
     dead[5] = 1

@@ -741,7 +741,7 @@ static void port_test(void)
 	static s_record_pool pool;
 	static s_unit_header header;
 	static long room[0x100];
-	s_unit *unit = (s_unit *)room;
+	s_unit_record *unit = (s_unit_record *)room;
 	byte *state = (byte *)room + 0x360;
 	int wrong = 0;
 

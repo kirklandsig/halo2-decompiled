@@ -3,8 +3,8 @@
 (online_offline.cpp) and their test (online_offline_test.cpp) as game files
 are built, link them with the host's C library, run the test, and list the
 names the stand-ins define. With --native, build the native networking too
-(online_native.cpp as a game file; online_host.c, voice_codec.c and
-voice_sound.c as host code; all with PORT_ONLINE_NATIVE), and run both
+(online_native.cpp as a game file, and the host side's files; all with
+PORT_ONLINE_NATIVE), and run both
 tests: the offline one checks that every family not yet native still
 answers offline, and online_native_test.cpp drives the native families on
 the loopback interface. The native programs link the runtime's file with
@@ -87,8 +87,8 @@ NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_tes
 # host's is an empty object
 # (voice_speakers_test_stand_in.c stands in for the sound device's voice
 # source, which these programs do not link; port/link.py leaves it out)
-HOST_SOURCES = ("online_host.c", "online_host_windows.c", "voice_codec.c", "voice_sound.c",
-                "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
+HOST_SOURCES = ("online_host.c", "online_host_posix.c", "online_host_windows.c", "voice_headset.c", "voice_codec.c",
+                "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 # --windows: what a real Windows PC does and Wine does not show, a program
 # of its own over the host's parts
@@ -128,7 +128,7 @@ WINDOWS_WAVE_EXPORTS = {
     "waveOutReset": "_port_test_wave_out_reset@4", "waveOutUnprepareHeader": "_port_test_wave_out_unprepare@12",
     "waveOutClose": "_port_test_wave_out_close@4",
     # the sound device's output's pause and restart (for the game test's
-    # --wave-devices, where this library serves the output too)
+    # --host-sound, where this library serves the output too)
     "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
 }
 # the runtime's host layer, which gives the host files C's and POSIX's names

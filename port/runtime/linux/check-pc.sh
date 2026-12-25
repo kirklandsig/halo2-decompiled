@@ -492,38 +492,55 @@ part "Gamepads"
 pads=0
 closed=0
 own_way=0
+none=0
 # each with its event device, and "own" behind it where the kernel gives its
 # buttons plain numbers (from 0x120) and no A button (0x130), so that only a
-# map says which is which. The last word of KEY has the lowest numbers
+# map says which is which; "none" where it has that button and neither a stick
+# nor a direction pad (0x220), as some keyboards do. The last word of KEY and
+# of ABS has the lowest numbers
 pad_list()
 {
 	awk -v bits="$(getconf LONG_BIT 2> /dev/null)" '
 		BEGIN { bits = bits == 32 ? 32 : 64 }
-		function digit(number,    word) {
+		function digit(words, count, number,    word) {
 			word = count - int(number / bits)
 			return word < 1 ? "0" : substr("0000000000000000" words[word], length(words[word]) + 16 - int(number % bits / 4), 1)
 		}
+		function key(number) { return digit(keys, key_count, number) }
+		function kind() {
+			if (!key_count)
+				return ""
+			if (index("02468ace", key(304)))
+				return key(288) key(292) key(296) key(300) != "0000" ? "own" : ""
+			return digit(axes, axis_count, 0) digit(axes, axis_count, 16) key(544) == "000" ? "none" : ""
+		}
 		function tell() {
 			if (event != "" && !made)
-				print event ":" (count && index("02468ace", digit(304)) && digit(288) digit(292) digit(296) digit(300) != "0000" ? "own" : "")
+				print event ":" kind()
 			event = ""
-			made = count = 0
+			made = key_count = axis_count = 0
 		}
 		/^I:/ || /^$/ { tell() }
 		/^S: Sysfs=\/devices\/virtual\/input\// { made = 1 }
 		/^H: Handlers=.*js[0-9]/ && match($0, /event[0-9]+/) { event = substr($0, RSTART, RLENGTH) }
-		/^B: KEY=/ { count = split(substr($0, 8), words, " ") }
+		/^B: KEY=/ { key_count = split(substr($0, 8), keys, " ") }
+		/^B: ABS=/ { axis_count = split(substr($0, 8), axes, " ") }
 		END { tell() }' "$root/proc/bus/input/devices"
 }
 if [ -r "$root/proc/bus/input/devices" ]
 then
 	for pad in $(pad_list)
 	do
+		if [ "${pad#*:}" = none ]
+		then
+			none=$((none + 1))
+			continue
+		fi
 		pads=$((pads + 1))
 		[ -r "$root/dev/input/${pad%:*}" ] || closed=$((closed + 1))
 		[ "${pad#*:}" ] && own_way=$((own_way + 1))
 	done
-	shown=$(($(grep -c '^H: Handlers=.*js[0-9]' "$root/proc/bus/input/devices") - pads))
+	shown=$(($(grep -c '^H: Handlers=.*js[0-9]' "$root/proc/bus/input/devices") - pads - none))
 	if [ $closed -gt 0 ]
 	then
 		failed "$closed of $pads gamepads may not be read by your account. The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it."
@@ -698,6 +715,18 @@ then
 		failed "The last game could not write in the folder it keeps its saves and its copies of the maps in. Give your account the right to write there."
 	{ told " is no longer there: its drive was unplugged" || told "The drive was unplugged, its network is down, or it is failing"; } &&
 		failed "In the last game a disk went away or failed: its stick was pulled out, or its network was down. Copy the game's files to a disk inside the PC."
+	lost=$(grep -a -c "output: no sound device now" "$log")
+	found=$(grep -a -c "output: a sound device opened" "$log")
+	if told ", using silence" || told "silence, as no way to the speakers opened"
+	then
+		failed "The last game had no sound: no way to the speakers opened. Look above, under \"The sound\". If nothing is missing there, restart the PC and start the game again."
+	elif [ "$lost" -gt "$found" ]
+	then
+		failed "The last game had no sound device at its end (without one, or without the desktop's sound server: $lost; found again: $found). See whether another program is heard now. If none is, plug in or switch on speakers or headphones, or restart the PC."
+	elif [ "$lost" -gt 0 ]
+	then
+		to_know "The last game was without a sound device for a while ($lost) and found one again each time."
+	fi
 	told "the game's music is silent: " &&
 		failed "The last game had no music. Look above, under \"The sound\"."
 	told "^port online: another program on this PC has the ports " &&

@@ -1,8 +1,6 @@
-/* port/graphics/graphics_frames.c: which presented frames are drawn
-   (round 371, lane 3's request of its round 405). Every frame is, unless
-   HALO2_PORT_DRAW_FRAMES asks for fewer: in a long run nobody looks at,
-   most of the main thread's time went to the host's driver, for pictures
-   that were thrown away.
+/* port/graphics/graphics_frames.c: which presented frames are drawn. Every frame is, unless
+   HALO2_PORT_DRAW_FRAMES asks for fewer: in a long run nobody looks at, most of the main thread's time went to
+   the host's driver, for pictures that were thrown away.
 
    HALO2_PORT_DRAW_FRAMES: unset or 1, every frame; a whole number N, one
    frame in N; a number with an s after it (10s, 0.5s), one frame every so
@@ -25,19 +23,16 @@
 
    A picture the game makes in one frame and reads in a later one is made
    in a frame left out too (graphics_target.c's port_target_passed: the
-   swizzled targets, and since round 374 any other but the frame's own that
-   the last two drawn frames did not draw into; since round 375 neither in
-   frame after frame, as what the game asks for in every frame it draws
-   anew before it reads it). What such frames draw goes to the host device
-   at their own presents (round 375).
+   swizzled targets, and any other but the frame's own that the last two
+   drawn frames did not draw into; neither in frame after frame, as what the
+   game asks for in every frame it draws anew before it reads it). What such
+   frames draw goes to the host device at their own presents.
 
    The game's rules never see any of this. The one answer the game takes
    back from its drawing is a visibility test's pixel count, and it has two
    uses, both of them pictures: the brightness of a lens flare
    (visibility_slots_read_results), and whether the water is drawn at all (water_test_visibility,
-   called by water_render; until round 379 this said a screen effect's
-   brightness, and the sea was missing from the first frame drawn after the
-   player had turned to it). graphics_visibility.c answers a test of a frame
+   called by water_render). graphics_visibility.c answers a test of a frame
    left out with the last count known for the same slot, the water's never
    with 0, and does not wait for the host's driver while frames are left
    out. */

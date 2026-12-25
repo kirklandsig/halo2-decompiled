@@ -12,6 +12,7 @@
 Needs clang for 32-bit Linux; no game data. The exit status is 0 when everything agrees."""
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -166,6 +167,20 @@ EXPECTED = {
     "by_a_divisor_with_a_name": ("4818d96c", "fda5024b"),
     "parameters_by_a_sum": ("e45e295b", "1751aa96"),
     "product_with_its_sign_turned": ("c1202f47", "f9c98618"),
+    "products_of_two_vectors": ("36c1d551", "94d258c8"),
+    "squares_in_memory": ("e5a5b899", "42643065"),
+    "squares_of_two_differences": ("64379f5f", "48beeaaa"),
+    "squares_of_three_variables": ("ceafef79", "a0bb46b0"),
+    "squares_with_the_middle_first": ("97d1b652", "a0bb46b0"),
+    "squares_over_statements": ("bc377f95", "a0bb46b0"),
+    "products_the_other_way": ("36c1d551", "94d258c8"),
+    "products_over_statements": ("dde33eac", "94d258c8"),
+    "vector_turned": ("aec066b0", "77403f90"),
+    "vector_against_rows": ("9f99bbb0", "8832d815"),
+    "rows_by_numbers_back": ("b5e702eb", "a5c3884f"),
+    "products_and_a_distance": ("f220014d", "34ee606d"),
+    "two_products_and_a_number": ("14abb7c3", "afdbc459"),
+    "products_of_a_difference": ("3bba3136", "d2126183"),
 }
 PROGRAM = r"""
 #include <stdio.h>
@@ -237,13 +252,17 @@ def left_alone(folder):
     vectors.write_text("#include <xmmintrin.h>\nvoid f(__m128 *a, __m128 *b) {\n"
                        "\t*a = _mm_mul_ss(_mm_add_ss(_mm_add_ss(*a, *b), *b), _mm_sqrt_ss(*b)); }\n")
     out = []
-    for what, source, step, level in (("a file that is not the game's", plain, [], "-O2"),
-                                      ("a file without optimisation", plain, ["--whole"], "-O0"),
-                                      ("the vector calls", vectors, ["--whole"], "-O2")):
+    checks = "# +-fsanitize=address +-Wno-unused-command-line-argument"      # (as port/checks/run.py asks for them)
+    for what, source, step, level in (("a file that is not the game's", plain, [], ["-O2"]),
+                                      ("a file without optimisation", plain, ["--whole"], ["-O0"]),
+                                      ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"]),
+                                      ("a file with checks of memory that the environment asks for", plain, ["--whole"], ["-O2"]),
+                                      ("the vector calls", vectors, ["--whole"], ["-O2"])):
         made = []
         for before in ([], [sys.executable, HERE / "float_unit.py"] + step):
             target = folder / "alone.o"
-            done = run(before + ["clang++"] + FLAGS + [level, "-c", "-o", target, source])
+            done = run(before + ["clang++"] + FLAGS + level + ["-c", "-o", target, source],
+                       env=dict(os.environ, CCC_OVERRIDE_OPTIONS=checks) if "environment" in what else None)
             text = run(["objdump", "-d", "--no-show-raw-insn", target]).stdout if not done.returncode else done.stderr
             made.append([line for line in text.splitlines() if "file format" not in line])
         out.append((what, made[0] == made[1] and len(made[0]) > 5))

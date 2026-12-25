@@ -119,10 +119,34 @@ static bool is_there(const char *path)
 }
 
 /* what an earlier start may have left on the utility drives: the copy of the
-   menu's map, which goes, and files that stay whatever the start does */
-static const char *const g_menu_copy[] = {"n:\\cache002.map"};
+   menu's map, which loses its header alone, and files that stay whatever the
+   start does */
+static const char g_menu_copy[] = "n:\\cache002.map";
+enum { MENU_COPY_HEADER = 0x800, MENU_COPY_SIZE = 0x1800 };
 static const char *const g_others[] = {"z:\\cache000.map", "z:\\cache001.map", "z:\\cache002.map", "z:\\preferences.dat",
 	"n:\\cache000.map", "n:\\cache003.map", "n:\\cache004.map", "n:\\cache005.map", "n:\\savegame0.bin", "n:\\my notes.txt"};
+
+/* copies with a header, each of a map in the player's folder: of the same map,
+   of one that has another date there now, and of one that is not there */
+enum { HEADER_PATH = 0x20, HEADER_USED = 0x14c, HEADER_DATE = 0x178 };
+static const struct { const char *copy, *map; bool other, stays; } g_kept[] = {
+	{"n:\\cache003.map", "d:\\maps\\Same.map", false, true}, {"n:\\cache004.map", "d:\\maps\\other.map", true, false},
+	{"z:\\cache001.map", "d:\\maps\\none.map", false, true}};
+
+static bool put_header(const char *path, const char *map, char used, char date)
+{
+	static char bytes[MENU_COPY_SIZE];
+	DWORD count = 0;
+	test_fill(bytes, 'b', sizeof(bytes));
+	test_copy(bytes, "daeh");
+	test_copy(bytes + HEADER_PATH, map);
+	bytes[HEADER_USED] = used;
+	bytes[HEADER_DATE] = date;
+	HANDLE file = create(path, GENERIC_WRITE, CREATE_ALWAYS);
+	const bool good = file != INVALID_HANDLE_VALUE && WriteFile(file, bytes, sizeof(bytes), &count, NULL) && count == sizeof(bytes);
+	CloseHandle(file);
+	return good;
+}
 
 static bool leave(const char *path)
 {
@@ -136,25 +160,59 @@ static bool leave(const char *path)
 static void an_earlier_start()
 {
 	bool good = true;
-	for (unsigned i = 0; i < sizeof(g_menu_copy) / sizeof(g_menu_copy[0]); i++)
-		good = leave(g_menu_copy[i]) && good;
+	static char copy[MENU_COPY_SIZE];
+	DWORD count = 0;
+	test_fill(copy, 'm', sizeof(copy));
+	HANDLE file = create(g_menu_copy, GENERIC_WRITE, CREATE_ALWAYS);
+	good = WriteFile(file, copy, sizeof(copy), &count, NULL) && count == sizeof(copy);
+	CloseHandle(file);
 	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
 		good = leave(g_others[i]) && good;
+	CreateDirectoryA("d:\\maps", NULL);
+	for (unsigned i = 0; i < sizeof(g_kept) / sizeof(g_kept[0]); i++)
+	{
+		good = put_header(g_kept[i].copy, g_kept[i].map, 'u', 'd') && good;
+		if (i < 2)
+			good = put_header(g_kept[i].map, "", 0, g_kept[i].other ? 'e' : 'd') && good;
+	}
 	TEST_CHECK("XMountSecondaryUtilityDrive", "(an earlier start's files are there)", good);
 }
 
 static void the_menu_copy(bool keep)
 {
-	unsigned there = 0, stay = 0;
-	for (unsigned i = 0; i < sizeof(g_menu_copy) / sizeof(g_menu_copy[0]); i++)
-		there += is_there(g_menu_copy[i]);
+	static char copy[MENU_COPY_SIZE + 1];
+	unsigned stay = 0, zeros = 0, kept = 0;
+	DWORD count = 0;
+	HANDLE file = create(g_menu_copy, GENERIC_READ, OPEN_EXISTING);
+	ReadFile(file, copy, sizeof(copy), &count, NULL);
+	CloseHandle(file);
+	for (unsigned i = 0; i < count; i++)
+	{
+		zeros += i < MENU_COPY_HEADER && copy[i] == 0;
+		kept += copy[i] == 'm';
+	}
 	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
 		stay += is_there(g_others[i]);
 	if (keep)
 		TEST_CHECK("XMountSecondaryUtilityDrive", "keeps the copy of the menu's map where a setting asks for it",
-			there == sizeof(g_menu_copy) / sizeof(g_menu_copy[0]));
+			count == MENU_COPY_SIZE && kept == MENU_COPY_SIZE);
 	else
-		TEST_CHECK("XMountSecondaryUtilityDrive", "gives the second drive without the copy of the menu's map", there == 0);
+		/* (with another length the game would delete the copies of the levels) */
+		TEST_CHECK("XMountSecondaryUtilityDrive", "takes the header off the copy of the menu's map, and leaves its length",
+			count == MENU_COPY_SIZE && zeros == MENU_COPY_HEADER && kept == MENU_COPY_SIZE - MENU_COPY_HEADER);
+	static const char *const what[] = {"a copy of the player's own map stays", "a copy of another map than the player has now loses its header",
+		"a copy whose map is not there stays"};
+	for (unsigned i = 0; i < sizeof(g_kept) / sizeof(g_kept[0]); i++)
+	{
+		file = create(g_kept[i].copy, GENERIC_READ, OPEN_EXISTING);
+		ReadFile(file, copy, sizeof(copy), &count, NULL);
+		CloseHandle(file);
+		zeros = 0;
+		for (unsigned at = 0; at < MENU_COPY_HEADER; at++)
+			zeros += copy[at] == 0;
+		TEST_CHECK("XMountSecondaryUtilityDrive", what[i], count == MENU_COPY_SIZE && copy[MENU_COPY_HEADER] == 'b' &&
+			(g_kept[i].stays ? copy[0] == 'd' && copy[HEADER_USED] == 'u' && zeros == 2 : zeros == MENU_COPY_HEADER));
+	}
 	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves the first drive's files, and the second one's others",
 		stay == sizeof(g_others) / sizeof(g_others[0]));
 }

@@ -17,6 +17,7 @@
 #define RemoveDirectoryW port_strict_RemoveDirectoryW
 #define GetFileAttributesExW port_strict_GetFileAttributesExW
 #define GetDiskFreeSpaceExW port_strict_GetDiskFreeSpaceExW
+#define GetVolumeInformationByHandleW port_strict_GetVolumeInformationByHandleW
 #define SetFileInformationByHandle port_strict_SetFileInformationByHandle
 #define VirtualAllocEx port_strict_VirtualAllocEx
 #define ResumeThread port_strict_ResumeThread

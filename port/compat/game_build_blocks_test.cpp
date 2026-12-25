@@ -339,7 +339,7 @@ static void port_test(void)
 	static s_unit_melee_hit hit;
 
 	port_make_object();
-	((s_unit *)port_object)->player_index = NONE; /* no player: nothing to end */
+	((s_unit_record *)port_object)->controlling_player = NONE; /* no player: nothing to end */
 	hit.object_index = NONE;
 	for (int kind = 0; kind < 256; kind++)
 	{

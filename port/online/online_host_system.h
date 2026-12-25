@@ -1,14 +1,24 @@
-/* port: what the host side of the native networking (online_host.c) asks
-   of the host's system, one part for each kind of host: POSIX's is in
-   online_host.c itself, Windows's in online_host_windows.c. The shared
-   part keeps the port's settings, the worse link and the headset; a
-   host's part carries the socket calls out and knows the host's error
-   numbers, its interfaces and its random source. Host code; nothing but
-   those two files includes this.
+/* port: what is between the files of the native networking's host side. The
+   shared part (online_host.c) keeps the port's settings and the worse link;
+   one part for each kind of host (online_host_posix.c,
+   online_host_windows.c) carries the socket calls out and knows the host's
+   error numbers, its interfaces and its random source; the headset is
+   voice_headset.c. Host code; nothing but those files includes this.
 
    Every socket call of online_host.h that is not named here is defined
    by the host's part directly (open, connect, send and receive on a
-   stream, the options, shutdown, blocking or not, random bytes). */
+   stream, the options, shutdown, blocking or not, random bytes).
+
+   What the game's callers need from a host's part (they are named in
+   online_native.cpp):
+   - a socket that is waiting (a non-blocking read with nothing there, or a
+     connection still being made) fails with the reason WOULD_BLOCK; the
+     game then tries again later or waits for the connection;
+   - no route to the peer is UNREACHABLE; every other failure is OTHER;
+   - a connection attempt that failed shows in a wait's error set, and one
+     that worked in its write set;
+   - writing to a connection the peer has closed fails; it never stops the
+     program (the host would otherwise send a signal). */
 #ifndef PORT_ONLINE_HOST_SYSTEM_H
 #define PORT_ONLINE_HOST_SYSTEM_H
 
@@ -21,6 +31,13 @@
 /* records the calling thread's failure and returns -1; a detail of 0
    becomes the host's number for a wrong argument */
 int port_net_record(int reason, int detail);
+
+/* ---- the settings, for the shared part and the headset ---- */
+
+/* sees to it that the settings are read (online_host.c), the headset's among
+   them, which voice_headset.c reads */
+void port_net_know_settings(void);
+void port_voice_read_settings(void);
 
 /* ---- the host's part, for the shared one ---- */
 

@@ -81,6 +81,7 @@ DEBIAN = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo a
 
 # the keys an Xbox pad says it has, as a 64-bit kernel writes them
 XBOX_KEYS = "7cdb000000000000 0 0 0 0"
+KEYBOARD_KEYS = "1000000000000 0 0 0 fffffffffffffffe"  # and the A button
 
 # what a PC in order has; a case changes some of it
 ORDER = {
@@ -138,6 +139,8 @@ BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bi
     "port runtime: drives: the folder /made/up is no longer there: its drive was unplugged, or its network is down.\n" \
     "sound: music: the game's music is silent: the 32-bit libavcodec is not installed.\n" \
     "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n"
+SOUND_LOST = "sound: pulse output: no sound device now, silence until one opens. Plug in or switch on speakers or headphones: the sound comes by itself\n"
+SOUND_BACK = "sound: pulse output: a sound device opened, playing on it\n"
 
 # a case: its name, what differs from ORDER, the lines it must give
 # (a label and the words' beginning; in place of the line of the PC in
@@ -259,6 +262,10 @@ CASES = [
     ("no gamepad", {"pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a gamepad with buttons of its own numbers", {"pads": (("event5", 0o644, "fff00000000 0 0 0 0"), ("event7", 0o644))}, [
         ("to know", "Gamepads that number their buttons in a way of their own: 1 of 2.")], None),
+    ("a keyboard that claims a gamepad's button", {"pads": (("event5", 0, KEYBOARD_KEYS, "0"),)}, [
+        ("to know", "No gamepad is plugged in.")], None),
+    ("the same beside a gamepad", {"pads": (("event5", 0, KEYBOARD_KEYS, "0"), ("event7", 0o644))}, [], None),
+    ("a gamepad with a direction pad alone", {"pads": (("event5", 0o644, XBOX_KEYS, "30000"),)}, [], None),
     ("a wheel with an A button too", {"pads": (("event5", 0o644, "10fff00000000 0 0 0 0"),)}, [], None),
     ("a gamepad that Steam shows too", {"pads": (("event5", 0o644), ("event7", 0o644, "made"))}, [
         ("to know", "A program shows 1 more")], None),
@@ -291,6 +298,18 @@ CASES = [
         ("DID NOT PASS", "The disk ran full in the last game."), ("DID NOT PASS", "The last game could not write in the folder"),
         ("DID NOT PASS", "In the last game a disk went away or failed"), ("DID NOT PASS", "The last game had no music."),
         ("to know", "The last game took other network ports")], None),
+    ("a game whose sound went and came back", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n" +
+                                               SOUND_LOST + SOUND_BACK}, [
+        ("passed", "The last game opened its window."),
+        ("to know", "The last game was without a sound device for a while (1) and found one again each time.")], None),
+    ("a game with no sound server", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n" + SOUND_LOST}, [
+        ("passed", "The last game opened its window."),
+        ("DID NOT PASS", "The last game had no sound device at its end")], None),
+    ("a game with no way to the speakers", {"log": GAME_LOG + "port window: 100 frames shown (29.97 a second over the last 100), 2 events\n"
+                                            "sound: auto output: silence, as no way to the speakers opened: check-pc, beside the program, says "
+                                            "what is missing\n"}, [
+        ("passed", "The last game opened its window."),
+        ("DID NOT PASS", "The last game had no sound: no way to the speakers opened.")], None),
     ("a game that ended at once", {"log": GAME_LOG}, [("DID NOT PASS", "The last game ended before its window opened")], None),
     ("a program with no mark", {"program": "no mark"}, [("DID NOT PASS", "The game's program is not marked as one")], None),
     ("a disk that runs no programs", {"program": "no programs"}, [("DID NOT PASS", "This folder is on a disk that runs no programs")], None),
@@ -432,8 +451,8 @@ def make_pc(folder, pc):
     for number, (event, mode, *keys) in enumerate(pc["pads"]):
         made = keys == ["made"]
         place = "virtual/input" if made else "pci0000:00/usb1/1-1/input"
-        pads.append("I: Bus=0003\nN: Name=\"A gamepad\"\nS: Sysfs=/devices/%s/input%d\nH: Handlers=%s js%d\nB: KEY=%s\nB: ABS=3003f\n" % (
-            place, number, event, number, keys[0] if keys and not made else XBOX_KEYS))
+        pads.append("I: Bus=0003\nN: Name=\"A gamepad\"\nS: Sysfs=/devices/%s/input%d\nH: Handlers=%s js%d\nB: KEY=%s\nB: ABS=%s\n" % (
+            place, number, event, number, keys[0] if keys and not made else XBOX_KEYS, keys[1] if keys[1:] else "3003f"))
         (system / "dev/input" / event).write_bytes(b"")
         (system / "dev/input" / event).chmod(mode)
     (system / "proc/bus/input/devices").write_text("\n".join(pads))
