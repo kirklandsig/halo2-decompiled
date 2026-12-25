@@ -222,7 +222,7 @@ def main():
             os.rename(output, work / "old")  # a game running from it keeps its files
         os.rename(app, output)
     print("%s: %d libraries, for macOS %s or later" % (output, len(libraries), minimum))
-    print("It holds the image built from your copy of the game: do not pass it on.")
+    print("For testers, make a disk image of it with port/macos/dmg.sh.")
 
 
 if __name__ == "__main__":

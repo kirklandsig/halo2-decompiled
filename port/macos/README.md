@@ -37,7 +37,8 @@ be found on GitHub.
 
 ## The application: "Halo 2 Port.app"
 
-From the repository's folder, with `llvm@22` and `lld@22` first on `PATH` (as `run.sh` sets it):
+From the repository's folder, after `brew install llvm@22 lld@22 sdl2-compat molten-vk ffmpeg`, with `llvm@22` and
+`lld@22` first on `PATH` (as `run.sh` sets it):
 
     sh port/macos/test/run.sh           # once: the window's pass
     sh port/macos/link_pc.sh            # once: the lists the image is linked by
@@ -66,8 +67,7 @@ player's.
 The Mac build neither writes nor reads the port's `settings.txt` yet (`port/runtime/memory.c`, which loads it, is
 not built): use `options.txt`.
 
-**What may be shared.** The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The built
-application may not: `game.elf` in it is made from your copy of the game, and the copied libraries have licences of
-their own (Homebrew's FFmpeg is a GPL build with further libraries). Do not send it, the game's files or your saves'
-game data to anyone. A tester builds their own from the source and their own copy of the game. It is signed ad hoc,
-for the Mac it was built on, and is not notarised.
+**What may be shared.** The source in this repository may, under its licence (GPL-3.0; see `LEGAL.md`). The build uses
+no game files, and `dmg.sh VERSION` makes a disk image for testers from the application (strip and sign included). The
+copied libraries have licences of their own (Homebrew's FFmpeg is a GPL build), so their source goes with a release.
+Never send the game's files or your saves' game data to anyone. The application is signed ad hoc and not notarised.
