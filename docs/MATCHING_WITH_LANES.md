@@ -59,8 +59,9 @@ before it changes anything. The plan for a chunk answers six questions.
    one technique over many functions; finishing near misses), the dead ends
    already known for each function, and a time box. Themed lanes found the
    matches. Lanes told only "try again" found almost nothing.
-6. **What is already claimed?** The session reads the claims issue and the
-   open pull requests and removes other people's rows before any lane starts.
+6. **What do others work on?** The session reads the open pull requests, and
+   while functions were still open the claims issue, and takes other people's
+   functions out before any lane starts.
 
 The plan also fixes the stop rule (one round per theme; a second round only
 where a lane reports a new structural lead) so the work ends instead of

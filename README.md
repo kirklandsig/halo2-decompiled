@@ -357,9 +357,10 @@ for the compiler that a better form would make unnecessary. The rule is simple:
 the bytes stay the same.
 1. Get set up as in [Build and check](#build-and-check), with your own
    lawfully owned copy of Halo 2 (see [Requirements](#requirements)).
-2. Say what you are taking in a draft pull request, and look at the pinned
-   [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
-   issue first, so that two people don't work on the same file.
+2. Look at the [open pull
+   requests](https://github.com/kirklandsig/halo2-decompiled/pulls), then say
+   what you are taking in a draft of your own, so that two people don't work on
+   the same file.
 3. Change it, run `python tools/check.py`, and push when it reports nothing
    lost. [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions
    and the compiler's quirks, and [docs/START_HERE.md](docs/START_HERE.md) has
@@ -589,9 +590,7 @@ If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
-build, reviews and merges every pull request, and keeps the [Active
-claims](https://github.com/kirklandsig/halo2-decompiled/issues/9) table. Much
-of the maintainer's own decompilation ran in automated lanes driven by
+build, and reviews and merges every pull request. Much of the maintainer's own decompilation ran in automated lanes driven by
 **Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google): AI coding
 agents that write and tune the source under the same checks and provenance
 rules as everyone else, with each batch reviewed before it lands. The same
