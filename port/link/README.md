@@ -762,6 +762,9 @@ unchanged file. It compares the texts: a file with an old date and another text 
 the same text is not. A tag can begin from a copy of another tag's `obj/`. What an earlier link left for a file that is not
 in the tree any more is deleted, and so are its lists and the report of its run.
 
+`--reuse` knows only its own tag. For many tags, checkouts or tests at once see `HALO2_PORT_KEPT_OBJECTS` in
+[port/compat/README.md](../compat/README.md).
+
 ## The tests
 
 Run from the repository's root. None opens a window, and none but the one that says so needs the game's data: every disc
