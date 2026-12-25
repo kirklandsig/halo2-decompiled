@@ -6,6 +6,7 @@
 
 - Game: Halo 2 for the original Xbox, the retail disc release of 2004, linked 2004-09-28, without title updates.
 - Status: complete since 2026-12-24. All 11,326 of the game's own functions (2,786,206 bytes) and all 1,436 functions of Havok, its physics library, match byte for byte. The Xbox SDK's libraries are not decompiled; the native port replaces them.
+- First: as far as the project knows, the first complete decompilation of the retail Xbox game. The last function was merged on 2026-12-24 at 01:50:31 UTC, recorded by GitHub: https://github.com/kirklandsig/halo2-decompiled/pull/2330
 - What "matching" means: built with the compiler of the time (Visual C++ 7.1, with link-time code generation), each function gives exactly the bytes of the retail executable. `tools/check.py` checks that for the whole game.
 - Native port: playable as test builds on Windows, Mac (Apple Silicon) and Android, and on Linux from source. Campaign, split screen, system link and films work. It draws with Vulkan and needs no emulator.
 - Needed to play: your own copy of the Xbox disc. The repository and the downloads hold no game data.
