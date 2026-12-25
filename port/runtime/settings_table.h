@@ -10,11 +10,13 @@
 
    What belongs into the file: what a PC needs to be told and the console did
    not, so where the player's files are, a window or the full screen, which
-   card, sound device, gamepad and network, the mouse, the keys and the log. The port
-   shows and plays the game as the console did, so what changes its picture, its sound or
-   its play is no setting of a player's. Where a test needs it, it is a variable
-   of the environment, under GROUP_VARIABLES. Aiming with the mouse itself is
-   one all the same, off until a player asks for it: the console had no mouse.
+   card, sound device, gamepad and network, the mouse, the keys and the log. The
+   port shows and plays the game as the console did, so what changes its picture,
+   its sound or its play is no setting of a player's; where a test needs it, it
+   is a variable of the environment, under GROUP_VARIABLES. Two are settings all
+   the same, both off until a player asks for them: the wide picture, which the
+   console had among its own settings, outside the game, and aiming with the
+   mouse itself, as the console had no mouse.
 
    To add one, add its line here, run settings_test.py --write, and read it in
    the code with port_setting (host_settings.h).
@@ -66,9 +68,11 @@ ROW("one of the console's drives in a folder of its own: `U` has the profiles an
 SETTING("HALO2_PORT_DRIVE_U", "folder", "")
 SETTING("HALO2_PORT_DRIVE_Z", "folder", "")
 
-GROUP("The window and the graphics card", "window, graphics")
+GROUP("The window and the graphics card", "window, graphics, runtime")
 ROW("`1`: full screen from the start; `0`: a window. In the game F11 or Alt+Enter switches")
 SETTING("HALO2_PORT_WINDOW_FULLSCREEN", "0|1", "0")
+ROW("`1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3")
+SETTING("HALO2_PORT_WIDESCREEN", "0|1", "0")
 ROW("what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower")
 SETTING("HALO2_PORT_GRAPHICS", "vulkan|software", "software")
 ROW("which graphics card, by a part of its name, where the PC has more than one")
@@ -119,9 +123,8 @@ SETTING("HALO2_PORT_LOG_MB", "0..2000", "8")
 GROUP_VARIABLES("The window and the picture in it", "window, graphics")
 ROW("the window's size in frames, 1 to 16; `auto`: the largest that fits, which the start files take")
 SETTING("HALO2_PORT_WINDOW_SCALE", "auto|1..16", "1")
-ROW("`whole`: only whole multiples of the frame, `any`: as large as the window holds; the picture's shape, such as `16:9`")
+ROW("`whole`: only whole multiples of the frame, `any`: as large as the window holds")
 SETTING("HALO2_PORT_WINDOW_FIT", "any|whole", "any")
-SETTING("HALO2_PORT_WINDOW_ASPECT", "*", "")
 ROW("the picture where it is no whole multiple: `nearest`, `linear` (soft) or `sharp`")
 SETTING("HALO2_PORT_WINDOW_FILTER", "nearest|linear|sharp", "nearest")
 ROW("`1`: each frame waits for the display's refresh, against tearing")
@@ -164,7 +167,7 @@ SETTING("PORT_ONLINE_PORT_BASE", "0..65535", "30000")
 GROUP_VARIABLES("What the console's own menus would have set", "runtime")
 ROW("the game's language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own")
 SETTING("HALO2_PORT_LANGUAGE", "1..9", "")
-ROW("the television standard (3: 50 Hz), the video flags as bits (1 wide, 8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start")
+ROW("the television standard (3: 50 Hz), the video flags as bits (8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start")
 SETTING("HALO2_PORT_VIDEO_STANDARD", "0..", "1")
 SETTING("HALO2_PORT_VIDEO_FLAGS", "*", "0")
 SETTING("HALO2_PORT_GAME_REGION", "1|2|4|0x80000000", "1")

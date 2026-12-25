@@ -47,7 +47,8 @@
    The picture. The window can be resized by the player and switched to
    full screen (HALO2_PORT_WINDOW_FULLSCREEN=1 at the start; the key F11,
    HALO2_PORT_WINDOW_FULLSCREEN_KEY, or Alt+Enter at any time). The frame
-   keeps its shape (or the shape HALO2_PORT_WINDOW_ASPECT names): it is
+   keeps its shape, or is shown a third wider with HALO2_PORT_WIDESCREEN=1,
+   with which the game draws for a wide screen (runtime/console.c): it is
    drawn as the largest picture of that shape the window's inside holds
    (HALO2_PORT_WINDOW_FIT=whole: the largest whole multiple of the frame),
    centred, by the nearest pixel, with black bars round it
@@ -499,7 +500,8 @@ static struct
 	   for; the backend's drawing waits now (port_window_on_refresh_wait),
 	   at the rate in hertz it told (0: not known) */
 	int refresh_wanted, refresh_wait, refresh_hertz;
-	unsigned aspect_width, aspect_height, fullscreen_key;
+	int wide; /* HALO2_PORT_WIDESCREEN */
+	unsigned fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
 	int port, script_port, beside, hook, focused, had_focus, capture_wanted, captured, capture_on;
@@ -1883,12 +1885,12 @@ static int port_window_key_script_run(double at)
 
 /* ---- the picture ---- */
 
-/* the shape the frame is shown at: HALO2_PORT_WINDOW_ASPECT, or the
-   frame's own (square pixels) */
+/* the shape the frame is shown at: its own (square pixels), or a third
+   wider, as a wide television stretches it, 16:9 for the game's 640 x 480 */
 static void port_window_shape(unsigned frame_width, unsigned frame_height, unsigned *across, unsigned *down)
 {
-	*across = port_window.aspect_width ? port_window.aspect_width : frame_width;
-	*down = port_window.aspect_width ? port_window.aspect_height : frame_height;
+	*across = port_window.wide ? 4 * frame_width : frame_width;
+	*down = port_window.wide ? 3 * frame_height : frame_height;
 }
 
 /* the width of a picture of the shape across:down and the given height,
@@ -2586,22 +2588,10 @@ static void port_window_ask(void)
 	port_window.title_wanted = value && strcmp(value, "1") == 0;
 	if (value && !port_window.title_wanted && strcmp(value, "0") != 0)
 		port_window_note("HALO2_PORT_WINDOW_TITLE_RATE is not 0 or 1; the title shows no frame rate");
-	value = port_window_setting("HALO2_PORT_WINDOW_ASPECT");
-	if (value)
-	{
-		char *end;
-		unsigned long across = strtoul(value, &end, 10), down = 0;
-		if (*end == ':')
-			down = strtoul(end + 1, &end, 10);
-		if (*end || across < 1 || down < 1 || across > 100 || down > 100)
-			port_window_note("HALO2_PORT_WINDOW_ASPECT is not two whole numbers from 1 to 100 as W:H; the frame's "
-				"own shape stands");
-		else
-		{
-			port_window.aspect_width = (unsigned)across;
-			port_window.aspect_height = (unsigned)down;
-		}
-	}
+	value = port_window_setting("HALO2_PORT_WIDESCREEN");
+	port_window.wide = value && strcmp(value, "1") == 0;
+	if (value && !port_window.wide && strcmp(value, "0") != 0)
+		port_window_note("HALO2_PORT_WIDESCREEN is not 0 or 1; the normal picture");
 	/* a line of counts every N frames shown, for a run's log */
 	value = port_window_setting("HALO2_PORT_WINDOW_COUNTS");
 	port_window.counts_every = value ? strtoul(value, NULL, 10) : 0;

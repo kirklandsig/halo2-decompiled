@@ -407,8 +407,27 @@ Settings
 
 The game speaks the language your PC does, where it has it, and has a window of
 the largest size that fits. The port's settings change that and much more:
-@SETTINGS@
-port/README.md in the source has the list.
+they are in the file settings.txt, which the first start makes beside your saves
+("Where things are" names the folder). Open it in a text editor. It says what each
+line does: take the # away from the front of a line, put your value behind the =,
+save the file and start the game again. When the mouse is too slow, for example:
+
+    HALO2_PORT_WINDOW_MOUSE = 2
+
+The mouse stands for the gamepad's right stick, with the game's own help for it. To
+aim with the mouse itself, as other PC games have it, and without that help:
+
+    HALO2_PORT_WINDOW_MOUSE_AIM = 1
+
+The picture has the shape of an old television, 4:3, as on a console that was told
+nothing else, so a wide display has black bars at its sides. For the console's
+wide picture, 16:9, which shows more of a level at the sides:
+
+    HALO2_PORT_WIDESCREEN = 1
+
+F11 or Alt and Enter switch to the full screen and back.
+
+The list of all settings is in port/README.md in the source.
 
 The source
 
@@ -479,21 +498,6 @@ play.cmd: then they are used where they are.
 """,
     "FIREWALL": """\
 when Windows asks at the first start, allow private networks.
-""",
-    "SETTINGS": """\
-they are in the file settings.txt, which the first start makes beside your saves
-("Where things are" names the folder). Open it in a text editor. It says what each
-line does: take the # away from the front of a line, put your value behind the =,
-save the file and start the game again. When the mouse is too slow, for example:
-
-    HALO2_PORT_WINDOW_MOUSE = 2
-
-The mouse stands for the gamepad's right stick, with the game's own help for it. To
-aim with the mouse itself, as other PC games have it, and without that help:
-
-    HALO2_PORT_WINDOW_MOUSE_AIM = 1
-
-F11 or Alt and Enter switch to the full screen and back.
 """}
 LINUX_PAGE = {
     "SYSTEM": "Linux", "START": "halo2-port",
@@ -558,21 +562,6 @@ where one is on, type one of these in a terminal:
 
     sudo ufw allow 31000:31006/udp
     sudo firewall-cmd --add-port=31000-31006/udp
-""",
-    "SETTINGS": """\
-they are in the file settings.txt, which the first start makes beside your saves
-("Where things are" names the folder). Open it in a text editor. It says what each
-line does: take the # away from the front of a line, put your value behind the =,
-save the file and start the game again. When the mouse is too slow, for example:
-
-    HALO2_PORT_WINDOW_MOUSE = 2
-
-The mouse stands for the gamepad's right stick, with the game's own help for it. To
-aim with the mouse itself, as other PC games have it, and without that help:
-
-    HALO2_PORT_WINDOW_MOUSE_AIM = 1
-
-F11 or Alt and Enter switch to the full screen and back.
 """}
 
 

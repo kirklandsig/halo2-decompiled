@@ -189,7 +189,7 @@ nothing); the Linux program is then built and not run, unless `--seconds` asks f
 | right mouse button | left trigger | throw a grenade; with a weapon in each hand, fire the left one |
 | space, Enter | A | jump; choose in a menu |
 | Q, Backspace | B | strike; go back in a menu |
-| E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in, use |
+| E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in or out, use |
 | 1, a notch of the mouse wheel | Y | the other weapon carried; 1 held, take the one on the ground into the left hand |
 | G | black | the other kind of grenade |
 | F | white | the light, in the campaign |
@@ -242,7 +242,7 @@ A word a setting does not know gets one line, and the default counts.
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches it, by its name in a map, or `none` (default `f11`; Alt+Enter always does) |
 | `HALO2_PORT_WINDOW_FIT=whole` | the picture only at whole multiples of the frame, with wider bars |
-| `HALO2_PORT_WINDOW_ASPECT=W:H` | the shape the picture is shown at, each 1 to 100 (default the frame's own) |
+| `HALO2_PORT_WIDESCREEN=1` | the wide picture, 16:9 ("The wide picture") |
 | `HALO2_PORT_WINDOW_FILTER` | `nearest` (default), `linear`, `sharp` |
 | `HALO2_PORT_WINDOW_RENDERER` | `auto` (default), `accelerated`, `software`, `surface` |
 | `HALO2_PORT_WINDOW_VSYNC=1` | each frame waits for the display's refresh |
@@ -359,8 +359,9 @@ the first, and the other PCs may bend the second one's shots.
 
 With nothing set, the window shows the console's picture: the game's own frame, each of
 its pixels as it is, none blended, in the frame's own shape. The settings for the filter,
-the fit, the shape and the display's refresh are there because a PC's display is no
-television. They change how a finished frame is shown and never what the game draws.
+the fit and the display's refresh are there because a PC's display is no television. They
+change how a finished frame is shown and never what the game draws. The wide picture, a
+setting of the console's own, changes both.
 
 The window opens at the frame's size (640 x 480 in the game) times the scale. It can be
 resized by its edges and maximised, F11 or Alt+Enter switch full screen, and the way back
@@ -373,14 +374,34 @@ gives the window the size and place it had, maximised or not.
   the frames gave it. Once the player has given it another, that stays.
 - A window resized or uncovered shows the last frame again at once.
 - The display's mode is never changed, and the picture is never stretched out of shape.
-- Frames meant for a wide screen are shown so with `HALO2_PORT_WINDOW_ASPECT=16:9`; the
-  window does not follow the game's own setting for it.
 
 The rule for a pixel, which the tests work out again: picture column x shows frame
 column floor((2x + 1) x frame width / (2 x picture width)), and rows the same.
 
 `auto` counts the display's free room: the desktop less its panels or its task bar, and
 less the window's own frame. The scale chosen stays for the run.
+
+## The wide picture
+
+    HALO2_PORT_WIDESCREEN = 1
+
+in `settings.txt` is the console's own setting for a wide television, which lay outside the
+game and was off on a new console. The game asks for it once, as it starts. It goes on drawing
+640 x 480 dots, but for a picture of 16:9, and the television stretched them. The port's setting
+does both: the game draws so, and the window shows each frame a third wider, at its first size,
+resized and in full screen, by each way to draw. Full screen on a display of 16:9 then has no bars.
+
+| | The normal picture | The wide one |
+| --- | --- | --- |
+| a level | 4:3 | as high, a third more across |
+| a scene of the story | a black bar above and below | what lies between the bars fills the picture |
+| two players on one screen | one above the other | side by side |
+| three | the first has the upper half | the first has the left half |
+| four | a quarter each | the same |
+| the menus, the letters, the display over a level, the films | as they were drawn | the same dots, a third wider |
+
+The last row is the console's too: the game has no wide form of them. So is a gap of 4 or 5 dots
+beside a sea at a far horizon, less than a television cuts off (`port/compat/README.md`).
 
 ## Sharp or smooth pixels
 
@@ -847,6 +868,7 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | Mode | What it checks |
 | --- | --- |
 | `play` | `play.cmd` by Wine's command interpreter, with the test's program in the game's place: folder names, the settings, the last words, a second start |
+| `wide` | the wide picture in the window, in a size of the player's and in full screen |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | "Full screen and the display's size": each reading made to fail, a size cut to nothing |
 | `pc`, `pc-old`, `pc-refused`, `session-end` | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse |
 | `held`, `held-pc`, `held-old`, `close-held` | "Held by its title bar", in the system's real loops and in a PC's |

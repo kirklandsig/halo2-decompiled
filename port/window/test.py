@@ -108,7 +108,7 @@ neither, with nothing timed. The modes:
                frames' size until the player gives it another; a change
                of size in a frame's events shows the frame again at once.
                Also with HALO2_PORT_WINDOW_FIT=whole and
-               HALO2_PORT_WINDOW_ASPECT=16:9
+               HALO2_PORT_WIDESCREEN=1
   fullscreen   F11 and Alt+Enter switch full screen on and off (the keys
                never reach the game), the picture fitted there; also
                HALO2_PORT_WINDOW_FULLSCREEN=1 (fullscreen-start) and
@@ -134,7 +134,7 @@ neither, with nothing timed. The modes:
                "Sharp or smooth pixels"): linear and sharp each drawn by
                the window's surface (both drivers), the off-screen
                driver's accelerated renderer and the library's software
-               renderer, sharp also with HALO2_PORT_WINDOW_ASPECT=16:9;
+               renderer, sharp also with HALO2_PORT_WIDESCREEN=1;
                nearest by the accelerated renderer; an unknown word.
                Frames of noise at scale 4, in eight of the player's sizes
                (whole and other scales, smaller than the frame), frames
@@ -270,8 +270,9 @@ gamepad's state nothing held.
 With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
 Alt+Enter, and presses Alt alone (the system's menu must not hold the
-window's messages); and with HALO2_PORT_WINDOW_SCALE=auto (scale-auto)
-checks the scale against the work area and the window's place in it;
+window's messages); with HALO2_PORT_WIDESCREEN=1 (wide) checks the wide
+picture in the window, in a size of the player's and in full screen; and
+with HALO2_PORT_WINDOW_SCALE=auto (scale-auto) checks the scale against the work area and the window's place in it;
 fullscreen-display checks that full screen is kept over the display's own
 size (README.md, "Full screen and the display's size") and that a
 minimised window draws nothing (each frame counted as not drawn), and
@@ -426,7 +427,7 @@ WINE_C_LIBRARY = "msvcrt"
 WINE_TRIES = 3
 MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")
-WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
+WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end")
@@ -3451,6 +3452,8 @@ def wine_checks(probe, win_objs, log, linux_done):
         mode_env = env
         if mode.startswith("filter-"):
             mode_env = dict(env, HALO2_PORT_WINDOW_FILTER=mode[len("filter-"):])
+        elif mode == "wide":
+            mode_env = dict(env, HALO2_PORT_WIDESCREEN="1", HALO2_PORT_WINDOW_SCALE="3")
         elif mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
         elif mode in ("title", "answer"):
@@ -4546,7 +4549,7 @@ def main():
             scaled = {"HALO2_PORT_WINDOW_SCALE": "2"}
             for label, name, extra in (("resize-dummy", "dummy", {}), ("resize-offscreen", "offscreen", {}),
                                        ("resize-whole", "dummy", {"HALO2_PORT_WINDOW_FIT": "whole"}),
-                                       ("resize-aspect", "dummy", {"HALO2_PORT_WINDOW_ASPECT": "16:9"})):
+                                       ("resize-wide", "dummy", {"HALO2_PORT_WIDESCREEN": "1"})):
                 c, out, err = run_mode(exe, label, ["resize"], dict(driver(name), **scaled, **extra), log)
                 checks += [(state, part, "%s: %s" % (label, what)) if part == "resize" else (state, part, what)
                            for state, part, what in c]
@@ -4626,10 +4629,10 @@ def main():
                     ("filter-linear-accelerated", "offscreen", None, "linear", offscreen_auto, {}),
                     ("filter-sharp-software", "dummy", "software", "sharp", "software", {}),
                     ("filter-linear-software", "offscreen", "software", "linear", "software", {}),
-                    ("filter-sharp-aspect-surface", "dummy", "surface", "sharp", "none",
-                     {"HALO2_PORT_WINDOW_ASPECT": "16:9"}),
-                    ("filter-sharp-aspect-accelerated", "offscreen", None, "sharp", offscreen_auto,
-                     {"HALO2_PORT_WINDOW_ASPECT": "16:9"}),
+                    ("filter-sharp-wide-surface", "dummy", "surface", "sharp", "none",
+                     {"HALO2_PORT_WIDESCREEN": "1"}),
+                    ("filter-sharp-wide-accelerated", "offscreen", None, "sharp", offscreen_auto,
+                     {"HALO2_PORT_WIDESCREEN": "1"}),
                     ("filter-nearest-accelerated", "offscreen", None, "nearest", offscreen_auto, {}),
                     ("filter-unknown", "dummy", "surface", "smooth", "none", {})):
                 extra = dict(driver(name), HALO2_PORT_WINDOW_SCALE="4", HALO2_PORT_WINDOW_RENDERER=setting,
