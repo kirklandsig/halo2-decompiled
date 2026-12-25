@@ -7,7 +7,7 @@
    what reaches behind the eye, out of the depth range or far past the window
    is cut (the port_clip functions); and what faces away is dropped
    (port_cull). The device's file graphics_target.c calls these one after the
-   other, and gives the list to the software rasteriser (graphics_raster.c) or
+   other, and gives the list to the software drawing (graphics_queue.c) or
    to the graphics card (graphics_vulkan.c).
 
    A triangle written out has 348 bytes, and most are dropped again. So there
@@ -127,7 +127,7 @@ static inline __attribute__((always_inline)) int port_cull_no_area(float x0, flo
    each of them looked for, in order, among the triangles the cull drops:
    one not found there bit for bit is counted and told on the error output
    ("graphics: raster cull check: ..."; the counts are also in the
-   "raster cull:" line of the queue's notes). */
+   queue's notes). */
 struct port_early_cull
 {
 	int on;             /* 0 off, 1 leaves out, 2 the check */
@@ -188,9 +188,8 @@ static void port_early_last_report(void)
 
 void port_triangles_note(void)
 {
-	fprintf(stderr, "raster cull: mode %d, %lu triangles left out at the assembly; check: %lu compared at the "
-		"cull, %lu of them not dropped as they were\n", port_early_mode_value, port_early_left, port_early_checked,
-		port_early_different);
+	fprintf(stderr, "raster notes, triangles: left out before they were put together %lu, compared at the cull %lu, not dropped "
+		"there as they were %lu\n", port_early_left, port_early_checked, port_early_different);
 }
 
 /* the check, at the cull: every triangle the assembly kept a copy of is
@@ -528,7 +527,7 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
    both paths draw the pieces made here, from the same corners. The
    headless device draws them too: the picture does not depend on which
    path draws, and a corner too far out for the rasteriser's steps
-   (port_snap_with) no longer drops its triangle.
+   (port_snap_with) does not drop its triangle.
 
    The cut is made before the division, as the near plane's is: a corner's
    x, y and z times its w, and w, and its outputs change evenly along an

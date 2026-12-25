@@ -135,7 +135,7 @@ def windows(more):
         objects = {part: folder / (part + ".obj") for part in ("runtime", "table", "asks", "blocks")}
         sources = {"table": ("-O2", compat + "/reciprocal_test.c"), "asks": ("-O1", str(folder / "asks.c")),
                    "blocks": ("-O1", compat + "/reciprocal_block_test.c")}
-        runtime = probe.windows_runtime_command(argparse.Namespace(compat=compat), objects["runtime"])
+        runtime = probe.windows_runtime_command(probe.settings(compat=compat), objects["runtime"])
         if not made("the runtime", runtime):
             return 1
         for part, (optimise, source) in sources.items():

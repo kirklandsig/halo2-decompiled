@@ -10,8 +10,8 @@ It builds the game with port/link.py (optimised, with the networking) and
 writes DIR and, beside it, the same as one file to hand on: DIR.zip for
 Windows, DIR.tar.gz for Linux, which keeps the marks of programs. In both:
 
-- the game's program and its start file, which a double click starts. The
-  first time the program asks for the player's own copy of the game
+- the game's program, which a double click starts, and a start file. The first
+  time the program asks for the player's own copy of the game
   (port/link/first_start.c);
 - the program that says what a PC lacks;
 - the page for the player, the text of the licence, and built-from.txt, which
@@ -26,16 +26,14 @@ have: what else it uses it opens by name as it runs, and check-pc.sh says
 which package brings it. Two builds of one state of the tree are the same,
 byte for byte, wherever the tree lies: the files' dates are the commit's.
 
-The start files are those of port/window/demo.py (play.cmd) and
-port/runtime/linux/play.sh, with the part that finds the copy of the game
-left to the program (WINDOWS_CHANGES, LINUX_CHANGES). What they choose for the
-player they name in HALO2_PORT_FILE_FIRST: a player's own settings file goes
-before those, as the environment does. play.sh also gets a last step that
-keeps what the game says in a log beside it (LOGGED). Where one of the two
-files has changed so that a part is not found, this says which.
+On Windows a player starts the program itself, which chooses the settings and
+says what went wrong (port/runtime/launch_windows.c); play.cmd beside it calls
+it and keeps the text window open. On Linux the program and play.sh are one start
+too (port/runtime/start_beside.c). play.sh gets a last step here that keeps what
+the game says in a log beside it (LOGGED).
 
-    --set NAME=VALUE   a setting (port/README.md, "Settings") that the start
-                       file gives the game where the player has set none
+    --set NAME=VALUE   a setting (port/README.md, "Settings") that a player's
+                       start gives the game where the player has set none
     --build-name TEXT  this build's name, such as "test build 5": the window's
                        title, the first line of log.txt, the page and
                        built-from.txt say it. The start file checks it too.
@@ -76,15 +74,15 @@ BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(
 PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
 WINDOWS_PROGRAM, LINUX_PROGRAM = "halo2-port.exe", "halo2-port"
+WINDOWS_START = "play.cmd"
 WINDOWS_CHECK, BY_HAND = "check-pc.exe", "by-hand.txt"
 # what a Linux program may be linked with: both are of the C library's package, whose version is 2.35 on Ubuntu 22.04 and
 # 2.36 on Debian 12
 LINUX_LIBRARIES, LINUX_VERSION = {"libc.so.6", "libm.so.6"}, 35
-# what a player wants and the program does not do by itself (play.sh sets
-# more of its own): the largest window that fits the display among them
+# what a player wants and neither the program nor play.sh does by itself: the
+# largest window that fits the display among them (the Windows program chooses
+# for a player itself, port/runtime/launch_windows.c)
 LINUX_SETTINGS = {"HALO2_PORT_WINDOW_COUNTS": "100", "HALO2_PORT_WINDOW_SCALE": "auto"}
-WINDOWS_SETTINGS = {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_WINDOW_COUNTS": "100",
-                    "HALO2_PORT_WINDOW_SCALE": "auto", "HALO2_PORT_WINDOW_TITLE_RATE": "1"}
 
 
 class Refused(Exception):
@@ -93,115 +91,6 @@ class Refused(Exception):
 
 # ---- the start files ----
 
-# (what is found, from its first line to its last, or several such pairs, of
-# which the first that is there counts; what stands there then)
-WINDOWS_CHANGES = [
-    (("rem The game in its window on this PC: made by port/window/demo.py --windows-folder.", "rem is left as it is."),
-     r'''rem The game in its window on this PC: made by port/link/player_folder.py.
-rem A double click starts it. The first time the game asks for your copy of its
-rem files, the image of your disc or a folder, and remembers it. Either can also be
-rem dropped on this file, or in a command prompt: play.cmd C:\path\to\copy
-rem A setting made before this file is started is left as it is.'''),
-    (('if not defined DATA set "DATA=%HALO2_PORT_DRIVE_D%"', 'set "HALO2_PORT_DRIVE_D=%DATA%"'),
-     r'''set "ASKED="
-if defined DATA goto named
-if defined HALO2_PORT_DRIVE_D goto known
-if not exist "%HERE%\maps" goto ask
-set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% HALO2_PORT_DRIVE_D"
-set "DATA=%HERE%"
-:named
-rem a name typed with quotation marks may have them in it
-set "DATA=%DATA:"=%"
-if not defined DATA goto ask
-rem the command interpreter's own calls end at about 250 letters and the game's do
-rem not: a longer name goes to the game as it is
-if "%DATA:~0,240%"=="%DATA%" for /f "delims=" %%I in ("%DATA%") do set "DATA=%%~fI"
-rem the game takes the folder or the disc's image, or says what is wrong with it
-rem and asks for another
-set "ASKED=1"
-set "HALO2_PORT_DRIVE_D=ask:%DATA%"
-goto known
-:ask
-set "ASKED=1"
-rem this file's own choices are named here: a settings file of yours goes before them
-set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% HALO2_PORT_DRIVE_D"
-set "HALO2_PORT_DRIVE_D=ask"
-:known'''),
-    (('if not defined HALO2_PORT_ROOT set "HALO2_PORT_ROOT=%HERE%\\drives"',) * 2,
-     r'''rem The saves are the user's, in the folder for programs' data, so a newer version
-rem finds them. With a folder named drives beside this file they are in that one:
-rem two copies of the game that run at once on one PC need one each
-if not defined HALO2_PORT_ROOT if exist "%HERE%\drives" set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% HALO2_PORT_ROOT"
-if not defined HALO2_PORT_ROOT if exist "%HERE%\drives" set "HALO2_PORT_ROOT=%HERE%\drives"'''),
-    (("echo Looking at your copy of the game's files; this takes a few seconds.",) * 2,
-     r'''echo Looking at your copy of the game's files; this takes a few seconds. The first
-echo time a small window asks for it. The files of a disc's image are then copied,
-echo once, which takes some minutes: this window says how far it is.'''),
-    (('set "HALO2_PORT_DATA_CHECK="',) * 2,
-     r'''set "STATUS=%errorlevel%"
-set "HALO2_PORT_DATA_CHECK="
-if "%STATUS%"=="6" goto nocopy
-rem A copy of the disc's files that did not come to its end: the program was ended in
-rem the middle of it, by the player or by a fault
-"%SystemRoot%\System32\find.exe" "port link: disc image:" < "%HERE%\log.txt" > nul
-if errorlevel 1 goto copied
-"%SystemRoot%\System32\find.exe" "port link: disc image: all files are copied" < "%HERE%\log.txt" > nul
-if not errorlevel 1 goto copied
-echo The copy of your disc's files was broken off before its end, so the game did not
-echo start. Start this file again and choose the same image: what is there and whole is
-echo kept, and the copy goes on behind it.
-if "%STATUS%"=="1" goto done
-if "%STATUS%"=="-1073741510" goto done
-goto stopped
-:copied
-rem 0 and 1 are the look's own ends. After any other the game would not start either,
-rem and what is said of a game that ended says why
-if "%STATUS%"=="0" goto looked
-if "%STATUS%"=="1" goto looked
-:stopped
-if exist "%HERE%\log-look.txt" del "%HERE%\log-look.txt"
-chcp 65001 > nul
-goto ended
-:looked
-rem the game has the copy's place written down now
-if defined ASKED set "HALO2_PORT_DRIVE_D=ask"'''),
-    (('if "%STATUS%"=="0" echo The game ended by itself.',) * 2,
-     r''':ended
-if "%STATUS%"=="0" echo The game ended by itself.'''),
-    ((":nodata", "goto done"),
-     r''':nocopy
-echo The game needs your copy of its files, so it did not start. Start this file again
-echo to be asked again: choose the image of your disc, or the file default.xbe in the
-echo folder that holds the disc's files.
-goto done'''),
-    ((":nofolder", "goto done"), None), ((":nomaps", "goto done"), None), ((":itself", "goto done"), None)]
-
-# (play.sh asks for the copy by itself: nothing in it is another one here)
-LINUX_CHANGES = []
-
-
-def changed(text, changes, name):
-    """a start file's text with its changes made. Every part must be there
-    once, or be as it is to be already; what a change takes out may be gone"""
-    lines = text.split("\n")
-    for places, new in changes:
-        new = new.split("\n") if new else []
-        if new and any(lines[i:i + len(new)] == new for i in range(len(lines))):
-            continue
-        for first, last in [places] if isinstance(places[0], str) else places:
-            at = [i for i, line in enumerate(lines) if line == first]
-            end = next((i for i in range(at[0], len(lines)) if lines[i] == last), None) if len(at) == 1 else None
-            if end is not None:
-                break
-        if not at and not new:
-            continue
-        if end is None:
-            raise Refused("%s has changed: the lines from \"%s\" to \"%s\" are not in it once, so the start file cannot be "
-                          "made. Bring the list of changes in port/link/player_folder.py up to it." % (name, first, last))
-        lines[at[0]:end + 1] = new
-    return "\n".join(lines)
-
-
 def demo_module():
     spec = importlib.util.spec_from_file_location("port_window_demo", ROOT / "port" / "window" / "demo.py")
     demo = importlib.util.module_from_spec(spec)
@@ -209,24 +98,12 @@ def demo_module():
     return demo
 
 
-# in play.cmd's words on a program that is another build's: the saves are the user's here
-DRIVES_THERE = ("echo profile and saves are in the folder \"drives\": move it there.\n",
-                "echo profile and saves stay where they are.\n")
-
-# in play.cmd's words on the way out of a game: the last line is the campaign's alone
-WAY_OUT = ("echo In a game, press Escape first and leave by the last line of the menu that opens.\n",
-           "echo In a game, press Escape first and leave by the menu that opens: by its last line in\n"
-           "echo the campaign, by its first in a game of several players.\n")
-
-
-def windows_start(demo, settings, build=None):
-    text = demo.windows_texts(settings, build)[0].replace("\r\n", "\n")
-    if build and DRIVES_THERE[0] not in text:
-        raise Refused("The start file in port/window/demo.py has changed: its words on another build's program are not those "
-                      "port/link/player_folder.py knows.")
-    text = text.replace(*DRIVES_THERE).replace(*WAY_OUT)
-    text = changed(text, WINDOWS_CHANGES, "The start file in port/window/demo.py")
-    return text.replace(demo.WINDOWS_GUIDE + " has all the controls", PAGE + " has all the controls")
+def windows_start(build=None):
+    """play.cmd, which only starts the program. With the build's name in it it starts no other build's"""
+    text = (ROOT / "port" / "runtime" / "windows" / "play.cmd").read_text(encoding="ascii")
+    if text.count('=port build: "\n') != 1:
+        raise Refused("port/runtime/windows/play.cmd has changed: --build-name does not know where to put the name in it.")
+    return text.replace('=port build: "\n', '=port build: %s"\n' % (build or ""))
 
 
 LINUX_RUN = '"$program"\nstatus=$?\n'
@@ -309,7 +186,6 @@ def linux_start(settings, build=None):
         if text.count("\nbuild=\n") != 1:
             raise Refused("port/runtime/linux/play.sh has changed: --build-name does not know where to put the name in it.")
         text = text.replace("\nbuild=\n", "\nbuild='%s'\n" % build)
-    text = changed(text, LINUX_CHANGES, "port/runtime/linux/play.sh")
     if text.count(LINUX_RUN) != 1 or "\nchoose()\n" not in text or "\nsaves=" not in text:
         raise Refused("port/runtime/linux/play.sh has changed: the settings or the step that keeps the log cannot be found.")
     more = "".join("choose %s '%s'\n" % row for row in sorted(settings.items()))
@@ -419,6 +295,28 @@ aim with the mouse itself, as other PC games have it, and without that help:
 
     HALO2_PORT_WINDOW_MOUSE_AIM = 1
 
+Your own keys are a line of that file too: a button of the gamepad (the table above
+says what each one does), a colon and the key, with commas between:
+
+    HALO2_PORT_WINDOW_MAP = lefttrigger:f, white:v, rightstick:mouseright
+
+F throws the grenade now, V is the light and the right mouse button zooms. A button
+you name has just the keys you give it, a key you give away is taken from the button
+that had it, and all else stays as it is. Buttons work in the menus too, where A
+chooses and B goes back. One that needs two keys is named twice: a:f, a:enter
+
+    The buttons    a, b, x, y, black, white, lefttrigger, righttrigger, start, back,
+                   leftstick and rightstick (the sticks pressed), leftstickup,
+                   leftstickdown, leftstickleft, leftstickright (move), the same
+                   with rightstick (look), dpup, dpdown, dpleft, dpright (the
+                   directions), walk
+    The keys       a to z, 0 to 9, f1 to f12, space, enter, tab, lshift, rshift,
+                   lctrl, rctrl, lalt, ralt, up, down, left, right, mouseleft,
+                   mousemiddle, mouseright, mouse4, mouse5, wheelup, wheeldown
+
+When a key does not do what you wrote, log.txt says which part of the line the game
+could not use, and names all the keys there are.
+
 The picture has the shape of an old television, 4:3, as on a console that was told
 nothing else, so a wide display has black bars at its sides. For the console's
 wide picture, 16:9, which shows more of a level at the sides:
@@ -439,15 +337,16 @@ real PC can see.
 """
 
 WINDOWS_PAGE = {
-    "SYSTEM": "Windows", "START": "play.cmd",
+    "SYSTEM": "Windows", "START": "halo2-port.exe",
     "UNPACK": """\
 1. Unpack the whole ZIP file into a folder of your own; nothing here runs from
    inside it. A folder that is not synced to the net is best.""",
-    "START_MORE": """ If Windows asks whether to start a program it does not
-   know, choose "More info" and then "Run anyway".""",
+    "START_MORE": """ If Windows asks whether to start a program
+   it does not know, choose "More info" and then "Run anyway".""",
     "LEAVE": """\
 The text window belongs to the game. Do not close it while the game runs: the game
-would end at once.
+would end at once. It closes by itself after the game, but when something went wrong
+it stays and says what. (A start by play.cmd is the same, and keeps it open always.)
 """,
     "CHECK": """\
 Double-click check-pc.exe. In half a minute it says what this PC lacks and what to
@@ -486,15 +385,15 @@ disc's image. When you need room: the files cache000 to cache005 in z and n, 1.5
 together, are made again when you delete them. To remove everything, delete that
 folder and this one.
 
-To play from another copy of the game, drop its image or its folder on play.cmd,
-or delete data-folder.txt in that folder, and you are asked again.
+To play from another copy of the game, drop its image or its folder on
+halo2-port.exe, or delete data-folder.txt in that folder, and you are asked again.
 """,
     "OLD_SAVES": """\
 
 The first test version kept the saved games in a folder named drives beside its
 play.cmd. Unpack this version near that one, in the same folder for example, and
-the first start copies them. Or move that drives folder here, beside this
-play.cmd: then they are used where they are.
+the first start copies them. Or move that drives folder here, beside
+halo2-port.exe: then they are used where they are.
 """,
     "FIREWALL": """\
 when Windows asks at the first start, allow private networks.
@@ -659,6 +558,18 @@ def settled(image):
     return bytes(image)
 
 
+def with_settings(image, settings):
+    """a Windows program with a folder's settings in it, where its start for a player looks for them
+    (port/runtime/launch_windows.c). One without that start is refused: a double click on it would do nothing a player wants"""
+    mark, room = b"port folder settings:", 1024
+    words, at = "|".join("%s=%s" % pair for pair in sorted(settings.items())).encode("ascii"), image.find(mark) + len(mark)
+    if image.count(mark) != 1:
+        raise Refused("The program for Windows has no start for a player in it (port/runtime/launch_windows.c): it is not one of this tree's.")
+    if len(mark) + len(words) >= room:
+        raise Refused("--set's settings are too long for the program for Windows: %d letters, and %d fit." % (len(words), room - len(mark) - 1))
+    return image[:at] + words + image[at + len(words):]
+
+
 def linux_needs(image):
     """(the libraries a Linux program is linked with, the newest version 2.N of the C library it asks for)"""
     at, size, count = struct.unpack_from("<I", image, 0x20)[0], *struct.unpack_from("<2H", image, 0x2e)
@@ -755,12 +666,12 @@ def named(text, build):
     return "\n".join([head, line, "", "This is " + build + ".\n", rest.lstrip("\n")]) if build else text
 
 
-def windows_files(program, check, listed, settings, commit, command, films=None, build=None, report=None):
+def windows_files(program, check, listed, commit, command, films=None, build=None, report=None):
     """{name: (bytes, whether it is a program)} of a Windows PC's folder"""
     demo = demo_module()
     programs = [(WINDOWS_PROGRAM, stamped(program, commit.time)), (WINDOWS_CHECK, stamped(check, commit.time))]
     music = WINDOWS_PAGE["MUSIC"].replace("@FILMS@", FILMS[bool(films)])
-    texts = {demo.WINDOWS_START: windows_start(demo, dict(WINDOWS_SETTINGS, **settings), build),
+    texts = {WINDOWS_START: windows_start(build),
              PAGE: named(page(dict(WINDOWS_PAGE, MUSIC=music), demo), build),
              LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"), BUILT_FROM: named(built_from(commit, command, programs), build)}
     texts.update([version_file(commit)])
@@ -867,7 +778,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="-- OPTION ...: more options for port/link.py")
     ap.add_argument("--windows", metavar="DIR", help="the folder for a Windows PC; DIR.zip is the same as one file")
     ap.add_argument("--linux", metavar="DIR", help="the folder for a Linux PC; DIR.tar.gz is the same as one file")
-    ap.add_argument("--set", metavar="NAME=VALUE", action="append", default=[], help="a setting the start file gives the game")
+    ap.add_argument("--set", metavar="NAME=VALUE", action="append", default=[], help="a setting a player's start gives the game")
     ap.add_argument("--build-name", metavar="TEXT", help="this build's name, such as \"test build 5\"")
     ap.add_argument("--film-decoder", metavar="DIR", help="for --windows: the films' decoder, from port/library/film_decoder_build.sh")
     ap.add_argument("--jobs", type=int, default=0, help="compiles at once (0: as many as the PC has processors)")
@@ -899,7 +810,7 @@ def main():
                            ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +
                            ["--build-name '%s'" % build] * bool(build) + (["--"] + more if more else []))
         demo = demo_module()
-        windows_start(demo, settings, build), linux_start(settings, build)  # a changed start file is said before the build
+        windows_start(build), linux_start(settings, build)  # a changed start file is said before the build
         films = films_of(demo, args.film_decoder)
         for system, folder in asked:
             print("player folder: for %s, %s and %s" % (system.capitalize(), folder, archive_name(folder, system).name))
@@ -915,8 +826,8 @@ def main():
         for system, folder in asked:
             try:
                 if system == "windows":
-                    files = windows_files((out / "windows" / WINDOWS_IMAGE).read_bytes(), *pc_check(out / "pc-check"),
-                                          settings, commit, command, films, build, report_files(out / "pc-check"))
+                    files = windows_files(with_settings((out / "windows" / WINDOWS_IMAGE).read_bytes(), settings), *pc_check(out / "pc-check"),
+                                          commit, command, films, build, report_files(out / "pc-check"))
                 else:
                     files = linux_files((out / "image-run.elf").read_bytes(), settings, commit, command, build)
             except FileNotFoundError as e:

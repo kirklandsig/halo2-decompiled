@@ -317,7 +317,7 @@ static uint32_t port_ext3(struct port_spirv *s, uint32_t which, uint32_t a, uint
 	return id;
 }
 
-/* within low and high, as graphics_pixel.c's port_clamp (a value below
+/* within low and high, as graphics_plan.h's port_clamp (a value below
    low gives low, above high gives high) */
 static uint32_t port_clampf(struct port_spirv *s, uint32_t a, float low, float high)
 {
@@ -564,11 +564,11 @@ enum
 	PORT_U_DEPTH = 48,       /* each stage's volume depth at level 0, a part a stage (1 for others) */
 	PORT_U_ADDRESS_W = 49,   /* each stage's third address mode (D3DTSS_ADDRESSW), a part a stage */
 	PORT_U_DIVISOR = 50,     /* 4: each stage's divisors of an image of bytes' four channels (255
-	                            for a render target's own; a texture's image of bytes its own: graphics_vulkan.c's
+	                            for a render target's own; a texture's image of bytes its own: vulkan/texel_formats.h's
 	                            port_vk_texture_divisors) */
 	PORT_U_VECTORS = 54,     /* the block's vectors of floats */
 	PORT_U_STIPPLE = 54      /* 8 more, of whole numbers: the stipple pattern's 32 rows, a bit a
-	                            column, the lowest the first column's (graphics_vulkan.c's port_vk_stipple_of);
+	                            column, the lowest the first column's (vulkan/shaders.h's port_vk_stipple_of);
 	                            in the block of a shape with key->stipple alone */
 };
 typedef char port_check_uniform_room[PORT_U_STIPPLE + 8 <= PORT_U_VECTORS_ROOM ? 1 : -1];
@@ -619,7 +619,7 @@ struct port_fragment
 
 /* a number of the uniform buffer that the draw's key settles
    (struct port_shader_key's fixed): 1 and its value, else 0. The same
-   numbers as graphics_vulkan.c's port_vk_pixel_uniforms writes, but that an
+   numbers as vulkan/draw_sets.h's port_vk_pixel_uniforms writes, but that an
    address mode that is none of wrap, mirror and border reads as 3 (every
    such mode clamps) */
 static int port_uniform_fixed(struct port_shader_key const *key, int index, int part, float *value)

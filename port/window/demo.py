@@ -242,7 +242,7 @@ TAG = "window-demo"
 # options after -- come last, so one of these given there counts
 OPTIMISED = ["--game-opt", "2", "--port-opt", "3"]
 
-# the default map (window.c, port_window_default_map) for a person: what to
+# the default map (window_map.c, port_window_default_map) for a person: what to
 # press, the map's own pairs, the gamepad's element they drive (the game's own
 # screens and hints name that one) and what it does in the game's own layout.
 # test.py checks that these pairs are the default map's, all of them
@@ -854,7 +854,7 @@ WHOLE_GAME_QUEUE_RE = re.compile(r"\bwhole_game_queue_ms\b")
 WHOLE_GAME_DEFAULT_RE = re.compile(r"\bdefault_queue_ms\s*=\s*(\d+)")
 # the window's ways to draw (window_library.c, HALO2_PORT_WINDOW_RENDERER)
 RENDERERS = ("auto", "accelerated", "software", "surface")
-# the picture's filters (window.c, HALO2_PORT_WINDOW_FILTER)
+# the picture's filters (window_draw.c, HALO2_PORT_WINDOW_FILTER)
 FILTERS = ("nearest", "linear", "sharp")
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
@@ -2398,7 +2398,7 @@ def main():
     ap.add_argument("--no-stand-ins", action="store_true", help="leave out the link's stand-in for stop 8 (the "
                                                                 "physics solver's scratch block), which the first "
                                                                 "level needs while the game source does not set it")
-    ap.add_argument("--map-file", metavar="FILE", help="a keyboard and mouse map file (README.md, \"The map\")")
+    ap.add_argument("--map-file", metavar="FILE", help="a file of your own keys (README.md, \"Your own keys\" and \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
     ap.add_argument("--root", metavar="DIR", help="the folder for the console's writable drives, kept between runs "

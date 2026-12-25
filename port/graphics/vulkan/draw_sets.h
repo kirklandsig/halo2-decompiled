@@ -1,12 +1,13 @@
 /* port/graphics/vulkan/draw_sets.h: what a draw hands its shaders: the uniform slot and the descriptor set */
 
-/* a colour image's framebuffer with the depth buffer's image beside it */
-static VkFramebuffer port_vk_both_framebuffer(struct port_vulkan_image *image, struct port_vulkan_image *depth)
+/* a colour image's framebuffer with the depth buffer's image beside it: 1 when
+   it is there */
+static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port_vulkan_image *depth)
 {
 	VkFramebufferCreateInfo info;
 	VkImageView views[2];
 	if (image->both_framebuffer && image->both_depth_view == depth->view)
-		return image->both_framebuffer;
+		return 1;
 	if (image->both_framebuffer)
 	{
 		port_vk_flush(PORT_DRAIN_IMAGE);
@@ -17,7 +18,7 @@ static VkFramebuffer port_vk_both_framebuffer(struct port_vulkan_image *image, s
 	views[1] = depth->view;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	info.renderPass = port_vk_both_pass;
+	info.renderPass = port_vk_passes[PORT_VK_KEPT][PORT_VK_KEPT];
 	info.attachmentCount = 2;
 	info.pAttachments = views;
 	info.width = image->width;
@@ -26,15 +27,15 @@ static VkFramebuffer port_vk_both_framebuffer(struct port_vulkan_image *image, s
 	if (vkCreateFramebuffer(port_vk_device, &info, NULL, &image->both_framebuffer) != VK_SUCCESS)
 	{
 		image->both_framebuffer = VK_NULL_HANDLE;
-		return VK_NULL_HANDLE;
+		return 0;
 	}
 	image->both_depth_view = depth->view;
-	return image->both_framebuffer;
+	return 1;
 }
 
 /* a corner's place in the window on the software rasteriser's step
    (PORT_RASTER_STEP of a pixel, the pixel's centre at the whole step:
-   graphics_raster.c's port_raster_snap). A corner with its own w goes to the host device times w and
+   graphics_planes.c's port_raster_snap). A corner with its own w goes to the host device times w and
    comes back from the host's division a last bit off; given on the step,
    it lands on the same step there, so both rasterisers cut the triangle
    from the same three places and cover the same pixels. */
@@ -59,7 +60,7 @@ static inline float port_vk_from_step(float value, long step)
 	return (float)step / (float)PORT_RASTER_STEP + 0.5f;
 }
 
-/* a colour word to four parts, as graphics_pixel.c's port_word_color */
+/* a colour word to four parts, as graphics_plan.h's port_word_color */
 static void port_vk_word_color(DWORD word, float out[4])
 {
 	out[0] = (float)((word >> 16) & 0xff) / 255.0f;
@@ -165,7 +166,7 @@ static int port_vk_nothing_ready(void)
 		port_vk_texture_destroy(&port_vk_nothing);
 		return 0;
 	}
-	port_vk_texture_layout(&port_vk_nothing, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	port_vk_texture_layout(port_vk_commands, &port_vk_nothing, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	return 1;
 }
 

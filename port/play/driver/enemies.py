@@ -1,0 +1,227 @@
+"""Who is there: the game's actors, which of them are enemies, and going to those that a script waits for.
+
+An actor is kept as (record, squad, team, place, sight, body and shield left): sight is how well it sees the unit, 0 for
+not at all, -1 where it knows nothing of it, None where that is not read."""
+import math
+
+from driver import levels, watches
+from driver.geometry import box_at
+from driver.levels import later, level3, level4, level6, level7
+from driver.watches import four, triple
+
+HUNT_FOR = 900              # ticks one enemy is gone to at the most
+UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
+IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
+
+
+class Enemies:
+    """The actors as the driver sees them."""
+
+    def actors(self, seconds, tick, reads, pos, fw):
+        """The game's actors, in s["actors"], and whether one of them has hit the unit; every 150 ticks and at a hit the
+        log tells who is near."""
+        s, own = self.s, reads.get(watches.TEAM)
+        s["actors"] = self.read_actors(reads)
+        if any(self.sees(a) for a in self.foes(pos, 12.0)):
+            s["seen_at"] = tick
+        self.weapon_in_hand(tick, reads)
+        s["team"] = own & 0xffff if isinstance(own, int) else None
+        much = self.hit(tick, pos)
+        if s["actors"] and (much or tick - s.get("actors_at", -1000) >= 150):
+            s["actors_at"] = tick
+            self.tell_actors(tick, pos, fw, much)
+
+    @staticmethod
+    def read_actors(reads):
+        """Every actor that is in use and has a unit."""
+        got, sound = [], lambda v: v is not None and not any(abs(x) > 1e5 for x in v)
+        for i in range(watches.ACTORS_WATCHED):
+            used, _, squad, place, team, vitality = watches.actor_specs(i)
+            place, team, squad, vitality = triple(reads.get(place)), reads.get(team), reads.get(squad), \
+                    four(reads.get(vitality))
+            if reads.get(used) and sound(place) and isinstance(team, int):
+                got.append((i, squad & 0xffff if isinstance(squad, int) else None, team & 0xffff, place,
+                            watches.sight(reads, i), vitality[2] + vitality[3] if sound(vitality) else None))
+        return got
+
+    def hit(self, tick, pos):
+        """Any loss of shield or body since the last sample is a hit, taken for the nearest enemy's that sees the unit.
+        True for one of more than 0.02 of the shield."""
+        s, vitality = self.s, self.s.get("vit_now")
+        was, now = s.get("actors_vit"), vitality and vitality[2:]
+        if now is None:
+            return False
+        s["actors_vit"] = now
+        if was is None or not (now[1] < was[1] - 0.002 or now[0] < was[0] - 0.002):
+            return False
+        s["hit_at"] = tick
+        by = [a[3] for a in self.foes() if self.sees(a)]
+        if by:
+            s["hit_by"] = min(by, key=lambda p: (math.dist(p, pos), p))
+        return now[1] < was[1] - 0.02
+
+    def tell_actors(self, tick, pos, fw, much):
+        """To the log: the count by team, and of the nearest six within 30 the squad, team, distance, bearing from the
+        unit's facing (left is positive), height over the unit, sight, and place: where the others walk is floor."""
+        s, teams, words = self.s, {}, []
+        for a in s["actors"]:
+            teams[a[2]] = teams.get(a[2], 0) + 1
+        for d, a in sorted((math.dist(a[3], pos), a) for a in s["actors"])[:6]:
+            if d <= 30:
+                bearing = math.degrees(math.atan2(a[3][1] - pos[1], a[3][0] - pos[0]) - math.atan2(fw[1], fw[0]))
+                words.append("squad %s team %d %.1f away at %+.0f degrees, %+.1f high, sight %s, at %s" % (
+                    a[1], a[2], d, (bearing + 180.0) % 360.0 - 180.0, a[3][2] - pos[2], "-" if a[4] is None else a[4],
+                    self.where(a[3])))
+        self.log("t%d actors%s: %d read (own team %s; by team %s)%s" % (
+            tick, " as the shield falls" if much else "", len(s["actors"]), s["team"],
+            ", ".join("%d: %d" % (t, n) for t, n in sorted(teams.items())), "; nearest: " + "; ".join(words)
+            if words else ""))
+
+    # ---- which of them count
+
+    def enemy(self, team):
+        """Whether a team is one to fight: none of the player's own (kept in s["team"]) nor of its
+        friends in this level."""
+        if self.s.get("team") is None or team == self.s["team"]:
+            return False
+        if self.s.get("later"):
+            return team not in later.LEVELS[self.s["later"]]["friends"]
+        friends = {6: level6.FRIENDS, 7: level7.FRIENDS}.get(self.level, level3.FRIENDS)
+        return team not in friends
+
+    def foes(self, pos=None, far=None, high=None):
+        """The enemies read; with pos those no farther than far from it, and no more than high above or below."""
+        return [a for a in self.s.get("actors") or () if self.enemy(a[2]) and
+                (pos is None or math.dist(a[3], pos) <= far) and
+                (high is None or abs(a[3][2] - pos[2]) <= high)]
+
+    def wanted(self, foes):
+        """Of these actors those of the squads the goal waits for (ONLY), while there are any; else all."""
+        squads = levels.ONLY.get(self.goal, ())
+        return [a for a in foes if a[1] in squads] or foes
+
+    @staticmethod
+    def sees(a):
+        """Whether the actor's sight of the unit is read and more than nothing."""
+        return len(a) > 4 and (a[4] or 0) > 0
+
+    @staticmethod
+    def left_of(a):
+        """What is left of the actor's body and shield together, or None where that is not read."""
+        return a[5] if len(a) > 5 else None
+
+    def hidden(self, a, d, tick):
+        """Whether the enemy a, d away, is one the fight passes over: it has not seen the unit for UNSEEN ticks, for a
+        wall between them most often, and is not within step_away; one that near too, once that has been so for 150
+        ticks and nothing has hit the unit."""
+        blind = self.s.setdefault("blind", {})
+        if len(a) < 5 or a[4] is None or a[4] > 0:
+            blind.pop(a[0], None)
+            return False
+        since = blind.setdefault(a[0], tick)
+        if since > tick:                    # (of a later game time, the level set back since)
+            since = blind[a[0]] = tick
+        still = tick - since >= 150 and tick - self.s.get("hit_at", -10000) > 150
+        return tick - since >= UNSEEN and (d > self.o["step_away"] or still)
+
+    def fallen(self, f, tick):
+        """The fight's target gone from the actors read: where it stood last, for its weapon."""
+        if f.get("place") and f.get("target") is not None and \
+                not any(a[0] == f["target"] for a in self.s.get("actors") or ()):
+            self.s["fallen"] = [x for x in self.s.get("fallen", []) if x[1] <= tick][-7:] + [(f["place"], tick)]
+            f["place"] = None
+
+    def calm(self, tick):
+        """The shield up and no hit for 150 ticks."""
+        return (self.s.get("vit_now") or (0, 0, 1.0, 1.0))[3] >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
+
+    def ambush(self, pos):
+        """Whether the unit is where it fires at enemies that do not see it too, as far as AMBUSH_REACH: in the box the
+        goal has in AMBUSH, before a room full of them with their backs turned."""
+        s = self.s
+        if "goal" not in s or "origin" not in s or self.goal not in levels.AMBUSH:
+            return False
+        x0, x1, y0, y1, z0, z1 = levels.AMBUSH[self.goal]
+        x, y, z = self.frame(pos)
+        return x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1
+
+    # ---- going to them
+
+    def forget_spent(self, tick):
+        """At a stand where a script waits for a group to fall and hunt finds nobody: after IDLE ticks of it those left
+        alone (their places are in s["spent"]) are enemies again."""
+        s, idle = self.s, self.s.get("idle5")
+        if not idle or not 0 <= tick - idle[1] <= 60:
+            idle = s["idle5"] = [tick, tick]
+        idle[1], waited = tick, tick - idle[0]
+        if waited < IDLE:
+            return
+        if not 0 <= tick - s.get("far_at", tick - 900) < 900:
+            s["far_at"] = tick
+            self.log("t%d nobody to go to for %d ticks; the enemies read: %s" % (tick, waited, "; ".join(
+                "squad %d at %s" % (a[1], self.where(a[3])) for a in self.foes()) or "none"))
+        if s.get("spent"):
+            self.log("t%d nobody to go to for %d ticks: the %d left alone are enemies again" % (
+                tick, waited, len(s["spent"])))
+            s.pop("idle5")
+            s.pop("spent")
+
+    def hunt_when_healed(self, seconds, tick, pos, fw, reach):
+        """hunt, but with a full shield only. True while it walks."""
+        if self.healed() and self.hunt(seconds, tick, pos, fw, reach):
+            return True
+        self.forget_spent(tick)
+        return False
+
+    def hunt(self, seconds, tick, pos, fw, reach):
+        """The walk at the nearest enemy within reach, where a script waits for a group to fall: at the place it stood
+        when it was chosen, until the unit is there, the enemy gone or HUNT_FOR over. True while it walks; the fight
+        takes over when one is near."""
+        s, h, foes = self.s, self.s.get("hunted"), self.to_hunt(pos, reach)
+        if h and (not 0 <= tick - h["t0"] <= HUNT_FOR or not any(a[0] == h["who"] for a in foes)):
+            self.reset_walk()
+            h = None
+        if h is None:
+            if not foes:
+                return False
+            tried = s.setdefault("hunts", {})
+            a = min(foes, key=lambda a: math.dist(a[3], pos) + 4.0 * abs(a[3][2] - pos[2]) + 10.0 * tried.get(a[0], 0))
+            tried[a[0]] = tried.get(a[0], 0) + 1
+            self.reset_walk()
+            h = s["hunted"] = {"t0": tick, "who": a[0], "box": box_at(a[3], 1.0), "way": self.hunt_way(a[3], pos)}
+            self.log("%.1f s t%d: to the enemy %d (squad %s) at %s, %.1f away, from %s%s" % (
+                seconds, tick, a[0], a[1], self.where(a[3]), math.dist(a[3], pos), self.where(pos), ", by a planned way"
+                if h["way"] else ""))
+        if self.approach("hunt", h["box"], pos, fw, tick, seconds, {"hunt": h["way"]} if h.get("way") else None):
+            self.reset_walk()
+        return True
+
+    def to_hunt(self, pos, reach):
+        """The enemies that may be gone to: not those left alone where they stand, and in the tower's rooms only those
+        on floor the unit can reach."""
+        spent, goal = self.s.get("spent", {}), self.goal
+        foes = [a for a in self.wanted(self.foes()) if math.dist(a[3], pos) <= reach and
+                math.dist(a[3], spent.get(a[0], (1e9, 0.0, 0.0))) > 0.5]
+        room = level7.ROOMS.get(goal) if self.level == 7 else None
+        if room:
+            x0, x1, y0, y1 = room
+            return [a for a in foes if a[3][2] - pos[2] <= max(2.5, levels.HIGH.get(goal, 0.0)) and
+                    x0 <= a[3][0] <= x1 and y0 <= a[3][1] <= y1]
+        # (none that flies over the lower room, nor one in its side openings, whose floors end over nothing)
+        if self.level in (6, 7):
+            return [a for a in foes if a[3][2] - pos[2] <= 3.0 and abs(a[3][1]) <= 8.8]
+        return foes
+
+    def hunt_way(self, p, pos):
+        """Of the level's planned ways to where enemies stand (HUNTS) the one with a place nearest the unit that comes
+        within 4 of p (a height counting four times), up to that place; None where that is its last."""
+        s, hunts = self.s, level4.HUNTS if self.level == 4 else ()
+        if self.level == 7 and self.goal == "core7":
+            hunts = level7.HUNTS
+        elif self.level == 6 and p[2] >= 41.9 and pos[2] <= 41.9:
+            hunts = level6.HUNTS            # (up to the ring round the lower room)
+        ways = [way[:k + 1] for way in hunts for k in (self.nearest_point(way, p),) if self.off_place(way[k], p) < 4.0]
+        if not ways:
+            return None
+        way = min(ways, key=lambda w: self.off_place(w[self.nearest_point(w, pos)], pos))
+        return way if self.nearest_point(way, pos) < len(way) - 1 else None

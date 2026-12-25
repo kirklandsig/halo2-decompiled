@@ -1,8 +1,8 @@
 /* port/speed/host/places_test.c: the corners' places
    (graphics_triangles.c's port_assemble_places) against the
    assembly, the device's cuts and its cull, a host C test of
-   port/speed/test.py's. It links with the raster stage alone (the parts
-   it reaches; the five things of other files they read are here).
+   port/speed/test.py's. It links without the pixel stage, whose near and far
+   planes are its own.
 
    Random draws of 0 to 39 vertices of every primitive, some with a corner
    a cut touches (no number, infinity, before the near plane, at or behind
@@ -26,14 +26,8 @@ int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out cons
 	unsigned (*places)[3], unsigned room, unsigned *made);
 
 /* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-struct port_graphics_state port_graphics;
 struct port_pixel_counts port_pixel_counts;
 
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
 static float test_near;
 
 int port_pixel_clip_planes(float *near_plane, float *far_plane)
@@ -41,13 +35,6 @@ int port_pixel_clip_planes(float *near_plane, float *far_plane)
 	*near_plane = test_near;
 	*far_plane = 10000.0f;
 	return test_near != 0.0f;
-}
-
-int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
-{
-	(void)surface;
-	(void)out;
-	return 0;
 }
 
 static unsigned long long test_state = 88172645463325252ull;

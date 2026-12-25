@@ -157,6 +157,7 @@ typedef uint32_t VkBool32;
 
 /* render passes */
 #define VK_ATTACHMENT_LOAD_OP_LOAD 0
+#define VK_ATTACHMENT_LOAD_OP_CLEAR 1
 #define VK_ATTACHMENT_LOAD_OP_DONT_CARE 2
 #define VK_ATTACHMENT_STORE_OP_STORE 0
 #define VK_ATTACHMENT_STORE_OP_DONT_CARE 1
@@ -1204,7 +1205,7 @@ typedef struct port_vk_physical_device_features2
 
 /* a compute pipeline, its dispatch, its push constants and a
    memory barrier (the depth buffer made colour bytes on the host device,
-   graphics_vulkan.c's port_vk_depth_colour), from the public
+   vulkan/target_copies.h's port_vk_depth_colour), from the public
    specification */
 #define VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO 29
 #define VK_STRUCTURE_TYPE_MEMORY_BARRIER 46

@@ -139,9 +139,7 @@ def objects(tree, probe, sources, folder, jobs, defines=()):
     """Each source of TREE as an object of the player's build, in FOLDER; stops when one does not compile."""
     folder.mkdir(parents=True)
     (folder / "places.h").write_text(NO_PLACES)
-    args = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False,
-                              host_dirs=[], strip_asm=False, compat="port/compat", platform="port/platform",
-                              platform_from=None, game_build=None, no_game_build=False, opt="2", tag="same", objects=False)
+    args = load("probe", ROOT / "port" / "probe.py").settings()   # (an earlier commit's own may have none)
     flags = load("link", ROOT / "port" / "link.py").GAME_OPT_FLAGS["clang"]
 
     def one(source):

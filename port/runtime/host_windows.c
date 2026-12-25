@@ -69,6 +69,8 @@ struct port_file_data
 };
 PORT_IMPORT int __stdcall GetFileInformationByHandle(void *file, void *information);
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, unsigned short *name, unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const unsigned short *name, unsigned short *value, unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const unsigned short *path, unsigned short *whole, unsigned long size);
 PORT_IMPORT int __stdcall GetFileAttributesExW(const unsigned short *path, int level, struct port_file_data *data);
 PORT_IMPORT int __stdcall GetFileTime(void *file, uint64_t *creation, uint64_t *access, uint64_t *write);
 #define PORT_FILE_READ_ONLY 0x1ul  /* FILE_ATTRIBUTE_READONLY */
@@ -2344,6 +2346,36 @@ int port_host_program_folder(char *folder, size_t size)
 		length--;
 	name[length] = 0;
 	return port_host_folder_given(name, folder, size);
+}
+
+static unsigned short port_small_letter(unsigned short letter)
+{
+	return letter == '/' ? '\\' : letter >= 'A' && letter <= 'Z' ? (unsigned short)(letter + 32) : letter;
+}
+
+int port_host_program_inside(const unsigned short *variable)
+{
+	unsigned short given[PORT_HOST_WIDE_SIZE], outer[PORT_HOST_WIDE_SIZE], program[PORT_HOST_WIDE_SIZE];
+	unsigned long length = GetEnvironmentVariableW(variable, given, PORT_HOST_WIDE_SIZE), i;
+	if (!length || length >= PORT_HOST_WIDE_SIZE)
+		return 0;
+	/* both names whole: the system may give either with a short form of a
+	   long folder's name in it */
+	length = GetLongPathNameW(given, outer, PORT_HOST_WIDE_SIZE);
+	if (!length || length >= PORT_HOST_WIDE_SIZE)
+		return 0;
+	i = GetModuleFileNameW(NULL, given, PORT_HOST_WIDE_SIZE);
+	if (!i || i >= PORT_HOST_WIDE_SIZE)
+		return 0;
+	i = GetLongPathNameW(given, program, PORT_HOST_WIDE_SIZE);
+	if (!i || i >= PORT_HOST_WIDE_SIZE)
+		return 0;
+	while (length && port_small_letter(outer[length - 1]) == '\\')
+		length--;
+	for (i = 0; i < length; i++)
+		if (port_small_letter(outer[i]) != port_small_letter(program[i]))
+			return 0;
+	return length && port_small_letter(program[length]) == '\\';
 }
 
 /* SYSTEM_INFO's word at 12: the highest address a program may use */

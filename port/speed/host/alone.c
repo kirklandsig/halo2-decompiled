@@ -1,0 +1,104 @@
+/* port/speed/host/alone.c: the port's other files, for a host test of the
+   software drawing alone. port/speed/test.py links it into each such test:
+   what the drawing reads of the device and asks of the runtime, as little of
+   it as a test can do with. All of it is weak, so a test that needs more of a
+   function defines its own. */
+
+#define _GNU_SOURCE
+#include <stddef.h>
+#include <sys/mman.h>
+
+#include "../../graphics/graphics.h"
+#include "../../runtime/host_faults.h"
+#include "../../runtime/host_memory.h"
+
+#define ALONE __attribute__((weak))
+
+ALONE DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
+ALONE DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
+ALONE struct port_graphics_state port_graphics;
+ALONE struct port_target_counts port_target_counts;
+ALONE unsigned long port_memory_epoch = 1;
+
+ALONE unsigned long port_visibility_serial(void)
+{
+	return 0;
+}
+
+ALONE void port_graphics_note(char const *text)
+{
+	(void)text;
+}
+
+ALONE void *port_video_pointer(DWORD physical)
+{
+	(void)physical;
+	return NULL;
+}
+
+ALONE int port_format_bits(DWORD format)
+{
+	(void)format;
+	return 32;
+}
+
+ALONE int port_format_linear(DWORD format)
+{
+	(void)format;
+	return 0;
+}
+
+ALONE int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
+{
+	(void)container;
+	(void)face;
+	(void)level;
+	(void)out;
+	return 0;
+}
+
+ALONE struct port_resource *port_resource_lookup(void const *header)
+{
+	(void)header;
+	return NULL;
+}
+
+ALONE int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+{
+	(void)surface;
+	(void)out;
+	return 0;
+}
+
+ALONE int PORT_HOST_CALL port_host_fault_stack(void)
+{
+	return 0;
+}
+
+ALONE void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
+{
+	void *memory = mmap(NULL, length, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	(void)name;
+	return memory == MAP_FAILED ? NULL : memory;
+}
+
+ALONE int PORT_HOST_CALL port_host_code_memory_free(void *address)
+{
+	(void)address;
+	return 0;
+}
+
+ALONE void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
+{
+	(void)length;
+	(void)name;
+	return NULL;
+}
+
+ALONE int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
+{
+	(void)at;
+	(void)length;
+	(void)run;
+	return -1;
+}

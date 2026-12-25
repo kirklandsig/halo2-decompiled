@@ -1,7 +1,6 @@
 /* port/speed/host/stipple_test.c: the stipple pattern's holes in the
    software path (graphics_raster.c), a host C test of
-   port/speed/test.py's. It links with the two stage files alone (the parts
-   it reaches; the things of other files they read are here).
+   port/speed/test.py's.
 
    Random draws of a few triangles (whole rectangles, slivers, meshes of
    small ones; flat or weighed through 1/w; with the depth test on or off,
@@ -32,56 +31,6 @@
 #include "../../graphics/graphics.h"
 #include "../../runtime/host_memory.h"
 #include "../../runtime/host_faults.h"
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-
-unsigned long port_visibility_serial(void)
-{
-	return 0;
-}
-
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
-
-int PORT_HOST_CALL port_host_fault_stack(void)
-{
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
-}
 
 static unsigned long long test_state = 88172645463325252ull;
 

@@ -1,5 +1,5 @@
 /* port/graphics/host/decode_test.c: a texture's texels as bytes
-   (graphics_pixel.c's port_sampler_decode_bytes) against the same texels as values
+   (graphics_texels.c's port_sampler_decode_bytes) against the same texels as values
    (port_sampler_decode, the software path's reads), a host C test of test.py's
    (one folder down, so port/link.py, which links every C file one level under
    port/, never takes it into the game). Random bytes read as every format,

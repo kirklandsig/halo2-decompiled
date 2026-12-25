@@ -1,0 +1,269 @@
+"""What is read of the running game at each look, as places for port/link.py's --watch, and what the values mean.
+
+link.py's own form: NAME= names a value that later places use, ->OFF follows a pointer, :floatN and :N read N floats
+or an N-byte integer. `reads` below is always the dict {place: value} that link.py gives with a look, a float
+place's value as its bytes."""
+import math
+import struct
+
+from driver import look
+
+
+# ---- numbers of a read
+
+def number(v):
+    """A float as link.py gives it, its four bytes, or a number; None when it is neither."""
+    if isinstance(v, (bytes, bytearray)):
+        v = struct.unpack("<f", v)[0] if len(v) == 4 else None
+    return float(v) if isinstance(v, (int, float)) and not math.isnan(v) else None
+
+
+def several(v, n):
+    """n floats, or None where they were not read or one of them is no number."""
+    v = struct.unpack("<%df" % n, v) if isinstance(v, (bytes, bytearray)) and len(v) == 4 * n else None
+    return v if v and all(map(math.isfinite, v)) else None
+
+
+def triple(v):
+    """The three floats of a place or a direction, or None."""
+    return several(v, 3)
+
+
+def four(v):
+    """Four floats, or None."""
+    return several(v, 4)
+
+
+# ---- the first player's unit: by its index in the objects' pool, 12 bytes a head, the object's address at +8
+UNIT_INDEX = "unit=g_player_records->0x44->0x2c"
+UNIT = "g_object_headers->0x44->8+[unit&0xffff]*12->"
+PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
+TEAM = UNIT + "0x138:2"
+# the number of the weapon in its hand (include/unit_weapon_views.h), and two counts of a byte, the grenades of each
+# kind
+HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
+
+
+def weapon_specs(i):
+    """Of the unit's weapon i of four its handle, the first magazine's rounds (left and loaded, a short
+    each: src/weapons.cpp) and the share of an energy weapon's charge that is spent (0 for one with a
+    magazine, 1 for a spent one)."""
+    return ["wp%d=%s0x%x" % (i, UNIT, 0x218 + 4 * i)] + \
+        ["g_object_headers->0x44->8+[wp%d&0xffff]*12->%s" % (i, w) for w in ("0x22a", "0x184:float")]
+
+
+def magazine_specs(i):
+    """Of that weapon its definition's number, how many magazines the definition has, and the most
+    rounds loaded of the first."""
+    return ["wd%d=g_object_headers->0x44->8+[wp%d&0xffff]*12->0x0" % (i, i)] + [
+        "g_tag_instances->8+[wd%d&0xffff]*16->%s" % (i, w) for w in ("0x2c0", "0x2c4->0xa:2")]
+
+
+def charged(reads, i):
+    """Whether that weapon fires from a charge: its definition has no magazine, or a first one that holds no rounds (the
+    rule of weapon_has_ammunition). None when it is not read."""
+    count, most = (reads.get(w) for w in magazine_specs(i)[1:])
+    return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
+
+
+def rounds(reads, blade=None):
+    """The rounds of the weapon in the unit's hand and the most of another it carries, as (held, other), each None when
+    it is not read. What is left of an energy weapon's charge counts in hundredths. The weapon with the handle blade
+    counts for nothing: it is changed for a fallen enemy's like a dry one."""
+    held, now, other = reads.get(HELD), None, None
+    if not isinstance(held, int):
+        return None, None
+    for i in range(4):
+        handle, both, spent = (reads.get(w) for w in weapon_specs(i))
+        if not isinstance(handle, int) or handle & 0xffff == 0xffff or not isinstance(both, int):
+            continue
+        n = (both & 0xffff) + (both >> 16 & 0xffff)
+        spent = number(spent)
+        if not n and spent is not None and spent < 0.98 and (spent > 0.0 or charged(reads, i)):
+            n = max(1, int(100 * (1.0 - spent) + 0.5))
+        if handle == blade:
+            n = 0
+        if i == held & 0xff:
+            now = n
+        else:
+            other = max(n, other or 0)
+    return now, other
+
+
+def weapon_held(reads):
+    """The handle of the weapon in the unit's hand, or None."""
+    held = reads.get(HELD)
+    return reads.get(weapon_specs(held & 0xff)[0]) if isinstance(held, int) and held & 0xff < 4 else None
+
+
+# what the unit sits in: an object's parent (include/slot_handler.h), the unit's seat there (src/units.cpp), and the
+# parent's place, forward, up and velocity. A seated unit's own place is one in its vehicle
+RIDE, RIDE_SEAT = "ride=" + UNIT + "0x14", UNIT + "0x1fc:2"
+RIDE_READS = [RIDE, RIDE_SEAT] + ["g_object_headers->0x44->8+[ride&0xffff]*12->0x%x:float3" % o
+                                  for o in (0x64, 0x70, 0x7c, 0x88)]
+# the vehicle's seats, by its definition: their count and their list, SEAT_SIZE each, the flags first
+# (src/unit_object_type.cpp); a seat with one of SEAT_CLOSED is no comrade's: a place to board from, or
+# one that no player may take
+RIDE_ROOM = ["ridekind=g_object_headers->0x44->8+[ride&0xffff]*12->0x0"] + [
+    "g_tag_instances->8+[ridekind&0xffff]*16->0x%x" % o for o in (0x1c8, 0x1cc)]
+SEAT_SIZE, SEAT_CLOSED = 0xb0, 1 << 11 | 1 << 16
+
+# ---- the level: its trigger volumes with the four fields of each box (forward, up, corner, extent), its
+# structure, its scripts' globals
+VOLUMES, VOLUME_COUNT_WATCHED = "g_scenario->0x108", 132
+BOX_FIELDS = (0xc, 0x18, 0x24, 0x30)
+STRUCTURE = "g_scenario_loaded_structure:2"
+GLOBALS = dict((n, 0x20ec + 8 * n) for n in (3, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29,
+                                             30, 32, 33, 35, 36, 37, 43, 44, 54))
+FLAG_COUNT = "g_scenario->0x1e0"
+# cutscene flags of the third level
+FLAGS = {28: "g_scenario->0x1e4->0x644:float3", 29: "g_scenario->0x1e4->0x67c:float3"}
+# how many structure switches the level has, and how many are read
+SWITCHES, SWITCH_RECORDS = "g_scenario->0x130", 12
+DIFFICULTY = "g_current_game_options->0x132:2"
+SCENE = "g_cutscene_globals->0x4"                       # whether a scene of the level plays: its byte at +5
+CHECKPOINT = "g_allocator_storage+0x2518"               # the tick of the last checkpoint (src/game_state_memory.cpp)
+# the volumes that kill (include/kill_volumes.h): one with a number other than -1 kills a unit inside it while
+# that number's bit is clear
+KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")
+
+
+def box_spec(n, field):
+    return "g_scenario->0x10c->0x%x:float3" % (0x44 * n + field)
+
+
+def kill_spec(n):
+    return "g_scenario->0x10c->0x%x:2" % (0x44 * n + 0x40)
+
+
+def global_spec(n):
+    return "g_hs_global_values->0x44->0x%x:2" % GLOBALS[n]
+
+
+def switch_spec(i):
+    return "g_scenario->0x134->0x%x:6" % (0xe * i)
+
+
+# ---- the second player's unit (a player's record is 0x21c bytes), where it is and looks; what it sits in, the seat,
+# where that is (a seated unit's own place is one in its vehicle) and what that is on, for a gun is a thing of its own;
+# and what the game offers it to use where it stands and looks (player_find_interaction_target)
+INDEX2, OBJECT2 = "unit2=g_player_records->0x44->0x248", "g_object_headers->0x44->8+[unit2&0xffff]*12->"
+PLACE2, FACING2, RIDE2, SEAT2 = OBJECT2 + "0x64:float3", OBJECT2 + "0x18c:float3", "ride2=" + OBJECT2 + "0x14", \
+        OBJECT2 + "0x1fc:2"
+RIDE_PLACE2, RIDE_ON2 = ("g_object_headers->0x44->8+[ride2&0xffff]*12->" + field for field in ("0x64:float3", "0x14"))
+OFFER2 = "g_player_control_globals->0x114"
+READS2 = [INDEX2, PLACE2, FACING2, RIDE2, SEAT2, RIDE_PLACE2, RIDE_ON2, OFFER2]
+
+# devices by their script object number: doors, lifts and controls that a goal waits for or the log tells of. 467 is
+# the third level's control
+DEVICE = "g_object_headers->0x44->8+[d467&0xffff]*12->"
+DEVICE_VALUE = DEVICE + "0x140:float2"
+DEVICES_WATCHED = (101, 215, 221, 222, 228, 229, 238, 242, 356, 359, 367, 370, 372, 385, 392,
+                   393) + tuple(range(408, 419)) + (424, 425, 427, 439, 440, 445, 446, 464, 465, 470, 471)
+
+
+def device_specs(n):
+    """The handle of a device, its place, its power and its position (src/devices.cpp): how far it has gone, 0 to 1."""
+    obj = "g_object_headers->0x44->8+[dv%d&0xffff]*12->" % n
+    return ["dv%d=g_object_indices_by_name->0x%x" % (n, 4 * n), obj + "0x64:float3", obj + "0x134:float",
+            obj + "0x140:float"]
+
+
+def middle_specs(n):
+    """The handle of a script's object and its middle in the world: its own place is counted from what it hangs on."""
+    handle, place, *_ = device_specs(n)
+    return handle, place.replace("0x64:", "0x30:")
+
+
+def parked_specs(n):
+    """The handle of a script's vehicle, its place and the way it stands."""
+    handle, place, *_ = device_specs(n)
+    return handle, place, place.replace("0x64:", "0x70:")
+
+
+# ---- the objects: the pool's heads (salt, flags, sort, address), and the level's vehicle, machine and weapon types
+POOL, POOL_SIZE = "g_object_headers->0x44", 2048
+VEHICLE_TYPES, MACHINE_TYPES = "g_scenario->0x7c", "g_scenario->0xb4"
+BLADE_TYPE = "g_scenario->0x9c->0xa4"                   # the seventh level's blade: its fifth weapon type
+
+# ---- the actors (the pool g_actors, 0x888 bytes a record, include/squads.h): so many of its records are read
+ACTORS_WATCHED = 32
+# and of each so many of its references to the objects it knows of (include/props.h: chained by +0x2c, the newest first;
+# where friends fight beside the unit an enemy knows of a dozen and more)
+SIGHT_DEPTH = 20
+
+def actor_specs(i):
+    """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""
+    obj = "g_object_headers->0x44->8+[ac%d&0xffff]*12->" % i
+    return ["g_actors->0x44->0x%x:2" % (0x888 * i), "ac%d=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x18),
+            "g_actors->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2", obj + "0xe4:float4"]
+
+
+def sight_specs(i):
+    """Actor i's chain: its first reference, then for each its object, its state (whose last byte is how well the actor
+    sees it now) and the next one."""
+    ref = "g_prop_references->0x44->0x%x+[p%dr%d&0xffff]*60"
+    got = ["p%dr0=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x58)]
+    for k in range(SIGHT_DEPTH):
+        got += [ref % (0x20, i, k), ref % (0x24, i, k)]
+        if k + 1 < SIGHT_DEPTH:
+            got.append(("p%dr%d=" % (i, k + 1)) + ref % (0x2c, i, k))
+    return got
+
+
+def sight(reads, i):
+    """How well actor i sees the player's unit (0: not at all), -1 when its chain ends without the unit (it
+    knows nothing of it), or None when that is not read or the chain is longer than what is read of it."""
+    unit = reads.get(UNIT_INDEX)
+    if not isinstance(unit, int) or unit & 0xffff == 0xffff:
+        return None
+    specs = sight_specs(i)
+    for k in range(SIGHT_DEPTH):
+        here = reads.get(specs[0] if k == 0 else specs[3 * k])
+        if not isinstance(here, int):
+            return None
+        if here & 0xffff == 0xffff:
+            return -1
+        what, state = reads.get(specs[3 * k + 1]), reads.get(specs[3 * k + 2])
+        if not isinstance(what, int) or not isinstance(state, int):
+            return None
+        if what & 0xffffffff == unit & 0xffffffff:
+            return state >> 24 & 0xff
+    return None
+
+
+# ---- the screens: the window manager's current screen of each window, the front one first, its number and the widget
+# that has its focus; whether a menu or the campaign is on; and the film in front of them (g_movie_player_state: whether
+# films can play, whether this one takes a button yet, its flags, and its handle)
+MENU_WINDOWS = (0x40c, 0x3d4, 0x2f4, 0x618, 0x2bc, 0x1dc, 0x450, 0x19c, 0x15c, 0x11c, 0xdc, 0x9c, 0x34)
+MENU_READS = [w for o in MENU_WINDOWS for w in ("g_window_manager+0x%x->0x70" % o,
+                                                "g_window_manager+0x%x" % (o + 0x2c))]
+GAME_STATE, MENU_STATE, CAMPAIGN_STATE = "g_current_game_options->0x8", 3, 1
+FILM_READS = ("g_movie_player_state", "g_movie_player_state+0x8", "g_movie_player_state+0xc")
+
+
+def read_film(reads):
+    """None, or whether a film that plays in front of the screens "may end" by a button or "goes on": the game
+    takes one only for a film opened with bit 1, and for one that hides a loading (bit 8) only once that is
+    over (the byte at +3)."""
+    state, flags, movie = (reads.get(w) for w in FILM_READS)
+    if not isinstance(state, int) or not state & 0xff or not isinstance(movie, int) or not movie:
+        return None
+    flags = flags if isinstance(flags, int) else 0
+    return "may end" if flags & 2 and (not flags & 0x100 or state >> 24 & 0xff) else "goes on"
+
+
+WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
+            "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3",
+            "g_device_groups->0x44->0x718", "g_player_look_test_pitch"]
+           + [box_spec(n, f) for n in range(VOLUME_COUNT_WATCHED) for f in BOX_FIELDS]
+           + [kill_spec(n) for n in range(VOLUME_COUNT_WATCHED)] + list(KILL_BITS)
+           + [HELD, GRENADES] + [w for i in range(4) for w in weapon_specs(i) + magazine_specs(i)] + RIDE_READS +
+           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, BLADE_TYPE]
+           + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
+           + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]
+           + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + look.READS +
+           [GAME_STATE, SCENE] + MENU_READS + list(FILM_READS)
+           + [w for n in DEVICES_WATCHED for w in device_specs(n)] + READS2
+           + [TEAM] + [w for i in range(ACTORS_WATCHED) for w in actor_specs(i)]
+           + [w for i in range(ACTORS_WATCHED) for w in sight_specs(i)])

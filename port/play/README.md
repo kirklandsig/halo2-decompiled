@@ -27,10 +27,13 @@ There are three layers, and each can be used without the next:
 | File | What it is for |
 | --- | --- |
 | `run.py` | the harness: one command, one run, one report |
-| `drive.py` | the driver beside a run (`run.py --drive`) |
-| `ways.py` | plans a way over a level's floors from the player's map file, before a run has been there |
-| `second.py` | the second player of a campaign for two: walks after the first |
-| `later.py` | the eighth to the fifteenth level for the driver: the goals of each, and the way from one to the next, planned while the game runs |
+| `harness/` | its parts: the options (`arguments.py`), a gamepad script and the run's copy of it (`pad_script.py`, `script_copy.py`), the folders and their locks (`folders.py`), the run itself (`launch.py`), what came of it (`outcome.py`, `frame_time.py`, `report.py`), the frames (`pictures.py`), the maps' letters (`map_letters.py`), the network's ports (`network.py`) |
+| `drive.py` | the driver beside a run (`run.py --drive`): the class `Driver`, put together from its parts |
+| `driver/` | those parts, by subject ("The driver's files") |
+| `driver/levels/` | what one level alone needs: its goals, ways, weapons and waits |
+| `planner/` | ways over a level's floors, planned while the game runs by a process of its own (`serve.py`, begun by `client.py`) from the player's map file: the file read in place (`map_file.py`), its floors on a grid (`floors.py`), the cheapest way over them (`search.py`) |
+| `ways.py` | the same by hand, before a run has been there |
+| `test.py`, `tests/` | the checks; they need no game data |
 | `scripts/title.txt` | start-up to the title screen and the profile choice: a short check of data and first press |
 | `scripts/main-menu.txt` | start-up to the main menu, which then stays up (but for the film it shows when left alone) |
 | `scripts/campaign.txt` | the menus to the first campaign level, each press made once its screen is up |
@@ -41,7 +44,6 @@ There are three layers, and each can be used without the next:
 | `scripts/split-campaign.txt` | the campaign for two players on one copy, by the split screen lobby |
 | `scripts/split-screen.txt`, `system-link.txt` | the main menu's third and fourth entries to their lobbies |
 | `scripts/system-link-host.txt`, `system-link-join.txt` | two copies on one computer: one makes a system link game, the other joins it; the `-slow` forms do it by seconds |
-| `test.py` | the checks; they need no game data |
 
 ## Running it
 
@@ -97,9 +99,8 @@ second copy finds the ports taken, and the game says that there is no network.
 base in use is refused before the run; if the ports cannot be bound after all,
 the report says that the run failed, and `run.py` exits with 1.
 
-**Network port bases** that are spoken for (`PLAY_BASES` and
-`OTHER_LANE_BASES` in `run.py`; the checks compare the two lists and this
-table):
+**Network port bases** that are spoken for (`PLAY_BASES` and `OTHER_BASES` in
+`harness/network.py`; the checks compare the two lists and this table):
 
 | Base | Taken by |
 | --- | --- |
@@ -212,34 +213,32 @@ each of them, and neither goes back. That is why the timed scripts end with
 spare A presses: a press that came too early is made up for by a spare. The
 title comes in slowly and takes no start until it has.
 
-**The films.** With the player's film files beside `maps` the game begins with
-a film of 18.6 s. A button ends it, but only once the game has read the menus'
-map; until then, some seconds with a fresh cache, every press is lost. A start
-pressed in the film never reaches the title. So where those files are there,
-the run's own copy of a kept script with seconds taps X 20, 14 and 8 s before
-its title's start, and moves its times on so that this start comes at 30 s or
-later. One that waits for its screens lets the film play. A script from
-elsewhere is played as written. With `--drive` the driver watches for a film
-and taps X as soon as the game takes it (`Driver.pass_film` in `drive.py`). The
-title and the main menu show another film after 75 s without a press, and come
-back after it, so a longer look at the menu measures that film as well. The
-campaign's end has a third one, some six minutes long, which no button ends.
-Without the files the game passes over all three.
+**The films.** With the player's film files beside `maps` the game begins with a film of
+18.6 s. A button ends it, but only once the game has read the menus' map; until then,
+some seconds with a fresh cache, every press is lost. A start pressed in the film never
+reaches the title. So where those files are there, the run's own copy of a kept script
+with seconds taps X 20, 14 and 8 s before its title's start, and moves its times on so
+that this start comes at 30 s or later. One that waits for its screens lets the film
+play. A script from elsewhere is played as written. With `--drive` the driver watches
+for a film and taps X as soon as the game takes it (`driver/menus.py`). The title and
+the main menu show another film after 75 s without a press, and come back after it, so a
+longer look at the menu measures that film as well. The campaign's end has a third one,
+some six minutes long, which no button ends. Without the files the game passes over all
+three.
 
-**The menus by their screens.** With `--drive`, the driver makes the menu
-presses itself. `run.py` turns the script's own menu lines into comments
-(their numbers stay) and tells the driver the way: `new`, `saved`, `levels` or
-`shared` (the campaign for two, with the second gamepad's presses).
-At each sample the driver reads which screen is in front and which row of its
-list has the focus. A screen that has been up for 1.5 s gets its press, after
-taps that move the focus to the wanted row. No press is sent before the game
-has read the last one and has had a frame to answer it (`Driver.menu_taken`),
-so at 3 s a frame none lands on the next screen. A screen still up after 15 s
-gets its press again. On the way of a kept profile the name keyboard (the
-press made a new one) gets B, which leads back to the title, and the profile
-list then 8 s. All this takes about 50 s, the timed script 180 to 260.
-`--menus timed` turns it off. The way `shared` becomes `shared-kept` with
-`--saves-from`: both players take a profile that is there already.
+**The menus by their screens.** With `--drive`, the driver makes the menu presses
+itself. `run.py` turns the script's own menu lines into comments (their numbers stay)
+and tells the driver the way: `new`, `saved`, `levels` or `shared` (the campaign for
+two, with the second gamepad's presses). At each sample the driver reads which screen is
+in front and which row of its list has the focus. A screen that has been up for 1.5 s
+gets its press, after taps that move the focus to the wanted row. No press is sent
+before the game has read the last one and has had a frame to answer it (`menu_taken`),
+so at 3 s a frame none lands on the next screen. A screen still up after 15 s gets its
+press again. On the way of a kept profile the name keyboard (the press made a new one)
+gets B, which leads back to the title, and the profile list then 8 s. All this takes
+about 50 s, the timed script 180 to 260. `--menus timed` turns it off. The way `shared`
+becomes `shared-kept` with `--saves-from`: both players take a profile that is there
+already.
 
 ### The other menu paths
 
@@ -258,21 +257,20 @@ further into the lobbies.
     python3 port/play/run.py --script split-campaign --drive --difficulty easy \
         --seconds 3600 --every 15 --png --no-trace --data FOLDER --xbe FILE --name two
 
-The split screen lobby opens on a custom game; the fourth row of its settings
-switches it to the campaign for two, whose first level is the third of the
-list. With `--drive-opt resume=GOAL` the driver chooses that goal's level from
-the lobby's own list, which offers what the first player's profile has come to.
-It plays the first player as in the campaign for one. The second (`second.py`)
-walks after it over the same places, takes a seat beside it where the game
-offers one, and never shoots, so a run shows what the game does with somebody
-who is only there. The log tells each time it falls, how long it has no unit,
-and where a script puts it.
+The split screen lobby opens on a custom game; the fourth row of its settings switches
+it to the campaign for two, whose first level is the third of the list. With
+`--drive-opt resume=GOAL` the driver chooses that goal's level from the lobby's own
+list, which offers what the first player's profile has come to. It plays the first
+player as in the campaign for one. The second (`driver/second_player.py`) walks after
+it, takes a seat beside it where the game offers one, flies a vehicle of its own after
+it, and never shoots, so a run shows what the game does with somebody who is only there.
+The log tells each time it falls or a script puts it somewhere.
 
 A player who falls comes back beside the other after some seconds, once no
 enemy is near that one. When both have fallen, on legendary one, the level goes
 back to its last checkpoint. A player left far behind is put beside the other
 where the level goes over to its next structure. Some scripts go on only once
-both stand in one volume (`FOR_BOTH`, and `both` in `later.py`: on the third,
+both stand in one volume (`FOR_BOTH`, and `both` in `levels/later.py`: on the third,
 fourth, sixth, seventh, ninth, tenth and fourteenth level); the first player
 stands there until the second is in, and at the edge of a hole until the second
 is near. Either one's pause screen holds the game for both, and its last entry
@@ -312,23 +310,22 @@ run; save it after a run that has started a game.
 
 ## The driver
 
-`run.py --drive` names `drive.py` to `link.py` as its sample module. After
-every sample `link.py` calls it with what the sample read: the unit's place,
-facing, body and shield, the weapons and their rounds, the enemies near it,
-the level's trigger volumes, doors, lifts and globals, and the scripts that
-run (`drive.WATCHES`). The driver writes what it decides as new lines at the
-end of the run's own copy of the gamepad script
-(`build/play/NAME/followed.txt`), and the port's runtime reads them as they
-come. The kept script is never written.
+`run.py --drive` names `drive.py` to `link.py` as its sample module. After every sample
+`link.py` calls it with what the sample read: the unit's place, facing, body and shield,
+the weapons and their rounds, the enemies near it, the level's trigger volumes, doors,
+lifts and globals, and the scripts that run (`driver/watches.py`). The driver writes
+what it decides as new lines at the end of the run's own copy of the gamepad script
+(`build/play/NAME/followed.txt`), and the port's runtime reads them as they come. The
+kept script is never written.
 
 - **A batch of lines begins with `now mark`.** Of the lines the runtime reads
   together, only the first one's `+TIME` counts from the moment of reading; the
   others count from the line before. With the mark a batch does not wait for
   the last hold of the batch before it, and its pushes keep their length when
   the game stood still between two samples.
-- **The driver can be changed while a run goes.** The class `Driver` is loaded
-  again when the file changes and keeps what it knows; new watches are added to
-  the run. A file that does not load is told in the log, and the old one goes on.
+- **The driver can be changed while a run goes.** It is loaded again when one of
+  its files changes and keeps what it knows; new watches are added to the run.
+  Files that do not load are told in the log, and the old driver goes on.
 - **A kept script can hand over.** The lines between `# drive: hand over volume N`
   and `# drive: given back` are left out of the copy, and the lines after them
   are held until the driver has done that part (`tutorial.txt`, three times in the
@@ -338,8 +335,8 @@ come. The kept script is never written.
   skipped or run dry comes, in a driven or sampled run, from those stops and
   not from the port. Judge the sound in a run without samples. To keep the
   stops few the driver asks for one every 4 ticks in a fight (0.12 s at the
-  least) and every 10 on a calm walk (a second at the most), and has only the
-  game's own thread's call chain worked out.
+  least) and every 10 on a calm walk (a second at the most), and `run.py` has
+  only the game's own thread's call chain worked out.
 - **Its log** (`drive.log`) has places, distances, ticks and counts only,
   nothing of the game's data. A place is given in the level's start frame: x
   forward from where the unit starts, y to its left, z up. From the fourth
@@ -349,18 +346,39 @@ A file named `save-now` put into `build/play/NAME/` asks a going run to save
 once the game has a checkpoint at most 600 ticks old; with `at once` in the file,
 to save the last one, however old it is.
 
+### The driver's files
+
+`Driver` is one class, and each file of `driver/` has a part of it with the numbers
+that part goes by. No two parts may have a method of the same name (a check sees to
+it). What the driver knows of the run is in the dictionary `s`, its options in `o`.
+
+| Files | What the part does |
+| --- | --- |
+| `beside.py` | what `link.py` calls: loads the driver, hands it each sample, keeps its failures out of the run |
+| `watches.py`, `level_state.py`, `objects.py` | the places in the game's memory that are read, and what they say: volumes, devices, globals, the unit, vehicles and machines |
+| `geometry.py` | boxes, angles and distances |
+| `options.py`, `menus.py`, `saves.py`, `level_changes.py` | the options; the way through the menus; saving and going back; from one level to the next |
+| `goals.py`, `walk.py`, `search.py`, `runs.py` | what comes next, the known way there, the search where that fails, and the stretches that are run |
+| `look.py`, `view.py`, `pace.py` | the game's own rule for the look stick, where the view goes, and how often a sample is taken |
+| `enemies.py`, `fight.py`, `steps.py`, `aim.py`, `shooting.py`, `weapons.py` | who is there, when a fight begins and ends, the feet, the aim, the trigger, and the rounds |
+| `retreat.py`, `set_backs.py` | the shield, and the stand after a set back |
+| `boarding.py`, `driving.py`, `flying.py` | into a vehicle, along a road, through the air |
+| `later_play.py`, `later_steps.py`, `later_rides.py`, `planned_walk.py`, `conditions.py` | the eighth to the fifteenth level: their steps, their vehicles, the walk along the planner's ways, and what a step waits for |
+| `second_player.py`, `two_players.py` | the second player of a campaign for two, who walks after the first |
+| `levels/level2.py` to `level7.py`, `level5_platform.py`, `level7_top.py`, `later.py` | one level each: goals, ways, weapons, cover, and the waits that only it has |
+
 ### The driver's rules
 
-What follows is what `drive.py` does, by what it is for. The numbers are the
-driver's options or constants of the same meaning in the file.
+What the driver does, by what it is for. The numbers are its options, or constants
+of the same meaning in the part's file.
 
 **Walking.**
 
 - A level is a list of goals: trigger volumes that its scripts wait for, and
   waits of other kinds (a wave beaten, a door free, a lift down). A goal is
   passed when the unit is inside its box, or when the scripts show that they
-  have gone past it (`Driver.told`).
-- To each goal there is a known way (`HINTS`), a list of places. A place with a
+  have gone past it (`script_is_past`).
+- To each goal there is a known way (`WAYS`), a list of places. A place with a
   height must be reached within 0.6 of it. `LEADS` has more lines that lead onto
   a way from where fights end or the game saves.
 - A push that moves nothing is made again with a jump, then with a step to the
@@ -369,15 +387,15 @@ driver's options or constants of the same meaning in the file.
   over for a while, in which a step that does not arrive shuts that edge.
 - The search keeps out of boxes that kill. A trigger volume can carry a kill
   number, and a unit inside it dies whatever its shield; the driver reads which
-  are on (`Driver.kills`).
+  are on (`kills`).
 - Over a drop the unit goes at half a stick. A place marked `"jump"` is taken
   with one push, the jump button, and the crouch button in the air, which
   reaches 1.3 up where a plain jump reaches 1.08.
-- Where there is nothing beside the floor (`EDGES`, `NARROW6`, `NARROW7`), a
-  fight's steps go only to where there is floor.
+- Where there is nothing beside the floor (`EDGES`, `NARROW`), a fight's steps
+  go only to where there is floor.
 - A unit that has been shut in one small place for 4,500 ticks, with no fight
   and no wait on, goes back to its last checkpoint by the pause screen, twice a
-  goal at most (`Driver.shut_in`; not where a fight lasts longer than that,
+  goal at most (`shut_in`; not where a fight lasts longer than that,
   `NO_PEN`).
 
 **The shield.** Under 0.45 of it the unit goes back along the places it came
@@ -390,7 +408,7 @@ than going on.
 until its shield is full, turned to where it was hit from. When two lives from
 one checkpoint were each lost within 400 ticks it stands in someone's view:
 then the unit does not wait there, and fights from as far as 14 off before the
-first hit, but for every fourth such life (`Driver.early`).
+first hit, but for every fourth such life (`early`).
 
 **When and whom it fights.** An enemy is an actor of neither the player's team
 nor a friendly one. A fight begins for one within 9.0 after a hit, for one
@@ -402,15 +420,14 @@ to fall. Within 2.2 the unit steps back, within 1.5 it strikes a blow. Grenades
 go at two or more standing together. Under fire it steps from side to side.
 
 **Aim.** How the look stick turns the view is the game's own rule
-(`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp`, `player_control_read_gamepad`), and the
-driver does the same sums with numbers read from the running game (class
-`Look`): a dead zone, a stretch of the two axes together, a curve to a share of
-the look speed, and a speeding up while an axis is held. Each sample of a fight
-works out the push anew, to where the target will be when the push ends. Three
-things have to be counted in: the time from a written line to the first turn,
-the slowing of the view near a target (the game's aim help), and stands of the
-game, during which nothing is sent. The unit also fires while it walks
-(`Driver.moving`).
+(`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp`, `player_control_read_gamepad`),
+and the driver does the same sums with numbers read from the running game (`look.py`): a
+dead zone, a stretch of the two axes together, a curve to a share of the look speed, and
+a speeding up while an axis is held. Each sample of a fight works out the push anew, to
+where the target will be when the push ends. Three things have to be counted in: the
+time from a written line to the first turn, the slowing of the view near a target (the
+game's aim help), and stands of the game, during which nothing is sent. The unit also
+fires while it walks (`moving`).
 
 **Rounds and weapons.** The driver reads the rounds of both weapons, or the
 charge of an energy weapon. A dry one is changed for the other. With one dry
@@ -425,7 +442,7 @@ objects for an empty, upright, still vehicle of a known kind near the way. It
 stands beside the driver's door, looks at it and holds the action button. The
 game asks for three things there: the unit within 1.25 of the seat's marker,
 looking at it, and on the side it is entered from (`vehicle_seat_accepts_approach`). Then it
-drives along a planned road (`ROAD4`, `ROAD5`) by turning the view to a place
+drives along a planned road (`ROAD`) by turning the view to a place
 ahead. It lets go of the stick as the vehicle tips over, backs out when it is
 held, goes round what held it and round other vehicles, slows before lips in
 the floor, and gets out when nothing helps. One that lies on its side beside
@@ -443,33 +460,24 @@ the run. The ones a person may want:
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `later.py`'s lists (5008 the eighth) |
-| `save_at` | none | goals before which the driver saves the game and goes on (`--keep-saves` sets it to 2) |
-| `save_by` | none | a second of the run at which it saves |
+| `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
 | `menus` | set by `run.py` | the way through the menus and the difficulty: `new:easy`, `saved`, `levels:easy` |
-| `ways` | none | a file of ways in `port/winplay`'s form in place of `HINTS` |
-| `level2`, `looks` | 1, 1 | the second level's parts and look tests by the driver |
-| `skip` | 1 | scenes skipped with the A button |
-| `ride`, `ride_near` | 1, 16 | drive vehicles, and how far off one is gone to |
-| `fight`, `moving`, `dodge` | 1, 1, 1 | fight; fire on the move; step aside under fire |
-| `fight_range`, `fight_near`, `fight_close`, `crowd` | 9, 4, 3, 3 | who begins a fight ("When and whom it fights") |
-| `fight_max`, `fight_well`, `fight_rest` | 450, 150, 200 | the ticks a fight lasts at most, how soon a fruitless one ends, and the walk after it |
-| `shield_low`, `retreat_min` | 0.45, 4 | when the unit goes back, and how far at least |
-| `restore_full`, `restore_stand` | 600, 300 | the stand after a set back, in ticks |
-| `step_away`, `melee`, `throws`, `charge`, `dry`, `unseen` | 2.2, 1.5, 3, 4, 4, 45 | the distances of a step back and a blow, grenades a fight, bursts before going up to a target and before leaving it alone, ticks without being seen |
-| `take`, `take_under`, `arms_under`, `swap_bursts` | 1, 60, 200, 12 | taking weapons, and when |
-| `model`, `lead`, `fine`, `turn_most`, `aim_lag`, `aim_least`, `aim_frames`, `aim_cone` | | the aim's rule and its delays |
-| `fight_ticks`, `calm_ticks` | 4, 10 | ticks between two samples |
-| `face`, `face_off`, `rest_down`, `quiet`, `pace_low` | 46, 50, -60, 9, 2.5 | where the view goes on a walk and in a stand |
-| `cell`, `reach`, `hints`, `avoid`, `jump`, `start_tick`, `stand13`, `hold13_max`, `hold2_max`, `hold17_max`, `fire` | | the search's grid, and single places of the third level |
-| `friends` | 2 | the friendly team of the third level |
-| `aim_log` | 0 | each sample of a fight's aim written to `aim.tsv` |
+| `skip`, `level2` | 1, 1 | the closing scenes skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
+| `save_at`, `save_by` | none | goals before which the driver saves the game and goes on (`--keep-saves` sets it to 2); a second of the run at which it saves |
+| `ways` | none | a file of ways in `port/winplay`'s form in place of the known ones |
+| `hints` | 1 | walk the known ways; with 0 the search finds each by itself |
+| `cell`, `avoid` | 1, one place | the search's grid, and places it keeps out of (x,y,radius, split by `/`) |
+| `jump`, `face` | 43, 46 | the goals from which a blocked step is made again with a jump, and the view goes the way the walk does |
+| `ride`, `take`, `fight` | 1, 1, 1 | drive vehicles; go for other weapons; fight |
+| `fight_range`, `fight_near` | 9, 4 | who begins a fight ("When and whom it fights") |
+| `step_away`, `melee` | 2.2, 1.5 | the distances of a step back and of a blow |
+| `charge`, `dry` | 4, 4 | full bursts before the unit goes up to a target, and before it leaves one alone that loses nothing |
 
 ### Runs from a kept save
 
 A change to the driver is tried from the place it is for, not from start-up.
 The pause screen's last entry saves and quits, and that is what the driver
-does (`Driver.save`): it writes the game's **last checkpoint** to the profile,
+does (`save`): it writes the game's **last checkpoint** to the profile,
 not the present moment. So a save waits until that checkpoint is at most 600
 ticks old. Saving, quitting and loading again take about 100 s, and the run
 goes on from there.
@@ -501,7 +509,7 @@ The list opens on the last level the profile played.
 It reads the player's map file in place (the level is the one with that many
 trigger volumes), lays one structure's collision mesh out on a grid with
 `port/online`'s `menu_fight.py`, and prints the cheapest way in the start's
-frame, as `HINTS` has them. It prints numbers only and writes nothing.
+frame, as `WAYS` has them. It prints numbers only.
 `--machines` adds the shapes of doors, lifts and other machines, which the mesh
 leaves out; `--list`, `--boxes` and `--weapons` print the machines, trigger
 volumes and kept weapons of a region.
@@ -518,16 +526,16 @@ their numbers in the level. Places are in the frame the driver's log uses.
 What the level's scripts wait for was read from the scripts themselves
 (`link.py`'s `--script-body all`).
 
-| Level | Volumes | Goals in `drive.py` | Begin it with |
+| Level | Volumes | Goals in `driver/levels/` | Begin it with |
 | --- | --- | --- | --- |
 | first | | none: a scene that ends by itself | `campaign.txt` |
-| second | 7 | `Driver.level2` | `tutorial.txt` |
-| third | 52 | `GOALS`, the volumes' own numbers | `tutorial.txt` |
-| fourth | 132 | `GOALS4`, the numbers + 1000 | `resume=1079` |
-| fifth | 117 | `GOALS5`, + 2000 | `resume=2003` |
-| sixth | 123 | `GOALS6`, + 3000 | `resume=3003` |
-| seventh | 130 | `GOALS7`, + 4000 | `resume=4013` |
-| eighth to fifteenth | 121, 112, 107, 79, 143, 75, 74, 81 | `later.py`'s `LEVELS`, + 5000 to + 12000 | the level before, or `resume=` its first goal once a profile has come to it |
+| second | 7 | none: `level2.py` answers its tests | `tutorial.txt` |
+| third | 52 | `level3.py`, the volumes' own numbers | `tutorial.txt` |
+| fourth | 132 | `level4.py`, the numbers + 1000 | `resume=1079` |
+| fifth | 117 | `level5.py`, + 2000 | `resume=2003` |
+| sixth | 123 | `level6.py`, + 3000 | `resume=3003` |
+| seventh | 130 | `level7.py`, + 4000 | `resume=4013` |
+| eighth to fifteenth | 121, 112, 107, 79, 143, 75, 74, 81 | `later.py`, + 5000 to + 12000 | the level before, or `resume=` its first goal once a profile has come to it |
 
 ### The first and the second level
 
@@ -576,23 +584,23 @@ ends its legs a few tenths off, and volume 5 leaves no room for that.
 
 - **The yard.** The level begins with waves in a yard before a gate, without a
   place to go to. The driver stands in the yard's middle and goes to those that
-  do not come (`HUNTS4` has the ways up to them). Four weapons are kept there
-  (`ARMS4_YARD`).
+  do not come (`HUNTS` has the ways up to them). Four weapons are kept there
+  (`ARMS_YARD`).
 - **The gate** opens once the waves are over and the player has it in view,
   within 30 degrees of cutscene flag 3. Two strong enemies come out of it whom
   bullets do next to nothing to; no script waits for them, and the unit runs
   past.
 - **On foot** to volume 43, section by section; each has a script that waits in
-  one of its volumes and sets a global (`TOLD4`).
-- **By vehicle** from there to the end, some 1,660 of road (`ROAD4`). The level's
+  one of its volumes and sets a global (`TOLD`).
+- **By vehicle** from there to the end, some 1,660 of road (`ROAD`). The level's
   own script ends it in volume 65 and asks for nothing on the way. The road's
   bad places are known: containers before volume 50, a machine at 52, crates at
-  57, 58 and past 98, lips in the floor (`SLOW4`), and a big vehicle at the last
+  57, 58 and past 98, lips in the floor (`SLOW`), and a big vehicle at the last
   tunnel's end, where the unit gets out and walks round it (`LAST_GAP`).
 
 ### The fifth level
 
-- **The long road** (660, `ROAD5`) is driven in the empty vehicle at the start.
+- **The long road** (660, `ROAD`) is driven in the empty vehicle at the start.
   On foot it is three times as slow, passes two squads, and has a hole at
   x 404 to 408.
 - **The streets** past volume 114 have two steps: a ramp taken from the west,
@@ -606,7 +614,7 @@ ends its legs a few tenths off, and volume 5 leaves no room for that.
   Volumes 84, 85, 86 and 116 hang on it. The unit waits out of its sight until
   it has come to its last place (global 18), jumps from the rim of the ledge
   onto its deck (y 637.0; from farther back it falls short), beats the six on
-  board from the slope's middle and the front stand (`FRONT5`, `ROOF5`), and
+  board from the slope's middle and the front stand (`level5_platform.py`), and
   goes down into 85. Global 3 then ends the level. A bursting weapon or a
   grenade used on board kills the one who uses it. Once 85's wait has passed,
   script 263 places a second crew of five on the lower floor, and the game
@@ -618,7 +626,7 @@ ends its legs a few tenths off, and volume 5 leaves no room for that.
 ### The sixth level
 
 A tower, gone down from its top floor (z 75) to its lowest (z 26.5). The unit
-plays for the other side here, so other teams are its friends (`FRIENDS6`).
+plays for the other side here, so other teams are its friends (`FRIENDS`).
 
 - Two opening scenes, each skipped with the A button. The unit begins with a
   blade in hand.
@@ -631,7 +639,7 @@ plays for the other side here, so other teams are its friends (`FRIENDS6`).
   (script 313). It works only for a unit that looks at it.
 - **The lower halls** (volumes 51 to 71), then a room whose gallery has two
   doors, one of which opens at random: each is stood before in turn.
-- **A flight** (`FLY6`) from there to a landing. Script 383 asks once whether the
+- **A flight** (`FLIGHT`) from there to a landing. Script 383 asks once whether the
   unit is in volume 80 and then waits 9,400 ticks at most before it sets global
   27. So the vehicle dips into 80, goes back to the room where nobody shoots,
   and lands when the global is set. Standing in volume 121 ends the level.
@@ -654,12 +662,12 @@ The same tower, from the landing's door in.
 - **A bridge** 2.0 wide leads to the west side hall, whose weapons a unit with
   nothing left runs for.
 - **The hall under the ledge** (volume 21): a jump 2.0 down, with no way back
-  up. The unit's stand is an alcove at the north end (`YARD7`). Script 224
+  up. The unit's stand is an alcove at the north end (`YARD`). Script 224
   sends the waves and then frees the south door (367).
 - **The room between two doors** (volume 22). Script 208 waits until every
   player is in it and door 367 has shut again, goes over to another structure,
   and frees door 356 on the south side. So the unit stands clear of the first
-  door, in a corner beside the second (`DOOR7`): the doorway is seen from 17
+  door, in a corner beside the second (`DOOR`): the doorway is seen from 17
   away. The squads beyond are of two sides and fight one another, so it waits
   300 ticks more before it goes.
 - **Round the core**: a passage (24), then two ways to its south side, by the
@@ -686,7 +694,7 @@ The same tower, from the landing's door in.
   object (392), hung from a point 22 over it by three parts (378 to 380). Only
   a blade harms them; each has a mark on it (objects 93, 92 and 91), and three
   blades lie there. The driver fetches one, walks to the nearest mark by a
-  graph of the still floor (`WEB7`, whose narrowest places leave 0.2 beside
+  graph of the still floor (`WEB`, whose narrowest places leave 0.2 beside
   the unit) and strikes; three blows cut a part.
 - **The floor swings with each cut**, and nothing harms the other parts until
   global 30 is set again. With two cut it hangs 3.7 to the side and 10 degrees
@@ -694,7 +702,7 @@ The same tower, from the landing's door in.
   (`swung`), and is walked in steps of 14 ticks at most.
 - **The fight there** is won with the blade: five at once, up to ten more a
   round, and up to eight that fly. Who comes within 2.2 on the unit's own level
-  is struck first (`strike7`); a blow at one that flies would carry the unit off
+  is struck first (`strike`); a blow at one that flies would carry the unit off
   the floor. The game makes a checkpoint with two parts cut.
 - **Down again** (`down7`): after the third cut global 3 is set, and another
   object (393) carries the floor, 2.5 lower. The lift's plate waits at that
@@ -709,21 +717,21 @@ The same tower, from the landing's door in.
   may leave the landing (`under_core`), and what blocks a step is not jumped
   at there (`brink`).
 - **The flight**: a scene behind volume 53 puts the unit in a flying vehicle,
-  which it flies low along a line (`FLY7`) to the hall of the building the sixth
+  which it flies low along a line (`FLIGHT`) to the hall of the building the sixth
   level ends in (`fly7`, to volume 54), at full speed: flown slowly the vehicle
   climbs, and comes to rest on a beam. A scene takes the unit out there.
-- **Up through that building** (volumes 57 to 83, `UP7`), the sixth level's
+- **Up through that building** (volumes 57 to 83, `UP`), the sixth level's
   way turned round, to the room of the last fight (`boss7`), which ends the
   level. The more come the longer a fight lasts, so the unit runs through. Only
   at the foot of the ramp before volume 67 does it wait, behind a corner that no
-  shot reaches, until three have gone up it (`LEE7`).
+  shot reaches, until three have gone up it (`RAMP_LEE`).
 - **The last room**: three as strong as the unit's own kind, and only squad 135
   counts (`ONLY`). The others have their shields back a moment after the fire
   has gone over to another.
 
 ### The eighth to the fifteenth level
 
-These have no ways written down. `later.py` has only what each level's scripts
+These have no ways written down. `levels/later.py` has only what each level's scripts
 wait for, in their order, and plans the way from one to the next while the
 game runs:
 
@@ -733,13 +741,17 @@ game runs:
 - **A goal with a name** has steps: `wait` for something, `use` a control,
   `stand` in a place, `hold` still on a ship or a lift, `board` the car an
   enemy sits in, `leap` crouched from one place to another, or `fall` into a
-  shaft or walk straight on where the floors know no way. A step ends by a
-  global, a device's place, a script that begins or ends, the structure, a
-  number of presses or of ticks, or the unit's height; some send it back to
-  the goal's first step.
-- **Boarding**: the action button beside the car, then blows. A tank does not
-  fall to blows, so every second press there plants a grenade, if the unit has
-  one. With nobody left in the car the driver gets off again.
+  shaft or walk straight on where the floors know no way. A step ends by what a
+  script or a device says, by presses, ticks or the unit's height; some send it
+  back to the goal's first step.
+- **A flight** has three: `take` a parked vehicle once the game offers its seat,
+  `fly` along a line, to and fro at its end until what is waited for has come,
+  and `land`. The fifteenth level's (`fly15`) goes from the platform round to
+  the gate, which the great car shoots open.
+- **A shaft of the tenth level** is gone down again when its piston has carried
+  the unit back up.
+- **Boarding**: the action button beside the car, then blows; a tank wants a
+  grenade put into it, every second press. With nobody left in it, off again.
 - **The last goal of each** (`over8` to `over15`) presses nothing: the level's
   own last script runs its scene and begins the next level. A button would skip
   the scene, so the walk presses none while any scene plays.
@@ -747,17 +759,16 @@ game runs:
 The way is planned by a process of its own, over the floors of the map file,
 from where the unit stands. A place that held the unit costs more in the next
 plan, and so do comrades in the way (but not in every third plan for a goal that
-held it) and the edge of a deep drop. A door that
-nothing in the level ever opens (with red lights) is a wall to it. Where a level
+held it) and the edge of a deep drop. A door that nothing in the level ever
+opens (with red lights) is a wall in the structures it stands in. Where a level
 goes over to another structure in several places, the nearest that leads on is
 taken, and not the one the unit has just come back through.
 
 Laying a large structure's floors out takes a minute or two, so they are kept in
 `build/play/grids` (from the player's data: `--clean` deletes them), and those of
-the next structures are laid out ahead. The planner answers from the command line too:
+the next structures are laid out ahead. By hand, from a place to a trigger volume:
 
-    python3 port/play/later.py --data FOLDER --volumes 107 --structure 0 -- \
-        -441.8,31.1,15.7 5
+    python3 port/play/ways.py --data FOLDER --volumes 107 -- -441.8,31.1,15.7 5
 
 What is not among the floors has to be told: a bridge, a car or a ship that
 comes to rest (`machines`: where it was placed, or so far from there), a column
@@ -810,11 +821,11 @@ when they are played through. A new start gives the room back.
 
 **The campaign for two on one copy** begins on all thirteen levels that two can
 choose. Without any aid a pair has played the third level to its end. With the
-test settings above pairs have played the fourth, fifth, ninth, fourteenth and
-fifteenth from their starts to their ends and the sixth and tenth in good part,
-in the Linux or the Windows program; the end of a level led into the next one
-with both players there. Two copies on one computer play the first ticks of a
-match over the system link; split screen starts a match on one copy.
+test settings above pairs have played all the others: the sixth, tenth and
+twelfth in good part, the other nine from start to end, in the Linux or the
+Windows program; the end of a level led into the next one with both there. Two
+copies on one computer play the first ticks of a match over the system link;
+split screen starts a match on one copy.
 
 **No run stops at a fault of the game.** What ends a try is a life lost, a fall
 or a wait the driver does not understand.
@@ -827,17 +838,14 @@ or a wait the driver does not understand.
 - **The fifth level's platform** is won about one time in four: six on its
   upper floor against one unit, and after volume 85 a second crew of five.
 - **Bad saves on the seventh level.** The game makes checkpoints in the middle
-  of two fights there, with few rounds or a low shield left: at *the lift*
-  (385), and in *the hall under the ledge*, where four at a time come down with
-  blades (squad 30). One run of four loses some fourteen lives there.
+  of two fights there, with few rounds or a low shield left: at *the lift* and
+  in *the hall under the ledge*. One run of four loses some fourteen lives there.
 - **Somebody on the plate of the core's lift.** The driver fights nobody on its
   way there, and two of squads 60 to 63 on the plate ended a unit in 150 ticks.
-- **The top floor of the seventh level's core** (`cut7`) costs four to
-  fourteen lives. The floor has no cover, so a unit whose shield is gone has
-  nowhere to wait for it.
-- **From volume 63 to 76** in the seventh level's last building the unit passes
-  between two sides that fight along a corridor and a narrow ramp: some seven
-  lives.
+- **The top floor of the seventh level's core** (`cut7`) has no cover to wait for
+  the shield in: it costs four to fourteen lives.
+- **From volume 63 to 76** of the seventh level the unit passes between two
+  sides that fight along a corridor and a narrow ramp: some seven lives.
 - **The eighth to the fifteenth level by an ordinary unit.** The driver has none
   of the rules for their fights that the first seven levels have.
 - **Harder settings.** The driver's rules were made on easy. On normal it came to
@@ -864,8 +872,7 @@ start-up values, which come from the player's executable (`--xbe`).
 | a device group N | `g_device_groups->0x44->(4 + 12 * N)` |
 | the actors | the first 32 records of `g_actors`, 0x888 bytes each (`include/squads.h`) |
 
-`drive.py` has many more at its head, each with the source file that gives its
-layout.
+`driver/watches.py` has many more, most with the source file that gives their layout.
 
 ## Tests
 
@@ -875,23 +882,18 @@ layout.
 Python 3 and its standard library; clang for one check, skipped without it. They
 need no game data, clear every data setting first, and can run side by side.
 
-| Checks | What they hold |
+| File of `tests/` | What its checks hold |
 | --- | --- |
-| `scripts_*` | every kept script reads with no problem and in time order; each presses only what its screens need, with the holds and gaps given above; the tutorial's steps come in their order and end with both sticks let go |
-| `reader_*`, `scripts_runtime_reader` | `run.py` reads the forms of `port/runtime` and refuses what it refuses; the runtime's own reader, built for the check, makes the same number of steps |
-| `harness_*`, `run_locks`, `ended_row`, `bind_failure_line` | the command and environment of a dry run; a whole run against a stand-in for `link.py`; a stop from outside; two runs on one name or tag; a build that makes no run; the stop's words |
-| `kept_cache`, `kept_saves`, `player_executable` | what is kept, put back, refused and deleted; that no file names the player's executable |
-| `time_per_frame`, `held_frames_and_pace`, `sampler_stops`, `frames_counts_and_png`, `map_letters_*` | the report's numbers from made-up samples, and the map letters under eight processes at once |
-| `network_bases`, `online_loopback` | the port bases, and this file's table of them |
-| `readme_is_a_document` | this file: 900 lines at most, with no diary in it |
-| `ways_over_made_up_map` | `ways.py` on a made-up map file |
-| `driver_toy_world` | the driver through a made-up second and third level: every goal in order, and each rule of the driver by itself |
-| `driver_look_rule` | the aim's sums, and a short made-up fight |
-| `driver_fourth_level` to `driver_seventh_level`, `driver_seventh_top` | each level's start, its known ways one after the other, and its waits on made-up readings |
-| `driver_vehicle`, `driver_vehicle_tips`, `driver_shut_in` | riding, tipping over, and the way out by the pause screen |
-| `later_levels_lists`, `later_ways_over_made_up_map`, `later_planner_box`, `later_walk_on_made_up_floors`, `later_jumps_and_columns` | the lists of the eighth to the fifteenth level: every goal once, every step and condition a known one; the planner on a made-up map, round a shut door and up a column, and how much of a level it lays out; the walk over its answers, its jumps and its wide turns |
-| `driver_menus_by_their_screens`, `driver_menus_for_two`, `driver_dry_run_and_beside` | the menu presses on made-up screens, each of them lost once; the driver as `link.py` calls it |
-| `second_player_walks_after_the_first`, `second_player_rides_and_waits_with_the_first` | the second player round a wall, over a curb, in a scene, after a fall and a set back; its seat in a vehicle, whichever side it is entered from; the volumes that wait for both |
+| `pad_scripts.py` | every kept script reads with no problem and in time order, presses only what its screens need, with the holds and gaps given above, and ends with both sticks let go; `run.py` reads the forms of `port/runtime` and refuses what it refuses, and the runtime's own reader, built for the check, makes the same number of steps |
+| `runs.py` | the command and environment of a dry run; a whole run against a stand-in for `link.py`; a stop from outside; two runs on one name or tag; a build that makes no run; what is kept, put back, refused and deleted; that no file names the player's executable; the port bases, and this file's table of them; the driver as `link.py` calls it |
+| `reports.py` | the report's numbers from made-up samples, the map letters under eight processes at once, and this file: 900 lines at most, with no diary in it |
+| `maps.py`, `planner_ways.py` | `ways.py` on a made-up map file; the planner's process there; ways on made-up floors, round falls, shut doors and up a column; how much of a level is laid out |
+| `driver_begins.py`, `driver_walk.py`, `driver_view.py` | the driver through a made-up second and third level: every goal in order, a start from a save, a set back, the way and the search, where the view goes |
+| `driver_fight.py`, `driver_weapons.py`, `driver_retreat.py` | whom it fights and when, its steps, its aim against the game's sums, its rounds, its cover |
+| `driver_levels.py`, `driver_level4.py`, `driver_level5.py`, `driver_level6.py`, `driver_level7.py`, `driver_level7_top.py`, `driver_vehicles.py` | the third to the seventh level: each one's start, its known ways one after the other, and its waits on made-up readings; riding and tipping over |
+| `driver_later.py` | the eighth to the fifteenth: every goal once, every step and condition a known one; the walk over the planner's answers, its jumps and its wide turns |
+| `driver_menus.py`, `driver_two.py` | the menu presses on made-up screens, each of them lost once; the second player round a wall, over a curb, in a scene, after a fall and a set back, and in a vehicle |
+| `common.py`, `worlds.py` | no checks: what the others share, and the made-up worlds |
 
 A made-up world is no proof of a level: a rule counts as shown when a run has
 used it.

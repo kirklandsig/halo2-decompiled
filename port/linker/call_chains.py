@@ -1,0 +1,139 @@
+"""The callers of a stopped thread, worked out from a copy of its stack."""
+
+import bisect
+import struct
+from pathlib import Path
+
+from .names import demangle_all
+from .objects import text_symbols
+
+
+# where a Windows program's thread was, in the place of a system call
+WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE = "in the image's code", "outside the image"
+
+SAMPLE_CHAIN_LINKS = 128
+SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
+
+
+class ImageCode:
+    """A program's code: the bytes of its executable segments, its code symbols and the objects they came from (sym_obj), to
+    name an address and to tell a return address, just before which a call ends, from any other on a stack."""
+
+    def __init__(self, image, unlink=None, sym_obj=None):
+        self.segs = []
+        data = Path(image).read_bytes()
+        phoff, phsize, phnum = struct.unpack_from("<I", data, 0x1c)[0], struct.unpack_from(
+            "<H", data, 0x2a)[0], struct.unpack_from("<H", data, 0x2c)[0]
+        for i in range(phnum):
+            ptype, off, vaddr, _, filesz, _, flags = struct.unpack_from("<7I", data, phoff + i * phsize)
+            if ptype == 1 and flags & 1:
+                self.segs.append((vaddr, data[off:off + filesz]))
+        unlink = unlink or {}
+        syms = [(a, unlink.get(n, n)) for a, n in text_symbols(image)]
+        self.addrs = [a for a, _ in syms]
+        self.names = [n for _, n in syms]
+        self.dem = demangle_all(sorted(set(self.names)))
+        self.sym_obj = sym_obj or {}
+
+    def read(self, addr, n):
+        for v, b in self.segs:
+            if v <= addr and addr + n <= v + len(b):
+                return b[addr - v:addr - v + n]
+        return None
+
+    def function(self, addr):
+        """(start, name, its source) of the image's function holding addr, or None outside the image's code (or past its last
+        function)."""
+        i = bisect.bisect_right(self.addrs, addr) - 1
+        if i < 0 or addr - self.addrs[i] >= 0x100000 or self.read(addr, 1) is None:
+            return None
+        n = self.names[i]
+        return self.addrs[i], self.dem.get(n, n), self.sym_obj.get(n, "")
+
+    def call_before(self, ret):
+        """What ends just before a return address: ('direct', target) for a call by displacement, ('indirect', None) for a
+        call through a register or memory, or None (not a return address)."""
+        b = self.read(ret - 7, 7) if ret >= 7 else None
+        if b is None:
+            return None
+        if b[2] == 0xe8:
+            target = (ret + struct.unpack_from("<i", b, 3)[0]) & 0xffffffff
+            return ("direct", target) if self.read(target, 1) is not None else None
+
+        def ff(i, ok):
+            if b[i] != 0xff:
+                return False
+            m = b[i + 1]
+            mod, reg, rm = m >> 6, (m >> 3) & 7, m & 7
+            return reg == 2 and ok(mod, rm, b[i + 2] if i + 2 < 7 else None)
+        if ff(5, lambda mod, rm, s: mod == 3 or (mod == 0 and rm not in (4, 5))) or \
+                ff(4, lambda mod, rm, s: (mod == 1 and rm != 4) or (mod == 0 and rm == 4 and s & 7 != 5)) or \
+                ff(3, lambda mod, rm, s: mod == 1 and rm == 4) or \
+                ff(1, lambda mod, rm, s: (mod == 2 and rm != 4) or (mod == 0 and rm == 5)) or \
+                ff(0, lambda mod, rm, s: (mod == 2 and rm == 4) or (mod == 0 and rm == 4 and s & 7 == 5)):
+            return ("indirect", None)
+        return None
+
+    def frame_links(self, sp, data, read_mem):
+        """The frame pointer chain in a stack: [(a frame's slot, its return address)], from the lowest slot that starts one: it
+        holds a higher stack address, the next a return address, for at least three links."""
+        def pair(slot):
+            off = slot - sp
+            words = data[off:off + 8] if 0 <= off and off + 8 <= len(data) else read_mem(slot, 8)
+            return struct.unpack("<II", words) if words and len(words) == 8 else None
+
+        def goes_on(slot, above):
+            return slot < above < slot + SAMPLE_STACK_SPAN and not above & 3
+        for slot in range(sp, sp + len(data) - 7, 4):
+            links, found = [], pair(slot)
+            if not goes_on(slot, found[0]):
+                continue
+            at = slot
+            while found and len(links) < SAMPLE_CHAIN_LINKS and self.call_before(found[1]) is not None:
+                links.append((at, found[1]))
+                if not goes_on(at, found[0]):
+                    break
+                at, found = found[0], pair(found[0])
+            if len(links) >= 3:
+                return links
+        return []
+
+    def calls_among(self, words, inner, indirect):
+        """The return addresses among a stack's words that lead to the function inner, innermost first: [(address, how)], and
+        the function the last of them is in. A call by displacement has to go to the function the frame before is in; one
+        through a register or memory counts only where indirect ones are asked for, and may be stale."""
+        found = []
+        for word in words:
+            call, caller = self.call_before(word), self.function(word - 1)
+            if call is None or caller is None:
+                continue
+            if call[0] == "direct":
+                target = self.function(call[1])
+                if inner is not None and (target is None or target[0] != inner[0]):
+                    continue
+                found.append((word, "call" if inner is not None else "indirect"))
+            elif indirect:
+                found.append((word, "indirect"))
+            else:
+                continue
+            inner = caller
+        return found, inner
+
+    def call_chain(self, sp, pc, data, read_mem):
+        """The calls that led to pc, innermost first: [(return address, how it was found)]. The game's code keeps a frame
+        pointer, so its chain is followed ("frame"). The port's own, built with optimisation, keeps none: below the chain's
+        first slot, and between two links where such a function saved the register, the stack's return addresses are taken
+        that lead on ("call", or "indirect"). read_mem(address, n) gives a stack's bytes past data, or None."""
+        words = struct.unpack_from("<%dI" % (len(data) // 4), data)
+        links = self.frame_links(sp, data, read_mem)
+
+        def between(low, high):
+            return words[(low - sp) // 4:max(0, (high - sp) // 4)]
+        inner = self.function(pc) if pc is not None else None
+        found, _ = self.calls_among(between(sp, links[0][0] if links else sp + len(data)), inner, True)
+        for (slot, ret), above in zip(links, links[1:] + [None]):
+            found.append((ret, "frame"))
+            inner = self.function(ret - 1)
+            if above is not None and inner is not None:
+                found += self.calls_among(between(slot + 8, above[0]), inner, False)[0]
+        return found

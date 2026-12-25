@@ -16,6 +16,8 @@ sys.path.insert(0, str(ROOT / "port/compat/not_x86"))
 from link_arm import HERE, IMAGE_PAGES, load
 
 HOST = "port/android/host/"
+# what window.c needs beside it
+WINDOW_PARTS = ("port/window/window_map.c", "port/window/window_script.c")
 
 
 def headless_driver():
@@ -71,7 +73,8 @@ def main():
                    "port/sound/host_output.c"]),
         ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_code.c"]),
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
-                     HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c"])
+                     HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c", *WINDOW_PARTS,
+                     "port/window/window_draw.c"])
     ):
         subprocess.run(["clang", *cc, *flags, *common, *sources, "-pthread", "-lm", "-o", out / name], check=True)
         with tempfile.TemporaryDirectory(dir=out) as folder:
@@ -79,7 +82,7 @@ def main():
             run(name, answers.one_processor() + qemu + [out / name] + args_for_test)
     driver = headless_driver()
     if driver:
-        subprocess.run(["clang", *common, HOST + "surface_test.c", HOST + "screen.c", HOST + "window.c",
+        subprocess.run(["clang", *common, HOST + "surface_test.c", HOST + "screen.c", HOST + "window.c", *WINDOW_PARTS,
                         "-pthread", "-lm", "-lvulkan", "-o", out / "surface"], check=True)
         lines = run("surface", [out / "surface"], driver)
         if any(not line.startswith("PASS ") for line in lines.splitlines()):

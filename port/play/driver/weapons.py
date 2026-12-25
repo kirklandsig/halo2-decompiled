@@ -1,0 +1,279 @@
+"""The weapons: what is in the unit's hand and what is left in it, and going for another, one that a fallen enemy let go
+of or one that the level keeps."""
+import math
+import struct
+
+from driver import levels, watches
+from driver.geometry import flat, SPEED
+from driver.levels import level7
+from driver.watches import number
+
+OTHER_WEAPON = "press y-button 4t"          # the button that changes the weapon in hand
+# rounds in both weapons at which the unit goes to those the level keeps, where the goal says no more
+ARMS_UNDER = 200
+TAKE_UNDER = 60             # and in one, the other dry, at which it goes to a fallen enemy's
+ARMS_AGAIN = 3000           # ticks after which a weapon the level keeps may be gone to again
+TAKE_FOR, KEPT_FOR = 500, 900               # ticks a trip to a fallen enemy's weapon and to a kept one may take
+# rounds of a weapon that blasts whoever stands near: it is told from the others by how few it holds
+BURSTS_WITH = 8
+
+
+class Weapons:
+    """What the unit carries and what it goes for."""
+
+    # ---- what is in the hand
+
+    def weapon_in_hand(self, tick, reads):
+        """The rounds left, in s["rounds"] as (in the hand, in the other), whether the weapon fires from a charge,
+        whether it is a blade or one that bursts, and the grenades."""
+        s, before = self.s, self.s.get("rounds")
+        s["rounds"], s["weapon"] = self.rounds_now(reads, (s.get("blades") or (None,))[0]), watches.weapon_held(reads)
+        if s["weapon"] is not None and s["weapon"] != s.get("weapon_said"):
+            slot = reads[watches.HELD] & 0xff
+            spent = number(reads.get(watches.weapon_specs(slot)[2]))
+            s["weapon_said"], s["energy"] = s["weapon"], bool(watches.charged(reads, slot))
+            self.log("t%d another weapon in hand: rounds %s and %s, %s, of its charge spent %s" % (
+                (tick,) + s["rounds"] + (
+                "it fires from a charge" if s["energy"] else "it has a magazine",
+                "-" if spent is None else "%.2f" % spent)))
+        self.blade(tick, reads)
+        held = reads.get(watches.GRENADES)
+        s["grenades"] = tuple(b if b < 128 else 0
+                              for b in struct.pack("<H", held & 0xffff)) if isinstance(held, int) else None
+        if self.level == 5 and "blast" not in s and s["rounds"][0] is not None and not s.get("energy"):
+            s["blast"] = s["weapon"] if 0 < s["rounds"][0] <= BURSTS_WITH else -1
+        if before and None not in before + s["rounds"] and any(abs(a - b) > 20 for a, b in zip(before, s["rounds"])):
+            self.log("t%d the rounds read %d and %d (%d and %d the sample before)" % ((tick,) + s["rounds"] + before))
+        self.fires_on(tick, before)
+
+    def fires_on(self, tick, before):
+        """The weapon fires on with the trigger let go: its rounds go down in four samples in a row, 60 ticks and more
+        after the last line for the trigger. One pull ends it."""
+        s, now = self.s, (self.s.get("rounds") or (None,))[0]
+        less = before[0] - now if before and None not in (before[0], now) else 0
+        if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("pulled_at", tick) <= tick - 60:
+            s["on"] = 0
+            return
+        s["on"] = s.get("on", 0) + 1
+        if s["on"] >= 4:
+            s["on"] = 0
+            self.log("t%d the weapon fires on by itself, %d ticks after the trigger's last line, %d rounds left: one "
+                     "pull to end it" % (
+                tick, tick - s["pulled_at"], now))
+            self.send(["+0 press right-trigger 3t"])
+
+    def blade(self, tick, reads):
+        """In the tower's levels, where the unit begins with a blade in its hand: whether it holds one, in s["blades"],
+        and the other weapon then, wherever that has anything left. A blade fires from a charge and spends none of it in
+        four pulls of the trigger; the seventh level's is known by its kind too. Only one weapon is ever taken for a
+        blade: a gun too hot to fire spends nothing for a while either."""
+        s = self.s
+        if s.get("weapon") is None or self.level not in (6, 7):
+            return
+        slot = reads[watches.HELD] & 0xff
+        spent, kind = number(reads.get(watches.weapon_specs(slot)[2])), reads.get(watches.BLADE_TYPE)
+        if self.level == 7 and isinstance(kind, int) and reads.get(watches.magazine_specs(slot)[0]) == kind:
+            s["blades"] = [s["weapon"]]
+        was = s.get("charge")
+        if not was or was[0] != s["weapon"] or was[1] != spent or was[2] > s.get("pulls", 0):
+            s["charge"] = [s["weapon"], spent, s.get("pulls", 0)]
+        elif s.get("energy") and spent == 0.0 and s.get("pulls", 0) - was[2] >= 4 and not s.get("blades"):
+            s["blades"] = [s["weapon"]]
+            self.log("t%d the weapon in hand is a blade: four pulls and nothing spent of its charge (%.2f)" %
+                     (tick, spent))
+        if s["weapon"] in s.get("blades", ())[:1] and (s["rounds"][1] or 0) > 2 and not s.get("take") and \
+                not s.get("seat") and \
+                not 0 <= tick - s.get("cutting", -1000) < 60 and not 0 <= tick - s.get("swapped", -1000) < 150:
+            self.change_weapon(tick)
+
+    def change_weapon(self, tick):
+        """The other weapon into the hand. It shows some 60 ticks later: pressed again before that, the change is
+        undone."""
+        self.s["swapped"] = tick
+        self.send(["+0 " + OTHER_WEAPON])
+
+    def dry(self):
+        """Whether both weapons are read without a round. One just taken from an enemy may read none and still fire, so
+        that one is not dry for 10 full bursts, counted again from each that does harm."""
+        s = self.s
+        now, other = s.get("rounds") or (None, None)
+        if s.get("fresh") is not None and s["fresh"] == s.get("weapon") and s.get("fresh_bursts", 0) < 10:
+            return False
+        return now == 0 and not other
+
+    def short(self):
+        """Whether both weapons together have no more rounds than the goal asks a trip to the
+        level's own weapons for."""
+        now, other = self.s.get("rounds") or (None, None)
+        under = levels.ARMS_UNDER.get(self.goal, 0)
+        # (there that number alone, for weapons that hold a charge of 100)
+        if not (self.level in (6, 7) and under):
+            under = max(ARMS_UNDER, under)
+        return now is not None and now + (other or 0) <= under
+
+    # ---- another one
+
+    def arms(self, tick, pos, only_ask=False):
+        """The way, in the world's places, to the nearest of the goal's known weapons (ARMS) whose box the
+        unit is in, or None. Back through a room or two only with next to nothing left. With only_ask it is
+        not counted as gone to."""
+        s = self.s
+        known = levels.ARMS.get(self.goal, ()) if "goal" in s and "origin" in s else ()
+        went = s["arms"] = {k: at for k, at in s.get("arms", {}).items() if tick - ARMS_AGAIN <= at <= tick}
+        at = self.frame(pos) if known else None
+        left = [way for way, (x0, x1, y0, y1) in known if way[-1] not in went and
+                abs(min(way, key=lambda q: flat(q, at))[2] - at[2]) <= 0.5 and
+                x0 <= at[0] <= x1 and y0 <= at[1] <= y1]
+        if not left:
+            return None
+
+        def walk(way):      # (the walk's length and not the straight line: there are walls between)
+            k = min(range(len(way)), key=lambda i: flat(way[i], at))
+            return flat(way[k], at) + sum(flat(a, b) for a, b in zip(way[k:], way[k + 1:]))
+        way, have = min(left, key=walk), sum(n or 0 for n in s.get("rounds") or ())
+        if self.goal in (17, 41, 40) and walk(way) > (3.5 if have > 120 else 9.0 if have > 60 else 99.0):
+            return None
+        if only_ask:
+            return way
+        went[way[-1]], s["arms_last"] = tick, way[-1]
+        s["arms_back"] = self.back_from(way)
+        k = min(range(len(way)), key=lambda i: flat(way[i], at))
+        return [self.world(q) for q in way[k:]]
+
+    def back_from(self, way):
+        """The places of a way to a weapon turned round, as far as the first that is on the goal's own way."""
+        goal, back = self.goal, []
+        ways = [levels.WAYS.get(goal, ())] + [lead for lead, _ in levels.LEADS.get(goal, ())]
+        for q in way[-2::-1]:
+            back.append(self.world(q))
+            if any(flat(q, w) < 1.0 and len(w) > 2 and abs(w[2] - q[2]) < 0.6 for line in ways for w in line):
+                break
+        return back
+
+    def take(self, tick, pos, fw):
+        """Going for a weapon, kept in s["take"]: with both dry and no enemy near, or only the second, the first low and
+        the shield up. True while the unit is at it."""
+        s, t = self.s, self.s.get("take")
+        if t and (t["t0"] > tick or tick - t["t0"] > (KEPT_FOR if t.get("via") is not None else TAKE_FOR)):
+            if t.get("via") is not None and not t["tries"] and t["held"] is None:
+                # (never come to, a fight between: it may be gone to again)
+                s.get("arms", {}).pop(s.get("arms_last"), None)
+            t = s.pop("take") and None
+        if t:
+            # (the known way is taken up anew after it, at the place then nearest)
+            for k in ("hint_i", "hint_line", "hint_off", "hint_fail"):
+                s.pop(k, None)
+            has = sum(n or 0 for n in s.get("rounds") or ())
+            if t["held"] is None and "had" in t and has >= t["had"] + 20:
+                # (one of a kind that the unit carries gives its rounds as the unit walks over it:
+                # that is all there is to take)
+                self.log("t%d %d rounds taken at %s" % (tick, has - t["had"], self.where(pos)))
+                self.end_take(t, pos, tick)
+                self.send(["+0 stick left 0 0"])
+                return False
+        else:
+            t = self.begin_take(tick, pos)
+        return bool(t) and self.go_and_take(t, tick, pos, fw)
+
+    def begin_take(self, tick, pos):
+        """A trip to a weapon that the level keeps, or to where an enemy fell within 7 on this floor; None where there
+        is no need or none is near."""
+        s, calm = self.s, self.calm(tick)
+        now, other = s.get("rounds") or (None, None)
+        if not self.o["take"]:
+            return None
+        if now == 0 and other and calm and tick - s.get("swapped", -1000) >= 60:
+            # (a dry weapon in hand and no enemy: the other one, before the next fight begins)
+            self.change_weapon(tick)
+        if self.short() and (calm or self.dry() and tick - s.get("hit_at", -10000) > 60):
+            way = self.arms(tick, pos)
+            if way:
+                self.log("t%d %d rounds left: to the weapons kept at %s, %.1f away" % (
+                    tick, now + (other or 0), self.where(way[-1]), flat(way[-1], pos)))
+                return self.new_take(tick, way[-1], via=way[:-1], back=s.pop("arms_back", ()), spare=now > (other or 0),
+                                     had=now + (other or 0))
+        # (on board of the platform the one that bursts, in the second place, is as good as dry: it is not fired there)
+        bursts = s.get("on_deck") is not None and s.get("blast") not in (None, -1, s.get("weapon")) and now is not None
+        spare = calm and (bool(now) and other == 0 and now <= TAKE_UNDER or bursts)
+        near = [x for x in s.get("fallen", []) if x[1] <= tick and self.can_fetch(x[0], pos)] if spare or \
+                self.dry() else ()
+        if not near:
+            return None
+        x = min(near, key=lambda x: flat(x[0], pos))
+        s["fallen"].remove(x)
+        if s.get("on_deck") is not None:
+            s["due"] = s.get("fronts", 0) + 1           # (and back to the stand after it)
+        self.log("t%d %s dry: to where an enemy fell, %s, %.1f away" % (
+            tick, "the second weapon bursts, as good as" if bursts else "the second weapon is"
+            if spare else "both weapons are",
+            self.where(x[0]), flat(x[0], pos)))
+        return self.new_take(tick, x[0], spare=spare, bursts=bursts)
+
+    def new_take(self, tick, place, **more):
+        self.send(["+0 stick left 0 0"])
+        self.s.pop("pending", None)
+        self.s["take"] = dict({"t0": tick, "place": place, "walks": 0, "tries": 0, "held": None}, **more)
+        return self.s["take"]
+
+    def can_fetch(self, place, pos):
+        """Whether a weapon that lies there is worth the walk: near, on this floor, not at a seat that refused the unit,
+        and not by an open edge."""
+        x, y, z = place
+        x0, x1, y0, y1, low = level7.GANGWAY
+        return flat(place, pos) <= 7.0 and abs(z - pos[2]) <= 0.5 and \
+                all(math.dist(place, q) > 2.0 for q in self.s.get("seat_bad", ())) and \
+            (self.level > 3 or "origin" not in self.s or all(flat(self.frame(place), q) > r
+                                                             for *q, r in levels.NO_FLOOR)) and \
+            not (self.level == 7 and x0 <= x <= x1 and y0 <= y <= y1 and z >= low)
+
+    def go_and_take(self, t, tick, pos, fw):
+        """The walk to the weapon, and the action button held 30 ticks there, three tries a little apart.
+        True while it goes on."""
+        s, pend = self.s, self.s.get("pending")
+        if pend and tick < pend["t0"] + pend["n"] + 5:
+            return True
+        s.pop("pending", None)
+        if tick < t.get("changed", -1000) + 40 or t["held"] is not None and tick < t["held"] + 40:
+            return True
+        rounds = (s.get("rounds") or (0,))[0] or 0
+        if t["held"] is not None:
+            if s.get("weapon") != t["weapon"] or rounds:
+                self.log("t%d a weapon taken at %s, rounds %s" % (tick, self.where(pos),
+                                                                  (s.get("rounds") or (None,))[0]))
+                s["fresh"], s["fresh_bursts"] = s.get("weapon"), 0
+                if t.get("bursts"):
+                    s["blast"] = -1
+                if self.level == 5 and 0 < rounds <= BURSTS_WITH and not s.get("energy"):
+                    s["blast"] = s.get("weapon")
+                self.end_take(t, pos, tick)
+                return False
+            t["held"], t["tries"], t["walks"] = None, t["tries"] + 1, 4
+            if t["tries"] >= 3:
+                self.log("t%d no weapon taken at %s" % (tick, self.where(pos)))
+                self.end_take(t, pos, tick)
+                return False
+        via = t.get("via")
+        while via and (flat(pos, via[0]) <= 0.45 or t["walks"] >= 5):
+            via.pop(0)
+            t["walks"] = 0
+        aside = ((0.0, 0.0), (0.7, 0.4), (-0.7, -0.4))[t["tries"]]
+        spot = via[0] if via else (t["place"][0] + aside[0], t["place"][1] + aside[1])
+        if via or flat(pos, spot) > 0.4 and t["walks"] < 6:
+            t["walks"] += 1
+            self.push(pos, fw, spot, max(4, min(40, int(flat(pos, spot) / SPEED) + 2)), tick, "away")
+        elif t.pop("spare", False):
+            # (the button changes the weapon in hand for the one on the floor: the dry one into the hand first)
+            self.send(["+0 press y-button 4t"])
+            t["changed"] = tick
+        else:
+            self.send(["+0 press x-button 30t"])
+            t["held"], t["weapon"] = tick, s.get("weapon")
+        return True
+
+    def end_take(self, t, pos, tick):
+        """The trip is over: from a weapon that the level keeps back by the places it was come to by."""
+        self.s.pop("take", None)
+        back = list(t.get("back") or ())
+        if back:
+            k = min(range(len(back)), key=lambda i: flat(back[i], pos))
+            self.s["return"], self.s["return_from"] = [tuple(q) for q in back[k:]], tick

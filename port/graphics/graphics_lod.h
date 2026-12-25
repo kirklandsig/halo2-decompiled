@@ -2,8 +2,9 @@
    of detail of the texture reads whose place is worked out at the pixel
    (a cube map at a direction, a flat texture or a cube map at dot
    products, a cube map at a reflection). Written once and compiled
-   twice: graphics_pixel.c includes it with each step as single-precision
-   C arithmetic (the software path), graphics_shader.c with each step as
+   for each: graphics_plan.h includes it with each step as single-precision
+   C arithmetic (the software path; graphics_plan.c once more on four
+   pixels at once), graphics_shader.c with each step as
    a SPIR-V instruction marked NoContraction (the drawing backend's
    fragment shader). So both take the same steps in the same order, and
    choose the same face, the same filter and the same level.

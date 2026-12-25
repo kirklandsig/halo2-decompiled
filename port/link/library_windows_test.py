@@ -72,6 +72,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
+from linker.commands import with_host_fp  # noqa: E402
+from linker.common import find_tool  # noqa: E402
 OUT = ROOT / "build" / "port" / "library-windows"
 LIBRARY = "port/library"
 # what a fixture's link needs besides the library's files and the game's callers: port/library/test.py's
@@ -153,7 +155,6 @@ def main():
     probe = load("port_probe", ROOT / "port" / "probe.py")
     runtime_test = load("port_runtime_test", ROOT / "port" / "runtime" / "test.py")
     library_test = load("port_library_test", ROOT / "port" / "library" / "test.py")
-    link = load("port_link", ROOT / "port" / "link.py")
     families = tuple(library_test.FAMILIES)
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -205,8 +206,8 @@ def main():
     settings = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc",
                                   compat="port/compat", platform="port/platform", host_dirs=[], game_build=True)
     game = [c for c in probe.command(settings, "-", OUT)[:-1] if c != "-fsyntax-only"] + ["-O1", "-Isrc"] + SECTIONS
-    own_cc = link.with_host_fp([c for c in probe.WINDOWS_PORT_CC if c != "-w"], args.host_fp) + STRICT + SECTIONS
-    runtime_cc = link.with_host_fp(list(runtime_test.WINDOWS_CC), args.host_fp) + SECTIONS
+    own_cc = with_host_fp([c for c in probe.WINDOWS_PORT_CC if c != "-w"], args.host_fp) + STRICT + SECTIONS
+    runtime_cc = with_host_fp(list(runtime_test.WINDOWS_CC), args.host_fp) + SECTIONS
 
     class NotBuilt(Exception):
         pass
@@ -242,7 +243,7 @@ def main():
             raise NotBuilt("port/library/test.py names no scalar delete for the fixture to watch")
         tool, refused = None, []
         for candidate in COPIERS:
-            path = link.find_tool(candidate)
+            path = find_tool(candidate)
             trial = OUT / ("%s_trial.obj" % fixture.stem)
             trial.unlink(missing_ok=True)
             if not path:
@@ -288,7 +289,7 @@ def main():
         report.append("the library, Windows: %s" % error)
         return done(1)
     compat = OUT / "msvc_runtime.obj"
-    p = run(link.with_host_fp(probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), compat),
+    p = run(with_host_fp(probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), compat),
                               args.host_fp))
     if p.returncode != 0:
         report.append("the library, Windows: the compiler layer's msvc_runtime.c does not compile for Windows:")

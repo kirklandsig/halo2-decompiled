@@ -16,16 +16,16 @@ folders  which files each folder has, their dates, their line ends and their mar
          one is not; the command itself, given programs with such a name in them, makes no folder and says which file
          has what. What the Linux program needs: one that is linked with more than the C library, or with a newer one
          than the oldest system has, is refused; and with no 32-bit library at all on a PC, and with the C library
-         alone, the folder's own check names every package, for Debian, Ubuntu, Fedora and Arch. The start files'
-         changes: made once, taken as they are where they are made already, and a changed start file refused with the
-         lines that are not found
+         alone, the folder's own check names every package, for Debian, Ubuntu, Fedora and Arch. The start files: the
+         build's name in each, and the folder's own settings
 linux    a Linux player: play.sh with a desktop's windows stood in for: the first start with an image, the next one, a
          folder and an image named behind it, one near it, the maps folder beside it, a folder "drives" beside it, no
          answer, a question in a terminal, and a program that does not start
-windows  a Windows player, under Wine where there is one: play.cmd the same way, a name dropped on it, one with the
-         interpreter's own signs in it, a newer version beside the first one with its saves, and what it says when no
-         copy is given, or when the program ends before its look at the copy has: a copy broken off, a place in memory
-         that is taken, a program Windows did not let run
+windows  a Windows player, under Wine where there is one: the program started by itself and by play.cmd, the same way,
+         a name dropped on each, one with the interpreter's own signs in it, a newer version beside the first one with
+         its saves, the settings each start chooses, and what is said when no copy is given, or when the program ends
+         before its look at the copy has: a copy broken off, a place in memory that is taken, a program Windows did not
+         let run
 shells   play.sh with a script in the game's place, in each shell of SHELLS that is here: the settings it chooses, all
          of them named for the player's settings file and none where the player has made one; an empty environment, a
          folder that cannot be written to; the log with and without a reader, the one before it, a second game at once,
@@ -119,7 +119,7 @@ def check_folders(check):
     made = {}
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's
-        files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", {}, COMMIT, "a command",
+        files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", COMMIT, "a command",
                                                 report={"make-report.cmd": b"@rem a line\r\n"}),
                  "linux": maker.linux_files(linux_program(turn), {}, COMMIT, "a command")}
         for system in files:
@@ -149,8 +149,7 @@ def check_folders(check):
     start = windows[2]["play.cmd"].decode("ascii").split("\r\n")
     pauses = [line for line in start if "pause" in line.split() and not line.startswith("rem")]
     check("windows: what the launcher starts", launcher["program"] == ["play.cmd"] and set(launcher["env"]) == {
-        "HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT"} and "if defined HALO2_PORT_DRIVE_D goto known" in start and
-          all(line.startswith("if not defined RECOMPLAUNCHER ") for line in pauses) and pauses, launcher, pauses)
+        "HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT"} and all(line.startswith("if not defined RECOMPLAUNCHER ") for line in pauses) and pauses, launcher, pauses)
     with zipfile.ZipFile(maker.archive_name(windows[0], "windows")) as z:
         check("windows: the ZIP file", z.testzip() is None and {n: z.read(n) for n in z.namelist()} ==
               {"halo2 windows/" + n: data for n, data in windows[2].items()}, z.namelist())
@@ -168,7 +167,7 @@ def check_folders(check):
     names = {"avcodec-1.dll", "avutil-1.dll", "film-decoder-licence.txt", "film-decoder.txt"}
     first.make_folder(decoder, {name: name.encode() for name in names})
     films = maker.films_of(maker.demo_module(), str(decoder))
-    whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", {}, COMMIT, "a command", films)
+    whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", films)
     check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and
           not maker.films_of(None, None))
     pages = [" ".join(text.decode().split()) for text in (whole[maker.PAGE][0], windows[2][maker.PAGE], made["linux"][0][2][maker.PAGE])]
@@ -179,13 +178,12 @@ def check_folders(check):
         words in text for text in pages for words in ("begins with a film", "Don't Sign In", "the line that leaves is the first")))
     (decoder / "film-decoder.txt").unlink()
     check("windows: half a decoder", refused(lambda: maker.films_of(maker.demo_module(), str(decoder)), "film-decoder.txt"))
-    demo, text = maker.demo_module(), lambda files, name: files[name][0].decode().replace("\r\n", "\n")
-    build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", {}, COMMIT, "a command", None, "test build 7 (a)"),
+    text = lambda files, name: files[name][0].decode().replace("\r\n", "\n")
+    build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
              maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]
-    start = text(build[0], demo.WINDOWS_START)
+    start = text(build[0], maker.WINDOWS_START)
     check("a build's name", all("\n\nThis is test build 7 (a).\n\n" in text(files, name) for files in build for name in (maker.PAGE, maker.BUILT_FROM)) and
-          '"port build: test build 7 (a)"' in start and "saves stay where they are" in start and "saves are in the folder" not in start and
-          not any(b"This is test build" in data for data in made["linux"][0][2].values()) and "@" not in start.replace("@echo", ""), start[:300])
+          '=port build: test build 7 (a)"' in start and not any(b"This is test build" in data for data in made["linux"][0][2].values()) and "@" not in start.replace("@echo", ""), start[:300])
     changed = maker.built_from(types.SimpleNamespace(**dict(vars(COMMIT), changes=["port/a.c", "src/b.cpp"])), "x", [])
     check("what makes a build another one", [bool(maker.NOT_BUILT.search(n)) for n in (
         "port/link/README.md", "port/link/x_test.py", "port/link/x_test.cpp", "port/library/test.py", "port/a/__pycache__/b.pyc", "port/link/x.c",
@@ -205,7 +203,7 @@ def check_machine(check):
     places, names = maker.machine_names()
     check("the machine: its places and names", str(ROOT) in places.values() and str(Path.home()) in places.values() and
           set(names) >= {"the home folder's name"}, sorted(places), sorted(names))
-    files = {"windows": maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", {}, COMMIT, "a command"),
+    files = {"windows": maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command"),
              "linux": maker.linux_files(linux_program(), {}, COMMIT, "a command")}
     for system in files:
         check("the machine: none of its names in the %s folder" % system, maker.machine_in(files[system], places, names) == [],
@@ -302,53 +300,32 @@ def check_needs(check):
                   (folder / "pc-check.txt").read_text() in q.stdout and str(pc) not in (folder / "pc-check.txt").read_text(), q.stdout[-1500:], q.stderr)
 
 
-def check_changes(check):
-    changes = [(("b", "c"), "B\nC"), (("e", "e"), None)]
-    check("changes: made", maker.changed("a\nb\nx\nc\nd\ne", changes, "f") == "a\nB\nC\nd")
-    check("changes: made already", maker.changed("a\nB\nC\nd", changes, "f") == "a\nB\nC\nd")
-    for name, text in (("gone", "a\nd"), ("twice", "b\nc\nb\nc"), ("no end", "a\nb\nd")):
-        check("changes: " + name, refused(lambda text=text: maker.changed(text, changes, "The file"), "The file has changed", '"b"', '"c"'))
-    demo = maker.demo_module()
-    windows, linux = maker.windows_start(demo, {}), maker.linux_start({})
-    check("changes: play.cmd", maker.changed(windows, maker.WINDOWS_CHANGES, "f").count(":nocopy") == 1 and "@" not in
-          windows.replace("@echo off", "") and windows.isascii() and not any(x in windows for x in (":nodata", ":nomaps", ":itself")))
-    # (each way out of a game: the campaign's menu saves and quits by its last line, a game of several leaves by its first)
-    check("changes: play.cmd's way out", "by its last line in\necho the campaign, by its first in a game of several" in windows and
-          "leave by the last line of the menu that opens." not in windows)
+def check_starts(check):
+    """the start files as the folders have them"""
+    windows, linux = maker.windows_start(), maker.linux_start({})
     goes = {x.split("goto ")[1].split()[0].lower() for x in windows.split("\n") if "goto " in x and not x.startswith(("rem", "echo"))}
     marks = {x[1:].lower() for x in windows.split("\n") if x.startswith(":")}
-    check("changes: play.cmd's marks", goes <= marks and marks <= goes | {"typed", "drives", "drew", "done", "play", "help", "ask", "known",
-                                                                        "named", "start"}, goes ^ marks)
-    named = [maker.windows_start(demo, {}, "test build 5"), maker.linux_start({}, "test build 5")]
-    check("changes: the build's name", all('"port build: test build 5"' in named[0] and "\nbuild='test build 5'\n" in named[1] and
-          x not in start for x, start in (("port build", windows), ("build='", linux))) and named[0].count("goto samebuild") == 1 and
-          named[0].index(":nocopy") > named[0].index("goto samebuild"), named)
-    check("changes: a name that is none", all(refused(lambda name=name: maker.build_name_of(name), "--build-name is up to 40 letters")
+    check("play.cmd: plain letters, and every mark is gone to", windows.isascii() and goes == marks, goes ^ marks)
+    named = [maker.windows_start("test build 5"), maker.linux_start({}, "test build 5")]
+    check("the start files: the build's name", '=port build: test build 5"\n' in named[0] and "\nbuild='test build 5'\n" in named[1] and
+          "test build" not in windows and "build='" not in linux, named)
+    check("a build's name that is none", all(refused(lambda name=name: maker.build_name_of(name), "--build-name is up to 40 letters")
           for name in ("", "a'b", "x" * 41, " five", 'a"b')) and maker.build_name_of(None) is None)
-    check("changes: play.sh", maker.changed(linux, maker.LINUX_CHANGES, "f") == linux and "$data" not in linux)
-    asked = {"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)"}
-    text = maker.linux_start(asked)
+    text = maker.linux_start({"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)"})
     part = "choose()" + text.split("\nchoose()")[1].split("\n}\n")[0] + "\n}\n"
     part += text.split("# the settings this folder was made with\n")[1].split("\n\n")[0]
     got = [subprocess.run(["sh", "-c", part + "\nenv"], env=dict(more, PATH="/usr/bin:/bin"), capture_output=True, text=True).stdout
            for more in ({}, {"HALO2_PORT_VULKAN_DEVICE": "mine"})]
-    check("changes: a setting", "\nHALO2_PORT_VULKAN_DEVICE=50% Card (2)\n" in "\n" + got[0] and
+    check("play.sh: a setting of the folder's", "\nHALO2_PORT_VULKAN_DEVICE=50% Card (2)\n" in "\n" + got[0] and
           "\nHALO2_PORT_FILE_FIRST=HALO2_PORT_VULKAN_DEVICE\n" in "\n" + got[0] and
-          "\nHALO2_PORT_VULKAN_DEVICE=mine\n" in "\n" + got[1] and "FILE_FIRST" not in got[1] and
-          'if not defined HALO2_PORT_VULKAN_DEVICE set "HALO2_PORT_VULKAN_DEVICE=50%% Card (2)"\n' in
-          maker.windows_start(demo, asked), part, got)
-    # what a start file chooses is named, so that the player's settings file goes before it: in front of each such line of
-    # play.cmd, where the player has set nothing (play.sh is run: check_shells)
-    lines, unnamed = maker.windows_start(demo, dict(maker.WINDOWS_SETTINGS, **asked)).split("\n"), []
-    for i, line in enumerate(lines):
-        found = re.fullmatch(r'(if not defined (HALO2_PORT_\w+) .*)?set "(HALO2_PORT_\w+)=([^"]*)"', line)
-        if found and found.group(3) in ("HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT") + tuple(maker.WINDOWS_SETTINGS) + tuple(asked):
-            named = 'set "HALO2_PORT_FILE_FIRST=%HALO2_PORT_FILE_FIRST% ' + found.group(3) + '"'
-            # (a copy the player named, and the look's answer, which was named with the question)
-            if found.group(4) != "ask:%DATA%" and not line.startswith("if defined ASKED") and not lines[i - 1].endswith(named):
-                unnamed.append(line)
-    check("changes: play.cmd names what it chose", not unnamed and "\n".join(lines).count("HALO2_PORT_FILE_FIRST=%HALO2") ==
-          len(maker.WINDOWS_SETTINGS) + len(asked) + 3, unnamed)
+          "\nHALO2_PORT_VULKAN_DEVICE=mine\n" in "\n" + got[1] and "FILE_FIRST" not in got[1], part, got)
+    # (for Windows they go into the finished program: check_windows starts one with some)
+    image, asked = b"MZ..port folder settings:" + bytes(1100) + b"..", {"HALO2_PORT_B": "2", "HALO2_PORT_A": "1"}
+    made = maker.with_settings(image, asked)
+    check("the program for Windows: the folder's settings", len(made) == len(image) and maker.with_settings(image, {}) == image and
+          made.startswith(b"MZ..port folder settings:HALO2_PORT_A=1|HALO2_PORT_B=2\0") and
+          refused(lambda: maker.with_settings(b"MZ", asked), "no start for a player") and
+          refused(lambda: maker.with_settings(image, {"HALO2_PORT_A": "x" * 1000}), "too long"), made[:80])
 
 
 # ---- a Linux player ----
@@ -465,27 +442,39 @@ def check_linux(check):
 
 # ---- a Windows player ----
 
+# what a start chooses for the player, and which of it is named for their settings file
+CHOSEN = {"HALO2_PORT_FILE_FIRST": "", "HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_WINDOW_COUNTS": "100",
+          "HALO2_PORT_WINDOW_SCALE": "3", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_VULKAN_DEVICE": "50% Card (2)",
+          "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_STATE_FILE": "", "HALO2_PORT_WINDOW_NEEDED": "1", "HALO2_PORT_DATA_SAID": "1"}
+NAMED = ("HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_COUNTS", "HALO2_PORT_WINDOW_SCALE",
+         "HALO2_PORT_WINDOW_TITLE_RATE", "HALO2_PORT_VULKAN_DEVICE")
+
+
 def check_windows(check):
-    exe, wine = first.build_windows(first.load_link(), ROOT / "port")
+    build = "test build 7"
+    exe, wine = first.build_windows(ROOT / "port", ['-DPORT_BUILD_NAME="%s"' % build])
     if exe is None:
         return "skipped (%s)" % wine
+    program = maker.with_settings(exe.read_bytes(), {"HALO2_PORT_VULKAN_DEVICE": "50% Card (2)", "HALO2_PORT_WINDOW_SCALE": "3"})
     files, w = first.game_files(), first.windows_path
     base = OUT / "cases" / "windows"
     whole = first.make_folder(base / "my game (1)", files)
     signs = first.make_folder(base / "a&b,c;d=e^f%g", files)
+    faulty = first.make_folder(base / "no fonts", {name: data for name, data in files.items() if "font" not in name.lower()})
     iso, cut = base / "my disc.iso", base / "cut.iso"
     first.make_image(iso, files)
     first.make_image(cut, files)
     os.truncate(cut, 60 * first.SECTOR)
-    start, named = (maker.windows_start(maker.demo_module(), maker.WINDOWS_SETTINGS, build).replace("\n", "\r\n").encode("ascii")
-                    for build in (None, "test build 7"))
-    # a start file that knows its build's name, and a program that ends before it has said its own, with this status and line
+    start, another = (maker.windows_start(name).replace("\n", "\r\n").encode("ascii") for name in (build, "test build 8"))
+    # a program that ends before its look has, with this status and line
     ends = {"broken off": "1 port link: disc image: half is copied",
             "broken off by hand": "-1073741510 port link: disc image: half is copied",
             "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
-            "whole, then a fault": "3 port link: disc image: all files are copied, and whole", "another build": None}
-    # name; the folder's case ("same": that case's folder and saves again); what is behind the start file; the player's
-    # answers; the settings; how it is started
+            "whole, then a fault": "3 port link: disc image: all files are copied, and whole"}
+    # name; the folder's case ("same": that case's folder and saves again); what is behind the start file or the program;
+    # the player's answers; the settings; how it is started: play.cmd called, or a name dropped on it, or the program
+    # itself, which lies in a player's folder then and has none of the settings that a tool would give it
+    itself = {"HALO2_PORT_ROOT": ""}
     cases = [("first", None, None, [w(iso)], {}, "call"), ("next", "first", None, [], {}, "call"),
              ("typed", None, w(whole), [], {}, "call"), ("none", None, None, [], {}, "call"),
              ("wrong", None, w(cut), [w(whole / "default.xbe")], {}, "call"),
@@ -493,15 +482,26 @@ def check_windows(check):
              ("beside", None, None, [], {}, "call"), ("drives", None, w(iso), [], {"HALO2_PORT_ROOT": ""}, "call"),
              ("own place", None, w(iso), [], {"HALO2_PORT_ROOT": ""}, "call"),
              ("update", None, w(whole), [], {"HALO2_PORT_ROOT": ""}, "call"),
-             ("dropped", None, w(iso), [], {}, "drop"), ("dropped signs", None, w(signs), [], {}, "drop")]
-    cases += [(name, None, w(whole), [], {"PORT_TEST_ENDS": how} if how else {}, "call") for name, how in ends.items()]
+             ("dropped", None, w(iso), [], {}, "drop"), ("dropped signs", None, w(signs), [], {}, "drop"),
+             ("chosen", None, w(whole), [], {"PORT_TEST_SETTINGS": "|".join(CHOSEN)}, "call"),
+             ("the player's", None, w(whole), [], {"PORT_TEST_SETTINGS": "|".join(CHOSEN), "HALO2_PORT_GRAPHICS": "software",
+                                                   "HALO2_PORT_VULKAN_DEVICE": "mine"}, "call"),
+             ("another build", None, w(whole), [], {}, "call"), ("faulty", None, w(faulty), [], {}, "call"),
+             ("launcher", None, None, [], {"HALO2_PORT_DRIVE_D": w(faulty), "RECOMPLAUNCHER": "1"}, "call"),
+             ("itself zipped", None, None, [], dict(itself, TEMP=w(base), HALO2_PORT_START_FILE="port build: " + build), "itself"),
+             ("itself first", None, None, [w(iso)], itself, "itself"), ("itself next", "itself first", None, [], itself, "itself"),
+             ("itself signs", None, w(signs), [], dict(itself, TEMP=w(base)), "itself"), ("itself nearby", None, "my game (1)", [], itself, "itself"),
+             ("itself none", None, None, [], itself, "itself"), ("itself chosen", None, w(whole), [], dict(
+                 itself, PORT_TEST_SETTINGS="|".join(CHOSEN)), "itself")]
+    cases += [(name, None, w(whole), [], {"PORT_TEST_ENDS": how}, "call") for name, how in ends.items()]
     for name, same, _, _, _, _ in cases:
         folder = base / (same or name) / "halo2 (new)"
         if not same:
             folder.mkdir(parents=True)
-            shutil.copyfile(exe, folder / "halo2-port.exe")
+            (folder / "halo2-port.exe").write_bytes(program)
             shutil.copyfile(OUT / "windows" / "ask-test.dll", folder / "ask-test.dll")
-            (folder / "play.cmd").write_bytes(named if name in ends else start)
+            if name != "itself zipped":
+                (folder / "play.cmd").write_bytes(another if name == "another build" else start)
     first.make_folder(base / "beside" / "halo2 (new)", files)
     (base / "drives" / "halo2 (new)" / "drives").mkdir()
     first.make_folder(base / "update" / "halo2 (old)", {"play.cmd": b"", "drives/u/a profile/name": b"mine", "drives/z/x": b"cache"})
@@ -509,7 +509,7 @@ def check_windows(check):
     def run(case):
         name, same, given, answers, more, how = case
         top = base / (same or name)
-        command = w(top / "halo2 (new)" / "play.cmd")
+        command = w(top / "halo2 (new)" / ("halo2-port.exe" if how == "itself" else "play.cmd"))
         env = {k: v for k, v in first.test_settings.fresh(windows=True).items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
         env.update(WINEDEBUG="-all", PORT_TEST_ASKED=w(base / (name + ".asked")), PORT_TEST_ANSWERS="|".join(answers))
         settings = dict({"HALO2_PORT_ROOT": w(top / "saves"), "LOCALAPPDATA": w(top / "local")}, **more)
@@ -521,7 +521,7 @@ def check_windows(check):
             lines += ["setlocal enabledelayedexpansion", 'cmd /c !PLAY_LINE! < nul > "%s" 2>&1' % w(base / (name + ".screen")),
                       '>"%s" echo !errorlevel!' % w(base / (name + ".status"))]
         else:
-            lines += ['call "%s"%s < nul > "%s" 2>&1' % (command, ' "%s"' % given if given else "", w(base / (name + ".screen"))),
+            lines += [('' if how == "itself" else 'call ') + '"%s"%s < nul > "%s" 2>&1' % (command, ' "%s"' % given.replace("%", "%%") if given else "", w(base / (name + ".screen"))),
                       '>"%s" echo %%errorlevel%%' % w(base / (name + ".status"))]
         (base / (name + ".bat")).write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
         # Wine is waited for, never stopped: every program here ends by itself
@@ -548,12 +548,12 @@ def check_windows(check):
         return good and all(word in seen for word in screen) and GIVEN_NONE not in seen
     memory = "data-folder.txt"
     top = results["first"][4]
-    check("play.cmd: the first start, with an image", went("first", top / "saves" / "d", ["a small window asks for it"]) and
+    check("play.cmd: the first start, with an image", went("first", top / "saves" / "d", ["small window asks for it"]) and
           first.listing(top / "saves" / "d") == first.taken(files) and results["first"][2].count("MESSAGE|") == 1, results["first"])
     check("play.cmd: the next start", went("next", top / "saves" / "d") and not results["next"][2], results["next"])
     check("play.cmd: a folder behind it", went("typed", whole) and w(whole) in text(results["typed"][4] / "saves" / memory) and
           not results["typed"][2], results["typed"])
-    check("play.cmd: no copy", results["none"][0] == "6" and GIVEN_NONE in results["none"][1] and not results["none"][3] and
+    check("play.cmd: no copy", results["none"][0] == "1" and GIVEN_NONE in results["none"][1] and not results["none"][3] and
           results["none"][2].count("MESSAGE|") == 1, results["none"])
     check("play.cmd: a cut image, then a folder", went("wrong", whole) and "it is cut short" in results["wrong"][2], results["wrong"])
     check("play.cmd: the setting", went("setting", whole) and not (results["setting"][4] / "saves" / memory).exists(), results["setting"])
@@ -570,19 +570,47 @@ def check_windows(check):
           saves.get("u/a profile/name") == b"mine" and "z/x" not in saves, results["update"], sorted(saves))
     check("play.cmd: an image dropped on it", went("dropped", results["dropped"][4] / "saves" / "d"), results["dropped"])
     check("play.cmd: a name with the interpreter's signs", went("dropped signs", signs), results["dropped signs"])
-    # what is said of a look that did not come to its end: the true reason, and never another build's program
-    other, off = "is not the one of test build 7", "was broken off before its end"
-    for name, status, said, unsaid in (
-            ("broken off", "1", [off, "choose the same image"], [other, "ended with status"]),
-            ("broken off by hand", "-1073741510", [off], [other, "ended with status"]),
-            ("taken", "2", ["The game cannot run on this PC as it is now", "a place is taken"], [other, off, "another copy of it runs"]),
-            ("blocked", "-1073741790", ["Windows or a virus scanner did not let it run", "To ask for help"], [other, off]),
-            ("whole, then a fault", "3", ["The game stopped at a fault", "To ask for help"], [other, off]),
-            ("another build", "2", [other], [off])):
-        got, folder = results[name], results[name][4] / "halo2 (new)"
-        check("play.cmd: a look that ended early: " + name, got[0] == status and not got[3] and all(x in got[1] for x in said) and
-              not any(x in got[1] for x in unsaid) and (folder / "log-look.txt").exists() == (off in said or other in said),
-              got, os.listdir(folder))
+    check("play.cmd: another build's program", results["another build"][0] == "2" and "is not the one of this file's" in results["another build"][1] and
+          not results["another build"][3] and not (results["another build"][4] / "halo2 (new)" / "log.txt").exists(), results["another build"])
+    wrong, goes_on = "What is wrong with the folder of the game's files:", "The game starts all the same when you press Enter"
+    check("play.cmd: a copy without fonts", went("faulty", faulty, [wrong, "the fonts folder is missing", goes_on, "any key"]), results["faulty"])
+    check("play.cmd: a launcher, with nobody at the keyboard", went("launcher", faulty, [wrong]) and goes_on not in results["launcher"][1] and
+          "any key" not in results["launcher"][1], results["launcher"])
+    # what is chosen for the player, and named for the settings file; the folder's own settings come before the program's
+    for name in ("chosen", "the player's", "itself chosen"):
+        want = dict(CHOSEN, HALO2_PORT_WINDOW_STATE_FILE=w(results[name][4] / "halo2 (new)" / "window.txt"))
+        mine = {"HALO2_PORT_GRAPHICS": "software", "HALO2_PORT_VULKAN_DEVICE": "mine"} if name == "the player's" else {}
+        got = dict(line.split("=", 1) for line in results[name][3].splitlines() if "=" in line)
+        want.update(mine)
+        want["HALO2_PORT_FILE_FIRST"] = {one for one in NAMED if one not in mine}
+        got["HALO2_PORT_FILE_FIRST"] = set(got.get("HALO2_PORT_FILE_FIRST", "").split())
+        check("the settings of a start: " + name, got == want, sorted(got.items()), sorted(want.items()))
+    # the program by itself
+    top = results["itself first"][4]
+    check("the program: the first start, with an image", went("itself first", top / "local" / "halo2-port" / "d", ["small window asks for it"]) and
+          results["itself first"][2].count("MESSAGE|") == 1, results["itself first"])
+    check("the program: the next start", went("itself next", top / "local" / "halo2-port" / "d") and not results["itself next"][2], results["itself next"])
+    check("the program: a name with the interpreter's signs", went("itself signs", signs), results["itself signs"])
+    nearby = results["itself nearby"]
+    check("the program: a name that starts from the prompt's folder", went("itself nearby", whole) and
+          w(whole) in text(nearby[4] / "local" / "halo2-port" / memory), nearby)
+    check("the program: no copy", results["itself none"][0] == "1" and GIVEN_NONE in results["itself none"][1] and
+          not results["itself none"][3], results["itself none"])
+    zipped = results["itself zipped"]
+    check("the program: opened inside a ZIP file", zipped[0] == "1" and "as one opened inside a ZIP" in zipped[1] and not zipped[3] and
+          not (zipped[4] / "halo2 (new)" / "log.txt").exists(), zipped)
+    # what is said of a look that did not come to its end: the true reason; its log is kept by the next start when it ended by a fault
+    off = "was broken off before its end"
+    for name, kept, said, unsaid in (
+            ("broken off", False, [off, "choose the same image"], ["ended with status"]),
+            ("broken off by hand", False, [off], ["ended with status"]),
+            ("taken", True, ["The game cannot run on this PC as it is now", "a place is taken"], [off, "still runs"]),
+            ("blocked", True, ["Windows or a virus scanner did not let it run", "To ask for help"], [off]),
+            ("whole, then a fault", True, ["The game stopped at a fault", "To ask for help"], [off])):
+        got, log = results[name], text(results[name][4] / "halo2 (new)" / "log.txt")
+        check("play.cmd: a look that ended early: " + name, got[0] == "1" and not got[3] and all(x in got[1] for x in said) and
+              not any(x in got[1] for x in unsaid) and log.startswith(
+                  "port start: this start " + ("ended by itself while" if kept else "got as far as")), got, log)
     return "%d starts" % len(cases)
 
 
@@ -1109,7 +1137,7 @@ def main():
         (OUT / "host.c").write_text(first.HOST)
         check, began = first.Checks(), time.time()
         if part == "folders":
-            for one in (check_folders, check_machine, check_needs, check_changes):
+            for one in (check_folders, check_machine, check_needs, check_starts):
                 one(check)
             more = None
         elif part == "game":

@@ -462,8 +462,105 @@ def bottom_up(edges):
                 low[name] = min(low[name], number[t])
 
 
+def relatives(bases):
+    """By class: the classes above and below it, from {class: those it is made from}"""
+    found = collections.defaultdict(set)
+    for c in list(bases):
+        above, todo = set(), [c]
+        while todo:
+            for b in bases.get(todo.pop(), ()):
+                if b not in above:
+                    above.add(b)
+                    todo.append(b)
+        for b in above:
+            found[b].add(c)
+            found[c].add(b)
+    return found
+
+
+class Program:
+    """The whole program: each function's effects with those of all it calls.
+
+    A set of names is one whole number with a bit for each, as the largest functions reach thousands of them. A function's
+    places are {whose: names}, with None for what anybody may reach."""
+
+    def __init__(self, functions, bases, virtual):
+        self.functions, self.virtual, self.relatives = functions, virtual, relatives(bases)
+        self.bit, self.names = {}, []
+        self.masks([(None, "")])
+        self.edges = {name: [(t, dict(given)) for call, given in effects[2] for t in self.targets(call)]
+                      for name, effects in functions.items()}
+        self.total = {name: [self.masks(p for p in side if not p[0] or p[0][0] != "local") for side in effects[:2]]
+                      for name, effects in functions.items()}
+        self.add_what_is_called()
+
+    def targets(self, name):
+        """the functions that a call by this name can reach"""
+        names = [name]
+        if name in self.virtual:
+            c, _, method = name.partition("::")
+            names += ["%s::%s" % (other, method) for other in self.relatives[c]]
+        return [name for name in names if name in self.functions]
+
+    def masks(self, places):
+        kept = {}
+        for whose, name in places:
+            if name not in self.bit:
+                self.bit[name] = 1 << len(self.names)
+                self.names.append(name)
+            kept[whose] = kept.get(whose, 0) | self.bit[name]
+        return kept
+
+    def through(self, places, given):
+        """A called function's places as its caller sees them."""
+        seen = {}
+        for whose, names in places.items():
+            if whose is not None:
+                if whose[0] != "given":
+                    continue
+                whose = given.get(whose[1])
+                if whose is not None and whose[0] == "local":
+                    names = self.bit[""]
+            seen[whose] = seen.get(whose, 0) | names
+        return seen
+
+    def add_what_is_called(self):
+        total = self.total
+        for group in bottom_up(self.edges):
+            grew = True
+            while grew:
+                grew = False
+                for name in group:
+                    for t, given in self.edges[name]:
+                        for mine, called in zip(total[name], total[t]):
+                            for whose, names in self.through(called, given).items():
+                                if (whose is None or whose[0] != "local") and names & ~mine.get(whose, 0):
+                                    mine[whose] = mine.get(whose, 0) | names
+                                    grew = len(group) > 1
+
+    def whole(self, effects):
+        """what a part of an expression reads and writes, with all it calls"""
+        sides = [self.masks(effects[0]), self.masks(effects[1])]
+        for call, given in effects[2]:
+            for t in self.targets(call):
+                for mine, called in zip(sides, self.total[t]):
+                    for whose, names in self.through(called, dict(given)).items():
+                        mine[whose] = mine.get(whose, 0) | names
+        return sides
+
+    def shared(self, a, b):
+        """the places that one of two parts writes and the other reads or writes"""
+        (reads_a, writes_a), (reads_b, writes_b) = self.whole(a), self.whole(b)
+        both = set()
+        for one, other in ((writes_a, reads_b), (writes_a, writes_b), (writes_b, reads_a)):
+            for whose in one.keys() & other.keys():
+                names = one[whose] & other[whose]
+                both |= {(whose, n) for i, n in enumerate(self.names) if names >> i & 1} if names else set()
+        return both
+
+
 def join(results):
-    """The whole program: each function's effects with those of all it calls."""
+    """What the files' scans say together: how many functions and pairs of parts there are, and the pairs that conflict."""
     functions, pairs, bases, virtual = {}, [], collections.defaultdict(set), set()
     for f, p, b, v, _ in results:
         for name, (reads, writes, calls) in f.items():
@@ -473,85 +570,9 @@ def join(results):
         virtual |= v
         for c, above in b.items():
             bases[c] |= above
-    below = collections.defaultdict(set)
-    for c in list(bases):
-        above, todo = set(), [c]
-        while todo:
-            for b in bases.get(todo.pop(), ()):
-                if b not in above:
-                    above.add(b)
-                    todo.append(b)
-        for b in above:
-            below[b].add(c)
-            below[c].add(b)
-
-    def targets(name):
-        if name not in virtual:
-            return [name]
-        c, _, method = name.partition("::")
-        return [name] + ["%s::%s" % (o, method) for o in below[c] if "%s::%s" % (o, method) in functions]
-
-    # A set of names is one whole number with a bit for each, as the largest functions reach thousands of them.
-    # A function's places are {whose: names}, with None for what anybody may reach.
-    bit, name_of = {}, []
-
-    def masks(places):
-        kept = {}
-        for whose, name in places:
-            if name not in bit:
-                bit[name] = 1 << len(name_of)
-                name_of.append(name)
-            kept[whose] = kept.get(whose, 0) | bit[name]
-        return kept
-
-    def through(places, given):
-        """A called function's places as its caller sees them."""
-        seen = {}
-        for whose, names in places.items():
-            if whose is not None:
-                if whose[0] != "given":
-                    continue
-                whose = given.get(whose[1])
-                if whose is not None and whose[0] == "local":
-                    names = bit[""]
-            seen[whose] = seen.get(whose, 0) | names
-        return seen
-
-    masks([(None, "")])
-    edges = {name: [(t, dict(given)) for call, given in e[2] for t in targets(call) if t in functions]
-             for name, e in functions.items()}
-    total = {name: [masks(p for p in side if not p[0] or p[0][0] != "local") for side in e[:2]]
-             for name, e in functions.items()}
-    for group in bottom_up(edges):
-        grew = True
-        while grew:
-            grew = False
-            for name in group:
-                for t, given in edges[name]:
-                    for mine, called in zip(total[name], total[t]):
-                        for whose, names in through(called, given).items():
-                            if (whose is None or whose[0] != "local") and names & ~mine.get(whose, 0):
-                                mine[whose] = mine.get(whose, 0) | names
-                                grew = len(group) > 1
-
-    def whole(effects):
-        sides = [masks(effects[0]), masks(effects[1])]
-        for call, given in effects[2]:
-            for t in targets(call):
-                if t in total:
-                    for mine, called in zip(sides, total[t]):
-                        for whose, names in through(called, dict(given)).items():
-                            mine[whose] = mine.get(whose, 0) | names
-        return sides
-
-    found = {}
+    program, found = Program(functions, bases, virtual), {}
     for file, line, function, what, a, b in pairs:
-        (reads_a, writes_a), (reads_b, writes_b) = whole(a), whole(b)
-        both = set()
-        for one, other in ((writes_a, reads_b), (writes_a, writes_b), (writes_b, reads_a)):
-            for whose in one.keys() & other.keys():
-                names = one[whose] & other[whose]
-                both |= {(whose, n) for i, n in enumerate(name_of) if names >> i & 1} if names else set()
+        both = program.shared(a, b)
         if both:
             found.setdefault((file, line, function, what), set()).update(both)
     return len(functions), len(pairs), found
@@ -560,6 +581,29 @@ def join(results):
 def shown(places):
     return ", ".join(sorted("%s%s" % ({"local": "the variable %s" % (p[0] or ("", ""))[1], "given": "what it is given, ",
                                       "": ""}[p[0][0] if p[0] else ""], p[1]) for p in places)[:4])
+
+
+def files_with_every_header(files):
+    """The fewest files that have every header between them: a header's functions are read once, from these."""
+    named = {}
+
+    def included(path):
+        """The headers a file includes, with those that they do, by their names in the text."""
+        if path not in named:
+            named[path] = set()
+            text = Path(path).read_text(errors="replace")
+            for h in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
+                if Path("include", h).is_file():
+                    named[path] |= {h} | included("include/" + h)
+        return named[path]
+
+    headers = {f: included(f) for f in files}
+    left, cover = set().union(*headers.values()), set()
+    while left:
+        best = max(files, key=lambda f: len(headers[f] & left))
+        cover.add(best)
+        left -= headers[best]
+    return cover
 
 
 def main():
@@ -574,10 +618,7 @@ def main():
     spec = importlib.util.spec_from_file_location("probe", "port/probe.py")
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
-    settings = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False,
-                                  host_dirs=[], strip_asm=False, compat="port/compat", platform="port/platform",
-                                  platform_from=None, game_build=None, no_game_build=False, opt="0", tag="order",
-                                  objects=False)
+    settings = probe.settings()
     failed = 0
     with tempfile.TemporaryDirectory() as folder, ProcessPoolExecutor(max(1, args.jobs)) as pool:
         def command(source, port_parts=True):
@@ -605,25 +646,7 @@ def main():
                 print("FAIL: without the port's part of it, %s in %s does not come up" % (function, source))
         files = args.files or sorted(str(p) for p in Path("src").glob("*.cpp"))
 
-        # A header's functions are read once, from the fewest files that have every header between them.
-        named = {}
-
-        def included(path):
-            """The headers a file includes, with those that they do, by their names in the text."""
-            if path not in named:
-                named[path] = set()
-                text = Path(path).read_text(errors="replace")
-                for h in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
-                    if Path("include", h).is_file():
-                        named[path] |= {h} | included("include/" + h)
-            return named[path]
-
-        headers = {f: included(f) for f in files}
-        left, cover = set().union(*headers.values()), set()
-        while left:
-            best = max(files, key=lambda f: len(headers[f] & left))
-            cover.add(best)
-            left -= headers[best]
+        cover = files_with_every_header(files)
         results = list(pool.map(scan, [(command(f), f, f in cover) for f in files], chunksize=4))
     unread = [r[4] for r in results if r[4]]
     if unread:

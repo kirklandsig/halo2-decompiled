@@ -166,7 +166,7 @@ struct port_window_status
 	                                   asked */
 	char title[64];           /* the title as the window last set it (empty before the window opens) */
 	int hidden_at_close;      /* 1 once the player's close has hidden the window (state PORT_WINDOW_CLOSED;
-	                             README.md "What it does", the close) */
+	                             README.md "Closed in a campaign level") */
 	unsigned long answers;    /* the times port_window_answer took the events (within frames) */
 	unsigned long answer_microseconds; /* and the time it took for them (wall clock) */
 	/* the showing's time by its parts (parts of show_microseconds,

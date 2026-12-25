@@ -918,504 +918,557 @@ static void fault_left(void)
 	__asm__ __volatile__("movaps 0x11, %%xmm1" : : : "xmm1", "memory");
 }
 
+/* put in place when the program started */
+static void test_in_place()
+{
+	unsigned char result[16];
+	unsigned long moves = test_moves();
+	load_counted(test_source(0x101), result);
+	TEST_CHECK("port_sse_fixup_install", "the fix-up is in place when main begins (a load at 1 past a boundary)",
+		test_bytes_are(result, g_one, 16));
+	TEST_CHECK("port_sse_fixup_moves", "counts the move", test_moves() == moves + 1);
+	load_base(test_source(0x100), result);
+	TEST_CHECK("port_sse_fixup_moves", "an aligned move is the processor's own: not counted",
+		test_bytes_are(result, g_one, 16) && test_moves() == moves + 1);
+	/* Linux: the runtime's alternate stack, given when the program
+	   started (looked at before any call of the test's), kept by the
+	   call; Windows: the start-up's room is there */
+#ifdef __ELF__
+	test_stack now, after;
+	bool queried = sigaltstack(NULL, &now) == 0;
+	TEST_CHECK("port_host_fault_stack", "the main thread has an alternate stack of 64 KB or more when main begins, "
+		"and is not on it", queried && !(now.flags & (TEST_SS_DISABLE | TEST_SS_ONSTACK)) &&
+		now.size >= TEST_FAULT_STACK_LEAST && test_mapped(now.at));
+#endif
+	TEST_CHECK("port_host_fault_stack", "on the main thread, 1 (Linux: the stack given at the start is kept; "
+		"Windows: the program has the start-up)", port_host_fault_stack() == 1);
+#ifdef __ELF__
+	TEST_CHECK("port_host_fault_stack", "the call keeps the main thread's stack (the same one)",
+		sigaltstack(NULL, &after) == 0 && after.at == now.at && after.size == now.size);
+#endif
+}
+
+/* the count line on the standard error, at 1000 moves and each power of ten after: moves at the first place alone
+   (test_in_place's load) up to 1000 ("at 1 place"), then at a second up to 10000 ("at 2 places"); test.py reads both
+   lines */
+static void test_count_lines()
+{
+	unsigned char result[16];
+	unsigned long made = test_moves(), at = test_places();
+	bool counted = made < 1000 && at == 1;
+	if (counted)
+	{
+		const unsigned char *first = test_source(0x101);
+		while (test_moves() < 1000)
+			load_counted(first, result);
+		counted = test_moves() == 1000 && test_places() == 1;
+		const unsigned char *second = test_source(0x203);
+		while (test_moves() < 10000)
+			load_counted_second(second, result);
+		counted = counted && test_moves() == 10000 && test_places() == 2 && test_bytes_are(result, g_one, 16);
+	}
+	else
+		printf("NOTE before the count's moves: %lu moves at %lu places (1 at 1 expected)\n", made, at);
+	TEST_CHECK("port_sse_fixup_moves", "1000 moves at one place, then 10000 at two, each counted", counted);
+}
+
+/* the Windows way out: an unfixable fault after the fix-up's moves */
+static int crash_left()
+{
+	unsigned char result[16];
+	load_base(test_source(0x103), result);
+	TEST_CHECK("port_sse_fixup_install", "makes moves in the crash way too", test_bytes_are(result, g_one, 16));
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+#ifndef __ELF__
+	_flushall();
+#endif
+	fault_left();
+	TEST_CHECK("port_sse_fixup_install", "a fault the fix-up leaves ends the program", false);
+	return 1;
+}
+
+/* each load, each form of operand, at each offset from a boundary */
+static void test_loads()
+{
+	unsigned char result[16];
+	static const unsigned long offsets[] = {0x301, 0x404, 0x508, 0x60f};
+	bool loads_right = true;
+	unsigned long moves = test_moves();
+	for (int k = 0; k < 4; k++)
+	{
+		unsigned long o = offsets[k];
+		load_base(test_source(o), result);
+		loads_right = loads_right && test_bytes_are(result, g_one, 16);
+	}
+	TEST_CHECK("port_sse_fixup_install", "movaps (base) at 1, 4, 8 and 15 past a boundary", loads_right);
+	load_disp8(test_source(0x309), result);
+	TEST_CHECK("port_sse_fixup_install", "movapd, base and 8-bit displacement", test_bytes_are(result, g_one, 16));
+	load_disp32(test_source(0x1102), result);
+	TEST_CHECK("port_sse_fixup_install", "movdqa, base and 32-bit displacement", test_bytes_are(result, g_one, 16));
+	load_index4(test_source(0x40c), result);
+	TEST_CHECK("port_sse_fixup_install", "movaps, base and index times 4", test_bytes_are(result, g_one, 16));
+	load_index2(test_source(0x506), result);
+	TEST_CHECK("port_sse_fixup_install", "movaps, base, index times 2 and a negative displacement",
+		test_bytes_are(result, g_one, 16));
+	for (int i = 0; i < 16; i++)
+		g_global[3 + i] = g_two[i];
+	load_absolute(result);
+	TEST_CHECK("port_sse_fixup_install", "movaps, an address alone", test_bytes_are(result, g_two, 16));
+	for (int i = 0; i < 16; i++)
+		g_global[17 + i] = g_three[i];
+	load_index_alone(result);
+	TEST_CHECK("port_sse_fixup_install", "movaps, an index times 8 and no base", test_bytes_are(result, g_three, 16));
+	load_stack(g_one, result);
+	TEST_CHECK("port_sse_fixup_install", "movaps, the stack pointer as base", test_bytes_are(result, g_one, 16));
+	load_frame(test_source(0x70d), result);
+	TEST_CHECK("port_sse_fixup_install", "movaps, the frame pointer as base", test_bytes_are(result, g_one, 16));
+	TEST_CHECK("port_sse_fixup_moves", "counts each load (12)", test_moves() == moves + 12);
+}
+
+/* the other registers and the flags */
+static void test_registers()
+{
+	test_state state;
+	load_keeping(test_source(0x802), &state);
+	TEST_CHECK("port_sse_fixup_install", "the loaded register has the 16 bytes", test_bytes_are(state.xmm1, g_one, 16));
+	TEST_CHECK("port_sse_fixup_install", "the other XMM registers keep theirs",
+		test_bytes_are(state.xmm0, g_two, 16) && test_bytes_are(state.xmm2, g_three, 16));
+	TEST_CHECK("port_sse_fixup_install", "the general registers keep theirs",
+		state.ecx == 0x0c0c0c0c && state.ebx == 0xb0b0b0b0 && state.esi == 0x5e5e5e5e && state.edi == 0xd1d1d1d1);
+	TEST_CHECK("port_sse_fixup_install", "the flags keep theirs (the zero flag)", (state.flags & 0x40) != 0);
+}
+
+/* each store */
+static void test_stores()
+{
+	unsigned long moves = test_moves();
+	store_movaps(g_one, test_canvas(0x901));
+	TEST_CHECK("port_sse_fixup_install", "movaps store, 16 bytes and nothing around them", test_stored(0x901, g_one));
+	store_movapd(g_two, test_canvas(0x90b));
+	TEST_CHECK("port_sse_fixup_install", "movapd store", test_stored(0x90b, g_two));
+	store_movntps(g_three, test_canvas(0x904));
+	TEST_CHECK("port_sse_fixup_install", "movntps store", test_stored(0x904, g_three));
+	store_movntpd(g_one, test_canvas(0x908));
+	TEST_CHECK("port_sse_fixup_install", "movntpd store", test_stored(0x908, g_one));
+	store_movdqa(g_two, test_canvas(0x90e));
+	TEST_CHECK("port_sse_fixup_install", "movdqa store", test_stored(0x90e, g_two));
+	store_movntdq(g_three, test_canvas(0x90f));
+	TEST_CHECK("port_sse_fixup_install", "movntdq store", test_stored(0x90f, g_three));
+	TEST_CHECK("port_sse_fixup_moves", "counts each store (6)", test_moves() == moves + 6);
+}
+
+/* the game's shape */
+static void test_game_shapes()
+{
+	static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};
+	const float expected = 11 + 22 * 10 + 33 * 100 + 44 * 1000;
+	unsigned long moves = test_moves();
+	unsigned long places = test_places();
+	float plain = test_game_shape(values);
+	unsigned long plain_moved = test_moves() - moves;
+	TEST_CHECK("port_sse_fixup_install", "an object in a char buffer read through __m128 at -O0 (stop 10's shape)",
+		plain == expected);
+	TEST_CHECK("port_sse_fixup_moves", "read through __m128, which states no alignment, it needs no move made "
+		"(-fmax-type-align)", plain_moved == 0);
+	moves = test_moves();
+	places = test_places();
+	float first = test_declared_shape(values);
+	unsigned long moved = test_moves() - moves, placed = test_places() - places;
+	float second = test_declared_shape(values);
+	TEST_CHECK("port_sse_fixup_install", "the same through a type that states its alignment",
+		first == expected && second == first);
+	printf("NOTE the game's shape: %lu moves made through __m128, %lu at %lu places through a declared "
+		"alignment, each time\n", plain_moved, moved, placed);
+	TEST_CHECK("port_sse_fixup_moves", "the declared type's reads are moves the fix-up makes", moved >= 2 && placed == moved);
+	TEST_CHECK("port_sse_fixup_moves", "a place made again is counted as a move, not as a place",
+		test_moves() - moves == 2 * moved && test_places() - places == placed);
+}
+
+/* another thread */
+static void test_other_thread()
+{
+	unsigned long moves = test_moves();
+	HANDLE thread = CreateThread(NULL, 0x4000, test_thread, NULL, 0, NULL);
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	TEST_CHECK("port_sse_fixup_install", "makes a move on another thread",
+		test_bytes_are(g_thread_bytes, g_one, 16) && test_moves() == moves + 1);
+}
+
+/* a handler set after the fix-up takes its place (Linux: the action; Windows: the first vectored handler) */
+static void test_handler_order()
+{
+	unsigned char result[16];
+	long caught = g_caught;
+	unsigned long moves = test_moves();
+	TEST_CHECK("port_sse_fixup_install", "the test's catcher is set", test_catcher_set());
+	load_base(test_source(0x111), result);
+	TEST_CHECK("port_sse_fixup_install", "a handler set later sees the fault first",
+		g_caught == caught + 1 && test_moves() == moves);
+	TEST_CHECK("port_sse_fixup_install", "puts the fix-up in front again (1)", port_sse_fixup_install() == 1);
+	load_base(test_source(0x111), result);
+	TEST_CHECK("port_sse_fixup_install", "the fix-up in front makes the move, the catcher sees nothing",
+		test_bytes_are(result, g_one, 16) && g_caught == caught + 1 && test_moves() == moves + 1);
+	TEST_CHECK("port_sse_fixup_install", "a second call leaves it in front (1)", port_sse_fixup_install() == 1);
+}
+
+/* what goes on to the catcher */
+static void test_goes_on()
+{
+	long caught = g_caught;
+	unsigned char xmm0[16];
+	unsigned long moves = test_moves();
+	for (int i = 0; i < 16; i++)
+		xmm0[i] = g_two[i];
+	multiply_unaligned((const void *)0xe, xmm0);
+	TEST_CHECK("port_sse_fixup_install", "a computation on memory that is not there goes on, once, unmade",
+		g_caught == caught + 1 && test_bytes_are(xmm0, g_two, 16));
+	printf("NOTE the fault's code as the catcher sees it: 0x%lx\n", g_caught_code);
+#ifdef __ELF__
+	TEST_CHECK("port_sse_fixup_install", "it comes as a general protection fault (SI_KERNEL)",
+		g_caught_code == TEST_SI_KERNEL);
+#endif
+	g_resume = 0;
+	__asm__ __volatile__(
+		"movl $1f, %[resume]\n\t"
+		"movaps 0x11, %%xmm1\n"
+		"1:\n\t"
+		"movl $0, %[resume]"
+		: [resume] "=m"(g_resume) : : "xmm1", "memory");
+	TEST_CHECK("port_sse_fixup_install", "a load from an address with nothing there goes on", g_caught == caught + 2);
+	TEST_CHECK("port_sse_fixup_moves", "neither is counted", test_moves() == moves);
+}
+
+/* pages that refuse: a read-only page, and a store whose end is on one */
+static void test_refusing_pages()
+{
+	unsigned char result[16];
+	long caught = g_caught;
+	unsigned char *pages = (unsigned char *)VirtualAlloc(NULL, 0x2000, MEM_COMMIT, PAGE_READWRITE);
+	TEST_CHECK("port_sse_fixup_install", "two pages for the refusals", pages != NULL);
+	if (pages)
+	{
+		test_fill(pages, 0x77, 0x2000);
+		bool protected_one = test_protect(pages + 0x1000, 0x1000, false);
+		TEST_CHECK("port_sse_fixup_install", "the second page made read-only", protected_one);
+		unsigned long moves = test_moves();
+		store_movaps(g_one, pages + 0x1101);
+		TEST_CHECK("port_sse_fixup_install", "a store to a read-only page goes on, nothing written",
+			g_caught == caught + 1 && test_bytes_all(pages + 0x1000, 0x77, 0x1000));
+		store_movaps(g_one, pages + 0x0ff8);
+		TEST_CHECK("port_sse_fixup_install", "a store whose last 8 bytes are on that page goes on, nothing written",
+			g_caught == caught + 2 && test_bytes_all(pages, 0x77, 0x2000));
+		bool protected_none = test_protect(pages + 0x1000, 0x1000, true);
+		TEST_CHECK("port_sse_fixup_install", "the second page made inaccessible", protected_none);
+		load_base(pages + 0x0ffa, result);
+		TEST_CHECK("port_sse_fixup_install", "a load whose end is on an inaccessible page goes on", g_caught == caught + 3);
+		load_base(pages + 0x0f01, result);
+		TEST_CHECK("port_sse_fixup_install", "a load inside the first page is still made",
+			g_caught == caught + 3 && test_bytes_all(result, 0x77, 16));
+		TEST_CHECK("port_sse_fixup_moves", "counts only the move made", test_moves() == moves + 1);
+	}
+}
+
+/* the switch */
+static void test_switch()
+{
+	unsigned char result[16];
+	long caught = g_caught;
+	unsigned long moves = test_moves();
+	setenv("HALO2_PORT_SSE_FIXUP", "0", 1);
+	TEST_CHECK("port_sse_fixup_install", "HALO2_PORT_SSE_FIXUP=0 takes it away (0)", port_sse_fixup_install() == 0);
+	load_base(test_source(0x131), result);
+	TEST_CHECK("port_sse_fixup_install", "off, a move goes on to the catcher", g_caught == caught + 1 && test_moves() == moves);
+	setenv("HALO2_PORT_SSE_FIXUP", "1", 1);
+	TEST_CHECK("port_sse_fixup_install", "any other value puts it back (1)", port_sse_fixup_install() == 1);
+	load_base(test_source(0x131), result);
+	TEST_CHECK("port_sse_fixup_install", "on again, the move is made",
+		test_bytes_are(result, g_one, 16) && g_caught == caught + 1 && test_moves() == moves + 1);
+}
+
+#ifdef __ELF__
+/* a plain handler next (no SA_SIGINFO): the fix-up calls it with the signal's number alone. A load from a page with
+   no access comes to it (an access fault, not one the fix-up makes); it opens the page, the load runs again and
+   faults as unaligned, and the fix-up makes it */
+static void test_plain_handler()
+{
+	unsigned char result[16];
+	long caught = g_caught;
+	unsigned char *page = (unsigned char *)VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+	TEST_CHECK("port_sse_fixup_install", "a page for the plain handler", page != NULL);
+	if (page)
+	{
+		test_fill(page, 0x55, 0x1000);
+		bool closed = test_protect(page, 0x1000, true);
+		test_action action;
+		test_fill(&action, 0, sizeof(action));
+		action.call = (void (__cdecl *)(int, void *, void *))test_plain;
+		bool set = sigaction(TEST_SIGSEGV, &action, NULL) == 0;
+		TEST_CHECK("port_sse_fixup_install", "the page closed, a plain handler set and the fix-up put in front of it (1)",
+			closed && set && port_sse_fixup_install() == 1);
+		unsigned long moves = test_moves();
+		g_plain = 0;
+		g_plain_page = page;
+		load_base(page + 0x101, result);
+		TEST_CHECK("port_sse_fixup_install", "the plain handler hears of the access fault, once, and the move is then made",
+			g_plain == 1 && test_bytes_all(result, 0x55, 16) && test_moves() == moves + 1 && g_caught == caught);
+		TEST_CHECK("port_sse_fixup_install", "the test's catcher set again, the fix-up in front (1)",
+			test_catcher_set() && port_sse_fixup_install() == 1);
+	}
+}
+
+/* a fault the fix-up leaves, with the default action next: the process ends by SIGSEGV, as it would without the
+   fix-up */
+static void test_default_action()
+{
+	unsigned char result[16];
+	fflush(NULL);
+	int child = fork();
+	if (child == 0)
+	{
+		/* no core file of the child's end */
+		prctl(TEST_PR_SET_DUMPABLE, 0);
+		test_action action;
+		test_fill(&action, 0, sizeof(action));
+		sigaction(TEST_SIGSEGV, &action, NULL);
+		port_sse_fixup_install();
+		load_base(test_source(0x141), result);
+		if (!test_bytes_are(result, g_one, 16))
+			_exit(3);
+		fault_left();
+		_exit(4);
+	}
+	int status = 0;
+	bool waited = child > 0 && waitpid(child, &status, 0) == child;
+	TEST_CHECK("port_sse_fixup_install", "with the default action next, a fault it leaves ends the process by SIGSEGV",
+		waited && (status & 0x7f) == TEST_SIGSEGV);
+	if (waited && (status & 0x7f) != TEST_SIGSEGV)
+		printf("NOTE the child's status: 0x%x\n", status);
+}
+
+/* the alternate stacks: a game thread has one from the runtime's thread start; a host thread has none until its
+   call, which gives it one with a page below it that faults (the catcher, set above, hears it), and a second call
+   keeps it; the switch gives none; a thread's stack is unmapped when it ends */
+static void test_alternate_stacks()
+{
+	HANDLE thread = CreateThread(NULL, 0x4000, test_game_stack, NULL, 0, NULL);
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	TEST_CHECK("port_host_fault_stack", "a game thread (CreateThread) has an alternate stack of 64 KB or more from "
+		"its start", !(g_game_stack.flags & TEST_SS_DISABLE) && g_game_stack.size >= TEST_FAULT_STACK_LEAST);
+	unsigned long host;
+	test_fill(&g_host_stacks, 0, sizeof(g_host_stacks));
+	bool ran = pthread_create(&host, NULL, test_host_stacks, &g_host_stacks) == 0 && pthread_join(host, NULL) == 0;
+	TEST_CHECK("port_host_fault_stack", "a host thread (pthread_create) has none before its call",
+		ran && (g_host_stacks.before.flags & TEST_SS_DISABLE));
+	TEST_CHECK("port_host_fault_stack", "its call gives it one of 64 KB or more (1)",
+		ran && g_host_stacks.given == 1 && !(g_host_stacks.after.flags & TEST_SS_DISABLE) &&
+		g_host_stacks.after.size >= TEST_FAULT_STACK_LEAST);
+	TEST_CHECK("port_host_fault_stack", "a read of the page below it faults (the test's catcher hears it)",
+		ran && g_host_stacks.below_faults);
+	TEST_CHECK("port_host_fault_stack", "a second call keeps it (1, the same stack)",
+		ran && g_host_stacks.given_again == 1 && g_host_stacks.again.at == g_host_stacks.after.at &&
+		g_host_stacks.again.size == g_host_stacks.after.size);
+	TEST_CHECK("port_host_fault_stack", "when the thread ends, its stack and the page below it are unmapped",
+		ran && g_host_stacks.after.at && !test_mapped(g_host_stacks.after.at) &&
+		!test_mapped((char *)g_host_stacks.after.at - 0x1000));
+	setenv("HALO2_PORT_FAULT_STACK", "0", 1);
+	test_fill(&g_host_stacks, 0, sizeof(g_host_stacks));
+	ran = pthread_create(&host, NULL, test_host_stacks, &g_host_stacks) == 0 && pthread_join(host, NULL) == 0;
+	setenv("HALO2_PORT_FAULT_STACK", "1", 1);
+	TEST_CHECK("port_host_fault_stack", "HALO2_PORT_FAULT_STACK=0 gives none (0)",
+		ran && g_host_stacks.given == 0 && (g_host_stacks.after.flags & TEST_SS_DISABLE));
+}
+
+/* a stack overflow, in a child process each: the runtime's line (on the standard error, which test.py reads), then
+   the end it had */
+static void test_stack_overflows()
+{
+	static const char *const places[3] = {"the main thread", "a game thread", "a host thread"};
+	int reports = 0;
+	for (int where = 0; where < 3; where++)
+	{
+		int status = test_overflow_child(where, false, false);
+		char what[160];
+		sprintf(what, "a stack overflow on %s, the default action next: the report, then the process ends by "
+			"SIGSEGV", places[where]);
+		TEST_CHECK("port_host_fault_stack", what, status != -1 && (status & 0x7f) == TEST_SIGSEGV);
+		if (status != -1 && (status & 0x7f) != TEST_SIGSEGV)
+			printf("NOTE the %s child's status: 0x%x\n", places[where], status);
+		reports++;
+		status = test_overflow_child(where, true, false);
+		sprintf(what, "a stack overflow on %s: a next handler that asks for no alternate stack runs on one (3)",
+			places[where]);
+		TEST_CHECK("port_host_fault_stack", what, status == 0x300);
+		if (status != 0x300)
+			printf("NOTE the %s child's status with the test's handler: 0x%x\n", places[where], status);
+		reports++;
+	}
+	int status = test_overflow_child(2, true, true);
+	TEST_CHECK("port_host_fault_stack", "with HALO2_PORT_FAULT_STACK=0 no handler runs at a host thread's "
+		"overflow: the process ends by SIGSEGV, unreported", status != -1 && (status & 0x7f) == TEST_SIGSEGV);
+	if (status != -1 && (status & 0x7f) != TEST_SIGSEGV)
+		printf("NOTE the child with no alternate stack: status 0x%x\n", status);
+	printf("NOTE stack overflow reports: %d (main thread %d, others %d)\n", reports, 2, reports - 2);
+}
+
+/* a child process whose end never finishes: the interrupt signal ends it after 15 s */
+static int never_ends()
+{
+	fflush(NULL);
+	int child = fork();
+	if (child)
+		return child;
+	prctl(TEST_PR_SET_DUMPABLE, 0);
+	test_action action;
+	test_fill(&action, 0, sizeof(action));
+	action.call = (void (__cdecl *)(int, void *, void *))interrupt_kept;
+	sigaction(TEST_SIGINT, &action, NULL);
+	port_host_interrupt();
+	port_host_interrupt();
+	for (int i = 0; i < 600; i++)
+		Sleep(100);
+	_exit(4);
+}
+
+/* and one that was to end with a status of its own */
+static int never_exits()
+{
+	int child = fork();
+	if (child)
+		return child;
+	prctl(TEST_PR_SET_DUMPABLE, 0);
+	port_host_end_limit(6);
+	port_host_end_limit(9);
+	for (int i = 0; i < 600; i++)
+		Sleep(100);
+	_exit(4);
+}
+
+/* a child process that asks for its own interrupt, in one of the ways of test_interrupt */
+static int interrupt_child(int way)
+{
+	fflush(NULL);
+	int child = fork();
+	if (child)
+		return child;
+	prctl(TEST_PR_SET_DUMPABLE, 0);
+	test_action action;
+	test_fill(&action, 0, sizeof(action));
+	if (way == 1)
+		action.call = (void (__cdecl *)(int, void *, void *))1; /* SIG_IGN */
+	else if (way == 2)
+		action.call = (void (__cdecl *)(int, void *, void *))interrupt_heard;
+	sigaction(TEST_SIGINT, &action, NULL);
+	if (way == 3)
+	{
+		unsigned long mask[32];
+		test_fill(mask, 0, sizeof(mask));
+		mask[0] = 1ul << (TEST_SIGINT - 1);
+		sigprocmask(TEST_SIG_BLOCK, mask, NULL);
+	}
+	port_host_interrupt();
+	/* the handler's way: the handler ends the child; should the
+	   call return before it has, the child waits for it */
+	for (int i = 0; i < 300; i++)
+		Sleep(10);
+	_exit(4);
+}
+
+/* the program's own interrupt, in a child process each: the child's status (-1 when it could not be had) */
+static void test_interrupt()
+{
+	static const char *const ways[4] = {"default", "ignored", "handler", "blocked"};
+	int statuses[4];
+	for (int way = 0; way < 4; way++)
+	{
+		int child = interrupt_child(way);
+		int status = 0;
+		statuses[way] = child > 0 && waitpid(child, &status, 0) == child ? status : -1;
+		if (statuses[way] != -1 && (way == 2 ? statuses[way] != 0x700 : (statuses[way] & 0x7f) != TEST_SIGINT))
+			printf("NOTE the %s child's status: 0x%x\n", ways[way], statuses[way]);
+	}
+	TEST_CHECK("port_host_interrupt", "with the default action the process ends by the interrupt signal",
+		statuses[0] != -1 && (statuses[0] & 0x7f) == TEST_SIGINT);
+	TEST_CHECK("port_host_interrupt", "an ignored interrupt signal is set back to the default first",
+		statuses[1] != -1 && (statuses[1] & 0x7f) == TEST_SIGINT);
+	TEST_CHECK("port_host_interrupt", "a handler the program set runs, as at Ctrl+C (it ends with its own status)",
+		statuses[2] == 0x700);
+	TEST_CHECK("port_host_interrupt", "the signal blocked on the calling thread still ends the process",
+		statuses[3] != -1 && (statuses[3] & 0x7f) == TEST_SIGINT);
+}
+
+/* how the two children that never finish are ended. from: when they began */
+static void test_ends_that_never_finish(int ends, int exits, DWORD from)
+{
+	int kept_status = 0;
+	if (ends <= 0 || waitpid(ends, &kept_status, 0) != ends)
+		kept_status = -1;
+	DWORD kept_for = GetTickCount() - from;
+	printf("NOTE an end that never finishes: status 0x%x after %lu ms\n", kept_status, (unsigned long)kept_for);
+	TEST_CHECK("port_host_interrupt", "an end that never finishes is ended by the interrupt signal after 15 s",
+		kept_status != -1 && (kept_status & 0x7f) == TEST_SIGINT && kept_for >= 14900 && kept_for < 45000);
+	if (exits <= 0 || waitpid(exits, &kept_status, 0) != exits)
+		kept_status = -1;
+	TEST_CHECK("port_host_end_limit", "an end by exit that never finishes ends with its own status, the first one given",
+		kept_status == 0x600);
+}
+
+#endif
+
+/* the packed instructions */
+static void test_packed_instructions()
+{
+	static const float one[4] = {1.5f, -2.0f, 3.0f, 0.25f}, two[4] = {2.0f, 4.0f, 0.5f, 8.0f}, product[4] = {3.0f, -8.0f, 1.5f, 2.0f};
+	unsigned char xmm0[16];
+	for (int i = 0; i < 16; i++)
+	{
+		xmm0[i] = ((const unsigned char *)one)[i];
+		g_area[0x124 + i] = ((const unsigned char *)two)[i];
+	}
+	long caught = g_caught;
+	multiply_unaligned(g_area + 0x121, xmm0);
+	g_resume = 0;
+	TEST_CHECK("port_sse_fixup_install", "a product with an unaligned operand is made", g_caught == caught &&
+		test_bytes_are(xmm0, (const unsigned char *)product, 16));
+	const int differ = packed_check<0>();
+	TEST_CHECK("port_sse_fixup_install", "each packed instruction gives the processor's own result and marks",
+		differ == 0 && g_caught == caught);
+	printf("NOTE packed instructions: %d of %d as the processor has them\n", TEST_PACKED_COUNT - differ, TEST_PACKED_COUNT);
+}
+
 int main()
 {
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
-	unsigned char result[16];
-	unsigned long moves, places;
-
-	/* put in place when the program started */
-	{
-		moves = test_moves();
-		load_counted(test_source(0x101), result);
-		TEST_CHECK("port_sse_fixup_install", "the fix-up is in place when main begins (a load at 1 past a boundary)",
-			test_bytes_are(result, g_one, 16));
-		TEST_CHECK("port_sse_fixup_moves", "counts the move", test_moves() == moves + 1);
-		load_base(test_source(0x100), result);
-		TEST_CHECK("port_sse_fixup_moves", "an aligned move is the processor's own: not counted",
-			test_bytes_are(result, g_one, 16) && test_moves() == moves + 1);
-		/* Linux: the runtime's alternate stack, given when the program
-		   started (looked at before any call of the test's), kept by the
-		   call; Windows: the start-up's room is there */
-#ifdef __ELF__
-		test_stack now, after;
-		bool queried = sigaltstack(NULL, &now) == 0;
-		TEST_CHECK("port_host_fault_stack", "the main thread has an alternate stack of 64 KB or more when main begins, "
-			"and is not on it", queried && !(now.flags & (TEST_SS_DISABLE | TEST_SS_ONSTACK)) &&
-			now.size >= TEST_FAULT_STACK_LEAST && test_mapped(now.at));
-#endif
-		TEST_CHECK("port_host_fault_stack", "on the main thread, 1 (Linux: the stack given at the start is kept; "
-			"Windows: the program has the start-up)", port_host_fault_stack() == 1);
-#ifdef __ELF__
-		TEST_CHECK("port_host_fault_stack", "the call keeps the main thread's stack (the same one)",
-			sigaltstack(NULL, &after) == 0 && after.at == now.at && after.size == now.size);
-#endif
-	}
-
-	/* the count line on the standard error, at 1000 moves and each power
-	   of ten after: moves at the first place alone (the load above's) up to
-	   1000 ("at 1 place"), then at a second up to 10000 ("at 2
-	   places"); test.py reads both lines */
-	{
-		unsigned long made = test_moves(), at = test_places();
-		bool counted = made < 1000 && at == 1;
-		if (counted)
-		{
-			const unsigned char *first = test_source(0x101);
-			while (test_moves() < 1000)
-				load_counted(first, result);
-			counted = test_moves() == 1000 && test_places() == 1;
-			const unsigned char *second = test_source(0x203);
-			while (test_moves() < 10000)
-				load_counted_second(second, result);
-			counted = counted && test_moves() == 10000 && test_places() == 2 && test_bytes_are(result, g_one, 16);
-		}
-		else
-			printf("NOTE before the count's moves: %lu moves at %lu places (1 at 1 expected)\n", made, at);
-		TEST_CHECK("port_sse_fixup_moves", "1000 moves at one place, then 10000 at two, each counted", counted);
-	}
-
-	/* the Windows way out: an unfixable fault after the fix-up's moves */
+	test_in_place();
+	test_count_lines();
 	if (mode && test_same(mode, "crash"))
-	{
-		load_base(test_source(0x103), result);
-		TEST_CHECK("port_sse_fixup_install", "makes moves in the crash way too", test_bytes_are(result, g_one, 16));
-		printf("done %s\n", test_failures ? "with failures" : "ok");
-		fflush(NULL);
-#ifndef __ELF__
-		_flushall();
-#endif
-		fault_left();
-		TEST_CHECK("port_sse_fixup_install", "a fault the fix-up leaves ends the program", false);
-		return 1;
-	}
-
-	/* each load, each form of operand, at each offset from a boundary */
-	{
-		static const unsigned long offsets[] = {0x301, 0x404, 0x508, 0x60f};
-		bool loads_right = true;
-		moves = test_moves();
-		for (int k = 0; k < 4; k++)
-		{
-			unsigned long o = offsets[k];
-			load_base(test_source(o), result);
-			loads_right = loads_right && test_bytes_are(result, g_one, 16);
-		}
-		TEST_CHECK("port_sse_fixup_install", "movaps (base) at 1, 4, 8 and 15 past a boundary", loads_right);
-		load_disp8(test_source(0x309), result);
-		TEST_CHECK("port_sse_fixup_install", "movapd, base and 8-bit displacement", test_bytes_are(result, g_one, 16));
-		load_disp32(test_source(0x1102), result);
-		TEST_CHECK("port_sse_fixup_install", "movdqa, base and 32-bit displacement", test_bytes_are(result, g_one, 16));
-		load_index4(test_source(0x40c), result);
-		TEST_CHECK("port_sse_fixup_install", "movaps, base and index times 4", test_bytes_are(result, g_one, 16));
-		load_index2(test_source(0x506), result);
-		TEST_CHECK("port_sse_fixup_install", "movaps, base, index times 2 and a negative displacement",
-			test_bytes_are(result, g_one, 16));
-		for (int i = 0; i < 16; i++)
-			g_global[3 + i] = g_two[i];
-		load_absolute(result);
-		TEST_CHECK("port_sse_fixup_install", "movaps, an address alone", test_bytes_are(result, g_two, 16));
-		for (int i = 0; i < 16; i++)
-			g_global[17 + i] = g_three[i];
-		load_index_alone(result);
-		TEST_CHECK("port_sse_fixup_install", "movaps, an index times 8 and no base", test_bytes_are(result, g_three, 16));
-		load_stack(g_one, result);
-		TEST_CHECK("port_sse_fixup_install", "movaps, the stack pointer as base", test_bytes_are(result, g_one, 16));
-		load_frame(test_source(0x70d), result);
-		TEST_CHECK("port_sse_fixup_install", "movaps, the frame pointer as base", test_bytes_are(result, g_one, 16));
-		TEST_CHECK("port_sse_fixup_moves", "counts each load (12)", test_moves() == moves + 12);
-	}
-
-	/* the other registers and the flags */
-	{
-		test_state state;
-		load_keeping(test_source(0x802), &state);
-		TEST_CHECK("port_sse_fixup_install", "the loaded register has the 16 bytes", test_bytes_are(state.xmm1, g_one, 16));
-		TEST_CHECK("port_sse_fixup_install", "the other XMM registers keep theirs",
-			test_bytes_are(state.xmm0, g_two, 16) && test_bytes_are(state.xmm2, g_three, 16));
-		TEST_CHECK("port_sse_fixup_install", "the general registers keep theirs",
-			state.ecx == 0x0c0c0c0c && state.ebx == 0xb0b0b0b0 && state.esi == 0x5e5e5e5e && state.edi == 0xd1d1d1d1);
-		TEST_CHECK("port_sse_fixup_install", "the flags keep theirs (the zero flag)", (state.flags & 0x40) != 0);
-	}
-
-	/* each store */
-	{
-		moves = test_moves();
-		store_movaps(g_one, test_canvas(0x901));
-		TEST_CHECK("port_sse_fixup_install", "movaps store, 16 bytes and nothing around them", test_stored(0x901, g_one));
-		store_movapd(g_two, test_canvas(0x90b));
-		TEST_CHECK("port_sse_fixup_install", "movapd store", test_stored(0x90b, g_two));
-		store_movntps(g_three, test_canvas(0x904));
-		TEST_CHECK("port_sse_fixup_install", "movntps store", test_stored(0x904, g_three));
-		store_movntpd(g_one, test_canvas(0x908));
-		TEST_CHECK("port_sse_fixup_install", "movntpd store", test_stored(0x908, g_one));
-		store_movdqa(g_two, test_canvas(0x90e));
-		TEST_CHECK("port_sse_fixup_install", "movdqa store", test_stored(0x90e, g_two));
-		store_movntdq(g_three, test_canvas(0x90f));
-		TEST_CHECK("port_sse_fixup_install", "movntdq store", test_stored(0x90f, g_three));
-		TEST_CHECK("port_sse_fixup_moves", "counts each store (6)", test_moves() == moves + 6);
-	}
-
-	/* the game's shape */
-	{
-		static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};
-		const float expected = 11 + 22 * 10 + 33 * 100 + 44 * 1000;
-		moves = test_moves();
-		places = test_places();
-		float plain = test_game_shape(values);
-		unsigned long plain_moved = test_moves() - moves;
-		TEST_CHECK("port_sse_fixup_install", "an object in a char buffer read through __m128 at -O0 (stop 10's shape)",
-			plain == expected);
-		TEST_CHECK("port_sse_fixup_moves", "read through __m128, which states no alignment, it needs no move made "
-			"(-fmax-type-align)", plain_moved == 0);
-		moves = test_moves();
-		places = test_places();
-		float first = test_declared_shape(values);
-		unsigned long moved = test_moves() - moves, placed = test_places() - places;
-		float second = test_declared_shape(values);
-		TEST_CHECK("port_sse_fixup_install", "the same through a type that states its alignment",
-			first == expected && second == first);
-		printf("NOTE the game's shape: %lu moves made through __m128, %lu at %lu places through a declared "
-			"alignment, each time\n", plain_moved, moved, placed);
-		TEST_CHECK("port_sse_fixup_moves", "the declared type's reads are moves the fix-up makes", moved >= 2 && placed == moved);
-		TEST_CHECK("port_sse_fixup_moves", "a place made again is counted as a move, not as a place",
-			test_moves() - moves == 2 * moved && test_places() - places == placed);
-	}
-
-	/* another thread */
-	{
-		moves = test_moves();
-		HANDLE thread = CreateThread(NULL, 0x4000, test_thread, NULL, 0, NULL);
-		WaitForSingleObject(thread, INFINITE);
-		CloseHandle(thread);
-		TEST_CHECK("port_sse_fixup_install", "makes a move on another thread",
-			test_bytes_are(g_thread_bytes, g_one, 16) && test_moves() == moves + 1);
-	}
-
-	/* a handler set after the fix-up takes its place (Linux: the action;
-	   Windows: the first vectored handler) */
-	{
-		long caught = g_caught;
-		moves = test_moves();
-		TEST_CHECK("port_sse_fixup_install", "the test's catcher is set", test_catcher_set());
-		load_base(test_source(0x111), result);
-		TEST_CHECK("port_sse_fixup_install", "a handler set later sees the fault first",
-			g_caught == caught + 1 && test_moves() == moves);
-		TEST_CHECK("port_sse_fixup_install", "puts the fix-up in front again (1)", port_sse_fixup_install() == 1);
-		load_base(test_source(0x111), result);
-		TEST_CHECK("port_sse_fixup_install", "the fix-up in front makes the move, the catcher sees nothing",
-			test_bytes_are(result, g_one, 16) && g_caught == caught + 1 && test_moves() == moves + 1);
-		TEST_CHECK("port_sse_fixup_install", "a second call leaves it in front (1)", port_sse_fixup_install() == 1);
-	}
-
-	/* what goes on to the catcher */
-	{
-		long caught = g_caught;
-		unsigned char xmm0[16];
-		moves = test_moves();
-		for (int i = 0; i < 16; i++)
-			xmm0[i] = g_two[i];
-		multiply_unaligned((const void *)0xe, xmm0);
-		TEST_CHECK("port_sse_fixup_install", "a computation on memory that is not there goes on, once, unmade",
-			g_caught == caught + 1 && test_bytes_are(xmm0, g_two, 16));
-		printf("NOTE the fault's code as the catcher sees it: 0x%lx\n", g_caught_code);
+		return crash_left();
+	test_loads();
+	test_registers();
+	test_stores();
+	test_game_shapes();
+	test_other_thread();
+	test_handler_order();
+	test_goes_on();
+	test_refusing_pages();
+	test_switch();
 #ifdef __ELF__
-		TEST_CHECK("port_sse_fixup_install", "it comes as a general protection fault (SI_KERNEL)",
-			g_caught_code == TEST_SI_KERNEL);
+	test_plain_handler();
+	test_default_action();
+	test_alternate_stacks();
+	test_stack_overflows();
+	/* (begun before the other children, as they take 15 s) */
+	DWORD from = GetTickCount();
+	int ends = never_ends(), exits = never_exits();
+	test_interrupt();
+	test_ends_that_never_finish(ends, exits, from);
 #endif
-		g_resume = 0;
-		__asm__ __volatile__(
-			"movl $1f, %[resume]\n\t"
-			"movaps 0x11, %%xmm1\n"
-			"1:\n\t"
-			"movl $0, %[resume]"
-			: [resume] "=m"(g_resume) : : "xmm1", "memory");
-		TEST_CHECK("port_sse_fixup_install", "a load from an address with nothing there goes on", g_caught == caught + 2);
-		TEST_CHECK("port_sse_fixup_moves", "neither is counted", test_moves() == moves);
-	}
-
-	/* pages that refuse: a read-only page, and a store whose end is on one */
-	{
-		long caught = g_caught;
-		unsigned char *pages = (unsigned char *)VirtualAlloc(NULL, 0x2000, MEM_COMMIT, PAGE_READWRITE);
-		TEST_CHECK("port_sse_fixup_install", "two pages for the refusals", pages != NULL);
-		if (pages)
-		{
-			test_fill(pages, 0x77, 0x2000);
-			bool protected_one = test_protect(pages + 0x1000, 0x1000, false);
-			TEST_CHECK("port_sse_fixup_install", "the second page made read-only", protected_one);
-			moves = test_moves();
-			store_movaps(g_one, pages + 0x1101);
-			TEST_CHECK("port_sse_fixup_install", "a store to a read-only page goes on, nothing written",
-				g_caught == caught + 1 && test_bytes_all(pages + 0x1000, 0x77, 0x1000));
-			store_movaps(g_one, pages + 0x0ff8);
-			TEST_CHECK("port_sse_fixup_install", "a store whose last 8 bytes are on that page goes on, nothing written",
-				g_caught == caught + 2 && test_bytes_all(pages, 0x77, 0x2000));
-			bool protected_none = test_protect(pages + 0x1000, 0x1000, true);
-			TEST_CHECK("port_sse_fixup_install", "the second page made inaccessible", protected_none);
-			load_base(pages + 0x0ffa, result);
-			TEST_CHECK("port_sse_fixup_install", "a load whose end is on an inaccessible page goes on", g_caught == caught + 3);
-			load_base(pages + 0x0f01, result);
-			TEST_CHECK("port_sse_fixup_install", "a load inside the first page is still made",
-				g_caught == caught + 3 && test_bytes_all(result, 0x77, 16));
-			TEST_CHECK("port_sse_fixup_moves", "counts only the move made", test_moves() == moves + 1);
-		}
-	}
-
-	/* the switch */
-	{
-		long caught = g_caught;
-		moves = test_moves();
-		setenv("HALO2_PORT_SSE_FIXUP", "0", 1);
-		TEST_CHECK("port_sse_fixup_install", "HALO2_PORT_SSE_FIXUP=0 takes it away (0)", port_sse_fixup_install() == 0);
-		load_base(test_source(0x131), result);
-		TEST_CHECK("port_sse_fixup_install", "off, a move goes on to the catcher", g_caught == caught + 1 && test_moves() == moves);
-		setenv("HALO2_PORT_SSE_FIXUP", "1", 1);
-		TEST_CHECK("port_sse_fixup_install", "any other value puts it back (1)", port_sse_fixup_install() == 1);
-		load_base(test_source(0x131), result);
-		TEST_CHECK("port_sse_fixup_install", "on again, the move is made",
-			test_bytes_are(result, g_one, 16) && g_caught == caught + 1 && test_moves() == moves + 1);
-	}
-
-#ifdef __ELF__
-	/* a plain handler next (no SA_SIGINFO): the fix-up calls it with the
-	   signal's number alone. A load from a page with no access comes to it
-	   (an access fault, not one the fix-up makes); it opens the page, the
-	   load runs again and faults as unaligned, and the fix-up makes it */
-	{
-		long caught = g_caught;
-		unsigned char *page = (unsigned char *)VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
-		TEST_CHECK("port_sse_fixup_install", "a page for the plain handler", page != NULL);
-		if (page)
-		{
-			test_fill(page, 0x55, 0x1000);
-			bool closed = test_protect(page, 0x1000, true);
-			test_action action;
-			test_fill(&action, 0, sizeof(action));
-			action.call = (void (__cdecl *)(int, void *, void *))test_plain;
-			bool set = sigaction(TEST_SIGSEGV, &action, NULL) == 0;
-			TEST_CHECK("port_sse_fixup_install", "the page closed, a plain handler set and the fix-up put in front of it (1)",
-				closed && set && port_sse_fixup_install() == 1);
-			moves = test_moves();
-			g_plain = 0;
-			g_plain_page = page;
-			load_base(page + 0x101, result);
-			TEST_CHECK("port_sse_fixup_install", "the plain handler hears of the access fault, once, and the move is then made",
-				g_plain == 1 && test_bytes_all(result, 0x55, 16) && test_moves() == moves + 1 && g_caught == caught);
-			TEST_CHECK("port_sse_fixup_install", "the test's catcher set again, the fix-up in front (1)",
-				test_catcher_set() && port_sse_fixup_install() == 1);
-		}
-	}
-
-	/* a fault the fix-up leaves, with the default action next: the process
-	   ends by SIGSEGV, as it would without the fix-up */
-	{
-		fflush(NULL);
-		int child = fork();
-		if (child == 0)
-		{
-			/* no core file of the child's end */
-			prctl(TEST_PR_SET_DUMPABLE, 0);
-			test_action action;
-			test_fill(&action, 0, sizeof(action));
-			sigaction(TEST_SIGSEGV, &action, NULL);
-			port_sse_fixup_install();
-			load_base(test_source(0x141), result);
-			if (!test_bytes_are(result, g_one, 16))
-				_exit(3);
-			fault_left();
-			_exit(4);
-		}
-		int status = 0;
-		bool waited = child > 0 && waitpid(child, &status, 0) == child;
-		TEST_CHECK("port_sse_fixup_install", "with the default action next, a fault it leaves ends the process by SIGSEGV",
-			waited && (status & 0x7f) == TEST_SIGSEGV);
-		if (waited && (status & 0x7f) != TEST_SIGSEGV)
-			printf("NOTE the child's status: 0x%x\n", status);
-	}
-#endif
-
-#ifdef __ELF__
-	/* the alternate stacks: a game thread has one from the runtime's
-	   thread start; a host thread has none until its call, which gives it
-	   one with a page below it that faults (the catcher, set above, hears
-	   it), and a second call keeps it; the switch gives none; a thread's
-	   stack is unmapped when it ends */
-	{
-		HANDLE thread = CreateThread(NULL, 0x4000, test_game_stack, NULL, 0, NULL);
-		WaitForSingleObject(thread, INFINITE);
-		CloseHandle(thread);
-		TEST_CHECK("port_host_fault_stack", "a game thread (CreateThread) has an alternate stack of 64 KB or more from "
-			"its start", !(g_game_stack.flags & TEST_SS_DISABLE) && g_game_stack.size >= TEST_FAULT_STACK_LEAST);
-		unsigned long host;
-		test_fill(&g_host_stacks, 0, sizeof(g_host_stacks));
-		bool ran = pthread_create(&host, NULL, test_host_stacks, &g_host_stacks) == 0 && pthread_join(host, NULL) == 0;
-		TEST_CHECK("port_host_fault_stack", "a host thread (pthread_create) has none before its call",
-			ran && (g_host_stacks.before.flags & TEST_SS_DISABLE));
-		TEST_CHECK("port_host_fault_stack", "its call gives it one of 64 KB or more (1)",
-			ran && g_host_stacks.given == 1 && !(g_host_stacks.after.flags & TEST_SS_DISABLE) &&
-			g_host_stacks.after.size >= TEST_FAULT_STACK_LEAST);
-		TEST_CHECK("port_host_fault_stack", "a read of the page below it faults (the test's catcher hears it)",
-			ran && g_host_stacks.below_faults);
-		TEST_CHECK("port_host_fault_stack", "a second call keeps it (1, the same stack)",
-			ran && g_host_stacks.given_again == 1 && g_host_stacks.again.at == g_host_stacks.after.at &&
-			g_host_stacks.again.size == g_host_stacks.after.size);
-		TEST_CHECK("port_host_fault_stack", "when the thread ends, its stack and the page below it are unmapped",
-			ran && g_host_stacks.after.at && !test_mapped(g_host_stacks.after.at) &&
-			!test_mapped((char *)g_host_stacks.after.at - 0x1000));
-		setenv("HALO2_PORT_FAULT_STACK", "0", 1);
-		test_fill(&g_host_stacks, 0, sizeof(g_host_stacks));
-		ran = pthread_create(&host, NULL, test_host_stacks, &g_host_stacks) == 0 && pthread_join(host, NULL) == 0;
-		setenv("HALO2_PORT_FAULT_STACK", "1", 1);
-		TEST_CHECK("port_host_fault_stack", "HALO2_PORT_FAULT_STACK=0 gives none (0)",
-			ran && g_host_stacks.given == 0 && (g_host_stacks.after.flags & TEST_SS_DISABLE));
-	}
-
-	/* a stack overflow, in a child process each: the runtime's line (on
-	   the standard error, which test.py reads), then the end it had */
-	{
-		static const char *const places[3] = {"the main thread", "a game thread", "a host thread"};
-		int reports = 0;
-		for (int where = 0; where < 3; where++)
-		{
-			int status = test_overflow_child(where, false, false);
-			char what[160];
-			sprintf(what, "a stack overflow on %s, the default action next: the report, then the process ends by "
-				"SIGSEGV", places[where]);
-			TEST_CHECK("port_host_fault_stack", what, status != -1 && (status & 0x7f) == TEST_SIGSEGV);
-			if (status != -1 && (status & 0x7f) != TEST_SIGSEGV)
-				printf("NOTE the %s child's status: 0x%x\n", places[where], status);
-			reports++;
-			status = test_overflow_child(where, true, false);
-			sprintf(what, "a stack overflow on %s: a next handler that asks for no alternate stack runs on one (3)",
-				places[where]);
-			TEST_CHECK("port_host_fault_stack", what, status == 0x300);
-			if (status != 0x300)
-				printf("NOTE the %s child's status with the test's handler: 0x%x\n", places[where], status);
-			reports++;
-		}
-		int status = test_overflow_child(2, true, true);
-		TEST_CHECK("port_host_fault_stack", "with HALO2_PORT_FAULT_STACK=0 no handler runs at a host thread's "
-			"overflow: the process ends by SIGSEGV, unreported", status != -1 && (status & 0x7f) == TEST_SIGSEGV);
-		if (status != -1 && (status & 0x7f) != TEST_SIGSEGV)
-			printf("NOTE the child with no alternate stack: status 0x%x\n", status);
-		printf("NOTE stack overflow reports: %d (main thread %d, others %d)\n", reports, 2, reports - 2);
-	}
-
-	/* the program's own interrupt, in a child process each: the child's
-	   status (-1 when it could not be had) */
-	{
-		static const char *const ways[4] = {"default", "ignored", "handler", "blocked"};
-		int statuses[4];
-		/* an end that never finishes, begun first: it takes 15 s */
-		fflush(NULL);
-		DWORD kept_from = GetTickCount();
-		int kept = fork();
-		if (kept == 0)
-		{
-			prctl(TEST_PR_SET_DUMPABLE, 0);
-			test_action action;
-			test_fill(&action, 0, sizeof(action));
-			action.call = (void (__cdecl *)(int, void *, void *))interrupt_kept;
-			sigaction(TEST_SIGINT, &action, NULL);
-			port_host_interrupt();
-			port_host_interrupt();
-			for (int i = 0; i < 600; i++)
-				Sleep(100);
-			_exit(4);
-		}
-		/* and one that was to end with a status of its own */
-		int kept_exit = fork();
-		if (kept_exit == 0)
-		{
-			prctl(TEST_PR_SET_DUMPABLE, 0);
-			port_host_end_limit(6);
-			port_host_end_limit(9);
-			for (int i = 0; i < 600; i++)
-				Sleep(100);
-			_exit(4);
-		}
-		for (int way = 0; way < 4; way++)
-		{
-			fflush(NULL);
-			int child = fork();
-			if (child == 0)
-			{
-				prctl(TEST_PR_SET_DUMPABLE, 0);
-				test_action action;
-				test_fill(&action, 0, sizeof(action));
-				if (way == 1)
-					action.call = (void (__cdecl *)(int, void *, void *))1; /* SIG_IGN */
-				else if (way == 2)
-					action.call = (void (__cdecl *)(int, void *, void *))interrupt_heard;
-				sigaction(TEST_SIGINT, &action, NULL);
-				if (way == 3)
-				{
-					unsigned long mask[32];
-					test_fill(mask, 0, sizeof(mask));
-					mask[0] = 1ul << (TEST_SIGINT - 1);
-					sigprocmask(TEST_SIG_BLOCK, mask, NULL);
-				}
-				port_host_interrupt();
-				/* the handler's way: the handler ends the child; should the
-				   call return before it has, the child waits for it */
-				for (int i = 0; i < 300; i++)
-					Sleep(10);
-				_exit(4);
-			}
-			int status = 0;
-			statuses[way] = child > 0 && waitpid(child, &status, 0) == child ? status : -1;
-			if (statuses[way] != -1 && (way == 2 ? statuses[way] != 0x700 : (statuses[way] & 0x7f) != TEST_SIGINT))
-				printf("NOTE the %s child's status: 0x%x\n", ways[way], statuses[way]);
-		}
-		TEST_CHECK("port_host_interrupt", "with the default action the process ends by the interrupt signal",
-			statuses[0] != -1 && (statuses[0] & 0x7f) == TEST_SIGINT);
-		TEST_CHECK("port_host_interrupt", "an ignored interrupt signal is set back to the default first",
-			statuses[1] != -1 && (statuses[1] & 0x7f) == TEST_SIGINT);
-		TEST_CHECK("port_host_interrupt", "a handler the program set runs, as at Ctrl+C (it ends with its own status)",
-			statuses[2] == 0x700);
-		TEST_CHECK("port_host_interrupt", "the signal blocked on the calling thread still ends the process",
-			statuses[3] != -1 && (statuses[3] & 0x7f) == TEST_SIGINT);
-		int kept_status = 0;
-		if (kept <= 0 || waitpid(kept, &kept_status, 0) != kept)
-			kept_status = -1;
-		DWORD kept_for = GetTickCount() - kept_from;
-		printf("NOTE an end that never finishes: status 0x%x after %lu ms\n", kept_status, (unsigned long)kept_for);
-		TEST_CHECK("port_host_interrupt", "an end that never finishes is ended by the interrupt signal after 15 s",
-			kept_status != -1 && (kept_status & 0x7f) == TEST_SIGINT && kept_for >= 14900 && kept_for < 45000);
-		if (kept_exit <= 0 || waitpid(kept_exit, &kept_status, 0) != kept_exit)
-			kept_status = -1;
-		TEST_CHECK("port_host_end_limit", "an end by exit that never finishes ends with its own status, the first one given",
-			kept_status == 0x600);
-	}
-#endif
-
-	/* the packed instructions: last, as they fill the list of places */
-	{
-		static const float one[4] = {1.5f, -2.0f, 3.0f, 0.25f}, two[4] = {2.0f, 4.0f, 0.5f, 8.0f}, product[4] = {3.0f, -8.0f, 1.5f, 2.0f};
-		unsigned char xmm0[16];
-		for (int i = 0; i < 16; i++)
-		{
-			xmm0[i] = ((const unsigned char *)one)[i];
-			g_area[0x124 + i] = ((const unsigned char *)two)[i];
-		}
-		long caught = g_caught;
-		multiply_unaligned(g_area + 0x121, xmm0);
-		g_resume = 0;
-		TEST_CHECK("port_sse_fixup_install", "a product with an unaligned operand is made", g_caught == caught &&
-			test_bytes_are(xmm0, (const unsigned char *)product, 16));
-		const int differ = packed_check<0>();
-		TEST_CHECK("port_sse_fixup_install", "each packed instruction gives the processor's own result and marks",
-			differ == 0 && g_caught == caught);
-		printf("NOTE packed instructions: %d of %d as the processor has them\n", TEST_PACKED_COUNT - differ, TEST_PACKED_COUNT);
-	}
-
-	{
-		places = 0;
-		moves = port_sse_fixup_moves(&places);
-		printf("NOTE moves made: %lu, at %lu places\n", moves, places);
-	}
+	test_packed_instructions(); /* last, since it fills the list of places */
+	unsigned long places = 0, moves = port_sse_fixup_moves(&places);
+	printf("NOTE moves made: %lu, at %lu places\n", moves, places);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

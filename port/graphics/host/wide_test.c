@@ -1,5 +1,5 @@
 /* port/graphics/host/wide_test.c: the Vulkan backend's record of a
-   triangle written from the SSE registers (graphics_vulkan.c's
+   triangle written from the SSE registers (vulkan/corners.h's
    port_vk_record_wide) on random draws, a host C test of
    test.py's (one folder down, so port/link.py, which links every C file
    one level under port/, never takes it into the game). Each draw has a

@@ -416,7 +416,7 @@ void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsi
 unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
 	UINT const *index, int lanes);
 
-/* ---- triangles (graphics_raster.c) ---- */
+/* ---- triangles (graphics_triangles.c, graphics_planes.c, graphics_raster.c) ---- */
 
 struct port_target;
 
@@ -456,7 +456,7 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive);
 int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	unsigned (*places)[3], unsigned room, unsigned *made);
 /* the same with the cut triangles too, from the draw's different vertices
-   and the order it names them in (graphics_raster.c says what is answered) */
+   and the order it names them in (graphics_triangles.c says what is answered) */
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
 	unsigned (**places)[3], unsigned made[5]);
@@ -474,7 +474,7 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
 /* the processors the program may run on */
 long port_raster_processors(void);
-/* graphics_raster.c's wait until every draw port_raster has queued is drawn. The device calls it
+/* graphics_queue.c's wait until every draw port_raster has queued is drawn. The device calls it
    through port_raster_wait before anything reads or writes memory a queued draw may still write, or
    reads what it counts: a software clear, the swizzled target's copy in rows (taken and given
    back), a visibility test's count, the present and the frame file, the locks of a texture, a cube
@@ -661,7 +661,7 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
    for twice count); how many are left */
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
 /* the draws with no depth test cut at the eye's plane
-   (graphics_raster.c): 1 when a triangle has a corner of no finite place
+   (graphics_triangles.c): 1 when a triangle has a corner of no finite place
    or one not past PORT_EYE_NEAR; the triangles with such a corner left
    out, the rest cut where w reaches PORT_EYE_NEAR, into out (room for
    twice count); how many are left */
@@ -693,7 +693,7 @@ void port_queued_copy_counts(unsigned long counts[4]);
 unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
 	struct port_triangle *between, float largest);
 /* the guard lines: a triangle with a corner more than PORT_GUARD pixels
-   from the window's first pixel in x or in y is cut there (graphics_raster.c),
+   from the window's first pixel in x or in y is cut there (graphics_triangles.c),
    so the drawing backend's host device, whose viewport reaches
    PORT_HOST_VIEWPORT_HALF pixels each way, cuts none itself.
    port_guard_count: how many of the triangles are cut (each into five at
@@ -733,7 +733,7 @@ extern unsigned char *port_close_map;
 int port_triangle_perspective(struct port_triangle const *triangle);
 
 /* the draws shared between the drawing threads so far, and the threads
-   (0 before the first large draw; graphics_raster.c) */
+   (0 before the first large draw; graphics_bands.c) */
 void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
 
 /* ---- the pixel stage (graphics_pixel.c) ---- */
@@ -875,7 +875,7 @@ int port_pixel_begin_ahead(struct port_pixel_state *state);
 /* (graphics_pixel.c) the device's near and far clip
    planes as the depth test reads them; 1 when it takes them (the far one
    past the near one, the near one not below 0), 0 when it keeps its own.
-   The cull at the assembly (graphics_raster.c) reads them through it */
+   The cull at the assembly (graphics_triangles.c) reads them through it */
 int port_pixel_clip_planes(float *near_plane, float *far_plane);
 /* the depth clip control on z: a pixel outside the range is left out unless
    0x10 (the clamp) is set without bit 0 */
@@ -896,7 +896,7 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
 void port_texels_fours(uint32_t const *texels, DWORD width, DWORD height, BYTE *out);
 /* a triangle's texture coordinate planes on the screen: each stage's four
    coordinates' change across one pixel (x, then y), taken through the
-   three corners as the rasteriser takes its planes (graphics_raster.c) */
+   three corners as the rasteriser takes its planes (graphics_planes.c) */
 void port_triangle_texture_planes(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4]);
 /* a triangle's depth plane with the depth on w, as the rasteriser takes
    it: one over w at the first corner, its change across one pixel (x,
@@ -1046,7 +1046,7 @@ DWORD const (*port_pixel_push_holding(void))[4];
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
-/* the compiled pixel program (graphics_pixel.c): made once a draw from the state, a band's part of
+/* the compiled pixel program (graphics_plan.c): made once a draw from the state, a band's part of
    it per band (PORT_RASTER_BANDS at most, graphics_raster.c's), and a pixel through it as through
    port_pixel_shade, port_pixel_lods_at and port_pixel_finish. The mode is HALO2_PORT_PIXEL_PLAN's;
    port_pixel_rounds_nearest whether the host rounds a channel's byte to the nearest, ties to even */
@@ -1685,7 +1685,7 @@ struct port_shader_key
 	   HALO2_PORT_VULKAN_FIRST_LANE is 0 (graphics_vulkan.c sets it) */
 	DWORD first_lane;
 	/* 1 where the draw goes through a stipple pattern with a
-	   hole in it (graphics_vulkan.c's port_vk_stipple_of): the shader
+	   hole in it (vulkan/shaders.h's port_vk_stipple_of): the shader
 	   leaves out the pixels whose bit is 0 before anything else */
 	DWORD stipple;
 	/* what the draw settles of each stage's texel reads (its
@@ -1726,7 +1726,7 @@ struct port_shader_key
 #define PORT_FIXED_DIVISORS 24        /* an image of fours' divisors, two bits (graphics_shader.c's port_four_divisors) */
 /* an open shape: how its levels of detail are read is the
    draw's, from the uniform buffer, and the bits for it are 0. It draws as
-   each of the shapes that settle them does (graphics_vulkan.c,
+   each of the shapes that settle them does (vulkan/pipelines.h,
    port_vk_open_shape) */
 #define PORT_FIXED_LEVELS_OPEN 0x4000000u
 /* the most reads along the slant, less one, two bits (port_sampler_spread):
@@ -2124,6 +2124,8 @@ enum port_time_counted
 /* a render pass begun on this framebuffer (a handle's bits), a barrier or
    a copy recorded (graphics_vulkan.c) */
 void port_time_pass(uint64_t framebuffer);
+/* those begun so far, for merge_test.cpp */
+unsigned long port_time_passes(void);
 void port_time_count(int what);
 void port_time_enter(int part);
 void port_time_leave(void);

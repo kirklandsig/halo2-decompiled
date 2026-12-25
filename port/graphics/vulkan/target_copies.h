@@ -1,6 +1,6 @@
 /* port/graphics/vulkan/target_copies.h: a target read as a texture through a copy made on the card: the target drawn into, a depth buffer's words */
 
-static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t layout);
+static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout);
 
 /* what is read: PORT_VK_COPY_TARGET, a colour target as it was before the
    draw (below); PORT_VK_COPY_DEPTH, a depth buffer's words as colours;
@@ -118,7 +118,7 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
 	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
 		return NULL;
 	port_vk_layout(held, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	port_vk_texture_layout(port_vk_commands, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	memset(&region, 0, sizeof(region));
 	region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	region.srcSubresource.layerCount = 1;
@@ -131,7 +131,7 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
 	port_vk_close_pass();
 	vkCmdCopyImage(port_vk_commands, held->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture->image,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	port_vk_texture_layout(port_vk_commands, texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	texture->snapshot_of = held;
 	texture->snapshot_at = draw;
 	texture->used_at = draw;
@@ -193,11 +193,11 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	region.imageExtent.depth = 1;
 	port_vk_memory_barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
 		VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	port_vk_texture_layout(port_vk_commands, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	port_time_count(PORT_COUNT_COPIES);
 	vkCmdCopyBufferToImage(port_vk_commands, port_vk_words_buffer, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		1, &region);
-	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	port_vk_texture_layout(port_vk_commands, texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	texture->snapshot_of = held;
 	texture->snapshot_at = draw;
 	texture->snapshot_changes = held->changes;

@@ -1,0 +1,140 @@
+"""One link: what was asked for, the folder it works in, and what its steps have found so far."""
+
+import collections
+import sys
+import time
+
+from .commands import game_command, load_probe, microsoft_names, object_flags
+from .common import ROOT, expand_files, from_root, say, write_table
+from .link_copies import Renames
+from .names import c_name, demangle_all
+from .port_files import one_object_twice, port_link_files
+from .stand_ins import choose_stand_ins, game_build_defined
+from .tag_folder import HELD, hold_tag
+from .tools_needed import stop_without_tools
+
+
+class Link:
+    """The steps of port/link.py share one of these. Each step reads what the ones before it left here and adds its own:
+
+    asked for       args; probe, port/probe.py; out, the tag's folder; files, the game's source files
+    commands        syntax_cmd, the probe's; compile_cmd, the objects'; flags, in words where they come from; microsoft, whether
+                    the objects carry Microsoft names
+    objects         results, a dict a game file, and built, those with an object; port_results and port_built, the same of the
+                    port's own files and of what the link makes for itself; source_of, {object: its file}; port_objects, the
+                    port's objects; symbols_of_file, {object: its symbols} of the game's as they were compiled
+    what is read    index, a SourceIndex of the source's text; host, a Host of the PC's libraries
+    for the linkers tables, {object: its symbols}; paths, the files they take, one for each of keys(); renames, a Renames;
+                    link_names and unlink, {a name: the one the linkers read} and back; runtime_calls and replaced, rows
+    two definitions doubles, choices, taken, starts, doubled_known, doubled_sizes and doubled_wrong (doubled.py); joined, gone,
+                    not_joined and past (joined_names.py); program, a whole.Program
+    missing names   host_missing, what the PC's libraries leave undefined; image_defines and image_sizes, what the program has;
+                    symbols, plain, rows and grouping (undefined.py); lacks, lacking, missing_known, must_be_whole and
+                    lack_refused (doubled.py); functions and stand_in_globals, what gets a stand-in, and unanswered, what none
+    the program     program_file; linked and made, whether the plain link and it went well; the notes on each
+    for Windows     windows_lacks, windows_lacking, windows_missing, windows_holds, needed_left_out, differ
+    a player's start    early, the EarlyRun; started, whether a run has begun; start_key; changed, the files that changed meanwhile
+    the end         left_out, port-left-out.tsv's rows; interrupted, the runs Ctrl+C ended; compiled_after, seconds; lines, the
+                    summary's by their subject; record, for results.json"""
+
+    def __init__(self, args):
+        self.args, self.probe, self.began = args, load_probe(), time.monotonic()
+        self.out = ROOT / "build" / "port" / args.tag
+        self.results, self.built, self.port_results, self.port_built = [], [], [], []
+        self.tables, self.paths, self.link_names, self.unlink = {}, [], {}, {}
+        self.renames, self.runtime_calls, self.replaced = Renames(), [], []
+        self.doubles, self.choices, self.taken, self.program = {}, [], {}, None
+        self.doubled_wrong, self.joined, self.gone, self.not_joined, self.past = [], [], [], [], []
+        self.host_missing, self.image_defines, self.image_sizes = None, set(), {}
+        self.lacks, self.lacking, self.must_be_whole, self.lack_refused = [], [], False, False
+        self.rows, self.functions, self.stand_in_globals, self.unanswered = [], [], [], set()
+        self.linked, self.made, self.early, self.started = False, False, None, False
+        self.link_note, self.host_note, self.groups_note, self.run_note, self.debug_note = "no objects", "", "", "", ""
+        self.windows_lacks, self.windows_lacking, self.windows_missing, self.windows_holds, self.differ = [], [], [], None, []
+        self.left_out, self.needed_left_out, self.interrupted, self.changed = [], [], [], []
+        self.lines = collections.defaultdict(list)
+        self.record = {"compiler": args.compiler, "target": args.target if args.compiler == "clang" else None}
+
+    def tell(self, subject, *lines):
+        """Lines for the summary, which report.py puts in its own order by their subject."""
+        self.lines[subject].extend(line for line in lines if line)
+
+    def seconds(self):
+        return time.monotonic() - self.began
+
+    def list(self, name, columns, rows):
+        """One of the link's lists, in its folder."""
+        write_table(self.out / name, columns, rows)
+
+    # ---- the objects
+
+    @property
+    def everything(self):
+        """The results of every object of the link, in the linkers' order: the game's, then the port's."""
+        return self.built + self.port_built
+
+    def keys(self):
+        return [r["object"] for r in self.everything]
+
+    def settle(self):
+        """Once the objects are made, or some of them made anew: which file each comes from, and which are the port's."""
+        self.source_of = dict((r["object"], r["file"]) for r in self.everything)
+        self.port_objects = set(r["object"] for r in self.port_built)
+
+    def file_of(self, obj):
+        return self.source_of.get(obj, obj)
+
+    def add_object(self, source, path, symbols):
+        """An object the link made for itself, which joins the port's."""
+        name = from_root(path)
+        self.port_built.append({"file": from_root(source), "status": "built", "object": name})
+        self.tables[name] = symbols
+        self.paths.append(path)
+        self.settle()
+
+    def readable(self, names):
+        """{name: the name a person reads}. A C name of a Microsoft target loses its decoration."""
+        plain = demangle_all(sorted(names))
+        if self.microsoft:
+            plain.update((n, c_name(n)) for n in names if not n.startswith("?"))
+        return plain
+
+    @property
+    def whole_game(self):
+        """Whether the link was asked for every game file."""
+        return set(expand_files(["src/*.cpp"])) <= set(r["file"] for r in self.results)
+
+
+def stop(why):
+    sys.exit("port/link.py: stopped before building anything: %s" % why)
+
+
+def open_link(args):
+    """A Link ready for its first step: its tools are there, its commands made and its folder held. What cannot work stops
+    link.py here, before anything is built."""
+    link = Link(args)
+    stop_without_tools(args, link.probe)
+    clash = one_object_twice(port_link_files())
+    if clash:
+        stop(clash)
+    link.files = expand_files(args.files)
+    if not link.files:
+        stop("no file matches %s" % " ".join(args.files))
+    link.probe.ensure_shims()
+    link.syntax_cmd, link.flags = game_command(args, link.probe)
+    link.microsoft = microsoft_names(args)
+    for line in choose_stand_ins(args, game_build_defined(link.syntax_cmd), link.files):
+        say(line)
+    link.compile_cmd = [word for word in link.syntax_cmd if word != "-fsyntax-only"]
+    added = object_flags(args, link.compile_cmd)
+    if added:
+        link.compile_cmd += added
+        link.flags += ", the objects with %s (GCC_OBJECT_FLAGS)" % " ".join(added)
+    (link.out / "obj").mkdir(parents=True, exist_ok=True)
+    held = hold_tag(link.out)                          # until this process ends, and the game it starts
+    if held is None:
+        stop("another link.py builds in, or plays from, %s. Wait until it has ended, or name a folder of your own with --tag" %
+             from_root(link.out))
+    HELD[:] = [held] if held >= 0 else []
+    say("port link: %d files, %s (flags: %s), tag %s" % (len(link.files), args.compiler, link.flags, args.tag))
+    return link

@@ -1,0 +1,502 @@
+/* port/window/window_map.c: which key, mouse button or motion of the mouse
+   drives which part of the gamepad. The port has a map of its own; a player
+   changes it, or gives a whole one, in a line of text (README.md, "Your own
+   keys" and "The map"):
+
+       lefttrigger:f, white:v, rightstick:mouseright
+       keyboard,my map,a:space,b:q,...
+
+   The first form is a list of changes. A button it names has just the keys the
+   line gives it, a key it gives away is taken from the button that had it, and
+   all else stays. The second one, which begins with the word keyboard, is a
+   whole map in the form of the gamepads' lines (port/runtime/README.md, "Maps
+   for pads with another layout"): what it leaves out does nothing.
+
+   The lines are read one after the other, each into the map as it is by then.
+   A part of a line that cannot be read is left out, and a line of the log says
+   which one and what would be right. check-pc looks for those lines by their
+   first words (port/runtime/windows/pc_check.c, port/runtime/linux/check-pc.sh). */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "window_parts.h"
+
+/* the port's own map (README.md, "The controls") */
+static const char port_window_default_map[] =
+	"keyboard,default,"
+	"a:space,a:enter,b:q,b:backspace,x:e,x:r,y:1,y:wheelup,y:wheeldown,"
+	"rightshoulder:g,leftshoulder:f,lefttrigger:mouseright,righttrigger:mouseleft,"
+	"dpup:up,dpdown:down,dpleft:left,dpright:right,start:escape,back:tab,"
+	"leftstick:lctrl,leftstick:c,rightstick:mousemiddle,rightstick:z,"
+	"-lefty:w,+lefty:s,-leftx:a,+leftx:d,walk:lshift,"
+	"rightx:mousex,righty:mousey,-righty:i,+righty:k,-rightx:j,+rightx:l,";
+
+/* ---- the names ---- */
+
+/* what a map drives, in the names of a gamepad's line, and in plain words
+   where those say little: the console's pad has a black and a white button,
+   and in such a line up is minus */
+static const struct
+{
+	const char *name, *plain;
+} port_window_elements[PORT_WINDOW_ELEMENTS] = {
+	{"a", "a"}, {"b", "b"}, {"x", "x"}, {"y", "y"}, {"rightshoulder", "black"}, {"leftshoulder", "white"},
+	{"lefttrigger", "lefttrigger"}, {"righttrigger", "righttrigger"},
+	{"dpup", "dpup"}, {"dpdown", "dpdown"}, {"dpleft", "dpleft"}, {"dpright", "dpright"},
+	{"start", "start"}, {"back", "back"}, {"leftstick", "leftstick"}, {"rightstick", "rightstick"},
+	{"+leftx", "leftstickright"}, {"-leftx", "leftstickleft"}, {"+lefty", "leftstickdown"}, {"-lefty", "leftstickup"},
+	{"+rightx", "rightstickright"}, {"-rightx", "rightstickleft"}, {"+righty", "rightstickdown"},
+	{"-righty", "rightstickup"},
+	{"leftx", "leftx"}, {"lefty", "lefty"}, {"rightx", "rightx"}, {"righty", "righty"}, {"walk", "walk"}};
+
+/* the keys by the USB standard's numbers (window_backend.h), and the mouse.
+   Letters, digits and the keys that are only numbered have no row
+   (port_window_key_numbered) */
+static const struct
+{
+	const char *name;
+	unsigned char kind;
+	unsigned short code;
+} port_window_inputs[] = {
+	{"mouseleft", PORT_WINDOW_BUTTON, 1}, {"mousemiddle", PORT_WINDOW_BUTTON, 2}, {"mouseright", PORT_WINDOW_BUTTON, 3},
+	{"mouse4", PORT_WINDOW_BUTTON, 4}, {"mouse5", PORT_WINDOW_BUTTON, 5},
+	{"wheelup", PORT_WINDOW_WHEEL, 1}, {"wheeldown", PORT_WINDOW_WHEEL, 2},
+	{"mousex", PORT_WINDOW_MOTION, 0}, {"mousey", PORT_WINDOW_MOTION, 1},
+	{"space", PORT_WINDOW_KEY, 44}, {"enter", PORT_WINDOW_KEY, 40}, {"return", PORT_WINDOW_KEY, 40},
+	{"escape", PORT_WINDOW_KEY, 41}, {"backspace", PORT_WINDOW_KEY, 42}, {"tab", PORT_WINDOW_KEY, 43},
+	{"lshift", PORT_WINDOW_KEY, 225}, {"rshift", PORT_WINDOW_KEY, 229}, {"lctrl", PORT_WINDOW_KEY, 224},
+	{"rctrl", PORT_WINDOW_KEY, 228}, {"lalt", PORT_WINDOW_KEY, 226}, {"ralt", PORT_WINDOW_KEY, 230},
+	{"lgui", PORT_WINDOW_KEY, 227}, {"rgui", PORT_WINDOW_KEY, 231},
+	{"up", PORT_WINDOW_KEY, 82}, {"down", PORT_WINDOW_KEY, 81}, {"left", PORT_WINDOW_KEY, 80},
+	{"right", PORT_WINDOW_KEY, 79}, {"insert", PORT_WINDOW_KEY, 73}, {"delete", PORT_WINDOW_KEY, 76},
+	{"home", PORT_WINDOW_KEY, 74}, {"end", PORT_WINDOW_KEY, 77}, {"pageup", PORT_WINDOW_KEY, 75},
+	{"pagedown", PORT_WINDOW_KEY, 78}, {"minus", PORT_WINDOW_KEY, 45}, {"equals", PORT_WINDOW_KEY, 46},
+	{"leftbracket", PORT_WINDOW_KEY, 47}, {"rightbracket", PORT_WINDOW_KEY, 48}, {"backslash", PORT_WINDOW_KEY, 49},
+	{"semicolon", PORT_WINDOW_KEY, 51}, {"apostrophe", PORT_WINDOW_KEY, 52}, {"grave", PORT_WINDOW_KEY, 53},
+	{"comma", PORT_WINDOW_KEY, 54}, {"period", PORT_WINDOW_KEY, 55}, {"slash", PORT_WINDOW_KEY, 56},
+	{"capslock", PORT_WINDOW_KEY, 57}, {"numlock", PORT_WINDOW_KEY, 83}, {"scrolllock", PORT_WINDOW_KEY, 71},
+	{"printscreen", PORT_WINDOW_KEY, 70}, {"pause", PORT_WINDOW_KEY, 72},
+	{"kp_enter", PORT_WINDOW_KEY, 88}, {"kp_plus", PORT_WINDOW_KEY, 87}, {"kp_minus", PORT_WINDOW_KEY, 86},
+	{"kp_multiply", PORT_WINDOW_KEY, 85}, {"kp_divide", PORT_WINDOW_KEY, 84}, {"kp_period", PORT_WINDOW_KEY, 99}};
+
+#define PORT_WINDOW_INPUTS (sizeof(port_window_inputs) / sizeof(port_window_inputs[0]))
+
+static int port_window_lower(int c)
+{
+	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+}
+
+int port_window_named(const char *text, size_t length, const char *name)
+{
+	size_t i;
+	for (i = 0; i < length; i++)
+		if (!name[i] || port_window_lower((unsigned char)text[i]) != name[i])
+			return 0;
+	return name[length] == 0;
+}
+
+/* a whole number of up to four digits below LIMIT, or -1 */
+static int port_window_number(const char *text, size_t length, int limit)
+{
+	int value = 0;
+	size_t i;
+	if (!length || length > 4)
+		return -1;
+	for (i = 0; i < length; i++)
+	{
+		if (text[i] < '0' || text[i] > '9')
+			return -1;
+		value = value * 10 + (text[i] - '0');
+	}
+	return value < limit ? value : -1;
+}
+
+/* the keys whose numbers follow from their names: a letter, a digit, f1 to
+   f12, kp0 to kp9, and keyN for any key by its number; or -1 */
+static int port_window_key_numbered(const char *text, size_t length)
+{
+	const int first = length ? port_window_lower((unsigned char)text[0]) : 0;
+	int number;
+	if (length == 1 && first >= 'a' && first <= 'z')
+		return 4 + first - 'a';
+	if (length == 1 && first >= '0' && first <= '9')
+		return first == '0' ? 39 : 30 + first - '1';
+	if (first == 'f' && (number = port_window_number(text + 1, length - 1, 13)) > 0)
+		return 58 + number - 1;
+	if (length == 3 && port_window_named(text, 2, "kp") && (number = port_window_number(text + 2, 1, 10)) >= 0)
+		return number ? 89 + number - 1 : 98;
+	if (length > 3 && port_window_named(text, 3, "key"))
+		return port_window_number(text + 3, length - 3, PORT_WINDOW_KEYS);
+	return -1;
+}
+
+int port_window_input_named(const char *text, size_t length, struct port_window_input *input)
+{
+	const int key = port_window_key_numbered(text, length);
+	size_t i;
+	input->reversed = length > 1 && text[length - 1] == '~';
+	input->kind = PORT_WINDOW_KEY;
+	input->code = (unsigned short)key;
+	if (key >= 0)
+		return 1;
+	length -= input->reversed;
+	for (i = 0; i < PORT_WINDOW_INPUTS; i++)
+		if (port_window_named(text, length, port_window_inputs[i].name))
+		{
+			input->kind = port_window_inputs[i].kind;
+			input->code = port_window_inputs[i].code;
+			return !input->reversed || input->kind == PORT_WINDOW_MOTION;
+		}
+	return 0;
+}
+
+/* ---- the lines ---- */
+
+/* a piece of a line, which ends by its length */
+struct port_window_piece
+{
+	const char *at;
+	size_t length;
+};
+
+/* the piece's place of its first C, or its length */
+static size_t port_window_until(struct port_window_piece piece, char c)
+{
+	size_t length = 0;
+	while (length < piece.length && piece.at[length] != c)
+		length++;
+	return length;
+}
+
+/* LENGTH letters from AT, without the blanks at their two ends */
+static struct port_window_piece port_window_trimmed(const char *at, size_t length)
+{
+	struct port_window_piece piece = {at, length};
+	while (piece.length && strchr(" \t\r\n", piece.at[0]))
+	{
+		piece.at++;
+		piece.length--;
+	}
+	while (piece.length && strchr(" \t\r\n", piece.at[piece.length - 1]))
+		piece.length--;
+	return piece;
+}
+
+/* the next field of a line, which commas part; 0 behind the last one */
+static int port_window_field(struct port_window_piece *line, struct port_window_piece *field)
+{
+	const size_t length = port_window_until(*line, ',');
+	if (!line->at)
+		return 0;
+	*field = port_window_trimmed(line->at, length);
+	line->at = length < line->length ? line->at + length + 1 : NULL;
+	line->length = line->at ? line->length - length - 1 : 0;
+	return 1;
+}
+
+/* a line can be for one system alone: platform:Windows, platform:Linux */
+static int port_window_is_platform(struct port_window_piece field, int *here)
+{
+	const size_t colon = port_window_until(field, ':');
+	const struct port_window_piece word = port_window_trimmed(field.at, colon);
+	struct port_window_piece system;
+	if (colon == field.length || !port_window_named(word.at, word.length, "platform"))
+		return 0;
+	system = port_window_trimmed(field.at + colon + 1, field.length - colon - 1);
+#ifdef _WIN32
+	*here = port_window_named(system.at, system.length, "windows");
+#else
+	*here = port_window_named(system.at, system.length, "linux");
+#endif
+	return 1;
+}
+
+/* a gamepad's line begins with the pad's number of 32 digits, or with the
+   word xinput. A file of a player's may hold both kinds, and each side reads
+   its own */
+static int port_window_is_gamepads(struct port_window_piece first)
+{
+	size_t i;
+	if (port_window_named(first.at, first.length, "xinput"))
+		return 1;
+	for (i = 0; i < first.length; i++)
+		if (!strchr("0123456789abcdef", port_window_lower((unsigned char)first.at[i])))
+			return 0;
+	return first.length == 32;
+}
+
+/* whether a line is one for the keyboard of this system */
+static int port_window_is_for_keys(struct port_window_piece line)
+{
+	struct port_window_piece field;
+	int first = 1, here = 1;
+	if (!line.length || line.at[0] == '#')
+		return 0;
+	while (port_window_field(&line, &field))
+	{
+		if (first && port_window_is_gamepads(field))
+			return 0;
+		if (port_window_is_platform(field, &here) && !here)
+			return 0;
+		first = 0;
+	}
+	return 1;
+}
+
+/* ---- the pairs of a line, button:key ---- */
+
+static int port_window_element_named(struct port_window_piece name)
+{
+	int element;
+	for (element = 0; element < PORT_WINDOW_ELEMENTS; element++)
+		if (port_window_named(name.at, name.length, port_window_elements[element].name) ||
+			port_window_named(name.at, name.length, port_window_elements[element].plain))
+			return element;
+	return -1;
+}
+
+/* one more name behind those in TEXT */
+static void port_window_name_add(char *text, size_t room, const char *name)
+{
+	const size_t length = strlen(text);
+	snprintf(text + length, room - length, "%s%s", length ? ", " : "", name);
+}
+
+/* what is wrong with a name in the button's place */
+static void port_window_no_button(char *why, size_t room, struct port_window_piece button, struct port_window_piece key)
+{
+	struct port_window_input input;
+	char names[500] = "";
+	int element;
+	if (port_window_element_named(key) >= 0 && port_window_input_named(button.at, button.length, &input))
+	{
+		snprintf(why, room, "the button comes first, so write %.*s:%.*s", (int)key.length, key.at, (int)button.length,
+			button.at);
+		return;
+	}
+	for (element = 0; element < PORT_WINDOW_ELEMENTS; element++)
+		port_window_name_add(names, sizeof(names), port_window_elements[element].plain);
+	snprintf(why, room, "the part before the colon is no button of the gamepad. The buttons are %s", names);
+}
+
+/* and in the key's */
+static void port_window_no_key(char *why, size_t room)
+{
+	char names[700] = "";
+	size_t i;
+	for (i = 0; i < PORT_WINDOW_INPUTS; i++)
+		if (port_window_inputs[i].kind != PORT_WINDOW_MOTION)
+			port_window_name_add(names, sizeof(names), port_window_inputs[i].name);
+	snprintf(why, room, "the part behind the colon is no key. The keys are a to z, 0 to 9, f1 to f12, %s, kp0 to kp9, "
+		"and key0 to key%d for any key by its number", names, PORT_WINDOW_KEYS - 1);
+}
+
+/* what a pair binds: 1, or 0 with WHY it cannot be used and what would be right */
+static int port_window_pair(struct port_window_piece pair, unsigned own_key, struct port_window_binding *binding, char *why,
+	size_t room)
+{
+	const size_t colon = port_window_until(pair, ':');
+	struct port_window_piece button, key;
+	int element, by_mouse;
+	if (colon == pair.length)
+	{
+		snprintf(why, room, "it has no colon. Write button:key, as in a:space; a whole map begins with the word keyboard "
+			"and a comma");
+		return 0;
+	}
+	button = port_window_trimmed(pair.at, colon);
+	key = port_window_trimmed(pair.at + colon + 1, pair.length - colon - 1);
+	element = port_window_element_named(button);
+	by_mouse = element >= PORT_WINDOW_AXES && element < PORT_WINDOW_WALK;
+	why[0] = 0;
+	if (port_window_until(key, ':') < key.length)
+		snprintf(why, room, "it has two colons. A comma goes between two pairs, as in a:space, b:q");
+	else if (element < 0)
+		port_window_no_button(why, room, button, key);
+	else if (!port_window_input_named(key.at, key.length, &binding->input))
+		port_window_no_key(why, room);
+	else if (by_mouse && binding->input.kind != PORT_WINDOW_MOTION)
+		snprintf(why, room, "%.*s is a stick moved by the mouse, by mousex or mousey. A key pushes a stick to one side: "
+			"leftstickup, rightstickleft and so on", (int)button.length, button.at);
+	else if (!by_mouse && binding->input.kind == PORT_WINDOW_MOTION)
+		snprintf(why, room, "the mouse's motion moves a stick alone: leftx, lefty, rightx or righty");
+	else if (binding->input.kind == PORT_WINDOW_KEY && binding->input.code == own_key)
+		snprintf(why, room, "%.*s switches the full screen. HALO2_PORT_WINDOW_FULLSCREEN_KEY gives that another key",
+			(int)key.length, key.at);
+	binding->element = (unsigned char)element;
+	return !why[0];
+}
+
+static int port_window_same_input(const struct port_window_binding *a, const struct port_window_binding *b)
+{
+	return a->input.kind == b->input.kind && a->input.code == b->input.code;
+}
+
+/* one more binding, once; 0 when the map is full */
+static int port_window_map_add(struct port_window_map *map, const struct port_window_binding *binding)
+{
+	int i;
+	for (i = 0; i < map->count; i++)
+		if (map->bindings[i].element == binding->element && port_window_same_input(&map->bindings[i], binding))
+			return 1;
+	if (map->count == PORT_WINDOW_BINDINGS)
+		return 0;
+	map->bindings[map->count++] = *binding;
+	return 1;
+}
+
+/* the pairs of a line, behind its first two words when it is a whole map */
+static void port_window_map_pairs(struct port_window_map *map, struct port_window_piece line, unsigned own_key)
+{
+	struct port_window_piece pair;
+	struct port_window_binding binding;
+	char why[900], note[1100];
+	int here;
+	while (port_window_field(&line, &pair))
+	{
+		if (!pair.length || port_window_is_platform(pair, &here))
+			continue;
+		if (port_window_pair(pair, own_key, &binding, why, sizeof(why)))
+		{
+			if (port_window_map_add(map, &binding))
+				continue;
+			snprintf(why, sizeof(why), "a map holds %d pairs at most", PORT_WINDOW_BINDINGS);
+		}
+		snprintf(note, sizeof(note), "map: \"%.*s\" is left out: %s", pair.length < 100 ? (int)pair.length : 100, pair.at, why);
+		port_window_note(note);
+	}
+}
+
+/* ---- the map ---- */
+
+static int port_window_drives(const struct port_window_map *map, int element)
+{
+	int i;
+	for (i = 0; i < map->count; i++)
+		if (map->bindings[i].element == element)
+			return 1;
+	return 0;
+}
+
+static int port_window_gives(const struct port_window_map *map, const struct port_window_binding *binding)
+{
+	int i;
+	for (i = 0; i < map->count; i++)
+		if (port_window_same_input(&map->bindings[i], binding))
+			return 1;
+	return 0;
+}
+
+/* whether nothing drives this part of the gamepad: a stick's side has the
+   mouse as well */
+static int port_window_is_bare(const struct port_window_map *map, int element)
+{
+	const int side = element - PORT_WINDOW_HALVES;
+	return !port_window_drives(map, element) &&
+		!(side >= 0 && side < 8 && port_window_drives(map, PORT_WINDOW_AXES + side / 2));
+}
+
+/* a line's changes made: the buttons they name lose the keys they had, and
+   every button loses the keys they give away */
+static void port_window_map_change(struct port_window_map *map, const struct port_window_map *changes)
+{
+	const struct port_window_map before = *map;
+	char bare[500] = "", note[600];
+	int i;
+	map->count = 0;
+	for (i = 0; i < before.count; i++)
+		if (!port_window_drives(changes, before.bindings[i].element) && !port_window_gives(changes, &before.bindings[i]))
+			map->bindings[map->count++] = before.bindings[i];
+	for (i = 0; i < changes->count; i++)
+		port_window_map_add(map, &changes->bindings[i]);
+	if (changes->count && !strstr(map->name, ", changed"))
+		snprintf(map->name, sizeof(map->name), "%.50s, changed", before.name);
+	/* a player who gives a key away may not think of what it did before */
+	for (i = 0; i < PORT_WINDOW_ELEMENTS; i++)
+		if (port_window_is_bare(map, i) && !port_window_is_bare(&before, i))
+			port_window_name_add(bare, sizeof(bare), port_window_elements[i].plain);
+	if (bare[0])
+	{
+		snprintf(note, sizeof(note), "map: no key is left for %s, since other buttons were given theirs", bare);
+		port_window_note(note);
+	}
+}
+
+/* one line read into the map; 0 when it is none for the keyboard of this system */
+static int port_window_map_line(struct port_window_map *map, const char *text, size_t length, unsigned own_key)
+{
+	/* some editors put a mark at the start of a file (UTF-8's) */
+	const size_t mark = length >= 3 && memcmp(text, "\xef\xbb\xbf", 3) == 0 ? 3 : 0;
+	struct port_window_piece line = port_window_trimmed(text + mark, length - mark), first, name;
+	struct port_window_map read;
+	if (!port_window_is_for_keys(line))
+		return 0;
+	first = port_window_trimmed(line.at, port_window_until(line, ','));
+	read.count = 0;
+	if (port_window_named(first.at, first.length, "keyboard"))
+	{
+		read.name[0] = 0;
+		port_window_field(&line, &first);
+		if (port_window_field(&line, &name))
+			snprintf(read.name, sizeof(read.name), "%.*s", name.length < 60 ? (int)name.length : 60, name.at);
+		port_window_map_pairs(&read, line, own_key);
+		*map = read;
+	}
+	else
+	{
+		port_window_map_pairs(&read, line, own_key);
+		port_window_map_change(map, &read);
+	}
+	return 1;
+}
+
+/* the lines of HALO2_PORT_WINDOW_MAP_FILE */
+static void port_window_map_file(struct port_window_map *map, const char *path, unsigned own_key)
+{
+	static char line[4096];
+	FILE *file = fopen(path, "r");
+	char note[260];
+	int found = 0;
+	if (file)
+	{
+		while (fgets(line, sizeof(line), file))
+			found |= port_window_map_line(map, line, strlen(line), own_key);
+		fclose(file);
+	}
+	if (found)
+		return;
+	snprintf(note, sizeof(note), file ? "map: the file %.100s has no line for the keyboard on this system" :
+		"map: the file %.100s cannot be read, so its keys do not count. See whether it is there under that name", path);
+	port_window_note(note);
+}
+
+/* the lines of HALO2_PORT_WINDOW_MAP: one in the settings file; a variable of
+   the environment can hold more */
+static void port_window_map_setting(struct port_window_map *map, const char *lines, unsigned own_key)
+{
+	int found = 0;
+	while (*lines)
+	{
+		const char *end = strchr(lines, '\n');
+		const size_t length = end ? (size_t)(end - lines) : strlen(lines);
+		found |= port_window_map_line(map, lines, length, own_key);
+		lines += length + (end != NULL);
+	}
+	if (!found)
+		port_window_note("map: HALO2_PORT_WINDOW_MAP has no line for the keyboard on this system");
+}
+
+void port_window_map_read(struct port_window_map *map, unsigned own_key)
+{
+	const char *path = port_window_setting("HALO2_PORT_WINDOW_MAP_FILE");
+	const char *lines = port_window_setting("HALO2_PORT_WINDOW_MAP");
+	/* (the full-screen key may be one of these: it is the window's then, and no
+	   fault of a line of the player's) */
+	port_window_map_line(map, port_window_default_map, sizeof(port_window_default_map) - 1, PORT_WINDOW_KEYS);
+	if (path)
+		port_window_map_file(map, path, own_key);
+	if (lines)
+		port_window_map_setting(map, lines, own_key);
+}

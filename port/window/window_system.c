@@ -14,8 +14,8 @@
    desktop less its task bar, less the window's frame; the window centred
    in the work area), with a frame the player can drag to resize it, each frame stretched into it by
    the graphics library's device-independent bitmap call (the picture
-   fitted with black bars round it, window.c; with the linear or sharp
-   filter, HALO2_PORT_WINDOW_FILTER, the picture blended by window.c's own
+   fitted with black bars round it, window_draw.c; with the linear or sharp
+   filter, HALO2_PORT_WINDOW_FILTER, the picture blended by window_draw.c's own
    drawing at its size and handed over by the same call at one to one), the window's messages taken
    on the presenting thread: the keys by their scan codes (turned into the
    USB HID usages the map uses), the mouse's buttons and wheel, its

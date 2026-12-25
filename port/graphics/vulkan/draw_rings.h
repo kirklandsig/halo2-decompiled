@@ -301,8 +301,6 @@ static int port_vk_pixel_draw_ready(void)
 				return 0;
 			}
 	}
-	if (port_vk_depth_format)
-		port_vk_pass_make(1, 1, &port_vk_both_pass);
 	port_vk_pixel_drawing = 1;
 	port_vk_shapes_begin();
 	return 1;

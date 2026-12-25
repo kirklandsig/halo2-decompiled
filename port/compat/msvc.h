@@ -123,7 +123,7 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("dmb ish" : : 
 #endif
 
 /* The loop polls plain memory written by another thread. Keep clang
-   from moving the load out of the loop. probe.py --waits checks the list. */
+   from moving the load out of the loop. plain_waits.py checks the list. */
 #if defined(__cplusplus) && defined(__clang__)
 #define PORT_WAITS __attribute__((optnone, noinline))
 void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAITS; /* g_cache_copy_globals.done */

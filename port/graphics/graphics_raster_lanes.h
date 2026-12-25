@@ -63,7 +63,7 @@ PORT_W_INLINE wide_ivec PORT_W(stencil)(struct port_pixel_state const *pixel, DW
 	return (words & ~mask) | (value & mask);
 }
 
-/* a blend factor's PART, a pixel a lane (graphics_pixel.c's
+/* a blend factor's PART, a pixel a lane (graphics_plan.c's
    port_plan_factor, a part a vector) */
 PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_vec const d[4], float const k[4], int part)
 {
@@ -126,20 +126,20 @@ PORT_W_INLINE void PORT_W(inputs_of)(struct port_raster_wide const *w, struct PO
 		for (i = 0; i < 3; i++)
 			share[i] *= sum;
 #define PORT_W_SHARED(a, b, c) (port_w_splat(a) * share[0] + port_w_splat(b) * share[1] + port_w_splat(c) * share[2])
-		if (w->reads & PORT_RASTER_WIDE_V0)
+		if (w->reads & PORT_WIDE_READS_V0)
 			for (c = 0; c < 4; c++)
 				in[c] = PORT_W_SHARED(w->triangle->color[0][c], w->triangle->color[1][c], w->triangle->color[2][c]);
 		for (k = 0; k < w->group_count; k++)
 		{
 			int group = w->groups[k];
 			float const *corner[3];
-			if ((!group && !(w->reads & PORT_RASTER_WIDE_V1)) || (skip >> group & 1))
+			if ((!group && !(w->reads & PORT_WIDE_READS_V1)) || (skip >> group & 1))
 				continue;
 			for (i = 0; i < 3; i++)
 				corner[i] = port_part(w->triangle, i, 4 * group);
 			for (c = 0; c < 4; c++)
 			{
-				if (c == 2 && group && !(w->reads & (PORT_RASTER_WIDE_R << (group - 1))))
+				if (c == 2 && group && !(w->reads & (PORT_WIDE_READS_R << (group - 1))))
 					continue;
 				in[4 + 4 * group + c] = PORT_W_SHARED(corner[0][c], corner[1][c], corner[2][c]);
 			}
@@ -152,7 +152,7 @@ PORT_W_INLINE void PORT_W(inputs_of)(struct port_raster_wide const *w, struct PO
 	{
 		wide_vec at = port_w_float(*(wide_ivec const *)p->column) - port_w_splat(w->fx);
 		wide_vec down = port_w_float(*(wide_ivec const *)p->row) - port_w_splat(w->fy);
-		if (w->reads & PORT_RASTER_WIDE_V0)
+		if (w->reads & PORT_WIDE_READS_V0)
 			for (c = 0; c < 4; c++)
 				in[c] = port_w_splat(w->triangle->color[0][c]) + port_w_splat(w->color_dx[c]) * at +
 					port_w_splat(w->color_dy[c]) * down;
@@ -160,7 +160,7 @@ PORT_W_INLINE void PORT_W(inputs_of)(struct port_raster_wide const *w, struct PO
 		{
 			int group = w->groups[k];
 			float const *corner = port_part(w->triangle, 0, 4 * group);
-			if ((!group && !(w->reads & PORT_RASTER_WIDE_V1)) || (skip >> group & 1))
+			if ((!group && !(w->reads & PORT_WIDE_READS_V1)) || (skip >> group & 1))
 				continue;
 			for (c = 0; c < 4; c++)
 				in[4 + 4 * group + c] = port_w_splat(corner[c]) + port_w_splat(w->part_dx[4 * group + c]) * at +
@@ -252,10 +252,10 @@ PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int
 	DWORD *pixels[PORT_WIDE_LANES], *depths[PORT_WIDE_LANES];
 	int c, bits = (1 << lanes) - 1, apart = adjacent == 2;
 	unsigned lane;
-	/* the pixels a texel's alpha of 0 leaves out (graphics_pixel.c's mark) */
+	/* the pixels a texel's alpha of 0 leaves out (PORT_PIXEL_LEFT_OUT) */
 	if (__builtin_expect(pixel->kill != 0, 0))
 	{
-		bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_RASTER_LEFT_OUT));
+		bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_PIXEL_LEFT_OUT));
 		if (!bits)
 			return 0;
 		if (apart && bits != PORT_W_ALL)
@@ -434,7 +434,7 @@ static __attribute__((noinline)) unsigned long PORT_W(out_apart)(struct port_ras
 #if PORT_WIDE_LANES == 8
 /* the inputs of the eight pixels from COLUMN of ROW on (OF: the triangle's
    numbers) as every way that weighs them has them, for the places of a pass's
-   columns and rows (graphics_pixel.c's port_even_places) */
+   columns and rows (graphics_plan.c's port_even_places) */
 static void PORT_W(even_places)(void const *of, long column, long row, void *inputs)
 {
 	struct port_raster_wide const *w = (struct port_raster_wide const *)of;
@@ -461,7 +461,7 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
    stencil test, in place of the walk's own steps at each group (its edges,
    its places set out and read again). A row's groups together let the four
    parts of each read be taken with nothing asked at each
-   (graphics_pixel.c's port_wide_even.plain), which is where the time goes;
+   (graphics_plan.c's port_wide_even.plain), which is where the time goes;
    the walk alone is not what such a pass waits for. The colours of the
    columns at hand are written before the run goes on to the next, as a draw
    that weighs a colour needs its own at every group (even_test.c). */
@@ -471,7 +471,7 @@ static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_rast
 	struct PORT_W(waiting) at;
 	wide_vec in[25], out[4];
 	unsigned long written = 0;
-	int weighs = w->fog_used || (w->reads & (PORT_RASTER_WIDE_V0 | PORT_RASTER_WIDE_V1)) || (w->even & 0x1e);
+	int weighs = w->fog_used || (w->reads & (PORT_WIDE_READS_V0 | PORT_WIDE_READS_V1)) || (w->even & 0x1e);
 	*(wide_ivec *)at.row = port_w_splati(row);
 	for (; count; count--, column += PORT_WIDE_LANES)
 	{
@@ -628,16 +628,16 @@ static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wid
 {
 	struct port_raster_carry *carry = w->carry;
 	int k, c, count = 0;
-	if (w->reads & PORT_RASTER_WIDE_V0)
+	if (w->reads & PORT_WIDE_READS_V0)
 		for (c = 0; c < 4; c++)
 			carry->used[count++] = (unsigned char)c;
 	for (k = 0; k < w->group_count; k++)
 	{
 		int group = w->groups[k];
-		if ((!group && !(w->reads & PORT_RASTER_WIDE_V1)) || (w->skip >> group & 1))
+		if ((!group && !(w->reads & PORT_WIDE_READS_V1)) || (w->skip >> group & 1))
 			continue;
 		for (c = 0; c < 4; c++)
-			if (!(c == 2 && group && !(w->reads & (PORT_RASTER_WIDE_R << (group - 1)))))
+			if (!(c == 2 && group && !(w->reads & (PORT_WIDE_READS_R << (group - 1)))))
 				carry->used[count++] = (unsigned char)(4 + 4 * group + c);
 	}
 	if (w->fog_used)
@@ -661,7 +661,7 @@ static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_w
 {
 	struct port_raster_carry *carry = w->carry;
 	wide_ivec past = PORT_W(count)() > port_w_splati((int)lanes - 1), column, row;
-	wide_vec in[25], lods[PORT_RASTER_LEVELS];
+	wide_vec in[25], lods[PORT_PIXEL_LEVELS];
 	unsigned k, from = carry->pending;
 	int i;
 	column = (wide_ivec)port_w_select(past, (wide_vec)port_w_splati(p->column[0]), *(wide_vec *)p->column);
@@ -672,7 +672,7 @@ static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_w
 	if (w->perspective)
 		for (i = 0; i < 3; i++)
 			*(wide_vec *)p->edge[i] = port_w_select(past, port_w_splat(p->edge[i][0]), *(wide_vec *)p->edge[i]);
-	for (i = 0; i < PORT_RASTER_LEVELS; i++)
+	for (i = 0; i < PORT_PIXEL_LEVELS; i++)
 		lods[i] = port_w_splat(0.0f);
 	if (!PORT_W(levels)(w->plan, w->pixel, w->planes, p->column, p->row, lods))
 		return PORT_W(out)(w, p, lanes, 0);

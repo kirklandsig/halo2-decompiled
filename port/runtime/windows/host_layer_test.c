@@ -1661,21 +1661,8 @@ static int test_message(void)
 }
 #endif
 
-int main(void)
+static void test_math(void)
 {
-	const char *root = getenv("HALO2_PORT_ROOT");
-	char first[1024], second[1024], line[64];
-	FILE *file;
-	int fd;
-
-#if defined(_WIN32) && !defined(PORT_STRICT_SYSTEM)
-	if (getenv("HALO2_PORT_TEST_MODE") && strcmp(getenv("HALO2_PORT_TEST_MODE"), "message") == 0)
-		return test_message();
-#endif
-	test_own_root();
-	atexit(at_exit);
-
-	/* ---- math ---- */
 	TEST_CHECK("floorf", "rounds down", floorf(-g_halff) == -1.0f && floorf(g_twof + g_halff) == 2.0f);
 	TEST_CHECK("fabsf", "drops the sign", fabsf(-g_twof) == 2.0f);
 	{
@@ -1723,284 +1710,615 @@ int main(void)
 	TEST_CHECK("sin", "the C library's double functions", sin(g_zero) == 0.0 && cos(g_zero) == 1.0 && tan(g_zero) == 0.0 &&
 		fabs(asin(g_two / 2.0) * 2.0 - 3.14159265358979) < 1e-12 && exp(g_zero) == 1.0 && pow(g_two, 10.0) == 1024.0 &&
 		sqrt(g_two * 8.0) == 4.0 && fabs(-g_half) == 0.5);
+}
 
-	/* ---- the standard output ---- */
-	{
-		/* printf's own stream: the middle one of these three lines is made
-		   with fputs, fprintf and fputc to stdout, and the three must come
-		   out whole and in this order (test.py looks for them) */
-		int put, printed, first_mark, second_mark;
-		printf("STDOUT one: printf\n");
-		put = fputs("STDOUT two: fputs, ", stdout);
-		printed = fprintf(stdout, "fprintf %d, fputc", 2);
-		first_mark = fputc('!', stdout);
-		second_mark = fputc('\n', stdout);
-		printf("STDOUT three: printf\n");
-		TEST_CHECK("stdout", "fputs, fprintf and fputc to it give their results",
-			put >= 0 && printed == 16 && first_mark == '!' && second_mark == '\n');
-		TEST_CHECK("fflush", "empties the standard output", fflush(stdout) == 0);
-	}
+static void test_standard_output(void)
+{
+	/* printf's own stream: the middle one of these three lines is made
+	   with fputs, fprintf and fputc to stdout, and the three must come
+	   out whole and in this order (test.py looks for them) */
+	int put, printed, first_mark, second_mark;
+	printf("STDOUT one: printf\n");
+	put = fputs("STDOUT two: fputs, ", stdout);
+	printed = fprintf(stdout, "fprintf %d, fputc", 2);
+	first_mark = fputc('!', stdout);
+	second_mark = fputc('\n', stdout);
+	printf("STDOUT three: printf\n");
+	TEST_CHECK("stdout", "fputs, fprintf and fputc to it give their results",
+		put >= 0 && printed == 16 && first_mark == '!' && second_mark == '\n');
+	TEST_CHECK("fflush", "empties the standard output", fflush(stdout) == 0);
+}
 
-	/* ---- the floating-point environment ---- */
-	{
-		fenv_t saved;
-		volatile double third;
-		unsigned short narrow = 0x007f, restored = 0; /* x87 control word: 24-bit results, all exceptions masked */
-		int kept;
-		fegetenv(&saved);
-		__asm__ volatile("fldcw %0" : : "m"(narrow));
-		fesetenv(&saved);
-		__asm__ volatile("fnstcw %0" : "=m"(restored));
-		kept = restored != narrow;
-		third = g_two / 3.0;
-		TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && third > 0.66 && third < 0.67);
-	}
+static void test_float_environment(void)
+{
+	fenv_t saved;
+	volatile double third;
+	unsigned short narrow = 0x007f, restored = 0; /* x87 control word: 24-bit results, all exceptions masked */
+	int kept;
+	fegetenv(&saved);
+	__asm__ volatile("fldcw %0" : : "m"(narrow));
+	fesetenv(&saved);
+	__asm__ volatile("fnstcw %0" : "=m"(restored));
+	kept = restored != narrow;
+	third = g_two / 3.0;
+	TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && third > 0.66 && third < 0.67);
+}
 
-	/* ---- strings and memory ---- */
-	{
-		char text[16] = "abcdefgh";
-		memmove(text + 2, text, 6);
-		TEST_CHECK("memmove", "copies overlapping bytes", memcmp(text, "ababcdef", 8) == 0);
-		TEST_CHECK("strstr", "finds a part, or NULL", strstr("gamepad library", "pad") != NULL &&
-			strcmp(strstr("gamepad library", "pad"), "pad library") == 0 && strstr("gamepad", "x") == NULL);
-		TEST_CHECK("strtol", "reads a signed number", strtol("-42z", NULL, 10) == -42 && strtol("0x10", NULL, 0) == 16);
-	}
+static void test_strings(void)
+{
+	static const char block[] = "name\0value\0";
+	char text[16] = "abcdefgh";
+	memmove(text + 2, text, 6);
+	TEST_CHECK("memmove", "copies overlapping bytes", memcmp(text, "ababcdef", 8) == 0);
+	TEST_CHECK("strstr", "finds a part, or NULL", strstr("gamepad library", "pad") != NULL &&
+		strcmp(strstr("gamepad library", "pad"), "pad library") == 0 && strstr("gamepad", "x") == NULL);
+	TEST_CHECK("strtol", "reads a signed number", strtol("-42z", NULL, 10) == -42 && strtol("0x10", NULL, 0) == 16);
+	TEST_CHECK("memchr", "finds the first byte of a value, the zero byte too, or NULL",
+		memchr(block, 0, sizeof(block)) == block + 4 && memchr(block, 'v', sizeof(block)) == block + 5 &&
+		memchr(block, 'x', sizeof(block)) == NULL && memchr(block, 'v', 4) == NULL);
+}
 
-	/* ---- time ---- */
+static void test_time(void)
+{
+	struct timespec now, until, after;
+	time_t seconds = time(NULL);
+	long long difference;
+	clock_gettime(CLOCK_REALTIME, &now);
+	difference = (long long)seconds - (long long)now.tv_sec;
+	TEST_CHECK("time", "is the real-time clock's seconds", difference >= -2 && difference <= 2 && sizeof(time_t) == 8);
+	clock_gettime(CLOCK_MONOTONIC, &until);
+	until.tv_nsec += 60 * 1000000L;
+	if (until.tv_nsec >= 1000000000L)
 	{
-		struct timespec now, until, after;
-		time_t seconds = time(NULL);
-		long long difference;
-		clock_gettime(CLOCK_REALTIME, &now);
-		difference = (long long)seconds - (long long)now.tv_sec;
-		TEST_CHECK("time", "is the real-time clock's seconds", difference >= -2 && difference <= 2 && sizeof(time_t) == 8);
-		clock_gettime(CLOCK_MONOTONIC, &until);
-		until.tv_nsec += 60 * 1000000L;
-		if (until.tv_nsec >= 1000000000L)
-		{
-			until.tv_sec++;
-			until.tv_nsec -= 1000000000L;
-		}
-		TEST_CHECK("clock_nanosleep", "returns 0", clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == 0);
-		clock_gettime(CLOCK_MONOTONIC, &after);
-		TEST_CHECK("clock_nanosleep", "sleeps until the time given",
-			after.tv_sec > until.tv_sec || (after.tv_sec == until.tv_sec && after.tv_nsec >= until.tv_nsec));
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL);
-		clock_gettime(CLOCK_MONOTONIC, &after);
-		difference = (after.tv_sec - now.tv_sec) * 1000LL + (after.tv_nsec - now.tv_nsec) / 1000000;
-		TEST_CHECK("clock_nanosleep", "returns at once for a time already past", difference < 40);
+		until.tv_sec++;
+		until.tv_nsec -= 1000000000L;
 	}
+	TEST_CHECK("clock_nanosleep", "returns 0", clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == 0);
+	clock_gettime(CLOCK_MONOTONIC, &after);
+	TEST_CHECK("clock_nanosleep", "sleeps until the time given",
+		after.tv_sec > until.tv_sec || (after.tv_sec == until.tv_sec && after.tv_nsec >= until.tv_nsec));
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL);
+	clock_gettime(CLOCK_MONOTONIC, &after);
+	difference = (after.tv_sec - now.tv_sec) * 1000LL + (after.tv_nsec - now.tv_nsec) / 1000000;
+	TEST_CHECK("clock_nanosleep", "returns at once for a time already past", difference < 40);
+}
 
-	/* ---- prints into a buffer: C99's rule (the whole length back, the
-	   text cut to the buffer and ended) ---- */
+/* C99's rule for a print into a buffer: the whole length back, the text cut to the buffer and ended */
+static void test_prints(void)
+{
+	char small[8];
+	char *wide = (char *)malloc(3001);
+	TEST_CHECK("snprintf", "prints a text that fits",
+		snprintf(small, sizeof(small), "%d-%s", 42, "ab") == 5 && strcmp(small, "42-ab") == 0);
+	TEST_CHECK("snprintf", "a text one shorter than the buffer fits",
+		snprintf(small, sizeof(small), "%s", "abcdefg") == 7 && strcmp(small, "abcdefg") == 0);
+	TEST_CHECK("snprintf", "cuts a longer text, ends it and gives its whole length",
+		snprintf(small, sizeof(small), "%s", "0123456789") == 10 && strcmp(small, "0123456") == 0);
+	TEST_CHECK("snprintf", "with size 0 writes nothing and gives the length", snprintf(NULL, 0, "%05d", 7) == 5);
+	if (wide)
 	{
-		char small[8];
-		char *wide = (char *)malloc(3001);
-		TEST_CHECK("snprintf", "prints a text that fits",
-			snprintf(small, sizeof(small), "%d-%s", 42, "ab") == 5 && strcmp(small, "42-ab") == 0);
-		TEST_CHECK("snprintf", "a text one shorter than the buffer fits",
-			snprintf(small, sizeof(small), "%s", "abcdefg") == 7 && strcmp(small, "abcdefg") == 0);
-		TEST_CHECK("snprintf", "cuts a longer text, ends it and gives its whole length",
-			snprintf(small, sizeof(small), "%s", "0123456789") == 10 && strcmp(small, "0123456") == 0);
-		TEST_CHECK("snprintf", "with size 0 writes nothing and gives the length", snprintf(NULL, 0, "%05d", 7) == 5);
-		if (wide)
-		{
-			memset(wide, 'w', 3000);
-			wide[3000] = 0;
-		}
-		TEST_CHECK("snprintf", "gives the whole length of a text of 3,000 characters",
-			wide && snprintf(small, sizeof(small), "%s!", wide) == 3001 && strcmp(small, "wwwwwww") == 0);
-		free(wide);
+		memset(wide, 'w', 3000);
+		wide[3000] = 0;
 	}
+	TEST_CHECK("snprintf", "gives the whole length of a text of 3,000 characters",
+		wide && snprintf(small, sizeof(small), "%s!", wide) == 3001 && strcmp(small, "wwwwwww") == 0);
+	free(wide);
+}
 
-	/* ---- files ---- */
-	if (!root || !*root || strlen(root) > 900)
+/* a text longer than any small buffer arrives whole */
+static void test_long_text(const char *path)
+{
+	static char wide[3001];
+	long length = -1;
+	FILE *file;
+	memset(wide, 'w', sizeof(wide) - 1);
+	wide[sizeof(wide) - 1] = 0;
+	file = fopen(path, "w");
+	TEST_CHECK("fprintf", "writes a text of 3,000 characters whole", file && fprintf(file, "%s!", wide) == 3001);
+	if (file)
+		fclose(file);
+	file = fopen(path, "r");
+	if (file && fseek(file, 0, SEEK_END) == 0)
+		length = ftell(file);
+	TEST_CHECK("fprintf", "the file is as long as the text", length == 3001);
+	if (file)
+		fclose(file);
+	remove(path);
+}
+
+/* bytes of every kind, as a sound file's samples are written; the value given back is the byte written */
+static void test_bytes(const char *path)
+{
+	unsigned char bytes[8];
+	size_t got = 0;
+	int given;
+	FILE *file;
+	file = fopen(path, "wb");
+	given = file ? fputc('a', file) : -2;
+	TEST_CHECK("fputc", "writes a character to a file's stream and gives it back", given == 'a');
+	given = file ? fputc(0xff, file) : -2;
+	TEST_CHECK("fputc", "gives back 255 as 255, not as -1", given == 0xff);
+	given = file ? fputc(0, file) : -2;
+	TEST_CHECK("fputc", "writes a zero byte", given == 0);
+	given = file ? fputc(0x141, file) : -2;
+	TEST_CHECK("fputc", "writes the low byte of a larger value and gives that back", given == 0x41);
+	if (file)
+		fclose(file);
+	file = fopen(path, "rb");
+	if (file)
 	{
-		printf("FAIL rename HALO2_PORT_ROOT names no folder to write in\n");
-		test_failures++;
+		got = fread(bytes, 1, sizeof(bytes), file);
+		fclose(file);
 	}
-	else
+	TEST_CHECK("fputc", "the file holds the four bytes", got == 4 && memcmp(bytes, "a\xff\0A", 4) == 0);
+	remove(path);
+}
+
+static void test_standard_error(void)
+{
+	fputs("host_layer_test: a line for the standard error\n", stderr);
+	TEST_CHECK("fputs", "writes to the standard error", 1);
+	TEST_CHECK("fputc", "writes to the standard error and gives the character back",
+		fputc('-', stderr) == '-' && fputc('\n', stderr) == '\n');
+}
+
+/* a file written, moved, and moved over another one */
+static void test_moved_file(const char *first, const char *second)
+{
+	char line[64];
+	FILE *file;
+
+	file = fopen(first, "w");
+	TEST_CHECK("fputs", "writes to a file's stream", file && fputs("line one\n", file) >= 0);
+	TEST_CHECK("fprintf", "writes to a file's stream", file && fprintf(file, "value %d %s\n", 42, "text") == 14);
+	if (file)
+		fclose(file);
+	TEST_CHECK("rename", "moves a file", rename(first, second) == 0);
+	file = fopen(first, "r");
+	TEST_CHECK("rename", "the old name is gone", file == NULL);
+	if (file)
+		fclose(file);
+	file = fopen(second, "r");
+	TEST_CHECK("fprintf", "the file holds both lines", file && fgets(line, sizeof(line), file) && strcmp(line, "line one\n") == 0 &&
+		fgets(line, sizeof(line), file) && strcmp(line, "value 42 text\n") == 0);
+	if (file)
+		fclose(file);
+	/* a rename over a file already there replaces it (POSIX's rule) */
+	file = fopen(first, "w");
+	if (file)
 	{
-		snprintf(first, sizeof(first), "%s/host_layer_first.txt", root);
-		snprintf(second, sizeof(second), "%s/host_layer_second.txt", root);
-		remove(first);
-		remove(second);
-		file = fopen(first, "w");
-		TEST_CHECK("fputs", "writes to a file's stream", file && fputs("line one\n", file) >= 0);
-		TEST_CHECK("fprintf", "writes to a file's stream", file && fprintf(file, "value %d %s\n", 42, "text") == 14);
-		if (file)
-			fclose(file);
-		{
-			/* a text longer than any small buffer arrives whole */
-			static char wide[3001];
-			long length = -1;
-			memset(wide, 'w', sizeof(wide) - 1);
-			wide[sizeof(wide) - 1] = 0;
-			remove(second);
-			file = fopen(second, "w");
-			TEST_CHECK("fprintf", "writes a text of 3,000 characters whole", file && fprintf(file, "%s!", wide) == 3001);
-			if (file)
-				fclose(file);
-			file = fopen(second, "r");
-			if (file && fseek(file, 0, SEEK_END) == 0)
-				length = ftell(file);
-			TEST_CHECK("fprintf", "the file is as long as the text", length == 3001);
-			if (file)
-				fclose(file);
-			remove(second);
-		}
-		fputs("host_layer_test: a line for the standard error\n", stderr);
-		TEST_CHECK("fputs", "writes to the standard error", 1);
-		TEST_CHECK("fputc", "writes to the standard error and gives the character back",
-			fputc('-', stderr) == '-' && fputc('\n', stderr) == '\n');
-		{
-			/* bytes of every kind, as a sound file's samples are written;
-			   the value given back is the byte written */
-			unsigned char bytes[8];
-			size_t got = 0;
-			int given;
-			remove(second);
-			file = fopen(second, "wb");
-			given = file ? fputc('a', file) : -2;
-			TEST_CHECK("fputc", "writes a character to a file's stream and gives it back", given == 'a');
-			given = file ? fputc(0xff, file) : -2;
-			TEST_CHECK("fputc", "gives back 255 as 255, not as -1", given == 0xff);
-			given = file ? fputc(0, file) : -2;
-			TEST_CHECK("fputc", "writes a zero byte", given == 0);
-			given = file ? fputc(0x141, file) : -2;
-			TEST_CHECK("fputc", "writes the low byte of a larger value and gives that back", given == 0x41);
-			if (file)
-				fclose(file);
-			file = fopen(second, "rb");
-			if (file)
-			{
-				got = fread(bytes, 1, sizeof(bytes), file);
-				fclose(file);
-			}
-			TEST_CHECK("fputc", "the file holds the four bytes", got == 4 && memcmp(bytes, "a\xff\0A", 4) == 0);
-			remove(second);
-		}
-		TEST_CHECK("rename", "moves a file", rename(first, second) == 0);
-		file = fopen(first, "r");
-		TEST_CHECK("rename", "the old name is gone", file == NULL);
-		if (file)
-			fclose(file);
+		fputs("newer\n", file);
+		fclose(file);
+	}
+	file = NULL;
+	if (rename(second, first) == 0 && rename(first, second) == 0)
+	{
+		/* the file moved back holds what it held */
 		file = fopen(second, "r");
-		TEST_CHECK("fprintf", "the file holds both lines", file && fgets(line, sizeof(line), file) && strcmp(line, "line one\n") == 0 &&
-			fgets(line, sizeof(line), file) && strcmp(line, "value 42 text\n") == 0);
-		if (file)
-			fclose(file);
-		/* a rename over a file already there replaces it (POSIX's rule) */
-		file = fopen(first, "w");
-		if (file)
-		{
-			fputs("newer\n", file);
-			fclose(file);
-		}
-		file = NULL;
-		if (rename(second, first) == 0 && rename(first, second) == 0)
-		{
-			/* the file moved back holds what it held */
-			file = fopen(second, "r");
-		}
-		TEST_CHECK("rename", "replaces a file already at the new name", file && fgets(line, sizeof(line), file) &&
-			strcmp(line, "line one\n") == 0 && fopen(first, "r") == NULL);
-		if (file)
-			fclose(file);
-
-		/* a write at an offset leaves the file's position where it was */
-		fd = open(second, O_RDWR);
-		{
-			char bytes[32];
-			int moved = fd >= 0 && lseek(fd, 5, SEEK_SET) == 5;
-			int wrote = fd >= 0 && pwrite(fd, "LINE", 4, 0) == 4;
-			int stayed = fd >= 0 && lseek(fd, 0, SEEK_CUR) == 5;
-			int got = fd >= 0 && lseek(fd, 0, SEEK_SET) == 0 && read(fd, bytes, 8) == 8 && memcmp(bytes, "LINE one", 8) == 0;
-			TEST_CHECK("pwrite", "writes at the offset and leaves the file's position", moved && wrote && stayed && got);
-			if (fd >= 0)
-				close(fd);
-		}
-		/* a read at an offset, the same way (port/library/startup.c reads
-		   the executable so) */
-		fd = open(second, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-		TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
-		{
-			char bytes[8] = {0};
-			int moved = fd >= 0 && lseek(fd, 2, SEEK_SET) == 2;
-			int got = fd >= 0 && pread(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0;
-			int stayed = fd >= 0 && lseek(fd, 0, SEEK_CUR) == 2;
-			/* the file's lines end as its text stream wrote them (CR LF
-			   on Windows), so the end is found, not counted, and the last
-			   bytes are compared with a plain read's */
-			char tail[4] = {0};
-			off_t length = fd >= 0 ? lseek(fd, 0, SEEK_END) : -1;
-			int short_read = length > 3 && lseek(fd, length - 3, SEEK_SET) == length - 3 && read(fd, tail, 3) == 3 &&
-				pread(fd, bytes, 8, length - 3) == 3 && memcmp(bytes, tail, 3) == 0 && tail[2] == '\n';
-			int at_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
-			TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
-			TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && at_end);
-			if (fd >= 0)
-				close(fd);
-		}
-		{
-			struct stat file_status, folder_status;
-			int file_ok = stat(second, &file_status) == 0, folder_ok = stat(root, &folder_status) == 0;
-			TEST_CHECK("S_ISREG", "is true for a plain file and false for a folder",
-				file_ok && folder_ok && S_ISREG(file_status.st_mode) && !S_ISREG(folder_status.st_mode) &&
-				S_ISDIR(folder_status.st_mode));
-		}
-		/* a file's write time to 100 ns (the Windows C library's own is a
-		   whole second): test.py makes the files and sets their times, in
-		   nanoseconds, so both hosts' programs must read the same units; a
-		   link has the time of the file it names */
-		{
-			static const struct { const char *name; long long seconds; long units; } kept[4] = {
-				{"one.bin", 1766454400, 1234567}, {"two.bin", 1766454400, 9999999}, {"old.bin", 946684800, 1},
-				{"link.bin", 1766454400, 1234567}};
-			int i, by_name = 0, by_handle = 0;
-			for (i = 0; i < 4; i++)
-			{
-				char path[1024];
-				struct stat status;
-				snprintf(path, sizeof(path), "%s/times/%s", root, kept[i].name);
-				if (stat(path, &status) == 0 && status.st_mtim.tv_sec == kept[i].seconds &&
-					status.st_mtim.tv_nsec / 100 == kept[i].units && status.st_size == 5)
-					by_name++;
-				fd = open(path, O_RDONLY | O_CLOEXEC);
-				if (fd >= 0 && fstat(fd, &status) == 0 && status.st_mtim.tv_sec == kept[i].seconds &&
-					status.st_mtim.tv_nsec / 100 == kept[i].units && status.st_size == 5)
-					by_handle++;
-				if (fd >= 0)
-					close(fd);
-			}
-			TEST_CHECK("stat", "gives a file's write time to 100 ns, a link the time of its file (4 names)", by_name == 4);
-			TEST_CHECK("fstat", "gives an open file's write time to 100 ns (4 files)", by_handle == 4);
-		}
-		{
-			static const char block[] = "name\0value\0";
-			TEST_CHECK("memchr", "finds the first byte of a value, the zero byte too, or NULL",
-				memchr(block, 0, sizeof(block)) == block + 4 && memchr(block, 'v', sizeof(block)) == block + 5 &&
-				memchr(block, 'x', sizeof(block)) == NULL && memchr(block, 'v', 4) == NULL);
-		}
-		TEST_CHECK("remove", "deletes a file", remove(second) == 0 && fopen(second, "r") == NULL);
-		TEST_CHECK("remove", "fails for a file that is not there", remove(second) != 0);
-		test_names(root);
-		test_open_files(root);
-		/* these in a folder of their own, so what they leave shows */
-		snprintf(first, sizeof(first), "%s/in_use", root);
-		mkdir(first, 0777);
-		test_full_tables(first);
-		test_streams(first);
-		test_renames(first);
-		test_names_from_threads(first);
-		TEST_CHECK("rmdir", "nothing is left of all these in their folder", count_names(first) == 0 && rmdir(first) == 0);
-#ifdef PORT_STRICT_SYSTEM
-		test_strict_system(root);
-		test_strict_player();
-		test_strict_message();
-#endif
 	}
+	TEST_CHECK("rename", "replaces a file already at the new name", file && fgets(line, sizeof(line), file) &&
+		strcmp(line, "line one\n") == 0 && fopen(first, "r") == NULL);
+	if (file)
+		fclose(file);
+}
+
+/* a write at an offset leaves the file's position where it was */
+static void test_write_at(const char *path)
+{
+	int fd = open(path, O_RDWR);
+	char bytes[32];
+	int moved = fd >= 0 && lseek(fd, 5, SEEK_SET) == 5;
+	int wrote = fd >= 0 && pwrite(fd, "LINE", 4, 0) == 4;
+	int stayed = fd >= 0 && lseek(fd, 0, SEEK_CUR) == 5;
+	int got = fd >= 0 && lseek(fd, 0, SEEK_SET) == 0 && read(fd, bytes, 8) == 8 && memcmp(bytes, "LINE one", 8) == 0;
+	TEST_CHECK("pwrite", "writes at the offset and leaves the file's position", moved && wrote && stayed && got);
+	if (fd >= 0)
+		close(fd);
+}
+
+/* and so does a read (port/library/startup.c reads the player's executable so) */
+static void test_read_at(const char *path)
+{
+	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	char bytes[8] = {0};
+	int moved = fd >= 0 && lseek(fd, 2, SEEK_SET) == 2;
+	int got = fd >= 0 && pread(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0;
+	int stayed = fd >= 0 && lseek(fd, 0, SEEK_CUR) == 2;
+	/* the file's lines end as its text stream wrote them (CR LF
+	   on Windows), so the end is found, not counted, and the last
+	   bytes are compared with a plain read's */
+	char tail[4] = {0};
+	off_t length = fd >= 0 ? lseek(fd, 0, SEEK_END) : -1;
+	int short_read = length > 3 && lseek(fd, length - 3, SEEK_SET) == length - 3 && read(fd, tail, 3) == 3 &&
+		pread(fd, bytes, 8, length - 3) == 3 && memcmp(bytes, tail, 3) == 0 && tail[2] == '\n';
+	int at_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
+	TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
+	TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
+	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && at_end);
+	if (fd >= 0)
+		close(fd);
+}
+
+static void test_file_kinds(const char *root, const char *second)
+{
+	struct stat file_status, folder_status;
+	int file_ok = stat(second, &file_status) == 0, folder_ok = stat(root, &folder_status) == 0;
+	TEST_CHECK("S_ISREG", "is true for a plain file and false for a folder",
+		file_ok && folder_ok && S_ISREG(file_status.st_mode) && !S_ISREG(folder_status.st_mode) &&
+		S_ISDIR(folder_status.st_mode));
+}
+
+/* a file's write time to 100 ns, where the Windows C library's own is a whole second. test_tools.py makes the files and sets
+   their times, so both systems' programs must read the same units; a link has the time of the file it names */
+static void test_file_times(const char *root)
+{
+	static const struct { const char *name; long long seconds; long units; } kept[4] = {
+		{"one.bin", 1766454400, 1234567}, {"two.bin", 1766454400, 9999999}, {"old.bin", 946684800, 1},
+		{"link.bin", 1766454400, 1234567}};
+	int i, fd, by_name = 0, by_handle = 0;
+	for (i = 0; i < 4; i++)
+	{
+		char path[1024];
+		struct stat status;
+		snprintf(path, sizeof(path), "%s/times/%s", root, kept[i].name);
+		if (stat(path, &status) == 0 && status.st_mtim.tv_sec == kept[i].seconds &&
+			status.st_mtim.tv_nsec / 100 == kept[i].units && status.st_size == 5)
+			by_name++;
+		fd = open(path, O_RDONLY | O_CLOEXEC);
+		if (fd >= 0 && fstat(fd, &status) == 0 && status.st_mtim.tv_sec == kept[i].seconds &&
+			status.st_mtim.tv_nsec / 100 == kept[i].units && status.st_size == 5)
+			by_handle++;
+		if (fd >= 0)
+			close(fd);
+	}
+	TEST_CHECK("stat", "gives a file's write time to 100 ns, a link the time of its file (4 names)", by_name == 4);
+	TEST_CHECK("fstat", "gives an open file's write time to 100 ns (4 files)", by_handle == 4);
+}
+
+static void test_files(const char *root)
+{
+	char first[1024], second[1024], folder[1024];
+	snprintf(first, sizeof(first), "%s/host_layer_first.txt", root);
+	snprintf(second, sizeof(second), "%s/host_layer_second.txt", root);
+	test_long_text(first);
+	test_bytes(first);
+	test_moved_file(first, second);
+	test_write_at(second);
+	test_read_at(second);
+	test_file_kinds(root, second);
+	test_file_times(root);
+	TEST_CHECK("remove", "deletes a file", remove(second) == 0 && fopen(second, "r") == NULL);
+	TEST_CHECK("remove", "fails for a file that is not there", remove(second) != 0);
+	test_names(root);
+	test_open_files(root);
+	/* these in a folder of their own, so what they leave shows */
+	snprintf(folder, sizeof(folder), "%s/in_use", root);
+	mkdir(folder, 0777);
+	test_full_tables(folder);
+	test_streams(folder);
+	test_renames(folder);
+	test_names_from_threads(folder);
+	TEST_CHECK("rmdir", "nothing is left of all these in their folder", count_names(folder) == 0 && rmdir(folder) == 0);
+}
+
+static void test_mutex(void)
+{
+	pthread_t thread;
+	void *result = NULL;
+	int made;
+	char mark[2];
+	TEST_CHECK("pthread_mutex_trylock", "takes a free mutex", pthread_mutex_trylock(&g_again) == 0);
+	TEST_CHECK("pthread_mutex_trylock", "its owner takes a recursive mutex again",
+		pthread_mutex_trylock(&g_again) == 0 && pthread_mutex_unlock(&g_again) == 0);
+	made = pthread_create(&thread, NULL, try_from_another_thread, mark) == 0;
+	TEST_CHECK("pthread_join", "returns the routine's result when it has ended",
+		made && pthread_join(thread, &result) == 0 && result == (void *)(mark + 1));
+	TEST_CHECK("pthread_mutex_trylock", "is refused (EBUSY) while another thread holds the mutex", g_try_result == EBUSY);
+	pthread_mutex_unlock(&g_again);
+	made = pthread_create(&thread, NULL, try_from_another_thread, mark) == 0;
+	TEST_CHECK("pthread_mutex_trylock", "and succeeds once it is free", made && pthread_join(thread, NULL) == 0 && g_try_result == 0);
+}
+
+#ifdef _WIN32
+/* the thread id the mutexes and conditions use: the system's current-thread-id call (looked up by name; it reads the
+   id in user mode), the same id as the current thread's handle gives (that call asks the system: under Wine a
+   request to the Wine server), on the main thread and 8 more, each its own */
+static void test_thread_ids(void)
+{
+	struct thread_ids ids[9];
+	pthread_t threads[8];
+	struct timespec from, to;
+	double layer_seconds, handle_seconds, lock_seconds;
+	volatile unsigned long sink = 0;
+	int i, j, same = 1, distinct = 1, started = 0;
+	TEST_CHECK("port_host_thread_id", "comes from the system's current-thread-id call, looked up by name",
+		port_host_thread_id_source() == 1);
+	say_both_ids(&ids[0]);
+	for (i = 0; i < 8; i++)
+		if (pthread_create(&threads[i], NULL, say_both_ids, &ids[i + 1]) == 0)
+			started++;
+		else
+			ids[i + 1].layer = ids[i + 1].handle = 0;
+	for (i = 0; i < 8; i++)
+		pthread_join(threads[i], NULL);
+	for (i = 0; i < 9; i++)
+	{
+		same = same && ids[i].layer != 0 && ids[i].layer == ids[i].handle;
+		for (j = 0; j < i; j++)
+			distinct = distinct && ids[i].layer != ids[j].layer;
+	}
+	TEST_CHECK("port_host_thread_id", "is the id of the thread's own handle, on the main thread and 8 more, each its own",
+		started == 8 && same && distinct);
+	/* the time a call takes: the system's call reads memory, the
+	   handle's id is a request; 100,000 of the first and 1,000 of
+	   the second, and 100,000 lock and unlock pairs */
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	for (i = 0; i < 100000; i++)
+		sink += port_host_thread_id();
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	layer_seconds = seconds_between(&from, &to);
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	for (i = 0; i < 1000; i++)
+		sink += GetThreadId(GetCurrentThread());
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	handle_seconds = seconds_between(&from, &to);
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	for (i = 0; i < 100000; i++)
+	{
+		pthread_mutex_lock(&g_guard);
+		pthread_mutex_unlock(&g_guard);
+	}
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	lock_seconds = seconds_between(&from, &to);
+	printf("NOTE port_host_thread_id: %.1f ns a call (100,000 calls); the handle's id %.1f us a call (1,000 calls); "
+		"a mutex lock and unlock %.1f ns (100,000 pairs)\n", layer_seconds * 1e4, handle_seconds * 1e3,
+		lock_seconds * 1e4);
+	TEST_CHECK("port_host_thread_id", "asks the system nothing: 100,000 calls take under half a second",
+		layer_seconds < 0.5);
+}
+
+/* pthread_join returns once the thread has ended, not only its routine (as glibc's join): 200 threads, each looked
+   at at once after its join. A thread that has ended can no longer be opened by its id, or its handle is signalled */
+static void test_joined_threads(void)
+{
+	pthread_t thread;
+	int i, joined = 0, running = 0;
+	for (i = 0; i < 200; i++)
+	{
+		unsigned long id = 0;
+		void *handle;
+		long long now = 0;
+		if (pthread_create(&thread, NULL, say_its_id, &id) != 0 || pthread_join(thread, NULL) != 0)
+			continue;
+		joined++;
+		handle = OpenThread(0x00100000ul, 0, id);
+		if (handle && NtWaitForSingleObject(handle, 0, &now) != 0)
+			running++;
+		if (handle)
+			NtClose(handle);
+	}
+	printf("NOTE pthread_join: %d of %d joined threads still running when it returned\n", running, joined);
+	TEST_CHECK("pthread_join", "returns once the thread itself has ended (200 threads)",
+		joined == 200 && running == 0);
+}
+#endif
+
+/* a condition from a static initializer, and a thread detached after its start */
+static void test_condition(void)
+{
+	pthread_t thread;
+	int made;
+	pthread_mutex_lock(&g_guard);
+	made = pthread_create(&thread, NULL, wake_the_waiter, NULL) == 0;
+	TEST_CHECK("pthread_detach", "detaches a running thread", made && pthread_detach(thread) == 0);
+	while (made && !g_stage)
+		pthread_cond_wait(&g_ready, &g_guard);
+	pthread_mutex_unlock(&g_guard);
+	TEST_CHECK("pthread_cond_wait", "a statically initialized condition wakes its waiter", g_stage == 1);
+}
+
+static void test_system_numbers(void)
+{
+	long page = sysconf(_SC_PAGESIZE), processors = sysconf(_SC_NPROCESSORS_ONLN), other;
+	const char *count = getenv("NUMBER_OF_PROCESSORS");
+	errno = 0;
+	other = sysconf(12345);
+	TEST_CHECK("sysconf", "the page is 4096 bytes", page == 4096);
+	TEST_CHECK("sysconf", "the processors online: one at least, and not the page's 4096",
+		processors >= 1 && processors < 4096);
+	printf("NOTE sysconf: %ld processors online\n", processors);
+	if (count && *count)
+		TEST_CHECK("sysconf", "the processors as the system's environment counts them",
+			processors == strtol(count, NULL, 10));
+	TEST_CHECK("sysconf", "-1 with errno EINVAL for a name it does not know", other == -1 && errno == EINVAL);
+}
+
+/* a thread's processor time: the calling thread's clock, and another thread's through pthread_getcpuclockid (the graphics
+   device's drawing threads are detached at their start and their clocks read later) */
+static void test_thread_clocks(void)
+{
+	pthread_t busy, idle;
+	clockid_t busy_clock = 0, idle_clock = 0;
+	int made_busy, made_idle, have_busy, have_idle;
+	double start, worked, slept, before, after, used, own;
+	struct timespec rest = {0, 300 * 1000000L};
+	start = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+	worked = work_for(0.1);
+	nanosleep(&rest, NULL);
+	slept = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+	TEST_CHECK("clock_gettime", "the calling thread's processor time grows while it works (0.1 s)",
+		start >= 0 && worked - start >= 0.1);
+	TEST_CHECK("clock_gettime", "and by little while it sleeps (0.3 s)", slept >= worked && slept - worked < 0.1);
+	made_busy = pthread_create(&busy, NULL, work_then_wait, NULL) == 0;
+	made_idle = pthread_create(&idle, NULL, sleep_a_while, NULL) == 0;
+	TEST_CHECK("pthread_detach", "detaches a thread whose clock is read later", made_busy && pthread_detach(busy) == 0);
+	have_busy = made_busy && pthread_getcpuclockid(busy, &busy_clock) == 0;
+	have_idle = made_idle && pthread_getcpuclockid(idle, &idle_clock) == 0;
+	TEST_CHECK("pthread_getcpuclockid", "a clock for a running thread, detached or not", have_busy && have_idle);
+	TEST_CHECK("pthread_getcpuclockid", "each thread's its own, not the calling thread's clock",
+		have_busy && have_idle && busy_clock != idle_clock && busy_clock != CLOCK_THREAD_CPUTIME_ID &&
+		idle_clock != CLOCK_THREAD_CPUTIME_ID);
+	before = have_idle ? clock_seconds(idle_clock) : -1.0;
+	pthread_mutex_lock(&g_clock_guard);
+	while (made_busy && g_clock_stage < 1)
+		pthread_cond_wait(&g_clock_changed, &g_clock_guard);
+	own = g_clock_own;
+	pthread_mutex_unlock(&g_clock_guard);
+	used = have_busy ? clock_seconds(busy_clock) : -1.0;
+	after = have_idle ? clock_seconds(idle_clock) : -1.0;
+	printf("NOTE pthread_getcpuclockid: the busy thread's clock %.3f s (its own reading %.3f s), the sleeping "
+		"thread's %.3f s to %.3f s\n", used, own, before, after);
+	TEST_CHECK("clock_gettime", "a detached busy thread's clock, read from another: its work (0.2 s)",
+		own >= 0.2 && used >= own);
+	TEST_CHECK("clock_gettime", "a sleeping thread's clock grows by little", before >= 0 && after >= before &&
+		after < 0.1);
+	pthread_mutex_lock(&g_clock_guard);
+	g_idle_read = 1;
+	pthread_cond_broadcast(&g_clock_changed);
+	pthread_mutex_unlock(&g_clock_guard);
+	TEST_CHECK("pthread_join", "joins the thread whose clock was read", made_idle && pthread_join(idle, NULL) == 0);
+	/* the busy thread let go; it ends on its own */
+	pthread_mutex_lock(&g_clock_guard);
+	g_clock_stage = made_busy ? 2 : 3;
+	pthread_cond_broadcast(&g_clock_changed);
+	while (g_clock_stage < 3)
+		pthread_cond_wait(&g_clock_changed, &g_clock_guard);
+	pthread_mutex_unlock(&g_clock_guard);
+#ifdef _WIN32
+	TEST_CHECK("pthread_getcpuclockid", "ESRCH for a thread made detached (no pthread_t)",
+		pthread_getcpuclockid(0, &idle_clock) == ESRCH);
+#endif
+}
+
+/* a library loaded at run time: the C library's own cos */
+static void test_library(void)
+{
+#ifdef _WIN32
+	const char *name = "msvcrt.dll";
+#else
+	const char *name = "libm.so.6";
+#endif
+	void *library = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+	double (*cosine)(double) = library ? (double (*)(double))dlsym(library, "cos") : NULL;
+	TEST_CHECK("dlopen", "loads a library", library != NULL);
+	TEST_CHECK("dlsym", "finds a call by name", cosine != NULL && cosine(g_zero) == 1.0);
+	TEST_CHECK("dlsym", "NULL for a name the library lacks", library && dlsym(library, "port_no_such_call") == NULL);
+	TEST_CHECK("dlclose", "returns 0", library && dlclose(library) == 0);
+	TEST_CHECK("dlopen", "NULL for a library that is not there", dlopen("port_no_such_library.so", RTLD_NOW) == NULL);
+
+	/* loaded twice: it stays until its second close */
+	{
+		void *once = dlopen(name, RTLD_NOW | RTLD_LOCAL), *twice = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+		int closed = once && dlclose(once) == 0;
+		cosine = twice ? (double (*)(double))dlsym(twice, "cos") : NULL;
+		TEST_CHECK("dlclose", "a library loaded twice stays until its second close",
+			closed && cosine != NULL && cosine(g_zero) == 1.0 && dlclose(twice) == 0);
+	}
+}
+
+/* a file that is there and is not a library */
+static void test_no_library(const char *root)
+{
+	char path[1024], *at;
+	int written;
+	FILE *file;
+#ifdef _WIN32
+	snprintf(path, sizeof(path), "%s/host_layer_not_a_library.dll", root);
+	/* Windows's loader wants a path's own separators */
+	for (at = path; *at; at++)
+		if (*at == '/')
+			*at = '\\';
+#else
+	snprintf(path, sizeof(path), "%s/host_layer_not_a_library.so", root);
+	at = path;
+#endif
+	file = fopen(path, "wb");
+	written = file && fputs("this file is not a library\n", file) >= 0;
+	if (file)
+		fclose(file);
+	TEST_CHECK("dlopen", "NULL for a file that is not a library", written && at && dlopen(path, RTLD_NOW | RTLD_LOCAL) == NULL);
+	remove(path);
+}
+
+#ifdef _WIN32
+/* the test's own library, beside the program: a standard call by its plain name, and the error mode while it loaded */
+static void test_own_library(void)
+{
+	unsigned long original = 0, after;
+	void *library;
+	int (__stdcall *sum)(int, int);
+	unsigned long *mode;
+	SetThreadErrorMode(0, &original);
+	library = dlopen("port_host_layer_library.dll", RTLD_NOW | RTLD_LOCAL);
+	after = GetThreadErrorMode();
+	SetThreadErrorMode(original, NULL);
+	sum = library ? (int (__stdcall *)(int, int))dlsym(library, "port_library_sum") : NULL;
+	mode = library ? (unsigned long *)dlsym(library, "port_library_mode") : NULL;
+	TEST_CHECK("dlopen", "loads a library beside the program by its file name", library != NULL);
+	TEST_CHECK("dlsym", "finds a standard call by its plain name, and the call works",
+		sum != NULL && sum((int)g_two * 9 + 1, 23) == 42);
+	TEST_CHECK("dlopen", "the loader's error windows are off while a library loads",
+		mode != NULL && (*mode & 0x8001ul) == 0x8001ul);
+	TEST_CHECK("dlopen", "and the thread's error mode is as before afterwards", after == 0);
+	if (library)
+		dlclose(library);
+}
+
+/* the wave loader (host_wave.h): the system's library, of which no device is opened, one that is not there, and the test's own
+   with one call */
+static void test_wave_calls(void)
+{
+	const struct port_wave_calls *system = port_host_wave_calls(NULL);
+	const struct port_wave_calls *named = port_host_wave_calls("winmm.dll");
+	const struct port_wave_calls *own = port_host_wave_calls("port_host_layer_library.dll");
+	void *device = NULL;
+	TEST_CHECK("port_host_wave_calls", "loads the system's library and finds its seven input and six output calls",
+		system != NULL && system->input && system->output && system->in_open && system->in_add &&
+		system->out_open && system->out_write && system->out_close);
+	TEST_CHECK("port_host_wave_calls", "and the output's pause and restart",
+		system != NULL && system->out_pause && system->out_restart);
+	TEST_CHECK("port_host_wave_calls", "loads a library once: the same table for the system's name and NULL",
+		system != NULL && named == system && port_host_wave_calls("") == system);
+	TEST_CHECK("port_host_wave_calls", "NULL for a library that is not there",
+		port_host_wave_calls("port_no_such_wave.dll") == NULL);
+	TEST_CHECK("port_host_wave_calls", "a stand-in with one call: that call, the rest NULL, neither set whole",
+		own != NULL && own != system && own->out_open && !own->out_write && !own->in_open && !own->input &&
+		!own->output && !own->out_pause && !own->out_restart);
+	TEST_CHECK("port_host_wave_calls", "and the call is the stand-in's",
+		own != NULL && own->out_open && own->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, NULL, 0, 0, 0) == 7 &&
+		device == (void *)0x1234);
+}
+#endif
+
+int main(void)
+{
+	const char *root = getenv("HALO2_PORT_ROOT");
+	static const struct timespec moment = {0, 50 * 1000000L};
+#if defined(_WIN32) && !defined(PORT_STRICT_SYSTEM)
+	if (getenv("HALO2_PORT_TEST_MODE") && strcmp(getenv("HALO2_PORT_TEST_MODE"), "message") == 0)
+		return test_message();
+#endif
+	test_own_root();
+	atexit(at_exit);
+	if (strlen(root) > 900)
+	{
+		printf("FAIL rename HALO2_PORT_ROOT is too long for the names of this test\n");
+		return 1;
+	}
+	test_math();
+	test_standard_output();
+	test_standard_error();
+	test_float_environment();
+	test_strings();
+	test_time();
+	test_prints();
+	test_files(root);
+#ifdef PORT_STRICT_SYSTEM
+	test_strict_system(root);
+	test_strict_player();
+	test_strict_message();
+#endif
 #ifdef _WIN32
 	test_wide_names();
 #endif
@@ -2013,296 +2331,23 @@ int main(void)
 #ifdef PORT_STRICT_SYSTEM
 	port_strict_early = 0;
 #endif
-
-	/* ---- threads ---- */
-	{
-		pthread_t thread;
-		void *result = NULL;
-		int made;
-		TEST_CHECK("pthread_mutex_trylock", "takes a free mutex", pthread_mutex_trylock(&g_again) == 0);
-		TEST_CHECK("pthread_mutex_trylock", "its owner takes a recursive mutex again",
-			pthread_mutex_trylock(&g_again) == 0 && pthread_mutex_unlock(&g_again) == 0);
-		made = pthread_create(&thread, NULL, try_from_another_thread, line) == 0;
-		TEST_CHECK("pthread_join", "returns the routine's result when it has ended",
-			made && pthread_join(thread, &result) == 0 && result == (void *)(line + 1));
-		TEST_CHECK("pthread_mutex_trylock", "is refused (EBUSY) while another thread holds the mutex", g_try_result == EBUSY);
-		pthread_mutex_unlock(&g_again);
-		made = pthread_create(&thread, NULL, try_from_another_thread, line) == 0;
-		TEST_CHECK("pthread_mutex_trylock", "and succeeds once it is free", made && pthread_join(thread, NULL) == 0 && g_try_result == 0);
+	test_mutex();
 #ifdef _WIN32
-		/* the thread id the mutexes and conditions use: the system's
-		   current-thread-id call (looked up by name; it reads the id in
-		   user mode), the same id as the current thread's handle gives
-		   (that call asks the system: under Wine a request to the Wine
-		   server), on the main thread and 8 more, each its own */
-		{
-			struct thread_ids ids[9];
-			pthread_t threads[8];
-			struct timespec from, to;
-			double layer_seconds, handle_seconds, lock_seconds;
-			volatile unsigned long sink = 0;
-			int i, j, same = 1, distinct = 1, started = 0;
-			TEST_CHECK("port_host_thread_id", "comes from the system's current-thread-id call, looked up by name",
-				port_host_thread_id_source() == 1);
-			say_both_ids(&ids[0]);
-			for (i = 0; i < 8; i++)
-				if (pthread_create(&threads[i], NULL, say_both_ids, &ids[i + 1]) == 0)
-					started++;
-				else
-					ids[i + 1].layer = ids[i + 1].handle = 0;
-			for (i = 0; i < 8; i++)
-				pthread_join(threads[i], NULL);
-			for (i = 0; i < 9; i++)
-			{
-				same = same && ids[i].layer != 0 && ids[i].layer == ids[i].handle;
-				for (j = 0; j < i; j++)
-					distinct = distinct && ids[i].layer != ids[j].layer;
-			}
-			TEST_CHECK("port_host_thread_id", "is the id of the thread's own handle, on the main thread and 8 more, each its own",
-				started == 8 && same && distinct);
-			/* the time a call takes: the system's call reads memory, the
-			   handle's id is a request; 100,000 of the first and 1,000 of
-			   the second, and 100,000 lock and unlock pairs */
-			clock_gettime(CLOCK_MONOTONIC, &from);
-			for (i = 0; i < 100000; i++)
-				sink += port_host_thread_id();
-			clock_gettime(CLOCK_MONOTONIC, &to);
-			layer_seconds = seconds_between(&from, &to);
-			clock_gettime(CLOCK_MONOTONIC, &from);
-			for (i = 0; i < 1000; i++)
-				sink += GetThreadId(GetCurrentThread());
-			clock_gettime(CLOCK_MONOTONIC, &to);
-			handle_seconds = seconds_between(&from, &to);
-			clock_gettime(CLOCK_MONOTONIC, &from);
-			for (i = 0; i < 100000; i++)
-			{
-				pthread_mutex_lock(&g_guard);
-				pthread_mutex_unlock(&g_guard);
-			}
-			clock_gettime(CLOCK_MONOTONIC, &to);
-			lock_seconds = seconds_between(&from, &to);
-			printf("NOTE port_host_thread_id: %.1f ns a call (100,000 calls); the handle's id %.1f us a call (1,000 calls); "
-				"a mutex lock and unlock %.1f ns (100,000 pairs)\n", layer_seconds * 1e4, handle_seconds * 1e3,
-				lock_seconds * 1e4);
-			TEST_CHECK("port_host_thread_id", "asks the system nothing: 100,000 calls take under half a second",
-				layer_seconds < 0.5);
-		}
-
-		/* pthread_join returns once the thread has ended, not only its
-		   routine (as glibc's join): 200 threads, each looked at at once
-		   after its join. A thread that has ended can no longer be opened
-		   by its id, or its handle is signalled */
-		{
-			int i, joined = 0, running = 0;
-			for (i = 0; i < 200; i++)
-			{
-				unsigned long id = 0;
-				void *handle;
-				long long now = 0;
-				if (pthread_create(&thread, NULL, say_its_id, &id) != 0 || pthread_join(thread, NULL) != 0)
-					continue;
-				joined++;
-				handle = OpenThread(0x00100000ul, 0, id);
-				if (handle && NtWaitForSingleObject(handle, 0, &now) != 0)
-					running++;
-				if (handle)
-					NtClose(handle);
-			}
-			printf("NOTE pthread_join: %d of %d joined threads still running when it returned\n", running, joined);
-			TEST_CHECK("pthread_join", "returns once the thread itself has ended (200 threads)",
-				joined == 200 && running == 0);
-		}
+	test_thread_ids();
+	test_joined_threads();
 #endif
-
-		/* a condition from a static initializer, and a thread detached after its start */
-		pthread_mutex_lock(&g_guard);
-		made = pthread_create(&thread, NULL, wake_the_waiter, NULL) == 0;
-		TEST_CHECK("pthread_detach", "detaches a running thread", made && pthread_detach(thread) == 0);
-		while (made && !g_stage)
-			pthread_cond_wait(&g_ready, &g_guard);
-		pthread_mutex_unlock(&g_guard);
-		TEST_CHECK("pthread_cond_wait", "a statically initialized condition wakes its waiter", g_stage == 1);
-	}
-
+	test_condition();
 	test_many_threads();
-
-	/* ---- the system's numbers by name ---- */
-	{
-		long page = sysconf(_SC_PAGESIZE), processors = sysconf(_SC_NPROCESSORS_ONLN), other;
-		const char *count = getenv("NUMBER_OF_PROCESSORS");
-		errno = 0;
-		other = sysconf(12345);
-		TEST_CHECK("sysconf", "the page is 4096 bytes", page == 4096);
-		TEST_CHECK("sysconf", "the processors online: one at least, and not the page's 4096",
-			processors >= 1 && processors < 4096);
-		printf("NOTE sysconf: %ld processors online\n", processors);
-		if (count && *count)
-			TEST_CHECK("sysconf", "the processors as the system's environment counts them",
-				processors == strtol(count, NULL, 10));
-		TEST_CHECK("sysconf", "-1 with errno EINVAL for a name it does not know", other == -1 && errno == EINVAL);
-	}
-
-	/* ---- a thread's processor time: the calling thread's clock, and
-	   another thread's through pthread_getcpuclockid (the graphics
-	   device's drawing threads are detached at their start and their
-	   clocks read later) ---- */
-	{
-		pthread_t busy, idle;
-		clockid_t busy_clock = 0, idle_clock = 0;
-		int made_busy, made_idle, have_busy, have_idle;
-		double start, worked, slept, before, after, used, own;
-		struct timespec rest = {0, 300 * 1000000L};
-		start = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
-		worked = work_for(0.1);
-		nanosleep(&rest, NULL);
-		slept = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
-		TEST_CHECK("clock_gettime", "the calling thread's processor time grows while it works (0.1 s)",
-			start >= 0 && worked - start >= 0.1);
-		TEST_CHECK("clock_gettime", "and by little while it sleeps (0.3 s)", slept >= worked && slept - worked < 0.1);
-		made_busy = pthread_create(&busy, NULL, work_then_wait, NULL) == 0;
-		made_idle = pthread_create(&idle, NULL, sleep_a_while, NULL) == 0;
-		TEST_CHECK("pthread_detach", "detaches a thread whose clock is read later", made_busy && pthread_detach(busy) == 0);
-		have_busy = made_busy && pthread_getcpuclockid(busy, &busy_clock) == 0;
-		have_idle = made_idle && pthread_getcpuclockid(idle, &idle_clock) == 0;
-		TEST_CHECK("pthread_getcpuclockid", "a clock for a running thread, detached or not", have_busy && have_idle);
-		TEST_CHECK("pthread_getcpuclockid", "each thread's its own, not the calling thread's clock",
-			have_busy && have_idle && busy_clock != idle_clock && busy_clock != CLOCK_THREAD_CPUTIME_ID &&
-			idle_clock != CLOCK_THREAD_CPUTIME_ID);
-		before = have_idle ? clock_seconds(idle_clock) : -1.0;
-		pthread_mutex_lock(&g_clock_guard);
-		while (made_busy && g_clock_stage < 1)
-			pthread_cond_wait(&g_clock_changed, &g_clock_guard);
-		own = g_clock_own;
-		pthread_mutex_unlock(&g_clock_guard);
-		used = have_busy ? clock_seconds(busy_clock) : -1.0;
-		after = have_idle ? clock_seconds(idle_clock) : -1.0;
-		printf("NOTE pthread_getcpuclockid: the busy thread's clock %.3f s (its own reading %.3f s), the sleeping "
-			"thread's %.3f s to %.3f s\n", used, own, before, after);
-		TEST_CHECK("clock_gettime", "a detached busy thread's clock, read from another: its work (0.2 s)",
-			own >= 0.2 && used >= own);
-		TEST_CHECK("clock_gettime", "a sleeping thread's clock grows by little", before >= 0 && after >= before &&
-			after < 0.1);
-		pthread_mutex_lock(&g_clock_guard);
-		g_idle_read = 1;
-		pthread_cond_broadcast(&g_clock_changed);
-		pthread_mutex_unlock(&g_clock_guard);
-		TEST_CHECK("pthread_join", "joins the thread whose clock was read", made_idle && pthread_join(idle, NULL) == 0);
-		/* the busy thread let go; it ends on its own */
-		pthread_mutex_lock(&g_clock_guard);
-		g_clock_stage = made_busy ? 2 : 3;
-		pthread_cond_broadcast(&g_clock_changed);
-		while (g_clock_stage < 3)
-			pthread_cond_wait(&g_clock_changed, &g_clock_guard);
-		pthread_mutex_unlock(&g_clock_guard);
+	test_system_numbers();
+	test_thread_clocks();
+	test_library();
+	test_no_library(root);
 #ifdef _WIN32
-		TEST_CHECK("pthread_getcpuclockid", "ESRCH for a thread made detached (no pthread_t)",
-			pthread_getcpuclockid(0, &idle_clock) == ESRCH);
+	test_own_library();
+	test_wave_calls();
 #endif
-	}
-
-	/* ---- a library loaded at run time: the C library's own cos ---- */
-	{
-#ifdef _WIN32
-		const char *name = "msvcrt.dll";
-#else
-		const char *name = "libm.so.6";
-#endif
-		void *library = dlopen(name, RTLD_NOW | RTLD_LOCAL);
-		double (*cosine)(double) = library ? (double (*)(double))dlsym(library, "cos") : NULL;
-		TEST_CHECK("dlopen", "loads a library", library != NULL);
-		TEST_CHECK("dlsym", "finds a call by name", cosine != NULL && cosine(g_zero) == 1.0);
-		TEST_CHECK("dlsym", "NULL for a name the library lacks", library && dlsym(library, "port_no_such_call") == NULL);
-		TEST_CHECK("dlclose", "returns 0", library && dlclose(library) == 0);
-		TEST_CHECK("dlopen", "NULL for a library that is not there", dlopen("port_no_such_library.so", RTLD_NOW) == NULL);
-
-		/* loaded twice: it stays until its second close */
-		{
-			void *once = dlopen(name, RTLD_NOW | RTLD_LOCAL), *twice = dlopen(name, RTLD_NOW | RTLD_LOCAL);
-			int closed = once && dlclose(once) == 0;
-			cosine = twice ? (double (*)(double))dlsym(twice, "cos") : NULL;
-			TEST_CHECK("dlclose", "a library loaded twice stays until its second close",
-				closed && cosine != NULL && cosine(g_zero) == 1.0 && dlclose(twice) == 0);
-		}
-	}
-
-	/* ---- a file that is there and is not a library ---- */
-	if (root && *root && strlen(root) <= 900)
-	{
-		char path[1024], *at;
-		int written;
-#ifdef _WIN32
-		snprintf(path, sizeof(path), "%s/host_layer_not_a_library.dll", root);
-		/* Windows's loader wants a path's own separators */
-		for (at = path; *at; at++)
-			if (*at == '/')
-				*at = '\\';
-#else
-		snprintf(path, sizeof(path), "%s/host_layer_not_a_library.so", root);
-		at = path;
-#endif
-		file = fopen(path, "wb");
-		written = file && fputs("this file is not a library\n", file) >= 0;
-		if (file)
-			fclose(file);
-		TEST_CHECK("dlopen", "NULL for a file that is not a library", written && at && dlopen(path, RTLD_NOW | RTLD_LOCAL) == NULL);
-		remove(path);
-	}
-
-#ifdef _WIN32
-	/* ---- the test's own library, beside the program: a standard call by
-	   its plain name, and the error mode while it loaded ---- */
-	{
-		unsigned long original = 0, after;
-		void *library;
-		int (__stdcall *sum)(int, int);
-		unsigned long *mode;
-		SetThreadErrorMode(0, &original);
-		library = dlopen("port_host_layer_library.dll", RTLD_NOW | RTLD_LOCAL);
-		after = GetThreadErrorMode();
-		SetThreadErrorMode(original, NULL);
-		sum = library ? (int (__stdcall *)(int, int))dlsym(library, "port_library_sum") : NULL;
-		mode = library ? (unsigned long *)dlsym(library, "port_library_mode") : NULL;
-		TEST_CHECK("dlopen", "loads a library beside the program by its file name", library != NULL);
-		TEST_CHECK("dlsym", "finds a standard call by its plain name, and the call works",
-			sum != NULL && sum((int)g_two * 9 + 1, 23) == 42);
-		TEST_CHECK("dlopen", "the loader's error windows are off while a library loads",
-			mode != NULL && (*mode & 0x8001ul) == 0x8001ul);
-		TEST_CHECK("dlopen", "and the thread's error mode is as before afterwards", after == 0);
-		if (library)
-			dlclose(library);
-	}
-
-	/* ---- the wave loader (host_wave.h): the system's library, one that
-	   is not there, and the test's own with one call (no device is
-	   opened in the system's) ---- */
-	{
-		const struct port_wave_calls *system = port_host_wave_calls(NULL);
-		const struct port_wave_calls *named = port_host_wave_calls("winmm.dll");
-		const struct port_wave_calls *own = port_host_wave_calls("port_host_layer_library.dll");
-		void *device = NULL;
-		TEST_CHECK("port_host_wave_calls", "loads the system's library and finds its seven input and six output calls",
-			system != NULL && system->input && system->output && system->in_open && system->in_add &&
-			system->out_open && system->out_write && system->out_close);
-		TEST_CHECK("port_host_wave_calls", "and the output's pause and restart",
-			system != NULL && system->out_pause && system->out_restart);
-		TEST_CHECK("port_host_wave_calls", "loads a library once: the same table for the system's name and NULL",
-			system != NULL && named == system && port_host_wave_calls("") == system);
-		TEST_CHECK("port_host_wave_calls", "NULL for a library that is not there",
-			port_host_wave_calls("port_no_such_wave.dll") == NULL);
-		TEST_CHECK("port_host_wave_calls", "a stand-in with one call: that call, the rest NULL, neither set whole",
-			own != NULL && own != system && own->out_open && !own->out_write && !own->in_open && !own->input &&
-			!own->output && !own->out_pause && !own->out_restart);
-		TEST_CHECK("port_host_wave_calls", "and the call is the stand-in's",
-			own != NULL && own->out_open && own->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, NULL, 0, 0, 0) == 7 &&
-			device == (void *)0x1234);
-	}
-#endif
-
-	/* give the detached thread its last steps before the way out */
-	{
-		struct timespec moment = {0, 50 * 1000000L};
-		nanosleep(&moment, NULL);
-	}
+	/* the detached thread's last steps before the way out */
+	nanosleep(&moment, NULL);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

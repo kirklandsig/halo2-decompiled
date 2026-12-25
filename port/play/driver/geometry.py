@@ -1,0 +1,86 @@
+"""Distances, angles, the boxes of trigger volumes, and places along a line. A place is (x, y, z)."""
+import math
+
+from driver.watches import BOX_FIELDS, box_spec, triple
+
+SPEED = 0.066            # a free walk's distance in one of the game's ticks, the stick at its end
+
+
+def flat(a, b):
+    """How far apart two places are, seen from above."""
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def heading(a, b):
+    """The way from place a to place b, in radians round."""
+    return math.atan2(b[1] - a[1], b[0] - a[0])
+
+
+def bearing(a, b):
+    """The same in degrees."""
+    return math.degrees(heading(a, b))
+
+
+def half_turn(degrees):
+    """The same angle as -180 to 180 degrees."""
+    return (degrees + 180.0) % 360.0 - 180.0
+
+
+def box(reads, n):
+    """Trigger volume n as (forward, left, up, corner, extent), or None when unread or not a box."""
+    got = []
+    for off in BOX_FIELDS:
+        v = triple(reads.get(box_spec(n, off)))
+        if v is None or any(abs(x) > 1e6 for x in v):
+            return None
+        got.append(v)
+    vf, vu, vp, ve = got
+    if abs(math.sqrt(sum(x * x for x in vf)) - 1.0) > 0.05:
+        return None
+    vl = (vu[1] * vf[2] - vu[2] * vf[1], vu[2] * vf[0] - vu[0] * vf[2], vu[0] * vf[1] - vu[1] * vf[0])
+    return vf, vl, vu, vp, ve
+
+
+def box_at(middle, wide, high=1.0):
+    """A box along the world's axes that reaches so far from its middle to every side, and up and down."""
+    x, y, z = middle
+    return (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (x - wide, y - wide, z - high), \
+            (2.0 * wide, 2.0 * wide, 2.0 * high)
+
+
+def local(p, b):
+    """A place in a box's own frame: how far from its corner along its forward, its left and its up."""
+    vf, vl, vu, vp, ve = b
+    d = [p[i] - vp[i] for i in range(3)]
+    return [sum(d[i] * ax[i] for i in range(3)) for ax in (vf, vl, vu)]
+
+
+def inside(p, b):
+    loc = local(p, b)
+    return all(0.0 <= loc[k] <= b[4][k] for k in range(3))
+
+
+def centre(b):
+    vf, vl, vu, vp, ve = b
+    return tuple(vp[i] + vf[i] * ve[0] / 2 + vl[i] * ve[1] / 2 + vu[i] * ve[2] / 2 for i in range(3))
+
+
+def off_line(a, b, p):
+    """A place p against the line from a to b, all in the start's frame: (how far beside it, how far along, 0 to 1 and
+    past 1, the line's height there)."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1.0))
+    k = min(1.0, t)
+    return math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy), t, a[2] + k * (b[2] - a[2])
+
+
+def road_ahead(road, i, t, far):
+    """The road's place far ahead of the one a share t along its line from place i - 1 to i."""
+    a, b = road[i - 1], road[i]
+    at = [a[k] + min(1.0, t) * (b[k] - a[k]) for k in range(3)]
+    while True:
+        left = flat(at, road[i])
+        if left >= far or i == len(road) - 1:
+            k = min(1.0, far / left) if left > 1e-6 else 1.0
+            return tuple(at[n] + k * (road[i][n] - at[n]) for n in range(3))
+        far, at, i = far - left, road[i], i + 1

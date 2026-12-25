@@ -65,7 +65,7 @@ static float float_of(uint32_t bits)
 }
 
 /* the compute shader's whole-number steps for a floating-point depth
-   (graphics_vulkan.c's port_spirv_depth_words): the float's bits to the
+   (vulkan/card_words.h's port_spirv_depth_words): the float's bits to the
    24 bits of the word */
 static uint32_t word_of_bits(uint32_t bits)
 {

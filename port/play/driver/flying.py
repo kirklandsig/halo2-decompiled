@@ -1,0 +1,161 @@
+"""In a flying vehicle's seat: along a line of places in the air, the move stick ahead and the view on the line."""
+import math
+
+from driver.boarding import ON_FOOT, WALKED
+from driver.geometry import bearing, flat, half_turn
+from driver.levels import level6, level7
+
+LEAD = 9.0                  # how far ahead on the line the view is
+STANDS_FOR, BACK_FOR = 60, 45               # ticks after which one that something holds goes back, and for how long
+OUT_AGAIN = 60              # ticks from one press to get out to the next
+
+
+class Flying:
+    """A flight's state: "line" its places, "i" the one it goes to, "tick" and "last" when and where it was last seen,
+    "slow" how long it has stood, "back" the tick until which it goes backward."""
+
+    # ---- for every flight
+
+    @staticmethod
+    def along(line, i, pos, ahead):
+        """The place on a flight's line that lies ahead of the one nearest pos, on the stretch that ends
+        at place i or after it."""
+        a, b = line[max(0, i - 1)], line[i]
+        long = math.dist(a, b) or 1.0
+        at = max(0.0, min(long, sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) / long)) + ahead
+        while at > long and i < len(line) - 1:
+            at, i = at - long, i + 1
+            a, b = line[i - 1], line[i]
+            long = math.dist(a, b) or 1.0
+        at = min(at, long) / long
+        return tuple(q + at * (e - q) for q, e in zip(a, b))
+
+    @staticmethod
+    def is_past(line, i, pos):
+        """Whether pos lies past the line's place i, seen from the one before it."""
+        a, b = line[i - 1], line[i]
+        return sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) >= math.dist(a, b) ** 2
+
+    def begin_flight(self, seconds, tick, pos, line, i):
+        """The state of a flight that begins at the line's place i: whatever the unit did on foot is over."""
+        self.forget(ON_FOOT + WALKED + ("later_way", "later_take"))
+        self.fight_end(tick, "in a vehicle")
+        self.reset_walk()
+        self.log("%.1f s t%d: in the flying vehicle at %s, to place %d of %d" % (
+            seconds, tick, self.where(pos), i + 1, len(line)))
+        return {"line": line, "handle": self.s["seat"]["handle"], "i": i, "t0": tick, "tick": tick, "last": pos,
+                "slow": 0, "back": -1, "out": -1000, "said": -1000}
+
+    def flight_goes_on(self, r, line, tick):
+        return r and r["line"] == line and r["tick"] <= tick and r["handle"] == self.s["seat"]["handle"]
+
+    def lands(self, tick, pos, r):
+        """Over the landing: out of the seat."""
+        if tick - r["out"] >= OUT_AGAIN:
+            r["out"] = tick
+            self.log("t%d over the landing at %s: out of the vehicle" % (tick, self.where(pos)))
+            self.press_out()
+
+    def steer(self, tick, pos, r, to, speed, ticks, moved):
+        """The sticks for a sample: the view toward a place, and the move stick at speed ahead once the way is before
+        it. True when it has just been found to stand, and goes back."""
+        yaw, pitch = self.s.get("view") or self.view(self.s["fw_seen"])
+        side = half_turn(bearing(pos, to) - yaw)
+        up = math.degrees(math.atan2(to[2] - pos[2], max(flat(to, pos), 0.5))) - pitch
+        ahead = 0.0 if abs(side) > 70.0 else speed
+        r["slow"] = r["slow"] + ticks if moved < 0.02 * ticks and ahead else 0
+        stands = r["slow"] >= STANDS_FOR
+        if stands:
+            r["slow"], r["back"] = 0, tick + BACK_FOR
+            self.log("t%d it stands at %s, %+.0f and %+.0f degrees to turn: back" % (tick, self.where(pos), side, up))
+        lines = [(0, "stick left 0 %.2f" % (-1.0 if r["back"] > tick else ahead)), (50, "stick left 0 0")]
+        self.send_timed(lines + self.steer_view(*(max(-60.0, min(60.0, e)) for e in (side, up)), ticks, 2.0),
+                        self.running_pace(), {})
+        if tick - r["said"] >= 60:
+            r["said"] = tick
+            self.log("t%d flying at %s: %.2f a tick, to place %d of %d, the view %+.0f and %+.0f degrees off" % (
+                tick, self.where(pos), moved / ticks, r["i"] + 1, len(r["line"]), side, up))
+        return stands
+
+    # ---- the sixth and the seventh level's
+
+    def peeked(self):
+        """Whether the unit has been in the sixth level's volume 80 since the save it goes on from, which begins the
+        waits before global 27."""
+        return 0 <= (self.s.get("prev_tick") or 0) - self.s.get("peek6", 1 << 30)
+
+    def fly(self, seconds, tick, pos):
+        """One sample of those levels' flights. True while the unit sits in the vehicle."""
+        s, goal, seat = self.s, self.goal, self.s.get("seat")
+        if not seat or seat["seat"] != 0 or goal not in ("board6", "fly6", "scene7", "fly7"):
+            self.flight_over(seconds, tick, pos)
+            return False
+        if goal in ("scene7", "fly7"):
+            line, places = level7.FLIGHT, range(len(level7.FLIGHT))
+        else:
+            if abs(pos[0]) < 47.0 and pos[1] > 100.5 and not self.peeked():
+                s["peek6"] = tick
+                self.log("%.1f s t%d: in volume 80 at %s: its waits are on, and back" % (
+                    seconds, tick, self.where(pos)))
+            line, places = level6.FLIGHT, range(len(level6.FLIGHT))
+            if not s["globals"].get(27):    # (there and back: which half it is on says whether it has been there)
+                line = level6.LOOK_ROUND
+                places = range(len(level6.FLIGHT) - 2, len(line)) if self.peeked() else range(5)
+        r = s.get("fly")
+        if not self.flight_goes_on(r, line, tick):
+            r = s["fly"] = self.begin_flight(seconds, tick, pos, line,
+                                             min(places, key=lambda k: math.dist(pos, line[k])))
+            if goal in ("board6", "scene7"):
+                self.passed(seconds, tick, pos, "in the vehicle's seat")
+        ticks, moved, s["in_flight"] = tick - r["tick"], math.dist(pos, r["last"]), tick
+        if ticks:
+            r["tick"], r["last"] = tick, pos
+            if line is level7.FLIGHT:
+                self.fly_line(seconds, tick, pos, r, ticks, moved)
+            else:
+                self.fly_places(tick, pos, r, ticks, moved)
+        return True
+
+    def flight_over(self, seconds, tick, pos):
+        """Out of the vehicle, if the unit was in one: what it walked before is no way back."""
+        r = self.s.pop("fly", None)
+        if not r:
+            return
+        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.reset_walk()
+        self.forget(WALKED)
+        self.log("%.1f s t%d: out of the vehicle at %s after %d ticks in the air" % (
+            seconds, tick, self.where(pos), tick - r["t0"]))
+
+    def fly_places(self, tick, pos, r, ticks, moved):
+        """The sixth level's flight, from place to place, slower toward the last one."""
+        line, last = r["line"], len(r["line"]) - 1
+        while r["i"] < last and math.dist(pos, line[r["i"]]) < (6.0 if r["i"] < last - 1 else 4.0):
+            r["i"] += 1
+        to = line[r["i"]]
+        far = math.dist(pos, to)
+        if r["i"] == last and (far < 2.0 or flat(pos, to) < 3.0 and pos[2] < to[2] + 1.1):
+            self.lands(tick, pos, r)
+            return
+        self.steer(tick, pos, r, to, 1.0 if far > 20.0 or r["i"] < last - 1 else 0.6
+                   if far > 8.0 else 0.35, ticks, moved)
+
+    def fly_line(self, seconds, tick, pos, r, ticks, moved):
+        """The seventh level's flight: the line itself is followed, not only its places, and lower or higher by what
+        the vehicle has been off it for a while, for it does not hold its height; at full speed into the hall, since
+        flown slowly it climbs."""
+        line, last = r["line"], len(r["line"]) - 1
+        if pos[0] > 104.5 and abs(pos[1]) < 10.0 and 23.2 < pos[2] < 36.0:
+            self.passed(seconds, tick, pos, "in volume 54, the hall: a scene takes the unit out of the vehicle")
+            return
+        while r["i"] < last and (math.dist(pos, line[r["i"]]) < (6.0 if r["i"] < last - 1 else 4.0) or r["i"] and
+                                 self.is_past(line, r["i"], pos)):
+            r["i"] += 1
+        r["sag"] = max(-6.0,
+                       min(14.0, r.get("sag", 0.0) + 0.012 * ticks * (pos[2] - self.along(line, r["i"], pos, 0.0)[2])))
+        x, y, z = self.along(line, r["i"], pos, LEAD)
+        to = line[max(0, r["i"] - 2)] if r.get("away", -1) > tick else (x, y, z - r["sag"])
+        if self.steer(tick, pos, r, to, 1.0, ticks, moved):
+            if 0 <= tick - r.get("stood", -1000) < 400:         # (twice in one place: to a place before, and in again)
+                r["away"], r["i"] = tick + 300, max(1, r["i"] - 1)
+            r["stood"] = tick

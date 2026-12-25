@@ -1,0 +1,105 @@
+"""port/runtime/linux/older_linux_checks.py: the program runs on an older
+Linux: it asks the C library for nothing newer than that has
+(port/runtime/older_linux.c)."""
+
+import concurrent.futures
+import re
+import subprocess
+
+from stand_ins import OUT, ROOT
+
+# the newest version of the C library the program may ask for, 2.N: Ubuntu
+# 22.04 has 2.35, Debian 12 has 2.36
+NEWEST_LIBRARY = 34
+
+
+def with_runtime(source, program):
+    """a 32-bit program of this source and the whole runtime, as port/link.py
+    links the game: what start-up functions there are and in which order is
+    part of what is tested. What went wrong, or nothing"""
+    folder = OUT / "runtime"
+    files = sorted((ROOT / "port/runtime").glob("*.c"))
+    if not folder.exists():
+        folder.mkdir(parents=True)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for p in pool.map(lambda file: subprocess.run(
+                    ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64",
+                     "-msse2", "-mfpmath=sse", "-I" + str(ROOT / "port/platform"), "-c", str(file), "-o", str(folder / (file.stem + ".o"))],
+                    capture_output=True, text=True), files):
+                if p.returncode:
+                    return p.stderr
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(program), str(source)] +
+                       [str(folder / (file.stem + ".o")) for file in files] + ["-lpthread"], capture_output=True, text=True)
+    return p.stderr if p.returncode else ""
+
+
+# a program that calls all that a header of a new C library makes names of 2.38, but for the calls for wide text
+OLDER_PROGRAM = """#define _GNU_SOURCE
+#include <errno.h>
+#include <inttypes.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+static int values(int which, const char *text, FILE *file, const char *format, ...)
+{
+	va_list list;
+	int read;
+	va_start(list, format);
+	read = which == 0 ? vsscanf(text, format, list) : which == 1 ? vfscanf(file, format, list) : vscanf(format, list);
+	va_end(list);
+	return read;
+}
+int main(void)
+{
+	char *end;
+	int whole = 0, read, a = 0, b = 0, c = 0, d = 0, e = 0;
+	char word[8] = "";
+	float part = 0;
+	FILE *file = tmpfile();
+	printf("%lld %llu %lld %llu ", strtoll("-9000000000", NULL, 10), strtoull("0xffffffffff", NULL, 16),
+		(long long)strtoimax("-7000000000", NULL, 0), (unsigned long long)strtoumax("7000000000", NULL, 10));
+	fputs("21 22", file);
+	rewind(file);
+	read = fscanf(file, "%d", &a);
+	read += values(1, NULL, file, "%d", &b);
+	read += scanf("%d", &c);
+	read += values(2, NULL, NULL, "%d", &d);
+	read += values(0, "25", NULL, "%d", &e);
+	printf("%d %d %d %d %d %d ", read, a, b, c, d, e);
+	printf("%ld %lu %ld", strtol(" -0x1f,", &end, 0), strtoul("4294967295", NULL, 10), strtol("077", NULL, 0));
+	printf(" %c", *end);
+	errno = 0;
+	printf(" %d", strtol("99999999999", NULL, 10) == LONG_MAX && errno == ERANGE);
+	read = sscanf("12:abc 1.5", "%d:%7s %f", &whole, word, &part);
+	printf(" %d %d %s %.1f\\n", read, whole, word, part);
+	return 0;
+}
+"""
+
+
+def older_linux_checks():
+    """[(what, whether it is so)]: the program asks the C library for nothing
+    newer than an older system has (port/runtime/older_linux.c)"""
+    folder = OUT / "older"
+    folder.mkdir(parents=True)
+    source, program, plain = folder / "older.c", folder / "older", folder / "plain"
+    source.write_text(OLDER_PROGRAM)
+    asked = lambda path: max(int(n) for n in re.findall(rb"GLIBC_2\.(\d+)", path.read_bytes()))
+    built = with_runtime(source, program)
+    if built:
+        return [("a program with the port's runtime is built: %s" % built[-300:], False)]
+    checks = [("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
+        asked(program), NEWEST_LIBRARY), asked(program) <= NEWEST_LIBRARY)]
+    p = subprocess.run(["nm", "-D", str(program)], capture_output=True, text=True)
+    offered = re.findall(r"__isoc23_\w+", p.stdout)
+    checks.append(("and offers the libraries it loads none of its own names for them %s" % (p.stderr or offered), not offered and not p.returncode))
+    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")}, capture_output=True, text=True,
+                       input="23 24\n")
+    checks.append(("and it reads numbers and texts as ever (status %d, %r)" % (p.returncode, p.stdout),
+                   p.returncode == 0 and p.stdout ==
+                   "-9000000000 1099511627775 -7000000000 7000000000 5 21 22 23 24 25 -31 4294967295 63 , 1 3 12 abc 1.5\n"))
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)], capture_output=True, text=True)
+    if p.returncode == 0:
+        print("note: without the runtime's own names for them it asks for 2.%d on this system" % asked(plain))
+    return checks

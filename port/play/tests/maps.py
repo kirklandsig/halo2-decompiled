@@ -1,0 +1,57 @@
+"""ways.py on a made-up map file."""
+import math
+import os
+import re
+
+import ways
+from planner.floors import Frame
+from tests.common import check, dist3, scratch
+from tests.worlds import MadeUpMap
+
+
+@check
+def ways_over_made_up_map():
+    """ways.py on a made-up map file: no way over a gap in the structure, a way over a machine's own arm
+    once its shape is added, round a wall and up the tilted arm; the lists of machines and volumes; no name out of the
+    file; the file only read."""
+    import contextlib
+    import io
+    folder = os.path.join(scratch(), "ways-data")
+    os.makedirs(os.path.join(folder, "maps"))
+    path = os.path.join(folder, "maps", "made-up")
+    data = MadeUpMap().data
+    with open(path, "wb") as f:
+        f.write(data)
+    with open(os.path.join(folder, "maps", "a-short-one"), "wb") as f:
+        f.write(b"no map")
+
+    def told(*words):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ways.main(["--data", folder, "--volumes", "3", "--frame=10,20,5,90", "--region=-1,14,-4,4,-2,4"] +
+                             list(words))
+        return code, out.getvalue()
+    code, text = told("--", "0.5,-1.5,0", "11.5,0,1")
+    assert code == 1 and "no way" in text and "the machines' 0 kept" in text, text
+    code, text = told("--machines", "0", "--", "0.5,-1.5,0", "11.5,0,1")
+    assert code == 0 and "the machines' 1 kept" in text, text
+    way = [tuple(float(x) for x in q.split(",")) for q in re.findall(r"\(([^()]*)\)", text.split(": ")[-1])]
+    assert dist3(way[0], (0.5, -1.5, 0.0)) < 0.3 and dist3(way[-1], (11.5, 0.0, 1.0)) < 0.3, way
+    # round the wall's end, and up the arm between the floors (its height at its middle is 0.5)
+    assert max(q[1] for q in way if q[0] < 4.0) > 1.0, way
+    over = [a[2] + (6.0 - a[0]) / (b[0] - a[0]) * (b[2] - a[2]) for a, b in zip(way, way[1:]) if a[0] <= 6.0 < b[0]]
+    assert len(over) == 1 and 0.2 < over[0] < 0.8, (over, way)
+    code, text = told("--boxes", "2")
+    assert "in the frame of script object 7" in text and "volume 2: (%.2f, %.2f, %.2f)" % Frame(
+        (10.0, 20.0, 5.0), math.radians(90.0)).world((2.0, 0.0, 0.0)) in text, text
+    code, text = told("--list", "--boxes", "1")
+    assert "hangs" not in text, text
+    assert code == 0 and \
+            "machine 0: type 0, script object 7, at (6.00, 0.00, 0.00), 5.0 across, not by itself" in text, text
+    assert "volume 1: (1.00, 0.00, 0.00)" in text and "1.00 high" in text, text
+    # the weapons the level keeps, those in the region only
+    code, text = told("--weapons")
+    assert code == 0 and text == "weapon 0: type 1, script object -1, at (3.00, -1.00, 0.20)\n", text
+    assert "name" not in text
+    with open(path, "rb") as f:
+        assert f.read() == data

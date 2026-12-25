@@ -156,11 +156,9 @@ static DWORD __stdcall worker(void *parameter)
 	return (DWORD)(unsigned long)parameter;
 }
 
-int main()
+/* first: the tick count starts when the runtime first reads the clock (Windows's counts from the machine's start) */
+static void test_clock()
 {
-	test_own_root();
-	/* first: the tick count starts when the runtime first reads the clock
-	   (Windows's counts from the machine's start) */
 	DWORD first_tick = GetTickCount();
 	__int64 frequency = 0, before = 0, after = 0;
 	QueryPerformanceFrequency(&frequency);
@@ -177,13 +175,18 @@ int main()
 	TEST_CHECK("SwitchToThread", "returns", true);
 	OutputDebugStringA("namesakes_test: OutputDebugStringA reaches the standard error\n");
 	TEST_CHECK("OutputDebugStringA", "returns (the text goes to the standard error)", true);
+}
 
-	/* the last error */
+static void test_last_error()
+{
 	SetLastError(1234);
 	TEST_CHECK("SetLastError", "sets the runtime's last error", GetLastError() == 1234);
 	TEST_CHECK("GetLastError", "reads it back", GetLastError() == 1234);
+}
 
-	/* threads, a mutex and a semaphore: handles of the runtime's table */
+/* threads, a mutex and a semaphore: handles of the runtime's table */
+static void test_threads()
+{
 	g_mutex = CreateMutexA(NULL, TRUE, NULL);
 	g_semaphore = CreateSemaphoreA(NULL, 0, 4, NULL);
 	TEST_CHECK("CreateMutexA", "a handle of the runtime's table, owned by the caller", runtime_handle(g_mutex));
@@ -211,12 +214,10 @@ int main()
 	TEST_CHECK("WaitForSingleObject", "a thread's wait ends when the thread does", g_worker_step == 2);
 	TEST_CHECK("CloseHandle", "closes a thread, a mutex and a semaphore",
 		CloseHandle(thread) && CloseHandle(g_mutex) && CloseHandle(g_semaphore));
+}
 
-	/* files: console paths land under HALO2_PORT_ROOT, never on a host drive */
-	BOOL made = CreateDirectoryA("y:\\names", NULL);
-	TEST_CHECK("CreateDirectoryA", "makes a folder on a console drive", made != FALSE);
-	TEST_CHECK("GetFileAttributesA", "a folder is FILE_ATTRIBUTE_DIRECTORY",
-		GetFileAttributesA("y:\\names") == FILE_ATTRIBUTE_DIRECTORY);
+static void test_file()
+{
 	HANDLE file = CreateFileA("y:\\names\\file.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
 	TEST_CHECK("CreateFileA", "opens a console path, as a handle of the runtime's table", runtime_handle(file));
 	DWORD count = 0;
@@ -233,9 +234,11 @@ int main()
 	SetFilePointer(file, 3, NULL, FILE_BEGIN);
 	TEST_CHECK("SetEndOfFile", "cuts the file at the position", SetEndOfFile(file) && GetFileSize(file, NULL) == 3);
 	TEST_CHECK("CloseHandle", "closes a file", CloseHandle(file) != FALSE);
+}
 
-	/* the console path is a file under the root: read it with the host's
-	   own C library at the place port_host_path names */
+/* the console path is a file under the root: read it with the host's own C library at the place port_host_path names */
+static void test_host_file()
+{
 	char host_path[1024];
 	void *stream = port_host_path("Y:\\NAMES\\FILE.BIN", host_path, sizeof(host_path)) == 0 ? fopen(host_path, "rb") : NULL;
 	char host_data[8] = {0};
@@ -248,7 +251,10 @@ int main()
 		under_root = host_path[i] == root[i] || ((host_path[i] == '/' || host_path[i] == '\\') && (root[i] == '/' || root[i] == '\\'));
 	TEST_CHECK("CreateFileA", "the file is under HALO2_PORT_ROOT, found again without regard to case",
 		under_root && host_count == 3 && test_same(host_data, "con"));
+}
 
+static void test_attributes()
+{
 	WIN32_FILE_ATTRIBUTE_DATA attributes;
 	test_fill(&attributes, 0, sizeof(attributes));
 	FILETIME now;
@@ -260,8 +266,11 @@ int main()
 		read_attributes && attributes.nFileSizeLow == 3 && written <= now_units + 600000000ull && written + 600000000ull >= now_units);
 	TEST_CHECK("SetFileAttributesA", "takes NORMAL", SetFileAttributesA("y:\\names\\file.bin", FILE_ATTRIBUTE_NORMAL) != FALSE);
 	TEST_CHECK("GetFileAttributesA", "a file is FILE_ATTRIBUTE_NORMAL", GetFileAttributesA("y:\\names\\file.bin") == FILE_ATTRIBUTE_NORMAL);
+}
 
-	/* a search, closed with CloseHandle as the game closes it */
+/* a search, closed with CloseHandle as the game closes it */
+static void test_search()
+{
 	WIN32_FIND_DATA found;
 	HANDLE find = FindFirstFileA("y:\\names\\*", &found);
 	int names = 0;
@@ -277,21 +286,43 @@ int main()
 	TEST_CHECK("FindFirstFileA", "lists the folder (with . and ..)", find != INVALID_HANDLE_VALUE && saw_file && names == 3);
 	TEST_CHECK("FindNextFileA", "ends with ERROR_NO_MORE_FILES", GetLastError() == ERROR_NO_MORE_FILES);
 	TEST_CHECK("CloseHandle", "closes a search (Windows's needs FindClose)", find != INVALID_HANDLE_VALUE && CloseHandle(find));
+}
 
-	ULARGE_INTEGER available, total, free_bytes;
-	available.QuadPart = total.QuadPart = free_bytes.QuadPart = 0;
-	TEST_CHECK("GetDiskFreeSpaceExA", "the free space of a console drive's host folder",
-		GetDiskFreeSpaceExA("y:\\", &available, &total, &free_bytes) && total.QuadPart > 0 && available.QuadPart <= total.QuadPart);
-	TEST_CHECK("DeleteFileA", "deletes", DeleteFileA("y:\\names\\file.bin") && GetFileAttributesA("y:\\names\\file.bin") == 0xFFFFFFFF);
-	TEST_CHECK("RemoveDirectoryA", "removes the empty folder", RemoveDirectoryA("y:\\names") && GetFileAttributesA("y:\\names") == 0xFFFFFFFF);
+static void test_missing()
+{
 	TEST_CHECK("CreateFileA", "a missing file in a folder that exists: ERROR_FILE_NOT_FOUND",
 		CreateFileA("y:\\missing.bin", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_FILE_NOT_FOUND);
 	TEST_CHECK("CreateFileA", "a missing folder: ERROR_PATH_NOT_FOUND",
 		CreateFileA("y:\\no\\such.bin", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) == INVALID_HANDLE_VALUE &&
 		GetLastError() == ERROR_PATH_NOT_FOUND);
+}
 
-	/* times */
+/* files: console paths land under HALO2_PORT_ROOT, never on a host drive */
+static void test_files()
+{
+	BOOL made = CreateDirectoryA("y:\\names", NULL);
+	TEST_CHECK("CreateDirectoryA", "makes a folder on a console drive", made != FALSE);
+	TEST_CHECK("GetFileAttributesA", "a folder is FILE_ATTRIBUTE_DIRECTORY",
+		GetFileAttributesA("y:\\names") == FILE_ATTRIBUTE_DIRECTORY);
+	test_file();
+	test_host_file();
+	test_attributes();
+	test_search();
+	ULARGE_INTEGER available, total, free_bytes;
+	available.QuadPart = total.QuadPart = free_bytes.QuadPart = 0;
+	TEST_CHECK("GetDiskFreeSpaceExA", "the free space of a console drive's host folder",
+		GetDiskFreeSpaceExA("y:\\", &available, &total, &free_bytes) && total.QuadPart > 0 && available.QuadPart <= total.QuadPart);
+	TEST_CHECK("DeleteFileA", "deletes", DeleteFileA("y:\\names\\file.bin") && GetFileAttributesA("y:\\names\\file.bin") == 0xFFFFFFFF);
+	TEST_CHECK("RemoveDirectoryA", "removes the empty folder", RemoveDirectoryA("y:\\names") && GetFileAttributesA("y:\\names") == 0xFFFFFFFF);
+	test_missing();
+}
+
+static void test_times()
+{
+	FILETIME now;
+	GetSystemTimeAsFileTime(&now);
+	unsigned __int64 now_units = ((unsigned __int64)now.dwHighDateTime << 32) | now.dwLowDateTime;
 	TEST_CHECK("GetSystemTimeAsFileTime", "100 ns units since 1601: now is between 2020 and 2100",
 		now_units > 132223104000000000ull && now_units < 157469184000000000ull);
 	SYSTEMTIME local;
@@ -304,7 +335,11 @@ int main()
 	b.dwLowDateTime = 2; b.dwHighDateTime = 2;
 	TEST_CHECK("CompareFileTime", "exactly -1, 0 and 1",
 		CompareFileTime(&a, &b) == -1 && CompareFileTime(&b, &a) == 1 && CompareFileTime(&a, &a) == 0);
-	/* 2000-01-01 12:34:56.789 UTC */
+}
+
+/* 2000-01-01 12:34:56.789 UTC */
+static void test_known_time()
+{
 	unsigned __int64 known = 125912036967890000ull;
 	FILETIME known_time;
 	known_time.dwLowDateTime = (DWORD)known;
@@ -319,8 +354,10 @@ int main()
 	__int64 offset = (__int64)((((unsigned __int64)shifted.dwHighDateTime << 32) | shifted.dwLowDateTime) - known);
 	TEST_CHECK("FileTimeToLocalFileTime", "moves by the host's offset from UTC (whole minutes, at most 14 hours)",
 		converted && offset % 600000000 == 0 && offset <= 504000000000ll && offset >= -504000000000ll);
+}
 
-	/* memory */
+static void test_memory()
+{
 	unsigned char *block = (unsigned char *)VirtualAlloc(NULL, 0x10000, MEM_COMMIT, PAGE_READWRITE);
 	bool zero = block != NULL;
 	for (int i = 0; zero && i < 0x10000; i += 0x1000)
@@ -334,8 +371,11 @@ int main()
 	test_fill(&status, 0, sizeof(status));
 	GlobalMemoryStatus(&status);
 	TEST_CHECK("GlobalMemoryStatus", "the free memory, at most the port's 1 GB", status.dwAvailPhys > 0 && status.dwAvailPhys <= 0x40000000);
+}
 
-	/* the socket calls: the offline port's (port/online/online_offline.cpp) */
+/* the socket calls: the offline port's (port/online/online_offline.cpp) */
+static void test_sockets()
+{
 	WSADATA wsa;
 	TEST_CHECK("WSAStartup", "the offline port's answer: not started (nonzero; Windows's starts and gives 0)", WSAStartup(0x0202, &wsa) != 0);
 	TEST_CHECK("WSAGetLastError", "the offline port's reason, WSAEHOSTUNREACH", WSAGetLastError() == WSAEHOSTUNREACH);
@@ -343,12 +383,28 @@ int main()
 	TEST_CHECK("ioctlsocket", "fails offline", ioctlsocket(5, FIONBIO, &nonblocking) == -1);
 	TEST_CHECK("closesocket", "fails offline", closesocket(5) == -1);
 	TEST_CHECK("WSACleanup", "succeeds (Windows's fails when nothing was started)", WSACleanup() == 0);
+}
 
-	/* where each call lands */
+/* where each call lands */
+static void test_owners()
+{
 	for (unsigned long i = 0; i < sizeof(g_calls) / sizeof(g_calls[0]); i++)
 		check_own(g_calls[i].name, g_calls[i].address);
 	printf("namesakes: %lu calls checked\n", (unsigned long)(sizeof(g_calls) / sizeof(g_calls[0])));
+}
 
+int main()
+{
+	test_own_root();
+	test_clock();
+	test_last_error();
+	test_threads();
+	test_files();
+	test_times();
+	test_known_time();
+	test_memory();
+	test_sockets();
+	test_owners();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

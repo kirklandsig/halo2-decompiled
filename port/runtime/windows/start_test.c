@@ -1,176 +1,14 @@
-/* port/runtime/windows/start_test.c: the test of the port's Windows
-   start-up (start.c, with start_msvcrt.c or start_ucrtbase.c). A plain C
-   program that port/runtime/test.py --windows --wine links with the
-   start-up for each C library DLL and runs under Wine, once for each mode
-   (HALO2_PORT_TEST_MODE), with the arguments "first" and "two words" and
-   HALO2_PORT_TEST_VALUE=start in its environment. It prints one line per
-   check ("ok ..." or "FAIL ...") and one line per exit-time function
-   ("exit-time ..."); test.py checks the lines, their order and the exit
-   status:
+/* port/runtime/windows/start_test.c: the test of the port's Windows start-up (start.c, with start_msvcrt.c or
+   start_ucrtbase.c). Only for Windows.
 
-   - no mode: the static constructors ran before main, in their priority
-     order (101, 102, then the rest), and the first of them already saw
-     the environment; main got the arguments and the environment; on_exit
-     refuses a null function; the C library DLL the program is linked
-     against (HALO2_PORT_TEST_LIBRARY, which test.py sets) is named and,
-     for ucrtbase.dll, holds the start-up's abort setting: no fault
-     reported to the system (port_library_checks below); a thread-local
-     variable has its initial value on the main thread and on a second
-     thread, each thread its own copy (the start-up's thread-local
-     directory); the plain calls' code page is UTF-8 (the manifest) and no
-     window comes up for a drive that is not ready. Then main
-     registers an atexit function (as the game's static destructors are
-     registered, before), an on_exit
-     function and another atexit function (as the port's own are, after),
-     and calls exit(7): the later atexit function runs first, then the
-     on_exit function with status 7 and its data, then the earlier one,
-     and the program ends with status 7;
-   - "return": main registers an on_exit function and returns 9, which the
-     function gets and the program ends with;
-   - "end": as port/link/start.cpp ends a run: the on_exit function writes
-     the streams and ends the process at once with the status (_exit), so
-     the atexit function registered after it runs, the one before it does
-     not, and the status is exit's, 5;
-   - "graphics": the graphics backend's end (a stand-in here) runs before
-     the exit-time function registered last, and the program ends with 18;
-   - "places": four on_exit functions are taken, a fifth refused (-1); at
-     exit(0) the four run, the last registered first;
-   - "crash": a write to address 16: the crash filter's line, the threads'
-     places after it (the main thread's, as the exception left it) and
-     status 3;
-   - "crash-thread": the same on a thread of its own, whose stack ends a
-     few words above the crash, so the filter's scan of the stack must stop
-     at the stack's top (as the main thread's under Windows); the threads'
-     places begin with that thread, the main thread among the others;
-   - "crash-threads": the main thread's crash with a thread of the test's
-     waiting (the word 0x7e57c0de on its stack): after the crash line the
-     start-up lists every thread, the main thread first with the fault's
-     own instruction pointer, and one line holds the word; test.py checks
-     the lines' form and count;
-   - "crash-words": the same with HALO2_PORT_WINDOWS_STACK_WORDS=3: no
-     line gives more than 3 words;
-   - "crash-locked": the main thread takes the heap's lock and crashes:
-     the list of threads cannot be made (it needs that lock), so after
-     its time the start-up says the places were not done and ends the
-     process, with the crash line written and status 3;
-   - "crash-timed" (with HALO2_PORT_WINDOWS_SECONDS=1): the crash's report
-     is being written when the time limit comes (the heap's lock is held,
-     as in "crash-locked", so the report takes its whole time): the time
-     limit says nothing and the crash ends the program, status 3;
-   - "timed-crash" (with HALO2_PORT_WINDOWS_SECONDS=1): an exit-time
-     function crashes after the time limit's list: the crash line alone,
-     no second list, status 3;
-   - "crash-data": main calls an address in its own data, which the system
-     lets no one run: the report says "running" and gives that address;
-   - "crash-deep": the write four calls below main, each call with 20 KB
-     of zeroed variables: the report names the five callers (the three
-     functions above the one that crashed, main and the start-up), which
-     lie further up the stack than the first 4096 words;
-   - "overflow": main calls a function that calls itself, each call with
-     1,000 bytes of variables, until the main thread's stack is gone: the
-     crash filter's line for the exception 0xc00000fd, with its twelve
-     callers, written once (by the filter's own thread, in the room the
-     start-up keeps at the stack's bottom), the threads' places after it,
-     and status 3;
-   - "abort": the C library's abort ends the program with status 3;
-   - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main registers its
-     exit-time functions and sleeps 30 s; the start-up says it calls main,
-     and after 1 s says where the main thread is and ends the program
-     through exit: the functions run, on a thread that is not the main
-     one, on_exit gets 5, and the program ends with 5;
-   - "timed-hang": the same, but an exit-time function does not finish (it
-     sleeps 30 s): the start-up's fallback ends the process with 5 a few
-     seconds later, and the function's last line is never written;
-   - "timed-threads": as "timed", with a thread of the test's waiting
-     (it sleeps 30 s) with the word 0x7e57c0de on its stack, a few words
-     above its stack pointer: at the limit the start-up lists every thread
-     but its own, the main thread among them, each with its instruction
-     and stack pointers, its stack's top and its words (256 unless
-     HALO2_PORT_WINDOWS_STACK_WORDS says), and one line holds the word;
-     test.py checks the lines' form and count;
-   - "timed-words": the same with HALO2_PORT_WINDOWS_STACK_WORDS=3: no
-     thread's line gives more than 3 words, the main thread's exactly 3;
-   - "request" (with HALO2_PORT_WINDOWS_PLACES_FILE naming a file): with
-     the marked thread waiting, main makes that file twice, each time
-     waiting until the start-up has removed it: the standard error then
-     holds the threads' places twice, at request 1 and at request 2, each
-     list whole, the main thread and the marked thread in each; main
-     returns 0;
-   - "timed-return" (with HALO2_PORT_WINDOWS_SECONDS=30): main returns 3 at
-     once, while the time limit's thread waits: the program ends with 3
-     and nothing about the limit is said;
-   - "two-exits": a thread calls exit(11), and one of its exit-time
-     functions takes 0.3 s; the main thread calls exit(12) meanwhile. One
-     thread ends the program: the slow function finishes, the on_exit
-     function that runs after it still gets 11, and the status is 11;
-   - "exit-in-exit": an exit-time function calls exit(13) itself: the
-     program ends with 13 and does not wait for itself;
-   - "interrupt": main registers its exit-time functions, says it waits,
-     and sleeps; test.py types Ctrl+C at the program's console. The
-     start-up's handler says so on the standard error and ends the
-     program through exit: the functions run, on a thread that is neither
-     the main one nor the event's, on_exit gets the status Windows gives
-     a program ended by Ctrl+C (0xc000013a, printed as -1073741510), and
-     the program ends with it;
-   - "interrupt-hang": the same, but an exit-time function does not finish
-     (it sleeps 30 s); test.py types Ctrl+C a second time, which ends the
-     process there and then: the function's last line is never written;
-   - "interrupt-main": Ctrl+C typed while an exit-time function of the main
-     thread's own exit(14) is running (1.5 s): the handler's exit waits for
-     the first one, so the function finishes, on_exit gets 14 and the
-     status is 14;
-   - "host-interrupt": main registers its exit-time functions and calls
-     port_host_interrupt twice: the program ends as after Ctrl+C (the
-     functions on another thread, on_exit gets 0xc000013a, that status),
-     with the interrupt's line once on the standard error;
-   - "break" and "close": a thread of the test's calls the system's own
-     routine for a console event (kernel32.dll's export, the code the
-     system's event thread runs: it calls the program's handlers) with
-     event 1, Ctrl+Break, or 2, the console window closed. The handler
-     names the event; after Ctrl+Break the exit-time functions run on
-     another thread, as after Ctrl+C; after the close they run on the
-     event's own thread, since the system ends the process when the
-     handler returns.
+   A plain C program, linked with the start-up for each Windows C library and started under Wine once for each mode
+   (HALO2_PORT_TEST_MODE), with the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start in its environment.
+   It prints a line for each check ("ok ..." or "FAIL ...") and one for each exit-time function ("exit-time ...").
+   windows_start_tests.py starts it and checks the lines, their order, the exit status and what the start-up says.
 
-   - "exit-hang" and "window-hang": an exit-time function does not finish
-     (it sleeps 30 s) after main's own exit(15), and after the program's
-     own interrupt, the window's close: the start-up ends the process with
-     the status it had after 15 s and says so;
-   - "library-exit", "library-end", "library-window" and "library-crash": a
-     library of the test's own (this file built with PORT_START_LIBRARY) is
-     loaded whose last call says that it runs, as a graphics or sound
-     driver's may that then waits for ever. The program ends by exit, by
-     _exit in an exit-time function, by the window's close and by a crash:
-     each with its status, and that call is never made;
-   - "crash-library" and "crash-divide": a crash inside the C library DLL,
-     and a division by zero: after every crash the report's last line says
-     in words what it was and whose code it came in;
-   - "play-crash", "play-status", "play-refused" and "play-fine": the
-     program in the game's place behind the start file for a Windows PC
-     (port/window/demo.py's play.cmd): it crashes, the system ends it with
-     the status HALO2_PORT_TEST_STATUS gives, it says that the game cannot
-     run and returns 2, or it returns 0. With HALO2_PORT_DATA_CHECK set it
-     returns 0 at once, as the game's program does where nothing is wrong
-     with the player's files; test.py reads what the start file says after
-     each and which logs it keeps;
-   - "window-open", "window-short", "window-deaf" and "window-stuck": main
-     opens a window and serves it for 60 s (short: 15 s), then returns 21.
-     Its close button ends the program as the game's window does
-     (port_host_interrupt), or, in the last two, is not answered; in the
-     last an exit-time function does not finish either. For the helper that runs
-     the port's Windows programs for a set time (windows/run_program.py);
-   - "new-threads": with HALO2_PORT_WINDOWS_NEW_THREADS=1, main prints its
-     thread's id and the address of a word on its stack, starts a thread
-     that does the same and ends, and waits for its end: test.py finds a
-     line "new thread" for each (the main thread's marked so), each
-     address inside the stack the line gives, and the second thread's
-     "ended thread" line after its "new thread" line; the other runs have
-     no such line (the setting unset).
-
-   Built a second time with PORT_TEST_PLAIN_MAIN, which gives main the
-   plain symbol "main" (as port/link/start.cpp does) in place of the C
-   name _main: the start-up takes it through its alternate name, and the
-   checks are the same. Built only for Windows. */
+   PORT_TEST_PLAIN_MAIN builds it a second time with main under the plain symbol "main", as port/link/start.cpp has it, in
+   place of the C name _main: the start-up takes it by its alternate name. PORT_START_LIBRARY builds the library of the
+   "library-" modes. */
 
 #ifdef _WIN32
 
@@ -198,7 +36,6 @@ int __stdcall port_start_library_entry(void *library, unsigned long reason, void
 int __cdecl printf(const char *format, ...);
 char *__cdecl getenv(const char *name);
 int __cdecl strcmp(const char *a, const char *b);
-int __cdecl strncmp(const char *a, const char *b, unsigned int size);
 void *__cdecl memcpy(void *to, const void *from, unsigned int size);
 void __cdecl exit(int status);
 void __cdecl _exit(int status);
@@ -659,294 +496,495 @@ static int port_window_run(int deaf, int seconds)
 	return window != 0;
 }
 
-/* ---- main ---- */
+/* ---- the modes ----
+   Each is a function that ends the program in its own way, or returns its status. The status, the lines and what the
+   start-up has to say in each are in windows_start_tests.py. */
 
-#ifdef PORT_TEST_PLAIN_MAIN
-int __cdecl port_test_main(int argc, char **argv, char **environment) __asm__("main");
-int __cdecl port_test_main(int argc, char **argv, char **environment)
-#else
-int __cdecl main(int argc, char **argv, char **environment)
-#endif
+/* A crash: what is in the streams' buffers goes out first. */
+static int port_crash(void)
 {
-	const char *mode = getenv("HALO2_PORT_TEST_MODE");
-	int i, found = 0;
-	if (!mode)
-		mode = "";
-	if (strcmp(mode, "crash") == 0)
-	{
-		_flushall();
-		*(volatile int *)16 = 1;
-		return 1;
-	}
-	if (strcmp(mode, "crash-thread") == 0)
-	{
-		_flushall();
-		_beginthread(port_crash_thread, 0, 0);
-		SleepEx(30000, 0);
-		return 1;
-	}
-	if (strcmp(mode, "crash-threads") == 0 || strcmp(mode, "crash-words") == 0)
-	{
-		int waited;
-		_beginthread(port_marked_thread, 0, 0);
-		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
-			SleepEx(1, 0);
-		port_check(port_marked_ready, "the marked thread waits");
-		_flushall();
-		*(volatile int *)16 = 1;
-		return 1;
-	}
-	if (strcmp(mode, "crash-locked") == 0 || strcmp(mode, "crash-timed") == 0)
-	{
-		port_check(port_lock_heap(), "the main thread holds the heap's lock");
-		_flushall();
-		*(volatile int *)16 = 1;
-		return 1;
-	}
-	if (strcmp(mode, "request") == 0)
-	{
-		const char *path = getenv("HALO2_PORT_WINDOWS_PLACES_FILE");
-		int waited, request;
-		_beginthread(port_marked_thread, 0, 0);
-		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
-			SleepEx(1, 0);
-		port_check(port_marked_ready, "the marked thread waits");
-		port_check(path && *path, "the request file is named");
-		for (request = 1; path && *path && request <= 2; request++)
-		{
-			/* 0x0101: made if not there, for writing */
-			int handle = _open(path, 0x0101, 0x0180);
-			if (handle >= 0)
-				_close(handle);
-			for (waited = 0; waited < 500 && _access(path, 0) == 0; waited++)
-				SleepEx(10, 0);
-			printf("%s request %d: the file was made and the start-up removed it\n",
-				handle >= 0 && _access(path, 0) != 0 ? "ok" : "FAIL", request);
-		}
-		_flushall();
-		return 0;
-	}
-	if (strcmp(mode, "timed-crash") == 0)
-	{
-		atexit(port_crashes_at_exit);
-		_flushall();
-		SleepEx(30000, 0);
-		printf("the time limit did not come\n");
-		return 1;
-	}
-	if (strcmp(mode, "crash-library") == 0)
-	{
-		/* the C library DLL's own memset, not one of the compiler's */
-		char name[40] = "";
-		const char *library = getenv("HALO2_PORT_TEST_LIBRARY");
-		void *(__cdecl *volatile fill)(void *, int, unsigned int);
-		for (i = 0; library && library[i] && i < 30; i++)
-			name[i] = library[i];
-		memcpy(name + i, ".dll", 5);
-		fill = (void *(__cdecl *)(void *, int, unsigned int))GetProcAddress(LoadLibraryA(name), "memset");
-		_flushall();
-		fill((void *)16, 1, 64);
-		return 1;
-	}
-	if (strncmp(mode, "play-", 5) == 0)
-	{
-		static const char line[] = "port runtime: a place of the test's is taken: a stand-in's; the game cannot run without it.\n";
-		const char *status = getenv("HALO2_PORT_TEST_STATUS");
-		if (getenv("HALO2_PORT_DATA_CHECK"))
-			return 0;
-		if (strcmp(mode, "play-crash") == 0)
-			*(volatile int *)16 = 1;
-		if (strcmp(mode, "play-status") == 0 && status)
-			TerminateProcess((void *)-1, (unsigned int)atoi(status));
-		if (strcmp(mode, "play-refused") == 0)
-		{
-			_write(2, line, sizeof(line) - 1);
-			return 2;
-		}
-		return 0;
-	}
-	if (strcmp(mode, "crash-divide") == 0)
-	{
-		volatile int none = 0;
-		_flushall();
-		return 5 / none;
-	}
-	if (strcmp(mode, "exit-hang") == 0)
-	{
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		atexit(port_hangs);
-		exit(15);
-	}
-	if (strncmp(mode, "library-", 8) == 0)
-		port_check(LoadLibraryA("port_start_library.dll") != 0, "the library is loaded");
-	if (strcmp(mode, "library-crash") == 0)
-	{
-		_flushall();
-		*(volatile int *)16 = 1;
-		return 1;
-	}
-	if (strcmp(mode, "library-exit") == 0)
-		exit(16);
-	if (strcmp(mode, "library-end") == 0)
-	{
-		port_check(on_exit(port_end, &port_marker) == 0, "on_exit takes a function");
-		exit(17);
-	}
-	if (strcmp(mode, "window-hang") == 0 || strcmp(mode, "library-window") == 0)
-	{
-		if (mode[0] == 'w')
-			atexit(port_hangs);
-		_flushall();
-		port_host_interrupt();
-		SleepEx(60000, 0);
-		printf("no end came\n");
-		return 1;
-	}
-	if (strcmp(mode, "window-open") == 0 || strcmp(mode, "window-short") == 0 || strcmp(mode, "window-deaf") == 0 ||
-		strcmp(mode, "window-stuck") == 0)
-	{
-		if (strcmp(mode, "window-stuck") == 0)
-			atexit(port_hangs);
-		return port_window_run(mode[7] == 'd' || mode[8] == 't', strcmp(mode, "window-short") == 0 ? 15 : 60) ? 21 : 1;
-	}
-	if (strcmp(mode, "crash-data") == 0)
-	{
-		void (__cdecl *volatile call)(void) = (void (__cdecl *)(void))(unsigned long)port_no_code;
-		printf("the data is at 0x%08lx\n", (unsigned long)port_no_code);
-		_flushall();
-		call();
-		printf("the data ran\n");
-		return 1;
-	}
-	if (strcmp(mode, "crash-deep") == 0)
-	{
-		_flushall();
-		/* the result used here, so main's call is no tail call */
-		return port_deep(3) + 1;
-	}
-	if (strcmp(mode, "overflow") == 0)
-	{
-		_flushall();
-		return port_overflow(0);
-	}
-	if (strcmp(mode, "abort") == 0)
-		abort();
-	if (strcmp(mode, "timed-return") == 0)
-		return 3;
-	port_main_thread = port_thread();
-	if (strcmp(mode, "timed-threads") == 0 || strcmp(mode, "timed-words") == 0)
-	{
-		int waited;
-		_beginthread(port_marked_thread, 0, 0);
-		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
-			SleepEx(1, 0);
-		port_check(port_marked_ready, "the marked thread waits");
-		mode = "timed";
-	}
-	if (strcmp(mode, "timed") == 0 || strcmp(mode, "timed-hang") == 0)
-	{
-		atexit(port_before);
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		atexit(strcmp(mode, "timed-hang") == 0 ? port_hangs : port_after);
-		atexit(port_where);
-		_flushall();
-		SleepEx(30000, 0);
-		printf("the time limit did not come\n");
-		return 1;
-	}
-	if (strcmp(mode, "host-interrupt") == 0)
-	{
-		atexit(port_before);
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		atexit(port_after);
-		atexit(port_where);
-		_flushall();
-		port_host_interrupt();
-		port_host_interrupt();
-		SleepEx(20000, 0);
-		printf("no end came\n");
-		return 1;
-	}
-	if (strcmp(mode, "two-exits") == 0)
-	{
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		atexit(port_slow);
-		_flushall();
-		_beginthread(port_exit_11, 0, 0);
-		SleepEx(100, 0);
-		exit(12);
-	}
-	if (strcmp(mode, "exit-in-exit") == 0)
-	{
-		atexit(port_exits_again);
-		exit(1);
-	}
-	if (strcmp(mode, "interrupt") == 0 || strcmp(mode, "interrupt-hang") == 0 || strcmp(mode, "break") == 0 ||
-		strcmp(mode, "close") == 0)
-	{
-		atexit(port_before);
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		atexit(strcmp(mode, "interrupt-hang") == 0 ? port_hangs : port_after);
-		atexit(port_where);
-		if (mode[0] == 'i')
-			printf("waiting for Ctrl+C\n");
-		_flushall();
-		if (mode[0] != 'i')
-			_beginthread(port_event, 0, (void *)(mode[0] == 'b' ? 1 : 2));
-		SleepEx(20000, 0);
-		printf("no event came\n");
-		return 1;
-	}
-	if (strcmp(mode, "interrupt-main") == 0)
-	{
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		atexit(port_waits);
-		exit(14);
-	}
-	if (strcmp(mode, "return") == 0)
-	{
-		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
-		return 9;
-	}
-	if (strcmp(mode, "new-threads") == 0)
-	{
-		volatile unsigned long word = 1;
-		unsigned long main_id, thread;
-		unsigned int id = 0;
-		__asm__ volatile("movl %%fs:0x24, %0" : "=r"(main_id));
-		printf("main thread 0x%08lx word 0x%08lx\n", main_id, (unsigned long)&word);
-		thread = _beginthreadex(0, 0, port_new_thread, 0, 0, &id);
-		port_check(thread != 0, "a thread of the test's begins");
-		if (thread)
-		{
-			NtWaitForSingleObject((void *)thread, 0, 0);
-			NtClose((void *)thread);
-		}
-		printf("new thread 0x%08lx word 0x%08lx\n", (unsigned long)id, port_new_word);
-		exit(word == 1 ? 0 : 1);
-	}
-	if (strcmp(mode, "end") == 0)
-	{
-		atexit(port_before);
-		port_check(on_exit(port_end, &port_marker) == 0, "on_exit takes a function");
-		atexit(port_after);
-		exit(5);
-	}
-	if (strcmp(mode, "graphics") == 0)
-	{
-		port_graphics_heard = 1;
-		atexit(port_before);
-		atexit(port_after_graphics);
-		exit(18);
-	}
-	if (strcmp(mode, "places") == 0)
-	{
-		for (i = 0; i < 4; i++)
-			port_check(on_exit(port_place, &port_places[i]) == 0, "on_exit takes a function");
-		port_check(on_exit(port_place, &port_places[4]) == -1, "on_exit refuses a fifth function");
-		exit(0);
-	}
+	_flushall();
+	*(volatile int *)16 = 1;
+	return 1;
+}
 
+static int mode_crash(void)
+{
+	return port_crash();
+}
+
+/* on a thread whose stack ends a few words above the crash, where the report's scan of the stack has to stop */
+static int mode_crash_thread(void)
+{
+	_flushall();
+	_beginthread(port_crash_thread, 0, 0);
+	SleepEx(30000, 0);
+	return 1;
+}
+
+static void port_begin_marked_thread(void)
+{
+	int waited;
+	_beginthread(port_marked_thread, 0, 0);
+	for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
+		SleepEx(1, 0);
+	port_check(port_marked_ready, "the marked thread waits");
+}
+
+/* the main thread's crash with another thread in the list, a known word on its stack */
+static int mode_crash_threads(void)
+{
+	port_begin_marked_thread();
+	return port_crash();
+}
+
+/* The thread that crashes holds the heap's lock, which the list of threads needs. "crash-timed": the time limit comes
+   while the report waits for it, and must say nothing. */
+static int mode_crash_locked(void)
+{
+	port_check(port_lock_heap(), "the main thread holds the heap's lock");
+	return port_crash();
+}
+
+/* an exit-time function crashes after the time limit has listed the threads */
+static int mode_timed_crash(void)
+{
+	atexit(port_crashes_at_exit);
+	_flushall();
+	SleepEx(30000, 0);
+	printf("the time limit did not come\n");
+	return 1;
+}
+
+/* in the C library DLL's own memset, not one of the compiler's */
+static int mode_crash_library(void)
+{
+	char name[40] = "";
+	const char *library = getenv("HALO2_PORT_TEST_LIBRARY");
+	void *(__cdecl *volatile fill)(void *, int, unsigned int);
+	int i;
+	for (i = 0; library && library[i] && i < 30; i++)
+		name[i] = library[i];
+	memcpy(name + i, ".dll", 5);
+	fill = (void *(__cdecl *)(void *, int, unsigned int))GetProcAddress(LoadLibraryA(name), "memset");
+	_flushall();
+	fill((void *)16, 1, 64);
+	return 1;
+}
+
+static int mode_crash_divide(void)
+{
+	volatile int none = 0;
+	_flushall();
+	return 5 / none;
+}
+
+/* a call into data, which the system lets nobody run */
+static int mode_crash_data(void)
+{
+	void (__cdecl *volatile call)(void) = (void (__cdecl *)(void))(unsigned long)port_no_code;
+	printf("the data is at 0x%08lx\n", (unsigned long)port_no_code);
+	_flushall();
+	call();
+	printf("the data ran\n");
+	return 1;
+}
+
+/* the callers lie further up the stack than the first 4096 words */
+static int mode_crash_deep(void)
+{
+	_flushall();
+	/* the result used here, so this call is no tail call */
+	return port_deep(3) + 1;
+}
+
+static int mode_overflow(void)
+{
+	_flushall();
+	return port_overflow(0);
+}
+
+static int mode_abort(void)
+{
+	abort();
+	return 1;
+}
+
+/* The threads' places on request: the file is made twice, and each time the start-up lists them and takes it away. */
+static int mode_request(void)
+{
+	const char *path = getenv("HALO2_PORT_WINDOWS_PLACES_FILE");
+	int waited, request;
+	port_begin_marked_thread();
+	port_check(path && *path, "the request file is named");
+	for (request = 1; path && *path && request <= 2; request++)
+	{
+		/* 0x0101: made if not there, for writing */
+		int handle = _open(path, 0x0101, 0x0180);
+		if (handle >= 0)
+			_close(handle);
+		for (waited = 0; waited < 500 && _access(path, 0) == 0; waited++)
+			SleepEx(10, 0);
+		printf("%s request %d: the file was made and the start-up removed it\n",
+			handle >= 0 && _access(path, 0) != 0 ? "ok" : "FAIL", request);
+	}
+	_flushall();
+	return 0;
+}
+
+/* The game's place where a player starts it (launch_windows.c, play.cmd). With HALO2_PORT_DATA_CHECK the game's program
+   looks at the player's files and ends; so does this one. */
+static int mode_play_fine(void)
+{
+	return 0;
+}
+
+static int mode_play_crash(void)
+{
+	return getenv("HALO2_PORT_DATA_CHECK") ? 0 : port_crash();
+}
+
+/* the system ends the program */
+static int mode_play_status(void)
+{
+	const char *status = getenv("HALO2_PORT_TEST_STATUS");
+	if (!getenv("HALO2_PORT_DATA_CHECK") && status)
+		TerminateProcess((void *)-1, (unsigned int)atoi(status));
+	return 0;
+}
+
+static int mode_play_refused(void)
+{
+	static const char line[] = "port runtime: a place of the test's is taken: a stand-in's; the game cannot run without it.\n";
+	if (getenv("HALO2_PORT_DATA_CHECK"))
+		return 0;
+	_write(2, line, sizeof(line) - 1);
+	return 2;
+}
+
+/* a game that goes on until there is a file "go" in the current folder, a minute at most */
+static int mode_play_wait(void)
+{
+	int i;
+	if (!getenv("HALO2_PORT_DATA_CHECK"))
+		for (i = 0; i < 600 && _access("go", 0) != 0; i++)
+			SleepEx(100, 0);
+	return 0;
+}
+
+static void port_take_on_exit(void)
+{
+	port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+}
+
+/* the exit-time functions of a run that ends on another thread or at an event */
+static void port_take_exit_functions(void (__cdecl *last)(void))
+{
+	atexit(port_before);
+	port_take_on_exit();
+	atexit(last);
+	atexit(port_where);
+	_flushall();
+}
+
+/* an exit-time function does not finish: after 15 s the start-up ends the process with the status it had */
+static int mode_exit_hang(void)
+{
+	port_take_on_exit();
+	atexit(port_hangs);
+	exit(15);
+}
+
+/* the same after the window's close */
+static int mode_window_hang(void)
+{
+	atexit(port_hangs);
+	_flushall();
+	port_host_interrupt();
+	SleepEx(60000, 0);
+	printf("no end came\n");
+	return 1;
+}
+
+/* A library whose last call says that it runs, as a graphics or sound driver's may that then waits for ever. However the
+   program ends, that call must not be made. */
+static void port_load_library(void)
+{
+	port_check(LoadLibraryA("port_start_library.dll") != 0, "the library is loaded");
+}
+
+static int mode_library_crash(void)
+{
+	port_load_library();
+	return port_crash();
+}
+
+static int mode_library_exit(void)
+{
+	port_load_library();
+	exit(16);
+}
+
+static int mode_library_end(void)
+{
+	port_load_library();
+	port_check(on_exit(port_end, &port_marker) == 0, "on_exit takes a function");
+	exit(17);
+}
+
+static int mode_library_window(void)
+{
+	port_load_library();
+	_flushall();
+	port_host_interrupt();
+	SleepEx(60000, 0);
+	printf("no end came\n");
+	return 1;
+}
+
+/* A window whose close button ends the program as the game's does. Then one that does not answer it, and one with an
+   exit-time function that does not finish either: for windows/run_program.py. */
+static int mode_window_open(void)
+{
+	return port_window_run(0, 60) ? 21 : 1;
+}
+
+static int mode_window_short(void)
+{
+	return port_window_run(0, 15) ? 21 : 1;
+}
+
+static int mode_window_deaf(void)
+{
+	return port_window_run(1, 60) ? 21 : 1;
+}
+
+static int mode_window_stuck(void)
+{
+	atexit(port_hangs);
+	return port_window_run(1, 60) ? 21 : 1;
+}
+
+/* The time limit: it ends the program through exit, on a thread that is not the main one. */
+static int port_wait_for_limit(void (__cdecl *last)(void))
+{
+	port_take_exit_functions(last);
+	SleepEx(30000, 0);
+	printf("the time limit did not come\n");
+	return 1;
+}
+
+static int mode_timed(void)
+{
+	return port_wait_for_limit(port_after);
+}
+
+/* an exit-time function does not finish: the start-up ends the process some seconds later */
+static int mode_timed_hang(void)
+{
+	return port_wait_for_limit(port_hangs);
+}
+
+static int mode_timed_threads(void)
+{
+	port_begin_marked_thread();
+	return port_wait_for_limit(port_after);
+}
+
+/* main returns while the limit's thread waits: nothing is said of the limit */
+static int mode_timed_return(void)
+{
+	return 3;
+}
+
+/* the program's own interrupt, asked for twice and told once */
+static int mode_host_interrupt(void)
+{
+	port_take_exit_functions(port_after);
+	port_host_interrupt();
+	port_host_interrupt();
+	SleepEx(20000, 0);
+	printf("no end came\n");
+	return 1;
+}
+
+/* Two threads call exit: the first one's status counts, and its slow function finishes. */
+static int mode_two_exits(void)
+{
+	port_take_on_exit();
+	atexit(port_slow);
+	_flushall();
+	_beginthread(port_exit_11, 0, 0);
+	SleepEx(100, 0);
+	exit(12);
+}
+
+/* an exit-time function calls exit itself, and must not wait for itself */
+static int mode_exit_in_exit(void)
+{
+	atexit(port_exits_again);
+	exit(1);
+}
+
+/* Ctrl+C, typed by the test: the program ends through exit, on a thread that is neither the main one nor the event's. */
+static int port_wait_for_key(void (__cdecl *last)(void))
+{
+	port_take_exit_functions(last);
+	printf("waiting for Ctrl+C\n");
+	_flushall();
+	SleepEx(20000, 0);
+	printf("no event came\n");
+	return 1;
+}
+
+static int mode_interrupt(void)
+{
+	return port_wait_for_key(port_after);
+}
+
+/* a second Ctrl+C ends the process there and then */
+static int mode_interrupt_hang(void)
+{
+	return port_wait_for_key(port_hangs);
+}
+
+/* typed while main's own exit runs a slow function: that exit's status counts */
+static int mode_interrupt_main(void)
+{
+	port_take_on_exit();
+	atexit(port_waits);
+	exit(14);
+}
+
+/* Ctrl+Break and the text window's close, by the system's own routine for such an event. After the close the exit-time
+   functions run on the event's thread, since the system ends the process when that returns. */
+static int port_wait_for_event(int event)
+{
+	port_take_exit_functions(port_after);
+	_beginthread(port_event, 0, (void *)event);
+	SleepEx(20000, 0);
+	printf("no event came\n");
+	return 1;
+}
+
+static int mode_break(void)
+{
+	return port_wait_for_event(1);
+}
+
+static int mode_close(void)
+{
+	return port_wait_for_event(2);
+}
+
+static int mode_return(void)
+{
+	port_take_on_exit();
+	return 9;
+}
+
+/* a thread as it starts and ends: the test finds each stack in what the start-up says of it */
+static int mode_new_threads(void)
+{
+	volatile unsigned long word = 1;
+	unsigned long main_id, thread;
+	unsigned int id = 0;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(main_id));
+	printf("main thread 0x%08lx word 0x%08lx\n", main_id, (unsigned long)&word);
+	thread = _beginthreadex(0, 0, port_new_thread, 0, 0, &id);
+	port_check(thread != 0, "a thread of the test's begins");
+	if (thread)
+	{
+		NtWaitForSingleObject((void *)thread, 0, 0);
+		NtClose((void *)thread);
+	}
+	printf("new thread 0x%08lx word 0x%08lx\n", (unsigned long)id, port_new_word);
+	exit(word == 1 ? 0 : 1);
+}
+
+/* as port/link/start.cpp ends a run: the on_exit function ends the process at once, so the function registered before it
+   does not run */
+static int mode_end(void)
+{
+	atexit(port_before);
+	port_check(on_exit(port_end, &port_marker) == 0, "on_exit takes a function");
+	atexit(port_after);
+	exit(5);
+}
+
+/* the graphics backend's end runs before every other function */
+static int mode_graphics(void)
+{
+	port_graphics_heard = 1;
+	atexit(port_before);
+	atexit(port_after_graphics);
+	exit(18);
+}
+
+static int mode_places(void)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+		port_check(on_exit(port_place, &port_places[i]) == 0, "on_exit takes a function");
+	port_check(on_exit(port_place, &port_places[4]) == -1, "on_exit refuses a fifth function");
+	exit(0);
+}
+
+static const struct { const char *name; int (*run)(void); } port_modes[] = {
+	{"crash", mode_crash},
+	{"crash-thread", mode_crash_thread},
+	{"crash-threads", mode_crash_threads},
+	{"crash-words", mode_crash_threads}, /* with fewer words asked for */
+	{"crash-locked", mode_crash_locked},
+	{"crash-timed", mode_crash_locked},
+	{"timed-crash", mode_timed_crash},
+	{"crash-library", mode_crash_library},
+	{"crash-divide", mode_crash_divide},
+	{"crash-data", mode_crash_data},
+	{"crash-deep", mode_crash_deep},
+	{"overflow", mode_overflow},
+	{"abort", mode_abort},
+	{"request", mode_request},
+	{"play-fine", mode_play_fine},
+	{"play-crash", mode_play_crash},
+	{"play-status", mode_play_status},
+	{"play-refused", mode_play_refused},
+	{"play-wait", mode_play_wait},
+	{"exit-hang", mode_exit_hang},
+	{"window-hang", mode_window_hang},
+	{"library-crash", mode_library_crash},
+	{"library-exit", mode_library_exit},
+	{"library-end", mode_library_end},
+	{"library-window", mode_library_window},
+	{"window-open", mode_window_open},
+	{"window-short", mode_window_short},
+	{"window-deaf", mode_window_deaf},
+	{"window-stuck", mode_window_stuck},
+	{"timed", mode_timed},
+	{"timed-hang", mode_timed_hang},
+	{"timed-threads", mode_timed_threads},
+	{"timed-words", mode_timed_threads}, /* with fewer words asked for */
+	{"timed-return", mode_timed_return},
+	{"host-interrupt", mode_host_interrupt},
+	{"two-exits", mode_two_exits},
+	{"exit-in-exit", mode_exit_in_exit},
+	{"interrupt", mode_interrupt},
+	{"interrupt-hang", mode_interrupt_hang},
+	{"interrupt-main", mode_interrupt_main},
+	{"break", mode_break},
+	{"close", mode_close},
+	{"return", mode_return},
+	{"new-threads", mode_new_threads},
+	{"end", mode_end},
+	{"graphics", mode_graphics},
+	{"places", mode_places},
+};
+
+/* With no mode: what the start-up has to have ready for main, and what it does at a plain exit. The function registered
+   last runs first, then on_exit's with the status and its data, then the one registered before. */
+static void port_plain_checks(int argc, char **argv, char **environment)
+{
+	int i, found = 0;
 	port_check(port_ran == 3 && port_order[0] == 101 && port_order[1] == 102 && port_order[2] == 65535,
 		"the static constructors ran before main, by priority");
 	port_check(port_saw_environment, "the first constructor saw the environment");
@@ -964,9 +1002,27 @@ int __cdecl main(int argc, char **argv, char **environment)
 	port_system_checks();
 	port_local_checks();
 	atexit(port_before);
-	port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+	port_take_on_exit();
 	atexit(port_after);
 	printf("checks failed: %d\n", port_failures);
+}
+
+/* ---- main ---- */
+
+#ifdef PORT_TEST_PLAIN_MAIN
+int __cdecl port_test_main(int argc, char **argv, char **environment) __asm__("main");
+int __cdecl port_test_main(int argc, char **argv, char **environment)
+#else
+int __cdecl main(int argc, char **argv, char **environment)
+#endif
+{
+	const char *mode = getenv("HALO2_PORT_TEST_MODE");
+	unsigned int i;
+	port_main_thread = port_thread();
+	for (i = 0; mode && i < sizeof(port_modes) / sizeof(port_modes[0]); i++)
+		if (strcmp(mode, port_modes[i].name) == 0)
+			return port_modes[i].run();
+	port_plain_checks(argc, argv, environment);
 	exit(7);
 }
 

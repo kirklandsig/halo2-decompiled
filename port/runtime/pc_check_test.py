@@ -1,0 +1,753 @@
+#!/usr/bin/env python3
+"""port/runtime/pc_check_test.py: check-pc.exe and make-report.cmd
+(pc_check.py) under Wine, as they are and with faults put in on purpose.
+
+    python3 port/runtime/pc_check_test.py [--windows-library msvcrt|ucrtbase] [--case WORDS]
+
+builds them for each Windows C library and runs them with no display from
+folders made here, whose names and files hold words that must not come back.
+The cases are in pc_check_cases.py. Of every run it checks the exit status,
+the lines the case must give and must not give, that every other part passed
+as in the run without a fault, that the text file is plain, short and holds no
+user's or computer's name, no address, no folder and no word of the made
+files, that the screen said the same, that nothing of the check is left in the
+folder and that no process of it still runs. No sound device of the host is
+opened (a stand-in library answers, port/sound/outputs_test_library.c) and no
+graphics driver of the host is loaded (pc_check.c's own stand-in).
+
+It needs what pc_check.py needs, and Wine. No other Wine program should run
+beside it. Output: build/port/pc-check/.
+"""
+
+import argparse
+import concurrent.futures
+import getpass
+import os
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(__file__).resolve().parents[1])]
+import pc_check
+import report_cases
+import test_settings
+from pc_check import FLAGS, LIBRARIES, MAKE_REPORT, OUT, PROGRAM, REPORT, REPORT_WHOLE, ROOT, SOURCE
+from pc_check_cases import CASES, DECODER, GOOD, HOST_LINES, ONLY_WHEN_ASKED, PAD_LIBRARY
+from test_tools import windows_path
+
+# the test's own libraries and programs: pc_check.c built again, each time with another define
+PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
+               "XInputGetBatteryInformation": "_stand_in_battery@12",
+               "GetRawInputDeviceList": "_stand_in_devices@12", "GetRawInputDeviceInfoA": "_stand_in_device@16"}
+GAME_PROGRAM, GAME_STAND_IN = "halo2-port.exe", "port_test_game.exe"
+# (the check with a part that maps a file into the graphics memory's second place before its first instruction)
+SITS_PROGRAM = "port_test_check.exe"
+# (the films' decoder)
+DECODER_LIBRARY, DECODER_EXPORTS = "port_test_films.dll", {"avcodec_find_decoder_by_name": "stand_in_decoder"}
+CARD_LIBRARY = "port_test_graphics.dll"
+CARD_EXPORTS = {"vkCreateInstance": "_stand_in_create@12", "vkEnumeratePhysicalDevices": "_stand_in_list@12",
+                "vkGetPhysicalDeviceProperties": "_stand_in_properties@8"}
+SOUND_LIBRARY = "port_test_sound_wave.dll"
+
+# words in the made folders' and files' names and bytes: none may come back
+FOLDER_WORD, FILE_WORD, BYTES_WORD = "Zyxfolder", "zyxlevel", b"ZYXBYTES"
+LETTERS_LOCALE = "C.UTF-8"
+# the user's folder for programs' data: under a user's name with letters of its own, as many have
+LOCAL = "local J\u00fcrgen \u0418\u0432\u0430\u043d"
+CASE_SECONDS = 400
+
+# the first of the seven ports the game uses, and how far it lies above the setting that moves them
+FIRST_PORT, PORT_STEP = 31000, 1000
+# how long the cases that need the game's own ports wait for another program that has them
+PORTS_SECONDS = 600
+
+
+def start_files():
+    """the two start files the port makes, for a build's name or None: port/window/demo.py's, which keeps the saves in a folder
+    drives beside itself, and the one of a player's folder, whose saves are among the user's own data"""
+    maker = pc_check.load("port_link_player_folder", "port/link/player_folder.py")
+    demo = maker.demo_module()
+    return {"beside": lambda build: demo.windows_texts({}, build)[0].replace("\r\n", "\n"), "player": maker.windows_start}
+
+
+def by_batch(changes):
+    """whether a batch file starts the case: Wine keeps the host's TEMP and LOCALAPPDATA from its programs"""
+    return changes.get("temp") or changes.get("layout") or changes.get("desktop")
+
+
+def own_address():
+    """an address this PC has now; on a PC with no network one that nobody has"""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
+        try:
+            one.connect(("192.0.2.1", 9))      # (a datagram socket: nothing is sent)
+            return one.getsockname()[0]
+        except OSError:
+            return "192.0.2.1"
+
+
+def listing(folder):
+    return sorted((str(p.relative_to(folder)), p.stat().st_size if p.is_file() else -1) for p in folder.rglob("*"))
+
+
+def still_running(word):
+    """the processes whose command names a folder"""
+    found = []
+    for entry in pathlib.Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            if word.encode() in entry.read_bytes():
+                found.append(entry.parent.name)
+        except OSError:
+            continue
+    return found
+
+
+# ---- the made folders ----
+
+class MadeFolders:
+    """the folders of one run: the game's with the check and a stand-in for the game's program (own), a stand-in for the player's
+    files (data), the user's folder for programs' data (local) and the one the game keeps its saves in"""
+
+    def __init__(self, folder, changes):
+        # (a case started by a batch file has plain names: Wine's batch files read no other letters)
+        plain = by_batch(changes)
+        self.layout = changes.get("layout", "beside")
+        self.folder, self.local = folder, folder / LOCAL
+        self.own = folder / (FOLDER_WORD if plain else FOLDER_WORD + " \u0418\u0433\u0440\u044b")
+        self.data = folder / (FOLDER_WORD + "data" if plain else FOLDER_WORD + " data")
+        self.saves = self.local / "halo2-port" if self.layout == "player" else self.own / "drives"
+        self.program = self.own / GAME_PROGRAM
+        self.film = self.data / "bink" / (FILE_WORD + ".bik")
+
+    def map(self, letter):
+        return self.data / "maps" / (FILE_WORD + letter + ".map")
+
+    def make(self, images, changes, starts):
+        """makes them; the folder the check is given for the player's files, or None"""
+        shutil.rmtree(self.folder, ignore_errors=True)   # (of a run before it, where the case is run again)
+        self.own.mkdir(parents=True)
+        self.local.mkdir()
+        self.put_saves(changes)
+        self.put_programs(images, changes, starts[self.layout.split()[0]])
+        self.put_copy()
+        change = changes.get("folder")
+        if change:
+            FOLDER_CHANGES[change](self)
+        for key, name in (("log", "log.txt"), ("window", "window.txt")):
+            if key in changes:
+                (self.own / name).write_bytes(changes[key].replace("@USER@", getpass.getuser()).replace("\n", "\r\n").encode())
+        if "file" in changes:
+            settings = changes["file"].replace("@DATA@", windows_path(self.data))
+            if "@ADDRESS@" in settings:
+                settings = settings.replace("@ADDRESS@", own_address())
+            (self.saves / "settings.txt").write_bytes(settings.encode())
+        if change == "read only":
+            self.own.chmod(0o555)
+        return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",
+                "a file": self.map("a"), "default.xbe": self.data / "default.xbe", "one further out": self.folder,
+                None: None}[changes.get("data", "whole")]
+
+    def put_saves(self, changes):
+        if self.layout != "player" or "last copy" in changes:
+            (self.saves / "u").mkdir(parents=True)
+            (self.saves / "u" / "kept.bin").write_bytes(BYTES_WORD)
+            (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (every game leaves this one: files.c)
+        # (the game's copies of its maps, long and with nothing written in them)
+        for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
+            copy = self.saves / "zn"[i > 1] / ("cache%03d.map" % i)
+            copy.parent.mkdir(exist_ok=True)
+            copy.touch()
+            os.truncate(copy, size)
+        if "last copy" in changes:
+            place = self.data if changes["last copy"] == "whole" else self.folder / "no copy"
+            (self.saves / "data-folder.txt").write_text(windows_path(place) + "\n")
+
+    def put_programs(self, images, changes, start):
+        """the start file (start: made for a build's name), the check, the stand-ins and the game's program, each with its
+        build's name"""
+        name, start_name = changes.get("build", (None, None))
+        (self.own / "play.cmd").write_bytes((start(start_name) + "rem %s\n" % FILE_WORD).replace("\n", "\r\n").encode("ascii"))
+        names = {GAME_STAND_IN: GAME_PROGRAM, SITS_PROGRAM: PROGRAM if "sits" in changes else None, DECODER_LIBRARY: None}
+        for decoder in changes.get("decoder", DECODER):
+            shutil.copyfile(next(image for image in images if image.name == DECODER_LIBRARY), self.own / decoder)
+        for image in images: # (the check itself comes first)
+            if names.get(image.name, image.name):
+                shutil.copyfile(image, self.own / names.get(image.name, image.name))
+        if "sits" in changes:
+            (self.folder / changes["sits"].replace("@USER@", getpass.getuser()).rstrip("*+")).write_bytes(BYTES_WORD * 100)
+        with open(self.program, "ab") as f:
+            if name:
+                # (across the end of a block of the reader's, after a name that is none and right after a word like its beginning)
+                f.write(b"port build: ?\0" + bytes(-(f.tell() + 24) % 65536) + b"port port build: %s\n" % name.encode())
+            f.write(BYTES_WORD)
+
+    def put_copy(self):
+        """the player's files"""
+        (self.data / "maps" / "fonts").mkdir(parents=True)
+        for letter in "abc":
+            self.map(letter).write_bytes(BYTES_WORD * 100)
+        (self.data / "default.xbe").write_bytes(BYTES_WORD)
+        self.film.parent.mkdir()
+        self.film.write_bytes(BYTES_WORD)
+
+
+def cut(path, size):
+    path.write_bytes(path.read_bytes()[:size])
+
+
+def leave_the_check_alone(made):
+    shutil.rmtree(made.own / "drives")
+    (made.own / "play.cmd").unlink()
+    made.program.unlink()
+
+
+def rename_the_maps(made):
+    for path in (made.data / "maps").glob("*.map"):
+        path.rename(path.with_suffix(".bin"))
+
+
+def leave_half_written_files(made):
+    for name in ("port~00000001.old", "u/port~00000002"):
+        (made.own / "drives" / name).write_bytes(BYTES_WORD)
+
+
+# what a case's "folder" does to the made folders ("read only": they are shut after everything else is in them)
+FOLDER_CHANGES = {
+    "alone": leave_the_check_alone,
+    "other files": rename_the_maps,
+    "empty map": lambda made: made.map("b").write_bytes(b""),
+    "shut file": lambda made: made.map("b").chmod(0),
+    "no fonts": lambda made: (made.data / "maps" / "fonts").rmdir(),
+    "no films": lambda made: made.film.unlink(),
+    "no executable": lambda made: (made.data / "default.xbe").unlink(),
+    "cut decoder": lambda made: cut(made.own / DECODER[0], 900),
+    "shut place": lambda made: made.local.chmod(0o555),
+    "no image": lambda made: made.program.unlink(),
+    "empty image": lambda made: made.program.write_bytes(b""),
+    "half image": lambda made: cut(made.program, 600),
+    "names left": leave_half_written_files,
+    "read only": lambda made: shutil.rmtree(made.own / "drives", ignore_errors=True),
+}
+
+
+# ---- one run of the check ----
+
+def run_environment(folder, card, first_port):
+    """the settings of a run: the stand-ins for this host's gamepads, sound and graphics card, and the ports it takes"""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "PORT_", "SOUND_STAND_IN_"))
+           and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+    env.update(WINEDEBUG="-all", LC_ALL=LETTERS_LOCALE, HALO2_PORT_GAMEPAD_LIBRARY=PAD_LIBRARY,
+               WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d",
+               PULSE_SERVER="unix:/nonexistent/port-pc-check", HALO2_PORT_SOUND_WINDOWS_LIBRARY=SOUND_LIBRARY,
+               SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"), PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY, PORT_PC_CHECK_CARD=card)
+    if first_port != FIRST_PORT:
+        env["PORT_ONLINE_PORT_BASE"] = str(first_port - PORT_STEP)
+    return env
+
+
+def results(text):
+    """the report's results in order: (label, words), its lines joined; the items of the list for a person that it leaves out,
+    with "spared" """
+    found = []
+    for line in text.splitlines():
+        m = re.match(r"^  (passed|DID NOT PASS|to know|not checked) +(\S.*)$", line)
+        if line.startswith("In short:"):
+            break
+        if m:
+            found.append([m.group(1), m.group(2)])
+        elif found and re.match(r"^ {17}\S", line):
+            found[-1][1] += " " + line.strip()
+    m = re.search(r"^Of the list for you, by-hand\.txt, these have nothing to show on this PC now: ([\d, ]+)\.$", text, re.M)
+    return [tuple(r) for r in found] + [("spared", m.group(1) if m else "")]
+
+
+class CaseRun:
+    """one case of pc_check_cases.py. Runs side by side take ports of their own (first_port), as each holds its seven for a
+    moment. problems: what was wrong, once run() has come back"""
+
+    def __init__(self, case, out, first_port):
+        self.name, self.changes, self.wanted, self.unwanted = case
+        self.first_port, self.desktop, self.problems = first_port, self.changes.get("desktop"), []
+        self.folder = out / re.sub(r"\W+", "-", self.name)
+        self.made = MadeFolders(self.folder, self.changes)
+        self.temporary = self.folder / "temp" if self.changes.get("temp") == "own" else self.folder
+        self.report = (self.temporary if self.changes.get("temp") == "own" else self.made.own) / REPORT
+
+    def run(self, images, wine, before_start, starts):
+        """before_start: the host's address randomisation off, without which Wine's own host side sits in the graphics memory's
+        place in some starts (test_tools.py)"""
+        data = self.made.make(images, self.changes, starts)
+        before = listing(self.made.own) + listing(self.made.local)
+        env, command = self.environment(), self.command(wine, data)
+        held = self.hold_port()
+        status, self.seconds = self.start(command, env, before_start)
+        if held:
+            held.close()
+        self.made.own.chmod(0o755)
+        self.made.local.chmod(0o755)
+        self.check_words()
+        self.check_lines(status)
+        self.check_folder(before)
+
+    def environment(self):
+        changes, folder, user = self.changes, self.folder, getpass.getuser()
+        env = run_environment(folder, "Test Card (one) 3060", self.first_port)
+        env.update(HALO2_PORT_SOUND_MUSIC_LIBRARY=SOUND_LIBRARY, PORT_PC_CHECK_MARK=windows_path(folder / "mark"))
+        if "settings" in changes:
+            image = windows_path(self.made.program)
+            rows = "\n".join(changes["settings"]).replace("@IMAGE@", image.upper() if self.made.own.name.isascii() else image)
+            (folder / "settings.txt").write_text(rows + "\n", encoding="utf-8")
+            env["PORT_PC_CHECK_REGISTRY"] = windows_path(folder / "settings.txt")
+        for key, value in changes.items():
+            if key.isupper() or key.startswith("HALO2"):
+                env[key] = value.replace("@USER@", user).replace("@COMPUTER@", socket.gethostname())
+        if "sits" in changes:
+            env["PORT_PC_CHECK_SITS"] = windows_path(folder / changes["sits"].replace("@USER@", user))
+        if "synced" in changes:
+            # (a small drive letter and a slash at the end: the same folder)
+            env[changes["synced"]] = windows_path(folder).replace("Z:", "z:") + "\\"
+        if "synced elsewhere" in changes:
+            # a folder whose name begins as this one's
+            (folder / FOLDER_WORD).mkdir()
+            env[changes["synced elsewhere"]] = windows_path(folder / FOLDER_WORD)
+        if by_batch(changes):
+            env["PORT_PC_CHECK_LOCAL"] = windows_path(self.made.local)
+        return env
+
+    def command(self, wine, data):
+        program, given = windows_path(self.made.own / PROGRAM), ' "%s"' % windows_path(data) if data else ""
+        start = self.folder / "start.cmd"
+        if self.desktop:
+            # a window needs a desktop: one of Wine's own that no display shows. A program started so has no output its starter
+            # can read
+            start.write_bytes(('@cd /d "%s"\r\n@"%s"%s > screen.txt 2> errors.txt < nul\r\n@echo status %%errorlevel%% > status.txt\r\n'
+                               % (windows_path(self.folder), program, given)).encode())
+            return [wine, "explorer", "/desktop=port-pc-check-%d-%s,1280x1024,null" % (os.getpid(), self.folder.parent.name), "cmd", "/c",
+                    windows_path(start)]
+        if by_batch(self.changes):
+            self.temporary.mkdir(exist_ok=True)
+            # (a batch file of Wine's reads plain letters alone, and hands on what a variable of the host's has)
+            places = [("TEMP", windows_path(self.temporary))] * bool(self.changes.get("temp")) + [("LOCALAPPDATA", "%PORT_PC_CHECK_LOCAL%")]
+            start.write_bytes(("%s@\"%s\"%s\r\n@exit /b %%errorlevel%%\r\n" % (
+                "".join("@set \"%s=%s\"\r\n" % place for place in places), program, given)).encode())
+            return [wine, "cmd", "/c", windows_path(start)]
+        return [wine, str(self.made.own / PROGRAM)] + ([windows_path(data)] if data else [])
+
+    def hold_port(self):
+        if "hold port" not in self.changes:
+            return None
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            held.bind(("127.0.0.1", self.changes["hold port"]))
+        except OSError as e:
+            self.problems.append("the port to hold: %s" % e.strerror)
+        return held
+
+    def start(self, command, env, before_start):
+        """the exit status and the seconds; the screen goes to screen.txt"""
+        began = time.time()
+        # (on a desktop of Wine's the batch file writes the two itself)
+        names = ("outside.txt", "outside.txt") if self.desktop else ("screen.txt", "errors.txt")
+        with open(self.folder / names[0], "wb") as o, open(self.folder / names[1], "wb") as e:
+            try:
+                status = subprocess.run(command, cwd=self.folder, env=env, stdin=subprocess.DEVNULL, stdout=o, stderr=e,
+                                        timeout=CASE_SECONDS, preexec_fn=before_start).returncode
+            except subprocess.TimeoutExpired:
+                status = "none in %d s" % CASE_SECONDS
+            if self.desktop and status == 0:
+                end = self.folder / "status.txt"
+                while not (end.is_file() and end.read_text().endswith("\n")) and time.time() - began < CASE_SECONDS:
+                    time.sleep(0.1)
+                said = re.match(r"status (\d+)", end.read_text() if end.is_file() else "")
+                status = int(said.group(1)) if said else "none"
+        return status, time.time() - began
+
+    def check_words(self):
+        """the text file: plain, short, the screen's own words and nothing of the PC; what the screen says after it"""
+        raw = self.report.read_bytes() if self.report.is_file() else b""
+        if not raw:
+            self.problems.append("no %s" % REPORT)
+        self.text = text = raw.decode("latin-1").replace("\r\n", "\n")
+        screen = (self.folder / "screen.txt").read_bytes().decode("latin-1").replace("\r\n", "\n")
+        if re.search(rb"[^\x20-\x7e]", raw.replace(b"\r\n", b"")):
+            self.problems.append("the text file is not plain letters with Windows's line ends")
+        if len(raw) > 8000 or any(len(line) > 96 for line in text.splitlines()):
+            self.problems.append("the text file is long: %d bytes, longest line %d" % (
+                len(raw), max(map(len, text.splitlines()), default=0)))
+        if not screen.startswith(text):
+            self.problems.append("the screen and the text file differ")
+        # what the program itself says of the copy: at the end of the window alone, with the folders' names whole
+        screen, _, aloud = screen.partition("What is wrong with your copy of the game's files (this part is not in pc-check.txt):\n")
+        wanted = [words.replace("@DATA@", windows_path(self.made.data)) for words in self.changes.get("aloud", ())]
+        if bool(aloud) != bool(wanted) or not all(words in " ".join(aloud.split()) for words in wanted) or \
+                any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line):
+            self.problems.append("the words on the copy at the window's end: %r" % aloud)
+        # what to do next, where the game's program is
+        next_steps = ["drag the folder that holds the game's own maps folder onto play.cmd", "double-click halo2-port.exe"]
+        said = [words in screen for words in next_steps]
+        if said != [self.made.program.is_file() and bool(self.changes.get("layout")) == player for player in (False, True)]:
+            self.problems.append("what to do next is not said, or wrong: %s" % said)
+        self.check_private("text file", text)
+        self.check_private("screen", screen)
+
+    def check_private(self, source, words):
+        private = {"the user's name": getpass.getuser(), "the computer's name": socket.gethostname(), "a made folder's name": FOLDER_WORD,
+                   "a made file's name": FILE_WORD, "a made file's bytes": BYTES_WORD.decode(), "the Wine user's folder": "users"}
+        for what, word in private.items():
+            if word.lower() in words.lower():
+                self.problems.append("the %s holds %s" % (source, what))
+        if re.search(r"\d+\.\d+\.\d+\.\d+|\\|\b[A-Za-z]:/|/home|/tmp", words):
+            self.problems.append("the %s holds an address or a folder" % source)
+
+    def check_lines(self, status):
+        """the case's own lines, those of a run without a fault, the counts and the exit status"""
+        found = results(self.text)
+        failed = [w for label, w in found if label == "DID NOT PASS"]
+        # item 17 is about more than one display, and how many there are is the host's affair: it is left out where the report
+        # lists a single one
+        single = sum(1 for label, w in found if label == "to know" and re.match(r"Display \d+:", w)) == 1
+        for want in self.wanted:
+            m = re.match(r"^(to know|not checked|passed|spared):(.*)$", want)
+            label, words = (m.group(1), m.group(2)) if m else ("DID NOT PASS", want)
+            if label == "spared" and single:
+                words = ", ".join(str(n) for n in sorted([17] + [int(n) for n in words.split(",") if n.strip()]))
+            if not any(l == label and (words == w if label == "spared" else words in w) for l, w in found):
+                self.problems.append("no line \"%s: %s\"" % (label, words))
+        for key, words in GOOD.items():
+            if key == "free":
+                words %= (self.first_port, self.first_port + 6)
+            there = any(words in w and label == "passed" for label, w in found)
+            slow = key == "files" and any("200 small files were written, but" in w for _, w in found)
+            if there == (key in self.unwanted) and not slow:
+                self.problems.append(("a line that should not come: %s" if there else "no line \"passed: %s\"") % words)
+        for words in ONLY_WHEN_ASKED:
+            if any(w.startswith(words) for _, w in found) and not any(words in want for want in self.wanted):
+                self.problems.append("a line that should not come: %s" % words)
+        others = [w for w in failed if not any(want in w for want in self.wanted) and not w.startswith(HOST_LINES)]
+        if others:
+            self.problems.append("failed too: " + " | ".join(others))
+        count = re.search(r"^In short: (\d+) passed, (\d+) did not pass, (\d+) to know, (\d+) not checked\.$", self.text, re.M)
+        labels = ("passed", "DID NOT PASS", "to know", "not checked")
+        if not count or [int(n) for n in count.groups()] != [sum(1 for l, _ in found if l == label) for label in labels]:
+            self.problems.append("the counts are not the lines'")
+        if status != (1 if failed else 0):
+            self.problems.append("exit status %s with %d failed" % (status, len(failed)))
+
+    def check_folder(self, before):
+        """what it leaves"""
+        after = [f for f in listing(self.made.own) if f[0] != REPORT] + listing(self.made.local)
+        if after != before:
+            self.problems.append("the folder is not as it was: %s" % sorted(set(after) ^ set(before)))
+        # (with what ends a folder's name, since one case's may begin as another's)
+        left = still_running(str(self.folder) + "/") or still_running(windows_path(self.folder) + "\\")
+        if left:
+            self.problems.append("still running: %s" % ", ".join(left))
+
+
+# ---- make-report.cmd ----
+
+# the player's settings file for its runs, and what the file to send must say of it
+REPORT_SETTINGS = [
+    ("HALO2_PORT_DRIVE_D = \"@DATA@\"", None), ("HALO2_PORT_LOG_MB = 20", "HALO2_PORT_LOG_MB = 20 (settings.txt)"),
+    ("HALO2_PORT_GAMEPAD_MAP_FILE = @HOME@\\pads of @USER@.txt", "HALO2_PORT_GAMEPAD_MAP_FILE = (a file) (settings.txt)"),
+    ("HALO2_PORT_VULKAN_DEVICE = Card of @USER@", "HALO2_PORT_VULKAN_DEVICE = (a text, left out here) (settings.txt)"),
+    ("PORT_ONLINE_ADDRESS = 192.0.2.7", "PORT_ONLINE_ADDRESS = (an address) (settings.txt)"),
+    ("HALO2_PORT_GAMEPADS = 0", "HALO2_PORT_GAMEPADS = 0 (settings.txt)")]
+# (what the test itself sets)
+REPORT_OWN_SETTINGS = ("HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_GAMEPAD_LIBRARY", "PORT_ONLINE_PORT_BASE")
+# what is changed in the folder: nothing; it may not be written in; the check is not there; a log that is far too long
+REPORT_RUNS = ("as it is", "read only", "no check", "a long log")
+# the names of the builds of the program and of play.cmd in them, and what the file says of them
+REPORT_BUILDS = {"as it is": (("test build 5", "test build 5"), "The build's name: test build 5"),
+                 "a long log": (("test build 4", "test build 5"), "NOT OF ONE BUILD: the program is test build 4, play.cmd is test build 5")}
+
+
+class ReportRun:
+    """make-report.cmd as a made-up player starts it (report_cases.py), with one of REPORT_RUNS changed"""
+
+    def __init__(self, how, out, first_port):
+        self.how, self.first_port, self.problems = how, first_port, []
+        self.name = "make-report.cmd, " + how
+        self.folder = out / re.sub(r"\W+", "-", "report " + how)
+        self.builds, self.named = REPORT_BUILDS.get(how, ((None, None), "The build's name: none"))
+        self.changes = {"temp": True, "build": self.builds}
+        self.made, self.temporary = MadeFolders(self.folder, self.changes), self.folder / "temp"
+        own = windows_path(self.made.own)
+        self.home = own if how == "read only" else "C:\\users\\" + report_cases.USER
+        self.places = {"own": own, "saves": windows_path(self.made.saves), "copy": windows_path(self.made.data), "home": self.home}
+
+    def run(self, images, wine, before_start, starts):
+        self.made.make(images, self.changes, starts)
+        of_the_game = report_cases.put_game(self.made.data)
+        self.put_texts()
+        pc_check.put_report_files(self.made.own)
+        if self.how == "no check":
+            (self.made.own / PROGRAM).unlink()
+        if self.how == "read only":
+            self.made.own.chmod(0o555)
+        self.temporary.mkdir()
+        env = run_environment(self.folder, "Card of " + report_cases.USER, self.first_port)
+        env["PORT_PC_CHECK_NAME"] = report_cases.PERSON
+        began = time.time()
+        p = subprocess.run([wine, "cmd", "/c", windows_path(self.start_file())], cwd=self.folder, env=env, stdin=subprocess.DEVNULL,
+                           capture_output=True, timeout=CASE_SECONDS, preexec_fn=before_start)
+        self.seconds = time.time() - began
+        self.made.own.chmod(0o755)
+        self.check(p.returncode, p.stdout.decode("latin-1"), of_the_game)
+
+    def put_texts(self):
+        """the logs of the last two games, the window's words and the settings"""
+        own = self.made.own
+        log = report_cases.COPY_LINE + self.places["copy"] + "\n"
+        if self.how == "a long log":
+            log += "".join("a line of the beginning, %d of %s\n" % (i, report_cases.USER) for i in range(40000))
+        lines = [line for line, _ in report_cases.lines(True, self.places)]
+        (own / "log.txt").write_bytes((log + "\n".join(lines)).replace("\n", "\r\n").encode())
+        # the game before in the letters of an older Windows
+        drive, share = map(report_cases.root_lines, report_cases.ROOTS)
+        (own / "log-before.txt").write_bytes((drive + "written by %s.\r\n" % report_cases.PERSON).encode("cp1252"))
+        (own / "window.txt").write_bytes((share + "open: 640 x 480 on %s, %s\\x\r\n" % (report_cases.PC, self.home)).encode())
+        settings = "\r\n".join(line for line, _ in REPORT_SETTINGS)
+        for word, value in (("@DATA@", self.places["copy"]), ("@HOME@", self.home), ("@USER@", report_cases.USER)):
+            settings = settings.replace(word, value)
+        (self.made.saves / "settings.txt").write_bytes(settings.encode())
+
+    def start_file(self):
+        # Wine sets these from the host, so a batch file gives them the made-up person's
+        pairs = (("TEMP", windows_path(self.temporary)), ("USERNAME", report_cases.USER), ("USERPROFILE", self.home),
+                 ("USERDOMAIN", report_cases.PC), ("COMPUTERNAME", report_cases.PC))
+        start = self.folder / "start.cmd"
+        start.write_bytes(("".join("@set \"%s=%s\"\r\n" % pair for pair in pairs) +
+                           "@call \"%s\"\r\n@exit /b %%errorlevel%%\r\n" % windows_path(self.made.own / MAKE_REPORT)).encode())
+        return start
+
+    def check(self, status, screen, of_the_game):
+        path = (self.temporary if self.how == "read only" else self.made.own) / REPORT_WHOLE
+        if self.how == "no check":
+            if status != 1 or "check-pc.exe is not beside this file" not in screen or path.exists():
+                self.problems.append("with no check beside it: status %d, %r" % (status, screen[-300:]))
+            return
+        if not path.is_file():
+            self.problems.append("no %s (status %d, %r)" % (REPORT_WHOLE, status, screen[-600:]))
+            return
+        raw = path.read_bytes()
+        text = raw.decode("utf-8", "replace").replace("\r\n", "\n")
+        self.problems += report_cases.problems(text, True, self.places, [
+            getpass.getuser(), socket.gethostname(), FOLDER_WORD, FILE_WORD, BYTES_WORD.decode()] + of_the_game)
+        if status:
+            self.problems.append("exit status %d" % status)
+        if raw.count(b"\n") != raw.count(b"\r\n") or "\ufffd" in text:
+            self.problems.append("the file is not UTF-8 with Windows's line ends")
+        for word in ("That is the file to send.", "in your temporary folder" if self.how == "read only" else "beside this program"):
+            if word not in screen:
+                self.problems.append("the screen does not say %r" % word)
+        if (self.made.own / REPORT).exists():
+            self.problems.append("%s was written too" % REPORT)
+        self.check_parts(text)
+        if self.how == "a long log" and (len(raw) > 700000 or not re.search(r"^\(\d+ KB of this file are left out here\)$", text, re.M) or
+                                         "a line of the beginning, 0 of (user)" not in text):
+            self.problems.append("a long log is not cut as it should be: %d bytes" % len(raw))
+
+    def check_parts(self, text):
+        """each part of the file by its title"""
+        build, settings, window, before, check = (report_cases.section(text, title) or "" for title in (
+            "The build", "Settings", "What the last game's window said", "The game before it", "The check of this PC"))
+        rows = [row for row in settings.splitlines() if row and not row.startswith(REPORT_OWN_SETTINGS)]
+        if sorted(rows) != sorted(want for _, want in REPORT_SETTINGS if want):
+            self.problems.append("the settings: %r" % settings)
+        program = self.made.program
+        total = subprocess.run(["cksum"], stdin=open(program, "rb"), capture_output=True, text=True).stdout.split()[0]
+        line = "The game's program: %s, %d bytes, checksum %s (cksum)" % (GAME_PROGRAM, program.stat().st_size, total)
+        if not all(words in build for words in ("Source: ", line, self.named + "\n")):
+            self.problems.append("the build: %r" % build)
+        for title, words in (("The game before it", before), ("What the last game's window said", window)):
+            if report_cases.COPY_LINE + report_cases.FOLDER + "\n" + report_cases.FOLDER + "\n" not in words:
+                self.problems.append("a drive or share in " + title)
+        label = "(the port's folder)" if self.home == self.places["own"] else "(home)"
+        if "open: 640 x 480 on (this PC), %s\\" % label not in window:
+            self.problems.append("the window's words: %r" % window)
+        if "written by (user) (user) (user)-(a word left out)." not in before:
+            self.problems.append("the log in older letters: %r" % before)
+        if "What check-pc.exe found on this PC" not in check or "In short: " not in check:
+            self.problems.append("the check's text is not whole")
+
+
+# ---- the checks of the texts, which run nothing ----
+
+def unsaid_log_words():
+    """the words by which the check knows a line of the last game's log that are in no line the port's sources have"""
+    text = (ROOT / SOURCE).read_text()
+    table = text[text.index("log_words[] = {"):]
+    table = table[:table.index("};")].replace("FRAMES_WORDS", '" frames shown ("').replace('on (llvmpipe"', 'on ("')
+    words = re.findall(r'"((?:[^"\\]|\\.)*)"', table)
+    said = ""
+    for path in sorted((ROOT / "port").rglob("*.c")):
+        if path.name != pathlib.Path(SOURCE).name and "_test" not in path.name:
+            # (a line may be cut into pieces in the source)
+            said += re.sub(r'"\s*\n\s*"', "", path.read_text())
+    return [w for w in words if w.replace("drives: the", "the") not in said] if len(words) > 10 else ["(no table)"]
+
+
+def text_problems():
+    """what is wrong with by-hand.txt, the words the check looks for and its failing lines"""
+    items, unsaid = pc_check.by_hand_items(), unsaid_log_words()
+    found = []
+    if len(items) < 20 or any(len(text) < 40 for _, _, text in items) or not pc_check.by_hand_text().isascii():
+        found.append("by-hand.txt: the README's list reads as %d items" % len(items))
+    if unsaid:
+        found.append("the words of the last game's log: no line of the sources has " + ", ".join(unsaid))
+    failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', (ROOT / SOURCE).read_text())
+    texts = ["".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)) for text in failing]
+    if len(texts) < 60:
+        found.append("only %d failing lines were found" % len(texts))
+    return found + report_cases.without_a_step(texts) + report_cases.same_texts(
+        (ROOT / "port/runtime/windows/report.h").read_text(), (ROOT / "port/runtime/linux/check-pc.sh").read_text())
+
+
+# ---- the whole test ----
+
+def ports_free(first):
+    """whether no program of this host holds one of the seven ports a run takes, from first on"""
+    try:
+        for port in range(first, first + 7):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
+                one.bind(("0.0.0.0", port))
+    except OSError:
+        return False
+    return True
+
+
+def wait_for_ports(end):
+    """waits until no other game or test on this host holds the game's own ports: a run that needs them would tell of that one,
+    not of its case. Whether they are free before the time END"""
+    while not ports_free(FIRST_PORT):
+        if time.time() > end:
+            return False
+        time.sleep(0.5)
+    return True
+
+
+def build(library, windows_dlls):
+    """the builder and the images of one C library: the check first, then the programs and libraries that stand in"""
+    out = OUT / library
+    if out.exists():
+        for folder, _, _ in os.walk(out):
+            os.chmod(folder, 0o755)                     # (a run that was cut off leaves its locked ones so)
+        shutil.rmtree(out)
+    sound = pc_check.load("port_sound_test", "port/sound/test.py")
+    builder = pc_check.Builder(library, out, windows_dlls)
+    image = builder.program()
+    sound_flags = ["-Iport/runtime/windows", "-fms-extensions"]
+    # (the sound's table of names has the music decoder's one call too)
+    wave = builder.compile("port/sound/outputs_test_library.c", ["-DSTAND_IN_WAVE"] + sound_flags, "stand_in_wave")
+    music = builder.compile("port/sound/music_test_library.c", sound_flags, "stand_in_music")
+    card, pad, game, sits = (builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_" + define], name) for define, name in (
+        ("STAND_IN", "stand_in_card"), ("PAD", "stand_in_pad"), ("GAME", "stand_in_game"), ("SITS", "stand_in_sits")))
+    shared = [builder.host_layer] + ([out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else [])
+    # (the programs first: a library's import lists take the programs' place)
+    images = [image, builder.link(SITS_PROGRAM, builder.objects + [sits]),
+              builder.link(GAME_STAND_IN, [game] + builder.runtime_objects),
+              builder.stand_in(PAD_LIBRARY, PAD_EXPORTS, [pad] + shared),
+              builder.stand_in(sound.WINDOWS_STAND_IN, sound.WINDOWS_STAND_IN_EXPORTS, [wave, music] + shared),
+              builder.stand_in(CARD_LIBRARY, CARD_EXPORTS, [card]), builder.stand_in(DECODER_LIBRARY, DECODER_EXPORTS, [card])]
+    (out / "build.log").write_text("\n".join(builder.log))
+    return builder, images
+
+
+class Suite:
+    """every run of the chosen cases, side by side"""
+
+    def __init__(self, built, wine, jobs):
+        self.built, self.wine, self.jobs, self.starts = built, wine, jobs, start_files()
+        self.free, self.taking = (first for first in range(20000, 31000, 10) if ports_free(first)), threading.Lock()
+        self.began, self.unchecked = time.time(), []
+
+    def own_ports(self):
+        with self.taking:
+            return next(self.free)
+
+    def one(self, kind, library, case, first_port):
+        builder, images = self.built[library]
+        run = kind(case, OUT / library, first_port)
+        run.library = library
+        run.run(images, self.wine, builder.runtime.no_randomisation, self.starts)
+        return run
+
+    def one_with_own_ports(self, kind, library, case):
+        return self.one(kind, library, case, self.own_ports())
+
+    def one_with_the_games_ports(self, library, case):
+        """a case that needs the ports of the game itself. A game that somebody starts on this PC meanwhile takes them too: such a
+        run says nothing, and the case is run again"""
+        run, taken = None, False
+        for _ in range(4):
+            taken = taken or not ports_free(FIRST_PORT)
+            # (one time for all of these cases together)
+            if not wait_for_ports(self.began + PORTS_SECONDS):
+                break
+            run = self.one(CaseRun, library, case, FIRST_PORT)
+            if not any("ports the game uses" in problem for problem in run.problems):
+                return run
+            taken = taken or not ports_free(FIRST_PORT)
+        if run and not taken:
+            return run          # nobody else had them: the check's own fault
+        self.unchecked.append("%s, %s" % (library, case[0]))
+        return None
+
+    def run(self, cases, reports):
+        """the runs that were made. The game's own ports are the whole host's: the run with no fault and the case that holds one
+        take them one after another; every other run has seven of its own, so they go on beside these"""
+        alone = [case for case in cases if "hold port" in case[1] or not case[1]]
+        rest = [(CaseRun, case) for case in cases if case not in alone] + [(ReportRun, how) for how in reports]
+        with concurrent.futures.ThreadPoolExecutor(1) as chain, concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:
+            waited = [chain.submit(self.one_with_the_games_ports, library, case) for case in alone for library in self.built]
+            waited += [pool.submit(self.one_with_own_ports, kind, library, case) for kind, case in rest for library in self.built]
+            return [run for run in (one.result() for one in waited) if run]
+
+
+def main():
+    test_settings.own(ROOT / "build" / "port" / "pc-check-root", rootless=(PROGRAM,))
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--windows-library", choices=LIBRARIES, help="only this C library (default: both)")
+    ap.add_argument("--case", action="append", help="only the cases with these words in their name (report for make-report.cmd). "
+                                                    "May be given several times")
+    ap.add_argument("--jobs", type=int, default=8, help="the runs at a time (default 8)")
+    ap.add_argument("--windows-dlls", help="as pc_check.py's")
+    args = ap.parse_args()
+    libraries = [args.windows_library] if args.windows_library else list(LIBRARIES)
+    problems = text_problems()
+    for problem in problems:
+        print("the texts: " + problem)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(len(libraries)) as pool:
+            built = dict(zip(libraries, pool.map(lambda library: build(library, args.windows_dlls), libraries)))
+    except RuntimeError as e:
+        print("pc_check_test.py: %s" % e, file=sys.stderr)
+        return 1
+    wine, why_not = built[libraries[0]][0].probe.wine_ready()
+    if not wine:
+        print("built for %s, not run: %s" % (" and ".join(libraries), why_not))
+        return 1 if problems else 3
+    suite = Suite(built, wine, args.jobs)
+    ran = suite.run([case for case in CASES if not args.case or any(words in case[0] for words in args.case)],
+                    REPORT_RUNS if not args.case or "report" in args.case else ())
+    for run in ran:
+        print("%s, %s: %s (%.0f s)" % (run.library, run.name, "FAILS" if run.problems else "passes", run.seconds))
+        for problem in run.problems:
+            print("    " + problem)
+    for name in suite.unchecked:
+        print("%s: NOT CHECKED: another program on this PC, a game most likely, has the game's own ports, %d to %d. End it, and "
+              "start this case again (--case)" % (name, FIRST_PORT, FIRST_PORT + 6))
+    good, total = sum(1 for run in ran if not run.problems), len(ran) + len(suite.unchecked)
+    print("%d of %d runs pass, %d not checked, %d cases with %s (load %.0f)" % (
+        good, total, len(suite.unchecked), total // len(libraries), " and ".join(libraries), os.getloadavg()[0]))
+    return 1 if problems or good != total else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

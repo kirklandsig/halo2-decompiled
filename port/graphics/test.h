@@ -235,6 +235,8 @@ extern "C" void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
    was */
 extern "C" void __cdecl port_vulkan_merge_counts(unsigned long long counts[3]);
 extern "C" int __cdecl port_vulkan_merge_choose(int merging);
+/* the render passes the backend began so far (graphics_time.c) */
+extern "C" unsigned long __cdecl port_time_passes(void);
 extern "C" int __cdecl port_vulkan_first_lane(void);
 extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
 /* the visibility tests: ended, read, read with the check's two counts

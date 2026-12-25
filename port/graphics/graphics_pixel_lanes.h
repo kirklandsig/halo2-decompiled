@@ -1,5 +1,5 @@
 /* port/graphics/graphics_pixel_lanes.h: the pixel stage's steps on a span's
-   pixels side by side. A part of graphics_pixel.c, which includes it once a
+   pixels side by side. A part of graphics_plan.c, which includes it once a
    form (graphics_lanes.h). */
 
 #include "graphics_lanes.h"
@@ -14,7 +14,7 @@ PORT_W_INLINE wide_vec PORT_W(spread_pick)(float const numbers[8], wide_ivec cou
 #endif
 }
 
-/* port_vclamp(v, 0, 1) (graphics_pixel.c's two choices as the packed
+/* port_vclamp(v, 0, 1) (two choices as the packed
    minimum with 1 first, then the packed maximum with 0 first) */
 PORT_W_INLINE wide_vec PORT_W(clamp)(wide_vec v)
 {
@@ -2179,7 +2179,7 @@ int PORT_W(levels)(struct port_pixel_plan const *plan, struct port_pixel_state c
 }
 
 #if PORT_WIDE_LANES == 8
-/* the draw's program as a list of steps (graphics_pixel.c, "the program as a
+/* the draw's program as a list of steps (graphics_combiners.c, "the program as a
    list of steps") on the vectors V: the span's registers, then the values
    the steps keep. Each kind of work goes on to the next step's by itself, so
    a step is one jump and reads what it has, and no more */
@@ -2531,7 +2531,7 @@ static inline __attribute__((always_inline)) void PORT_W(even_columns)(struct po
 
 /* a stage of such a pass: its columns' texels and weights, unless the
    thread's last such stage had the same, and its rows' source. 1: its
-   columns are still to be given (port_even_give) */
+   columns are still to be given (PORT_W(even_give)) */
 static __attribute__((noinline)) int PORT_W(even_stage_of)(struct port_even_stage *stage, struct port_even_across const *across,
 	struct port_even_down const *down)
 {

@@ -8,26 +8,11 @@
 #include "host_windows.h"
 #include "runtime.h"
 #include "host_memory.h"
+#include "windows/new_process.h"
 
 #define PORT_IMPORT __declspec(dllimport)
 
 typedef unsigned short port_wide;
-
-/* STARTUPINFOW and PROCESS_INFORMATION */
-struct port_start_up
-{
-	unsigned long size;
-	port_wide *reserved, *desktop, *title;
-	unsigned long x, y, width, height, columns, rows, colours, flags;
-	unsigned short show, more_size;
-	void *more, *input, *output, *errors;
-};
-
-struct port_process
-{
-	void *process, *thread;
-	unsigned long process_id, thread_id;
-};
 
 /* MEMORY_BASIC_INFORMATION */
 struct port_memory_part
@@ -55,17 +40,12 @@ typedef char port_job_rules_size[sizeof(struct port_job_rules) == 112 ? 1 : -1];
 PORT_IMPORT void __stdcall GetStartupInfoW(struct port_start_up *start);
 PORT_IMPORT port_wide *__stdcall GetCommandLineW(void);
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, port_wide *name, unsigned long size);
-PORT_IMPORT int __stdcall CreateProcessW(const port_wide *program, port_wide *line, void *process_rules,
-	void *thread_rules, int inherit, unsigned long flags, void *environment, const port_wide *folder,
-	struct port_start_up *start, struct port_process *process);
 PORT_IMPORT void *__stdcall GetStdHandle(unsigned long which);
-PORT_IMPORT int __stdcall SetHandleInformation(void *handle, unsigned long mask, unsigned long flags);
 PORT_IMPORT void *__stdcall CreateJobObjectW(void *rules, const port_wide *name);
 PORT_IMPORT int __stdcall SetInformationJobObject(void *job, int kind, void *information, unsigned long size);
 PORT_IMPORT int __stdcall AssignProcessToJobObject(void *job, void *process);
 PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
-PORT_IMPORT int __stdcall GetExitCodeProcess(void *process, unsigned long *status);
 PORT_IMPORT int __stdcall SetConsoleCtrlHandler(int (__stdcall *handler)(unsigned long event), int add);
 PORT_IMPORT int __stdcall SetProcessShutdownParameters(unsigned long level, unsigned long flags);
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
@@ -79,9 +59,7 @@ PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char ale
 PORT_IMPORT long __stdcall NtClose(void *handle);
 
 #define CREATED_STOPPED 0x4        /* CREATE_SUSPENDED */
-#define START_USES_HANDLES 0x100   /* STARTF_USESTDHANDLES */
 #define START_HAS_KEY 0x200        /* STARTF_USEHOTKEY */
-#define HANDLE_INHERITED 1         /* HANDLE_FLAG_INHERIT */
 #define JOB_RULES 9                /* JobObjectExtendedLimitInformation */
 #define JOB_ENDS_AT_CLOSE 0x2000   /* JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE */
 #define NO_ACCESS 0x01             /* PAGE_NOACCESS */

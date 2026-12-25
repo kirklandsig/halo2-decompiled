@@ -48,8 +48,7 @@ def main():
     probe, answers = load("port_probe", "port/probe.py"), load("same_answers", HERE + "/same_answers.py")
     tool = load("link_arm", HERE + "/link_arm.py").tool
     _, cc, link, start = answers.KINDS["arm64-32"]
-    settings = argparse.Namespace(compiler="clang", target="arm64-32", std="gnu++11", cc="cdecl", compat="port/compat",
-                                  platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
+    settings = probe.settings(target="arm64-32", cc="cdecl")
 
     def linkable(obj):
         """a copy with ~ for @ in the names, which a linker takes for a version, and the functions that run before main

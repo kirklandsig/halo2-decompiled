@@ -1,0 +1,421 @@
+"""Reading objects and linked programs: symbols, sections, code addresses, alignment."""
+
+import collections
+import bisect
+import os
+import re
+import struct
+import subprocess
+from pathlib import Path
+
+from .common import environment, find_tool, run
+from .compiles import kept_or_built
+
+
+STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
+WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
+UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
+
+GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", re.M)
+
+# nm's letter for a local symbol by its section's name, where it knows it
+NM_SECTION_LETTERS = ((".bss", "b"), (".data", "d"), (".debug", "N"), (".rodata", "r"), (".text", "t"))
+
+
+def section_letter(name, kind, flags):
+    """nm's letter for a local symbol of a section: by the section's name where it is one nm knows, else by what the section
+    holds."""
+    for known, letter in NM_SECTION_LETTERS:
+        if name.startswith(known) and name[len(known):len(known) + 1] in ("", *".$0123456789"):
+            return letter
+    if not flags & 2:                                                # not allocated
+        return None
+    if flags & 4:
+        return "t"
+    if kind == 8:
+        return "b"
+    return "d" if flags & 1 else "r"
+
+
+def elf_symbols(data):
+    """The symbols of a 32-bit ELF object's bytes, as read_symbols gives them, or None where it leaves the object to the
+    tools."""
+    if data[:7] != b"\x7fELF\x01\x01\x01":
+        return None
+    try:
+        shoff, shentsize, shnum = struct.unpack_from("<I", data, 32) + struct.unpack_from("<HH", data, 46)
+        shstrndx = struct.unpack_from("<H", data, 50)[0]
+        if not shoff or shentsize != 40 or not shnum:
+            return None
+        heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(shnum)]
+
+        def text(base, off):
+            at = heads[base][4] + off
+            return data[at:data.index(b"\0", at)].decode("utf-8")
+        tabs = [h for h in heads if h[1] == 2]                      # SHT_SYMTAB
+        if len(tabs) != 1 or any(h[1] == 18 for h in heads):        # SHT_SYMTAB_SHNDX
+            return None
+        tab = tabs[0]
+        letters = []
+        for h in heads:
+            name = text(shstrndx, h[0])
+            letters.append(section_letter(name, h[1], h[2]))
+        raw = data[tab[4]:tab[4] + tab[5]]
+        names = data[heads[tab[6]][4]:heads[tab[6]][4] + heads[tab[6]][5]]
+        entries = list(struct.iter_unpack("<IIIBBH", raw))
+
+        def name_of(e):
+            return names[e[0]:names.index(b"\0", e[0])].decode("utf-8")
+        comdat = set()
+        for h in heads:
+            if h[1] == 17 and struct.unpack_from("<I", data, h[4])[0] & 1:       # SHT_GROUP, GRP_COMDAT
+                comdat.add(h[7])
+        comdat = set(name_of(entries[i]) for i in comdat)
+        syms = []
+        for e in entries[1:]:
+            _, value, size, info, other, shndx = e
+            bind, kind = info >> 4, info & 15
+            if kind in (3, 4):                                       # a section's or a file's: nm leaves them out
+                continue
+            # 10: one in the whole program (GNU); 6: a thread's own
+            if bind > 2 and bind != 10 or kind > 2 and kind != 6:
+                return None
+            name = name_of(e)
+            if not name or " " in name:
+                return None
+            if shndx == 0:
+                t = "U" if bind != 2 else "v" if kind == 1 else "w"
+                syms.append((name, t, None))
+                continue
+            if shndx == 0xfff2:                                      # common
+                t = "C"
+            elif bind == 2:
+                t = "V" if kind == 1 else "W"
+            elif bind == 10:
+                t = "u"
+            else:
+                t = "a" if shndx == 0xfff1 else letters[shndx] if shndx < shnum else None
+                if t is None:
+                    return None
+                if bind == 1:
+                    t = t.upper()
+            if t in STRONG_TYPES and name in comdat:
+                t = "W"
+            syms.append((name, t, size or None))         # nm writes no size of 0
+        return syms
+    except (struct.error, ValueError, IndexError, UnicodeDecodeError):
+        return None
+
+
+def read_symbols(obj):
+    """[(name, nm's letter, size)] of an object. A name that signs a group of which the linker keeps one copy counts as weak.
+    Read here, since nm and readelf for each of a link's 1,900 objects are thousands of processes, and by them where
+    elf_symbols gives None (a COFF object, a symbol of a rare kind)."""
+    got = own_symbols(obj)
+    return got if got is not None else tool_symbols(obj)
+
+
+def own_symbols(obj):
+    """read_symbols by elf_symbols alone: None where it is the tools' to read."""
+    try:
+        return elf_symbols(Path(obj).read_bytes())
+    except OSError:
+        return None
+
+
+_OBJECT_SYMBOLS = {}         # {(an object's path, its change time, its size): its symbols}, for this link
+
+
+def symbols_of(objs, jobs):
+    """read_symbols of each object, in order. An object read before in this link and not written since is not read again;
+    those left to the tools go jobs at once."""
+    def key(obj):
+        try:
+            st = os.stat(obj)
+        except OSError:
+            return None
+        return str(obj), st.st_mtime_ns, st.st_size
+
+    def keep(job):
+        obj, k = job
+        got = _OBJECT_SYMBOLS.get(k)
+        return got if got is not None else own_symbols(obj)
+    objs = [(o, key(o)) for o in objs]
+    rows = []
+    for (obj, k), syms in zip(objs, kept_or_built(objs, keep, lambda job: tool_symbols(job[0]), jobs)):
+        if k is not None:
+            _OBJECT_SYMBOLS[k] = syms
+        rows.append(list(syms))
+    return rows
+
+
+def tool_symbols(obj):
+    """read_symbols by nm and readelf."""
+    p = subprocess.run(["nm", "-P", "-S", "--no-sort", str(obj)], capture_output=True,
+                       text=True, env=environment())
+    g = subprocess.run(["readelf", "-gW", str(obj)], capture_output=True, text=True, env=environment())
+    comdat = set(GROUP_RE.findall(g.stdout))
+    syms = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        size = None
+        if len(parts) >= 4:
+            try:
+                size = int(parts[3], 16)
+            except ValueError:
+                size = None
+        t = parts[1]
+        if t in STRONG_TYPES and parts[0] in comdat:
+            t = "W"
+        syms.append((parts[0], t, size))
+    return syms
+
+
+def is_elf(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+# A global that code reads with aligned SSE instructions needs its 16 bytes: its place in the program is a multiple of 16 for
+# sure only where its object asks for that. alignment.tsv lists each at 16 bytes or more, and any the linker did not keep.
+SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
+
+
+def object_alignments(path):
+    """{name: (alignment, section)} of the variables an object defines: the largest power of two that divides its place in the
+    section, at most the section's own; what a common symbol asks for."""
+    try:
+        data = open(path, "rb").read()
+    except OSError:
+        return {}
+    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
+        return {}
+    shoff, = struct.unpack_from("<I", data, 0x20)
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2e)
+    if not shoff:
+        return {}
+    if shnum == 0:
+        shnum = struct.unpack_from("<I", data, shoff + 20)[0]
+    if shstrndx == SHN_XINDEX:
+        shstrndx = struct.unpack_from("<I", data, shoff + 24)[0]
+    secs = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
+    names_off = secs[shstrndx][4]
+
+    def cstr(off):
+        return data[off:data.index(b"\0", off)].decode("latin-1")
+
+    got = {}
+    xindex = {}
+    for sec in secs:
+        if sec[1] == 18:                                 # SHT_SYMTAB_SHNDX
+            xindex[sec[6]] = sec
+    for k, sec in enumerate(secs):
+        if sec[1] != 2:                                  # SHT_SYMTAB
+            continue
+        strtab = secs[sec[6]][4]
+        shx = xindex.get(k)
+        for i in range(sec[5] // 16):
+            st_name, value, size, info, other, shndx = struct.unpack_from("<IIIBBH", data, sec[4] + i * 16)
+            if info & 0xf != 1 or info >> 4 not in (1, 2):   # STT_OBJECT, global or weak
+                continue
+            if shndx == SHN_XINDEX and shx is not None:
+                shndx = struct.unpack_from("<I", data, shx[4] + i * 4)[0]
+            name = cstr(strtab + st_name)
+            if shndx == SHN_COMMON:
+                got[name] = (max(1, value), "common")
+                continue
+            if shndx in (SHN_UNDEF, SHN_ABS) or SHN_LORESERVE <= shndx < SHN_XINDEX or shndx >= len(secs):
+                continue
+            salign = max(1, secs[shndx][8])
+            align = salign if value == 0 else min(salign, value & -value)
+            got[name] = (align, cstr(names_off + secs[shndx][0]))
+    return got
+
+
+def alignment_check(image, objs, unlink):
+    """([(name, object, section, alignment in the object, address in the program or None, whether it is kept)] of every global
+    at 16 bytes or more, or not kept, (globals checked, objects read)). objs: [(object, source)]. One that two objects
+    define is held to the smaller."""
+    addrs = {}
+    p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in "BbDdRrGgSsVv":
+            try:
+                addrs[unlink.get(parts[2], parts[2])] = int(parts[0], 16)
+            except ValueError:
+                pass
+    want = {}
+    for path, src in objs:
+        for name, (align, sec) in object_alignments(path).items():
+            if name not in want or align < want[name][0]:
+                want[name] = (align, src, sec)
+    rows = []
+    for name, (align, src, sec) in sorted(want.items()):
+        a = addrs.get(name)
+        kept = a is None or a % align == 0
+        if align >= 16 or not kept:
+            rows.append((name, src, sec, align, a, kept))
+    return rows, sum(1 for n in want if n in addrs), len(objs)
+
+
+def data_symbols(image):
+    """[(address, size, name)] of the image's data symbols, by address."""
+    p = run([find_tool("nm") or "nm", "-n", "-S", "--defined-only", str(image)])
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[2] in "BbDdRrGgSsVv":
+            try:
+                out.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
+            except ValueError:
+                pass
+    out.sort()
+    return out
+
+
+def data_at(dsyms, addr):
+    """(name, offset) of the data symbol that holds addr, or (None, 0)."""
+    i = bisect.bisect_right(sorted_keys(dsyms), addr) - 1
+    for j in range(i, max(-1, i - 8), -1):
+        a, size, name = dsyms[j]
+        if a <= addr < a + max(size, 1):
+            return name, addr - a
+    return None, 0
+
+
+# The note that an object's code needs no executable stack: GNU ld gives a program one where a single object lacks it.
+STACK_NOTE = '\t.section\t.note.GNU-stack,"",@progbits\n'
+
+
+def called_names(objs, names):
+    """The names among `names` that some object calls directly (a PC-relative relocation), read from the objects' relocations."""
+    names = set(names)
+    hit = set()
+    for o in sorted(objs):
+        p = run(["readelf", "-rW", str(o)])
+        for line in p.stdout.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[2] in ("R_386_PC32", "R_386_PLT32") and parts[4] in names:
+                hit.add(parts[4])
+    return hit
+
+
+def exec_ranges(image):
+    """[(first, end)] of the image's executable load segments."""
+    p = run(["readelf", "-lW", str(image)])
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 7 and parts[0] == "LOAD" and "E" in "".join(parts[6:-1]):
+            try:
+                out.append((int(parts[2], 16), int(parts[2], 16) + int(parts[5], 16)))
+            except ValueError:
+                pass
+    return out
+
+
+def text_symbols(image):
+    """[(address, name)] of the image's code symbols (in an executable segment), by address."""
+    p = run(["nm", "-n", "--defined-only", str(image)])
+    ranges = exec_ranges(image)
+    out = []
+    for line in p.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[1] in "TtWw":
+            try:
+                a = int(parts[0], 16)
+            except ValueError:
+                continue
+            if not ranges or any(lo <= a < hi for lo, hi in ranges):
+                out.append((a, parts[2]))
+    return out
+
+
+_SORTED_KEYS = {}
+
+
+def sorted_keys(rows):
+    """The first items of a sorted list of rows, made once for each list: a run's snapshots look up every word of every
+    thread's stack."""
+    hit = _SORTED_KEYS.get(id(rows))
+    if hit is None or hit[0] is not rows or hit[1] != len(rows):
+        hit = (rows, len(rows), [r[0] for r in rows])
+        _SORTED_KEYS[id(rows)] = hit
+    return hit[2]
+
+
+def symbol_at(syms, addr):
+    i = bisect.bisect_right(sorted_keys(syms), addr) - 1
+    return (syms[i][1], addr - syms[i][0]) if i >= 0 else (None, 0)
+
+
+def symbol_address(image, name):
+    """The address of a global name in an image (nm), or None."""
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[2] == name:
+            return int(parts[0], 16)
+    return None
+
+
+def image_reader(image):
+    """A function that reads size bytes at an address of the image from its load segments' file bytes (None where the file
+    does not hold them all)."""
+    data = Path(image).read_bytes()
+    segs = []
+    phoff, = struct.unpack_from("<I", data, 0x1c)
+    phsize, phnum = struct.unpack_from("<HH", data, 0x2a)
+    for i in range(phnum):
+        ptype, off, vaddr, _, filesz = struct.unpack_from("<5I", data, phoff + i * phsize)
+        if ptype == 1 and filesz:
+            segs.append((vaddr, off, filesz))
+
+    def read(addr, size):
+        for vaddr, off, filesz in segs:
+            if vaddr <= addr and addr + size <= vaddr + filesz:
+                return data[off + addr - vaddr:off + addr - vaddr + size]
+        return None
+    return read
+
+
+def image_word_reader(image):
+    """The same for the 4-byte word at an address."""
+    read = image_reader(image)
+
+    def word(addr):
+        held = read(addr, 4)
+        return None if held is None else struct.unpack("<I", held)[0]
+    return word
+
+
+class Symbols:
+    """Who defines and who asks for each name, over all the objects of a link."""
+
+    def __init__(self, tables, same=None):
+        """same: {name: the name it stands for} of the references a linker turns to another name."""
+        self.strong = collections.defaultdict(list)     # name -> [(object, size)]
+        self.weak = collections.defaultdict(list)
+        self.code = set()                               # defined strongly as code: a function
+        self.asked_by = collections.defaultdict(set)    # name -> objects
+        self.asked_weakly = set()
+        self.defined_in = collections.defaultdict(set)  # name -> objects, by any definition
+        for obj, symbols in tables.items():
+            for name, kind, size in symbols:
+                if kind in UNDEF_TYPES:
+                    name = (same or {}).get(name, name)
+                    self.asked_by[name].add(obj)
+                    if kind != "U":
+                        self.asked_weakly.add(name)
+                elif kind in STRONG_TYPES or kind in WEAK_TYPES:
+                    (self.strong if kind in STRONG_TYPES else self.weak)[name].append((obj, size))
+                    self.defined_in[name].add(obj)
+                    if kind == "T":
+                        self.code.add(name)
+        self.undefined = sorted(name for name in self.asked_by if name not in self.defined_in)

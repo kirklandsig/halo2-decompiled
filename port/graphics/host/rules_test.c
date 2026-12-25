@@ -622,6 +622,55 @@ static void all_back(void)
 	vkDestroyInstance(instance, NULL);
 }
 
+/* A submission of two command buffers, the first recorded beside the frame's
+   and run before it. Both fill the image or, with FRAME_FIRST, the frame's does
+   and the other then changes its layout; SWAPPED: given in the wrong order */
+static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int swapped)
+{
+	VkCommandBuffer const frame = commands;
+	VkCommandBufferAllocateInfo allocate;
+	VkCommandBuffer ahead = NULL, given[2];
+	VkSubmitInfo info;
+	memset(&allocate, 0, sizeof(allocate));
+	allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+	allocate.commandPool = pool;
+	allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+	allocate.commandBufferCount = 1;
+	if (vkAllocateCommandBuffers(device, &allocate, &ahead) != VK_SUCCESS)
+		stop("no second command buffer");
+	begin();
+	if (frame_first)
+	{
+		layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+		copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	}
+	commands = ahead;
+	begin();
+	if (frame_first)
+		layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	else
+	{
+		layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+		copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		commands = frame;
+		layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	}
+	commands = frame;
+	if (vkEndCommandBuffer(frame) != VK_SUCCESS || vkEndCommandBuffer(ahead) != VK_SUCCESS)
+		stop("the commands were not ended");
+	/* (what breaks a rule is not given to the driver) */
+	if (frame_first)
+		return;
+	given[swapped] = ahead;
+	given[!swapped] = frame;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	info.commandBufferCount = 2;
+	info.pCommandBuffers = given;
+	printf("result %d\n", (int)vkQueueSubmit(queue, 1, &info, 0));
+	vkDeviceWaitIdle(device);
+}
+
 /* a set with a texture's place that nothing was written to, bound for drawing */
 static void empty_place(void)
 {
@@ -1096,6 +1145,16 @@ int main(int argc, char **argv)
 			printf("result %d\n", (int)vkQueueSubmit(queue, 1, &info, 0));
 		}
 		vkDeviceWaitIdle(device);
+	}
+	else if (IS("ahead_kept") || IS("ahead_used") || IS("ahead_order"))
+	{
+		buffer = whole_buffer(USE_FROM, SEEN | COHERENT, 0, &memory);
+		image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_FROM | USE_INTO | USE_SAMPLED, &third);
+		ahead_of_frame(buffer, image, IS("ahead_used"), IS("ahead_order"));
+		vkDestroyImage(device, image, NULL);
+		vkDestroyBuffer(device, buffer, NULL);
+		vkFreeMemory(device, third, NULL);
+		vkFreeMemory(device, memory, NULL);
 	}
 
 	/* ---- the program's end: the device never given back; given back by an

@@ -199,8 +199,7 @@ static void *port_vk_shapes_main(void *number)
 		if (port_vk_shapes_end || i < 0)
 			break;
 		record = *port_vk_shapes[i].record;
-		if (!port_vk_shapes_fits(&record.shape) || (record.pipeline.pass == 1 && !port_vk_both_pass) ||
-			(record.pipeline.pass == 2 && !port_vk_depth_pass))
+		if (!port_vk_shapes_fits(&record.shape) || (record.pipeline.pass && !port_vk_depth_format))
 		{
 			port_vk_shapes[i].state = PORT_VK_SHAPE_REFUSED;
 			pthread_cond_broadcast(&port_vk_shapes_signal);

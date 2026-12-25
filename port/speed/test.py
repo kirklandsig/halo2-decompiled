@@ -21,6 +21,8 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,10 +36,10 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 
 OUT = os.path.join(ROOT, "build", "speed", "test")
 
-# the files of the software drawing that a host test links with
-TRIANGLES = ["graphics_triangles.c"]
-RASTER = TRIANGLES + ["graphics_raster.c"]
-PIXEL = ["graphics_pixel.c"]
+# the software drawing's files
+DRAWING_FILES = ["graphics_%s.c" % name for name in (
+    "triangles", "planes", "raster", "queue", "bands", "meets", "threads", "census", "pixel", "plan", "combiners", "kept",
+    "texels")]
 # how such a test is built and started: for this PC, and as a 64-bit ARM program in the emulator
 PC = {"cc": ["clang", "--target=i686-linux-gnu", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse"],
       "link": ["clang", "--target=i686-linux-gnu", "-no-pie"], "start": lambda number: [], "set": {}}
@@ -57,6 +59,11 @@ ARM = {"cc": ["clang", "--target=aarch64-linux-gnu", "-O2", "-fsigned-char", "-f
        "link": ["clang", "--target=aarch64-linux-gnu", "-fuse-ld=lld", "-no-pie"],
        "start": emulated, "set": {"HALO2_PORT_RASTER_THREADS": "4"}}
 HOST = PC
+
+def read(path):
+    with open(path, errors="replace") as f:
+        return f.read()
+
 
 # the program the sampler is checked on: two functions of known work on the
 # main thread (three parts to one), one in a thread that starts with every
@@ -295,12 +302,10 @@ def test_analysis():
           "| host device threads (llvmpipe) | 1 (1) | 0.50 | 50% | 50% | 50% | - |" in text,
           text.split("## Threads busy")[-1][:400] if "## Threads busy" in text else "no section")
     # the stages by source file and library
-    check("stages by source file", run.stage_of_file("/x/port/graphics/graphics_pixel.c").startswith(
-        "software pixel stage") and
-          all(run.stage_of_file("port/graphics/graphics_" + name).startswith("software %s stage" % stage) for name, stage in (
-              ("pixel_lanes.h", "pixel"), ("raster.c", "raster"), ("raster_lanes.h", "raster"), ("triangles.c", "raster"))) and
-          run.stage_of_file("src/foo.cpp") == "game code (src)" and
-        run.stage_of_file("/usr/include/stdio.h") is None)
+    check("stages by source file", all(run.stage_of_file("/x/port/graphics/" + name).startswith("software ")
+                                       for name in DRAWING_FILES + ["graphics_pixel_lanes.h", "graphics_raster_lanes.h"]) and
+          run.stage_of_file("port/graphics/graphics_vulkan.c") == "Vulkan backend (graphics_vulkan.c)" and
+          run.stage_of_file("src/foo.cpp") == "game code (src)" and run.stage_of_file("/usr/include/stdio.h") is None)
     check("stages by library", run.stage_of_library("/usr/lib/i386-linux-gnu/libvulkan_lvp.so") ==
           "host Vulkan device (llvmpipe)" and run.stage_of_library("/lib/i386-linux-gnu/libm.so.6") ==
           "host maths library")
@@ -429,11 +434,11 @@ def test_quiet_card_windows():
 
 def test_bytes():
     """A texture's level straight to the bytes a card's image takes
-    (graphics_pixel.c's port_sampler_bytes) against the numbers
+    (graphics_texels.c's port_sampler_bytes) against the numbers
     port_sampler_decode gives, for every kind of texel, and the texels four
-    together: the C test host/bytes_test.c, which takes the pixel stage in
-    whole; once with the stage's own check of each level too."""
-    failed, ended = host_test("bytes", "bytes_test.c", [], [
+    together: the C test host/bytes_test.c; once with the stage's own check
+    of each level too."""
+    failed, ended = host_test("bytes", "bytes_test.c", [
         (["2500", "0"], {}), (["2500", "1"], {}), (["2500", "2"], {}),
         (["300", "3"], {"HALO2_PORT_PIXEL_DECODE": "check"})])
     if failed:
@@ -656,179 +661,11 @@ def test_compare():
     shutil.rmtree(base, ignore_errors=True)
 
 
-def test_plan_check():
-    """The pixel plan's check read from a made-up run log: the last counts
-    (a periodic line, then the one at the end), the differences reported,
-    and none for a run without the check."""
-    base = os.path.join(OUT, "plan-check")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of detail 0, "
-                "alpha test and blend 0); 9 pixels' bytes compared, 0 different\n"
-                "graphics: pixel plan check: a colour differs: plan 00000000 00000000 00000000 00000000, interpreter "
-                "3f800000 00000000 00000000 00000000 (program 1, stages 1, modes 1 0 0 0)\n"
-                "other output\n"
-                "graphics: pixel plan check: at the end, 501 draws, 7000 pixels shaded both ways, 3 different (colour 1, "
-                "level of detail 2, alpha test and blend 0); 6500 pixels' bytes compared, 4 different\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: other lines only\n")
-    got = run.plan_check(os.path.join(base, "with"))
-    check("the pixel plan's check: the last counts and the differences reported",
-          got == {"draws": 501, "shaded": 7000, "different": 3, "colour": 1, "level of detail": 2,
-                  "alpha test and blend": 0, "bytes compared": 6500, "bytes different": 4, "reported": 1}, str(got))
-    check("the pixel plan's check: none in a run without it", run.plan_check(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_code_check():
-    """The combiners' machine code's check read from a made-up
-    run log (the last counts, a periodic line then the one at the end),
-    none for a run without it, and its section in a table."""
-    base = os.path.join(OUT, "code-check")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
-                "0 different\n"
-                "other output\n"
-                "graphics: pixel code check: at the end, 812 draws with code (3 left to the combiners), 90000 spans run "
-                "both ways, 2 different\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of "
-                "detail 0, alpha test and blend 0); 9 pixels' bytes compared, 0 different\n")
-    got = run.code_check(os.path.join(base, "with"))
-    check("the machine code's check: the last counts",
-          got == {"draws": 812, "left": 3, "spans": 90000, "different": 2}, str(got))
-    check("the machine code's check: none in a run without it", run.code_check(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_span_levels():
-    """The spans' levels of detail at once read from a made-up
-    run log (the last counts, a periodic line then the one at the end),
-    none for a run without them, and their section in a table."""
-    base = os.path.join(OUT, "span-levels")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n"
-                "other output\n"
-                "graphics: pixel span levels: at the end, 7000 spans worked out at once, 3 of them redone pixel by "
-                "pixel\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
-                "0 different\n")
-    got = run.span_levels(os.path.join(base, "with"))
-    check("the spans' levels at once: the last counts", got == {"spans": 7000, "redone": 3}, str(got))
-    check("the spans' levels at once: none in a run without them", run.span_levels(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_wide_check():
-    """The check of the pixels side by side read from a made-up
-    run log in the stage's own wording (the last counts, a described
-    difference), and none for a run without it."""
-    base = os.path.join(OUT, "wide-check")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("graphics: raster wide check: 65536 bands drawn both ways, 0 different, 1000 pixels written\n"
-                "graphics: raster wide check: band 3 of 64, 2 triangles, differs in colour (modes 1 0 0 0, kinds 1 0 0 "
-                "0, depth 1, blend 0 1 0, alpha test 0, reads 7, written 5 5)\n"
-                "other output\n"
-                "graphics: raster wide check: at the end, 70000 bands drawn both ways, 1 different, 5000000000 pixels "
-                "written\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: other lines only\n")
-    got = run.wide_check(os.path.join(base, "with"))
-    check("the check of the pixels side by side: the last counts and the differences reported",
-          got == {"bands": 70000, "different": 1, "pixels": 5000000000, "reported": 1}, str(got))
-    check("the check of the pixels side by side: none in a run without it",
-          run.wide_check(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_setup_check():
-    """The triangles' setup check read from a made-up run log
-    in the stage's own wording (the last counts of each of its two lines,
-    a periodic line then the one at the end), none for a run without it."""
-    base = os.path.join(OUT, "setup-check")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("graphics: raster setup check: 600 steps (0 different), 100 texture planes (0 different, 1 redone one "
-                "at a time), 90 level-of-detail planes (0 different, 2 redone one at a time)\n"
-                "graphics: triangle levels check: 100 triangles' levels worked out both ways, 0 different; 250 "
-                "stages' logarithms left out\n"
-                "other output\n"
-                "graphics: raster setup check: at the end, 6000 steps (1 different), 1000 texture planes (2 "
-                "different, 3 redone one at a time), 900 level-of-detail planes (4 different, 5 redone one at a "
-                "time)\n"
-                "graphics: triangle levels check: at the end, 1000 triangles' levels worked out both ways, 6 "
-                "different; 2500 stages' logarithms left out\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n")
-    got = run.setup_check(os.path.join(base, "with"))
-    check("the triangles' setup check: the last counts of both lines",
-          got == {"steps": 6000, "steps different": 1, "texture planes": 1000, "texture planes different": 2,
-                  "texture planes redone": 3, "lod planes": 900, "lod planes different": 4, "lod planes redone": 5,
-                  "levels": 1000, "levels different": 6, "logarithms left out": 2500}, str(got))
-    check("the triangles' setup check: none in a run without it", run.setup_check(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_band_check():
-    """The band walk's check read from a made-up run log in
-    the stage's own wording (the last counts printed, a periodic line then
-    the one at the end), none for a run without it."""
-    base = os.path.join(OUT, "band-check")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("graphics: raster band check: 10 triangles (0 different), 20 bands' row tests (0 different), 30 "
-                "pixels' depth and stencil tests (0 different), 40 rows trimmed (50 columns left out), 60 columns "
-                "inside trimmed rows (0 not kept by the edges), 70 triangles' part planes (0 different)\n"
-                "other output\n"
-                "graphics: raster band check: at the end, 100 triangles (1 different), 200 bands' row tests (2 "
-                "different), 300 pixels' depth and stencil tests (3 different), 400 rows trimmed (500 columns left "
-                "out), 600 columns inside trimmed rows (4 not kept by the edges), 700 triangles' part planes (5 "
-                "different)\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: raster setup check: 600 steps (0 different), 100 texture planes (0 different, 1 redone one "
-                "at a time), 90 level-of-detail planes (0 different, 2 redone one at a time)\n")
-    got = run.band_check(os.path.join(base, "with"))
-    check("the band walk's check: the last counts printed",
-          got == {"triangles": 100, "triangles different": 1, "row tests": 200, "row tests different": 2,
-                  "pixel tests": 300, "pixel tests different": 3, "rows trimmed": 400, "columns trimmed": 500,
-                  "columns inside": 600, "columns inside not kept": 4, "part planes": 700,
-                  "part planes different": 5}, str(got))
-    check("the band walk's check: none in a run without it", run.band_check(os.path.join(base, "without")) is None)
-    # the bands' bits at the line's end, where the run's image has them
-    with open(os.path.join(base, "with", "run.out"), "a") as f:
-        f.write("graphics: raster band check: at the end, 101 triangles (1 different), 200 bands' row tests (2 "
-                "different), 300 pixels' depth and stencil tests (3 different), 400 rows trimmed (500 columns left "
-                "out), 600 columns inside trimmed rows (4 not kept by the edges), 700 triangles' part planes (5 "
-                "different), 800 bands' bits (6 different)\n")
-    got = run.band_check(os.path.join(base, "with")) or {}
-    check("the band walk's check: the bands' bits",
-          got.get("triangles") == 101 and got.get("part planes different") == 5 and got.get("bands' bits") == 800 and
-          got.get("bands' bits different") == 6, str(got))
-    shutil.rmtree(base, ignore_errors=True)
-
-
 def test_places():
     """The corners' places (graphics_triangles.c's
     port_assemble_places) against the assembly, the device's cuts and its
-    cull on random draws, the C test host/places_test.c linked with the
-    raster stage alone (the functions it reaches)."""
-    failed, ended = host_test("places", "places_test.c", RASTER, [(["200000"], {})])
+    cull on random draws: the C test host/places_test.c."""
+    failed, ended = host_test("places", "places_test.c", [(["200000"], {})], without=["graphics_pixel.c"])
     if failed:
         check("the corners' places: the test builds", False, failed)
         return
@@ -845,10 +682,9 @@ def test_named():
     written out, and that way with the triangles before the near plane left
     out as the list is put together against it with all of them, on random
     draws, cuts among them, and four faults put in on purpose, each of
-    which must be told: the C test host/named_test.c, linked with the raster
-    stage alone."""
-    failed, ended = host_test("named", "named_test.c", RASTER,
-                              [(["200000", str(fault)], {}) for fault in range(5)])
+    which must be told: the C test host/named_test.c."""
+    failed, ended = host_test("named", "named_test.c", [(["200000", str(fault)], {}) for fault in range(5)],
+                              without=["graphics_pixel.c"])
     if failed:
         check("the different vertices: the test builds", False, failed)
         return
@@ -867,10 +703,9 @@ def test_named():
 
 def test_kill():
     """Draws that leave a pixel out where a texel's alpha is 0, side by
-    side (graphics_pixel.c's port_plan_kill_of) against a pixel at a time, on
+    side (graphics_plan.c's port_plan_kill_of) against a pixel at a time, on
     random draws of every kind of texture, and two faults put in on purpose:
-    the C test host/kill_test.c, which takes the pixel stage in whole and
-    links with the raster stage."""
+    the C test host/kill_test.c."""
     forms = [("as set", {}, "0", "0"), ("other draws", {}, "3", "0"),
              ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}, "0", "0"),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}, "0", "0"),
@@ -880,8 +715,7 @@ def test_kill():
              ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}, "0", "0"),
              ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"}, "0", "0"),
              ("a stage forgotten", {}, "0", "1"), ("a stage more", {}, "0", "2")]
-    failed, ended = host_test("kill", "kill_test.c", RASTER,
-                              [(["2000", row, fault], environment) for _, environment, row, fault in forms])
+    failed, ended = host_test("kill", "kill_test.c", [(["2000", row, fault], environment) for _, environment, row, fault in forms])
     if failed:
         check("the pixels an alpha of 0 leaves out: the test builds", False, failed)
         return
@@ -900,11 +734,10 @@ def test_kill():
 
 def test_dark():
     """Draws that leave a pixel as it was where a texel, two of them or a
-    corner's colour is 0 (graphics_pixel.c's port_pixel_plan_dark) against
+    corner's colour is 0 (graphics_plan.c's port_pixel_plan_dark) against
     the same draws with every span worked out, on random programs, blends and
     textures, and four faults put in on purpose: the C test
-    host/dark_test.c, which takes the pixel stage in whole and links with
-    the raster stage. Its bands drawn both ways also hold the stages that go
+    host/dark_test.c. Its bands drawn both ways also hold the stages that go
     a pixel at a time against the walk that always does."""
     forms = [("as set", {}, "0", "0"), ("other draws", {}, "3", "0"),
              ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}, "0", "0"),
@@ -916,8 +749,7 @@ def test_dark():
              ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"}, "0", "0"),
              ("the alpha forgotten", {}, "0", "1"), ("another blend", {}, "0", "2"),
              ("any program", {}, "0", "3"), ("one of two", {}, "0", "4")]
-    failed, ended = host_test("dark", "dark_test.c", RASTER,
-                              [(["3000", row, fault], environment) for _, environment, row, fault in forms])
+    failed, ended = host_test("dark", "dark_test.c", [(["3000", row, fault], environment) for _, environment, row, fault in forms])
     if failed:
         check("the pixels a draw leaves as they were: the test builds", False, failed)
         return
@@ -936,17 +768,16 @@ def test_dark():
 
 def test_colours():
     """The colour program for eight pixels, as code in AVX2's steps and in
-    SSE4.1's and as a list of steps (graphics_pixel.c's port_mix_make),
+    SSE4.1's and as a list of steps (graphics_combiners.c's port_mix_make),
     against the plan's own steps on random programs and registers: the C test
-    host/program_test.c, which takes the pixel stage in whole. On ARM, where
-    no code is written, every run is a list's."""
+    host/program_test.c. On ARM, where no code is written, every run is a
+    list's."""
     forms = [("as the processor has it", "0", {}), ("other programs", "3", {}),
              ("SSE4.1's steps", "0", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("SSE4.1's steps, other programs", "5", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("a list", "7", {"HALO2_PORT_PIXEL_CODE": "0"}),
              ("a list by halves", "8", {"HALO2_PORT_PIXEL_CODE": "0", "HALO2_PORT_PIXEL_WIDE": "halves"})]
-    failed, ended = host_test("program", "program_test.c", RASTER,
-                              [(["40000", row], environment) for _, row, environment in forms])
+    failed, ended = host_test("program", "program_test.c", [(["40000", row], environment) for _, row, environment in forms])
     if failed:
         check("the colour programs: the test builds", False, failed)
         return
@@ -971,7 +802,7 @@ def test_steps():
         return
     ended = []
     for host in (PC, ARM):
-        failed, lines = host_test("steps", "steps_test.c", [], [([], {})], host=host)
+        failed, lines = host_test("steps", "steps_test.c", [([], {})], host=host)
         if failed:
             check("the vector steps: the test builds", False, failed)
             return
@@ -982,73 +813,84 @@ def test_steps():
 
 def test_levels():
     """The bound that gives a triangle's stage level 0 on a whole
-    band (graphics_pixel.c's port_pixel_plan_near) against the level at
+    band (graphics_plan.c's port_pixel_plan_near) against the level at
     each pixel, every case at the bound's edge: the C test
-    host/levels_test.c, which takes the pixel stage in whole."""
-    base = os.path.join(OUT, "levels")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(base)
-    exe = os.path.join(base, "levels_test")
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2",
-                        "-mfpmath=sse", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
-                        "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform"), "-no-pie",
-                        "-Wl,--gc-sections", os.path.join(HERE, "host", "levels_test.c"), "-lpthread", "-lm",
-                        "-o", exe], capture_output=True, text=True)
-    if not os.path.exists(exe):
-        check("the levels' bound: the test builds", False, p.stderr[-300:])
+    host/levels_test.c."""
+    halves = {"HALO2_PORT_PIXEL_WIDE": "halves"}
+    failed, ended = host_test("levels", "levels_test.c", [
+        (["40000"], {}), (["40000", "cubes"], {}), (["40000"], halves), (["40000", "cubes"], halves)])
+    if failed:
+        check("the levels' bound: the test builds", False, failed)
         return
-    # a cube map's stage too, side by side
-    cubes = subprocess.Popen([exe, "40000", "cubes"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    halves = [subprocess.Popen([exe, "40000"] + more, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                               env=dict(os.environ, HALO2_PORT_PIXEL_WIDE="halves")) for more in ([], ["cubes"])]
-    p = subprocess.run([exe, "40000"], capture_output=True, text=True)
-    line = p.stdout.strip()
+    code, line = ended[0]
     words = line.split()
     check("the levels' bound: level 0 at every pixel, each case at the bound's edge",
-          p.returncode == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
+          code == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
           int(words[3]) > 30000 and int(words[7]) > 25000, line)
-    line = cubes.communicate()[0].strip()
+    code, line = ended[1]
     words = line.split()
     check("the levels' bound: a cube map's stage, each case at the bound's edge",
-          cubes.returncode == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
+          code == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
           int(words[3]) > 30000 and int(words[7]) > 2500, line)
-    lines = [(p.communicate()[0].strip(), p.returncode) for p in halves]
     check("the levels' bound: the same with the eight done by halves",
-          all(code == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") for line, code in lines),
-          str(lines))
-    shutil.rmtree(base, ignore_errors=True)
+          all(code == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") for code, line in ended[2:]),
+          str(ended[2:]))
 
 
-def host_test(name, source, stages, runs, words=(), host=None):
-    """A host C test of the stage files: SOURCE compiled as the port is
-    (32-bit, -O1; with --arm or HOST 64-bit ARM), linked with STAGES (names of
-    graphics/ files, those the test does not take in whole), all at once and
-    with the compiler's WORDS, then each of RUNS (the arguments and the
-    environment of one run) side by side; the built program's error text, or
-    None, and each run's (exit code, last line)."""
-    host = host or HOST
-    base = os.path.join(OUT, name + "".join(words).replace("=", "-") + ("-arm" if host is ARM else ""))
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(base)
+OBJECTS = {}                    # each drawing file compiled for the host tests: its compiler, or what is being done about it
+OBJECTS_LOCK = threading.Lock()
+
+
+def host_objects(host, sources, folder):
+    """SOURCES compiled for HOST at once, into FOLDER; the objects, and what the compiler said."""
     cc = host["cc"] + ["-std=c99", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
-                       "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform")] + list(words)
-    sources = [os.path.join(HERE, "host", source)] + [os.path.join(ROOT, "port", "graphics", x) for x in stages]
-    objects = [os.path.join(base, os.path.basename(x)[:-2] + ".o") for x in sources]
-    exe = os.path.join(base, name)
-    steps = [subprocess.Popen(cc + ["-c", x, "-o", o], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                       "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform")] + host.get("words", [])
+    os.makedirs(folder, exist_ok=True)
+    objects = [os.path.join(folder, os.path.basename(x)[:-2] + ".o") for x in sources]
+    going = [subprocess.Popen(cc + ["-c", x, "-o", o], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
              for x, o in zip(sources, objects)]
-    log = "".join(p.communicate()[1] for p in steps)
-    p = subprocess.run(host["link"] + ["-Wl,--gc-sections"] + objects + ["-lpthread", "-lm", "-o", exe],
+    return objects, "".join(p.communicate()[1] for p in going)
+
+
+def drawing_objects(host, taken):
+    """The drawing's files but for those TAKEN, and the stand-ins for the rest of the port, as objects. Each is compiled
+    once and kept until the tests end: every host test links them."""
+    folder = os.path.join(OUT, "objects-arm" if host is ARM else "objects")
+    with OBJECTS_LOCK:
+        if folder not in OBJECTS:
+            OBJECTS[folder] = host_objects(host, [os.path.join(ROOT, "port", "graphics", x) for x in DRAWING_FILES] +
+                                           [os.path.join(HERE, "host", "alone.c")], folder)
+    objects, said = OBJECTS[folder]
+    return [o for o in objects if os.path.basename(o)[:-2] + ".c" not in taken], said
+
+
+def host_test(name, source, runs, words=(), host=None, without=(), told=None):
+    """A host C test of the drawing: SOURCE compiled as the port is (32-bit, -O1; with --arm or HOST 64-bit ARM, and with
+    the compiler's WORDS), linked with the drawing's files that it does not take in whole itself (nor any of WITHOUT),
+    then each of RUNS (the arguments and the environment of one run) side by side; the built program's error text, or
+    None, and each run's (exit code, last line). TOLD, a list, takes all that each run printed."""
+    host = host or HOST
+    base = tempfile.mkdtemp(prefix=name + "-", dir=OUT)
+    path, taken = os.path.join(HERE, "host", source), set(without)
+    for text in [path] + [os.path.join(HERE, "host", x) for x in re.findall(r'^#include "(\w+_test\.c)"', read(path), re.M)]:
+        taken.update(re.findall(r'^#include "\.\./\.\./graphics/(\w+\.c)"', read(text), re.M))
+    drawing, said = drawing_objects(host, taken)
+    own, log = host_objects(dict(host, words=list(words)), [path], base)
+    exe = os.path.join(base, name)
+    p = subprocess.run(host["link"] + ["-Wl,--gc-sections"] + own + drawing + ["-lpthread", "-lm", "-o", exe],
                        capture_output=True, text=True)
     if not os.path.exists(exe):
         shutil.rmtree(base, ignore_errors=True)
-        return (log + p.stderr)[-300:] or "no program", []
+        return (said + log + p.stderr)[-300:] or "no program", []
     going = [subprocess.Popen(host["start"](number) + [exe] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, env=dict(os.environ, **dict(host["set"], **environment)))
              for number, (arguments, environment) in enumerate(runs)]
     ended = []
     for p in going:
-        lines = [x for x in p.communicate()[0].splitlines() if x.startswith(name + ":")]
+        text = p.communicate()[0]
+        lines = [x for x in text.splitlines() if x.startswith(name + ":")]
+        if told is not None:
+            told.append(text)
         ended.append((p.returncode, lines[-1] if lines else ""))
     shutil.rmtree(base, ignore_errors=True)
     return None, ended
@@ -1056,14 +898,13 @@ def host_test(name, source, stages, runs, words=(), host=None):
 
 def test_reads(halves=False):
     """A stage's eight reads of one level at once
-    (graphics_pixel.c's port_wide8_flat) against the reads that take any
+    (graphics_plan.c's port_wide8_flat) against the reads that take any
     lanes, on random textures some of whose bytes change between draws;
     volumes with their borders against the plain read of each pixel;
-    and the levels kept worked out, which must have the memory's
-    bytes at every draw: the C test host/reads_test.c, which takes the
-    pixel stage in whole, in four parts of their own random draws. With
-    HALVES the eight are done with registers of four."""
-    failed, ended = host_test("reads", "reads_test.c", [], [
+    and the levels kept worked out, which must have the memory's bytes at
+    every draw: the C test host/reads_test.c, in four parts of their own
+    random draws. With HALVES the eight are done with registers of four."""
+    failed, ended = host_test("reads", "reads_test.c", [
         (["5000", str(k)], {"HALO2_PORT_PIXEL_WIDE": "halves"} if halves else {}) for k in range(4)],
         ["-DTEST_HALVES"] if halves else [])
     how = " by halves" if halves else ""
@@ -1089,14 +930,13 @@ def test_stipple():
     """The stipple pattern's holes in the software path: every
     pixel of random draws against the same draw without the pattern, drawn
     at once and queued, in each form of the band walk: the C test
-    host/stipple_test.c, linked with the two stage files alone."""
+    host/stipple_test.c."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
              ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
-    failed, ended = host_test("stipple", "stipple_test.c", RASTER + PIXEL,
-                              [(["400"], environment) for _, environment in forms])
+    failed, ended = host_test("stipple", "stipple_test.c", [(["400"], environment) for _, environment in forms])
     if failed:
         check("the stipple pattern: the test builds", False, failed)
         return
@@ -1115,9 +955,8 @@ def test_half():
     whole draw does and each odd one as the row above it, every other draw
     is whole, and the forms the setting does not reach draw every row; a
     draw made at once answers the pixels it wrote, both rows': the C test
-    host/half_test.c, which takes the raster stage in whole. Its
-    second value, every second column of those rows too, each pixel in two
-    columns of two rows."""
+    host/half_test.c. Its second value, every second column of those rows too,
+    each pixel in two columns of two rows."""
     forms = [("eight or four columns at a time", [], {"HALO2_PORT_PIXEL_WIDE": "1"}),
              ("four", [], {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one thread", [], {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("no queue", ["count"], {"HALO2_PORT_RASTER_QUEUE": "0"}), ("one", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "0"}),
@@ -1127,8 +966,7 @@ def test_half():
              ("columns too, no queue", ["count", "columns"], {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("columns too, each band both ways", ["whole", "columns"], {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("eight by halves", [], {"HALO2_PORT_PIXEL_WIDE": "halves"}), ("columns too, by halves", ["columns"], {"HALO2_PORT_PIXEL_WIDE": "halves"})]
-    failed, ended = host_test("half", "half_test.c", TRIANGLES + PIXEL,
-                              [(["240"] + more, environment) for _, more, environment in forms])
+    failed, ended = host_test("half", "half_test.c", [(["240"] + more, environment) for _, more, environment in forms])
     if failed:
         check("every second row: the test builds", False, failed)
         return
@@ -1145,15 +983,13 @@ def test_water():
     """The water's texture mode and its texture of pairs of
     bytes in the software path, against the rule worked out in double and
     in another way, each draw keeping the numbers it was queued with: the
-    C test host/water_test.c, which takes the pixel stage in whole and
-    links with the raster stage, in seven forms."""
+    C test host/water_test.c, in seven forms."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
              ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
-    failed, ended = host_test("water", "water_test.c", RASTER,
-                              [(["300"], environment) for _, environment in forms])
+    failed, ended = host_test("water", "water_test.c", [(["300"], environment) for _, environment in forms])
     if failed:
         check("the water: the test builds", False, failed)
         return
@@ -1177,8 +1013,7 @@ def test_shadow():
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("no plan", {"HALO2_PORT_PIXEL_PLAN": "0"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"})]
-    failed, ended = host_test("shadow", "shadow_test.c", RASTER,
-                              [(["400"], environment) for _, environment in forms])
+    failed, ended = host_test("shadow", "shadow_test.c", [(["400"], environment) for _, environment in forms])
     if failed:
         check("the lights' depth maps: the test builds", False, failed)
         return
@@ -1209,8 +1044,7 @@ def test_spread():
              ("the levels' planes both ways", {"HALO2_PORT_RASTER_SETUP": "check"}),
              ("a read after another", {"HALO2_PORT_PIXEL_SPREAD_TOGETHER": "0"}),
              ("one read", {"HALO2_PORT_PIXEL_SPREAD": "0"})]
-    failed, ended = host_test("spread", "spread_test.c", RASTER,
-                              [(["210"], environment) for _, environment in forms])
+    failed, ended = host_test("spread", "spread_test.c", [(["210"], environment) for _, environment in forms])
     if failed:
         check("several reads a pixel: the test builds", False, failed)
         return
@@ -1239,8 +1073,7 @@ def test_hidden():
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}),
              ("every second row and column", {"HALO2_PORT_RASTER_HALF": "2"}),
              ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
-    failed, ended = host_test("hidden", "hidden_test.c", TRIANGLES + PIXEL,
-                              [(["300"], environment) for _, environment in forms])
+    failed, ended = host_test("hidden", "hidden_test.c", [(["300"], environment) for _, environment in forms])
     if failed:
         check("hidden blocks: the test builds", False, failed)
         return
@@ -1263,8 +1096,7 @@ def test_joined():
              ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("clears at once", {"HALO2_PORT_RASTER_CLEAR": "0"}),
              ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("the queue's check", {"HALO2_PORT_RASTER_QUEUE": "check"})]
-    failed, ended = host_test("joined", "joined_test.c", TRIANGLES + PIXEL,
-                              [(["60"], environment) for _, environment in forms])
+    failed, ended = host_test("joined", "joined_test.c", [(["60"], environment) for _, environment in forms])
     if failed:
         check("small draws joined: the test builds", False, failed)
         return
@@ -1280,10 +1112,12 @@ def test_joined():
 def test_list():
     """Draws that wait for an earlier one, handed to their bands all the
     same: rows of draws, clears, copies and the game's own writes over
-    pictures that overlap in one memory, drawn at once and through the queue
-    with the waiting bands and with the hand-over that waits: the C test
-    host/list_test.c, under eleven forms of the threads' settings."""
-    forms = [("two threads", "20", {"HALO2_PORT_RASTER_THREADS": "2"}),
+    pictures that overlap in one memory, and draws whose pixels are asked for
+    there and then, drawn at once and through the queue: the C test
+    host/list_test.c, under thirteen settings of the queue."""
+    forms = [("one thread", "20", {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("what is not copied filled with a pattern", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_KEEP": "check"}),
+             ("two threads", "20", {"HALO2_PORT_RASTER_THREADS": "2"}),
              ("three, asleep at once", "20", {"HALO2_PORT_RASTER_THREADS": "3", "HALO2_PORT_RASTER_PIPE_SPIN": "0"}),
              ("four", "20", {"HALO2_PORT_RASTER_THREADS": "4"}),
              ("eight, a draw a band", "20", {"HALO2_PORT_RASTER_THREADS": "8", "HALO2_PORT_RASTER_PIPE_TAKE": "1"}),
@@ -1294,8 +1128,7 @@ def test_list():
              ("none set up ahead", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_AHEAD": "0"}),
              ("whole draws waited for", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PASSES": "0"}),
              ("the bands' check", "20", {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_RASTER_PIPE": "check"})]
-    failed, ended = host_test("list", "list_test.c", TRIANGLES + PIXEL,
-                              [([scenes], environment) for _, scenes, environment in forms])
+    failed, ended = host_test("list", "list_test.c", [([scenes], environment) for _, scenes, environment in forms])
     if failed:
         check("the bands that wait: the test builds", False, failed)
         return
@@ -1303,11 +1136,11 @@ def test_list():
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
     bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms, ended, words)
            if code != 0 or len(w) != 9 or w[0] != int(form[1]) or w[8]]
-    check("the bands that wait: the same memory, copies and all, as with each draw at once, in eleven forms", not bad,
-          "; ".join(bad))
+    check("the bands that wait: the same memory, copies and pixels counted as with each draw at once, in thirteen forms",
+          not bad, "; ".join(bad))
     check("the bands that wait: draws behind an earlier one and behind some rows in every form, and bands opened after",
           all(len(w) == 9 and w[2] > 10 * w[0] and w[4] > 50 * w[0] and w[7] > w[0] for w in words) and
-          [len(w) == 9 and w[3] == 0 for w in words] == [False] * 9 + [True] * 2, str(words))
+          [len(w) == 9 and w[3] == 0 for w in words] == [False] * 11 + [True] * 2, str(words))
 
 
 def test_still():
@@ -1321,8 +1154,7 @@ def test_still():
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}), ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
              ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
-    failed, ended = host_test("still", "still_test.c", TRIANGLES + PIXEL,
-                              [(["60"], environment) for _, environment in forms])
+    failed, ended = host_test("still", "still_test.c", [(["60"], environment) for _, environment in forms])
     if failed:
         check("one colour a triangle: the test builds", False, failed)
         return
@@ -1339,19 +1171,18 @@ def test_still():
 def test_even():
     """A pass whose stages step a texel a pixel reads straight
     from the textures' rows, one that steps another power of two, or anything
-    else, from rows weighed along themselves once, a pass with a moved read does so with its
-    other pictures, a stage whose texture is one colour is a number, and
-    places millions of texels away are read with the others of their span:
-    every pixel as the way without any of these draws it, on random passes
-    and meshes: the C test host/even_test.c, which takes the pixel stage in
-    whole and links with the raster stage, in ten forms."""
-    forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
+    else, from rows weighed along themselves once, a pass with a moved read
+    does so with its other pictures, a stage whose texture is one colour is a
+    number, and places millions of texels away are read with the others of
+    their span: every pixel as the way without any of these draws it, on random
+    passes and meshes: the C test host/even_test.c, in ten forms."""
+    forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("eight by halves", {"HALO2_PORT_PIXEL_WIDE": "halves"}),
              ("by halves, each band both ways", {"HALO2_PORT_PIXEL_WIDE": "checkhalves"}),
              ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}),
              ("both turned off", {"HALO2_PORT_PIXEL_EVEN": "0", "HALO2_PORT_PIXEL_ALIKE": "0"})]
-    failed, ended = host_test("even", "even_test.c", RASTER,
-                              [(["10000", str(2 * int(k == 1))], environment) for k, (_, environment) in enumerate(forms)])
+    failed, ended = host_test("even", "even_test.c", [(["10000", str(2 * int(k == 1))], environment) for k, (_, environment) in enumerate(forms)])
     if failed:
         check("the simple reads: the test builds", False, failed)
         return
@@ -1371,167 +1202,8 @@ def test_even():
           min(words[0][6], words[1][6]) > 100 and words[9][1:6] == [0, 0, 0, 0, 0], str(words))
 
 
-def test_queue_counts():
-    """The draw queue's counts read from a made-up run log in
-    the stage's own wording (the last line printed), none for a run
-    without them."""
-    base = os.path.join(OUT, "queue-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(os.path.join(base, "with"))
-    os.makedirs(os.path.join(base, "without"))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write("raster queue: 10 draws queued, 4096 waits, 3 of them for queued draws, 2 draws waited for a slot; "
-                "check: 40 stages compared, 0 changed, 5 passed over (fed by a queued draw)\n"
-                "other output\n"
-                "raster queue: 900 draws queued, 8192 waits, 70 of them for queued draws, 60 draws waited for a slot; "
-                "check: 500 stages compared, 1 changed, 9 passed over (fed by a queued draw)\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("graphics: raster band check: 1 triangles (0 different)\n")
-    got = run.queue_counts(os.path.join(base, "with"))
-    check("the draw queue's counts: the last line printed",
-          got == {"draws queued": 900, "waits": 8192, "waits for queued draws": 70, "waits for a slot": 60,
-                  "stages compared": 500, "stages changed": 1, "stages passed over": 9}, str(got))
-    check("the draw queue's counts: none in a run without them",
-          run.queue_counts(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_pipe_counts():
-    """The band pipeline's counts read from a made-up run log in
-    the stage's own wording (the last line printed; the check's counts
-    only when its line is there), none for a run without them."""
-    base = os.path.join(OUT, "pipe-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "checked", "without"):
-        os.makedirs(os.path.join(base, name))
-    pipe = ("raster pipe: %d draws handed to 64 bands (16 threads), %d of them with nothing to draw; %d waited for "
-            "earlier draws whose memory they met; %d bands' draws drawn; check: 0 queued draws whose "
-            "fog colour the game changed while they waited\n")
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(pipe % (10, 1, 3, 40) + "other output\n" + pipe % (900, 7, 30, 5000))
-    with open(os.path.join(base, "checked", "run.out"), "w") as f:
-        f.write(pipe % (900, 7, 30, 5000) +
-                "raster pipe check: 50 stages compared, 0 changed while drawn, 4 passed over (over the draw's own "
-                "target); waits by what was met: 1 writes laid out another way, 2 reads of what the draw writes, 27 "
-                "writes of what the draw reads\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("raster queue: 10 draws queued, 4096 waits, 3 of them for queued draws, 2 draws waited for a slot; "
-                "check: 0 stages compared, 0 changed, 0 passed over (fed by a queued draw)\n")
-    got = run.pipe_counts(os.path.join(base, "with"))
-    check("the band pipeline's counts: the last line printed, no check's keys without its line",
-          got == {"draws handed over": 900, "bands": 64, "threads": 16, "draws with nothing to draw": 7,
-                  "waits for earlier draws": 30, "bands' draws": 5000,
-                  "fog colour changed while queued": 0}, str(got))
-    got = run.pipe_counts(os.path.join(base, "checked"))
-    check("the band pipeline's check counts: stages and the waits by what was met",
-          got is not None and got.get("stages compared") == 50 and got.get("stages changed") == 0 and
-          got.get("stages passed over") == 4 and got.get("met: writes laid out another way") == 1 and
-          got.get("met: reads of what the draw writes") == 2 and got.get("met: writes of what the draw reads") == 27,
-          str(got))
-    check("the band pipeline's counts: none in a run without them",
-          run.pipe_counts(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_ahead_counts():
-    """The set-up ahead's, the queued calls' and the threads'
-    counts read from a made-up run log in the stage's own wording (the
-    last line of each printed; a run with the first line alone gives its
-    keys alone), none for a run without them."""
-    base = os.path.join(OUT, "ahead-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "ahead-only", "without"):
-        os.makedirs(os.path.join(base, name))
-    ahead = "raster pipe ahead: %d of %d draws set up by another thread than the queue's\n"
-    calls = ("raster queue calls: %d clears queued, %d copies; %d waits for some memory alone, %d of them for queued "
-             "draws on it, %d queued draws left undrawn by them\n")
-    stacks = "raster threads: %d started, %d of them with a fault stack of the runtime's\n"
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(ahead % (3, 10) + calls % (1, 0, 5, 1, 7) + stacks % (17, 17) + "other output\n" +
-                ahead % (760, 1000) + calls % (40, 12, 900, 30, 2500) + stacks % (17, 16))
-    with open(os.path.join(base, "ahead-only", "run.out"), "w") as f:
-        f.write(ahead % (1, 4))
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("raster queue: 10 draws queued, 4096 waits, 3 of them for queued draws, 2 draws waited for a slot; "
-                "check: 0 stages compared, 0 changed, 0 passed over (fed by a queued draw)\n")
-    got = run.ahead_counts(os.path.join(base, "with"))
-    check("the set-up ahead's counts: the last line printed",
-          got is not None and got.get("draws set up by another thread") == 760 and
-          got.get("draws handed over") == 1000, str(got))
-    check("the queued calls' counts: clears, copies and the waits for some memory alone",
-          got is not None and got.get("clears queued") == 40 and got.get("copies queued") == 12 and
-          got.get("waits for some memory alone") == 900 and got.get("of them for queued draws on it") == 30 and
-          got.get("queued draws left undrawn by them") == 2500, str(got))
-    check("the stage's threads: started, and those with the runtime's fault stack",
-          got is not None and got.get("threads started") == 17 and got.get("threads with a fault stack") == 16,
-          str(got))
-    got = run.ahead_counts(os.path.join(base, "ahead-only"))
-    check("the set-up ahead's counts: a run with that line alone gives its two keys alone",
-          got == {"draws set up by another thread": 1, "draws handed over": 4}, str(got))
-    check("the set-up ahead's counts: none in a run without them",
-          run.ahead_counts(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
-def test_follow_counts():
-    """The drawing threads at work read from a made-up run log
-    in the stage's own wording (the last line's counts, and the count at
-    work line by line), its table section, none for a run without the
-    line."""
-    base = os.path.join(OUT, "follow-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "without"):
-        os.makedirs(os.path.join(base, name))
-    follow = ("raster pipe follow: mode %d, %d of %d drawing threads at work (%d at least, %d at most, %d hundredths "
-              "on average); %d looks: %d put more to work, %d fewer, %d none, %d found the threads asleep; the "
-              "threads were awake %d ms and %d ms of that without a processor\n")
-    flight = "raster pipe flight: %d draws in flight at most, %d in the queue at most\n"
-    for name in ("no-flight",):
-        os.makedirs(os.path.join(base, name))
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(follow % (1, 16, 32, 16, 16, 1600, 0, 0, 0, 0, 0, 0, 0) + flight % (256, 512) + "other output\n" +
-                follow % (1, 24, 32, 16, 28, 2150, 40, 9, 3, 28, 5, 200000, 9000) + flight % (256, 512) +
-                follow % (1, 30, 32, 16, 32, 2475, 90, 15, 4, 71, 6, 500000, 20000) + flight % (256, 512))
-    with open(os.path.join(base, "no-flight", "run.out"), "w") as f:
-        f.write(follow % (0, 16, 16, 16, 16, 1600, 0, 0, 0, 0, 0, 0, 0))
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
-    got = run.follow_counts(os.path.join(base, "with"))
-    check("the threads at work: the last line's counts",
-          got is not None and got.get("mode") == 1 and got.get("threads at work") == 30 and
-          got.get("threads started") == 32 and got.get("least at work") == 16 and got.get("most at work") == 32 and
-          got.get("mean at work in hundredths") == 2475 and got.get("looks") == 90 and
-          got.get("looks that put more to work") == 15 and got.get("looks that put fewer to work") == 4 and
-          got.get("looks that changed nothing") == 71 and got.get("looks that found the threads asleep") == 6 and
-          got.get("ms awake") == 500000 and got.get("ms awake without a processor") == 20000, str(got))
-    check("the threads at work: the count at each line the run printed, in order",
-          got is not None and got.get("at work, line by line") == [16, 24, 30], str(got))
-    lines = run.follow_lines(got) if got else []
-    check("the threads at work: the table section has the mean, the share without a processor and the count's path",
-          "| Mean at work | 24.75 |" in lines and
-          "The drawing threads had no processor 4.0% of the time they were awake." in lines and
-          any(line.endswith("first to last: 16 24 30.") for line in lines), "\n".join(lines))
-    many = dict(got or {})
-    many["at work, line by line"] = list(range(100))
-    lines = run.follow_lines(many) if got else []
-    check("the threads at work: a long path is thinned to 40 lines or fewer and says so",
-          any("(34 of 100 lines): 0 3 6 " in line for line in lines), "\n".join(lines[-3:]))
-    check("the draws in flight: the number in flight and in the queue at most, in the counts and the "
-          "table section",
-          got is not None and got.get("draws in flight at most") == 256 and
-          got.get("draws in the queue at most") == 512 and "| Draws in flight at most | 256 |" in lines and
-          "| Draws in the queue at most | 512 |" in lines, str(got))
-    alone = run.follow_counts(os.path.join(base, "no-flight"))
-    check("the draws in flight: a run with the threads' line alone has no such keys, and its section no such rows",
-          alone is not None and "draws in flight at most" not in alone and alone.get("threads at work") == 16 and
-          not any("in flight at most |" in line for line in run.follow_lines(alone)), str(alone))
-    check("the threads at work: none in a run without the line",
-          run.follow_counts(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
-
-
 def test_code_stage():
-    """Samples in the mapping graphics_pixel.c names for its
+    """Samples in the mapping graphics_combiners.c names for its
     machine code are the software pixel stage's, apart from
     other anonymous code (the host device's compiled shaders)."""
     namer = run.Namer([(0x1000, 0x2000, 0, run.CODE_MAP), (0x3000, 0x4000, 0, ""), (0x5000, 0x6000, 0, run.VERTEX_MAP)])
@@ -1591,12 +1263,9 @@ def test_census():
     os.makedirs(os.path.join(base, "without"))
     with open(os.path.join(base, "with", "census.tsv"), "w") as f:
         f.write("# draws' census: header\n"
-                "# drawing threads: shared draws 40, drawn alone for their triangles' box 25, threads woken 280, "
-                "the drawing thread's wall ms in the bands it took 1500.5 and waiting for the others 750.0, "
-                "its processor ms in the draws drawn alone for their box 2250.0\n"
-                "300.0\t75.00%\t2\t4\t614400\t600000\t590000\t0\t0\t10000\t0\t0\t500\t310.0\t"
+                "300.0\t75.00%\t2\t4\t614400\t600000\t590000\t0\t0\t10000\t0\t0\t500\t"
                 "target 640x480 mask ffffffff program 1 stages 8 t0 mode 1 kind 1 filter 022 layout 02\n"
-                "100.0\t25.00%\t10\t200\t3072000\t100000\t90000\t5000\t0\t0\t200\t100\t1000\t120.0\t"
+                "100.0\t25.00%\t10\t200\t3072000\t100000\t90000\t5000\t0\t0\t200\t100\t1000\t"
                 "target 640x480 mask ffffffff program 1 stages 4 t0 mode 3 kind 13 filter 222 layout 14 depth 2 "
                 "function 515 write 1\n"
                 "50.0\t1.00%\t1\n")
@@ -1613,27 +1282,7 @@ def test_census():
     check("the census's table section (totals, ns a shaded pixel)",
           "## Draws by shape" in text and "2 shapes, 0.4 processor-seconds, 12 draws, 700000 pixels shaded (571 ns" in text
           and "| 8 stages | flat | 0.30 | 75.0% |" in text, text[:300])
-    threads = run.census_threads(os.path.join(base, "with"))
-    check("the census's drawing threads line: draws shared and alone, threads woken, the wall times",
-          threads == {"shared": 40, "alone for the box": 25, "woken": 280, "own bands ms": 1500.5,
-                      "waiting ms": 750.0, "alone ms": 2250.0}, str(threads))
-    text = "\n".join(run.census_threads_lines(threads or {"shared": 0, "alone for the box": 0, "woken": 0,
-                                                          "own bands ms": 0.0, "waiting ms": 0.0}))
-    check("the drawing threads' line in the table (7.0 woken a draw, seconds)",
-          "40 draws shared, 25 drawn by the drawing thread alone" in text and "(7.0 a draw)" in text and
-          "the bands it took 1.5 s, waiting for the other threads after them 0.8 s" in text and
-          "drew alone for their box: 2.2 s" in text, text)
-    with open(os.path.join(base, "without", "census.tsv"), "w") as f:
-        f.write("# drawing threads: shared draws 9, drawn alone for their triangles' box 8, bands woken 7, "
-                "the drawing thread's wall ms in its own bands 6.0 and waiting for the others 5.0\n")
-    early = run.census_threads(os.path.join(base, "without"))
-    check("the drawing threads line as the round's first images wrote it (no processor time of the draws alone)",
-          early == {"shared": 9, "alone for the box": 8, "woken": 7, "own bands ms": 6.0, "waiting ms": 5.0,
-                    "alone ms": None}, str(early))
-    os.remove(os.path.join(base, "without", "census.tsv"))
     check("the census: none in a run without it", run.read_census(os.path.join(base, "without")) is None)
-    check("the census's drawing threads line: none in a run without it",
-          run.census_threads(os.path.join(base, "without")) is None)
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -1872,132 +1521,77 @@ def test_threads_busy():
           g.get("thread image-run.elf", 0) is None and g.get("main thread", 0) is None, str(g))
 
 
-def test_cull_counts():
-    """The cull at the assembly, read from a
-    made-up run log in the stage's own wording (the last line's counts,
-    the check's own last line), the table section, none for a run without
-    the lines."""
-    base = os.path.join(OUT, "cull-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "check", "without"):
-        os.makedirs(os.path.join(base, name))
-    cull = ("raster cull: mode %d, %d triangles left out at the assembly; check: %d compared at the cull, %d of them "
-            "not dropped as they were\n")
-    check_line = ("graphics: raster cull check: %s%d triangles the assembly would leave out, %d of them not dropped "
-                  "by the cull as they were\n")
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(cull % (1, 100, 0, 0) + "other output\n" + cull % (1, 5000, 0, 0))
-    with open(os.path.join(base, "check", "run.out"), "w") as f:
-        f.write(cull % (2, 0, 700, 0) + check_line % ("", 300, 1) + check_line % ("at the end, ", 800, 2))
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
-    got = run.cull_counts(os.path.join(base, "with"))
-    check("the cull at the assembly: the last line's counts",
-          got is not None and got.get("mode") == 1 and got.get("triangles left out at the assembly") == 5000 and
-          got.get("triangles compared at the cull") == 0 and got.get("triangles not dropped as they were") == 0 and
-          "check: triangles the assembly would leave out" not in got, str(got))
-    lines = run.cull_lines(got) if got else []
-    check("the cull at the assembly: the table section has the mode's counts and no check rows",
-          "| Triangles left out at the assembly | 5000 |" in lines and "| Mode | 1 |" in lines and
-          not any(line.startswith("| Check: ") for line in lines), "\n".join(lines))
-    got = run.cull_counts(os.path.join(base, "check"))
-    check("the cull's check: the check's own last line beside the notes' counts",
-          got is not None and got.get("mode") == 2 and got.get("triangles compared at the cull") == 700 and
-          got.get("check: triangles the assembly would leave out") == 800 and
-          got.get("check: of them not dropped by the cull as they were") == 2 and
-          "| Check: of them not dropped by the cull as they were | 2 |" in run.cull_lines(got), str(got))
-    check("the cull at the assembly: none in a run without the lines",
-          run.cull_counts(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
+def log_folder(name, text):
+    """a run's folder with a made-up log"""
+    folder = os.path.join(OUT, name)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    with open(os.path.join(folder, "run.out"), "w") as f:
+        f.write(text)
+    return folder
 
 
-def test_order_counts():
-    """The device's steps in the queue's order, read from a
-    made-up run log in the stage's own wording (the last line's counts,
-    a line that starts within another program's output too), the table
-    section, none for a run without the line."""
-    base = os.path.join(OUT, "order-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "without"):
-        os.makedirs(os.path.join(base, name))
-    line = ("raster visibility: %d tests' draws queued with their counts to come, %d waits for their counts; check: %d "
-            "counts compared, %d different; %d swizzled targets' rows queued\n")
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(line % (10, 1, 0, 0, 5) + "half a line " + line % (7806, 3, 400, 2, 5120))
-        f.write("raster passes: 31689 draws whose bands wait for rows alone, 907 times a band was found waiting\n")
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
-    got = run.order_counts(os.path.join(base, "with"))
-    check("the device's steps in the queue's order: the last line's counts",
-          got == {"visibility tests' draws queued": 7806, "waits for their counts": 3, "check: counts compared": 400,
-                  "check: counts different": 2, "swizzled targets' rows queued": 5120,
-                  "draws whose bands wait for rows alone": 31689, "times a band was found waiting": 907}, str(got))
-    lines = run.order_lines(got) if got else []
-    check("the device's steps in the queue's order: the table section",
-          "| Visibility tests' draws queued | 7806 |" in lines and "| Check: counts different | 2 |" in lines and
-          "| Swizzled targets' rows queued | 5120 |" in lines and
-          "| Draws whose bands wait for rows alone | 31689 |" in lines, "\n".join(lines))
-    check("the device's steps in the queue's order: none in a run without the line",
-          run.order_counts(os.path.join(base, "without")) is None)
-    shutil.rmtree(base, ignore_errors=True)
+def test_checks():
+    """The drawing's checks read from a run's log: the last counts of each and the differences described; and that every
+    line the drawing's files print about a check is one the reader knows."""
+    folder = log_folder("checks", (
+        "graphics: raster wide check: 65536 bands drawn both ways, 0 different, 1000 pixels written\n"
+        "graphics: raster wide check: band 3 of 64, 2 triangles, differs in colour\n"
+        "graphics: raster wide check: at the end, 70000 bands drawn both ways, 1 different, 5000000000 pixels written\n"
+        "raster pipe check: draw 7, stage 1: the bytes it reads changed while it was drawn\n"
+        "other output\n"))
+    got = run.read_checks(folder)
+    check("the checks: the last counts, and the differences described", got == {
+        "raster wide check": ["70000 bands drawn both ways, 1 different, 5000000000 pixels written", 1,
+                              "band 3 of 64, 2 triangles, differs in colour"],
+        "raster pipe check": ["none yet", 1, "draw 7, stage 1: the bytes it reads changed while it was drawn"]}, str(got))
+    lines = run.check_lines(got)
+    check("the checks: a row for each", any(line.startswith("| raster wide check | 70000 bands") for line in lines) and
+          any("| 1, the first: draw 7" in line for line in lines), "\n".join(lines))
+    check("the checks: none in a run without them", run.check_lines(run.read_checks(log_folder("checks", "x\n"))) == [])
+    shutil.rmtree(folder, ignore_errors=True)
+    printed = [text for name in DRAWING_FILES + ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"]
+               for text in re.findall(r'fprintf\(stderr, "(?!raster notes)([^"]* check: [^"]*)',
+                                      read(os.path.join(ROOT, "port", "graphics", name)))]
+    strange = [text for text in printed if not run.CHECK_LINE.search(text)]
+    check("the checks: every line the drawing prints about one is read", len(printed) > 10 and not strange, str(strange))
 
 
-def test_wait_counts():
-    """The waits' wall time, read from a made-up run log in the
-    stage's own wording: every line in order, the table over the whole run
-    and over a span (the lines inside it, their differences), none for a
-    run without the lines; and the counts of the bands that wait."""
-    base = os.path.join(OUT, "wait-counts")
-    shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "without"):
-        os.makedirs(os.path.join(base, name))
-    line = ("raster waits: %d ms since the queue began; the device's thread waited %d ms for every queued draw, %d ms "
-            "for some memory's draws, %d ms for a free slot\n")
-    waiting = ("raster list: mode 1, %d times a band was left waiting, 60 opened by the end of what it waited for; 50 "
-               "times a drawing thread slept, 40 were called\n")
-    with open(os.path.join(base, "with", "run.out"), "w") as f:
-        f.write(line % (10000, 100, 10, 200) + waiting % 7 + "other output\n" + line % (50000, 1100, 30, 4200) +
-                waiting % 70 + line % (90000, 2100, 50, 8200))
-    with open(os.path.join(base, "without", "run.out"), "w") as f:
-        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
-    rows = run.wait_counts(os.path.join(base, "with"))
-    check("the waits: every line, in order",
-          len(rows) == 3 and rows[0]["ms since the queue began"] == 10000 and
-          rows[2]["the device's thread: every queued draw"] == 2100 and
-          rows[1]["the device's thread: a free slot"] == 4200, str(rows))
-    whole = run.wait_lines(rows)
-    check("the waits: over the run, the last line's sums and their shares of its time",
-          "| The device's thread: a free slot | 8200 | 9.1% |" in whole and
-          "| The device's thread: every queued draw | 2100 | 2.3% |" in whole, "\n".join(whole))
-    part = run.wait_lines(rows, (40.0, 100.0))
-    check("the waits: over a span, the differences between its first and last lines",
-          "| The device's thread: every queued draw | 1000 | 2.5% |" in part and
-          "| The device's thread: a free slot | 4000 | 10.0% |" in part and
-          any("at 50.0 s since the queue began to the one at 90.0 s" in l for l in part), "\n".join(part))
-    check("the waits: none in a run without the lines",
-          run.wait_counts(os.path.join(base, "without")) == [] and run.wait_lines([]) == [])
-    got = run.list_counts(os.path.join(base, "with")) or {}
-    check("the bands that wait: the last line's counts, and none in a run without them",
-          got == {"mode": 1, "times a band was left waiting": 70, "bands opened by the end of what they waited for": 60,
-                  "times a drawing thread slept": 50, "drawing threads called": 40} and
-          run.list_counts(os.path.join(base, "without")) is None, str(got))
-    # the line goes on: the waits a depth buffer only tested, and writes in
-    # the same rows, spared or shortened
-    more = "; a depth buffer only tested, read: %d waits spared, %d shortened"
-    rows_more = "; writes in the same rows, alike: %d waits spared, %d shortened"
-    for tail, name in (((), "a depth buffer's alone"), (((11, 2), (511, 12)), "both kinds")):
-        with open(os.path.join(base, "with", "run.out"), "w") as f:
-            f.write(line[:-1] % (10000, 100, 10, 200) + more % (7, 1) + (rows_more % tail[0] if tail else "") + "\n" +
-                    line[:-1] % (50000, 1100, 30, 4200) + more % (37, 4) + (rows_more % tail[1] if tail else "") + "\n")
-        rows = run.wait_counts(os.path.join(base, "with"))
-        later = run.wait_lines(rows, (5.0, 60.0))
-        check("the waits: the waits spared, over a span, " + name,
-              len(rows) == 2 and rows[1]["spared"] == 37 and
-              any("spared a wait: 30; let wait for an earlier draw: 3." in l for l in later) and
-              any("the same rows" in l and "spared a wait: 500; let wait for an earlier draw: 10." in l
-                  for l in later) == bool(tail) and any("the same rows" in l for l in later) == bool(tail),
-              "\n".join(later))
-    shutil.rmtree(base, ignore_errors=True)
+def test_notes():
+    """The queue's notes read from a run's log: made-up ones, for the table over a run and over a part of it, and those
+    the queue itself prints (host/list_test.c), so that its words and the reader cannot drift apart."""
+    line = "raster notes, %s: "
+    clock = line % "waits of the device's thread" + ("ms since the queue began %d, ms waited for every draw %d, "
+                                                     "ms waited for a free place %d\n")
+    threads = line % "threads" + "at work %d, ms awake %d, ms awake without a processor %d\n"
+    folder = log_folder("notes", clock % (10000, 100, 200) + threads % (16, 1000, 10) + "other output\n" +
+                        clock % (50000, 1100, 4200) + threads % (24, 200000, 9000) +
+                        clock % (90000, 2100, 8200) + threads % (30, 500000, 20000))
+    times = run.read_notes(folder)
+    check("the notes: each time's counts, in order", len(times) == 3 and times[1]["threads"] == {
+        "at work": 24, "ms awake": 200000, "ms awake without a processor": 9000}, str(times))
+    whole, part = run.note_lines(times), run.note_lines(times, (40.0, 100.0))
+    check("the notes: over a run, its last counts and the shares they come to",
+          "| threads | at work | 30 |" in whole and "The drawing threads had no processor 4.0% of the time they were awake." in
+          whole and any("for a free place 9.1% of the time" in x for x in whole), "\n".join(whole))
+    check("the notes: over a part of it, what was added",
+          "| waits of the device's thread | ms waited for every draw | 1000 |" in part and
+          any("between 50.0 and 90.0 s" in x for x in part) and any("for a free place 10.0% of the time" in x for x in part),
+          "\n".join(part))
+    check("the notes: none in a run without them", run.note_lines(run.read_notes(log_folder("notes", "x\n"))) == [])
+    shutil.rmtree(folder, ignore_errors=True)
+    told = []
+    failed, _ = host_test("list", "list_test.c", [(["2"], {"HALO2_PORT_RASTER_THREADS": "3", "HALO2_PORT_RASTER_QUEUE": "notes"})],
+                          told=told)
+    folder = log_folder("notes", told[0] if told else "")
+    times = run.read_notes(folder)
+    counts = sum((list(of) for of in times[-1].values()), []) if times else []
+    printed = sum(len(re.findall(r"\d+(?=, |$)", line)) for line in told[0].splitlines() if line.startswith("raster notes, ")) \
+        if told else 0
+    check("the notes: every count that the queue prints is read", not failed and printed > 40 and len(counts) == printed and
+          times[-1]["queue"]["draws queued"] > 400 and times[-1]["threads"]["started"] == 3, "%s, %d printed, %d read: %s" % (
+              failed, printed, len(counts), counts))
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def test_scene():
@@ -2140,8 +1734,8 @@ def graphics_with(settings):
 
 # the tests of the drawing itself: C programs that share nothing, so several go side by side; and those of what a PC alone
 # has (AVX2), or that hold ARM against it
-DRAWING = [test_places, test_named, test_kill, test_dark, test_colours, test_levels, lambda: test_reads(True), test_stipple, test_water,
-           test_shadow, test_spread, test_hidden, test_joined, test_list, test_still, test_even, test_half]
+DRAWING = [test_places, test_named, test_kill, test_dark, test_colours, test_levels, lambda: test_reads(True), test_stipple,
+           test_water, test_shadow, test_spread, test_hidden, test_joined, test_list, test_still, test_even, test_half]
 PC_ALONE = [test_reads, test_steps]
 
 
@@ -2197,19 +1791,8 @@ def main():
     test_by_time()
     test_command()
     test_compare()
-    test_plan_check()
-    test_code_check()
-    test_wide_check()
-    test_span_levels()
-    test_setup_check()
-    test_band_check()
-    test_queue_counts()
-    test_pipe_counts()
-    test_ahead_counts()
-    test_follow_counts()
-    test_cull_counts()
-    test_order_counts()
-    test_wait_counts()
+    test_checks()
+    test_notes()
     test_scene()
     test_slowest()
     test_code_stage()

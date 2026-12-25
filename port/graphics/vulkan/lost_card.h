@@ -148,17 +148,17 @@ static void port_vk_release_commands(void)
 {
 	PORT_VK_GO(vkDestroyCommandPool, port_vk_pool);
 	memset(port_vk_command_buffers, 0, sizeof(port_vk_command_buffers));
+	memset(port_vk_ahead_buffers, 0, sizeof(port_vk_ahead_buffers));
 	port_vk_commands = NULL;
 	port_vk_current = 0;
-	port_vk_recording = 0;
+	port_vk_recording = port_vk_ahead_recording = 0;
 	port_vk_in_flight = 0;
 	memset(port_vk_pending, 0, sizeof(port_vk_pending));
 	port_vk_finished = port_vk_submitted;
 	port_vk_draws_given_last = port_vk_draw_now;
-	port_vk_query_done = port_vk_query_copied = port_vk_query_used;
+	port_vk_query_done = port_vk_query_copied = port_vk_query_reset = port_vk_query_used;
 	port_vk_held.count = 0;
-	port_vk_open_pass = VK_NULL_HANDLE;
-	port_vk_open_framebuffer = VK_NULL_HANDLE;
+	port_vk_open_colour = port_vk_open_depth = NULL;
 	port_vk_state_forget();
 	port_vk_carried.count = 0;
 	port_vk_carry_busy.count = 0;
@@ -272,9 +272,8 @@ static void port_vk_release_buffers(void)
 static void port_vk_release_device(void)
 {
 	int i;
-	PORT_VK_GO(vkDestroyRenderPass, port_vk_render_pass);
-	PORT_VK_GO(vkDestroyRenderPass, port_vk_depth_pass);
-	PORT_VK_GO(vkDestroyRenderPass, port_vk_both_pass);
+	for (i = 0; i < PORT_VK_STARTS * PORT_VK_STARTS; i++)
+		PORT_VK_GO(vkDestroyRenderPass, port_vk_passes[i / PORT_VK_STARTS][i % PORT_VK_STARTS]);
 	port_vk_depth_format = 0;
 	port_vk_depth_float = 0;
 	port_vk_told_by_hand = 0;
@@ -307,7 +306,7 @@ static void port_vk_release(void)
 		port_vk_shapes_stop();
 		port_vk_code_close();
 		port_vk_level_done = 0;          /* (the level's shapes again on the next device) */
-		waited = port_vk_wait_idle(NULL, &what);
+		waited = port_vk_wait_idle(0, NULL, &what);
 		if (waited == VK_TIMEOUT && !port_vk_hung)
 			port_vk_leave_hung();
 		/* (a lost device takes nothing more, but what it had may take a

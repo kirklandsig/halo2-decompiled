@@ -1,0 +1,212 @@
+"""A symbol's name taken apart: Microsoft's form, Linux's, and the plain one a person writes."""
+
+import functools
+import re
+import subprocess
+
+from .common import environment, find_tool
+
+
+def bare_name(text):
+    """A demangled function's or variable's name alone, without its type,
+    calling convention or parameters ('void __fastcall unit_begin_wandering(long)'
+    -> 'unit_begin_wandering', 'unsigned char *g_online_clan_name_cache' -> 'g_online_clan_name_cache', a member
+    with its class); the text itself when no name can be told."""
+    t = text.strip()
+    for tail in (" const", " volatile"):
+        while t.endswith(tail):
+            t = t[:-len(tail)].rstrip()
+    if t.endswith(")"):
+        depth, i = 0, len(t) - 1
+        for i in range(len(t) - 1, -1, -1):
+            depth += {")": 1, "(": -1}.get(t[i], 0)
+            if depth == 0:
+                break
+        t = t[:i].rstrip()
+        if t.endswith(")"):             # a pointer to a function: its name is in the first group
+            t = t[t.rfind("(") + 1:-1]
+    m = re.search(r"((?:[A-Za-z_]\w*(?:<[^<>]*>)?::)*~?[A-Za-z_][\w.]*)$", t)
+    return m.group(1) if m else text
+
+
+def demangle_all(names):
+    """mangled -> demangled, with c++filt, and llvm-undname for Microsoft names when it is installed."""
+    out = {}
+    names = list(names)
+    if not names:
+        return out
+    gnu = [n for n in names if not n.startswith("?")]
+    ms = [n for n in names if n.startswith("?")]
+    if gnu:
+        p = subprocess.run(["c++filt"], input="\n".join(gnu) + "\n", capture_output=True,
+                           text=True, env=environment())
+        res = p.stdout.split("\n")
+        for n, d in zip(gnu, res):
+            out[n] = d or n
+    if ms:
+        tool = find_tool("llvm-undname")
+        if tool:
+            p = subprocess.run([tool], input="\n".join(ms) + "\n", capture_output=True,
+                               text=True, env=environment(), errors="replace")
+            lines = p.stdout.split("\n")
+            i = 0
+            while i + 1 < len(lines):      # each name: itself, its demangled form, a blank line
+                if lines[i] in out or not lines[i].startswith("?"):
+                    i += 1
+                    continue
+                out[lines[i]] = lines[i + 1] or lines[i]
+                i += 3
+    for n in names:
+        out.setdefault(n, n)
+    return out
+
+
+SPECIAL_RE = re.compile(r"^(vtable for|typeinfo for|typeinfo name for|VTT for|construction vtable for|"
+                        r"guard variable for|non-virtual thunk to|virtual thunk to|"
+                        r"covariant return thunk to|reference temporary #\d+ for) (.*)$")
+
+
+def strip_params(d):
+    """'a::b(int, c*) const' -> 'a::b'; data names pass through."""
+    d = d.strip()
+    if d.endswith(" const"):
+        d = d[:-6]
+    if not d.endswith(")"):
+        return d
+    depth = 0
+    for i in range(len(d) - 1, -1, -1):
+        if d[i] == ")":
+            depth += 1
+        elif d[i] == "(":
+            depth -= 1
+            if depth == 0:
+                base = d[:i]
+                # a template function's demangled name starts with its return type
+                if " " in base and "operator" not in base:
+                    base = base.rsplit(" ", 1)[-1]
+                return base
+    return d
+
+
+MS_DATA_RE = re.compile(r"^\?[A-Za-z_]\w*@(?:[A-Za-z_]\w*@)*@[0-3]")
+MS_DATA_QUAL_RE = re.compile(r"^\?([A-Za-z_]\w*(?:@[A-Za-z_]\w*)*)@@[0-3]")
+
+
+@functools.lru_cache(maxsize=None)
+def ms_name_parts(d):
+    """name_parts for llvm-undname's form of a Microsoft name."""
+    m = re.search(r"([\w:<>]+)::`(?:vftable|vbtable|RTTI[^']*)'", d)
+    if m:
+        cls = m.group(1)
+        return cls, cls.split("::")[-1], cls
+    m = re.match(r"^[^(]*\(\s*__\w+\s*\*\s*([\w:]+)\s*\)\s*\(", d)
+    op = re.search(r"[\w:]*\boperator\b", d)
+    if m:
+        q = m.group(1)
+    elif op:
+        base = strip_params(d) if d.rstrip().endswith((")", ") const")) else d
+        i = base.find(op.group(0))
+        q = base[i:].strip() if i >= 0 else op.group(0)
+        return q, q.split("::")[-1], None
+    else:
+        q = strip_params(d)
+        q = q.split()[-1] if q.split() else q
+    q = re.sub(r"<.*>", "", q).lstrip("*&")
+    return q, q.split("::")[-1], None
+
+
+CC_RE = re.compile(r"\b__(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b\s*")
+
+
+@functools.lru_cache(maxsize=None)
+def linux_key(d):
+    """What an Itanium (Linux) name keeps of a function's llvm-undname form: the qualified name, the parameters and a method's
+    const, without the calling convention, the return type and the access words."""
+    d = re.sub(r"^(?:\[thunk\]:)?\s*(?:public|private|protected): ", "", d)
+    d = re.sub(r"\b(?:virtual|static) ", "", d)
+    tail = ""
+    if d.endswith(" const"):
+        d, tail = d[:-6], " const"
+    if not d.endswith(")"):
+        return None
+    depth = 0
+    for i in range(len(d) - 1, -1, -1):
+        if d[i] == ")":
+            depth += 1
+        elif d[i] == "(":
+            depth -= 1
+            if depth == 0:
+                op = re.search(r"[\w:]*\boperator\b.*$", d[:i])
+                q = op.group(0).strip() if op else ms_name_parts(d)[0]
+                return q + CC_RE.sub("", d[i:]) + tail
+    return None
+
+
+ADDR_NAME_RE = re.compile(r"_([0-9a-f]{5,8})$")          # a name with its retail address at its end
+C_DECORATED_RE = re.compile(r"^[_@]([A-Za-z_]\w*)@\d+$")
+
+
+def c_name(name):
+    """A C name without the Microsoft target's decoration: _name@N for a standard call, @name@N for a fast call (a plain C
+    call has none)."""
+    m = C_DECORATED_RE.match(name)
+    return m.group(1) if m else name
+
+
+def c_convention(name):
+    """The calling convention a Microsoft-target C name records."""
+    if C_DECORATED_RE.match(name):
+        return "__fastcall" if name.startswith("@") else "__stdcall"
+    return "__cdecl" if not name.startswith("?") else ""
+
+
+@functools.lru_cache(maxsize=None)
+def name_parts(demangled, mangled=None):
+    """(qualified name, plain identifier, class for vtables and typeinfo)."""
+    if mangled is not None and mangled.startswith("?"):
+        m = MS_DATA_QUAL_RE.match(mangled)
+        if m:
+            # a global's Microsoft name spells its scopes innermost first: ?name@class@space@@3... is space::class::name
+            q = "::".join(reversed(m.group(1).split("@")))
+            return q, q.split("::")[-1], None
+        return ms_name_parts(demangled)
+    m = SPECIAL_RE.match(demangled)
+    if m:
+        what, rest = m.group(1), m.group(2)
+        if what.startswith(("vtable", "typeinfo", "VTT", "construction")):
+            cls = rest.strip()
+            return cls, cls.split("::")[-1], cls
+        demangled = rest
+    q = strip_params(demangled)
+    q = re.sub(r"<.*>", "", q) if "operator<" not in q else q
+    ident = q.split("::")[-1]
+    return q, ident, None
+
+
+def split_signature(d):
+    """(head, parameters, trailing ' const') of a demangled function name, or None for data."""
+    d = d.strip()
+    tail = ""
+    if d.endswith(" const"):
+        d, tail = d[:-6], " const"
+    if not d.endswith(")"):
+        return None
+    depth = 0
+    for i in range(len(d) - 1, -1, -1):
+        if d[i] == ")":
+            depth += 1
+        elif d[i] == "(":
+            depth -= 1
+            if depth == 0:
+                return d[:i].rstrip(), d[i + 1:-1], tail
+    return None
+
+
+def other_variant(name):
+    """The other Linux name of a constructor or destructor (complete-object C1 and D1, base-object C2 and D2), or None. Without
+    a virtual base the two are one function."""
+    for a, b in (("C1E", "C2E"), ("C2E", "C1E"), ("D1E", "D2E"), ("D2E", "D1E")):
+        k = name.rfind(a)
+        if name.startswith("_Z") and k > 0:
+            return name[:k] + b + name[k + 3:]
+    return None

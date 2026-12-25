@@ -2,7 +2,7 @@
    a pixel a lane, in the form that is being built.
 
    What is done to a group is written once, in graphics_raster_lanes.h and
-   graphics_pixel_lanes.h. graphics_raster.c and graphics_pixel.c include those
+   graphics_pixel_lanes.h. graphics_raster.c and graphics_plan.c include those
    once a form, and each begins by including this file, which therefore has no
    guard:
 

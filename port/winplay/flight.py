@@ -1,6 +1,6 @@
 """port/winplay/flight.py: the last level's flight, its last gap and its last fight, for port/play's driver.
 
-port/play/later.py plans its ways over floors, and past volume 45 the last
+port/play plans its ways over floors, and past volume 45 the last
 level has none: volumes 80 and 67 lie over the water, and the next floor is a
 landing in volume 64. add() gives the driver one goal for that stretch, in
 place of the volumes that nobody can walk to: get into a flying vehicle that

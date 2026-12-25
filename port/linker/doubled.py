@@ -1,0 +1,248 @@
+"""Names the port and the game both define, and names a program lacks: port/link/whole.py's rules, for the objects of a link
+and in the same words for the Linux program and the Windows ones."""
+
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import inside
+import whole
+
+from .common import MISSING_FLAG, MISSING_STATUS, ROOT
+from .names import bare_name, demangle_all
+from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
+from .run_threads import THREAD_ENTRY
+
+
+def whole_known(root=None):
+    """(doubled_known.tsv, missing_known.tsv) as {name: (what it says, why)}."""
+    root = Path(root) if root is not None else ROOT
+    got = []
+    for path, sides in ((whole.DOUBLED_FILE, whole.SIDES), (whole.MISSING_FILE, (whole.REACHED, whole.NOT_REACHED))):
+        try:
+            got.append(whole.read_known((root / path).read_text(encoding="utf-8"), sides))
+        except OSError:
+            got.append({})
+        except ValueError as e:
+            sys.exit("port/link.py: %s: %s" % (path, e))
+    return got
+
+
+def known_as_spelled(known, names):
+    """doubled_known.tsv's rows for names as another compiler spells them: the list has the port's compiler's, which hold a
+    class's table of virtual functions and a global's type in another way."""
+    def plain(text):
+        return re.sub(r"^const |::`vftable'$", "", bare_name(text))
+    said = dict((plain(d), known[n]) for n, d in demangle_all(set(known)).items() if n in known)
+    return dict((n, said[plain(d)]) for n, d in demangle_all(set(names)).items() if n in names and plain(d) in said)
+
+
+def doubled_names(tables, built, port_built, leave=()):
+    """{name: (the game object, the port object, whether the port's is a placeholder: weak, so any other definition takes its
+    place)} for every name both define, but the ones in leave and GCC's own helpers, which every object that needs one has,
+    all alike."""
+    ours, got = {}, {}
+    for r in port_built:
+        for n, t, s in tables.get(r["object"], ()):
+            if n.startswith("__x86.get_pc_thunk."):
+                continue
+            if t in STRONG_TYPES or t in WEAK_TYPES and n not in ours:
+                ours[n] = r["object"], t in WEAK_TYPES
+    for r in built:
+        for n, t, s in tables.get(r["object"], ()):
+            if n in ours and n not in leave and (t in STRONG_TYPES or t in WEAK_TYPES):
+                if t in STRONG_TYPES or n not in got:
+                    got[n] = (r["object"],) + ours[n]
+    return got
+
+
+def set_doubles_aside(rows, doubles, keys, paths, outdir, load, spell):
+    """paths with a copy in outdir for each object that gives a definition up (whole.set_aside); a placeholder gives way in
+    the linker's own hands."""
+    if outdir.exists():
+        shutil.rmtree(outdir)
+    outdir.mkdir(parents=True)
+
+    def write(key, path, data):
+        new = outdir / Path(path).name
+        new.write_bytes(data)
+        return new
+    new = whole.set_aside([r for r in rows if not doubles[r.name][2]], dict(zip(keys, paths)),
+                          lambda p: Path(p).read_bytes(), write, load, spell)
+    return [new.get(k, p) for k, p in zip(keys, paths)]
+
+
+def table_size(tables, key, name):
+    """The bytes an object gives a name, or None."""
+    return next((s for n, t, s in tables.get(key, ()) if n == name), None)
+
+
+def write_doubled(path, rows, doubles, known, dem, file_of, image_sizes, sizes, windows):
+    """doubled.tsv: every name the port and the game both define, whose the programs hold and why. sizes: {name: (the game's,
+    the port's)}, from the objects; windows: {name: the file each Windows program has it from}, or None without one. Returns
+    the sentences for a program that holds another one than the rule says."""
+    wrong = []
+    with open(path, "w") as f:
+        f.write("name\tmangled\tkept\tthe game's file\tits size there\tthe port's file\tits size there\twhy\t"
+                "size in the Linux program\tthe Windows programs have it from\tport/link/doubled_known.tsv\n")
+        for r in rows:
+            game, port = sizes[r.name]
+            here, mine, other = image_sizes.get(r.name), *((game, port) if r.kept == "game" else (port, game))
+            if here is not None and mine is not None and here != mine:
+                wrong.append("the Linux program holds %s with %d bytes, and the %s's has %d" % (
+                    bare_name(dem.get(r.name, r.name)), here, r.kept, mine))
+            # (a name joined to a record is in the record's file, another of the game's)
+            there = sorted(windows.get(r.name, ())) if windows is not None else []
+            astray = [x for x in there if x.startswith("port/") != (r.kept == "port")]
+            if astray:
+                wrong.append("a Windows program has %s from %s, and the rule says the %s's" % (
+                    bare_name(dem.get(r.name, r.name)), ", ".join(astray), r.kept))
+            f.write("\t".join((dem.get(r.name, r.name), r.name, r.kept, file_of(r.game), str(game or ""), file_of(r.port),
+                               str(port or ""), r.why, str(here or ""), ", ".join(there),
+                               "%s: %s" % known[r.name] if r.name in known else "no row yet")) + "\n")
+    return wrong
+
+
+def write_missing(path, programs, dem, file_of):
+    """missing.tsv: every function and variable a program lacks. programs: [(which one, [whole.Lack])]."""
+    with open(path, "w") as f:
+        f.write("program\tname\tmangled\tthe program comes to it\tasked for by\tthrough (the nearest first)\taccepted\t"
+                "why (port/link/missing_known.tsv)\n")
+        for what, lacks in programs:
+            for l in sorted(lacks, key=lambda l: (not l.reached, l.name)):
+                f.write("\t".join((what, dem.get(l.name, l.name), l.name, "yes" if l.reached else "no",
+                                   file_of(l.asked_by) if l.asked_by else "",
+                                   " <- ".join(bare_name(dem.get(n, n)) for n in l.way),
+                                   "" if not l.reached else "yes" if l.known else "NO", l.why)) + "\n")
+
+
+def lack_said(lack, dem, file_of):
+    """One missing name the program can come to, and how, in words."""
+    way = [bare_name(dem.get(n, n)) for n in lack.way]
+    return "%s (%s%s)" % (bare_name(dem.get(lack.name, lack.name)),
+                          "from %s" % way[0] if way else "asked for by %s" % file_of(lack.asked_by),
+                          ", by %s" % way[1] if len(way) > 1 else "")
+
+
+def lacks_line(what, lacks, dem, file_of, most=None):
+    """What one program lacks and can come to, each by its name; most: how many are named (all without it)."""
+    names = [lack_said(l, dem, file_of) for l in lacks[:most]]
+    return "%s can come to %d function%s or variable%s nobody has written: %s%s" % (
+        what, len(lacks), "" if len(lacks) == 1 else "s", "" if len(lacks) == 1 else "s", "; ".join(names),
+        "; and %d more" % (len(lacks) - len(names)) if len(lacks) > len(names) else "")
+
+
+def lacks_known_lines(what, lacks, dem):
+    """The lines for the missing names nothing fails for: what the program never comes to, and what a person has accepted."""
+    lines = []
+    never = [l for l in lacks if not l.reached]
+    if never:
+        lines.append("%s lacks %d function%s or variable%s that it never comes to: %s" % (
+            what, len(never), "" if len(never) == 1 else "s", "" if len(never) == 1 else "s", "; ".join(
+                "%s%s" % (bare_name(dem.get(l.name, l.name)), " (%s)" % l.why if l.why else
+                          " (not in port/link/missing_known.tsv yet)") for l in never[:12])))
+    taken = [l for l in lacks if l.reached and l.known]
+    if taken:
+        lines.append("%s can come to %d that nobody has written, known and accepted (port/link/missing_known.tsv): %s" % (
+            what, len(taken), "; ".join("%s (%s)" % (bare_name(dem.get(l.name, l.name)), l.why) for l in taken)))
+    return lines
+
+
+def doubled_lines(rows, dem, file_of, gone):
+    """The summary's lines for the names the port and the game both define: every one, with whose the programs hold."""
+    if not rows and not gone:
+        return []
+    lines = ["defined by the port and by the game's source: %d (doubled.tsv); the rule for both programs is in port/link/"
+             "whole.py" % len(rows)]
+    for r in rows:
+        lines.append("  %s: the %s's (%s), not the %s's (%s); %s%s" % (
+            bare_name(dem.get(r.name, r.name)), r.kept, file_of(r.port if r.kept == "port" else r.game),
+            "game" if r.kept == "port" else "port", file_of(r.game if r.kept == "port" else r.port), r.why,
+            "" if not r.state else ". NEW: read both and add a row to port/link/doubled_known.tsv" if r.state == "new" else
+            ". CHANGED: %s" % r.state))
+    for name in gone:
+        lines.append("  %s: no longer defined twice: its row in port/link/doubled_known.tsv can go" % bare_name(
+            dem.get(name, name)))
+    return lines
+
+
+def choose_definitions(link):
+    """For each name the port and the game both define, which one the program takes, by what it comes to from its start; the
+    other becomes a reference to it, so the linker has no pair to choose from."""
+    keys, tables, spell = link.keys(), link.tables, link.unlink
+    link.program = whole.Program(((key, Path(path).read_bytes()) for key, path in zip(keys, link.paths)),
+                                 lambda name: spell.get(name, name))
+    link.doubles = doubled_names(tables, link.built, link.port_built, set(r[0] for r in link.replaced))
+    link.doubled_known, link.missing_known = whole_known()
+    if not link.microsoft:
+        link.doubled_known = known_as_spelled(link.doubled_known, link.doubles)
+    defined = set(n for symbols in tables.values() for n, kind, _ in symbols if kind not in UNDEF_TYPES)
+    nowhere = set(n for r in link.built for n, kind, _ in tables[r["object"]]
+                  if kind == "U" and n not in defined and n not in link.host.runtime and n not in link.host.helper)
+    # the program begins at its main, and at what the PC's libraries call in it
+    link.starts = ["main", THREAD_ENTRY] + sorted(set(
+        n for r in link.port_built for n, kind, _ in tables[r["object"]] if kind in STRONG_TYPES and n in link.host.runtime))
+    link.doubled_sizes = dict((n, (table_size(tables, game, n), table_size(tables, port, n)))
+                              for n, (game, port, _) in link.doubles.items())
+    link.choices = whole.choose(link.program, link.starts, link.doubles, nowhere, link.doubled_known)
+    link.taken = dict((r.name, r.port if r.kept == whole.PORT else r.game) for r in link.choices)
+    try:
+        link.paths = set_doubles_aside(link.choices, link.doubles, keys, link.paths, link.out / "aside", inside.Elf,
+                                       lambda name: link.link_names.get(name, name))
+    except ValueError as e:
+        sys.exit("port/link.py: stopped before the link: a definition could not be set aside: %s" % e)
+    for r in link.choices:
+        if not link.doubles[r.name][2]:
+            loser = r.port if r.kept == whole.GAME else r.game
+            tables[loser] = [(n, "U", None) if n == r.name else (n, kind, size) for n, kind, size in tables[loser]]
+
+
+def find_lacking(link):
+    """Which of the names the PC's libraries leave undefined the program can come to. A whole game in the port's own names that
+    lacks one nobody has accepted is not made (refused); a link with Linux names only measures, and one of a few files is no
+    program."""
+    spell = link.unlink
+    link.lacks = whole.lacking(link.program, link.starts, (link.host_missing or set()) - link.symbols.asked_weakly,
+                               link.missing_known, link.taken, lambda name: spell.get(name, name))
+    link.lacking = [l for l in link.lacks if l.reached and not l.known]
+    link.must_be_whole = link.microsoft and link.whole_game
+    link.lack_refused = bool(link.lacking) and link.must_be_whole and not link.args.allow_missing
+
+
+def list_doubled_and_missing(link):
+    """doubled.tsv and missing.tsv, for the Linux program and the Windows ones, and the summary's lines on both."""
+    gone = sorted(n for n in link.doubled_known if n not in link.doubles) if link.must_be_whole else []
+    link.doubled_wrong = []
+    path = link.out / "doubled.tsv"
+    if link.choices or gone:
+        plain = demangle_all([r.name for r in link.choices] + gone)
+        link.doubled_wrong = write_doubled(path, link.choices, link.doubles, link.doubled_known, plain, link.file_of,
+                                           link.image_sizes, link.doubled_sizes, link.windows_holds)
+        link.tell("doubled", *doubled_lines(link.choices, plain, link.file_of, gone))
+        link.tell("doubled", *("  WRONG: " + words for words in link.doubled_wrong))
+    else:
+        path.unlink(missing_ok=True)
+    programs = [("Linux", link.lacks)] + link.windows_lacks
+    plain = demangle_all(set(n for _, lacks in programs for l in lacks for n in (l.name,) + l.way))
+    write_missing(link.out / "missing.tsv", programs, plain, link.file_of)
+    link.tell("doubled", *lacks_known_lines("the program", link.lacks, plain))
+    say_not_whole(link, plain)
+    link.record["doubled"] = [[r.name, r.kept, r.state] for r in link.choices]
+
+
+def say_not_whole(link, plain):
+    """The summary's last line, where a program lacks what it can come to."""
+    link.windows_lacking = [("the %s program" % what, found) for what, lacks in link.windows_lacks
+                            for found in [[l for l in lacks if l.reached and not l.known]] if found]
+    programs = ([("the Linux program", link.lacking)] if link.lacking else []) + link.windows_lacking
+    link.record["lacking"] = [[what, [l.name for l in lacks]] for what, lacks in programs]
+    if not programs or not link.whole_game:
+        return
+    refused = link.must_be_whole and not link.args.allow_missing
+    link.tell("not whole", "%s: %s. %s" % (
+        "failed" if refused else "NOT A WHOLE GAME",
+        "; ".join(lacks_line(what, lacks, plain, link.file_of, None if link.must_be_whole else 12) for what, lacks in programs),
+        "No such program is made and link.py exits with %d: write the function, or if the game may lack it add a row to "
+        "port/link/missing_known.tsv (%s goes on with a stand-in for each)" % (MISSING_STATUS, MISSING_FLAG)
+        if refused else "It ends when it comes to a function it lacks (missing.tsv)"))

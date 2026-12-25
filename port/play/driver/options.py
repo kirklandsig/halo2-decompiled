@@ -1,0 +1,93 @@
+"""The driver's options (run.py's --drive-opt NAME=VALUE), and the file of ways that one of them names."""
+from driver import levels
+from driver.levels import later
+from driver.menus import MENU_LEVELS, MENU_WAYS
+
+DEFAULTS = {
+    # ---- where the run begins
+    # the way through the menus, each press made once its screen is up: one of MENU_WAYS, with a difficulty after a colon
+    "menus": "",
+    "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)
+    "skip": 1,              # the closing scenes skipped by the A button (0: watched)
+    "level2": 1,            # the second level's hand-overs taken (0: its held lines go back to the script at once)
+    # ---- saves
+    # at each of these goals, once: pause, quit, which writes the state to the profile, and go on from the save
+    "save_at": "",
+    "save_by": 0.0,         # and at this many seconds of the run, wherever it is (0: never)
+    # ---- the way
+    "hints": 1,             # walk the levels' known ways (0: the search finds each way by itself)
+    "ways": "",             # a file of ways that takes the place of the known ones (read_ways)
+    "cell": 1.0,            # the search's cell
+    "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start: places the search keeps out of
+    "jump": 43,             # from this goal on a blocked step is made again with a jump
+    "face": 46,             # from this goal on the view is turned the way the walk goes
+    "ride": 1,              # drive the vehicles on the way (0: on foot)
+    "take": 1,              # go for another weapon when the rounds run out
+    # ---- the fight; port/winplay/arms.py sets those of distance and count by the weapon in hand
+    "fight": 1,             # (0: walk on)
+    "fight_range": 9.0,     # an enemy this near is fought once the unit is hit
+    "fight_near": 4.0,      # and one this near at once
+    "step_away": 2.2,       # a step back from one nearer than this
+    "melee": 1.5,           # a blow at one this near
+    "charge": 4,            # full bursts at one target after which the unit goes up to it for a blow (0: never)
+    "dry": 4,               # full bursts that take nothing from a target before it is left alone (0: never)
+}
+
+
+def read_ways(path):
+    """A file of ways in port/winplay's form (its ways/level-way.txt), as ({volume: [(x, y)...]}, [(x, y, radius)...]):
+    its `way N` lines, places as x y z in threes from the play's start, joined in the file's order for each volume, and
+    its `avoid N x y radius` lines. Its other lines are left alone."""
+    ways, avoid = {}, []
+    with open(path) as f:
+        for number, raw in enumerate(f, 1):
+            words = raw.split("#")[0].split()
+            if not words or words[0] not in ("way", "avoid"):
+                continue
+            try:
+                volume, *numbers = int(words[1]), *(float(x) for x in words[2:])
+            except (ValueError, IndexError):
+                raise ValueError("%s line %d: not a way or an avoid line" % (path, number))
+            if words[0] == "avoid":
+                if len(numbers) != 3:
+                    raise ValueError("%s line %d: an avoid line is: avoid N x y radius" % (path, number))
+                avoid.append(tuple(numbers))
+            elif not numbers or len(numbers) % 3:
+                raise ValueError("%s line %d: a way's places are x y z in threes" % (path, number))
+            else:
+                ways.setdefault(volume, []).extend(zip(numbers[::3], numbers[1::3]))
+    return ways, avoid
+
+
+def read_option(name, value):
+    """One option's value from its word; ValueError with the reason where it is none."""
+    if name == "save_at":
+        return ",".join(str(int(x)) for x in value.split(",") if x.strip())
+    if name == "menus":
+        way, _, level = value.partition(":")
+        if value and (way not in MENU_WAYS or level not in ("",) + MENU_LEVELS):
+            raise ValueError("menus takes %s, and a difficulty after a colon" % ", ".join(MENU_WAYS))
+        return value
+    if name == "ways":
+        if value:
+            read_ways(value)                # (a file that cannot be read is refused before the run)
+        return value
+    if name == "avoid":
+        places = tuple(tuple(float(x) for x in part.split(",")) for part in value.split("/") if part)
+        if any(len(place) != 3 for place in places):
+            raise ValueError("avoid takes x,y,radius places split by /")
+        return places
+    if name == "resume" and (value in later.ALL_GOALS or any(value in level.GOALS for level in levels.WITH_WAYS)):
+        return value                        # (a goal's name; most have a number)
+    return type(DEFAULTS[name])(value)
+
+
+def parse_opts(words):
+    """--drive-opt NAME=VALUE words over DEFAULTS."""
+    opts = dict(DEFAULTS)
+    for word in words or ():
+        name, equals, value = word.partition("=")
+        if not equals or name not in DEFAULTS:
+            raise ValueError("not a driver option: %r (options: %s)" % (word, ", ".join(sorted(DEFAULTS))))
+        opts[name] = read_option(name, value)
+    return opts

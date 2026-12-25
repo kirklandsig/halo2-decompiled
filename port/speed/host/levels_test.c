@@ -1,8 +1,8 @@
 /* port/speed/host/levels_test.c: the bound that lets a triangle's stage
-   take level 0 on a whole band (graphics_pixel.c's port_pixel_plan_near)
+   take level 0 on a whole band (graphics_plan.c's port_pixel_plan_near)
    against the level worked out at each pixel, a host C test of
-   port/speed/test.py's. It takes graphics_pixel.c in whole, for the plan's
-   own parts, and links nothing else of the port.
+   port/speed/test.py's. It takes graphics_plan.c in whole, for the plan's
+   own parts.
 
    Each case is a random stage (texels or fractions of a size, with and
    without a bias and levels), a random plane of 1/w, two coordinates'
@@ -24,7 +24,7 @@
    Prints "levels: <cases> cases, <edges> at an edge, <close> close,
    <pixels> pixels, <wrong> wrong". */
 
-#include "../../graphics/graphics_pixel.c"
+#include "../../graphics/graphics_plan.c"
 
 static unsigned long long test_state = 88172645463325252ull;
 

@@ -874,7 +874,7 @@ def key_rules(folder):
     full = Read(speed=0.1)
     bad += check(not keys.slower(full, [Read(speed=.05)], full, .1) and keys.slower(full, [Read(speed=.1)], full, .1) and
                  keys.slower(full, [Read()], full, .1), "a key's rule: slower than at full speed")
-    form = re.search(r'"port window: (key script: %\.2f s \(line %d, read %lu\): %s%s%s)\\n"', (ROOT / "port" / "window" / "window.c").read_text())
+    form = re.search(r'"port window: (key script: %\.2f s \(line %d, read %lu\): %s%s%s)\\n"', (ROOT / "port" / "window" / "window_script.c").read_text())
     said, run = lambda *words: "port window: " + form.group(1).replace("%lu", "%d") % words, Asked(folder)
     player = keys.AtTheKeyboard(Opening(), run)
     lines = []

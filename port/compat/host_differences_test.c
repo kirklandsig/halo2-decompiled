@@ -13,10 +13,9 @@
    does, which is why the port has its own. The other two are left as the
    host has them.
 
-   Host code, for the host's own 32-bit ABI: gcc -m32 or clang
-   --target=i686-linux-gnu, linked with the math library (probe.py
-   --host-differences builds and runs it). An optional argument gives the
-   number of random arguments per function (default 200000). */
+   Host code, for the host's own 32-bit ABI (host_differences_test.py
+   builds and runs it). An optional argument gives the number of random
+   arguments per function (default 200000). */
 
 #include <math.h>
 #include <stdio.h>

@@ -1,8 +1,6 @@
 /* port/speed/host/list_test.c: draws that wait for earlier ones, handed to
-   the bands all the same (graphics_raster.c, "bands that wait, and threads
-   that are called"), a host C test of port/speed/test.py's. It takes
-   graphics_raster.c in whole and links with graphics_pixel.c (the things of
-   other files they read are here).
+   the bands all the same ("bands that wait" in graphics_bands.c), a host C
+   test of port/speed/test.py's. It takes the queue's files in whole.
 
    Each scene is one memory and a long row of draws, clears and copies in
    it. Targets, depth buffers and textures are places in that memory, in two
@@ -11,13 +9,15 @@
    slant), writes what an earlier one still reads, or writes the same bytes
    laid out another way. Now and then the test waits for some memory and
    writes it itself, as the game does, and a second thread waits for the
-   queue while the first one goes on. A scene is drawn at once, a draw
-   after the other with no queue, then through the queue with the waiting
-   bands, then with the hand-over that waits: the whole memory, the copies
-   and the pixels counted must be the same.
+   queue while the first one goes on. A draw in twelve is made while a
+   visibility test counts and has to answer its pixels at once. A scene is drawn
+   at once, a draw after the other with no queue, then through the queue: the
+   whole memory, the copies, those answers and all the pixels counted must be
+   the same.
 
    The number of threads, how long they look before they sleep and the rest
-   are the settings the test is started with.
+   are the settings the test is started with. With HALO2_PORT_RASTER_QUEUE=notes
+   the queue's notes come at the end.
 
    Prints "list: <scenes> scenes, <draws> draws, <met> of them behind an
    earlier one they meet, <passes> behind some rows, <opened> bands opened,
@@ -30,42 +30,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../graphics/graphics_raster.c"
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-
-unsigned long port_visibility_serial(void)
-{
-	return 0;
-}
-
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
-
-int PORT_HOST_CALL port_host_fault_stack(void)
-{
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
+#include "../../graphics/graphics_queue.c"
+#include "../../graphics/graphics_bands.c"
+#include "../../graphics/graphics_meets.c"
+#include "../../graphics/graphics_threads.c"
 
 static unsigned long long test_state = 88172645463325252ull;
 
@@ -93,9 +61,18 @@ static float test_part(void)
 struct test_memory
 {
 	DWORD words[TEST_BLOCKS * TEST_BLOCK], copies[TEST_COPIES][TEST_BLOCK];
+	DWORD answers[TEST_DRAWS], pixels;   /* of the draws a visibility test counts, and of all together */
 };
-static struct test_memory test_before, test_after[3];
+static struct test_memory test_before, test_after[2];
 static struct port_pixel_counts test_counts;
+
+/* whether a visibility test counts now */
+static unsigned long test_counting;
+
+unsigned long port_visibility_serial(void)
+{
+	return test_counting;
+}
 
 /* a picture's place: whole blocks, half a block on now and then, and one
    place in four with rows twice as long (half as many) */
@@ -178,13 +155,13 @@ static void test_rectangle(struct port_triangle *t, float const at[4], float con
 
 /* a scene, drawn with the queue as it is: every random number is drawn
    whatever way the draws go */
-static unsigned long test_scene(struct test_memory *m, unsigned long long state)
+static void test_scene(struct test_memory *m, unsigned long long state)
 {
 	static struct port_triangle list[2 * TEST_MESH];
 	struct test_place target_at = { 0, TEST_SIDE * 4, TEST_SIDE, TEST_SIDE }, before;
 	struct port_pixel_state pixel;
 	struct port_target target;
-	unsigned long ticket = 0;
+	unsigned long ticket = 0, written;
 	unsigned n, k, copies = 0, count, stages, often;
 	test_state = state;
 	*m = test_before;
@@ -306,10 +283,15 @@ static unsigned long test_scene(struct test_memory *m, unsigned long long state)
 			}
 			count *= 2;
 		}
-		port_raster(&target, list, count, 0, 0, target.width, target.height, 0xffffffffu, &pixel);
+		test_counting = test_next(12) == 0;
+		written = port_raster(&target, list, count, 0, 0, target.width, target.height, 0xffffffffu, &pixel);
+		if (test_counting)
+			m->answers[n] = (DWORD)written;
+		m->pixels += (DWORD)written;
+		test_counting = 0;
 	}
 	port_raster_finish();
-	return (unsigned long)port_target_counts.pixels;
+	m->pixels += (DWORD)port_target_counts.pixels;
 }
 
 /* a second thread that waits for draws now and then while the first one
@@ -345,8 +327,9 @@ static int test_fast_ones(void)
 
 int main(int argc, char **argv)
 {
-	unsigned scenes = argc > 1 ? (unsigned)atoi(argv[1]) : 100, s, k, v, wrong = !test_fast_ones();
+	unsigned scenes = argc > 1 ? (unsigned)atoi(argv[1]) : 100, s, k, wrong = !test_fast_ones();
 	pthread_t other;
+	port_raster_queue_on();   /* (its setting read, before the modes set here) */
 	if (pthread_create(&other, NULL, test_waits, NULL) != 0)
 		return 2;
 	for (s = 0; s < scenes; s++)
@@ -358,30 +341,26 @@ int main(int argc, char **argv)
 		/* a draw after the other, no queue */
 		port_raster_queue_mode = 1;
 		test_scene(&test_after[0], state);
-		/* the queue, the bands that wait and the hand-over that waits */
 		port_raster_queue_mode = 3;
-		for (v = 1; v < 3; v++)
+		test_scene(&test_after[1], state);
+		if (memcmp(&test_after[1], &test_after[0], sizeof(test_after[0])) != 0 && wrong++ < 5)
 		{
-			port_pipe_list_value = v == 1;
-			test_scene(&test_after[v], state);
-			if (memcmp(&test_after[v], &test_after[0], sizeof(test_after[0])) != 0 && wrong++ < 5)
-			{
-				for (k = 0; k < sizeof(test_after[0]) / 4 && ((DWORD *)&test_after[v])[k] == ((DWORD *)&test_after[0])[k]; k++)
-					;
-				fprintf(stderr, "list: scene %u differs with the hand-over that %s, first at word %u\n", s,
-					v == 1 ? "goes on" : "waits", k);
-			}
+			for (k = 0; k < sizeof(test_after[0]) / 4 && ((DWORD *)&test_after[1])[k] == ((DWORD *)&test_after[0])[k]; k++)
+				;
+			fprintf(stderr, "list: scene %u differs through the queue, first at word %u\n", s, k);
 		}
 		test_state = state;
 		for (k = 0; k < 7; k++)
 			test_next(2);
 	}
 	__atomic_store_n(&test_ends, 1, __ATOMIC_RELEASE);
+	if (port_raster_queue_notes)
+		port_raster_notes();
 	/* (HALO2_PORT_RASTER_PIPE=check: what it found) */
 	wrong += (unsigned)port_pipe_changed;
 	pthread_join(other, NULL);
 	printf("list: %u scenes, %u draws, %lu of them behind an earlier one they meet, %lu behind some rows, %lu bands opened, "
 		"%lu sleeps, %lu called, %lu waits by a second thread, %u wrong\n", scenes, scenes * TEST_DRAWS,
-		port_pipe_waited_meet, port_pipe_passes_count, port_pipe_opened, port_pipe_slept, port_pipe_called, test_waited, wrong);
+		port_pipe_waited_meet, port_pipe_followed, port_pipe_opened, port_pipe_slept, port_pipe_called, test_waited, wrong);
 	return wrong != 0;
 }

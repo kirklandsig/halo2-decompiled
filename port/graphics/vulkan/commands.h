@@ -79,9 +79,9 @@ static VkResult port_vk_wait_fence(int at)
 	return port_vk_wait_fences(1, &port_vk_fences[at]);
 }
 
-/* everything the host device was given, and with it these commands (NULL:
-   none more); *what is what failed */
-static VkResult port_vk_wait_idle(VkCommandBuffer const *commands, char const **what)
+/* everything the host device was given, and with it these command buffers
+   (GIVEN of them, 0 for none more); *what is what failed */
+static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
 	VkSubmitInfo submit;
@@ -96,13 +96,13 @@ static VkResult port_vk_wait_idle(VkCommandBuffer const *commands, char const **
 		return result;
 	memset(&submit, 0, sizeof(submit));
 	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit.commandBufferCount = 1;
+	submit.commandBufferCount = given;
 	submit.pCommandBuffers = commands;
 	*what = "the host device did not take the commands";
-	result = vkQueueSubmit(port_vk_queue, commands ? 1 : 0, commands ? &submit : NULL, port_vk_idle_fence);
+	result = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
 	if (result != VK_SUCCESS)
 		return result;
-	if (commands)
+	if (given)
 		port_vk_submitted++;
 	*what = "the host device did not finish the commands";
 	port_vk_idle_out = 1;
@@ -175,10 +175,20 @@ static void port_vk_leave_hung(void)
 	port_vk_idle_out = 0;
 }
 
-static int port_vk_begin(void)
+static int port_vk_begin_buffer(VkCommandBuffer commands)
 {
 	VkCommandBufferBeginInfo info;
 	VkResult begun;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	begun = vkBeginCommandBuffer(commands, &info);
+	return begun == VK_SUCCESS || port_vk_broke(begun, "a command buffer could not be begun");
+}
+
+static void port_vk_queries_reset(void);
+static int port_vk_begin(void)
+{
 	if (port_vk_recording)
 		return 1;
 	/* the buffer may still be running from a present two
@@ -197,15 +207,23 @@ static int port_vk_begin(void)
 			port_vk_finished = port_vk_numbers[port_vk_current];
 		port_vk_fence_waits++;
 	}
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-	begun = vkBeginCommandBuffer(port_vk_commands, &info);
-	if (begun != VK_SUCCESS)
-		return port_vk_broke(begun, "a command buffer could not be begun");
+	if (!port_vk_begin_buffer(port_vk_commands))
+		return 0;
 	port_vk_state_forget();
 	port_vk_recording = 1;
+	port_vk_queries_reset();
 	return 1;
+}
+
+/* the command buffer that the card runs before the one being recorded
+   (port_vk_begin comes first, which has waited for both); NULL when it could
+   not be begun */
+static VkCommandBuffer port_vk_ahead(void)
+{
+	VkCommandBuffer const ahead = port_vk_ahead_buffers[port_vk_current];
+	if (!port_vk_ahead_recording)
+		port_vk_ahead_recording = port_vk_begin_buffer(ahead);
+	return port_vk_ahead_recording ? ahead : NULL;
 }
 
 /* draws next to each other with the same state, made as one
@@ -263,25 +281,74 @@ static void port_vk_held_give(void)
 /* ends the render pass a draw left open, if any */
 static void port_vk_close_pass(void)
 {
-	if (port_vk_open_framebuffer == VK_NULL_HANDLE)
+	if (!port_vk_open_colour && !port_vk_open_depth)
 		return;
 	port_vk_held_give();
 	vkCmdEndRenderPass(port_vk_commands);
-	port_vk_open_framebuffer = VK_NULL_HANDLE;
-	port_vk_open_pass = VK_NULL_HANDLE;
+	port_vk_open_colour = port_vk_open_depth = NULL;
 }
 
-/* a draw's pass: the one left open when it is the same pass on the same
-   framebuffer, else that one closed and this one begun */
-static void port_vk_draw_pass(VkRenderPassBeginInfo const *pass)
+/* whether a rectangle lies within a target of this size */
+static int port_vk_rect_within(VkRect2D const *rect, uint32_t width, uint32_t height)
 {
-	if (port_vk_open_framebuffer == pass->framebuffer && port_vk_open_pass == pass->renderPass)
+	return (uint32_t)rect->offset.x + rect->extent.width <= width && (uint32_t)rect->offset.y + rect->extent.height <= height;
+}
+
+/* whether the clear that waits for an image is one of all it holds */
+static int port_vk_clears_all(struct port_vulkan_image const *image)
+{
+	VkFlags const all = image->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+	return image->clear.aspectMask == all && image->cleared.rect.extent.width == image->width &&
+		image->cleared.rect.extent.height == image->height;
+}
+
+/* the pass on a colour image, on a depth buffer's or on both (NULL: without
+   it): the one left open where it is on the same images, else that one closed
+   and this one begun. The images are in the layout of an attachment. A clear
+   that waits for one of them (clears.h) is how the pass starts: in place of
+   loading what the image holds, or, of a part of it, as the first command */
+static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan_image *depth)
+{
+	struct port_vulkan_image *const images[2] = { colour, depth }, *const drawn = colour ? colour : depth;
+	int starts[2] = { PORT_VK_ABSENT, PORT_VK_ABSENT }, i;
+	VkRenderPassBeginInfo pass;
+	VkClearValue clears[2];
+	if (port_vk_open_colour == colour && port_vk_open_depth == depth)
 		return;
+	/* (a clear goes no further than the pass, which is the colour image's size) */
+	if (colour && depth && depth->clear_waits && !port_vk_rect_within(&depth->cleared.rect, colour->width, colour->height))
+		port_vk_pass_on(NULL, depth);
 	port_vk_close_pass();
-	port_time_pass((uint64_t)pass->framebuffer);
-	vkCmdBeginRenderPass(port_vk_commands, pass, VK_SUBPASS_CONTENTS_INLINE);
-	port_vk_open_pass = pass->renderPass;
-	port_vk_open_framebuffer = pass->framebuffer;
+	memset(&pass, 0, sizeof(pass));
+	for (i = 0; i < 2; i++)
+		if (images[i])
+		{
+			starts[i] = images[i]->clear_waits && port_vk_clears_all(images[i]) ? PORT_VK_CLEARED : PORT_VK_KEPT;
+			clears[pass.clearValueCount++] = images[i]->clear.clearValue;
+		}
+	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	pass.renderPass = port_vk_passes[starts[0]][starts[1]];
+	pass.framebuffer = colour && depth ? colour->both_framebuffer : drawn->framebuffer;
+	pass.renderArea.extent.width = drawn->width;
+	pass.renderArea.extent.height = drawn->height;
+	pass.pClearValues = clears;
+	port_time_pass((uint64_t)pass.framebuffer);
+	vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
+	for (i = 0; i < 2; i++)
+		if (images[i] && images[i]->clear_waits)
+		{
+			if (starts[i] != PORT_VK_CLEARED)
+				vkCmdClearAttachments(port_vk_commands, 1, &images[i]->clear, 1, &images[i]->cleared);
+			images[i]->clear_waits = 0;
+		}
+	port_vk_open_colour = colour;
+	port_vk_open_depth = depth;
+}
+
+/* the same on one image alone, of either kind */
+static void port_vk_pass_alone(struct port_vulkan_image *image)
+{
+	port_vk_pass_on(image->depth ? NULL : image, image->depth ? image : NULL);
 }
 
 /* after the card finished every command given: the pixel stage's room for draws (uniform slots, the

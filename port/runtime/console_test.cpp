@@ -549,10 +549,8 @@ static void language_list_check()
 #endif
 }
 
-int main()
+static void test_language()
 {
-	test_own_root();
-	/* settings */
 	setenv("LANGUAGE", "", 1);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);
 	setenv("LC_ALL", "de_DE.UTF-8", 1);
@@ -568,6 +566,10 @@ int main()
 	setenv("HALO2_PORT_LANGUAGE", "8", 1);
 	TEST_CHECK("XGetLanguage", "HALO2_PORT_LANGUAGE chooses one of language_from_console_setting's 1-9", XGetLanguage() == 8);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);
+}
+
+static void test_video()
+{
 	TEST_CHECK("XGetVideoStandard", "not the 50 Hz standard (3) by default", XGetVideoStandard() != 3);
 	setenv("HALO2_PORT_VIDEO_STANDARD", "3", 1);
 	TEST_CHECK("XGetVideoStandard", "HALO2_PORT_VIDEO_STANDARD sets it", XGetVideoStandard() == 3);
@@ -579,30 +581,38 @@ int main()
 	setenv("HALO2_PORT_WIDESCREEN", "0", 1);
 	setenv("HALO2_PORT_VIDEO_FLAGS", "0x51", 1);
 	TEST_CHECK("XGetVideoFlags", "which HALO2_PORT_VIDEO_FLAGS cannot: the window would not have its shape", XGetVideoFlags() == 0x50);
+}
+
+static void test_region_and_logon()
+{
 	TEST_CHECK("XGetGameRegion", "North America by default (console_get_region)", XGetGameRegion() == XC_GAME_REGION_NA);
 	setenv("HALO2_PORT_GAME_REGION", "4", 1);
 	TEST_CHECK("XGetGameRegion", "HALO2_PORT_GAME_REGION sets it", XGetGameRegion() == XC_GAME_REGION_RESTOFWORLD);
-
 	TEST_CHECK("XGetAutoLogonFlag", "no automatic sign-in offline (online_can_sign_in_automatically wants 1)", XGetAutoLogonFlag() == 0);
 	setenv("HALO2_PORT_AUTO_LOGON", "1", 1);
 	TEST_CHECK("XGetAutoLogonFlag", "HALO2_PORT_AUTO_LOGON sets it", XGetAutoLogonFlag() == 1);
+}
 
-	/* launch data (launch_data_check_demo) */
-	{
-		DWORD type = 99;
-		/* static: a frame over 4 KB calls the stack probe, a compiler helper
-		   of the C runtime layer, not of this runtime */
-		static LAUNCH_DATA data;
-		TEST_CHECK("XGetLaunchInfo", "fails when started from nothing", XGetLaunchInfo(&type, &data) != ERROR_SUCCESS);
-		setenv("HALO2_PORT_LAUNCH_DATA", "XDEMOS", 1);
-		TEST_CHECK("XGetLaunchInfo", "HALO2_PORT_LAUNCH_DATA gives a title's data",
-			XGetLaunchInfo(&type, &data) == ERROR_SUCCESS && type == LDT_TITLE && test_same((const char *)&data, "XDEMOS"));
-	}
+/* launch data (launch_data_check_demo) */
+static void test_launch_data()
+{
+	DWORD type = 99;
+	/* static: a frame over 4 KB calls the stack probe, a compiler helper
+	   of the C runtime layer, not of this runtime */
+	static LAUNCH_DATA data;
+	TEST_CHECK("XGetLaunchInfo", "fails when started from nothing", XGetLaunchInfo(&type, &data) != ERROR_SUCCESS);
+	setenv("HALO2_PORT_LAUNCH_DATA", "XDEMOS", 1);
+	TEST_CHECK("XGetLaunchInfo", "HALO2_PORT_LAUNCH_DATA gives a title's data",
+		XGetLaunchInfo(&type, &data) == ERROR_SUCCESS && type == LDT_TITLE && test_same((const char *)&data, "XDEMOS"));
+}
 
-	/* sections and the floating-point state */
+static void test_sections()
+{
 	TEST_CHECK("XLoadSection", "loads a section (not NULL)", XLoadSection("DSPImage") != NULL);
 	XFreeSection("DSPImage");
 	TEST_CHECK("XFreeSection", "returns", true);
+}
+
 #ifdef __arm__
 #ifdef PORT_ARM64_32 /* 64-bit code with 4-byte pointers (compat/not_x86/arm64.py) */
 #define READ_CONTROL "mrs %0, fpcr"
@@ -611,261 +621,310 @@ int main()
 #define READ_CONTROL "vmrs %0, fpscr"
 #define WRITE_CONTROL "vmsr fpscr, %0"
 #endif
-	{
-		unsigned int word = 0, changed = 0, after = 0;
-		__asm__ __volatile__(READ_CONTROL : "=r"(word));
-		XSaveFloatingPointStateForDpc();
-		changed = word ^ 0x00c00000; /* the rounding */
-		__asm__ __volatile__(WRITE_CONTROL : : "r"(changed));
-		XRestoreFloatingPointStateForDpc();
-		__asm__ __volatile__(READ_CONTROL : "=r"(after));
-		TEST_CHECK("XSaveFloatingPointStateForDpc", "saves the float unit's control state", after == word);
-		TEST_CHECK("XRestoreFloatingPointStateForDpc", "puts it back", after == word);
-	}
+static void test_float_state()
+{
+	unsigned int word = 0, changed = 0, after = 0;
+	__asm__ __volatile__(READ_CONTROL : "=r"(word));
+	XSaveFloatingPointStateForDpc();
+	changed = word ^ 0x00c00000; /* the rounding */
+	__asm__ __volatile__(WRITE_CONTROL : : "r"(changed));
+	XRestoreFloatingPointStateForDpc();
+	__asm__ __volatile__(READ_CONTROL : "=r"(after));
+	TEST_CHECK("XSaveFloatingPointStateForDpc", "saves the float unit's control state", after == word);
+	TEST_CHECK("XRestoreFloatingPointStateForDpc", "puts it back", after == word);
+}
+
 #else
-	{
-		unsigned int csr = 0, changed = 0, after = 0;
-		unsigned short control = 0, control_after = 0;
-		__asm__ __volatile__("stmxcsr %0" : "=m"(csr));
-		__asm__ __volatile__("fnstcw %0" : "=m"(control));
-		XSaveFloatingPointStateForDpc();
-		changed = csr ^ 0x6000;
-		unsigned short control_changed = control ^ 0x0c00;
-		__asm__ __volatile__("ldmxcsr %0" : : "m"(changed));
-		__asm__ __volatile__("fldcw %0" : : "m"(control_changed));
-		XRestoreFloatingPointStateForDpc();
-		__asm__ __volatile__("stmxcsr %0" : "=m"(after));
-		__asm__ __volatile__("fnstcw %0" : "=m"(control_after));
-		TEST_CHECK("XSaveFloatingPointStateForDpc", "saves the SSE and x87 control state", after == csr && control_after == control);
-		TEST_CHECK("XRestoreFloatingPointStateForDpc", "puts it back", after == csr && control_after == control);
-	}
+static void test_float_state()
+{
+	unsigned int csr = 0, changed = 0, after = 0;
+	unsigned short control = 0, control_after = 0;
+	__asm__ __volatile__("stmxcsr %0" : "=m"(csr));
+	__asm__ __volatile__("fnstcw %0" : "=m"(control));
+	XSaveFloatingPointStateForDpc();
+	changed = csr ^ 0x6000;
+	unsigned short control_changed = control ^ 0x0c00;
+	__asm__ __volatile__("ldmxcsr %0" : : "m"(changed));
+	__asm__ __volatile__("fldcw %0" : : "m"(control_changed));
+	XRestoreFloatingPointStateForDpc();
+	__asm__ __volatile__("stmxcsr %0" : "=m"(after));
+	__asm__ __volatile__("fnstcw %0" : "=m"(control_after));
+	TEST_CHECK("XSaveFloatingPointStateForDpc", "saves the SSE and x87 control state", after == csr && control_after == control);
+	TEST_CHECK("XRestoreFloatingPointStateForDpc", "puts it back", after == csr && control_after == control);
+}
+
 #endif
 
-	/* saved games */
+/* two saves, their folders and a file in the first one */
+static const WCHAR g_slot1[] = {'S', 'l', 'o', 't', ' ', '1', 0};
+static const WCHAR g_slot2[] = {'S', 'l', 'o', 't', ' ', '2', 0};
+static char g_path1[256], g_path2[256], g_file_path[300];
+static XGAME_FIND_DATA g_save;
+
+static void test_saves_made()
+{
+	static const WCHAR other[] = {'N', 'o', 'n', 'e', 0};
+	static char again[256];
+	TEST_CHECK("XFindFirstSaveGame", "an empty drive has none", XFindFirstSaveGame("u:\\", &g_save) == INVALID_HANDLE_VALUE);
+	TEST_CHECK("XCreateSaveGame", "CREATE_NEW makes a save (ERROR_SUCCESS)", XCreateSaveGame("u:\\", g_slot1, CREATE_NEW, 0, g_path1, sizeof(g_path1)) == ERROR_SUCCESS);
+	TEST_CHECK("XCreateSaveGame", "its directory is on the root, ends in a backslash, at most 19 characters",
+		starts_with(g_path1, "u:\\") && ends_with_backslash(g_path1) && test_length(g_path1) <= 19);
+	test_copy(g_file_path, g_path1);
+	test_copy(g_file_path + test_length(g_file_path), "savegame.bin");
+	HANDLE file = CreateFileA(g_file_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	DWORD count;
+	TEST_CHECK("XCreateSaveGame", "the game's files go straight after it (saved_game_compose_file_path)",
+		file != INVALID_HANDLE_VALUE && WriteFile(file, "save", 4, &count, NULL) && count == 4);
+	CloseHandle(file);
+	TEST_CHECK("XCreateSaveGame", "CREATE_NEW fails on a name that exists", XCreateSaveGame("u:\\", g_slot1, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS);
+	TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING finds it again (saved_game_find_free_name)",
+		XCreateSaveGame("u:\\", g_slot1, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS && test_same(again, g_path1));
+	TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING fails on a missing name", XCreateSaveGame("u:\\", other, OPEN_EXISTING, 0, again, sizeof(again)) != ERROR_SUCCESS);
+	TEST_CHECK("XCreateSaveGame", "a second save gets its own directory",
+		XCreateSaveGame("u:\\", g_slot2, CREATE_NEW, 0, g_path2, sizeof(g_path2)) == ERROR_SUCCESS && !test_same(g_path1, g_path2));
+}
+
+static void test_saves_listed()
+{
+	long found = 0;
+	bool saw1 = false, saw2 = false;
+	HANDLE find = XFindFirstSaveGame("u:\\", &g_save);
+	TEST_CHECK("XFindFirstSaveGame", "finds a save", find != INVALID_HANDLE_VALUE);
+	if (find != INVALID_HANDLE_VALUE)
 	{
-		static const WCHAR slot1[] = {'S', 'l', 'o', 't', ' ', '1', 0};
-		static const WCHAR slot2[] = {'S', 'l', 'o', 't', ' ', '2', 0};
-		static const WCHAR other[] = {'N', 'o', 'n', 'e', 0};
-		static char path1[256], path2[256], again[256];
-		static XGAME_FIND_DATA data;
-		TEST_CHECK("XFindFirstSaveGame", "an empty drive has none", XFindFirstSaveGame("u:\\", &data) == INVALID_HANDLE_VALUE);
-		TEST_CHECK("XCreateSaveGame", "CREATE_NEW makes a save (ERROR_SUCCESS)", XCreateSaveGame("u:\\", slot1, CREATE_NEW, 0, path1, sizeof(path1)) == ERROR_SUCCESS);
-		TEST_CHECK("XCreateSaveGame", "its directory is on the root, ends in a backslash, at most 19 characters",
-			starts_with(path1, "u:\\") && ends_with_backslash(path1) && test_length(path1) <= 19);
-		static char file_path[300];
-		test_copy(file_path, path1);
-		test_copy(file_path + test_length(file_path), "savegame.bin");
-		HANDLE file = CreateFileA(file_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-		DWORD count;
-		TEST_CHECK("XCreateSaveGame", "the game's files go straight after it (saved_game_compose_file_path)",
-			file != INVALID_HANDLE_VALUE && WriteFile(file, "save", 4, &count, NULL) && count == 4);
-		CloseHandle(file);
-		TEST_CHECK("XCreateSaveGame", "CREATE_NEW fails on a name that exists", XCreateSaveGame("u:\\", slot1, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS);
-		TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING finds it again (saved_game_find_free_name)",
-			XCreateSaveGame("u:\\", slot1, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS && test_same(again, path1));
-		TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING fails on a missing name", XCreateSaveGame("u:\\", other, OPEN_EXISTING, 0, again, sizeof(again)) != ERROR_SUCCESS);
-		TEST_CHECK("XCreateSaveGame", "a second save gets its own directory",
-			XCreateSaveGame("u:\\", slot2, CREATE_NEW, 0, path2, sizeof(path2)) == ERROR_SUCCESS && !test_same(path1, path2));
-
-		long found = 0;
-		bool saw1 = false, saw2 = false;
-		HANDLE find = XFindFirstSaveGame("u:\\", &data);
-		TEST_CHECK("XFindFirstSaveGame", "finds a save", find != INVALID_HANDLE_VALUE);
-		if (find != INVALID_HANDLE_VALUE)
+		do
 		{
-			do
-			{
-				found++;
-				if (same_wide(data.szSaveGameName, slot1) && test_same(data.szSaveGameDirectory, path1))
-					saw1 = true;
-				if (same_wide(data.szSaveGameName, slot2) && test_same(data.szSaveGameDirectory, path2))
-					saw2 = true;
-			} while (XFindNextSaveGame(find, &data));
-			XFindClose(find);
-		}
-		TEST_CHECK("XFindNextSaveGame", "lists each save once, with its name and directory", found == 2 && saw1 && saw2);
-		TEST_CHECK("XFindFirstSaveGame", "gives the display name and directory", saw1 && saw2);
-		TEST_CHECK("XFindClose", "closes a save search", true);
-		XDeleteSaveGame("u:\\", slot1);
-		found = 0;
-		saw2 = false;
-		find = XFindFirstSaveGame("u:\\", &data);
-		if (find != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				found++;
-				saw2 = saw2 || same_wide(data.szSaveGameName, slot2);
-			} while (XFindNextSaveGame(find, &data));
-			XFindClose(find);
-		}
-		TEST_CHECK("XDeleteSaveGame", "removes the save and its files",
-			found == 1 && saw2 && GetFileAttributesA(file_path) == 0xFFFFFFFF);
-		TEST_CHECK("XFindFirstSaveGame", "no memory unit (an empty root) finds none", XFindFirstSaveGame("", &data) == INVALID_HANDLE_VALUE);
-	}
-
-	/* the search's order: by the saves' folders' names, which
-	   is the order the saves were made in, a folder a delete freed taken
-	   by the next save made, whatever the host's order of a folder's
-	   entries (the game lists a drive's profiles in the search's order).
-	   Twelve saves more, named in the reverse of the order they are made
-	   in; the fifth deleted and one more made */
-	{
-		static XGAME_FIND_DATA data;
-		static char made[13][256], seen[16][256];
-		static WCHAR names[13][10];
-		bool all_made = true;
-		for (int i = 0; i < 13; i++)
-		{
-			static const char text[] = "Order ";
-			int k;
-			for (k = 0; text[k]; k++)
-				names[i][k] = (WCHAR)text[k];
-			names[i][k++] = (WCHAR)(i < 12 ? 'L' - i : 'Z');
-			names[i][k] = 0;
-		}
-		for (int i = 0; i < 12; i++)
-			all_made = all_made && XCreateSaveGame("u:\\", names[i], CREATE_NEW, 0, made[i], sizeof(made[i])) == ERROR_SUCCESS;
-		XDeleteSaveGame("u:\\", names[4]);
-		all_made = all_made && XCreateSaveGame("u:\\", names[12], CREATE_NEW, 0, made[12], sizeof(made[12])) == ERROR_SUCCESS;
-		TEST_CHECK("XCreateSaveGame", "a save made after a delete takes the freed folder", all_made && test_same(made[12], made[4]));
-		long found = 0;
-		bool ascending = true, named = true;
-		HANDLE find = XFindFirstSaveGame("u:\\", &data);
-		if (find != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				if (found < 16)
-				{
-					test_copy(seen[found], data.szSaveGameDirectory);
-					if (found > 0)
-					{
-						/* the folders' names, byte by byte */
-						const char *a = seen[found - 1], *b = seen[found];
-						while (*a && *a == *b)
-							a++, b++;
-						ascending = ascending && (unsigned char)*a < (unsigned char)*b;
-					}
-					for (int i = 0; i < 13; i++)
-						if (i != 4 && test_same(data.szSaveGameDirectory, made[i]))
-							named = named && same_wide(data.szSaveGameName, names[i]);
-				}
-				found++;
-			} while (XFindNextSaveGame(find, &data));
-			XFindClose(find);
-		}
-		TEST_CHECK("XFindNextSaveGame", "lists the saves by their folders' names, the order they were made in "
-			"(13: the one left above and 12 of these)", found == 13 && ascending && named);
-		if (found != 13 || !ascending || !named)
-			printf("NOTE the search's order: %ld saves, ascending %d, names %d; first %s, second %s\n", found,
-				(int)ascending, (int)named, seen[0], seen[1]);
-		for (int i = 0; i < 13; i++)
-			if (i != 4)
-				XDeleteSaveGame("u:\\", names[i]);
-	}
-
-	/* downloaded content (content_find_first, content_find_next,
-	   level_load_map_patch): each folder in t:\content is a package */
-	{
-		static XCONTENT_FIND_DATA data;
-		SetLastError(0);
-		TEST_CHECK("XFindFirstContent", "none without a content folder, with ERROR_FILE_NOT_FOUND",
-			XFindFirstContent("t:\\", 0, &data) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
-		CreateDirectoryA("t:\\content", NULL);
-		HANDLE note = CreateFileA("t:\\content\\readme.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-		CloseHandle(note);
-		SetLastError(0);
-		TEST_CHECK("XFindFirstContent", "none in an empty one (a file is not a package), ERROR_FILE_NOT_FOUND",
-			XFindFirstContent("t:\\", 0, &data) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
-		TEST_CHECK("XFindNextContent", "fails on a handle that is not a content search", XFindNextContent(INVALID_HANDLE_VALUE, &data) == FALSE);
-
-		CreateDirectoryA("t:\\content\\pack_a", NULL);
-		CreateDirectoryA("t:\\content\\pack_b", NULL);
-		HANDLE level = CreateFileA("t:\\content\\pack_a\\patch.lvl", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-		DWORD count = 0;
-		WriteFile(level, "lvl", 3, &count, NULL);
-		CloseHandle(level);
-		HANDLE find = XFindFirstContent("t:\\", 0, &data);
-		TEST_CHECK("XFindFirstContent", "finds a package", find != INVALID_HANDLE_VALUE && find != NULL);
-		long packages = 0;
-		bool saw_a = false, saw_b = false, named = false;
-		char directory_a[MAX_PATH];
-		directory_a[0] = 0;
-		if (find != INVALID_HANDLE_VALUE)
-		{
-			do
-			{
-				packages++;
-				if (test_same(data.szContentDirectory, "t:\\content\\pack_a"))
-				{
-					saw_a = true;
-					test_copy(directory_a, data.szContentDirectory);
-					named = data.szDisplayName[0] == 'p' && data.szDisplayName[5] == 'a' && data.szDisplayName[6] == 0;
-				}
-				saw_b = saw_b || test_same(data.szContentDirectory, "t:\\content\\pack_b");
-			}
-			while (XFindNextContent(find, &data));
-		}
-		TEST_CHECK("XFindNextContent", "lists each package once, by its console directory (no backslash at the end)",
-			packages == 2 && saw_a && saw_b);
-		TEST_CHECK("XFindNextContent", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
-		TEST_CHECK("XFindFirstContent", "the display name is the folder's", named);
+			found++;
+			if (same_wide(g_save.szSaveGameName, g_slot1) && test_same(g_save.szSaveGameDirectory, g_path1))
+				saw1 = true;
+			if (same_wide(g_save.szSaveGameName, g_slot2) && test_same(g_save.szSaveGameDirectory, g_path2))
+				saw2 = true;
+		} while (XFindNextSaveGame(find, &g_save));
 		XFindClose(find);
-		TEST_CHECK("XFindClose", "closes a content search", XFindNextContent(find, &data) == FALSE);
-		/* level_load_map_patch opens "<directory>\patch.lvl" */
-		char path[MAX_PATH];
-		test_copy(path, directory_a);
-		test_copy(path + test_length(path), "\\patch.lvl");
-		level = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		char back[4] = {0, 0, 0, 0};
-		TEST_CHECK("XFindFirstContent", "a package's patch.lvl opens by its directory",
-			level != INVALID_HANDLE_VALUE && ReadFile(level, back, 3, &count, NULL) && count == 3 && back[0] == 'l');
-		CloseHandle(level);
 	}
+	TEST_CHECK("XFindNextSaveGame", "lists each save once, with its name and directory", found == 2 && saw1 && saw2);
+	TEST_CHECK("XFindFirstSaveGame", "gives the display name and directory", saw1 && saw2);
+	TEST_CHECK("XFindClose", "closes a save search", true);
+}
 
-	/* save signatures */
+static void test_save_deleted()
+{
+	XDeleteSaveGame("u:\\", g_slot1);
+	long found = 0;
+	bool saw2 = false;
+	HANDLE find = XFindFirstSaveGame("u:\\", &g_save);
+	if (find != INVALID_HANDLE_VALUE)
 	{
-		XCALCSIG_SIGNATURE a, b, c, d;
-		test_fill(&a, 0, sizeof(a));
-		test_fill(&b, 1, sizeof(b));
-		test_fill(&c, 2, sizeof(c));
-		test_fill(&d, 3, sizeof(d));
-		const char text[] = "preferences data, 0123456789 0123456789 0123456789 0123456789 0123456789";
-		bool done_a = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text), "", 0, &a);
-		bool done_b = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, 20, text + 20, sizeof(text) - 20, &b);
-		bool done_c = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text) - 1, "", 0, &c);
-		bool done_d = sign(0, text, sizeof(text), "", 0, &d);
-		TEST_CHECK("XCalculateSignatureBegin", "gives a handle (saved_preferences.cpp tests INVALID_HANDLE_VALUE)", done_a);
-		TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one", done_a && done_b && same_bytes(&a, &b, sizeof(a)));
-		TEST_CHECK("XCalculateSignatureEnd", "different data signs differently", done_c && !same_bytes(&a, &c, sizeof(a)));
-		TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature", done_d && !same_bytes(&a, &d, sizeof(a)));
-		HANDLE handle = XCalculateSignatureBegin(0);
-		XCalculateSignatureUpdate(handle, (const BYTE *)text, 4);
-		TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (saved_game_file_tasks.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);
-		TEST_CHECK("XCalculateSignatureUpdate", "fails once the calculation has ended", XCalculateSignatureUpdate(handle, (const BYTE *)text, 4) != ERROR_SUCCESS);
+		do
+		{
+			found++;
+			saw2 = saw2 || same_wide(g_save.szSaveGameName, g_slot2);
+		} while (XFindNextSaveGame(find, &g_save));
+		XFindClose(find);
 	}
+	TEST_CHECK("XDeleteSaveGame", "removes the save and its files",
+		found == 1 && saw2 && GetFileAttributesA(g_file_path) == 0xFFFFFFFF);
+	TEST_CHECK("XFindFirstSaveGame", "no memory unit (an empty root) finds none", XFindFirstSaveGame("", &g_save) == INVALID_HANDLE_VALUE);
+}
 
+/* the search's order: by the saves' folders' names, which is the order the saves were made in, a folder a delete
+   freed taken by the next save made, whatever the host's order of a folder's entries (the game lists a drive's
+   profiles in the search's order) */
+static char g_made[13][256];
+static WCHAR g_names[13][10];
+
+/* twelve saves more, named in the reverse of the order they are made in; the fifth deleted and one more made */
+static void make_saves_in_order()
+{
+	bool all_made = true;
+	for (int i = 0; i < 13; i++)
+	{
+		static const char text[] = "Order ";
+		int k;
+		for (k = 0; text[k]; k++)
+			g_names[i][k] = (WCHAR)text[k];
+		g_names[i][k++] = (WCHAR)(i < 12 ? 'L' - i : 'Z');
+		g_names[i][k] = 0;
+	}
+	for (int i = 0; i < 12; i++)
+		all_made = all_made && XCreateSaveGame("u:\\", g_names[i], CREATE_NEW, 0, g_made[i], sizeof(g_made[i])) == ERROR_SUCCESS;
+	XDeleteSaveGame("u:\\", g_names[4]);
+	all_made = all_made && XCreateSaveGame("u:\\", g_names[12], CREATE_NEW, 0, g_made[12], sizeof(g_made[12])) == ERROR_SUCCESS;
+	TEST_CHECK("XCreateSaveGame", "a save made after a delete takes the freed folder", all_made && test_same(g_made[12], g_made[4]));
+}
+
+/* whether folder b's name comes after a's, byte by byte */
+static bool comes_after(const char *a, const char *b)
+{
+	while (*a && *a == *b)
+		a++, b++;
+	return (unsigned char)*a < (unsigned char)*b;
+}
+
+static void test_saves_order()
+{
+	static char seen[16][256];
+	make_saves_in_order();
+	long found = 0;
+	bool ascending = true, named = true;
+	HANDLE find = XFindFirstSaveGame("u:\\", &g_save);
+	if (find != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			if (found < 16)
+			{
+				test_copy(seen[found], g_save.szSaveGameDirectory);
+				ascending = ascending && (found == 0 || comes_after(seen[found - 1], seen[found]));
+				for (int i = 0; i < 13; i++)
+					if (i != 4 && test_same(g_save.szSaveGameDirectory, g_made[i]))
+						named = named && same_wide(g_save.szSaveGameName, g_names[i]);
+			}
+			found++;
+		} while (XFindNextSaveGame(find, &g_save));
+		XFindClose(find);
+	}
+	TEST_CHECK("XFindNextSaveGame", "lists the saves by their folders' names, the order they were made in "
+		"(13: the one left above and 12 of these)", found == 13 && ascending && named);
+	if (found != 13 || !ascending || !named)
+		printf("NOTE the search's order: %ld saves, ascending %d, names %d; first %s, second %s\n", found,
+			(int)ascending, (int)named, seen[0], seen[1]);
+	for (int i = 0; i < 13; i++)
+		if (i != 4)
+			XDeleteSaveGame("u:\\", g_names[i]);
+}
+
+static XCONTENT_FIND_DATA g_content;
+
+/* downloaded content (content_find_first, content_find_next, level_load_map_patch): each folder in t:\content is a
+   package */
+static void test_no_content()
+{
+	SetLastError(0);
+	TEST_CHECK("XFindFirstContent", "none without a content folder, with ERROR_FILE_NOT_FOUND",
+		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+	CreateDirectoryA("t:\\content", NULL);
+	HANDLE note = CreateFileA("t:\\content\\readme.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	CloseHandle(note);
+	SetLastError(0);
+	TEST_CHECK("XFindFirstContent", "none in an empty one (a file is not a package), ERROR_FILE_NOT_FOUND",
+		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+	TEST_CHECK("XFindNextContent", "fails on a handle that is not a content search", XFindNextContent(INVALID_HANDLE_VALUE, &g_content) == FALSE);
+}
+
+/* directory_a: MAX_PATH bytes for the first package's */
+static void test_content(char *directory_a)
+{
+	CreateDirectoryA("t:\\content\\pack_a", NULL);
+	CreateDirectoryA("t:\\content\\pack_b", NULL);
+	HANDLE level = CreateFileA("t:\\content\\pack_a\\patch.lvl", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	DWORD count = 0;
+	WriteFile(level, "lvl", 3, &count, NULL);
+	CloseHandle(level);
+	HANDLE find = XFindFirstContent("t:\\", 0, &g_content);
+	TEST_CHECK("XFindFirstContent", "finds a package", find != INVALID_HANDLE_VALUE && find != NULL);
+	long packages = 0;
+	bool saw_a = false, saw_b = false, named = false;
+	directory_a[0] = 0;
+	if (find != INVALID_HANDLE_VALUE)
+	{
+		do
+		{
+			packages++;
+			if (test_same(g_content.szContentDirectory, "t:\\content\\pack_a"))
+			{
+				saw_a = true;
+				test_copy(directory_a, g_content.szContentDirectory);
+				named = g_content.szDisplayName[0] == 'p' && g_content.szDisplayName[5] == 'a' && g_content.szDisplayName[6] == 0;
+			}
+			saw_b = saw_b || test_same(g_content.szContentDirectory, "t:\\content\\pack_b");
+		}
+		while (XFindNextContent(find, &g_content));
+	}
+	TEST_CHECK("XFindNextContent", "lists each package once, by its console directory (no backslash at the end)",
+		packages == 2 && saw_a && saw_b);
+	TEST_CHECK("XFindNextContent", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
+	TEST_CHECK("XFindFirstContent", "the display name is the folder's", named);
+	XFindClose(find);
+	TEST_CHECK("XFindClose", "closes a content search", XFindNextContent(find, &g_content) == FALSE);
+}
+
+/* level_load_map_patch opens "<directory>\patch.lvl" */
+static void test_content_file(const char *directory_a)
+{
+	char path[MAX_PATH];
+	DWORD count = 0;
+	test_copy(path, directory_a);
+	test_copy(path + test_length(path), "\\patch.lvl");
+	HANDLE level = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	char back[4] = {0, 0, 0, 0};
+	TEST_CHECK("XFindFirstContent", "a package's patch.lvl opens by its directory",
+		level != INVALID_HANDLE_VALUE && ReadFile(level, back, 3, &count, NULL) && count == 3 && back[0] == 'l');
+	CloseHandle(level);
+}
+
+/* save signatures */
+static void test_signatures()
+{
+	XCALCSIG_SIGNATURE a, b, c, d;
+	test_fill(&a, 0, sizeof(a));
+	test_fill(&b, 1, sizeof(b));
+	test_fill(&c, 2, sizeof(c));
+	test_fill(&d, 3, sizeof(d));
+	const char text[] = "preferences data, 0123456789 0123456789 0123456789 0123456789 0123456789";
+	bool done_a = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text), "", 0, &a);
+	bool done_b = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, 20, text + 20, sizeof(text) - 20, &b);
+	bool done_c = sign(XCALCSIG_FLAG_NON_ROAMABLE, text, sizeof(text) - 1, "", 0, &c);
+	bool done_d = sign(0, text, sizeof(text), "", 0, &d);
+	TEST_CHECK("XCalculateSignatureBegin", "gives a handle (saved_preferences.cpp tests INVALID_HANDLE_VALUE)", done_a);
+	TEST_CHECK("XCalculateSignatureUpdate", "data in pieces signs as in one", done_a && done_b && same_bytes(&a, &b, sizeof(a)));
+	TEST_CHECK("XCalculateSignatureEnd", "different data signs differently", done_c && !same_bytes(&a, &c, sizeof(a)));
+	TEST_CHECK("XCalculateSignatureBegin", "the non-roamable flag changes the signature", done_d && !same_bytes(&a, &d, sizeof(a)));
+	HANDLE handle = XCalculateSignatureBegin(0);
+	XCalculateSignatureUpdate(handle, (const BYTE *)text, 4);
+	TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (saved_game_file_tasks.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);
+	TEST_CHECK("XCalculateSignatureUpdate", "fails once the calculation has ended", XCalculateSignatureUpdate(handle, (const BYTE *)text, 4) != ERROR_SUCCESS);
+}
+
+/* launching: a console program cannot run on the port, so the call returns; then the dashboard ends the program */
+static void launch()
+{
+	static LAUNCH_DATA data;
+	test_fill(&data, 0, sizeof(data));
+	XLaunchNewImage("d:\\XDemos\\XDemos.xbe", &data);
+	TEST_CHECK("XLaunchNewImage", "a console program's path returns", true);
+	atexit(dashboard_reached);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	LD_LAUNCH_DASHBOARD *dashboard = (LD_LAUNCH_DASHBOARD *)&data;
+	dashboard->dwReason = XLD_LAUNCH_DASHBOARD_ONLINE_MENU;
+	dashboard->dwContext = 1;
+	dashboard->dwParameter1 = 2;
+	dashboard->dwParameter2 = 3;
+	XLaunchNewImage(NULL, &data);
+	printf("FAIL XLaunchNewImage NULL (the dashboard) returned\n");
+}
+
+int main()
+{
+	static char directory_a[MAX_PATH];
+	test_own_root();
+	test_language();
+	test_video();
+	test_region_and_logon();
+	test_launch_data();
+	test_sections();
+	test_float_state();
+	test_saves_made();
+	test_saves_listed();
+	test_save_deleted();
+	test_saves_order();
+	test_no_content();
+	test_content(directory_a);
+	test_content_file(directory_a);
+	test_signatures();
 	saves_half_way();
 	saves_met_half_way();
 	saves_of_two_copies();
-
-	/* launching: a console program cannot run on the port, so the call
-	   returns; then the dashboard ends the program */
-	{
-		static LAUNCH_DATA data;
-		test_fill(&data, 0, sizeof(data));
-		XLaunchNewImage("d:\\XDemos\\XDemos.xbe", &data);
-		TEST_CHECK("XLaunchNewImage", "a console program's path returns", true);
-		atexit(dashboard_reached);
-		printf("done %s\n", test_failures ? "with failures" : "ok");
-		LD_LAUNCH_DASHBOARD *dashboard = (LD_LAUNCH_DASHBOARD *)&data;
-		dashboard->dwReason = XLD_LAUNCH_DASHBOARD_ONLINE_MENU;
-		dashboard->dwContext = 1;
-		dashboard->dwParameter1 = 2;
-		dashboard->dwParameter2 = 3;
-		XLaunchNewImage(NULL, &data);
-		printf("FAIL XLaunchNewImage NULL (the dashboard) returned\n");
-	}
+	launch();
 	return 1;
 }

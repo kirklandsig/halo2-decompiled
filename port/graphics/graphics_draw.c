@@ -3,7 +3,7 @@
    draws from vertex streams and index lists. An immediate primitive is
    drawn: each vertex goes through the loaded vertex program when it ends
    (graphics_program.c), and at the end the vertices go to the target
-   layer as triangles (graphics_target.c, graphics_raster.c). The draws
+   layer as triangles (graphics_target.c, graphics_triangles.c). The draws
    from streams are counted.
 
    The push words the game writes itself are read here too (port_push_run,

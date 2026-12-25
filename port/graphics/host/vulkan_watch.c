@@ -10,6 +10,9 @@
      commands not finished use it is reported, and so are copies past an
      edge, layouts that are not the image's, and what is left when the device
      goes;
+   - a submission may be two command buffers, one recorded beside the frame's
+     and run before it: work of its on an image that the frame's commands used
+     already is reported;
    - a shader's sum, product or quotient of floats that is not marked as a
      step of its own (NoContraction) is reported: the specification lets a
      driver join it with the next one or turn it round, and the pixels are
@@ -665,6 +668,7 @@ struct object
 	uint32_t held[12], held_most[12];
 	/* fences, command buffers */
 	unsigned long submission;
+	unsigned long framed;        /* an image: the last submission whose frame commands use it (aside) */
 	int pending;
 	double mb;
 	unsigned char *query;        /* a query pool: 1 taken back, 2 begun, 3 ended */
@@ -859,6 +863,22 @@ static uint32_t later(uint32_t s)
 static uint32_t whole(uint32_t s) { return s & 0x10000 ? ALL : s & 0x8000 ? s | GRAPHICS : s; }
 
 static int pass_number, in_pass;
+/* A submission may be two command buffers: the first runs before the frame's,
+   and is recorded beside them, some of it while their pass is open. The one
+   begun while another is being recorded is that one: ASIDE while a command goes
+   into it. Commands are followed in the order they are recorded, so what goes
+   ahead may touch no image that the frame's commands used before */
+static VkCommandBuffer frame_commands;
+static int aside, pass_beside;
+static void ahead_of_frame(struct object *o)
+{
+	if (o->kind != IMAGE)
+		return;
+	if (!aside)
+		o->framed = recording;
+	else if (o->framed == recording)
+		report("commands that run before the frame's work on an image the frame's have used");
+}
 static struct object *pass_now, *frame_now;
 
 static char const *stage_name(uint32_t s)
@@ -909,6 +929,7 @@ static void touch(struct object *o, uint32_t stage, uint32_t access, int write, 
 		return;
 	use(o);
 	lies(o);
+	ahead_of_frame(o);
 	if (o->memory)
 		use(find(MEMORY, o->memory));
 	if (write)
@@ -980,6 +1001,7 @@ static void change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t 
 {
 	int i;
 	uint32_t s = earlier(src);
+	ahead_of_frame(o);
 	for (i = 0; i < o->count; i++)
 	{
 		struct access *a = &o->list[i];
@@ -1057,8 +1079,27 @@ static void enter_commands(char const *name)
 	}
 	pthread_mutex_lock(&lock);
 }
-static void leave_commands(void) { pthread_mutex_unlock(&lock); pthread_mutex_unlock(&commands_lock); }
+/* a command of the buffer that goes ahead is outside the frame's pass */
+static void enter_buffer(char const *name, VkCommandBuffer c)
+{
+	enter_commands(name);
+	aside = c != frame_commands;
+	if (aside)
+	{
+		pass_beside = in_pass;
+		in_pass = 0;
+	}
+}
+static void leave_commands(void)
+{
+	if (aside)
+		in_pass = pass_beside;
+	aside = 0;
+	pthread_mutex_unlock(&lock);
+	pthread_mutex_unlock(&commands_lock);
+}
 #define IN(name) enter_commands(#name)
+#define INTO(name) enter_buffer(#name, c)
 #define OUT leave_commands()
 
 /* ---- the state a command buffer keeps ---- */
@@ -1614,7 +1655,7 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 }
 
 /* ---- submissions ---- */
-static struct { VkQueue queue; VkCommandBuffer commands; VkFence fence; } held[16];
+static struct { VkQueue queue; VkCommandBuffer commands[2]; uint32_t count; VkFence fence; } held[16];
 static int status_asked;
 static VkResult let_go(void)
 {
@@ -1628,9 +1669,9 @@ static VkResult let_go(void)
 		VkResult one;
 		memset(&s, 0, sizeof(s));
 		s.sType = 4;
-		s.commandBufferCount = 1;
-		s.pCommandBuffers = &held[i].commands;
-		one = r_vkQueueSubmit(held[i].queue, held[i].commands != NULL, &s, held[i].fence);
+		s.commandBufferCount = held[i].count;
+		s.pCommandBuffers = held[i].commands;
+		one = r_vkQueueSubmit(held[i].queue, held[i].count != 0, &s, held[i].fence);
 		if (one)
 			r = one;
 	}
@@ -1667,7 +1708,10 @@ EXPORT VkResult vkDeviceWaitIdle(VkDevice d)
 EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFence fence)
 {
 	VkResult r = 0;
+	uint32_t const buffers = n ? s->commandBufferCount : 0;
+	uint32_t k;
 	struct object *f;
+	int gone;
 	data_read("vkQueueSubmit");
 	FAIL(vkQueueSubmit);
 	drawing = pthread_self();
@@ -1681,23 +1725,36 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		hangs = 1;
 		hangs_from = milliseconds();
 	}
-	if (n > 1 || (n && s->commandBufferCount != 1))
-		report("a submission of more than one command buffer (not followed)");
-	if (!there(FENCE, fence, "a submission") || (n && !there(COMMANDS, (uintptr_t)s->pCommandBuffers[0], "a submission")))
+	gone = !there(FENCE, fence, "a submission");
+	if (n > 1 || buffers > 2 || (n && !buffers))
+		report("a submission of more than two command buffers (not followed)");
+	for (k = 0; k < buffers && k < 2; k++)
 	{
-		OUT;
-		return -3;
+		if (!there(COMMANDS, (uintptr_t)s->pCommandBuffers[k], "a submission"))
+		{
+			gone = 1;
+			continue;
+		}
+		f = find(COMMANDS, (uintptr_t)s->pCommandBuffers[k]);
+		if (f->flags != 2)
+		{
+			report("a command buffer given that was not ended");
+			gone = 1;
+		}
+		if (f->pending && f->submission > finished)
+			report("a command buffer given while its last commands are out");
+		if ((s->pCommandBuffers[k] == frame_commands) != (k == buffers - 1))
+		{
+			report("the command buffers of a submission in another order than they were made for");
+			gone = 1;
+		}
 	}
-	f = n ? find(COMMANDS, (uintptr_t)s->pCommandBuffers[0]) : NULL;
-	if (f && f->flags != 2)
+	if (gone)
 	{
 		/* (the host's driver is not given it) */
-		report("a command buffer given that was not ended");
 		OUT;
 		return -3;
 	}
-	if (f && f->pending && f->submission > finished)
-		report("a command buffer given while its last commands are out");
 	f = fence ? find(FENCE, fence) : NULL;
 	if (f)
 	{
@@ -1706,9 +1763,9 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		f->pending = 1;
 		f->submission = n ? recording : recording - 1;       /* (none: all that was given) */
 	}
-	f = n ? find(COMMANDS, (uintptr_t)s->pCommandBuffers[0]) : NULL;
-	if (f)
+	for (k = 0; k < buffers && k < 2; k++)
 	{
+		f = find(COMMANDS, (uintptr_t)s->pCommandBuffers[k]);
 		f->pending = 1;
 		f->submission = recording;
 	}
@@ -1724,7 +1781,9 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		if (held_count == 16)
 			let_go();
 		held[held_count].queue = q;
-		held[held_count].commands = n ? s->pCommandBuffers[0] : NULL;
+		for (k = 0; k < buffers && k < 2; k++)
+			held[held_count].commands[k] = s->pCommandBuffers[k];
+		held[held_count].count = k;
 		held[held_count++].fence = fence;
 	}
 	else
@@ -1894,8 +1953,13 @@ EXPORT VkResult vkBeginCommandBuffer(VkCommandBuffer c, const VkCommandBufferBeg
 	if (o->submission > finished)
 		report("a command buffer begun while its commands are out");
 	o->flags = 1;
-	memset(&now, 0, sizeof(now));
-	compute_pipeline = compute_set = NULL;
+	o = frame_commands ? find(COMMANDS, (uintptr_t)frame_commands) : NULL;
+	if (!o || o->flags != 1 || frame_commands == c)
+	{
+		frame_commands = c;
+		memset(&now, 0, sizeof(now));
+		compute_pipeline = compute_set = NULL;
+	}
 	OUT;
 	return r_vkBeginCommandBuffer(c, i);
 }
@@ -2490,7 +2554,7 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 	uint32_t k;
 	struct object *o;
 	int gone = 0;
-	IN(vkCmdPipelineBarrier);
+	INTO(vkCmdPipelineBarrier);
 	outside("a barrier");
 	for (k = 0; k < mn; k++)
 	{
@@ -2570,7 +2634,7 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo *b, uint32_t contents)
 {
 	int k;
-	IN(vkCmdBeginRenderPass);
+	INTO(vkCmdBeginRenderPass);
 	outside("a pass");
 	pass_now = find(PASS, b->renderPass);
 	frame_now = find(FRAMEBUFFER, b->framebuffer);
@@ -2635,7 +2699,7 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 EXPORT void vkCmdEndRenderPass(VkCommandBuffer c)
 {
 	int k;
-	IN(vkCmdEndRenderPass);
+	INTO(vkCmdEndRenderPass);
 	if (!in_pass)
 		report("a pass ended outside one");
 	for (k = 0; pass_now && frame_now && k < pass_now->attachment_count; k++)
@@ -2661,7 +2725,7 @@ EXPORT void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAt
 	const VkClearRect *r)
 {
 	uint32_t k;
-	IN(vkCmdClearAttachments);
+	INTO(vkCmdClearAttachments);
 	if (!in_pass)
 		report("a clear outside a pass");
 	for (k = 0; frame_now && k < rn; k++)
@@ -2717,7 +2781,7 @@ EXPORT void vkCmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, uin
 	struct object *bo = find(BUFFER, b), *io = find(IMAGE, i);
 	uint32_t k;
 	uint64_t s, e;
-	IN(vkCmdCopyBufferToImage);
+	INTO(vkCmdCopyBufferToImage);
 	outside("a copy");
 	if (!bo || !io)
 	{
@@ -2746,7 +2810,7 @@ EXPORT void vkCmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, uint32_t layout
 	struct object *bo = find(BUFFER, b), *io = find(IMAGE, i);
 	uint32_t k;
 	uint64_t s, e;
-	IN(vkCmdCopyImageToBuffer);
+	INTO(vkCmdCopyImageToBuffer);
 	outside("a copy");
 	if (!bo || !io)
 	{
@@ -2775,7 +2839,7 @@ EXPORT void vkCmdCopyImage(VkCommandBuffer c, VkImage a, uint32_t la, VkImage b,
 	const VkImageCopy *r)
 {
 	struct object *ao = find(IMAGE, a), *bo = find(IMAGE, b);
-	IN(vkCmdCopyImage);
+	INTO(vkCmdCopyImage);
 	outside("a copy");
 	if (!ao || !bo)
 	{
@@ -2800,7 +2864,7 @@ EXPORT void vkCmdCopyBuffer(VkCommandBuffer c, VkBuffer a, VkBuffer b, uint32_t 
 {
 	struct object *ao = find(BUFFER, a), *bo = find(BUFFER, b);
 	uint32_t k;
-	IN(vkCmdCopyBuffer);
+	INTO(vkCmdCopyBuffer);
 	outside("a copy");
 	if (!ao || !bo)
 	{
@@ -3366,7 +3430,7 @@ EXPORT void vkDestroyPipeline(VkDevice d, VkPipeline p, const void *a)
 EXPORT void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p)
 {
 	struct object *o = find(PIPELINE, p);
-	IN(vkCmdBindPipeline);
+	INTO(vkCmdBindPipeline);
 	if (!o)
 	{
 		report("a pipeline bound that is gone");
@@ -3506,7 +3570,7 @@ static void set_reads(struct object *set, uint32_t bindings, uint32_t stage)
 EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, uint32_t fi)
 {
 	int lacking;
-	IN(vkCmdDraw);
+	INTO(vkCmdDraw);
 	if (!in_pass)
 		report("a draw outside a pass");
 	/* (a set only where the pipeline's shaders read one) */
@@ -3529,7 +3593,7 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 EXPORT void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
 {
 	int k;
-	IN(vkCmdDispatch);
+	INTO(vkCmdDispatch);
 	outside("a dispatch");
 	if (families_played && !family_computes[family_open])
 		report("a dispatch on a queue that runs no compute shaders");
@@ -3813,7 +3877,7 @@ EXPORT void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelin
 	const VkDescriptorSet *s, uint32_t dn, const uint32_t *dp)
 {
 	struct object *o = find(SET, s[0]);
-	IN(vkCmdBindDescriptorSets);
+	INTO(vkCmdBindDescriptorSets);
 	if (!o)
 		report("a set bound that is gone");
 	use(o);
@@ -3859,7 +3923,7 @@ EXPORT void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool q, uint32_t f, ui
 {
 	struct object *o = find(QUERIES, q);
 	uint32_t k;
-	IN(vkCmdResetQueryPool);
+	INTO(vkCmdResetQueryPool);
 	outside("a query's reset");
 	if (!o || (uint64_t)f + n > o->size)
 	{
@@ -3876,7 +3940,7 @@ EXPORT void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool q, uint32_t f, ui
 EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlags f)
 {
 	struct object *o = find(QUERIES, q);
-	IN(vkCmdBeginQuery);
+	INTO(vkCmdBeginQuery);
 	if (!o || k >= o->size)
 	{
 		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
@@ -3903,7 +3967,7 @@ EXPORT void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k, VkFlag
 EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 {
 	struct object *o = find(QUERIES, q);
-	IN(vkCmdEndQuery);
+	INTO(vkCmdEndQuery);
 	if (!o || k >= o->size)
 	{
 		report(o ? "a query past its pool's count" : "a query of a pool that is gone");
@@ -3939,7 +4003,7 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 	VkDeviceSize at, VkDeviceSize stride, VkFlags flags)
 {
 	struct object *o = find(QUERIES, q), *into = find(BUFFER, b);
-	IN(vkCmdCopyQueryPoolResults);
+	INTO(vkCmdCopyQueryPoolResults);
 	outside("a query's copy");
 	if (!o || !into || (uint64_t)f + n > o->size)
 	{

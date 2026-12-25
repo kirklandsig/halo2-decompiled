@@ -1,7 +1,6 @@
 /* port/speed/host/still_test.c: triangles of one colour, whose colour is
    worked out once (graphics_raster.c), a host C test of
-   port/speed/test.py's. It takes graphics_raster.c in whole and links with
-   graphics_pixel.c (the things of other files they read are here).
+   port/speed/test.py's. It takes graphics_raster.c in whole.
 
    Each scene is a row of draws on one memory: panels, triangles, lists of
    both and slivers, most of one colour with a texture of one colour, some
@@ -23,56 +22,6 @@
 static unsigned long long test_runs, test_groups;    /* what the short ways wrote (graphics_raster.c's PORT_TEST_STILL) */
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-
-unsigned long port_visibility_serial(void)
-{
-	return 0;
-}
-
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
-
-int PORT_HOST_CALL port_host_fault_stack(void)
-{
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
-}
 
 static unsigned long long test_state = 88172645463325252ull;
 

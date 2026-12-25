@@ -430,7 +430,7 @@ void port_resource_free(struct port_resource *resource)
 	struct port_resource **link;
 	if (!resource)
 		return;
-	/* a software draw still queued (graphics_raster.c) may read or
+	/* a software draw still queued (graphics_queue.c) may read or
 	   write this memory, and a block given out again is zero-filled by
 	   port_video_alloc, so every queued draw is drawn first. Every path that
 	   gives the device's memory back comes here: the game's last release

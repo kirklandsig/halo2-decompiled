@@ -533,6 +533,9 @@ const char *port_host_language(void);
    the end, -1 too when the name does not fit */
 int port_host_user_folder(char *folder, size_t size);
 int port_host_program_folder(char *folder, size_t size);
+/* whether the program is somewhere inside the folder a variable of the
+   environment names (L"TEMP": it was opened inside a ZIP file) */
+int port_host_program_inside(const unsigned short *variable);
 
 /* memory that can be seen at more than one address (for host_memory.h's
    twin views): a block of the page file's memory, size bytes, zero-filled

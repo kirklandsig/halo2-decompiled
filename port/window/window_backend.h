@@ -1,16 +1,15 @@
-/* port/window/window_backend.h: what the window's common part
-   (window.c: settings, the keyboard and mouse map, the gamepad, the close)
-   and its two ways of making a window share. window_library.c drives the
-   host's window library, loaded at run time (Linux only); window_system.c
-   drives Windows's own window calls, which the program imports (Windows
-   only). Each backend turns its
-   events into the calls at the end of this file. Keys are numbered by the
+/* port/window/window_backend.h: what the window's common part (window.c and
+   the three files of window_parts.h) and its two ways of making a window share.
+   window_library.c drives the host's window library, loaded at run time (Linux
+   only); window_system.c drives Windows's own window calls, which the program
+   imports (Windows only). Each backend turns its events into the calls at the
+   end of this file. Keys are numbered by the
    USB HID keyboard usage table (the public standard: 4 is the letter A,
    44 the space bar, 224 the left control key), which the window library
    uses for its key positions as well.
 
    The picture. The player may resize the window or switch it to full
-   screen; the frame then keeps its shape: window.c works out the largest
+   screen; the frame then keeps its shape: window_draw.c works out the largest
    picture of the frame's shape (a third wider with HALO2_PORT_WIDESCREEN=1)
    that fits the window's inside, centred, and the rest is black bars
    (port_window_fit). A backend draws the frame there, by the nearest
@@ -173,7 +172,7 @@ void port_window_on_event(void);                      /* counts every event hand
    backend's open calls it once, before it makes the window. */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height);
 
-/* the picture's place for a frame in an area (window.c: the frame's
+/* the picture's place for a frame in an area (window_draw.c: the frame's
    shape, HALO2_PORT_WIDESCREEN and HALO2_PORT_WINDOW_FIT) */
 void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
 	struct port_window_picture *picture);

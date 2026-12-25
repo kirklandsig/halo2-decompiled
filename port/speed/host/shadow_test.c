@@ -1,8 +1,6 @@
 /* port/speed/host/shadow_test.c: the reads of the lights' depth maps in the
    software path (graphics_pixel.c, PORT_W(shadow) and port_sample_shadow),
-   a host C test of port/speed/test.py's. It takes graphics_pixel.c in whole
-   and links with graphics_raster.c (the things of other files they read are
-   here).
+   a host C test of port/speed/test.py's.
 
    Each draw is a rectangle whose first three stages each read a depth map
    of random depths, of any size from 1 by 1 to 64 by 64, in rows (now and
@@ -28,58 +26,13 @@
    <lit> of them partly lit, <border> past an edge with a border, <wrong>
    wrong, <lookups> reads, checksum <number>". */
 
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "../../graphics/graphics_pixel.c"
 #include "../../runtime/host_faults.h"
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-
-unsigned long port_visibility_serial(void)
-{
-	return 0;
-}
-
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
-
-int PORT_HOST_CALL port_host_fault_stack(void)
-{
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
-}
 
 /* the maps' memory, at this physical address */
 #define TEST_PHYSICAL 0x100000u
@@ -93,18 +46,6 @@ void *port_video_pointer(DWORD physical)
 	return test_memory + (physical - TEST_PHYSICAL);
 }
 
-int port_format_bits(DWORD format)
-{
-	(void)format;
-	return 32;
-}
-
-int port_format_linear(DWORD format)
-{
-	(void)format;
-	return 0;
-}
-
 int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
 {
 	if (face || level)
@@ -116,12 +57,6 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	out->pitch = container->Size ? ((container->Size >> 24) + 1) * 64 : out->width * 4;
 	out->slice = out->size = out->pitch * out->height;
 	return 1;
-}
-
-struct port_resource *port_resource_lookup(void const *header)
-{
-	(void)header;
-	return NULL;
 }
 
 static unsigned long long test_state = 88172645463325252ull;

@@ -134,7 +134,7 @@ the call of the body in the block's place, which it knows by its instructions an
 the source's file (clang's `-ivfsoverlay`); the probe does this by itself for its ARM
 targets. The repository's source does not change. A block that the program has no call
 for stops the build with the file and the line, so a new one is never missed.
-`--as-written` leaves the copies out and shows what the source alone does: 1,447 of the
+`--as-written` leaves the copies out and shows what the source alone does: 1,446 of the
 1,833 files compile, the others stop at a block.
 
 The bodies round as the console does, and an answer out of range is the PC's
@@ -192,7 +192,6 @@ thread written down leaves these:
 | Place | What can go wrong on ARM | The answer |
 | --- | --- | --- |
 | the copying of a map: `g_cache_copy_globals.done` (`include/cache_copy_globals.h`), which the file thread sets and the game's own thread reads as a plain member; a music decoder's `m_packet_status` (`src/sound_stream_codecs.cpp`) in the same way | the flag is seen before the size or the bytes it announces | `not_x86/source.py` makes the member volatile in its copies (its list `VOLATILE`) |
-| the software picture's look at an earlier draw (`port_pipe_hand_over`, `graphics/graphics_raster.c`): it reads the draw's memory ranges and then whether the draw's number is still the same | the second look at the number comes before the ranges are read. The changed place then belongs to a draw that is done, so nothing is drawn wrongly: a count is one too high, and a wait begins that ends at once | a fence before the second look |
 
 Settings that each thread reads for itself and counts that only a report prints need
 nothing. The threads of the window and of a real sound output have not been watched for
@@ -433,8 +432,9 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/console_results_test.py` | 34 cases at both optimisation levels. Pass part numbers to select cases |
 | `python3 port/compat/replaced_names_test.py` | which body survives when the game and the port define the same name |
-| `python3 port/probe.py --runtime` | runtime calls made by compiled code, including printing |
-| `port/compat/host_differences_test.c`, `msvc_runtime_test.cpp` | the C library as the game meets it (`port/README.md`) |
+| `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
+| `python3 port/compat/host_differences_test.py` | nothing: it measures what this PC's C library does otherwise than another's could (`port/README.md`, "Host differences") |
+| `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported |
 
 The count in the running game needs a program with a call at the start of each function, a script for the gamepad that
 reaches a game, the folder of the player's game files and, as every run of the game, `HALO2_PORT_XBE`:

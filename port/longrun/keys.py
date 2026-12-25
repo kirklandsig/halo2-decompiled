@@ -792,7 +792,7 @@ def one(args, case):
 
 
 def default_map():
-    """The inputs of the window's default map, by port/window/demo.py's table (port/window/test.py holds that against window.c)."""
+    """The inputs of the window's default map, by port/window/demo.py's table (port/window/test.py holds that against window_map.c)."""
     spec = importlib.util.spec_from_file_location("port_window_demo", HERE.parent / "window" / "demo.py")
     demo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(demo)

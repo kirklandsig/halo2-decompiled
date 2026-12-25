@@ -36,7 +36,6 @@ import argparse
 import collections
 import concurrent.futures
 import hashlib
-import importlib.util
 import io
 import os
 import re
@@ -49,6 +48,10 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+from linker.commands import base_command  # noqa: E402
+from linker.common import environment, load_file  # noqa: E402
+from linker.names import demangle_all  # noqa: E402
 OUT = ROOT / "build" / "port" / "same-objects-test"
 # what a game file's compile reads of the tree, and the file that has its command
 READ, COMMAND = ("src", "include", "port/compat", "port/platform"), "port/probe.py"
@@ -60,16 +63,6 @@ INCLUDE_RE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)[">]', re.M)
 SHOWN = 12
 
 
-def load(path, name):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-link = load(ROOT / "port" / "link.py", "port_link_same_objects")
-
-
 # ---- a tree, and the files of it that a compile reads ----
 
 class Tree:
@@ -77,18 +70,18 @@ class Tree:
 
     def __init__(self, root, probe_root=None):
         self.root = Path(root)
-        probe = load(Path(probe_root or root) / COMMAND, "port_probe_of_%s" % hashlib.sha1(str(root).encode()).hexdigest()[:8])
+        probe = load_file(Path(probe_root or root) / COMMAND, "port_probe_of_%s" % hashlib.sha1(str(root).encode()).hexdigest()[:8])
         self.commands = {}
         for build in (MATCHING, GAME):
-            args = argparse.Namespace(compiler="clang", target="msvc-elf", std=None, cc=None, host_headers=False, game_build=False,
+            args = argparse.Namespace(compiler="clang", target="msvc-elf", host_headers=False, game_build=False,
                                       no_game_build=build == MATCHING)
-            self.commands[build] = [c for c in link.base_command(args, probe)[0] if c != "-fsyntax-only"] + COMPARED
+            self.commands[build] = [c for c in base_command(args, probe)[0] if c != "-fsyntax-only"] + COMPARED
         command = self.commands[GAME]
         self.folders = [c[2:] for c in command if c.startswith("-I")]
         self.forced = [command[i + 1] for i, c in enumerate(command) if c == "-include"]
         shims = self.root / "build" / "port" / "shim"
         shims.mkdir(parents=True, exist_ok=True)
-        for name in getattr(probe, "SHIM_HEADERS", link.FALLBACK_SHIM_HEADERS):
+        for name in probe.SHIM_HEADERS:
             if not (shims / name).exists():
                 (shims / name).write_text("")
         self.files = sorted("src/" + p.name for p in (self.root / "src").glob("*.cpp"))
@@ -221,7 +214,7 @@ Found = collections.namedtuple("Found", "changed only differ broken")
 def compile_one(tree, build, name, objects):
     """(the object's parts, None), or (None, the compiler's first error)"""
     path = objects / (re.sub(r"\W", "_", name) + ".o")
-    q = subprocess.run(tree.commands[build] + ["-c", "-o", str(path), name], cwd=str(tree.root), env=link.ENV, capture_output=True,
+    q = subprocess.run(tree.commands[build] + ["-c", "-o", str(path), name], cwd=str(tree.root), env=environment(), capture_output=True,
                        text=True, errors="replace")
     if q.returncode:
         path.unlink(missing_ok=True)
@@ -266,7 +259,7 @@ def told(build, found):
              if not (found.differ or found.broken or found.only) else "%d objects are not the same" % len(found.differ))]
     lines += ["  %s is in one of the two trees only" % name for name in found.only]
     lines += ["  %s %s" % item for item in sorted(found.broken.items())]
-    shown = link.demangle_all(sorted({name for rows in found.differ.values() for _, name in rows if name.startswith("?")}))
+    shown = demangle_all(sorted({name for rows in found.differ.values() for _, name in rows if name.startswith("?")}))
     for name, rows in sorted(found.differ.items()):
         # a function's own table (a switch's) goes with the function
         rows = [(how, part) for how, part in rows if not (part.startswith(".") and part.split(".", 2)[-1] in {p for _, p in rows})]

@@ -22,8 +22,8 @@
    game's functions: an entry calls whatever the game's table holds.
 
    port/link.py compiles this file with PORT_LINK_MEMBER_TABLES defined in
-   a Linux-named link only (GCC, clang's linux target; --no-member-tables
-   leaves it out); otherwise the file is empty, and the port's compiler
+   a Linux-named link only (GCC's, or that of clang's linux target);
+   otherwise the file is empty, and the port's compiler
    never needs it. PORT_LINK_REPLACES(name) marks each object that takes a
    game object's place: link.py reads the marks from this file's object
    and makes the game file's own definition of that name a weak one in the

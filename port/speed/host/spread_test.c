@@ -2,8 +2,6 @@
    pixel's longer side (the anisotropic filter) and the alpha state of a
    stage of mode 6, in the software path (graphics_pixel.c, "the
    anisotropic filter"), a host C test of port/speed/test.py's.
-   It takes graphics_pixel.c in whole and links with graphics_raster.c (the
-   things of other files they read are here).
 
    Each draw covers the target with two triangles or a mesh of small ones,
    on a plane seen at a slant or straight on. Its pixels give one stage's
@@ -21,58 +19,13 @@
    <several> of several reads, <killed> left out, <wrong> wrong, sum <a
    checksum of every pixel>". */
 
-#include "../../graphics/graphics_pixel.c"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../graphics/graphics_plan.h"
 #include "../../runtime/host_faults.h"
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-
-unsigned long port_visibility_serial(void)
-{
-	return 0;
-}
-
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
-
-int PORT_HOST_CALL port_host_fault_stack(void)
-{
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
-}
 
 /* the textures' memory, at this physical address: each a chain of levels */
 #define TEST_PHYSICAL 0x100000u
@@ -83,18 +36,6 @@ static BYTE __attribute__((aligned(4096))) test_memory[TEST_WAITING * 2 * TEST_R
 void *port_video_pointer(DWORD physical)
 {
 	return test_memory + (physical - TEST_PHYSICAL);
-}
-
-int port_format_bits(DWORD format)
-{
-	(void)format;
-	return 32;
-}
-
-int port_format_linear(DWORD format)
-{
-	(void)format;
-	return 0;
 }
 
 int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
@@ -117,19 +58,6 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	out->offset = offset;
 	out->slice = out->size = width * height * 4;
 	return 1;
-}
-
-int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
-{
-	(void)surface;
-	(void)out;
-	return 0;
-}
-
-struct port_resource *port_resource_lookup(void const *header)
-{
-	(void)header;
-	return NULL;
 }
 
 static unsigned long long test_state = 88172645463325252ull;

@@ -16,6 +16,30 @@ static void port_vk_host_reads(void)
 		NULL, 0, NULL);
 }
 
+/* what is recorded ended, for one submission: the commands that go ahead, if
+   there are any, then the frame's. How many buffers; 0 when one could not be
+   ended */
+static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
+{
+	uint32_t count = 0;
+	VkResult ended;
+	port_vk_close_pass();
+	port_vk_queries_copy();
+	port_vk_host_reads();
+	port_vk_recording = 0;
+	ended = vkEndCommandBuffer(port_vk_commands);
+	if (ended == VK_SUCCESS && port_vk_ahead_recording)
+	{
+		buffers[count++] = port_vk_ahead_buffers[port_vk_current];
+		port_vk_ahead_recording = 0;
+		ended = vkEndCommandBuffer(buffers[0]);
+	}
+	if (ended != VK_SUCCESS)
+		return (uint32_t)port_vk_broke(ended, "a command buffer could not be ended");
+	buffers[count++] = port_vk_commands;
+	return count;
+}
+
 /* gives the recorded commands to the host device and waits for them, and
    for any the present gave without a wait; then every ring is
    free again */
@@ -23,8 +47,10 @@ static int port_vk_flush(int why)
 {
 	char const *what;
 	VkResult result;
+	VkCommandBuffer buffers[2];
+	uint32_t given = 0;
 	uint64_t from;
-	int i, given = port_vk_recording;
+	int i;
 	if (port_vk_hung)
 		return 0;
 	if (!port_vk_recording && !port_vk_in_flight)
@@ -38,20 +64,12 @@ static int port_vk_flush(int why)
 	port_vk_drain_count[why]++;
 	port_slow_waits_for(port_vk_drain_words[why]);
 	port_time_enter(PORT_TIME_WAIT);
-	if (port_vk_recording)
+	if (port_vk_recording && !(given = port_vk_commands_end(buffers)))
 	{
-		port_vk_close_pass();
-		port_vk_queries_copy();
-		port_vk_host_reads();
-		port_vk_recording = 0;
-		result = vkEndCommandBuffer(port_vk_commands);
-		if (result != VK_SUCCESS)
-		{
-			port_time_leave();
-			return port_vk_broke(result, "a command buffer could not be ended");
-		}
+		port_time_leave();
+		return 0;
 	}
-	result = port_vk_wait_idle(given ? &port_vk_commands : NULL, &what);
+	result = port_vk_wait_idle(given, buffers, &what);
 	if (result != VK_SUCCESS)
 	{
 		port_time_leave();
@@ -93,24 +111,19 @@ static int port_vk_ring_turn(void)
    for the notes) */
 static int port_vk_give(int present)
 {
+	VkCommandBuffer buffers[2];
 	VkSubmitInfo submit;
 	VkResult result;
+	memset(&submit, 0, sizeof(submit));
 	if (!port_vk_recording)
 		return 1;
-	port_vk_close_pass();
-	port_vk_queries_copy();
-	port_vk_host_reads();
-	port_vk_recording = 0;
-	result = vkEndCommandBuffer(port_vk_commands);
-	if (result != VK_SUCCESS)
-		return port_vk_broke(result, "a command buffer could not be ended");
+	if (!(submit.commandBufferCount = port_vk_commands_end(buffers)))
+		return 0;
 	result = vkResetFences(port_vk_device, 1, &port_vk_fences[port_vk_current]);
 	if (result != VK_SUCCESS)
 		return port_vk_broke(result, "a fence could not be reset");
-	memset(&submit, 0, sizeof(submit));
 	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit.commandBufferCount = 1;
-	submit.pCommandBuffers = &port_vk_commands;
+	submit.pCommandBuffers = buffers;
 	result = vkQueueSubmit(port_vk_queue, 1, &submit, port_vk_fences[port_vk_current]);
 	if (result != VK_SUCCESS)
 		return port_vk_broke(result, "the host device did not take the commands");
@@ -144,6 +157,10 @@ static void port_vk_layout(struct port_vulkan_image *image, uint32_t layout)
 	/* (two copies into an image one after another need their order too) */
 	if (image->layout == layout && layout != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
 		return;
+	/* a clear that waits for the image's next pass comes before whatever
+	   else is done with the image */
+	if (image->clear_waits)
+		port_vk_pass_alone(image);
 	/* every layout but these two may be written in */
 	if (layout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL && layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
 		image->changes = ++port_vk_change_clock;
