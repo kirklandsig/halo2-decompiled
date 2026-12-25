@@ -323,6 +323,13 @@ wide picture, 16:9, which shows more of a level at the sides:
 
     HALO2_PORT_WIDESCREEN = 1
 
+Two can play the campaign on one screen, as in the original game. Three or four can
+as an experiment, for the first cooperative levels: friends played by the computer
+mostly overlook players three and four, and the later levels were not tried. For
+four players, a gamepad each or the keyboard for one of them:
+
+    HALO2_PORT_CAMPAIGN_PLAYERS = 4
+
 F11 or Alt and Enter switch to the full screen and back.
 
 The list of all settings is in port/README.md in the source.

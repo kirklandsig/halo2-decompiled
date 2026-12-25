@@ -455,7 +455,7 @@ they stay under `build/`; delete them once you have looked.
 | --- | --- |
 | `campaign-one` | a new campaign, its difficulty, the pause screen's five entries, save and quit, the saved game, the list of levels |
 | `campaign-two` | two players: the cooperative game's sign-in, its lobby with level and difficulty, each player's pause screen, quit |
-
+| `campaign-four` | the same with four players, which `HALO2_PORT_CAMPAIGN_PLAYERS=4` allows, up to the fourth player's way back to the last save |
 | `campaign-two-saves` | what is kept of one player's campaign and of one with two players |
 | `campaign-later` | a profile that has come to a later level (`--saves-given later`): its saved game, the list of levels, the level before it from its start and the save its own script makes |
 

@@ -53,8 +53,8 @@ def later_levels_lists():
     for way, own, most in (("shared", (6.0, 0.0, 0.0), 300), ("shared", (1.0, 0.0, 0.0), 0),
                            ("shared", (1.0, 0.0, -4.0), 0), ("shared", None, 0), ("new", (6.0, 0.0, 0.0), 0)):
         d = drive.Driver(lambda lines: None, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=" + way]))
-        d.beside_me().own = own
-        waited = next(t for t in range(0, 900, 4) if not d.for_other(1000 + t, (0.0, 0.0, 0.0), ("down10a", 2)))
+        d.beside_me()[0].own = own
+        waited = next(t for t in range(0, 900, 4) if not d.waits_at_edge(1000 + t, (0.0, 0.0, 0.0), ("down10a", 2)))
         assert waited == most, (way, own, waited)
     # whoever stands near is a rock to the planner, but not in every third plan for a goal that has held the unit
     asked = []

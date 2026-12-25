@@ -13,7 +13,7 @@ SIDES = 45.0                # degrees from one side of a control to the next tha
 SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
 SLOW_SPEED = 0.046
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
-# ticks the second player is waited for at a hole's edge: what let the first one down may shut again
+# ticks the others are waited for at a hole's edge: what let the first one down may shut again
 WAITS_FOR_OTHER = 300
 
 
@@ -121,7 +121,7 @@ class LaterSteps:
         wide = place[3] if len(place) > 3 else 3.0
         if flat(pos, place) > wide + 0.4 or abs(pos[2] - place[2]) > 1.5:
             self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place[:3], "near": wide})
-        elif self.for_other(tick, pos, key):
+        elif self.waits_at_edge(tick, pos, key):
             self.later_stop()
         else:
             self.over_the_edge(tick, pos, fw, key, place)
@@ -149,13 +149,12 @@ class LaterSteps:
             place = (pos[0] - uy * side + ux, pos[1] + ux * side + uy, pos[2])
         self.step_to(pos, fw, place, 12, tick, pace=SLOW)
 
-    def for_other(self, tick, pos, key):
-        """In a campaign for two, whether the second player is still on its way to the edge of a hole: near enough to be
-        meant, and not down already."""
-        other, w = getattr(self, "other", None), self.s.get("later_edge")
-        if other is None or other.own is None or not self.o["menus"].startswith("shared") or \
-                not 3.0 < math.dist(other.own, pos) < 25.0 or \
-                other.own[2] < pos[2] - 1.5:
+    def waits_at_edge(self, tick, pos, key):
+        """In a campaign for two or more, whether another player is still on its way to the edge of a hole: near enough
+        to be meant, and not down already."""
+        w, coming = self.s.get("later_edge"), any(
+            o.own is not None and 3.0 < math.dist(o.own, pos) < 25.0 and o.own[2] >= pos[2] - 1.5 for o in self.followers)
+        if not coming or not self.o["menus"].startswith("shared"):
             return False
         if not w or w[0] != key or w[1] > tick:
             w = self.s["later_edge"] = (key, tick)

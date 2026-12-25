@@ -1,17 +1,16 @@
-"""The second player of a campaign for two on one copy, beside the driver's first one.
+"""A player after the first in a campaign on one copy: the second, the third or the fourth, beside the driver's own.
 
-It walks after the first player on the second gamepad, over the places that one has walked, comes right up to it where
-it stands, goes with it into a volume that waits for both, and takes a seat beside it in a vehicle. It never shoots and
-takes no weapon: a run shows what the game does with a player who is only there. two_players.py calls look() at each
-sample; the lines it sends go into the run's script."""
+It walks after the first player on a gamepad of its own, over the places that one has walked, comes right up to it
+where it stands, goes with it into a volume that waits for both players, and takes a seat beside it in a vehicle. It
+never shoots and takes no weapon: a run shows what the game does with a player who is only there. shared_campaign.py
+calls look() at each sample; the lines it sends go into the run's script."""
 import math
 
 from driver.geometry import bearing, half_turn
-from driver.watches import FACING2 as FACING, INDEX2 as INDEX, OFFER2 as OFFER, PLACE2 as PLACE, RIDE2 as RIDE, \
-        RIDE_ON2 as RIDE_ON
-from driver.watches import RIDE_PLACE2 as RIDE_PLACE, SEAT2 as SEAT, triple
+from driver.watches import other_specs, triple
 
-# the kinds of what the game offers that are a seat in a vehicle (OFFER's low half; the high one says which seat)
+NAMES = {2: "second", 3: "third", 4: "fourth"}          # by the gamepad
+# the kinds of what the game offers that are a seat in a vehicle (the offer's low half; the high one says which seat)
 OFFERED = 4, 5, 6
 NOBODY = 0xffffffff
 
@@ -19,7 +18,7 @@ NOBODY = 0xffffffff
 NEAR, STEP, REACHED = 2.5, 0.6, 0.7
 LEVEL = 0.5                                 # and no more over or under it: a ramp can turn back over its own foot
 PUT = 6.0                                   # a player that far from where the last look saw it was put there
-# so near one that has stood for so many ticks: some doors and lifts wait until both are in a volume
+# so near one that has stood for so many ticks: some doors and lifts wait until both players are in a volume
 CLOSE, WAITS = 0.9, 60
 ROOM = 1.6                                  # it gives a first one so much of it that feels for its way
 INSET = 0.4                                 # so far inside a volume that waits for both it stands
@@ -39,16 +38,16 @@ OWN_SIDES = (180, 140, -140, 110, -110)     # the sides of a flying vehicle of i
 # in the air: so many of the trail's places ahead it looks, and so near the first one it waits
 AIR_AHEAD, AIR_NEAR = 14, 8.0
 
-ACTION = "+0 pad 2 press x-button 35t"
+ACTION = "press x-button 35t"
 
 
-class Second:
+class OtherPlayer:
     """Its places: "own" where it is, "first" where the first player is, "trail" the places between them. "sits" is its
     seat as (what it sits in, the seat, what that is on), "car" the vehicle it goes to, "refused" those it got into by
     no side, "air" its flight."""
 
-    def __init__(self, send, log):
-        self.send, self.log = send, log
+    def __init__(self, send, log, pad):
+        self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)
         # its move stick; where the first player stands, and since which tick
         self.stick, self.stands = (0.0, 0.0), None
         self.told, self.falls, self.puts, self.far = None, 0, 0, 0.0
@@ -61,14 +60,32 @@ class Second:
         self.toward, self.nearest, self.aside, self.hopped = None, (0.0, 0), (0, 0.0), -1000
         self.car, self.refused, self.out_at, self.air = None, [], -1000, None
 
+    # ---- its lines
+
+    def send(self, *steps):
+        """Steps of its gamepad into the run's script."""
+        self.send_lines(["+0 pad %d %s" % (self.pad, step) for step in steps])
+
+    def turn_view(self, turn, side, up):
+        """A push of its look stick by the rule `turn` (shared_campaign.py, stick_of_other), so many degrees to the side
+        and up; the ticks it lasts."""
+        stick, ticks = turn(side, up)
+        self.send_lines(["+0 pad %d stick right %.3f %.3f" % (self.pad, *stick),
+                         "+%dt pad %d stick right 0 0" % (ticks, self.pad)])
+        return ticks
+
+    def tell(self, seconds, tick, what):
+        self.log("%.1f s t%d: the %s player %s" % (seconds, tick, self.name, what))
+
     # ---- a look
 
     def look(self, seconds, tick, reads, first, plays=True, close=True, into=None, car=None, turn=None, flight=None):
         """One look. first: the first player's place, None where it has no unit. plays: no scene, no menu. close:
         whether it may come right up to a first one that stands. into: the volume in which a script waits for both. car:
-        what the first one sits in, or one that is the second's own. turn: the rule for the look stick, (degrees to the
-        side, up) to a line and its ticks. flight: "on" while the first one flies, "over" for a while after."""
-        unit, at, faces = reads.get(INDEX), triple(reads.get(PLACE)), triple(reads.get(FACING))
+        what the first one sits in, or one that is this player's own. turn: the rule for the look stick, (degrees to
+        the side, up) to the stick and its ticks. flight: "on" while the first one flies, "over" for a while after."""
+        unit, at, faces = reads.get(self.specs.index), triple(reads.get(self.specs.place)), \
+                triple(reads.get(self.specs.facing))
         if tick is None or not isinstance(unit, int):
             return
         at = self.read_seat(seconds, tick, reads, at if unit & NOBODY != NOBODY else None, car)
@@ -82,8 +99,7 @@ class Second:
         self.follow_first(tick, first)
         if car and car.get("seats") == 1 and car["handle"] not in self.refused:
             self.refused, self.car = self.refused + [car["handle"]], None
-            self.log("%.1f s t%d: the first one's vehicle has one seat for a player: the second goes on foot" % (
-                seconds, tick))
+            self.tell(seconds, tick, "goes on foot: the first one's vehicle has one seat for a player")
         self.far = max(self.far, math.dist(at, first))
         if self.sits is not None:
             self.ride_along(seconds, tick, at, faces, first, plays, car, turn, flight)
@@ -97,25 +113,25 @@ class Second:
             self.stop()
         elif car and car["handle"] not in self.refused and (math.dist(at, car["place"]) < 12.0 if car.get("own") else
                                                             math.dist(at, first) < (CAR_FAR if self.car else 6.0)):
-            offer = reads.get(OFFER)
+            offer = reads.get(self.specs.offer)
             self.board(seconds, tick, at, faces, car, turn, offer if isinstance(offer, int) else 0)
         else:
             self.walk(seconds, tick, at, faces, first, close, into)
 
     def read_seat(self, seconds, tick, reads, at, car):
         """What it sits in, in self.sits. Its place: the vehicle's while it does."""
-        handle, seat, there, under, was = reads.get(RIDE), reads.get(SEAT), triple(reads.get(RIDE_PLACE)), \
-                reads.get(RIDE_ON), self.sits
+        w, was = self.specs, self.sits
+        handle, seat, there, under = reads.get(w.ride), reads.get(w.seat), triple(reads.get(w.ride_place)), \
+                reads.get(w.ride_on)
         self.sits = None
         if at is not None and isinstance(handle, int) and isinstance(seat, int) and there and \
                 handle & 0xffff != 0xffff and seat & 0xffff != 0xffff:
             at, self.sits = there, (handle & NOBODY, seat & 0xffff, under & NOBODY
                                     if isinstance(under, int) else NOBODY)
         if self.sits != was:
-            what = "is out of its seat" if self.sits is None else "sits in seat %d of %s" % (
+            self.tell(seconds, tick, "is out of its seat" if self.sits is None else "sits in seat %d of %s" % (
                 self.sits[1], "something else" if not car or car["handle"] not in (self.sits[0], self.sits[2]) else
-                "the first one's vehicle" if car["handle"] == self.sits[0] else "a gun on the first one's vehicle")
-            self.log("%.1f s t%d: the second player %s" % (seconds, tick, what))
+                "the first one's vehicle" if car["handle"] == self.sits[0] else "a gun on the first one's vehicle"))
             self.car = None
         return at
 
@@ -126,16 +142,15 @@ class Second:
         if at is None:
             if self.own is not None:
                 self.gone, self.own, self.toward, self.falls = tick, None, None, self.falls + 1
-                self.log("%.1f s t%d: the second player has no unit (%d so far)" % (seconds, tick, self.falls))
+                self.tell(seconds, tick, "has no unit (%d so far)" % self.falls)
             return False
         if self.own is None:
-            self.log("%.1f s t%d: the second player has a unit%s%s" % (
-                seconds, tick, ", the level begun or set back" if back else "" if self.gone is None
+            self.tell(seconds, tick, "has a unit%s%s" % (
+                ", the level begun or set back" if back else "" if self.gone is None
                 else ", %d ticks after it had none" % (tick - self.gone), far))
         elif math.dist(at, self.own) > PUT:
             self.puts += 1
-            self.log("%.1f s t%d: the second player was put %.0f away%s" % (
-                seconds, tick, math.dist(at, self.own), far))
+            self.tell(seconds, tick, "was put %.0f away%s" % (math.dist(at, self.own), far))
             if first is not None and math.dist(at, first) < PUT:
                 self.trail = []
         self.own = at
@@ -160,7 +175,7 @@ class Second:
         """The move stick, sent only when it changes: what the game holds stays until then."""
         if (x, y) != self.stick or more:
             self.stick = x, y
-            self.send(["+0 pad 2 stick left %.2f %.2f" % (x, y)] + list(more))
+            self.send("stick left %.2f %.2f" % (x, y), *more)
 
     def stop(self):
         self.toward = None
@@ -211,7 +226,7 @@ class Second:
         if tick < self.aside[0]:
             x, y = round(y * self.aside[1], 1) + 0.0, round(-x * self.aside[1], 1) + 0.0
         elif held > HELD and tick - self.hopped > HOP:
-            self.hopped, more = tick, ["+0 pad 2 tap a-button"]
+            self.hopped, more = tick, ["tap a-button"]
         self.push(x, y, more)
 
     def held_at(self, seconds, tick, at, to):
@@ -223,9 +238,8 @@ class Second:
         if here:
             del self.trail[:here]
         elif self.sides >= SIDES and len(self.trail) > 1:
-            self.log("%.1f s t%d: the second player is held at (%.2f %.2f %.2f) before (%.2f %.2f %.2f): on to the "
-                     "trail's next places" % (
-                (seconds, tick) + at + tuple(to)))
+            self.tell(seconds, tick, "is held at (%.2f %.2f %.2f) before (%.2f %.2f %.2f): on to the trail's next "
+                      "places" % (*at, *to))
             del self.trail[:min(3, len(self.trail) - 1)]
         else:
             self.held_on, self.sides = to, self.sides + 1
@@ -257,20 +271,18 @@ class Second:
         if c is None or c["handle"] != car["handle"] or c["since"] > tick + 60:
             c = self.car = {"handle": car["handle"], "sides": list(OWN_SIDES if car.get("own") else CAR_SIDES),
                             "since": tick, "step": "to", "best": (1e9, tick), "turns": 0, "n": 0}
-            self.log("%.1f s t%d: the second player goes to %s vehicle, %.1f away" % (
-                seconds, tick, whose, math.dist(at, car["place"])))
+            self.tell(seconds, tick, "goes to %s vehicle, %.1f away" % (whose, math.dist(at, car["place"])))
         if not c["sides"]:
-            self.log("%.1f s t%d: the second player found no seat in %s vehicle, from %d sides" % (
-                seconds, tick, whose, len(OWN_SIDES if car.get("own") else CAR_SIDES)))
+            self.tell(seconds, tick, "found no seat in %s vehicle, from %d sides" % (
+                whose, len(OWN_SIDES if car.get("own") else CAR_SIDES)))
             self.refused, self.car = self.refused + [c["handle"]], None
             self.push(0.0, 0.0)
         elif offer & 0xffff in OFFERED and c["step"] != "held":
             self.push(0.0, 0.0)
-            self.send(["+0 pad 2 stick right 0 0", ACTION])
+            self.send("stick right 0 0", ACTION)
             c.update(step="held", since=tick)
-            self.log(
-                "t%d: the second player is offered seat %d and holds the action button, %.1f from the vehicle's middle" % (
-                tick, offer >> 16 & 0xff, math.dist(at[:2], car["place"][:2])))
+            self.tell(seconds, tick, "is offered seat %d and holds the action button, %.1f from the middle of it" % (
+                offer >> 16 & 0xff, math.dist(at[:2], car["place"][:2])))
         elif c["step"] in ("to", "at"):
             walk = self.round_car(tick, at, c, car) if c["step"] == "to" else None
             walk = walk or self.up_to_car(tick, at, c, car)
@@ -327,9 +339,7 @@ class Second:
         side = half_turn(bearing(at, place) - bearing((0.0, 0.0), faces) + CAR_LOOKS[c["n"]])
         up = -15.0 - self.pitch(faces)
         if turn is not None and (abs(side) > 12.0 or abs(up) > 25.0) and c["turns"] < 2:
-            line, ticks = turn(side, up)
-            self.send([line, "+%dt pad 2 stick right 0 0" % ticks])
-            c.update(turns=c["turns"] + 1, since=tick + ticks + CAR_WAIT)
+            c.update(turns=c["turns"] + 1, since=tick + self.turn_view(turn, side, up) + CAR_WAIT)
         elif c["n"] + 1 < len(CAR_LOOKS):
             c.update(n=c["n"] + 1, turns=0)
         else:
@@ -349,7 +359,7 @@ class Second:
         self.stop()
         if plays and not with_first and not 0 <= tick - self.out_at < 90:
             self.out_at = tick
-            self.send([ACTION])
+            self.send(ACTION)
 
     def fly(self, seconds, tick, at, faces, first, turn, over):
         """In a flying vehicle of its own: after the first player over the places that one has flown, the view on them
@@ -357,8 +367,7 @@ class Second:
         if self.air is None or self.air["t"] > tick:
             self.air = {"t": tick, "until": tick, "out": -1000, "last": at, "slow": 0, "back": -1}
             self.trail, self.last = [], None
-            self.log("%.1f s t%d: the second player flies after the first, %.0f away" % (
-                seconds, tick, math.dist(at, first)))
+            self.tell(seconds, tick, "flies after the first, %.0f away" % math.dist(at, first))
         a, trail = self.air, self.trail
         ticks, moved = tick - a["t"], math.dist(at, a["last"])
         a["t"], a["last"] = tick, at
@@ -370,17 +379,14 @@ class Second:
             self.push(0.0, 0.0)
             if tick - a["out"] >= 60:
                 a["out"] = tick
-                self.send(["+0 pad 2 stick right 0 0", ACTION])
-                self.log("%.1f s t%d: the second player gets out of its vehicle, %.1f from the first" % (
-                    seconds, tick, math.dist(at, first)))
+                self.send("stick right 0 0", ACTION)
+                self.tell(seconds, tick, "gets out of its vehicle, %.1f from the first" % math.dist(at, first))
             return
         to = trail[min(AIR_AHEAD, len(trail) - 1)] if trail and not lands else first
         side = half_turn(bearing(at, to) - bearing((0.0, 0.0), faces))
         up = math.degrees(math.atan2(to[2] - at[2], max(math.dist(to[:2], at[:2]), 0.5))) - self.pitch(faces)
         if turn is not None and tick >= a["until"] and max(abs(side), abs(up)) > 4.0:
-            line, n = turn(max(-60.0, min(60.0, side)), max(-40.0, min(40.0, up)))
-            a["until"] = tick + n + 2
-            self.send([line, "+%dt pad 2 stick right 0 0" % n])
+            a["until"] = tick + 2 + self.turn_view(turn, max(-60.0, min(60.0, side)), max(-40.0, min(40.0, up)))
         ahead = 0.0 if abs(side) > 70.0 or not over and math.dist(at, first) < AIR_NEAR else 0.5 if over and \
                 off < 10.0 else 1.0
         a["slow"] = a["slow"] + ticks if ahead and moved < 0.02 * ticks else 0
@@ -390,7 +396,7 @@ class Second:
 
     def words(self):
         """For the log's status line."""
-        return "the second player: %s, %d falls, put %d times, %.0f away at the most" % (
-            "no unit" if self.own is None else "%sat (%.2f %.2f %.2f)" % (
+        return "the %s player: %s, %d falls, put %d times, %.0f away at the most" % (
+            self.name, "no unit" if self.own is None else "%sat (%.2f %.2f %.2f)" % (
                     ("in seat %d " % self.sits[1] if self.sits else "",) + self.own),
             self.falls, self.puts, self.far)

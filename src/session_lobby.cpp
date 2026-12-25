@@ -52,6 +52,9 @@
 #include "game_loop_status.h"
 #include "session_joining_screen.h"
 #include "render_device.h"
+#if GAME_BUILD // how many players a campaign on one screen takes
+#include "campaign_players.h"
+#endif
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -1919,7 +1922,11 @@ long session_lobby_get_status(real *progress)
 					}
 				}
 			}
+#if GAME_BUILD /* three or four on one screen, where the player asks for them */
+			if (ready < 2 || ready > port_campaign_players() || present != ready)
+#else
 			if (ready != 2 || present != ready)
+#endif
 			{
 				result = 7;
 			}

@@ -96,11 +96,9 @@ class Beside:
                          mod.parse_opts(self.own["--opt"]))
         if old:
             new.s, new.sent, self.wanted = old.s, old.sent, tuple(mod.WATCHES)
-            trail = getattr(old, "other", None)
-            if trail is not None:           # (the second player's)
-                now = new.beside_me()
-                now.__dict__.update((k, v) for k, v in vars(trail).items() if k in vars(now) and
-                                    k not in ("send", "log"))
+            for was, now in zip(old.followers, new.beside_me() if old.followers else ()):     # (the other players' trails)
+                now.__dict__.update((k, v) for k, v in vars(was).items() if k in vars(now) and
+                                    k not in ("send_lines", "log", "specs"))
         self.log.write("beside: drive.py %s\n" % ("loaded again" if old else "loaded"))
         return new
 

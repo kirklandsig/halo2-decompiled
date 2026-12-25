@@ -13,10 +13,11 @@
    card, sound device, gamepad and network, the mouse, the keys and the log. The
    port shows and plays the game as the console did, so what changes its picture,
    its sound or its play is no setting of a player's; where a test needs it, it
-   is a variable of the environment, under GROUP_VARIABLES. Two are settings all
-   the same, both off until a player asks for them: the wide picture, which the
-   console had among its own settings, outside the game, and aiming with the
-   mouse itself, as the console had no mouse.
+   is a variable of the environment, under GROUP_VARIABLES. Three are settings
+   all the same, each off until a player asks for it: the wide picture, which the
+   console had among its own settings, outside the game; aiming with the mouse
+   itself, as the console had no mouse; and, as an experiment, a campaign for
+   three or four on one screen.
 
    To add one, add its line here, run settings_test.py --write, and read it in
    the code with port_setting (host_settings.h).
@@ -113,6 +114,10 @@ SETTING("HALO2_PORT_GAMEPAD_SWAP_XY", "0|1", "")
 ROW("lines for a pad of another layout, in the form of SDL's list of game controllers; the same in a file")
 SETTING("HALO2_PORT_GAMEPAD_MAP", "*", "")
 SETTING("HALO2_PORT_GAMEPAD_MAP_FILE", "file", "")
+
+GROUP("The campaign on one screen", "runtime")
+ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. It is for the first cooperative levels: friends played by the computer mostly overlook players three and four, and the later levels were not tried")
+SETTING("HALO2_PORT_CAMPAIGN_PLAYERS", "2|3|4", "2")
 
 GROUP("The log", "runtime")
 ROW("`0`: no log on Linux, and no message windows on either system")

@@ -13,4 +13,11 @@ bool __fastcall player_teleport_biped(long player_index, long target_index, poin
 void __stdcall player_relocate_on_bsp_switch(
 	long player_index, long target_index, point3f const *position, point3f const *alternate);
 
+#if GAME_BUILD
+/* For a campaign of three or four players on one screen, whose levels are made for two (campaign_players.h). */
+long campaign_find_unit_to_start_beside(long player_index);
+void campaign_players_follow_placed_unit(long unit_index);
+void campaign_players_hide_with_unit(long unit_index, bool hidden);
+#endif
+
 #endif

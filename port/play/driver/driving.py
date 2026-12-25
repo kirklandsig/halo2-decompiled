@@ -53,10 +53,9 @@ class Driving:
             return False
         r = self.ride_so_far(seconds, tick, pos, seat)
         self.ride_goals(seconds, tick, reads, pos)
-        other = getattr(self, "other", None)
-        if other is not None and not r["went"] and other.comes(seat["handle"], pos) and 0 <= tick - r["t0"] < 1500:
+        if not r["went"] and 0 <= tick - r["t0"] < 1500 and any(o.comes(seat["handle"], pos) for o in self.followers):
             r["tick"], r["last"] = tick, pos
-            # (nothing is pushed until the second one sits in it too, or has given it up)
+            # (nothing is pushed until the others sit in it too, or have given it up)
             return True
         ticks, moved = tick - r["tick"], flat(pos, r["last"])
         if not ticks:

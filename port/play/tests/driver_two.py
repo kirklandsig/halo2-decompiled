@@ -1,11 +1,13 @@
-"""A campaign for two: the second player, and flights."""
+"""A campaign for two and more: the other players, and flights."""
 import argparse
 import math
 import struct
 
-from driver import conditions, geometry, later_rides, levels, second_player, two_players, watches
+from driver import conditions, geometry, later_rides, levels, other_player, shared_campaign, watches
 from driver.levels import later, level3, level7
 from tests.common import check, line, load_drive
+
+SECOND = watches.other_specs(2)         # what is read of the second player
 
 
 @check
@@ -17,13 +19,13 @@ def second_player_walks_after_the_first():
     def world(steps, first, wall=lambda a, b: False, plays=lambda t: True, own=(0.0, 0.0, 0.0), faces=(0.0, 1.0, 0.0),
               ticks=lambda t: t, **more):
         sent, logs, at, stick, seen = [], [], own, (0.0, 0.0), []
-        two = second_player.Second(sent.append, logs.append)
+        two = other_player.OtherPlayer(sent.append, logs.append, 2)
         for t in range(0, steps, 4):
             own_ = own if callable(own) else None
             at = own_(t, at) if own_ else at
-            reads = {second_player.INDEX: 0xffffffff - (1 << 32) if at is None else 0x12340005,
-                     second_player.PLACE: at and struct.pack("<3f", *at),
-                     second_player.FACING: struct.pack("<3f", *faces)}
+            reads = {SECOND.index: 0xffffffff - (1 << 32) if at is None else 0x12340005,
+                     SECOND.place: at and struct.pack("<3f", *at),
+                     SECOND.facing: struct.pack("<3f", *faces)}
             del sent[:]
             two.look(t / 30.0, ticks(t), reads, first(t), plays(t), **more)
             for l in [l for lines in sent for l in lines]:
@@ -47,61 +49,61 @@ def second_player_walks_after_the_first():
     wall = lambda a, b: (a[0] < 6.0) != (b[0] < 6.0) and b[1] < 8.0
     for faces in ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (-0.6, -0.8, 0.1)):
         two, logs, seen, stick = world(1200, go, wall, faces=faces)
-        assert math.dist(two.own, (12.0, 10.0, 0.0)) < second_player.CLOSE and stick == (0.0, 0.0) and not seen, \
+        assert math.dist(two.own, (12.0, 10.0, 0.0)) < other_player.CLOSE and stick == (0.0, 0.0) and not seen, \
                 (faces, two.own, stick, seen)
         assert two.falls == two.puts == 0, two.words()
     # a ramp that turns back over its own foot: up by its far end, not straight at the place overhead
     up = lambda x, y: 0.06 * x if y < 0.25 else 0.5 + 0.06 * (8.0 - max(x, 0.0))
     path = [(0.5 * k, 0.0) for k in range(17)] + [(8.0 - 0.5 * k, 0.4) for k in range(27)]
-    two, sent = second_player.Second(lambda lines: sent.extend(lines), lambda text: None), []
+    two, sent = other_player.OtherPlayer(lambda lines: sent.extend(lines), lambda text: None, 2), []
     for x, y in path:
-        two.look(0.0, 100, {second_player.INDEX: 5, second_player.PLACE: struct.pack("<3f", 0.0, 0.0, 0.0),
-                            second_player.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}, (x, y, up(x, y)))
+        two.look(0.0, 100, {SECOND.index: 5, SECOND.place: struct.pack("<3f", 0.0, 0.0, 0.0),
+                            SECOND.facing: struct.pack("<3f", 1.0, 0.0, 0.0)}, (x, y, up(x, y)))
     assert len(two.trail) >= 15 and two.trail[0][2] < 0.1 and sent[-1] == "+0 pad 2 stick left 0.00 1.00", \
             (two.trail[:3], sent[-2:])
     # fallen off a ramp onto the floor below: not after the places overhead, but on where the trail comes down to that
     # floor
-    two = second_player.Second(lambda lines: None, lambda text: None)
+    two = other_player.OtherPlayer(lambda lines: None, lambda text: None, 2)
     ramp = [(0.0, 1.0 * k, -0.3 * k) for k in range(11)] + [(1.0 * k, 10.0, -3.0) for k in range(1, 6)]
     for k in range(200):
-        two.look(k * 0.13, 4 * k, {second_player.INDEX: 5, second_player.PLACE: struct.pack("<3f", 1.0, 2.0, -3.0),
-                                   second_player.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}, ramp[min(k, 15)])
+        two.look(k * 0.13, 4 * k, {SECOND.index: 5, SECOND.place: struct.pack("<3f", 1.0, 2.0, -3.0),
+                                   SECOND.facing: struct.pack("<3f", 1.0, 0.0, 0.0)}, ramp[min(k, 15)])
         if k == 20:
             assert two.trail[0] == ramp[0], two.trail
-    assert abs(two.trail[0][2] + 3.0) < second_player.LEVEL and two.trail[0][1] >= 9.0, two.trail
+    assert abs(two.trail[0][2] + 3.0) < other_player.LEVEL and two.trail[0][1] >= 9.0, two.trail
     # a scene: the stick let go, and on afterwards; a curb that holds it: a hop, and another only later
     two, _, _, stick = world(600, lambda t: (20.0, 0.0, 0.0), plays=lambda t: t < 60)
     assert stick == (0.0, 0.0) and 1.0 < two.own[0] < 6.0, two.own
     two, _, seen, _ = world(400, lambda t: (20.0, 0.0, 0.0), wall=lambda a, b: b[0] > 3.0)
     assert 2 <= len(seen) <= 6 and all("tap a-button" in l for _, l in seen) and \
-            min(b[0] - a[0] for a, b in zip(seen, seen[1:])) > second_player.HOP, seen
+            min(b[0] - a[0] for a, b in zip(seen, seen[1:])) > other_player.HOP, seen
     # near one that goes on it keeps its distance, and comes right up to one that stands: some of the levels' scripts
     # wait for both in a volume
-    for ends, least, most in ((400, 0.0, second_player.CLOSE), (10000, 1.8, second_player.NEAR + 0.6)):
+    for ends, least, most in ((400, 0.0, other_player.CLOSE), (10000, 1.8, other_player.NEAR + 0.6)):
         two, _, _, stick = world(600, lambda t: (0.03 * min(t, ends), 0.0, 0.0))
         assert least <= math.dist(two.own, two.first) <= most and (stick == (0.0, 0.0) or ends > 600), \
                 (ends, two.own, two.first, stick)
     two, _, _, stick = world(600, lambda t: (min(0.03 * t, 12.0), 0.0, 0.0), close=False)
-    assert 1.8 <= math.dist(two.own, two.first) <= second_player.NEAR + 0.6 and stick == (0.0, 0.0), \
+    assert 1.8 <= math.dist(two.own, two.first) <= other_player.NEAR + 0.6 and stick == (0.0, 0.0), \
             "in the way of one that searches"
     # (and out of its way where it had come right up to it before, with a wall behind it too)
     for wall in (lambda a, b: False, lambda a, b: b[0] < -0.5):
         two, _, _, stick = world(600, lambda t: (0.6, 0.0, 0.0), wall=wall, close=False)
-        assert second_player.ROOM <= math.dist(two.own, two.first) <= second_player.NEAR and stick == (0.0, 0.0), \
+        assert other_player.ROOM <= math.dist(two.own, two.first) <= other_player.NEAR and stick == (0.0, 0.0), \
                 (two.own, stick)
     # a post in the straight line, which no hop gets it over: round it by steps to the sides,
     # whichever side it is wider on
     for low, high in ((-0.4, 2.0), (-2.0, 0.4)):
         post = lambda a, b: 3.0 < b[0] < 3.6 and low < b[1] < high
         two, logs, _, _ = world(1200, lambda t: (min(0.066 * t, 12.0), 0.0, 0.0), wall=post)
-        assert math.dist(two.own, (12.0, 0.0, 0.0)) < second_player.NEAR + 0.5, (low, two.own, logs)
+        assert math.dist(two.own, (12.0, 0.0, 0.0)) < other_player.NEAR + 0.5, (low, two.own, logs)
     # and a place of the trail that nobody gets to (the first one was thrown there): left out after a while, and told
     odd = lambda t: (0.066 * t, 0.0, 0.0) if t < 60 else (4.0, 4.0,
                                                           0.0) if t < 72 else (min(6.0 + 0.066 * (t - 72),
                                                                                    12.0), 0.0, 0.0)
     pen = lambda a, b: math.dist(b[:2], (4.0, 4.0)) < 1.5
     two, logs, _, _ = world(1800, odd, wall=pen)
-    assert math.dist(two.own, (12.0, 0.0, 0.0)) < second_player.NEAR + 0.5 and any("next places" in l for l in logs), \
+    assert math.dist(two.own, (12.0, 0.0, 0.0)) < other_player.NEAR + 0.5 and any("next places" in l for l in logs), \
             (two.own, logs)
     # a fall, the return beside the first, and a script that puts it on ahead: told, and counted
     def fate(t, at):
@@ -125,15 +127,34 @@ def second_player_walks_after_the_first():
     # without a unit for the first player it stands, and places that cannot be read are no places
     two, _, _, stick = world(200, lambda t: None)
     assert stick == (0.0, 0.0) and two.own == (0.0, 0.0, 0.0)
-    assert second_player.triple((0.0, float("nan"), 1.0)) is None and second_player.triple(None) is None
+    assert watches.triple((0.0, float("nan"), 1.0)) is None and watches.triple(None) is None
     drive = load_drive()
-    assert all(w in drive.WATCHES for w in watches.READS2)
+    assert SECOND.index.endswith("->0x248") and SECOND.offer.endswith("->0x114"), SECOND
+    # the third and the fourth: each its own record, unit, gamepad and name, as many as the players option says
+    for pad, name, record, offer in ((3, "third", 0x464, 0x1a8), (4, "fourth", 0x680, 0x23c)):
+        w, sent, logs = watches.other_specs(pad), [], []
+        assert w.index.endswith("->0x%x" % record) and w.offer.endswith("->0x%x" % offer) and not set(w) & set(SECOND), w
+        other_player.OtherPlayer(sent.extend, logs.append, pad).look(
+            0.0, 100, {w.index: 5, w.place: struct.pack("<3f", 0.0, 0.0, 0.0),
+                       w.facing: struct.pack("<3f", 1.0, 0.0, 0.0)}, (9.0, 0.0, 0.0))
+        assert sent == ["+0 pad %d stick left 0.00 1.00" % pad] and "the %s player has a unit" % name in logs[0], \
+                (sent, logs)
+    assert all(w in drive.WATCHES for pad in (2, 3, 4) for w in watches.other_specs(pad))
+    for players in (2, 3, 4):
+        d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["players=%d" % players]))
+        assert [other.pad for other in d.beside_me()] == list(range(2, players + 1))
+    for bad in ("1", "5", "two"):
+        try:
+            drive.parse_opts(["players=" + bad])
+            raise AssertionError("taken: players=%s" % bad)
+        except ValueError:
+            pass
     # the driver lets it come close but where the first one searches, and there too in the volumes that wait for both
     assert set(g for g in levels.FOR_BOTH if g < 1000) - {23} <= set(level3.GOALS)
     d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
     asked = []
     d.memory, d.play, d.moving = lambda address, size: None, lambda *more: None, lambda *more: None
-    d.other = argparse.Namespace(look=lambda *more, **how: asked.append(how["close"]), words=lambda: "")
+    d.followers = [argparse.Namespace(look=lambda *more, **how: asked.append(how["close"]), words=lambda: "", pad=2)]
     for n, (goal, search, room) in enumerate(((13, None, -1000), (13, {"goal": 13}, -1000), (26, {"goal": 26}, -1000),
                                               (22, None, -1000), (13, None, 3115), (13, None, 3000))):
         # (the menus are forgotten at a level's start)
@@ -156,24 +177,24 @@ def second_player_rides_and_waits_with_the_first():
         """The vehicle 2.0 round stands at (3, 0), its front along x; its seat is offered within 40 degrees of the side
         door, to one that looks so far beside its middle."""
         sent, logs, stick, face, sits, held, turning = [], [], (0.0, 0.0), 90.0, None, None, 0.0
-        two = second_player.Second(sent.append, logs.append)
+        two = other_player.OtherPlayer(sent.append, logs.append, 2)
         car = {"handle": 0x50007, "seat": 0, "place": (3.0, 0.0, 0.0), "forward": (1.0, 0.0, 0.0), "seats": seats}
         for t in range(0, steps, 4):
             here = at if sits is None else (0.1, 0.4, 0.2)
-            reads = {second_player.INDEX: 5, second_player.PLACE: struct.pack("<3f", *here),
-                     second_player.FACING: struct.pack("<3f", math.cos(math.radians(face)),
+            reads = {SECOND.index: 5, SECOND.place: struct.pack("<3f", *here),
+                     SECOND.facing: struct.pack("<3f", math.cos(math.radians(face)),
                                                        math.sin(math.radians(face)), 0.0),
-                     second_player.RIDE: 0xffffffff if sits is None else car["handle"], second_player.SEAT: 0xffff
-                     if sits is None else sits, second_player.RIDE_PLACE: struct.pack("<3f", *car["place"])}
+                     SECOND.ride: 0xffffffff if sits is None else car["handle"], SECOND.seat: 0xffff
+                     if sits is None else sits, SECOND.ride_place: struct.pack("<3f", *car["place"])}
             way, looks = math.degrees(math.atan2(at[1], at[0] - 3.0)), \
                     (math.degrees(math.atan2(-at[1], 3.0 - at[0])) - face + 180.0) % 360.0 - 180.0
             offered = sits is None and door is not None and abs((way - door + 180.0) % 360.0 - 180.0) < 40.0 and \
                     abs(looks - view) < 25.0 and math.dist(at[:2], (3.0, 0.0)) < 1.5
-            reads[second_player.OFFER] = 1 << 16 | 5 if offered else 0
+            reads[SECOND.offer] = 1 << 16 | 5 if offered else 0
             del sent[:]
             off = leaves is not None and t >= leaves
             two.look(t / 30.0, t, reads, car["place"] if not off else (9.0, 0.0, 0.0), car=None if off else car,
-                     turn=lambda side, up: ("+0 pad 2 stick right %.3f 0" % side, 4))
+                     turn=lambda side, up: ((side, 0.0), 4))
             for l in [l for lines in sent for l in lines]:
                 w = l.split()
                 assert w[1:3] == ["pad", "2"], l
@@ -210,7 +231,7 @@ def second_player_rides_and_waits_with_the_first():
             sum("no seat" in l for l in logs) == 1, logs
     two, logs, sits, at = ride(90, leaves=2000)
     assert sits is None and any("is out of its seat" in l for l in logs) and \
-            math.dist(at, (9.0, 0.0, 0.0)) < second_player.NEAR + 0.5, (logs, at)
+            math.dist(at, (9.0, 0.0, 0.0)) < other_player.NEAR + 0.5, (logs, at)
     # a vehicle's seats: those to board it from and those that no player may take are not a comrade's (flags as
     # three of the game's have them)
     d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None)
@@ -223,13 +244,13 @@ def second_player_rides_and_waits_with_the_first():
     assert d.seats_for_players({}) is None
     # a volume 1.0 long that the first one stands at the near end of: the second goes into it
     # beside it, not up to its back
-    two, stick, at = second_player.Second(lambda lines: sent.extend(lines), lambda text: None), (0.0, 0.0), \
+    two, stick, at = other_player.OtherPlayer(lambda lines: sent.extend(lines), lambda text: None, 2), (0.0, 0.0), \
             (0.0, 0.0, 0.0)
     b = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (4.9, -2.0, -1.0), (1.0, 4.0, 3.0)
     for t in range(0, 900, 4):
         sent = []
-        two.look(t / 30.0, t, {second_player.INDEX: 5, second_player.PLACE: struct.pack("<3f", *at),
-                               second_player.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}, (5.0, 0.0, 0.0), into=b)
+        two.look(t / 30.0, t, {SECOND.index: 5, SECOND.place: struct.pack("<3f", *at),
+                               SECOND.facing: struct.pack("<3f", 1.0, 0.0, 0.0)}, (5.0, 0.0, 0.0), into=b)
         for l in sent:
             stick = (float(l.split()[5]), float(l.split()[6])) if "stick left" in l else stick
         to = at[0] + 0.26 * stick[1], at[1] - 0.26 * stick[0], 0.0
@@ -243,11 +264,11 @@ def second_player_rides_and_waits_with_the_first():
                  for f, v in zip(watches.BOX_FIELDS, ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (4.9, -2.0, -1.0),
                                                       (1.0, 4.0, 3.0))))
     assert n in levels.FOR_BOTH and geometry.box(reads, 27) is not None
-    for comes, most in ((300, 300 + two_players.BOTH_FOR + 8), (10 ** 6, two_players.BOTH_MOST + 8)):
+    for comes, most in ((300, 300 + shared_campaign.BOTH_FOR + 8), (10 ** 6, shared_campaign.BOTH_MOST + 8)):
         logs = []
         d = drive.Driver(lambda lines: 1, lambda: "", logs.append, opts=drive.parse_opts(["menus=shared"]))
         d.s.update(later=112, level=9)
-        two = d.beside_me()
+        two, = d.beside_me()
         assert not d.both(1.0, 1000, reads, (0.0, 0.0, 0.0))
         t = 0
         while t < 4000:
@@ -339,7 +360,7 @@ def flights_for_one_and_for_two():
                                    "stick": staticmethod(lambda x, y: (x, y)), "deflection": lambda self, k, e, t,
                                    held=0.0: e})()
         d.look_to = lambda *a, **k: False
-        d.turn_other = lambda side, up: ("+0 pad 2 stick right %.3f %.3f" % (-side, up), 2)
+        d.stick_of_other = lambda side, up: ((-side, up), 2)
         d.running_pace = lambda: 30.0
         d.later_go = lambda seconds, tick, reads, pos, fw, key, to: d.push(pos, fw, to["point"], 6, tick, "later")
         later.LEVELS[4] = level
@@ -367,13 +388,13 @@ def flights_for_one_and_for_two():
                 cars[6][:] = 3.0, 12.0, 0.5
                 continue
             if two:
-                mine = {second_player.INDEX: 9, second_player.PLACE: struct.pack("<3f", *other.at),
-                        second_player.FACING: struct.pack("<3f", *other.ahead()), second_player.RIDE: seat(other) or
-                        0xffffffff, second_player.SEAT: 0xffff if other.car is None else 0,
-                        second_player.RIDE_PLACE: struct.pack("<3f", *other.at), second_player.OFFER: 5
+                mine = {SECOND.index: 9, SECOND.place: struct.pack("<3f", *other.at),
+                        SECOND.facing: struct.pack("<3f", *other.ahead()), SECOND.ride: seat(other) or
+                        0xffffffff, SECOND.seat: 0xffff if other.car is None else 0,
+                        SECOND.ride_place: struct.pack("<3f", *other.at), SECOND.offer: 5
                         if offer(other) else 0}
-                d.beside_me().look(tick / 30.0, tick, mine, tuple(one.at), car=d.s.get("other_car") or d.s["seat"],
-                                   turn=d.turn_other, flight=d.flight(tick))
+                d.beside_me()[0].look(tick / 30.0, tick, mine, tuple(one.at), car=d.s.get("other_car") or d.s["seat"],
+                                   turn=d.stick_of_other, flight=d.flight(tick))
             if goal != "over" and not d.later_air(tick / 30.0, tick, reads, tuple(one.at), one.ahead()):
                 d.later_walk(tick / 30.0, tick, reads, tuple(one.at), one.ahead(), goal)
             for u in (one, other):
@@ -401,7 +422,7 @@ def flights_for_one_and_for_two():
                         math.dist(other.at[:2], one.at[:2]) < 4.0, (landed, other.at, one.at, logs[-8:])
                 assert any("goes to its own vehicle" in l for l in logs) and \
                         any("flies after the first" in l for l in logs), logs
-                assert d.beside_me().falls == 0
+                assert d.second.falls == 0
         # offered from one side only, whichever: round the vehicle to it, never over it
         for door in later_rides.SIDES:
             d, one, other, landed, most, seen, logs, tick = fly(False, door=door)

@@ -12,6 +12,9 @@
 #include "session_options.h"
 #include "main_map_transitions.h"
 #include "network_session_host_and_peers.h"
+#if GAME_BUILD // how many players a campaign on one screen takes
+#include "campaign_players.h"
+#endif
 
 // The union gives the game defaults and the session settings the same storage.
 union s_session_options_storage
@@ -106,7 +109,11 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
         machine = *(const s_session_machine *)((const byte *)member + 0xa);
         if (difficulty != NONE)
         {
+#if GAME_BUILD /* three or four on one screen, where the player asks for them */
+            if (total_players > port_campaign_players())
+#else
             if (total_players > 2)
+#endif
                 can_start = false;
             if (machine_count > 1)
                 can_start = false;

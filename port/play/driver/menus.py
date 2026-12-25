@@ -7,7 +7,8 @@ from driver.levels import later
 
 MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
 # What the menus option asks for: a new profile's first level; the saved game of a kept profile; the level its level
-# list opens on; the campaign for two new players on one copy; and the same for two kept profiles
+# list opens on; the campaign for new players on one copy, as many as the players option says; and the same for kept
+# profiles
 MENU_WAYS = ("new", "saved", "levels", "shared", "shared-kept")
 # What each screen on the way of one player gets, by its number: its name, a button, and the row its list's
 # focus is moved to first, for each of the first three ways ("difficulty": the row of the one asked for;
@@ -22,19 +23,18 @@ MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a
 TITLE, PROFILES, KEYBOARD, MAIN_MENU, SIGN_IN, NEW_PROFILE, LOBBY, SETTINGS, LEVEL_LIST, DIFFICULTIES, WAIT = \
     0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xb, 0xc, 0xd1
 SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobby", SETTINGS: "lobby's settings"}
-# The way of two new players, by the main menu's split screen entry and its lobby, which is switched to the campaign:
+# The way of several players, by the main menu's split screen entry and its lobby, which is switched to the campaign:
 # (screen, gamepad, button, the row its list's focus is moved to first), in their order. "difficulty" is the row of the
 # one asked for, which with none asked for leaves its screens out; "level" the row of the one that the resume option
 # names, the same way. The lobby's two entries stand side by side and are no list: a d-pad press there is answered by
 # the focus going to another widget
-SHARED = ((TITLE, 1, "start-button", None), (PROFILES, 1, "a-button", 0), (KEYBOARD, 1, "start-button", None),
-          (MAIN_MENU, 1, "a-button", 2), (SIGN_IN, 2, "a-button", None), (PROFILES, 2, "a-button", 0),
-          (KEYBOARD, 2, "start-button", None), (NEW_PROFILE, 2, "b-button", None),
-          (SIGN_IN, 1, "a-button", None), (LOBBY, 1, "dpad-right", None), (LOBBY, 1, "a-button", None),
-          (SETTINGS, 1, "a-button", 3), (LOBBY, 1, "a-button", "level"), (SETTINGS, 1, "a-button", "level 0"),
-          (LEVEL_LIST, 1, "a-button", "level"), (LOBBY, 1, "a-button", "difficulty"),
-          (SETTINGS, 1, "a-button", "difficulty 1"), (DIFFICULTIES, 1, "a-button", "difficulty"),
-          (LOBBY, 1, "dpad-left", None), (LOBBY, 1, "a-button", None))
+SHARED_TITLE = ((TITLE, 1, "start-button", None), (PROFILES, 1, "a-button", 0), (KEYBOARD, 1, "start-button", None),
+                (MAIN_MENU, 1, "a-button", 2))
+SHARED_LOBBY = ((SIGN_IN, 1, "a-button", None), (LOBBY, 1, "dpad-right", None), (LOBBY, 1, "a-button", None),
+                (SETTINGS, 1, "a-button", 3), (LOBBY, 1, "a-button", "level"), (SETTINGS, 1, "a-button", "level 0"),
+                (LEVEL_LIST, 1, "a-button", "level"), (LOBBY, 1, "a-button", "difficulty"),
+                (SETTINGS, 1, "a-button", "difficulty 1"), (DIFFICULTIES, 1, "a-button", "difficulty"),
+                (LOBBY, 1, "dpad-left", None), (LOBBY, 1, "a-button", None))
 # seconds a screen is up before its press, and to the same press again when it changed nothing
 MENU_SHOWN, MENU_AGAIN = 1.5, 15.0
 MENU_TITLE = 215                            # the title takes no start before this tick
@@ -50,8 +50,17 @@ MOVES_MOST = 12                             # presses of the direction pad to br
 FILM_AGAIN = 2.0                            # seconds from one press that is to end a film to the next
 
 
+def shared_steps(players):
+    """The steps of that way for so many: between the title's and the lobby's the other gamepads sign in, one after the
+    other."""
+    sign_in = tuple((screen, pad, button, row) for pad in range(2, players + 1) for screen, button, row in (
+        (SIGN_IN, "a-button", None), (PROFILES, "a-button", 0), (KEYBOARD, "start-button", None),
+        (NEW_PROFILE, "b-button", None)))
+    return SHARED_TITLE + sign_in + SHARED_LOBBY
+
+
 def shared_row(goal):
-    """The row of the level a goal belongs to in the list that the lobby of a campaign for two offers (its first is the
+    """The row of the level a goal belongs to in the list that the lobby of a shared campaign offers (its first is the
     third level), or None for no goal."""
     lists = [level.GOALS for level in levels.WITH_WAYS] + [level["goals"] for level in later.LEVELS.values()]
     return next((i for i, goals in enumerate(lists) if goal in goals), None)
@@ -78,7 +87,7 @@ class Menus:
         if reads.get(watches.GAME_STATE) == watches.CAMPAIGN_STATE and m["presses"]:
             s["menus_done"] = True
             self.log("%.1f s: the campaign%s is on after %d presses by their screens" % (
-                seconds, " for two" if way.startswith("shared") else "", m["presses"]))
+                seconds, " for %d" % self.o["players"] if way.startswith("shared") else "", m["presses"]))
         elif way.startswith("shared"):
             self.press_shared(m, seconds, tick, reads, difficulty, way == "shared-kept")
         else:
@@ -118,11 +127,11 @@ class Menus:
         m["line"] = self.send(["+0 tap %s" % button])       # (a tap: one press, however slow a frame is)
 
     def press_shared(self, m, seconds, tick, reads, difficulty, kept):
-        """The way of two players: the steps of SHARED in their order. A step is made when its screen is in
-        front, and is over when another screen is there, or the focus on another widget; one whose screen has
-        gone already is left out."""
-        order = shared_row(self.o["resume"])
-        steps = [k for k in SHARED if (difficulty or not str(k[3]).startswith("difficulty")) and
+        """The way of several players: shared_steps in their order. A step is made when its screen is in front,
+        and is over when another screen is there, or the focus on another widget; one whose screen has gone
+        already is left out."""
+        order, shared = shared_row(self.o["resume"]), shared_steps(self.o["players"])
+        steps = [k for k in shared if (difficulty or not str(k[3]).startswith("difficulty")) and
                  (order is not None or not str(k[3]).startswith("level"))]
         if kept:        # (each takes the list's second row: it leaves out a profile that is signed in already)
             steps = [k[:3] + (1,) if k[0] == PROFILES else k for k in steps if k[0] not in (KEYBOARD, NEW_PROFILE)]
@@ -136,7 +145,7 @@ class Menus:
             if was[0] != screen or button.startswith("dpad") and was[1] != focus:
                 m.update(step=m["step"] + 1, made_on=None, at=-1e9)
         up, in_menus = seconds - m["since"] >= MENU_SHOWN, reads.get(watches.GAME_STATE) == watches.MENU_STATE
-        if in_menus and screen in MENUS and all(screen != step[0] for step in SHARED):
+        if in_menus and screen in MENUS and all(screen != step[0] for step in shared):
             if up and seconds - m["row_at"] >= MENU_AGAIN:          # (a dialog, or the question whether to sign in)
                 name, button, _ = MENUS[screen]
                 m["row_at"] = seconds
@@ -155,7 +164,7 @@ class Menus:
         _, pad, button, want = steps[k]
         want = {"difficulty 1": 1, "difficulty": MENU_LEVELS.index(difficulty) if difficulty and screen == DIFFICULTIES
                 else None, "level 0": 0, "level": order if screen == LEVEL_LIST else None}.get(want, want)
-        word, row = "pad 2 " if pad == 2 else "", self.menu_row(focus) if want is not None else None
+        word, row = "pad %d " % pad if pad > 1 else "", self.menu_row(focus) if want is not None else None
         if want is not None and row != want and m["moves"] < MOVES_MOST:
             if row is not None:
                 m["moves"], m["row_at"] = m["moves"] + 1, seconds

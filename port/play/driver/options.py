@@ -7,6 +7,7 @@ DEFAULTS = {
     # ---- where the run begins
     # the way through the menus, each press made once its screen is up: one of MENU_WAYS, with a difficulty after a colon
     "menus": "",
+    "players": 2,           # how many go the way "shared", each on a gamepad of its own: 2, 3 or 4
     "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)
     "skip": 1,              # the closing scenes skipped by the A button (0: watched)
     "level2": 1,            # the second level's hand-overs taken (0: its held lines go back to the script at once)
@@ -68,6 +69,8 @@ def read_option(name, value):
         if value and (way not in MENU_WAYS or level not in ("",) + MENU_LEVELS):
             raise ValueError("menus takes %s, and a difficulty after a colon" % ", ".join(MENU_WAYS))
         return value
+    if name == "players" and value not in ("2", "3", "4"):
+        raise ValueError("players takes 2, 3 or 4")
     if name == "ways":
         if value:
             read_ways(value)                # (a file that cannot be read is refused before the run)

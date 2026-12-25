@@ -183,10 +183,10 @@ def driver_menus_by_their_screens():
 
 
 @check
-def driver_menus_for_two():
-    """The way to a campaign for two on made-up screens: the second gamepad's own presses, the lobby switched to the
-    campaign before its difficulty and its start, whichever press gets lost, at a slow frame rate too, and no press on a
-    screen it is not meant for."""
+def driver_menus_for_two_and_more():
+    """The way to a campaign for two on made-up screens: the second gamepad's own presses, those of a third and a
+    fourth where they are asked for, the lobby switched to the campaign before its difficulty and its start, whichever
+    press gets lost, at a slow frame rate too, and no press on a screen it is not meant for."""
     drive = load_drive()
     TITLE, LIST, KEYS, MAIN, SIGN, EDIT, LOBBY, SETUP, HARD, ASKS, LEVELS = 0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, \
             0x17, 0xc, 0x7, 0xb
@@ -214,7 +214,7 @@ def driver_menus_for_two():
             self.screen, self.row, self.who, self.up = screen, row, who or 1, self.sec + 0.4
 
         def press(self, l):
-            pad, button, s = 2 if " pad 2 " in l else 1, l.split()[-1], self.screen
+            pad, button, s = int(l.split()[2]) if " pad " in l else 1, l.split()[-1], self.screen
             self.n += 1
             self.sent.append((s, pad, button))
             if self.n in self.lose:
@@ -235,17 +235,17 @@ def driver_menus_for_two():
                 self.to(MAIN, 0) if pad == 1 else self.to(SIGN)
             elif s == KEYS and button == "start-button" and pad == self.who:
                 self.players.add(pad)
-                self.to(EDIT, 0, 2) if pad == 2 else self.to(ASKS, 0) if self.asks else self.to(MAIN, 0)
+                self.to(EDIT, 0, pad) if pad > 1 else self.to(ASKS, 0) if self.asks else self.to(MAIN, 0)
             # (a question on the way: a dialog, or the online sign-in)
             elif (s, button, pad) == (ASKS, "a-button", 1):
                 self.to(MAIN, 0)
             elif (s, button, self.row) == (MAIN, "a-button", 2):
                 self.to(SIGN)
-            elif (s, button, pad) == (SIGN, "a-button", 2) and 2 not in self.players:
-                self.to(LIST, 0, 2)
-            elif (s, button, pad) == (EDIT, "b-button", 2):
+            elif (s, button) == (SIGN, "a-button") and pad not in self.players:
+                self.to(LIST, 0, pad)
+            elif (s, button) == (EDIT, "b-button") and pad == self.who:
                 self.to(SIGN)
-            elif (s, button, pad) == (SIGN, "a-button", 1) and 2 in self.players:
+            elif (s, button, pad) == (SIGN, "a-button", 1) and len(self.players) == self.d.o["players"]:
                 self.to(LOBBY, 0)
             elif (s, button, self.row, pad) == (LOBBY, "a-button", 1, 1):
                 self.to(SETUP, 0)
@@ -297,6 +297,14 @@ def driver_menus_for_two():
         assert sum(1 for s, pad, _ in m.sent if pad == 2) == 4, m.sent
         count = len(m.sent)
         assert m.sec < 60.0, m.sec
+    # three and four: the other gamepads sign in one after the other, with new profiles or with kept ones
+    for players in (3, 4):
+        for way in ("shared:easy", "shared-kept:easy"):
+            m = Two(way, more=["players=%d" % players]).play()
+            assert m.d.s.get("menus_done") and not m.wrong and m.players == set(range(1, players + 1)), \
+                    (way, players, m.wrong, m.sent)
+            assert [pad for s, pad, button in m.sent if s == SIGN] == list(range(2, players + 1)) + [1], m.sent
+            assert any("the campaign for %d is on" % players in l for l in m.logs), m.logs
     for lost in range(1, count + 1):        # (each press lost once: it is made again)
         m = Two("shared:legendary", lose=(lost,)).play()
         assert m.d.s.get("menus_done") and not m.wrong and m.level == 3, (lost, m.wrong, m.sent[-6:], m.level)

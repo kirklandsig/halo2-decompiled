@@ -5,7 +5,7 @@
 # first level offered there is the third of the list, the first one that two
 # can play. The second gamepad is plugged in by its first press. With --drive
 # the driver makes these presses, and walks the second player after the first
-# (drive.py's SHARED, second.py).
+# (driver/menus.py, driver/other_player.py).
 # Each press waits for its screen, and a list's focus is moved to the row
 # meant first. The lobby's two entries stand side by side and are no list. The
 # second gamepad's profile is a new one, and its keyboard leads to that

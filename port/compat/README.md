@@ -431,6 +431,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/console_results_test.py` | 34 cases at both optimisation levels. Pass part numbers to select cases |
+| `python3 port/compat/campaign_players_test.py` | the game's rules for three and four players in a campaign (`include/campaign_players.h`), on a made-up game |
 | `python3 port/compat/replaced_names_test.py` | which body survives when the game and the port define the same name |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | nothing: it measures what this PC's C library does otherwise than another's could (`port/README.md`, "Host differences") |

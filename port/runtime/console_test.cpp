@@ -12,6 +12,7 @@
 
 #include "test.h"
 #include "test_root.h"
+#include "campaign_players.h"
 
 /* setenv is test.h's */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
@@ -593,6 +594,19 @@ static void test_region_and_logon()
 	TEST_CHECK("XGetAutoLogonFlag", "HALO2_PORT_AUTO_LOGON sets it", XGetAutoLogonFlag() == 1);
 }
 
+/* what the game asks before a campaign begins and at each checkpoint (include/campaign_players.h) */
+static void test_campaign_players()
+{
+	TEST_CHECK("port_campaign_players", "a campaign on one screen takes two by default", port_campaign_players() == 2);
+	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "3", 1);
+	TEST_CHECK("port_campaign_players", "HALO2_PORT_CAMPAIGN_PLAYERS=3 takes three", port_campaign_players() == 3);
+	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "4", 1);
+	TEST_CHECK("port_campaign_players", "and 4 four", port_campaign_players() == 4);
+	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "5", 1);
+	TEST_CHECK("port_campaign_players", "more than a screen has room for is the original's two", port_campaign_players() == 2);
+	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "", 1);
+}
+
 /* launch data (launch_data_check_demo) */
 static void test_launch_data()
 {
@@ -911,6 +925,7 @@ int main()
 	test_language();
 	test_video();
 	test_region_and_logon();
+	test_campaign_players();
 	test_launch_data();
 	test_sections();
 	test_float_state();

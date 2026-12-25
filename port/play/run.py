@@ -110,7 +110,9 @@ class Plan:
     def with_driver(self, text):
         """The script's text up to the driver's part, with the driver's files and options settled."""
         args, options, mod = self.args, list(self.args.drive_opt), drive_module()
-        mod.parse_opts(options)
+        players = mod.parse_opts(options)["players"]
+        if players > 2:
+            args.env = args.env + ["HALO2_PORT_CAMPAIGN_PLAYERS=%d" % players]
         way = script_copy.MENU_SCRIPTS.get(os.path.splitext(os.path.basename(self.script))[0])
         if way and args.menus == "screens" and not any(o.startswith("menus=") for o in options):
             text, _ = menu_cut(text)
