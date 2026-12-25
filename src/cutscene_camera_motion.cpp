@@ -4,6 +4,7 @@
    camera_scripting_view.cpp supplies the first-person unit and field of view controls. */
 
 #include "projection_storage.h"
+#include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -514,8 +515,8 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 			if (*object_index_reference != NONE)
 			{
 				s_camera_object *object = ((s_camera_object_header *)g_object_headers->data)[*object_index_reference & 0xffff].object;
-				byte *object_definition = (byte *)camera_tag_get(object->definition_index);
-				byte *model = (byte *)camera_tag_get(*(long *)(object_definition + 0x38));
+				s_object_definition *object_definition = (s_object_definition *)camera_tag_get(object->definition_index);
+				byte *model = (byte *)camera_tag_get(object_definition->model_tag_index);
 				byte *render_model = (byte *)camera_tag_get(*(long *)(model + 0x4));
 				byte *nodes = *(byte **)(render_model + 0x4c);
 

@@ -2,6 +2,7 @@
 // Checks the line of sight from a local player's head to a scripted navigation point.
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "hud_nav_point_visibility.h"
 #include "local_player_lookup.h"
@@ -27,7 +28,7 @@ long hud_nav_point_get_occlusion(point3f const *point0, point3f const *point1,
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
-		object_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+		object_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	}
 	else
 		object_index = NONE;

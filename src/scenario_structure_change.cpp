@@ -28,7 +28,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
     bsp_index = g_current_game_options->index;
     short previous_index = bsp_index;
     bool result = false;
-    if (requested_index == NONE || (requested_index >= 0 && requested_index < *(long *)((byte *)g_scenario + 0x210)))
+    if (requested_index == NONE || (requested_index >= 0 && requested_index < g_scenario->structure_count))
     {
         if (g_scenario_loaded_structure == requested_index && previous_index == requested_index)
             return true;
@@ -46,7 +46,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
         {
             if (unload_previous)
             {
-                cache_files_unload_structure_bsp((s_structure_bsp_reference *)(*(byte **)((byte *)g_scenario + 0x214) + g_scenario_loaded_structure * 0x44));
+                cache_files_unload_structure_bsp((s_structure_bsp_reference *)(g_scenario->structures + g_scenario_loaded_structure * 0x44));
             }
             g_scenario_loaded_structure = NONE;
             g_loaded_level_section = NULL;
@@ -57,7 +57,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
         bool loaded = true;
         if (g_scenario_loaded_structure != requested_index)
         {
-            byte *reference = *(byte **)((byte *)g_scenario + 0x214) + requested_index * 0x44;
+            byte *reference = g_scenario->structures + requested_index * 0x44;
             g_loaded_level_section = NULL;
             g_level_baked_lighting = NULL;
             g_structure_collision_bsp = NULL;

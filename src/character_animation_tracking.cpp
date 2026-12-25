@@ -4,6 +4,7 @@
    point that an actor aims from. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "slot_handler.h"
@@ -298,6 +299,6 @@ void actor_get_aim_origin(long actor_index, point3f *position)
 	}
 	else if (!actor_weapon_position(actor->unit_index, position))
 	{
-		*position = *(point3f *)((byte *)actor + 0x22c);
+		*position = actor->head_position;
 	}
 }

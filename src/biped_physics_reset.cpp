@@ -3,6 +3,7 @@
    biped_restore_default_physics is BirchWoodGod's decompilation. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "biped_physics_reset.h"
@@ -45,11 +46,11 @@ void biped_restore_default_physics(long object_index)
 // @retail 0xe4bd0
 void biped_on_reanimation(long biped_object_index)
 {
-	byte *biped = E57E0_BIPED_GET(biped_object_index);
+	s_object_common_datum *biped = (s_object_common_datum *)E57E0_BIPED_GET(biped_object_index);
 
 	biped_exit_ragdoll(biped_object_index, true);
 	biped_restore_default_physics(biped_object_index);
-	if (!TEST_FIELD_BIT((*(word *)(biped + 0xc0) >> 6) & 1))
+	if (!TEST_FIELD_BIT((biped->rigid_body_flags >> 6) & 1))
 	{
 		object_physics_add_to_world(biped_object_index);
 	}

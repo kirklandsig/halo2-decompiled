@@ -3,6 +3,8 @@
    keeps in the player's profile how often each hint was followed. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "game_loop.h"
 #include <string.h>
@@ -536,11 +538,11 @@ void player_request_state_load_profiles()
 		if (player_index != NONE)
 		{
 			s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
-			if (*(long *)((byte *)player + 0x24) != NONE)
+			if (((s_player_datum *)player)->controller_index != NONE)
 			{
 				s_request_profile profile;
 				long version;
-				s_player_slot *slot = &g_player_slots[*(long *)((byte *)player + 0x24)];
+				s_player_slot *slot = &g_player_slots[((s_player_datum *)player)->controller_index];
 				if (slot && (*(byte *)slot & 0x10))
 				{
 					profile = *(s_request_profile *)((byte *)slot + 0x18);
@@ -633,7 +635,7 @@ struct s_unit_child_iterator
 
 PRIVATE inline byte *request_unit(long object_index)
 {
- return *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+ return (byte *)OBJECT_DATUM_AT(object_index);
 }
 
 PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary)
@@ -811,7 +813,7 @@ void __stdcall player_request_state_save_profiles(dword flush)
 		if (player_index != NONE)
 		{
 			s_player_request_view *player = (s_player_request_view *)(g_player_records->data + (player_index & 0xffff) * 0x21c);
-			long slot_index = *(long *)((byte *)player + 0x24);
+			long slot_index = ((s_player_datum *)player)->controller_index;
 			if (slot_index != NONE)
 			{
 				s_request_profile_slot *slot = (s_request_profile_slot *)g_player_slots + slot_index;
@@ -842,11 +844,11 @@ void __stdcall player_request_state_save_profiles(dword flush)
 						if (!flush)
 						{
 							if (changed)
-								player_slot_change_profile(*(long *)((byte *)player + 0x24), (s_player_profile *)&settings, profile_index);
+								player_slot_change_profile(((s_player_datum *)player)->controller_index, (s_player_profile *)&settings, profile_index);
 						}
 						else if (*((byte *)state + 0x19d))
 						{
-							player_slot_store_profile(*(long *)((byte *)player + 0x24), (s_player_profile_settings *)&settings, profile_index);
+							player_slot_store_profile(((s_player_datum *)player)->controller_index, (s_player_profile_settings *)&settings, profile_index);
 							*((byte *)g_player_request_globals + index * 0x1b0 + 0x19d) = 0;
 						}
 					}

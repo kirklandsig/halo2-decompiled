@@ -3,6 +3,7 @@
    the vehicle's body is not in the way. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 #include "vector2f_products.h"
@@ -53,9 +54,9 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
     if (!uses_point_directly)
     {
         point3f destination = *target_point;
-        byte *vehicle = (byte *)object_get(object_index);
-        point3f vehicle_center = *(point3f *)(vehicle + 0x30);
-        real vehicle_radius = *(real *)(vehicle + 0x3c);
+        s_object_common_datum *vehicle = (s_object_common_datum *)object_get(object_index);
+        point3f vehicle_center = vehicle->bounds_center;
+        real vehicle_radius = vehicle->bounds_radius;
         point2f side_direction;
         (void)side_direction.x; // Written this way to match the original's code.
         vector3f target_to_center = *(vector3f const *)target_point;

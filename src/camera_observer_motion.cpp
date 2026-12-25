@@ -3,6 +3,7 @@
    within their limits and holds the follow camera clear of walls. Also the search for the clusters that a
    camera sees: view windows spread from cluster to cluster through the portals between them. */
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_queries.h"
@@ -1764,8 +1765,8 @@ void __stdcall camera_observer_build_view(long user_index)
 	if (user_index != NONE)
 		player_index = g_local_player_assignments->entries[user_index];
 	/* A player that has spawned but has no unit now also asks for the resources around its saved cluster. */
-	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-	if (*(long *)(player + 0x2c) == NONE && !(player[2] & 8) && *g_camera_observer_saved_clusters == g_scenario_loaded_structure)
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	if (player->unit_index == NONE && !(player->flags & 8) && *g_camera_observer_saved_clusters == g_scenario_loaded_structure)
 	{
 		long cluster_index = g_camera_observer_saved_clusters[user_index + 1];
 		if (cluster_index >= 0 && cluster_index < *(long *)((byte *)g_loaded_level_section + 0x9c))

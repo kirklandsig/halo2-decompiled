@@ -282,7 +282,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	{
 		if (state->has_depleted_body)
 		{
-			short ticks = *(short *)((byte *)state + 0x5c);
+			short ticks = state->depleted_body_ticks;
 			interest = 7.f > (real)ticks * g_game_time_globals->rate ? 1.8f : 0.4f;
 		}
 		else
@@ -295,7 +295,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	real scale = state->vehicle_index == NONE ? 1.f : 1.5f;
 	if (view)
 	{
-		switch (*(char *)((byte *)view + 0x3a))
+		switch (view->unknown3a)
 		{
 		case 1: interest += scale * 0.5f; break;
 		case 2: interest += scale; break;
@@ -306,7 +306,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 		interest += scale * 2.f;
 	if (view)
 	{
-		switch (*(char *)((byte *)view + 0x38))
+		switch (view->unknown38)
 		{
 		case 1: return interest * 0.6f;
 		case 3: return interest * 0.4f;
@@ -646,7 +646,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 				if (actor->target_marker && object_find_markers(object_index, actor->target_marker, &marker, 1, false))
 					point = marker.matrix.position;
 				else
-					point = *(point3f *)((byte *)state + 0x10);
+					point = state->torso_marker_point;
 				goto aim_at_point;
 			}
 			long object_index = reference->object_index;
@@ -654,7 +654,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 			if (((1 << object->type) & 3) && object->player_index != NONE)
 				unit_get_eye_position(object_index, &point);
 			else
-				point = *(point3f *)((byte *)state + 0x30);
+				point = state->sight_point;
 			goto aim_at_point;
 		}
 		else if (state->sample_ticks != NONE)

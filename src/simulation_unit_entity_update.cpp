@@ -4,6 +4,7 @@
    simulation_unit_events.cpp. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "object_types_21_1.h"
 #include "bitstream.h"

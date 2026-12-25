@@ -139,7 +139,7 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 		if (!(choice->tried & (1 << current)))
 		{
 			word encounter = *(word *)(iterator.area_search + 6);
-			byte *encounters = *(byte **)((byte *)g_scenario + 0x16c);
+			byte *encounters = g_scenario->zones;
 			byte *squads = *(byte **)(encounters + encounter * 0x38 + 0x34);
 			s_path_node_position *target = (s_path_node_position *)(squads + squad * 0x88 + 0x24);
 			point3f point;

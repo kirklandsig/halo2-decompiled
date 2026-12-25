@@ -6,6 +6,7 @@
 #define SESSION_CHANNEL_OBSERVER_H
 
 #include "base_definitions.h"
+#include "network_observer_configuration.h"
 #include "network_address_checks.h"
 #include "link_connection.h"
 #include "network_channel_owner.h"
@@ -91,36 +92,6 @@ struct s_network_observer_channel
 	long unconstrained_cycles;
 	/* Each set bit marks a message type waiting for space in the stream. */
 	unsigned __int64 message_mask;
-};
-
-/* These settings start at offset 0x14a0 in g_network_configuration.
-   Timeouts are in milliseconds. The rates are fractions of the frame rate. */
-struct s_network_observer_configuration
-{
-	byte unknown00[0x70];
-	long host_send_idle_time;
-	long recent_send_time;
-	long reliable_send_recency_time;
-	long acknowledgement_wait_time;
-	long sustained_send_time;
-	long receive_silence_time;
-	long timeout88;
-	long timeout8c;
-	byte unknown90[0x9c - 0x90];
-	long rate_count;
-	real rates[(0xf8 - 0xa0) / 4];
-	long statistics_interval;
-	byte unknownfc[0x108 - 0xfc];
-	long standard_payload_bytes;
-	long callback_payload_bytes;
-	real target_frame_fraction;
-	byte unknown114[0x134 - 0x114];
-	long initial_budget_reserve;
-	long minimum_shared_budget;
-	byte unknown13c[0x1ac - 0x13c];
-	real qualifying_channel_fraction;
-	long measurement_hold_time;
-	long bandwidth_smoothing_shift;
 };
 
 /* A connection reports traffic and delivery to its listener and asks it when to send a packet. */

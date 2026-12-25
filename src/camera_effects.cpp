@@ -4,6 +4,8 @@
    rumble. The global s_game_speed holds one s_speed_slot per local player. */
 
 #include "projection_storage.h"
+#include "player_datum.h"
+#include "unit_record.h"
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -262,7 +264,7 @@ void camera_effects_warn_of_damage(long index, real scale)
 // @retail 0x153cd0
 void rumble_reset_motor_levels(long player_index)
 {
-	long index = *(short *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+	long index = PLAYER_DATUM_AT(player_index)->user_index;
 
 	if (index != NONE)
 	{
@@ -571,11 +573,11 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
     if (local_player_is_active(local_index))
     {
         long player_index = player_get_index(local_index);
-        long unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+        long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
         if (unit_index != NONE)
         {
-            byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
-            bool active = *(real *)(unit + 0xf0) > 0.0f;
+            s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+            bool active = unit->shield_vitality > 0.0f;
             for (long i = 0; i < definition->count; i++)
             {
                 s_damage_screen_response *effect = &definition->effects[i];
@@ -598,7 +600,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
                             request.shake.vector.j = 0.0f;
                             request.shake.vector.k = 0.0f;
                         }
-                        if (request.duration > 0.5f && *(short *)(unit + 0x1fc) == NONE)
+                        if (request.duration > 0.5f && unit->parent_seat_index == NONE)
                         {
                             request.duration = 0.8f;
                             request.amount = 0.6f;
@@ -651,7 +653,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
         if (local_player_is_active(local_index))
         {
             long player = player_get_index(local_index);
-            unit_index = *(long *)(g_player_records->data + (player & 0xffff) * 0x21c + 0x2c);
+            unit_index = PLAYER_DATUM_AT(player)->unit_index;
         }
         else
         {

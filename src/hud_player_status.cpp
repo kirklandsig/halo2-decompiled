@@ -3,6 +3,8 @@
    The score, game timer and voice indicator can still appear when the player has no unit. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_dispatch.h"
@@ -82,71 +84,71 @@ void hud_player_status_build(byte *status, long local_player_index)
     long player_handle = player_get_index(local_player_index);
     if (player_handle != NONE)
     {
-        byte const *player = g_player_records->data + (player_handle & 0xffff) * 0x21c;
-        if (*(long *)(player + 0x2c) != NONE)
+        s_player_datum const *player = PLAYER_DATUM_AT(player_handle);
+        if (player->unit_index != NONE)
         {
-            byte const *unit_obj = (byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c));
+            s_unit_record const *unit_obj = (s_unit_record const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
             /* The parent lookup reads the unit again to match the original's code. */
-            byte const *unit = (byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c));
+            s_object_common_datum const *unit = (s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
             s_unit_weapon_hands hands;
             bool hide_personal_weapons = false;
-            unit_describe_held_weapons(*(long *)(player + 0x2c), &hands);
+            unit_describe_held_weapons(player->unit_index, &hands);
             status[0x1c] = true;
-            *(long *)(status + 0x20) = *(long *)(unit_obj + 0x1e4);
-            *(long *)(status + 0x24) = *(long *)(unit_obj + 0x1e8);
-            *(long *)(status + 0x28) = *(long *)(unit_obj + 0xec);
-            *(long *)(status + 0x2c) = *(long *)(unit_obj + 0xf0);
-            *(short *)(status + 0x36) = unit_get_selected_grenade_type(*(long *)(player + 0x2c));
-            *(short *)(status + 0x34) = unit_grenades_left_of_type(*(long *)(player + 0x2c), unit_get_selected_grenade_type(*(long *)(player + 0x2c)));
+            *(long *)(status + 0x20) = unit_obj->primary_aim_strength_bits;
+            *(long *)(status + 0x24) = unit_obj->secondary_aim_strength_bits;
+            *(long *)(status + 0x28) = unit_obj->body_vitality_bits;
+            *(long *)(status + 0x2c) = unit_obj->shield_vitality_bits;
+            *(short *)(status + 0x36) = unit_get_selected_grenade_type(player->unit_index);
+            *(short *)(status + 0x34) = unit_grenades_left_of_type(player->unit_index, unit_get_selected_grenade_type(player->unit_index));
             status[0x30] = hands.one;
             status[0x31] = hands.two;
-            *(short *)(status + 0x3c) = unit_current_magnification_step(*(long *)(player + 0x2c));
+            *(short *)(status + 0x3c) = unit_current_magnification_step(player->unit_index);
             status[0x32] = hands.seat_allows;
-            *(short *)(status + 0x38) = unit_grenades_left_of_type(*(long *)(player + 0x2c), 0);
-            *(short *)(status + 0x3a) = unit_grenades_left_of_type(*(long *)(player + 0x2c), 1);
-            *(short *)(status + 0x1e) = *(short *)(unit_obj + 0x10a);
+            *(short *)(status + 0x38) = unit_grenades_left_of_type(player->unit_index, 0);
+            *(short *)(status + 0x3a) = unit_grenades_left_of_type(player->unit_index, 1);
+            *(short *)(status + 0x1e) = unit_obj->signed_vitality_flags;
             status[0x3e] = false;
-            if (*(short *)(status + 0x3c) != NONE && unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                (short)*(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x212)) != NONE)
+            if (*(short *)(status + 0x3c) != NONE && unit_inventory_weapon_index(player->unit_index,
+                (short)*(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x212)) != NONE)
             {
-                if (!weapon_can_zoom(unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                    (short)*(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x212))))
+                if (!weapon_can_zoom(unit_inventory_weapon_index(player->unit_index,
+                    (short)*(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x212))))
                     status[0x3e] = true;
             }
             status[0x3f] = game_engine_player_has_motion_sensor(player_handle);
             status[0x40] = game_engine_player_has_shields(player_handle);
-            *(real *)(status + 0x44) = unit_camouflage_get_spent_fraction(*(long *)(player + 0x2c));
-            *(long *)status = new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[*(long *)unit_obj & 0xffff].bytes,
+            *(real *)(status + 0x44) = unit_camouflage_get_spent_fraction(player->unit_index);
+            *(long *)status = new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
                 g_current_game_options->state == 2);
-            if (*(long *)(unit_obj + 0x14) != NONE && *(short *)(unit_obj + 0x1fc) != NONE)
+            if (unit_obj->parent_index != NONE && unit_obj->parent_seat_index != NONE)
             {
-                byte const *parent = (byte const *)OBJECT_DATUM_GET(*(long *)(unit + 0x14));
-                byte const *parent_tag = g_tag_instances[*(long *)parent & 0xffff].bytes;
-                byte const *seat = *(byte *const *)(parent_tag + 0x1cc) + *(short *)(unit_obj + 0x1fc) * 0xb0;
+                s_object_common_datum const *parent = (s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(unit->parent_index));
+                byte const *parent_tag = g_tag_instances[parent->definition_index & 0xffff].bytes;
+                byte const *seat = *(byte *const *)(parent_tag + 0x1cc) + unit_obj->parent_seat_index * 0xb0;
                 status[0x48] = true;
-                *(long *)(status + 4) = new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[*(long *)parent & 0xffff].bytes,
-                    *(short *)(unit_obj + 0x1fc), g_current_game_options->state == 2);
+                *(long *)(status + 4) = new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
+                    unit_obj->parent_seat_index, g_current_game_options->state == 2);
                 /* Seat bit 5 permits personal weapon displays. Bit 3 adds the mounted weapon. */
                 if (!(bool)((*(dword *)seat >> 5) & 1)) hide_personal_weapons = true;
                 if ((bool)((*(dword *)seat >> 3) & 1))
                 {
-                    long mounted_weapon = unit_inventory_weapon_index(*(long *)(unit_obj + 0x14),
-                        *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(unit_obj + 0x14)) + 0x212));
+                    long mounted_weapon = unit_inventory_weapon_index(unit_obj->parent_index,
+                        *(signed char *)((byte const *)OBJECT_DATUM_AT(unit_obj->parent_index) + 0x212));
                     /* A child unit can supply the weapon when the parent has none. */
                     if (mounted_weapon == NONE)
                     {
-                        long child_index = *(long *)(parent + 0x10);
+                        long child_index = parent->first_child_index;
                         while (child_index != NONE)
                         {
-                            byte const *child = (byte const *)OBJECT_DATUM_GET(child_index);
-                            if ((bool)((*(dword *)(child + 4) >> 26) & 1)
-                                && ((1 << child[0xaa]) & 3)
-                                && (bool)((*(dword *)(g_tag_instances[*(long *)child & 0xffff].bytes + 0xbc) >> 26) & 1))
+                            s_unit_record const *child = (s_unit_record const *)OBJECT_DATUM_AT(child_index);
+                            if ((bool)((child->object_flags >> 26) & 1)
+                                && ((1 << child->object_type) & 3)
+                                && (bool)((*(dword *)(g_tag_instances[child->definition_index & 0xffff].bytes + 0xbc) >> 26) & 1))
                             {
-                                mounted_weapon = unit_inventory_weapon_index(child_index, *(signed char *)(child + 0x212));
+                                mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[0]);
                                 if (mounted_weapon != NONE) break;
                             }
-                            child_index = *(long *)(child + 0xc);
+                            child_index = child->next_sibling_index;
                         }
                     }
                     if (mounted_weapon != NONE)
@@ -155,31 +157,31 @@ void hud_player_status_build(byte *status, long local_player_index)
             }
             if (!hide_personal_weapons)
             {
-                if (unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                    *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x212)) != NONE)
+                if (unit_inventory_weapon_index(player->unit_index,
+                    *(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x212)) != NONE)
                 {
-                    new_hud_status_set_weapon(unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                        *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x212)),
+                    new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
+                        *(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x212)),
                         (long *)(status + 0xc), (s_hud_weapon_record *)(status + 0x88));
                 }
-                if (unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                    *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x213)) != NONE)
+                if (unit_inventory_weapon_index(player->unit_index,
+                    *(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x213)) != NONE)
                 {
-                    new_hud_status_set_weapon(unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                        *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x213)),
+                    new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
+                        *(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x213)),
                         (long *)(status + 0x10), (s_hud_weapon_record *)(status + 0xc0));
                 }
                 /* The second hand is checked twice to match the original's code. */
-                if (unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                    *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x213)) != NONE)
+                if (unit_inventory_weapon_index(player->unit_index,
+                    *(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x213)) != NONE)
                 {
-                    new_hud_status_set_weapon(unit_inventory_weapon_index(*(long *)(player + 0x2c),
-                        *(signed char *)((byte const *)OBJECT_DATUM_GET(*(long *)(player + 0x2c)) + 0x213)),
+                    new_hud_status_set_weapon(unit_inventory_weapon_index(player->unit_index,
+                        *(signed char *)((byte const *)OBJECT_DATUM_AT(player->unit_index) + 0x213)),
                         (long *)(status + 0x10), (s_hud_weapon_record *)(status + 0xc0));
                 }
             }
-            long unstowable_slot = unit_find_unstowable_weapon_slot(*(long *)(player + 0x2c));
-            long spare_weapon = unit_find_unused_weapon(*(long *)(player + 0x2c));
+            long unstowable_slot = unit_find_unstowable_weapon_slot(player->unit_index);
+            long spare_weapon = unit_find_unused_weapon(player->unit_index);
             /* If one weapon cannot be stowed, the HUD picks the last weapon readied in another slot. */
             if (unstowable_slot != NONE)
             {
@@ -187,21 +189,21 @@ void hud_player_status_build(byte *status, long local_player_index)
                 spare_weapon = NONE;
                 for (long slot = 0; slot < 4; slot++)
                 {
-                    if (slot != unstowable_slot && *(long *)(unit_obj + 0x218 + slot * 4) != NONE
-                        && *(long *)(unit_obj + 0x228 + slot * 4) > latest_ready_time)
+                    if (slot != unstowable_slot && *(long *)((byte const *)unit_obj + 0x218 + slot * 4) != NONE
+                        && *(long *)((byte const *)unit_obj + 0x228 + slot * 4) > latest_ready_time)
                     {
-                        latest_ready_time = *(long *)(unit_obj + 0x228 + slot * 4);
-                        spare_weapon = *(long *)(unit_obj + 0x218 + slot * 4);
+                        latest_ready_time = *(long *)((byte const *)unit_obj + 0x228 + slot * 4);
+                        spare_weapon = *(long *)((byte const *)unit_obj + 0x218 + slot * 4);
                     }
                 }
             }
             if (!hide_personal_weapons && spare_weapon != NONE)
                 new_hud_status_set_weapon(spare_weapon, (long *)(status + 0x14), (s_hud_weapon_record *)(status + 0xf8));
-            new_hud_status_set_target_flags(*(long *)(player + 0x2c), (s_hud_target_status_view *)status);
+            new_hud_status_set_target_flags(player->unit_index, (s_hud_target_status_view *)status);
         }
         if (game_engine_is_active())
         {
-            byte const *multiplayer_globals = *(byte **)(g_tag_instances[*(long *)((byte *)g_globals_tag + 0x16c) & 0xffff].bytes + 0xc);
+            byte const *multiplayer_globals = *(byte **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + 0xc);
             status[0x131] = 2 + (game_engine_is_team_game() ? 1 : 0);
             s_player_score_display display;
             if (game_engine_build_score_display(local_player_index, &display))

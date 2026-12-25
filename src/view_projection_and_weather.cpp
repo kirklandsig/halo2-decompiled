@@ -127,7 +127,7 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     out[3] = (center_y - view->top) * vertical_scale;
     g_render_view_storage.uses_detail_override = view->crop || view->offset;
     if (g_scenario)
-        g_render_view_storage.uses_detail_override |= *(short *)((byte *)g_scenario + 0x10) == 2;
+        g_render_view_storage.uses_detail_override |= g_scenario->type == 2;
     if (view->crop)
     {
         real width = out[1] - out[0];

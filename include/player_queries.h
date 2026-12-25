@@ -5,23 +5,9 @@
 #define PLAYER_QUERIES_H
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "data_array.h"
 #include <stddef.h>
-
-/* A player record of g_player_records (0x21c bytes). */
-struct s_player_datum
-{
-	short identifier;
-	byte flags;             /* bit 1: the player has left; player_iterator_next skips it */
-	byte unknown03[0x2c - 3];
-	long unit_index;        /* NONE when the player has no unit */
-	byte unknown30[0xc0 - 0x30];
-	char team;
-	byte unknownc1[0x21c - 0xc1];
-};
-typedef char assert_player_datum_size[(sizeof(s_player_datum) == 0x21c) ? 1 : -1];
-typedef char assert_player_datum_unit_index[(offsetof(s_player_datum, unit_index) == 0x2c) ? 1 : -1];
-typedef char assert_player_datum_team[(offsetof(s_player_datum, team) == 0xc0) ? 1 : -1];
 
 /* An iterator over the players. From +4 it is an s_record_pool_iterator. The functions take it as a pointer
    to longs. */

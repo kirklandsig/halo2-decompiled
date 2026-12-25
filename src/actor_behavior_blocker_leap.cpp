@@ -2,6 +2,7 @@
 /* The blocker leap behavior (type 0x20): the actor goes to the object that hides its target and leaps onto
    it. */
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "actor_movement_goals.h"
 #include "props.h"
@@ -100,7 +101,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unit_index);
 			if (unit->type == 0 && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
-				*(short *)((byte *)unit + 0x34c) == NONE)
+				((s_biped_record *)unit)->landing_kind == NONE)
 			{
 				point3f const *point = &prop_state_get_by_index(actor->prop_index)->position;
 				point2f direction;

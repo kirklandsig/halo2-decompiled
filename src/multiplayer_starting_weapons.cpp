@@ -4,6 +4,8 @@
    A scrolling band marks the edge of a hill or goal area. */
 
 #include "base_definitions.h"
+#include "render_globals_definition.h"
+#include "object_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -317,7 +319,7 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                     if (weapon_index != NONE)
                     {
                         byte *weapon = ((s_weapon_rule_header *)g_object_headers->data)[weapon_index & 0xffff].object;
-                        if (!unit_has_weapon_definition(unit_index, *(long *)weapon))
+                        if (!unit_has_weapon_definition(unit_index, ((s_object_common_datum *)weapon)->definition_index))
                             unit_give_weapon(unit_index, weapon_index, 1);
                         else
                             object_request_deletion(weapon_index);
@@ -420,7 +422,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         shader_inputs_set_context(0);
         vertex_compression_set_constants(0, 0);
         material_pass_select(tag, group, ((byte *)context)[4], variant, pass);
-        long material = tag == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag;
+        long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
         byte *reference;
         dword kind = *(dword *)&g_tag_instances[(short)material];
         if (kind == 0x5052544d || kind == 0x70727433)

@@ -3,6 +3,7 @@
    mixes them with the picture in its own way. */
 
 #include "base_definitions.h"
+#include "render_globals_definition.h"
 #include "reset_storage.h"
 #include "shader_storage.h"
 #include <xtl.h>
@@ -52,7 +53,7 @@ void __stdcall decal_layer_set_render_state(long mode)
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
-    long tag = *(long *)(g_render_globals_definition + 0x64);
+    long tag = render_globals_get()->default_bitmap.tag_index;
     if (tag != NONE)
     {
         s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);

@@ -3,6 +3,7 @@
    Team commands add or remove the same target for each local member of the team. */
 
 #include "view_context_storage.h"
+#include "player_datum.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
@@ -187,7 +188,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	if (local_player_is_active(local_player_index))
 	{
 		long player_index = player_get_index(local_player_index);
-		unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+		unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	}
 	else
 		unit_index = NONE;
@@ -247,7 +248,7 @@ void hud_nav_points_draw(long local_player_index)
 		if (local_player_is_active(local_player_index))
 		{
 			long player_index = player_get_index(local_player_index);
-			unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+			unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
 		}
 		else
 			unit_index = NONE;

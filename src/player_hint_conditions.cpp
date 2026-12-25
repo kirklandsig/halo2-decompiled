@@ -3,6 +3,8 @@
    done what it asks for. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include <string.h>
 #include "units.h"
@@ -178,25 +180,25 @@ bool player_hint_can_start(long local_index, long type)
   long unit_index = player->unit_index;
   if (unit_index != NONE)
   {
-   byte *unit = request_unit(unit_index, g_object_headers->data);
+   s_unit_record *unit = (s_unit_record *)request_unit(unit_index, g_object_headers->data);
    switch (type)
    {
    /* Hints 10 and 11 cover looking and driving in a vehicle, 12 and 13 looking and walking on foot.
       When one of these hints qualifies and is not current, its first goal test needs a new baseline. */
    case 10:
-    if (!cutscene_is_playing() && *(short *)(unit + 0x1fc) != NONE && *(long *)(unit + 0x14) != NONE && player_is_driving_vehicle_type(unit_index, NONE, true))
+    if (!cutscene_is_playing() && unit->parent_seat_index != NONE && unit->parent_index != NONE && player_is_driving_vehicle_type(unit_index, NONE, true))
     { result = true; if (*(long *)(data + 0x80) != 10) data[0x1a0] = false; }
     break;
    case 11:
-    if (!cutscene_is_playing() && *(short *)(unit + 0x1fc) != NONE && *(long *)(unit + 0x14) != NONE && player_is_driving_vehicle_type(unit_index, NONE, true))
+    if (!cutscene_is_playing() && unit->parent_seat_index != NONE && unit->parent_index != NONE && player_is_driving_vehicle_type(unit_index, NONE, true))
     { result = true; if (*(long *)(data + 0x80) != 11) data[0x1a0] = false; }
     break;
    case 12:
-    if (!cutscene_is_playing() && *(long *)(unit + 0x14) == NONE)
+    if (!cutscene_is_playing() && unit->parent_index == NONE)
     { result = true; if (*(long *)(data + 0x80) != 12) data[0x1a0] = false; }
     break;
    case 13:
-    if (!cutscene_is_playing() && *(long *)(unit + 0x14) == NONE)
+    if (!cutscene_is_playing() && unit->parent_index == NONE)
     { result = true; if (*(long *)(data + 0x80) != 13) data[0x1a0] = false; }
     break;
    /* Prompt the player to stop zooming only while the zoom hint (16) has no progress. */
@@ -205,19 +207,19 @@ bool player_hint_can_start(long local_index, long type)
     break;
    /* Looking to both sides follows the basic on-foot look hint. */
    case 2:
-    if (!cutscene_is_playing() && player_hint_is_complete(local_index, 12) && *(long *)(unit + 0x14) == NONE)
+    if (!cutscene_is_playing() && player_hint_is_complete(local_index, 12) && unit->parent_index == NONE)
     { result = true; if (*(long *)(data + 0x80) != 2) data[0x1a0] = false; }
     break;
    case 4: /* in a seat that neither steers, fires nor boards, of a vehicle without a driver */
     if (!cutscene_is_playing())
     {
-     long parent = *(long *)(unit + 0x14);
+     long parent = unit->parent_index;
      if (parent != NONE)
      {
-      short seat = *(short *)(unit + 0x1fc);
+      short seat = unit->parent_seat_index;
       if (seat != NONE)
       {
-       s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[*(long *)request_unit(parent, g_object_headers->data) & 0xffff].bytes;
+       s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[((s_object_common_datum *)request_unit(parent, g_object_headers->data))->definition_index & 0xffff].bytes;
        s_unit_seat_definition const *seat_data = &((s_unit_seat_definition const *)definition->unit.seats.address)[seat];
        if (!((bool)seat_data->flags.can_steer) && !((bool)seat_data->flags.controls_weapon) && !((bool)seat_data->flags.is_boarding_seat))
        {
@@ -247,12 +249,12 @@ bool player_hint_can_start(long local_index, long type)
    case 0: result = (state->pending_hint_flags & 1) != 0; break;
    case 1: result = ((state->pending_hint_flags >> 1) & 1) != 0; break;
    case 31: result = ((state->pending_hint_flags >> 2) & 1) != 0; break;
-   case 17: if (state->grenade_pickup_ticks > 0 && *(short *)(unit + 0x1fc) == NONE) result = true; break;
+   case 17: if (state->grenade_pickup_ticks > 0 && unit->parent_seat_index == NONE) result = true; break;
    /* The team chat hint needs a recent talker and a port that can transmit. */
    case 30:
     if (g_current_game_options->state == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
     {
-     long gamepad = *(long *)((byte *)player + 0x24);
+     long gamepad = ((s_player_datum *)player)->controller_index;
      if (gamepad != NONE && voice_port_can_talk(gamepad)) result = true;
     }
     break;
@@ -265,7 +267,7 @@ bool player_hint_can_start(long local_index, long type)
    /* Hint 20 prompts boarding an enemy vehicle. Hint 23 prompts a reload at half a magazine
       or less with spare ammunition. Hint 9 prompts firing the second weapon. */
    case 20:
-    if (motion_sensor_enemy_vehicle_ahead(local_index) && *(short *)(unit + 0x1fc) == NONE) result = true;
+    if (motion_sensor_enemy_vehicle_ahead(local_index) && unit->parent_seat_index == NONE) result = true;
     break;
    case 23:
     if (!motion_sensor_enemy_nearby(local_index) && request_weapon(player, false, g_object_headers->data) != NONE)
@@ -289,11 +291,11 @@ bool player_hint_can_start(long local_index, long type)
    case 29: if (player_is_driving_vehicle_type(unit_index, 4, false)) result = true; break;
    /* Both shield recharge hints can start below a quarter shield. Hint 21 also requires bit 9. */
    case 22:
-    if (*(real *)(unit + 0xf0) < 0.25f || (*(long *)(data + 0x80) == 22 && player_hint_is_complete(local_index, 21))) result = true;
+    if (unit->shield_vitality < 0.25f || (*(long *)(data + 0x80) == 22 && player_hint_is_complete(local_index, 21))) result = true;
     break;
    case 21:
-    if ((bool)(((dword)*(word *)(unit + 0x10a) >> 9) & 1))
-     if (*(real *)(unit + 0xf0) < 0.25f || *(long *)(data + 0x80) == 21) result = true;
+    if ((bool)(((dword)unit->vitality_flags_word >> 9) & 1))
+     if (unit->shield_vitality < 0.25f || *(long *)(data + 0x80) == 21) result = true;
     break;
    /* Using a device (5), entering a vehicle (6) and picking up a weapon (7) require at least three
       releases at the same target. Taking a second weapon (8) requires three recent switch requests. */
@@ -337,7 +339,7 @@ bool player_hint_has_met_goal(long local_index, long type)
   long unit_index = player->unit_index;
   if (unit_index != NONE)
   {
-   byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
+   s_unit_record *unit = UNIT_RECORD_AT(unit_index);
    switch (type)
    {
    case 10: /* 10 and 12: turned the view by more than 10 degrees */
@@ -400,12 +402,12 @@ bool player_hint_has_met_goal(long local_index, long type)
     {
      if (!data[0x1a0])
      {
-      *(point3f *)(data + 0x1a4) = *(point3f *)(unit + 0x64);
+      *(point3f *)(data + 0x1a4) = unit->position;
       data[0x1a0] = true;
      }
      else
      {
-      point3f point = *(point3f *)(unit + 0x64);
+      point3f point = unit->position;
       real x = *(real *)(data + 0x1a4) - point.x;
       real y = *(real *)(data + 0x1a8) - point.y;
       real z = *(real *)(data + 0x1ac) - point.z;
@@ -447,9 +449,9 @@ bool player_hint_has_met_goal(long local_index, long type)
    case 30:
     if (g_current_game_options->state == 2 && game_engine_is_team_game())
     {
-     if (*(long *)((byte *)player + 0x24) != NONE)
+     if (((s_player_datum *)player)->controller_index != NONE)
      {
-      const s_input_controller_sample *input = input_current_buttons_and_sticks(*(short *)((byte *)player + 0x24));
+      const s_input_controller_sample *input = input_current_buttons_and_sticks(((s_player_datum *)player)->controller_index_low);
       if (input && (((const byte *)input)[0x15] > 0 || ((const byte *)input)[0x18] > 0)) result = true;
      }
     }
@@ -468,26 +470,26 @@ bool player_hint_has_met_goal(long local_index, long type)
     break;
    case 20: if (player_request_is_recent(state->requests, 0x1f, g_game_time_globals->ticks_per_second)) result = true; break;
    case 23:
-    if (unit_inventory_weapon_index(player->unit_index, *(signed char *)(*(byte **)(g_object_headers->data + (player->unit_index & 0xffff) * 12 + 8) + 0x212)) != NONE)
+    if (unit_inventory_weapon_index(player->unit_index, *(signed char *)((byte *)OBJECT_DATUM_AT(player->unit_index) + 0x212)) != NONE)
     {
      s_weapon_status status;
-     byte *current_unit = *(byte **)(g_object_headers->data + (player->unit_index & 0xffff) * 12 + 8);
-     weapon_get_status(unit_inventory_weapon_index(player->unit_index, *(signed char *)(current_unit + 0x212)), &status);
+     s_unit_record *current_unit = UNIT_RECORD_AT(player->unit_index);
+     weapon_get_status(unit_inventory_weapon_index(player->unit_index, current_unit->weapon_slots[0]), &status);
      if (status.magazine_count > 0 && status.magazines[0].loaded_maximum != 0 &&
-      status.magazines[0].loaded < status.magazines[0].loaded_maximum && (*(dword *)(unit + 0x148) & 0x10000000)) result = true;
+      status.magazines[0].loaded < status.magazines[0].loaded_maximum && (unit->input_button_bits & 0x10000000)) result = true;
     }
     break;
    case 9: if (*(dword *)(data + 0x88) & 0x200000) result = true; break;
    case 25: if (*(dword *)(data + 0x88) & 0x10000) result = true; break;
    case 29:
-    if (player_is_driving_vehicle_type(unit_index, 4, false) && vehicle_is_performing_trick(*(long *)(unit + 0x14))) result = true;
+    if (player_is_driving_vehicle_type(unit_index, 4, false) && vehicle_is_performing_trick(unit->parent_index)) result = true;
     break;
    case 27: if (*(dword *)(data + 0x88) & 0x20000000) result = true; break;
    case 24: if (*(dword *)(data + 0x88) & 0x4000) result = true; break;
    case 26: if (*(dword *)(data + 0x88) & 0x800) result = true; break;
    case 28: if (*(dword *)(data + 0x88) & 0x800) result = true; break;
-   case 21: if (*(real *)(unit + 0xf0) >= 0.9999f) result = true; break;
-   case 22: if (*(real *)(unit + 0xf0) >= 0.9999f) result = true; break;
+   case 21: if (unit->shield_vitality >= 0.9999f) result = true; break;
+   case 22: if (unit->shield_vitality >= 0.9999f) result = true; break;
    case 5: if (state->device_use_ticks > 0) result = true; break;
    case 6: if (player_request_is_recent(state->requests, 0x1c, g_game_time_globals->ticks_per_second)) result = true; break;
    case 7:

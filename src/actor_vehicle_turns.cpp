@@ -4,6 +4,8 @@
    Offsets +0x670 and +0x674 hold the current and previous nonnegative throttle before output limits. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "normalize3d.h"
 #include "vector2f_products.h"
 #include "vector2f_normalize.h"
@@ -64,7 +66,7 @@ void actor_vehicle_score_turn(long object_index, s_actor_vehicle_turn_settings c
 	real maximum_speed;
 	if (object->type == 1)
 	{
-		maximum_speed = *(real *)(g_tag_instances[(*(long *)object) & 0xffff].bytes + 0x1f4);
+		maximum_speed = *(real *)(g_tag_instances[(((s_object_common_datum *)object)->definition_index) & 0xffff].bytes + 0x1f4);
 		if (maximum_speed <= 0.0f)
 			maximum_speed = 15.0f;
 	}
@@ -452,7 +454,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				s_slot_object_view *object = object_get(obstacle->object_index);
 				if (object->type == 0)
 				{
-					long owner_index = *(long *)((byte *)object + 0x12c);
+					long owner_index = ((s_unit_record *)object)->actor_index;
 					if (owner_index != NONE)
 					{
 						s_actor_view *owner = actor_get(owner_index);
@@ -544,27 +546,27 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
 {
-	byte *actor = (byte *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
-	s_actor_vehicle_turn_settings const *settings = (s_actor_vehicle_turn_settings const *)actor_get_character_vehicle_entry(actor_index, *(long *)object);
+	s_actor_vehicle_turn_settings const *settings = (s_actor_vehicle_turn_settings const *)actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object)->definition_index);
 	bool has_next_direction = false;
 	bool is_last_waypoint = false;
 	if (pass == 0)
 	{
-		real const *local_rate = (real const *)(actor + 0x670);
-		*(real *)(actor + 0x674) = *local_rate;
+		real const *local_rate = (real const *)((byte *)actor + 0x670);
+		actor->previous_arc_throttle = *local_rate;
 	}
-	vector3f const *facing_axis = (vector3f const *)(actor + 0x290);
+	vector3f const *facing_axis = (vector3f const *)((byte *)actor + 0x290);
 	vector3f heading = *facing_axis;
-	bool *local_turning = (bool *)(actor + 0x6d1);
+	bool *local_turning = (bool *)((byte *)actor + 0x6d1);
 	*local_turning = false;
 	vector3f_normalize_horizontal(&heading);
 	point2f const *axis = (point2f const *)g_real_math_unit_i2d;
 	real heading_angle = vector2f_signed_angle_between((vector2f const *)axis, (vector2f const *)&heading);
-	if (!*(bool *)(actor + 0x5d0) || *(bool *)(actor + 0x5d2) || !settings)
+	if (!actor->is_moving || actor->has_reached_waypoint || !settings)
 	{
-		*(real *)(actor + 0x670) = 0.0f;
-		*(bool *)(actor + 0x678) = false;
+		actor->arc_throttle = 0.0f;
+		actor->has_previous_turn = false;
 	}
 	else
 	{
@@ -590,7 +592,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			s_obstacle_list obstacle_list;
 			s_obstacle_list *obstacles = &obstacle_list;
 			s_path_settings path_settings;
-			if (*(bool *)(actor + 0x478))
+			if (actor->ignores_obstacles)
 				obstacles = NULL;
 			else
 			{
@@ -603,10 +605,10 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				obstacle_list_collect_nearby(actor_index, true, &path_settings, &obstacle_list, 0, &position, circle_radius * 3.0f, waypoint_offset, 0, object_index, NONE);
 				obstacle_list_group(&obstacle_list, *(real *)((byte const *)settings + 0x14));
 			}
-			s_actor_vehicle_turn *turn = (s_actor_vehicle_turn *)(actor + 0x654);
+			s_actor_vehicle_turn *turn = (s_actor_vehicle_turn *)((byte *)actor + 0x654);
 			bool needs_new_turn = true;
 			bool has_turn = true;
-			if (!*(bool *)(actor + 0x40) && *(bool *)(actor + 0x678))
+			if (!actor->can_update_path && actor->has_previous_turn)
 			{
 				real exit_alignment = dot_product2d((vector2f const *)&turn->exit_direction, (vector2f const *)&heading);
 				if (!(exit_alignment > 0.0f))
@@ -624,7 +626,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			{
 				actor_vehicle_generate_turns(actor_index, object_index, settings, (point2f *)&heading, (point2f *)&left,
 					has_next_direction ? (point2f *)&next_direction : NULL, circle_radius, (point2f *)&position, (point2f const *)waypoint_offset);
-				short previous_candidate = *(short *)(actor + 0x66c);
+				short previous_candidate = actor->turn_candidate_index;
 				if (previous_candidate >= 0 && previous_candidate < g_actor_vehicle_turn_candidate_count)
 					g_actor_vehicle_turn_candidates[previous_candidate].score *= 1.25f;
 				short rejected_mask = 0;
@@ -664,16 +666,16 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					turn->score = g_actor_vehicle_turn_candidates[best_candidate].score;
 					turn->exit_direction = g_actor_vehicle_turn_candidates[best_candidate].exit_direction;
 					turn->candidate_index = g_actor_vehicle_turn_candidates[best_candidate].candidate_index;
-					*(bool *)(actor + 0x678) = true;
+					actor->has_previous_turn = true;
 					break;
 				}
 			}
 			else
 			{
 				if (turn->uses_left_circle)
-					turn->arc_angle -= heading_angle - *(real *)(actor + 0x668);
+					turn->arc_angle -= heading_angle - actor->previous_heading;
 				else
-					turn->arc_angle += heading_angle - *(real *)(actor + 0x668);
+					turn->arc_angle += heading_angle - actor->previous_heading;
 				turn->arc_angle = -3.1415927410125732f > turn->arc_angle ? -3.1415927410125732f :
 					(turn->arc_angle > 3.1415927410125732f ? 3.1415927410125732f : turn->arc_angle);
 			}
@@ -682,9 +684,9 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				real turn_adjustment = 0.0f;
 				if (has_next_direction && turn->arc_angle > 0.0f && !turn->ends_moving_away)
 				{
-					long path_offset = *(char *)(actor + 0x53a) * 0x1c;
+					long path_offset = actor->path_index * 0x1c;
 					turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
-						(point2f const *)(actor + 0x548 + path_offset),
+						(point2f const *)((byte *)actor + 0x548 + path_offset),
 						(point2f const *)&position, (point2f const *)&next_direction, obstacles);
 				}
 				real maximum_steering = *(real *)((byte const *)settings + 0x30) * 0.01745329238474369f;
@@ -739,12 +741,12 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				real throttle = (speed_scale - heading_speed / full_throttle_speed) * correction_gain + speed_scale;
 				if (throttle > 0.0f && *(real *)((byte const *)settings + 0x60) > 0.0f)
 				{
-					real throttle_change = throttle - *(real *)(actor + 0x674);
+					real throttle_change = throttle - actor->previous_arc_throttle;
 					if (throttle_change > *(real *)((byte const *)settings + 0x60))
 						throttle_change = *(real *)((byte const *)settings + 0x60);
-					throttle = *(real *)(actor + 0x674) + throttle_change;
+					throttle = actor->previous_arc_throttle + throttle_change;
 				}
-				*(real *)(actor + 0x670) = 0.0f > throttle ? 0.0f : throttle;
+				actor->arc_throttle = 0.0f > throttle ? 0.0f : throttle;
 				*throttle_out = throttle;
 				*throttle_out = *throttle_out > *(real *)((byte const *)settings + 0x50) ?
 					*(real *)((byte const *)settings + 0x50) :
@@ -755,13 +757,13 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			else
 			{
-				*(bool *)(actor + 0x5d0) = false;
-				*(short *)(actor + 0x5d6) = 0;
+				actor->is_moving = false;
+				actor->movement_axis = 0;
 				*local_turning = false;
 				*is_blocked_out = true;
 			}
 			*movement_axis_out = 0;
 		}
 	}
-	*(real *)(actor + 0x668) = heading_angle;
+	actor->previous_heading = heading_angle;
 }

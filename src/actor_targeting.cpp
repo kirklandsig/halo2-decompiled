@@ -3,6 +3,8 @@
    target, and the trajectory, the safety and the release of a grenade throw. */
 
 #include <string.h>
+#include "object_tag_definitions.h"
+#include "actor_datum.h"
 #include "base_definitions.h"
 #include "squads.h"
 #include "player_queries.h"
@@ -306,7 +308,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 		{
 			if (enemy_squared > request.squared_distance)
 			{
-				long perception_index = ((s_actor_datum *)other)->perception_index;
+				long perception_index = other->perception_index;
 				if (perception_index != NONE)
 					count += *(short *)((byte *)perception_get(perception_index) + 0x14);
 				else
@@ -374,7 +376,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {
     s_actor_view *actor = actor_get(actor_index);
     s_slot_object_view *object = object_get(object_index);
-    byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
     bool result = false;
     byte *weapon_settings = (byte *)actor_get_current_weapon_settings(actor_index);
     real best_score = 0.0f;
@@ -394,7 +396,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
             distance_squared += y * y;
             if (distance_squared < range * range)
             {
-                long model_index = *(long *)(definition + 0x38);
+                long model_index = definition->model_tag_index;
                 if (model_index != NONE)
                 {
                     byte *model = g_tag_instances[model_index & 0xffff].bytes;
@@ -429,7 +431,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
                                     if (angle < 1.5707963705062866f && angle < *(real *)(entry + 8))
                                     {
                                         real score = 1.0f - angle * 0.6366197466850281f;
-                                        if (name == *(long *)((byte *)actor + 0x33c))
+                                        if (name == actor->target_marker)
                                             score += 0.3f;
                                         if (score > best_score)
                                         {
@@ -447,11 +449,11 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
     }
     if (best != NONE)
     {
-        *(long *)((byte *)actor + 0x33c) = best;
+        actor->target_marker = best;
         result = true;
     }
     else
-        *(long *)((byte *)actor + 0x33c) = 0;
+        actor->target_marker = 0;
     return result;
 }
 
@@ -476,7 +478,7 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
         real flight_time;
         bool is_linear;
         if (projectile_solve_launch_trajectory(definition_index, NULL, origin, &target_point, NULL, NULL,
-            (real const *)((byte *)actor + 0x7f4), *(bool *)((byte *)actor + 0x7c6),
+            (real const *)((byte *)actor + 0x7f4), actor->unknown7c6,
             &direction, &speed, &flight_time, NULL, &is_linear))
         {
             point2f planar_direction = *(point2f *)&direction;
@@ -495,10 +497,10 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
                 else
                     gravity = projectile_get_gravity(definition_index);
                 if (ai_projectile_path_is_clear(actor_index, origin, &velocity, flight_time, gravity,
-                    *(long *)((byte *)actor + 0x7e4), actor->vehicle_index != NONE))
+                    actor->grenade_target_vehicle_index, actor->vehicle_index != NONE))
                 {
-                    *(vector3f *)((byte *)actor + 0x7e8) = direction;
-                    *(real *)((byte *)actor + 0x7f4) = speed;
+                    actor->throw_direction = direction;
+                    actor->throw_speed = speed;
                     result = true;
                 }
             }
@@ -525,14 +527,14 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, 
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long object_index = NONE;
-	long prop_index = *(long *)((byte *)actor + 0x7e0);
+	long prop_index = actor->grenade_target_prop_index;
 	if (prop_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(prop_index);
 		short count = node->state;
 		if (count >= 1)
 			object_index = node->object_index;
-		if (count > 0 && *(bool *)((byte *)actor + 0x7cc))
+		if (count > 0 && actor->tracks_target)
 		{
 			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 			prop_update_path_location(prop_index);
@@ -542,7 +544,7 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, 
 		}
 	}
 	actor_adjust_throw_at_release(actor_index, target);
-	vector3f direction = *(vector3f *)((byte *)actor + 0x7e8);
+	vector3f direction = actor->throw_direction;
 	if (actor->vehicle_index == NONE)
 	{
 		vector2f horizontal;
@@ -568,7 +570,7 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, 
 			direction = turned;
 		}
 	}
-	real speed = *(real *)((byte *)actor + 0x7f4);
+	real speed = actor->throw_speed;
 	velocity->i = speed * direction.i;
 	velocity->j = speed * direction.j;
 	velocity->k = speed * direction.k;

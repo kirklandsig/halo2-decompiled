@@ -4,6 +4,7 @@
    rules to update scores, show who controls each objective and send changes to clients. */
 
 #include <string.h>
+#include "player_datum.h"
 #include <math.h>
 #include <wchar.h>
 #include "base_definitions.h"
@@ -1314,7 +1315,7 @@ long territory_create_item(long player_index, long territory)
 		s_hill_scoring_player *player = player_get_2be(player_index);
 		placement.color_mask |= 15;
 		game_engine_get_player_colors((s_player_appearance const *)((byte *)player + 0x84), player->team, placement.colors);
-		placement.emblem = *(long *)((byte *)player + 0x89);
+		placement.emblem = ((s_player_datum *)player)->emblem.value;
 		result = object_new_from_placement(&placement);
 		if (result != NONE)
 		{
@@ -1665,7 +1666,7 @@ void c_territories_game_engine::v36(long local_player)
 	if (player_index != NONE)
 	{
 		s_hill_scoring_player *player = player_get_2be(player_index);
-		if (*(long *)((byte *)player + 0x2c) != NONE)
+		if (((s_player_datum *)player)->unit_index != NONE)
 		{
 			s_territory_player_iterator iterator;
 			iterator.data = g_player_records;
@@ -1703,7 +1704,7 @@ static inline byte *territory_player_from_slot(s_record_pool *data, long index)
 	{
 		byte *player = data->data + data->size * index;
 
-		if (*(short *)player != 0)
+		if (((s_player_datum *)player)->identifier != 0)
 		{
 			result = player;
 		}

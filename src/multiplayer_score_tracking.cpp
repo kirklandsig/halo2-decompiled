@@ -4,6 +4,8 @@
    This file also handles difficulty modifiers, loading progress and on-screen hints. */
 
 #include "view_context_storage.h"
+#include "player_datum.h"
+#include "unit_record.h"
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -204,7 +206,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		victim_team = (char)g_player_records->data[(victim & 0xffff) * 0x21c + 0xc0];
 	long cutoff = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->ticks_per_second * 4.0f);
 	long recent = game_time_clock_tick_count() - real_to_long((real)g_game_time_globals->ticks_per_second * 6.0f);
-	s_object_damage_view *object = *(s_object_damage_view **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+	s_object_damage_view *object = (s_object_damage_view *)OBJECT_DATUM_AT(object_index);
 	short reported_slot = NONE;
 	bool consider_team = true;
 	if (reported_player != NONE && game_is_team_hostile((short)victim_team, (short)reported_team))
@@ -262,7 +264,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			game_results_record_kill(killer, victim, damage_code);
 			game_engine_record_kill(killer, statistics, cutoff, damage_code);
 		}
-		else { ++*(short *)(player + 0x1c4); hostile = true; }
+		else { ++((s_player_datum *)player)->unknown1c4; hostile = true; }
 	}
 	long assists[5], other_assists[5];
 	// Assists use all four records without another time check. A player other than the killer
@@ -288,21 +290,21 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		byte *player = g_player_records->data + (killer & 0xffff) * 0x21c;
 		if (game_is_team_hostile((short)victim_team, (char)player[0xc0]))
 		{
-			long killer_unit = *(long *)(player + 0x2c);
+			long killer_unit = ((s_player_datum *)player)->unit_index;
 			if (killer_unit != NONE)
 			{
 				long root = object_get_root(killer_unit);
 				if ((1 << object_header_get(root)->type) & 3)
 				{
-					byte *root_unit = (byte *)object_get(root);
-					if (*(long *)(root_unit + 0x248) != NONE && *(long *)(root_unit + 0x248) != killer_unit)
+					s_unit_record *root_unit = (s_unit_record *)object_get(root);
+					if (root_unit->driver_index != NONE && root_unit->driver_index != killer_unit)
 					{
-						byte *related_unit = (byte *)object_get(*(long *)(root_unit + 0x248));
-						if (*(long *)(related_unit + 0x13c) != NONE)
+						s_unit_record *related_unit = (s_unit_record *)object_get(root_unit->driver_index);
+						if (related_unit->controlling_player != NONE)
 						{
-							byte *other = g_player_records->data + (*(long *)(related_unit + 0x13c) & 0xffff) * 0x21c;
+							byte *other = g_player_records->data + (related_unit->controlling_player & 0xffff) * 0x21c;
 							if (game_is_team_hostile((short)victim_team, (char)other[0xc0]) && (dword)assist_count < 5)
-								assists[assist_count++] = *(long *)(related_unit + 0x13c);
+								assists[assist_count++] = related_unit->controlling_player;
 						}
 					}
 				}
@@ -538,15 +540,15 @@ bool __stdcall game_engine_apply_statistics_update(void *state, long mask, void 
 							player_index = data_datum_index(g_player_records, i);
 						if (player_index != NONE)
 						{
-							byte *player = NULL;
+							s_player_datum *player = NULL;
 							long index = player_index & 0xffff;
 							if (index < g_player_records->high_water_index)
 							{
 								byte *entry = g_player_records->data + index * g_player_records->size;
 								if (*(short *)entry && *(short *)entry == player_index >> 16)
-									player = entry;
+									player = (s_player_datum *)entry;
 							}
-							if (player && *(short *)(player + 0x28) != NONE)
+							if (player && player->user_index != NONE)
 							{
 								do
 								{

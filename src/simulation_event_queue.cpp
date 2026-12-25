@@ -3,6 +3,7 @@
    stores player actions and the host distributes player and actor controls to clients. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "data_array.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
@@ -469,7 +470,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
   controller->action = *input;
   s_weapon_activity_result action;
   simulation_control_from_player_action(&action, (const byte *)&controller->action,
-   *(long *)(g_player_records->data + (controller->game_player_index & 0xffff) * 0x21c + 0x2c));
+   PLAYER_DATUM_AT(controller->game_player_index)->unit_index);
   s_player_object_motion motion;
   bool valid = simulation_player_get_motion(controller->game_player_index, &motion);
   if (destination)

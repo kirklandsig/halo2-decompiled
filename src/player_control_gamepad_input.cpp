@@ -2,6 +2,7 @@
 /* Converts gamepad input into movement, view changes and action requests for one local player per frame. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "quaternion_and_segment_math.h"
@@ -118,7 +119,7 @@ struct s_player_action;
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 __forceinline byte *player_control_lookup_object_record(long object_index)
 {
-    return *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+    return (byte *)OBJECT_DATUM_AT(object_index);
 }
 __forceinline bool player_control_is_biped(long object_index)
 {
@@ -161,7 +162,7 @@ static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_t
 // @retail 0x185be0
 void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds, s_player_control_input_context *input_context, s_player_input_sample *input_sample)
 {
-    byte *control_settings = *(byte **)((byte *)g_globals_tag + 0xf4);
+    byte *control_settings = g_globals_tag->player_control;
     s_player_control_input_state *control_state = (s_player_control_input_state *)((byte *)g_player_control_globals + 0x14) + user_index;
     s_player_control_gamepad_state mapped_input;
     memset(&mapped_input, 0, sizeof(mapped_input));
@@ -245,8 +246,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
             /* Stun slows the turn independently of zoom. */
             if (control_state->unit_index != NONE)
             {
-                real turn_response = 1.0f - *(real *)(player_control_lookup_object_record(control_state->unit_index) + 0x2e4) *
-                    *(real *)(*(byte **)((byte *)g_globals_tag + 0x134) + 0x7c);
+                real turn_response = 1.0f - ((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->stun_strength *
+                    *(real *)(g_globals_tag->player_information + 0x7c);
                 turn_profile.turn_rates[0] *= turn_response;
                 turn_profile.turn_rates[1] *= turn_response;
             }
@@ -294,7 +295,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
                     {
                         /* stick_weight is the component index and tracking_weight points to the component. */
                         byte *const &parent = player_control_lookup_object_record(game_speed);
-                        long stick_weight = *(long *)(parent + 0xb4);
+                        long stick_weight = ((s_object_common_datum *)parent)->havok_component_index;
                         if (stick_weight != NONE)
                         {
                             s_havok_component *tracking_weight = havok_component_get(stick_weight);
@@ -387,7 +388,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
            empties while the trigger is down, both counts stay zero until release. */
         long stick_yaw = button_frames[mapped_input.dual_fire_button_index];
         byte *stick_pitch = &button_frames[mapped_input.dual_fire_button_index];
-        if (control_state->unit_index != NONE && *(char *)(player_control_lookup_object_record(control_state->unit_index) + 0x212) != NONE && *(char *)(player_control_lookup_object_record(control_state->unit_index) + 0x213) != NONE)
+        if (control_state->unit_index != NONE && ((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->current_weapon_index != NONE && ((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->next_weapon_index != NONE)
         {
             *stick_pitch = 0;
             control_state->is_dual_fire_held = stick_yaw > 0;
@@ -425,7 +426,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
         if (g_input_globals.gamepads[(short)controller_index]) minimum_speed = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)controller_index];
         if (minimum_speed && minimum_speed->button_frames_down[1]) input_sample->request_flags |= 0x40;
         /* turn_response now gives the hold threshold for both interactions in milliseconds. */
-        long turn_response = real_truncate(*(real *)(*(byte **)((byte *)g_globals_tag + 0xf4) + 0x7c) * 1000.0f);
+        long turn_response = real_truncate(*(real *)(g_globals_tag->player_control + 0x7c) * 1000.0f);
         SET_FLAG(input_sample->interaction_flags, 0, button_frames[2] > 0);
         SET_FLAG(input_sample->interaction_flags, 1, button_times[2] >= turn_response);
         SET_FLAG(input_sample->interaction_flags, 4, button_frames[3] > 0);

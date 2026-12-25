@@ -5,6 +5,8 @@
    unit_actions.cpp and unit_animation_control.cpp. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "game_engine_shared_rules.h"
@@ -110,20 +112,6 @@
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-/* what a unit's aim is locked on, and how strongly for each hand: the end of its control input
-   (s_unit_control_input) */
-struct s_unit_state_tail
-{
-	long target_object_index;
-	long target_marker_index;
-	long aimed_player_index;
-	byte unknown0c[0x18 - 0xc];
-	short aim_flags;
-	byte unknown1a[2];
-	real primary_aim_strength;
-	real secondary_aim_strength;
-};
-
 inline void unit_state_tail_clear(s_unit_state_tail *tail)
 {
 	tail->primary_aim_strength = 0.0f;
@@ -133,167 +121,6 @@ inline void unit_state_tail_clear(s_unit_state_tail *tail)
 	tail->aimed_player_index = NONE;
 	tail->aim_flags = 0;
 }
-
-/* A unit, the data of the object. Weapons, grenades and other objects are read through this struct too, for
-   the fields that all objects have. type: 0 a biped, 1 a vehicle, 2 a weapon, 7 a machine.
-   state_flags: bit 1 something controls the unit, so its controls are not reset each tick, bits 3 and 4 fade
-   in camouflage_strength and extended_camouflage_fade, bit 5 its actor pursues aggressively, bit 6 placed
-   dead, bit 12 players cannot enter its seats, bit 16 what it drops is deleted, bit 18 the function value
-   0x90005a1 is off, bit 19 no reaction to damage, bit 21 it wanders, bit 22 it takes no controls from its
-   driver and gunner, bits 25 and 26 its ride acceleration is above a limit, bit 27 hit on a lethal region,
-   bit 28 the acceleration is smoothed more for one tick, bit 29 the flashlight is on.
-   camouflage_state is for the camouflage that a player switches on: 0 ready, 1 on, 2 recovering, with the
-   ticks left in camouflage_ticks. weapon_object_indices are the four weapon slots; current_weapon_index and
-   next_weapon_index are the slots of the weapons in the first and second hand, and the two desired slots are
-   those that the hands are to change to. */
-struct s_unit
-{
-	long definition_index;
-	dword object_flags;
-	byte unknown008[4];
-	long next_sibling_index;
-	long first_child_index;
-	long parent_index;
-	byte unknown018[0x28 - 0x18];
-	long leaf_index;
-	long cluster_and_bsp;
-	point3f bounds_center;
-	byte unknown03c[0x64 - 0x3c];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f linear_velocity;
-	byte unknown094[0xaa - 0x94];
-	byte type;
-	byte unknownab[0xb4 - 0xab];
-	long havok_component_index;
-	byte unknownb8[0xc0 - 0xb8];
-	word rigid_body_flags;
-	short owner_team;
-	long credited_player_index;
-	long owner_object_index;
-	byte unknowncc[0xd4 - 0xcc];
-	long replication_entity_index;
-	byte unknownd8[0xec - 0xd8];
-	real body_vitality;
-	real shield_vitality;
-	real recent_shield_damage;
-	real recent_body_damage;
-	real lingering_shield_damage;
-	real lingering_body_damage;
-	byte unknown104[0x10a - 0x104];
-	byte vitality_flags;
-	byte unknown10b[0x12a - 0x10b];
-	short animation_offset;
-	long actor_index;
-	long actor_slot_index;
-	dword state_flags;
-	short team;
-	byte unknown13a[2];
-	long player_index;
-	long previous_player_index;
-	byte unknown144[4];
-	long input_buttons;
-	long stance_name;
-	vector3f facing_goal;
-	vector3f aim_goal;
-	vector3f aim_direction;
-	vector3f aim_angular_velocity;
-	vector3f look_goal;
-	real look_direction;
-	real unknown190;
-	byte unknown194[4];
-	vector3f look_angular_velocity;
-	vector3f eye_target_point;
-	vector3f throttle;
-	char aiming_mode;
-	byte unknown1bd[3];
-	long primary_trigger_pull;
-	long secondary_trigger_pull;
-	s_unit_state_tail aim_target;
-	long forced_button_ticks;
-	long forced_buttons;
-	byte death_delay_ticks;
-	char weapon_drop_ticks;
-	char first_eye_node_index;
-	char second_eye_node_index;
-	byte horizontal_aim_speed_fraction;
-	byte unknown1f9;
-	byte primary_fire_blend_ticks;
-	byte secondary_fire_blend_ticks;
-	short parent_seat_index;
-	byte unknown1fe[0x208 - 0x1fe];
-	real default_overlay_weight;
-	byte unknown20c[0x210 - 0x20c];
-	short weapon_set_version;
-	char current_weapon_index;
-	char next_weapon_index;
-	short weapon_selection_version;
-	char desired_primary_slot;
-	char desired_secondary_slot;
-	long weapon_object_indices[4];
-	long last_weapon_ready_time[4];
-	long equipment_index;
-	char current_grenade_index;
-	char next_grenade_index;
-	char grenade_counts[2];
-	char current_magnification_step;
-	char desired_zoom_level;
-	byte unknown242;
-	byte aim_speed_fraction;
-	long last_weapon_input_time;
-	long driver_index;
-	long gunner_index;
-	long unknown250;
-	long unknown254;
-	byte seat_impulse_ticks;
-	byte unknown259;
-	short last_squad_index;
-	real seat_power[2];
-	real flashlight_brightness;
-	real flashlight_grace_time;
-	real zoom_transition;
-	point3f previous_ride_position;
-	vector3f previous_ride_velocity;
-	vector3f smoothed_ride_acceleration;
-	vector3f local_ride_acceleration;
-	long replicated_parent_index;
-	short replicated_seat_index;
-	byte unknown2a6[2];
-	long replicated_player_index;
-	long replicated_actor_index;
-	real camouflage_strength;
-	real extended_camouflage_fade;
-	real camouflage_fade_rate;
-	char camouflage_state;
-	byte unknown2bd;
-	short camouflage_ticks;
-	byte unknown2c0[0x2c4 - 0x2c0];
-	real crouch;
-	word pending_damage_category;
-	short damage_report_delay_ticks;
-	real peak_recent_damage;
-	long pending_attacker_index;
-	long unknown2d4;
-	real wander_angle;
-	real wander_turn_rate;
-	long death_time;
-	real stun_strength;
-	short stun_ticks;
-	short recent_enemy_kill_count;
-	long last_enemy_kill_time;
-	byte unknown2f0[0x330 - 0x2f0];
-	byte damage_codes[4];
-	real boost_cycle_time;
-	real boost_cooldown_time;
-	short unknown33c;
-	short animation_control_offset;
-	short unknown340;
-	short dialogue_offset;
-	short unknown344;
-	short actions_offset;
-	byte biped_flags;
-};
 
 /* How acceleration acts on a unit or a rider: a scale for each axis and two limits of the scaled value. A
    seat has it at +0x24, a unit definition at +0xf0 (s_unit_seat_acceleration). */
@@ -307,7 +134,7 @@ struct s_unit_camera_data
 };
 
 /* checks that the fields lie where they do in the original */
-#define UNIT_OFFSET_CHECK(field, offset) typedef char unit_offset_check_##field[offsetof(s_unit, field) == (offset) ? 1 : -1]
+#define UNIT_OFFSET_CHECK(field, offset) typedef char unit_offset_check_##field[offsetof(s_unit_record, field) == (offset) ? 1 : -1]
 UNIT_OFFSET_CHECK(bounds_center, 0x30);
 UNIT_OFFSET_CHECK(position, 0x64);
 UNIT_OFFSET_CHECK(linear_velocity, 0x88);
@@ -329,7 +156,7 @@ UNIT_OFFSET_CHECK(recent_body_damage, 0xf8);
 UNIT_OFFSET_CHECK(replication_entity_index, 0xd4);
 UNIT_OFFSET_CHECK(vitality_flags, 0x10a);
 UNIT_OFFSET_CHECK(actor_index, 0x12c);
-UNIT_OFFSET_CHECK(player_index, 0x13c);
+UNIT_OFFSET_CHECK(controlling_player, 0x13c);
 UNIT_OFFSET_CHECK(look_goal, 0x180);
 UNIT_OFFSET_CHECK(aim_target, 0x1c8);
 UNIT_OFFSET_CHECK(forced_button_ticks, 0x1ec);
@@ -351,7 +178,6 @@ UNIT_OFFSET_CHECK(death_time, 0x2e0);
 UNIT_OFFSET_CHECK(dialogue_offset, 0x342);
 UNIT_OFFSET_CHECK(stun_ticks, 0x2e8);
 UNIT_OFFSET_CHECK(actions_offset, 0x346);
-UNIT_OFFSET_CHECK(biped_flags, 0x348);
 
 /* the animation state of a unit, animation_offset bytes from its start; name is the current animation */
 struct s_unit_animation
@@ -369,17 +195,17 @@ struct s_unit_animation
 struct s_unit_header
 {
 	byte unknown00[8];
-	s_unit *unit;
+	s_unit_record *unit;
 };
 
 #define UNIT_GET(index) (((s_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
 #define UNIT_DEFINITION_GET(unit) (g_tag_instances[(unit)->definition_index & 0xffff].bytes)
 #define UNIT_SEAT_COUNT(definition) (*(long *)((definition) + 0x1c8))
 #define UNIT_SEATS(definition) (*(s_unit_seat_definition **)((definition) + 0x1cc))
-#define UNIT_ANIMATION(unit) ((s_unit_animation *)((byte *)(unit) + (unit)->animation_offset))
+#define UNIT_ANIMATION(unit) ((s_unit_animation *)((byte *)(unit) + (unit)->animation_state_offset))
 
 /* the same as UNIT_GET, written this way to match the original's code */
-static inline s_unit *unit_at_masked_index(long unit_index)
+static inline s_unit_record *unit_at_masked_index(long unit_index)
 {
 	long index = unit_index & 0xffff;
 	s_unit_header *headers = (s_unit_header *)g_object_headers->data;
@@ -581,10 +407,10 @@ void __stdcall unit_on_creation_finished(long unit_index)
 // @retail 0xc4970
 bool unit_aim_limits_apply(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = true;
 
-	if (unit->player_index != NONE && (unit->parent_index == NONE || unit_rides_third_person_seat(unit_index)))
+	if (unit->controlling_player != NONE && (unit->parent_index == NONE || unit_rides_third_person_seat(unit_index)))
 	{
 		result = false;
 	}
@@ -596,7 +422,7 @@ bool unit_aim_limits_apply(long unit_index)
 // @retail 0xc5890
 void unit_play_toggle_sound(long object_index, short index)
 {
-	long tag_index = *(long *)(*(byte **)((byte *)g_globals_tag + 0x134) + index * 8 + 0xe8);
+	long tag_index = *(long *)(g_globals_tag->player_information + index * 8 + 0xe8);
 
 	if (tag_index != NONE)
 	{
@@ -632,7 +458,7 @@ bool __stdcall unit_on_update(long unit_index)
 // @retail 0xc6f80
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long a, long b)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	unit->forced_button_ticks = a;
 	unit->forced_buttons = b;
@@ -663,7 +489,7 @@ bool unit_animation_is_changing_seat(long unit_index)
 long unit_get_last_gunner(long unit_index)
 {
 	long result = NONE;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long *next = &unit->gunner_index;
 	long value = *next;
 
@@ -689,11 +515,11 @@ short unit_current_magnification_step(long unit_index)
 bool unit_is_sprinting(long unit_index)
 {
 	bool result = false;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
-	if (unit->type == 0)
+	if (unit->object_type == 0)
 	{
-		result = (unit->biped_flags >> 4) & 1;
+		result = (((s_biped_record *)unit)->biped_flags_low >> 4) & 1;
 	}
 	return result;
 }
@@ -713,14 +539,14 @@ short __stdcall unit_get_seat_list(long object_index, s_object_seat *seats, shor
 // @retail 0xcaf00
 void unit_revive(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	unit->vitality_flags &= ~4;
 	object_refresh_cluster_record(unit_index);
 	object_list_update(unit_index, false, NONE);
 	object_restore_damage_state(unit_index);
 	word_flags_set((word *)((byte *)unit + unit->animation_control_offset), 2, false);
-	if ((1 << unit->type) & 1)
+	if ((1 << unit->object_type) & 1)
 	{
 		biped_on_reanimation(unit_index);
 	}
@@ -756,7 +582,7 @@ void unit_get_aim_direction(long unit_index, vector3f *vector)
 // @retail 0xcbe60
 long unit_find_unused_weapon(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long result = NONE;
 
 	for (long i = 0; i < 4; i++)
@@ -774,7 +600,7 @@ long unit_find_unused_weapon(long unit_index)
 // @retail 0xcc380
 bool unit_is_controlled_by_actor(long object_index)
 {
-	s_unit *unit = UNIT_GET(object_index);
+	s_unit_record *unit = UNIT_GET(object_index);
 
 	if (unit->driver_index != NONE)
 	{
@@ -787,7 +613,7 @@ bool unit_is_controlled_by_actor(long object_index)
 inline long unit_animation_name(long unit_index)
 {
 	long result = NONE;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_animation *animation = UNIT_ANIMATION(unit);
 
 	if (animation->graph_tag_index != NONE && animation->channel_graph_tag_index != NONE && animation->channel_animation_index != NONE)
@@ -857,10 +683,10 @@ long unit_carried_item_index(long unit_index)
 // @retail 0xcccd0
 short unit_give_grenades(long unit_index, short grenade_type, short delta)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	unit->grenade_counts[grenade_type] += delta;
-	s_unit *again = UNIT_GET(unit_index);
+	s_unit_record *again = UNIT_GET(unit_index);
 	again->next_grenade_index = (char)grenade_type;
 	again->current_grenade_index = (char)grenade_type;
 	return unit->grenade_counts[grenade_type];
@@ -870,7 +696,7 @@ short unit_give_grenades(long unit_index, short grenade_type, short delta)
 // @retail 0xcd620
 short unit_find_empty_weapon_slot(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	short result = NONE;
 
 	for (long i = 0; i < 4; i++)
@@ -905,7 +731,7 @@ short unit_get_selected_grenade_type(long unit_index)
 // @retail 0xcece0
 void unit_drop_holstered_weapons(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	for (long i = 0; i < 4; i++)
 	{
@@ -920,7 +746,7 @@ void unit_drop_holstered_weapons(long unit_index)
 // @retail 0xceea0
 void __stdcall unit_on_player_removed(long unit_index, long object_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (unit->replicated_player_index == object_index)
 	{
@@ -934,7 +760,7 @@ bool unit_is_airborne(long unit_index)
 {
 	bool result = false;
 
-	if (UNIT_GET(unit_index)->type == 0)
+	if (UNIT_GET(unit_index)->object_type == 0)
 	{
 		result = biped_is_airborne(unit_index);
 	}
@@ -945,7 +771,7 @@ bool unit_is_airborne(long unit_index)
 // @retail 0xd0590
 void attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator)
 {
-	s_unit *object = UNIT_GET(object_index);
+	s_unit_record *object = UNIT_GET(object_index);
 
 	iterator->object_index = object_index;
 	iterator->unit_index = NONE;
@@ -962,10 +788,10 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator)
 	while (iterator->next_index != NONE)
 	{
 		long unit_index = iterator->next_index;
-		s_unit *unit = UNIT_GET(unit_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
 
 		iterator->next_index = unit->next_sibling_index;
-		if ((1 << unit->type) & 3)
+		if ((1 << unit->object_type) & 3)
 		{
 			iterator->unit_index = unit_index;
 			iterator->seat_index = unit->parent_seat_index;
@@ -980,7 +806,7 @@ s_damage_object *attached_unit_iterator_next(s_unit_child_iterator *iterator)
 // @retail 0xc4880
 void __stdcall unit_on_removal(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	unit->desired_primary_slot = NONE;
 	unit->desired_secondary_slot = NONE;
@@ -998,7 +824,7 @@ void unit_weapon_set_advance(long unit_index)
 {
 	if (g_current_game_options->mode != 4)
 	{
-		s_unit *unit = unit_at_masked_index(unit_index);
+		s_unit_record *unit = unit_at_masked_index(unit_index);
 		word counter = ((byte)unit->weapon_set_version + 1) & 0xf;
 
 		if (counter == (word)NONE)
@@ -1065,7 +891,7 @@ short unit_camouflage_get_duration_ticks()
 short unit_find_unstowable_weapon_slot(long unit_index)
 {
 	short result = NONE;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	for (long i = 0; i < 4; i++)
 	{
@@ -1085,7 +911,7 @@ short unit_find_unstowable_weapon_slot(long unit_index)
 // @retail 0xcbec0
 short unit_find_next_grenade_type(long unit_index, short grenade_type, short direction)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	short result = NONE;
 
 	if (grenade_type == NONE)
@@ -1123,13 +949,13 @@ bool unit_rides_third_person_seat(long unit_index)
 
 	if (unit_index != NONE)
 	{
-		s_unit *unit = UNIT_GET(unit_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
 
 		if (unit->parent_index != NONE)
 		{
-			s_unit *parent = UNIT_GET(unit->parent_index);
+			s_unit_record *parent = UNIT_GET(unit->parent_index);
 
-			if ((1 << parent->type) & 3)
+			if ((1 << parent->object_type) & 3)
 			{
 				result = (*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(parent))[unit->parent_seat_index].flags >> 6) & 1;
 			}
@@ -1143,7 +969,7 @@ bool unit_rides_third_person_seat(long unit_index)
 // @retail 0xd1000
 void unit_reset_ride_acceleration(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_camera_data camera;
 	transform4x3f matrix;
 
@@ -1194,7 +1020,7 @@ real vehicle_get_open_fraction(long unit_index)
 s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 {
 	s_unit_seat_definition *result = 0;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (unit->parent_index != NONE)
 	{
@@ -1202,9 +1028,9 @@ s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 
 		if (seat_index != NONE)
 		{
-			s_unit *parent = UNIT_GET(unit->parent_index);
+			s_unit_record *parent = UNIT_GET(unit->parent_index);
 
-			if ((1 << parent->type) & 3)
+			if ((1 << parent->object_type) & 3)
 			{
 				result = &UNIT_SEATS(UNIT_DEFINITION_GET(parent))[seat_index];
 			}
@@ -1277,7 +1103,7 @@ void unit_control_state_set_defaults(s_unit_control_input *state)
 // @retail 0xc53c0
 real unit_camouflage_get_spent_fraction(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	switch (unit->camouflage_state)
 	{
@@ -1295,11 +1121,11 @@ void unit_follow_network_controller(long unit_index)
 {
 	if (g_current_game_options->mode == 4)
 	{
-		s_unit *unit = UNIT_GET(unit_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
 
-		if (unit->player_index != unit->replicated_player_index)
+		if (unit->controlling_player != unit->replicated_player_index)
 		{
-			if (unit->player_index != NONE)
+			if (unit->controlling_player != NONE)
 			{
 				simulation_unit_remove_player(unit_index);
 			}
@@ -1379,7 +1205,7 @@ long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_
 		object_index = object_new_from_placement(data);
 		if (object_index != NONE)
 		{
-			s_unit *object = UNIT_GET(object_index);
+			s_unit_record *object = UNIT_GET(object_index);
 
 			if (*(long *)(UNIT_DEFINITION_GET(object) + 0x2c0) > 0)
 			{
@@ -1403,7 +1229,7 @@ bool unit_is_charging_weapon(long unit_index)
 
 	for (long hand = 0; hand < 2; hand++)
 	{
-		s_unit *holder = UNIT_GET(unit_index);
+		s_unit_record *holder = UNIT_GET(unit_index);
 		short index = (&holder->current_weapon_index)[hand];
 		long weapon_index = index != NONE ? holder->weapon_object_indices[index] : NONE;
 
@@ -1424,13 +1250,13 @@ bool unit_is_charging_weapon(long unit_index)
 // @retail 0xce470
 void unit_discard_object(long unit_index, long object_index, long mode)
 {
-	byte *definition = UNIT_DEFINITION_GET(UNIT_GET(object_index));
+	s_object_definition *definition = (s_object_definition *)UNIT_DEFINITION_GET(UNIT_GET(object_index));
 
 	if (TEST_FIELD_BIT((UNIT_GET(unit_index)->state_flags >> 16) & 1))
 	{
 		mode = 1;
 	}
-	if (*(long *)(definition + 0x38) == NONE)
+	if (definition->model_tag_index == NONE)
 	{
 		mode = 1;
 	}
@@ -1462,7 +1288,7 @@ void unit_discard_object(long unit_index, long object_index, long mode)
 // @retail 0xc8960
 short unit_cycle_magnification(long unit_index, short value)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool flag = false;
 	long weapon_index = unit_inventory_weapon_index(unit_index, unit->current_weapon_index);
 	short result = NONE;
@@ -1480,7 +1306,7 @@ short unit_cycle_magnification(long unit_index, short value)
 	}
 	if (!flag)
 	{
-		long count = *(long *)(*(byte **)((byte *)g_globals_tag + 0x134) + 0xb8);
+		long count = *(long *)(g_globals_tag->player_information + 0xb8);
 
 		if (count > 0 && value + 1 < count)
 		{
@@ -1536,10 +1362,10 @@ static inline real unit_dot_product2d(vector3f const *a, vector3f const *b)
 // @retail 0xcc010
 bool __stdcall unit_is_facing_along_direction(long object_index, vector3f const *direction)
 {
-	s_unit *unit = (s_unit *)object_try_get(object_index, 3);
+	s_unit_record *unit = (s_unit_record *)object_try_get(object_index, 3);
 	bool result = false;
 
-	if (unit && unit->type == 0)
+	if (unit && unit->object_type == 0)
 	{
 		long unknown;
 		long name = NONE;
@@ -1578,8 +1404,8 @@ void unit_die_when_timer_expires(long unit_index)
 {
 	if (g_current_game_options->mode != 4)
 	{
-		s_unit *unit = UNIT_GET(unit_index);
-		byte *globals = *(byte **)((byte *)g_globals_tag + 0x144);
+		s_unit_record *unit = UNIT_GET(unit_index);
+		byte *globals = g_globals_tag->falling_damage;
 
 		bit_vector_set(&unit->state_flags, 21, false);
 		bit_vector_set(&unit->state_flags, 5, false);
@@ -1648,7 +1474,7 @@ bool __stdcall vehicle_seat_is_being_boarded(long unit_index, short value)
 // @retail 0xc96b0
 void unit_get_flinch_severity(long unit_index, long *result, real a, real b)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	*result = 0;
 	if (unit->actor_index != NONE)
@@ -1668,12 +1494,12 @@ void unit_get_flinch_severity(long unit_index, long *result, real a, real b)
 			return;
 		}
 	}
-	byte *definition = UNIT_DEFINITION_GET(unit);
-	if (b > *(real *)(definition + 0x10c))
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
+	if (b > definition->unit.hard_ping_threshold)
 	{
 		*result = 2;
 	}
-	else if (b > *(real *)(definition + 0x104) || a > *(real *)(definition + 0x104))
+	else if (b > definition->unit.soft_ping_threshold || a > definition->unit.soft_ping_threshold)
 	{
 		*result = 1;
 	}
@@ -1684,7 +1510,7 @@ void unit_get_flinch_severity(long unit_index, long *result, real a, real b)
 // @retail 0xcea70
 void __stdcall unit_set_slot_weapon(short slot_index, long weapon_index, long mode, long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (weapon_index != NONE)
 	{
@@ -1742,7 +1568,7 @@ void __stdcall unit_attach_weapon_to_hand(long weapon_index, long unit_index, lo
 // @retail 0xccf20
 void unit_empty_weapon_slots(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	for (long i = 0; i < 4; i++)
 	{
@@ -1758,7 +1584,7 @@ void unit_empty_weapon_slots(long unit_index)
 // @retail 0xc6740
 bool unit_update_damage_timers(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
 
 	if (unit->stun_ticks > 0)
@@ -1803,11 +1629,11 @@ struct s_unit_definition_weapon
 // @retail 0xccab0
 void unit_create_starting_weapons(long unit_index)
 {
-	byte *definition = UNIT_DEFINITION_GET(UNIT_GET(unit_index));
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
 
-	for (long i = 0; i < *(long *)(definition + 0x1c0); i++)
+	for (long i = 0; i < definition->unit.weapons.count; i++)
 	{
-		s_unit_definition_weapon *entry = &(*(s_unit_definition_weapon **)(definition + 0x1c4))[i];
+		s_unit_definition_weapon *entry = &((s_unit_definition_weapon *)definition->unit.weapons.address)[i];
 
 		if (entry->tag_index != NONE)
 		{
@@ -1832,7 +1658,7 @@ void unit_create_starting_weapons(long unit_index)
 // @retail 0xccff0
 void __stdcall unit_strip_weapons(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_request request;
 
 	unit->desired_primary_slot = NONE;
@@ -1859,7 +1685,7 @@ void __stdcall unit_strip_weapons(long unit_index)
 // @retail 0xd0e60
 void unit_camouflage_weaken(long unit_index, real amount, real limit)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (unit->camouflage_state)
 	{
@@ -1880,7 +1706,7 @@ void unit_camouflage_weaken(long unit_index, real amount, real limit)
 	{
 		unit->camouflage_strength = 0.05f;
 	}
-	s_unit *current = UNIT_GET(unit_index);
+	s_unit_record *current = UNIT_GET(unit_index);
 
 	if (current->replication_entity_index != NONE)
 	{
@@ -1904,12 +1730,12 @@ struct s_unit_weapon_hands
 void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
 {
 	s_record_pool *objects = g_object_headers;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	memset(hands, 0, sizeof(*hands));
 	if (unit_inventory_weapon_index(unit_index, UNIT_GET(unit_index)->current_weapon_index) != NONE)
 	{
-		s_unit *next = ((s_unit_header *)objects->data)[unit_index & 0xffff].unit;
+		s_unit_record *next = ((s_unit_header *)objects->data)[unit_index & 0xffff].unit;
 		short next_index = next->next_weapon_index;
 
 		if (next_index != NONE && next->weapon_object_indices[next_index] != NONE)
@@ -1923,7 +1749,7 @@ void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
 	}
 	if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 	{
-		s_unit *parent = ((s_unit_header *)objects->data)[unit->parent_index & 0xffff].unit;
+		s_unit_record *parent = ((s_unit_header *)objects->data)[unit->parent_index & 0xffff].unit;
 
 		hands->seat_allows = !((*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(parent))[unit->parent_seat_index].flags >> 5) & 1);
 	}
@@ -1934,12 +1760,12 @@ void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
 // @retail 0xd0f30
 bool __stdcall unit_eject_boarded_occupant(long unit_index, bool a, bool b)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long parent_index = unit->parent_index;
 	if (parent_index == NONE)
 		return false;
-	s_unit *parent = UNIT_GET(parent_index);
-	if (!((1 << parent->type) & 3))
+	s_unit_record *parent = UNIT_GET(parent_index);
+	if (!((1 << parent->object_type) & 3))
 		return false;
 	short seat_index = unit->parent_seat_index;
 	if (seat_index == NONE)
@@ -1964,7 +1790,7 @@ bool __stdcall unit_eject_boarded_occupant(long unit_index, bool a, bool b)
 // @retail 0xcd4e0
 bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool flag)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
 
 	if ((&unit->current_weapon_index)[hand] != NONE && (&unit->desired_primary_slot)[hand] != NONE)
@@ -1981,9 +1807,9 @@ bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool flag)
 			{
 				unit_weapon_set_advance(unit_index);
 			}
-			if (unit->player_index != NONE)
+			if (unit->controlling_player != NONE)
 			{
-				player_reset_weapon_selection(unit->player_index);
+				player_reset_weapon_selection(unit->controlling_player);
 			}
 			result = true;
 		}
@@ -2010,9 +1836,9 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 	{
 		for (long child_index = ((s_unit_header *)objects->data)[object_index & 0xffff].unit->first_child_index; child_index != NONE;)
 		{
-			s_unit *child = UNIT_GET(child_index);
+			s_unit_record *child = UNIT_GET(child_index);
 
-			if ((1 << child->type) & 3 && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(child) + 0xbc) >> 27) & 1))
+			if ((1 << child->object_type) & 3 && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(child) + 0xbc) >> 27) & 1))
 			{
 				weapon_index = unit_find_usable_weapon(child_index, holder_index);
 				if (weapon_index != NONE)
@@ -2032,7 +1858,7 @@ long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 // @retail 0xce920
 void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, bool flag)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long weapon_index = unit->weapon_object_indices[(short)slot_index];
 
 	if (weapon_index != NONE)
@@ -2065,7 +1891,7 @@ void unit_remove_weapon_from_slot(long unit_index, long slot_index, long mode, b
 // @retail 0xcfec0
 void unit_begin_wandering(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (!TEST_FIELD_BIT((unit->state_flags >> 21) & 1))
 	{
@@ -2109,7 +1935,7 @@ long unit_get_aiming_object(long unit_index)
 {
 	if (unit_index != NONE)
 	{
-		s_unit *unit = UNIT_GET(unit_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
 		long parent_index = unit->parent_index;
 
 		if (parent_index != NONE)
@@ -2118,7 +1944,7 @@ long unit_get_aiming_object(long unit_index)
 
 			if (seat_index != NONE)
 			{
-				s_unit *parent = UNIT_GET(parent_index);
+				s_unit_record *parent = UNIT_GET(parent_index);
 				s_unit_seat_definition *seat = &UNIT_SEATS(UNIT_DEFINITION_GET(parent))[seat_index];
 
 				if (*(byte *)seat & 1 || TEST_FIELD_BIT((*(dword *)seat >> 3) & 1))
@@ -2128,7 +1954,7 @@ long unit_get_aiming_object(long unit_index)
 				for (long child_index = parent->first_child_index; child_index != NONE;
 					child_index = UNIT_GET(child_index)->next_sibling_index)
 				{
-					s_unit *child = (s_unit *)object_try_get(child_index, 3);
+					s_unit_record *child = (s_unit_record *)object_try_get(child_index, 3);
 
 					if (child && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(child) + 0xbc) >> 27) & 1) &&
 						TEST_FIELD_BIT((child->object_flags >> 26) & 1))
@@ -2148,7 +1974,7 @@ long unit_get_aiming_object(long unit_index)
 // @retail 0xc6de0
 void unit_apply_control_state(long object_index, void *control)
 {
-	s_unit *unit = UNIT_GET(object_index);
+	s_unit_record *unit = UNIT_GET(object_index);
 	s_unit_control_input *state = (s_unit_control_input *)control;
 
 	unit->throttle = state->throttle;
@@ -2180,7 +2006,7 @@ void unit_follow_network_seat(long unit_index)
 {
 	if (g_current_game_options->mode == 4)
 	{
-		s_unit *unit = UNIT_GET(unit_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
 
 		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 		{
@@ -2219,7 +2045,7 @@ void unit_follow_network_seat(long unit_index)
 // @retail 0xcd6a0
 bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *weapon_tag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 	long seat_state_name;
 	bool seat_blocks;
@@ -2242,7 +2068,7 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_
 	{
 		unknown = seat_state_name;
 	}
-	if ((1 << unit->type) & 2)
+	if ((1 << unit->object_type) & 2)
 	{
 		result = true;
 	}
@@ -2257,7 +2083,7 @@ bool __stdcall unit_can_ready_weapon(long unit_index, long unknown, long weapon_
 
 		result = *(bool *)&available;
 	}
-	if (unit->player_index != NONE && TEST_FIELD_BIT((*(dword *)(weapon_tag_bytes + 0x12c) >> 29) & 1))
+	if (unit->controlling_player != NONE && TEST_FIELD_BIT((*(dword *)(weapon_tag_bytes + 0x12c) >> 29) & 1))
 	{
 		result = false;
 	}
@@ -2273,8 +2099,8 @@ void unit_apply_starting_profile(long unit_index, short starting_profile_index, 
 
 	if (*reference != NONE && starting_profile_index != NONE)
 	{
-		byte *profile = *(byte **)((byte *)g_scenario + 0xfc) + starting_profile_index * 0x44;
-		s_unit *unit = UNIT_GET(unit_index);
+		byte *profile = g_scenario->starting_profiles + starting_profile_index * 0x44;
+		s_unit_record *unit = UNIT_GET(unit_index);
 
 		if (reset)
 		{
@@ -2310,7 +2136,7 @@ void unit_apply_starting_profile(long unit_index, short starting_profile_index, 
 // @retail 0xc85c0
 bool unit_can_zoom(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = true;
 	s_record_pool *objects = g_object_headers;
 
@@ -2356,7 +2182,7 @@ struct s_unit_placement
 void __stdcall unit_apply_placement(long unit_index, void const *placement)
 {
 	s_unit_placement const *data = (s_unit_placement const *)placement;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (data->initial_body_vitality > 0.0f)
 	{
@@ -2394,20 +2220,20 @@ void __stdcall unit_apply_placement(long unit_index, void const *placement)
 // @retail 0xccba0
 bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 {
-	s_unit *grenade = UNIT_GET(grenade_index);
+	s_unit_record *grenade = UNIT_GET(grenade_index);
 	byte *definition = UNIT_DEFINITION_GET(grenade);
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
 
-	if (*(void **)((byte *)g_globals_tag + 0x100))
+	if (g_globals_tag->grenade_types_present)
 	{
-		short *maximum = (short *)(*(byte **)((byte *)g_globals_tag + 0x104) + *(short *)(definition + 0x12e) * 0x2c);
+		short *maximum = (short *)(g_globals_tag->grenade_types + *(short *)(definition + 0x12e) * 0x2c);
 
 		if (maximum && unit->grenade_counts[*(short *)(definition + 0x12e)] < *maximum)
 		{
-			if (unit->player_index != NONE)
+			if (unit->controlling_player != NONE)
 			{
-				player_hint_on_grenade_pickup(unit->player_index);
+				player_hint_on_grenade_pickup(unit->controlling_player);
 			}
 			if (g_current_game_options->mode != 4)
 			{
@@ -2415,7 +2241,7 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 				simulation_object_mark_changed(unit_index, 0x400000);
 				simulation_event_send_pickup_grenade(unit_index, grenade->definition_index);
 				long controller = unit_get_player_index(unit_index) == NONE ? NONE :
-					*(short *)((byte *)g_player_records->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c + 0x28);
+					PLAYER_DATUM_AT(unit_get_player_index(unit_index))->user_index;
 				if (controller != NONE)
 				{
 					equipment_play_object_pickup_sound(grenade_index);
@@ -2431,7 +2257,7 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index)
 /* a walk over all units and the unit it is at */
 struct s_unit_list_iterator
 {
-	s_unit *datum;
+	s_unit_record *datum;
 	s_object_table_cursor iterator;
 };
 
@@ -2443,11 +2269,11 @@ bool __stdcall units_find_attacking_or_dying(long *value)
 	s_unit_list_iterator iterator;
 
 	object_iterator_new(&iterator.iterator, 3, 1);
-	while ((iterator.datum = (s_unit *)object_advance_walk(&iterator.iterator)) != 0)
+	while ((iterator.datum = (s_unit_record *)object_advance_walk(&iterator.iterator)) != 0)
 	{
 		long unit_index = iterator.iterator.object_index;
 		long name = unit_animation_name(unit_index);
-		s_unit *object = iterator.datum;
+		s_unit_record *object = iterator.datum;
 
 		if (unit_action_active(unit_index, 0x16) || unit_action_active(unit_index, 0x1a) ||
 			unit_action_active(unit_index, 0x1b))
@@ -2456,7 +2282,7 @@ bool __stdcall units_find_attacking_or_dying(long *value)
 			return true;
 		}
 		if ((name == 0xc000043 || name == 0xd000042) && !TEST_FIELD_BIT((*(word const *)((byte *)object + object->animation_control_offset) >> 2) & 1) &&
-			!(*((byte *)object + object->animation_offset + 0x6c) & 1))
+			!(*((byte *)object + object->animation_state_offset + 0x6c) & 1))
 		{
 			*value = unit_index;
 			return true;
@@ -2471,7 +2297,7 @@ bool __stdcall units_find_attacking_or_dying(long *value)
 // @retail 0xcdeb0
 short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	short result = NONE;
 	bool result_flag = false;
 	long best = 0;
@@ -2526,11 +2352,11 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, sho
 // @retail 0xc5740
 void unit_camouflage_switch(long unit_index, bool start)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
-	if (unit->player_index != NONE)
+	if (unit->controlling_player != NONE)
 	{
-		byte state = *((byte *)g_player_records->data + (unit->player_index & 0xffff) * 0x21c + 0x88);
+		byte state = *((byte *)g_player_records->data + (unit->controlling_player & 0xffff) * 0x21c + 0x88);
 
 		if (state == 1 || (g_current_game_options->state == 1 && g_campaign_modifiers_active[0]))
 		{
@@ -2567,7 +2393,7 @@ void unit_camouflage_switch(long unit_index, bool start)
 void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_index, c_surface_material_index material_index, point3f const *point,
 	vector3f const *forward)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	short index = unit->current_weapon_index;
 
 	if (index != NONE)
@@ -2611,7 +2437,7 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 // @retail 0xced30
 void __stdcall unit_on_object_removed(long unit_index, long object_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (unit->driver_index == object_index)
 	{
@@ -2652,7 +2478,7 @@ void __stdcall unit_on_object_removed(long unit_index, long object_index)
 		unit->replicated_parent_index = NONE;
 		unit->replicated_seat_index = NONE;
 	}
-	s_unit *again = UNIT_GET(unit_index);
+	s_unit_record *again = UNIT_GET(unit_index);
 	byte *state = (byte *)again + again->actions_offset;
 	if (*(long *)(state + 0x10) == object_index)
 	{
@@ -2741,7 +2567,7 @@ void __stdcall unit_on_weapon_state_changed(long unit_index, long weapon_index, 
 			return;
 		}
 		unit_request_by_type(unit_index, action);
-		s_unit *unit = UNIT_GET(unit_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
 		if (unit->gunner_index != NONE)
 		{
 			unit_request_by_type(unit->gunner_index, action);
@@ -2814,7 +2640,7 @@ void unit_turn_motion_synchronize(s_unit_motion *a, s_unit_motion *b, real scale
 // @retail 0xc6810
 void unit_camouflage_update(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool clamped = false;
 
 	if (unit->actor_index != NONE && g_current_game_options->state == 1 && g_campaign_modifiers_active[2] && team_is_enemy(1, unit->team))
@@ -2841,7 +2667,7 @@ void unit_camouflage_update(long unit_index)
 	}
 	if (clamped)
 	{
-		s_unit *current = UNIT_GET(unit_index);
+		s_unit_record *current = UNIT_GET(unit_index);
 
 		if (current->replication_entity_index != NONE)
 		{
@@ -2874,7 +2700,7 @@ void unit_camouflage_update(long unit_index)
 // @retail 0xce520
 void unit_drop_weapon(long unit_index, long weapon_index, bool flag)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long slot = NONE;
 
 	for (long i = 0; i < 4; i++)
@@ -2898,16 +2724,16 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool flag)
 		bool result = definition->perform(unit_index, &request);
 		if (unit_index != NONE)
 		{
-			s_unit *requester = UNIT_GET(unit_index);
+			s_unit_record *requester = UNIT_GET(unit_index);
 
-			if (requester->player_index != NONE)
+			if (requester->controlling_player != NONE)
 			{
-				byte *player = (byte *)g_player_records->data + (requester->player_index & 0xffff) * 0x21c;
+				s_player_datum *player = (s_player_datum *)((byte *)g_player_records->data + (requester->controlling_player & 0xffff) * 0x21c);
 
 				/* the number of the player on this machine, read twice to match the original's code */
-				if (*(short *)(player + 0x28) != NONE)
+				if (player->user_index != NONE)
 				{
-					player_request_history_record((s_time_entry *)((byte *)g_player_request_globals + *(short *)(player + 0x28) * 0x1b0 + 0x150),
+					player_request_history_record((s_time_entry *)((byte *)g_player_request_globals + player->user_index * 0x1b0 + 0x150),
 						(short)request.type, result);
 				}
 			}
@@ -2936,7 +2762,7 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool flag)
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_camera_data *camera)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
 
 	matrix->scale = 1.0f;
@@ -2973,8 +2799,8 @@ bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_
 // @retail 0xc9770
 long __stdcall unit_choose_damage_reaction(long unit_index, bool flag, bool a, bool b, bool held, bool force, real c, real d)
 {
-	s_unit *unit = UNIT_GET(unit_index);
-	byte *definition = UNIT_DEFINITION_GET(unit);
+	s_unit_record *unit = UNIT_GET(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	long result = 0;
 	long range = 0;
 
@@ -2989,7 +2815,7 @@ long __stdcall unit_choose_damage_reaction(long unit_index, bool flag, bool a, b
 			result = 5;
 		}
 		/* d already includes recent body damage. The original adds it again here. */
-		else if (*(real *)(definition + 0x114) > 0.0f && unit->recent_body_damage + d > *(real *)(definition + 0x114))
+		else if (definition->unit.hard_death_threshold > 0.0f && unit->recent_body_damage + d > definition->unit.hard_death_threshold)
 		{
 			result = 7;
 		}
@@ -3014,7 +2840,7 @@ long __stdcall unit_choose_damage_reaction(long unit_index, bool flag, bool a, b
 			result = range;
 		}
 		if (TEST_FIELD_BIT((unit->state_flags >> 5) & 1) || (g_current_game_options->state == 1 && g_campaign_modifiers_active[7]) ||
-			unit->player_index != NONE)
+			unit->controlling_player != NONE)
 		{
 			if (result > 1)
 			{
@@ -3036,7 +2862,7 @@ bool __stdcall object_root_is_outside_world(long object_index)
 		root_index = index;
 	}
 	byte *header = (byte *)g_object_headers->data + (root_index & 0xffff) * 0xc;
-	s_unit *root = ((s_unit_header *)header)->unit;
+	s_unit_record *root = ((s_unit_header *)header)->unit;
 	bool result = false;
 
 	if (*(short *)(header + 4) != NONE && (header[2] & 1) && (header[2] & 0x40) &&
@@ -3076,15 +2902,15 @@ bool __stdcall object_root_is_outside_world(long object_index)
 // @retail 0xc6990
 void unit_update_team(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (TEST_FIELD_BIT(((s_unit_flags_10a_view *)&unit->vitality_flags)->body_depleted))
 	{
 		return;
 	}
-	if (unit->player_index != NONE)
+	if (unit->controlling_player != NONE)
 	{
-		unit->team = *((char *)g_player_records->data + (unit->player_index & 0xffff) * 0x21c + 0xc0);
+		unit->team = *((char *)g_player_records->data + (unit->controlling_player & 0xffff) * 0x21c + 0xc0);
 		return;
 	}
 	if (unit->actor_index != NONE)
@@ -3092,7 +2918,7 @@ void unit_update_team(long unit_index)
 		unit->team = *(short *)((byte *)g_actors->data + (unit->actor_index & 0xffff) * 0x888 + 0x24);
 		return;
 	}
-	if (unit->type != 1)
+	if (unit->object_type != 1)
 	{
 		return;
 	}
@@ -3107,7 +2933,7 @@ void unit_update_team(long unit_index)
 		{
 			break;
 		}
-		s_unit *rider = UNIT_GET(iterator.child_index);
+		s_unit_record *rider = UNIT_GET(iterator.child_index);
 
 		if (iterator.child_short != NONE && iterator.child_value != NONE)
 		{
@@ -3146,7 +2972,7 @@ long __stdcall unit_choose_seat_entry_animation(long unit_index, short seat_inde
 	point3f *marker_position = (point3f *)a;
 	point3f *position = (point3f *)b;
 	long result = NONE;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_seat_definition *seat = &UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(vehicle_index)))[seat_index];
 	bool blocks = !((*(dword *)&seat->flags >> 5) & 1);
 	long marker_name = *(long *)((byte *)seat + 8);
@@ -3194,12 +3020,12 @@ long __stdcall unit_choose_seat_entry_animation(long unit_index, short seat_inde
 // @retail 0xceb30
 void __stdcall unit_scatter_grenades(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	for (long type = 0; type < 2; type++)
 	{
-		byte *globals = (byte *)g_globals_tag;
-		byte *grenade = *(void **)(globals + 0x100) ? *(byte **)(globals + 0x104) + type * 0x2c : NULL;
+		s_tag_header_globals *globals = g_globals_tag;
+		byte *grenade = globals->grenade_types_present ? globals->grenade_types + type * 0x2c : NULL;
 
 		if (grenade && unit->grenade_counts[type] > 0)
 		{
@@ -3261,14 +3087,14 @@ void __stdcall unit_scatter_grenades(long unit_index)
 void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long definition_index, short value, dword const *state)
 {
 	long count = 0;
-	s_unit *unit = unit_at_masked_index(unit_index);
+	s_unit_record *unit = unit_at_masked_index(unit_index);
 	long current_definition_index = NONE;
 	short current_value = NONE;
 	long weapon_index = unit->weapon_object_indices[slot_index];
 
 	if (weapon_index != NONE)
 	{
-		s_unit *weapon = UNIT_GET(weapon_index);
+		s_unit_record *weapon = UNIT_GET(weapon_index);
 
 		current_definition_index = weapon->definition_index;
 		current_value = *(short *)((byte *)weapon + 0x17e);
@@ -3311,13 +3137,13 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 				game_engine_register_objective(weapon_index, value);
 			}
 			unit_set_slot_weapon((short)slot_index, weapon_index, NONE, unit_index);
-			if (unit->player_index != NONE)
+			if (unit->controlling_player != NONE)
 			{
-				player_reset_weapon_selection(unit->player_index);
+				player_reset_weapon_selection(unit->controlling_player);
 			}
 		}
 	}
-	s_unit *again = UNIT_GET(unit_index);
+	s_unit_record *again = UNIT_GET(unit_index);
 	*(dword *)&again->weapon_selection_version = *state;
 	again->weapon_set_version = again->weapon_selection_version;
 	if (count == 0 && weapon_index != NONE && unit->desired_primary_slot == slot_index)
@@ -3337,14 +3163,14 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 // @retail 0xd03e0
 void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (g_current_game_options->mode == 4)
 	{
 		if (unit_get_player_index(unit_index) != NONE)
 		{
 			long player_index = unit_get_player_index(unit_index);
-			long controller = *(short *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+			long controller = PLAYER_DATUM_AT(player_index)->user_index;
 
 			if (controller != NONE)
 			{
@@ -3386,7 +3212,7 @@ void unit_apply_weapon_recoil_damage(long unit_index, long definition_index)
 // @retail 0xcfc90
 void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s_unit_melee_hit const *hit)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_damage_event damage;
 	s_object_marker marker;
 
@@ -3407,7 +3233,7 @@ void __stdcall unit_apply_melee_damage(long unit_index, long definition_index, s
 	damage.scale = hit->damage_scale;
 	if (hit->object_index != NONE)
 	{
-		if (UNIT_GET(hit->object_index)->type == 7)
+		if (UNIT_GET(hit->object_index)->object_type == 7)
 		{
 			long device_index = hit->object_index;
 
@@ -3461,7 +3287,7 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	vector3f const *forward)
 {
 	bool result = false;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *seat = (byte *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(vehicle_index)))[seat_index];
 	point3f center;
 	vector3f direction;
@@ -3495,7 +3321,7 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 // @retail 0xcc590
 void unit_push_off_parent(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
 	if (unit->parent_index == NONE)
 	{
@@ -3534,7 +3360,7 @@ void unit_push_off_parent(long unit_index)
 		object_set_position_and_axes(unit_index, &position, 0, 0, 0, false);
 		object_change_velocities_and_wake(unit_index, &velocity, g_real_math_zero_vector3d);
 	}
-	s_unit *again = UNIT_GET(unit_index);
+	s_unit_record *again = UNIT_GET(unit_index);
 	if (TEST_FIELD_BIT(again->object_flags & 1))
 	{
 		again->object_flags &= ~1;
@@ -3553,19 +3379,19 @@ void unit_push_off_parent(long unit_index)
 void __stdcall unit_predict_aim_origin(long unit_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets, point3f *point)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long parent_index = unit->parent_index;
 	point3f reference;
 
 	if (parent_index == NONE && !(TEST_FIELD_BIT(((s_unit_flags_10a_view *)&unit->vitality_flags)->body_depleted)))
 	{
-		if (unit->type == 0)
+		if (unit->object_type == 0)
 		{
 			biped_get_aim_origin(point, unit_index, mode, origin, forward, offsets);
 			return;
 		}
 	}
-	else if (unit->type == 0 && parent_index != NONE && UNIT_GET(parent_index)->type == 1)
+	else if (unit->object_type == 0 && parent_index != NONE && UNIT_GET(parent_index)->object_type == 1)
 	{
 		long location;
 
@@ -3581,7 +3407,7 @@ have_reference:
 	{
 	case 3:
 	{
-		s_unit *holder = UNIT_GET(unit_index);
+		s_unit_record *holder = UNIT_GET(unit_index);
 		short index = holder->current_weapon_index;
 
 		if (index != NONE && holder->weapon_object_indices[index] != NONE &&
@@ -3620,11 +3446,11 @@ have_reference:
 // @retail 0xc5eb0
 bool unit_fade_rider_presence(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
-	byte *definition = UNIT_DEFINITION_GET(unit);
+	s_unit_record *unit = UNIT_GET(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool result = false;
 
-	if (!TEST_FIELD_BIT((*(dword *)(definition + 0xbc) >> 11) & 1))
+	if (!TEST_FIELD_BIT((definition->unit.flags >> 11) & 1))
 	{
 		unit_follow_network_seat(unit_index);
 		unit_update_ride_acceleration(unit_index);
@@ -3634,9 +3460,9 @@ bool unit_fade_rider_presence(long unit_index)
 			bit_vector_set(&unit->state_flags, 26, false);
 			unit_request_by_type(unit_index, 0x1e);
 		}
-		for (long i = 0; i < *(long *)(definition + 0x1b8); i++)
+		for (long i = 0; i < definition->unit.powered_seats.count; i++)
 		{
-			real const *time = (real const *)(*(byte **)(definition + 0x1bc) + i * 8);
+			real const *time = (real const *)((byte *)definition->unit.powered_seats.address + i * 8);
 			bool active = false;
 
 			switch (i)
@@ -3697,10 +3523,10 @@ bool unit_fade_rider_presence(long unit_index)
 // @retail 0xcb810
 bool unit_seat_transform_look_vector(long unit_index, vector3f *vector)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
 
-	if (unit->player_index != NONE)
+	if (unit->controlling_player != NONE)
 	{
 		short seat_index = unit->parent_seat_index;
 
@@ -3746,7 +3572,7 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *vector)
 void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *data, s_damage_report const *report)
 {
 	byte *bytes = (byte *)report;
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *header = (byte *)g_object_headers->data + (unit_index & 0xffff) * 0xc;
 	byte *local_98b918_2 = UNIT_DEFINITION_GET(unit);
 	bool is_biped = (1 << header[3]) & 1;
@@ -3783,7 +3609,7 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 	}
 	else
 	{
-		if (unit->player_index != NONE)
+		if (unit->controlling_player != NONE)
 		{
 			held = true;
 		}
@@ -3816,7 +3642,7 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 // @retail 0xc6b90
 bool __stdcall unit_get_function_value(long unit_index, long name, real *value, bool *active)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool found = true;
 	real result;
 
@@ -3920,8 +3746,8 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *value, 
 // @retail 0xce6b0
 void unit_toss_object(long unit_index, long name, long object_index, real scale)
 {
-	s_unit *unit = UNIT_GET(unit_index);
-	s_unit *object = UNIT_GET(object_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
+	s_unit_record *object = UNIT_GET(object_index);
 
 	if (name == NONE || name == 0)
 	{
@@ -3936,7 +3762,7 @@ void unit_toss_object(long unit_index, long name, long object_index, real scale)
 	/* at random from 0.8 to 1.2; the cast is there to match the original's code */
 	real speed = (real)(0.8f + (1.2f - 0.8f) * ((real)random_next(seed) * (1.0f / 65535.0f)));
 	object->linear_velocity = *g_real_math_zero_vector3d;
-	*(vector3f *)((byte *)object + 0x94) = *g_real_math_zero_vector3d;
+	((s_object_common_datum *)object)->angular_velocity = *g_real_math_zero_vector3d;
 	vector3f direction;
 	random_vector_in_cone(seed, &unit->aim_direction, 0.0f, scale * 0.3926991f, &direction);
 	speed *= scale;
@@ -3987,8 +3813,8 @@ void unit_toss_object(long unit_index, long name, long object_index, real scale)
 // @retail 0xc50a0
 void unit_update_light_toggle(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
-	long player_index = unit->player_index;
+	s_unit_record *unit = UNIT_GET(unit_index);
+	long player_index = unit->controlling_player;
 
 	if (player_index == NONE || g_current_game_options->state != 1)
 	{
@@ -4078,7 +3904,7 @@ void unit_update_light_toggle(long unit_index)
 // @retail 0xcc810
 void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 {
-	s_unit *vehicle = UNIT_GET(vehicle_index);
+	s_unit_record *vehicle = UNIT_GET(vehicle_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(vehicle);
 	long old_driver_index = vehicle->driver_index;
 
@@ -4091,12 +3917,12 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 	}
 	for (long pass = 0; pass < 2; pass++)
 	{
-		s_unit *child;
+		s_unit_record *child;
 
 		for (long child_index = vehicle->first_child_index; child_index != NONE; child_index = child->next_sibling_index)
 		{
 			child = UNIT_GET(child_index);
-			if (!((1 << child->type) & 3))
+			if (!((1 << child->object_type) & 3))
 			{
 				continue;
 			}
@@ -4114,7 +3940,7 @@ void __stdcall vehicle_update_driver_and_gunner(long vehicle_index)
 					bool gunner = (flags >> 3) & 1;
 					bool assign;
 
-					if (TEST_FIELD_BIT((flags >> 18) & 1) && child->player_index != NONE)
+					if (TEST_FIELD_BIT((flags >> 18) & 1) && child->controlling_player != NONE)
 					{
 						gunner = true;
 					}
@@ -4293,7 +4119,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 	real minimum_radius, real radius, bool allow_downward)
 {
 	byte *header = (byte *)g_object_headers->data + (object_index & 0xffff) * 0xc;
-	s_unit *object = ((s_unit_header *)header)->unit;
+	s_unit_record *object = ((s_unit_header *)header)->unit;
 	bool moved = false;
 
 	if (g_havok_components_enabled)
@@ -4326,7 +4152,7 @@ bool __stdcall object_move_to_clear_spot(long object_index, long ignore_index, p
 				offset.j = target.y - center.y;
 				offset.k = target.z - center.z;
 				target = position ? *position : center;
-				if (object->player_index != NONE && ignore_index != NONE && ignore_index == object_get_root(ignore_index))
+				if (object->controlling_player != NONE && ignore_index != NONE && ignore_index == object_get_root(ignore_index))
 				{
 					root_index = ignore_index;
 					root_point = object_get_center_of_mass(ignore_index, &root_origin);
@@ -4395,7 +4221,7 @@ static __forceinline real unit_vector_pitch(vector3f const *v)
 // @retail 0xcba50
 bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bool looking)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *state = (byte *)unit + unit->animation_control_offset;
 	bool clamped = false;
 	bool enabled;
@@ -4495,7 +4321,7 @@ bool __stdcall unit_clamp_aim_direction(long unit_index, vector3f *direction, bo
 void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *aim, vector3f *velocity, real const *offsets,
 	bool project, bool use_aim, bool clip)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	point3f center;
 
 	if (project || clip)
@@ -4553,7 +4379,7 @@ void __stdcall unit_get_aim_origin(long unit_index, point3f *point, vector3f *ai
 // @retail 0xd0080
 void unit_get_wander_direction(long unit_index, vector3f *direction)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool from_actor = false;
 
 	if (unit->actor_index != NONE && actor_get_movement_direction(unit->actor_index, direction))
@@ -4623,13 +4449,13 @@ void unit_get_wander_direction(long unit_index, vector3f *direction)
 void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index, short *priority,
 	real *distance, bool *flag)
 {
-	s_unit *unit = UNIT_GET(unit_index);
-	s_unit *vehicle = UNIT_GET(vehicle_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
+	s_unit_record *vehicle = UNIT_GET(vehicle_index);
 	s_object_seat seats[0x40];
 	short count = 0;
 
 	unit_collect_seats(vehicle_index, seats, &count, 0x40);
-	if (unit->player_index != NONE && TEST_FIELD_BIT((vehicle->state_flags >> 12) & 1))
+	if (unit->controlling_player != NONE && TEST_FIELD_BIT((vehicle->state_flags >> 12) & 1))
 	{
 		return;
 	}
@@ -4638,16 +4464,16 @@ void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index
 	{
 		s_object_seat *entry = &seats[i];
 		long candidate_index = entry->object_index;
-		s_unit *candidate = UNIT_GET(candidate_index);
+		s_unit_record *candidate = UNIT_GET(candidate_index);
 
-		if (unit->player_index != NONE && TEST_FIELD_BIT((candidate->state_flags >> 12) & 1))
+		if (unit->controlling_player != NONE && TEST_FIELD_BIT((candidate->state_flags >> 12) & 1))
 		{
 			continue;
 		}
 		s_unit_seat_definition *definition = entry->definition;
 		short seat = entry->seat_index;
-		if (!(unit->player_index == NONE && !TEST_FIELD_BIT((*(dword *)&definition->flags >> 17) & 1) ||
-			unit->player_index != NONE && !TEST_FIELD_BIT((*(dword *)&definition->flags >> 16) & 1)))
+		if (!(unit->controlling_player == NONE && !TEST_FIELD_BIT((*(dword *)&definition->flags >> 17) & 1) ||
+			unit->controlling_player != NONE && !TEST_FIELD_BIT((*(dword *)&definition->flags >> 16) & 1)))
 		{
 			continue;
 		}
@@ -4693,7 +4519,7 @@ void unit_find_best_seat(long unit_index, long vehicle_index, long *object_index
 			{
 				continue;
 			}
-			s_unit *blocker = UNIT_GET(blocker_index);
+			s_unit_record *blocker = UNIT_GET(blocker_index);
 			if (blocker->actor_index == NONE || !ai_unit_is_friendly_player(unit_index, blocker->actor_index, 0))
 			{
 				continue;
@@ -4739,7 +4565,7 @@ struct s_unit_damage_source
 void __stdcall unit_remember_attacker(long unit_index, real amount, short type, bool notify, long player_index, short team,
 	long object_index, byte flag)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	long now = g_game_time_globals->game_time;
 	bool found = false;
 
@@ -4801,17 +4627,17 @@ void __stdcall unit_remember_attacker(long unit_index, real amount, short type, 
 		return;
 	}
 	long responsible_index = NONE;
-	s_unit *responsible = 0;
-	byte *player = datum_get_inlined(g_player_records, player_index);
-	if (player && *(long *)(player + 0x2c) != NONE)
+	s_unit_record *responsible = 0;
+	s_player_datum *player = (s_player_datum *)datum_get_inlined(g_player_records, player_index);
+	if (player && player->unit_index != NONE)
 	{
-		responsible_index = *(long *)(player + 0x2c);
-		responsible = UNIT_GET(*(long *)(player + 0x2c));
+		responsible_index = player->unit_index;
+		responsible = UNIT_GET(player->unit_index);
 	}
 	if (!responsible)
 	{
 		responsible_index = object_index;
-		responsible = (s_unit *)object_try_get(object_index, 3);
+		responsible = (s_unit_record *)object_try_get(object_index, 3);
 		if (!responsible)
 		{
 			return;
@@ -4844,7 +4670,7 @@ void __stdcall unit_remember_attacker(long unit_index, real amount, short type, 
 	responsible->last_enemy_kill_time = now;
 	/* With AI active, the count resets at five kills for players and three for other units. */
 	if (g_ai_shared_state->active &&
-		responsible->recent_enemy_kill_count >= (short)(UNIT_GET(responsible_index)->player_index != NONE ? 5 : 3))
+		responsible->recent_enemy_kill_count >= (short)(UNIT_GET(responsible_index)->controlling_player != NONE ? 5 : 3))
 	{
 		responsible->recent_enemy_kill_count = 0;
 	}
@@ -4856,14 +4682,14 @@ void __stdcall unit_remember_attacker(long unit_index, real amount, short type, 
 // @retail 0xce0c0
 void unit_update_ride_acceleration(long unit_index)
 {
-	s_unit *unit = unit_at_masked_index(unit_index);
+	s_unit_record *unit = unit_at_masked_index(unit_index);
 	transform4x3f matrix;
 	s_unit_camera_data camera;
 
 	bit_vector_set(&unit->state_flags, 26, false);
 	bit_vector_set(&unit->state_flags, 25, false);
 	bool still = TEST_FIELD_BIT(((s_unit_flags_10a_view *)&unit->vitality_flags)->body_depleted) &&
-		(unit_at_masked_index(unit_index)->type != 0 || !biped_is_airborne(unit_index));
+		(unit_at_masked_index(unit_index)->object_type != 0 || !biped_is_airborne(unit_index));
 	if (unit_get_acceleration_frame(unit_index, &matrix, &camera) && !still)
 	{
 		real ticks = g_game_time_globals->ticks_per_second;
@@ -4932,20 +4758,20 @@ void unit_cause_area_damage(long unit_index, short type)
 	{
 		return;
 	}
-	s_unit *unit = UNIT_GET(unit_index);
-	byte *definition = UNIT_DEFINITION_GET(unit);
+	s_unit_record *unit = UNIT_GET(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	long damage_definition_index;
 
 	switch (type)
 	{
 	case 1:
-		damage_definition_index = *(long *)(definition + 0x180);
+		damage_definition_index = definition->unit.boarding_melee.landing_melee_damage.tag_index;
 		break;
 	case 2:
-		damage_definition_index = *(long *)(definition + 0x188);
+		damage_definition_index = definition->unit.boarding_melee.flurry_melee_damage.tag_index;
 		break;
 	default:
-		damage_definition_index = *(long *)(definition + 0x168);
+		damage_definition_index = definition->unit.melee_damage.tag_index;
 		if (unit->actor_index != NONE)
 		{
 			byte *actor_definition = (byte *)actor_get_current_weapon_settings(unit->actor_index);
@@ -4962,7 +4788,7 @@ void unit_cause_area_damage(long unit_index, short type)
 
 			if (TEST_FIELD_BIT((*(dword *)&seat->flags >> 11) & 1))
 			{
-				damage_definition_index = *(long *)(definition + 0x170);
+				damage_definition_index = definition->unit.boarding_melee.boarding_melee_damage.tag_index;
 			}
 		}
 		else
@@ -5053,9 +4879,9 @@ void unit_cause_area_damage(long unit_index, short type)
 // @retail 0xc92c0
 bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped)
 {
-	s_unit *vehicle = UNIT_GET(vehicle_index);
+	s_unit_record *vehicle = UNIT_GET(vehicle_index);
 	s_unit_seat_definition *seat = &UNIT_SEATS(UNIT_DEFINITION_GET(vehicle))[seat_index];
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool occupied = false;
 	long occupant_index = NONE;
 	bool result = true;
@@ -5069,15 +4895,15 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	{
 		result = false;
 	}
-	if (unit->player_index != NONE && TEST_FIELD_BIT((vehicle->state_flags >> 12) & 1))
+	if (unit->controlling_player != NONE && TEST_FIELD_BIT((vehicle->state_flags >> 12) & 1))
 	{
 		result = false;
 	}
-	if (unit->player_index == NONE && TEST_FIELD_BIT((*(dword *)&seat->flags >> 17) & 1))
+	if (unit->controlling_player == NONE && TEST_FIELD_BIT((*(dword *)&seat->flags >> 17) & 1))
 	{
 		result = false;
 	}
-	if (unit->player_index != NONE && TEST_FIELD_BIT((*(dword *)&seat->flags >> 16) & 1))
+	if (unit->controlling_player != NONE && TEST_FIELD_BIT((*(dword *)&seat->flags >> 16) & 1))
 	{
 		result = false;
 	}
@@ -5085,7 +4911,7 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	unit_rider_iterator_begin(&iterator, vehicle_index);
 	while (unit_rider_iterator_next(&iterator))
 	{
-		s_unit *rider = UNIT_GET(iterator.child_index);
+		s_unit_record *rider = UNIT_GET(iterator.child_index);
 
 		if (iterator.child_short == seat_index && iterator.child_value == vehicle_index)
 		{
@@ -5163,7 +4989,7 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	{
 		*grouped = group;
 	}
-	if (result && unit->player_index != NONE)
+	if (result && unit->controlling_player != NONE)
 	{
 		long index = vehicle_index;
 		long root_index = NONE;
@@ -5203,7 +5029,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 {
 	byte const *data = (byte const *)creation;
 	long header_offset = (unit_index & 0xffff) * sizeof(s_unit_header);
-	s_unit *unit = ((s_unit_header *)((byte *)g_object_headers->data + header_offset))->unit;
+	s_unit_record *unit = ((s_unit_header *)((byte *)g_object_headers->data + header_offset))->unit;
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 
 	unit->equipment_index = NONE;
@@ -5218,7 +5044,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 	unit->next_grenade_index = NONE;
 	unit->current_magnification_step = NONE;
 	unit->desired_zoom_level = NONE;
-	unit->player_index = NONE;
+	unit->controlling_player = NONE;
 	unit->previous_player_index = NONE;
 	unit->actor_index = NONE;
 	unit->actor_slot_index = NONE;
@@ -5257,7 +5083,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 		unit->damage_codes[i] = 0;
 	}
 	bool result;
-	if (((s_unit_header *)((byte *)g_object_headers->data + header_offset))->unit->animation_offset != NONE)
+	if (((s_unit_header *)((byte *)g_object_headers->data + header_offset))->unit->animation_state_offset != NONE)
 		result = true;
 	else
 		result = false;
@@ -5342,8 +5168,8 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 // @retail 0xcd0c0
 bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 {
-	s_unit *weapon = UNIT_GET(weapon_index);
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *weapon = UNIT_GET(weapon_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = false;
 	bool ready;
 	short hand;
@@ -5487,9 +5313,9 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 	default:
 		__assume(0);
 	}
-	if (unit->player_index != NONE)
+	if (unit->controlling_player != NONE)
 	{
-		player_reset_weapon_selection(unit->player_index);
+		player_reset_weapon_selection(unit->controlling_player);
 	}
 	if (mode != 1 && mode != 7)
 	{
@@ -5506,7 +5332,7 @@ done:
 // @retail 0xc98a0
 bool __stdcall unit_play_damage_reaction(long unit_index, long type, short value, point2f const *direction)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	real angle = 0.0f;
 	bool turn = false;
@@ -5524,7 +5350,7 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long type, short value
 			bool facing_fixed = TEST_FIELD_BIT((definition->unit.flags >> 9) & 1);
 			if (!facing_fixed)
 			{
-				if (unit->type == 0 && unit->parent_index == NONE)
+				if (unit->object_type == 0 && unit->parent_index == NONE)
 				{
 					if (unit_action_get_pose_mode(unit_index).value == NONE)
 					{
@@ -5646,13 +5472,13 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long type, short value
 // @retail 0xcaa60
 void __stdcall unit_on_death(long unit_index, long object_index, point3f const *point, bool knocked, bool force)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 
-	if ((1 << unit->type) & 1)
+	if ((1 << unit->object_type) & 1)
 	{
 		biped_on_death(unit_index, object_index, point, knocked);
 	}
-	if (unit->player_index != NONE)
+	if (unit->controlling_player != NONE)
 	{
 		unit->state_flags &= ~0x20000000;
 		unit->flashlight_brightness = 0.0f;
@@ -5660,12 +5486,12 @@ void __stdcall unit_on_death(long unit_index, long object_index, point3f const *
 		unit->camouflage_ticks = 0;
 	}
 	object_list_update(unit_index, true, g_game_time_globals->ticks_per_second * 10);
-	long player_index = unit->player_index;
+	long player_index = unit->controlling_player;
 	if (player_index != NONE)
 	{
-		byte *player = (byte *)g_player_records->data + (player_index & 0xffff) * 0x21c;
+		s_player_datum *player = (s_player_datum *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c);
 
-		*(long *)(player + 0x30) = *(long *)(player + 0x2c);
+		player->previous_unit_index = player->unit_index;
 		player_set_unit(player_index, NONE);
 		players_update_dead_flags();
 	}
@@ -5684,7 +5510,7 @@ void __stdcall unit_on_death(long unit_index, long object_index, point3f const *
 	bit_vector_set(&unit->state_flags, 1, false);
 	unit_end_active_camouflage(unit_index, 1.0f);
 	unit->input_buttons = 0;
-	s_unit *again = UNIT_GET(unit_index);
+	s_unit_record *again = UNIT_GET(unit_index);
 	byte *weapon_block = (byte *)again + again->dialogue_offset;
 	if (*(short *)(weapon_block + 0xc) > 0 && *(short *)(weapon_block + 0xc) < 0xf)
 	{
@@ -5717,7 +5543,7 @@ void __stdcall unit_on_death(long unit_index, long object_index, point3f const *
 		}
 	}
 	unit_drop_holstered_weapons(unit_index);
-	s_unit *holder = UNIT_GET(unit_index);
+	s_unit_record *holder = UNIT_GET(unit_index);
 	if (holder->equipment_index != NONE && g_current_game_options->mode != 4)
 	{
 		unit_discard_object(unit_index, holder->equipment_index, 0);
@@ -5789,8 +5615,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 	if (unit_can_ready_weapon(unit_index, NONE, weapon_index))
 	{
-		s_unit *unit = UNIT_GET(unit_index);
-		s_unit *weapon = UNIT_GET(weapon_index);
+		s_unit_record *unit = UNIT_GET(unit_index);
+		s_unit_record *weapon = UNIT_GET(weapon_index);
 		long definition_index = UNIT_GET(weapon_index)->definition_index;
 		byte *weapon_tag_bytes = g_tag_instances[definition_index & 0xffff].bytes;
 		long magazine_count = *(long *)(weapon_tag_bytes + 0x2c0);
@@ -5867,7 +5693,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			held[hand] = unit_action_pool_hand_weapon_get(g_object_headers, unit_index, hand);
 			if (held[hand] != NONE)
 			{
-				s_unit *held_weapon = UNIT_GET(held[hand]);
+				s_unit_record *held_weapon = UNIT_GET(held[hand]);
 
 				byte *held_definition = UNIT_DEFINITION_GET(UNIT_GET(held[hand]));
 				bool held_flag = bit_vector_test((dword const *)(held_definition + 0x12c), 3);
@@ -5890,7 +5716,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 			if (held[0] != NONE)
 			{
-				s_unit *first_weapon = UNIT_GET(held[0]);
+				s_unit_record *first_weapon = UNIT_GET(held[0]);
 				byte *held_definition = UNIT_DEFINITION_GET(first_weapon);
 
 				first_dual_wieldable = bit_vector_test((dword const *)(held_definition + 0x12c), 22) ||
@@ -5955,7 +5781,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 				else if (dual[hand] && held[hand] != NONE)
 				{
 					long held_index = held[hand];
-					s_unit *held_weapon = UNIT_GET(held_index);
+					s_unit_record *held_weapon = UNIT_GET(held_index);
 					byte *held_definition = UNIT_DEFINITION_GET(held_weapon);
 
 					if (held_weapon->definition_index == weapon->definition_index)
@@ -5989,9 +5815,9 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			modes[2] = false;
 			modes[3] = false;
 		}
-		if (unit->player_index != NONE)
+		if (unit->controlling_player != NONE)
 		{
-			long owner_index = unit->player_index;
+			long owner_index = unit->controlling_player;
 
 			player_restrict_weapon_pickup_options(owner_index, weapon_index, modes);
 		}
@@ -6000,7 +5826,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 			if (modes[hand] || modes[hand + 2])
 			{
 				result = true;
-				long player_index = unit->player_index;
+				long player_index = unit->controlling_player;
 
 				if (player_index != NONE)
 				{
@@ -6028,7 +5854,7 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 // @retail 0xc58f0
 bool __stdcall unit_update_weapon_control(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool changed = false;
 
@@ -6057,7 +5883,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 		{
 			dword control = unit->input_buttons;
 
-			if (!(control & 0x8000000) && !((1 << unit->type) & 1 && control & 0x4000))
+			if (!(control & 0x8000000) && !((1 << unit->object_type) & 1 && control & 0x4000))
 			{
 				if (!(byte)unit_animation_is_weapon_raised(unit_index))
 				{
@@ -6125,7 +5951,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			{
 				unit->zoom_transition = 0.0f;
 			}
-			s_unit *holder = UNIT_GET(unit_index);
+			s_unit_record *holder = UNIT_GET(unit_index);
 			s_record_pool *pool = g_object_headers;
 			short index = holder->current_weapon_index;
 			long weapon_index = NONE;
@@ -6158,7 +5984,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 			else
 			{
-				byte *globals = *(byte **)((byte *)g_globals_tag + 0x134);
+				byte *globals = g_globals_tag->player_information;
 
 				if (unit->current_magnification_step == NONE)
 				{
@@ -6258,7 +6084,7 @@ struct s_unit_turn_state_view
 // @retail 0xc60c0
 bool __stdcall unit_update_aim_and_look(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool moved = false;
 
@@ -6644,7 +6470,7 @@ void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *cur
 // @retail 0xca0b0
 void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	byte *definition = g_tag_instances[report->definition_index & 0xffff].bytes;
 	bool hard = report->flags & 1;
 	real total = report->shield_damage;
@@ -6657,8 +6483,8 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 		unit->state_flags |= 0x8000000;
 		if (g_current_game_options->state == 1 && g_campaign_modifiers_active[1])
 		{
-			byte *globals = (byte *)g_globals_tag;
-			byte *grenade = *(void **)(globals + 0x100) ? *(byte **)(globals + 0x104) + 0x2c : 0;
+			s_tag_header_globals *globals = g_globals_tag;
+			byte *grenade = globals->grenade_types_present ? globals->grenade_types + 0x2c : 0;
 			byte *grenade_definition = g_tag_instances[*(long *)(grenade + 0x20) & 0xffff].bytes;
 			long damage_definition_index = *(long *)(grenade_definition + 0x110);
 			s_damage_owner owner;
@@ -6691,7 +6517,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	if (unit_get_player_index(unit_index) != NONE)
 	{
 		long player_index = unit_get_player_index(unit_index);
-		long controller = *(short *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+		long controller = PLAYER_DATUM_AT(player_index)->user_index;
 
 		if (controller != NONE)
 		{
@@ -6722,7 +6548,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 	{
 		unit_play_damage_reaction(unit_index, report->reaction_type, (word)report->reaction_animation_index, (point2f const *)&report->direction);
 	}
-	long victim_player_index = unit->player_index;
+	long victim_player_index = unit->controlling_player;
 	if (report->owner.player_index != NONE && victim_player_index != NONE &&
 		report->shield_damage + report->body_damage > 0.0001f)
 	{
@@ -6743,7 +6569,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 		unit_zoom_cancel(unit_index, false);
 	}
 	long attacker_index = report->owner.object_index;
-	s_unit *attacker = (s_unit *)object_try_get(attacker_index, 3);
+	s_unit_record *attacker = (s_unit_record *)object_try_get(attacker_index, 3);
 	if (unit->actor_index != NONE || (attacker && attacker->actor_index != NONE))
 	{
 		short type = *(short *)(definition + 0x12);
@@ -6783,9 +6609,9 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 			ai_on_unit_damage_impulse(unit_index, shake, &report->direction);
 		}
 	}
-	if (unit->player_index != NONE && *(real *)(definition + 0x34) > 0.0f && g_current_game_options->state == 2)
+	if (unit->controlling_player != NONE && *(real *)(definition + 0x34) > 0.0f && g_current_game_options->state == 2)
 	{
-		byte *globals = *(byte **)((byte *)g_globals_tag + 0x134);
+		byte *globals = g_globals_tag->player_information;
 		real add = *(real *)(definition + 0x34) * report->scale;
 		real cap = *(real *)(definition + 0x38) * report->scale;
 
@@ -6843,8 +6669,8 @@ extern short g_surface_material_none;
 // @retail 0xc49b0
 bool __stdcall unit_update_control_input(long unit_index)
 {
-	s_unit *unit = UNIT_GET(unit_index);
-	byte *definition = UNIT_DEFINITION_GET(unit);
+	s_unit_record *unit = UNIT_GET(unit_index);
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
 	bool changed = false;
 
 	unit_follow_network_controller(unit_index);
@@ -6863,7 +6689,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 	}
 	else
 	{
-		s_unit *object = UNIT_GET(unit_index);
+		s_unit_record *object = UNIT_GET(unit_index);
 		vector3f direction;
 
 		if (object->parent_index == NONE)
@@ -6872,8 +6698,8 @@ bool __stdcall unit_update_control_input(long unit_index)
 		}
 		else
 		{
-			s_unit *parent = UNIT_GET(object->parent_index);
-			transform4x3f const *node = (transform4x3f const *)((byte *)parent + *(short *)((byte *)parent + 0x116) +
+			s_unit_record *parent = UNIT_GET(object->parent_index);
+			transform4x3f const *node = (transform4x3f const *)((byte *)parent + ((s_object_common_datum *)parent)->node_matrices_offset +
 				*((char *)object + 0x18) * 0x34);
 
 			real i = object->forward.i;
@@ -6890,7 +6716,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 		unit->throttle = *g_real_math_zero_vector3d;
 		unit->input_buttons = 0;
 	}
-	if (!(TEST_FIELD_BIT((*(dword *)(definition + 0xbc) >> 11) & 1)))
+	if (!(TEST_FIELD_BIT((definition->unit.flags >> 11) & 1)))
 	{
 		bool frozen = TEST_FIELD_BIT((unit->state_flags >> 22) & 1);
 
@@ -6930,7 +6756,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 
 			if (driver_index != NONE && !(TEST_FIELD_BIT(((s_unit_flags_10a_view *)&unit->vitality_flags)->body_depleted)))
 			{
-				s_unit *driver = UNIT_GET(driver_index);
+				s_unit_record *driver = UNIT_GET(driver_index);
 				long state = unit_animation_get_name(driver_index);
 				bool copy;
 
@@ -6938,7 +6764,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 				{
 					long phase = unit_animation_get_event_phase(driver_index, true);
 
-					if (driver->player_index != NONE && !*((byte *)g_local_player_assignments + 6))
+					if (driver->controlling_player != NONE && !*((byte *)g_local_player_assignments + 6))
 					{
 						copy = phase != 2;
 					}
@@ -6966,7 +6792,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			if (unit->gunner_index != NONE && !(TEST_FIELD_BIT(((s_unit_flags_10a_view *)&unit->vitality_flags)->body_depleted)) && unit_animation_allows_gunner(unit_index))
 			{
 				long gunner_index = unit->gunner_index;
-				s_unit *gunner = UNIT_GET(gunner_index);
+				s_unit_record *gunner = UNIT_GET(gunner_index);
 				long state = unit_animation_get_name(gunner_index);
 				bool copy_aim;
 				bool copy_controls;
@@ -6985,7 +6811,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 
 					leaving = phase == 1 || phase == 0;
 				}
-				if (gunner->player_index != NONE && !*((byte *)g_local_player_assignments + 6))
+				if (gunner->controlling_player != NONE && !*((byte *)g_local_player_assignments + 6))
 				{
 					copy_aim = !leaving;
 					copy_controls = !leaving && !entering;
@@ -7015,12 +6841,12 @@ bool __stdcall unit_update_control_input(long unit_index)
 			}
 		}
 	}
-	bool boosting = (unit->type == 1 && vehicle_is_performing_trick(unit_index)) || unit->input_buttons & 0x800;
-	if (TEST_FIELD_BIT((*(dword *)(definition + 0xbc) >> 28) & 1) && (boosting || unit->boost_cycle_time > 0.0f))
+	bool boosting = (unit->object_type == 1 && vehicle_is_performing_trick(unit_index)) || unit->input_buttons & 0x800;
+	if (TEST_FIELD_BIT((definition->unit.flags >> 28) & 1) && (boosting || unit->boost_cycle_time > 0.0f))
 	{
 		if (unit->boost_cooldown_time == 0.0f)
 		{
-			real full = *(real *)(definition + 0x1d8) + *(real *)(definition + 0x1d4);
+			real full = definition->unit.boost.boost_peak_time + definition->unit.boost.boost_rise_power;
 			if (boosting)
 			{
 				unit->boost_cycle_time += g_game_time_globals->rate;
@@ -7033,20 +6859,20 @@ bool __stdcall unit_update_control_input(long unit_index)
 			real cooldown;
 			if (full > unit->boost_cycle_time)
 			{
-				if (*(real *)(definition + 0x1d4) > unit->boost_cycle_time)
+				if (definition->unit.boost.boost_rise_power > unit->boost_cycle_time)
 				{
-					recover = unit->boost_cycle_time / *(real *)(definition + 0x1d4) * *(real *)(definition + 0x1dc);
+					recover = unit->boost_cycle_time / definition->unit.boost.boost_rise_power * definition->unit.boost.boost_fall_power;
 				}
 				else
 				{
-					recover = *(real *)(definition + 0x1dc);
+					recover = definition->unit.boost.boost_fall_power;
 				}
-				cooldown = (unit->boost_cycle_time + recover) * *(real *)(definition + 0x1e0) / (*(real *)(definition + 0x1dc) + full);
+				cooldown = (unit->boost_cycle_time + recover) * definition->unit.boost.dead_time / (definition->unit.boost.boost_fall_power + full);
 			}
 			else
 			{
-				recover = *(real *)(definition + 0x1dc);
-				cooldown = *(real *)(definition + 0x1e0);
+				recover = definition->unit.boost.boost_fall_power;
+				cooldown = definition->unit.boost.dead_time;
 			}
 			if (unit_is_controlled_by_actor(unit_index))
 			{
@@ -7115,7 +6941,7 @@ typedef char assert_unit_melee_box_seat[(offsetof(s_unit_melee_box, seat_group) 
 // @retail 0xcf3d0
 void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real scale)
 {
-	s_unit *unit = UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
 	long weapon_index = unit_get_current_weapon(unit_index);
 	c_surface_material_index material_index(g_surface_material_none);
@@ -7182,18 +7008,18 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 					case 4:
 					{
 						long object_index = collision.object_index;
-						s_unit *object = UNIT_GET(object_index);
+						s_unit_record *object = UNIT_GET(object_index);
 
-						if (object->type == 2 && object->parent_index != NONE)
+						if (object->object_type == 2 && object->parent_index != NONE)
 						{
 							object_index = object->parent_index;
 							object = UNIT_GET(object_index);
 						}
-						if (hit_index == NONE || (object->type == 0 && hit_type == 0 && hit_t > collision.t) ||
-							(object->type == 0 && hit_type != 0))
+						if (hit_index == NONE || (object->object_type == 0 && hit_type == 0 && hit_t > collision.t) ||
+							(object->object_type == 0 && hit_type != 0))
 						{
 							hit_index = object_index;
-							hit_type = (char)object->type;
+							hit_type = (char)object->object_type;
 							material_index = collision.material_type;
 							hit_t = collision.t;
 						}
@@ -7316,7 +7142,7 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 				if (unit_get_player_index(unit_index) != NONE)
 				{
 					long player_index = unit_get_player_index(unit_index);
-					long controller = *(short *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+					long controller = PLAYER_DATUM_AT(player_index)->user_index;
 
 					if (controller != NONE)
 					{
@@ -7332,9 +7158,9 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 			}
 		}
 	}
-	if (unit->player_index != NONE)
+	if (unit->controlling_player != NONE)
 	{
-		byte *player = (byte *)g_player_records->data + (unit->player_index & 0xffff) * 0x21c;
+		byte *player = (byte *)g_player_records->data + (unit->controlling_player & 0xffff) * 0x21c;
 
 		player[0x40] = (byte)unit_round(g_game_time_globals->ticks_per_second * 0.5f);
 	}

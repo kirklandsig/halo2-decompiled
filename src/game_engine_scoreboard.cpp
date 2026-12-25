@@ -5,6 +5,7 @@
    clock. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "slot_handler.h"

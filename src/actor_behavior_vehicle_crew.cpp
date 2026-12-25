@@ -3,6 +3,7 @@
    player (0x5a), fetching an ally on foot (0x59) and driving in combat (0x51). */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 #include "actor_movement_goals.h"
@@ -58,12 +59,12 @@ short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *
 			goto done;
 
 		s_slot_object_view *vehicle = object_get(vehicle_index);
-		if (*(long *)((byte *)vehicle + 0x248) == NONE && vehicle->actor_index == NONE)
+		if (((s_unit_record *)vehicle)->driver_index == NONE && vehicle->actor_index == NONE)
 		{
 			if ((actor->hazard_type == 2 || actor->hazard_type == 4) && prop_node_get(actor->hazard_prop_index)->state >= 1)
 			{
 				vector3f direction;
-				point3f const *end = (point3f *)actor->predicted_hazard_position;
+				point3f const *end = &actor->predicted_hazard_position;
 				point3f const *start = &actor->hazard_position;
 				direction.i = end->x - start->x;
 				direction.j = end->y - start->y;
@@ -494,8 +495,8 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
                         if (x * x + y * y + z * z < 6.25f)
                         {
                             short minimum = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 3.0f);
-                            if (*(short *)actor->vehicle_exit_delay_ticks < minimum)
-                                *(short *)actor->vehicle_exit_delay_ticks = minimum;
+                            if (actor->vehicle_exit_delay_ticks < minimum)
+                                actor->vehicle_exit_delay_ticks = minimum;
                             goto done;
                         }
                     }
@@ -510,8 +511,8 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             if (actor->alert_state >= 3)
             {
                 short minimum = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 10.0f);
-                if (*(short *)actor->vehicle_exit_delay_ticks < minimum)
-                    *(short *)actor->vehicle_exit_delay_ticks = minimum;
+                if (actor->vehicle_exit_delay_ticks < minimum)
+                    actor->vehicle_exit_delay_ticks = minimum;
                 allow_exit = false;
             }
             else
@@ -523,11 +524,11 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             s_prop_node_view *prop = prop_node_get(actor->prop_index);
             if (prop->state >= 1 && prop->state <= 2 && !vehicle_gun_can_face_prop(actor->vehicle_index, actor->prop_index))
             {
-                *(short *)actor->vehicle_exit_delay_ticks = 0;
+                actor->vehicle_exit_delay_ticks = 0;
                 allow_exit = true;
             }
         }
-        if (allow_exit && *(short *)actor->vehicle_exit_delay_ticks <= 0)
+        if (allow_exit && actor->vehicle_exit_delay_ticks <= 0)
             unit_request_by_type(actor->unit_index, 0x1d);
     }
 done:

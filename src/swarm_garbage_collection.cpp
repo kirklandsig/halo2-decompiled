@@ -3,6 +3,7 @@
 // steps for a critical shortage of object memory.
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "data_array.h"
@@ -71,7 +72,7 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		if (swarm_actor_index != NONE)
 		{
 			s_actor_view *actor = actor_get(swarm_actor_index);
-			if (actor->receives_updates || *(long *)((byte *)actor + 0x10) == NONE)
+			if (actor->receives_updates || actor->deactivation_time == NONE)
 				continue;
 		}
 		deleted_creature_count += swarm->creature_count;

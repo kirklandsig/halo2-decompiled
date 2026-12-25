@@ -3,6 +3,8 @@
    game. */
 
 #include "base_definitions.h"
+#include "collision_result.h"
+#include "unit_record.h"
 #include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
@@ -29,32 +31,27 @@ PRIVATE inline bool event_mode_sends(long mode)
     }
 }
 
-struct s_event_object_header
-{
-    byte object_metadata[8];
-    byte *object;
-};
-#define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
+#define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
 /* The host excludes the controlling player's machine. If the unit has no controlling player of its
    own, the gunner's player is used instead. NONE means no machine is excluded. */
-PRIVATE __forceinline long event_player(s_event_object_header const *headers, long index, long mode)
+PRIVATE __forceinline long event_player(s_object_header_datum const *headers, long index, long mode)
 {
     long player = NONE;
     if (4 <= mode && 5 >= mode)
     {
-        byte *object = headers[index & 0xffff].object;
-        if ((1 << object[0xaa]) & 3)
+        s_unit_record *object = (s_unit_record *)headers[index & 0xffff].object;
+        if ((1 << object->object_type) & 3)
         {
-            player = *(long *)(object + 0x13c);
-            if (player == NONE && *(long *)(object + 0x24c) != NONE)
-                player = *(long *)(headers[*(long *)(object + 0x24c) & 0xffff].object + 0x13c);
+            player = object->controlling_player;
+            if (player == NONE && object->gunner_index != NONE)
+                player = ((s_unit_record *)headers[object->gunner_index & 0xffff].object)->controlling_player;
         }
     }
     return player;
 }
 
-struct s_collision_test_result;
 /* The data of the event for a projectile that hits the world. */
 struct s_collision_event_data
 {
@@ -117,15 +114,15 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
-        s_event_object_header *headers = (s_event_object_header *)g_object_headers->data;
-        byte *object = headers[index & 0xffff].object;
-        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+        s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+        s_object_common_datum *object = headers[index & 0xffff].object;
+        byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
         byte *entry = *(byte **)(definition + 0x2d4) + group * 0xec;
         if (*(short *)(entry + 0x34) != 1)
         {
             long parent = NONE;
-            if (object[0x12c] & 1)
-                parent = *(long *)(object + 0x154);
+            if (((byte *)object)[0x12c] & 1)
+                parent = *(long *)((byte *)object + 0x154);
             long slot = weapon_get_inventory_slot(index);
             long objects[2] = {NONE, NONE};
             long source = NONE;
@@ -133,7 +130,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
             {
                 if (slot >= 0 && slot < 4)
                 {
-                    long linked = *(long *)(headers[parent & 0xffff].object + 0x24c);
+                    long linked = ((s_unit_record *)headers[parent & 0xffff].object)->gunner_index;
                     objects[0] = parent;
                     source = linked != NONE ? linked : parent;
                 }
@@ -141,11 +138,11 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
             else if (slot == NONE)
                 objects[0] = index;
             long subject = objects[0];
-            s_event_object_header *header = &headers[subject & 0xffff];
-            if (header->object_metadata[3] == 1)
+            s_object_header_datum *header = &headers[subject & 0xffff];
+            if (header->type == 1)
             {
-                long linked = *(long *)(header->object + 0x24c);
-                if (linked == NONE || *(long *)(headers[linked & 0xffff].object + 0x13c) == NONE)
+                long linked = ((s_unit_record *)header->object)->gunner_index;
+                if (linked == NONE || ((s_unit_record *)headers[linked & 0xffff].object)->controlling_player == NONE)
                     subject = vehicle_get_outermost(subject);
             }
             if (subject != NONE)
@@ -164,7 +161,7 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                     s_action_event_data data;
                     memset(&data, 0, sizeof(data));
                     data.slot = slot;
-                    data.definition = *(long *)object;
+                    data.definition = object->definition_index;
                     data.group = group;
                     data.relevance.first = 0;
                     data.relevance.second = 0;
@@ -181,21 +178,21 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
                     if (source != NONE)
                     {
 #if GAME_BUILD
-                        if (shot_target_is_sent(*(long *)(EVENT_OBJECT(source) + 0x13c), entry))
+                        if (shot_target_is_sent(EVENT_UNIT(source)->controlling_player, entry))
 #endif
-                        simulation_aim_target_to_entity((s_object_relevance_source *)(EVENT_OBJECT(source) + 0x1c8), &data.relevance);
+                        simulation_aim_target_to_entity((s_object_relevance_source *)&EVENT_UNIT(source)->aim_target, &data.relevance);
                         unit_get_aim_direction(source, &data.direction);
                     }
                     if ((bool)((*(dword *)entry >> 13) & 1))
                     {
-                        long linked = *(long *)(object + 0x194);
+                        long linked = *(long *)((byte *)object + 0x194);
                         if (linked != NONE)
                         {
                             long identifier = game_is_distributed_client() ? simulation_object_get_received_entity(linked) : simulation_object_get_owned_entity(linked);
                             if (identifier != NONE)
                             {
                                 data.linked_identifier = identifier;
-                                data.linked_slot = *(signed char *)(object + 0x177);
+                                data.linked_slot = *(signed char *)((byte *)object + 0x177);
                                 data.linked = true;
                             }
                         }
@@ -217,24 +214,23 @@ void simulation_event_send_projectile_impact(long index, vector3f const *directi
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        byte *object = EVENT_OBJECT(index);
-        if (*(long *)(object + 0xd4) != NONE)
+        s_object_common_datum *object = EVENT_OBJECT(index);
+        if (object->replication_entity_index != NONE)
         {
-            byte const *input = (byte const *)collision;
             long target;
-            if (*(long *)input == 4 && (target = *(long *)(input + 0x40)) != NONE && *(long *)(EVENT_OBJECT(target) + 0xd4) != NONE)
+            if (collision->type == 4 && (target = collision->struck_object_index) != NONE && EVENT_OBJECT(target)->replication_entity_index != NONE)
             {
                 struct { long target; s_collision_target_event_data data; } packet;
                 s_collision_target_event_data &data = packet.data;
                 packet.target = target;
-                data.definition = *(long *)object;
+                data.definition = object->definition_index;
                 data.direction = *direction;
                 data.first_scale = first_scale;
                 data.second_scale = second_scale;
-                data.normal = *(vector3f const *)(input + 0x28);
-                data.point = *(point3f const *)(input + 8);
-                data.material = *(short const *)(input + 0x24);
-                data.node = *(short const *)(input + 0x46);
+                data.normal = collision->plane.n;
+                data.point = collision->point;
+                data.material = collision->material_type;
+                data.node = collision->node_index;
                 data.flag = flag;
                 simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact, 1, (long)&packet.target, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);
             }
@@ -242,13 +238,13 @@ void simulation_event_send_projectile_impact(long index, vector3f const *directi
             {
                 struct { long target; s_collision_event_data data; } packet;
                 s_collision_event_data &data = packet.data;
-                data.definition = *(long *)object;
+                data.definition = object->definition_index;
                 data.first_scale = first_scale;
                 data.second_scale = second_scale;
                 data.direction = *direction;
-                data.normal = *(vector3f const *)(input + 0x28);
-                data.point = *(point3f const *)(input + 8);
-                data.material = *(short const *)(input + 0x24);
+                data.normal = collision->plane.n;
+                data.point = collision->point;
+                data.material = collision->material_type;
                 simulation_event_send_excluding_player(NONE, _simulation_event_projectile_impact, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_impact].send_timeout);
             }
         }

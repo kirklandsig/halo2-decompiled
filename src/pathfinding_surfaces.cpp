@@ -4,6 +4,7 @@
    velocity, steering, bank and recovery after a fall. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "pathfinding_surfaces.h"
@@ -514,7 +515,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
     vector3f *forward = &object->forward;
     /* Despite its name, left points right. The operand order matches the original's code. */
     vector3f left;
-    left.i = forward->j * up->k - *(real const *)((byte *)object + 0x80) * forward->k;
+    left.i = forward->j * up->k - ((s_object_common_datum *)object)->up.j * forward->k;
     left.j = up->i * forward->k - up->k * forward->i;
     left.k = up->j * forward->i - up->i * forward->j;
     real value = (facing->k * left.k + facing->j * left.j + facing->i * left.i) * 3.3333332538604736f;

@@ -4,6 +4,8 @@
    throw, which checks that no friend is near the point. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
 #include "actor_shared_records.h"
@@ -369,12 +371,12 @@ bool actor_has_friend_near_point(long actor_index, point3f const *point, real en
 		player_iterator.index = NONE;
 		for (;;)
 		{
-			byte *player = data_iterator_next_calling(&player_iterator);
+			s_player_datum *player = (s_player_datum *)data_iterator_next_calling(&player_iterator);
 			if (!player)
 			{
 				break;
 			}
-			long player_unit = *(long *)(player + 0x2c);
+			long player_unit = player->unit_index;
 			if (player_unit != NONE)
 			{
 				vector3f player_offset;
@@ -429,8 +431,8 @@ bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *targ
 		world_point = target_point->point;
 	}
 	long thrower_unit = actor->unit_index;
-	byte *unit = (byte *)object_get(thrower_unit);
-	s_unit_animation_names_view *animation_names = (s_unit_animation_names_view *)(unit + *(short *)(unit + 0x12a));
+	s_object_common_datum *unit = (s_object_common_datum *)object_get(thrower_unit);
+	s_unit_animation_names_view *animation_names = (s_unit_animation_names_view *)((byte *)unit + unit->animation_state_offset);
 	long animation_mode = animation_names->mode;
 	if (animation_mode == NONE)
 	{
@@ -467,8 +469,8 @@ bool actor_refresh_grenade_throw(long actor_index)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	byte *unit = (byte *)object_get(actor->unit_index);
-	if (!unit_animation_blocks_new_action(actor->unit_index) && *(real *)(unit + 0xf8) == 0.f)
+	s_object_common_datum *unit = (s_object_common_datum *)object_get(actor->unit_index);
+	if (!unit_animation_blocks_new_action(actor->unit_index) && unit->recent_body_damage == 0.f)
 	{
 		s_actor_grenade_plan_view *plan = (s_actor_grenade_plan_view *)actor;
 		result = actor_plan_grenade_throw(actor_index, &plan->planned_destination, plan->prop_index, plan->tracks_target);

@@ -3,6 +3,7 @@
    (type 0xf), which takes up firing positions and shoots at a visible target. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 #include "ai_dialogue_requests.h"
@@ -131,7 +132,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	{
 		s_prop_node_view *node = prop_node_get(prop_index);
 		if (result != g_actor_behavior_result_none && node->state >= 1 && node->state <= 2)
-			*(short *)((byte *)actor + 0x306) = 0;
+			actor->combat_inactivity_ticks = 0;
 	}
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)

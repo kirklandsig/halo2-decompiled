@@ -3,6 +3,8 @@
    game runs and shared by the actors that use them. A set holds either rings of points around the object
    (type 0) or the points at its cover markers (type 1). */
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "object_datum.h"
 #include "path_sector_traces.h"
 #include "slot_handler.h"
 #include "path_point_positions.h"
@@ -488,7 +490,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 	if (result != NONE)
 	{
 		s_location_record_view *record = (s_location_record_view *)(g_ai_dynamic_firing_points->data + (result & 0xffff) * sizeof(s_location_record_view));
-		real radius = *(real *)((byte *)object_get(object_index) + 0x3c);
+		real radius = ((s_object_common_datum *)object_get(object_index))->bounds_radius;
 		long sector_index = record->location_index;
 		long ring = 0;
 		long rings_remaining = 2;
@@ -565,7 +567,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 	s_location_record_actor_view *actor = (s_location_record_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_location_record_actor_view));
 	if (actor->owner_index != NONE)
 	{
-		if (*(long *)((byte *)actor + 0x26c) != NONE)
+		if (((s_actor_view *)actor)->vehicle_index != NONE)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);
 			return;
@@ -584,7 +586,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 				if (record_index != NONE)
 				{
 					dynamic_firing_points_attach_actor(record_index, actor_index);
-					*(short *)((byte *)actor + 0x2c) += g_game_time_globals->ticks_per_second * 8;
+					((s_actor_view *)actor)->reassignment_ticks += g_game_time_globals->ticks_per_second * 8;
 				}
 				else
 					goto failure;
@@ -601,7 +603,7 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 		if ((real)actor->update_count * g_game_time_globals->rate > 5.0f)
 		{
 			dynamic_firing_points_set_owner(actor_index, NONE);
-			*(short *)((byte *)actor + 0x2c) = 0;
+			((s_actor_view *)actor)->reassignment_ticks = 0;
 		}
 	}
 }

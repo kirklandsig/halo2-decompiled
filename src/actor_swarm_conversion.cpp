@@ -2,6 +2,7 @@
 /* Revives a unit taken over by a swarm creature and assigns it a new actor. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "ai_actor.h"
 #include "ai_object_iterators.h"
 #include "object_markers.h"
@@ -40,15 +41,15 @@ long actor_initialize_parent(short team, long unit_index, short request_value, s
 	const long *unit_reference = &unit_index;
 	const short *request_reference = &request_value;
 	const short *squad_reference = &squad_index;
-	byte *unit = (byte *)ai_object_get(*unit_reference);
+	s_biped_record *unit = (s_biped_record *)ai_object_get(*unit_reference);
 	unit_revive(*unit_reference);
-	actor_initialize_unit_loadout(NONE, *(long *)(unit + 0x3d8), *unit_reference, NONE, NONE);
+	actor_initialize_unit_loadout(NONE, unit->character_definition_index, *unit_reference, NONE, NONE);
 	long definition_index;
-	if (*(long *)(unit + 0x3d8) != NONE &&
-		(*(short *)(unit + 0x138) == team || game_has_team_alliance(*(short *)(unit + 0x138), team)))
-		definition_index = *(long *)(unit + 0x3d8);
+	if (unit->character_definition_index != NONE &&
+		(unit->team == team || game_has_team_alliance(unit->team, team)))
+		definition_index = unit->character_definition_index;
 	else
-		definition_index = *(long *)(g_tag_instances[*(long *)unit & 0xffff].bytes + 0x304);
+		definition_index = *(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x304);
 	if (definition_index != NONE)
 	{
 		result = actor_initialize_unit_controller(definition_index, *squad_reference, *unit_reference, false);

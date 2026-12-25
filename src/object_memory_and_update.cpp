@@ -3,6 +3,7 @@
    collection that keeps room for new ones, their update before and after physics, and small functions that
    read or set an object's flags, name, owner and attachments. */
 #include "object_masks_storage.h"
+#include "unit_record.h"
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -114,16 +115,16 @@ struct s_bsp_sphere_hits
 bool object_find_location(long object_index, s_location *location)
 {
     s_bsp_sphere_hits hits;
-    byte *object = (byte *)((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
-    point3f const *centre = (point3f const *)(object + 0x40);
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_script_flags_header *)g_object_headers->data)[object_index & 0xffff].object;
+    point3f const *centre = (point3f const *)((byte *)object + 0x40);
     location_find_for_position(location, centre);
     if (location->cluster_index == NONE)
     {
-        collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, centre, *(real *)(object + 0x4c), &hits);
+        collision_bsp_sphere_gather_hits((s_bsp3d const *)g_structure_collision_bsp, 0, 0, centre, object->world_bounding_sphere_radius, &hits);
         if (hits.touched_leaves.count)
             location_from_leaf(location, hits.touched_leaves.indices[0]);
         else
-            location_find_for_position(location, (point3f const *)(object + 0x64));
+            location_find_for_position(location, (point3f const *)((byte *)object + 0x64));
     }
     return location->cluster_index != NONE;
 }
@@ -630,7 +631,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index)
 	while (child_index != NONE)
 	{
 		s_object_children_view *child = ((s_object_children_header *)g_object_headers->data)[child_index & 0xffff].object;
-		char type = *(char *)((byte *)child + 0xaa);
+		char type = ((s_object_common_datum *)child)->type_code;
 		if (!((1 << type) & 0x80))
 			object_refresh_nodes_and_bounds(child_index);
 		child_index = child->next_object_index;
@@ -816,20 +817,20 @@ struct s_object_flags12c_ab
 // Children get the full recursive check. Walking up the parent chain only tests for a player unit.
 static __forceinline bool object_relative_has_player_ab(byte *object)
 {
-    long index = *(long *)(object + 0x10);
+    long index = ((s_object_common_datum *)object)->first_child_index;
     while (index != NONE)
     {
-        byte *child = object_bytes_ab(index);
+        s_object_common_datum *child = (s_object_common_datum *)object_bytes_ab(index);
         if (object_is_tied_to_player(index)) return true;
-        index = *(long *)(child + 0xc);
+        index = child->next_sibling_index;
     }
-    index = *(long *)(object + 0x14);
+    index = ((s_object_common_datum *)object)->parent_index;
     while (index != NONE)
     {
-        byte *parent = object_bytes_ab(index);
-        byte *parent_unit = (byte *)object_try_get(index, 3);
-        if (parent_unit && *(long *)(parent_unit + 0x13c) != NONE) return true;
-        index = *(long *)(parent + 0x14);
+        s_object_common_datum *parent = (s_object_common_datum *)object_bytes_ab(index);
+        s_unit_record *parent_unit = (s_unit_record *)object_try_get(index, 3);
+        if (parent_unit && parent_unit->controlling_player != NONE) return true;
+        index = parent->parent_index;
     }
     return false;
 }
@@ -840,9 +841,9 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
 bool __stdcall object_is_tied_to_player(long object_index)
 {
     byte *object = object_bytes_ab(object_index);
-    byte *unit = (byte *)object_try_get(object_index, 3);
+    s_unit_record *unit = (s_unit_record *)object_try_get(object_index, 3);
     long player = NONE;
-    if (unit) player = *(long *)(unit + 0x13c);
+    if (unit) player = unit->controlling_player;
     bool result = player != NONE;
     if (!result)
     {
@@ -991,9 +992,9 @@ void __stdcall object_update_after_physics(long object_index)
     object_dispatch_late_update(object_index);
     // Records whether a platform carried the object this tick. The volatile read matches the original's code.
     if (TEST_FIELD_BIT(((s_post_physics_object_ab volatile *)object)->carried_by_platform))
-        *(word *)((byte *)object + 0xc0) |= 2;
+        ((s_object_common_datum *)object)->rigid_body_flags |= 2;
     else
-        *(word *)((byte *)object + 0xc0) &= ~2;
+        ((s_object_common_datum *)object)->rigid_body_flags &= ~2;
     object->carried_by_platform = false;
     bool moved = object_update_bounding_sphere(object_index);
     if ((header->flags & 0x40) && !moved)
@@ -1032,7 +1033,7 @@ bool __stdcall object_tick_before_physics(long object_index)
                 simulation_object_update_smoothing(object_index);
             if (*(short *)((byte *)((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff].object + 0x12a) != NONE)
             {
-                s_animation_state *animation = (s_animation_state *)((byte *)object + *(short *)((byte *)object + 0x12a));
+                s_animation_state *animation = (s_animation_state *)((byte *)object + ((s_object_common_datum *)object)->animation_state_offset);
                 if (animation->graph_tag_index != NONE)
                     active = animation->blend_counters_update();
             }
@@ -1073,8 +1074,8 @@ struct s_object_attachment_ab
 dword object_attachments_release(long object_index)
 {
     s_object_script_flags_view *object = object_get_script_flags_view(object_index);
-    long count = (dword)(long)*(short *)((byte *)object + 0x11c) / sizeof(s_object_attachment_ab);
-    s_object_attachment_ab *attachments = (s_object_attachment_ab *)((byte *)object + *(short *)((byte *)object + 0x11e));
+    long count = (dword)(long)((s_object_common_datum *)object)->attachments_size / sizeof(s_object_attachment_ab);
+    s_object_attachment_ab *attachments = (s_object_attachment_ab *)((byte *)object + ((s_object_common_datum *)object)->attachments_offset);
     for (long i = 0; i < count; i++)
     {
         if (attachments[i].kind != NONE && attachments[i].index != NONE)

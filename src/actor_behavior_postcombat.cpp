@@ -4,6 +4,7 @@
    and holding position. Triggers 0x1c and 0x1f request an inspection and try to plan a grenade throw. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "data_array.h"
 #include "ai_dialogue_requests.h"
@@ -693,8 +694,8 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
         {
             byte *entry = (byte *)actor_get_current_grenade_settings(actor_index);
             if (entry && *(short *)(entry + 6) != NONE &&
-                (*(long *)((byte *)actor + 0x7c8) == NONE ||
-                 (g_game_time_globals->game_time - *(long *)((byte *)actor + 0x7c8)) * g_game_time_globals->rate >= *(real *)(entry + 0x28)) &&
+                (actor->last_throw_time == NONE ||
+                 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->rate >= *(real *)(entry + 0x28)) &&
                 random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(entry + 0x2c) && actor->clump_object_index != NONE &&
                 actor_plan_grenade_throw(actor_index, &view->last_seen_position, NONE, false))
             {

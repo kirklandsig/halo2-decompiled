@@ -3,6 +3,7 @@
    target a weapon locks on to. */
 
 #include "view_context_storage.h"
+#include "player_datum.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "camera_storage.h"
@@ -74,7 +75,7 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	{
 		long unit_index;
 		if (local_player_is_active(g_render_view_storage.view_context.local_user))
-			unit_index = *(long *)(g_player_records->data + (player_get_index(g_render_view_storage.view_context.local_user) & 0xffff) * 0x21c + 0x2c);
+			unit_index = PLAYER_DATUM_AT(player_get_index(g_render_view_storage.view_context.local_user))->unit_index;
 		else
 			unit_index = NONE;
 		point->x = (real)((g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2);

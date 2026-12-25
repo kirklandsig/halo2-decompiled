@@ -6,6 +6,7 @@
 #define NETWORK_CONFIGURATION_RECORDS_H
 
 #include "base_definitions.h"
+#include "network_observer_configuration.h"
 #include <wchar.h>
 
 // Each new link connection uses the retry and timeout settings in this part of the configuration.
@@ -278,111 +279,7 @@ struct s_network_configuration
 	long election_resend_time;
 	long clock_sync_refresh_time;
 	long clock_sync_retry_time;
-	long address_attempt_count;
-	long address_lookup_time;
-	byte unknown14a8[0x1c];
-	long connect_attempt_count;
-	long initial_connect_time;
-	long first_connect_retry_time;
-	long second_connect_retry_time;
-	byte unknown14d4[0x14];
-	long reconnect_attempt_count;
-	long initial_reconnect_time;
-	long first_reconnect_retry_time;
-	long second_reconnect_retry_time;
-	long third_reconnect_retry_time;
-	byte unknown14fc[0x10];
-	long closed_channel_retry_time;
-	long host_send_idle_time;
-	long recent_send_time;
-	long reliable_send_recency_time;
-	long acknowledgement_wait_time;
-	long sustained_send_time;
-	long receive_silence_time;
-	long blocked_channel_wait_time;
-	long unused_channel_wait_time;
-	real reliable_window_threshold;
-	real minimum_pacing_time;
-	real maximum_pacing_time;
-	long packet_rate_count;
-	real full_frame_rate_scale;
-	real two_thirds_rate_scale;
-	real half_frame_rate_scale;
-	real third_frame_rate_scale;
-	real quarter_frame_rate_scale;
-	real fifth_frame_rate_scale;
-	real tenth_frame_rate_scale;
-	byte unknown155c[0x24];
-	long minimum_burst_bytes;
-	real active_callback_voice_share;
-	real inactive_callback_voice_share;
-	real standalone_voice_share;
-	real voice_packet_rate;
-	long value1594;
-	long traffic_window_time;
-	long outcome_sample_count;
-	long maximum_sample_span_time;
-	real late_message_fraction;
-	long standard_payload_bytes;
-	long callback_payload_bytes;
-	real target_frame_fraction;
-	long minimum_observer_bandwidth;
-	long budget_update_time;
-	real congested_channel_fraction;
-	long congested_check_count;
-	long congestion_reduction_step;
-	long budget_reduction_wait_time;
-	long uncongested_check_count;
-	long maximum_check_count;
-	long initial_budget_reserve;
-	long minimum_shared_budget;
-	long budget_growth_margin;
-	long budget_growth_step;
-	bool reads_rates_at_limit;
-	byte unknown15e5[0x3];
-	long probe_round_time;
-	long minimum_channel_budget;
-	long maximum_probe_budget;
-	long startup_window_time;
-	long initial_channel_budget;
-	long unmeasured_budget_cap;
-	long measured_budget_cap;
-	long startup_channel_floor;
-	long value1608;
-	long initial_delay_floor_time;
-	long delay_smoothing_shift;
-	long loss_window_count;
-	real backoff_loss_fraction;
-	long backoff_delay_multiplier;
-	real backoff_budget_scale;
-	long loss_penalty_increment;
-	long loss_penalty_threshold;
-	long maximum_probe_increment;
-	real probe_growth_fraction;
-	long maximum_channel_reduction;
-	real channel_reduction_fraction;
-	long bandwidth_cycle_time;
-	long probe_readiness_time;
-	long rate_measurement_time;
-	long qualifying_receive_rate;
-	real qualifying_channel_fraction;
-	long measurement_hold_time;
-	long bandwidth_smoothing_shift;
-	long busiest_channel_margin;
-	long shared_reduction_wait_time;
-	long maximum_probe_count;
-	real probe_channel_fraction;
-	real maximum_probe_priority;
-	long probe_priority_gain;
-	real probe_budget_penalty;
-	long default_probe_tolerance_time;
-	long callback_probe_tolerance_time;
-	long callback_reduction_tolerance_time;
-	long reduction_failure_count;
-	long baseline_failure_count;
-	long baseline_delay_step_time;
-	long constrained_cycle_count;
-	long probe_reset_wait_time;
+	s_network_observer_configuration observer;
 	union
 	{
 		struct
@@ -433,6 +330,7 @@ struct s_network_configuration
 	long clan_member_refresh_time;
 };
 
+typedef char assert_network_configuration_observer[(offsetof(s_network_configuration, observer) == 0x14a0) ? 1 : -1];
 typedef char assert_network_configuration_size[(sizeof(s_network_configuration) == 0x1730) ? 1 : -1];
 
 // An online file pairs a download buffer with a callback that supplies its default contents.

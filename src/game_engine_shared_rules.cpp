@@ -4,6 +4,8 @@
    the running game type is asked through c_engine_peer. The end of the file holds
    g_game_subsystem_callback_table, the start and stop functions of every part of the game. */
 #include "projection_storage.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
@@ -165,7 +167,7 @@ void game_engine_return_objective(point3f const *point, long object_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+		byte *object = (byte *)OBJECT_DATUM_AT(object_index);
 		if (TEST_FIELD_BIT(((s_engine_item_flags *)object)->held))
 			unit_drop_weapon(*(long *)(object + 0x154), object_index, true);
 		object_set_position_and_axes(object_index, point, g_real_math_forward3d, g_real_math_up3d, NULL, false);
@@ -1538,12 +1540,6 @@ struct s_scenario_netgame_equipment
 	byte unknown60[0x90 - 0x60];
 };
 
-struct s_scenario_netgame_equipment_view
-{
-	byte unknown00[0x124];
-	s_scenario_netgame_equipment *equipment;
-};
-
 struct s_item_collection
 {
 	byte unknown00[8];
@@ -1554,7 +1550,7 @@ struct s_item_collection
 // @retail 0x15ac50
 long game_engine_get_item_spawn_time(long index)
 {
-	s_scenario_netgame_equipment *equipment = &((s_scenario_netgame_equipment_view *)g_scenario)->equipment[index];
+	s_scenario_netgame_equipment *equipment = &g_scenario->equipment[index];
 	real seconds = 30.0f;
 	if (equipment->spawn_time)
 	{
@@ -4437,8 +4433,8 @@ void __stdcall game_engine_update_player_timers(long player_index)
     long unit_index = player->unit_index;
     if (unit_index != NONE)
     {
-        byte *unit = (byte *)engine_object_get(unit_index);
-        if (*(long *)(unit + 0x14) != NONE && *(short *)(unit + 0x1fc) != NONE)
+        s_unit_record *unit = (s_unit_record *)engine_object_get(unit_index);
+        if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
         {
             if (player->seat_timer == NONE)
                 player->seat_timer = (char)(g_game_time_globals->ticks_per_second * 2);
@@ -4474,10 +4470,10 @@ void __stdcall game_engine_update_player_timers(long player_index)
         player->alive_timer = NONE;
     }
 
-    if (player->local_index != NONE && *(long *)((byte *)player + 0x24) != NONE)
+    if (player->local_index != NONE && ((s_player_datum *)player)->controller_index != NONE)
     {
         s_input_state *input = NULL;
-        short controller = (short)*(long *)((byte *)player + 0x24);
+        short controller = (short)((s_player_datum *)player)->controller_index;
         if (g_input_globals.gamepads[controller] != 0)
             input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[controller];
         long ticks = g_game_time_globals->ticks_per_second;
@@ -4797,7 +4793,7 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
     s_netgame_entry_state *const *entries_reference = &entries;
     long const *index_reference = &index;
-    byte *placement = *(byte **)((byte *)g_scenario + 0x124) + *index_reference * 0x90;
+    byte *placement = g_scenario->equipment_data + *index_reference * 0x90;
     long name = 0;
     long original = NONE;
     if (*(long *)(placement + 0x5c) != NONE)
@@ -4868,31 +4864,31 @@ void game_engine_clear_map_for_round(void)
             object_prepare_for_freeing(unit, true);
             object_free_with_children(unit, true);
         }
-        struct { byte *object; s_object_table_cursor iterator; } state;
+        struct { s_object_common_datum *object; s_object_table_cursor iterator; } state;
         dword type_mask = NONE;
         if (!clear_all) type_mask = 0xfffff83f;
         object_iterator_new(&state.iterator, type_mask, 0);
-        while ((state.object = (byte *)object_advance_walk(&state.iterator)) != NULL)
+        while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)
         {
-            byte *object = state.object;
+            s_object_common_datum *object = state.object;
             long index = state.iterator.object_index;
             long current = index;
             long root = NONE;
             while (current != NONE)
             {
                 root = current;
-                current = *(long *)((byte *)engine_object_get(current) + 0x14);
+                current = ((s_object_common_datum *)engine_object_get(current))->parent_index;
             }
             bool remove;
-            if (*(char *)(object + 0xaf) == NONE && engine_object_get(root)->netgame_entry == NONE)
+            if (object->map_item_index == NONE && engine_object_get(root)->netgame_entry == NONE)
             {
-                switch (*(char *)(object + 0xaa))
+                switch (object->type_code)
                 {
                 case 2:
-                    remove = *(short *)(g_tag_instances[*(long *)engine_object_get(index) & 0xffff].bytes + 0x290) == 0;
+                    remove = *(short *)(g_tag_instances[((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes + 0x290) == 0;
                     break;
                 case 11:
-                    remove = clear_all || (bool)((*(dword *)(object + 4) >> 14) & 1);
+                    remove = clear_all || (bool)((object->object_flags >> 14) & 1);
                     break;
                 default:
                     remove = true;
@@ -4910,12 +4906,12 @@ void game_engine_clear_map_for_round(void)
     }
     else if (clear_all)
     {
-        struct { byte *object; s_object_table_cursor iterator; } state;
+        struct { s_object_common_datum *object; s_object_table_cursor iterator; } state;
         object_iterator_new(&state.iterator, ~0UL, 0);
-        while ((state.object = (byte *)object_advance_walk(&state.iterator)) != NULL)
+        while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)
         {
-            byte *object = state.object;
-            if (*(long *)(object + 0x14) == NONE && *(long *)(object + 0xd4) == NONE)
+            s_object_common_datum *object = state.object;
+            if (object->parent_index == NONE && object->replication_entity_index == NONE)
             {
                 object_prepare_for_freeing(state.iterator.object_index, true);
                 object_free_with_children(state.iterator.object_index, true);
@@ -4968,44 +4964,44 @@ void game_engine_remove_abandoned_objects(void)
     {
         long now = g_game_time_globals->game_time;
         long mode = *(long *)((byte *)g_multiplayer_match_state + 0xc0c);
-        struct { byte *object; s_object_table_cursor iterator; } state;
+        struct { s_object_common_datum *object; s_object_table_cursor iterator; } state;
         object_iterator_new(&state.iterator, 0x81f, 0);
-        while ((state.object = (byte *)object_advance_walk(&state.iterator)) != NULL)
+        while ((state.object = (s_object_common_datum *)object_advance_walk(&state.iterator)) != NULL)
         {
-            byte *object = state.object;
+            s_object_common_datum *object = state.object;
             long index = state.iterator.object_index;
             if ((index & 0xffff) % 30 != g_game_time_globals->game_time % 30) continue;
-            long type = *(char *)(object + 0xaa);
+            long type = object->type_code;
             if ((1 << type) & 0x1c)
             {
                 bool available = true;
                 long special = 0;
-                if ((1 << *(char *)(object + 0xaa)) & 4)
+                if ((1 << object->type_code) & 4)
                 {
-                    byte *definition = g_tag_instances[*(long *)engine_object_get(index) & 0xffff].bytes;
+                    byte *definition = g_tag_instances[((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes;
                     special = *(short *)(definition + 0x290);
                     available = weapon_has_ammunition(index);
                 }
                 if (!special)
                 {
-                    if (*(char *)(object + 0xaf) != NONE && !TEST_FIELD_BIT(((s_cleanup_object_flags *)object)->was_picked_up) && available) continue;
+                    if (object->map_item_index != NONE && !TEST_FIELD_BIT(((s_cleanup_object_flags *)object)->was_picked_up) && available) continue;
                     if (object_has_approaching_player(index) && available) continue;
-                    if (object[0x12c] & 1) continue;
-                    if (g_game_engine_item_lifetime_table[mode] > (real)(now - *(long *)(object + 0x150)) * g_game_time_globals->rate) continue;
+                    if (((byte *)object)[0x12c] & 1) continue;
+                    if (g_game_engine_item_lifetime_table[mode] > (real)(now - *(long *)((byte *)object + 0x150)) * g_game_time_globals->rate) continue;
                 }
                 else if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->p38(index) || object_has_approaching_player(index)) continue;
             }
             else if ((1 << type) & 1)
             {
                 if (!TEST_FIELD_BIT(((s_cleanup_object_flags *)object)->is_body_depleted)) continue;
-                if (g_game_engine_corpse_inactivity_table[mode] > (real)(now - *(long *)(object + 0xbc)) * g_game_time_globals->rate &&
-                    g_game_engine_corpse_lifetime_table[mode] > (real)(now - *(long *)(object + 0x2e0)) * g_game_time_globals->rate) continue;
+                if (g_game_engine_corpse_inactivity_table[mode] > (real)(now - object->last_active_time) * g_game_time_globals->rate &&
+                    g_game_engine_corpse_lifetime_table[mode] > (real)(now - ((s_unit_record *)object)->death_time) * g_game_time_globals->rate) continue;
             }
             else
             {
-                if (!(bool)((*(dword *)(object + 4) >> 14) & 1) || now < *(long *)(object + 0x20)) continue;
-                if (g_game_engine_debris_inactivity_table[mode] > (real)(now - *(long *)(object + 0xbc)) * g_game_time_globals->rate &&
-                    g_game_engine_debris_lifetime_table[mode] > (real)(now - *(long *)(object + 0x20)) * g_game_time_globals->rate) continue;
+                if (!(bool)((object->object_flags >> 14) & 1) || now < object->garbage_time) continue;
+                if (g_game_engine_debris_inactivity_table[mode] > (real)(now - object->last_active_time) * g_game_time_globals->rate &&
+                    g_game_engine_debris_lifetime_table[mode] > (real)(now - object->garbage_time) * g_game_time_globals->rate) continue;
             }
             object_set_physics_at_rest(index, false);
             object_request_deletion(index);
@@ -5150,13 +5146,13 @@ void game_engine_render_overlay(void)
 void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 {
     if (g_current_game_options->mode == 4) return;
-    byte *globals_tag = g_tag_instances[*(long *)((byte *)g_globals_tag + 0x16c) & 0xffff].bytes;
+    byte *globals_tag = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
     byte *preset = *(byte **)(*(byte **)(globals_tag + 0xc) + 0x534);
-    byte *scenario = (byte *)g_scenario;
+    s_palette_source_globals *scenario = g_scenario;
     long ticks_per_second = g_game_time_globals->ticks_per_second;
-    for (short i = 0; i < *(long *)(scenario + 0x120); ++i)
+    for (short i = 0; i < scenario->equipment_count; ++i)
     {
-        byte *placement = *(byte **)(scenario + 0x124) + i * 0x90;
+        byte *placement = scenario->equipment_data + i * 0x90;
         if (i % ticks_per_second != g_game_time_globals->game_time % ticks_per_second) continue;
         long type = NONE;
         c_engine_peer *engine = game_engine_get();

@@ -4,6 +4,9 @@
    between render targets. It also holds the light that the structure's light samples give to objects. */
 
 #include "cluster_mask_storage.h"
+#include "render_globals_definition.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
 #include "function_context_storage.h"
@@ -196,7 +199,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	if (view->object_index != NONE)
 	{
 		long player = player_get_index(view->object_index);
-		location.object = *(long *)((byte *)g_player_records->data + (player & 0xffff) * 0x21c + 0x24);
+		location.object = PLAYER_DATUM_AT(player)->controller_index;
 		screen_fade_evaluate(view->object_index, &speed);
 	}
 	double const minimum_scale = 0.0001;
@@ -282,9 +285,9 @@ void *object_section_get_node_position(long tag, byte const *indices, long secti
 		s_model_section_nodes_view *section = &definition->sections[indices[section_index]];
 		if (geometry_cache_block_acquire(&section->block, 3))
 		{
-			byte *object = ((s_object_pointer_view *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_common_datum *object = (s_object_common_datum *)((s_object_pointer_view *)g_object_headers->data)[object_index & 0xffff].object;
 			byte *nodes = *(byte **)(section->data + 0x68);
-			result = object + *(short *)(object + 0x116) + 0x28 + nodes[node_index] * 0x34;
+			result = (byte *)object + object->node_matrices_offset + 0x28 + nodes[node_index] * 0x34;
 		}
 	}
 	return result;
@@ -1343,7 +1346,7 @@ bool __stdcall fog_flat_begin(void *context)
         g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1200000;
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
         pixel_shader_apply(&g_render_pixel_shader_definition);
-        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
         vertex_shader_apply(g_shader_storage.binding_cache);
         return true;
     }
@@ -1383,7 +1386,7 @@ bool __stdcall crosshair_capture_begin(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1421,7 +1424,7 @@ bool __stdcall screen_transition_copy_begin(long context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1465,7 +1468,7 @@ bool __stdcall fog_sheets_composite_begin(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1c010000;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1549,7 +1552,7 @@ bool __stdcall screen_transition_distort_begin(long context)
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
         pixel_shader_apply(&g_render_pixel_shader_definition);
     }
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1627,7 +1630,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
     }
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -1685,7 +1688,7 @@ bool __stdcall screen_transition_blur_begin(long context)
     g_render_pixel_shader_definition.PSRGBInputs[2] = 0x0c200d20;
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xd;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -2315,7 +2318,7 @@ void __stdcall render_target_copy(long texture, long target)
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
     pixel_shader_apply(&g_render_pixel_shader_definition);
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        render_globals_get()->vertex_shaders[12].tag_index, 0);
     screen_quad_draw_textures(target, NONE, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
 
@@ -2697,7 +2700,7 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     pixel_shader_apply(&g_render_pixel_shader_definition);
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+        render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     real scale = first_scale > second_scale ? first_scale : second_scale;
     if (scale > 0.0f)
@@ -2797,7 +2800,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
         D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
         vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-            *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+            render_globals_get()->vertex_shaders[12].tag_index, 0);
         vertex_shader_apply(g_shader_storage.binding_cache);
         long definition_index = tag & 0xffff;
         for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
@@ -2832,7 +2835,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
                 texture_stage_bind_bitmap(0, (s_bitmap_element *)selected, 0.0f);
             else
             {
-                long fallback = *(long *)(g_render_globals_definition + 0x64);
+                long fallback = render_globals_get()->default_bitmap.tag_index;
                 if (fallback != NONE)
                 {
                     byte *fallback_definition = g_tag_instances[fallback & 0xffff].bytes;
@@ -3304,7 +3307,7 @@ bool __stdcall fog_layers_begin(void *context)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 0, 2, 0.0f);
+    texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, 2, 0.0f);
     sampler_state_write(2, D3DTSS_ADDRESSU, 3);
     sampler_state_write(2, D3DTSS_ADDRESSV, 3);
     sampler_state_write(2, D3DTSS_ADDRESSW, 3);
@@ -3380,7 +3383,7 @@ bool __stdcall fog_layers_begin(void *context)
     fields[0x20 / 4] = 0xc;
     fields[0x24 / 4] = 0x1c00;
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }
@@ -3432,7 +3435,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 0, 2, 0.0f);
+    texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, 2, 0.0f);
     sampler_state_write(2, D3DTSS_ADDRESSU, 3);
     sampler_state_write(2, D3DTSS_ADDRESSV, 3);
     sampler_state_write(2, D3DTSS_ADDRESSW, 3);
@@ -3527,7 +3530,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
         fields[0x24 / 4] = 0xc00;
     }
     pixel_shader_apply(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }

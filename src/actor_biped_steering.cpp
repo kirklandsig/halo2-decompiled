@@ -4,6 +4,7 @@
    pending jump needs. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_path_movement.h"
@@ -477,7 +478,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	if (!*reached && block && !movement_actor_unit_busy(actor) && actor_is_following_path(actor_index))
 	{
 		byte *unit = (byte *)object_get(actor->identity.unit.unit_index);
-		action = (s_unit_action_view const *)(unit + *(short *)(unit + 0x346));
+		action = (s_unit_action_view const *)(unit + ((s_unit_record *)unit)->actions_offset);
 
 		bool busy = action->value == 6 || action->value == 7;
 		if (busy)
@@ -647,7 +648,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *inp
 	else
 	{
 		byte const *unit = (byte const *)object_get(actor->identity.unit.unit_index);
-		action = (s_unit_action_view const *)(unit + *(short const *)(unit + 0x346));
+		action = (s_unit_action_view const *)(unit + ((s_unit_record *)unit)->actions_offset);
 		if (action->value != 0)
 		{
 			actor->control.movement.state.is_moving = false;

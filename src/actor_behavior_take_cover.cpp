@@ -3,6 +3,8 @@
    (0x2c). Vehicles move to a position at the right range from their target (0x54). */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 #include "ai_dialogue_requests.h"
@@ -110,7 +112,7 @@ struct s_tag_element_54
 /* The pose mode of a unit, from its actions, whose offset is the short at +0x346: 0 is no pose, 5 a perch,
    6 in cover and 7 leaning out of cover. */
 #define UNIT_MODE(unit_index) \
-	(*(short *)((byte *)ai_object_get(unit_index) + 0x36 + *(short *)((byte *)ai_object_get(unit_index) + 0x346)))
+	(*(short *)((byte *)ai_object_get(unit_index) + 0x36 + ((s_unit_record *)ai_object_get(unit_index))->actions_offset))
 
 #define ACTOR_VIEW_3C(actor) ((s_ai_actor_view_3c *)(actor))
 
@@ -211,7 +213,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 	long unit_index = actor->unit_index;
 	short mode = UNIT_MODE(unit_index);
-	if (mode != 0 && ((real *)actor->vitality_losses)[1] + ((real *)actor->vitality_losses)[0] > g_math_real_zero)
+	if (mode != 0 && actor->recent_shield_damage + actor->recent_body_damage > g_math_real_zero)
 	{
 		short delay = 2 + random_index(&g_random_seeds->deterministic_seed, 3);
 		local_0((real)delay * g_game_time_globals->ticks_per_second, &state->ticks);
@@ -843,7 +845,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	bool result = false;
 	if (actor->unit_index != NONE)
 	{
-		s_ai_object *unit = (s_ai_object *)OBJECT_DATUM_GET(actor->unit_index);
+		s_ai_object *unit = (s_ai_object *)OBJECT_DATUM_AT(actor->unit_index);
 		dword unit_location[2];
 		unit_location[0] = *(dword *)((byte *)unit + 0x28);
 		unit_location[1] = *(dword *)((byte *)unit + 0x2c);
@@ -931,12 +933,12 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	if (!result)
 	{
 		actor = actor_get(actor_index);
-		if (*(long *)((byte *)actor + 0x3f8) != NONE)
+		if (actor->location_record_owner_index != NONE)
 		{
-			if (*(long *)((byte *)actor + 0x3f4) != NONE)
+			if (actor->location_record_index != NONE)
 				dynamic_firing_points_detach_actor(actor_index);
-			*(long *)((byte *)actor + 0x3f8) = NONE;
-			*(short *)((byte *)actor + 0x3fc) = 0;
+			actor->location_record_owner_index = NONE;
+			actor->location_record_update_count = 0;
 		}
 	}
 	return result;

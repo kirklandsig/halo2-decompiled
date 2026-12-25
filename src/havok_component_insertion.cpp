@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Puts the bodies, joints and query volumes of an object's physics component into the physics world.
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "havok_bsp_surface_keys.h"
@@ -55,7 +57,7 @@ void havok_component_add_to_world(s_havok_component *component)
 {
  if (component->query_bounds_volume) ((c_contact_query_world *)g_physics_simulation_world)->add((void *)component->query_bounds_volume);
  if (component->rigid_body) ((c_contact_query_world *)g_physics_simulation_world)->add(component->rigid_body);
- byte *object = (byte *)havok_object_get(component->object_index);
+ s_object_common_datum *object = (s_object_common_datum *)havok_object_get(component->object_index);
  for (long body_index = 0; body_index < component->rigid_bodies.size; ++body_index)
  {
   __declspec(align(16)) hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
@@ -66,9 +68,9 @@ void havok_component_add_to_world(s_havok_component *component)
    ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener((long)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
    *(word *)((byte *)body + 0x5c) = 0;
   }
-  havok_world_add_entity(body, TEST_FIELD_BIT((*(word *)(object + 0xc0) >> 8) & 1));
-  havok_component_rigid_body_linear_velocity_set(body_index, component, (vector3f *)(object + 0x88));
-  havok_component_rigid_body_angular_velocity_set(body_index, component, (vector3f *)(object + 0x94));
+  havok_world_add_entity(body, TEST_FIELD_BIT((object->rigid_body_flags >> 8) & 1));
+  havok_component_rigid_body_linear_velocity_set(body_index, component, &object->linear_velocity);
+  havok_component_rigid_body_angular_velocity_set(body_index, component, &object->angular_velocity);
   c_havok_object_deactivator *deactivator = (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x70, 0x26);
   deactivator->flags = 0x70;
   long object_index = component->object_index;
@@ -76,8 +78,8 @@ void havok_component_add_to_world(s_havok_component *component)
   if (TEST_FIELD_BIT(component->uses_physics_model))
   {
    byte *model_object = (byte *)havok_object_get(component->object_index);
-   byte *object_definition = g_tag_instances[*(long *)model_object & 0xffff].bytes;
-   byte *model = g_tag_instances[*(long *)(object_definition + 0x38) & 0xffff].bytes;
+   s_object_definition *object_definition = (s_object_definition *)g_tag_instances[*(long *)model_object & 0xffff].bytes;
+   byte *model = g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
    byte *physics_model = g_tag_instances[*(long *)(model + 0x24) & 0xffff].bytes;
    if (*(real *)(physics_model + 8) != 1.0f || *(real *)(physics_model + 0xc) != 1.0f)
    {

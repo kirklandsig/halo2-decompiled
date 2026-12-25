@@ -4,6 +4,8 @@
    actors: the code here finds the best actors for its roles and starts it. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "ai_script_commands.h"
@@ -137,8 +139,8 @@ real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role, s_a
 	long role_variant_count = role->variant_count;
 	if (role_variant_count > 0)
 	{
-		byte *unit = (byte *)object_get(actor->unit_index);
-		long *unit_variant = (long *)(unit + *(short *)(unit + 0x342));
+		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
+		long *unit_variant = (long *)((byte *)unit + unit->dialogue_offset);
 		if (unit_variant[0] == NONE)
 			goto done;
 		for (short j = 0; j < cast_count; j++)
@@ -157,7 +159,7 @@ real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role, s_a
 choose_alternative:
 		// Take the first unused name in role order that this character can supply.
 		{
-			s_ai_scene_character_options *character = (s_ai_scene_character_options *)g_tag_instances[(*(long *)((byte *)actor + 0x54)) & 0xffff].bytes;
+			s_ai_scene_character_options *character = (s_ai_scene_character_options *)g_tag_instances[(actor->character_index) & 0xffff].bytes;
 			long character_variant_count = character->variant_count;
 			if (character_variant_count <= 0)
 				goto done;

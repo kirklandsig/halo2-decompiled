@@ -5,6 +5,7 @@
    of its use. */
 
 #include "render_source_storage.h"
+#include "render_globals_definition.h"
 #include "placement_table.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
@@ -352,7 +353,7 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	if (stage == 1) { final_value = false; goto complete; }
 	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
-	long record_tag = (*(long **)((byte *)g_scenario + 0x37c))[(signed char)record[0] * 2 + 1];
+	long record_tag = (g_scenario->reference_words)[(signed char)record[0] * 2 + 1];
 	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition + 0x38), 3) && geometry_cache_block_acquire(block, 3))
@@ -429,7 +430,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	byte *blocks = *(byte **)(table + 0x14);
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	s_geometry_block_info *block = (s_geometry_block_info *)(blocks + *(short *)(record + 6) * 0x2c);
-	long const *pair = &(*(long **)((byte *)g_scenario + 0x37c))[(signed char)record[0] * 2];
+	long const *pair = &(g_scenario->reference_words)[(signed char)record[0] * 2];
 	long const *const &kept_pair = pair;
 	long record_tag = kept_pair[1];
 	byte *definition = g_tag_instances[record_tag & 0xffff].bytes;
@@ -1311,7 +1312,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         {
             byte *groups = record_format_groups(tag);
             byte *pass_entry = *(byte **)(groups + 4) + pass * 10;
-            tag = *(long *)(g_render_globals_definition + 0xd0);
+            tag = render_globals_get()->default_material.tag_index;
             pass = 0;
             byte *object = *(byte **)source->draw_context;
             if (object)
@@ -1327,7 +1328,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
         byte *definition = g_tag_instances[tag & 0xffff].bytes;
         if (!(definition[0x16] & 4))
         {
-            tag = *(long *)(g_render_globals_definition + 0xd0);
+            tag = render_globals_get()->default_material.tag_index;
             pass = 0;
             byte *object = *(byte **)source->draw_context;
             if (object && g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early &&
@@ -1611,7 +1612,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
     *(long *)(g_reset_storage.data + 8) = tag;
     if ((mode == 18 || mode == 19) && !(definition[0x16] & 4))
     {
-        tag = *(long *)(g_render_globals_definition + 0xd0);
+        tag = render_globals_get()->default_material.tag_index;
         second = 0;
     }
     bool compound = (definition[0x16] & 1) != 0;

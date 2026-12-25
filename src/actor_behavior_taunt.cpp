@@ -3,6 +3,8 @@
    the trigger that picks the weapon slot a unit uses against its target (0x7b). */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "ai_object_iterators.h"
 #include "props.h"
@@ -68,28 +70,28 @@ s_slot_handler_0 g_actor_behavior_choose_weapon = {0x7b, 0, 0x7ff, -2, 0, actor_
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_index != NONE && *(short *)((byte *)actor + 0x6fe) != 2)
+	if (actor->prop_index != NONE && actor->firing_state != 2)
 	{
-		byte *unit = (byte *)object_get(actor->unit_index);
+		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 		s_prop_datum *target = prop_ref_get(actor->prop_index);
 		s_actor_object_observation *target_state = prop_state_get_from_ref(target);
 		byte *first_settings = NULL;
 		byte *third_settings = NULL;
 		byte *second_settings = NULL;
-		short current_slot = *(char *)(unit + 0x212);
+		short current_slot = unit->current_weapon_index;
 		bool is_strong_target = target_state->vehicle_index != NONE || prop_has_strong_actor(actor->prop_index);
 		point3f const *target_position = &target_state->position;
 		real x_offset = target_position->x - actor->position.x;
 		real y_offset = target_position->y - actor->position.y;
 		real horizontal_distance = (real)sqrt(y_offset * y_offset + x_offset * x_offset);
 		s_object_marker marker;
-		long weapon_index = *(long *)((byte *)object_get(actor->unit_index) + 0x218);
+		long weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[0];
 		if (weapon_index != NONE && object_find_markers(actor->unit_index, 0xb000683, &marker, 1, false) > 0)
 			first_settings = (byte *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
-		long third_weapon_index = *(long *)((byte *)object_get(actor->unit_index) + 0x21c);
+		long third_weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[1];
 		if (third_weapon_index != NONE && object_find_markers(actor->unit_index, 0xf000684, &marker, 1, false) > 0)
 			third_settings = (byte *)actor_get_character_weapon_settings(actor_index, object_get(third_weapon_index)->tag_index);
-		weapon_index = *(long *)((byte *)object_get(actor->unit_index) + 0x21c);
+		weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[1];
 		if (weapon_index != NONE && object_find_markers(actor->unit_index, 0xe000685, &marker, 1, false) > 0)
 			second_settings = (byte *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
 		long chosen_slot;
@@ -120,8 +122,8 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			goto done;
 		}
 		/* Request the chosen primary slot and no secondary weapon. */
-		unit[0x216] = (byte)chosen_slot;
-		unit[0x217] = 0xff;
+		((byte *)unit)[0x216] = (byte)chosen_slot;
+		((byte *)unit)[0x217] = 0xff;
 	}
 done:
 	return g_actor_behavior_choose_weapon_done;

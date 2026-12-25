@@ -72,7 +72,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes)
 {
 	bool has_room = true;
-	s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_GET(object_index);
+	s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_AT(object_index);
 	s_actor_flight_avoidance_settings const *settings = (s_actor_flight_avoidance_settings const *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	vector3f steered_direction = *direction;
 	real nearest_distance = g_real_math_highest_float;

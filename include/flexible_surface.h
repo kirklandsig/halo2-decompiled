@@ -25,6 +25,4 @@ void __stdcall cloth_draw_pass(
 
 void __stdcall cloth_draw_transparent_layers(void *submission);
 
-extern byte *g_render_globals_definition;
-
 #endif

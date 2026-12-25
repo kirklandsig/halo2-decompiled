@@ -5,6 +5,9 @@
    crouch (0x5e). Entry can change which squad the actor or vehicle belongs to. */
 
 #include "base_definitions.h"
+#include "squads.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "vector_magnitudes.h"
@@ -766,7 +769,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 		s_iterator iterator;
 		actor_prop_iterator_begin(actor_index, &iterator);
 		actor_update_path_location(actor_index);
-		if (properties && actor->location.sector_index != NONE && actor->has_cached_location[0])
+		if (properties && actor->location.sector_index != NONE && actor->cached_location_flag)
 		{
 			byte *buffer = ai_scratch_buffer_get();
 			bool prepared = false;
@@ -1429,30 +1432,30 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
     if (g_ai_shared_state->active)
     {
         s_actor_view *actor = actor_get(actor_index);
-        bool driver = *(long *)((byte *)object_get(vehicle_index) + 0x248) == actor->unit_index;
+        bool driver = ((s_unit_record *)object_get(vehicle_index))->driver_index == actor->unit_index;
         // Save the old squad at +0x28 unless the flag at +0x3c preserves the previous value.
         if (*((bool *)actor + 0x3c))
             *((bool *)actor + 0x3c) = false;
         else if (actor->squad_index != NONE)
-            *(long *)((byte *)actor + 0x28) = actor->squad_index;
+            actor->reassignment_squad_index = actor->squad_index;
         long root_vehicle = vehicle_index;
         long root_index = object_get_controlling_parent(root_vehicle);
         if (g_object_headers->data[(root_index & 0xffff) * 12 + 3] == 1)
             root_vehicle = root_index;
-        byte *vehicle = (byte *)object_get(root_vehicle);
-        if (actor->squad_index != *(long *)(vehicle + 0x3a0))
+        s_vehicle_record *vehicle = (s_vehicle_record *)object_get(root_vehicle);
+        if (actor->squad_index != vehicle->squad_index)
         {
-            if (!driver && *(long *)(vehicle + 0x248) == NONE)
+            if (!driver && vehicle->driver_index == NONE)
                 goto event;
             byte *squad = NULL;
-            if (*(long *)(vehicle + 0x3a0) != NONE)
-                squad = g_squads->data + (*(long *)(vehicle + 0x3a0) & 0xffff) * 0x98;
+            if (vehicle->squad_index != NONE)
+                squad = g_squads->data + (vehicle->squad_index & 0xffff) * 0x98;
             if (squad && !game_is_team_hostile(*(signed char *)(squad + 0x76), actor->team))
-                actor_reassign_squad_membership(actor_index, *(word *)(vehicle + 0x3a0));
+                actor_reassign_squad_membership(actor_index, vehicle->squad_index_low);
             else if (driver)
             {
-                if (actor->squad_index == NONE && *(long *)((byte *)actor + 0x28) != NONE)
-                    actor_reassign_squad_membership(actor_index, *(word *)((byte *)actor + 0x28));
+                if (actor->squad_index == NONE && actor->reassignment_squad_index != NONE)
+                    actor_reassign_squad_membership(actor_index, actor->reassignment_squad_index_low);
                 if (actor->squad_index != NONE)
                     squad_assign_vehicle(actor->squad_index, root_vehicle);
             }
@@ -1461,7 +1464,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                 // A passenger friendly to team 1 can stay with a player driver. Otherwise it leaves
                 // its squad for an unassigned vehicle or requests exit (0x1d) from a hostile squad's
                 // vehicle unless it occupies a boarding seat.
-                byte *vehicle_operator = (byte *)object_get(*(long *)(vehicle + 0x248));
+                byte *vehicle_operator = (byte *)object_get(vehicle->driver_index);
                 if (*(long *)(vehicle_operator + 0x13c) != NONE && !team_is_enemy(actor->team, 1))
                     goto event;
                 if (!squad)
@@ -1469,7 +1472,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                 else
                 {
                     s_slot_object_view *unit = object_get(actor->unit_index);
-                    s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[object_get(*(long *)((byte *)unit + 0x14))->tag_index & 0xffff].bytes;
+                    s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[object_get(((s_object_common_datum *)unit)->parent_index)->tag_index & 0xffff].bytes;
                     if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
                     {
                         unit_request_by_type(actor->unit_index, 0x1d);
@@ -1493,17 +1496,17 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
                     iterator.object_index = previous;
                     iterator.unit_index = NONE;
                     iterator.seat_index = NONE;
-                    iterator.next_index = *(long *)((byte *)object_get(previous) + 0x10);
+                    iterator.next_index = ((s_object_common_datum *)object_get(previous))->first_child_index;
                     byte *unit;
                     while ((unit = (byte *)attached_unit_iterator_next(&iterator)) != NULL)
                     {
-                        if (*(long *)(unit + 0x12c) != NONE && *(long *)(unit + 0x12c) != actor_index && *(short *)(unit + 0x1fc) != NONE)
+                        if (((s_unit_record *)unit)->actor_index != NONE && ((s_unit_record *)unit)->actor_index != actor_index && ((s_unit_record *)unit)->parent_seat_index != NONE)
                         {
-                            s_actor_view *other = actor_get(*(long *)(unit + 0x12c));
+                            s_actor_view *other = actor_get(((s_unit_record *)unit)->actor_index);
                             if (game_is_team_hostile(other->team, actor->team))
                                 unit_request_by_type(iterator.unit_index, 0x1d);
                             else if (other->squad_index != actor->squad_index)
-                                actor_reassign_squad_membership(*(long *)(unit + 0x12c), (word)actor->squad_index);
+                                actor_reassign_squad_membership(((s_unit_record *)unit)->actor_index, (word)actor->squad_index);
                         }
                     }
                 }
@@ -1515,7 +1518,7 @@ event:
             if (unit->seat_index != NONE)
             {
                 /* This is the tag of the whole vehicle, even if the seat is on an attached unit. */
-                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[*(long *)vehicle & 0xffff].bytes;
+                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
                 if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
                     ai_dialogue_request_actor_line(0x66, actor_index, 0, root_vehicle, NONE);
             }
@@ -1523,12 +1526,12 @@ event:
 done:
         actor->last_vehicle_index = NONE;
         actor->last_seat_index = NONE;
-        *(short *)actor->vehicle_memory_ticks = NONE;
+        actor->vehicle_memory_ticks = NONE;
         actor->was_vehicle_overturned = false;
-        *(short *)((byte *)actor + 0x2f4) = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 10.0f);
+        actor->vehicle_exit_delay_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * 10.0f);
         actor = actor_get(actor_index);
         *((bool *)actor + 0x5d4) = false;
-        *(dword *)((byte *)actor + 0x810) &= ~1;
+        actor->unit_action_requests &= ~1;
     }
 }
 

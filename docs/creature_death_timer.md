@@ -72,8 +72,8 @@ bit 12 set (`test dh, 0x10`, `0xd9622`), that is object type 12.
 
 ## Data
 
-**The creature** (the object, `g_object_headers`; `src/creature_object_type.cpp:35`
-`s_forward_object` names the first field):
+**The creature** (the object, `g_object_headers`; `s_creature_datum` in
+`include/creature_datum.h`):
 
 | Offset | Type | What it holds |
 | --- | --- | --- |
@@ -175,7 +175,7 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 {
 	if (flags & 1)
 	{
-		s_forward_object *creature = /* object_index */;
+		s_creature_datum *creature = /* object_index */;
 		byte *tag = g_tag_instances[creature->definition_index & 0xffff].bytes;
 		real a = *(real *)(tag + 0x178);
 		real b = *(real *)(tag + 0x17c);

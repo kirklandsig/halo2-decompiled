@@ -3,6 +3,7 @@
    simulation_object_choose_correction chose: put there at once, or steered there by its velocities. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "simulation_object_motion.h"
 #include "simulation_objects.h"
@@ -116,15 +117,15 @@ void simulation_object_move_at_once(long object_index, point3f const *position, 
     vector3f const *up, vector3f const *linear, vector3f const *angular)
 {
     bool update = true;
-    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+    s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
     if (position)
     {
         bool type_zero = g_object_headers->data[(object_index & 0xffff) * 12 + 3] == 0;
         vector3f delta;
-        vector3d_from_points3d((point3f *)(object + 0x64), position, &delta);
+        vector3d_from_points3d(&object->position, position, &delta);
         bool moved = (real)(delta.j * delta.j) + (real)(delta.k * delta.k) +
             (real)(delta.i * delta.i) > 1.0f;
-        bool parent = *(long *)(object + 0x14) != NONE;
+        bool parent = object->parent_index != NONE;
         bool flag = simulation_unit_is_local_on_client(object_index, false);
         update = !moved && !parent && !flag && type_zero;
     }

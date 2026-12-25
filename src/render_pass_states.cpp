@@ -4,6 +4,7 @@
    factors by which the size of a thing on the screen decides how much detail its material gets. */
 
 #include "render_source_storage.h"
+#include "render_globals_definition.h"
 #include "render_state_cache.h"
 #include "base_definitions.h"
 #include "reset_storage.h"
@@ -262,7 +263,7 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {
     bool result = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, 0, 1, index) :
-        texture_stage_try_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), stage, index);
+        texture_stage_try_tag_bitmap(render_globals_get()->bitmap34.tag_index, stage, index);
     if (!result)
         texture_stage_set_sampler_flags(stage, flags);
     return result;

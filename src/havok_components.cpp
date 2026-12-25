@@ -3,6 +3,7 @@
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and phantom overlaps.
 #include "orientations_storage.h"
+#include "object_datum.h"
 #include "slot_handler.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -2817,7 +2818,7 @@ void havok_component_update_contact(s_havok_component_contact_view *contact, c_h
  else havok_component_friction_get(contact_properties, component_index, (s_havok_material *)contact);
  if (contact->impulse > 0.4f || (contact->surface_flags & 8) || havok_component_has_recent_impact(component))
  {
-  byte *object = *(byte **)(g_object_headers->data + (component->object_index & 0xffff) * 12 + 8);
+  byte *object = (byte *)OBJECT_DATUM_AT(component->object_index);
   s_havok_collision_damage_flags *object_flags = (s_havok_collision_damage_flags *)(object + 0xc0);
   object_flags->needs_collision_damage_check = true;
  }
@@ -2940,9 +2941,9 @@ void havok_component_build_crate_bodies(s_havok_component *component)
 // @retail 0x1d6ca0
 void havok_component_build_creature_body(s_havok_component *component)
 {
- byte *object = ((s_havok_setup_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
- havok_component_add_character_body(component, g_tag_instances[*(long *)object & 0xffff].bytes + 0xd4,
-  object + 0x17c, 0xf, 0xf, 0, object[0x17c] == 3);
+ s_object_common_datum *object = (s_object_common_datum *)((s_havok_setup_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
+ havok_component_add_character_body(component, g_tag_instances[object->definition_index & 0xffff].bytes + 0xd4,
+  (byte *)object + 0x17c, 0xf, 0xf, 0, ((byte *)object)[0x17c] == 3);
 }
 
 #include "havok_component_query_volumes.h"

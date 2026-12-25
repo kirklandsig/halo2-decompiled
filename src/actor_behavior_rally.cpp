@@ -4,6 +4,7 @@
    crouching (0x31) and throwing grenades at targets on foot (0x13) and in vehicles (0x14). */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "ai_actor.h"
@@ -710,9 +711,9 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 	if (result == g_actor_behavior_result_none)
 	{
 		long speaker_index = actor->unit_index;
-		byte *unit = (byte *)ai_object_get(speaker_index);
-		short dialogue_state_offset = *(short *)(unit + 0x342);
-		if (*(short *)(unit + dialogue_state_offset + 0xc) > 0)
+		s_unit_record *unit = (s_unit_record *)ai_object_get(speaker_index);
+		short dialogue_state_offset = unit->dialogue_offset;
+		if (*(short *)((byte *)unit + dialogue_state_offset + 0xc) > 0)
 			result = 2;
 		else if (wait_state->dialogue_delay_ticks > 0)
 		{

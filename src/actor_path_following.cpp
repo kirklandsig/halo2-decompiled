@@ -4,6 +4,7 @@
    movement vector into another frame, and the idle animations. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "normalize3d.h"
@@ -321,9 +322,9 @@ void actor_update_idle_animation(long actor_index)
             if (unit_animation_get_current_names(actor->unit_index, &first, &second))
                 active = second == 0x600005f;
         }
-        if (*(long *)((byte *)actor + 0x858) != NONE)
+        if (actor->first_command_script_index != NONE)
             result = false;
-        else if ((*(long *)((byte *)actor + 0x7fc) == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
+        else if ((actor->animation_mode == 0x6000086 && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
             result = false;
         else
         {
@@ -335,9 +336,9 @@ void actor_update_idle_animation(long actor_index)
             }
             if (blocked)
                 result = false;
-            else if (*(long *)((byte *)actor + 0x6c8))
+            else if (actor->unknown6c8)
                 result = false;
-            else if (!active && *(short *)((byte *)actor + 0x686) > 0)
+            else if (!active && actor->override_ticks > 0)
                 result = false;
             else
             {
@@ -357,9 +358,9 @@ void actor_update_idle_animation(long actor_index)
                 real time = (real)g_game_time_globals->ticks_per_second * seconds;
                 long ticks;
                 ticks = real_to_long(time);
-                *(long *)((byte *)actor + 0x6c4) = ticks;
+                actor->unknown6c4 = ticks;
             }
-            if (result && !active && --*(long *)((byte *)actor + 0x6c4) <= 0)
+            if (result && !active && --actor->unknown6c4 <= 0)
             {
                 real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
                 s_actor_view *current = actor_get(actor_index);
@@ -372,7 +373,7 @@ void actor_update_idle_animation(long actor_index)
                     request.animation_impulse.mode = 2;
                     unit_request_dispatch(current->unit_index, &request);
                 }
-                *(long *)((byte *)actor + 0x6c4) = game_time_seconds_to_ticks(delay);
+                actor->unknown6c4 = game_time_seconds_to_ticks(delay);
             }
         }
     }

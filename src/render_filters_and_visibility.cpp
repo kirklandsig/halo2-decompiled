@@ -5,6 +5,7 @@
    fade). */
 
 #include "palette_storage.h"
+#include "render_globals_definition.h"
 #include "shader_storage.h"
 #include "render_state_storage.h"
 #include "view_context_storage.h"
@@ -232,7 +233,7 @@ void shader_state_load_bitmaps(byte *state, word const *range)
         }
         else
         {
-            *(long *)slot = *(long *)(g_render_globals_definition + 0x64);
+            *(long *)slot = render_globals_get()->default_bitmap.tag_index;
             *(real *)(slot + 0x18) = 0.0f;
             *(real *)(slot + 0x14) = 0.0f;
         }
@@ -1278,7 +1279,7 @@ bool __stdcall luminance_filter_set_states(void *context)
     g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
     D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x64), 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
     vertex_shader_apply(g_shader_storage.binding_cache);
     return true;
 }

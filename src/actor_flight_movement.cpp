@@ -3,6 +3,7 @@
    throttle. Vehicles that cannot hover use actor_forward_flight.cpp. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "vector_magnitudes.h"
@@ -87,9 +88,9 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	/* Pass 0 saves the last turn angles and throttle for smoothing across all passes this tick. */
 	if (!pass)
 	{
-		*(real *)((byte *)actor + 0x658) = *(real *)((byte *)actor + 0x65c);
-		*(real *)((byte *)actor + 0x660) = *(real *)((byte *)actor + 0x664);
-		*(vector3f *)((byte *)actor + 0x678) = *(vector3f *)((byte *)actor + 0x66c);
+		actor->previous_flight_yaw = actor->flight_yaw;
+		actor->previous_flight_pitch = actor->flight_pitch;
+		actor->previous_flight_throttle = actor->flight_throttle;
 	}
 	if (actor->vehicle_index == NONE)
 		actor->animation_mode = actor_choose_animation_mode(actor_index);
@@ -102,11 +103,11 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	vector3f direction = *path_offset;
 	real distance = normalize3d(&direction);
 	if (!definition)
-		*(bool *)((byte *)actor + 0x654) = false;
+		actor->is_hovering = false;
 	else if (!actor->is_moving || *reached_waypoint)
 	{
-		*(bool *)((byte *)actor + 0x655) = true;
-		*(bool *)((byte *)actor + 0x654) = false;
+		actor->is_stopped = true;
+		actor->is_hovering = false;
 		actor_flight_choose_facing(actor_index, object_index, forward, NULL, &facing);
 	}
 	else
@@ -115,8 +116,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 		vector3f next_direction;
 		if (actor_has_reached_waypoint(actor_index, object_index, &position, distance, &is_last_waypoint, &has_next_direction, &next_direction))
 		{
-			*(bool *)((byte *)actor + 0x655) = true;
-			*(bool *)((byte *)actor + 0x654) = false;
+			actor->is_stopped = true;
+			actor->is_hovering = false;
 			*reached_waypoint = true;
 			actor_flight_choose_facing(actor_index, object_index, forward, NULL, &facing);
 		}
@@ -139,7 +140,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			   Otherwise the point must be ahead or beyond the turn center. Inside the turning circle,
 			   only an actor already flying forward may continue, and only if it can pass through.
 			      For a waypoint that requires a stop, forward flight needs at least half the approach radius. */
-			if (*(bool *)((byte *)actor + 0x654))
+			if (actor->is_hovering)
 			{
 				can_turn = !(planar_forward.i * planar_direction.i + planar_forward.j * planar_direction.j < 0.99) &&
 					(actor->can_pass_through || !(half_range > planar_distance));
@@ -183,15 +184,15 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			facing = *path_offset;
 			short steering_mode;
 			real turn_urgency;
-			if (!(definition->minimum_forward_distance > planar_distance) && can_turn && !actor->has_facing_override && !*(bool *)((byte *)actor + 0x5d1))
+			if (!(definition->minimum_forward_distance > planar_distance) && can_turn && !actor->has_facing_override && !actor->movement_aiming_valid)
 			{
 				/* Here turn_scale tells whether there is room to continue forward. */
 				bool turn_scale = actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, true);
-				*(bool *)((byte *)actor + 0x655) = false;
+				actor->is_stopped = false;
 				if (!turn_scale)
 				{
 					steering_mode = 3;
-					*(bool *)((byte *)actor + 0x654) = true;
+					actor->is_hovering = true;
 				}
 				else
 				{
@@ -220,8 +221,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			else
 			{
 				steering_mode = 3;
-				*(bool *)((byte *)actor + 0x655) = false;
-				*(bool *)((byte *)actor + 0x654) = true;
+				actor->is_stopped = false;
+				actor->is_hovering = true;
 				if (clearance > planar_distance) facing = *forward;
 				actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, false);
 			}
@@ -231,8 +232,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			real turn_scale = 0.0f;
 			if (steering_mode == 2)
 			{
-				if (*(real *)((byte *)actor + 0x47c) != 0.0f)
-					turn_scale = *(real *)((byte *)actor + 0x47c);
+				if (actor->turn_scale != 0.0f)
+					turn_scale = actor->turn_scale;
 				else
 				{
 					/* Here desired_facing holds squared distance and planar_heading weights the turn
@@ -257,11 +258,11 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				actor_flight_choose_facing(actor_index, object_index, forward, &facing, &facing);
 			else
 				actor_flight_turn_toward(actor_index, object_index, forward, &facing, turn_scale, &facing);
-			*(real *)((byte *)actor + 0x668) = turn_scale;
+			actor->flight_turn_scale = turn_scale;
 			if (steering_mode == 1)
 			{
 				*is_blocked_out = false;
-				*(bool *)((byte *)actor + 0x654) = true;
+				actor->is_hovering = true;
 			}
 			else
 			{
@@ -273,7 +274,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				actor_get_local_movement_direction(true, &direction, forward, &throttle);
 				if (steering_mode == 2)
 				{
-					*(bool *)((byte *)actor + 0x654) = false;
+					actor->is_hovering = false;
 					throttle.i = 1.0f;
 					throttle.j = 0.0f;
 					if (definition->approach_radius > planar_distance)
@@ -337,7 +338,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	/* Reaching any nonfinal waypoint for a perch sets is_final_perch_approach for the next route. */
 	if (*reached_waypoint && !is_last_waypoint && actor->goal_type == 6)
 		*(bool *)((byte *)actor + 0x4bc) = true;
-	*(vector3f *)((byte *)actor + 0x66c) = throttle;
+	actor->flight_throttle = throttle;
 	*movement_axis_out = 0;
 	*facing_out = facing;
 	*throttle_out = throttle;

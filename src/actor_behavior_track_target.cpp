@@ -3,6 +3,7 @@
    to be, or to a point picked to investigate, looks around there and calls out what it finds. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "path_sector_traces.h"
 
@@ -163,7 +164,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 					actor_predict_aim_origin(actor->unit_index, 1, &point, NULL, NULL, &position);
 					cluster = view->investigation_destination.output_index == NONE ?
 						*(short *)((byte *)view + 0x72) : structure_find_cluster_above_point(g_loaded_level_section, &point);
-					state->is_finished = ai_rate_line_of_sight(*(short *)((byte *)actor + 0x254),
+					state->is_finished = ai_rate_line_of_sight(actor->object_location.cluster_index,
 						(point3f const *)((byte *)actor + 0x22c), &position, cluster, NONE, count, false,
 						actor->vehicle_index != NONE, true, NULL) == 0;
 				}

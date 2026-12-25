@@ -4,6 +4,9 @@
    of v11, so even a successful hit or pickup can return false. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "event_definitions.h"
@@ -47,15 +50,15 @@ bool c_damage_section_response_event_definition::v11(long entity_count, long con
     long object_index = simulation_entity_get_object(entities[0]);
     if (object_index != NONE)
     {
-        byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-        long damage_index = *(long *)(definition + 0x38);
+        s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+        long damage_index = definition->model_tag_index;
         if (damage_index != NONE)
         {
-            byte *region_flags = object + *(short *)(object + 0x122);
+            byte *region_flags = (byte *)object + object->region_flags_offset;
             long const *event = (long const *)event_data;
             long region_index = event[0];
-            if (region_index >= 0 && region_index < (long)((dword)(*(short *)(object + 0x120)) / 8))
+            if (region_index >= 0 && region_index < (long)((dword)(object->region_flags_size) / 8))
             {
                 byte *damage = g_tag_instances[damage_index & 0xffff].bytes;
                 if (*(long *)(damage + 0x60) > 0)
@@ -177,8 +180,8 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
     s_melee_material_index material;
     material.material_index = *(short const *)(event + 0x10);
     byte *material_definition = 0;
-    if (material.material_index != -1 && material.material_index >= 0 && material.material_index < *(long *)((byte *)g_globals_tag + 0x150))
-        material_definition = *(byte **)((byte *)g_globals_tag + 0x154) + material.material_index * 0xb4;
+    if (material.material_index != -1 && material.material_index >= 0 && material.material_index < g_globals_tag->material_count)
+        material_definition = g_globals_tag->materials + material.material_index * 0xb4;
     if (!material_definition)
         material.material_index = g_surface_material_none;
     if (attacker_index != NONE)
@@ -267,12 +270,12 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
             long player_slot = attacker_slot;
             if (player_slot != NONE && player_slot >= 0 && player_slot < g_player_records->high_water_index)
             {
-                byte *player = g_player_records->data + player_slot * g_player_records->size;
-                short salt = *(short *)player;
+                s_player_datum *player = (s_player_datum *)(g_player_records->data + player_slot * g_player_records->size);
+                short salt = player->identifier;
                 if (salt)
                 {
                     player_index = ((long)salt << 16) | player_slot;
-                    team_index = *(char *)(player + 0xc0);
+                    team_index = player->team;
                 }
             }
         }
@@ -319,15 +322,15 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
     long unit_index = simulation_entity_get_object(entities[0]);
     if (unit_index != NONE)
     {
-        byte *unit = (byte *)object_try_get(unit_index, 3);
-        if (unit && *(long *)(unit + 0x13c) != NONE)
+        s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, 3);
+        if (unit && unit->controlling_player != NONE)
         {
             /* The repeated lookup matches the original's code. */
-            unit = (byte *)object_try_get(unit_index, 3);
+            unit = (s_unit_record *)object_try_get(unit_index, 3);
             long player_index = NONE;
             if (unit)
-                player_index = *(long *)(unit + 0x13c);
-            long local_index = *(short *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x28);
+                player_index = unit->controlling_player;
+            long local_index = PLAYER_DATUM_AT(player_index)->user_index;
             if (local_index != NONE)
             {
                 byte const *event = (byte const *)event_data;
@@ -361,8 +364,8 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
                     {
                         byte *equipment_definition = g_tag_instances[*(long const *)(event + 4) & 0xffff].bytes;
                         short equipment_kind = *(short *)(equipment_definition + 0x12c);
-                        byte *receiving_unit = (byte *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-                        long receiving_player_index = *(long *)(receiving_unit + 0x13c);
+                        s_unit_record *receiving_unit = (s_unit_record *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+                        long receiving_player_index = receiving_unit->controlling_player;
                         if (equipment_kind == 2)
                             player_request_shield_overcharge_flash(receiving_player_index);
                         else if (equipment_kind == 5)
@@ -375,8 +378,8 @@ bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities
                     }
                     case 4:
                     {
-                        byte *blocked_unit = (byte *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-                        long blocked_player_index = *(long *)(blocked_unit + 0x13c);
+                        s_unit_record *blocked_unit = (s_unit_record *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+                        long blocked_player_index = blocked_unit->controlling_player;
                         if (blocked_player_index != NONE)
                             teleporter_display_blocked_message(blocked_player_index);
                         break;

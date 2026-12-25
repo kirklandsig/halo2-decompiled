@@ -3,6 +3,7 @@
    permutations and detail level last shown in each player's view. A new map clears the cache. Ending a map
    marks it invalid. */
 #include "target_cache_storage.h"
+#include "object_datum.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
@@ -105,9 +106,9 @@ void object_render_state_update_colors(long object_index, bool force)
 {
 	(void)&object_index;
 	(void)&force;
-	byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-	long cache_index = *(long *)(object + 0xcc);
-	if (cache_index != NONE && (force || (g_tag_instances[*(long *)object & 0xffff].bytes[0x1c] & 1)))
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	long cache_index = object->lighting_cache_index;
+	if (cache_index != NONE && (force || (g_tag_instances[object->definition_index & 0xffff].bytes[0x1c] & 1)))
 	{
 		s_object_render_state_colors_view *cache = &((s_object_render_state_colors_view *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
 		cache->count = 0;
@@ -168,10 +169,10 @@ byte *__stdcall object_render_state_get_lighting(long object_index)
 {
     (void)&object_index;
     byte *result = NULL;
-    byte *object = ((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-    if (object[7] & 1)
+    s_object_common_datum *object = (s_object_common_datum *)((s_object_render_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+    if (((byte *)object)[7] & 1)
         result = (byte *)g_object_globals + 0x1c;
-    else if (*(long *)(object + 0x14) != NONE)
+    else if (object->parent_index != NONE)
         result = object_render_state_get_lighting(object_get_root(object_index));
     else
     {

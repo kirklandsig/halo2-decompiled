@@ -4,6 +4,8 @@
    of a shot. Also the check of a grenade's target. actor_firing_update.cpp runs the states of a burst. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "actor_path_movement.h"
 #include "real_math_types.h"
@@ -151,7 +153,7 @@ void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 	double upper = range->upper;
 	double lower = range->lower;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
-	seconds *= game_get_allegiance_modifier(14, *(short *)((byte *)actor + 0x24));
+	seconds *= game_get_allegiance_modifier(14, ((s_actor_view *)actor)->team);
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
@@ -187,7 +189,7 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 			}
 		}
 	}
-	*direction = *(vector3f *)(object_header_get(object_index)->object + 0x168);
+	*direction = ((s_unit_record *)object_header_get(object_index)->object)->aim_direction;
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
@@ -272,7 +274,7 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(*(long *)((byte *)actor + 0x724));
+	s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
 	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 	if (state->vehicle_index != NONE)
 		return true;
@@ -317,7 +319,7 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 	}
 	if (ranges && actor_is_blast_area_safe(actor_index, &point, *(real *)(ranges + 0xc), *(real *)(ranges + 0x20), NULL))
 	{
-		*(s_path_node_position *)((byte *)actor + 0x7d0) = *target;
+		actor->planned_destination = *target;
 		result = true;
 	}
 	return result;
@@ -330,30 +332,30 @@ bool actor_try_set_grenade_target(s_path_node_position const *target, long actor
 bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direction,
     real *out_speed, real *out_spread, long *out_object)
 {
-    byte *actor = (byte *)actor_moving_get(actor_index);
+    s_actor_view *actor = (s_actor_view *)actor_moving_get(actor_index);
     long object_index = NONE;
     bool result = false;
-    short state = *(short *)(actor + 0x6fe);
+    short state = actor->firing_state;
     if (state == 4)
         result = true;
     else if (state == 2)
     {
         result = true;
-        if (*(short *)(actor + 0x722) == 1 && *(long *)(actor + 0x724) != NONE)
+        if (actor->target_type == 1 && actor->target_prop_ref_index != NONE)
         {
-            s_prop_node_view *node = prop_node_get(*(long *)(actor + 0x724));
+            s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
             if (node->state >= 1)
                 object_index = *(long *)((byte *)node + 0x20);
         }
-        if (actor[0x7a8])
+        if (((byte *)actor)[0x7a8])
         {
-            *direction = *(vector3f *)(actor + 0x7b0);
+            *direction = actor->launch_direction;
             if (out_speed)
-                *out_speed = *(real *)(actor + 0x7ac);
+                *out_speed = actor->projectile_speed;
         }
         else
         {
-            point3f *target = (point3f *)(actor + 0x79c);
+            point3f *target = (point3f *)((byte *)actor + 0x79c);
             direction->i = target->x - origin->x;
             direction->j = target->y - origin->y;
             direction->k = target->z - origin->z;
@@ -389,7 +391,7 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
                 direction->k = direction->k * 0.8660253882408142f + along_axis * axis.k - cross_k * 0.5f;
             }
         }
-        *out_spread = *(real *)(actor + 0x7bc);
+        *out_spread = actor->projectile_error;
     }
     if (out_object)
         *out_object = object_index;

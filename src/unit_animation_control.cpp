@@ -5,6 +5,7 @@
    (s_animation_names in animation_state.h); 0x7000101 keeps the present one. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "animation_graph_lookups.h"
 #include "animation_state.h"
@@ -1214,7 +1215,7 @@ bool unit_animation_can_hold_parent(long unit_index)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	bool result = false;
-	if (unit->parent_index != NONE && *(short *)((byte *)unit + 0x1fc) != NONE)
+	if (unit->parent_index != NONE && ((s_unit_record *)unit)->parent_seat_index != NONE)
 	{
 		result = true;
 		if (unit_animation_is_seat_entry(unit_index))
@@ -1682,12 +1683,12 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	{
 		flags = 0;
 		// The sound weight at 0x208 drives a fallback overlay when the periodic animation is absent.
-		if (*(real *)((byte *)unit + 0x208) > 0.0f &&
+		if (((s_unit_record *)unit)->default_overlay_weight > 0.0f &&
 			!UNIT_ANIMATION_CONTROL(UNIT_ANIMATION_OBJECT(unit_index))->periodic_animation.valid())
 		{
 			c_animation_in_graph id = state->overlay_default_get();
 			if (id.valid() && state->channel_play(&channel, id, flags))
-				channel.sample(render_model, *(real *)((byte *)unit + 0x208), node_mask, node_count, transforms, 0, unit_index);
+				channel.sample(render_model, ((s_unit_record *)unit)->default_overlay_weight, node_mask, node_count, transforms, 0, unit_index);
 		}
 		if (state->current_set != 0xe0000c2)
 		{
@@ -1774,7 +1775,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 				}
 				unit_aim_fade_set_active(&control->slots[4], active);
 				active = false;
-				if (*(char *)((byte *)unit + 0x212) != NONE || unit->player_index != NONE)
+				if (((s_unit_record *)unit)->current_weapon_index != NONE || unit->player_index != NONE)
 				{
 					c_animation_in_graph id = control->look_animation;
 					if (id.valid())
@@ -1852,9 +1853,9 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 		animation_blend_counter_set((s_blend_counter *)&control->slots[1], parent, parent ? 0.267f : 0.06675f);
 		animation_blend_counter_set((s_blend_counter *)&control->slots[0], weapon, weapon ? 0.267f : 0.06675f);
 		unit_animation_hold_parent(unit_index, unit->parent_index, node_count, nodes);
-		if (*(char *)((byte *)unit + 0x212) != NONE && state->current_weapon_class != NONE && state->current_weapon_type != NONE)
+		if (((s_unit_record *)unit)->current_weapon_index != NONE && state->current_weapon_class != NONE && state->current_weapon_type != NONE)
 		{
-			long held = unit_inventory_weapon_index(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x212));
+			long held = unit_inventory_weapon_index(unit_index, ((s_unit_record *)UNIT_ANIMATION_OBJECT(unit_index))->current_weapon_index);
 			unit_animation_hold_weapon(unit_index, held, node_count, nodes);
 			control->flag0 = false;
 		}
@@ -1950,7 +1951,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 	long const *unit_reference = &unit_index;
 	unit_index = *unit_reference;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
-	byte *state = (byte *)unit + *(short *)((byte *)unit + 0x342);
+	byte *state = (byte *)unit + ((s_unit_record *)unit)->dialogue_offset;
 	short type = 0;
 	bool special = false;
 	if (definition_index != NONE)
@@ -1962,11 +1963,11 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 	short selection;
 	if (was_killed)
 	{
-		long actor_index = *(long *)((byte *)unit + 0x12c);
+		long actor_index = ((s_unit_record *)unit)->actor_index;
 		bool strong = false;
 		if (actor_index != NONE)
 			strong = *(short *)((byte *)g_actors->data + (actor_index & 0xffff) * 0x888 + 0x86) >= 5;
-		else if (*(real *)((byte *)unit + 0x100) > b + 0.2f)
+		else if (((s_object_common_datum *)unit)->lingering_body_damage > b + 0.2f)
 			strong = true;
 		if (type == 7 || special)
 			selection = 3;
@@ -1983,7 +1984,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 	{
 		if (*(short *)(state + 0x42))
 			goto finish;
-		has_body_damage = *(real *)((byte *)unit + 0x100) > 0.0f;
+		has_body_damage = ((s_object_common_datum *)unit)->lingering_body_damage > 0.0f;
 		long range;
 		unit_get_flinch_severity(unit_index, &range, c, b);
 		outside = range == 2;
@@ -2043,7 +2044,7 @@ finish:
 void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, long playing_sound_index)
 {
     s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
-    byte *dialogue_state = (byte *)unit + *(short *)((byte *)unit + 0x342);
+    byte *dialogue_state = (byte *)unit + ((s_unit_record *)unit)->dialogue_offset;
     s_unit_dialogue_request request;
     memset(&request, 0, sizeof(request));
     request.priority = 14;
@@ -2129,7 +2130,7 @@ struct s_dialogue_sound_play
 void unit_dialogue_spoken_line_advance(long unit_index)
 {
     s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
-    byte *dialogue_state = (byte *)unit + *(short *)((byte *)unit + 0x342);
+    byte *dialogue_state = (byte *)unit + ((s_unit_record *)unit)->dialogue_offset;
     short cry_memory_ticks = *(short *)(dialogue_state + 0x3c);
     if ((short)cry_memory_ticks > 0)
     {
@@ -2207,12 +2208,12 @@ void unit_dialogue_spoken_line_advance(long unit_index)
             vocalization_queue_remove_record(unit_index, *(long *)(dialogue_state + 0x1c));
         *(short *)(dialogue_state + 0xc) = 0;
     }
-    real weight_change = 0.0f - *(real *)((byte *)unit + 0x208);
+    real weight_change = 0.0f - ((s_unit_record *)unit)->default_overlay_weight;
     if (-0.1f > weight_change)
         weight_change = -0.1f;
     else if (weight_change > 0.1f)
         weight_change = 0.1f;
-    *(real *)((byte *)unit + 0x208) += weight_change;
+    ((s_unit_record *)unit)->default_overlay_weight += weight_change;
 }
 
 long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
@@ -2268,8 +2269,8 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
             next_mode = 0x6000086;
         else
         {
-            byte *acting_unit = (byte *)UNIT_ANIMATION_OBJECT(unit_index);
-            if (*(short *)(acting_unit + *(short *)(acting_unit + 0x346) + 0x36))
+            s_unit_record *acting_unit = (s_unit_record *)UNIT_ANIMATION_OBJECT(unit_index);
+            if (*(short *)((byte *)acting_unit + acting_unit->actions_offset + 0x36))
                 next_set = 0x7000101;
             else
             {
@@ -2284,11 +2285,11 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
     }
     if (unit_channel_has_animation(&state->channels[0]))
     {
-        byte *posed_unit = (byte *)UNIT_ANIMATION_OBJECT(unit_index);
+        s_object_common_datum *posed_unit = (s_object_common_datum *)UNIT_ANIMATION_OBJECT(unit_index);
         state->update(object_play_animation_event, unit_index,
-            (unsigned long)(long)*(short *)(posed_unit + 0x110) >> 5,
-            (s_blend_orientation *)(posed_unit + *(short *)(posed_unit + 0x10e)),
-            (s_blend_orientation *)(posed_unit + *(short *)(posed_unit + 0x112)));
+            (unsigned long)(long)posed_unit->orientations_size >> 5,
+            (s_blend_orientation *)((byte *)posed_unit + posed_unit->root_node_offset),
+            (s_blend_orientation *)((byte *)posed_unit + posed_unit->orientations_offset));
         long playing_mode = state->active_stance;
         long playing_set = state->current_set;
         word active_flags = state->channels[0].triggered_events;
@@ -2402,7 +2403,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
                     if (ridden_index != NONE && unit_animation_is_seat_entry(unit_index))
                     {
                         s_unit_definition *ridden_definition = (s_unit_definition *)TAG_BYTES(UNIT_ANIMATION_OBJECT(ridden_index)->definition_index);
-                        byte *seat = (byte *)ridden_definition->unit.seats.address + *(short *)((byte *)unit_data + 0x1fc) * 0xb0;
+                        byte *seat = (byte *)ridden_definition->unit.seats.address + ((s_unit_record *)unit_data)->parent_seat_index * 0xb0;
                         if ((bool)((*(dword *)seat >> 11) & 1) && *(short *)(seat + 0x3e) != NONE)
                         {
                             change_flags = 4;
@@ -2624,7 +2625,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
         long play_flags = 2;
         if (animation != NONE)
             play_flags = 14;
-        if ((unit->parent_index == NONE || *(short *)((byte *)unit + 0x1fc) == NONE) && mode != NONE)
+        if ((unit->parent_index == NONE || ((s_unit_record *)unit)->parent_seat_index == NONE) && mode != NONE)
             selected_mode = mode;
         result = unit_animation_base_change(unit_index, selected_mode, 0x7000101, 0x7000101, selected_set, 0.0f, false, play_flags);
     }

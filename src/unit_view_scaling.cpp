@@ -75,7 +75,7 @@ real unit_zoom_level_scale(long unit_index, short field_240)
 		}
 	}
 
-	s_zoom_globals *globals = *(s_zoom_globals **)((byte *)g_globals_tag + 0x134);
+	s_zoom_globals *globals = g_globals_tag->zoom_settings;
 	if (field_240 != NONE)
 	{
 		if (globals->zoom_level_count != 1)

@@ -3,6 +3,7 @@
    so. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "simulation_entity_create.h"
@@ -19,8 +20,8 @@ struct s_biped_death_spawn_header
 // @retail 0xe6460
 void __stdcall biped_spawn_characters_on_death(long object_index)
 {
-    byte *object = ((s_biped_death_spawn_header *)g_object_headers->data)[object_index & 0xffff].object;
-    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+    s_object_common_datum *object = (s_object_common_datum *)((s_biped_death_spawn_header *)g_object_headers->data)[object_index & 0xffff].object;
+    byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
     long character_index = *(long *)(definition + 0x30c);
 
     if (character_index != NONE && TEST_FIELD_BIT((*(dword *)(definition + 0x1f0) >> 8) & 1))

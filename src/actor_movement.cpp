@@ -4,6 +4,7 @@
    it crouches. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "actor_path_movement.h"
@@ -63,7 +64,7 @@ void actor_update_movement(long actor_index)
 		if (weapon_index != NONE)
 		{
 			byte const *properties = (byte const *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
-			if (properties && (*properties & 1) && *(short *)((byte *)actor + 0x6fe) == 2)
+			if (properties && (*properties & 1) && actor->firing_state == 2)
 				actor->is_moving = false;
 		}
 	}

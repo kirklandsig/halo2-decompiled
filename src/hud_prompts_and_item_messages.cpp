@@ -3,6 +3,8 @@
    Each local view draws its own prompts, messages and markers. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -158,7 +160,7 @@ static __forceinline byte *hud_prompt_get_object(long index)
 }
 static __forceinline byte *hud_prompt_get_object_definition(long index)
 {
-    return g_tag_instances[*(long *)hud_prompt_get_object(index) & 0xffff].bytes;
+    return g_tag_instances[((s_object_common_datum *)hud_prompt_get_object(index))->definition_index & 0xffff].bytes;
 }
 
 // The current interaction target selects the prompt. Without a target, seat actions take
@@ -167,10 +169,10 @@ static __forceinline byte *hud_prompt_get_object_definition(long index)
 void hud_update_action_prompt(long user_index)
 {
     long const &player_index = player_get_index(user_index);
-    byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
+    s_player_datum *player = PLAYER_DATUM_AT(player_index);
     short state = *(short *)((byte *)g_local_player_assignments + 0x9c);
     s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals + user_index * 0x94 + 0x80);
-    if (state != 0 && *(long *)(player + 0x2c) == NONE)
+    if (state != 0 && player->unit_index == NONE)
     {
         switch (state)
         {
@@ -183,21 +185,21 @@ void hud_update_action_prompt(long user_index)
     }
     if (candidate->priority == 0)
     {
-        long unit_index = *(long *)(player + 0x2c);
+        long unit_index = player->unit_index;
         if (unit_index == NONE)
         {
             hud_prompt_set_visible(user_index, false);
         }
         else
         {
-            long primary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(hud_prompt_get_object(*(long *)(player + 0x2c)) + 0x212));
-            long secondary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(hud_prompt_get_object(*(long *)(player + 0x2c)) + 0x213));
+            long primary = unit_inventory_weapon_index(player->unit_index, *(char *)(hud_prompt_get_object(player->unit_index) + 0x212));
+            long secondary = unit_inventory_weapon_index(player->unit_index, *(char *)(hud_prompt_get_object(player->unit_index) + 0x213));
             long message = 0;
-            byte *unit = hud_prompt_get_object(unit_index);
+            s_unit_record *unit = (s_unit_record *)hud_prompt_get_object(unit_index);
             bool allow_weapons = true;
-            if (*(long *)(unit + 0x14) != NONE && *(short *)(unit + 0x1fc) != NONE)
+            if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
             {
-                byte *seat = *(byte **)(hud_prompt_get_object_definition(*(long *)(unit + 0x14)) + 0x1cc) + *(short *)(unit + 0x1fc) * 0xb0;
+                byte *seat = *(byte **)(hud_prompt_get_object_definition(unit->parent_index) + 0x1cc) + unit->parent_seat_index * 0xb0;
                 dword flags = *(dword *)seat;
                 allow_weapons = !((bool)((flags >> 3) & 1) || (bool)((flags >> 2) & 1));
                 if ((bool)((flags >> 11) & 1))
@@ -205,18 +207,18 @@ void hud_update_action_prompt(long user_index)
                     if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 && *(long *)(seat + 0x10))
                     {
                         s_object_marker marker;
-                        if (object_find_markers(*(long *)(unit + 0x14), *(long *)(seat + 0x10), &marker, 1, false) == 1)
+                        if (object_find_markers(unit->parent_index, *(long *)(seat + 0x10), &marker, 1, false) == 1)
                             message = *(long *)(seat + 0x14);
                     }
                     long seat_message = *(long *)(seat + 0x18);
                     if (message)
                     {
-                        hud_prompt_set_from_string(user_index, message, (*(long *)(unit + 0x14) & 0xffff) + 0x10000, *(long *)((byte *)g_hud_tag_settings + 0x434));
+                        hud_prompt_set_from_string(user_index, message, (unit->parent_index & 0xffff) + 0x10000, *(long *)((byte *)g_hud_tag_settings + 0x434));
                         return;
                     }
                     if (seat_message)
                     {
-                        hud_prompt_set_from_string(user_index, seat_message, (*(long *)(unit + 0x14) & 0xffff) + 0x8000, *(long *)((byte *)g_hud_tag_settings + 0x434));
+                        hud_prompt_set_from_string(user_index, seat_message, (unit->parent_index & 0xffff) + 0x8000, *(long *)((byte *)g_hud_tag_settings + 0x434));
                         return;
                     }
                 }
@@ -235,7 +237,7 @@ void hud_update_action_prompt(long user_index)
                 {
                     for (long i = 0; i < 4; i++)
                     {
-                        long weapon = ((long *)(unit + 0x218))[i];
+                        long weapon = ((long *)((byte *)unit + 0x218))[i];
                         if (weapon != NONE && weapon != primary && weapon != secondary)
                         {
                             weapon_get_status(weapon, (s_weapon_status *)status);
@@ -293,7 +295,7 @@ void hud_update_action_prompt(long user_index)
     case 2:
         if (object_try_get(candidate->object_index, 3))
         {
-            long weapon = unit_inventory_weapon_index(candidate->object_index, *(char *)(hud_prompt_get_object(candidate->object_index) + 0x212));
+            long weapon = unit_inventory_weapon_index(candidate->object_index, ((s_unit_record *)hud_prompt_get_object(candidate->object_index))->current_weapon_index);
             if (weapon != NONE)
             {
                 long message = *(long *)(hud_prompt_get_object_definition(weapon) + 0xf0);
@@ -376,10 +378,10 @@ void hud_draw_teammate_marker(long player_index)
 {
 	s_camera const *camera = (s_camera const *)&g_render_view_storage.projection.camera;
 	s_view const *view = (s_view const *)&g_render_view_storage.camera;
-	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	point3f position, transformed;
 	point2f projected;
-	unit_locate_head(*(long *)(player + 0x2c), &position);
+	unit_locate_head(player->unit_index, &position);
 	position.z += 0.3f;
 	transform4x3f_apply_point((transform4x3f const *)camera, &position, &transformed);
 	if (render_project_point_to_screen(camera, NULL, (vector3f const *)&transformed, &projected, view))
@@ -421,7 +423,7 @@ void hud_draw_for_current_player(void)
         if (((s_hud_visibility_flags_view *)g_hud_visibility_flags)->draw_items)
         {
             bool draw = false;
-            if (mode != 3 && mode != 2 && *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c) != NONE)
+            if (mode != 3 && mode != 2 && PLAYER_DATUM_AT(player_index)->unit_index != NONE)
                 draw = true;
             hud_update_action_prompt(local_player_index);
             if (draw)

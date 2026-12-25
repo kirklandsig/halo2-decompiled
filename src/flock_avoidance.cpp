@@ -3,6 +3,7 @@
    explosion or the death of a member. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -78,7 +79,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		byte *player;
 		while ((player = data_iterator_next_inlined(&player_iterator)) != NULL)
 		{
-			long player_object_index = *(long *)(player + 0x2c);
+			long player_object_index = ((s_player_datum *)player)->unit_index;
 			if (player_object_index != NONE)
 			{
 				point3f player_position;

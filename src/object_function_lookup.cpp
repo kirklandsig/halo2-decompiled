@@ -3,6 +3,7 @@
    function of the object's definition. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_iterator.h"
@@ -101,7 +102,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
         if (!found)
         {
             object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[*(long *)object & 0xffff].bytes;
+            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
             // If several functions have the same output name, the last result wins.
             for (long i = 0; i < definition->count; ++i)
             {

@@ -3,6 +3,7 @@
    Connecting or removing a gamepad can also end a movie after a short grace period. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
@@ -147,17 +148,17 @@ bool input_is_using_flight_controls(long local_player_index)
 	result = false;
 	if (unit_index != NONE)
 	{
-		byte *unit = input_object_get(unit_index);
-		long parent_index = *(long *)(unit + 0x14);
+		s_unit_record *unit = (s_unit_record *)input_object_get(unit_index);
+		long parent_index = unit->parent_index;
 
 		if (parent_index != NONE)
 		{
-			short seat_index = *(short *)(unit + 0x1fc);
+			short seat_index = unit->parent_seat_index;
 
 			if (seat_index != NONE)
 			{
-				byte *parent = input_object_get(parent_index);
-				byte *definition = g_tag_instances[*(long *)parent & 0xffff].bytes;
+				s_object_common_datum *parent = (s_object_common_datum *)input_object_get(parent_index);
+				byte *definition = g_tag_instances[parent->definition_index & 0xffff].bytes;
 				short type = *(short *)(definition + 0x1f0);
 
 				if (type == 3 || type == 5)

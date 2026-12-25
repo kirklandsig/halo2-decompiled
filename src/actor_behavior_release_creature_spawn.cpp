@@ -3,6 +3,8 @@
    is in actor_behavior_release_creature.cpp. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_markers.h"
@@ -76,7 +78,7 @@ struct s_creature_release_flags
 // @retail 0x256bd0
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	byte *actor = g_actors->data + (actor_index & 0xffff) * 0x888;
+	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_group_assault_continue;
 	short *timer = (short *)slot->local_variables;
 	--*timer;
@@ -84,12 +86,12 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 	{
 		s_object_marker marker;
 		point3f position;
-		long marker_object_index = *(long *)(actor + 0x18);
+		long marker_object_index = actor->unit_index;
 		if (object_find_markers(marker_object_index, 0xf0005b4, &marker, 1, false) > 0)
 			position = marker.matrix.position;
 		else
-			position = *(point3f *)(actor + 0x22c);
-		vector3f direction = *(vector3f *)(actor + 0x290);
+			position = actor->head_position;
+		vector3f direction = actor->forward;
 		if (direction.k != 0.0f)
 		{
 			direction.k = 0.0f;
@@ -104,8 +106,8 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		placement.pitch = 0.0f;
 		placement.spawn_flags = 4;
 		placement.creature_count = 1;
-		byte *unit = *(byte **)(g_object_headers->data + (*(long *)(actor + 0x18) & 0xffff) * 12 + 8);
-		byte *definition = g_tag_instances[*(long *)unit & 0xffff].bytes;
+		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
+		byte *definition = g_tag_instances[unit->definition_index & 0xffff].bytes;
 		long definition_index = *(long *)(definition + 0x30c);
 		if (definition_index != NONE)
 		{
@@ -137,11 +139,11 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 				}
 				if (selected == NONE)
 				{
-					long spawned = actor_create_from_placement(definition_index, *(long *)(actor + 0x30), (s_squad_starting_location const *)&placement, false);
+					long spawned = actor_create_from_placement(definition_index, actor->squad_index, (s_squad_starting_location const *)&placement, false);
 					if (spawned != NONE)
 					{
 						byte *other = g_actors->data + (spawned & 0xffff) * 0x888;
-						if (*(long *)(actor + 0x30) == NONE)
+						if (actor->squad_index == NONE)
 							actor_change_activation(spawned, true);
 						long perception = *(long *)(other + 0x1c);
 						if (perception != NONE)
@@ -158,19 +160,19 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 			}
 		}
 		// Even if spawning fails, the original unit or its swarm is marked to die without a reaction.
-		actor = g_actors->data + (actor_index & 0xffff) * 0x888;
-		if (actor[7])
+		actor = actor_get(actor_index);
+		if (((byte *)actor)[7])
 		{
-			long perception = *(long *)(actor + 0x1c);
+			long perception = actor->perception_index;
 			if (perception != NONE)
 				swarm_creatures_set_object_flag(perception, true);
 		}
 		else
 		{
-			long unit_index = *(long *)(actor + 0x18);
-			s_creature_release_flags *flags = (s_creature_release_flags *)(*(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8) + 0x10a);
+			long unit_index = actor->unit_index;
+			s_creature_release_flags *flags = (s_creature_release_flags *)((byte *)OBJECT_DATUM_AT(unit_index) + 0x10a);
 			flags->should_die_without_reaction = true;
-			object_wake_with_parents(*(long *)(actor + 0x18));
+			object_wake_with_parents(actor->unit_index);
 		}
 		return g_actor_behavior_group_assault_done;
 	}

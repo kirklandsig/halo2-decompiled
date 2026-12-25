@@ -3,6 +3,7 @@
    candidate guides the player's turn and can draw shots toward it. AI actors choose a child behavior for
    each group using tables, timers and requests. The running behaviors form a stack in actor_behavior.cpp. */
 #include "object_masks_storage.h"
+#include "object_tag_definitions.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1793,7 +1794,7 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 	point3f const *origin, vector3f const *direction, long count, s_sort_candidate_view *candidates)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
-	byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	real scale = 1.0f;
 	if (((1 << object->object_type) & 3) &&
 		(bool)((object_get_targeting_definition(object_index)->unit_flags >> 19) & 1))
@@ -1805,7 +1806,7 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 			origin, direction, first_candidate) && aim_assist_candidate_score(first_candidate, weights, scale))
 			count++;
 	}
-	long marker_tag = *(long *)(definition + 0x38);
+	long marker_tag = definition->model_tag_index;
 	if (marker_tag != NONE)
 	{
 		s_target_marker_table *table = (s_target_marker_table *)g_tag_instances[marker_tag & 0xffff].bytes;

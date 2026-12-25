@@ -144,7 +144,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 		}
 	}
 	if (view)
-		*(real *)((byte *)view + 0x3c) = actor_score_target(actor_index, prop_ref_index);
+		view->target_score = actor_score_target(actor_index, prop_ref_index);
 	result = true;
 not_found:
 	return result;

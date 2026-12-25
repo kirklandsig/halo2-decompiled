@@ -4,6 +4,7 @@
    when the simulation runs short of memory or reaches its body limit. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "game_state_memory.h"
 #include "data_array.h"
 #include "globals.h"
@@ -1380,7 +1381,7 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
    {
     // For an attached object, both changes use the root's acceleration scale divided by the
     // object's scale. A scale of 0.001 or less on the object leaves the changes alone.
-    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[*(long *)object & 0xffff].bytes;
+    s_object_definition const *definition = (s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
     if (definition->acceleration_scale > 0.001f)
     {
      s_object_definition const *root_definition = (s_object_definition const *)g_tag_instances[*(long *)root & 0xffff].bytes;

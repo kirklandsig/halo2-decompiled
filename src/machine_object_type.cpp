@@ -4,6 +4,7 @@
    control visibility and sound through doors. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -461,7 +462,7 @@ bool __stdcall machine_tick(long machine_index)
 					continue;
 				// A closed door can restrict which side triggers it. Bit 2 applies to all
 				// units and bit 3 applies to units controlled by players.
-				if ((machine->flags & 4) || (machine->flags & 8) && *(long *)((byte *)unit + 0x13c) != NONE)
+				if ((machine->flags & 4) || (machine->flags & 8) && ((s_unit_record *)unit)->controlling_player != NONE)
 				{
 					if (machine->power == 0.0f)
 					{
@@ -750,9 +751,9 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
         long player = NONE;
         if (type_mask & 3)
         {
-            byte *unit = (byte *)object_try_get(user, 3);
+            s_unit_record *unit = (s_unit_record *)object_try_get(user, 3);
             player = NONE;
-            if (unit) player = *(long *)(unit + 0x13c);
+            if (unit) player = unit->controlling_player;
         }
         if ((event->flags & 1) || player == NONE)
         {

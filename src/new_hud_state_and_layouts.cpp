@@ -3,6 +3,9 @@
    warnings with their sounds, and the conditions and input values that decide what each widget shows. */
 
 #include "view_context_storage.h"
+#include "object_tag_definitions.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "hud_messages.h"
 
 #include "base_definitions.h"
@@ -273,10 +276,10 @@ void new_hud_status_set_target_flags(long object_index, s_hud_target_status_view
 		s_hud_unit_view *other = (s_hud_unit_view *)object_try_get(pair->object_index, NONE);
 		if (other)
 		{
-			byte *definition = g_tag_instances[other->definition_index & 0xffff].bytes;
+			s_object_definition *definition = (s_object_definition *)g_tag_instances[other->definition_index & 0xffff].bytes;
 			if (((1 << other->type) & 3) && !game_is_team_hostile(object->team, other->team))
 				status->flags |= 1;
-			long model_index = *(long *)(definition + 0x38);
+			long model_index = definition->model_tag_index;
 			if (model_index != NONE && pair->seat_index != NONE && pair->value >= 1.0f)
 			{
 				byte *model = g_tag_instances[model_index & 0xffff].bytes;
@@ -1035,7 +1038,7 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->valid = true;
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;
-	*definition_out = *(long *)((byte *)g_tag_instances[(*(long *)object) & 0xffff].data + 0x2b4);
+	*definition_out = *(long *)((byte *)g_tag_instances[(((s_object_common_datum *)object)->definition_index) & 0xffff].data + 0x2b4);
 }
 
 
@@ -1287,7 +1290,7 @@ __forceinline long local_player_find_unit(long local_player_index)
     if (local_player_is_active(local_player_index))
     {
         long player_index = player_get_index(local_player_index);
-        unit_index = *(long *)(g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+        unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
     }
     else
         unit_index = NONE;
@@ -1329,8 +1332,8 @@ void __stdcall new_hud_update_local_player(long user_index)
     long unit_index = local_player_find_unit(user_index);
     if (unit_index != NONE)
     {
-        byte const *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
-        if (*(real *)user_state > *(real *)(unit + 0xf0))
+        s_object_common_datum const *unit = OBJECT_DATUM_AT(unit_index);
+        if (*(real *)user_state > unit->shield_vitality)
         {
             if (*(real *)(user_state + 4) < 0.0f || *(real *)(user_state + 4) > 1.0f)
                 *(long *)(user_state + 8) = g_game_time_globals->game_time;
@@ -1339,21 +1342,21 @@ void __stdcall new_hud_update_local_player(long user_index)
                 *(real *)(user_state + 4) = 0.0f;
             else
             {
-                *(real *)user_state = *(real *)(unit + 0xf0);
+                *(real *)user_state = unit->shield_vitality;
                 *(real *)(user_state + 4) += (g_game_time_globals->game_time - last_update_time) * g_game_time_globals->rate;
                 *(long *)(user_state + 8) = g_game_time_globals->game_time;
             }
         }
         else
         {
-            if (*(real *)(unit + 0xf0) > *(real *)user_state)
+            if (unit->shield_vitality > *(real *)user_state)
             {
-                *(real *)user_state = *(real *)(unit + 0xf0);
+                *(real *)user_state = unit->shield_vitality;
                 *(real *)(user_state + 4) = -1.0f;
             }
             else
             {
-                *(real *)user_state = *(real *)(unit + 0xf0);
+                *(real *)user_state = unit->shield_vitality;
                 if (*(real *)(user_state + 4) > 0.0f)
                     *(real *)(user_state + 4) += (g_game_time_globals->game_time - *(long *)(user_state + 8)) * g_game_time_globals->rate;
             }

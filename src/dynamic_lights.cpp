@@ -4,6 +4,8 @@
    projections from which they are drawn. */
 
 #include "effects.h"
+#include "light_datum.h"
+#include "unit_record.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_magnitudes.h"
@@ -100,10 +102,10 @@ void lights_connect_unattached()
 	iterator.data = g_lights;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	byte *light;
-	while ((light = data_iterator_next_inlined(&iterator)) != 0)
+	s_light_ab *light;
+	while ((light = (s_light_ab *)data_iterator_next_inlined(&iterator)) != 0)
 	{
-		if (*(long *)(light + 0x4c) == NONE && *(long *)(light + 0x58) == NONE)
+		if (light->owner_index == NONE && light->parent_index == NONE)
 			light_connect_to_map(iterator.datum_index);
 	}
 }
@@ -116,10 +118,10 @@ void lights_delete_except_attachments()
 	iterator.data = g_lights;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	byte *light;
-	while ((light = data_iterator_next_inlined(&iterator)) != 0)
+	s_light_ab *light;
+	while ((light = (s_light_ab *)data_iterator_next_inlined(&iterator)) != 0)
 	{
-		if (*(long *)(light + 0x4c) == NONE)
+		if (light->owner_index == NONE)
 			light_disconnect_and_release(iterator.datum_index, true);
 	}
 }
@@ -151,79 +153,15 @@ void __stdcall lights_on_object_deleted(long object_index)
 		iterator.data = g_lights;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		byte *light;
-		while ((light = data_iterator_next_inlined(&iterator)) != 0)
+		s_light_ab *light;
+		while ((light = (s_light_ab *)data_iterator_next_inlined(&iterator)) != 0)
 		{
-			if (*(long *)(light + 0x58) == object_index)
+			if (light->parent_index == object_index)
 				light_disconnect_and_release(iterator.datum_index, false);
 		}
 	}
 	saved_object->has_effect_lights = false;
 }
-
-/* For attachments and effects, endpoint is position plus forward. A placed light aims toward its target
-   or along its axis. When the map search succeeds, map_entry_point is the first sample inside a cluster
-   and clip_distance is its distance from the light. */
-struct s_light_frame_ab
-{
-    point3f position;
-    point3f endpoint;
-    real clip_distance;
-    point3f map_entry_point;
-    vector3f forward;
-    vector3f up;
-    real radius;
-};
-
-/* A light. The bits of flags: 0x1 it may be lit, 0x2 it is lit, 0x4 it is a placement of the scenario, 0x8
-   it is in the cluster partition, 0x10 it goes out after a time, 0x20 a bit copied from the placement.
-   owner_index is the object it is an attachment of, parent_index the object that an effect put it on, with a
-   place relative to the node in the attach fields. centre and radius are the sphere it reaches, and the fade
-   sphere is the one for the distance fades. stamp is that of the last visibility pass that met the light. */
-struct s_light_ab
-{
-	short salt;
-	word flags;
-	long tag_index;
-	long scenario_index;
-	long stamp;
-	long first_cluster_reference;
-	byte unknown14[4];
-	point3f centre;
-	real radius;
-	point3f fade_centre;
-	real fade_radius;
-	point3f location_point;
-	s_location location;
-	long owner_index;
-	long name;
-	short marker_index;
-	byte unknown56[2];
-	long parent_index;
-	short parent_node_index;
-	byte unknown5e[2];
-	point3f attach_position;
-	vector3f attach_forward;
-	vector3f attach_up;
-	s_light_frame_ab frame;
-	byte unknownc8[0xd4 - 0xc8];
-	vector3f colour_a;
-	vector3f colour_b;
-	byte unknownec[0xf8 - 0xec];
-	real shadow_opacity;
-	real fade_fc;
-	real fade;
-	real secondary_color_fade;
-	real shadow_filter_fade;
-	byte unknown10c[4];
-};
-
-/* The sizes of a light that is not a sphere: its width at the light, its height as a part of the width, its
-   angle, and its near and far distance. */
-struct s_light_cone_ab
-{
-	real values[5];
-};
 
 /* The shape of a light. kind 0 is a sphere, 1 has parallel sides, 3 starts at a point, and 2 widens from a
    width of its own. light_shape_compute_extents fills in the part from left on; origin is the point from
@@ -256,26 +194,6 @@ struct s_light_shape_ab
             point3f endpoint;
         } cone_render;
     };
-};
-
-struct s_light_definition_ab
-{
-	dword flags;
-	short kind;
-	byte unknown06[0xc - 6];
-	real radius_scale;
-	byte unknown10[0x18 - 0x10];
-	real radius_a;
-	real radius_b;
-	s_light_cone_ab cone;
-	byte unknown34[0x7c - 0x34];
-    long bitmap_index;
-    byte unknown80[0x98 - 0x80];
-    real minimum_radius;
-    byte unknown9c[0xb8 - 0x9c];
-	short fade_distance;
-	short fade_colour;
-	short fade_range;
 };
 
 struct s_light_placement_ab
@@ -552,17 +470,6 @@ bool segment_find_first_point_in_map(point3f const *start, point3f const *end, p
     return result;
 }
 
-struct s_light_animation_ab
-{
-    dword flags;
-    long intensity_count;
-    byte *intensity;
-    long colour_count;
-    byte *colour;
-    long pair_count;
-    byte *pair;
-};
-
 // The inline depth matches the original's code.
 #pragma inline_depth(0)
 // Applies the animation functions of a light definition to its intensity, its color and a pair of values.
@@ -756,7 +663,7 @@ bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool re
     if (g_light_globals->is_rendering_enabled && enabled && (light->flags & 2))
     {
         light_get_shape(light_index, shape);
-        light_shape_compute_extents((s_light_frame_ab *)((byte *)light + 0x84), shape, definition);
+        light_shape_compute_extents(&light->frame, shape, definition);
         result = light_shape_has_extent(shape);
     }
     return result;
@@ -768,7 +675,7 @@ bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool re
 bool light_get_volume_corners(long light_index, point3f *corners)
 {
     s_light_ab *light = &((s_light_ab *)g_lights->data)[light_index & 0xffff];
-    s_light_frame_ab *frame = (s_light_frame_ab *)((byte *)light + 0x84);
+    s_light_frame_ab *frame = &light->frame;
     s_light_shape_ab shape;
     bool result = false;
     if (light_prepare_for_render(light_index, &shape, true))
@@ -822,7 +729,7 @@ void light_compute_fade_sphere(long light_index)
     light_get_shape(light_index, &shape);
     if ((short)shape.kind == 0)
     {
-        light->fade_centre = *(point3f *)((byte *)light + 0x18);
+        light->fade_centre = light->centre;
         light->fade_radius = light->radius;
     }
     else
@@ -860,11 +767,11 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
         {
             if (*(short *)(light + 0x54) != NONE)
             {
-                byte *object = *(byte **)(g_object_headers->data + (*(long *)(light + 0x4c) & 0xffff) * 12 + 8);
+                s_object_common_datum *object = OBJECT_DATUM_AT(*(long *)(light + 0x4c));
                 long marker_name = object_definition_attachment_marker(*(long *)(light + 0x4c), *(short *)(light + 0x54));
                 s_object_marker markers[2];
                 long count = 0;
-                if (object[0xaa] == 2 && *(long *)(object + 0x14) != NONE)
+                if (object->object_type == 2 && object->parent_index != NONE)
                     count = first_person_weapon_get_markers(*(long *)(light + 0x4c), marker_name,
                         (s_first_person_marker *)markers, 1);
                 if (!count)
@@ -1127,17 +1034,6 @@ void __stdcall light_shape_build_projections(s_light_frame_ab const *frame, s_li
     }
 }
 
-struct s_light_delete_view
-{
-    short identifier;
-    byte flags;
-    byte unknown03[0x10 - 3];
-    long first_cluster_reference;
-    byte unknown14[0x58 - 0x14];
-    long object_index;
-    byte unknown5c[0x110 - 0x5c];
-};
-
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 
 /* Takes a light out of the cluster partition. The test is whether it is lit, not whether it is in there. */
@@ -1166,10 +1062,10 @@ void lights_disconnect_unattached()
     iterator.data = g_lights;
     iterator.index = NONE;
     iterator.datum_index = NONE;
-    byte *light;
-    while ((light = data_iterator_next_inlined(&iterator)) != 0)
+    s_light_ab *light;
+    while ((light = (s_light_ab *)data_iterator_next_inlined(&iterator)) != 0)
     {
-        if (*(long *)(light + 0x4c) == NONE && *(long *)(light + 0x58) == NONE && (light[2] & 8))
+        if (light->owner_index == NONE && light->parent_index == NONE && (light->flags_low & 8))
             light_partition_clear(iterator.datum_index);
     }
 }
@@ -1179,10 +1075,10 @@ void lights_disconnect_unattached()
 // @retail 0xc3260
 void __stdcall light_disconnect_and_release(long light_index, bool clear_object_flag)
 {
-    s_light_delete_view *light = &((s_light_delete_view *)g_lights->data)[light_index & 0xffff];
-    if (light->flags & 8)
+    s_light_ab *light = &((s_light_ab *)g_lights->data)[light_index & 0xffff];
+    if (light->flags_low & 8)
         light_partition_clear(light_index);
-    long object_index = light->object_index;
+    long object_index = light->parent_index;
     if (object_index != NONE && clear_object_flag)
     {
         byte *object = (byte *)((s_light_object_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
@@ -1191,10 +1087,10 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
         iterator.data = g_lights;
         iterator.index = NONE;
         iterator.datum_index = NONE;
-        s_light_delete_view *entry;
-        while ((entry = (s_light_delete_view *)data_iterator_next_calling(&iterator)) != 0)
+        s_light_ab *entry;
+        while ((entry = (s_light_ab *)data_iterator_next_calling(&iterator)) != 0)
         {
-            if (iterator.datum_index != light_index && entry->object_index == object_index)
+            if (iterator.datum_index != light_index && entry->parent_index == object_index)
             {
                 remaining = true;
                 break;
@@ -1224,7 +1120,7 @@ void __stdcall light_connect_to_map(long light_index)
     s_light_ab *light = &((s_light_ab *)g_lights->data)[absolute_index];
     long const &owner_index = light->owner_index;
     word &flags = light->flags;
-    byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_definition_ab *definition = (s_light_definition_ab *)g_tag_instances[light->tag_index & 0xffff].bytes;
     if (!(flags & 2))
         return;
     if (flags & 4)
@@ -1233,7 +1129,7 @@ void __stdcall light_connect_to_map(long light_index)
     if (marker_index != (word)NONE)
     {
         long marker_name = object_definition_attachment_marker(owner_index, marker_index);
-        bool uses_weapon_marker = (definition[0] & 0x20) != 0;
+        bool uses_weapon_marker = (definition->flags_low & 0x20) != 0;
         if (uses_weapon_marker &&
             first_person_weapon_get_marker(owner_index, marker_name, &light->frame.position, &light->frame.forward, &light->frame.up))
         {
@@ -1265,7 +1161,7 @@ void __stdcall light_connect_to_map(long light_index)
     light_compute_bounding_sphere(light_index);
     // Definition bit 0x8000 requests a free-space fit for an unconnected sphere without a cluster.
     if (!(flags & 8) && light->location.cluster_index == NONE &&
-        (*(long *)definition & 0x8000) && light->radius > 0.0f)
+        (definition->signed_flags & 0x8000) && light->radius > 0.0f)
     {
         real distance;
         collision_fit_sphere_in_free_space(0xd800001, &light->centre, light->radius, light_index, NONE, &light->centre, &distance);
@@ -1273,7 +1169,7 @@ void __stdcall light_connect_to_map(long light_index)
     }
     s_location *location = &light->location;
     location_find_for_position(location, &light->location_point);
-    if (light->location.cluster_index == NONE && (!(flags & 1) || (*(long *)definition & 8)))
+    if (light->location.cluster_index == NONE && (!(flags & 1) || (definition->signed_flags & 8)))
     {
         if (owner_index != NONE)
             object_get_root_location(owner_index, location);
@@ -1307,42 +1203,42 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
     s_light_placement_ab *placement)
 {
     byte const *source = (byte const *)placement;
-    byte const *definition = g_tag_instances[tag_index & 0xffff].bytes;
+    s_light_definition_ab const *definition = (s_light_definition_ab const *)g_tag_instances[tag_index & 0xffff].bytes;
     long result = NONE;
     bool create = true;
-    if ((definition[0] & 1) || (*(short const *)(source + 0x40) == 3 && !force))
+    if ((definition->flags_low & 1) || (*(short const *)(source + 0x40) == 3 && !force))
         create = false;
-    if (*(long const *)(definition + 0x94) != NONE || create)
+    if (definition->lens_flare_index != NONE || create)
     {
         result = record_pool_allocate(g_lights);
         if (result != NONE)
         {
-            byte *light = g_lights->data + (result & 0xffff) * 0x110;
+            s_light_ab *light = (s_light_ab *)(g_lights->data + (result & 0xffff) * sizeof(s_light_ab));
             real distance = 0.0f;
-            *(long *)(light + 8) = placement_index;
-            *(long *)(light + 0x14) = NONE;
-            *(long *)(light + 0x4c) = NONE;
-            *(short *)(light + 0x54) = NONE;
-            *(long *)(light + 0x58) = NONE;
-            *(short *)(light + 0x5c) = NONE;
-            *(long *)(light + 0x50) = 0;
-            *(short *)(light + 0x56) = 0;
-            *(word *)(light + 2) = 5;
-            *(long *)(light + 4) = tag_index;
-            *(real *)(light + 0xd0) = 1.0f;
-            *(real *)(light + 0xcc) = 1.0f;
-            SET_FLAG(*(word *)(light + 2), 5, source[0x3e] & 4);
-            *(long *)(light + 0x10) = NONE;
+            light->scenario_index = placement_index;
+            light->start_time = NONE;
+            light->owner_index = NONE;
+            light->marker_index = NONE;
+            light->parent_index = NONE;
+            light->parent_node_index = NONE;
+            light->name = 0;
+            light->colour_index = 0;
+            light->flags = 5;
+            light->tag_index = tag_index;
+            light->fraction = 1.0f;
+            light->scale = 1.0f;
+            SET_FLAG(light->flags, 5, source[0x3e] & 4);
+            light->first_cluster_reference = NONE;
             s_light_shape_ab shape;
             light_get_shape(result, &shape);
             transform4x3f matrix;
             matrix4x3_from_euler_angles(*(real const *)(source + 0x14), *(real const *)(source + 0x18),
                 *(real const *)(source + 0x1c), &matrix);
-            point3f *position = (point3f *)(light + 0x84);
+            point3f *position = &light->frame.position;
             *position = *(point3f const *)(source + 8);
-            vector3f *forward = (vector3f *)(light + 0xac);
+            vector3f *forward = &light->frame.forward;
             *forward = matrix.up;
-            *(vector3f *)(light + 0xb8) = matrix.left;
+            light->frame.up = matrix.left;
             point3f const *source_point = (point3f const *)(source + 8);
             vector3f direction;
             direction.i = *(real const *)(source + 0x4c) - source_point->x;
@@ -1360,14 +1256,14 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
                 distance = shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b;
             else
                 distance = light_direction_dot_product(forward, &direction) * shape.cone.values[4];
-            light_offset_point(position, &direction, distance, (point3f *)(light + 0x90));
-            if (!(definition[0] & 9))
+            light_offset_point(position, &direction, distance, &light->frame.endpoint);
+            if (!(definition->flags_low & 9))
             {
-                light_offset_point(position, &direction, 0.001f, (point3f *)(light + 0x84));
+                light_offset_point(position, &direction, 0.001f, &light->frame.position);
             }
             light_update_color_and_intensity(result);
-            *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
-            *(long *)(light + 0x10c) = NONE;
+            light->stamp = g_light_marks_storage.stamp - 1;
+            light->unknown10c = NONE;
         }
     }
     return result;
@@ -1447,12 +1343,12 @@ void __stdcall light_update_color_and_intensity(long light_index)
     if (light->owner != NONE)
     {
         object_index = light->owner;
-        object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+        object = (byte *)OBJECT_DATUM_AT(object_index);
     }
     else if (light->parent != NONE)
     {
         object_index = light->parent;
-        object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+        object = (byte *)OBJECT_DATUM_AT(object_index);
     }
     if (light->function_index != NONE)
     {
@@ -1502,11 +1398,11 @@ void __stdcall light_update_color_and_intensity(long light_index)
     light->fade = 0.0f;
     if (object)
     {
-        byte *parent = *(byte **)(g_object_headers->data + (object_get_root(object_index) & 0xffff) * 12 + 8);
-        if (((1 << parent[0xaa]) & 3) && *(real *)(parent + 0x2b0) > 0.0f &&
+        s_unit_record *parent = UNIT_RECORD_AT(object_get_root(object_index));
+        if (((1 << parent->object_type) & 3) && parent->camouflage_strength > 0.0f &&
             !(g_tag_instances[light->tag_index & 0xffff].bytes[0] & 0x80))
         {
-            real fade = PIN(*(real *)(parent + 0x2b0), 0.0f, 1.0f);
+            real fade = PIN(parent->camouflage_strength, 0.0f, 1.0f);
             light->fade = fade;
             real scale = 1.0f - fade;
             light->colour.red *= scale;
@@ -1612,27 +1508,27 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
     result = record_pool_allocate(g_lights);
     if (result != NONE)
     {
-        byte *light = g_lights->data + (result & 0xffff) * 0x110;
-        *(long *)(light + 4) = tag_index;
-        *(long *)(light + 0x4c) = object_index;
-        word *flags = (word *)(light + 2);
+        s_light_ab *light = (s_light_ab *)(g_lights->data + (result & 0xffff) * sizeof(s_light_ab));
+        light->tag_index = tag_index;
+        light->owner_index = object_index;
+        word *flags = &light->flags;
         *flags = 0;
-        *(short *)(light + 0x54) = node_index;
-        *(long *)(light + 0x50) = name;
-        *(long *)(light + 0x14) = NONE;
-        *(long *)(light + 8) = NONE;
-        *(short *)(light + 0x56) = value;
-        *(long *)(light + 0x58) = NONE;
-        *(short *)(light + 0x5c) = (short)NONE;
-        *(real *)(light + 0xd0) = 1.0f;
-        *(real *)(light + 0xcc) = 1.0f;
+        light->marker_index = node_index;
+        light->name = name;
+        light->start_time = NONE;
+        light->scenario_index = NONE;
+        light->colour_index = value;
+        light->parent_index = NONE;
+        light->parent_node_index = (short)NONE;
+        light->fraction = 1.0f;
+        light->scale = 1.0f;
         byte flag = (byte)((~definition[0]) & 1);
         *flags = (word)flag;
-        ((s_light_flag_bits *)(light + 2))->has_lifetime = 0;
-        *(long *)(light + 0x10) = NONE;
+        ((s_light_flag_bits *)&light->flags)->has_lifetime = 0;
+        light->first_cluster_reference = NONE;
         light_update_color_and_intensity(result);
-        *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
-        *(long *)(light + 0x10c) = NONE;
+        light->stamp = g_light_marks_storage.stamp - 1;
+        light->unknown10c = NONE;
     }
 done:
     return result;
@@ -1648,16 +1544,16 @@ void lights_advance_tick()
     long index = data_datum_index(pool, record_pool_get_next_used_index(pool, 0));
     while (index != NONE)
     {
-        byte *light = g_lights->data + (index & 0xffff) * 0x110;
-        byte *definition = g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
+        s_light_ab *light = (s_light_ab *)(g_lights->data + (index & 0xffff) * sizeof(s_light_ab));
+        s_light_definition_ab *definition = (s_light_definition_ab *)g_tag_instances[light->tag_index & 0xffff].bytes;
         light_update_color_and_intensity(index);
-        if (light[2] & 8)
+        if (light->flags_low & 8)
         {
             bool object_flagged;
-            if (*(long *)(light + 0x4c) != NONE)
-                object_flagged = (bool)(((dword)(g_object_headers->data + (*(long *)(light + 0x4c) & 0xffff) * 12)[2] >> 2) & 1);
-            else if (*(long *)(light + 0x58) != NONE)
-                object_flagged = (bool)(((dword)(g_object_headers->data + (*(long *)(light + 0x58) & 0xffff) * 12)[2] >> 2) & 1);
+            if (light->owner_index != NONE)
+                object_flagged = (bool)(((dword)(g_object_headers->data + (light->owner_index & 0xffff) * 12)[2] >> 2) & 1);
+            else if (light->parent_index != NONE)
+                object_flagged = (bool)(((dword)(g_object_headers->data + (light->parent_index & 0xffff) * 12)[2] >> 2) & 1);
             else
                 object_flagged = false;
             if (object_flagged)
@@ -1666,8 +1562,8 @@ void lights_advance_tick()
                 light_connect_to_map(index);
             }
         }
-        if ((light[2] & 0x10) && (real)(time - *(long *)(light + 0x14))
-            > (real)*(short *)((byte *)g_game_time_globals + 2) * *(real *)(definition + 0xb0))
+        if ((light->flags_low & 0x10) && (real)(time - light->start_time)
+            > (real)*(short *)((byte *)g_game_time_globals + 2) * definition->duration)
             light_disconnect_and_release(index, true);
         index = data_datum_index(g_lights, data_find_index(g_lights, index == NONE ? 0 : (index & 0xffff) + 1));
     }
@@ -1682,48 +1578,48 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
     long result = record_pool_allocate(g_lights);
     if (result != NONE)
     {
-        byte *light = g_lights->data + (result & 0xffff) * 0x110;
-        byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
-        *(word *)(light + 2) = 0;
-        *(long *)(light + 4) = tag_index;
-        *(long *)(light + 0x14) = g_game_time_globals->game_time;
-        *(long *)(light + 0x50) = 0;
-        *(short *)(light + 0x56) = 0;
-        *(long *)(light + 8) = NONE;
-        *(long *)(light + 0x4c) = NONE;
-        *(short *)(light + 0x54) = NONE;
-        *(real *)(light + 0xd0) = scale;
-        *(real *)(light + 0xcc) = scale;
-        *(word *)(light + 2) = 1;
-        if (*(real *)(definition + 0xb0) > 0.0f)
-            *(word *)(light + 2) = 0x11;
+        s_light_ab *light = (s_light_ab *)(g_lights->data + (result & 0xffff) * sizeof(s_light_ab));
+        s_light_definition_ab *definition = (s_light_definition_ab *)g_tag_instances[tag_index & 0xffff].bytes;
+        light->flags = 0;
+        light->tag_index = tag_index;
+        light->start_time = g_game_time_globals->game_time;
+        light->name = 0;
+        light->colour_index = 0;
+        light->scenario_index = NONE;
+        light->owner_index = NONE;
+        light->marker_index = NONE;
+        light->fraction = scale;
+        light->scale = scale;
+        light->flags = 1;
+        if (definition->duration > 0.0f)
+            light->flags = 0x11;
         else
-            *(word *)(light + 2) = 1;
-        *(long *)(light + 0x10) = NONE;
+            light->flags = 1;
+        light->first_cluster_reference = NONE;
         if (object_index == NONE)
         {
-            *(point3f *)(light + 0x84) = *position;
-            ((point3f *)(light + 0x90))->x = position->x + forward->i;
-            ((point3f *)(light + 0x90))->y = position->y + forward->j;
-            ((point3f *)(light + 0x90))->z = position->z + forward->k;
-            *(vector3f *)(light + 0xac) = *forward;
-            *(vector3f *)(light + 0xb8) = *up;
-            *(long *)(light + 0x58) = NONE;
-            *(short *)(light + 0x5c) = NONE;
+            light->frame.position = *position;
+            light->frame.endpoint.x = position->x + forward->i;
+            light->frame.endpoint.y = position->y + forward->j;
+            light->frame.endpoint.z = position->z + forward->k;
+            light->frame.forward = *forward;
+            light->frame.up = *up;
+            light->parent_index = NONE;
+            light->parent_node_index = NONE;
         }
         else
         {
-            byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-            *(point3f *)(light + 0x60) = *position;
-            *(vector3f *)(light + 0x6c) = *forward;
-            *(vector3f *)(light + 0x78) = *up;
-            *(long *)(light + 0x58) = object_index;
-            *(short *)(light + 0x5c) = (short)node_index;
-            *(dword *)(object + 4) |= 0x40;
+            s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+            light->attach_position = *position;
+            light->attach_forward = *forward;
+            light->attach_up = *up;
+            light->parent_index = object_index;
+            light->parent_node_index = (short)node_index;
+            object->object_flags |= 0x40;
         }
         light_update_color_and_intensity(result);
-        *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
-        *(long *)(light + 0x10c) = NONE;
+        light->stamp = g_light_marks_storage.stamp - 1;
+        light->unknown10c = NONE;
     }
     return result;
 }

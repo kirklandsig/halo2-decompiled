@@ -3,6 +3,7 @@
    seat, the way there, and what the actor does once aboard. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "real_math_types.h"
 #include "units.h"
@@ -380,7 +381,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
                         else
                             has_path = actor_set_point_goal(actor_index, &destination, sector_index, is_detour ? NONE : state->vehicle_index, false);
                     }
-                    if (!has_path && (actor->is_flying || *(short *)((byte *)actor + 0x5b4) >= 0x20))
+                    if (!has_path && (actor->is_flying || actor->path_exclusion_mask >= 0x20))
                         result = false;
                 }
                 real x_offset = approach.point.x - actor->position.x;

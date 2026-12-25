@@ -3,6 +3,7 @@
    and choose the sound the player hears when zoom ends. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
 #include "unit_weapon_zoom.h"
@@ -68,7 +69,7 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 
 	s_zoom_unit *weapon = ZOOM_UNIT_GET(weapon_index);
 
-	return ((s_zoom_weapon_definition *)g_tag_instances[*(long *)weapon & 0xffff].bytes)->zoom_out_sound_index;
+	return ((s_zoom_weapon_definition *)g_tag_instances[((s_object_common_datum *)weapon)->definition_index & 0xffff].bytes)->zoom_out_sound_index;
 }
 
 // With keep_weapon_zoom set, zoom stays in effect only if the current weapon can zoom now.
