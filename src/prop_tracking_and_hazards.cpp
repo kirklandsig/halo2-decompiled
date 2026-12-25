@@ -1134,7 +1134,7 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
 		s_object_common_datum *own_vehicle = OBJECT_DATUM_AT(own_vehicle_index);
 		s_vehicle_tag_definition *own_definition =
 			(s_vehicle_tag_definition *)g_tag_instances[own_vehicle->definition_index & 0xffff].bytes;
-		bool lower_rank = own_definition->unknown244 < definition->unknown244;
+		bool lower_rank = own_definition->ai_hazard_rank < definition->ai_hazard_rank;
 		bool const *lower_rank_reference = &lower_rank;
 		if (!*lower_rank_reference)
 			goto done;

@@ -73,7 +73,6 @@ enum
 	k_dialogue_channel_count = 13,
 	k_short_impact_limit = 6,
 	k_short_impact_recovery = 2,
-	k_route_following = 1,
 	k_squad_clear_on_nonallied_prop_flag = 0x20,
 	k_squad_reassignment_retry_seconds = 3,
 	k_squad_area_visibility_seconds = 20,
@@ -95,9 +94,7 @@ enum
 	k_vehicle_seat_type_4 = 5,
 	k_spawn_vehicle_only = 6,
 	k_spawn_actor_only = 7,
-	k_squad_difficulty_count = 4,
-	k_squad_normal_difficulty = 1,
-	k_squad_midpoint_difficulty = 2,
+	k_squad_placement_mask_words = 1,
 	k_clump_initial_state = 0,
 	k_substitution_chance_one = 1,
 	k_substitution_chance_two = 2,
@@ -266,9 +263,11 @@ void squad_load_scenario_definitions(void)
 	record_pool_release_all(g_squad_groups);
 	for (short i = 0; i < scenario->squad_count; i++)
 		squad_create_from_definition((byte const *)&scenario->squads[i]);
+
+	// Start with empty lists so the hierarchy can link groups in scenario order.
 	for (short i = 0; i < scenario->group_count; i++)
 	{
-		s_squad_tree_group_definition *definition = (s_squad_tree_group_definition *)(scenario->squad_groups + (i) * sizeof(s_squad_tree_group_definition));
+		s_squad_tree_group_definition *definition = (s_squad_tree_group_definition *)(scenario->squad_groups + i * (long)sizeof(s_squad_tree_group_definition));
 		long index = record_pool_allocate(g_squad_groups);
 		s_squad_group_datum *group = squad_group_get(index);
 		group->next_sibling_index = NONE;
@@ -409,7 +408,7 @@ void __stdcall squad_group_aggregate_statistics(long group_index)
 	group->has_active_members = active;
 }
 
-/* A walk over all squad groups. It finds none while the ai is inactive. */
+// A group walk visits nothing while the AI is inactive.
 struct s_group_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -426,7 +425,7 @@ static inline void group_datum_walk_new(s_group_datum_walk *walk)
 	}
 }
 
-/* Returns the next squad group of the walk, or NULL at the end or while the ai is inactive. */
+/* Returns the next squad group of the walk, or NULL at the end or while the AI is inactive. */
 PRIVATE __forceinline s_squad_group_datum *group_datum_walk_next(s_group_datum_walk *walk, bool active)
 {
 	s_squad_group_datum *group = NULL;
@@ -1385,9 +1384,9 @@ void squad_suspend_members(long squad_index)
 struct s_squad_difficulty_values
 {
 	long unknown00;
-	real mode_one_substitution_chances[k_squad_difficulty_count];
-	real default_substitution_chances[k_squad_difficulty_count];
-	real mode_two_substitution_chances[k_squad_difficulty_count];
+	real mode_one_substitution_chances[k_game_difficulty_count];
+	real default_substitution_chances[k_game_difficulty_count];
+	real mode_two_substitution_chances[k_game_difficulty_count];
 };
 
 // When enabled, roll against the probability for this difficulty. Otherwise use forced.
@@ -1398,7 +1397,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 	s_squad_difficulty_values *chances = (s_squad_difficulty_values *)character_get_difficulty_values(definition_index);
 	if (chances)
 	{
-		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : k_squad_normal_difficulty;
+		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
 		switch (mode)
 		{
 		case k_substitution_if_chance_positive:
@@ -1632,6 +1631,7 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 	if (other_squad_index != NONE && squad_index != NONE)
 	{
 		s_squad_datum *squad = squad_get(squad_index);
+		// Match each vehicle to a transport seat of the right type.
 		for (long vehicle_index = squad_get(other_squad_index)->first_vehicle_index; vehicle_index != NONE; )
 		{
 			s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(vehicle_index);
@@ -1639,7 +1639,7 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 			for (long target = squad->first_vehicle_index; target != NONE; )
 			{
 				s_vehicle_record *target_vehicle = (s_vehicle_record *)squad_transfer_object(target);
-				short mode = definition->unknown244 != 0 ? k_vehicle_seat_type_4 : k_vehicle_seat_type_3;
+				short mode = definition->ai_hazard_rank != 0 ? k_vehicle_seat_type_4 : k_vehicle_seat_type_3;
 				long selected = NONE;
 				short seat = squad_find_available_seat(target, mode, &selected, NULL);
 				if (seat != NONE && squad_transfer_request(vehicle_index, selected, seat))
@@ -1648,6 +1648,8 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 			}
 			vehicle_index = vehicle->next_squad_vehicle_index;
 		}
+
+		// Riders can board only after leaving a vehicle that belongs to another squad.
 		s_squad_actor_iterator iterator;
 		squad_begin_member_walk(&iterator, other_squad_index);
 		s_actor_datum *actor;
@@ -2014,7 +2016,7 @@ struct s_squad_datum_walk
 	long walk_index;
 };
 
-/* Returns the next squad of the walk, or NULL at the end or while the ai is inactive. */
+/* Returns the next squad of the walk, or NULL at the end or while the AI is inactive. */
 PRIVATE __forceinline s_squad_datum *squad_datum_walk_next(s_squad_datum_walk *walk, bool active)
 {
 	s_squad_datum *squad = NULL;
@@ -2226,7 +2228,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 		squad_actors_begin(&iterator, squad_index);
 		s_actor_datum *actor;
 		while ((actor = squad_actors_next(&iterator)) != NULL)
-			actor_apply_squad_orders(iterator.actor_index, (s_actor_options const *)order);
+			actor_apply_squad_orders(iterator.actor_index, order);
 		if (order)
 		{
 			if (order->low_flags & k_order_target_player_flag)
@@ -2360,7 +2362,7 @@ void __stdcall squad_group_initialize_orders(long group_index, dword *handled_gr
 // @retail 0x203120
 void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order)
 {
-	// Keep the argument on the stack across recursive calls.
+	// Keep both indices on the stack across recursive calls.
 	long const *group_reference = &group_index;
 	short const *order_reference = &order_index;
 	s_squad_group_datum *group = squad_group_get(*group_reference);
@@ -2492,7 +2494,7 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 						squad->alternate_areas = true;
 						squad_begin_member_walk(&iterator, squad_index);
 						while (squad_actor_next_inline(&iterator) != NULL)
-							actor_apply_squad_orders(iterator.actor_index, (s_actor_options const *)order);
+							actor_apply_squad_orders(iterator.actor_index, order);
 						if (switch_dialogue_type != NONE)
 							ai_dialogue_request_squad_line(squad_index, switch_dialogue_type);
 						break;
@@ -2690,17 +2692,17 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 	else
 		options = NULL;
 
-	// Use the midpoint of the two scenario counts on the intermediate difficulty.
+	// Easy uses the Normal count. Heroic takes the average of Normal and Legendary.
 	if (actor_count == NONE)
 	{
-		long difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : k_squad_normal_difficulty;
+		long difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
 		switch ((short)difficulty)
 		{
 		case _game_difficulty_easy:
-		case k_squad_normal_difficulty:
+		case _game_difficulty_normal:
 			actor_count = PLACEMENT_FIELD(row, short, normal_count);
 			break;
-		case k_squad_midpoint_difficulty:
+		case _game_difficulty_heroic:
 			actor_count = (short)((PLACEMENT_FIELD(row, short, normal_count) + PLACEMENT_FIELD(row, short, legendary_count)) / 2);
 			break;
 		case _game_difficulty_legendary:
@@ -2710,8 +2712,8 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 	}
 
 	// One word covers the 32 possible starting locations.
-	dword available[1];
-	dword blocked[1];
+	dword available[k_squad_placement_mask_words];
+	dword blocked[k_squad_placement_mask_words];
 	memset(available, 0xff, ((g_scenario->squads[(word)squad_index].count + 31) >> 5) * sizeof(dword));
 	blocked[0] = 0;
 	if (location_index == NONE)
@@ -2812,14 +2814,13 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 				}
 				if (placement_entry->vehicle_seat_mode != k_spawn_vehicle_only)
 				{
-
 					// Apply the order, seat the actor if possible, then start its script.
 					long spawned = squad_spawn_actor_at_location(placement_object, spawn, (short)squad_index, collect_garbage);
 					if (spawned != NONE)
 					{
 						++SQUAD_FIELD(squad, short, spawn_count);
 						if (options)
-							actor_apply_squad_orders(spawned, (s_actor_options const *)options);
+							actor_apply_squad_orders(spawned, options);
 						if (vehicle_index != NONE && seat != NONE)
 						{
 							s_actor_view *actor_view = actor_get(spawned);

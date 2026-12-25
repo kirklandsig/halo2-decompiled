@@ -18,6 +18,7 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "player_team_colors.h"
+#include "user_interface_text_parser.h"
 #include "interface_draw_inputs.h"
 #include "game_loop.h"
 #include <string.h>
@@ -77,9 +78,6 @@ enum { k_new_ammunition_warning_flashes = 3 };
 /* A drop of the shield stays on the display this long before the HUD shows it. */
 #define k_shield_drop_hold_seconds 0.5f
 
-#define k_no_shown_shield -1.0f
-#define k_no_shield_fade -1.0f
-
 /* A unit's aim at a target grows to this once it holds. */
 #define k_full_aim_strength 1.0f
 
@@ -100,18 +98,6 @@ enum
 {
 	k_model_target_first_hud_mark_flag = 1 << 2,
 	k_model_target_second_hud_mark_flag = 1 << 3
-};
-
-/* new_hud_is_shown: this campaign modifier takes the HUD away. */
-enum { _campaign_modifier_no_hud = 6 };
-
-/* The strings that new_hud_get_score_text can give. */
-enum
-{
-	_hud_string_score = 0xe42d,
-	_hud_string_rival_score = 0xe42e,
-	_hud_string_variant_name = 0xe42f,
-	_hud_string_timer = 0xe430
 };
 
 s_shader_player_values g_interface_draw_inputs;
@@ -418,8 +404,7 @@ void new_hud_initialize_for_new_map(void)
 enum
 {
 	k_function_context_colors_offset = 0x64,
-	k_function_context_color_count_offset = 0x74,
-	k_appearance_color_count = 4
+	k_function_context_color_count_offset = 0x74
 };
 
 // Packs the four colors of a player appearance for the HUD shaders and stores the appearance.
@@ -473,27 +458,27 @@ struct s_name_buffer
 	wchar_t name[256];
 };
 
-// Reads the local or rival score, variant name or clock from the status being loaded or drawn.
-// A missing status or unknown string handle gives an empty string.
+// Reads the local or rival score, variant name or clock from the status being loaded or drawn. text_token is the
+// character that stands for it in a text. A missing status or any other character gives an empty string.
 // @retail 0x13934d
-void new_hud_get_score_text(long string_handle, s_name_buffer *buffer)
+void new_hud_get_score_text(long text_token, s_name_buffer *buffer)
 {
 	byte *status = (byte *)((s_new_hud_globals *)g_new_hud_state)->current_status;
 	if (status)
 	{
 		wchar_t const *name;
-		switch (string_handle)
+		switch (text_token)
 		{
-		case _hud_string_score:
+		case _text_token_scoreboard_player_score:
 			name = (wchar_t const *)(status + offsetof(s_hud_player_status, score_text));
 			break;
-		case _hud_string_rival_score:
+		case _text_token_scoreboard_other_score:
 			name = (wchar_t const *)(status + offsetof(s_hud_player_status, rival_text));
 			break;
-		case _hud_string_variant_name:
+		case _text_token_scoreboard_variant_name:
 			name = (wchar_t const *)(status + offsetof(s_hud_player_status, variant_name));
 			break;
-		case _hud_string_timer:
+		case _text_token_scoreboard_time_left:
 			name = (wchar_t const *)(status + offsetof(s_hud_player_status, timer_text));
 			break;
 		default:

@@ -119,12 +119,12 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				}
 				else
 					origin = center;
-				point2f points[4];
-				for (long vertex = 0; vertex < 4; ++vertex)
+				point2f points[k_quad_corner_count];
+				for (long corner = 0; corner < k_quad_corner_count; ++corner)
 				{
-					bool top = vertex == 0 || vertex == 1;
-					bool right = vertex == 1 || vertex == 2;
-					points[vertex] = origin;
+					bool top = corner == _quad_top_left || corner == _quad_top_right;
+					bool right = corner == _quad_top_right || corner == _quad_bottom_right;
+					points[corner] = origin;
 					real dy;
 					if (top)
 						dy = bounds.y0 - pivot.y;
@@ -137,8 +137,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 						dx = bounds.x0 - pivot.x;
 					real width = (real)bitmap->width * placement->scale;
 					real height = (real)bitmap->height * placement->scale;
-					points[vertex].x += width * dx;
-					points[vertex].y += height * dy;
+					points[corner].x += width * dx;
+					points[corner].y += height * dy;
 				}
 
 				/* The colors and the timer of the icon. */

@@ -52,7 +52,7 @@ bool saved_game_has_name_change(long file_index, word const *name)
 	location.display_name[0] = 0;
 	if (saved_game_file_get_location(file_index, &location) && name && name[0])
 	{
-		if (wcsncmp(location.display_name, name, 0x80))
+		if (wcsncmp(location.display_name, name, k_saved_game_title_capacity))
 			result = true;
 	}
 	return result;
@@ -129,8 +129,6 @@ long saved_game_reindex_after_removal(long file_index, long removed_index)
 	return file_index;
 }
 
-enum { k_saved_game_title_length = 0x7f };
-
 // Copies a name of up to 127 characters.
 PRIVATE __forceinline word *copy_location_name(word *destination, word const *source)
 {
@@ -181,6 +179,10 @@ word *saved_game_copy_file_title(long file_index, word *name)
 	return result;
 }
 
+/* The most characters of a localized default name and of a player profile's name, without the 0 that ends them. */
+enum { k_default_name_length = 255 };
+enum { k_profile_name_length = sizeof(((s_player_profile *)0)->name_words) / sizeof(word) - 1 };
+
 // Appends a default player profile with its localized name to the built-in file list.
 // @retail 0x216760
 void saved_game_add_default_profile(void)
@@ -188,16 +190,16 @@ void saved_game_add_default_profile(void)
 	if (g_saved_game_storage_cache && ((s_saved_game_storage_cache *)g_saved_game_storage_cache)->builtin_file_count != k_saved_game_builtin_file_count)
 	{
 		s_saved_game_builtin_file entry;
-		word name[0x100];
+		word name[k_default_name_length + 1];
 		entry.type = _saved_game_type_profile;
 		name[0] = 0;
 		word const *default_name = saved_game_storage_get_default_profile_name(g_saved_game_storage_globals.language);
 		word const *const *name_reference = &default_name;
-		wcsncpy(name, *name_reference, 0xff);
-		name[0xff] = 0;
+		wcsncpy(name, *name_reference, k_default_name_length);
+		name[k_default_name_length] = 0;
 		player_profile_clear_to_defaults((s_player_profile *)entry.data);
-		wcsncpy(((s_player_profile *)entry.data)->name_words, name, 0x1f);
-		((s_player_profile *)entry.data)->name_words[0x1f] = 0;
+		wcsncpy(((s_player_profile *)entry.data)->name_words, name, k_profile_name_length);
+		((s_player_profile *)entry.data)->name_words[k_profile_name_length] = 0;
 		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		long index = files->builtin_file_count++;
 		files->builtin_files[index] = entry;
@@ -215,7 +217,7 @@ void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant)
 		union
 		{
 			s_saved_game_builtin_file entry;
-			unsigned __int64 words[0x1e8 / 8];
+			unsigned __int64 words[(sizeof(s_saved_game_builtin_file) + 7) / 8];
 		} value;
 		s_saved_game_storage_cache *files = (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 		*(s_game_variant *)value.entry.data = **variant_reference;
@@ -327,7 +329,7 @@ bool game_variant_load(long file_index, s_game_variant *variant)
 		union
 		{
 			s_game_variant value;
-			unsigned __int64 words[0x130 / 8];
+			unsigned __int64 words[sizeof(s_game_variant) / 8];
 		} copy;
 		copy.value = *variant;
 		result = game_variant_validate_or_reset(&copy.value);
@@ -347,7 +349,7 @@ bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *varia
 	{
 		for (long type = k_saved_game_file_first_variant_type; type <= k_saved_game_file_last_variant_type && !result; type++)
 		{
-			word candidate[0x80];
+			word candidate[k_saved_game_title_capacity];
 			long indices[k_saved_game_location_count];
 			long capacity = k_saved_game_location_count;
 			saved_game_list_by_type(k_saved_game_no_controller, type, (word *)&capacity, indices, true);
@@ -461,7 +463,8 @@ PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[k_matchmak
 	{ L"Land Grab", _matchmaking_preset_land_grab, _variant_defaults_territories },
 };
 
-// Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults.
+// Builds one of the named matchmaking variants by applying preset rules to the game type defaults. All times are in
+// seconds.
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {
@@ -469,10 +472,10 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 	word const *source = entry->name;
 	game_variant_initialize_defaults(variant, entry->type);
 	wchar_t *name = variant->name;
-	wcsncpy(name, source, 31);
-	name[31] = 0;
-	variant->living_player_limit = 16;
-	variant->unknown74 = 16;
+	wcsncpy(name, source, k_variant_name_limit);
+	name[k_variant_name_limit] = 0;
+	variant->living_player_limit = k_variant_player_limit;
+	variant->unknown74 = k_variant_setting_0f_limit;
 	switch (preset)
 	{
 	case _matchmaking_preset_slayer_duel:
@@ -663,8 +666,8 @@ bool saved_game_get_directory(long file_index, char *path)
 		async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 		if (saved_game_file_get_location(file_index, &location))
 		{
-			strncpy(path, location.name, 0x100);
-			path[0xff] = 0;
+			strncpy(path, location.name, k_saved_game_path_capacity);
+			path[k_saved_game_path_capacity - 1] = 0;
 			result = true;
 		}
 	}
@@ -710,7 +713,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 
 #include "files.h"
 
-// Creates a hard disk save, writes its image, caches its location and returns its file index or -1.
+// Creates a hard disk save, writes its image, caches its location and returns its file index or NONE.
 // @retail 0x215c00
 long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 {
@@ -741,8 +744,8 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 					memset(&location, 0, sizeof(location));
 					char path[256];
 					path[0] = 0;
-					wcsncpy(location.display_name, display_name, 16);
-					location.display_name[16] = 0;
+					wcsncpy(location.display_name, display_name, k_saved_game_name_length);
+					location.display_name[k_saved_game_name_length] = 0;
 					location.type = type;
 					location.language = (char)index;
 					strncpy(location.name, directory, sizeof(location.name));
@@ -835,7 +838,7 @@ bool game_variant_store(s_game_variant *variant, long file_index)
 		union
 		{
 			s_game_variant variant;
-			unsigned __int64 field_8[0x130 / 8];
+			unsigned __int64 words[sizeof(s_game_variant) / 8];
 		} copy;
 		copy.variant = *variant;
 		success = saved_game_file_write_synchronous(*selected_file, &copy.variant, sizeof(copy), variant->name);

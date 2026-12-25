@@ -113,7 +113,7 @@
 #include "impacts.h"
 #include "object_script_values.h"
 #include "vehicle_tag_definition.h"
-#include "game_loop.h"
+#include "x87_round.h"
 #include "physics_part_tables.h"
 #include "bitstream_vectors.h"
 #include <stddef.h>
@@ -124,7 +124,16 @@ enum
 	k_ground_uncacheable = 1,
 	k_exit_placement_attempts = 2,
 	k_ground_region_bits = 5,
-	k_ground_region_mask = 0x1f
+	k_ground_region_mask = 0x1f,
+	k_ground_permutation_mask = 0xff,
+	k_bsp_region_shift = 8,
+	k_bsp_pair_shift = 16,
+	k_ragdoll_body_word_shift = 5,
+	k_ragdoll_body_bit_mask = 0x1f,
+	k_ragdoll_joint_scale_count = 4,
+	k_node_body_capacity = 256,
+	k_melee_height_samples = 3,
+	k_biped_dialogue_priority = 0xd
 };
 
 enum
@@ -161,8 +170,6 @@ enum
 
 enum
 {
-	_animation_turn_left = 0x900000e,
-	_animation_turn_right = 0xa00000f,
 	_animation_scripted_base = 0xe0000c2,
 	_animation_suppress_fall_dialogue = 0xe0000c3,
 	_animation_on_dead_biped = 0x700003d,
@@ -186,6 +193,11 @@ enum
 	_move_left = 3,
 	_move_forward = 4,
 	_move_back = 5,
+	// The walking and flight selectors only produce the four horizontal directions above.
+	_move_direction_6 = 6,
+	_move_direction_7 = 7,
+	_move_direction_8 = 8,
+	_move_direction_9 = 9,
 	_move_up = 10,
 	_move_down = 11,
 	_dialogue_stunned = 0x14,
@@ -225,9 +237,8 @@ enum
 {
 	_havok_was_carried_bit = 1,
 	_havok_carried_bit = 2,
-	_havok_active_bit = 6,
 	_havok_at_rest_bit = 8,
-	k_havok_active = 1 << _havok_active_bit,
+	k_havok_active = 1 << _unit_physics_active_bit,
 	k_havok_at_rest = 1 << _havok_at_rest_bit,
 	_component_uses_physics_model_bit = 11,
 	_component_ignores_surface_velocity_bit = 18,
@@ -266,7 +277,6 @@ enum
 	k_move_slipping = 1,
 	_move_can_stand_bit = 1,
 	k_move_end_mode = 4,
-	k_animation_frozen = 1,
 	k_animation_ending_or_ended = 0xa,
 	k_death_animation_flags = 0x210,
 	k_biped_motion_changed = 4
@@ -365,32 +375,6 @@ PRIVATE inline real biped_tick_length()
 	return g_game_time_globals->seconds_per_tick;
 }
 
-// Physics modes share storage. A hit time in a ragdoll overlaps a walker's ground material.
-struct s_biped_fallen
-{
-	point3f ground_normal;
-	byte grounded_ticks;
-	byte contact_ticks;
-	byte slow_ticks;
-	byte fast_ticks;
-	byte settled_ticks;
-	byte is_on_static_ground;
-	byte has_surface_velocity;
-	byte sphere_shape_index;
-	long platform_object_index;
-	long platform_node_index;
-	byte unknown1c[0x5c - 0x1c];
-	long start_time;
-	long hit_time;
-	long hit_node_index;
-	vector3f hit_direction;
-};
-CHECK_OFFSET(s_biped_fallen, platform_node_index, 0x18);
-CHECK_OFFSET(s_biped_fallen, start_time, 0x5c);
-CHECK_OFFSET(s_biped_fallen, hit_time, 0x60);
-CHECK_OFFSET(s_biped_fallen, hit_node_index, 0x64);
-CHECK_OFFSET(s_biped_fallen, hit_direction, 0x68);
-
 struct s_biped_player_control
 {
 	byte unknown00[0x20];
@@ -418,14 +402,6 @@ struct s_biped_scenario
 	byte placements[8];
 	byte palette[8];
 };
-
-struct s_biped_placement
-{
-	byte common[0x4c];
-	byte unit[8];
-};
-CHECK_SIZE(s_biped_placement, 0x54);
-CHECK_OFFSET(s_biped_placement, unit, 0x4c);
 
 struct s_biped_surface
 {
@@ -597,7 +573,7 @@ struct s_biped
 	union
 	{
 		long flight_recovery_ticks;
-		s_biped_fallen fallen;
+		s_biped_ragdoll_state fallen;
 		struct
 		{
 			long lunge_ticks_left;
@@ -624,6 +600,8 @@ struct s_biped
 };
 CHECK_SIZE(s_biped, 0x464);
 CHECK_OFFSET(s_biped, state_flags, 0x348);
+CHECK_OFFSET(s_biped, has_camera_offset, 0x3c8);
+CHECK_OFFSET(s_biped, camera_head_offset, 0x3cc);
 CHECK_OFFSET(s_biped, fallen, 0x3ec);
 CHECK_OFFSET(s_biped, flight_recovery_ticks, 0x3ec);
 CHECK_OFFSET(s_biped, lunge_ticks_left, 0x3ec);
@@ -631,6 +609,8 @@ CHECK_OFFSET(s_biped, is_fast_lunge, 0x3f8);
 CHECK_OFFSET(s_biped, support_component_index, 0x408);
 CHECK_OFFSET(s_biped, lunge_distance_limit, 0x434);
 CHECK_OFFSET(s_biped, lunge_initial_aim, 0x444);
+// A walker stores its ground material where a fallen biped records the hit tick.
+CHECK_OFFSET(s_biped, fallen.hit_time, 0x44c);
 CHECK_OFFSET(s_biped, ground_material_index, 0x44c);
 CHECK_OFFSET(s_biped, ground_normal, 0x450);
 CHECK_OFFSET(s_biped, landing_velocity, 0x45c);
@@ -642,19 +622,6 @@ struct s_biped_header
 	byte unknown04[4];
 	s_biped *biped;
 };
-
-/* rounds to an integer in the processor's current rounding mode */
-__forceinline long biped_round_ticks(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
 
 #define BIPED_GET(index) (((s_biped_header *)g_object_headers->data)[(index) & 0xffff].biped)
 #define BIPED_DEFINITION_GET(biped) (g_tag_instances[(biped)->definition_index & 0xffff].bytes)
@@ -668,7 +635,7 @@ __forceinline long biped_round_ticks(real value)
 // @retail 0xdc4a0
 void __stdcall biped_place(long biped_object_index, byte const *placement)
 {
-	unit_apply_placement(biped_object_index, placement + (long)offsetof(s_biped_placement, unit));
+	unit_apply_placement(biped_object_index, placement + (long)offsetof(s_scenario_unit_placement, unit));
 }
 
 /* Gives a new biped the same clean state as one whose physics is detached. */
@@ -1091,7 +1058,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 				}
 				if (g_current_game->simulation_mode != _simulation_distributed_client && vehicle->inverted_contact_ticks > 0)
 				{
-					long delay = biped_round_ticks(g_game_time_globals->ticks_per_second * k_inverted_exit_delay_seconds);
+					long delay = real_to_long(g_game_time_globals->ticks_per_second * k_inverted_exit_delay_seconds);
 
 					if (biped->seat_index != NONE)
 					{
@@ -1323,7 +1290,7 @@ void __stdcall biped_late_update(long biped_object_index)
 		word_flags_set(&biped->state_flags, _biped_movement_applied_bit, false);
 		jumped = biped_update_jump_control(biped_object_index);
 		if (havok_component_any_rigid_body_active(component) || jumped ||
-			!(TEST_FIELD_BIT((biped->havok_state_flags >> _havok_active_bit) & 1)))
+			!(TEST_FIELD_BIT((biped->havok_state_flags >> _unit_physics_active_bit) & 1)))
 		{
 			word_flags_set(&biped->state_flags, _biped_valid_contact_bit, false);
 			object_get_world_position(biped_object_index, &biped->last_ground_position);
@@ -1337,7 +1304,7 @@ void __stdcall biped_late_update(long biped_object_index)
 			}
 
 			// An attached ragdoll can still need contact updates for its moving platform.
-			if ((biped->parent_object_index == NONE && (TEST_FIELD_BIT((biped->havok_state_flags >> _havok_active_bit) & 1))) ||
+			if ((biped->parent_object_index == NONE && (TEST_FIELD_BIT((biped->havok_state_flags >> _unit_physics_active_bit) & 1))) ||
 				(biped->physics_mode == _biped_physics_ragdoll && biped->fallen.platform_node_index != NONE))
 			{
 				s_biped_physics_input input;
@@ -1408,10 +1375,11 @@ void __stdcall biped_late_update(long biped_object_index)
 								byte *region = (byte *)model->regions +
 									(surface & k_ground_region_mask) * (long)sizeof(s_model_region_mapping);
 								long permutation = (char)((byte *)((s_model_region_mapping *)region)->permutations)
-									[(surface >> k_ground_region_bits & 0xff) * (long)sizeof(s_model_permutation_mapping) +
+									[(surface >> k_ground_region_bits & k_ground_permutation_mask) * (long)sizeof(s_model_permutation_mapping) +
 										(long)offsetof(s_model_permutation_mapping, collision_index)];
 								dword bsp_key = (((char)region[offsetof(s_model_region_mapping,
-									collision_index)] << 8) | (permutation & 0xff)) << 16;
+									collision_index)] << k_bsp_region_shift) | (permutation & k_ground_permutation_mask))
+									<< k_bsp_pair_shift;
 								s_collision_model_lookup lookup;
 								s_collision_model_lookup *lookup_pointer = &lookup;
 
@@ -1727,7 +1695,7 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 
 	character_physics_initialize_movement_input(movement_input, physics, state, speed_scale, biped->havok_component_index,
 		biped_object_index,
-		&biped_record->physics, k_biped_collision_layer, field_bit_test(biped->havok_state_flags, _havok_active_bit),
+		&biped_record->physics, k_biped_collision_layer, field_bit_test(biped->havok_state_flags, _unit_physics_active_bit),
 			turning, TEST_FIELD_BIT((biped->control_flags >> _control_tight_turn_bit) & 1),
 		field_bit_test(*animation_flags, _animation_control_motion_bit), field_bit_test(biped->havok_state_flags,
 			_havok_at_rest_bit), biped_is_airborne(biped_object_index),
@@ -1941,7 +1909,7 @@ void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f cons
 			biped_mark_airborne(biped_object_index);
 			if (biped->physics_mode == _biped_physics_ragdoll)
 			{
-				s_biped_fallen *ragdoll = &biped->fallen;
+				s_biped_ragdoll_state *ragdoll = &biped->fallen;
 
 				ragdoll->contact_ticks = 0;
 				ragdoll->grounded_ticks = 0;
@@ -1987,6 +1955,7 @@ apply:
 bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_index)
 {
 	bool result = true;
+	// Taking the address keeps the caller's index on the stack.
 	long const *self_reference = &biped_object_index;
 	long self_index = *self_reference;
 	s_biped_header *header = &((s_biped_header *)g_object_headers->data)[target_index & 0xffff];
@@ -2014,7 +1983,7 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 			biped_get_collision_capsule(target_index, &center, &height, &span);
 			height += target_definition->biped.physics.radius;
 			center.z -= target_definition->biped.physics.radius * 0.5f;
-			count = 3;
+			count = k_melee_height_samples;
 		}
 		biped_eye_point(&eye, self_index, _eye_current, NULL, NULL, NULL);
 		result = false;
@@ -2051,9 +2020,8 @@ word *biped_mark_external_force(long biped_object_index)
 	return &biped->state_flags;
 }
 
-/* The collision capsule of a biped: the center of its lower end, the distance from there up to the center of
-   its upper end, and its radius. The length follows the crouch. A biped with a sphere (physics flag 1) has a
-   height of 0, and one with physics flag 0 has its origin at that center instead of at its feet. */
+// The capsule runs from the lower sphere center to the upper one. Crouching shortens it.
+// A sphere has zero height. A centered shape already has its origin at the lower center.
 // @retail 0xdf5f0
 void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius)
 {
@@ -2074,8 +2042,10 @@ void __stdcall biped_get_collision_capsule(long object_index, point3f *center, r
 	}
 	else
 	{
-		*height = (*(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.height_crouching)) - *(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.height_standing))) * biped->crouch +
-			*(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.height_standing)) - *(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.radius)) * 2.0f;
+		*height = (*(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.height_crouching)) -
+			*(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.height_standing))) * biped->crouch +
+			*(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.height_standing)) -
+			*(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.radius)) * 2.0f;
 		*radius = *(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.radius));
 	}
 }
@@ -2094,9 +2064,9 @@ real biped_get_speed_scale(long biped_object_index)
 		real sprint = 0.0f;
 		s_biped_player_control *globals = (s_biped_player_control *)g_globals_tag->player_control;
 		s_player_datum *player = PLAYER_DATUM_AT(biped->player_index);
-		long delay = biped_round_ticks(g_game_time_globals->ticks_per_second * globals->sprint_delay);
-		long duration = biped_round_ticks(g_game_time_globals->ticks_per_second * globals->sprint_duration);
-		long used = biped_round_ticks(player->sprint_rest_ticks * globals->sprint_rest_scale);
+		long delay = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_delay);
+		long duration = real_to_long(g_game_time_globals->ticks_per_second * globals->sprint_duration);
+		long used = real_to_long(player->sprint_rest_ticks * globals->sprint_rest_scale);
 		long remaining = player->sprint_ticks - used;
 
 		speed = player->speed_scale;
@@ -2525,7 +2495,7 @@ void biped_ragdoll_scale_joints(long biped_object_index)
 
 		if (TEST_FIELD_BIT((component->flags >> _component_uses_physics_model_bit) & 1))
 		{
-			real scales[4];
+			real scales[k_ragdoll_joint_scale_count];
 			real scale;
 			long i;
 
@@ -2585,7 +2555,7 @@ void biped_ragdoll_refresh_placement(long biped_object_index)
 struct s_list_rigid_bodies
 {
 	long count;
-	char lists[256];
+	char lists[k_node_body_capacity];
 	char unlisted;
 };
 
@@ -2617,7 +2587,7 @@ bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const
 		if (PIN(root, 0, count - 1) == root)
 		{
 			bool placement_result = biped_ragdoll_place_body(biped_object_index, point, radius, root, NONE, NONE, 0);
-			visited[root >> 5] |= 1 << (root & 0x1f);
+			visited[root >> k_ragdoll_body_word_shift] |= 1 << (root & k_ragdoll_body_bit_mask);
 			/* The list's address goes to a parameter that biped_ragdoll_place_linked_bodies only hands on. */
 			result = biped_ragdoll_place_linked_bodies(biped_object_index, point, radius, (bool *)&list, visited, root,
 				placement_result);
@@ -2663,7 +2633,7 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool fallen)
 		*((byte *)biped + (long)offsetof(s_biped, fallen.sphere_shape_index)) * (long)sizeof(s_physics_transformed_sphere));
 	s_havok_component *component = havok_component_get(biped->havok_component_index);
 	real radius = sphere->a.radius;
-	bool was_physics_active = (biped->havok_state_flags >> _havok_active_bit) & 1;
+	bool was_physics_active = (biped->havok_state_flags >> _unit_physics_active_bit) & 1;
 	bool result = false;
 	point3f point;
 
@@ -2733,9 +2703,9 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 	s_biped *biped = BIPED_GET(biped_object_index);
 	byte *ragdoll_state = &biped->ragdoll_mode;
 	bool fallen = *ragdoll_state == _ragdoll_active;
-	bool flagged = (biped->object_flags >> _object_preserve_pose_bit) & 1;
+	bool preserve_pose = (biped->object_flags >> _object_preserve_pose_bit) & 1;
 
-	if (flagged)
+	if (preserve_pose)
 	{
 		real blend = k_ragdoll_blend_seconds;
 
@@ -2781,7 +2751,6 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 byte g_biped_ragdoll_freeze_disabled;
 byte g_biped_ragdoll_disabled;
 
-real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_component *component);
 void havok_component_rigid_body_linear_velocity_change(long rigid_body_index, s_havok_component *component,
 	vector3f const *change);
 
@@ -2805,7 +2774,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 	{
 	case _ragdoll_inactive:
 	{
-		s_biped_fallen *ragdoll = &biped->fallen;
+		s_biped_ragdoll_state *ragdoll = &biped->fallen;
 		s_model_tag_view *model;
 
 		// Wait for stable contact or a ragdoll start approved by the contact history.
@@ -2991,7 +2960,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 		}
 		else
 		{
-			if ((g_game_time_globals->game_time + (biped_object_index & 0xffff)) % biped_round_ticks(g_game_time_globals->ticks_per_second * k_ragdoll_reposition_seconds) == 0)
+			if ((g_game_time_globals->game_time + (biped_object_index & 0xffff)) % real_to_long(g_game_time_globals->ticks_per_second * k_ragdoll_reposition_seconds) == 0)
 			{
 				biped_ragdoll_refresh_placement(biped_object_index);
 			}
@@ -3260,8 +3229,6 @@ bool __stdcall biped_update_facing(long biped_object_index, long *names)
 	return result;
 }
 
-void havok_component_rigid_body_matrix_get(long rigid_body_index, s_havok_component *component, transform4x3f *matrix);
-
 /* moves a point from a matrix's own space to the outer one */
 PRIVATE inline void biped_matrix_transform(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
@@ -3435,11 +3402,12 @@ bool __stdcall biped_ragdoll_place_linked_bodies(long biped_object_index, point3
 		{
 			other = first_body;
 		}
-		if (other != NONE && !(visited[other >> 5] & (1 << (other & 0x1f))))
+		if (other != NONE &&
+			!(visited[other >> k_ragdoll_body_word_shift] & (1 << (other & k_ragdoll_body_bit_mask))))
 		{
 			bool placed = biped_ragdoll_place_body(biped_object_index, point, radius, other, i, rigid_body_index, started);
 
-			visited[other >> 5] |= 1 << (other & 0x1f);
+			visited[other >> k_ragdoll_body_word_shift] |= 1 << (other & k_ragdoll_body_bit_mask);
 			biped_ragdoll_place_linked_bodies(biped_object_index, point, radius, unused_list, visited, other, placed);
 		}
 	}
@@ -3532,16 +3500,16 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 			case _move_back:
 				*state_name = _animation_move_back;
 				break;
-			case 6:
+			case _move_direction_6:
 				*state_name = _animation_move_direction_6;
 				break;
-			case 7:
+			case _move_direction_7:
 				*state_name = _animation_move_direction_7;
 				break;
-			case 8:
+			case _move_direction_8:
 				*state_name = _animation_move_direction_8;
 				break;
-			case 9:
+			case _move_direction_9:
 				*state_name = _animation_move_direction_9;
 				break;
 			case _move_up:
@@ -3567,9 +3535,9 @@ void biped_start_stun(long biped_object_index)
 	s_biped *biped = BIPED_GET(biped_object_index);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 
-	biped->stun_ticks = (byte)MIN(biped_round_ticks(g_game_time_globals->ticks_per_second *
+	biped->stun_ticks = (byte)MIN(real_to_long(g_game_time_globals->ticks_per_second *
 		definition->biped.stun_recovery_time), k_max_stun_ticks);
-	unit_dialogue_request_entry(NONE, _dialogue_stunned, biped_object_index, 0xd, 0);
+	unit_dialogue_request_entry(NONE, _dialogue_stunned, biped_object_index, k_biped_dialogue_priority, 0);
 	if (biped->stun_ticks > 1 && TEST_FIELD_BIT((definition->biped.flags >> _biped_definition_fall_when_stunned_bit) & 1) &&
 		biped->physics_mode != _biped_physics_ragdoll)
 	{
@@ -3608,7 +3576,7 @@ void biped_on_platform_removed(long biped_object_index)
 
 	if (biped->physics_mode == _biped_physics_ragdoll)
 	{
-		s_biped_fallen *ragdoll = &biped->fallen;
+		s_biped_ragdoll_state *ragdoll = &biped->fallen;
 
 		ragdoll->contact_ticks = 0;
 		ragdoll->grounded_ticks = 0;
@@ -3636,7 +3604,7 @@ void __stdcall biped_track_supporting_object(long biped_object_index, long objec
 		}
 		else
 		{
-			biped->bump_ticks = (byte)-(char)biped_round_ticks(g_game_time_globals->ticks_per_second * k_bump_reset_seconds);
+			biped->bump_ticks = (byte)-(char)real_to_long(g_game_time_globals->ticks_per_second * k_bump_reset_seconds);
 		}
 		return;
 	}
@@ -3655,7 +3623,7 @@ void __stdcall biped_track_supporting_object(long biped_object_index, long objec
 				biped->bump_ticks++;
 				if ((char)biped->bump_ticks * g_game_time_globals->seconds_per_tick > k_bump_repeat_seconds)
 				{
-					biped->bump_ticks = (byte)-(char)biped_round_ticks(g_game_time_globals->ticks_per_second * k_bump_reset_seconds);
+					biped->bump_ticks = (byte)-(char)real_to_long(g_game_time_globals->ticks_per_second * k_bump_reset_seconds);
 				}
 			}
 		}
@@ -3723,7 +3691,7 @@ void biped_check_long_fall(long biped_object_index)
 	else
 		count = 0;
 	biped->long_fall_ticks = (byte)count;
-	if (biped->long_fall_ticks >= biped_round_ticks((real)g_game_time_globals->ticks_per_second))
+	if (biped->long_fall_ticks >= real_to_long((real)g_game_time_globals->ticks_per_second))
 	{
 		long last = biped->last_fall_dialogue_time;
 
@@ -3731,7 +3699,7 @@ void biped_check_long_fall(long biped_object_index)
 			(real)last < (real)g_game_time_globals->game_time)
 		{
 			biped->last_fall_dialogue_time = g_game_time_globals->game_time;
-			unit_dialogue_request_entry(NONE, _dialogue_long_fall, biped_object_index, 0xd, 0);
+			unit_dialogue_request_entry(NONE, _dialogue_long_fall, biped_object_index, k_biped_dialogue_priority, 0);
 		}
 	}
 }
@@ -4017,9 +3985,9 @@ bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *nam
 			{
 				biped_update_tumble_rotation(biped_object_index);
 			}
-			if (TEST_FIELD_BIT(state->flags & k_animation_frozen))
+			if (TEST_FIELD_BIT(state->flags & k_unit_animation_frozen))
 			{
-				state->flags &= ~k_animation_frozen;
+				state->flags &= ~k_unit_animation_frozen;
 			}
 			names[1] = _animation_death_airborne;
 			result = true;
@@ -4102,7 +4070,7 @@ void biped_begin_landing_recovery(long biped_object_index, real impact_speed)
 	if (range > 0.0f)
 	{
 		severity = PIN(severity / range, 0.0f, 1.0f);
-		long ticks = biped_round_ticks(g_game_time_globals->ticks_per_second * (time * severity));
+		long ticks = real_to_long(g_game_time_globals->ticks_per_second * (time * severity));
 
 		if (ticks > 0)
 		{
@@ -4196,7 +4164,7 @@ bool biped_update_jump_control(long biped_object_index)
 	}
 	if (jumping)
 	{
-		long delay = biped_round_ticks(g_game_time_globals->ticks_per_second * k_jump_hold_seconds);
+		long delay = real_to_long(g_game_time_globals->ticks_per_second * k_jump_hold_seconds);
 
 		if ((biped->player_index == NONE || (char)biped->jump_hold_ticks < delay) &&
 			biped->jump_ticks * g_game_time_globals->seconds_per_tick > k_jump_contact_delay_seconds &&
@@ -4347,7 +4315,7 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 		unit_animation_base_change(biped_object_index, _string_id_current, _string_id_current, _string_id_current,
 			_animation_death_grounded, 0.0f, false, k_death_animation_flags);
 		state->channels_finish();
-		*(byte *)&((s_animation_state *)state)->flags |= k_animation_frozen;
+		*(byte *)&((s_animation_state *)state)->flags |= (long)k_unit_animation_frozen;
 		((s_animation_state *)state)->pose_blend.duration_ticks = 0;
 		((s_animation_state *)state)->pose_blend.progress_ticks = 0;
 		((s_animation_state *)state)->pose_blend.blend_flags = 0;
@@ -4449,7 +4417,7 @@ void __stdcall biped_play_footstep_effect(long biped_object_index, long type, re
 		}
 
 		// Use the walking contact material unless the footstep is under water.
-		if (field_bit_test(biped->havok_state_flags, _havok_active_bit))
+		if (field_bit_test(biped->havok_state_flags, _unit_physics_active_bit))
 		{
 			c_surface_material_index material(biped->ground_material_index);
 			c_surface_material_index zone;
@@ -4530,7 +4498,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 	}
 	if (!((((s_object_common_datum *)biped)->motion_state_flags & k_biped_at_rest) &&
 		TEST_FIELD_BIT(((s_object_flags_10a *)biped)->body_depleted) &&
-		((state->flags & k_animation_frozen) || (field_bit_test(*animation_flags, _animation_control_motion_bit)))))
+		((state->flags & k_unit_animation_frozen) || (field_bit_test(*animation_flags, _animation_control_motion_bit)))))
 	{
 		character_physics_compute_move(&move, &biped->physics_mode, movement_input);
 		biped->forward = move.forward;
@@ -4668,7 +4636,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 		word_flags_set(&biped->state_flags, _biped_slipping_bit, move.flags & k_move_slipping);
 
 		// Pass the requested velocity to physics for a body without a physics model.
-		if (field_bit_test(biped->havok_state_flags, _havok_active_bit))
+		if (field_bit_test(biped->havok_state_flags, _unit_physics_active_bit))
 		{
 			s_havok_component *component = havok_component_get(biped->havok_component_index);
 
@@ -4749,7 +4717,7 @@ struct s_biped_motion_definition
 
 };
 
-// Takes the biped object index. Dead bipeds return to mode 3, flyers to mode 2 and walkers to mode 1.
+// Death overrides the movement mode selected by the biped definition.
 // @retail 0xe5980
 long biped_get_default_physics_mode(long biped_index)
 {
@@ -4788,7 +4756,7 @@ s_biped_type_definition_view g_object_type_biped =
 	sizeof(s_biped),
 	offsetof(s_biped_scenario, placements),
 	offsetof(s_biped_scenario, palette),
-	sizeof(s_biped_placement),
+	sizeof(s_scenario_unit_placement),
 	{
 		(void *)callback_empty, (void *)callback_empty, (void *)callback_empty, (void *)callback_empty,
 		(void *)callback_ignore_argument, (void *)biped_on_bsp_unload, (void *)biped_offset_spawn_by_radius, (void *)biped_on_create,

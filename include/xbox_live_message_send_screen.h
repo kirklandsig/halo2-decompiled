@@ -26,7 +26,25 @@ enum e_message_send_item
 {
 	_message_send_item_send = 0,
 	_message_send_item_edit_text = 1,
-	_message_send_item_record_voice = 2
+	_message_send_item_record_voice = 2,
+	k_message_send_item_count
+};
+
+/* What the screen sends (c_xbox_live_message_send_list::type). */
+enum e_message_send_type
+{
+	_message_send_friend_request = 1,
+	_message_send_clan_invite,
+	_message_send_game_invite,
+	_message_send_message
+};
+
+/* Which list opened the screen (c_xbox_live_message_send_screen::opener). It decides the title. */
+enum e_message_send_opener
+{
+	_message_send_from_player = 0,
+	_message_send_from_friends_options,
+	_message_send_from_clan_options
 };
 
 /* The action list has its virtual table at 0x45c068. */
@@ -41,7 +59,7 @@ public:
 	/* The original shares this method with c_legalese_acceptance_list. */
 	virtual void *get_item_data() { return items; }
 	/* The original shares this method with c_squad_privacy_setting_list. */
-	virtual long get_item_count() { return 3; }
+	virtual long get_item_count() { return k_message_send_item_count; }
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -49,9 +67,8 @@ public:
 	void open_text_editor(s_controller_reference **controller);
 	void set_default_text();
 
-	c_ui_list_entry items[3];
-	/* Types 1 to 4 are friend requests, clan invitations, game invitations and plain messages.
-	   Only plain messages require text or a valid recording. */
+	c_ui_list_entry items[k_message_send_item_count];
+	/* An e_message_send_type. Only a plain message requires text or a valid recording. */
 	long type;
 	s_state_block *block;
 	word text[0x100];
@@ -82,7 +99,7 @@ public:
 	/* This flag can be set even if no send task starts. */
 	bool sent;
 	byte unknowna4d[3];
-	/* Title variants use 1 for friends options, 2 for clan options and 0 for other callers. */
+	/* an e_message_send_opener */
 	long opener;
 };
 CHECK_LAYOUT(offsetof(c_xbox_live_message_send_screen, list) + offsetof(c_xbox_live_message_send_list, recipients) == 0xa24);

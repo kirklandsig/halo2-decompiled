@@ -68,70 +68,67 @@ c_session_join_status_screen::c_session_join_status_screen(long channel, long wi
 {
 }
 
-/* The screen shows a dialog for a cancelled join (2) but stays silent on success (3).
-   In either case it waits for the session manager to leave the joining state before closing. */
+/* Shows a dialog for a join that was cancelled or failed; a successful one stays silent. The screen closes when the
+   session manager leaves the joining state. */
 // @retail 0x24f927
 void c_session_join_status_screen::update_tree()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
-		long string_handle = NONE;
+		long dialog_id = NONE;
 		bool leave = false;
 
 		switch (session_join_get_result())
 		{
-		case 0:
-		case 1:
+		case _session_join_pending:
+		case _session_join_pending_1:
 			break;
-		case 2:
-			string_handle = 0x3d;
+		case _session_join_cancelled:
+			dialog_id = _dialog_join_cancelled;
 			break;
-		case 3:
+		case _session_join_succeeded:
 			leave = true;
 			break;
-		/* Results 4 to 6 distinguish a failed lookup, a failed probe and an unreadable reply. */
-		case 4:
-			string_handle = 0x3e;
+		case _session_join_host_not_found:
+			dialog_id = _dialog_join_host_not_found;
 			leave = true;
 			break;
-		case 5:
-			string_handle = 0x3f;
+		case _session_join_host_unreachable:
+			dialog_id = _dialog_join_host_unreachable;
 			leave = true;
 			break;
-		case 6:
-			string_handle = 0x40;
+		case _session_join_bad_reply:
+			dialog_id = _dialog_join_bad_reply;
 			leave = true;
 			break;
-		/* Result 7 means too few open slots. Result 8 means the privacy setting bars entry. */
-		case 7:
-			string_handle = 0x41;
+		case _session_join_game_full:
+			dialog_id = _dialog_join_game_full;
 			leave = true;
 			break;
-		case 8:
-			string_handle = 0x42;
+		case _session_join_not_allowed:
+			dialog_id = _dialog_join_not_allowed;
 			leave = true;
 			break;
-		case 9:
-			string_handle = 0x43;
+		case _session_join_other_version:
+			dialog_id = _dialog_join_other_version;
 			leave = true;
 			break;
-		/* The target is joining another session, matchmaking, starting a match or playing one. */
-		case 10:
-			string_handle = 0x45;
+		case _session_join_host_busy:
+			dialog_id = _dialog_join_host_busy;
 			leave = true;
 			break;
 		default:
-			string_handle = 0x44;
+			dialog_id = _dialog_join_failed;
 			leave = true;
 			break;
 		}
 
-		if (string_handle != NONE)
-			dialog_ok_show(1, string_handle, 4, player_slots_signed_in_mask(), 0, 0);
+		if (dialog_id != NONE)
+			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
 		if (leave)
 			network_session_manager_check_joining_leader();
 		if (!network_session_manager_is_joining())
-			start_animation(3);
+			start_animation(_widget_animation_close);
 	}
 
 	((c_widget *)this)->widget_update_tree();
@@ -145,8 +142,8 @@ void session_join_status_screen_open()
 	parameters.field_c = 0;
 	parameters.type = 0;
 	parameters.user_flags = 0;
-	parameters.channel = 3;
-	parameters.window_slot = 4;
+	parameters.channel = _window_channel_3;
+	parameters.window_slot = k_window_channel_shared_window;
 	memset(parameters.id, NONE, sizeof(parameters.id));
 	parameters.load = session_join_status_screen_load;
 	session_join_status_screen_load(&parameters);

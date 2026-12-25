@@ -11,7 +11,10 @@
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
-#include "simulation_objects.h"
+#include "model_tag.h"
+#include "weapon_definition.h"
+#include "damage_report.h"
+#include "unit_hit.h"
 #include "event_definitions.h"
 #include <string.h>
 
@@ -31,227 +34,189 @@
 #include "player_lifecycle.h"
 #include "teleporters.h"
 
+enum
+{
+	k_global_material_size = 0xb4,
+	k_melee_damage_kind_limit = 0x2a,
+	_equipment_shield_overcharge = 2,
+	_equipment_camouflage = 3,
+	_equipment_healing = 5
+};
+
+// The delay effect plays before damage_destroy_region_permutation changes the model.
+struct s_section_damage_stage
+{
+	byte unknown00[0x34];
+	long effect_index;
+	byte unknown38[0x50 - 0x38];
+};
+CHECK_SIZE(s_section_damage_stage, 0x50);
+CHECK_OFFSET(s_section_damage_stage, effect_index, 0x34);
+
+struct s_section_damage_region
+{
+	byte unknown00[0xc];
+	long permutation_count;
+	s_section_damage_stage *permutations;
+	byte unknown14[0x38 - 0x14];
+};
+CHECK_SIZE(s_section_damage_region, 0x38);
+CHECK_OFFSET(s_section_damage_region, permutations, 0x10);
+
 static __forceinline long long_clamp_to_range(long value, long minimum, long maximum)
 {
-    long result;
-    if (value < minimum)
-        result = minimum;
-    else if (value > maximum)
-        result = maximum;
-    else
-        result = value;
-    return result;
+	long result;
+	if (value < minimum)
+		result = minimum;
+	else if (value > maximum)
+		result = maximum;
+	else
+		result = value;
+	return result;
 }
 
-/* Carries out what the host reports about a damage region of an object. The event data is the region, the
-   permutation (a stage of its destruction) and the mode: 0 destroys the permutation, 1 only plays the effect
-   that it has while its destruction is delayed. A permutation that is destroyed already is left alone. */
+// Ignore stages already destroyed here. A delay notification needs an effect to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
-    bool result = false;
-    long object_index = simulation_entity_get_object(entities[0]);
-    if (object_index != NONE)
-    {
-        s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-        long damage_index = definition->model_tag_index;
-        if (damage_index != NONE)
-        {
-            byte *region_flags = (byte *)object + object->region_flags_offset;
-            long const *event = (long const *)event_data;
-            long region_index = event[0];
-            if (region_index >= 0 && region_index < (long)((dword)(object->region_flags_size) / 8))
-            {
-                byte *damage = g_tag_instances[damage_index & 0xffff].bytes;
-                if (*(long *)(damage + 0x60) > 0)
-                {
-                    byte *region = *(byte **)(*(byte **)(damage + 0x64) + 0xc0) + region_index * 0x38;
-                    /* From here on event_data holds the permutation index, to match the original's code. */
-                    long permutation_index = event[1];
-                    event_data = (void const *)permutation_index;
-                    if (permutation_index >= 0 && permutation_index < *(long *)(region + 0xc))
-                    {
-                        if (long_clamp_to_range(event[2], 0, 1) == event[2])
-                        {
-                            long permutation_bit = event[1];
-                            if (!(*(word *)(region_flags + region_index * 8) & (1 << permutation_bit)))
-                            {
-                                if (event[2] != 1 || *(long *)(*(byte **)(region + 0x10) + permutation_bit * 0x50 + 0x34) != NONE)
-                                {
-                                    damage_apply_remote_permutation(region_index, object_index, (long)event_data, event[2]);
-                                    result = true;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return result;
+	bool result = false;
+	long object_index = simulation_entity_get_object(entities[0]);
+	if (object_index != NONE)
+	{
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		long model_index = definition->model_tag_index;
+		if (model_index != NONE)
+		{
+			s_object_region_state *states = (s_object_region_state *)((byte *)object + object->region_flags_offset);
+			s_damage_section_response_event_data const *event = (s_damage_section_response_event_data const *)event_data;
+			long region_index = event->section_index;
+			if (region_index >= 0 && region_index < (long)((dword)object->region_flags_size / (long)sizeof(s_object_region_state)))
+			{
+				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+				if (model->damage_info_count > 0)
+				{
+					s_section_damage_region *region = &((s_section_damage_region *)model->damage_info->regions)[region_index];
+					/* From here on event_data holds the permutation index, to match the original's code. */
+					long permutation_index = event->response_index;
+					event_data = (void const *)permutation_index;
+					if (permutation_index >= 0 && permutation_index < region->permutation_count)
+					{
+						if (long_clamp_to_range(event->kind, _damage_section_destroy, _damage_section_delay_effect) == event->kind)
+						{
+							long permutation_bit = event->response_index;
+							if (!(states[region_index].destroyed_permutations & (1 << permutation_bit)))
+							{
+								if (event->kind != _damage_section_delay_effect ||
+									region->permutations[permutation_bit].effect_index != NONE)
+								{
+									damage_apply_remote_permutation(region_index, object_index, (long)event_data, event->kind);
+									result = true;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return result;
 }
 
-/* The damage that broke a surface, laid out as breakable_surface_play_effects reads it: the damage effect
-   tag, the location, the position and the direction. */
 struct s_surface_break_parameters
 {
-    long definition_index;
-    byte field_4[0x18];
-    long leaf_index;
-    long cluster_and_bsp;
-    byte field_24[0xc];
-    vector3f position;
-    vector3f direction;
-    byte field_48[0x34];
-    short material_index;
-    byte field_7e[10];
+	long definition_index;
+	byte unknown04[0x18];
+	long leaf_index;
+	long cluster_and_bsp;
+	byte unknown24[0xc];
+	vector3f position;
+	vector3f direction;
+	byte unknown48[0x34];
+	short material_index;
+	byte unknown7e[10];
 };
+CHECK_SIZE(s_surface_break_parameters, 0x88);
+CHECK_OFFSET(s_surface_break_parameters, material_index, 0x7c);
 
 /* Plays the effects of a breakable surface that broke on the host. The surface itself is not changed here:
    which surfaces are left comes with the entity of their group. */
 // @retail 0x9cca0
 bool c_breakable_surface_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
-    s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)event_data;
-    if (cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
-    {
-        s_surface_break_parameters damage;
-        memset((byte *)&damage + 4, 0, 0x78);
-        memset(damage.field_7e, 0, sizeof(damage.field_7e));
-        damage.leaf_index = event->leaf_index;
-        damage.cluster_and_bsp = event->cluster_and_bsp;
-        damage.position = event->position;
-        damage.material_index = -1;
-        damage.definition_index = event->damage_definition_index;
-        damage.direction = event->direction;
-        if (*g_breakable_surface_state && damage.definition_index != NONE)
-            breakable_surface_play_effects(event->instance_index, event->intact_bit_index, (s_surface_shatter_event const *)&damage, event->collision_surface_index);
-    }
-    return false;
+	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)event_data;
+	if (cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
+	{
+		s_surface_break_parameters damage;
+		memset((byte *)&damage + (long)sizeof(damage.definition_index), 0,
+			offsetof(s_surface_break_parameters, material_index) - sizeof(damage.definition_index));
+		memset(damage.unknown7e, 0, sizeof(damage.unknown7e));
+		damage.leaf_index = event->leaf_index;
+		damage.cluster_and_bsp = event->cluster_and_bsp;
+		damage.position = event->position;
+		damage.material_index = -1;
+		damage.definition_index = event->damage_definition_index;
+		damage.direction = event->direction;
+		if (*g_breakable_surface_state && damage.definition_index != NONE)
+			breakable_surface_play_effects(event->instance_index, event->intact_bit_index, (s_surface_shatter_event const *)&damage, event->collision_surface_index);
+	}
+	return false;
 }
-
-/* What a melee attack hit, with the layout of s_unit_melee_hit. */
-struct s_melee_event_hit
-{
-    long object_index;
-    long breakable_index;
-    long instance_index;
-    long bsp_surface_index;
-    short material_index;
-    byte field_12[2];
-    real scale;
-    byte damage_kind;
-};
-struct s_melee_attacker_view
-{
-    byte field_0[0x10a];
-    struct s_melee_attacker_flags
-    {
-        word field_0 : 1;
-        word field_1 : 1;
-        word body_depleted : 1;
-        word field_3 : 13;
-    } vitality_state;
-};
 
 extern short g_surface_material_none;
 
-/* Applies a client's melee hit only if the attacker is a biped with body vitality left and the hit
-   names an object or a valid breakable surface. Invalid surfaces and materials are cleared. Damage kinds
-   of 0x2a or more in the low six bits become 0 without changing the two modifier bits. */
+// Only a living biped can land the hit. Discard a stale surface reference even if the object is valid.
 // @retail 0x9f880
 bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
-    long attacker_index = simulation_entity_get_object(entities[0]);
-    long target_index = simulation_entity_get_object(entities[1]);
-    s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)event_data;
-    long breakable_slot = event->breakable_index;
-    long owner_index = event->instance_index;
-    long surface_index = event->collision_surface_index;
-    if (breakable_slot != NONE && !breakable_surface_has_slot(owner_index, surface_index, breakable_slot))
-    {
-        breakable_slot = NONE;
-        owner_index = NONE;
-        surface_index = NONE;
-    }
-    byte kind_and_modifier = ((byte const *)event)[0x18];
-    if ((kind_and_modifier & 0x3f) >= 0x2a)
-        kind_and_modifier &= 0xc0;
-    /* Written this way to match the original's code. */
-    struct s_melee_material_index { signed short material_index : 16; };
-    s_melee_material_index material;
-    material.material_index = event->material_index;
-    byte *material_definition = 0;
-    if (material.material_index != -1 && material.material_index >= 0 && material.material_index < g_globals_tag->material_count)
-        material_definition = g_globals_tag->materials + material.material_index * 0xb4;
-    if (!material_definition)
-        material.material_index = g_surface_material_none;
-    if (attacker_index != NONE)
-    {
-        byte *attacker = (byte *)((s_object_header *)g_object_headers->data)[attacker_index & 0xffff].object;
-        if (attacker[0xaa] == _object_kind_biped && !TEST_FIELD_BIT(((s_melee_attacker_view *)attacker)->vitality_state.body_depleted) &&
-            (target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
-        {
-            s_melee_event_hit hit;
-            hit.object_index = target_index;
-            hit.breakable_index = breakable_slot;
-            hit.instance_index = owner_index;
-            hit.bsp_surface_index = surface_index;
-            hit.material_index = material.material_index;
-            hit.scale = event->scale;
-            hit.damage_kind = kind_and_modifier;
-            unit_apply_melee_damage(attacker_index, event->damage_definition_index, (s_unit_melee_hit const *)&hit);
-        }
-    }
-    return false;
+	long attacker_index = simulation_entity_get_object(entities[0]);
+	long target_index = simulation_entity_get_object(entities[1]);
+	s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)event_data;
+	long breakable_slot = event->breakable_index;
+	long instance_index = event->instance_index;
+	long surface_index = event->collision_surface_index;
+	if (breakable_slot != NONE && !breakable_surface_has_slot(instance_index, surface_index, breakable_slot))
+	{
+		breakable_slot = NONE;
+		instance_index = NONE;
+		surface_index = NONE;
+	}
+	// Byte addressing keeps this load ahead of the material lookup.
+	byte kind_and_modifier = ((byte const *)event)[offsetof(s_unit_melee_damage_event_data, kind_and_modifier)];
+	if ((kind_and_modifier & k_damage_reporting_mask) >= k_melee_damage_kind_limit)
+		kind_and_modifier &= (long)(k_damage_lethal_region | k_damage_from_behind_or_attachment);
+	/* Written this way to match the original's code. */
+	struct s_melee_material_index
+	{
+		signed short material_index : 16;
+	};
+	s_melee_material_index material;
+	material.material_index = event->material_index;
+	byte *material_definition = 0;
+	if (material.material_index != -1 && material.material_index >= 0 && material.material_index < g_globals_tag->material_count)
+		material_definition = g_globals_tag->materials + material.material_index * (long)k_global_material_size;
+	if (!material_definition)
+		material.material_index = g_surface_material_none;
+	if (attacker_index != NONE)
+	{
+		s_object_common_datum *attacker = OBJECT_DATUM_AT(attacker_index);
+		if (attacker->object_type == _object_kind_biped && !TEST_FIELD_BIT(attacker->body_depleted) &&
+			(target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
+		{
+			s_unit_melee_hit hit;
+			hit.object_index = target_index;
+			hit.shatter_bit_slot = breakable_slot;
+			hit.level_instance_slot = instance_index;
+			hit.bsp_surface_index = surface_index;
+			hit.material_index = material.material_index;
+			hit.damage_scale = event->scale;
+			// The console field is declared bool, but the whole damage byte travels with the hit.
+			*(byte *)&hit.damage_reporting_type = kind_and_modifier;
+			unit_apply_melee_damage(attacker_index, event->damage_definition_index, &hit);
+		}
+	}
+	return false;
 }
-
-/* The report that damage_apply_aftermath reads, with the layout of s_damage_report. */
-struct s_damage_aftermath_report
-{
-    byte damage_kind;
-    byte field_1[3];
-    dword flags;
-    long definition_index;
-    long attacker_index;
-    long owner_object_index;
-    short owner_team;
-    byte field_16[2];
-    vector3f direction;
-    point3f origin;
-    real field_30;
-    real scale;
-    real feedback_scale;
-    long reaction_animation_index;
-    short node_index;
-    byte field_42[2];
-    real body_damage;
-    real shield_damage;
-    real distance;
-    dword reaction_type;
-};
-
-/* The data of a damage aftermath event. The attacker is the slot of a player, 0 to 15, or -1. In flags, 2
-   says that the shield was depleted and 0x80 that the hit was on a lethal region. */
-struct s_damage_aftermath_payload
-{
-    long definition_index;
-    byte field_4[4];
-    short attacker_slot_index;
-    byte has_direction;
-    byte field_b;
-    vector3f direction;
-    real scale;
-    real feedback_scale;
-    dword flags;
-    real shield_damage;
-    real body_damage;
-    short reaction_animation_index;
-    short node_index;
-    dword reaction_type;
-    byte damage_kind;
-};
 
 /* Rebuilds the host's damage report using the local player record for the attacker's salt and team.
    A hit on a lethal region of a biped passes the hit node and direction to biped_on_death.
@@ -259,138 +224,139 @@ struct s_damage_aftermath_payload
 // @retail 0x9c610
 bool c_damage_aftermath_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
-    bool result = false;
-    long object_index = simulation_entity_get_object(entities[0]);
-    long source_object_index = simulation_entity_get_object(entities[1]);
-    if (object_index != NONE)
-    {
-        s_damage_aftermath_payload const *input = (s_damage_aftermath_payload const *)event_data;
-        long player_index = NONE;
-        long team_index = NONE;
-        short attacker_slot = input->attacker_slot_index;
-        if (attacker_slot != -1)
-        {
-            long player_slot = attacker_slot;
-            if (player_slot != NONE && player_slot >= 0 && player_slot < g_player_records->high_water_index)
-            {
-                s_player_datum *player = (s_player_datum *)(g_player_records->data + player_slot * g_player_records->size);
-                short salt = player->identifier;
-                if (salt)
-                {
-                    player_index = ((long)salt << 16) | player_slot;
-                    team_index = player->team;
-                }
-            }
-        }
-        if (cache_tag_get_in_group(_tag_code_damage, input->definition_index))
-        {
-            short team = (short)team_index;
-            s_damage_aftermath_report report;
-            memset(&report, 0, sizeof(report));
-            report.owner_object_index = source_object_index;
-            report.attacker_index = player_index;
-            report.owner_team = team;
-            report.definition_index = input->definition_index;
-            if (input->has_direction)
-                report.direction = input->direction;
-            report.flags = input->flags;
-            report.scale = input->scale;
-            report.feedback_scale = input->feedback_scale;
-            report.reaction_type = input->reaction_type;
-            report.reaction_animation_index = input->reaction_animation_index;
-            report.body_damage = input->body_damage;
-            report.node_index = input->node_index;
-            report.shield_damage = input->shield_damage;
-            report.damage_kind = input->damage_kind;
-            report.field_30 = 0.0f;
-            object_get_world_position(object_index, &report.origin);
-            report.distance = 0.0f;
-            if (input->flags & 2)
-                object_mark_shield_depleted(object_index);
-            damage_apply_aftermath((s_damage_report const *)&report, object_index);
-            if (g_object_headers->data[(object_index & 0xffff) * 12 + 3] == 0 && (input->flags & 0x80))
-                biped_on_death(object_index, input->node_index, (point3f const *)&input->direction, false);
-        }
-        result = true;
-    }
-    return result;
+	bool result = false;
+	long object_index = simulation_entity_get_object(entities[0]);
+	long source_object_index = simulation_entity_get_object(entities[1]);
+	if (object_index != NONE)
+	{
+		s_damage_aftermath_event_data const *input = (s_damage_aftermath_event_data const *)event_data;
+		long player_index = NONE;
+		long team_index = NONE;
+		short attacker_slot = input->attacker_slot_index;
+		if (attacker_slot != -1)
+		{
+			long player_slot = attacker_slot;
+			if (player_slot != NONE && player_slot >= 0 && player_slot < g_player_records->high_water_index)
+			{
+				s_player_datum *player = (s_player_datum *)(g_player_records->data + player_slot * g_player_records->size);
+				short salt = player->identifier;
+				if (salt)
+				{
+					player_index = ((long)salt << 16) | player_slot;
+					team_index = player->team;
+				}
+			}
+		}
+		if (cache_tag_get_in_group(_tag_code_damage, input->damage_definition_index))
+		{
+			short team = (short)team_index;
+			s_damage_report report;
+			memset(&report, 0, sizeof(report));
+			report.owner.object_index = source_object_index;
+			report.owner.player_index = player_index;
+			report.owner.team = team;
+			report.definition_index = input->damage_definition_index;
+			if (input->has_direction_byte)
+				report.direction = input->direction;
+			report.flags = input->flags;
+			report.scale = input->damage_scale;
+			report.feedback_scale = input->player_effect_scale;
+			report.reaction_type_bits = input->reaction_type_bits;
+			report.reaction_animation_index = input->reaction_animation_index;
+			report.body_damage = input->body_damage;
+			report.hit_node_index = input->hit_node_index;
+			report.shield_damage = input->shield_damage;
+			report.damage_kind = input->damage_kind_and_modifier;
+			*(real *)report.unknown30 = 0.0f;
+			object_get_world_position(object_index, &report.origin);
+			report.distance = 0.0f;
+			if (input->flags & k_damage_report_shield_depleted)
+				object_mark_shield_depleted(object_index);
+			damage_apply_aftermath(&report, object_index);
+			if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped &&
+				(input->flags & k_damage_report_lethal_region))
+				biped_on_death(object_index, input->hit_node_index, (point3f const *)&input->direction, false);
+		}
+		result = true;
+	}
+	return result;
 }
 
-/* Shows a local player a weapon (0), ammunition (1), grenade (2) or powerup (3) pickup, or a blocked
-   teleporter message (4). Only shield overcharge,
-   healing and camouflage request a screen flash. */
+// Show the pickup or blocked teleporter message only to the local user who controls this unit.
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
-    long unit_index = simulation_entity_get_object(entities[0]);
-    if (unit_index != NONE)
-    {
-        s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
-        if (unit && unit->controlling_player != NONE)
-        {
-            /* The repeated lookup matches the original's code. */
-            unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
-            long player_index = NONE;
-            if (unit)
-                player_index = unit->controlling_player;
-            long local_index = PLAYER_DATUM_AT(player_index)->user_index;
-            if (local_index != NONE)
-            {
-                s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)event_data;
-                if (event->type == 4 || (event->item_definition_index != NONE && cache_tag_get_in_group(_tag_code_item, event->item_definition_index)))
-                {
-                    switch (event->type)
-                    {
-                    case 0:
-                        hud_message_show_item_pickup(event->item_definition_index, local_index);
-                        break;
-                    /* Grenades, ammunition and powerups play pickup sounds here. */
-                    case 2:
-                        hud_message_item_announce_single(event->item_definition_index, local_index);
-                        equipment_play_tag_pickup_sound(event->item_definition_index);
-                        break;
-                    case 1:
-                    {
-                        byte *item_definition = g_tag_instances[event->item_definition_index & 0xffff].bytes;
-                        if ((1 << item_definition[0]) & 4)
-                        {
-                            long pickup_sound_index = *(long *)(item_definition + 0x268);
-                            if (pickup_sound_index != NONE)
-                                sound_play_nonspatial(1.0f, pickup_sound_index);
-                        }
-                        else
-                            equipment_play_tag_pickup_sound(event->item_definition_index);
-                        hud_message_item_announce_quantity(local_index, event->item_definition_index, event->rounds);
-                        break;
-                    }
-                    case 3:
-                    {
-                        byte *equipment_definition = g_tag_instances[event->item_definition_index & 0xffff].bytes;
-                        short equipment_kind = *(short *)(equipment_definition + 0x12c);
-                        s_unit_record *receiving_unit = (s_unit_record *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-                        long receiving_player_index = receiving_unit->controlling_player;
-                        if (equipment_kind == 2)
-                            player_request_shield_overcharge_flash(receiving_player_index);
-                        else if (equipment_kind == 5)
-                            player_request_healing_flash(receiving_player_index);
-                        else if (equipment_kind == 3)
-                            player_request_camouflage_flash(receiving_player_index);
-                        equipment_play_tag_pickup_sound(event->item_definition_index);
-                        hud_message_show_item_pickup(event->item_definition_index, local_index);
-                        break;
-                    }
-                    case 4:
-                    {
-                        s_unit_record *blocked_unit = (s_unit_record *)((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-                        long blocked_player_index = blocked_unit->controlling_player;
-                        if (blocked_player_index != NONE)
-                            teleporter_display_blocked_message(blocked_player_index);
-                        break;
-                    }
-                    }
-                }
-            }
-        }
-    }
-    return false;
+	long unit_index = simulation_entity_get_object(entities[0]);
+	if (unit_index != NONE)
+	{
+		s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
+		if (unit && unit->controlling_player != NONE)
+		{
+			/* The repeated lookup matches the original's code. */
+			unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
+			long player_index = NONE;
+			if (unit)
+				player_index = unit->controlling_player;
+			long local_index = PLAYER_DATUM_AT(player_index)->user_index;
+			if (local_index != NONE)
+			{
+				s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)event_data;
+				if (event->type == _unit_meets_blocked_teleporter ||
+					(event->item_definition_index != NONE && cache_tag_get_in_group(_tag_code_item, event->item_definition_index)))
+				{
+					switch (event->type)
+					{
+					case _unit_takes_weapon:
+						hud_message_show_item_pickup(event->item_definition_index, local_index);
+						break;
+					case _unit_takes_grenade:
+						hud_message_item_announce_single(event->item_definition_index, local_index);
+						equipment_play_tag_pickup_sound(event->item_definition_index);
+						break;
+					case _unit_takes_ammunition:
+					{
+						// Only weapon tags have a separate sound for ammunition.
+						s_weapon_definition *item_definition = (s_weapon_definition *)g_tag_instances[event->item_definition_index & 0xffff].bytes;
+						if ((1 << item_definition->object_type) & k_object_weapon_flag)
+						{
+							long pickup_sound_index = item_definition->ammunition_pickup_sound;
+							if (pickup_sound_index != NONE)
+								sound_play_nonspatial(1.0f, pickup_sound_index);
+						}
+						else
+							equipment_play_tag_pickup_sound(event->item_definition_index);
+						hud_message_item_announce_quantity(local_index, event->item_definition_index, event->rounds);
+						break;
+					}
+					case _unit_takes_powerup:
+					{
+						s_pickup_equipment_tag *equipment_definition =
+							(s_pickup_equipment_tag *)g_tag_instances[event->item_definition_index & 0xffff].bytes;
+						short equipment_kind = equipment_definition->kind;
+						s_unit_record *receiving_unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
+						long receiving_player_index = receiving_unit->controlling_player;
+						if (equipment_kind == _equipment_shield_overcharge)
+							player_request_shield_overcharge_flash(receiving_player_index);
+						else if (equipment_kind == _equipment_healing)
+							player_request_healing_flash(receiving_player_index);
+						else if (equipment_kind == _equipment_camouflage)
+							player_request_camouflage_flash(receiving_player_index);
+						equipment_play_tag_pickup_sound(event->item_definition_index);
+						hud_message_show_item_pickup(event->item_definition_index, local_index);
+						break;
+					}
+					case _unit_meets_blocked_teleporter:
+					{
+						s_unit_record *blocked_unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
+						long blocked_player_index = blocked_unit->controlling_player;
+						if (blocked_player_index != NONE)
+							teleporter_display_blocked_message(blocked_player_index);
+						break;
+					}
+					}
+				}
+			}
+		}
+	}
+	return false;
 }

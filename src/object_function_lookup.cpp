@@ -3,69 +3,13 @@
    function of the object's definition. */
 
 #include "base_definitions.h"
-#include "object_datum.h"
-#include "real_math_types.h"
 #include "globals.h"
-#include "object_iterator.h"
-#include "model_name_lookup.h"
-#include <string.h>
-#include "object_masks_storage.h"
-#include "partition_colliding_storage.h"
-#include "partition_noncolliding_storage.h"
+#include "object_tag_definitions.h"
+#include "object_regions.h"
 #include "object_function_lookup.h"
 #include "object_dispatch_sse.h"
 #include "object_interpolated_values.h"
 #include "object_function_evaluate.h"
-
-struct s_object
-{
-	byte unknown00[4];
-	dword : 26;
-	dword is_variant_child : 1;
-	dword : 5;
-	byte unknown08[0xc];
-	long parent_index;
-	byte unknown18[0xc0 - 0x18];
-    word physics_and_script_flags;
-    byte unknownc2[0x124 - 0xc2];
-	short change_colors_size;
-	short change_colors_offset;
-};
-
-struct s_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_object *object;
-};
-
-struct s_tag_data
-{
-    long size;
-    byte *address;
-};
-
-/* The definition maps input_name to output_name through a curve. If present, scale_name supplies
-   a multiplier and enable_name must be on. The scaled result must exceed
-   a positive threshold unless mask 4 is set. See object_function_evaluate for the script override. */
-struct s_object_function_ab
-{
-    dword flags;
-    long input_name;
-    long output_name;
-    long enable_name;
-    real threshold;
-    s_tag_data curve;
-    long scale_name;
-};
-struct s_object_functions_definition_ab
-{
-    byte unknown00[0x64];
-    long count;
-    s_object_function_ab *functions;
-};
 
 // Gets the value of an object's named function and returns whether it is on. A value that a script blends
 // comes first, then the constants 1 and 0, the values of the object's types and the functions of its
@@ -73,59 +17,61 @@ struct s_object_functions_definition_ab
 // @retail 0xbab40
 bool __stdcall object_find_named_value(long object_index, long name, real *value)
 {
-    bool enabled = false;
-    long index;
-    *value = 0.0f;
-    s_object_header const *headers = (s_object_header const *)g_object_headers->data;
-    s_object *object = headers[object_index & 0xffff].object;
-    if ((bool)(((dword)object->physics_and_script_flags >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
-        return true;
-    // A type or definition supplies enabled. The constant one and an unsuccessful lookup use result.
-    bool found = true;
-    bool result;
-    // An empty name also means the constant one.
-    if (name == 0 || name == 0x030005a6)
-    {
-        *value = 1.0f;
-        result = true;
-        found = false;
-    }
-    // The constant zero counts as off.
-    else if (name == 0x040005a7)
-    {
-        *value = 0.0f;
-        return false;
-    }
-    else if (object_index != NONE)
-    {
-        found = object_dispatch_query_function_value(object_index, name, value, &enabled);
-        if (!found)
-        {
-            object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-            s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
-            // If several functions have the same output name, the last result wins.
-            for (long i = 0; i < definition->count; ++i)
-            {
-                s_object_function_ab *function = &definition->functions[i];
-                if (function->output_name == name)
-                {
-                    enabled = object_function_evaluate(function, object_index, value);
-                    found = true;
-                }
-            }
-            if (!found)
-            {
-                if (TEST_FIELD_BIT(object->is_variant_child) && object->parent_index != NONE)
-                {
-                    enabled = object_find_named_value(object->parent_index, name, value);
-                    return enabled;
-                }
-                *value = 0.0f;
-                result = false;
-            }
-        }
-    }
-    if (!found)
-        return result;
-    return enabled;
+	bool enabled = false;
+	long blend_index;
+	*value = 0.0f;
+	s_object_header const *headers = (s_object_header const *)g_object_headers->data;
+	s_object *object = headers[object_index & 0xffff].object;
+	if ((bool)(((dword)object->physics_and_script_flags >> _object_has_interpolated_values_bit) & 1) &&
+		object_interpolated_value_get(object_index, name, value, &blend_index))
+		return true;
+	// A type or definition supplies enabled. The constant one and an unsuccessful lookup use result.
+	bool found = true;
+	bool result;
+	// An empty name also means the constant one.
+	if (name == 0 || name == _object_function_one)
+	{
+		*value = 1.0f;
+		result = true;
+		found = false;
+	}
+	// The constant zero counts as off.
+	else if (name == _object_function_zero)
+	{
+		*value = 0.0f;
+		return false;
+	}
+	else if (object_index != NONE)
+	{
+		found = object_dispatch_query_function_value(object_index, name, value, &enabled);
+		if (!found)
+		{
+			object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_definition *definition =
+				(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+			// If several functions have the same output name, the last result wins.
+			for (long i = 0; i < definition->functions.count; ++i)
+			{
+				s_object_function_ab *function = &((s_object_function_ab *)definition->functions.address)[i];
+				if (function->output_name == name)
+				{
+					enabled = object_function_evaluate(function, object_index, value);
+					found = true;
+				}
+			}
+			if (!found)
+			{
+				if (TEST_FIELD_BIT(object->is_variant_child) && object->parent_index != NONE)
+				{
+					enabled = object_find_named_value(object->parent_index, name, value);
+					return enabled;
+				}
+				*value = 0.0f;
+				result = false;
+			}
+		}
+	}
+	if (!found)
+		return result;
+	return enabled;
 }

@@ -7,6 +7,27 @@
 #include "base_definitions.h"
 #include "job_queue.h"
 
+enum
+{
+	/* the fonts that the font table names, and the room for its text; two slots may name the same file */
+	k_font_table_slot_count = 11,
+	k_font_table_text_size = 0x800,
+	k_unused_font_table_slot = -2,
+
+	/* A font file: the header, then the place of the header of each character, in units of 16 bytes from 0x40400 on,
+	   where the characters are. */
+	k_font_file_header_offset = 0x200,
+	k_font_file_characters_offset = 0x400,
+	k_font_file_unit_shift = 4,
+	k_font_file_first_character_unit = 0x40400 >> k_font_file_unit_shift,
+
+	/* the reads of the fonts in the asynchronous queue: the category, and the priority without and with somebody who
+	   waits */
+	k_font_async_category = 7,
+	k_font_read_priority = 2,
+	k_font_waited_read_priority = 6
+};
+
 /* The offset moves the second character by this many pixels when it follows the first. */
 struct s_kerning_pair
 {
@@ -44,7 +65,7 @@ struct s_font_cache_entry
 };
 
 /* Each table slot holds a file index or -2 for an unused slot. Identical names share a file index. */
-extern long g_font_index_table[11];
+extern long g_font_index_table[k_font_table_slot_count];
 
 /* Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
    entry with neither pending nor done set. A completed task can still have failed to open the file. */
@@ -57,7 +78,7 @@ s_font_header *font_get(long font_index);
    font_table.txt. */
 char *__fastcall font_table_get_name(char *buffer, long buffer_size);
 
-/* Replaces up to 11 old files when the table timestamp or language changes. */
+/* Copies the font table and its fonts anew when the table's time or the language has changed. */
 bool __fastcall fonts_copy_to_utility_drive(void);
 
 /* Queues the task that opens a font file and reads its header, and waits for it if asked. Only then does

@@ -10,6 +10,7 @@
 #include "font_loading.h"
 #include "render_view_records.h"
 #include "text_style_clear.h"
+#include <limits.h>
 #include <string.h>
 #include "text_layout.h"
 #include "font_character_loading.h"
@@ -66,10 +67,10 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 {
 	short position[2];
 	s_font_header *header = font_get(g_font_index_table[g_text_draw_state.font]);
-	g_text_measured_bounds.rectangle.top = 32767;
-	g_text_measured_bounds.rectangle.left = 32767;
-	g_text_measured_bounds.rectangle.bottom = -32768;
-	g_text_measured_bounds.rectangle.right = -32768;
+	g_text_measured_bounds.rectangle.top = SHRT_MAX;
+	g_text_measured_bounds.rectangle.left = SHRT_MAX;
+	g_text_measured_bounds.rectangle.bottom = SHRT_MIN;
+	g_text_measured_bounds.rectangle.right = SHRT_MIN;
 	if (header)
 	{
 		g_text_measured_bounds.ascending_height = header->ascending_height;
@@ -119,11 +120,13 @@ void text_style_reset()
 	text_style_clear();
 }
 
+enum { k_maximum_tab_stops = 16 };
+
 // Sets the tab stops of the text style, at most sixteen.
 // @retail 0x13eb20
 void text_set_tab_stops(short const *tab_stops, short count)
 {
-	g_text_draw_state.tab_stop_count = count > 16 ? 16 : count;
+	g_text_draw_state.tab_stop_count = count > k_maximum_tab_stops ? k_maximum_tab_stops : count;
 	if (g_text_draw_state.tab_stop_count > 0)
 	{
 		memcpy(g_text_draw_state.tab_stops, tab_stops, g_text_draw_state.tab_stop_count * sizeof(short));
@@ -209,6 +212,7 @@ void text_set_style(long font, long style, long justification, dword flags, colo
 }
 
 #include "unicode_characters.h"
+#include "user_interface_text_parser.h"
 
 enum
 {
@@ -271,7 +275,7 @@ bool text_iterator_initialize(s_text_iterator *iterator, long font, short justif
 	iterator->font = font;
 	iterator->index = 0;
 	iterator->can_break = false;
-	iterator->check_breaks = (bool)(g_text_draw_state.flags & 1);
+	iterator->check_breaks = (bool)(g_text_draw_state.flags & k_text_wraps_flag);
 	iterator->color = alpha_rgb_to_pixel32(color->alpha, &color->red);
 	if (*shadow)
 	{
@@ -312,15 +316,15 @@ void text_iterator_next(s_text_iterator *iterator)
 			token = _text_token_newline;
 			break;
 		case _text_character_left:
-			iterator->justification = 0;
+			iterator->justification = _text_justification_left;
 			token = _text_token_justification;
 			break;
 		case _text_character_right:
-			iterator->justification = 1;
+			iterator->justification = _text_justification_right;
 			token = _text_token_justification;
 			break;
 		case _text_character_center:
-			iterator->justification = 2;
+			iterator->justification = _text_justification_center;
 			token = _text_token_justification;
 			break;
 		default:
@@ -426,12 +430,14 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 	}
 }
 
-// Checks the first 0x7ff decoded characters with text_characters_are_ready.
+enum { k_text_character_capacity = 0x800 };
+
+// Decodes the string and checks its characters with text_characters_are_ready.
 // @retail 0x13ee20
 bool text_string_is_ready(word const *string, long font)
 {
-	dword characters[0x800];
-	unicode_string_to_characters(0x800, string, characters);
+	dword characters[k_text_character_capacity];
+	unicode_string_to_characters(k_text_character_capacity, string, characters);
 	return text_characters_are_ready(characters, font);
 }
 
@@ -442,46 +448,55 @@ bool text_string_is_ready_as_styled(word const *string)
 	return text_string_is_ready(string, g_text_draw_state.font);
 }
 
-/* Tells whether a character of the private range 0xe000 to 0xe3ff is an icon with colors of its own, which
-   the text color does not tint. The characters listed here take the color of the text like letters. */
+/* The characters that the game's fonts have for its icons, and a stretch of them that are drawn like letters. */
+enum
+{
+	k_first_icon_character = k_first_private_use_character,
+	k_last_icon_character = 0xe3ff,
+	k_first_plain_icon_character = _text_glyph_battle_rifle,
+	k_last_plain_icon_character = _text_glyph_silenced_smg
+};
+
+/* Tells whether a character is an icon with colors of its own, which the text color does not tint. The characters
+   listed here take the color of the text like letters. */
 // @retail 0x13f660
 bool text_character_is_colored_icon(utf32 codepoint)
 {
 	long character = codepoint.value;
 	bool result = false;
 
-	if (character >= 0xe112 && character <= 0xe12b)
+	if (character >= k_first_plain_icon_character && character <= k_last_plain_icon_character)
 	{
 		return false;
 	}
 
-	if (character >= 0xe000 && character <= 0xe3ff)
+	if (character >= k_first_icon_character && character <= k_last_icon_character)
 	{
 		switch (character)
 		{
-		case 0xe000:
-		case 0xe001:
-		case 0xe002:
-		case 0xe004:
+		case _text_glyph_wink:
+		case _text_glyph_grin:
+		case _text_glyph_straight_face:
+		case _text_glyph_tongue_out:
 		case 0xe008:
-		case 0xe106:
-		case 0xe107:
-		case 0xe108:
-		case 0xe109:
-		case 0xe10a:
-		case 0xe10b:
-		case 0xe10c:
-		case 0xe10d:
-		case 0xe10e:
-		case 0xe10f:
-		case 0xe110:
-		case 0xe111:
-		case 0xe12c:
-		case 0xe12d:
-		case 0xe12e:
-		case 0xe12f:
-		case 0xe130:
-		case 0xe131:
+		case _text_glyph_left_trigger:
+		case _text_glyph_right_trigger:
+		case _text_glyph_dpad_up:
+		case _text_glyph_dpad_down:
+		case _text_glyph_dpad_left:
+		case _text_glyph_dpad_right:
+		case _text_glyph_start_button:
+		case _text_glyph_back_button:
+		case _text_glyph_left_thumb:
+		case _text_glyph_right_thumb:
+		case _text_glyph_left_stick:
+		case _text_glyph_right_stick:
+		case _text_glyph_left_stick_frame_0:
+		case _text_glyph_left_stick_frame_1:
+		case _text_glyph_left_stick_frame_2:
+		case _text_glyph_right_stick_frame_0:
+		case _text_glyph_right_stick_frame_1:
+		case _text_glyph_right_stick_frame_2:
 			return false;
 		default:
 			result = true;
@@ -539,7 +554,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 				}
 				if (!(bounds->x1 > position->x + edge_advance + offset + kerning + width) && count)
 				{
-					if (g_text_draw_state.flags & 1)
+					if (g_text_draw_state.flags & k_text_wraps_flag)
 					{
 						if (break_index > 0)
 						{
@@ -566,6 +581,15 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 	return result;
 }
 
+#define k_least_text_coordinate -32768.0f
+#define k_greatest_text_coordinate 32767.0f
+
+enum
+{
+	k_last_control_character = 31,
+	k_pixel_color_mask = 0xffffff
+};
+
 // Places the characters of a line from the index first up to last, clips them to the bounds and the clip
 // rectangle, and calls back for each that is still visible. position moves on to the end of the line.
 // @retail 0x13f700
@@ -573,23 +597,32 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	text_glyph_callback callback, point2f *position, dword color, dword shadow,
 	dword const *text, short last, real scale)
 {
-	real left = -32768.0f;
-	real top = -32768.0f;
-	real right = 32767.0f;
-	real bottom = 32767.0f;
+	// the part of the screen in which the line may show
+	real left = k_least_text_coordinate;
+	real top = k_least_text_coordinate;
+	real right = k_greatest_text_coordinate;
+	real bottom = k_greatest_text_coordinate;
 	if (bounds)
 	{
-		if (bounds->x0 > left) left = bounds->x0;
-		if (bounds->x1 < right) right = bounds->x1;
-		if (bounds->y0 > top) top = bounds->y0;
-		if (bounds->y1 < bottom) bottom = bounds->y1;
+		if (bounds->x0 > left)
+			left = bounds->x0;
+		if (bounds->x1 < right)
+			right = bounds->x1;
+		if (bounds->y0 > top)
+			top = bounds->y0;
+		if (bounds->y1 < bottom)
+			bottom = bounds->y1;
 	}
 	if (clip)
 	{
-		if (clip->x0 > left) left = clip->x0;
-		if (clip->x1 < right) right = clip->x1;
-		if (clip->y0 > top) top = clip->y0;
-		if (clip->y1 < bottom) bottom = clip->y1;
+		if (clip->x0 > left)
+			left = clip->x0;
+		if (clip->x1 < right)
+			right = clip->x1;
+		if (clip->y0 > top)
+			top = clip->y0;
+		if (clip->y1 < bottom)
+			bottom = clip->y1;
 	}
 	if (right > left && bottom > top)
 	{
@@ -603,7 +636,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 				text_iterator_next(&iterator);
 				if (!iterator.character)
 					break;
-				if (iterator.token == _text_token_character && ((long)iterator.character < 0 || (long)iterator.character > 31))
+				if (iterator.token == _text_token_character && ((long)iterator.character < 0 || (long)iterator.character > k_last_control_character))
 				{
 					s_font_cache_flags flags = { true, true };
 					s_font_character_header *header = font_cache_get_character_header(iterator.font, iterator.character, flags);
@@ -615,16 +648,19 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 						real height = header->height;
 						real kerning = font_get_kerning(iterator.active_font, iterator.previous_character, iterator.character) * scale;
 						real offset = header->bearing_x * scale;
+						// where the character goes, without the parts outside
 						real x = position->x + offset + kerning;
 						real y = position->y - header->bearing_y * scale;
-						if (x + width > right) width = right - x;
+						if (x + width > right)
+							width = right - x;
 						if (x < left)
 						{
 							source_x = left - x;
 							x = left;
 							width -= source_x;
 						}
-						if (y + height > bottom) height = bottom - y;
+						if (y + height > bottom)
+							height = bottom - y;
 						if (y < top)
 						{
 							source_y = top - y;
@@ -635,7 +671,8 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 						{
 							dword pixel = color;
 							utf32 codepoint = { iterator.character };
-							if (text_character_is_colored_icon(codepoint)) pixel |= 0xffffff;
+							if (text_character_is_colored_icon(codepoint))
+								pixel |= k_pixel_color_mask;
 							callback((long)&iterator, iterator.font, iterator.character, pixel, shadow,
 								x, y, source_x, source_y, width, height, scale,
 								(long)g_text_draw_state.vertex_proc, g_text_draw_state.vertex_proc_parameter);
@@ -667,6 +704,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 	{
 		long first = iterator.index;
 		long justification = iterator.justification;
+		// the room for the line: the whole width with its indent, or that of a column between two tab stops
 		box2f line_bounds = { (real)bounds->left, (real)bounds->right, (real)bounds->top, (real)bounds->bottom };
 		if (g_text_draw_state.tab_stop_count > 0)
 		{
@@ -689,6 +727,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 			else
 				line_bounds.x0 += g_text_draw_state.first_line_indent * scale;
 		}
+		// the pen: the line below the one before, by the heights of the font
 		s_font_header *header = iterator.active_font;
 		position.x = *(short *)header->horizontal_inset * scale + line_bounds.x0;
 		long height = header->descending_height + line_gap;
@@ -696,17 +735,19 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 		long ascent = header->ascending_height;
 		height += ascent;
 		position.y = (ascent + height * ((short)wrapped_line + (short)line)) * scale + line_bounds.y0;
+		// how much of the text goes on this line, and where it begins
 		s_text_line_measurement measured = text_measure_line(&iterator, &position, &line_bounds, scale);
 		header = iterator.active_font;
 		switch (justification)
 		{
-		case 1:
+		case _text_justification_right:
 			position.x = line_bounds.x1 - line_bounds.x0 + line_bounds.x0 - measured.width - *(short *)header->horizontal_inset;
 			break;
-		case 2:
+		case _text_justification_center:
 			position.x = (line_bounds.x1 - line_bounds.x0 - measured.width) * 0.5f + line_bounds.x0;
 			break;
 		}
+		// draws or measures the characters
 		if (line_bounds.y1 > position.y)
 		{
 			box2f clip_bounds;
@@ -724,6 +765,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 			text_layout_line_characters(&line_bounds, clipping, (short)first, callback, &position, iterator.color, iterator.shadow_tint, text, (short)measured.index, scale);
 		}
 		iterator.index = (short)measured.index;
+		// goes on by what ended the line: no more room, a tab, a new line or another justification
 		switch (iterator.token)
 		{
 		case _text_token_character:
@@ -759,12 +801,11 @@ done:
 	}
 }
 
-// Measures a string laid out in a rectangle, as text_measure_characters does: a gets the ink bounds and b the
-// place where the text ends. Only the first 0x7ff characters count.
+// Decodes the string and measures it with text_measure_characters.
 // @retail 0x13e9c0
-void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b, real scale)
+void text_measure_string(word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds, short_rectangle2d *line_bounds, real scale)
 {
-	dword characters[0x800];
-	unicode_string_to_characters(0x800, text, characters);
-	text_measure_characters(bounds, a, b, characters, scale);
+	dword characters[k_text_character_capacity];
+	unicode_string_to_characters(k_text_character_capacity, text, characters);
+	text_measure_characters(bounds, ink_bounds, line_bounds, characters, scale);
 }

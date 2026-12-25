@@ -52,14 +52,14 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* Reads up to 11 font names and loads identical names once. The ten-file limit of g_font_loading_storage
-   is unchecked. A copy failure flags a disc error and requests the same unload as main_request_map_change
-   with NULL. Loading still proceeds from the utility drive. */
+/* Reads the names in the font table and loads each file once. Nothing checks that there is room for as many files. If
+   the fonts cannot be copied, the game reports a disc error and leaves the map, as main_request_map_change does with
+   NULL. Loading still goes on from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)
 {
-	for (long i = 0; i < 11; i++)
-		g_font_index_table[i] = -2;
+	for (long i = 0; i < k_font_table_slot_count; i++)
+		g_font_index_table[i] = k_unused_font_table_slot;
 	if (!g_fonts_loaded)
 	{
 		memset(g_font_loading_storage.entries, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
@@ -76,7 +76,7 @@ void fonts_initialize(void)
 		}
 		char path[256];
 		char table_name[256];
-		char text[0x800];
+		char text[k_font_table_text_size];
 		path[0] = 0;
 		font_table_get_name(table_name, sizeof(table_name));
 		strncpy(path, g_font_cache_directory, sizeof(path));
@@ -85,20 +85,20 @@ void fonts_initialize(void)
 		bool done;
 		bool is_loaded;
 		dword volatile text_size;
-		async_load_whole_queue_task(path, text, sizeof(text) - 1, 7, 6, &text_size, &is_loaded, &done);
+		async_load_whole_queue_task(path, text, sizeof(text) - 1, k_font_async_category, k_font_waited_read_priority, &text_size, &is_loaded, &done);
 		async_wait_until_done(&done, false);
 		if (is_loaded)
 		{
 			long font_count = 0;
 			long file_count = 0;
-			char *names[11] = {0};
+			char *names[k_font_table_slot_count] = { 0 };
 			text_size = text_size > sizeof(text) - 1 ? sizeof(text) - 1 : text_size;
 			text[text_size] = 0;
 			char *next;
 			char *token = string_next_token(text, "\t\n\r ", &next);
 			while (token)
 			{
-				if (font_count < 11)
+				if (font_count < k_font_table_slot_count)
 				{
 					long matching_index = NONE;
 					names[font_count] = token;

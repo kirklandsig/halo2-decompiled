@@ -4,6 +4,7 @@
    object's nodes, and the wind of a level. */
 
 #include "object_kinds.h"
+#include "string_handles.h"
 #include "squads.h"
 #include "scenario_squads.h"
 #include "vocalization_records.h"
@@ -72,7 +73,6 @@ enum
 	k_first_protected_line_priority = 10,
 	k_last_tie_interrupt_priority = 14,
 	k_dead_speaker_priority = 15,
-	k_dialogue_gesture_count = 12,
 	k_gesture_look_priority = 1,
 	k_dialogue_rule_group_limit = 200,
 	_dialogue_reached_cover = 138,
@@ -784,8 +784,15 @@ inline short path_get_sector_node_index(long index)
 	return result;
 }
 
+enum
+{
+	k_node_axis_count = 3,
+	k_projection_side_count = 2,
+	k_node_projection_count = k_node_axis_count * k_projection_side_count
+};
+
 /* This table reverses the coordinate permutations in g_projection_axis_order_table. */
-extern short const g_projection_inverse_axis_table[6][3] =
+extern short const g_projection_inverse_axis_table[k_node_projection_count][k_node_axis_count] =
 {
 	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 },
 	{ 1, 2, 0 }, { 1, 0, 2 }, { 0, 1, 2 }
@@ -795,7 +802,7 @@ extern short const g_projection_inverse_axis_table[6][3] =
 // @retail 0x210d10
 inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side, real *in, point3f *out)
 {
-	long index = vertical_axis * 2 + projection_side;
+	long index = vertical_axis * (long)k_projection_side_count + projection_side;
 	real z = in[g_projection_axis_order_table[index][2]];
 	real y = in[g_projection_axis_order_table[index][1]];
 
@@ -809,7 +816,7 @@ inline point3f *path_permute_node_axes(short vertical_axis, byte projection_side
 // @retail 0x210d60
 inline point3f *path_restore_node_axes(short vertical_axis, byte projection_side, real *in, point3f *out)
 {
-	long index = vertical_axis * 2 + projection_side;
+	long index = vertical_axis * (long)k_projection_side_count + projection_side;
 	real z = in[g_projection_inverse_axis_table[index][2]];
 	real y = in[g_projection_inverse_axis_table[index][1]];
 
@@ -1276,7 +1283,7 @@ void level_wind_initialize_noise(void)
 				real tc = t - previous;
 				long i;
 
-				for (i = 0; i < 3; i++)
+				for (i = 0; i < (long)(sizeof(out->n) / sizeof(out->n[0])); i++)
 				{
 					real third_difference = p3->n[i];
 					real second_difference = p2->n[i];
@@ -1343,7 +1350,7 @@ void point3d_interpolate_cubic(point3f *out, point3f const *p0, point3f const *p
 {
 	long i;
 
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < (long)(sizeof(out->n) / sizeof(out->n[0])); i++)
 	{
 		real x3 = p3->n[i];
 		real x2 = p2->n[i];
@@ -1750,11 +1757,28 @@ real vocalization_get_player_weight(long object_index)
 	return result;
 }
 
-/* The animation number in a line definition selects a gesture. Zero means no gesture. */
+// The line definition selects a slot in the table. Directed gestures can wait for a turn.
+enum e_dialogue_gesture
+{
+	_gesture_none = 0,
+	_gesture_directed_1 = 1,
+	_gesture_immediate_2 = 2,
+	_gesture_surprise_front = 3,
+	_gesture_surprise_rear = 4,
+	_gesture_directed_5 = 5,
+	_gesture_directed_6 = 6,
+	_gesture_directed_7 = 7,
+	_gesture_immediate_8 = 8,
+	_gesture_directed_9 = 9,
+	_gesture_directed_10 = 10,
+	_gesture_immediate_11 = 11,
+	k_dialogue_gesture_count
+};
+
 extern long const g_vocalization_animation_table[k_dialogue_gesture_count] =
 {
-	0, 0x0900077e, 0x05000768, 0x0e00002a, 0x0d00002b, 0x05000769,
-	0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f
+	_string_id_none, 0x0900077e, 0x05000768, _animation_surprise_front, _animation_surprise_rear,
+	0x05000769, 0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f
 };
 
 PRIVATE inline long audio_response_ticks(real seconds)
@@ -1811,19 +1835,19 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 			// A directed gesture takes precedence over the ordinary look request.
 			if (actor && !unit_animation_blocks_new_action(object_index))
 			{
-				short animation = VOCALIZATION_FIELD(definition, short, animation);
-				if (animation >= 0 && animation < k_dialogue_gesture_count)
+				short gesture = VOCALIZATION_FIELD(definition, short, animation);
+				if (gesture >= _gesture_none && gesture < k_dialogue_gesture_count)
 				{
-					switch (animation)
+					switch (gesture)
 					{
-					case 1:
-					case 3:
-					case 4:
-					case 5:
-					case 6:
-					case 7:
-					case 9:
-					case 10:
+					case _gesture_directed_1:
+					case _gesture_surprise_front:
+					case _gesture_surprise_rear:
+					case _gesture_directed_5:
+					case _gesture_directed_6:
+					case _gesture_directed_7:
+					case _gesture_directed_9:
+					case _gesture_directed_10:
 						if (other)
 						{
 							if (actor->override_priority <= k_gesture_look_priority)
@@ -1833,16 +1857,16 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 								actor->override_target_index = ((s_vocalization_context const *)context)->target_index;
 								actor->override_priority = k_gesture_look_priority;
 							}
-							// The actor plays the gesture after turning toward the target.
-							actor->unknown6c8 = g_vocalization_animation_table[VOCALIZATION_FIELD(definition, short, animation)];
-							actor->unknown6cc = true;
+							// Steering drops the gesture if it loses the look target before the turn.
+							actor->pending_animation = g_vocalization_animation_table[VOCALIZATION_FIELD(definition, short, animation)];
+							actor->requires_facing_alignment = true;
 							break;
 						}
 						// Without a target, fall through and play the gesture now.
-					case 2:
-					case 8:
-					case 11:
-						actor_request_animation(object->actor_index, g_vocalization_animation_table[animation], NULL);
+					case _gesture_immediate_2:
+					case _gesture_immediate_8:
+					case _gesture_immediate_11:
+						actor_request_animation(object->actor_index, g_vocalization_animation_table[gesture], NULL);
 						break;
 					}
 				}

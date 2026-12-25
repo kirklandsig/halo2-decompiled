@@ -43,7 +43,6 @@ enum e_spawn_zone_mode_bit
 
 enum
 {
-	k_maximum_spawn_influences = 0x80,
 	k_spawn_header_words = 2,
 	k_spawn_types_per_batch = 6,
 	k_team_designator_count = sizeof(((s_game_engine_globals *)0)->team_designators) / sizeof(short),
@@ -251,24 +250,6 @@ void spawn_influences_initialize()
 		}
 	}
 }
-
-struct s_spawn_influence
-{
-	point3f point;
-	real inner_radius;
-	real outer_radius;
-	real upper_height;
-	real lower_height;
-	real weight;
-};
-CHECK_SIZE(s_spawn_influence, 0x20);
-
-struct s_spawn_influence_list
-{
-	long count;
-	s_spawn_influence influences[k_maximum_spawn_influences];
-};
-CHECK_SIZE(s_spawn_influence_list, 0x1004);
 
 __forceinline void spawn_influence_add(s_spawn_influence_list *list, point3f const *point,
 	real inner_radius, real outer_radius, real upper_height, real lower_height, real weight)

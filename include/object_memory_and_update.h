@@ -5,7 +5,13 @@
 
 #include "base_definitions.h"
 
-void object_set_shadow_disabled(long object_index, bool flag);
+enum
+{
+	k_definition_shadow_disabled = 1,
+	k_object_shadow_disabled = 0x10000
+};
+
+void object_set_shadow_disabled(long object_index, bool disabled);
 void object_set_never_fades(long object_index, bool flag);
 void object_set_uses_scripted_lighting(long object_index, bool flag);
 void object_set_in_all_clusters(long object_index, bool flag);

@@ -11,6 +11,8 @@
 #include "voice_message_record_screen.h"
 #include "window_manager.h"
 #include "network_voice_mail.h"
+#include "network_voice.h"
+#include "local_players.h"
 #include "record_pool.h"
 
 /* The interface clock counts milliseconds. */
@@ -18,8 +20,6 @@
 
 /* The voice mail of a controller port. voice_record_voice_mail takes the longest time in milliseconds, the
    size of the buffer, the buffer, and where to report the size and the time that were recorded. */
-void voice_set_port_mode(long port, long mode);
-long voice_get_port_mode(long port);
 void voice_record_voice_mail(long port, dword maximum_time, dword buffer_size, byte *buffer, dword *size, dword *duration);
 void voice_do_work(void);
 void voice_mail_stop_if_present(long port);
@@ -36,12 +36,21 @@ enum
 	_voice_record_state_playing
 };
 
+/* The title of the screen in each of these states. */
+enum
+{
+	_text_voice_record_none = 0x13000603,
+	_text_voice_record_recording = 0x19000604,
+	_text_voice_record_recorded = 0x16000605,
+	_text_voice_record_playing = 0x18000606
+};
+
 /* Returns the next controller index or NONE after the last. */
 static __forceinline long controller_next(long controller)
 {
 	long next = NONE;
 
-	if (controller >= 0 && controller < 3)
+	if (controller >= 0 && controller < k_local_player_limit - 1)
 	{
 		next = controller + 1;
 	}
@@ -134,7 +143,7 @@ public:
 	c_voice_message_record_handler stop_playing_handler;
 	c_voice_message_record_handler done_handler;
 	/* Each flag tracks a recording to stop if the screen is destroyed. */
-	bool recording[4];
+	bool recording[k_local_player_limit];
 };
 
 // @retail 0x2c8f36
@@ -256,7 +265,7 @@ void c_voice_message_record_screen::load(void *parameters)
 	{
 		focus_first_child(&record_button);
 		port_mode = voice_get_port_mode(get_controller_index());
-		voice_set_port_mode(get_controller_index(), 3);
+		voice_set_port_mode(get_controller_index(), _voice_port_voice_mail);
 		delegate_register(&record_button.handlers, &record_handler);
 		delegate_register(&stop_button.handlers, &stop_handler);
 		delegate_register(&play_button.handlers, &play_handler);
@@ -266,7 +275,7 @@ void c_voice_message_record_screen::load(void *parameters)
 	}
 	else
 	{
-		start_animation(3);
+		start_animation(_widget_animation_close);
 	}
 }
 
@@ -290,7 +299,7 @@ void c_voice_message_record_screen::update_tree()
 	}
 	if (current == _voice_record_state_recording && !voice_mail_is_active(get_controller_index()))
 	{
-		for (long controller = 0; controller < 4; controller++)
+		for (long controller = 0; controller < k_local_player_limit; controller++)
 			recording[controller] = false;
 	stopped:
 		state = _voice_record_state_recorded;
@@ -315,16 +324,16 @@ void c_voice_message_record_screen::update_title()
 		switch (state)
 		{
 		case _voice_record_state_none:
-			string_handle = 0x13000603;
+			string_handle = _text_voice_record_none;
 			break;
 		case _voice_record_state_recording:
-			string_handle = 0x19000604;
+			string_handle = _text_voice_record_recording;
 			break;
 		case _voice_record_state_recorded:
-			string_handle = 0x16000605;
+			string_handle = _text_voice_record_recorded;
 			break;
 		case _voice_record_state_playing:
-			string_handle = 0x18000606;
+			string_handle = _text_voice_record_playing;
 			break;
 		default:
 			return;
@@ -510,7 +519,7 @@ bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 {
 	reset(controller);
-	start_animation(3);
+	start_animation(_widget_animation_close);
 	return true;
 }
 
@@ -641,7 +650,7 @@ void c_voice_message_record_screen::handle_done(s_controller_reference **control
 		finish_recording(*controller);
 		break;
 	case _voice_record_state_recorded:
-		start_animation(3);
+		start_animation(_widget_animation_close);
 		break;
 	case _voice_record_state_playing:
 		stop_playing(*controller);

@@ -65,16 +65,16 @@ void online_message_open_composer(long controller_index, long type)
 	switch (type)
 	{
 	case 1:
-		parameters.load = xbox_live_message_send_screen_load_type1;
+		parameters.load = xbox_live_message_send_screen_load_friend_request;
 		break;
 	case 2:
-		parameters.load = xbox_live_message_send_screen_load_type2;
+		parameters.load = xbox_live_message_send_screen_load_clan_invite;
 		break;
 	case 3:
-		parameters.load = xbox_live_message_send_screen_load_type3;
+		parameters.load = xbox_live_message_send_screen_load_game_invite;
 		break;
 	case 4:
-		parameters.load = xbox_live_message_send_screen_load_type4;
+		parameters.load = xbox_live_message_send_screen_load_message;
 		break;
 	}
 	if (parameters.load)
@@ -799,12 +799,12 @@ void clan_invite_begin_acceptance(long controller_index)
 bool __stdcall dialog_callback_transfer_clan_leadership(long controller_index)
 {
 	/* The member comes from the selection, but the clan id comes from the user's own slot. */
-	s_window_manager_754 selected_team;
+	s_target_clan_words selected_team;
 	s_local_clan_info team;
 	XONLINE_TEAM_MEMBER member;
 	long task_index;
 
-	window_manager_get_target_clan(&selected_team, (s_window_manager_df6 *)&member);
+	window_manager_get_target_clan(&selected_team, (s_target_clan_member_words *)&member);
 	player_slot_get_clan(controller_index, (s_local_clan_info *)&team);
 	member.TeamMemberProperties.dwPrivileges = 3;
 	task_index = online_team_member_set_rank(controller_index, &team.xuid, &member);
@@ -822,7 +822,7 @@ bool __stdcall dialog_callback_transfer_clan_leadership(long controller_index)
 void __stdcall clan_member_change_rank(long controller_index, long rank)
 {
 	s_local_clan_info team;
-	s_window_manager_754 selected_team;
+	s_target_clan_words selected_team;
 	s_target_player_selection selection;
 	XONLINE_TEAM_MEMBER member;
 	XONLINE_TEAM_MEMBER membership;
@@ -841,7 +841,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 		window_manager_get_target_player((s_target_player_selection *)&selection);
 		xuid = online_selection_get_xuid(&selection);
 		name = window_manager_get_target_gamertag((s_target_player_selection *)&selection);
-		window_manager_get_target_clan(&selected_team, (s_window_manager_df6 *)&member);
+		window_manager_get_target_clan(&selected_team, (s_target_clan_member_words *)&member);
 		have_member = member.xuidTeamMember.qwUserID != 0;
 		friends_lists_get_user(xuid, &on_friends_list, &on_clan_members_list, &flags, &title_id, &in_session, NULL);
 		may_change = (bool)((flags >> 11) & 1);

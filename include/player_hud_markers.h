@@ -4,6 +4,12 @@
 #ifndef PLAYER_HUD_MARKERS_H
 #define PLAYER_HUD_MARKERS_H
 
+enum
+{
+	k_marker_activity_lean_right = 4,
+	k_marker_activity_lean_left = 5
+};
+
 struct color3f;
 
 extern color3f *g_color_rgb_gray;

@@ -31,10 +31,8 @@ void __fastcall object_wake_with_parents(long object_index);
 /* Gets the object's position in the world, through its parent's node when it is attached. */
 point3f *__fastcall object_get_world_position(long object_index, point3f *result);
 
-/* Returns the network entity type or NONE. For attached variant objects, flag is false, so vehicles become
-   turrets (15 instead of 12) and weapons have no entity. Scenery (kind 6) needs a model with damage
-   regions or joints. */
-long __fastcall simulation_entity_type_from_definition(long tag_index, bool flag);
+// Pass false for variant children. Their vehicles become turrets and their weapons have no entity.
+long __fastcall simulation_entity_type_from_definition(long tag_index, bool is_root);
 
 /* Only the host excludes a player's machine. */
 void __stdcall simulation_event_send_excluding_player(

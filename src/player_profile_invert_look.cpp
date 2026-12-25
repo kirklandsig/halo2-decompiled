@@ -5,29 +5,13 @@
 #include "globals.h"
 #include <string.h>
 #include "main_requests.h"
+#include "local_players.h"
+#include "player_datum.h"
+#include "player_slots.h"
 
-struct s_player_profile;
-struct s_player_profile_controller_view
+enum
 {
-	byte field_0[0x24];
-	long controller_index;
-	byte field_28[0x21c - 0x28];
-};
-
-struct __declspec(align(8)) s_player_profile_look_settings
-{
-	byte field_0[0xfc];
-	dword controller_flags;
-	byte field_100[0x1e0 - 0x100];
-};
-
-struct s_player_slot_profile_view
-{
-	dword flags;
-	byte field_4[0x18 - 4];
-	byte profile[0x1e0];
-	long profile_index;
-	byte field_1fc[0xc70 - 0x1fc];
+	k_profile_invert_look_flag = 1
 };
 
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index);
@@ -40,9 +24,9 @@ void __stdcall player_slot_change_profile(long index, s_player_profile *profile,
 void __stdcall player_profile_set_invert_look(bool is_inverted)
 {
 	(void)&is_inverted;
-	__declspec(align(8)) s_player_profile_look_settings settings;
+	__declspec(align(8)) s_player_profile settings;
 	long user_index = NONE;
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		if (g_local_player_assignments->entries[i] != NONE)
 		{
@@ -53,26 +37,26 @@ void __stdcall player_profile_set_invert_look(bool is_inverted)
 	if (user_index != NONE)
 	{
 		long player_index = g_local_player_assignments->entries[user_index];
-		long slot_index = ((s_player_profile_controller_view *)g_player_records->data)[player_index & 0xffff].controller_index;
+		long slot_index = PLAYER_DATUM_AT(player_index)->controller_index;
 		if (slot_index != NONE)
 		{
-			s_player_slot_profile_view *slot = (s_player_slot_profile_view *)g_player_slots + slot_index;
+			s_player_slot_view *slot = (s_player_slot_view *)g_player_slots + slot_index;
 			long saved_profile_index;
-			if (slot && (slot->flags & 0x10))
+			if (slot && (slot->flags & _player_slot_flag_signed_in))
 			{
-				memcpy(&settings, slot->profile, 0x1e0);
+				memcpy(&settings, &slot->profile, sizeof(settings));
 				saved_profile_index = slot->profile_index;
 			}
 			else
 			{
-				memset(&settings, 0, 0x1e0);
+				memset(&settings, 0, sizeof(settings));
 				saved_profile_index = NONE;
 			}
 			if (is_inverted)
-				settings.controller_flags |= 1;
+				settings.type_flags |= (long)k_profile_invert_look_flag;
 			else
-				settings.controller_flags &= ~1;
-			player_slot_change_profile(slot_index, (s_player_profile *)&settings, saved_profile_index);
+				settings.type_flags &= ~(long)k_profile_invert_look_flag;
+			player_slot_change_profile(slot_index, &settings, saved_profile_index);
 			main_request_profile_save();
 		}
 	}

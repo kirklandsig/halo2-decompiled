@@ -3,30 +3,7 @@
 
 #include "base_definitions.h"
 #include "vehicle_contact_bounds.h"
-
-struct s_havok_component;
-
-/* Each local axis has a lower and an upper bound, in x, y, z order. */
-struct s_physics_vector_pair
-{
-	real values[6];
-};
-
-/* Bit 0 of flags indicates that the box is present. */
-struct s_physics_vector_source
-{
-	byte unknown00[0x3c];
-	dword flags;
-	byte unknown40[8];
-	s_physics_vector_pair vectors;
-};
-
-struct s_physics_vector_block
-{
-	byte unknown00[0x4c];
-	long count;
-	s_physics_vector_source *data;
-};
+#include "vehicle_tag_definition.h"
 
 /* Copies six bounds into the buffer. Returns false if the block is empty or its first element lacks a box.
    The component is unused. The parameter order matches the original's code. */
@@ -34,13 +11,13 @@ struct s_physics_vector_block
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer)
 {
 	bool result = false;
-	s_physics_vector_block const *block = (s_physics_vector_block const *)definition_physics;
-	if (block->count)
+	s_vehicle_physics_definition const *physics = (s_vehicle_physics_definition const *)definition_physics;
+	if (physics->geometry_count)
 	{
-		s_physics_vector_source *source = block->data;
-		if (source->flags & 1)
+		s_vehicle_contact_geometry *geometry = physics->geometry;
+		if (geometry->flags & k_vehicle_has_query_bounds)
 		{
-			*(s_physics_vector_pair *)buffer = source->vectors;
+			*(s_vehicle_query_bounds *)buffer = geometry->bounds;
 			result = true;
 		}
 	}

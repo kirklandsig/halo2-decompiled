@@ -12,18 +12,34 @@
 #include <stddef.h>
 #include "layout_checks.h"
 
+enum { k_object_type_hierarchy_size = 16 };
+
 /* An object type definition. There is one for each concrete type and one for each base type ("object",
    "unit", "item", "device"). Event callbacks take the object index first. Dispatch skips NULL callbacks
-   and visits base types first. Queries stop at the first answer and creation stops on failure. */
+   and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer. */
 struct s_object_type_definition
 {
 	char const *name;                     /* "object", "unit", "biped", ... */
-	long group_tag;                       /* 'obje', 'unit', 'bipd', ... */
-	short datum_size;                     /* bytes: 0x12c for "object", 0x13c for "scenery" */
+	union { long group_tag; dword group_tag_bits; }; /* 'obje', 'unit', 'bipd', ... */
+	union { short datum_size; word allocation_size; };
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	byte unknown10[0x2c - 0x10];
+	union
+	{
+		// The projectile type uses this span to count its callback slots.
+		byte unknown10[0x2c - 0x10];
+		struct
+		{
+			void (*initialize)(void);
+			void (*dispose)(void);
+			void (*map_begin)(void);
+			void (*map_end)(void);
+			void (__stdcall *on_structure_loaded)(long object_index);
+			void (__stdcall *on_structure_unloading)(long object_index);
+			void (__stdcall *adjust_placement)(void *placement);
+		};
+	};
 
 	/* A false result tells the caller to undo creation. The failed argument points to a flag
 	   that can report a memory shortage. */
@@ -65,9 +81,19 @@ struct s_object_type_definition
 	byte unknown80[4];
 
 	/* the definitions whose functions are called, base type first and this one last; NULL ends the list */
-	s_object_type_definition *type_hierarchy[16];
-	byte unknownc4[4];
+	s_object_type_definition *type_hierarchy[k_object_type_hierarchy_size];
+	s_object_type_definition *next;
 };
+CHECK_OFFSET(s_object_type_definition, group_tag_bits, 0x4);
+CHECK_OFFSET(s_object_type_definition, allocation_size, 0x8);
+CHECK_OFFSET(s_object_type_definition, initialize, 0x10);
+CHECK_OFFSET(s_object_type_definition, dispose, 0x14);
+CHECK_OFFSET(s_object_type_definition, map_begin, 0x18);
+CHECK_OFFSET(s_object_type_definition, map_end, 0x1c);
+CHECK_OFFSET(s_object_type_definition, on_structure_loaded, 0x20);
+CHECK_OFFSET(s_object_type_definition, on_structure_unloading, 0x24);
+CHECK_OFFSET(s_object_type_definition, adjust_placement, 0x28);
+CHECK_OFFSET(s_object_type_definition, next, 0xc4);
 CHECK_OFFSET(s_object_type_definition, scenario_datums_offset, 0xa);
 CHECK_OFFSET(s_object_type_definition, scenario_palette_offset, 0xc);
 CHECK_OFFSET(s_object_type_definition, scenario_datum_size, 0xe);

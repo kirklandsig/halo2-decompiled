@@ -193,7 +193,7 @@ long unicode_escape_character_lookup(word character, bool *found)
 	return result;
 }
 
-/* Converts ASCII to unicode. Characters above 0x7f become a white square (0x25a1). */
+/* Converts ASCII to unicode. Characters above 0x7f become a hollow square. */
 // @retail 0x13fc90
 void ascii_string_to_unicode(const char *source, word *destination, long maximum_count)
 {
@@ -215,7 +215,7 @@ void ascii_string_to_unicode(const char *source, word *destination, long maximum
 		}
 		else
 		{
-			*d = 0x25a1;
+			*d = k_hollow_square;
 		}
 
 		if (!*s)
@@ -375,7 +375,7 @@ bool unicode_character_is_private_use(word character)
 {
 	bool result = false;
 
-	if (character >= 0xe000 && character <= 0xf8ff)
+	if (character >= k_first_private_use_character && character <= k_last_private_use_character)
 	{
 		result = true;
 	}
@@ -400,6 +400,7 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 		bool valid = true;
 		dword lead = bytes[source_index];
 
+		/* The lead byte tells the length and has the first bits. */
 		if (!(lead & 0x80))
 		{
 			value = lead;
@@ -425,6 +426,7 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 			valid = false;
 		}
 
+		/* Each byte that follows adds six bits. */
 		if (valid)
 		{
 			for (long i = 1; valid && i < length; i++)

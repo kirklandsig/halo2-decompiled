@@ -12,6 +12,9 @@
 #include "layout_checks.h"
 #include "units.h"
 
+/* s_object_definition::runtime_flags: the object's own colors are worked out and drawn */
+enum { k_object_shows_change_colors_flag = 1 << 0 };
+
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
 {
@@ -82,16 +85,6 @@ CHECK_OFFSET(s_object_definition, preload_list, 0xb4);
 
 /* ---- unit ('unit', 0x1ec bytes) ---- */
 
-struct s_unit_definition_camera
-{
-	long camera_marker_name;                            /* +0x00 */
-	long camera_submerged_marker_name;                  /* +0x04 */
-	real pitch_auto_level;                              /* +0x08 */
-	real_bounds vertical_aim_bounds;                            /* +0x0c */
-	s_tag_array camera_tracks;                          /* +0x14, tag references */
-};
-CHECK_SIZE(s_unit_definition_camera, 0x1c);
-
 /* the damage tags for boarding a vehicle and for melee attacks */
 struct s_unit_boarding_melee
 {
@@ -124,7 +117,16 @@ CHECK_SIZE(s_unit_definition_lipsync, 0x8);
 /* the unit tag's own fields, after the object's */
 struct s_unit_struct_definition
 {
-	dword flags;                                        /* 0xbc */
+	union
+	{
+		dword flags;                                    /* 0xbc */
+		struct
+		{
+			dword : 5;
+			dword hides_attached_items : 1;
+			dword : 26;
+		};
+	};
 	short default_team;                                 /* 0xc0 */
 	short constant_sound_volume;                        /* 0xc2 */
 	s_tag_reference integrated_light_toggle;            /* 0xc4 */
@@ -351,6 +353,13 @@ CHECK_OFFSET(s_biped_definition, biped.standing_camera_height, 0x218);
 CHECK_OFFSET(s_biped_definition, biped.crouching_camera_height, 0x21c);
 CHECK_OFFSET(s_biped_definition, biped.cosine_stationary_turning_threshold, 0x24c);
 CHECK_OFFSET(s_biped_definition, biped.headshot_acceleration_scale, 0x258);
+CHECK_OFFSET(s_biped_definition, biped.camera_interpolation_start, 0x224);
+CHECK_OFFSET(s_biped_definition, biped.camera_interpolation_end, 0x228);
+CHECK_OFFSET(s_biped_definition, biped.camera_forward_movement_scale, 0x22c);
+CHECK_OFFSET(s_biped_definition, biped.camera_side_movement_scale, 0x230);
+CHECK_OFFSET(s_biped_definition, biped.camera_vertical_movement_scale, 0x234);
+CHECK_OFFSET(s_biped_definition, biped.camera_exclusion_distance, 0x238);
+CHECK_OFFSET(s_biped_definition, biped.physics.mass, 0x274);
 CHECK_OFFSET(s_biped_definition, biped.physics.flags, 0x264);
 CHECK_OFFSET(s_biped_definition, biped.physics.height_standing, 0x268);
 CHECK_OFFSET(s_biped_definition, biped.physics.height_crouching, 0x26c);

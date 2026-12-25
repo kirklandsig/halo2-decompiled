@@ -3,6 +3,11 @@
    optional hearing test filters out actors that cannot hear the event. */
 
 #include "object_kinds.h"
+#include "object_datum.h"
+#include "object_queries.h"
+#include "player_queries.h"
+#include "squads.h"
+#include <math.h>
 #include "base_definitions.h"
 #include "props.h"
 #include "actor_datum.h"
@@ -23,28 +28,33 @@
 #include "simulation_entity_create.h"
 #include "scenario_flocks.h"
 
+enum { k_squad_deaf_bit = 1 };
+
+#define k_maximum_sound_path 40.0f
+#define k_message_radius 30.0f
+#define k_stimulus_radius 40.0f
+
 /* Each bit marks a cluster that can hear events from g_ai_event_audible_source_cluster.
    The mask is reused until the source cluster changes or ai.cpp resets the source index. */
-dword g_ai_event_audible_clusters[0x10];
+dword g_ai_event_audible_clusters[k_game_cluster_mask_words];
 
-#define MACRO_46A44D(count) (((count) + 31) >> 5)
-#define BIT_VECTOR_SIZE_IN_BYTES(count) (4 * MACRO_46A44D(count))
-
-// Returns the clusters in which an event in the given cluster can be heard: sound gets there and travels
-// less than 40 units.
+// Cache the clusters reached by an unblocked sound path shorter than 40 units.
 // @retail 0x1fb940
 dword *ai_event_get_audible_clusters(short cluster_index)
 {
 	if (cluster_index != g_ai_event_audible_source_cluster)
 	{
 		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
-		short i;
+		short listener_cluster;
 
-		memset(g_ai_event_audible_clusters, 0, BIT_VECTOR_SIZE_IN_BYTES(bsp->cluster_count));
-		for (i = 0; i < bsp->cluster_count; i++)
+		memset(g_ai_event_audible_clusters, 0, (long)sizeof(dword) *
+			((bsp->cluster_count + k_cluster_bit_mask) >> k_cluster_word_shift));
+		for (listener_cluster = 0; listener_cluster < bsp->cluster_count; listener_cluster++)
 		{
-			if (!sound_cluster_pair_is_blocked(bsp, cluster_index, i) && sound_cluster_pair_distance(bsp, cluster_index, i) < 40.0f)
-				g_ai_event_audible_clusters[i >> 5] |= 1 << (i & 31);
+			if (!sound_cluster_pair_is_blocked(bsp, cluster_index, listener_cluster) &&
+				sound_cluster_pair_distance(bsp, cluster_index, listener_cluster) < k_maximum_sound_path)
+				g_ai_event_audible_clusters[listener_cluster >> (long)k_cluster_word_shift] |=
+					1 << (listener_cluster & (long)k_cluster_bit_mask);
 		}
 		g_ai_event_audible_source_cluster = cluster_index;
 	}
@@ -52,11 +62,8 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 	return g_ai_event_audible_clusters;
 }
 
-struct s_perception_origin_view;
-struct s_joint_header;
-
 // The listener must receive updates, have a cluster in the loaded structure and differ from the source.
-// A NULL clusters mask skips only the mask test. The actor still needs an audibility rating of at least 1.
+// A NULL clusters mask skips only the mask test. The actor still has to hear the sound.
 // @retail 0x1fba10
 bool ai_event_actor_can_hear(long actor_index, long source_index, s_location const *location,
 	s_ai_unit_event const *event, dword const *clusters, point3f const *point)
@@ -64,57 +71,51 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor_index != source_index && actor->is_awake && (actor->object_location.cluster_index) != NONE &&
+	if (actor_index != source_index && actor->is_awake && actor->object_location.cluster_index != NONE &&
 		actor->bsp_index == g_scenario_loaded_structure)
 	{
-		if (!clusters || (clusters[(actor->object_location.cluster_index) >> 5] & (1 << ((actor->object_location.cluster_index) & 31))))
+		if (!clusters || (clusters[actor->object_location.cluster_index >> (long)k_cluster_word_shift] &
+			(1 << (actor->object_location.cluster_index & (long)k_cluster_bit_mask))))
 		{
 			s_actor_perception_origin origin;
 			if (actor_get_perception_origin(actor_index, &origin, point))
 				result = actor_rate_audibility(actor_index, (s_perception_origin_view const *)&origin,
-					point, location, event->sound_type, 0) >= 1;
+					point, location, event->sound_type, _perception_full) >= _detection_faint;
 		}
 	}
 	return result;
 }
 
-struct s_actor_event_request
-{
-	long type;
-	long unknown4;
-	long target_index;
-};
-
-// Has an actor react to a message (the types are listed at s_ai_event_payload). The team test compares the
-// actor's team with itself, not with that of the source.
+// The hostility test uses the listener's own team on both sides.
+// Two message types count as handled without changing the actor.
 // @retail 0x1fc160
-bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_request const *request)
+bool ai_event_apply_message(long actor_index, long source_index, s_ai_event_payload const *message)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
 	if (!game_is_team_hostile(actor_get(actor_index)->team, actor->team))
 	{
-		switch (request->type)
+		switch (message->message_type)
 		{
-		case 1:
+		case _ai_message_team_incident:
 			result = false;
 			break;
-		case 2:
+		case _ai_message_accepted_2:
 			result = true;
 			break;
-		case 3:
-			actor_update_object_knowledge(actor_index, request->target_index, NONE, NONE, NONE, NONE);
+		case _ai_message_report_object:
+			actor_update_object_knowledge(actor_index, message->target_index, NONE, NONE, NONE, NONE);
 			result = true;
 			break;
-		case 4:
+		case _ai_message_accepted_4:
 			result = true;
 			break;
-		case 5:
-			joint_on_invitation_event(actor_index, (s_joint_header const *)&request->target_index);
+		case _ai_message_joint_invitation:
+			joint_on_invitation_event(actor_index, (s_joint_header const *)&message->target_index);
 			result = true;
 			break;
-		case 6:
+		case _ai_message_ally_death:
 			actor_on_ally_death(actor_index, source_index, NONE);
 			result = true;
 			break;
@@ -123,147 +124,135 @@ bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_r
 	return result;
 }
 
-// Contact refreshes an existing prop reference and makes the actor look at the unit.
-// Both perception priority and visibility are set to 3.
+// Treat contact as a close sighting and turn toward the unit. A stronger event keeps its timer.
 // @retail 0x1fc210
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 {
 	long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
 	if (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(prop_ref_index);
-		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
-		short *recent_event_type = (short *)((byte *)node + 0x1c);
-		if (*recent_event_type == NONE || *recent_event_type <= 0)
+		s_prop_datum *node = prop_ref_get(prop_ref_index);
+		s_actor_object_observation *observation = prop_state_get_from_ref(node);
+		short *recent_event_type = &node->recent_event_type;
+		if (*recent_event_type == NONE || *recent_event_type <= _prop_event_contact)
 		{
-			*recent_event_type = 0;
-			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
+			*recent_event_type = _prop_event_contact;
+			node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
-		actor_update_object_knowledge(actor_index, object_index, 4, prop_ref_index, NONE, NONE);
-		s_prop_view_fields *view = prop_node_view(node);
-		if (view)
-			*(short *)((byte *)view + 4) = 3;
+		actor_update_object_knowledge(actor_index, object_index, _knowledge_contact, prop_ref_index, NONE, NONE);
+		s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_node *)node);
+		if (tracking)
+			tracking->extra_priority = k_prop_high_priority;
 		actor_look_at_contact(actor_index, prop_ref_index);
-		node->perception_priority = 3;
-		node->visibility = 3;
-		state->has_perception_update = true;
+		node->detection_level = _detection_high;
+		node->visual_detection_level = _detection_high;
+		observation->has_perception_update = true;
 	}
 }
 
-/* Bit 1 of the squad flags blocks delivery of all event kinds, even without a hearing test. */
-struct s_event_squad
-{
-	byte unknown0[2];
-	char flags;
-	byte unknown3[0x98 - 3];
-};
-
-// Has an actor react to an event, unless its squad is deaf or it is in another part of the level.
-// prop_ref_index is its reference to the object that made the event, or NONE. Projectile impacts (kind 2) have
-// no effect here.
+// Deaf squads ignore even unfiltered messages. A projectile impact alone causes no reaction here.
 // @retail 0x1fbff0
 void ai_event_deliver_to_actor(long actor_index, long source_index, long object_index, long prop_ref_index,
 	s_ai_unit_event const *event)
 {
+	// Taking the address preserves the argument passing for the gunfire callback.
 	long const *prop_reference = &prop_ref_index;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = NULL;
+	s_prop_datum *node = NULL;
 
 	if (*prop_reference != NONE)
-		node = prop_node_get(*prop_reference);
+		node = prop_ref_get(*prop_reference);
 	bool blocked = false;
 	if (actor->squad_index != NONE)
 	{
-		s_event_squad *squad = (s_event_squad *)(g_squads->data +
-			(actor->squad_index & 0xffff) * sizeof(s_event_squad));
-		blocked = (bool)(((dword)squad->flags >> 1) & 1);
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
+			(actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		blocked = (bool)(((dword)*(char *)&squad->flags_low >> (long)k_squad_deaf_bit) & 1);
 	}
 	if (actor->is_awake && !blocked && actor->bsp_index == g_scenario_loaded_structure)
 	{
 		switch (event->stimulus_kind)
 		{
-		case 0:
-			ai_event_apply_message(actor_index, source_index, (s_actor_event_request const *)&event->data);
+		case _ai_stimulus_message:
+			ai_event_apply_message(actor_index, source_index, &event->data);
 			break;
-		case 1:
+		case _ai_stimulus_gunfire:
 			if (node)
 			{
-				s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
-				s_prop_view_fields *view = prop_node_view(node);
-				node->perception_priority = 3;
-				state->has_fired_recently = true;
-				state->has_perception_update = true;
-				if (view)
-					*(short *)((byte *)view + 2) = 3;
-				short *recent_event_type = (short *)((byte *)node + 0x1c);
-				if (*recent_event_type == NONE || *recent_event_type <= 1)
+				s_actor_object_observation *observation = prop_state_get_from_ref(node);
+				s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_node *)node);
+				node->detection_level = _detection_high;
+				observation->has_fired_recently = true;
+				observation->has_perception_update = true;
+				if (tracking)
+					tracking->object_priority = k_prop_high_priority;
+				short *recent_event_type = &node->recent_event_type;
+				if (*recent_event_type == NONE || *recent_event_type <= _prop_event_fired)
 				{
-					*recent_event_type = 1;
-					*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
+					*recent_event_type = _prop_event_fired;
+					node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 				}
 			}
 			actor_on_hearing_gunfire(actor_index, *prop_reference, source_index);
 			break;
-		case 2:
+		case _ai_stimulus_projectile_impact:
 			break;
-		case 3:
+		case _ai_stimulus_detonation:
 			actor_on_projectile_detonation(actor_index, object_index);
 			break;
-		case 4:
+		case _ai_stimulus_look_at_source:
 			actor_look_at_event_source(actor_index, object_index);
 			break;
 		}
 	}
 }
 
-long object_get_root(long object_index);
-
-// Brings an event to the members of a clump that receive updates and, with filter set, can hear it. If the
-// clump has a prop for the source, only actors with a reference to it are told, and nobody if the prop is
-// ignored. Message 1 is no event for actors: it reports an incident between two teams.
+// Team incidents go straight to the allegiance system. Other events go to the actors
+// tracking the source, or to the whole clump if the source has no prop.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
-	bool filter, dword const *clusters, s_ai_unit_event const *event)
+	bool test_hearing, dword const *clusters, s_ai_unit_event const *event)
 {
 	s_clump *clump = clump_get_by_index(clump_index);
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_slot_object_view *object = (s_slot_object_view *)headers[object_index & 0xffff].object;
-	if (event->stimulus_kind == 0 && (event->data.message_type - 1) == 0)
+	s_object_common_datum *object = (s_object_common_datum *)headers[object_index & 0xffff].object;
+	if (event->stimulus_kind == _ai_stimulus_message && (event->data.message_type - (long)_ai_message_team_incident) == 0)
 	{
-		game_allegiance_apply_team_provocation(*(short const *)((byte const *)event + 0xc),
-			*(short const *)((byte const *)event + 0xe),
-			*(short const *)((byte const *)event + 0x10));
+		game_allegiance_apply_team_provocation(event->data.attacker_team, event->data.victim_team,
+			event->data.incident_type);
 		return;
 	}
 
 	point3f position;
 	object_get_world_position(object_index, &position);
-	s_location const *location = (s_location const *)((byte *)object + 0x28);
+	s_location const *location = &object->location;
 	if (object->parent_index != NONE)
-		location = (s_location const *)((byte *)(s_slot_object_view *)headers[object_get_root(object_index) & 0xffff].object + 0x28);
+		location = &((s_object_common_datum *)headers[object_get_root(object_index) & 0xffff].object)->location;
 
+	// A known but ignored source never falls back to a clump broadcast.
 	long prop_index = clump_find_object_prop(clump_index, object_index);
 	if (prop_index != NONE)
 	{
-		s_clump_prop *prop = (s_clump_prop *)(g_props->data +
-			(prop_index & 0xffff) * sizeof(s_clump_prop));
-		if (!((s_ai_prop *)prop)->ignored_flag)
+		s_ai_prop *prop = (s_ai_prop *)(g_props->data +
+			(prop_index & 0xffff) * sizeof(s_ai_prop));
+		if (!prop->ignored_flag)
 		{
-			long node_index = prop->first_node;
+			long node_index = prop->first_node_index;
 			while (node_index != NONE)
 			{
-				s_clump_node *node = (s_clump_node *)prop_node_get(node_index);
+				s_prop_datum *node = (s_prop_datum *)prop_node_get(node_index);
 				long actor_index = node->actor_index;
 				if (actor_get(actor_index)->is_awake &&
-					(!filter || ai_event_actor_can_hear(actor_index, source_index, location, event, clusters, &position)))
+					(!test_hearing || ai_event_actor_can_hear(actor_index, source_index, location, event, clusters, &position)))
 					ai_event_deliver_to_actor(node->actor_index, source_index, object_index, node_index, event);
-				node_index = node->next;
+				node_index = node->next_for_prop;
 			}
 		}
 	}
 	else
 	{
-		struct actor_step
+		// With no prop, follow the clump's member list instead.
+		struct s_actor_step
 		{
 			static inline s_actor_view *next(long *next_index, long *current_index)
 			{
@@ -279,18 +268,14 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 		long next_index = clump->first_actor_index;
 		long current_index;
 		s_actor_view *actor;
-		while ((actor = actor_step::next(&next_index, &current_index)) != NULL)
+		while ((actor = s_actor_step::next(&next_index, &current_index)) != NULL)
 		{
 			if (actor->is_awake &&
-				(!filter || ai_event_actor_can_hear(current_index, source_index, location, event, clusters, &position)))
+				(!test_hearing || ai_event_actor_can_hear(current_index, source_index, location, event, clusters, &position)))
 				ai_event_deliver_to_actor(current_index, source_index, object_index, NONE, event);
 		}
 	}
 }
-
-#include "player_queries.h"
-#include "object_queries.h"
-#include <math.h>
 
 /* The iterator skips all clumps while the AI is inactive. */
 struct s_clump_walk
@@ -322,11 +307,10 @@ static inline s_clump *clump_walk_step(s_clump_walk *iterator)
 	return clump;
 }
 
-// Mode 0 targets invited actors and mode 1 targets the sender's clump. Higher modes reach clumps whose
-// centers are less than 36 units away for messages or 46 for other events. Mode 2 skips hostile teams
-// only when an actor sends the event. The optional hearing test applies in every mode.
+// Deliver to invitees, the sender's clump or nearby clumps. Only an actor sender
+// can exclude hostile clumps from a nearby broadcast.
 // @retail 0x1fbac0
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter,
+void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool test_hearing,
 	s_ai_unit_event *event)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
@@ -335,11 +319,13 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	s_actor_view *actor = NULL;
 	point3f position;
 
+	// An attached source uses its own position and the root object's cluster.
 	object_get_world_position(unit_index, &position);
-	s_location const *location = (s_location const *)((byte *)unit + 0x28);
+	s_location const *location = &((s_object_common_datum *)unit)->location;
 	if (unit->parent_index != NONE)
-		location = (s_location const *)(headers[object_get_root(unit_index) & 0xffff].object + 0x28);
+		location = &((s_object_common_datum *)headers[object_get_root(unit_index) & 0xffff].object)->location;
 
+	// Identify the sender and record a player shot before testing listeners.
 	if (actor_index != NONE)
 	{
 		actor = actor_get(actor_index);
@@ -351,46 +337,49 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		team = player->team;
 	}
 
-	if (event->stimulus_kind == 1 && unit->type == _object_kind_biped && unit->player_index != NONE)
+	if (event->stimulus_kind == _ai_stimulus_gunfire && unit->type == _object_kind_biped && unit->player_index != NONE)
 	{
 		s_ai_player *ai_player = ai_player_get(unit->player_index);
 		if (ai_player)
 			ai_player->last_shot_time = g_game_time_globals->game_time;
 	}
 
+	// All listeners share the same coarse cluster test.
 	dword const *clusters = NULL;
-	if (filter && location->cluster_index != NONE)
+	if (test_hearing && location->cluster_index != NONE)
 		clusters = ai_event_get_audible_clusters(location->cluster_index);
 
-	real radius = event->stimulus_kind == 0 ? 30.0f : 40.0f;
+	real radius = event->stimulus_kind == _ai_stimulus_message ? k_message_radius : k_stimulus_radius;
 
-	if (mode == 0)
+	// Invited actors and the sender's clump bypass the center distance test.
+	if (mode == _ai_dispatch_invited)
 	{
 		s_slot_target_list *joint = (s_slot_target_list *)joint_state_get(event->data.joint_index);
-		for (long i = 0; i < 10; i++)
+		for (long i = 0; i < k_maximum_joint_participants; i++)
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
 			long member_index = entry->actor_index;
-			if (member_index != NONE && entry->status == 0 &&
-				(!filter || ai_event_actor_can_hear(member_index, actor_index, location, event, clusters, &position)))
+			if (member_index != NONE && entry->status == _participant_invited &&
+				(!test_hearing || ai_event_actor_can_hear(member_index, actor_index, location, event, clusters, &position)))
 				ai_event_deliver_to_actor(member_index, actor_index, unit_index, NONE, event);
 		}
 	}
-	else if (mode == 1)
+	else if (mode == _ai_dispatch_own_clump)
 	{
 		/* The clump is read a second time to match the original's code. */
 		if (actor && actor->clump_index != NONE)
-			ai_event_notify_clump(*(long volatile *)&actor->clump_index, actor_index, unit_index, filter, clusters, event);
+			ai_event_notify_clump(*(long volatile *)&actor->clump_index, actor_index, unit_index, test_hearing, clusters, event);
 	}
-	else if (mode >= 2)
+	else if (mode >= _ai_dispatch_nearby_nonhostile)
 	{
+		// Allow for members up to one clump radius beyond the center.
 		s_clump_walk iterator;
 		s_clump *clump;
 
 		clump_walk_begin(&iterator);
 		while ((clump = clump_walk_step(&iterator)) != NULL)
 		{
-			if (actor_index != NONE && mode < 3 && team != clump->team &&
+			if (actor_index != NONE && mode < _ai_dispatch_nearby_all && team != clump->team &&
 				game_is_team_hostile(team, clump->team))
 				continue;
 
@@ -398,14 +387,14 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 			real dx = position.x - center->x;
 			real dy = position.y - center->y;
 			real dz = position.z - center->z;
-			if (sqrt(dx * dx + dy * dy + dz * dz) < radius + 6.0)
-				ai_event_notify_clump(iterator.clump_index, actor_index, unit_index, filter, clusters, event);
+			if (sqrt(dx * dx + dy * dy + dz * dz) < radius + k_clump_outer_radius)
+				ai_event_notify_clump(iterator.clump_index, actor_index, unit_index, test_hearing, clusters, event);
 		}
 	}
 
 	// Explosions disturb flocks and player shots update the global shot time even if no actor heard them.
-	if (event->stimulus_kind == 3)
+	if (event->stimulus_kind == _ai_stimulus_detonation)
 		flock_on_nearby_event(&position);
-	else if (event->stimulus_kind == 1 && ((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
+	else if (event->stimulus_kind == _ai_stimulus_gunfire && ((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
 		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

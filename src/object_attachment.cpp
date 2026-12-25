@@ -83,39 +83,22 @@
 
 enum
 {
-	k_object_header_active = 1,
-	_object_header_late_update_bit = 2,
-	k_object_header_late_update = 1 << _object_header_late_update_bit,
-	k_object_header_attached_this_tick = 0x20,
-	_object_header_in_clusters_bit = 6,
-	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,
-	k_object_header_has_parent = 0x80,
-	k_object_header_without_parent = 0x7f
-};
-
-enum
-{
 	_definition_use_parent_markers_bit = 4,
 	_definition_use_light_sphere_bit = 12,
 	k_object_has_attached_light = 0x10,
 	k_object_has_looping_sound = 0x20,
 	_object_placement_hidden_bit = 7,
-	_object_in_clusters_bit = 8,
-	k_object_in_clusters_flag = 1 << _object_in_clusters_bit,
 	_object_outside_structure_bit = 18,
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
 	_object_all_clusters_bit = 21,
 	k_object_variant_child_flag = 0x4000000,
 	_object_physics_active_bit = 6,
-	k_object_physics_at_rest = 0x100,
 	k_motion_pending_collision_damage = 8,
 	k_component_normalize_axes = 0x10000,
 	k_simulation_rest_changed = 0x400,
 	k_item_carried_flag = 1,
 	k_remove_attached_lights = 1,
-	k_add_attached_lights = 1,
-	k_scenario_object_name_count = 0x280,
-	_placement_source_created_in_game = 2
+	k_add_attached_lights = 1
 };
 
 #define k_object_iterator_signature 0x86868686
@@ -131,32 +114,6 @@ enum
 	_attachment_contrail = 3,
 	_attachment_beam_flare_or_liquid = 5
 };
-
-// Function names drive light and sound levels and the two scales of an effect.
-struct s_attachment_definition
-{
-	dword group;
-	long tag_index;
-	byte unknown08[4];
-	word tint_index;
-	byte unknown0e[2];
-	long function_name;
-	long second_function_name;
-};
-CHECK_SIZE(s_attachment_definition, 0x18);
-CHECK_OFFSET(s_attachment_definition, tint_index, 0xc);
-CHECK_OFFSET(s_attachment_definition, function_name, 0x10);
-CHECK_OFFSET(s_attachment_definition, second_function_name, 0x14);
-
-// The same slot is read by object_attachments_release.
-struct s_object_attachment_slot
-{
-	byte kind;
-	byte unknown01[3];
-	long index;
-};
-CHECK_SIZE(s_object_attachment_slot, 8);
-CHECK_OFFSET(s_object_attachment_slot, index, 4);
 
 struct s_object_name_entry
 {
@@ -504,18 +461,6 @@ void object_hide_or_show(long object_index, bool hide)
 	}
 }
 
-// Replacing a named placement advances the object identifier counter.
-struct s_object_list_view
-{
-	byte structure_loaded;
-	byte unknown01[3];
-	short active_garbage_count;
-	byte unknown06[0x18 - 6];
-	long last_identifier;
-};
-CHECK_OFFSET(s_object_list_view, active_garbage_count, 4);
-CHECK_OFFSET(s_object_list_view, last_identifier, 0x18);
-
 /* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
 // @retail 0xb7290
 void object_make_active(long object_index)
@@ -532,7 +477,7 @@ void object_make_active(long object_index)
 			if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 				havok_object_on_activation(object_index);
 			if (TEST_FIELD_BIT(object->is_on_garbage_list))
-				((s_object_list_view *)g_object_globals)->active_garbage_count++;
+				g_object_globals->active_garbage_count++;
 		}
 	}
 }
@@ -550,7 +495,7 @@ void object_make_inactive(long object_index)
 		if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 			havok_object_on_deactivation(object_index);
 		if (TEST_FIELD_BIT(object->is_on_garbage_list))
-			((s_object_list_view *)g_object_globals)->active_garbage_count--;
+			g_object_globals->active_garbage_count--;
 	}
 }
 
@@ -1117,7 +1062,7 @@ void objects_leave_structure_bsp()
 			if ((1 << header->type) & k_object_units_machines_crates_creatures_mask)
 				havok_object_on_deactivation(index);
 			if ((bool)current->is_on_garbage_list)
-				--((s_object_list_view *)g_object_globals)->active_garbage_count;
+				--g_object_globals->active_garbage_count;
 		}
 		if ((bool)iteration.object->is_in_clusters)
 			object_remove_from_clusters(index);
@@ -1130,17 +1075,10 @@ void objects_leave_structure_bsp()
 		((s_object_common_datum *)iteration.object)->location.bsp_index = g_scenario_loaded_structure;
 		iteration.object = (s_object_view *)object_advance_walk(&iteration.iterator);
 	}
-	((s_object_list_view *)g_object_globals)->structure_loaded = 0;
+	g_object_globals->structure_loaded = 0;
 }
 
 struct s_partition_location;
-struct s_object_partition_record_ab
-{
-	short type;
-	word flags;
-	point3f center;
-	real radius;
-};
 bool simulation_object_is_client_copy(long object_index);
 
 // The partition tracks the clusters reached by the sphere unless the object spans the entire map.
@@ -1292,7 +1230,7 @@ void __stdcall object_start_attachments(long object_index)
 // @retail 0xb6bb0
 void objects_enter_structure_bsp()
 {
-	((s_object_list_view *)g_object_globals)->structure_loaded = 1;
+	g_object_globals->structure_loaded = 1;
 	struct
 	{
 		s_object_view *object;
@@ -1396,13 +1334,13 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 		long type = header->type;
 		object_release_scenario_name(existing);
 		object->scenario_placement_index = NONE;
-		((s_object_list_view *)g_object_globals)->last_identifier += 1;
+		g_object_globals->last_identifier += 1;
 		object->object_type = (byte)type;
 
 		// The byte store preserves the reload of the identifier counter below.
 		((byte *)object)[offsetof(s_object_common_datum, placement_source)] = _placement_source_created_in_game;
 		object->origin_bsp_index = NONE;
-		object->identifier = ((s_object_list_view *)g_object_globals)->last_identifier;
+		object->identifier = g_object_globals->last_identifier;
 		object->bsp_policy = 0;
 	}
 	else if (existing != NONE)
@@ -1588,7 +1526,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		{
 			dword_flag_set(&object->object_flags, _object_placement_hidden_bit, false);
 			if (!(bool)((object->object_flags >> _object_in_clusters_bit) & 1) && g_object_globals &&
-				((s_object_list_view *)g_object_globals)->structure_loaded)
+				g_object_globals->structure_loaded)
 				object_add_to_clusters(child_index, 0);
 		}
 

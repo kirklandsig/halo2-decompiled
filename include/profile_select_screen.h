@@ -24,7 +24,7 @@ public:
 	virtual void bind_item_row(c_ui_widget *item, long);
 	virtual void *profile_list_get_appearance(long index);
 	/* Only visible profiles need a place in the cache. */
-	virtual void v24();
+	virtual void refresh_cached_records();
 	virtual word const *profile_list_get_display_name(long index, bool append);
 	bool profile_list_prompt_new_name(long controller);
 	void profile_list_on_selection(s_controller_reference **controller, long *item);
@@ -45,24 +45,30 @@ struct s_profile_list_entry
 	byte unknown1e4[0x248 - 0x1e4];
 };
 
-/* The sign-in screen shows four profiles at a time. Slot 0 of the list's table runs
-   the deleting destructor, which also destroys the profile selection base. */
+/* The profiles that the two lists show at a time. */
+enum
+{
+	k_profile_mode_row_count = 4,
+	k_profile_select_row_count = 6
+};
+
+/* The list of the sign-in screen (profile_mode_screen.h). */
 class c_profile_mode_list : public c_profile_selection_list_base
 {
 public:
 	c_profile_mode_list(word user_flags);
 	virtual void *get_item_data();
-	virtual long get_item_count() { return 4; }
+	virtual long get_item_count() { return k_profile_mode_row_count; }
 	virtual void *get_items(long *count);
 
-	c_ui_list_entry entries[4];
-	s_profile_list_entry profiles[4];
+	c_ui_list_entry entries[k_profile_mode_row_count];
+	s_profile_list_entry profiles[k_profile_mode_row_count];
 };
 
 struct s_profile_list_cached_entry;
 
-/* The profile selection screen shows six rows. Its 26-slot table shares the count callback
-   with the lists for friends, player actions, profile editing, variants and controller settings. */
+/* The list of the profile selection screen. The original has one function for its count and for those of the lists
+   with as many rows: friends, player actions, profile editing, variants and controller settings. */
 class c_profile_select_list : public c_profile_selection_list_base
 {
 public:
@@ -72,8 +78,8 @@ public:
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
 
-	c_ui_list_entry entries[6];
-	s_profile_list_entry items[6];
+	c_ui_list_entry entries[k_profile_select_row_count];
+	s_profile_list_entry items[k_profile_select_row_count];
 };
 
 /* The screen builds its copy of s_profile_list_entry inline to match the original's code. */

@@ -3,27 +3,26 @@
    player record keeps. Kills are scored in game_engine_defaults.cpp and teammates are marked in
    game_engine_teammate_markers.cpp. multiplayer_mode_classes.h explains the numbers of the methods. */
 
-#include <string.h>
+#include "game_loop.h"
+#include "player_datum.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_events.h"
 
-/* a player, with the index of the player it has as its target, or NONE */
-struct s_slayer_player_view
+enum
 {
-	byte unknown00[0x1b8];
-	long target_player_index;
-	byte unknown1bc[0x21c - 0x1bc];
+	_slayer_event_group = 2,
+	_slayer_opening_announcement = 0
 };
 
-/* Slayer's use of the part of the match state (stats, at +0xfc) that belongs to the game type in play */
+// Slayer clears four words of the match state reserved for the current game type.
 struct s_slayer_state
 {
-	long l0;
-	long l4;
-	long l8;
-	long lc;
+	long unknown00;
+	long unknown04;
+	long unknown08;
+	long unknown0c;
 };
 
 s_slayer_state *g_slayer_game_state;
@@ -32,22 +31,16 @@ c_kill_scoring_engine g_kill_scoring_engine_object;
 /* At startup, globals.cpp copies this pointer into g_game_engine_table. */
 c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;
 
-static inline s_slayer_player_view *player_get_2bbf(long player_index)
-{
-	return (s_slayer_player_view *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_slayer_player_view));
-}
-
-// Clears the Slayer state for the new map.
 // @retail 0x2bbf50
 bool c_kill_scoring_engine::initialize_for_map()
 {
 	s_slayer_state *state = (s_slayer_state *)&g_multiplayer_match_state->stats;
 
-	state->l0 = 0;
-	state->l4 = 0;
-	state->l8 = 0;
+	state->unknown00 = 0;
+	state->unknown04 = 0;
+	state->unknown08 = 0;
 	g_slayer_game_state = state;
-	state->lc = 0;
+	state->unknown0c = 0;
 	return true;
 }
 
@@ -55,33 +48,32 @@ bool c_kill_scoring_engine::initialize_for_map()
 // @retail 0x2bbf70
 void c_kill_scoring_engine::on_player_joined(long player_index)
 {
-	player_get_2bbf(player_index)->target_player_index = NONE;
+	PLAYER_DATUM_AT(player_index)->slayer_target_player_index = NONE;
 }
 
-// Sends the opening announcement to the player whose machine just became ready. A client in mode 4 leaves
-// this to the host.
+// The host sends the opening announcement only to the player who just became ready.
 // @retail 0x2bbfa0
-void c_kill_scoring_engine::on_player_ready(long a)
+void c_kill_scoring_engine::on_player_ready(long player_index)
 {
-	if (g_current_game->simulation_mode != 4)
+	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		s_event event;
 
-		event.type = 2;
-		event.subtype = 0;
+		event.type = _slayer_event_group;
+		event.subtype = _slayer_opening_announcement;
 		event.cause_player_index = NONE;
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
 		event.f = 0;
 		event.g = NONE;
-		event.a = a;
+		event.a = player_index;
 		simulation_event_send_game_engine(&event);
 		game_engine_event_dispatch(&event);
 	}
 }
 
-// When a player moves to another player index, the players who have that player as their target follow.
+// Keep the same target when a player changes slots.
 // @retail 0x2bc110
 void c_kill_scoring_engine::on_player_index_changed(long old_player_index, long new_player_index)
 {
@@ -92,9 +84,9 @@ void c_kill_scoring_engine::on_player_index_changed(long old_player_index, long 
 	iterator.index = NONE;
 	while (data_iterator_next_inlined(&iterator))
 	{
-		s_slayer_player_view *player = player_get_2bbf(iterator.datum_index);
+		s_player_datum *player = PLAYER_DATUM_AT(iterator.datum_index);
 
-		if (player->target_player_index == old_player_index)
-			player->target_player_index = new_player_index;
+		if (player->slayer_target_player_index == old_player_index)
+			player->slayer_target_player_index = new_player_index;
 	}
 }

@@ -34,7 +34,7 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
 			{
 				long control_index = controller->player_index;
 				s_simulation_control_packet packet;
-				if (source->take_received_control(control_index, (s_dword34 *)&packet))
+				if (source->take_received_control(control_index, &packet))
 				{
 					s_player_action action;
 					simulation_control_to_player_action(&packet, &action);

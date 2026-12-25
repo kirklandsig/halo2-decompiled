@@ -6,13 +6,15 @@
 #include <string.h>
 #include "saved_game_storage.h"
 
-// The length stops at 255 even if the text has no terminator.
+enum { k_localized_name_limit = 255 };
+
+// The length stops at k_localized_name_limit even if the text has no terminator.
 // The inline declaration matches the original code in matchmaking_screen_update_gathering.
 // @retail 0x217b70
 inline dword unicode_string_length_bounded(word const *text)
 {
 	dword length;
-	for (length = 0; length < 255; length++)
+	for (length = 0; length < k_localized_name_limit; length++)
 	{
 		if (!text[length])
 			break;
@@ -27,7 +29,7 @@ void saved_game_get_localized_name(long string_handle, long language, word *buff
 	const word *text = L"";
 	switch (string_handle)
 	{
-	case 0x1b0006e8: text = saved_game_storage_get_default_profile_name(language); break;
+	case _saved_game_label_default_profile: text = saved_game_storage_get_default_profile_name(language); break;
 	case _saved_game_label_profile: text = saved_game_type_get_profile_name(language); break;
 	case _saved_game_label_slayer: text = saved_game_type_get_slayer_name(language); break;
 	case _saved_game_label_king_of_the_hill: text = saved_game_type_get_king_of_the_hill_name(language); break;
@@ -40,6 +42,6 @@ void saved_game_get_localized_name(long string_handle, long language, word *buff
 	case _saved_game_label_territories: text = saved_game_type_get_territories_name(language); break;
 	case _saved_game_label_playlist: text = saved_game_type_get_playlist_name(language); break;
 	}
-	wcsncpy(buffer, text, 0xff);
-	buffer[0xff] = 0;
+	wcsncpy(buffer, text, k_localized_name_limit);
+	buffer[k_localized_name_limit] = 0;
 }

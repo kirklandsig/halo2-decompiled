@@ -10,7 +10,15 @@
 #include "saved_game_file_names.h"
 #include "layout_checks.h"
 
-/* Each entry stores the directory and up to 16 characters of the display name.
+/* The most characters of a save's name, without the 0 that ends it, and the room for the path of a save's directory
+   or file. */
+enum
+{
+	k_saved_game_name_length = 16,
+	k_saved_game_path_capacity = 256
+};
+
+/* Each entry stores the directory and up to k_saved_game_name_length characters of the display name.
    The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {

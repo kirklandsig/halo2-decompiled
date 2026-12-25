@@ -13,18 +13,18 @@ void unit_apply_control_state(long, void *control) { port_facing = *(vector3f *)
 
 static void port_test(void)
 {
-	byte input[0x5c];
+	s_player_action input;
 	int wrong = 0;
 
 	port_players.data = port_player;
 	port_objects.data = port_header;
 	*(byte **)(port_header + 8) = port_unit;
-	((s_tail_player *)port_player)->unit_index = NONE;
+	((s_player_datum *)port_player)->unit_index = NONE;
 	for (int i = 0; i < 6; i++)
 	{
-		memset(input, 0, sizeof(input));
-		memcpy(input + 4, port_aims[i], 8);
-		player_apply_action_to_unit(0, 0, input);
+		memset(&input, 0, sizeof(input));
+		memcpy(&input.facing_yaw, port_aims[i], 8);
+		player_apply_action_to_unit(0, 0, &input);
 		wrong += memcmp(&port_facing, &port_aims[i][2], 12) != 0;
 	}
 	printf("%d of 6 directions otherwise than the console's\n", wrong);

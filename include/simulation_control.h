@@ -58,8 +58,8 @@ struct s_simulation_control_packet
 		real facing_pitch;
 		long facing_pitch_bits;
 	};
-	long throttle_i_bits;
-	long throttle_j_bits;
+	union { real throttle_i; long throttle_i_bits; };
+	union { real throttle_j; long throttle_j_bits; };
 	union
 	{
 		word buttons;
@@ -74,6 +74,7 @@ struct s_simulation_control_packet
 	union
 	{
 		bool trigger_active[k_unit_hand_count][k_weapon_trigger_slots];
+		bool triggers[k_unit_hand_count * k_weapon_trigger_slots];
 		byte trigger_flags[k_unit_hand_count * k_weapon_trigger_slots];
 	};
 	bool send_aim_target;
@@ -84,7 +85,7 @@ struct s_simulation_control_packet
 		bool did_dry_fire[k_unit_hand_count];
 		byte dry_fire[k_unit_hand_count];
 	};
-	byte motion_sensor_active;
+	union { bool motion_sensor_active_bool; byte motion_sensor_active; };
 	byte unknown33[0x1];
 };
 CHECK_SIZE(s_simulation_control_packet, 0x34);
@@ -93,7 +94,9 @@ CHECK_OFFSET(s_simulation_control_packet, facing_yaw_bits, 0x0);
 CHECK_OFFSET(s_simulation_control_packet, facing_pitch, 0x4);
 CHECK_OFFSET(s_simulation_control_packet, facing_pitch_bits, 0x4);
 CHECK_OFFSET(s_simulation_control_packet, throttle_i_bits, 0x8);
+CHECK_OFFSET(s_simulation_control_packet, throttle_i, 0x8);
 CHECK_OFFSET(s_simulation_control_packet, throttle_j_bits, 0xc);
+CHECK_OFFSET(s_simulation_control_packet, throttle_j, 0xc);
 CHECK_OFFSET(s_simulation_control_packet, buttons, 0x10);
 CHECK_OFFSET(s_simulation_control_packet, low_buttons, 0x10);
 CHECK_OFFSET(s_simulation_control_packet, weapons, 0x12);
@@ -101,10 +104,30 @@ CHECK_OFFSET(s_simulation_control_packet, zoom_level, 0x16);
 CHECK_OFFSET(s_simulation_control_packet, zoom_bits, 0x16);
 CHECK_OFFSET(s_simulation_control_packet, trigger_active, 0x18);
 CHECK_OFFSET(s_simulation_control_packet, trigger_flags, 0x18);
+CHECK_OFFSET(s_simulation_control_packet, triggers, 0x18);
 CHECK_OFFSET(s_simulation_control_packet, send_aim_target, 0x1c);
 CHECK_OFFSET(s_simulation_control_packet, aim_target, 0x20);
 CHECK_OFFSET(s_simulation_control_packet, did_dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active, 0x32);
+CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active_bool, 0x32);
+
+// A driver reports the vehicle. The receiver resolves the entity before applying motion.
+struct s_player_object_motion
+{
+	long entity_identifier;
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	vector3f linear_velocity;
+	vector3f angular_velocity;
+};
+CHECK_SIZE(s_player_object_motion, 0x40);
+CHECK_OFFSET(s_player_object_motion, entity_identifier, 0);
+CHECK_OFFSET(s_player_object_motion, position, 0x4);
+CHECK_OFFSET(s_player_object_motion, forward, 0x10);
+CHECK_OFFSET(s_player_object_motion, up, 0x1c);
+CHECK_OFFSET(s_player_object_motion, linear_velocity, 0x28);
+CHECK_OFFSET(s_player_object_motion, angular_velocity, 0x34);
 
 #endif

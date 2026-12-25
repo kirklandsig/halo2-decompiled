@@ -8,10 +8,70 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-enum { _unit_pickup_ammunition = 1 };
+enum e_unit_pickup_type
+{
+	_unit_takes_weapon = 0,
+	_unit_takes_ammunition,
+	_unit_takes_grenade,
+	_unit_takes_powerup,
+	_unit_meets_blocked_teleporter
+};
 
-/* Type 0 is a weapon, 1 ammunition, 2 a grenade, 3 equipment that acts at once and 4 a blocked
-   teleporter. Only an ammunition pickup carries the round count. */
+enum e_damage_section_response_kind
+{
+	_damage_section_destroy = 0,
+	_damage_section_delay_effect = 1
+};
+
+// The section and response select a region and a stage of its destruction.
+struct s_damage_section_response_event_data
+{
+	long section_index;
+	long response_index;
+	long kind;
+};
+CHECK_SIZE(s_damage_section_response_event_data, 0xc);
+
+// The attacker is a player slot or NONE. The stream omits bits 0 and 8 and unknown04.
+struct s_damage_aftermath_event_data
+{
+	long damage_definition_index;
+	long unknown04;
+	short attacker_slot_index;
+	union { bool has_direction; byte has_direction_byte; };
+	byte unknown0b;
+	vector3f direction;
+	real damage_scale;
+	real player_effect_scale;
+	union
+	{
+		dword flags;
+		struct
+		{
+			dword flag0 : 1;
+			dword was_shield_depleted : 1;
+			dword is_area_damage : 1;
+			dword has_base_damage : 1;
+			dword is_friendly_fire : 1;
+			dword suppresses_reactions : 1;
+			dword is_instant_kill : 1;
+			dword hit_lethal_region : 1;
+			dword flag8 : 1;
+			dword is_outside_blast : 1;
+		};
+	};
+	real shield_damage;
+	real body_damage;
+	short reaction_animation_index;
+	short hit_node_index;
+	union { long reaction_type; dword reaction_type_bits; };
+	byte damage_kind_and_modifier;
+};
+CHECK_SIZE(s_damage_aftermath_event_data, 0x38);
+CHECK_OFFSET(s_damage_aftermath_event_data, flags, 0x20);
+CHECK_OFFSET(s_damage_aftermath_event_data, damage_kind_and_modifier, 0x34);
+
+// Only an ammunition pickup carries the round count.
 struct s_unit_pickup_event_data
 {
 	short type;

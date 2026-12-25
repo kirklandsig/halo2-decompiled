@@ -8,15 +8,13 @@
 #include "units.h"
 #include "player_datum.h"
 #include "unit_record.h"
-#include "camera_storage.h"
 #include "globals.h"
-#include "slot_handler.h"
+#include "player_control_gamepad_input.h"
+#include "vehicle_tag_definition.h"
+#include "x87_round.h"
 #include "object_markers.h"
 #include "data_array.h"
-
-#include "projection_storage.h"
 #include "view_context_storage.h"
-
 #include "hud_prompts_and_item_messages.h"
 #include "new_hud_state_and_layouts.h"
 #include "hud_message_display.h"
@@ -42,6 +40,7 @@
 #include "interface_quads.h"
 #include "cutscene_state.h"
 #include "biped_airborne.h"
+#include "render_view_records.h"
 
 // Depletion means an empty battery or a first magazine with capacity and no rounds loaded or in reserve.
 // @retail 0x1916dc
@@ -145,41 +144,6 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long player_i
 	}
 }
 
-/* What a player can do with the object in reach (s_target_candidate::priority). */
-enum e_interaction_kind
-{
-	_interaction_none = 0,
-	_interaction_weapon,
-	_interaction_trade_weapons,
-	_interaction_control,
-	_interaction_first_seat_kind,
-	_interaction_second_seat_kind,
-	_interaction_third_seat_kind,
-	_interaction_objective_weapon,
-	_interaction_flip_vehicle
-};
-
-/* For a weapon, the flags tell which hand can take it or swap for it. */
-enum e_interaction_weapon_flags
-{
-	k_interaction_pickup_flag = 1 << 0,
-	k_interaction_swap_flag = 1 << 1,
-	k_interaction_second_hand_pickup_flag = 1 << 2,
-	k_interaction_second_hand_swap_flag = 1 << 3
-};
-
-/* The object in reach of a player. For a seat, the two bytes starting at flags hold its index. */
-struct s_target_candidate
-{
-	short priority;
-	byte flags;
-	byte unknown03;
-	long object_index;
-};
-
-/* Where the interaction target of the first local player lies in g_player_control_globals. */
-enum { k_player_control_target_offset = 0x80 };
-
 /* A prompt is known by the index of its object plus one of these. A new key starts the flash of the prompt
    anew. The keys of the respawn messages stand alone. */
 enum e_hud_prompt_key
@@ -219,32 +183,22 @@ enum
 	_hud_string_respawn_blocked_7 = 0x1b0006a9
 };
 
-/* Bits of s_unit_seat_definition::flag_bits. */
 enum
 {
-	_seat_can_steer_bit = 2,
 	_seat_controls_weapon_bit = 3,
-	_seat_is_boarding_seat_bit = 11
+	k_player_control_target_offset = offsetof(s_player_control_globals_view, entries) +
+		offsetof(s_player_control_action_state, interaction_targets)
 };
 
-/* The prompt that offers to turn a vehicle over, in the vehicle's tag. */
-enum { k_vehicle_flip_prompt_offset = 0x21c };
-
-enum { k_weapon_slot_count = sizeof(((s_unit_record *)0)->weapon_object_indices) / sizeof(long) };
-
-struct s_hud_prompt_object_header
+// Inlining the pool expression by hand changes the code of the prompt switch.
+static __forceinline s_object_common_datum *hud_prompt_get_object(long index)
 {
-	byte unknown00[8];
-	byte *object;
-};
-
-static __forceinline byte *hud_prompt_get_object(long index)
-{
-	return ((s_hud_prompt_object_header *)g_object_headers->data)[index & 0xffff].object;
+	return OBJECT_DATUM_AT(index);
 }
+
 static __forceinline byte *hud_prompt_get_object_definition(long index)
 {
-	return g_tag_instances[((s_object_common_datum *)hud_prompt_get_object(index))->definition_index & 0xffff].bytes;
+	return g_tag_instances[hud_prompt_get_object(index)->definition_index & 0xffff].bytes;
 }
 
 // Chooses the prompt for what the player can do now. A player who waits to respawn is told why. The current
@@ -253,10 +207,15 @@ static __forceinline byte *hud_prompt_get_object_definition(long index)
 // @retail 0x19188c
 void hud_update_action_prompt(long user_index)
 {
+	// Keep the returned index in a stack slot for the player lookup.
 	long const &player_index = player_get_index(user_index);
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	short respawn_block_reason = ((s_players_globals *)g_local_player_assignments)->respawn_block_reason;
-	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals + user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
+	// Keep the byte address here. Indexing a typed control array changes the stack layout.
+	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
+		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
+
+	// While the player waits to respawn, only the reason for the delay can supply a prompt.
 	if (respawn_block_reason != 0 && player->unit_index == NONE)
 	{
 		switch (respawn_block_reason)
@@ -281,7 +240,7 @@ void hud_update_action_prompt(long user_index)
 		return;
 	}
 
-	/* Nothing in reach: the actions of a boarding seat, or a change of weapon. */
+	// With nothing in reach, check what the player can do from the current seat.
 	if (candidate->priority == _interaction_none)
 	{
 		long unit_index = player->unit_index;
@@ -291,18 +250,22 @@ void hud_update_action_prompt(long user_index)
 		}
 		else
 		{
-			long primary = unit_inventory_weapon_index(player->unit_index, ((s_unit_record *)hud_prompt_get_object(player->unit_index))->current_weapon_index);
-			long secondary = unit_inventory_weapon_index(player->unit_index, ((s_unit_record *)hud_prompt_get_object(player->unit_index))->secondary_weapon_index);
+			long primary = unit_inventory_weapon_index(player->unit_index,
+				((s_unit_record *)hud_prompt_get_object(player->unit_index))->current_weapon_index);
+			long secondary = unit_inventory_weapon_index(player->unit_index,
+				((s_unit_record *)hud_prompt_get_object(player->unit_index))->secondary_weapon_index);
 			long message = 0;
 			s_unit_record *unit = (s_unit_record *)hud_prompt_get_object(unit_index);
-			bool allow_weapons = true;
+			bool allow_weapon_switch = true;
+
+			// Steering or controlling a gun blocks the weapon suggestion. Boarding takes priority.
 			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 			{
 				s_unit_definition *parent = (s_unit_definition *)hud_prompt_get_object_definition(unit->parent_index);
 				s_unit_seat_definition *seat = (s_unit_seat_definition *)parent->unit.seats.address + unit->parent_seat_index;
 				dword flags = seat->flag_bits;
-				allow_weapons = !((bool)((flags >> _seat_controls_weapon_bit) & 1) || (bool)((flags >> _seat_can_steer_bit) & 1));
-				if ((bool)((flags >> _seat_is_boarding_seat_bit) & 1))
+				allow_weapon_switch = !((bool)((flags >> _seat_controls_weapon_bit) & 1) || (bool)((flags >> _seat_steer_bit) & 1));
+				if ((bool)((flags >> _seat_boarding_bit) & 1))
 				{
 					if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 && seat->grenade_marker_name)
 					{
@@ -313,17 +276,21 @@ void hud_update_action_prompt(long user_index)
 					long seat_message = seat->boarding_message;
 					if (message)
 					{
-						hud_prompt_set_from_string(user_index, message, (unit->parent_index & 0xffff) + k_prompt_key_board_with_grenade, g_hud_tag_settings->alternate_prompt_sound);
+						hud_prompt_set_from_string(user_index, message,
+							(unit->parent_index & 0xffff) + k_prompt_key_board_with_grenade, g_hud_tag_settings->alternate_prompt_sound);
 						return;
 					}
 					if (seat_message)
 					{
-						hud_prompt_set_from_string(user_index, seat_message, (unit->parent_index & 0xffff) + k_prompt_key_board, g_hud_tag_settings->alternate_prompt_sound);
+						hud_prompt_set_from_string(user_index, seat_message,
+							(unit->parent_index & 0xffff) + k_prompt_key_board, g_hud_tag_settings->alternate_prompt_sound);
 						return;
 					}
 				}
 			}
-			if (primary != NONE && allow_weapons)
+
+			// Offer the first usable spare when every held weapon has run out.
+			if (primary != NONE && allow_weapon_switch)
 			{
 				byte status[sizeof(s_weapon_status)];
 				weapon_get_status(primary, (s_weapon_status *)status);
@@ -335,7 +302,7 @@ void hud_update_action_prompt(long user_index)
 				}
 				if (depleted)
 				{
-					for (long i = 0; i < k_weapon_slot_count; i++)
+					for (long i = 0; i < k_unit_weapon_slot_count; i++)
 					{
 						long weapon = unit->weapon_object_indices[i];
 						if (weapon != NONE && weapon != primary && weapon != secondary)
@@ -343,7 +310,8 @@ void hud_update_action_prompt(long user_index)
 							weapon_get_status(weapon, (s_weapon_status *)status);
 							if (!weapon_status_is_depleted((s_weapon_status *)status))
 							{
-								hud_prompt_set_from_string(user_index, ((s_item_message_definition *)hud_prompt_get_object_definition(weapon))->switch_prompt,
+								hud_prompt_set_from_string(user_index,
+									((s_item_message_definition *)hud_prompt_get_object_definition(weapon))->switch_prompt,
 									(weapon & 0xffff) + k_prompt_key_switch_weapon, g_hud_tag_settings->alternate_prompt_sound);
 								return;
 							}
@@ -357,29 +325,31 @@ void hud_update_action_prompt(long user_index)
 		return;
 	}
 
-	/* What the object in reach offers. */
+	// The target carries a seat index for entry and hand flags for pickups.
 	switch (candidate->priority)
 	{
 	case _interaction_flip_vehicle:
 		if (player_interaction_target_has_type(candidate, k_object_vehicle_flag))
 		{
 			long object_index = candidate->object_index;
-			hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(object_index) + k_vehicle_flip_prompt_offset),
+			hud_prompt_set_from_string(user_index,
+				((s_vehicle_tag_definition *)hud_prompt_get_object_definition(object_index))->flip_prompt,
 				(object_index & 0xffff) + k_prompt_key_flip_vehicle, g_hud_tag_settings->prompt_sound);
 		}
 		break;
-	case _interaction_first_seat_kind:
-	case _interaction_second_seat_kind:
-	case _interaction_third_seat_kind:
+	case _interaction_friendly_occupied_seat:
+	case _interaction_available_seat:
+	case _interaction_boarding_seat:
 		if (player_interaction_target_has_type(candidate, k_object_unit_mask))
 		{
 			long object_index = candidate->object_index;
 			s_unit_definition *definition = (s_unit_definition *)hud_prompt_get_object_definition(object_index);
-			long seat = *(short *)&candidate->flags;
+			long seat_index = candidate->seat_index;
 			long message = 0;
-			if (seat >= 0 && seat < definition->unit.seats.count)
-				message = ((s_unit_seat_definition *)definition->unit.seats.address)[seat].entry_message;
-			hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + k_prompt_key_seat, g_hud_tag_settings->prompt_sound);
+			if (seat_index >= 0 && seat_index < definition->unit.seats.count)
+				message = ((s_unit_seat_definition *)definition->unit.seats.address)[seat_index].entry_message;
+			hud_prompt_set_from_string(user_index, message,
+				(object_index & 0xffff) + k_prompt_key_seat, g_hud_tag_settings->prompt_sound);
 		}
 		break;
 	case _interaction_control:
@@ -388,22 +358,26 @@ void hud_update_action_prompt(long user_index)
 			long object_index = candidate->object_index;
 			long message = control_get_prompt_text(object_index);
 			if (message)
-				hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + k_prompt_key_control, g_hud_tag_settings->prompt_sound);
+				hud_prompt_set_from_string(user_index, message,
+					(object_index & 0xffff) + k_prompt_key_control, g_hud_tag_settings->prompt_sound);
 		}
 		break;
 	// An ally offers the weapon in its primary hand for trade.
 	case _interaction_trade_weapons:
 		if (object_try_get(candidate->object_index, k_object_unit_mask))
 		{
-			long weapon = unit_inventory_weapon_index(candidate->object_index, ((s_unit_record *)hud_prompt_get_object(candidate->object_index))->current_weapon_index);
+			long weapon = unit_inventory_weapon_index(candidate->object_index,
+				((s_unit_record *)hud_prompt_get_object(candidate->object_index))->current_weapon_index);
 			if (weapon != NONE)
 			{
 				long message = ((s_item_message_definition *)hud_prompt_get_object_definition(weapon))->trade_prompt;
 				if (message && message != NONE)
-					hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + k_prompt_key_trade, g_hud_tag_settings->prompt_sound);
+					hud_prompt_set_from_string(user_index, message,
+						(candidate->object_index & 0xffff) + k_prompt_key_trade, g_hud_tag_settings->prompt_sound);
 			}
 		}
 		break;
+	// A second hand changes both the text and the sound of the pickup prompt.
 	case _interaction_weapon:
 	case _interaction_objective_weapon:
 		if (player_interaction_target_has_type(candidate, k_object_weapon_flag))
@@ -465,11 +439,11 @@ void hud_update_action_prompt(long user_index)
 
 void hud_draw_teammate_markers(long local_player_index);
 
-#include "render_view_records.h"
-
-struct s_bitmap_view;
-struct s_bitmap_element;
-struct s_bitmap_screen_position { short x, y; };
+struct s_bitmap_screen_position
+{
+	short x;
+	short y;
+};
 
 /* The place of the teammate marker in the interface tag list of the globals tag. */
 enum { _interface_tag_teammate_marker = 9 };
@@ -477,8 +451,7 @@ enum { _interface_tag_teammate_marker = 9 };
 /* The marker stands this far above the head, in world units. */
 #define k_teammate_marker_height 0.3f
 
-/* The marker loses height with its distance: all of it at a hundredth of the view's depth, but never less than
-   the least visible part. */
+// Scale the marker over the first hundredth of the depth range, keeping a small part visible beyond it.
 #define k_teammate_marker_depth_scale 100.0f
 #define k_teammate_marker_least_fraction 0.075f
 
@@ -502,7 +475,9 @@ void hud_draw_teammate_marker(long player_index)
 			s_bitmap_screen_position screen;
 			screen.x = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
 			screen.y = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
-			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) * k_teammate_marker_depth_scale) / (g_render_view_storage.camera.far_distance - g_render_view_storage.camera.near_distance);
+			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) *
+				k_teammate_marker_depth_scale) /
+				(g_render_view_storage.camera.far_distance - g_render_view_storage.camera.near_distance);
 			if (fraction < k_teammate_marker_least_fraction)
 				fraction = k_teammate_marker_least_fraction;
 			else if (fraction > 1.0f)
@@ -548,7 +523,7 @@ void hud_draw_for_current_player(void)
 void hud_draw_teammate_markers(long local_player_index)
 {
 	long player_index = player_get_index(local_player_index);
-	byte *player = g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum);
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	if (g_current_game->game_type == _game_state_campaign && !cutscene_is_playing())
 	{
 		s_data_datum_iterator iterator;
@@ -557,14 +532,14 @@ void hud_draw_teammate_markers(long local_player_index)
 		iterator.datum_index = NONE;
 		while (data_datum_iterator_next(&iterator))
 		{
-			byte *other = iterator.datum;
+			s_player_datum *other = (s_player_datum *)iterator.datum;
 			bool is_opponent;
 			// The second campaign check matches the original's code.
 			if (g_current_game->game_type == _game_state_campaign)
-				is_opponent = other[offsetof(s_player_datum, team)] != player[offsetof(s_player_datum, team)];
+				is_opponent = other->team_byte != player->team_byte;
 			else
-				is_opponent = game_engine_is_opposing_team((signed char)other[offsetof(s_player_datum, team)], (signed char)player[offsetof(s_player_datum, team)]);
-			if (iterator.datum_index != player_index && !is_opponent && *(long *)(other + offsetof(s_player_datum, unit_index)) != NONE)
+				is_opponent = game_engine_is_opposing_team((signed char)other->team_byte, (signed char)player->team_byte);
+			if (iterator.datum_index != player_index && !is_opponent && other->unit_index != NONE)
 				hud_draw_teammate_marker(iterator.datum_index);
 		}
 	}

@@ -61,7 +61,7 @@ struct s_firing_position_request
 	real attractor_radius;
 	bool allows_traversing_attractor;
 	bool checks_hazard_clearance;
-	byte unknown052;
+	union { byte unknown052; bool retreat_search_flag; };
 	bool needs_target_path;
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;
@@ -115,6 +115,7 @@ CHECK_OFFSET(s_firing_position_request, last_detection_time, 0xc);
 CHECK_OFFSET(s_firing_position_request, allows_visible_points, 0x10);
 CHECK_OFFSET(s_firing_position_request, maximum_distance, 0x1c);
 CHECK_OFFSET(s_firing_position_request, explicit_point, 0x24);
+CHECK_OFFSET(s_firing_position_request, retreat_search_flag, 0x52);
 CHECK_OFFSET(s_firing_position_request, explicit_location, 0x30);
 CHECK_OFFSET(s_firing_position_request, explicit_location.sector_index, 0x40);
 CHECK_OFFSET(s_firing_position_request, explicit_cluster_index, 0x44);

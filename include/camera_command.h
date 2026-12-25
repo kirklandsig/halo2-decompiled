@@ -34,7 +34,9 @@ enum e_camera_command_flags
 	_camera_command_ignores_walls_bit = 4,
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
 	k_camera_command_cuts_flag = 1 << _camera_command_cuts_bit,
-	k_camera_command_ignores_walls_flag = 1 << _camera_command_ignores_walls_bit
+	k_camera_command_ignores_walls_flag = 1 << _camera_command_ignores_walls_bit,
+	k_camera_command_holds_blend_flag = 1 << 5,       /* the blend stands still */
+	k_camera_command_uses_object_matrix_flag = 1 << 6 /* position and axes are relative to object_matrix */
 };
 
 /* The channels of a view. Each can take its own time for the blend. */
@@ -70,7 +72,8 @@ struct s_observer_command
 	vector3f forward;
 	vector3f up;
 	vector3f velocity;
-	byte unknown50[0x88 - 0x50];
+	transform4x3f object_matrix;
+	long object_index;
 	real timer;
 	byte channel_flags[8];
 	real channel_timers[k_camera_channel_count];
@@ -78,6 +81,7 @@ struct s_observer_command
 CHECK_SIZE(s_observer_command, 0xac);
 CHECK_OFFSET(s_observer_command, distance, 0x24);
 CHECK_OFFSET(s_observer_command, velocity, 0x44);
+CHECK_OFFSET(s_observer_command, object_index, 0x84);
 CHECK_OFFSET(s_observer_command, timer, 0x88);
 CHECK_OFFSET(s_observer_command, channel_timers, 0x94);
 

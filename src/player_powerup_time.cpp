@@ -1,70 +1,54 @@
 // @flags /O2 /arch:SSE /Gr
-/* The time that a player's two timed power-ups have left, in ticks. Effect 0 is active camouflage. */
+// A timer starts an effect once. Later requests can add time or guarantee a minimum duration.
 
-#include "base_definitions.h"
 #include "globals.h"
+#include "game_loop.h"
+#include "player_datum.h"
 #include "player_powerup_time.h"
+#include "unit_record.h"
+#include "unit_player_and_surface_entities.h"
 #include "game_engine_shared_rules.h"
 
-struct s_effect_player
+// Keep the stride on the typed pointer. Byte arithmetic changes how the timer is addressed.
+static inline s_player_datum *effect_player_get(long player_index)
 {
-    byte unknown00[0x2c];
-    long unit_index;
-    byte unknown30[0x198 - 0x30];
-    short effect_timers[2];
-    byte unknown19c[0x21c - 0x19c];
-};
-
-struct s_effect_unit
-{
-    byte unknown00[0x134];
-    dword state_flags;
-};
-
-struct s_effect_object_header
-{
-    byte unknown00[8];
-    s_effect_unit *object;
-};
-
-static inline s_effect_player *effect_player_get(long player_index)
-{
-    return (s_effect_player *)g_player_records->data + (player_index & 0xffff);
+	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
 }
 
-static inline s_effect_unit *effect_unit_get(long object_index)
+// Passing the index to the helper keeps the unit read ahead of the object pool lookup.
+static inline s_unit_record *effect_unit_get(long object_index)
 {
-    return ((s_effect_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return UNIT_RECORD_AT(object_index);
 }
 
-// Returns false without adding time if effect 0 is requested while unit flag bit 3 indicates camouflage.
-// Otherwise adds ticks in all modes and starts an idle effect. Outside multiplayer, a running camouflage
-// timer also restores the unit's camouflage flags.
+// Active camouflage blocks another pickup. Outside multiplayer a running timer can
+// restore camouflage if the unit has lost it.
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {
+	// Taking the address keeps the tick count on the stack for the original compiler.
 	short const *ticks_reference = &ticks;
-	s_effect_player *player = effect_player_get(player_index);
-	if (effect == 0)
+	s_player_datum *player = effect_player_get(player_index);
+	if (effect == s_player_datum::k_active_camouflage_effect)
 	{
-		s_effect_unit *unit = (s_effect_unit *)effect_unit_get(player->unit_index);
-		if ((bool)((unit->state_flags >> 3) & 1))
+		s_unit_record *unit = effect_unit_get(player->unit_index);
+		if ((bool)((unit->state_flags >> (long)_unit_camouflage_active_bit) & 1))
 			return false;
 	}
 	short *timer = &player->effect_timers[effect];
 	if (*timer == 0)
 		player_powerup_effect_begin(player_index, effect);
-	else if (g_current_game->game_type != 2)
+	else if (g_current_game->game_type != _game_state_multiplayer)
 		player_extend_timed_effect(player_index, effect);
 	*timer += *ticks_reference;
 	return true;
 }
 
-// Starts a timed power-up if it is not running, and makes it last at least the given number of ticks.
+// Renewing a timed power-up never shortens its remaining time.
 // @retail 0x1520a0
 void player_powerup_ensure_time(long player_index, short effect, short ticks)
 {
-	s_effect_player *player = effect_player_get(player_index);
+	s_player_datum *player = effect_player_get(player_index);
 	if (player->effect_timers[effect] == 0)
 		player_powerup_effect_begin(player_index, effect);
 	player->effect_timers[effect] = player->effect_timers[effect] > ticks ? player->effect_timers[effect] : ticks;

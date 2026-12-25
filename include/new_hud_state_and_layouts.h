@@ -38,8 +38,8 @@ void __fastcall new_hud_set_colored_player(long player_index);
 void __fastcall new_hud_allocate_state(void);
 
 /* Reads the local or rival score, variant name or clock from the status being loaded or drawn. A missing
-   status or unknown string handle gives an empty string. */
-void __fastcall new_hud_get_score_text(long string_handle, s_name_buffer *buffer);
+   status or any other character than their e_text_token gives an empty string. */
+void __fastcall new_hud_get_score_text(long text_token, s_name_buffer *buffer);
 
 /* Tells whether the HUD is drawn in the current view: it is switched on, no campaign modifier takes it away,
    and the view is first-person, following or the observer's. */

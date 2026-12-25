@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* What the ai does when another structure bsp is loaded: which squads and actors take part in it, and the
-   start of its pathfinding bindings and flocks. */
+// Reassign actors and rebuild paths and flocks when the active structure BSP changes.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -16,113 +15,110 @@
 #include "vocalization_selection.h"
 #include "scenario_flocks.h"
 
-/* Flag 0x80 marks an active squad. */
-struct s_ai_bsp_squad_view
-{
- byte field_0[2];
- char flags;
- byte field_3[0x28 - 3];
- short suspension_delay_ticks;
- byte field_2a[0x7e - 0x2a];
- short bsp_index;
- byte field_80[0x98 - 0x80];
-};
-
 struct s_ai_bsp_squad_iterator
 {
- byte *squad;
- s_record_pool_iterator records;
- long squad_index;
+	s_squad_datum *squad;
+	s_record_pool_iterator records;
+	long squad_index;
 };
 
 PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *iterator)
 {
- if (g_ai_shared_state->active)
- {
-  iterator->records.data = g_squads;
-  iterator->records.index = NONE;
- }
+	if (g_ai_shared_state->active)
+	{
+		iterator->records.data = g_squads;
+		iterator->records.index = NONE;
+	}
 }
 
 /* Returns the next squad, or NULL at the end or while the AI is off. */
-PRIVATE __forceinline byte *ai_bsp_next_squad(s_ai_bsp_squad_iterator *iterator)
+PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_ai_bsp_squad_iterator *iterator)
 {
- byte *result = NULL;
- if (g_ai_shared_state->active)
- {
-  byte *datum = data_iterator_next_calling(&iterator->records);
-  if (datum)
-   result = datum;
-  iterator->squad_index = iterator->records.datum_index & 0xffff;
- }
- iterator->squad = result;
- return result;
+	s_squad_datum *result = NULL;
+	if (g_ai_shared_state->active)
+	{
+		s_squad_datum *datum = (s_squad_datum *)data_iterator_next_calling(&iterator->records);
+		if (datum)
+			result = datum;
+		iterator->squad_index = iterator->records.datum_index & 0xffff;
+	}
+	iterator->squad = result;
+	return result;
 }
 
-// Binds eligible squads to the loaded BSP and suspends active squads. Members that cannot activate
-// in a bound squad remember it in previous_squad_index and move to the unassigned list.
-// Actors on that list go to sleep even if they can now rejoin their previous squad in this BSP.
+// Actors that cannot move to the new BSP remember their squad so they can rejoin it later.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {
- if (g_ai_shared_state->active)
- {
-  short current_bsp = g_scenario_loaded_structure;
-  s_ai_bsp_squad_iterator squad_walk;
-  byte *datum;
-  squad_walk_begin(&squad_walk);
-  while ((datum = ai_bsp_next_squad(&squad_walk)) != NULL)
-  {
-   long current_squad = squad_walk.squad_index;
-   if (squad_can_activate(current_squad))
-   {
-    ((s_ai_bsp_squad_view *)g_squads->data)[current_squad & 0xffff].bsp_index = (short)current_bsp;
-    s_squad_actor_iterator actor_cursor;
-    squad_actors_begin(&actor_cursor, current_squad);
-    s_actor_datum *actor;
-    while ((actor = squad_actors_next(&actor_cursor)) != NULL)
-    {
-     if (!actor_update_bsp_locations(actor_cursor.actor_index))
-     {
-      *(long *)((byte *)actor + 0x34) = actor->squad_index;
-      squad_remove_actor(actor_cursor.actor_index, false);
-      actor_add_to_unassigned_list(actor_cursor.actor_index);
-     }
-    }
-   }
-   else
-    ((s_ai_bsp_squad_view *)g_squads->data)[current_squad & 0xffff].bsp_index = NONE;
-   if (((s_ai_bsp_squad_view *)datum)->flags & 0x80)
-   {
-    ((s_ai_bsp_squad_view *)g_squads->data)[current_squad & 0xffff].suspension_delay_ticks = 0;
-    squad_suspend_members(current_squad);
-   }
-  }
-  long actor_cursor = g_ai_shared_state->first_unassigned_actor_index;
-  while (actor_cursor != NONE)
-  {
-   s_actor_view *actor = actor_get(actor_cursor);
-   long unassigned_actor = actor_cursor;
-   actor_cursor = actor->next_actor_index;
-   if (actor_can_activate(unassigned_actor) && actor_update_bsp_locations(unassigned_actor))
-   {
-    long previous_squad = *(long *)((byte *)actor + 0x34);
-    if (previous_squad != NONE && ((s_ai_bsp_squad_view *)g_squads->data)[previous_squad & 0xffff].bsp_index == (short)current_bsp)
-    {
-     actor_remove_from_unassigned_list(unassigned_actor);
-     squad_add_actor(unassigned_actor, (short)*(long *)((byte *)actor + 0x34), true);
-    }
-   }
-   actor = actor_get(unassigned_actor);
-   if (actor->is_awake)
-   {
-    actor->is_awake = false;
-    *(long *)((byte *)actor + 0x10) = g_game_time_globals->game_time;
-    --*(short *)((byte *)g_ai_shared_state + 0x36a);
-   }
-  }
-  path_bind_objects_to_bsp(current_bsp);
-  path_rebuild_node_bindings();
-  flock_create_for_current_bsp();
- }
+	if (g_ai_shared_state->active)
+	{
+		// Bind eligible squads and take out members whose locations cannot be updated.
+		short current_bsp = g_scenario_loaded_structure;
+		s_ai_bsp_squad_iterator squad_walk;
+		s_squad_datum *squad;
+		squad_walk_begin(&squad_walk);
+		while ((squad = ai_bsp_next_squad(&squad_walk)) != NULL)
+		{
+			long current_squad = squad_walk.squad_index;
+			if (squad_can_activate(current_squad))
+			{
+				squad_get(current_squad)->bsp_index = (short)current_bsp;
+				s_squad_actor_iterator actor_cursor;
+				squad_actors_begin(&actor_cursor, current_squad);
+				s_actor_datum *actor;
+				while ((actor = squad_actors_next(&actor_cursor)) != NULL)
+				{
+					if (!actor_update_bsp_locations(actor_cursor.actor_index))
+					{
+						// Byte addressing keeps the actor pointer live across the location check.
+						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, previous_squad_index)) =
+							actor->squad_index;
+						squad_remove_actor(actor_cursor.actor_index, false);
+						actor_add_to_unassigned_list(actor_cursor.actor_index);
+					}
+				}
+			}
+			else
+				squad_get(current_squad)->bsp_index = NONE;
+
+			// Suspend active squads even when they have no place in this BSP.
+			if (squad->signed_flags_low & k_squad_active_flag)
+			{
+				squad_get(current_squad)->suspension_delay_ticks = 0;
+				squad_suspend_members(current_squad);
+			}
+		}
+
+		// Save the next link before moving an actor back to its previous squad.
+		long actor_cursor = g_ai_shared_state->first_unassigned_actor_index;
+		while (actor_cursor != NONE)
+		{
+			s_actor_view *actor = actor_get(actor_cursor);
+			long unassigned_actor = actor_cursor;
+			actor_cursor = actor->next_actor_index;
+			if (actor_can_activate(unassigned_actor) && actor_update_bsp_locations(unassigned_actor))
+			{
+				long previous_squad = actor->previous_squad_index;
+				if (previous_squad != NONE && squad_get(previous_squad)->bsp_index == (short)current_bsp)
+				{
+					actor_remove_from_unassigned_list(unassigned_actor);
+					squad_add_actor(unassigned_actor, (short)actor->previous_squad_index, true);
+				}
+			}
+
+			// Everyone on this list goes to sleep, including actors just reassigned.
+			actor = actor_get(unassigned_actor);
+			if (actor->is_awake)
+			{
+				actor->is_awake = false;
+				actor->deactivation_time = g_game_time_globals->game_time;
+				--g_ai_shared_state->awake_actor_count;
+			}
+		}
+
+		// With membership settled, attach the paths and flocks to the new BSP.
+		path_bind_objects_to_bsp(current_bsp);
+		path_rebuild_node_bindings();
+		flock_create_for_current_bsp();
+	}
 }

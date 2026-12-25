@@ -27,6 +27,26 @@
 #include "online_player_actions.h"
 #include "menu_screens.h"
 #include "network_session_screens.h"
+#include "player_profile_storage.h"
+#include "player_slots.h"
+
+/* What the players enter when they go on from here. */
+enum e_signin_mode
+{
+	_signin_mode_campaign = 0,
+	_signin_mode_split_screen,
+	_signin_mode_system_link,
+	_signin_mode_xbox_live,
+	_signin_mode_join_invite
+};
+
+/* The texts of a player's part of the screen. */
+enum
+{
+	_text_press_to_join = 0xf00028a,
+	_text_controller_missing = 0x1100028b,
+	_text_signed_in_hint = 0x1300028c
+};
 
 /* The virtual table for screen 0x1e is at 0x45a490 in the original. */
 class c_4way_signin_screen : public c_ui_screen
@@ -39,17 +59,14 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* Modes 0 and 1 start campaign and split-screen sessions. Modes 2 and 3 open the system link
-	   squad browser and the Xbox Live menu. Mode 4 requires an online login to join by invitation. */
+	/* An e_signin_mode. Campaign and split screen start a session. System link opens the squad browser and Xbox Live
+	   its menu. To join by invitation a player must be on Xbox Live. */
 	long mode;
 };
 
-struct s_player_profile { dword data[0x78]; };
 struct s_picture_widget_view;
 class c_ui_model_view;
 bool controller_is_connected(short index);
-void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-long player_slot_iterate_next(long index);
 
 /* The pragma keeps all calls separate, including item construction, to match the original's code. */
 #pragma inline_depth(0)
@@ -58,124 +75,179 @@ long player_slot_iterate_next(long index);
 // @retail 0x252554
 void c_4way_signin_screen::update_tree()
 {
-    set_user_flags(0xffff);
-    s_widget_item items[4];
-    long controller = 0;
-    do
-    {
-        bool connected = controller_is_connected((short)controller);
-        s_player_slot_sign_in_view *slot;
-        bool signed_in;
-        if (connected)
-        {
-            slot = &((s_player_slot_sign_in_view *)g_player_slots)[controller];
-            if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller].signed_in))
-                signed_in = true;
-            else
-                signed_in = false;
-        }
-        else
-            signed_in = false;
-        bool live = signed_in && TEST_FIELD_BIT(slot->live);
-        dword const *appearance = 0;
-        s_player_profile profile;
-        long profile_index;
-        if (signed_in)
-        {
-            player_slot_get_profile(controller, &profile, &profile_index);
-            appearance = &profile.data[0x46];
-            s_widget_item *item = &items[controller];
-            item->flags |= 2;
-            for (long word_index = 0; word_index < 4; ++word_index)
-                item->appearance[word_index] = appearance[word_index];
-            item->flags |= 1;
-            item->display_text = (long)&profile.data[2];
-        }
-        long name, connection, warning, live0, live1, live2, model0, model1, active_bitmap, missing_bitmap;
-        /* Labels, models and bitmaps each have their own numbering in the screen layout. */
-        switch (controller)
-        {
-        case 0:
-            name=2; connection=22; warning=3; live0=10; live1=11; live2=12;
-            model0=0; model1=4; active_bitmap=3; missing_bitmap=7;
-            break;
-        case 1:
-            name=4; connection=23; warning=5; live0=13; live1=14; live2=15;
-            model0=1; model1=5; active_bitmap=4; missing_bitmap=8;
-            break;
-        case 2:
-            name=6; connection=24; warning=7; live0=16; live1=17; live2=18;
-            model0=2; model1=6; active_bitmap=5; missing_bitmap=9;
-            break;
-        default:
-            name=8; connection=25; warning=9; live0=19; live1=20; live2=21;
-            model0=3; model1=7; active_bitmap=6; missing_bitmap=10;
-            break;
-        }
-        set_child_visible(6, (short)name, signed_in);
-        c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, (short)connection, false);
-        if (text)
-        {
-            if (connected)
-            {
-                if (signed_in)
-                    text->is_visible = false;
-                else
-                {
-                    text->is_visible = true;
-                    text->widget_text_set_from_screen(0xf00028a);
-                }
-            }
-            else
-            {
-                text->is_visible = true;
-                text->widget_text_set_from_screen(0x1100028b);
-            }
-        }
-        text = (c_label_widget_base *)find_child(_ui_widget_label, (short)warning, false);
-        if (text)
-        {
-            if (signed_in)
-            {
-                text->is_visible = true;
-                text->widget_text_set_from_screen(0x1300028c);
-            }
-            else
-                text->is_visible = false;
-        }
-        set_child_visible(6, (short)live0, signed_in);
-        set_child_visible(6, (short)live1, live);
-        set_child_visible(6, (short)live2, live);
-        c_ui_widget *model = find_child(_ui_widget_model, (short)model0, false);
-        if (model)
-            model_widget_show_player((c_ui_model_view *)model, appearance, 0);
-        model = find_child(_ui_widget_model, (short)model1, false);
-        if (model)
-            model_widget_show_player((c_ui_model_view *)model, appearance, 1);
-        c_ui_widget *bitmap = find_child(_ui_widget_image, (short)active_bitmap, false);
-        if (bitmap)
-            bitmap->is_visible = signed_in;
-        bitmap = find_child(_ui_widget_image, (short)missing_bitmap, false);
-        if (bitmap)
-        {
-            bitmap->is_visible = !signed_in;
-            if (!signed_in)
-            {
-                short frame = input_get_gamepad_type((short)controller) > 1 ? (short)(connected != 0) : (short)(connected ? 2 : 0);
-                bitmap_widget_set_frame((s_picture_widget_view *)bitmap, frame);
-            }
-        }
-        controller = player_slot_iterate_next(controller);
-    } while (controller != NONE);
-    widget_populate_item_groups(items, this, 4);
-    c_ui_widget::update_tree();
+	set_user_flags(0xffff); /* every controller */
+	s_widget_item items[k_player_slot_count];
+	long controller = 0;
+	do
+	{
+		/* who is on this controller */
+		bool connected = controller_is_connected((short)controller);
+		s_player_slot_sign_in_view *slot;
+		bool signed_in;
+		if (connected)
+		{
+			slot = &((s_player_slot_sign_in_view *)g_player_slots)[controller];
+			if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller].signed_in))
+			{
+				signed_in = true;
+			}
+			else
+			{
+				signed_in = false;
+			}
+		}
+		else
+		{
+			signed_in = false;
+		}
+		bool live = signed_in && TEST_FIELD_BIT(slot->live);
+		dword const *appearance = 0;
+		s_player_profile profile;
+		long profile_index;
+		/* the name and the look, which the groups of widgets show */
+		if (signed_in)
+		{
+			player_slot_get_profile(controller, &profile, &profile_index);
+			appearance = profile.appearance_words;
+			s_widget_item *item = &items[controller];
+			item->flags |= k_widget_item_has_appearance_flag;
+			for (long word_index = 0; word_index < (long)(sizeof(item->appearance) / sizeof(item->appearance[0])); ++word_index)
+			{
+				item->appearance[word_index] = appearance[word_index];
+			}
+			item->flags |= k_widget_item_has_text_flag;
+			item->display_text = (long)profile.name_words;
+		}
+		/* The widgets of this controller. Labels, models and bitmaps are each numbered on their own. */
+		long name_label, prompt_label, hint_label, signed_in_label, live_label1, live_label2, model0_widget, model1_widget, signed_in_bitmap, gamepad_bitmap;
+		switch (controller)
+		{
+		case 0:
+			name_label = 2;
+			prompt_label = 22;
+			hint_label = 3;
+			signed_in_label = 10;
+			live_label1 = 11;
+			live_label2 = 12;
+			model0_widget = 0;
+			model1_widget = 4;
+			signed_in_bitmap = 3;
+			gamepad_bitmap = 7;
+			break;
+		case 1:
+			name_label = 4;
+			prompt_label = 23;
+			hint_label = 5;
+			signed_in_label = 13;
+			live_label1 = 14;
+			live_label2 = 15;
+			model0_widget = 1;
+			model1_widget = 5;
+			signed_in_bitmap = 4;
+			gamepad_bitmap = 8;
+			break;
+		case 2:
+			name_label = 6;
+			prompt_label = 24;
+			hint_label = 7;
+			signed_in_label = 16;
+			live_label1 = 17;
+			live_label2 = 18;
+			model0_widget = 2;
+			model1_widget = 6;
+			signed_in_bitmap = 5;
+			gamepad_bitmap = 9;
+			break;
+		default:
+			name_label = 8;
+			prompt_label = 25;
+			hint_label = 9;
+			signed_in_label = 19;
+			live_label1 = 20;
+			live_label2 = 21;
+			model0_widget = 3;
+			model1_widget = 7;
+			signed_in_bitmap = 6;
+			gamepad_bitmap = 10;
+			break;
+		}
+		set_child_visible(_ui_widget_label, (short)name_label, signed_in);
+		/* without a player: the prompt to join, or that there is no controller */
+		c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, (short)prompt_label, false);
+		if (text)
+		{
+			if (connected)
+			{
+				if (signed_in)
+				{
+					text->is_visible = false;
+				}
+				else
+				{
+					text->is_visible = true;
+					text->widget_text_set_from_screen(_text_press_to_join);
+				}
+			}
+			else
+			{
+				text->is_visible = true;
+				text->widget_text_set_from_screen(_text_controller_missing);
+			}
+		}
+		text = (c_label_widget_base *)find_child(_ui_widget_label, (short)hint_label, false);
+		if (text)
+		{
+			if (signed_in)
+			{
+				text->is_visible = true;
+				text->widget_text_set_from_screen(_text_signed_in_hint);
+			}
+			else
+			{
+				text->is_visible = false;
+			}
+		}
+		set_child_visible(_ui_widget_label, (short)signed_in_label, signed_in);
+		set_child_visible(_ui_widget_label, (short)live_label1, live);
+		set_child_visible(_ui_widget_label, (short)live_label2, live);
+		/* the player's figure: one widget for each of the two models */
+		c_ui_widget *model = find_child(_ui_widget_model, (short)model0_widget, false);
+		if (model)
+		{
+			model_widget_show_player((c_ui_model_view *)model, appearance, 0);
+		}
+		model = find_child(_ui_widget_model, (short)model1_widget, false);
+		if (model)
+		{
+			model_widget_show_player((c_ui_model_view *)model, appearance, 1);
+		}
+		/* the picture of the gamepad: frame 0 without one, 1 for the alternate model and 2 for the standard one */
+		c_ui_widget *bitmap = find_child(_ui_widget_image, (short)signed_in_bitmap, false);
+		if (bitmap)
+		{
+			bitmap->is_visible = signed_in;
+		}
+		bitmap = find_child(_ui_widget_image, (short)gamepad_bitmap, false);
+		if (bitmap)
+		{
+			bitmap->is_visible = !signed_in;
+			if (!signed_in)
+			{
+				short frame = input_get_gamepad_type((short)controller) > _gamepad_type_standard ? (short)(connected != 0) : (short)(connected ? 2 : 0);
+				bitmap_widget_set_frame((s_picture_widget_view *)bitmap, frame);
+			}
+		}
+		controller = player_slot_iterate_next(controller);
+	} while (controller != NONE);
+	widget_populate_item_groups(items, this, k_player_slot_count);
+	c_ui_widget::update_tree();
 }
 #pragma inline_depth()
 
 // @retail 0x2524cc
 c_4way_signin_screen::c_4way_signin_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(0x1e, channel, window_slot, user_flags),
-	mode(1)
+	mode(_signin_mode_split_screen)
 {
 }
 
@@ -193,7 +265,7 @@ c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *paramete
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
-	screen->mode = 0;
+	screen->mode = _signin_mode_campaign;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -203,7 +275,7 @@ c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *para
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
-	screen->mode = 1;
+	screen->mode = _signin_mode_split_screen;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -213,7 +285,7 @@ c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *param
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
-	screen->mode = 2;
+	screen->mode = _signin_mode_system_link;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -223,7 +295,7 @@ c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *paramet
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
-	screen->mode = 3;
+	screen->mode = _signin_mode_xbox_live;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -233,7 +305,7 @@ c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *param
 {
 	c_4way_signin_screen *screen = signin_screen_new(parameters);
 
-	screen->mode = 4;
+	screen->mode = _signin_mode_join_invite;
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -244,13 +316,13 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 {
 	switch (mode)
 	{
-	case 0:
+	case _signin_mode_campaign:
 		return signin_screen_load_campaign;
-	case 1:
+	case _signin_mode_split_screen:
 		return signin_screen_load_split_screen;
-	case 2:
+	case _signin_mode_system_link:
 		return signin_screen_load_system_link;
-	case 3:
+	case _signin_mode_xbox_live:
 		return signin_screen_load_xbox_live;
 	}
 	return signin_screen_load_join_invite;
@@ -276,8 +348,6 @@ void c_4way_signin_screen::load(void *parameters)
 	g_window_manager.has_selected_hopper = false;
 }
 
-short player_slot_count_active(void);
-
 /* The request to return to Press Start carries only the confirming controller's bit. */
 // @retail 0x252a32
 bool __stdcall signin_screen_back_confirmed(long controller)
@@ -300,17 +370,16 @@ bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *ev
 
 	if (param == _gamepad_button_a || param == _gamepad_button_start)
 	{
-		bool live = online_is_logged_on() || screen->mode == 4;
+		bool live = online_is_logged_on() || screen->mode == _signin_mode_join_invite;
 
 		player_slot_open_profile_screen(event->controller_index, live);
 	}
 	else if ((param == _gamepad_button_b || param == _gamepad_button_back) && player_slot_count_active() == 0)
 	{
-		dialog_choice_show(3, 0x7e, 4, (1 << event->controller_index), signin_screen_back_confirmed, 0, 0);
+		dialog_choice_show(_window_channel_3, _dialog_nobody_signed_in, k_window_channel_shared_window, 1 << event->controller_index, signin_screen_back_confirmed, 0, 0);
 	}
 	return true;
 }
-
 
 /* A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.
    With several players signed in, a player can sign out only after their guests leave.
@@ -329,45 +398,45 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << event->controller_index), _window_channel_menu, k_window_channel_shared_window, 0);
 		switch (screen->mode)
 		{
-		case 0:
+		case _signin_mode_campaign:
 		{
 			bool live = online_is_logged_on();
 
 			if (session_lobby_host_new_game(true, live))
 			{
-				long value;
+				long difficulty;
 
 				session_lobby_reset_settings();
-				session_lobby_initialize_game(0);
-				global_preferences_get_lobby_difficulty(&value);
-				window_manager_set_campaign_difficulty(value);
+				session_lobby_initialize_game(_lobby_game_campaign);
+				global_preferences_get_lobby_difficulty(&difficulty);
+				window_manager_set_campaign_difficulty(difficulty);
 				g_window_manager.is_campaign_resume_requested = false;
-				session_lobby_set_difficulty((short)value);
+				session_lobby_set_difficulty((short)difficulty);
 			}
 			break;
 		}
-		case 1:
+		case _signin_mode_split_screen:
 			if (session_lobby_host_new_game(true, false))
 			{
-				session_lobby_initialize_game(2);
+				session_lobby_initialize_game(_lobby_game_custom);
 			}
 			break;
-		case 2:
+		case _signin_mode_system_link:
 			parameters.load = network_squad_browser_screen_load_system_link;
 			break;
-		case 3:
+		case _signin_mode_xbox_live:
 			parameters.load = xbox_live_menu_screen_load;
 			break;
-		case 4:
+		case _signin_mode_join_invite:
 			if (online_is_logged_on())
 			{
 				online_message_join_invited_game(event->controller_index, NULL, 0);
 				// The next press of A or Start opens the Xbox Live menu.
-				screen->mode = 3;
+				screen->mode = _signin_mode_xbox_live;
 			}
 			else
 			{
-				dialog_ok_show(3, 0x7c, 4, (word)(1 << event->controller_index), 0, 0);
+				dialog_ok_show(_window_channel_3, _dialog_invite_needs_online_play, k_window_channel_shared_window, (word)(1 << event->controller_index), 0, 0);
 			}
 			break;
 		}
@@ -380,10 +449,11 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	{
 		if (player_slot_count_active() == 1)
 		{
-			// Look for the Xbox Live menu first, then the main menu, in the window history.
-			if (!window_manager_return_to_screen(5, 4, 0xba) && !window_manager_return_to_screen(5, 4, 6))
+			// Look for the Xbox Live menu (0xba) first, then the main menu (6), in the window history.
+			if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 0xba) &&
+				!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 6))
 			{
-				window_manager_open_initial_screen(1);
+				window_manager_open_initial_screen(_menu_open_reason_back_to_main_menu);
 			}
 		}
 		else
@@ -392,20 +462,20 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 
 			if (player_slot_count_guests(controller) > 0)
 			{
-				dialog_ok_show(3, 0x88, 4, (word)(1 << controller), 0, 0);
+				dialog_ok_show(_window_channel_3, _dialog_guests_still_signed_in, k_window_channel_shared_window, (word)(1 << controller), 0, 0);
 			}
 			else
 			{
 				s_player_slot_profile *profile = player_slot_profile_get(controller);
 
-				if (screen->mode == 4)
+				if (screen->mode == _signin_mode_join_invite)
 				{
 					profile->callback = NULL;
 					profile->sign_out();
 				}
 				else
 				{
-					profile->show_dialog(NULL, 0x30);
+					profile->show_dialog(NULL, _dialog_sign_out);
 				}
 			}
 			screen->user_flags |= 1 << event->controller_index;
@@ -418,8 +488,8 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	return result;
 }
 
-// A dialog or progress screen on channel 1 blocks input here. Otherwise, button presses (type 5)
-// go to the join or continue handler according to the controller's sign-in state.
+// A dialog or progress screen blocks input here. Otherwise, button presses go to the join or continue handler
+// according to the controller's sign-in state.
 // @retail 0x252ad7
 bool c_4way_signin_screen::handle_event(s_widget_event *event)
 {
@@ -429,7 +499,7 @@ bool c_4way_signin_screen::handle_event(s_widget_event *event)
 
 		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in))
 		{
-			if (event->type != 5)
+			if (event->type != _widget_event_button)
 			{
 				return c_ui_screen::handle_event(event);
 			}
@@ -437,7 +507,7 @@ bool c_4way_signin_screen::handle_event(s_widget_event *event)
 		}
 		else
 		{
-			if (event->type != 5)
+			if (event->type != _widget_event_button)
 			{
 				return c_ui_screen::handle_event(event);
 			}

@@ -52,6 +52,14 @@ struct s_session_lobby_player_properties
 CHECK_SIZE(s_session_lobby_player_properties, 0x90);
 CHECK_OFFSET(s_session_lobby_player_properties, team, 0x7c);
 
+/* c_session_lobby_screen::mode, the pane that the lobby shows. */
+enum e_lobby_pane
+{
+	_lobby_pane_custom_game = 0,
+	_lobby_pane_campaign,
+	_lobby_pane_matchmaking
+};
+
 /* Screen 0xe keeps its controls, team choices and text buffers in 0x1474 bytes. */
 class c_session_lobby_screen : public c_ui_screen
 {
@@ -63,11 +71,11 @@ public:
 	virtual void update_tree();
 	void update_privacy_text();
 	void close_settings_screens();
-	void set_team_choice_open(long index, bool update);
-	void change_team(long index, long delta);
+	void set_team_choice_open(long controller, bool open);
+	void change_team(long controller, long delta);
 	void show_session_state();
 	void update_countdown(bool signed_in_needed);
-	void reset_teams_on_game_change(byte *data);
+	void reset_teams_on_game_change(byte *variant);
 	void update_alone_hint_text();
 	void handle_lobby_choice(s_controller_reference **controller, long *item);
 
@@ -85,7 +93,7 @@ public:
 	s_lobby_text_buffer text[6];
 	long countdown_stage;	/* Each new second from three down to zero triggers a sound. */
 	dword countdown_time;	/* The lobby records the time in milliseconds when three seconds remain. */
-	short mode;		/* Pane 0 shows custom games, 1 shows campaign and 2 shows matchmaking. */
+	short mode;		/* an e_lobby_pane */
 	bool settings_invalid;	/* The selected game failed validation on entry. */
 	c_session_choice_handler choice0;
 	c_session_choice_handler choice1;

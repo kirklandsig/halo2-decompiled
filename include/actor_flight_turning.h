@@ -8,9 +8,8 @@
 
 union vector3f;
 
-/* Each step limits yaw and pitch to max_turn_angle (default 90 degrees), then limits their change to
-   max_turn_change (default 360 degrees). turn_scale scales that change limit when starting or
-   increasing a turn. */
+/* The vehicle limits both yaw and pitch to maximum_yaw (default 90 degrees) and their change
+   to maximum_yaw_change (default 360 degrees). turn_scale applies when starting or tightening a turn. */
 void __fastcall actor_flight_turn_toward(
 	long actor_index, long object_index, vector3f const *current_facing, vector3f const *desired_direction,
 	real turn_scale, vector3f *facing_out);

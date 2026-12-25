@@ -57,9 +57,6 @@ enum
 	k_character_variant_capacity = 64,
 	_goal_none = 0,
 	_goal_point = 2,
-	_goal_firing_position = 4,
-	_goal_direct_firing_position = 5,
-	_goal_perch = 6,
 	_goal_prop = 7,
 	_character_assault_eligible_bit = 3
 };

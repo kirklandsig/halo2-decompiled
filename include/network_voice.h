@@ -79,6 +79,14 @@ bool __fastcall voice_data_is_wave(const long *data, long size);
 
 void __fastcall voice_mail_stop(long port);
 
+/* What a port's voice hardware does. */
+enum e_voice_port_mode
+{
+	_voice_port_off = 0,
+	_voice_port_chat = 2,
+	_voice_port_voice_mail = 3
+};
+
 /* Switches a port between off (0), chat (2) and voice mail (3). */
 void __fastcall voice_set_port_mode(long port, long mode);
 

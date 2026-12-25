@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Expands special characters in screen text. The private use range (0xe000 to 0xf8ff) includes glyphs
+/* Expands special characters in screen text. The private use range (_text_glyph_wink to 0xf8ff) includes glyphs
    such as controller buttons and codes for values such as the map name, game type, gamertag and time.
    Emoticons in a text become glyphs too. */
 #include "string_handles.h"
@@ -40,6 +40,11 @@
 #include "hs_game_evaluators.h"
 #include "online_feedback.h"
 #include "ui_definition.h"
+#include "gamepad_preferences.h"
+#include "gamepad_buttons.h"
+#include "settings_menu_rows.h"
+#include "online_player_status_texts.h"
+#include "game_loop.h"
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -71,19 +76,7 @@ struct s_hud_text_state_view
 	void *scoreboard;
 };
 
-/* Each controller has 0x1c bytes of settings. The 16 entries in buttons follow the actions from jump
-   through cancel in the table below. Values 0 to 3 mean A, B, X and Y, 4 and 5 black and white, 6 and 7
-   the left and right triggers, 8 to 11 the directional pad, 12 and 13 start and back, and 14 and 15
-   presses of the left and right sticks. */
-struct s_button_layout
-{
-	byte unknown00[8];
-	byte buttons[0x10];
-	short stick_layout;
-	byte unknown1a[2];
-};
-
-/* The first four records hold the controller settings. */
+/* It begins with the s_gamepad_preferences of the four controllers. */
 extern byte g_input_gamepad_globals[];
 
 /* Each 0x21c-byte player record identifies the input user whose controller settings apply. */
@@ -91,7 +84,9 @@ struct s_player_view
 {
 	byte unknown000[0x24];
 	long input_user;
-	byte unknown028[0x21c - 0x28];
+	byte unknown028[0x44 - 0x28];
+	wchar_t name[0x20];
+	byte unknown084[0x21c - 0x84];
 };
 
 /* What the texts showed last. Some special characters show it again when the session has no value to give. */
@@ -158,7 +153,7 @@ void parse_replace_missing_characters(word *string, long count)
 	{
 		if (unicode_character_is_private_use(*string))
 		{
-			*string = 0x25a1;
+			*string = k_hollow_square;
 		}
 		string++;
 		count--;
@@ -225,8 +220,7 @@ done:
 	parse_copy(buffer, g_parse_last_map_name);
 }
 
-/* The game type of the session's variant or of the variant being edited. The numbers of engine_type are 1
-   capture the flag, 2 slayer, 3 oddball, 4 king of the hill, 7 juggernaut, 8 territories and 9 assault. */
+/* The game type of the session's variant or of the variant being edited. Without a game type it is the campaign. */
 // @retail 0x22d456
 void __stdcall parse_gametype(long string_handle, word *buffer)
 {
@@ -235,15 +229,18 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 	if (globals)
 	{
 		s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
-		long tag_index = *(long *)((byte *)globals + 0x14c);
-		if (!variant)
-			variant = &g_window_manager.edited_variant;
+		long string_list_index = globals->game_type_string_list_index;
 		long name_id;
+
+		if (!variant)
+		{
+			variant = &g_window_manager.edited_variant;
+		}
 
 		switch (variant->engine_type)
 		{
 		case _match_engine_inactive:
-			name_id = 0x800010b;
+			name_id = _text_campaign;
 			break;
 		case _match_engine_capture_the_flag:
 			name_id = _match_engine_label_capture_the_flag;
@@ -269,7 +266,7 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 		default:
 			goto done;
 		}
-		localized_text_copy(tag_index, name_id, (word *)&g_parse_last_variant_name[k_parse_buffer_length]);
+		localized_text_copy(string_list_index, name_id, (word *)&g_parse_last_variant_name[k_parse_buffer_length]);
 	}
 done:
 	parse_copy(buffer, g_parse_last_gametype_name);
@@ -326,11 +323,11 @@ void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile bu
 
 	if (variant && TEST_FIELD_BIT(variant->motion_sensor_enabled))
 	{
-		ui_definition_get_string(0x2000181, output);
+		ui_definition_get_string(_text_setting_on, output);
 	}
 	else
 	{
-		ui_definition_get_string(0x3000182, output);
+		ui_definition_get_string(_text_setting_off, output);
 	}
 }
 
@@ -342,11 +339,11 @@ void __stdcall parse_teams_enabled(long string_handle, word *volatile buffer)
 
 	if (variant && TEST_FIELD_BIT(variant->teams_enabled))
 	{
-		ui_definition_get_string(0x7000183, output);
+		ui_definition_get_string(_text_enabled, output);
 	}
 	else
 	{
-		ui_definition_get_string(0x8000184, output);
+		ui_definition_get_string(_text_disabled, output);
 	}
 }
 
@@ -356,11 +353,11 @@ void __stdcall parse_nothing(long string_handle, word *buffer)
 {
 }
 
-/* The weapon set always uses the same text as the second difficulty. */
+/* The weapon set is always the normal one, for which there is the text of the normal difficulty. */
 // @retail 0x22d67c
 void __stdcall parse_weapon_set(long string_handle, word *buffer)
 {
-	ui_definition_get_string(0x60000b8, buffer);
+	ui_definition_get_string(_text_difficulty_normal, buffer);
 }
 
 /* The profile name of one of the four local players or, for any other character, of the profile being edited.
@@ -376,16 +373,16 @@ void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 	default:
 		player = NONE;
 		break;
-	case 0xe40f:
+	case _text_token_player0_profile_name:
 		player = 0;
 		break;
-	case 0xe410:
+	case _text_token_player1_profile_name:
 		player = 1;
 		break;
-	case 0xe411:
+	case _text_token_player2_profile_name:
 		player = 2;
 		break;
-	case 0xe412:
+	case _text_token_player3_profile_name:
 		player = 3;
 		break;
 	}
@@ -395,33 +392,33 @@ void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 		return;
 	}
 	player_slot_get_profile(player, &profile, &string_handle);
-	parse_copy(buffer, (wchar_t *)&profile.data[2]);
+	parse_copy(buffer, profile.name);
 }
 
-/* Codes 0xe429 through 0xe42c select the four local gamertags. Other codes also select player four. */
+/* The gamertag of one of the four local players. Any other character also selects player four. */
 // @retail 0x22d6ee
 void __stdcall parse_player_gamertag(long string_handle, word *buffer)
 {
-	dword identity[0x1c];
+	XONLINE_USER user;
 	long player;
 
 	switch (string_handle)
 	{
-	case 0xe429:
+	case _text_token_player0_gamertag:
 		player = 0;
 		break;
-	case 0xe42a:
+	case _text_token_player1_gamertag:
 		player = 1;
 		break;
-	case 0xe42b:
+	case _text_token_player2_gamertag:
 		player = 2;
 		break;
 	default:
 		player = 3;
 		break;
 	}
-	player_slot_get_online_user(player, identity);
-	ascii_string_to_unicode((const char *)&identity[3], buffer, k_parse_buffer_length);
+	player_slot_get_online_user(player, (dword *)&user);
+	ascii_string_to_unicode(user.szGamertag, buffer, k_parse_buffer_length);
 }
 
 /* The minutes and seconds until the lobby's game starts. */
@@ -463,7 +460,7 @@ void __stdcall parse_new_content(long string_handle, word *buffer)
 {
 	if (g_online_offering_has_unseen_downloads)
 	{
-		unicode_string_format(buffer, (const word *)L"%c", 0xe007);
+		unicode_string_format(buffer, (const word *)L"%c", _text_glyph_new_content);
 	}
 	else
 	{
@@ -480,7 +477,7 @@ void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 
 	if (entry)
 	{
-		progress = map_load_get_progress(entry + 8, 0);
+		progress = map_load_get_progress(entry + offsetof(s_campaign_path_entry, map_path), 0);
 	}
 	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
 }
@@ -520,6 +517,8 @@ void __stdcall parse_leader(long string_handle, word *buffer)
 	parse_copy(buffer, g_parse_last_leader_name);
 }
 
+#define k_kilobits_per_bit (1.0f / 1024.0f)
+
 /* The results of the network test: probes sent and received, round trip times, bandwidths divided by 1024,
    the number of machines it allows and the type of address translation. Without results all of them are 0. */
 // @retail 0x22d85f
@@ -545,32 +544,32 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 	{
 		switch (string_handle)
 		{
-		case 0xe417:
+		case _text_token_qos_probes_sent:
 			value = qos.probes_sent;
 			break;
-		case 0xe418:
+		case _text_token_qos_probes_received:
 			value = qos.probes_received;
 			break;
-		case 0xe419:
+		case _text_token_qos_minimum_rtt:
 			value = qos.rtt_minimum;
 			break;
-		case 0xe41a:
+		case _text_token_qos_median_rtt:
 			value = qos.rtt_median;
 			break;
-		case 0xe41b:
-			kilobits = (real)qos.bandwidth_down * (1.0f / 1024.0f);
+		case _text_token_qos_download_bandwidth:
+			kilobits = (real)qos.bandwidth_down * k_kilobits_per_bit;
 			goto print_real;
-		case 0xe41c:
-			kilobits = (real)qos.bandwidth_up * (1.0f / 1024.0f);
+		case _text_token_qos_upload_bandwidth:
+			kilobits = (real)qos.bandwidth_up * k_kilobits_per_bit;
 			goto print_real;
-		case 0xe41d:
+		case _text_token_qos_maximum_machines:
 			value = maximum_machines;
 			break;
-		case 0xe41e:
+		case _text_token_qos_nat_type:
 			value = nat_type;
 			break;
-		case 0xe432:
-			value = (long)((real)estimated_bandwidth * (1.0f / 1024.0f));
+		case _text_token_qos_estimated_bandwidth:
+			value = (long)((real)estimated_bandwidth * k_kilobits_per_bit);
 			break;
 		}
 	}
@@ -586,33 +585,45 @@ print_real:
 	unicode_string_format(buffer, (const word *)L"%d", value);
 }
 
-/* The kind of network and game of the lobby (session_lobby_get_mode), or the one shown last. */
+enum
+{
+	_text_protocol_local_campaign = 0x100005be,
+	_text_protocol_local_custom_game = 0x120005c0,
+	_text_protocol_system_link_campaign = 0x100005c1,
+	_text_protocol_system_link_custom_game = 0x120005c3,
+	_text_protocol_online_campaign = 0x90005c4,
+	_text_protocol_online_custom_game = 0xb0005c6,
+	_text_protocol_matchmaking = 0xe0005c8
+};
+
+/* The kind of network and game of the lobby, or the one shown last. */
 // @retail 0x22d93b
 void __stdcall parse_active_multiplayer_protocol(long string_handle, word *buffer)
 {
 	long name_id;
+
 	switch (session_lobby_get_mode())
 	{
-	case 0:
-		name_id = 0x100005be;
+	case _lobby_mode_local_campaign:
+		name_id = _text_protocol_local_campaign;
 		break;
-	case 1:
-		name_id = 0x120005c0;
+	case _lobby_mode_local_custom_game:
+		name_id = _text_protocol_local_custom_game;
 		break;
-	case 2:
-		name_id = 0x100005c1;
+	case _lobby_mode_system_link_campaign:
+		name_id = _text_protocol_system_link_campaign;
 		break;
-	case 3:
-		name_id = 0x120005c3;
+	case _lobby_mode_system_link_custom_game:
+		name_id = _text_protocol_system_link_custom_game;
 		break;
-	case 4:
-		name_id = 0x90005c4;
+	case _lobby_mode_online_campaign:
+		name_id = _text_protocol_online_campaign;
 		break;
-	case 5:
-		name_id = 0xb0005c6;
+	case _lobby_mode_online_custom_game:
+		name_id = _text_protocol_online_custom_game;
 		break;
-	case 6:
-		name_id = 0xe0005c8;
+	case _lobby_mode_matchmaking:
+		name_id = _text_protocol_matchmaking;
 		break;
 	default:
 		goto unchanged;
@@ -639,11 +650,12 @@ void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 // @retail 0x22d9b4
 void __stdcall parse_live_ui_driver_clan_name(long string_handle, word *buffer)
 {
+	/* two bytes longer than an s_local_clan_info, to match the original's code */
 	byte clan[0x6a4];
 
 	if (local_clan_get((s_local_clan_info *)clan))
 	{
-		parse_copy(buffer, (wchar_t *)&clan[0xc]);
+		parse_copy(buffer, ((s_local_clan_info *)clan)->name);
 	}
 }
 
@@ -652,7 +664,7 @@ void __stdcall parse_hud_quantity(long string_handle, word *buffer)
 {
 	long quantity = 0;
 
-	if (string_handle == 0xe422)
+	if (string_handle == _text_token_hud_quantity)
 	{
 		quantity = ((s_hud_text_state_view *)g_new_hud_state)->hud_quantity;
 	}
@@ -665,7 +677,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 {
 	long player_index = NONE;
 
-	if (string_handle == 0xe458)
+	if (string_handle == _text_token_hud_betraying_player)
 	{
 		player_index = ((s_hud_text_state_view *)g_new_hud_state)->betraying_player;
 	}
@@ -676,7 +688,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 
 		if (player)
 		{
-			unicode_string_format(buffer, (const word *)L"%s", player + 0x44);
+			unicode_string_format(buffer, (const word *)L"%s", ((s_player_view *)player)->name);
 		}
 	}
 }
@@ -688,13 +700,13 @@ void __stdcall parse_hud_scoreboard(long string_handle, word *buffer)
 	new_hud_get_score_text(string_handle, (s_name_buffer *)buffer);
 }
 
-/* The round clock, in multiplayer games only (state 2). */
+/* The round clock, in multiplayer games only. */
 // @retail 0x22da75
 void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 {
 	word time[0x14];
 
-	if (g_current_game->game_type == 2)
+	if (g_current_game->game_type == _game_state_multiplayer)
 	{
 		game_engine_get_clock_text(string_handle, time, NUMBEROF(time));
 		parse_copy(buffer, time);
@@ -716,12 +728,15 @@ void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
 	}
 }
 
+enum { k_shown_player_limit = 0x10 };
+
 /* Shows the larger of the party and match counts, capped at 16. A nonpositive count leaves the
    last positive count on screen, or 0 if there has been none. */
 // @retail 0x22dad1
 void __stdcall parse_game_player_count(long string_handle, word *buffer)
 {
-	long names[0x11];
+	/* the numbers from 0 to 16 as texts (string_get_text_handle has more) */
+	long names[k_shown_player_limit + 1];
 	long count;
 
 	names[0] = 0x100030a;
@@ -744,9 +759,9 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 	count = (session_party_player_count() > session_match_player_count()) ? session_party_player_count() : session_match_player_count();
 	if (count >= 0)
 	{
-		if (count > 0x10)
+		if (count > k_shown_player_limit)
 		{
-			count = 0x10;
+			count = k_shown_player_limit;
 		}
 		if (count)
 		{
@@ -796,7 +811,7 @@ void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 	}
 }
 
-/* The difficulty of the session's campaign game. A session without one shows the second difficulty. */
+/* The difficulty of the session's campaign game. A session without one shows the normal difficulty. */
 // @retail 0x22dc2a
 void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
 {
@@ -804,28 +819,30 @@ void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
 
 	switch (network_session_interface_get_campaign_difficulty())
 	{
-	case 0:
-		name_id = 0x400028e;
+	case _game_difficulty_easy:
+		name_id = _text_difficulty_easy;
 		break;
-	case 1:
-		name_id = 0x60000b8;
+	case _game_difficulty_normal:
+		name_id = _text_difficulty_normal;
 		break;
-	case 2:
-		name_id = 0x600028f;
+	case _game_difficulty_heroic:
+		name_id = _text_difficulty_heroic;
 		break;
-	case 3:
-		name_id = 0x9000290;
+	case _game_difficulty_legendary:
+		name_id = _text_difficulty_legendary;
 		break;
 	default:
-		name_id = 0x60000b8;
+		name_id = _text_difficulty_normal;
 		break;
 	}
 	ui_definition_get_string(name_id, buffer);
 }
 
+enum { k_saved_film_shown_blocks = 0x4a2b1e2 };
+
 /* The size of a saved game file, or of all that the game needs, in storage blocks. The entry
-   saved_film_blocks (0xe436) shows a fixed number; the size of a film belongs to saved_game_size (0xe444). A
-   playlist (0xe435) has no case here and shows 0. */
+   saved_film_blocks shows a fixed number; the size of a film belongs to saved_game_size. A playlist has no case here
+   and shows 0. */
 // @retail 0x22dc68
 void __stdcall parse_blocks(long string_handle, word *buffer)
 {
@@ -833,56 +850,64 @@ void __stdcall parse_blocks(long string_handle, word *buffer)
 
 	switch (string_handle)
 	{
-	case 0xe433:
+	case _text_token_player_profile_blocks:
 		blocks = saved_game_file_type_size_in_blocks(_saved_game_type_profile);
 		break;
-	case 0xe434:
+	case _text_token_game_variant_blocks:
 		blocks = saved_game_file_type_size_in_blocks(k_saved_game_file_first_variant_type);
 		break;
-	case 0xe436:
-		blocks = 0x4a2b1e2;
+	case _text_token_saved_film_blocks:
+		blocks = k_saved_film_shown_blocks;
 		break;
-	case 0xe444:
+	case _text_token_saved_game_size:
 		blocks = saved_film_size_in_blocks();
 		break;
-	case 0xe445:
+	case _text_token_minimum_storage_blocks:
 		blocks = minimal_storage_size_in_blocks();
 		break;
 	}
 	unicode_string_format(buffer, (const word *)L"%d", blocks);
 }
 
-/* Each stick cycles through three glyphs every 500 milliseconds, changing at 166 and 333 milliseconds. */
+/* When each picture of a moving stick begins, in milliseconds, and when the first one comes again. */
+enum
+{
+	k_stick_second_frame_time = 166,
+	k_stick_third_frame_time = 333,
+	k_stick_cycle_time = 500
+};
+
+/* Shows a stick that is pressed: three pictures one after the other. */
 // @retail 0x22e1ed
 void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 {
 	word character[2];
-	dword phase = g_window_manager_time_ms % 500;
+	dword phase = g_window_manager_time_ms % k_stick_cycle_time;
 
-	if (phase < 0xa6)
+	if (phase < k_stick_second_frame_time)
 	{
 		switch (string_handle)
 		{
-		case 0xe459:
-			character[0] = 0xe12c;
+		case _text_token_animated_left_thumbstick:
+			character[0] = _text_glyph_left_stick_frame_0;
 			break;
-		case 0xe45a:
-			character[0] = 0xe12f;
+		case _text_token_animated_right_thumbstick:
+			character[0] = _text_glyph_right_stick_frame_0;
 			break;
 		default:
 			character[0] = '?';
 			break;
 		}
 	}
-	else if (phase < 0x14d)
+	else if (phase < k_stick_third_frame_time)
 	{
 		switch (string_handle)
 		{
-		case 0xe459:
-			character[0] = 0xe12d;
+		case _text_token_animated_left_thumbstick:
+			character[0] = _text_glyph_left_stick_frame_1;
 			break;
-		case 0xe45a:
-			character[0] = 0xe130;
+		case _text_token_animated_right_thumbstick:
+			character[0] = _text_glyph_right_stick_frame_1;
 			break;
 		default:
 			character[0] = '?';
@@ -893,11 +918,11 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	{
 		switch (string_handle)
 		{
-		case 0xe459:
-			character[0] = 0xe12e;
+		case _text_token_animated_left_thumbstick:
+			character[0] = _text_glyph_left_stick_frame_2;
 			break;
-		case 0xe45a:
-			character[0] = 0xe131;
+		case _text_token_animated_right_thumbstick:
+			character[0] = _text_glyph_right_stick_frame_2;
 			break;
 		default:
 			character[0] = '?';
@@ -910,13 +935,17 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 
 /* Gives the physical button of an action. The action NONE fires the second weapon: its button is the left
    trigger if the right one fires the first weapon, and otherwise the right trigger. */
-PRIVATE __forceinline long parse_button_resolve_binding(s_button_layout const *layout, char index)
+PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences const *layout, char index)
 {
 	if (index != NONE)
-		return layout->buttons[index];
-	else if (layout->buttons[7] == 7)
-		return 6;
-	return 7;
+	{
+		return (byte)layout->button_map[index];
+	}
+	else if (layout->button_map[_gamepad_action_fire] == _gamepad_button_right_trigger)
+	{
+		return _gamepad_button_left_trigger;
+	}
+	return _gamepad_button_right_trigger;
 }
 
 /* The glyph of the button that does an action, in the settings of the player whose view is being drawn. A
@@ -925,65 +954,68 @@ PRIVATE __forceinline long parse_button_resolve_binding(s_button_layout const *l
 void __stdcall parse_button(long string_handle, word *buffer)
 {
 	long player_index = player_get_index(g_render_view_storage.view_context.local_user);
-	char index;
+	char action;
 	word character[2];
 
+	/* the action that the character names */
 	switch (string_handle)
 	{
-	case 0xe446:
-		index = 0;
+	case _text_token_jump_binding:
+		action = _gamepad_action_jump;
 		break;
-	case 0xe447:
-		index = 1;
+	case _text_token_switch_grenade_binding:
+		action = _gamepad_action_switch_grenade;
 		break;
-	case 0xe448:
-		index = 2;
+	case _text_token_action_reload_binding:
+		action = _gamepad_action_use_or_reload;
 		break;
-	case 0xe449:
-		index = 3;
+	case _text_token_switch_weapon_binding:
+		action = _gamepad_action_switch_weapon;
 		break;
-	case 0xe44a:
-		index = 4;
+	case _text_token_melee_attack_binding:
+		action = _gamepad_action_melee;
 		break;
-	case 0xe44b:
-		index = 5;
+	case _text_token_flashlight_binding:
+		action = _gamepad_action_flashlight;
 		break;
-	case 0xe44c:
-		index = 6;
+	case _text_token_throw_grenade_binding:
+		action = _gamepad_action_throw_grenade;
 		break;
-	case 0xe44d:
-		index = 7;
+	case _text_token_fire_binding:
+		action = _gamepad_action_fire;
 		break;
-	case 0xe44e:
-		index = 8;
+	case _text_token_start_binding:
+		action = _gamepad_action_start;
 		break;
-	case 0xe44f:
-		index = 9;
+	case _text_token_back_binding:
+		action = _gamepad_action_back;
 		break;
-	case 0xe450:
-		index = 10;
+	case _text_token_crouch_binding:
+		action = _gamepad_action_crouch;
 		break;
-	case 0xe451:
-		index = 11;
+	case _text_token_scope_zoom_binding:
+		action = _gamepad_action_zoom;
 		break;
-	case 0xe452:
-		index = 12;
+	case _text_token_lean_left_binding:
+		action = _gamepad_action_lean_left;
 		break;
-	case 0xe453:
-		index = 13;
+	case _text_token_lean_right_binding:
+		action = _gamepad_action_lean_right;
 		break;
-	case 0xe454:
-		index = 14;
+	case _text_token_accept_binding:
+		action = _gamepad_action_accept;
 		break;
-	case 0xe455:
-		index = 15;
+	case _text_token_cancel_binding:
+		action = _gamepad_action_cancel;
 		break;
-	case 0xe45e:
-		index = NONE;
+	case _text_token_dual_fire_binding:
+		action = NONE;
 		break;
 	default:
 		__assume(0);
 	}
+
+	/* the button that the player has for it */
 	if (player_index != NONE)
 	{
 		s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
@@ -992,65 +1024,65 @@ void __stdcall parse_button(long string_handle, word *buffer)
 
 		if (input_user != NONE)
 		{
-			s_button_layout layout;
-			long button = 7;
+			s_gamepad_preferences layout;
+			long button = _gamepad_button_right_trigger;
 			word thumbstick[k_parse_buffer_length];
 
 			thumbstick[0] = 0;
 			character[1] = 0;
-			layout = ((s_button_layout *)g_input_gamepad_globals)[input_user];
+			layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[input_user];
 			character[0] = '?';
-			button = parse_button_resolve_binding(&layout, index);
+			button = parse_button_resolve_binding(&layout, action);
 			switch (button)
 			{
-			case 0:
-				character[0] = 0xe100;
+			case _gamepad_button_a:
+				character[0] = _text_glyph_a_button;
 				break;
-			case 1:
-				character[0] = 0xe101;
+			case _gamepad_button_b:
+				character[0] = _text_glyph_b_button;
 				break;
-			case 2:
-				character[0] = 0xe102;
+			case _gamepad_button_x:
+				character[0] = _text_glyph_x_button;
 				break;
-			case 3:
-				character[0] = 0xe103;
+			case _gamepad_button_y:
+				character[0] = _text_glyph_y_button;
 				break;
-			case 4:
-				character[0] = 0xe104;
+			case _gamepad_button_black:
+				character[0] = _text_glyph_black_button;
 				break;
-			case 5:
-				character[0] = 0xe105;
+			case _gamepad_button_white:
+				character[0] = _text_glyph_white_button;
 				break;
-			case 6:
-				character[0] = 0xe106;
+			case _gamepad_button_left_trigger:
+				character[0] = _text_glyph_left_trigger;
 				break;
-			case 7:
-				character[0] = 0xe107;
+			case _gamepad_button_right_trigger:
+				character[0] = _text_glyph_right_trigger;
 				break;
-			case 8:
-				character[0] = 0xe108;
+			case _gamepad_button_pad_up:
+				character[0] = _text_glyph_dpad_up;
 				break;
-			case 9:
-				character[0] = 0xe109;
+			case _gamepad_button_pad_down:
+				character[0] = _text_glyph_dpad_down;
 				break;
-			case 10:
-				character[0] = 0xe10a;
+			case _gamepad_button_pad_left:
+				character[0] = _text_glyph_dpad_left;
 				break;
-			case 11:
-				character[0] = 0xe10b;
+			case _gamepad_button_pad_right:
+				character[0] = _text_glyph_dpad_right;
 				break;
-			case 12:
-				character[0] = 0xe10c;
+			case _gamepad_button_start:
+				character[0] = _text_glyph_start_button;
 				break;
-			case 13:
-				character[0] = 0xe10d;
+			case _gamepad_button_back:
+				character[0] = _text_glyph_back_button;
 				break;
-			case 14:
-				parse_animating_thumbstick(0xe459, thumbstick);
+			case _gamepad_button_left_stick:
+				parse_animating_thumbstick(_text_token_animated_left_thumbstick, thumbstick);
 				character[0] = thumbstick[0];
 				break;
-			case 15:
-				parse_animating_thumbstick(0xe45a, thumbstick);
+			case _gamepad_button_right_stick:
+				parse_animating_thumbstick(_text_token_animated_right_thumbstick, thumbstick);
 				character[0] = thumbstick[0];
 				break;
 			}
@@ -1063,7 +1095,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	}
 }
 
-/* The glyph of the stick that moves (0xe456) or looks (0xe457). The layouts 1 and 3 swap the two sticks. */
+/* The glyph of the stick that moves or looks, as the player's stick layout has it. */
 // @retail 0x22df04
 void __stdcall parse_stick(long string_handle, word *buffer)
 {
@@ -1080,41 +1112,41 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 
 		if (input_user != NONE)
 		{
-			s_button_layout layout = ((s_button_layout *)g_input_gamepad_globals)[input_user];
+			s_gamepad_preferences layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[input_user];
 
-			if (string_handle == 0xe456)
+			if (string_handle == _text_token_move_stick)
 			{
 				switch (layout.stick_layout)
 				{
-				case 0:
-					character[0] = 0xe110;
+				case _stick_layout_default:
+					character[0] = _text_glyph_left_stick;
 					break;
-				case 1:
-					character[0] = 0xe111;
+				case _stick_layout_swapped:
+					character[0] = _text_glyph_right_stick;
 					break;
-				case 2:
-					character[0] = 0xe110;
+				case _stick_layout_look_sideways_on_left:
+					character[0] = _text_glyph_left_stick;
 					break;
-				case 3:
-					character[0] = 0xe111;
+				case _stick_layout_look_sideways_on_right:
+					character[0] = _text_glyph_right_stick;
 					break;
 				}
 			}
-			else if (string_handle == 0xe457)
+			else if (string_handle == _text_token_look_stick)
 			{
 				switch (layout.stick_layout)
 				{
-				case 0:
-					character[0] = 0xe111;
+				case _stick_layout_default:
+					character[0] = _text_glyph_right_stick;
 					break;
-				case 1:
-					character[0] = 0xe110;
+				case _stick_layout_swapped:
+					character[0] = _text_glyph_left_stick;
 					break;
-				case 2:
-					character[0] = 0xe111;
+				case _stick_layout_look_sideways_on_left:
+					character[0] = _text_glyph_right_stick;
 					break;
-				case 3:
-					character[0] = 0xe110;
+				case _stick_layout_look_sideways_on_right:
+					character[0] = _text_glyph_left_stick;
 					break;
 				}
 			}
@@ -1124,7 +1156,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 }
 
 #pragma pack(push, 4)
-/* The target player's 0x6a2-byte clan record has a zero xuid when there is no clan. */
+/* The target player's clan, with a zero ID when there is none. */
 #pragma pack(push, 2)
 struct s_target_clan_view
 {
@@ -1134,7 +1166,7 @@ struct s_target_clan_view
 };
 #pragma pack(pop)
 
-/* The first 0x92 bytes hold the player's clan membership. The rank ranges from 0 to 3. */
+/* The player's membership of the clan. The level is an e_clan_rank. */
 struct s_clan_view
 {
 	unsigned __int64 clan_id;
@@ -1153,11 +1185,17 @@ void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 	window_manager_get_target_player((s_target_player_selection *)&target);
 	switch (target.type)
 	{
-	case 1:
-		if (target.xuid.qwUserID) goto selected;
+	case _target_player_user:
+		if (target.xuid.qwUserID)
+		{
+			goto selected;
+		}
 		return;
-	case 2:
-		if (target.xuid.qwUserID) goto selected;
+	case _target_player_friend:
+		if (target.xuid.qwUserID)
+		{
+			goto selected;
+		}
 		return;
 	default:
 		return;
@@ -1165,9 +1203,9 @@ void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 selected:
 	{
 		s_target_clan_view identity;
-		s_window_manager_df6 clan;
+		s_target_clan_member_words clan;
 
-		window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
+		window_manager_get_target_clan((s_target_clan_words *)&identity, (s_target_clan_member_words *)&clan);
 		if (identity.clan_id)
 		{
 			parse_copy(buffer, identity.clan_name);
@@ -1189,11 +1227,17 @@ void __stdcall parse_target_player_game_title_name(long string_handle, word *buf
 		window_manager_get_target_player((s_target_player_selection *)&target);
 		switch (target.type)
 		{
-		case 1:
-			if (target.xuid.qwUserID) goto selected;
+		case _target_player_user:
+			if (target.xuid.qwUserID)
+			{
+				goto selected;
+			}
 			return;
-		case 2:
-			if (target.xuid.qwUserID) goto selected;
+		case _target_player_friend:
+			if (target.xuid.qwUserID)
+			{
+				goto selected;
+			}
 			return;
 		default:
 			return;
@@ -1218,22 +1262,22 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 	s_clan_view clan;
 	long name_id = 0;
 
-	window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
+	window_manager_get_target_clan((s_target_clan_words *)&identity, (s_target_clan_member_words *)&clan);
 	if (identity.clan_id && clan.clan_id)
 	{
 		switch (clan.level)
 		{
-		case 0:
-			name_id = 0x40002c6;
+		case _clan_rank_lowest:
+			name_id = _text_clan_rank_lowest;
 			break;
-		case 1:
-			name_id = 0x60002c7;
+		case _clan_rank_may_invite:
+			name_id = _text_clan_rank_may_invite;
 			break;
-		case 2:
-			name_id = 0xd0002c8;
+		case _clan_rank_may_change_members:
+			name_id = _text_clan_rank_may_change_members;
 			break;
-		case 3:
-			name_id = 0x90002c9;
+		case _clan_rank_leader:
+			name_id = _text_clan_rank_leader;
 			break;
 		}
 	}
@@ -1251,17 +1295,17 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 	{
 		switch (clan.level)
 		{
-		case 0:
-			name_id = 0x40002c6;
+		case _clan_rank_lowest:
+			name_id = _text_clan_rank_lowest;
 			break;
-		case 1:
-			name_id = 0x60002c7;
+		case _clan_rank_may_invite:
+			name_id = _text_clan_rank_may_invite;
 			break;
-		case 2:
-			name_id = 0xd0002c8;
+		case _clan_rank_may_change_members:
+			name_id = _text_clan_rank_may_change_members;
 			break;
-		case 3:
-			name_id = 0x90002c9;
+		case _clan_rank_leader:
+			name_id = _text_clan_rank_leader;
 			break;
 		}
 	}
@@ -1269,14 +1313,14 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 }
 
 /* The time and date here and below are those at which the online message on the screen was sent. The hour
-   goes from 0 to 23, or for 0xe43e to 12; midnight is 0 there as well. */
+   goes from 0 to 23, or to 12 where the text asks for that; midnight is 0 there as well. */
 // @retail 0x22e148
 void __stdcall parse_hour(long string_handle, word *buffer)
 {
 	short hour = (*(SYSTEMTIME *)g_window_manager.message_local_time).wHour;
 	short shown = hour;
 
-	if (string_handle == 0xe43e && (word)hour > 12)
+	if (string_handle == _text_token_hour_12 && (word)hour > 12)
 	{
 		shown = hour - 12;
 	}
@@ -1307,27 +1351,34 @@ void __stdcall parse_year(long string_handle, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_window_manager.message_local_time).wYear);
 }
 
-/* Emoticons use ordinary symbols and the game's glyphs 0xe000, 0xe001, 0xe002 and 0xe004. */
+/* The faces that unicode has. The game's fonts have the others. */
+enum
+{
+	k_smiling_face_character = 0x263b,
+	k_frowning_face_character = 0x2639
+};
+
+/* What a player types for a face, with or without a nose. */
 const s_emoticon g_parse_emoticon_table[] =
 {
-	{ L":)", 0x263b },
-	{ L":-)", 0x263b },
-	{ L":o)", 0x263b },
-	{ L":P", 0xe004 },
-	{ L":-P", 0xe004 },
-	{ L":oP", 0xe004 },
-	{ L":(", 0x2639 },
-	{ L":-(", 0x2639 },
-	{ L":o(", 0x2639 },
-	{ L":|", 0xe002 },
-	{ L":-|", 0xe002 },
-	{ L":o|", 0xe002 },
-	{ L":D", 0xe001 },
-	{ L":-D", 0xe001 },
-	{ L":oD", 0xe001 },
-	{ L";)", 0xe000 },
-	{ L";-)", 0xe000 },
-	{ L";o)", 0xe000 }
+	{ L":)", k_smiling_face_character },
+	{ L":-)", k_smiling_face_character },
+	{ L":o)", k_smiling_face_character },
+	{ L":P", _text_glyph_tongue_out },
+	{ L":-P", _text_glyph_tongue_out },
+	{ L":oP", _text_glyph_tongue_out },
+	{ L":(", k_frowning_face_character },
+	{ L":-(", k_frowning_face_character },
+	{ L":o(", k_frowning_face_character },
+	{ L":|", _text_glyph_straight_face },
+	{ L":-|", _text_glyph_straight_face },
+	{ L":o|", _text_glyph_straight_face },
+	{ L":D", _text_glyph_grin },
+	{ L":-D", _text_glyph_grin },
+	{ L":oD", _text_glyph_grin },
+	{ L";)", _text_glyph_wink },
+	{ L";-)", _text_glyph_wink },
+	{ L";o)", _text_glyph_wink }
 };
 
 extern wchar_t const g_parse_ampersand_name[] = L"&";
@@ -1465,137 +1516,137 @@ extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 /* Characters without a substitution procedure stay in the text as glyphs. */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
-	{ g_parse_ampersand_name, 0x26, 0 },
-	{ g_parse_a_button_glyph_name, 0xe100, 0 },
-	{ g_parse_b_button_glyph_name, 0xe101, 0 },
-	{ g_parse_x_button_glyph_name, 0xe102, 0 },
-	{ g_parse_y_button_glyph_name, 0xe103, 0 },
-	{ g_parse_black_button_glyph_name, 0xe104, 0 },
-	{ g_parse_white_button_glyph_name, 0xe105, 0 },
-	{ g_parse_left_trigger_glyph_name, 0xe106, 0 },
-	{ g_parse_right_trigger_glyph_name, 0xe107, 0 },
-	{ g_parse_dpad_up_glyph_name, 0xe108, 0 },
-	{ g_parse_dpad_down_glyph_name, 0xe109, 0 },
-	{ g_parse_dpad_left_glyph_name, 0xe10a, 0 },
-	{ g_parse_dpad_right_glyph_name, 0xe10b, 0 },
-	{ g_parse_start_button_glyph_name, 0xe10c, 0 },
-	{ g_parse_back_button_glyph_name, 0xe10d, 0 },
-	{ g_parse_left_thumb_glyph_name, 0xe10e, 0 },
-	{ g_parse_right_thumb_glyph_name, 0xe10f, 0 },
-	{ g_parse_left_stick_glyph_name, 0xe110, 0 },
-	{ g_parse_right_stick_glyph_name, 0xe111, 0 },
-	{ g_parse_map_name_token, 0xe408, parse_mapname },
-	{ g_parse_game_type_token, 0xe409, parse_gametype },
-	{ g_parse_variant_name_token, 0xe40a, parse_variant },
-	{ g_parse_hopper_name_token, 0xe43a, parse_hopper_name },
-	{ g_parse_hopper_description_token, 0xe43b, parse_hopper_description },
-	{ g_parse_motion_sensor_enabled_token, 0xe40b, parse_motion_sensor_enabled },
-	{ g_parse_teams_enabled_token, 0xe40c, parse_teams_enabled },
-	{ g_parse_vehicle_set_token, 0xe40d, parse_nothing },
-	{ g_parse_weapon_set_token, 0xe40e, parse_weapon_set },
-	{ g_parse_player0_profile_name_token, 0xe40f, parse_player_profile_name },
-	{ g_parse_player1_profile_name_token, 0xe410, parse_player_profile_name },
-	{ g_parse_player2_profile_name_token, 0xe411, parse_player_profile_name },
-	{ g_parse_player3_profile_name_token, 0xe412, parse_player_profile_name },
-	{ g_parse_player0_gamertag_token, 0xe429, parse_player_gamertag },
-	{ g_parse_player1_gamertag_token, 0xe42a, parse_player_gamertag },
-	{ g_parse_player2_gamertag_token, 0xe42b, parse_player_gamertag },
-	{ g_parse_player3_gamertag_token, 0xe42c, parse_player_gamertag },
-	{ g_parse_lobby_countdown_token, 0xe413, parse_countdown },
-	{ g_parse_countdown_delay_player_token, 0xe414, parse_name_of_last_person_to_delay_countdown },
-	{ g_parse_build_number_token, 0xe415, parse_nothing },
-	{ g_parse_party_leader_token, 0xe416, parse_leader },
-	{ g_parse_qos_probes_sent_token, 0xe417, parse_qos },
-	{ g_parse_qos_probes_received_token, 0xe418, parse_qos },
-	{ g_parse_qos_minimum_rtt_token, 0xe419, parse_qos },
-	{ g_parse_qos_median_rtt_token, 0xe41a, parse_qos },
-	{ g_parse_qos_download_bandwidth_token, 0xe41b, parse_qos },
-	{ g_parse_qos_upload_bandwidth_token, 0xe41c, parse_qos },
-	{ g_parse_qos_maximum_machines_token, 0xe41d, parse_qos },
-	{ g_parse_qos_estimated_bandwidth_token, 0xe432, parse_qos },
-	{ g_parse_qos_nat_type_token, 0xe41e, parse_qos },
-	{ g_parse_multiplayer_protocol_token, 0xe41f, parse_active_multiplayer_protocol },
-	{ g_parse_driver_gamertag_token, 0xe420, parse_live_ui_driver_gamertag },
-	{ g_parse_driver_clan_name_token, 0xe421, parse_live_ui_driver_clan_name },
-	{ g_parse_battle_rifle_glyph_name, 0xe112, 0 },
-	{ g_parse_bomb_glyph_name, 0xe113, 0 },
-	{ g_parse_brute_shot_glyph_name, 0xe114, 0 },
-	{ g_parse_carbine_glyph_name, 0xe115, 0 },
-	{ g_parse_flag_glyph_name, 0xe116, 0 },
-	{ g_parse_flak_cannon_glyph_name, 0xe117, 0 },
-	{ g_parse_flamethrower_glyph_name, 0xe118, 0 },
-	{ g_parse_fuel_rod_glyph_name, 0xe119, 0 },
-	{ g_parse_magnum_glyph_name, 0xe11a, 0 },
-	{ g_parse_needler_glyph_name, 0xe11b, 0 },
-	{ g_parse_oddball_glyph_name, 0xe11c, 0 },
-	{ g_parse_plasma_pistol_glyph_name, 0xe11d, 0 },
-	{ g_parse_plasma_rifle_glyph_name, 0xe11e, 0 },
-	{ g_parse_plasma_sword_glyph_name, 0xe11f, 0 },
-	{ g_parse_rocket_launcher_glyph_name, 0xe120, 0 },
-	{ g_parse_shotgun_glyph_name, 0xe121, 0 },
-	{ g_parse_smg_glyph_name, 0xe122, 0 },
-	{ g_parse_silenced_smg_glyph_name, 0xe12b, 0 },
-	{ g_parse_sniper_glyph_name, 0xe123, 0 },
-	{ g_parse_beam_rifle_glyph_name, 0xe124, 0 },
-	{ g_parse_disintegrator_glyph_name, 0xe125, 0 },
-	{ g_parse_sentinel_beam_glyph_name, 0xe126, 0 },
-	{ g_parse_sentinel_needle_glyph_name, 0xe127, 0 },
-	{ g_parse_sentinel_grenade_glyph_name, 0xe128, 0 },
-	{ g_parse_sentinel_charge_glyph_name, 0xe129, 0 },
-	{ g_parse_brute_rifle_glyph_name, 0xe12a, 0 },
-	{ g_parse_hud_quantity_token, 0xe422, parse_hud_quantity },
-	{ g_parse_hud_betraying_player_token, 0xe458, parse_hud_betraying_player },
-	{ g_parse_round_time_left_token, 0xe423, parse_ge_round_time_left },
-	{ g_parse_target_gamertag_token, 0xe424, parse_target_player_gamertag },
-	{ g_parse_game_player_count_token, 0xe425, parse_game_player_count },
-	{ g_parse_coop_level_name_token, 0xe426, parse_coop_level_name },
-	{ g_parse_coop_level_description_token, 0xe427, parse_coop_level_description },
-	{ g_parse_coop_difficulty_token, 0xe428, parse_coop_difficulty },
-	{ g_parse_scoreboard_player_score_token, 0xe42d, parse_hud_scoreboard },
-	{ g_parse_scoreboard_other_score_token, 0xe42e, parse_hud_scoreboard },
-	{ g_parse_scoreboard_variant_name_token, 0xe42f, parse_hud_scoreboard },
-	{ g_parse_scoreboard_time_left_token, 0xe430, parse_hud_scoreboard },
-	{ g_parse_edited_profile_name_token, 0xe431, parse_player_profile_name },
-	{ g_parse_player_profile_blocks_token, 0xe433, parse_blocks },
-	{ g_parse_game_variant_blocks_token, 0xe434, parse_blocks },
-	{ g_parse_playlist_blocks_token, 0xe435, parse_blocks },
-	{ g_parse_saved_film_blocks_token, 0xe436, parse_blocks },
-	{ g_parse_target_clan_name_token, 0xe437, parse_target_player_clan_name },
-	{ g_parse_target_game_title_token, 0xe438, parse_target_player_game_title_name },
-	{ g_parse_target_clan_level_token, 0xe43c, parse_target_player_clan_level },
-	{ g_parse_driver_clan_level_token, 0xe43d, parse_live_ui_driver_clan_level },
-	{ g_parse_hour_12_token, 0xe43e, parse_hour },
-	{ g_parse_hour_24_token, 0xe43f, parse_hour },
-	{ g_parse_minute_token, 0xe440, parse_minute },
-	{ g_parse_day_token, 0xe441, parse_day },
-	{ g_parse_month_token, 0xe442, parse_month },
-	{ g_parse_year_token, 0xe443, parse_year },
-	{ g_parse_saved_game_size_token, 0xe444, parse_blocks },
-	{ g_parse_minimum_storage_blocks_token, 0xe445, parse_blocks },
-	{ g_parse_jump_binding_token, 0xe446, parse_button },
-	{ g_parse_switch_grenade_binding_token, 0xe447, parse_button },
-	{ g_parse_action_reload_binding_token, 0xe448, parse_button },
-	{ g_parse_switch_weapon_binding_token, 0xe449, parse_button },
-	{ g_parse_melee_attack_binding_token, 0xe44a, parse_button },
-	{ g_parse_flashlight_binding_token, 0xe44b, parse_button },
-	{ g_parse_throw_grenade_binding_token, 0xe44c, parse_button },
-	{ g_parse_fire_binding_token, 0xe44d, parse_button },
-	{ g_parse_start_binding_token, 0xe44e, parse_button },
-	{ g_parse_back_binding_token, 0xe44f, parse_button },
-	{ g_parse_crouch_binding_token, 0xe450, parse_button },
-	{ g_parse_scope_zoom_binding_token, 0xe451, parse_button },
-	{ g_parse_lean_left_binding_token, 0xe452, parse_button },
-	{ g_parse_lean_right_binding_token, 0xe453, parse_button },
-	{ g_parse_accept_binding_token, 0xe454, parse_button },
-	{ g_parse_cancel_binding_token, 0xe455, parse_button },
-	{ g_parse_move_stick_token, 0xe456, parse_stick },
-	{ g_parse_look_stick_token, 0xe457, parse_stick },
-	{ g_parse_animated_left_thumbstick_token, 0xe459, parse_animating_thumbstick },
-	{ g_parse_animated_right_thumbstick_token, 0xe45a, parse_animating_thumbstick },
-	{ g_parse_matchmaking_countdown_token, 0xe45b, parse_matchmaking_countdown },
-	{ g_parse_new_content_token, 0xe45c, parse_new_content },
-	{ g_parse_map_load_percent_token, 0xe45d, parse_map_load_percent },
-	{ g_parse_dual_fire_binding_token, 0xe45e, parse_button }
+	{ g_parse_ampersand_name, '&', 0 },
+	{ g_parse_a_button_glyph_name, _text_glyph_a_button, 0 },
+	{ g_parse_b_button_glyph_name, _text_glyph_b_button, 0 },
+	{ g_parse_x_button_glyph_name, _text_glyph_x_button, 0 },
+	{ g_parse_y_button_glyph_name, _text_glyph_y_button, 0 },
+	{ g_parse_black_button_glyph_name, _text_glyph_black_button, 0 },
+	{ g_parse_white_button_glyph_name, _text_glyph_white_button, 0 },
+	{ g_parse_left_trigger_glyph_name, _text_glyph_left_trigger, 0 },
+	{ g_parse_right_trigger_glyph_name, _text_glyph_right_trigger, 0 },
+	{ g_parse_dpad_up_glyph_name, _text_glyph_dpad_up, 0 },
+	{ g_parse_dpad_down_glyph_name, _text_glyph_dpad_down, 0 },
+	{ g_parse_dpad_left_glyph_name, _text_glyph_dpad_left, 0 },
+	{ g_parse_dpad_right_glyph_name, _text_glyph_dpad_right, 0 },
+	{ g_parse_start_button_glyph_name, _text_glyph_start_button, 0 },
+	{ g_parse_back_button_glyph_name, _text_glyph_back_button, 0 },
+	{ g_parse_left_thumb_glyph_name, _text_glyph_left_thumb, 0 },
+	{ g_parse_right_thumb_glyph_name, _text_glyph_right_thumb, 0 },
+	{ g_parse_left_stick_glyph_name, _text_glyph_left_stick, 0 },
+	{ g_parse_right_stick_glyph_name, _text_glyph_right_stick, 0 },
+	{ g_parse_map_name_token, _text_token_map_name, parse_mapname },
+	{ g_parse_game_type_token, _text_token_game_type, parse_gametype },
+	{ g_parse_variant_name_token, _text_token_variant_name, parse_variant },
+	{ g_parse_hopper_name_token, _text_token_hopper_name, parse_hopper_name },
+	{ g_parse_hopper_description_token, _text_token_hopper_description, parse_hopper_description },
+	{ g_parse_motion_sensor_enabled_token, _text_token_motion_sensor_enabled, parse_motion_sensor_enabled },
+	{ g_parse_teams_enabled_token, _text_token_teams_enabled, parse_teams_enabled },
+	{ g_parse_vehicle_set_token, _text_token_vehicle_set, parse_nothing },
+	{ g_parse_weapon_set_token, _text_token_weapon_set, parse_weapon_set },
+	{ g_parse_player0_profile_name_token, _text_token_player0_profile_name, parse_player_profile_name },
+	{ g_parse_player1_profile_name_token, _text_token_player1_profile_name, parse_player_profile_name },
+	{ g_parse_player2_profile_name_token, _text_token_player2_profile_name, parse_player_profile_name },
+	{ g_parse_player3_profile_name_token, _text_token_player3_profile_name, parse_player_profile_name },
+	{ g_parse_player0_gamertag_token, _text_token_player0_gamertag, parse_player_gamertag },
+	{ g_parse_player1_gamertag_token, _text_token_player1_gamertag, parse_player_gamertag },
+	{ g_parse_player2_gamertag_token, _text_token_player2_gamertag, parse_player_gamertag },
+	{ g_parse_player3_gamertag_token, _text_token_player3_gamertag, parse_player_gamertag },
+	{ g_parse_lobby_countdown_token, _text_token_lobby_countdown, parse_countdown },
+	{ g_parse_countdown_delay_player_token, _text_token_countdown_delay_player, parse_name_of_last_person_to_delay_countdown },
+	{ g_parse_build_number_token, _text_token_build_number, parse_nothing },
+	{ g_parse_party_leader_token, _text_token_party_leader, parse_leader },
+	{ g_parse_qos_probes_sent_token, _text_token_qos_probes_sent, parse_qos },
+	{ g_parse_qos_probes_received_token, _text_token_qos_probes_received, parse_qos },
+	{ g_parse_qos_minimum_rtt_token, _text_token_qos_minimum_rtt, parse_qos },
+	{ g_parse_qos_median_rtt_token, _text_token_qos_median_rtt, parse_qos },
+	{ g_parse_qos_download_bandwidth_token, _text_token_qos_download_bandwidth, parse_qos },
+	{ g_parse_qos_upload_bandwidth_token, _text_token_qos_upload_bandwidth, parse_qos },
+	{ g_parse_qos_maximum_machines_token, _text_token_qos_maximum_machines, parse_qos },
+	{ g_parse_qos_estimated_bandwidth_token, _text_token_qos_estimated_bandwidth, parse_qos },
+	{ g_parse_qos_nat_type_token, _text_token_qos_nat_type, parse_qos },
+	{ g_parse_multiplayer_protocol_token, _text_token_multiplayer_protocol, parse_active_multiplayer_protocol },
+	{ g_parse_driver_gamertag_token, _text_token_driver_gamertag, parse_live_ui_driver_gamertag },
+	{ g_parse_driver_clan_name_token, _text_token_driver_clan_name, parse_live_ui_driver_clan_name },
+	{ g_parse_battle_rifle_glyph_name, _text_glyph_battle_rifle, 0 },
+	{ g_parse_bomb_glyph_name, _text_glyph_bomb, 0 },
+	{ g_parse_brute_shot_glyph_name, _text_glyph_brute_shot, 0 },
+	{ g_parse_carbine_glyph_name, _text_glyph_carbine, 0 },
+	{ g_parse_flag_glyph_name, _text_glyph_flag, 0 },
+	{ g_parse_flak_cannon_glyph_name, _text_glyph_flak_cannon, 0 },
+	{ g_parse_flamethrower_glyph_name, _text_glyph_flamethrower, 0 },
+	{ g_parse_fuel_rod_glyph_name, _text_glyph_fuel_rod, 0 },
+	{ g_parse_magnum_glyph_name, _text_glyph_magnum, 0 },
+	{ g_parse_needler_glyph_name, _text_glyph_needler, 0 },
+	{ g_parse_oddball_glyph_name, _text_glyph_oddball, 0 },
+	{ g_parse_plasma_pistol_glyph_name, _text_glyph_plasma_pistol, 0 },
+	{ g_parse_plasma_rifle_glyph_name, _text_glyph_plasma_rifle, 0 },
+	{ g_parse_plasma_sword_glyph_name, _text_glyph_plasma_sword, 0 },
+	{ g_parse_rocket_launcher_glyph_name, _text_glyph_rocket_launcher, 0 },
+	{ g_parse_shotgun_glyph_name, _text_glyph_shotgun, 0 },
+	{ g_parse_smg_glyph_name, _text_glyph_smg, 0 },
+	{ g_parse_silenced_smg_glyph_name, _text_glyph_silenced_smg, 0 },
+	{ g_parse_sniper_glyph_name, _text_glyph_sniper, 0 },
+	{ g_parse_beam_rifle_glyph_name, _text_glyph_beam_rifle, 0 },
+	{ g_parse_disintegrator_glyph_name, _text_glyph_disintegrator, 0 },
+	{ g_parse_sentinel_beam_glyph_name, _text_glyph_sentinel_beam, 0 },
+	{ g_parse_sentinel_needle_glyph_name, _text_glyph_sentinel_needle, 0 },
+	{ g_parse_sentinel_grenade_glyph_name, _text_glyph_sentinel_grenade, 0 },
+	{ g_parse_sentinel_charge_glyph_name, _text_glyph_sentinel_charge, 0 },
+	{ g_parse_brute_rifle_glyph_name, _text_glyph_brute_rifle, 0 },
+	{ g_parse_hud_quantity_token, _text_token_hud_quantity, parse_hud_quantity },
+	{ g_parse_hud_betraying_player_token, _text_token_hud_betraying_player, parse_hud_betraying_player },
+	{ g_parse_round_time_left_token, _text_token_round_time_left, parse_ge_round_time_left },
+	{ g_parse_target_gamertag_token, _text_token_target_gamertag, parse_target_player_gamertag },
+	{ g_parse_game_player_count_token, _text_token_game_player_count, parse_game_player_count },
+	{ g_parse_coop_level_name_token, _text_token_coop_level_name, parse_coop_level_name },
+	{ g_parse_coop_level_description_token, _text_token_coop_level_description, parse_coop_level_description },
+	{ g_parse_coop_difficulty_token, _text_token_coop_difficulty, parse_coop_difficulty },
+	{ g_parse_scoreboard_player_score_token, _text_token_scoreboard_player_score, parse_hud_scoreboard },
+	{ g_parse_scoreboard_other_score_token, _text_token_scoreboard_other_score, parse_hud_scoreboard },
+	{ g_parse_scoreboard_variant_name_token, _text_token_scoreboard_variant_name, parse_hud_scoreboard },
+	{ g_parse_scoreboard_time_left_token, _text_token_scoreboard_time_left, parse_hud_scoreboard },
+	{ g_parse_edited_profile_name_token, _text_token_edited_profile_name, parse_player_profile_name },
+	{ g_parse_player_profile_blocks_token, _text_token_player_profile_blocks, parse_blocks },
+	{ g_parse_game_variant_blocks_token, _text_token_game_variant_blocks, parse_blocks },
+	{ g_parse_playlist_blocks_token, _text_token_playlist_blocks, parse_blocks },
+	{ g_parse_saved_film_blocks_token, _text_token_saved_film_blocks, parse_blocks },
+	{ g_parse_target_clan_name_token, _text_token_target_clan_name, parse_target_player_clan_name },
+	{ g_parse_target_game_title_token, _text_token_target_game_title, parse_target_player_game_title_name },
+	{ g_parse_target_clan_level_token, _text_token_target_clan_level, parse_target_player_clan_level },
+	{ g_parse_driver_clan_level_token, _text_token_driver_clan_level, parse_live_ui_driver_clan_level },
+	{ g_parse_hour_12_token, _text_token_hour_12, parse_hour },
+	{ g_parse_hour_24_token, _text_token_hour_24, parse_hour },
+	{ g_parse_minute_token, _text_token_minute, parse_minute },
+	{ g_parse_day_token, _text_token_day, parse_day },
+	{ g_parse_month_token, _text_token_month, parse_month },
+	{ g_parse_year_token, _text_token_year, parse_year },
+	{ g_parse_saved_game_size_token, _text_token_saved_game_size, parse_blocks },
+	{ g_parse_minimum_storage_blocks_token, _text_token_minimum_storage_blocks, parse_blocks },
+	{ g_parse_jump_binding_token, _text_token_jump_binding, parse_button },
+	{ g_parse_switch_grenade_binding_token, _text_token_switch_grenade_binding, parse_button },
+	{ g_parse_action_reload_binding_token, _text_token_action_reload_binding, parse_button },
+	{ g_parse_switch_weapon_binding_token, _text_token_switch_weapon_binding, parse_button },
+	{ g_parse_melee_attack_binding_token, _text_token_melee_attack_binding, parse_button },
+	{ g_parse_flashlight_binding_token, _text_token_flashlight_binding, parse_button },
+	{ g_parse_throw_grenade_binding_token, _text_token_throw_grenade_binding, parse_button },
+	{ g_parse_fire_binding_token, _text_token_fire_binding, parse_button },
+	{ g_parse_start_binding_token, _text_token_start_binding, parse_button },
+	{ g_parse_back_binding_token, _text_token_back_binding, parse_button },
+	{ g_parse_crouch_binding_token, _text_token_crouch_binding, parse_button },
+	{ g_parse_scope_zoom_binding_token, _text_token_scope_zoom_binding, parse_button },
+	{ g_parse_lean_left_binding_token, _text_token_lean_left_binding, parse_button },
+	{ g_parse_lean_right_binding_token, _text_token_lean_right_binding, parse_button },
+	{ g_parse_accept_binding_token, _text_token_accept_binding, parse_button },
+	{ g_parse_cancel_binding_token, _text_token_cancel_binding, parse_button },
+	{ g_parse_move_stick_token, _text_token_move_stick, parse_stick },
+	{ g_parse_look_stick_token, _text_token_look_stick, parse_stick },
+	{ g_parse_animated_left_thumbstick_token, _text_token_animated_left_thumbstick, parse_animating_thumbstick },
+	{ g_parse_animated_right_thumbstick_token, _text_token_animated_right_thumbstick, parse_animating_thumbstick },
+	{ g_parse_matchmaking_countdown_token, _text_token_matchmaking_countdown, parse_matchmaking_countdown },
+	{ g_parse_new_content_token, _text_token_new_content, parse_new_content },
+	{ g_parse_map_load_percent_token, _text_token_map_load_percent, parse_map_load_percent },
+	{ g_parse_dual_fire_binding_token, _text_token_dual_fire_binding, parse_button }
 };
 
 /* Expands special characters and converts emoticons to glyphs in place. If the new length would reach
@@ -1616,7 +1667,7 @@ void parse_text_substitutions(word *string, long maximum_length)
 
 		replacement[0] = 0;
 		replaced_length = 0;
-		if (c >= 0xe000 && c <= 0xf8ff)
+		if (c >= k_first_private_use_character && c <= k_last_private_use_character)
 		{
 			for (i = 0; i < NUMBEROF(g_ui_text_substitutions_table); i++)
 			{

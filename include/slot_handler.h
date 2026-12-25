@@ -179,7 +179,9 @@ struct s_tag_element
 	real aiming_angle;
 	byte unknown74[0x94 - 0x74];
 	real cover_damage_threshold;
-	byte unknown98[0xa4 - 0x98];
+	real preferred_range;
+	real distance_grace_time;
+	real minimum_boost_distance;
 	real crouch_damage_threshold;
 	real minimum_crouch_time;
 	real maximum_crouch_time;
@@ -205,6 +207,9 @@ CHECK_OFFSET(s_tag_element, maximum_throttle_increase, 0x60);
 CHECK_OFFSET(s_tag_element, full_throttle_speed, 0x68);
 CHECK_OFFSET(s_tag_element, correction_gain, 0x6c);
 CHECK_OFFSET(s_tag_element, aiming_angle, 0x70);
+CHECK_OFFSET(s_tag_element, preferred_range, 0x98);
+CHECK_OFFSET(s_tag_element, distance_grace_time, 0x9c);
+CHECK_OFFSET(s_tag_element, minimum_boost_distance, 0xa0);
 CHECK_SIZE(s_tag_element, 0xb4);
 
 s_tag_element *actor_get_character_vehicle_entry(long owner_index, long key);

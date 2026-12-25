@@ -29,7 +29,7 @@ PRIVATE byte *simulation_object_get_update_target(long index)
 // @retail 0xa6430
 void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
 {
-	s_z_initial_state *state = (s_z_initial_state *)state_address;
+	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
 	if ((mask & 1) && state->dead_byte)
 		damage_force_object_death(object_index);
 	if ((mask & 2) || (mask & 0x34))

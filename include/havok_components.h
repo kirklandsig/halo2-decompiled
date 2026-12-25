@@ -125,7 +125,7 @@ public:
 	virtual void slot0a(void) {}
 	virtual void slot0b(void) {}
 	virtual void slot0c(void) {}
-	virtual void slot0d(void) {}
+	virtual void inverse_inertia_local(hkRotation &inertia) const {}
 	virtual void slot0e(void) {}
 	virtual void slot0f(void) {}
 	virtual void slot10(void) {}

@@ -4,8 +4,19 @@
 #ifndef ONLINE_PLAYER_ACTIONS_H
 #define ONLINE_PLAYER_ACTIONS_H
 
-/* Opens the screen on which the user writes a message to the selected player: type 1 friend request, 2
-   clan invitation, 3 game invitation, 4 plain message. */
+/* How online_friend_join_game treats the squad that the user is in: asks about it, leaves it to its leader, brings it
+   along, asks for a new leader, or leaves it now that there is one. */
+enum e_friend_join_mode
+{
+	_friend_join_ask = 0,
+	_friend_join_leave_squad,
+	_friend_join_bring_squad,
+	_friend_join_choose_leader,
+	_friend_join_after_new_leader
+};
+
+/* Opens the screen on which the user writes a message to the selected player. The type is an
+   e_message_send_type. */
 void __fastcall online_message_open_composer(long controller_index, long type);
 
 void __fastcall live_feedback_open_for_player(long controller_index);

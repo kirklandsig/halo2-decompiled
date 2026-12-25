@@ -5,8 +5,7 @@
 
 struct s_ai_unit_event;
 
-/* Contact refreshes an existing prop reference and makes the actor look at the unit. Both perception
-   priority and visibility are set to 3. */
+// Contact raises both detection levels and makes the actor look at the unit.
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index);
 
 // Only actor senders filter out hostile clumps in mode 2.
@@ -21,6 +20,6 @@ enum
 };
 
 void __stdcall ai_event_dispatch(
-	long actor_index, long unit_index, short mode, bool filter, s_ai_unit_event *event);
+	long actor_index, long unit_index, short mode, bool test_hearing, s_ai_unit_event *event);
 
 #endif

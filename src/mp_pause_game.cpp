@@ -18,6 +18,29 @@
 #include "online_tasks.h"
 #include "session_local_users.h"
 #include "menu_screens.h"
+#include "settings_menu_rows.h"
+#include "player_slots.h"
+
+/* The rows of the menu, in the order in which the list has them. */
+enum e_mp_pause_game_item
+{
+	_mp_pause_game_item_quit = 0,
+	_mp_pause_game_item_settings,
+	_mp_pause_game_item_handicap,
+	_mp_pause_game_item_change_teams,
+	_mp_pause_game_item_squad_privacy,
+	_mp_pause_game_item_end_game,
+	k_mp_pause_game_item_count
+};
+
+enum
+{
+	_text_quit_game = 0xa0001b7,
+	_text_handicap = 0xc0001b9,
+	_text_change_teams = 0xc0001ba,
+	_text_squad_privacy = 0x1c0001bb,
+	_text_end_game = 0x80001bd
+};
 
 class c_mp_pause_game_screen : public c_screen_with_menu
 {
@@ -62,7 +85,7 @@ bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
-		start_animation(3);
+		start_animation(_widget_animation_close);
 		result = true;
 	}
 	else
@@ -72,7 +95,7 @@ bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Both pause screens use subtitle 14 for non-guests when the online service is connected. */
+/* Both pause screens show another text for players who are on Xbox Live and are not guests. */
 void c_mp_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
@@ -80,7 +103,7 @@ void c_mp_pause_game_screen::load(void *parameters)
 	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, 1, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
-		widget_text_set_subtitle(text, 14);
+		widget_text_set_subtitle(text, _ui_subtitle_pause_while_online);
 	}
 }
 
@@ -91,25 +114,25 @@ void c_mp_pause_game_screen::load(void *parameters)
 
 // @retail 0x231f18 deleting c_mp_pause_game_list
 
-/* The item number selects the label even when other menu choices are hidden. */
+/* The item number selects the text even when other rows are left out. */
 // @retail 0x23284e
 void c_mp_pause_game_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	s_list_item_text table[6];
+	s_list_item_text table[k_mp_pause_game_item_count];
 
-	table[0].item = 0;
-	table[0].string_handle = 0xa0001b7;
-	table[1].item = 1;
-	table[1].string_handle = 0x8000286;
-	table[2].item = 2;
-	table[2].string_handle = 0xc0001b9;
-	table[3].item = 3;
-	table[3].string_handle = 0xc0001ba;
-	table[4].item = 4;
-	table[4].string_handle = 0x1c0001bb;
-	table[5].item = 5;
-	table[5].string_handle = 0x80001bd;
-	list_item_set_table_text(this, item, table, 0, 6);
+	table[0].item = _mp_pause_game_item_quit;
+	table[0].string_handle = _text_quit_game;
+	table[1].item = _mp_pause_game_item_settings;
+	table[1].string_handle = _text_settings;
+	table[2].item = _mp_pause_game_item_handicap;
+	table[2].string_handle = _text_handicap;
+	table[3].item = _mp_pause_game_item_change_teams;
+	table[3].string_handle = _text_change_teams;
+	table[4].item = _mp_pause_game_item_squad_privacy;
+	table[4].string_handle = _text_squad_privacy;
+	table[5].item = _mp_pause_game_item_end_game;
+	table[5].string_handle = _text_end_game;
+	list_item_set_table_text(this, item, table, 0, k_mp_pause_game_item_count);
 }
 
 /* A non-guest starts leaving the session for this machine when playing alone locally or using
@@ -158,16 +181,16 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 
 		if (player_slot_is_guest(controller_index))
 		{
-			dialog_id = 0xba;
+			dialog_id = _dialog_quit_as_guest;
 		}
 		else if (player_slots_count_online_accounts() != 1)
 		{
 			if (player_slot_count_guests(controller_index) > 0)
 			{
-				dialog_ok_show(screen->get_channel(), 0x88, screen->get_window_slot(), 1 << controller_index, 0, 0);
+				dialog_ok_show(screen->get_channel(), _dialog_guests_still_signed_in, screen->get_window_slot(), 1 << controller_index, 0, 0);
 				return;
 			}
-			dialog_id = 7;
+			dialog_id = _dialog_quit_one_of_several_accounts;
 		}
 		else if (session_lobby_is_matchmaking())
 		{
@@ -175,41 +198,41 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 			{
 				if (single_player_in_party)
 				{
-					dialog_id = 0xbb;
+					dialog_id = _dialog_quit_limited_hopper_alone;
 				}
 				else
 				{
-					dialog_id = is_party_leader ? 0xb1 : 0xb2;
+					dialog_id = is_party_leader ? _dialog_quit_limited_hopper_as_leader : _dialog_quit_limited_hopper_as_member;
 				}
 			}
 			else if (!single_player_in_party && !single_machine_in_party)
 			{
-				dialog_id = is_party_leader ? 0xbd : 0xbe;
+				dialog_id = is_party_leader ? _dialog_quit_open_hopper_as_leader : _dialog_quit_open_hopper_as_member;
 			}
 			else
 			{
-				dialog_id = 0xbc;
+				dialog_id = _dialog_quit_open_hopper_alone;
 			}
 		}
 		else if (!single_player_in_party && !single_machine_in_party)
 		{
-			dialog_id = is_party_leader ? 0xb3 : 0xb5;
+			dialog_id = is_party_leader ? _dialog_quit_online_game_as_leader : _dialog_quit_online_game_as_member;
 		}
 		else
 		{
-			dialog_id = 0xb4;
+			dialog_id = _dialog_quit_online_game_alone;
 		}
 	}
 	else if (single_player_in_party)
 	{
-		dialog_id = 0xb0;
+		dialog_id = _dialog_quit_network_game_alone;
 	}
 	else
 	{
-		dialog_id = is_party_leader ? 0xa1 : 0x37;
+		dialog_id = is_party_leader ? _dialog_quit_network_game_as_leader : _dialog_quit_network_game_as_member;
 	}
 	dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_quit_confirmed, dialog_id);
-	screen->start_animation(3);
+	screen->start_animation(_widget_animation_close);
 }
 
 /* Guests go straight to controller settings. Other players get the full settings menu
@@ -265,7 +288,7 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 	long window;
 	long channel;
 
-	screen->start_animation(3);
+	screen->start_animation(_widget_animation_close);
 	parameters.field_c = 0;
 	window = screen->get_window_slot();
 	channel = screen->get_channel();
@@ -290,7 +313,7 @@ bool mp_pause_game_can_change_teams()
 	return result;
 }
 
-/* Check the session rules again in case they changed while the menu was open. */
+/* Checks the session's rules again in case they changed while the menu was open. */
 // @retail 0x232bb4
 void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -322,16 +345,16 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	parameters.load(&parameters);
 }
 
-/* Only the party leader can end a game, and matchmaking (mode 6) never offers this choice. */
+/* Only the party leader can end a game, and matchmaking never offers this choice. */
 // @retail 0x232c4d
 void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
 {
-	long state = session_lobby_get_mode();
+	long mode = session_lobby_get_mode();
 
-	if (network_session_manager_is_leader() && state != 6)
+	if (network_session_manager_is_leader() && mode != _lobby_mode_matchmaking)
 	{
-		dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, 0xaf);
-		screen->start_animation(3);
+		dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, _dialog_end_game);
+		screen->start_animation(_widget_animation_close);
 	}
 }
 
@@ -346,7 +369,7 @@ bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_start || event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
-		get_screen()->start_animation(3);
+		get_screen()->start_animation(_widget_animation_close);
 		return true;
 	}
 	return c_ui_list_entry::handle_event(event);
@@ -360,25 +383,25 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_mp_pause_game_list::handle_item)
 {
-	long state = session_lobby_get_mode();
-	bool can_end = network_session_manager_is_leader() && state != 6;
+	long mode = session_lobby_get_mode();
+	bool can_end = network_session_manager_is_leader() && mode != _lobby_mode_matchmaking;
 
-	data = user_interface_data_new("mp pause game list", 6, 4);
+	data = user_interface_data_new("mp pause game list", k_mp_pause_game_item_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 0;
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 1;
-	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 2;
+	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_quit;
+	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_settings;
+	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_handicap;
 	if (mp_pause_game_can_change_teams())
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 3;
+		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_change_teams;
 	}
 	if (network_session_manager_is_leader() && !session_lobby_is_offline())
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 4;
+		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_squad_privacy;
 	}
 	if (can_end)
 	{
-		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 5;
+		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = _mp_pause_game_item_end_game;
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -396,19 +419,19 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 		s_list_item_datum *const *datum_reference = &datum;
 		switch ((*datum_reference)->item)
 		{
-		case 0:
+		case _mp_pause_game_item_quit:
 			mp_pause_game_list_choose_quit(screen, controller);
 			break;
-		case 1:
+		case _mp_pause_game_item_settings:
 			mp_pause_game_list_choose_settings(screen, controller);
 			break;
-		case 2:
+		case _mp_pause_game_item_handicap:
 			mp_pause_game_list_choose_handicap(screen, controller);
 			break;
-		case 3:
+		case _mp_pause_game_item_change_teams:
 			mp_pause_game_list_choose_change_teams(screen, controller);
 			break;
-		case 4:
+		case _mp_pause_game_item_squad_privacy:
 			mp_pause_game_list_choose_squad_privacy(screen, controller);
 			break;
 		default:
@@ -430,7 +453,7 @@ void c_mp_pause_game_screen::update_tree()
 
 		if (controller != NONE)
 		{
-			bitmap->is_visible = ((s_player_slot_pause_view *)g_player_slots)[controller].bitmap_shown;
+			bitmap->is_visible = ((s_player_slot_view *)g_player_slots)[controller].has_new_messages;
 		}
 	}
 	c_ui_widget::update_tree();

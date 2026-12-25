@@ -8,6 +8,9 @@
 #include "ui_widget_base.h"
 #include "layout_checks.h"
 
+/* the most players and teams of a match */
+enum { k_postgame_row_limit = 16 };
+
 struct s_postgame_player
 {
 	s_postgame_player();
@@ -37,7 +40,7 @@ struct s_postgame_player
 	long shots_hit;
 	long head_hits;
 	/* Each entry counts this player's kills against the player at that row in the sorted list. */
-	long kills_against_player[0x10];
+	long kills_against_player[k_postgame_row_limit];
 	/* The row uses the player's emblem and colors. */
 	dword appearance[4];
 	word standing_text[0x10];
@@ -64,7 +67,7 @@ struct s_postgame_team
 CHECK_SIZE(s_postgame_player, 0x114);
 CHECK_SIZE(s_postgame_team, 0x84);
 
-extern s_postgame_player g_postgame_players[16];
-extern s_postgame_team g_postgame_teams[16];
+extern s_postgame_player g_postgame_players[k_postgame_row_limit];
+extern s_postgame_team g_postgame_teams[k_postgame_row_limit];
 
 #endif

@@ -107,7 +107,13 @@ struct s_character_weapon_settings
 	real first_override_maximum_range;
 	real second_override_minimum_range;
 	real second_override_maximum_range;
-	byte unknown34[0x58 - 0x34];
+	byte unknown34[4];
+	// At each end of this range the actor subtracts the fraction from the flight time scale.
+	real aim_minimum_distance;
+	real aim_maximum_distance;
+	real aim_minimum_fraction;
+	real aim_maximum_fraction;
+	byte unknown48[0x58 - 0x48];
 	real death_fire_chance;
 	real death_fire_duration;
 	byte unknown60[0x8c - 0x60];
@@ -128,6 +134,10 @@ CHECK_OFFSET(s_character_weapon_settings, first_override_minimum_range, 0x24);
 CHECK_OFFSET(s_character_weapon_settings, first_override_maximum_range, 0x28);
 CHECK_OFFSET(s_character_weapon_settings, second_override_minimum_range, 0x2c);
 CHECK_OFFSET(s_character_weapon_settings, second_override_maximum_range, 0x30);
+CHECK_OFFSET(s_character_weapon_settings, aim_minimum_distance, 0x38);
+CHECK_OFFSET(s_character_weapon_settings, aim_maximum_distance, 0x3c);
+CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
+CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
 CHECK_OFFSET(s_character_weapon_settings, minimum_ammunition_fraction, 0x8c);

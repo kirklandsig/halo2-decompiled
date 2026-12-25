@@ -18,11 +18,14 @@ enum
 struct s_magazine_state_view
 {
 	short state;
-	byte unknown02[4];
+	short ticks;
+	short reload_reference_ticks;
 	short rounds_unloaded;
 	short rounds_loaded;
 	byte unknown0a[6];
 };
+CHECK_OFFSET(s_magazine_state_view, ticks, 2);
+CHECK_OFFSET(s_magazine_state_view, reload_reference_ticks, 4);
 CHECK_OFFSET(s_magazine_state_view, rounds_unloaded, 6);
 CHECK_OFFSET(s_magazine_state_view, rounds_loaded, 8);
 CHECK_SIZE(s_magazine_state_view, 0x10);
@@ -70,7 +73,9 @@ struct s_weapon_firing_view
 			word : 1;
 			word is_overheated : 1;
 			word has_started_overheat_recovery : 1;
-			word : 13;
+			word : 3;
+			word is_objective : 1;
+			word : 9;
 		};
 	};
 	short input_commands;
@@ -85,7 +90,8 @@ struct s_weapon_firing_view
 	short objective_index;
 	real heat;
 	real battery_used_fraction;
-	byte unknown188[0x194 - 0x188];
+	real charged_output_fraction;
+	byte unknown18c[0x194 - 0x18c];
 	long target_object_index;
 	byte unknown198[0x19e - 0x198];
 	short draw_delay_ticks;
@@ -115,6 +121,7 @@ CHECK_OFFSET(s_weapon_firing_view, target_object_index, 0x194);
 CHECK_OFFSET(s_weapon_firing_view, barrels, 0x1a4);
 CHECK_OFFSET(s_weapon_firing_view, triggers, 0x20c);
 CHECK_OFFSET(s_weapon_firing_view, primary_trigger_state, 0x20c);
+CHECK_OFFSET(s_weapon_firing_view, charged_output_fraction, 0x188);
 CHECK_OFFSET(s_weapon_firing_view, magazines, 0x224);
 CHECK_OFFSET(s_weapon_firing_view, last_target_time, 0x24c);
 CHECK_SIZE(s_weapon_firing_view, 0x250);

@@ -9,10 +9,22 @@
 
 /* the appearance of a player (at +0x84 of a player record). colors are four indices for
    player_color_from_index */
+enum { k_appearance_color_count = 4 };
+
 struct s_player_appearance
 {
-	char colors[4];
-	byte model_and_emblem[0x10 - 0x04];
+	char colors[k_appearance_color_count];
+	union
+	{
+		byte model_and_emblem[0x10 - 0x04];
+		struct
+		{
+			char model;
+			byte emblem_foreground;
+			byte emblem_background;
+			byte emblem_flags;
+		};
+	};
 };
 
 color3f team_get_color(short team_index);

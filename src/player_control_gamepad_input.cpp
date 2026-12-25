@@ -8,7 +8,6 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "quaternion_and_segment_math.h"
-#include "vector_magnitudes.h"
 #include "slot_handler.h"
 #include "unit_weapon_views.h"
 #include "normalize3d.h"
@@ -25,407 +24,452 @@
 #include "biped_airborne.h"
 #include "weapons.h"
 #include "aim_assist_and_behavior_choice.h"
+#include "player_input_lifecycle.h"
+#include "game_loop.h"
 
-struct s_aim_target
+enum
 {
-    long object_index;
-    long marker_index;
-    long player_index;
-    byte field_c[0xc];
-    short flags;
-    byte field_1a[2];
-    real primary_score;
-    real secondary_score;
-};
-
-/* Trigger pressures range from 0 to 1. View changes are in radians. */
-struct s_player_input_sample
-{
-    real movement; /* Positive values move the player forward. */
-    real move_left;
-    real main_fire_pressure;
-    real offhand_fire_pressure;
-    real yaw_delta;
-    real pitch_delta;
-    dword action_buttons;
-    /* Bits 0 and 1 request the next weapon and grenade. Bits 2 and 3 record a zoom press and hold.
-       Bits 4 and 5 mean confirm and cancel. Bit 6 tracks the button that lowers the weapon. */
-    dword request_flags;
-    /* Bits 0 and 4 stay set while the respective interaction buttons are down. Bits 1 and 5 mark
-       hold times at or above the threshold. Bit 8 marks a new confirm press. */
-    word interaction_flags;
-    byte field_22[2];
-    real uninverted_pitch;
-    s_aim_target aim_target;
-};
-struct s_player_control_input_context
-{
-    s_input_state *gamepad;
-    byte *field_4;
+	_turn_yaw = 0,
+	_turn_pitch = 1,
+	k_turn_axis_count = 2,
+	k_first_button_frame = 1,
+	k_zoom_trigger_limit = 0x7f,
+	_lower_weapon_button = _gamepad_button_pad_down - k_gamepad_analog_button_count
 };
 
-/* After input_apply_layouts maps the player's buttons and sticks, button indices refer to actions.
-   Actions 0 and 1 are jump and next grenade. Actions 2 and 3 are the two interactions. Actions 4 through 7
-   are melee, light, grenade and fire. Actions 8 through 11 are start, back, crouch and zoom.
-   Actions 14 and 15 are confirm and cancel. */
-struct s_player_control_gamepad_state
-{
-    byte button_frame_count[0x10];
-    word button_hold_time[0x10]; /* Hold times are in milliseconds. */
-    real left_trigger_pressure;
-    real right_trigger_pressure;
-    real move_forward;
-    real move_left;
-    real look_yaw;
-    real look_pitch;
-    real uninverted_pitch;
-    byte dual_fire_button_index;
-    byte b_button_action_index;
-    bool are_triggers_swapped;
-    byte field_4f;
-};
+#define k_diagonal_stick_threshold 0.1f
+#define k_aim_input_threshold 0.0001f
+#define k_maximum_tracking_yaw 3.1415927410125732f
+#define k_crouch_stick_limit_squared 0.25f
+#define k_zoom_stick_limit_squared 0.64000004529953f
+#define k_input_milliseconds_per_second 1000.0f
 
-/* Each local player occupies 0x94 bytes in g_player_control_globals starting at offset 0x14. */
-struct s_player_control_input_state
+struct s_player_stun_settings
 {
-    long unit_index;
-    byte field_4[8];
-    word blocked_buttons;
-    word blocked_until_release;
-    byte field_10[0x2e - 0x10];
-    short desired_zoom_level;
-    byte field_30[4];
-    vector3f carrier_forward;
-    long carrier_object_index;
-    byte field_44[0x68 - 0x44];
-    bool has_aim_assist;
-    byte field_69[0x78 - 0x69];
-    real yaw_hold_time;
-    real pitch_hold_time;
-    byte field_80[8];
-    byte is_crouch_held;
-    byte field_89[5];
-    byte is_weapon_switch_held;
-    byte is_switch_blocked;
-    byte is_dual_fire_held;
-    byte field_91[2];
-    byte is_jump_blocked;
+	byte unknown00[0x7c];
+	real turn_slowdown;
 };
-struct s_small_index;
-struct s_havok_component;
-struct s_cutscene_globals;
-struct s_player_input_sample_view;
+CHECK_OFFSET(s_player_stun_settings, turn_slowdown, 0x7c);
+
+// cutscene_state.cpp keeps this flag next to shows_letterbox.
+struct s_player_cutscene_view
+{
+	byte unknown00[5];
+	byte is_playing;
+};
+CHECK_OFFSET(s_player_cutscene_view, is_playing, 5);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
-__forceinline byte *player_control_lookup_object_record(long object_index)
+
+__forceinline s_object_common_datum *player_control_lookup_object_record(long object_index)
 {
-    return (byte *)OBJECT_DATUM_AT(object_index);
+	return OBJECT_DATUM_AT(object_index);
 }
+
 __forceinline bool player_control_is_biped(long object_index)
 {
-    return object_index != NONE && ((1 << g_object_headers->data[(object_index & 0xffff) * 12 + 3]) & k_object_biped_flag);
+	return object_index != NONE &&
+		((1 << ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type) & k_object_biped_flag);
 }
+
 __forceinline void player_control_reset_aim_target(s_aim_target *target)
 {
-    target->primary_score = 0.0f;
-    target->secondary_score = 0.0f;
-    target->object_index = NONE;
-    target->marker_index = NONE;
-    target->player_index = NONE;
-    target->flags = 0;
+	target->primary_score = 0.0f;
+	target->secondary_score = 0.0f;
+	target->object_index = NONE;
+	target->marker_index = NONE;
+	target->player_index = NONE;
+	target->flags = 0;
 }
 
 /* Turn rates and carrier angles share storage to match the original's code. */
 union s_player_control_angle_pair
 {
-    real turn_rates[2];
-    vector2f angles;
+	real turn_rates[k_turn_axis_count];
+	vector2f angles;
 };
 
 /* Holding a stick axis at or beyond the threshold speeds up the turn. The two ramp values give the
    time in seconds to reach full speed and the final speed multiplier. */
-static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_time, real stick, real const *threshold, real const *ramp, real dt)
+static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_time, real stick,
+	real const *threshold, s_player_turn_ramp const *ramp, real frame_seconds)
 {
-    if (fabs(stick) >= *threshold)
-    {
-        real fraction = PIN(*hold_time / ramp[0], 0.0f, 1.0f);
-        real scale = (ramp[1] - 1.0f) * fraction + 1.0f;
-        *turn *= scale;
-        *hold_time += dt;
-    }
-    else *hold_time = 0.0f;
+	if (fabs(stick) >= *threshold)
+	{
+		real fraction = PIN(*hold_time / ramp->seconds, 0.0f, 1.0f);
+		real scale = (ramp->multiplier - 1.0f) * fraction + 1.0f;
+		*turn *= scale;
+		*hold_time += frame_seconds;
+	}
+	else
+		*hold_time = 0.0f;
 }
 
 // Samples the gamepad for player_control_build_action. The seat, vehicle speed, zoom, stun, aim assist
 // and carrier rotation affect the view. frame_seconds measures real time and elapsed_seconds measures
 // game time. Without a gamepad the sample starts clear and still passes through the action filters.
 // @retail 0x185be0
-void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds, s_player_control_input_context *input_context, s_player_input_sample *input_sample)
+void __stdcall player_control_read_gamepad(long controller_index, long user_index, real frame_seconds, real elapsed_seconds,
+	s_player_control_input_context *input_context, s_player_input_sample *input_sample)
 {
-    byte *control_settings = g_globals_tag->player_control;
-    s_player_control_input_state *control_state = (s_player_control_input_state *)((byte *)g_player_control_globals + 0x14) + user_index;
-    s_player_control_gamepad_state mapped_input;
-    memset(&mapped_input, 0, sizeof(mapped_input));
-    memset(input_sample, 0, sizeof(*input_sample));
-    s_aim_target *aim = &input_sample->aim_target;
-    player_control_reset_aim_target(aim);
-    if (controller_index != NONE && g_input_globals.gamepads[(short)controller_index])
-    {
-        s_input_state *gamepad = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)controller_index];
-        input_context->gamepad = gamepad;
-        byte button_frames[16];
-        word button_times[16];
-        memset(button_frames, 0, sizeof(button_frames));
-        memset(button_times, 0, sizeof(button_times));
-        s_player_control_gamepad_state const *state = &((s_player_control_gamepad_state *)(g_input_gamepad_globals + 0x70))[controller_index];
-        mapped_input = *state;
-        /* Full stick deflection gives these rates in radians per second unless a seat overrides them. */
-        s_player_control_angle_pair base_rates_or_carrier_angles;
-        base_rates_or_carrier_angles.turn_rates[0] = *(real *)(g_input_gamepad_globals + controller_index * 0x1c) * k_radians_per_degree;
-        base_rates_or_carrier_angles.turn_rates[1] = *(real *)(g_input_gamepad_globals + controller_index * 0x1c + 4) * k_radians_per_degree;
-        long controlled_unit_index = control_state->unit_index;
-        if (controlled_unit_index != NONE)
-        {
-            byte *unit = player_control_lookup_object_record(controlled_unit_index);
-            long parent_index = *(long *)(unit + 0x14);
-            if (parent_index != NONE)
-            {
-                if (*(short *)(unit + 0x1fc) != NONE)
-                {
-                    byte *vehicle = player_control_lookup_object_record(parent_index);
-                    s_unit_seat_definition *seat_definition = (s_unit_seat_definition *)((s_unit_definition *)g_tag_instances[*(long *)vehicle & 0xffff].data)->unit.seats.address + *(short *)(unit + 0x1fc);
-                    real minimum_speed = seat_definition->blend_speed_lower;
-                    real speed_span = seat_definition->blend_speed_upper - minimum_speed;
-                    real speed_blend = 0.0f;
-                    if (speed_span > 0.0f)
-                    {
-                        speed_blend = (magnitude3d((vector3f *)(vehicle + 0x88)) - minimum_speed) / speed_span;
-                        speed_blend = PIN(speed_blend, 0.0f, 1.0f);
-                    }
-                    if (seat_definition->blend_power != 0.0f)
-                        speed_blend = (real)pow(speed_blend, seat_definition->blend_power);
-                    if (seat_definition->blend_yaw_lower > 0.0f || seat_definition->blend_yaw_upper > 0.0f)
-                        base_rates_or_carrier_angles.turn_rates[0] = ((seat_definition->blend_yaw_upper - seat_definition->blend_yaw_lower) * speed_blend + seat_definition->blend_yaw_lower) * k_radians_per_degree;
-                    if (seat_definition->blend_pitch_lower > 0.0f || seat_definition->blend_pitch_upper > 0.0f)
-                        base_rates_or_carrier_angles.turn_rates[1] = ((seat_definition->blend_pitch_upper - seat_definition->blend_pitch_lower) * speed_blend + seat_definition->blend_pitch_lower) * k_radians_per_degree;
-                }
-            }
-        }
-        input_sample->movement = mapped_input.move_forward;
-        input_sample->move_left = mapped_input.move_left;
-        if (!(g_player_control_globals->look_restrictions & 1) && (!g_game_time_globals->active || !g_game_time_globals->is_paused))
-        {
-            /* Scale diagonal input so a full diagonal reaches full deflection on both axes.
-               The response curves give the yaw and pitch rates. */
-            real pitch_magnitude = (real)fabs(mapped_input.look_pitch);
-            real yaw_magnitude = (real)fabs(mapped_input.look_yaw);
-            real diagonal_scale;
-            if (pitch_magnitude > 0.1f && yaw_magnitude > 0.1f)
-            {
-                if (pitch_magnitude > yaw_magnitude) { yaw_magnitude /= pitch_magnitude; pitch_magnitude = 1.0f; }
-                else { pitch_magnitude /= yaw_magnitude; yaw_magnitude = 1.0f; }
-                diagonal_scale = (real)sqrt(yaw_magnitude * yaw_magnitude + pitch_magnitude * pitch_magnitude);
-            }
-            else diagonal_scale = 1.0f;
-            real stick_yaw = PIN(diagonal_scale * mapped_input.look_yaw, -1.0f, 1.0f);
-            real stick_pitch = PIN(diagonal_scale * mapped_input.look_pitch, -1.0f, 1.0f);
-            s_player_control_angle_pair stick_rates_or_previous_angles;
-            stick_rates_or_previous_angles.turn_rates[0] = player_control_sample_response_curve(*(short *)(control_settings + 0x74), *(real **)(control_settings + 0x78), stick_yaw) * base_rates_or_carrier_angles.turn_rates[0];
-            stick_rates_or_previous_angles.turn_rates[1] = player_control_sample_response_curve(*(short *)(control_settings + 0x74), *(real **)(control_settings + 0x78), stick_pitch) * base_rates_or_carrier_angles.turn_rates[1];
-            player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[0], &control_state->yaw_hold_time, stick_yaw, (real *)(control_settings + 0x48), (real *)(control_settings + 0x4c), frame_seconds);
-            player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[1], &control_state->pitch_hold_time, stick_pitch, (real *)(control_settings + 0x48), (real *)(control_settings + 0x54), frame_seconds);
-            if (control_state->unit_index != NONE && control_state->desired_zoom_level != NONE)
-            {
-                real zoom_scale = 1.0f / unit_zoom_level_scale(control_state->unit_index, control_state->desired_zoom_level);
-                stick_rates_or_previous_angles.turn_rates[0] *= zoom_scale;
-                stick_rates_or_previous_angles.turn_rates[1] *= zoom_scale;
-            }
-            /* Stun slows the turn independently of zoom. */
-            if (control_state->unit_index != NONE)
-            {
-                real stun_scale = 1.0f - ((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->stun_strength *
-                    *(real *)(g_globals_tag->player_information + 0x7c);
-                stick_rates_or_previous_angles.turn_rates[0] *= stun_scale;
-                stick_rates_or_previous_angles.turn_rates[1] *= stun_scale;
-            }
-            /* Aim assistance supplies relative yaw and pitch rates in i and j and strength in k. */
-            vector3f aim_rates_or_carrier_forward;
-            player_find_aim_target(user_index, aim, &aim_rates_or_carrier_forward);
-            control_state->has_aim_assist = aim_rates_or_carrier_forward.k > 0.0f;
-            /* While either stick is active, aim assistance slows the player's turn and adds a share
-               of the target's motion at the current game speed. */
-            real yaw_rate;
-            real pitch_rate;
-            if (control_state->has_aim_assist && frame_seconds > 0.0f && (fabs(stick_rates_or_previous_angles.turn_rates[0]) > 0.0001f || fabs(stick_rates_or_previous_angles.turn_rates[1]) > 0.0001f ||
-                fabs(input_sample->movement) > 0.0001f || fabs(input_sample->move_left) > 0.0001f))
-            {
-                real game_speed = elapsed_seconds / frame_seconds;
-                real stick_weight = 1.0f - PIN(*(real *)control_settings, 0.0f, 1.0f) * aim_rates_or_carrier_forward.k;
-                real tracking_weight = PIN(*(real *)(control_settings + 4), 0.0f, 1.0f) * aim_rates_or_carrier_forward.k;
-                vector3f aim_turn_rates;
-                vector3f_scale(&aim_rates_or_carrier_forward, game_speed, &aim_turn_rates);
-                real aim_yaw_rate = aim_turn_rates.i;
-                real aim_pitch_rate = aim_turn_rates.j;
-                aim_yaw_rate = PIN(aim_yaw_rate, -3.1415927410125732f, 3.1415927410125732f);
-                aim_pitch_rate = PIN(aim_pitch_rate, -k_half_pi, k_half_pi);
-                yaw_rate = aim_yaw_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[0];
-                pitch_rate = aim_pitch_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[1];
-            }
-            else
-            {
-                pitch_rate = stick_rates_or_previous_angles.turn_rates[1];
-                yaw_rate = stick_rates_or_previous_angles.turn_rates[0];
-            }
-            input_sample->yaw_delta = yaw_rate * frame_seconds;
-            input_sample->pitch_delta = pitch_rate * frame_seconds;
-            input_sample->uninverted_pitch = mapped_input.uninverted_pitch;
-            if (control_state->unit_index != NONE)
-            {
-                s_object_header_view *header = object_header_get(control_state->unit_index);
-                /* A biped turns with its carrier's main body. */
-                if ((1 << header->type) & k_object_biped_flag)
-                {
-                    long carrier_index = *(long *)(header->object + 0x3e4);
-                    if (carrier_index != NONE)
-                    {
-                        byte *const &carrier = player_control_lookup_object_record(carrier_index);
-                        long havok_component_index = ((s_object_common_datum *)carrier)->havok_component_index;
-                        if (havok_component_index != NONE)
-                        {
-                            s_havok_component *component = havok_component_get(havok_component_index);
-                            long main_body_index = havok_component_main_body_index((s_small_index *)component);
-                            if (main_body_index != NONE)
-                            {
-                                transform4x3f carrier_transform;
-                                component->rigid_body_matrix_get(main_body_index, &carrier_transform);
-                                aim_rates_or_carrier_forward = carrier_transform.forward;
-                                if (carrier_index == control_state->carrier_object_index)
-                                {
-                                    vector3f_get_yaw_and_pitch(&base_rates_or_carrier_angles.angles, &aim_rates_or_carrier_forward);
-                                    vector3f_get_yaw_and_pitch(&stick_rates_or_previous_angles.angles, &control_state->carrier_forward);
-                                    input_sample->yaw_delta += base_rates_or_carrier_angles.angles.i - stick_rates_or_previous_angles.angles.i;
-                                    input_sample->pitch_delta += base_rates_or_carrier_angles.angles.j - stick_rates_or_previous_angles.angles.j;
-                                }
-                            }
-                        }
-                        /* Without a valid body, the aim data remains in aim_rates_or_carrier_forward. */
-                        control_state->carrier_forward = aim_rates_or_carrier_forward;
-                    }
-                    control_state->carrier_object_index = carrier_index;
-                }
-            }
-        }
-        else
-        {
-            input_sample->yaw_delta = 0.0f;
-            input_sample->pitch_delta = 0.0f;
-            input_sample->uninverted_pitch = 0.0f;
-        }
-        /* Buttons that remain blocked count as unpressed. */
-        word buttons_awaiting_release = control_state->blocked_until_release & control_state->blocked_buttons;
-        if (buttons_awaiting_release)
-        {
-            for (long button_index = 0; button_index < 16; ++button_index)
-            {
-                if ((buttons_awaiting_release & (1 << button_index)) && !mapped_input.button_frame_count[button_index])
-                {
-                    control_state->blocked_buttons &= ~(1 << button_index);
-                    control_state->blocked_until_release &= ~(1 << button_index);
-                }
-            }
-        }
-        for (long button_index = 0; button_index < 16; button_index++)
-        {
-            if (!(control_state->blocked_buttons & (1 << button_index)))
-            {
-                button_frames[button_index] = mapped_input.button_frame_count[button_index];
-                button_times[button_index] = mapped_input.button_hold_time[button_index];
-            }
-        }
-        /* On the ground a crouch can start only with the movement stick less than halfway out. */
-        bool is_airborne = player_control_is_biped(control_state->unit_index) && biped_is_airborne(control_state->unit_index);
-        if (button_frames[10] == 1)
-        {
-            if (is_airborne || input_sample->move_left * input_sample->move_left + input_sample->movement * input_sample->movement < 0.25f) control_state->is_crouch_held = 1;
-        }
-        else if (!button_frames[10]) control_state->is_crouch_held = 0;
-        SET_FLAG(input_sample->action_buttons, 0, control_state->is_crouch_held != 0);
-        /* A trigger past halfway blocks the first zoom level, as does a look stick past 80 percent
-           with a weapon that cannot zoom. */
-        bool zoom_requested = button_frames[11] == 1;
-        if (zoom_requested && control_state->desired_zoom_level == NONE && input_context->gamepad)
-        {
-            long weapon_index;
-            if (control_state->unit_index != NONE) weapon_index = unit_get_current_weapon(control_state->unit_index);
-            else weapon_index = NONE;
-            if (input_context->gamepad->analog_buttons[6] > 0x7f || input_context->gamepad->analog_buttons[7] > 0x7f) zoom_requested = false;
-            if (weapon_index != NONE && !weapon_can_zoom(weapon_index) && (mapped_input.look_pitch * mapped_input.look_pitch) + mapped_input.look_yaw * mapped_input.look_yaw > 0.64000004529953f) zoom_requested = false;
-        }
-        SET_FLAG(input_sample->request_flags, 2, zoom_requested);
-        SET_FLAG(input_sample->request_flags, 3, button_frames[11] != 0);
-        if (mapped_input.are_triggers_swapped)
-        {
-            input_sample->main_fire_pressure = mapped_input.left_trigger_pressure;
-            input_sample->offhand_fire_pressure = mapped_input.right_trigger_pressure;
-        }
-        else
-        {
-            input_sample->main_fire_pressure = mapped_input.right_trigger_pressure;
-            input_sample->offhand_fire_pressure = mapped_input.left_trigger_pressure;
-        }
-        /* Losing a weapon while firing with both hands blocks the second trigger until release. */
-        long offhand_fire_frames = button_frames[mapped_input.dual_fire_button_index];
-        byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_button_index];
-        if (control_state->unit_index != NONE && ((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->current_weapon_index != NONE && ((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->secondary_weapon_index != NONE)
-        {
-            *trigger_button_frames = 0;
-            control_state->is_dual_fire_held = offhand_fire_frames > 0;
-        }
-        else if (control_state->is_dual_fire_held)
-        {
-            if (offhand_fire_frames > 0) { offhand_fire_frames = 0; *trigger_button_frames = 0; }
-            else control_state->is_dual_fire_held = 0;
-        }
-        SET_FLAG(input_sample->action_buttons, 16, button_frames[7] != 0);
-        SET_FLAG(input_sample->action_buttons, 21, offhand_fire_frames != 0);
-        SET_FLAG(input_sample->action_buttons, 17, offhand_fire_frames != 0);
-        if (g_current_game->game_type != 2) SET_FLAG(input_sample->action_buttons, 29, button_frames[mapped_input.b_button_action_index] != 0);
-        SET_FLAG(input_sample->action_buttons, 11, offhand_fire_frames != 0);
-        SET_FLAG(input_sample->action_buttons, 14, offhand_fire_frames != 0);
-        SET_FLAG(input_sample->action_buttons, 26, button_frames[6] != 0);
-        SET_FLAG(input_sample->action_buttons, 7, button_frames[12] != 0);
-        SET_FLAG(input_sample->action_buttons, 8, button_frames[13] != 0);
-        SET_FLAG(input_sample->action_buttons, 2, button_frames[5] != 0);
-        SET_FLAG(input_sample->action_buttons, 20, button_frames[5] != 0);
-        SET_FLAG(input_sample->action_buttons, 25, button_frames[5] != 0);
-        /* If cutscene byte 5 is set while jump is down, even a held jump is blocked until release. */
-        control_state->is_jump_blocked = (button_frames[0] && ((g_cutscene_globals && ((byte *)g_cutscene_globals)[5]) || control_state->is_jump_blocked)) ? 1 : 0;
-        SET_FLAG(input_sample->action_buttons, 1, button_frames[0] && !control_state->is_jump_blocked);
-        SET_FLAG(input_sample->action_buttons, 4, button_frames[4] != 0);
-        SET_FLAG(input_sample->action_buttons, 5, button_frames[4] != 0);
-        SET_FLAG(input_sample->action_buttons, 6, button_frames[7] != 0);
-        SET_FLAG(input_sample->request_flags, 1, button_frames[1] == 1);
-        SET_FLAG(input_sample->request_flags, 4, button_frames[14] != 0);
-        SET_FLAG(input_sample->request_flags, 5, button_frames[15] != 0);
-        SET_FLAG(input_sample->interaction_flags, 8, button_frames[14] == 1);
-        s_input_state *gamepad_state = NULL;
-        if (g_input_globals.gamepads[(short)controller_index]) gamepad_state = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[(short)controller_index];
-        if (gamepad_state && gamepad_state->button_frames_down[1]) input_sample->request_flags |= 0x40;
-        long hold_threshold_milliseconds = real_truncate(*(real *)(g_globals_tag->player_control + 0x7c) * 1000.0f);
-        SET_FLAG(input_sample->interaction_flags, 0, button_frames[2] > 0);
-        SET_FLAG(input_sample->interaction_flags, 1, button_times[2] >= hold_threshold_milliseconds);
-        SET_FLAG(input_sample->interaction_flags, 4, button_frames[3] > 0);
-        SET_FLAG(input_sample->interaction_flags, 5, button_times[3] >= hold_threshold_milliseconds);
-        /* Release requests a weapon switch unless player_reset_weapon_selection has blocked it. */
-        if (button_frames[3] > 0) control_state->is_weapon_switch_held = 1;
-        else
-        {
-            if (control_state->is_weapon_switch_held && !control_state->is_switch_blocked) input_sample->request_flags |= 1;
-            control_state->is_weapon_switch_held = 0;
-            control_state->is_switch_blocked = 0;
-        }
-    }
-    player_control_update_action_flags((s_player_input_sample_view *)input_sample, (s_player_menu_buttons *)&mapped_input);
+	s_player_look_settings *control_settings = (s_player_look_settings *)g_globals_tag->player_control;
+	s_player_control_action_state *control_state =
+		(s_player_control_action_state *)g_player_control_globals->entries + user_index;
+	s_player_control_gamepad_state mapped_input;
+
+	// Disconnected players still pass through the script filters with a neutral sample.
+	memset(&mapped_input, 0, sizeof(mapped_input));
+	memset(input_sample, 0, sizeof(*input_sample));
+	s_aim_target *aim = &input_sample->aim_target;
+	player_control_reset_aim_target(aim);
+	if (controller_index != NONE && g_input_globals.gamepads[(short)controller_index])
+	{
+		s_input_state *gamepad = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
+			&g_input_globals.gamepad_states[(short)controller_index];
+		input_context->gamepad = gamepad;
+		byte button_frames[k_gamepad_action_count];
+		word button_times[k_gamepad_action_count];
+		memset(button_frames, 0, sizeof(button_frames));
+		memset(button_times, 0, sizeof(button_times));
+		s_player_control_gamepad_state const *state =
+			&((s_player_gamepad_storage *)g_input_gamepad_globals)->mapped[controller_index];
+		mapped_input = *state;
+
+		/* Full stick deflection gives these rates in radians per second unless a seat overrides them. */
+		s_player_control_angle_pair base_rates_or_carrier_angles;
+		base_rates_or_carrier_angles.turn_rates[_turn_yaw] =
+			((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index].look_sensitivity_horizontal *
+			k_radians_per_degree;
+		base_rates_or_carrier_angles.turn_rates[_turn_pitch] =
+			((s_player_gamepad_storage *)g_input_gamepad_globals)->preferences[controller_index].look_sensitivity_vertical *
+			k_radians_per_degree;
+		long controlled_unit_index = control_state->unit_index;
+		if (controlled_unit_index != NONE)
+		{
+			s_unit_record *unit = (s_unit_record *)player_control_lookup_object_record(controlled_unit_index);
+			long parent_index = unit->parent_index;
+			if (parent_index != NONE)
+			{
+				if (unit->parent_seat_index != NONE)
+				{
+					s_object_common_datum *vehicle = player_control_lookup_object_record(parent_index);
+
+					// The seat interpolates between its slow and fast turn limits.
+					s_unit_seat_definition *seat_definition = (s_unit_seat_definition *)((s_unit_definition *)
+						g_tag_instances[vehicle->definition_index & 0xffff].data)->unit.seats.address + unit->parent_seat_index;
+					real minimum_speed = seat_definition->blend_speed_lower;
+					real speed_span = seat_definition->blend_speed_upper - minimum_speed;
+					real speed_blend = 0.0f;
+					if (speed_span > 0.0f)
+					{
+						speed_blend = (magnitude3d(&vehicle->linear_velocity) - minimum_speed) / speed_span;
+						speed_blend = PIN(speed_blend, 0.0f, 1.0f);
+					}
+					if (seat_definition->blend_power != 0.0f)
+						speed_blend = (real)pow(speed_blend, seat_definition->blend_power);
+					if (seat_definition->blend_yaw_lower > 0.0f || seat_definition->blend_yaw_upper > 0.0f)
+						base_rates_or_carrier_angles.turn_rates[_turn_yaw] =
+							((seat_definition->blend_yaw_upper - seat_definition->blend_yaw_lower) * speed_blend +
+							seat_definition->blend_yaw_lower) * k_radians_per_degree;
+					if (seat_definition->blend_pitch_lower > 0.0f || seat_definition->blend_pitch_upper > 0.0f)
+						base_rates_or_carrier_angles.turn_rates[_turn_pitch] =
+							((seat_definition->blend_pitch_upper - seat_definition->blend_pitch_lower) * speed_blend +
+							seat_definition->blend_pitch_lower) * k_radians_per_degree;
+				}
+			}
+		}
+		input_sample->movement.i = mapped_input.move_forward;
+		input_sample->movement.j = mapped_input.move_left;
+		if (!(g_player_control_globals->look_restrictions & k_restrict_look) &&
+			(!g_game_time_globals->active || !g_game_time_globals->is_paused))
+		{
+			/* Scale diagonal input so a full diagonal reaches full deflection on both axes.
+			   The response curves give the yaw and pitch rates. */
+			real pitch_magnitude = (real)fabs(mapped_input.look_pitch);
+			real yaw_magnitude = (real)fabs(mapped_input.look_yaw);
+			real diagonal_scale;
+			if (pitch_magnitude > k_diagonal_stick_threshold && yaw_magnitude > k_diagonal_stick_threshold)
+			{
+				if (pitch_magnitude > yaw_magnitude)
+				{
+					yaw_magnitude /= pitch_magnitude;
+					pitch_magnitude = 1.0f;
+				}
+				else
+				{
+					pitch_magnitude /= yaw_magnitude;
+					yaw_magnitude = 1.0f;
+				}
+				diagonal_scale = (real)sqrt(yaw_magnitude * yaw_magnitude + pitch_magnitude * pitch_magnitude);
+			}
+			else
+				diagonal_scale = 1.0f;
+			real stick_yaw = PIN(diagonal_scale * mapped_input.look_yaw, -1.0f, 1.0f);
+			real stick_pitch = PIN(diagonal_scale * mapped_input.look_pitch, -1.0f, 1.0f);
+			s_player_control_angle_pair stick_rates_or_previous_angles;
+			stick_rates_or_previous_angles.turn_rates[_turn_yaw] = player_control_sample_response_curve(
+				control_settings->response_curve_count, control_settings->response_curve, stick_yaw) *
+				base_rates_or_carrier_angles.turn_rates[_turn_yaw];
+			stick_rates_or_previous_angles.turn_rates[_turn_pitch] = player_control_sample_response_curve(
+				control_settings->response_curve_count, control_settings->response_curve, stick_pitch) *
+				base_rates_or_carrier_angles.turn_rates[_turn_pitch];
+			player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[_turn_yaw], &control_state->yaw_hold_time,
+				stick_yaw, &control_settings->ramp_threshold, &control_settings->yaw_ramp, frame_seconds);
+			player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[_turn_pitch], &control_state->pitch_hold_time,
+				stick_pitch, &control_settings->ramp_threshold, &control_settings->pitch_ramp, frame_seconds);
+
+			// Zoom reduces both turn rates by the same magnification.
+			if (control_state->unit_index != NONE && control_state->desired_zoom_level != NONE)
+			{
+				real zoom_scale = 1.0f / unit_zoom_level_scale(control_state->unit_index, control_state->desired_zoom_level);
+				stick_rates_or_previous_angles.turn_rates[_turn_yaw] *= zoom_scale;
+				stick_rates_or_previous_angles.turn_rates[_turn_pitch] *= zoom_scale;
+			}
+
+			/* Stun slows the turn independently of zoom. */
+			if (control_state->unit_index != NONE)
+			{
+				real stun_scale = 1.0f -
+					((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->stun_strength *
+					((s_player_stun_settings *)g_globals_tag->player_information)->turn_slowdown;
+				stick_rates_or_previous_angles.turn_rates[_turn_yaw] *= stun_scale;
+				stick_rates_or_previous_angles.turn_rates[_turn_pitch] *= stun_scale;
+			}
+
+			/* Aim assistance supplies relative yaw and pitch rates in i and j and strength in k. */
+			vector3f aim_rates_or_carrier_forward;
+			player_find_aim_target(user_index, aim, &aim_rates_or_carrier_forward);
+			control_state->has_aim_assist = aim_rates_or_carrier_forward.k > 0.0f;
+			/* While either stick is active, aim assistance slows the player's turn and adds a share
+			   of the target's motion at the current game speed. */
+			real yaw_rate;
+			real pitch_rate;
+			if (control_state->has_aim_assist && frame_seconds > 0.0f &&
+				(fabs(stick_rates_or_previous_angles.turn_rates[_turn_yaw]) > k_aim_input_threshold ||
+				fabs(stick_rates_or_previous_angles.turn_rates[_turn_pitch]) > k_aim_input_threshold ||
+				fabs(input_sample->movement.i) > k_aim_input_threshold || fabs(input_sample->movement.j) > k_aim_input_threshold))
+			{
+				real game_speed = elapsed_seconds / frame_seconds;
+				real stick_weight = 1.0f - PIN(control_settings->aim_slowdown, 0.0f, 1.0f) *
+					aim_rates_or_carrier_forward.k;
+				real tracking_weight = PIN(control_settings->aim_tracking, 0.0f, 1.0f) *
+					aim_rates_or_carrier_forward.k;
+				vector3f aim_turn_rates;
+				vector3f_scale(&aim_rates_or_carrier_forward, game_speed, &aim_turn_rates);
+				real aim_yaw_rate = aim_turn_rates.i;
+				real aim_pitch_rate = aim_turn_rates.j;
+				aim_yaw_rate = PIN(aim_yaw_rate, -k_maximum_tracking_yaw, k_maximum_tracking_yaw);
+				aim_pitch_rate = PIN(aim_pitch_rate, -k_half_pi, k_half_pi);
+				yaw_rate = aim_yaw_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[_turn_yaw];
+				pitch_rate = aim_pitch_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[_turn_pitch];
+			}
+			else
+			{
+				pitch_rate = stick_rates_or_previous_angles.turn_rates[_turn_pitch];
+				yaw_rate = stick_rates_or_previous_angles.turn_rates[_turn_yaw];
+			}
+			input_sample->yaw_delta = yaw_rate * frame_seconds;
+			input_sample->pitch_delta = pitch_rate * frame_seconds;
+			input_sample->uninverted_pitch = mapped_input.uninverted_pitch;
+			if (control_state->unit_index != NONE)
+			{
+				s_object_header_view *header = object_header_get(control_state->unit_index);
+				/* A biped turns with its carrier's main body. */
+				if ((1 << header->type) & k_object_biped_flag)
+				{
+					long carrier_index = ((s_biped_record *)header->object)->carrier_object_index;
+					if (carrier_index != NONE)
+					{
+						s_object_common_datum *const &carrier = player_control_lookup_object_record(carrier_index);
+						long havok_component_index = carrier->havok_component_index;
+						if (havok_component_index != NONE)
+						{
+							s_havok_component *component = havok_component_get(havok_component_index);
+							long main_body_index = havok_component_main_body_index((s_small_index *)component);
+							if (main_body_index != NONE)
+							{
+								transform4x3f carrier_transform;
+								component->rigid_body_matrix_get(main_body_index, &carrier_transform);
+								aim_rates_or_carrier_forward = carrier_transform.forward;
+
+								// On the first frame aboard, only remember the carrier direction.
+								if (carrier_index == control_state->carrier_object_index)
+								{
+									vector3f_get_yaw_and_pitch(&base_rates_or_carrier_angles.angles, &aim_rates_or_carrier_forward);
+									vector3f_get_yaw_and_pitch(&stick_rates_or_previous_angles.angles, &control_state->carrier_forward);
+									input_sample->yaw_delta += base_rates_or_carrier_angles.angles.i -
+										stick_rates_or_previous_angles.angles.i;
+									input_sample->pitch_delta += base_rates_or_carrier_angles.angles.j -
+										stick_rates_or_previous_angles.angles.j;
+								}
+							}
+						}
+						/* Without a valid body, the aim data remains in aim_rates_or_carrier_forward. */
+						control_state->carrier_forward = aim_rates_or_carrier_forward;
+					}
+					control_state->carrier_object_index = carrier_index;
+				}
+			}
+		}
+		else
+		{
+			input_sample->yaw_delta = 0.0f;
+			input_sample->pitch_delta = 0.0f;
+			input_sample->uninverted_pitch = 0.0f;
+		}
+
+		/* Buttons that remain blocked count as unpressed. */
+		word buttons_awaiting_release = control_state->blocked_until_release & control_state->blocked_buttons;
+		if (buttons_awaiting_release)
+		{
+			for (long button_index = 0; button_index < (long)k_gamepad_action_count; ++button_index)
+			{
+				if ((buttons_awaiting_release & (1 << button_index)) && !mapped_input.button_frame_count[button_index])
+				{
+					control_state->blocked_buttons &= ~(1 << button_index);
+					control_state->blocked_until_release &= ~(1 << button_index);
+				}
+			}
+		}
+		for (long button_index = 0; button_index < (long)k_gamepad_action_count; button_index++)
+		{
+			if (!(control_state->blocked_buttons & (1 << button_index)))
+			{
+				button_frames[button_index] = mapped_input.button_frame_count[button_index];
+				button_times[button_index] = mapped_input.button_hold_time[button_index];
+			}
+		}
+
+		/* On the ground a crouch can start only with the movement stick less than halfway out. */
+		bool is_airborne = player_control_is_biped(control_state->unit_index) && biped_is_airborne(control_state->unit_index);
+		if (button_frames[_gamepad_action_crouch] == k_first_button_frame)
+		{
+			if (is_airborne || input_sample->movement.j * input_sample->movement.j +
+				input_sample->movement.i * input_sample->movement.i < k_crouch_stick_limit_squared)
+				control_state->is_crouch_held = 1;
+		}
+		else if (!button_frames[_gamepad_action_crouch])
+			control_state->is_crouch_held = 0;
+		SET_FLAG(input_sample->action_buttons, _input_crouch_bit, control_state->is_crouch_held != 0);
+
+		/* A trigger past halfway blocks the first zoom level, as does a look stick past 80 percent
+		   with a weapon that cannot zoom. */
+		bool zoom_requested = button_frames[_gamepad_action_zoom] == k_first_button_frame;
+		if (zoom_requested && control_state->desired_zoom_level == NONE && input_context->gamepad)
+		{
+			long weapon_index;
+			if (control_state->unit_index != NONE)
+				weapon_index = unit_get_current_weapon(control_state->unit_index);
+			else
+				weapon_index = NONE;
+			if (input_context->gamepad->analog_buttons[_gamepad_button_left_trigger] > k_zoom_trigger_limit ||
+				input_context->gamepad->analog_buttons[_gamepad_button_right_trigger] > k_zoom_trigger_limit)
+				zoom_requested = false;
+			if (weapon_index != NONE && !weapon_can_zoom(weapon_index) &&
+				(mapped_input.look_pitch * mapped_input.look_pitch) + mapped_input.look_yaw * mapped_input.look_yaw >
+				k_zoom_stick_limit_squared)
+				zoom_requested = false;
+		}
+		SET_FLAG(input_sample->request_flags, _input_zoom_press_bit, zoom_requested);
+		SET_FLAG(input_sample->request_flags, _input_zoom_hold_bit, button_frames[_gamepad_action_zoom] != 0);
+		if (mapped_input.are_triggers_swapped)
+		{
+			input_sample->main_fire_pressure = mapped_input.left_trigger_pressure;
+			input_sample->offhand_fire_pressure = mapped_input.right_trigger_pressure;
+		}
+		else
+		{
+			input_sample->main_fire_pressure = mapped_input.right_trigger_pressure;
+			input_sample->offhand_fire_pressure = mapped_input.left_trigger_pressure;
+		}
+
+		/* Losing a weapon while firing with both hands blocks the second trigger until release. */
+		long offhand_fire_frames = button_frames[mapped_input.dual_fire_button_index];
+		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_button_index];
+		if (control_state->unit_index != NONE &&
+			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->current_weapon_index != NONE &&
+			((s_unit_record *)player_control_lookup_object_record(control_state->unit_index))->secondary_weapon_index != NONE)
+		{
+			*trigger_button_frames = 0;
+			control_state->is_dual_fire_held = offhand_fire_frames > 0;
+		}
+		else if (control_state->is_dual_fire_held)
+		{
+			if (offhand_fire_frames > 0)
+			{
+				offhand_fire_frames = 0;
+				*trigger_button_frames = 0;
+			}
+			else
+				control_state->is_dual_fire_held = 0;
+		}
+
+		// Several unit controls follow the same trigger, even with one weapon.
+		SET_FLAG(input_sample->action_buttons, _input_primary_fire_held_bit, button_frames[_gamepad_action_fire] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_21_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_secondary_fire_held_bit, offhand_fire_frames != 0);
+		if (g_current_game->game_type != _game_state_multiplayer)
+			SET_FLAG(input_sample->action_buttons, _input_non_multiplayer_b_button_bit,
+				button_frames[mapped_input.b_button_action_index] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_11_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_weapon_lowered_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_throw_grenade_bit,
+			button_frames[_gamepad_action_throw_grenade] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_lean_left_bit, button_frames[_gamepad_action_lean_left] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_lean_right_bit, button_frames[_gamepad_action_lean_right] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_light_bit, button_frames[_gamepad_action_flashlight] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_light_20_bit, button_frames[_gamepad_action_flashlight] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_light_25_bit, button_frames[_gamepad_action_flashlight] != 0);
+
+		// A jump held during a cutscene stays blocked until release.
+		control_state->is_jump_blocked = (button_frames[_gamepad_action_jump] &&
+			((g_cutscene_globals && ((s_player_cutscene_view *)g_cutscene_globals)->is_playing) ||
+			control_state->is_jump_blocked)) ? 1 : 0;
+		SET_FLAG(input_sample->action_buttons, _input_jump_bit,
+			button_frames[_gamepad_action_jump] && !control_state->is_jump_blocked);
+		SET_FLAG(input_sample->action_buttons, _input_equipment_bit, button_frames[_gamepad_action_melee] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_melee_bit, button_frames[_gamepad_action_melee] != 0);
+		SET_FLAG(input_sample->action_buttons, _input_fire_bit, button_frames[_gamepad_action_fire] != 0);
+		SET_FLAG(input_sample->request_flags, _input_switch_grenade_bit,
+			button_frames[_gamepad_action_switch_grenade] == k_first_button_frame);
+		SET_FLAG(input_sample->request_flags, _input_confirm_bit, button_frames[_gamepad_action_accept] != 0);
+		SET_FLAG(input_sample->request_flags, _input_cancel_bit, button_frames[_gamepad_action_cancel] != 0);
+		SET_FLAG(input_sample->interaction_flags, (long)_interaction_confirm_bit,
+			button_frames[_gamepad_action_accept] == k_first_button_frame);
+
+		// Lowering uses the physical D-pad even if the player remaps other buttons.
+		s_input_state *gamepad_state = NULL;
+		if (g_input_globals.gamepads[(short)controller_index])
+			gamepad_state = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
+				&g_input_globals.gamepad_states[(short)controller_index];
+		if (gamepad_state && gamepad_state->button_frames_down[_lower_weapon_button])
+			input_sample->request_flags |= k_input_lower_weapon;
+
+		// Each interaction button reports both the press and the hold threshold.
+		long hold_threshold_milliseconds = real_truncate(
+			((s_player_look_settings *)g_globals_tag->player_control)->interaction_hold_seconds * k_input_milliseconds_per_second);
+		SET_FLAG(input_sample->interaction_flags, (long)_interaction_use_down_bit,
+			button_frames[_gamepad_action_use_or_reload] > 0);
+		SET_FLAG(input_sample->interaction_flags, (long)_interaction_use_held_bit,
+			button_times[_gamepad_action_use_or_reload] >= hold_threshold_milliseconds);
+		SET_FLAG(input_sample->interaction_flags, (long)_interaction_switch_down_bit,
+			button_frames[_gamepad_action_switch_weapon] > 0);
+		SET_FLAG(input_sample->interaction_flags, (long)_interaction_switch_held_bit,
+			button_times[_gamepad_action_switch_weapon] >= hold_threshold_milliseconds);
+
+		/* Release requests a weapon switch unless player_reset_weapon_selection has blocked it. */
+		if (button_frames[_gamepad_action_switch_weapon] > 0)
+			control_state->is_weapon_switch_held = 1;
+		else
+		{
+			if (control_state->is_weapon_switch_held && !control_state->is_switch_blocked)
+				input_sample->request_flags |= k_input_switch_weapon;
+			control_state->is_weapon_switch_held = 0;
+			control_state->is_switch_blocked = 0;
+		}
+	}
+
+	player_control_update_action_flags((s_player_input_sample_view *)input_sample, (s_player_menu_buttons *)&mapped_input);
 }

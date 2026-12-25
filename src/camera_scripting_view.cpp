@@ -16,17 +16,6 @@
 #include "cutscene_state.h"
 #include "view_limits.h"
 
-/* the part of the scripted camera's state that camera_scripting_get_first_person_unit reads; mode 4 is the
-   view through the eyes of a unit */
-struct s_camera_scripting_object_view
-{
-	bool active;
-	byte unknown01;
-	short mode;
-	byte unknown04[0x3c - 0x4];
-	long object_index;
-};
-
 // Returns the unit through whose eyes the scripted camera looks, or NONE.
 // @retail 0x16c2b0
 long camera_scripting_get_first_person_unit(void)
@@ -34,8 +23,10 @@ long camera_scripting_get_first_person_unit(void)
 	long result = NONE;
 	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_camera_scripting_globals;
 
-	if (state->active && state->mode == 4 && object_try_get(state->object_index, k_object_unit_mask))
+	if (state->is_enabled && state->mode == _camera_scripting_mode_first_person && object_try_get(state->object_index, k_object_unit_mask))
+	{
 		result = state->object_index;
+	}
 	return result;
 }
 
@@ -116,10 +107,13 @@ __forceinline real field_of_view_current(s_field_of_view_transition *state)
 	return current;
 }
 
+#define k_seconds_per_script_tick (1.0f / 30.0f)
+#define k_radians_per_script_degree 0.017453292f
+
 // Starts changing the scripted camera's field of view to an angle in degrees over a number of ticks, 30 to
 // the second. An angle outside the allowed range ends any change, and the default field of view applies.
 // @retail 0x16c740
-void __stdcall camera_scripting_set_field_of_view(real value, short ticks)
+void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks)
 {
 	s_field_of_view_transition *state = (s_field_of_view_transition *)g_camera_scripting_globals;
 
@@ -130,8 +124,8 @@ void __stdcall camera_scripting_set_field_of_view(real value, short ticks)
 	real current = field_of_view_current(state);
 	real *transition = &state->time;
 	state->current = current;
-	state->duration = (real)ticks * (1.0f / 30.0f);
-	state->target = value * 0.017453292f;
+	state->duration = (real)ticks * k_seconds_per_script_tick;
+	state->target = degrees * k_radians_per_script_degree;
 	state->time = 0.0f;
 	if (!(real_is_finite(state->target) && state->target >= g_camera_minimum_fov && state->target <= g_camera_maximum_fov))
 	{

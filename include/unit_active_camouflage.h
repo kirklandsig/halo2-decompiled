@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* Clears bits 3 and 4 and marks the change for the network if the unit has a network object. */
+/* Starts both camouflage fades and notifies the network for a replicated unit. */
 void __fastcall unit_end_active_camouflage(long unit_index, real rate);
 
 #endif

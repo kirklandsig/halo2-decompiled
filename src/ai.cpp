@@ -1494,8 +1494,8 @@ long __stdcall actor_create(long definition_index)
 			actor->unknown6fa = 0;
 			actor->movement_override_flag = 0;
 			actor->movement_pause_ticks = 0;
-			actor->unknown6c8 = 0;
-			actor->flag6cc = 0;
+			actor->pending_animation = 0;
+			actor->requires_facing_alignment_byte = 0;
 			memset((byte *)actor + 0x654, 0, 0x28);
 			actor->stuck_flag = 0;
 			actor->stuck_ticks = 0;

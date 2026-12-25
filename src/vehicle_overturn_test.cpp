@@ -5,40 +5,29 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
+#include "object_datum.h"
+#include "vehicle_overturn_test.h"
 
-struct s_vehicle_tilt_view
-{
-	byte unknown00[0x84];
-	real up_z;
-};
+#define k_vehicle_upright_angle 1.5707964f
 
-struct s_vehicle_tilt_header
-{
-	byte unknown00[8];
-	s_vehicle_tilt_view *object;
-};
-
-/* The threshold angle is in radians. */
+// The player control settings give the minimum angle above horizontal in radians.
 struct s_vehicle_flip_settings
 {
 	byte unknown00[0x70];
-	real angle;
+	real minimum_up_angle;
 };
+CHECK_OFFSET(s_vehicle_flip_settings, minimum_up_angle, 0x70);
+CHECK_SIZE(s_vehicle_flip_settings, 0x74);
 
-struct s_vehicle_flip_globals
-{
-	byte unknown00[0xf4];
-	s_vehicle_flip_settings *settings;
-};
-
-// Returns true when the vehicle's up axis falls below the configured angle above the horizontal.
+// Compare the vertical component of the up axis with the threshold for offering a flip.
 __declspec(noinline)
 // @retail 0xf5dc0
 bool vehicle_is_overturned(long object_index)
 {
-	s_vehicle_tilt_view *object = ((s_vehicle_tilt_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-	if (object->up_z < cos(1.5707964f - ((s_vehicle_flip_globals *)g_globals_tag)->settings->angle))
+	if (object->up.k < cos(k_vehicle_upright_angle -
+		((s_vehicle_flip_settings *)g_globals_tag->player_control)->minimum_up_angle))
 		return true;
 	return false;
 }

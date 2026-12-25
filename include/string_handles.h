@@ -25,9 +25,16 @@ enum string_handle
 	_animation_mode_default = 0x6000086,
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
+	_animation_mode_menu_preview = 0x20001b3,
 	_animation_default_weapon_class = 0x7000083,
 	_animation_dual_weapon_class = 0x400054b,
+	_animation_turn_left = 0x900000e,
+	_animation_turn_right = 0xa00000f,
+	_unit_function_boost = 0x5000581,
 	_animation_idle = 0x400000c,
+	_animation_random_idle = 0x600005f,
+	_animation_surprise_front = 0xe00002a,
+	_animation_surprise_rear = 0xd00002b,
 	_animation_move_forward = 0xa000014,
 	_animation_move_back = 0x9000015,
 	_animation_move_left = 0x9000016,
@@ -147,6 +154,7 @@ enum string_handle
 	_animation_airborne_lunge_strike = 0x140005b3,
 
 	/* Markers used for sound, effects and unit actions. */
+	_marker_item_ground = 0xc0000c1,
 	_marker_head = 0x4000095,
 	_marker_unspecified = 0x600008a,
 	_marker_grenade = 0x9000100,
@@ -173,6 +181,7 @@ enum string_handle
 	_hud_function_appearance_bit_2_sign = 0x1d0005fe,
 
 	/* Save prefixes, default variant names and game types shown in the menus. */
+	_saved_game_label_default_profile = 0x1b0006e8,
 	_saved_game_label_profile = 0x1b0006e9,
 	_saved_game_label_slayer = 0x130006ea,
 	_saved_game_label_king_of_the_hill = 0x110006eb,

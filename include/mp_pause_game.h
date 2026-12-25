@@ -1,5 +1,4 @@
-/* The multiplayer pause menu reads the session's team rules and the local player's
-   message flag to decide which controls and indicators to show. */
+/* The multiplayer pause menu, and the rules of the session that decide which rows it has. */
 
 #ifndef MP_PAUSE_GAME_H
 #define MP_PAUSE_GAME_H
@@ -18,17 +17,6 @@ struct s_mp_pause_session_view
 	dword allows_team_switching : 1;
 };
 CHECK_SIZE(s_mp_pause_session_view, 0x4c);
-
-/* Bitmap 4 follows the message flag at offset 0x46d in each 0xc70-byte entry of g_player_slots.
-   Opening the online menu clears the flag after it reads the player's messages. */
-struct s_player_slot_pause_view
-{
-	byte unknown000[0x46d];
-	bool bitmap_shown;
-	byte unknown46e[0xc70 - 0x46e];
-};
-CHECK_SIZE(s_player_slot_pause_view, 0xc70);
-CHECK_OFFSET(s_player_slot_pause_view, bitmap_shown, 0x46d);
 
 class c_ui_screen;
 struct s_screen_parameters;

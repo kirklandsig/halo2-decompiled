@@ -25,7 +25,7 @@ struct s_widget_bitmap_corner
 	dword vertex_color;
 };
 
-// Bitmap flag 0x10 converts the supplied texture coordinates to pixels.
+// A linear bitmap (k_bitmap_linear_flag) takes its texture coordinates in pixels.
 // @retail 0x22a664
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_tag_index, long bitmap_index, long shader_tag_index)
@@ -35,8 +35,8 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
-		real width = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->width : 1.0f;
-		real height = (((s_bitmap_predict_view *)bitmap)->flags & 0x10) ? (real)bitmap->height : 1.0f;
+		real width = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->width : 1.0f;
+		real height = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->height : 1.0f;
 		point2f const *points = (point2f const *)quad;
 		// The volatile read keeps the original's order of operations.
 		real right = *(real const volatile *)&coordinates->x1;

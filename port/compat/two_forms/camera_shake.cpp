@@ -35,8 +35,8 @@ static void port_test(void)
 
 	port_speed.flags = 1;
 	*(real *)&port_speed.shake_strength = 1.0f;
-	port_speed.angles[0] = port_speed.angles[1] = port_speed.angles[2] = 1.0f;
-	port_speed.point.x = port_speed.point.y = port_speed.point.z = 1.0f;
+	port_speed.shake_angles[0] = port_speed.shake_angles[1] = port_speed.shake_angles[2] = 1.0f;
+	port_speed.shake_distance.x = port_speed.shake_distance.y = port_speed.shake_distance.z = 1.0f;
 	port_random.seed = port_seed;
 	for (int i = 0; i < 1000; i++)
 	{

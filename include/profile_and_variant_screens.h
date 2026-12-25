@@ -11,7 +11,7 @@ class c_ui_screen;
 struct s_screen_parameters;
 
 /* Opens the settings for one category. */
-void __stdcall variant_category_screen_open(long type, long a, long b, word user_flags);
+void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags);
 
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
 

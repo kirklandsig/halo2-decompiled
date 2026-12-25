@@ -8859,9 +8859,9 @@ extern s_hs_builtin_signature const g_hs_hud_enable_hints_signature = { _hs_type
 inline void point_timer_set_point(real x, real y, real z)
 {
 	s_camera_effects_globals *state = g_camera_effects_globals;
-	state->point.x = x;
-	state->point.y = y;
-	state->point.z = z;
+	state->shake_distance.x = x;
+	state->shake_distance.y = y;
+	state->shake_distance.z = z;
 }
 
 /* [633-635] The light or camouflage button hint and the crouch hint go to all local players.
@@ -9066,9 +9066,9 @@ extern s_hs_builtin_signature const g_hs_camera_shake_translation_signature = { 
 
 inline void point_timer_set_angles(real yaw, real pitch, real roll)
 {
-	g_camera_effects_globals->angles[0] = yaw * DEGREES_TO_RADIANS;
-	g_camera_effects_globals->angles[1] = pitch * DEGREES_TO_RADIANS;
-	g_camera_effects_globals->angles[2] = roll * DEGREES_TO_RADIANS;
+	g_camera_effects_globals->shake_angles[0] = yaw * DEGREES_TO_RADIANS;
+	g_camera_effects_globals->shake_angles[1] = pitch * DEGREES_TO_RADIANS;
+	g_camera_effects_globals->shake_angles[2] = roll * DEGREES_TO_RADIANS;
 }
 
 // @retail 0x2aac70

@@ -6,6 +6,26 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* The state of one damage region of an object (8 bytes, from the region damage block). damage_level goes from
+   0 to 255 on the way to the next stage. pending holds a delayed stage and the ticks until it comes. */
+struct s_object_region_state
+{
+	word destroyed_permutations;
+	byte damage_level;
+	byte unknown03;
+	union
+	{
+		word pending;
+		struct
+		{
+			word pending_permutation : 3;
+			word pending_ticks : 13;
+		};
+	};
+	short damage_level_ticks;
+};
+CHECK_SIZE(s_object_region_state, 8);
+
 // Event flags travel with the hit. An unscored kill also skips notification of the parent.
 enum
 {

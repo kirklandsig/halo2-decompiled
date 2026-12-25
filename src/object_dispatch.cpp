@@ -5,8 +5,7 @@
 
 #include "object_dispatch.h"
 
-/* Tells each of the object's types that its parent was destroyed. Returns true when one of them handled it;
-   object_notify_children_of_destruction then leaves out the object's own children. */
+// All types hear about the destroyed parent. If any handles it, the notice stops at this generation.
 // @retail 0x108fd0
 bool object_dispatch_parent_destroyed(long object_index)
 {
@@ -30,7 +29,6 @@ bool object_dispatch_parent_destroyed(long object_index)
 	return handled;
 }
 
-/* Lets each of the object's types adjust the node orientations sampled from its animation. */
 // @retail 0x109050
 void object_dispatch_adjust_node_orientations(long object_index, long node_mask, long node_count, long orientations)
 {
@@ -49,7 +47,6 @@ void object_dispatch_adjust_node_orientations(long object_index, long node_mask,
 	}
 }
 
-/* Lets each of the object's types adjust its root node matrix. */
 // @retail 0x1090d0
 void object_dispatch_adjust_root_matrix(long object_index, long matrices)
 {
@@ -68,7 +65,6 @@ void object_dispatch_adjust_root_matrix(long object_index, long matrices)
 	}
 }
 
-/* Lets each of the object's types adjust its finished node matrices. */
 // @retail 0x109140
 void object_dispatch_adjust_node_matrices(long object_index, long node_count, long nodes)
 {
@@ -87,7 +83,6 @@ void object_dispatch_adjust_node_matrices(long object_index, long node_count, lo
 	}
 }
 
-/* Tells each of the object's types that its physics was detached. */
 // @retail 0x1091b0
 void object_dispatch_physics_detached(long object_index)
 {
@@ -106,7 +101,6 @@ void object_dispatch_physics_detached(long object_index)
 	}
 }
 
-/* Tells each of the object's types that a sound started playing on it. */
 // @retail 0x109220
 void object_dispatch_sound_started(long object_index, long sound_tag_index, long sound_index)
 {
@@ -125,7 +119,6 @@ void object_dispatch_sound_started(long object_index, long sound_tag_index, long
 	}
 }
 
-/* Tells each of the object's types that it was moved to a position and orientation. */
 // @retail 0x109290
 void object_dispatch_moved(long object_index, long position, long forward, long up)
 {

@@ -8,6 +8,26 @@
 // The first ten fields belong to every object. Of these, only the first six can accompany creation.
 enum
 {
+	k_object_dead_field = 0,
+	k_object_dead_flag = 1 << k_object_dead_field,
+	k_object_position_field = 1,
+	k_object_position_flag = 1 << k_object_position_field,
+	k_object_orientation_field = 2,
+	k_object_orientation_flag = 1 << k_object_orientation_field,
+	k_object_scale_field = 3,
+	k_object_scale_flag = 1 << k_object_scale_field,
+	k_object_linear_velocity_field = 4,
+	k_object_linear_velocity_flag = 1 << k_object_linear_velocity_field,
+	k_object_angular_velocity_field = 5,
+	k_object_angular_velocity_flag = 1 << k_object_angular_velocity_field,
+	k_object_body_vitality_field = 6,
+	k_object_body_vitality_flag = 1 << k_object_body_vitality_field,
+	k_object_shield_vitality_field = 7,
+	k_object_shield_vitality_flag = 1 << k_object_shield_vitality_field,
+	k_object_regions_field = 8,
+	k_object_regions_flag = 1 << k_object_regions_field,
+	k_object_constraints_field = 9,
+	k_object_constraints_flag = 1 << k_object_constraints_field,
 	k_object_update_field_count = 10,
 	k_object_creation_update_mask = 0x3f,
 	k_object_update_mask = 0x3ff,
@@ -46,19 +66,9 @@ enum
 #define k_seven_bit_fraction_scale 126.0f
 #define k_battery_fraction_step 0.007936508394777775f
 
-/* The state of an object that all entity types of objects share. An update has a flag for each part of it:
-   0x1    dead: whether the object is dead
-   0x2    position
-   0x4    forward and up
-   0x8    scale: the scale, 0 to 10
-   0x10   linear_velocity: the linear velocity, at most 350
-   0x20   angular_velocity: the angular velocity, at most 30
-   0x40   body_vitality: the body vitality, -1 to 1, and whether it may recharge now
-   0x80   shield_vitality: the shield vitality, 0 to 3, and whether it may recharge now
-   0x100  region_count and region_states: the damage states of the model's regions
-   0x200  joint_count, broken_constraint_mask and loosened_constraint_mask: the number of the model's constraints, and masks of the broken and
-          the loosened ones */
-struct s_z_initial_state
+// The common state travels with creation and later updates. Each presence bit selects a field above.
+// A vitality update includes its recharge switch. A constraint update carries both joint masks.
+struct s_simulation_object_state
 {
 	point3f position;
 	vector3f forward;
@@ -96,29 +106,29 @@ struct s_z_initial_state
 	word loosened_constraint_mask;
 	byte unknown66[0x2];
 };
-CHECK_SIZE(s_z_initial_state, 0x68);
-CHECK_OFFSET(s_z_initial_state, position, 0x0);
-CHECK_OFFSET(s_z_initial_state, forward, 0xc);
-CHECK_OFFSET(s_z_initial_state, up, 0x18);
-CHECK_OFFSET(s_z_initial_state, scale, 0x24);
-CHECK_OFFSET(s_z_initial_state, linear_velocity, 0x28);
-CHECK_OFFSET(s_z_initial_state, angular_velocity, 0x34);
-CHECK_OFFSET(s_z_initial_state, body_vitality, 0x40);
-CHECK_OFFSET(s_z_initial_state, body_recharge_enabled, 0x44);
-CHECK_OFFSET(s_z_initial_state, can_recharge_body, 0x44);
-CHECK_OFFSET(s_z_initial_state, shield_vitality, 0x48);
-CHECK_OFFSET(s_z_initial_state, shield_recharge_enabled, 0x4c);
-CHECK_OFFSET(s_z_initial_state, can_recharge_shield, 0x4c);
-CHECK_OFFSET(s_z_initial_state, dead, 0x4d);
-CHECK_OFFSET(s_z_initial_state, dead_byte, 0x4d);
-CHECK_OFFSET(s_z_initial_state, body_vitality_bits, 0x40);
-CHECK_OFFSET(s_z_initial_state, region_count, 0x50);
-CHECK_OFFSET(s_z_initial_state, region_states, 0x51);
-CHECK_OFFSET(s_z_initial_state, joint_count, 0x61);
-CHECK_OFFSET(s_z_initial_state, broken_constraint_mask, 0x62);
-CHECK_OFFSET(s_z_initial_state, loosened_constraint_mask, 0x64);
+CHECK_SIZE(s_simulation_object_state, 0x68);
+CHECK_OFFSET(s_simulation_object_state, position, 0x0);
+CHECK_OFFSET(s_simulation_object_state, forward, 0xc);
+CHECK_OFFSET(s_simulation_object_state, up, 0x18);
+CHECK_OFFSET(s_simulation_object_state, scale, 0x24);
+CHECK_OFFSET(s_simulation_object_state, linear_velocity, 0x28);
+CHECK_OFFSET(s_simulation_object_state, angular_velocity, 0x34);
+CHECK_OFFSET(s_simulation_object_state, body_vitality, 0x40);
+CHECK_OFFSET(s_simulation_object_state, body_recharge_enabled, 0x44);
+CHECK_OFFSET(s_simulation_object_state, can_recharge_body, 0x44);
+CHECK_OFFSET(s_simulation_object_state, shield_vitality, 0x48);
+CHECK_OFFSET(s_simulation_object_state, shield_recharge_enabled, 0x4c);
+CHECK_OFFSET(s_simulation_object_state, can_recharge_shield, 0x4c);
+CHECK_OFFSET(s_simulation_object_state, dead, 0x4d);
+CHECK_OFFSET(s_simulation_object_state, dead_byte, 0x4d);
+CHECK_OFFSET(s_simulation_object_state, body_vitality_bits, 0x40);
+CHECK_OFFSET(s_simulation_object_state, region_count, 0x50);
+CHECK_OFFSET(s_simulation_object_state, region_states, 0x51);
+CHECK_OFFSET(s_simulation_object_state, joint_count, 0x61);
+CHECK_OFFSET(s_simulation_object_state, broken_constraint_mask, 0x62);
+CHECK_OFFSET(s_simulation_object_state, loosened_constraint_mask, 0x64);
 
-struct s_entity_data : s_z_initial_state
+struct s_entity_data : s_simulation_object_state
 {
 	long block[10];
 };

@@ -123,7 +123,7 @@ void input_apply_layouts(void)
 			{
 				long button_index = (byte)settings->button_map[action_index];
 				mapped->button_frames_down[action_index] = sample->values[button_index];
-				mapped->button_msec_down[action_index] = *(word *)((byte *)sample + button_index * 2 + 0x20);
+				mapped->button_msec_down[action_index] = *(word *)((byte *)sample + button_index * 2 + (long)offsetof(s_input_state, analog_button_msec_down));
 			}
 			mapped->left_trigger = sample->analog_buttons[_gamepad_button_left_trigger] * k_trigger_step;
 			mapped->right_trigger = sample->analog_buttons[_gamepad_button_right_trigger] * k_trigger_step;

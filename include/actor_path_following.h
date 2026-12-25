@@ -7,7 +7,7 @@
 union vector3f;
 
 /* Keeps the actor from moving for at least the requested number of ticks. */
-bool __fastcall actor_extend_movement_pause(long actor_index, short value);
+bool __fastcall actor_extend_movement_pause(long actor_index, short ticks);
 
 /* Converts a movement vector from the frame of the controlled object to that of the given forward
    direction. Both frames use world up as a reference to find the left axis. */

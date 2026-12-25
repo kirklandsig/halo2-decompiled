@@ -8,31 +8,34 @@
 
 #include "sphere_set_shape.h"
 #include "vehicle_sphere_shapes.h"
+#include "vehicle_tag_definition.h"
 
-typedef c_physics_model_sphere_set c_havok_vehicle_sphere_set;
+#define k_external_child_storage 0x80000000
 
-struct s_vehicle_sphere_set_child
+enum
 {
-    c_havok_vehicle_sphere_set *sphere_set;
-    long collision_filter;
+	k_model_shape_reference_count = 0x80,
+	k_first_vehicle_sphere_set = 1
 };
+
+CHECK_LAYOUT(sizeof(c_physics_model_shape_list) == offsetof(s_vehicle_contact_geometry, sphere_set_count));
+CHECK_OFFSET(c_havok_shape_list, inline_children, 0x18);
 
 // The high bit of capacity_and_flags marks the child array as externally owned.
 // The volatile stores match the order of the original's code.
 inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
-    *(long volatile *)&user_value = 0;
-    *(long volatile *)&shape_count = count;
-    *(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = list;
-    *(dword volatile *)&capacity_and_flags = count | 0x80000000;
+	*(long volatile *)&user_value = 0;
+	*(long volatile *)&shape_count = count;
+	*(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = list;
+	*(dword volatile *)&capacity_and_flags = count | k_external_child_storage;
 }
 
-inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count) : c_havok_shape_list(list, count)
+inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count)
+	: c_havok_shape_list(list, count)
 {
-    reference_count = 0x80;
+	reference_count = k_model_shape_reference_count;
 }
-
-typedef c_physics_model_shape_list c_havok_vehicle_sphere_list;
 
 // At map load, builds the list in place in the physics part of the vehicle definition.
 // Sets are numbered from 1. For numbered hits, c_query_batch_collector::collect adds eight times
@@ -40,23 +43,26 @@ typedef c_physics_model_shape_list c_havok_vehicle_sphere_list;
 // @retail 0x205550
 void vehicle_construct_sphere_shapes(void *vehicle_physics)
 {
-    byte *definition = (byte *)vehicle_physics;
-    if (*(long *)(definition + 0x4c))
-    {
-        byte *shape_block = *(byte **)(definition + 0x50);
-        for (long i = 0; i < *(long *)(shape_block + 0x38); i++)
-            new (shape_block + 0x60 + i * 0x90) c_havok_vehicle_sphere_set;
-        if (*(long *)(shape_block + 0x38) > 0)
-        {
-            s_vehicle_sphere_set_child *child_list = (s_vehicle_sphere_set_child *)(shape_block + 0x18);
-            for (long child_index = 0; child_index < *(long *)(shape_block + 0x38); child_index++)
-            {
-                c_havok_vehicle_sphere_set *current_set = (c_havok_vehicle_sphere_set *)(shape_block + 0x60 + child_index * 0x90);
-                child_list[child_index].sphere_set = current_set;
-                child_list[child_index].collision_filter = 0;
-                current_set->user_value = child_index + 1;
-            }
-            new (shape_block) c_havok_vehicle_sphere_list(child_list, *(long *)(shape_block + 0x38));
-        }
-    }
+	s_vehicle_physics_definition *definition = (s_vehicle_physics_definition *)vehicle_physics;
+	if (definition->geometry_count)
+	{
+		s_vehicle_contact_geometry *geometry = definition->geometry;
+		for (long i = 0; i < geometry->sphere_set_count; i++)
+		{
+			new ((byte *)(geometry + 1) + i * (long)sizeof(c_physics_model_sphere_set)) c_physics_model_sphere_set;
+		}
+		if (geometry->sphere_set_count > 0)
+		{
+			s_vehicle_sphere_set_child *children = geometry->children;
+			for (long child_index = 0; child_index < geometry->sphere_set_count; child_index++)
+			{
+				c_physics_model_sphere_set *sphere_set = (c_physics_model_sphere_set *)
+					((byte *)(geometry + 1) + child_index * (long)sizeof(c_physics_model_sphere_set));
+				children[child_index].sphere_set = sphere_set;
+				children[child_index].collision_filter = 0;
+				sphere_set->user_value = child_index + k_first_vehicle_sphere_set;
+			}
+			new (geometry) c_physics_model_shape_list(children, geometry->sphere_set_count);
+		}
+	}
 }

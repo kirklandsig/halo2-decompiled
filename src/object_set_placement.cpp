@@ -9,28 +9,17 @@
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
 #include "havok_object_transform.h"
+#include "object_datum.h"
+#include "object_lifecycle.h"
 
-struct s_object_move_view
+#define k_minimum_world_coordinate -32768.0f
+#define k_maximum_world_coordinate 32768.0f
+
+enum
 {
-	long definition_index;
-	dword flags;
-	byte unknown08[0x14 - 8];
-	long parent_index;
-	byte unknown18[0x64 - 0x18];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	byte unknown88[0xd4 - 0x88];
-	long havok_component_index;
+	k_object_position_changed = 2,
+	k_object_orientation_changed = 4
 };
-
-struct s_object_move_header
-{
-	byte unknown00[8];
-	s_object_move_view *object;
-};
-
-#define OBJECT_MOVE_GET(index) (((s_object_move_header *)g_object_headers->data)[(index) & 0xffff].object)
 
 // A null position leaves the object in place. A null forward preserves orientation, otherwise up is required.
 // For an object without a parent, any coordinate outside [-32768, 32768] rejects only the position and
@@ -39,32 +28,33 @@ struct s_object_move_header
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)
 {
-	s_object_move_view *object = OBJECT_MOVE_GET(object_index);
-	bool placed = (object->flags & 0x100) != 0;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	bool in_clusters = (object->object_flags & k_object_in_clusters_flag) != 0;
 	bool result = true;
-	if (placed && !keep_partition)
+	if (in_clusters && !keep_partition)
 		object_remove_from_clusters(object_index);
 	if (position)
 	{
 		if (object->parent_index == NONE &&
-			!(position->x >= -32768.0f && 32768.0f >= position->x && position->y >= -32768.0f &&
-				32768.0f >= position->y && position->z >= -32768.0f && 32768.0f >= position->z))
+			!(position->x >= k_minimum_world_coordinate && k_maximum_world_coordinate >= position->x &&
+				position->y >= k_minimum_world_coordinate && k_maximum_world_coordinate >= position->y &&
+				position->z >= k_minimum_world_coordinate && k_maximum_world_coordinate >= position->z))
 			result = false;
 		else
 		{
 			object->position = *position;
-			s_object_move_view *current = OBJECT_MOVE_GET(object_index);
-			if (current->havok_component_index != NONE)
-				simulation_entity_mark_changed(current->havok_component_index, 2);
+			s_object_common_datum *current = OBJECT_DATUM_AT(object_index);
+			if (current->replication_entity_index != NONE)
+				simulation_entity_mark_changed(current->replication_entity_index, k_object_position_changed);
 		}
 	}
 	if (forward)
 	{
 		object->forward = *forward;
 		object->up = *up;
-		object = OBJECT_MOVE_GET(object_index);
-		if (object->havok_component_index != NONE)
-			simulation_entity_mark_changed(object->havok_component_index, 4);
+		object = OBJECT_DATUM_AT(object_index);
+		if (object->replication_entity_index != NONE)
+			simulation_entity_mark_changed(object->replication_entity_index, k_object_orientation_changed);
 	}
 	// Physics treats the position as unchanged only for a null pointer, even if the move was rejected.
 	if (physics)
@@ -75,7 +65,7 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 	// update refreshes nodes and bounds. keep_partition preserves the original cluster entries.
 	if (update)
 		object_refresh_nodes_and_bounds(object_index);
-	if (placed && !keep_partition)
+	if (in_clusters && !keep_partition)
 		object_add_to_clusters(object_index, (long)location);
 	return result;
 }

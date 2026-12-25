@@ -46,6 +46,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 	long datum_index = widget_item(item)->datum_index;
 	if (datum_index != NONE)
 	{
+		/* Who the player is, and whether the player is in the user's session and can talk. */
 		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[datum_index & 0xffff];
 		byte zero[sizeof(XUID)] = { 0 };
 		word display_name[k_recent_player_name_length];
@@ -103,6 +104,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 			}
 		}
 
+		/* The texts and the icons. */
 		if (name)
 			name->widget_get_text_buffer()->set_text(display_name);
 		if (status)

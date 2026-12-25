@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "game_loop.h"
 #include "hs.h"
 #include "hs_scheduler.h"
 #include <string.h>
@@ -22,7 +23,7 @@ struct s_hs_enum_names
 	const char * const *names;
 };
 
-extern const char * const g_hs_game_difficulty_names[4] = { "easy", "normal", "heroic", "legendary" };
+extern const char * const g_hs_game_difficulty_names[k_game_difficulty_count] = { "easy", "normal", "heroic", "legendary" };
 extern const char * const g_hs_team_names[16] =
 {
 	"default", "player", "human", "covenant", "flood", "sentinel", "heretic", "prophet",
@@ -42,7 +43,7 @@ static const char * const g_hs_network_event_names[6] = { "verbose", "status", "
 /* The six enum types run from _hs_type_game_difficulty through _hs_type_network_event in type order. */
 __declspec(align(8)) s_hs_enum_names const g_hs_symbolic_value_table[6] =
 {
-	{ 4, g_hs_game_difficulty_names },
+	{ k_game_difficulty_count, g_hs_game_difficulty_names },
 	{ 16, g_hs_team_names },
 	{ 20, g_hs_actor_type_names },
 	{ 6, g_hs_hud_corner_names },

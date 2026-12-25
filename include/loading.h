@@ -18,8 +18,16 @@ bool __fastcall map_copy_is_idle(void);
 /* Modes 0 and 1 request a minimum priority of 0 or 1 and return immediately. */
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
-/* The progress code is 0 for a missing map, 1 for a queued or active copy, 2 for a cached map and 3 after
-   three failed attempts. */
+/* What map_location_progress_get tells about the copy of a map on the utility drive. A copy has failed after
+   three attempts. */
+enum e_map_copy_state
+{
+	_map_copy_missing = 0,
+	_map_copy_pending,
+	_map_copy_ready,
+	_map_copy_failed
+};
+
 long __fastcall map_location_progress_get(char const *map_name);
 
 /* A missing map counts as pending even before it enters the queue. Three failed copies end the wait. */

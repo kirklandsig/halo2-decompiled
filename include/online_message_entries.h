@@ -31,6 +31,9 @@ struct s_online_message_service_summary
 	char name[0x10];
 };
 
+/* s_online_message_entry::flags: the message is a plain one, no request and no invitation. */
+enum { k_online_message_is_plain_flag = 1 << 16 };
+
 /* the game's copy of a summary; the sender's 64-bit user id fills the first two fields */
 struct s_online_message_entry
 {

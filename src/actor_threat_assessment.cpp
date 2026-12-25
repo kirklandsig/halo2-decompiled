@@ -109,9 +109,6 @@ enum
 	k_wait_request_ticks = 2,
 	k_wait_request_priority = 3,
 	k_wait_insertion_mode = 3,
-	k_alert_inactive = 0,
-	k_alert_baseline = 1,
-	k_alert_hazard = 2,
 	k_alert_target_bonus = 5,
 	k_style_alertness_count = 3,
 	k_notice_table_rows = 4,
@@ -156,7 +153,6 @@ enum
 #define k_posture_1_sight_scale 0.7f
 #define k_close_detection_range_squared 36.0f
 #define k_alert_decay_seconds 15.0f
-#define k_cosine_30_degrees 0.8660253882408142f
 #define k_cosine_60_degrees 0.5f
 #define k_direct_line_bottom -0.5f
 #define k_direct_line_top 0.9f

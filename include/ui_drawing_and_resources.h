@@ -21,7 +21,25 @@ void __fastcall ui_definition_get_string(long string_handle, word *buffer);
 /* Requests the textures of all images of a bitmap tag, so that they are loaded before a screen shows them. */
 void __fastcall ui_preload_bitmap_group(long tag_index);
 
-/* Plays a UI sound from slots 0 through 12. */
+/* The sounds of the menus, in the order of the user interface globals. Nothing plays sound 11. */
+enum e_ui_sound
+{
+	_ui_sound_move_focus = 0,
+	_ui_sound_choose,
+	_ui_sound_error,
+	_ui_sound_open_screen,
+	_ui_sound_go_back,
+	_ui_sound_skip_start_prompt,
+	_ui_sound_keyboard_cursor,
+	_ui_sound_keyboard_character,
+	_ui_sound_notification,
+	_ui_sound_change_tab,
+	_ui_sound_countdown,
+	_ui_sound_match_ready = 12,
+	k_ui_sound_count
+};
+
+/* Plays one of the menu sounds (e_ui_sound). */
 void __fastcall ui_play_sound(long sound);
 
 /* Gets an image of the cursor bitmap tag, or null if the user interface globals name no such tag. */

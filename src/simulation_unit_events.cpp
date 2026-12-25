@@ -740,7 +740,7 @@ void c_unit_pickup_event_definition::v6(void *queued_event, long context, long *
 {
 	long result = k_pickup_base_bits;
 
-	if (*((s_event_section_data *)queued_event)->kind == _unit_pickup_ammunition)
+	if (*((s_event_section_data *)queued_event)->kind == _unit_takes_ammunition)
 		result = k_pickup_ammunition_bits;
 	*bits = result;
 }
@@ -1205,14 +1205,6 @@ struct s_vehicle_event_data
 	};
 };
 
-/* The response selects a model region, a permutation of that region and a kind (0 or 1). */
-struct s_damage_section_response_event_data
-{
-	long section_index;
-	long response_index;
-	long kind;
-};
-
 // @retail 0x9fa00
 void c_unit_melee_initiate_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
@@ -1667,7 +1659,7 @@ void c_unit_pickup_event_definition::v9(long data_size, void const *payload, s_b
 	s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)payload;
 	stream_write_checked(stream, event->type, k_pickup_type_bits);
 	scenario_object_name_encode(event->item_definition_index, stream);
-	if (event->type == _unit_pickup_ammunition)
+	if (event->type == _unit_takes_ammunition)
 		bitstream_write_buffer(stream, event->extra, k_pickup_rounds_bits);
 }
 
@@ -1794,45 +1786,6 @@ enum
 
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-/* In the aftermath event, damage_definition_index identifies the damage definition and attacker_slot_index identifies the
-   attacking player or is -1. The reaction_animation_index selects the reaction animation.
-   The event omits flag0, flag8 and unknown04. */
-struct s_damage_aftermath_event_data
-{
-	long damage_definition_index;
-	long unknown04;
-	short attacker_slot_index;
-	bool has_direction;
-	byte unknown0b;
-	vector3f direction;
-	real damage_scale;
-	real player_effect_scale;
-	union
-	{
-		dword flags;
-		struct
-		{
-			dword flag0 : 1;
-			dword was_shield_depleted : 1;
-			dword is_area_damage : 1;
-			dword has_base_damage : 1;
-			dword is_friendly_fire : 1;
-			dword suppresses_reactions : 1;
-			dword is_instant_kill : 1;
-			dword hit_lethal_region : 1;
-			dword flag8 : 1;
-			dword is_outside_blast : 1;
-		};
-	};
-	real shield_damage;
-	real body_damage;
-	short reaction_animation_index;
-	short hit_node_index;
-	long reaction_type;
-	byte damage_kind_and_modifier;
-};
-CHECK_SIZE(s_damage_aftermath_event_data, 0x38);
-
 // The scales go from 0 to 2 in 5 bits, the body damage from 0 to 9 in 7 bits and the shield
 // damage from 0 to 3 in 6 bits.
 // @retail 0x9bf30
@@ -1918,7 +1871,7 @@ bool c_unit_pickup_event_definition::v10(long data_size, void *payload, s_bitstr
 	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)payload;
 	event->type = (short)bitstream_read_number(stream, k_pickup_type_bits);
 	event->item_definition_index = event_read_scenario_object_name(stream);
-	if (event->type == _unit_pickup_ammunition)
+	if (event->type == _unit_takes_ammunition)
 		bitstream_read_buffer(stream, event->extra, k_pickup_rounds_bits);
 	return true;
 }

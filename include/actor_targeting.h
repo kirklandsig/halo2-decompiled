@@ -12,16 +12,16 @@ union vector3f;
 /* Requires character weapon settings. */
 bool __fastcall actor_aim_weapon_barrel(
 	long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
-	bool high_arc, vector3f *direction, void *flight_time_out, void *distance_out, void *speed_out, void *is_linear_out);
+	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out, real *speed_out, bool *is_linear_out);
 
 /* Finds the direction and speed with which a grenade of the type reaches the target. */
 bool __fastcall actor_solve_grenade_trajectory(
-	short type, point3f const *origin, real speed, point3f const *target, real const *limit, bool alternate,
+	short grenade_type, point3f const *origin, real speed, point3f const *target, real const *time_scale, bool high_arc,
 	vector3f *direction, real *speed_out, real *time, vector3f *velocity, real *gravity);
 
-/* Checks whether the point lies within the character's throwing distances. */
+// Check range and hostility. A valid prop supplies its vehicle index.
 bool __fastcall actor_is_grenade_target_valid(
-	long actor_index, long prop_ref_index, point3f const *point, long *target);
+	long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index);
 
 /* Rejects a nonhostile actor or player inside friendly_radius. */
 bool __fastcall actor_is_blast_area_safe(

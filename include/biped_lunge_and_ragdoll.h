@@ -4,15 +4,65 @@
 #define BIPED_LUNGE_AND_RAGDOLL_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+#include "real_math_types.h"
 
 struct s_ease_state;
-union vector3f;
 struct s_direction_rotation_input;
 struct s_ease_input;
 struct s_ease_output;
 struct s_unknown_object;
 struct s_unknown_output;
-struct s_biped_ragdoll_state;
+
+// The fallen state starts at biped offset 0x3ec, where a lunge stores ticks_left.
+// Its platform transform is relative to the supporting node. start_time marks ragdoll activation.
+struct s_biped_ragdoll_state
+{
+	point3f ground_normal;
+	// The start test reads these counters as booleans. The updates count individual ticks.
+	union
+	{
+		byte grounded_ticks;
+		bool is_grounded;
+	};
+	byte contact_ticks;
+	union
+	{
+		byte slow_ticks;
+		bool is_slow;
+	};
+	byte fast_ticks;
+	byte settled_ticks;
+	union
+	{
+		byte is_on_static_ground;
+		bool static_ground;
+	};
+	union
+	{
+		byte has_surface_velocity;
+		bool surface_moves;
+	};
+	byte sphere_shape_index;
+	long platform_object_index;
+	long platform_node_index;
+	transform4x3f platform_local_transform;
+	vector3f previous_platform_velocity;
+	long start_time;
+	long hit_time;
+	long hit_node_index;
+	vector3f hit_direction;
+};
+CHECK_OFFSET(s_biped_ragdoll_state, grounded_ticks, 0xc);
+CHECK_OFFSET(s_biped_ragdoll_state, platform_object_index, 0x14);
+CHECK_OFFSET(s_biped_ragdoll_state, platform_node_index, 0x18);
+CHECK_OFFSET(s_biped_ragdoll_state, platform_local_transform, 0x1c);
+CHECK_OFFSET(s_biped_ragdoll_state, previous_platform_velocity, 0x50);
+CHECK_OFFSET(s_biped_ragdoll_state, start_time, 0x5c);
+CHECK_OFFSET(s_biped_ragdoll_state, hit_time, 0x60);
+CHECK_OFFSET(s_biped_ragdoll_state, hit_node_index, 0x64);
+CHECK_OFFSET(s_biped_ragdoll_state, hit_direction, 0x68);
+CHECK_SIZE(s_biped_ragdoll_state, 0x74);
 
 /* Called when a biped enters the lunge mode. */
 void __fastcall biped_lunge_reset(s_ease_state *state);

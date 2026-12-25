@@ -4,8 +4,30 @@
 #define OBJECT_WIDGETS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
-struct s_widget_type;
+enum { k_object_widget_type_count = 3 };
+
+/* A widget type pairs its tag group with the routines that update and draw its instances. */
+struct s_widget_type
+{
+	long key;
+	long unknown04;
+	void (*initialize)(void);
+	void (*activate)(void);
+	void (*deactivate)(void);
+	void *dispose_type;
+	long (__stdcall *create)(long tag_index, long object_index);
+	void (__stdcall *dispose)(long handle);
+	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
+	long catch_up;
+	long draw_pass_function;
+	void (__stdcall *callback)(void *);
+	long (__stdcall *get_material)(long handle);
+	void (__stdcall *draw)(short group, long handle);
+};
+CHECK_SIZE(s_widget_type, 0x38);
+CHECK_OFFSET(s_widget_type, dispose_type, 0x14);
 
 /* Allocates the pool of 64 widgets and initializes each widget type. */
 void __fastcall object_widgets_initialize(void);
@@ -32,6 +54,6 @@ void __fastcall object_widget_delete(long object_index, long handle);
    does. */
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);
 
-extern s_widget_type g_object_widget_type_table[3];
+extern s_widget_type g_object_widget_type_table[k_object_widget_type_count];
 
 #endif

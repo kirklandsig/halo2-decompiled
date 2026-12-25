@@ -56,6 +56,8 @@
 #include "main_menu_music.h"
 #include "saved_game_storage_lifecycle.h"
 #include "game_variant_presets.h"
+#include "player_slots.h"
+#include "player_slot_sign_in.h"
 
 c_window_manager g_window_manager;
 
@@ -64,16 +66,13 @@ c_window_manager::c_window_manager()
 {
 }
 
+/* the last screen that had no definition, so that each is noted once */
 long g_window_manager_last_missing_screen = NONE;
 
-
-
-struct s_player_profile; /* player_slots.cpp */
-void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
 
 // Sets the loaded screen as the next one in its window or frees it if no window fits the request. The opening
-// sound is left out for the press start screen (9) and for a return to an earlier screen (bit 0 of the type).
+// sound is left out for the press start screen (9) and for a return to an earlier screen.
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
@@ -82,22 +81,22 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 
 	switch (parameters->channel)
 	{
-	case 0:
-		window = index == 4 ? &g_window_manager.window_0 : 0;
+	case _window_channel_priority_dialog:
+		window = index == k_window_channel_shared_window ? &g_window_manager.window_0 : 0;
 		break;
-	case 1:
+	case _window_channel_dialog:
 		window = &g_window_manager.windows_1[index];
 		break;
-	case 2:
-		window = index == 4 ? &g_window_manager.window_2 : 0;
+	case _window_channel_2:
+		window = index == k_window_channel_shared_window ? &g_window_manager.window_2 : 0;
 		break;
-	case 3:
+	case _window_channel_3:
 		window = &g_window_manager.windows_3[index];
 		break;
-	case 4:
-		window = index == 4 ? &g_window_manager.window_4 : 0;
+	case _window_channel_online_menu:
+		window = index == k_window_channel_shared_window ? &g_window_manager.window_4 : 0;
 		break;
-	case 5:
+	case _window_channel_menu:
 		window = &g_window_manager.windows_5[index];
 		break;
 	default:
@@ -107,9 +106,9 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 
 	if (window)
 	{
-		if (!(parameters->type & 1) && screen_id != 9)
+		if (!(parameters->type & k_screen_is_return_flag) && screen_id != 9)
 		{
-			ui_play_sound(3);
+			ui_play_sound(_ui_sound_open_screen);
 		}
 		window->set_next(this, parameters);
 	}
@@ -140,9 +139,9 @@ long window_manager_focused_screen_id()
 {
 	long result = NONE;
 
-	if (g_window_manager.windows_5[4].focus)
+	if (g_window_manager.windows_5[k_window_channel_shared_window].focus)
 	{
-		c_ui_screen *screen = g_window_manager.windows_5[4].focus->get_screen();
+		c_ui_screen *screen = g_window_manager.windows_5[k_window_channel_shared_window].focus->get_screen();
 		if (screen)
 		{
 			result = screen->screen_id;
@@ -205,17 +204,17 @@ c_window_channel *window_manager_get_channel_window(long channel, long index)
 {
 	switch (channel)
 	{
-	case 0:
-		return index == 4 ? &g_window_manager.window_0 : 0;
-	case 1:
+	case _window_channel_priority_dialog:
+		return index == k_window_channel_shared_window ? &g_window_manager.window_0 : 0;
+	case _window_channel_dialog:
 		return &g_window_manager.windows_1[index];
-	case 2:
-		return index == 4 ? &g_window_manager.window_2 : 0;
-	case 3:
+	case _window_channel_2:
+		return index == k_window_channel_shared_window ? &g_window_manager.window_2 : 0;
+	case _window_channel_3:
 		return &g_window_manager.windows_3[index];
-	case 4:
-		return index == 4 ? &g_window_manager.window_4 : 0;
-	case 5:
+	case _window_channel_online_menu:
+		return index == k_window_channel_shared_window ? &g_window_manager.window_4 : 0;
+	case _window_channel_menu:
 		return &g_window_manager.windows_5[index];
 	}
 	return &g_window_manager.default_window;
@@ -239,7 +238,7 @@ bool window_manager_has_any_screen()
 	{
 		return true;
 	}
-	for (long i = 0; !active && i < 5; i++)
+	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
 		active = window_channel_has_screen(&g_window_manager.windows_5[i]) || window_channel_has_screen(&g_window_manager.windows_3[i]) ||
 			window_channel_has_screen(&g_window_manager.windows_1[i]) || window_channel_has_screen(&g_window_manager.window_0) ||
@@ -250,22 +249,55 @@ bool window_manager_has_any_screen()
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-/* When channel 4 has a current or pending screen, starts closing the current screens in channels 4 and 3.
-   In channel 1 a listed dialog ID on either the current or pending screen closes the current screen.
-   Channel 2 starts closing even when channel 4 is empty. */
+/* Closes the online menu, if it is open, with what may have been opened from it: all screens in channel 3, and the
+   dialogs of the list below that show in channel 1 or are coming. The screen in channel 2 closes even without the online
+   menu. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
 	if (window_channel_has_screen(&g_window_manager.window_4))
 	{
-		long screen_ids[0x23] =
+		/* Nothing in the game opens dialogs 0x34, 0x76 and 0xa2. */
+		long dialog_ids[] =
 		{
-			0x2f, 0x34, 0x74, 0x75, 0x76, 0x7a, 0x7d, 0x7e, 0x7f, 0x83, 0x84, 0x85,
-			0x86, 0x8c, 0x8d, 0x97, 0x98, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xaf,
-			0xb0, 0xba, 0xbb, 0xb1, 0xb2, 0xbc, 0xbd, 0xbe, 0xb3, 0xb4, 0xb5
+			_dialog_remove_clan_member,
+			0x34,
+			_dialog_remove_friend,
+			_dialog_transfer_clan_leadership,
+			0x76,
+			_dialog_leave_clan,
+			_dialog_join_accepted_invite,
+			_dialog_nobody_signed_in,
+			_dialog_friend_plays_other_title,
+			_dialog_squad_is_closed,
+			_dialog_no_online_squad,
+			_dialog_squad_is_full,
+			_dialog_squad_is_in_match,
+			_dialog_leave_matchmaking,
+			_dialog_leave_matchmaking_alone,
+			_dialog_boot_player,
+			_dialog_leave_match_results,
+			_dialog_quit_network_game_as_leader,
+			0xa2,
+			_dialog_open_download_page,
+			_dialog_block_sender,
+			_dialog_send_complaint,
+			_dialog_change_clan_rank,
+			_dialog_end_game,
+			_dialog_quit_network_game_alone,
+			_dialog_quit_as_guest,
+			_dialog_quit_limited_hopper_alone,
+			_dialog_quit_limited_hopper_as_leader,
+			_dialog_quit_limited_hopper_as_member,
+			_dialog_quit_open_hopper_alone,
+			_dialog_quit_open_hopper_as_leader,
+			_dialog_quit_open_hopper_as_member,
+			_dialog_quit_online_game_as_leader,
+			_dialog_quit_online_game_alone,
+			_dialog_quit_online_game_as_member
 		};
 
-		for (long i = 0; i < 5; i++)
+		for (long i = 0; i < k_windows_per_channel; i++)
 		{
 			if (window_channel_has_screen(&g_window_manager.windows_3[i]))
 			{
@@ -273,9 +305,9 @@ void window_manager_online_menu_close()
 			}
 			if (window_channel_has_screen(&g_window_manager.windows_1[i]))
 			{
-				for (dword j = 0; j < NUMBEROF(screen_ids); j++)
+				for (dword j = 0; j < NUMBEROF(dialog_ids); j++)
 				{
-					if (window_manager_window_has_dialog(_window_channel_dialog, i, screen_ids[j]))
+					if (window_manager_window_has_dialog(_window_channel_dialog, i, dialog_ids[j]))
 					{
 						window_channel_close_current_screen(&g_window_manager.windows_1[i]);
 						break;
@@ -284,14 +316,14 @@ void window_manager_online_menu_close()
 			}
 		}
 		window_channel_close_current_screen(&g_window_manager.window_4);
-		ui_play_sound(4);
+		ui_play_sound(_ui_sound_go_back);
 	}
 	window_manager_window_2_start_animation();
 }
 
 /* Shows the dialog for a logon status (online_task_get_logon_status), unless it shows already, and leaves the
-   sessions. With keep set, an account that needs attention (2) or an invalid user (6) does not end them. In a
-   campaign with one player, the general failure dialog 0x38 becomes 0xb8, whose answer quits the game. */
+   sessions. With keep set, an account that needs attention or an invalid user does not end them. In a
+   campaign with one player, the dialog about the lost connection is another one, whose answer quits the game. */
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep)
 {
@@ -303,17 +335,17 @@ void dialog_show_online_logon_error(long error, bool keep)
 
 	switch (error)
 	{
-	case 0:
-	case 1:
+	case _online_logon_in_progress:
+	case _online_logon_connected:
 		return;
-	case 3:
-		dialog_id = 0x24;
+	case _online_logon_update_required:
+		dialog_id = _dialog_online_update_required;
 		first = dialog_callback_leave_sessions;
 		choice = true;
 		leave = true;
 		break;
-	case 2:
-		dialog_id = 0x27;
+	case _online_logon_account_needs_attention:
+		dialog_id = _dialog_account_needs_attention;
 		first = dialog_callback_dashboard_online_menu;
 		choice = true;
 		if (keep)
@@ -325,14 +357,14 @@ void dialog_show_online_logon_error(long error, bool keep)
 			leave = true;
 		}
 		break;
-	case 4:
-		dialog_id = 0x23;
+	case _online_logon_service_unreachable:
+		dialog_id = _dialog_connection_unavailable;
 		first = dialog_callback_dashboard_network_configuration;
 		choice = true;
 		leave = true;
 		break;
-	case 6:
-		dialog_id = 0x9a;
+	case _online_logon_invalid_user:
+		dialog_id = _dialog_invalid_online_account;
 		first = dialog_callback_dashboard_online_menu;
 		choice = true;
 		if (keep)
@@ -342,50 +374,50 @@ void dialog_show_online_logon_error(long error, bool keep)
 		}
 		leave = true;
 		break;
-	case 7:
-		dialog_id = 0x26;
+	case _online_logon_signed_in_elsewhere:
+		dialog_id = _dialog_signed_in_elsewhere;
 		leave = true;
 		break;
-	case 8:
-		dialog_id = 0x25;
+	case _online_logon_servers_busy:
+		dialog_id = _dialog_online_servers_busy;
 		leave = true;
 		break;
-	case 5:
-		dialog_id = 0x38;
+	case _online_logon_connection_lost:
+		dialog_id = _dialog_online_connection_lost;
 		first = dialog_callback_dashboard_network_configuration;
 		choice = true;
 		leave = true;
 		break;
 	case 9:
-		dialog_id = 0x38;
+		dialog_id = _dialog_online_connection_lost;
 		first = dialog_callback_dashboard_network_configuration;
 		choice = true;
 		leave = true;
 		break;
 	default:
-		dialog_id = 0x38;
+		dialog_id = _dialog_online_connection_lost;
 		first = dialog_callback_dashboard_network_configuration;
 		choice = true;
 		leave = true;
 		break;
 	}
 
-	bool in_game = game_loop_running() && g_current_game->game_type == 1 && !game_is_cooperative();
-	if (dialog_id == 0x38 && in_game)
+	bool in_game = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
+	if (dialog_id == _dialog_online_connection_lost && in_game)
 	{
 		choice = false;
-		dialog_id = 0xb8;
+		dialog_id = _dialog_connection_lost_in_campaign;
 		first = pause_game_quit_confirmed;
 	}
 	if (!window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, dialog_id))
 	{
 		if (choice)
 		{
-			dialog_choice_show(1, dialog_id, 4, (long)NONE, first, second, 0);
+			dialog_choice_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, (long)NONE, first, second, 0);
 		}
 		else
 		{
-			dialog_ok_show(1, dialog_id, 4, 0xffff, first, 0);
+			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, 0xffff, first, 0);
 		}
 	}
 	if (leave)
@@ -404,7 +436,7 @@ void window_manager_remove_screen(c_ui_screen *screen)
 	window->remove(screen);
 	active = window_channel_has_screen(&g_window_manager.default_window) || window_channel_has_screen(&g_window_manager.window_0) ||
 		window_channel_has_screen(&g_window_manager.window_4) || window_channel_has_screen(&g_window_manager.window_2);
-	for (long i = 0; !active && i < 5; i++)
+	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
 		active = window_channel_has_screen(&g_window_manager.windows_5[i]) || window_channel_has_screen(&g_window_manager.windows_3[i]) ||
 			window_channel_has_screen(&g_window_manager.windows_1[i]);
@@ -413,11 +445,11 @@ void window_manager_remove_screen(c_ui_screen *screen)
 	{
 		g_window_manager.active = false;
 	}
-	for (unsigned long i = 0; i < 0x23; i++)
+	for (unsigned long i = 0; i < k_removed_screen_limit; i++)
 	{
-		if (g_window_manager.screens[i] == screen)
+		if (g_window_manager.removed_screens[i] == screen)
 		{
-			g_window_manager.screens[i] = 0;
+			g_window_manager.removed_screens[i] = 0;
 		}
 	}
 }
@@ -440,22 +472,22 @@ c_ui_screen *window_manager_get_focused_widget(long channel, long index)
 
 	switch (channel)
 	{
-	case 0:
-		window = index == 4 ? &g_window_manager.window_0 : 0;
+	case _window_channel_priority_dialog:
+		window = index == k_window_channel_shared_window ? &g_window_manager.window_0 : 0;
 		break;
-	case 1:
+	case _window_channel_dialog:
 		window = &g_window_manager.windows_1[index];
 		break;
-	case 2:
-		window = index == 4 ? &g_window_manager.window_2 : 0;
+	case _window_channel_2:
+		window = index == k_window_channel_shared_window ? &g_window_manager.window_2 : 0;
 		break;
-	case 3:
+	case _window_channel_3:
 		window = &g_window_manager.windows_3[index];
 		break;
-	case 4:
-		window = index == 4 ? &g_window_manager.window_4 : 0;
+	case _window_channel_online_menu:
+		window = index == k_window_channel_shared_window ? &g_window_manager.window_4 : 0;
 		break;
-	case 5:
+	case _window_channel_menu:
 		window = &g_window_manager.windows_5[index];
 		break;
 	default:
@@ -470,21 +502,19 @@ c_ui_screen *window_manager_get_focused_widget(long channel, long index)
 // @retail 0x14800c
 void window_manager_go_back(long channel, long index)
 {
-	c_window_channel *window;
-
 	switch (channel)
 	{
-	case 2:
-		g_window_manager.window_2.v7();
+	case _window_channel_2:
+		g_window_manager.window_2.go_back();
 		break;
-	case 5:
-		((c_window_channel *)&g_window_manager.windows_5[index])->v7();
+	case _window_channel_menu:
+		((c_window_channel *)&g_window_manager.windows_5[index])->go_back();
 		break;
-	case 3:
-		((c_window_channel *)&g_window_manager.windows_3[index])->v7();
+	case _window_channel_3:
+		((c_window_channel *)&g_window_manager.windows_3[index])->go_back();
 		break;
 	}
-	ui_play_sound(4);
+	ui_play_sound(_ui_sound_go_back);
 }
 
 // Goes back in channel 5 to the screen with the requested ID, if the window's history holds it; only then the
@@ -493,23 +523,22 @@ void window_manager_go_back(long channel, long index)
 bool window_manager_return_to_screen(long channel, long index, long screen_id)
 {
 	bool result = false;
-	c_window_channel *window;
 
 	switch (channel)
 	{
-	case 2:
-		g_window_manager.window_2.v7();
+	case _window_channel_2:
+		g_window_manager.window_2.go_back();
 		break;
-	case 3:
-		((c_window_channel *)&g_window_manager.windows_3[index])->v7();
+	case _window_channel_3:
+		((c_window_channel *)&g_window_manager.windows_3[index])->go_back();
 		break;
-	case 5:
-		result = ((c_screen_history_channel *)&g_window_manager.windows_5[index])->v12(screen_id) > 0;
+	case _window_channel_menu:
+		result = ((c_screen_history_channel *)&g_window_manager.windows_5[index])->go_back_to_screen(screen_id) > 0;
 		break;
 	}
 	if (result)
 	{
-		ui_play_sound(4);
+		ui_play_sound(_ui_sound_go_back);
 	}
 	return result;
 }
@@ -529,18 +558,18 @@ void window_manager_queue_screen_removal(c_ui_screen *screen)
 {
 	unsigned long i;
 
-	for (i = 0; i < 0x23; i++)
+	for (i = 0; i < k_removed_screen_limit; i++)
 	{
-		if (g_window_manager.screens[i] == screen)
+		if (g_window_manager.removed_screens[i] == screen)
 		{
 			return;
 		}
 	}
-	for (i = 0; i < 0x23; i++)
+	for (i = 0; i < k_removed_screen_limit; i++)
 	{
-		if (!g_window_manager.screens[i])
+		if (!g_window_manager.removed_screens[i])
 		{
-			g_window_manager.screens[i] = screen;
+			g_window_manager.removed_screens[i] = screen;
 			return;
 		}
 	}
@@ -579,13 +608,13 @@ const char *window_manager_get_target_gamertag(s_target_player_selection *select
 
 	switch (selection->type)
 	{
-	case 1:
+	case _target_player_user:
 		result = selection->player.gamertag;
 		break;
-	case 2:
+	case _target_player_friend:
 		result = selection->player.gamertag;
 		break;
-	case 3:
+	case _target_player_typed_gamertag:
 		result = selection->typed_gamertag;
 		break;
 	}
@@ -594,7 +623,7 @@ const char *window_manager_get_target_gamertag(s_target_player_selection *select
 
 // Copies the cached clan and membership details for the selected player.
 // @retail 0x14896e
-void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b)
+void window_manager_get_target_clan(s_target_clan_words *a, s_target_clan_member_words *b)
 {
 	*a = g_window_manager.team_details;
 	*b = g_window_manager.team_member_details;
@@ -602,7 +631,7 @@ void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df
 
 // Stores or clears the player record of the user controlling the online menu.
 // @retail 0x148995
-void window_manager_set_menu_user(s_window_manager_e94 *value)
+void window_manager_set_menu_user(s_menu_user_words *value)
 {
 	if (value)
 	{
@@ -614,8 +643,8 @@ void window_manager_set_menu_user(s_window_manager_e94 *value)
 	}
 }
 
-// Saves the edited variant, then clears its index and working copy. Bit 21 of a file index marks a built-in
-// file, which is never written.
+// Saves the edited variant, then clears its index and working copy. A built-in file is never
+// written.
 // @retail 0x148a58
 void game_variant_commit_changes()
 {
@@ -638,21 +667,21 @@ void game_variant_edit_cancel()
 	memset(g_window_manager.variant_edit_buffer, 0, sizeof(g_window_manager.variant_edit_buffer));
 }
 
-/* Shows the controllers in the mask why a game variant could not be saved. Error 2 is too few free blocks.
-   The first choice opens the dashboard's memory page. */
+/* Shows the controllers in the mask why a game variant could not be saved. The first choice opens the dashboard's
+   memory page. */
 // @retail 0x148aa3
 void dialog_show_variant_storage_error(long error, word controller_flags)
 {
 	switch (error)
 	{
-	case 1:
-		dialog_choice_show(3, 0x4b, 4, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
+	case _saved_game_error_too_many_files:
+		dialog_choice_show(_window_channel_3, _dialog_too_many_variants, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
 		break;
-	case 2:
-		dialog_choice_show(3, 0x4f, 4, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
+	case _saved_game_error_no_space:
+		dialog_choice_show(_window_channel_3, _dialog_no_space_for_variant, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
 		break;
 	default:
-		dialog_choice_show(3, 0xd, 4, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_variant_not_saved, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
 		break;
 	}
 }
@@ -667,7 +696,7 @@ void profile_edit_begin(long player, s_player_profile_settings *settings, long p
 }
 
 /* Saves the edited settings: through the player's slot if the slot uses the edited profile, otherwise
-   straight to the file, unless that is a built-in one (bit 21 of the index). */
+   straight to the file, unless that is a built-in one. */
 // @retail 0x148b8c
 void profile_edit_save()
 {
@@ -676,11 +705,11 @@ void profile_edit_save()
 	if (profile_index != NONE)
 	{
 		long player = g_window_manager.profile_edit.player;
-		long pinned = player < 0 ? 0 : (player > 3 ? 3 : player);
+		long pinned = player < 0 ? 0 : (player > k_player_slot_count - 1 ? k_player_slot_count - 1 : player);
 
 		if (pinned == player)
 		{
-			byte profile[0x1e0];
+			byte profile[sizeof(s_player_profile_settings)];
 			long found_index;
 
 			player_slot_get_profile(player, (s_player_profile *)profile, &found_index);
@@ -706,11 +735,13 @@ void profile_edit_cancel()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-/* Returns the storage blocks a saved film takes. Its size is 0x40c400 bytes. */
+enum { k_saved_film_size = 0x40c400 };
+
+/* Returns the storage blocks a saved film takes. */
 // @retail 0x148c9d
 long saved_film_size_in_blocks()
 {
-	return saved_game_file_size_in_blocks(0x40c400);
+	return saved_game_file_size_in_blocks(k_saved_film_size);
 }
 
 /* Returns the blocks that a player profile, a game variant and a saved film take together, and one more. */
@@ -733,7 +764,7 @@ void game_variant_remove_custom()
 		}
 		else
 		{
-			ui_play_sound(2);
+			ui_play_sound(_ui_sound_error);
 		}
 	}
 	g_window_manager.edited_variant_file_index = NONE;
@@ -751,7 +782,7 @@ void profile_edit_delete()
 		}
 		else
 		{
-			ui_play_sound(2);
+			ui_play_sound(_ui_sound_error);
 		}
 	}
 	g_window_manager.profile_edit.profile_index = NONE;
@@ -768,17 +799,17 @@ void window_manager_set_hopper_index(long hopper_index)
 	global_preferences_set_playlist(hopper_index);
 }
 
-// Clamps the selected campaign difficulty to the range from zero to three and stores it.
+// Stores the difficulty chosen for the campaign, kept within those that there are.
 // @retail 0x148d42
-void window_manager_set_campaign_difficulty(long value)
+void window_manager_set_campaign_difficulty(long difficulty)
 {
-	if (value < 0)
+	if (difficulty < 0)
 	{
-		g_window_manager.selected_challenge_level = 0;
+		g_window_manager.selected_challenge_level = _game_difficulty_easy;
 	}
 	else
 	{
-		g_window_manager.selected_challenge_level = value > 3 ? 3 : value;
+		g_window_manager.selected_challenge_level = difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : difficulty;
 	}
 }
 
@@ -795,7 +826,7 @@ char *window_manager_campaign_map_name()
 {
 	char *result = 0;
 	byte *entry = (byte *)window_manager_get_campaign_map();
-	char *name = (char *)(entry + 8);
+	char *name = (char *)(entry + offsetof(s_campaign_path_entry, map_path));
 
 	if (entry && name && *name)
 	{
@@ -836,7 +867,7 @@ void window_manager_sign_out()
 {
 	network_session_manager_leave_session_a(true);
 	network_session_manager_leave_session_b(true);
-	for (long i = 0; i < 5; i++)
+	for (long i = 0; i < k_windows_per_channel; i++)
 	{
 		c_ui_screen *screens[3] =
 		{
@@ -858,7 +889,7 @@ void window_manager_sign_out()
 	online_logon_end();
 }
 
-/* Opens the screen that waits for an online task, for one controller, or for all if the index is above 3. */
+/* Opens the screen that waits for an online task, for one controller, or for all if the index names none. */
 // @retail 0x1487c3
 void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context)
 {
@@ -866,7 +897,7 @@ void online_task_screen_open(long controller_index, long task_index, long callba
 	s_online_task_screen_view *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < 4 ? 1 << controller_index : 0xff, _window_channel_dialog, k_window_channel_shared_window, (long)online_task_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < k_player_slot_count ? 1 << controller_index : 0xff, _window_channel_dialog, k_window_channel_shared_window, (long)online_task_screen_load);
 	screen = (s_online_task_screen_view *)parameters.load(&parameters);
 	screen->task_index = task_index;
 	screen->callback = callback;
@@ -881,10 +912,10 @@ static inline XUID *selection_get_xuid(s_target_player_selection *selection)
 
 	switch (selection->type)
 	{
-	case 1:
+	case _target_player_user:
 		result = &selection->xuid;
 		break;
-	case 2:
+	case _target_player_friend:
 		result = &selection->xuid;
 		break;
 	}
@@ -895,8 +926,8 @@ struct _XUID;
 long player_slot_find_signed_in(long mode);
 
 /* Selects the player the online screens act on, or nobody without a request. The clan lookups and their
-   results are dropped unless the caller keeps them (e_target_player_clan). A new lookup needs a nonzero user or
-   friend ID with both low flag bits clear, and a signed-in controller that is not a guest. */
+   results are dropped unless the caller keeps them (e_target_player_clan). A new lookup needs the ID of a user or
+   friend who is not a guest, and a signed-in controller that is not a guest either. */
 // @retail 0x148893
 void __stdcall window_manager_set_target_player(s_target_player_selection *request, long clan)
 {
@@ -924,11 +955,11 @@ void __stdcall window_manager_set_target_player(s_target_player_selection *reque
 		{
 			XUID *xuid = selection_get_xuid(selection);
 
-			if (xuid && xuid->qwUserID && !(xuid->dwUserFlags & 3))
+			if (xuid && xuid->qwUserID && !XOnlineUserGuestNumber(xuid->dwUserFlags))
 			{
 				long controller_index = player_slot_find_signed_in(1);
 
-				if (controller_index >= 0 && controller_index < 4)
+				if (controller_index >= 0 && controller_index < k_player_slot_count)
 				{
 					g_window_manager.team_task = online_teams_enumerate(controller_index, (_XUID const *)xuid);
 				}
@@ -958,12 +989,12 @@ void window_manager_dispose_old_map(void)
 
 	g_window_manager.default_window.dispose();
 	g_window_manager.shell_mode = NONE;
-	for (i = 0; i < 5; i++)
+	for (i = 0; i < k_windows_per_channel; i++)
 	{
 		((c_window_channel *)&g_window_manager.windows_5[i])->dispose();
 		((c_window_channel *)&g_window_manager.windows_3[i])->dispose();
 		((c_window_channel *)&g_window_manager.windows_1[i])->dispose();
-		if (i == 4)
+		if (i == k_window_channel_shared_window)
 		{
 			g_window_manager.window_0.dispose();
 			g_window_manager.window_4.dispose();
@@ -972,29 +1003,29 @@ void window_manager_dispose_old_map(void)
 	}
 	g_window_manager.edited_variant_file_index = NONE;
 	g_window_manager.profile_edit.profile_index = NONE;
-	g_window_manager.main_menu_music.m10 = NONE;
+	g_window_manager.main_menu_music.sound_index = NONE;
 	g_window_manager.active = false;
 	g_window_manager.main_menu_music.playing = 0;
 	g_window_manager.main_menu_music.wanted = 0;
-	g_window_manager.main_menu_music.mc = 0;
+	g_window_manager.main_menu_music.time = 0;
 	g_window_manager.main_menu_music.enabled = 0;
 }
 
-/* Shows the controllers in the mask why a player profile could not be saved. Error 2 is too few free blocks.
-   The first choice opens the dashboard's memory page. Other errors than these three show nothing. */
+/* Shows the controllers in the mask why a player profile could not be saved. The first choice opens the dashboard's
+   memory page. Other errors than these three show nothing. */
 // @retail 0x148ca8
 void dialog_show_profile_storage_error(long error, short controller_flags)
 {
 	switch (error)
 	{
-	case 1:
-		dialog_choice_show(3, 0x4a, 4, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
+	case _saved_game_error_too_many_files:
+		dialog_choice_show(_window_channel_3, _dialog_too_many_profiles, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
 		break;
-	case 2:
-		dialog_choice_show(3, 0x4e, 4, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
+	case _saved_game_error_no_space:
+		dialog_choice_show(_window_channel_3, _dialog_no_space_for_profile, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
 		break;
-	case 4:
-		dialog_choice_show(3, 0xc, 4, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
+	case _saved_game_error_failed:
+		dialog_choice_show(_window_channel_3, _dialog_profile_not_saved, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
 		break;
 	}
 }
@@ -1004,13 +1035,13 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 // @retail 0x148c3e
 bool profile_edit_prompt_new_name(long controller, long type)
 {
-	word name[0x80];
+	word name[k_saved_game_title_capacity];
 	bool result = false;
 
-	g_saved_game_storage_globals.last_error = 0;
+	g_saved_game_storage_globals.last_error = _saved_game_error_none;
 	if (saved_game_find_free_name(_saved_game_type_profile, (byte *)name))
 	{
-		long maximum_count = 0x20;
+		long maximum_count = k_profile_name_capacity;
 		long const *maximum_reference = &maximum_count;
 		unicode_string_copy(g_window_manager.profile_edit.settings.name, name, *maximum_reference);
 		virtual_keyboard_open(controller, type, g_window_manager.profile_edit.settings.name, maximum_count);
@@ -1039,7 +1070,7 @@ void window_manager_open_postgame_statistics(void)
 void window_manager_release_previous_screens(void)
 {
 	window_channel_release_previous_screen(&g_window_manager.default_window);
-	for (long i = 0; i < 5; i++)
+	for (long i = 0; i < k_windows_per_channel; i++)
 	{
 		window_channel_release_previous_screen(&g_window_manager.windows_5[i]);
 		window_channel_release_previous_screen(&g_window_manager.windows_3[i]);
@@ -1070,17 +1101,17 @@ static __forceinline c_window_channel *window_manager_get_window(long channel, l
 {
 	switch (channel)
 	{
-	case 0:
-		return index == 4 ? &g_window_manager.window_0 : 0;
-	case 1:
+	case _window_channel_priority_dialog:
+		return index == k_window_channel_shared_window ? &g_window_manager.window_0 : 0;
+	case _window_channel_dialog:
 		return &g_window_manager.windows_1[index];
-	case 2:
-		return index == 4 ? &g_window_manager.window_2 : 0;
-	case 3:
+	case _window_channel_2:
+		return index == k_window_channel_shared_window ? &g_window_manager.window_2 : 0;
+	case _window_channel_3:
 		return &g_window_manager.windows_3[index];
-	case 4:
-		return index == 4 ? &g_window_manager.window_4 : 0;
-	case 5:
+	case _window_channel_online_menu:
+		return index == k_window_channel_shared_window ? &g_window_manager.window_4 : 0;
+	case _window_channel_menu:
 		return &g_window_manager.windows_5[index];
 	}
 	return &g_window_manager.default_window;
@@ -1103,29 +1134,41 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 
 	if (index == NONE)
 	{
-		index = 4;
+		index = k_window_channel_shared_window;
 	}
 	for (;;)
 	{
 		c_window_channel *window;
 
-		if (index == 4 && window_channel_can_accept_input(window = &g_window_manager.window_0))
+		if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_0))
+		{
 			result = window->window_channel_has_user(user_index);
+		}
 		else if (window_channel_can_accept_input(&g_window_manager.windows_1[index]))
+		{
 			result = g_window_manager.windows_1[index].window_channel_has_user(user_index);
-		else if (index == 4 && window_channel_can_accept_input(&g_window_manager.window_2))
+		}
+		else if (index == k_window_channel_shared_window && window_channel_can_accept_input(&g_window_manager.window_2))
+		{
 			result = g_window_manager.window_2.window_channel_has_user(user_index);
+		}
 		else if (window_channel_can_accept_input(&g_window_manager.windows_3[index]))
+		{
 			result = g_window_manager.windows_3[index].window_channel_has_user(user_index);
-		else if (index == 4 && window_channel_can_accept_input(window = &g_window_manager.window_4))
+		}
+		else if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_4))
+		{
 			result = window->window_channel_has_user(user_index);
+		}
 		else if (window_channel_can_accept_input(&g_window_manager.windows_5[index]))
+		{
 			result = g_window_manager.windows_5[index].window_channel_has_user(user_index);
-		if (index == 4)
+		}
+		if (index == k_window_channel_shared_window)
 		{
 			break;
 		}
-		index = 4;
+		index = k_window_channel_shared_window;
 		if (result)
 		{
 			break;
@@ -1143,29 +1186,41 @@ bool __stdcall window_manager_is_controller_required(long controller)
 
 	if (index == NONE)
 	{
-		index = 4;
+		index = k_window_channel_shared_window;
 	}
 	for (;;)
 	{
 		c_window_channel *window;
 
-		if (index == 4 && window_channel_can_accept_input(window = &g_window_manager.window_0))
+		if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_0))
+		{
 			result = window->window_channel_is_controller_required(controller);
+		}
 		else if (window_channel_can_accept_input(&g_window_manager.windows_1[index]))
+		{
 			result = g_window_manager.windows_1[index].window_channel_is_controller_required(controller);
-		else if (index == 4 && window_channel_can_accept_input(&g_window_manager.window_2))
+		}
+		else if (index == k_window_channel_shared_window && window_channel_can_accept_input(&g_window_manager.window_2))
+		{
 			result = g_window_manager.window_2.window_channel_is_controller_required(controller);
+		}
 		else if (window_channel_can_accept_input(&g_window_manager.windows_3[index]))
+		{
 			result = g_window_manager.windows_3[index].window_channel_is_controller_required(controller);
-		else if (index == 4 && window_channel_can_accept_input(window = &g_window_manager.window_4))
+		}
+		else if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_4))
+		{
 			result = window->window_channel_is_controller_required(controller);
+		}
 		else if (window_channel_can_accept_input(&g_window_manager.windows_5[index]))
+		{
 			result = g_window_manager.windows_5[index].window_channel_is_controller_required(controller);
-		if (index == 4)
+		}
+		if (index == k_window_channel_shared_window)
 		{
 			break;
 		}
-		index = 4;
+		index = k_window_channel_shared_window;
 		if (result)
 		{
 			break;
@@ -1184,29 +1239,35 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 
 	if (index == NONE)
 	{
-		index = 4;
+		index = k_window_channel_shared_window;
 	}
 	for (;;)
 	{
 		c_window_channel *window = 0;
 		bool found = false;
 
-		if (index == 4 && window_channel_has_screen(&g_window_manager.window_0))
+		if (index == k_window_channel_shared_window && window_channel_has_screen(&g_window_manager.window_0))
+		{
 			result = g_window_manager.window_0.window_channel_has_user(user_index);
+		}
 		else if (window_channel_has_screen(&g_window_manager.windows_1[index]))
 		{
 			window = &g_window_manager.windows_1[index];
 			found = true;
 		}
-		else if (index == 4 && window_channel_has_screen(&g_window_manager.window_2))
+		else if (index == k_window_channel_shared_window && window_channel_has_screen(&g_window_manager.window_2))
+		{
 			result = g_window_manager.window_2.window_channel_has_user(user_index);
+		}
 		else if (window_channel_has_screen(&g_window_manager.windows_3[index]))
 		{
 			window = &g_window_manager.windows_3[index];
 			found = true;
 		}
-		else if (index == 4 && window_channel_has_screen(&g_window_manager.window_4))
+		else if (index == k_window_channel_shared_window && window_channel_has_screen(&g_window_manager.window_4))
+		{
 			result = g_window_manager.window_4.window_channel_has_user(user_index);
+		}
 		else if (window_channel_has_screen(&g_window_manager.windows_5[index]))
 		{
 			window = &g_window_manager.windows_5[index];
@@ -1216,11 +1277,11 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 		{
 			result = window->window_channel_has_user(user_index);
 		}
-		if (index == 4)
+		if (index == k_window_channel_shared_window)
 		{
 			break;
 		}
-		index = 4;
+		index = k_window_channel_shared_window;
 		if (result)
 		{
 			break;
@@ -1264,30 +1325,46 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 	}
 	else
 	{
-		long index = 4;
+		long index = k_window_channel_shared_window;
 		for (;;)
 		{
 			bool handled = false;
-			if (index == 4 && window_channel_has_screen(&g_window_manager.window_0))
+			if (index == k_window_channel_shared_window && window_channel_has_screen(&g_window_manager.window_0))
+			{
 				handled = window_channel_dispatch_event(&g_window_manager.window_0, message);
+			}
 			else if (window_channel_has_screen(&g_window_manager.windows_1[index]))
+			{
 				handled = window_channel_dispatch_event(&g_window_manager.windows_1[index], message);
-			else if (index == 4 && window_channel_has_screen(&g_window_manager.window_2))
+			}
+			else if (index == k_window_channel_shared_window && window_channel_has_screen(&g_window_manager.window_2))
+			{
 				handled = window_channel_dispatch_event(&g_window_manager.window_2, message);
+			}
 			else if (window_channel_has_screen(&g_window_manager.windows_3[index]))
+			{
 				handled = window_channel_dispatch_event(&g_window_manager.windows_3[index], message);
-			else if (index == 4 && window_channel_has_screen(&g_window_manager.window_4))
+			}
+			else if (index == k_window_channel_shared_window && window_channel_has_screen(&g_window_manager.window_4))
+			{
 				handled = window_channel_dispatch_event(&g_window_manager.window_4, message);
+			}
 			else if (window_channel_has_screen(&g_window_manager.windows_5[index]) && !window_channel_has_screen(&g_window_manager.windows_3[index]))
+			{
 				handled = window_channel_dispatch_event(&g_window_manager.windows_5[index], message);
+			}
 
 			if (handled)
+			{
 				break;
-			if (index == 4)
+			}
+			if (index == k_window_channel_shared_window)
 			{
 				index = controller_get_window_index(message->controller_index);
 				if (index != NONE)
+				{
 					continue;
+				}
 			}
 			window_manager_handle_event(message);
 			break;
@@ -1296,13 +1373,13 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 	g_window_manager.last_input_time = g_window_manager_time_ms;
 }
 
-
 /* Selecting the legal notice sets this flag so later visits skip it. */
 bool g_window_manager_legal_screen_shown;
 
-/* Reasons 2, 4, 5 and 6 show statistics, 3 tries to host a lobby, and 7 or higher signs everyone out.
-   With no players, the legal notice replaces Press Start once if online play is required.
-   Otherwise one player gets Main Menu and more get Press Start unless Xbox Live takes precedence. */
+/* Opens the first screen of the menus for an e_menu_open_reason. Those from _menu_open_reason_statistics to
+   _menu_open_reason_match_over show statistics, but for the campaign lobby, which the game tries to host. A later reason
+   signs everyone out. With no players, the legal notice replaces Press Start once if online play is required. Otherwise
+   one player gets Main Menu and more get Press Start unless Xbox Live takes precedence. */
 // @retail 0x1483c3 standard
 void __stdcall window_manager_open_initial_screen(long reason)
 {
@@ -1312,21 +1389,21 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		g_window_manager.last_input_time = g_window_manager_time_ms;
 	}
 	g_window_manager.active = true;
-	if (reason > 1)
+	if (reason > _menu_open_reason_back_to_main_menu)
 	{
-		if (reason == 2 || reason != 3 && reason <= 6)
+		if (reason == _menu_open_reason_statistics || reason != _menu_open_reason_campaign_lobby && reason <= _menu_open_reason_match_over)
 		{
 			window_manager_open_postgame_statistics();
 			goto done;
 		}
-		if (reason == 3)
+		if (reason == _menu_open_reason_campaign_lobby)
 		{
 			bool online = online_is_logged_on();
 
 			if (session_lobby_host_new_game(true, online))
 			{
 				session_lobby_reset_settings();
-				session_lobby_initialize_game(0);
+				session_lobby_initialize_game(_lobby_game_campaign);
 			}
 			goto done;
 		}
@@ -1339,9 +1416,9 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		parameters.field_c = 0;
 		/* Written this way to match the original's code. */
 		*(short *)&parameters.user_flags = NONE;
-		parameters.channel = 5;
-		parameters.type = 4;
-		parameters.window_slot = 4;
+		parameters.channel = _window_channel_menu;
+		parameters.type = k_screen_clears_history_flag;
+		parameters.window_slot = k_window_channel_shared_window;
 		memset(parameters.id, NONE, sizeof(parameters.id));
 		parameters.load = press_start_screen_open;
 		if (count == 0)
@@ -1352,8 +1429,8 @@ void __stdcall window_manager_open_initial_screen(long reason)
 				g_window_manager_legal_screen_shown = true;
 			}
 		}
-		/* Xbox Live takes precedence except for reason 1 or a lone player who chose campaign. */
-		else if (online_is_logged_on() && reason != 1)
+		/* Xbox Live takes precedence unless the players go back to the main menu or a lone player chose campaign. */
+		else if (online_is_logged_on() && reason != _menu_open_reason_back_to_main_menu)
 		{
 			parameters.user_flags = player_slots_signed_in_mask();
 			if (count == 1 && g_window_manager.was_campaign_chosen)
@@ -1387,97 +1464,102 @@ void player_slots_initialize();
 // @retail 0x1476c7
 void window_manager_initialize()
 {
-    *(long *)g_window_manager.render_window_index = NONE;
-    g_window_manager.active = false;
-    g_window_manager.debug_display_flags[0] = false;
-    g_window_manager.debug_display_flags[1] = false;
-    g_window_manager.debug_display_flags[2] = false;
-    g_window_manager.requires_online_play = false;
-    g_window_manager.pending_join_type = 0;
-    g_window_manager_shell_mode = (char)0xff;
-    g_window_manager_near_depth = 0.f;
-    g_window_manager_reference_depth = 0.f;
-    g_window_manager_far_depth = 0.f;
-    g_window_manager.default_window.clear();
-    for (long i = 0; i < 5; i++)
-    {
-        ((c_window_channel *)&g_window_manager.windows_5[i])->clear();
-        g_window_manager.windows_5[i].controller_slot_index = i;
-        ((c_window_channel *)&g_window_manager.windows_3[i])->clear();
-        g_window_manager.windows_3[i].controller_slot_index = i;
-        ((c_window_channel *)&g_window_manager.windows_1[i])->clear();
-        g_window_manager.windows_1[i].controller_slot_index = i;
-        if (i == 4)
-        {
-            g_window_manager.window_0.c_window_channel::clear();
-            g_window_manager.window_0.controller_slot_index = i;
-            g_window_manager.window_4.c_window_channel::clear();
-            g_window_manager.window_4.controller_slot_index = i;
-            g_window_manager.window_2.c_window_channel::clear();
-            g_window_manager.window_2.controller_slot_index = i;
-        }
-    }
-    player_slots_initialize();
-    memset(&g_window_manager.target_player, 0, sizeof(g_window_manager.target_player));
-    g_window_manager.team_task = NONE;
-    g_window_manager.team_members_task = NONE;
-    memset(&g_window_manager.team_details, 0, sizeof(g_window_manager.team_details));
-    memset(&g_window_manager.team_member_details, 0, sizeof(g_window_manager.team_member_details));
-    memset(g_window_manager.clan_invite_sender, 0, sizeof(g_window_manager.clan_invite_sender));
-    g_window_manager.has_selected_hopper = false;
-    g_window_manager.is_campaign_resume_requested = false;
-    g_window_manager.last_menu_focus_time = 0;
-    memset(&g_session_lobby_state, 0, sizeof(g_session_lobby_state));
-    g_window_manager.requires_online_play = false;
-    g_window_manager.edited_variant_file_index = NONE;
-    g_window_manager.profile_edit.player = NONE;
-    g_window_manager.profile_edit.profile_index = NONE;
-    g_window_manager.selected_hopper_index = NONE;
-    g_window_manager.campaign_id = NONE;
-    g_window_manager.campaign_map_id = NONE;
-    g_window_manager.selected_challenge_level = NONE;
-    memset(g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
+	*(long *)g_window_manager.render_window_index = NONE;
+	g_window_manager.active = false;
+	g_window_manager.debug_display_flags[_debug_display_safe_frame] = false;
+	g_window_manager.debug_display_flags[1] = false;
+	g_window_manager.debug_display_flags[_debug_display_widget_numbers] = false;
+	g_window_manager.requires_online_play = false;
+	g_window_manager.pending_join_type = _pending_join_none;
+	g_window_manager_shell_mode = (char)0xff;
+	g_window_manager_near_depth = 0.f;
+	g_window_manager_reference_depth = 0.f;
+	g_window_manager_far_depth = 0.f;
+	g_window_manager.default_window.clear();
+	for (long i = 0; i < k_windows_per_channel; i++)
+	{
+		((c_window_channel *)&g_window_manager.windows_5[i])->clear();
+		g_window_manager.windows_5[i].controller_slot_index = i;
+		((c_window_channel *)&g_window_manager.windows_3[i])->clear();
+		g_window_manager.windows_3[i].controller_slot_index = i;
+		((c_window_channel *)&g_window_manager.windows_1[i])->clear();
+		g_window_manager.windows_1[i].controller_slot_index = i;
+		if (i == k_window_channel_shared_window)
+		{
+			g_window_manager.window_0.c_window_channel::clear();
+			g_window_manager.window_0.controller_slot_index = i;
+			g_window_manager.window_4.c_window_channel::clear();
+			g_window_manager.window_4.controller_slot_index = i;
+			g_window_manager.window_2.c_window_channel::clear();
+			g_window_manager.window_2.controller_slot_index = i;
+		}
+	}
+
+	/* the players and what the menus work on */
+	player_slots_initialize();
+	memset(&g_window_manager.target_player, 0, sizeof(g_window_manager.target_player));
+	g_window_manager.team_task = NONE;
+	g_window_manager.team_members_task = NONE;
+	memset(&g_window_manager.team_details, 0, sizeof(g_window_manager.team_details));
+	memset(&g_window_manager.team_member_details, 0, sizeof(g_window_manager.team_member_details));
+	memset(g_window_manager.clan_invite_sender, 0, sizeof(g_window_manager.clan_invite_sender));
+	g_window_manager.has_selected_hopper = false;
+	g_window_manager.is_campaign_resume_requested = false;
+	g_window_manager.last_menu_focus_time = 0;
+	memset(&g_session_lobby_state, 0, sizeof(g_session_lobby_state));
+	g_window_manager.requires_online_play = false;
+	g_window_manager.edited_variant_file_index = NONE;
+	g_window_manager.profile_edit.player = NONE;
+	g_window_manager.profile_edit.profile_index = NONE;
+	g_window_manager.selected_hopper_index = NONE;
+	g_window_manager.campaign_id = NONE;
+	g_window_manager.campaign_map_id = NONE;
+	g_window_manager.selected_challenge_level = NONE;
+	memset(g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
 }
 
+/* a short_rectangle2d, copied as a whole */
 struct s_short_rectangle_edges
 {
-    short top;
-    short left;
-    short bottom;
-    short right;
+	short top;
+	short left;
+	short bottom;
+	short right;
 };
 
 // @retail 0x147cbc
 void window_fill_rectangle(s_short_rectangle_edges const *window, dword color)
 {
-    s_short_rectangle_edges bounds = *window;
-    /* Written this way to match the original's code. */
-    dword const *color_reference = &color;
-    interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
+	s_short_rectangle_edges bounds = *window;
+	/* Written this way to match the original's code. */
+	dword const *color_reference = &color;
+	interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
 }
 
 // Fills the entire window with the given color using bounds relative to its upper left corner.
 // @retail 0x147cdb
 void c_render_window::window_fill_background(dword color)
 {
-    s_short_rectangle_edges bounds = *(s_short_rectangle_edges const *)this;
-    short top = -bounds.top;
-    short left = -bounds.left;
-    bounds.top += top;
-    bounds.bottom += top;
-    bounds.left += left;
-    bounds.right += left;
-    interface_rectangle_fill((short_rectangle2d const *)&bounds, color);
+	s_short_rectangle_edges bounds = *(s_short_rectangle_edges const *)this;
+	short top = -bounds.top;
+	short left = -bounds.left;
+	bounds.top += top;
+	bounds.bottom += top;
+	bounds.left += left;
+	bounds.right += left;
+	interface_rectangle_fill((short_rectangle2d const *)&bounds, color);
 }
 
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index);
 
 PRIVATE inline long saved_game_next_controller(long index)
 {
-    long result = NONE;
-    if (index >= 0 && index < 3)
-        result = index + 1;
-    return result;
+	long result = NONE;
+	if (index >= 0 && index < 3)
+	{
+		result = index + 1;
+	}
+	return result;
 }
 
 // Deletes a saved file and adjusts the profile indices of the player slots that its removal shifts. The
@@ -1485,24 +1567,25 @@ PRIVATE inline long saved_game_next_controller(long index)
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)
 {
-    saved_game_file_remove_from_storage(index);
-    long controller = 0;
-    do
-    {
-        s_player_profile_settings profile;
-        long profile_index;
-        player_slot_get_profile(controller, (s_player_profile *)&profile, &profile_index);
-        if (profile_index != NONE)
-        {
-            long current_index = *(volatile long *)&profile_index;
-            long updated_index = saved_game_reindex_after_removal(current_index, index);
-            if (updated_index != profile_index)
-            {
-                player_slot_set_profile(controller, &profile, updated_index);
-            }
-        }
-        controller = saved_game_next_controller(controller);
-    } while (controller != NONE);
+	saved_game_file_remove_from_storage(index);
+	long controller = 0;
+	do
+	{
+		s_player_profile_settings profile;
+		long profile_index;
+		player_slot_get_profile(controller, (s_player_profile *)&profile, &profile_index);
+		if (profile_index != NONE)
+		{
+			long current_index = *(volatile long *)&profile_index;
+			long updated_index = saved_game_reindex_after_removal(current_index, index);
+			if (updated_index != profile_index)
+			{
+				player_slot_set_profile(controller, &profile, updated_index);
+			}
+		}
+		controller = saved_game_next_controller(controller);
+	}
+	while (controller != NONE);
 }
 
 struct s_main_menu_music;
@@ -1513,49 +1596,73 @@ struct s_main_menu_music;
 // @retail 0x1479c3
 void __stdcall window_manager_update(real elapsed)
 {
-    g_window_manager_time_ms += (long)(elapsed * 1000.f);
-    disc_error_update();
-    session_lobby_update_presence();
-    window_manager_update_depth_range();
-    window_manager_update_online();
-    player_slots_update();
-    for (dword i = 0; i < 0x23; i++)
-    {
-        if (g_window_manager.screens[i])
-        {
-            window_manager_remove_screen(g_window_manager.screens[i]);
-        }
-    }
-    g_window_manager.default_window.update();
-    for (long index = 0; index < 5; index++)
-    {
-        g_window_manager.windows_5[index].update();
-        g_window_manager.windows_3[index].update();
-        g_window_manager.windows_1[index].update();
-        if (index == 4)
-        {
-            g_window_manager.window_0.update();
-            g_window_manager.window_4.update();
-            g_window_manager.window_2.update();
-        }
-    }
-    session_lobby_update_screen();
-    if (g_window_manager_shell_mode == _shell_mode_main_menu && g_scenario && !bink_playback_has_open_movie() &&
-        !g_window_manager.windows_5[4].current && !g_window_manager.windows_5[4].next)
-    {
-        window_manager_open_initial_screen(0);
-    }
-    window_manager_resume_game();
-    if (attract_movie_due())
-    {
-        attract_mode_play_movie();
-    }
-    main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
-    if (game_loop_running() && g_current_game->game_type == 3 && window_manager_main_menu_focused())
-    {
-        g_window_manager.last_menu_focus_time = g_window_manager_time_ms;
-    }
+	/* the clock, and what changed outside the menus */
+	g_window_manager_time_ms += (long)(elapsed * 1000.f);
+	disc_error_update();
+	session_lobby_update_presence();
+	window_manager_update_depth_range();
+	window_manager_update_online();
+	player_slots_update();
+
+	/* the windows and their screens */
+	for (dword i = 0; i < k_removed_screen_limit; i++)
+	{
+		if (g_window_manager.removed_screens[i])
+		{
+			window_manager_remove_screen(g_window_manager.removed_screens[i]);
+		}
+	}
+	g_window_manager.default_window.update();
+	for (long index = 0; index < k_windows_per_channel; index++)
+	{
+		g_window_manager.windows_5[index].update();
+		g_window_manager.windows_3[index].update();
+		g_window_manager.windows_1[index].update();
+		if (index == k_window_channel_shared_window)
+		{
+			g_window_manager.window_0.update();
+			g_window_manager.window_4.update();
+			g_window_manager.window_2.update();
+		}
+	}
+	session_lobby_update_screen();
+
+	/* the menus always have a screen: if none shows and no film plays, the first one opens again */
+	if (g_window_manager_shell_mode == _shell_mode_main_menu && g_scenario && !bink_playback_has_open_movie() &&
+		!g_window_manager.windows_5[k_window_channel_shared_window].current && !g_window_manager.windows_5[k_window_channel_shared_window].next)
+	{
+		window_manager_open_initial_screen(_menu_open_reason_none);
+	}
+	window_manager_resume_game();
+
+	/* the film and the music of an idle menu */
+	if (attract_movie_due())
+	{
+		attract_mode_play_movie();
+	}
+	main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
+	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu && window_manager_main_menu_focused())
+	{
+		g_window_manager.last_menu_focus_time = g_window_manager_time_ms;
+	}
 }
+
+/* How the picture of the menus comes up after a map has loaded: black, then a fade, in milliseconds from the load. */
+enum
+{
+	k_opening_black_end = 3000,
+	k_opening_fade_end = 4000,
+	k_opening_fade_length = k_opening_fade_end - k_opening_black_end
+};
+
+#define k_paused_game_shade 0x7f000000
+
+/* The safe frame covers 85 percent of a screen of 640 by 480. Its edges are this far from the middle. */
+enum
+{
+	k_safe_frame_half_width = 272,
+	k_safe_frame_half_height = 204
+};
 
 // Draws the windows of a controller, or the shared ones for index 4, from channel 5 up to channel 0. An index
 // of NONE takes the fallback. A paused game is darkened first. The shared view outside a game stays black for
@@ -1563,82 +1670,97 @@ void __stdcall window_manager_update(real elapsed)
 // @retail 0x147af1
 void window_manager_render(long index, long fallback_index, c_render_window *window)
 {
-    long const *fallback_reference = &fallback_index;
-    c_render_window *const *window_reference = &window;
-    disc_error_set_overlay();
-    if (index == NONE && *fallback_reference != NONE)
-    {
-        index = *fallback_reference;
-    }
-    *(long *)g_window_manager.render_window_index = index;
-    if (!bink_playback_has_open_movie())
-    {
-        if (index >= 0 && index < 5)
-        {
-            if ((byte)game_time_is_paused() && window_manager_has_any_screen())
-            {
-                (*window_reference)->window_fill_background(0x7f000000);
-            }
-            if (index == 4)
-                g_window_manager.default_window.c_window_channel::render((long)*window_reference);
-            g_window_manager.windows_5[index].render((long)*window_reference);
-            if (index == 4)
-                g_window_manager.window_4.render((long)*window_reference);
-            g_window_manager.windows_3[index].render((long)*window_reference);
-            if (index == 4)
-                g_window_manager.window_2.render((long)*window_reference);
-            g_window_manager.windows_1[index].render((long)*window_reference);
-            if (index == 4)
-                g_window_manager.window_0.c_window_channel::render((long)*window_reference);
-        }
-        if (index == 4)
-        {
-            dword elapsed = g_window_manager_time_ms - g_window_manager.opening_fade_start_time;
-            dword color;
-            if (elapsed <= 3000)
-                color = 0xff000000;
-            else if (elapsed <= 4000)
-            {
-                dword fade_time = elapsed - 3000;
-                if (fade_time > 1000)
-                    fade_time = 1000;
-                real fade = (1.f - (real)fade_time * 0.001f) * 255.f;
-                color = (dword)real_to_long(fade) << 24;
-            }
-            else
-                color = 0;
-            if (game_loop_running() && (g_current_game->game_type == 1 || g_current_game->game_type == 2))
-                color = 0;
-            if (color)
-                (*window_reference)->window_fill_background(color);
-            if (g_window_manager.debug_display_flags[0])
-            {
-                color4f outline;
-                short_rectangle2d bounds;
-                outline.alpha = 1.f;
-                outline.red = 0.f;
-                outline.green = 1.f;
-                outline.blue = 0.f;
-                bounds.left = 272;
-                bounds.right = -272;
-                bounds.top = 204;
-                bounds.bottom = -204;
-                ui_draw_rectangle_outline(&bounds, 0.f, (short_rectangle2d *)*window_reference, &outline);
-            }
-        }
-    }
+	long const *fallback_reference = &fallback_index;
+	c_render_window *const *window_reference = &window;
+	disc_error_set_overlay();
+	if (index == NONE && *fallback_reference != NONE)
+	{
+		index = *fallback_reference;
+	}
+	*(long *)g_window_manager.render_window_index = index;
+	if (!bink_playback_has_open_movie())
+	{
+		if (index >= 0 && index < k_windows_per_channel)
+		{
+			/* from the back to the front */
+			if ((byte)game_time_is_paused() && window_manager_has_any_screen())
+			{
+				(*window_reference)->window_fill_background(k_paused_game_shade);
+			}
+			if (index == k_window_channel_shared_window)
+			{
+				g_window_manager.default_window.c_window_channel::render((long)*window_reference);
+			}
+			g_window_manager.windows_5[index].render((long)*window_reference);
+			if (index == k_window_channel_shared_window)
+			{
+				g_window_manager.window_4.render((long)*window_reference);
+			}
+			g_window_manager.windows_3[index].render((long)*window_reference);
+			if (index == k_window_channel_shared_window)
+			{
+				g_window_manager.window_2.render((long)*window_reference);
+			}
+			g_window_manager.windows_1[index].render((long)*window_reference);
+			if (index == k_window_channel_shared_window)
+			{
+				g_window_manager.window_0.c_window_channel::render((long)*window_reference);
+			}
+		}
+		if (index == k_window_channel_shared_window)
+		{
+			/* the fade at the start, which a game does not have */
+			dword elapsed = g_window_manager_time_ms - g_window_manager.opening_fade_start_time;
+			dword color;
+			if (elapsed <= k_opening_black_end)
+			{
+				color = k_black_color;
+			}
+			else if (elapsed <= k_opening_fade_end)
+			{
+				dword fade_time = elapsed - k_opening_black_end;
+				if (fade_time > k_opening_fade_length)
+				{
+					fade_time = k_opening_fade_length;
+				}
+				real fade = (1.f - (real)fade_time * 0.001f) * 255.f;
+				color = (dword)real_to_long(fade) << 24;
+			}
+			else
+			{
+				color = 0;
+			}
+			if (game_loop_running() && (g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer))
+			{
+				color = 0;
+			}
+			if (color)
+			{
+				(*window_reference)->window_fill_background(color);
+			}
+			if (g_window_manager.debug_display_flags[_debug_display_safe_frame])
+			{
+				color4f outline;
+				short_rectangle2d bounds;
+				outline.alpha = 1.f;
+				outline.red = 0.f;
+				outline.green = 1.f;
+				outline.blue = 0.f;
+				bounds.left = k_safe_frame_half_width;
+				bounds.right = -k_safe_frame_half_width;
+				bounds.top = k_safe_frame_half_height;
+				bounds.bottom = -k_safe_frame_half_height;
+				ui_draw_rectangle_outline(&bounds, 0.f, (short_rectangle2d *)*window_reference, &outline);
+			}
+		}
+	}
 }
 
-struct s_scenario_ui_type
-{
-    byte unknown00[0x10];
-    short type;
-};
-
+/* the part of the user interface globals tag with the names of the types of saved files */
 struct s_ui_saved_game_strings_view
 {
-    byte unknown00[0x11c];
-    long saved_game_type_strings;
+	byte unknown00[0x11c];
+	long saved_game_type_strings;
 };
 
 // Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it
@@ -1646,30 +1768,36 @@ struct s_ui_saved_game_strings_view
 // @retail 0x14784e
 void window_manager_initialize_for_map()
 {
-    s_scenario_ui_type *scenario = (s_scenario_ui_type *)g_scenario;
-    if (!g_window_manager.pending_join_type)
-        window_manager_set_target_player(NULL, _target_player_clan_forget);
-    long type = scenario ? scenario->type : NONE;
-    g_window_manager_shell_mode = (char)type;
-    g_window_manager.opening_fade_start_time = g_window_manager_time_ms;
-    g_window_manager.default_window.c_menu_background_channel::v2();
-    for (long i = 0; i < 5; i++)
-    {
-        ((c_window_channel *)&g_window_manager.windows_5[i])->v2();
-        ((c_window_channel *)&g_window_manager.windows_3[i])->v2();
-        ((c_window_channel *)&g_window_manager.windows_1[i])->v2();
-    }
-    if (g_window_manager_shell_mode == _shell_mode_main_menu)
-    {
-        s_ui_saved_game_strings_view *globals = (s_ui_saved_game_strings_view *)ui_definition_get();
-        if (globals)
-            saved_game_initialize_for_menu(globals->saved_game_type_strings);
-        s_user_interface_shared_globals *screen = (s_user_interface_shared_globals *)ui_mode_definition_get();
-        if (screen && screen->game_variant_settings.tag_index != NONE)
-            game_variant_settings_add_presets(g_tag_instances[screen->game_variant_settings.tag_index & 0xffff].bytes);
-    }
-    g_session_lobby_state.leave_was_chosen = false;
-    g_session_lobby_state.session_booted = false;
-    window_manager_send_pending_join();
-    g_window_manager.last_menu_focus_time = 0;
+	s_scenario_shell_mode_view *scenario = (s_scenario_shell_mode_view *)g_scenario;
+	if (!g_window_manager.pending_join_type)
+	{
+		window_manager_set_target_player(NULL, _target_player_clan_forget);
+	}
+	long type = scenario ? scenario->shell_mode : NONE;
+	g_window_manager_shell_mode = (char)type;
+	g_window_manager.opening_fade_start_time = g_window_manager_time_ms;
+	g_window_manager.default_window.c_menu_background_channel::prepare_for_map();
+	for (long i = 0; i < k_windows_per_channel; i++)
+	{
+		((c_window_channel *)&g_window_manager.windows_5[i])->prepare_for_map();
+		((c_window_channel *)&g_window_manager.windows_3[i])->prepare_for_map();
+		((c_window_channel *)&g_window_manager.windows_1[i])->prepare_for_map();
+	}
+	if (g_window_manager_shell_mode == _shell_mode_main_menu)
+	{
+		s_ui_saved_game_strings_view *globals = (s_ui_saved_game_strings_view *)ui_definition_get();
+		if (globals)
+		{
+			saved_game_initialize_for_menu(globals->saved_game_type_strings);
+		}
+		s_user_interface_shared_globals *shared = (s_user_interface_shared_globals *)ui_mode_definition_get();
+		if (shared && shared->game_variant_settings.tag_index != NONE)
+		{
+			game_variant_settings_add_presets(g_tag_instances[shared->game_variant_settings.tag_index & 0xffff].bytes);
+		}
+	}
+	g_session_lobby_state.leave_was_chosen = false;
+	g_session_lobby_state.session_booted = false;
+	window_manager_send_pending_join();
+	g_window_manager.last_menu_focus_time = 0;
 }

@@ -5,18 +5,32 @@
 
 #include "base_definitions.h"
 
-/* What the keyboard asks for. The kinds up to 11, 15 and 16 are names of at most 16 characters. */
+/* What the keyboard asks for. The kinds up to 11, 15 and 16 are names of at most 16 characters. The first four name
+   a new profile and differ in what follows: the user gets it and edits it, signs in with it, only edits it, or only
+   gets it. Nothing in the game opens kinds 8 to 11 and 20. */
 enum e_virtual_keyboard_type
 {
-	_virtual_keyboard_profile_name = 4,
-	_virtual_keyboard_new_variant_name = 5,
-	_virtual_keyboard_saved_variant_name = 6,
-	_virtual_keyboard_copied_variant_name = 7,
-	_virtual_keyboard_last_short_name = 11,
-	_virtual_keyboard_friend_gamertag = 12,
-	_virtual_keyboard_clan_invite_gamertag = 13,
-	_virtual_keyboard_message_text = 14,
-	_virtual_keyboard_new_clan_name = 16
+	_virtual_keyboard_new_profile = 0,
+	_virtual_keyboard_new_profile_to_sign_in,
+	_virtual_keyboard_new_profile_to_edit,
+	_virtual_keyboard_new_profile_without_editing,
+	_virtual_keyboard_profile_name,
+	_virtual_keyboard_new_variant_name,
+	_virtual_keyboard_saved_variant_name,
+	_virtual_keyboard_copied_variant_name,
+	_virtual_keyboard_kind_8,
+	_virtual_keyboard_kind_9,
+	_virtual_keyboard_kind_10,
+	_virtual_keyboard_last_short_name,
+	_virtual_keyboard_friend_gamertag,
+	_virtual_keyboard_clan_invite_gamertag,
+	_virtual_keyboard_message_text,
+	_virtual_keyboard_session_name,
+	_virtual_keyboard_new_clan_name,
+	_virtual_keyboard_clan_description,
+	_virtual_keyboard_clan_motto,
+	_virtual_keyboard_clan_url,
+	_virtual_keyboard_kind_20
 };
 
 /* Opens the shared keyboard window for one controller. The caller's buffer stays in use until the keyboard

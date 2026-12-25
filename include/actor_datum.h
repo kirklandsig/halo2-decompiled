@@ -10,6 +10,8 @@
 enum
 {
 	k_actor_behavior_depth = 4,
+	k_actor_path_step_count = 4,
+	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
 	k_dynamic_firing_position_flag = 0x8000,
 	k_character_default_team_count = 20,
@@ -43,6 +45,9 @@ enum
 
 enum
 {
+	k_alert_inactive = 0,
+	k_alert_baseline = 1,
+	k_alert_hazard = 2,
 	k_alert_fast_notice = 3,
 	k_actor_combat_alertness = 7 // Combat for both the actor and its squad.
 };
@@ -94,7 +99,11 @@ struct s_actor_flags314
 /* a step of the actor's path (path_entries in s_actor_view) */
 struct s_actor_point_entry
 {
-	byte unknown00[0xc];
+	short type;
+	short unknown02;
+	long node_index;
+	short surface_index;
+	short unknown0a;
 	s_path_node_position point;
 };
 
@@ -192,7 +201,7 @@ struct s_actor_view
 	union { bool can_share_sightings; byte share_sightings_flag; };
 	byte is_retreat_blocked;
 	union { bool is_close_approach_enabled; byte close_approach_flag; };
-	byte avoids_vehicles;
+	union { byte avoids_vehicles; bool should_avoid_vehicles; };
 	union { bool is_pursuing_aggressively; byte pursuit_flag; };
 	union { bool has_handled_pursuit_action; byte pursuit_action_flag; };
 	union { bool has_reached_firing_position; byte reached_firing_position_flag; };
@@ -431,7 +440,7 @@ struct s_actor_view
 	union { char path_count; signed char signed_path_count; };
 	union { char path_index; signed char signed_path_index; };
 	byte unknown53b;
-	s_actor_point_entry path_entries[4];
+	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
 	short obstacle_action;
 	byte is_goal_obstructed[0x5b4 - 0x5b2];
@@ -440,7 +449,7 @@ struct s_actor_view
 	byte unknown5b8[0x5d0 - 0x5b8];
 	union { bool is_moving; byte moving_flag; };
 	union { bool movement_aiming_valid; byte movement_aiming_flag; };
-	bool has_reached_waypoint;
+	union { bool has_reached_waypoint; byte reached_waypoint_flag; };
 	bool is_steering_blocked;
 	bool is_crouching;
 	byte unknown5d5;
@@ -517,15 +526,15 @@ struct s_actor_view
 	byte unknown6b2[2];
 	long idle_looking_object_index;
 	byte unknown6b8[8];
-	byte can_play_idle_animation;
+	union { byte can_play_idle_animation; bool idle_animation_allowed; };
 	byte unknown6c1[3];
 	long idle_animation_timer;
-	long unknown6c8;
-	union { bool unknown6cc; byte flag6cc; };
+	long pending_animation;
+	union { bool requires_facing_alignment; byte requires_facing_alignment_byte; };
 	byte unknown6cd;
 	short dialogue_animation_ticks;
-	byte is_weapon_lowered;
-	bool can_look_freely;
+	union { byte is_weapon_lowered; bool weapon_lowered; };
+	union { bool can_look_freely; byte can_look_freely_byte; };
 	bool requires_precise_facing;
 	byte unknown6d3;
 	vector3f reference_facing;
@@ -616,6 +625,7 @@ CHECK_OFFSET(s_reference_entry, reference, 0x2);
 CHECK_SIZE(u_actor_target, 0xc);
 CHECK_SIZE(s_actor_flags314, 0x4);
 CHECK_SIZE(s_actor_point_entry, 0x1c);
+CHECK_OFFSET(s_actor_point_entry, surface_index, 8);
 CHECK_OFFSET(s_actor_point_entry, point, 0xc);
 CHECK_SIZE(s_actor_view, 0x888);
 CHECK_OFFSET(s_actor_view, behavior_class, 0x4);
@@ -777,11 +787,15 @@ CHECK_OFFSET(s_actor_view, horizontal_jump_speed, 0x470);
 CHECK_OFFSET(s_actor_view, vertical_jump_speed, 0x474);
 CHECK_OFFSET(s_actor_view, ignores_obstacles, 0x478);
 CHECK_OFFSET(s_actor_view, turn_scale, 0x47c);
+CHECK_OFFSET(s_actor_view, allows_idle_animation, 0x484);
+CHECK_OFFSET(s_actor_view, allows_moving_idle_animation, 0x485);
 CHECK_OFFSET(s_actor_view, goal_object_index, 0x4b8);
 CHECK_OFFSET(s_actor_view, goal_object_salt, 0x4ba);
 CHECK_OFFSET(s_actor_view, has_facing_override, 0x4d5);
 CHECK_OFFSET(s_actor_view, goal_facing, 0x4d8);
 CHECK_OFFSET(s_actor_view, destination_node, 0x4fc);
+CHECK_OFFSET(s_actor_view, has_valid_path, 0x50c);
+CHECK_OFFSET(s_actor_view, path_entries, 0x53c);
 CHECK_OFFSET(s_actor_view, signed_path_count, 0x539);
 CHECK_OFFSET(s_actor_view, signed_path_index, 0x53a);
 CHECK_OFFSET(s_actor_view, path_index, 0x53a);
@@ -793,6 +807,7 @@ CHECK_OFFSET(s_actor_view, moving_flag, 0x5d0);
 CHECK_OFFSET(s_actor_view, movement_aiming_valid, 0x5d1);
 CHECK_OFFSET(s_actor_view, movement_aiming_flag, 0x5d1);
 CHECK_OFFSET(s_actor_view, has_reached_waypoint, 0x5d2);
+CHECK_OFFSET(s_actor_view, is_crouching, 0x5d4);
 CHECK_OFFSET(s_actor_view, movement_axis, 0x5d6);
 CHECK_OFFSET(s_actor_view, stuck_flag, 0x5d8);
 CHECK_OFFSET(s_actor_view, stuck_ticks, 0x5da);
@@ -833,11 +848,12 @@ CHECK_OFFSET(s_actor_view, idle_aiming_direction_type, 0x6a0);
 CHECK_OFFSET(s_actor_view, idle_aiming_object_index, 0x6a4);
 CHECK_OFFSET(s_actor_view, idle_looking_direction_type, 0x6b0);
 CHECK_OFFSET(s_actor_view, idle_looking_object_index, 0x6b4);
+CHECK_OFFSET(s_actor_view, idle_animation_allowed, 0x6c0);
 CHECK_OFFSET(s_actor_view, can_play_idle_animation, 0x6c0);
 CHECK_OFFSET(s_actor_view, idle_animation_timer, 0x6c4);
-CHECK_OFFSET(s_actor_view, unknown6c8, 0x6c8);
-CHECK_OFFSET(s_actor_view, flag6cc, 0x6cc);
-CHECK_OFFSET(s_actor_view, unknown6cc, 0x6cc);
+CHECK_OFFSET(s_actor_view, pending_animation, 0x6c8);
+CHECK_OFFSET(s_actor_view, requires_facing_alignment_byte, 0x6cc);
+CHECK_OFFSET(s_actor_view, requires_facing_alignment, 0x6cc);
 CHECK_OFFSET(s_actor_view, dialogue_animation_ticks, 0x6ce);
 CHECK_OFFSET(s_actor_view, is_weapon_lowered, 0x6d0);
 CHECK_OFFSET(s_actor_view, can_look_freely, 0x6d1);

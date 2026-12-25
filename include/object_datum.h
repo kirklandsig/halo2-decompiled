@@ -73,7 +73,8 @@ struct s_object_common_datum
 			word : 1;
 			word was_carried_by_platform : 1;
 			word carried_by_platform : 1;
-			word : 3;
+			word in_carrier_list_word : 1;
+			word : 2;
 			word physics_active : 1;
 			word : 9;
 		};
@@ -240,7 +241,11 @@ struct s_object_header_datum
 	short identifier;
 	/* Flags mark active (0x01), awake (0x02), post-physics update (0x04), deferred update (0x08),
 	   pending deletion (0x10), attached this tick (0x20), in clusters (0x40) and has a parent (0x80). */
-	byte flags;
+	union
+	{
+		byte flags;
+		struct { byte : 1; byte is_awake : 1; byte : 6; };
+	};
 	byte type;
 	short cluster_index;
 	byte unknown06[2];

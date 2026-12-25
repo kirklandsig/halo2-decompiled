@@ -123,7 +123,7 @@ bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data 
 	bool result = false;
 	s_unit_entity_update *update = (s_unit_entity_update *)state;
 	memset(update, 0, sizeof(*update));
-	if (simulation_object_build_initial_state((s_entity_info const *)info, (s_z_initial_state *)state, this))
+	if (simulation_object_build_initial_state((s_entity_info const *)info, (s_simulation_object_state *)state, this))
 	{
 		update->controlling_player_index = NONE;
 		update->desired_aim_direction = update->forward;

@@ -11,6 +11,8 @@
 #include "bitstream.h"
 #include "real_math_types.h"
 
+enum { k_entity_chain_limit = 4 };
+
 /* The object fields read here. type is the kind of object, from 0 for a biped to 12 for a creature.
    placement_source is 2 for an object that was made during the game. network_entity_index is the object's
    simulation entity, or NONE, and body_depleted is set when the object is dead. */
@@ -73,7 +75,17 @@ struct s_entity_info
 	{
 		long field8;
 		byte map_item_index;
-		byte unknown08[8];
+	};
+	union
+	{
+		long emblem_settings;
+		struct
+		{
+			byte emblem_foreground;
+			byte emblem_background;
+			byte emblem_flags;
+			byte unknown0f;
+		};
 	};
 	union
 	{
@@ -81,6 +93,11 @@ struct s_entity_info
 		byte subtype_data[0x20];
 	};
 };
+
+CHECK_OFFSET(s_entity_info, emblem_settings, 0xc);
+CHECK_OFFSET(s_entity_info, emblem_foreground, 0xc);
+CHECK_OFFSET(s_entity_info, emblem_background, 0xd);
+CHECK_OFFSET(s_entity_info, emblem_flags, 0xe);
 
 #include "simulation_entity_table.h"
 
@@ -180,12 +197,9 @@ public:
 	virtual void v36(long a, long b, long c, long d) {}
 };
 
-/* A state or stream passed as a long is an address. For simulation_object_write_update, a marks creation,
-   b is the requested flag mask, c points to the flags written, d to the state and e to the stream.
-   f asks to keep the position inside the world and g gives the number of bits to leave free. */
-class c_object_type_definition;
-bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
-bool simulation_object_read_update(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
+// The state, flags and stream addresses travel as longs.
+bool simulation_object_build_initial_state(s_entity_info const *info, s_simulation_object_state *state, c_object_type_definition const *definition);
+bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition);
 /* Each flag marks a pending field. object_minimum_update_bits estimates the smallest pending common
    field in bits, including ten presence bits, or returns zero through result_pointer if none is pending.
    It ignores the definition. */
@@ -194,15 +208,16 @@ struct s_object_update_flags
 	dword flags;
 	void object_minimum_update_bits(long *result_pointer, c_object_type_definition const *definition) const;
 };
-long simulation_object_get_owned_entity(long a);
+long simulation_object_get_owned_entity(long index);
 long simulation_object_collect_changes(long a, long b, long c, c_object_type_definition const *definition);
 void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition);
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition);
-bool simulation_object_write_update(long a, long b, long c, long d, long e, bool f, long g);
+bool simulation_object_write_update(long is_creation, long requested_flags, long written_flags_address,
+	long state_address, long stream_address, bool keep_inside_world, long reserved_bits);
 bool simulation_object_states_match(long a, long b, c_object_type_definition const *definition);
-bool simulation_object_fill_placement(void *data, s_entity_info *info, long *c, long e, c_object_type_definition const *definition);
+bool simulation_object_fill_placement(void *placement, s_entity_info *info, long *flags, long state_address, c_object_type_definition const *definition);
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 
 struct s_simulation_entity;
@@ -215,7 +230,7 @@ struct s_object_placement_data;
    entity. */
 s_simulation_entity *__fastcall simulation_entity_try_get(c_simulation_entity_database *table, long entity_index);
 
-/* Gets the simulation entity of an object if another machine created the entity, or -1. */
+// Returns the entity if another machine owns it, or NONE.
 long __fastcall simulation_object_get_received_entity(long index);
 
 /* Returns true on a client (mode 4) for any object linked to a simulation entity. */
@@ -245,21 +260,21 @@ void __fastcall simulation_weapon_mark_ammunition_changed(long index);
 
 /* Gets the player who controls a biped or vehicle in a network game: its own or, when it has none, that of
    its driver (which is 0) or gunner (which is 1). False when there is no player. */
-bool __fastcall simulation_unit_get_controlling_player(long index, long which, long *player_out);
+bool __fastcall simulation_unit_get_controlling_player(long index, long fallback_seat, long *player_out);
 
-/* Tells whether this machine is a client and one of its own players controls the unit. which is as in
+/* Tells whether this machine is a client and one of its own players controls the unit. fallback_seat is as in
    simulation_unit_get_controlling_player. */
-bool __fastcall simulation_unit_is_local_on_client(long index, long which);
+bool __fastcall simulation_unit_is_local_on_client(long index, long fallback_seat);
 
 /* Tells whether a biped moves in a way that the host's corrections must not steer: it is dead and not in
    the air, plays an animation of dying, or was hit on a lethal region (bit 27 of its state flags). */
 bool __fastcall biped_is_moving_freely(long index);
 
-/* Adjusts the positions used to measure ride acceleration (+0x270). */
+/* Adjusts the positions used to measure ride acceleration for the vehicle and its riders. */
 void __fastcall vehicle_discount_correction(
 	long index, point3f const *incoming_position, vector3f const *velocity);
 
-bool __fastcall simulation_object_can_create_here(s_object_placement_data *data);
+bool __fastcall simulation_object_can_create_here(s_object_placement_data *placement);
 
 /* Ends the simulation entity of an object and clears the link between them. */
 void __fastcall simulation_object_release_entity(long index);

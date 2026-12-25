@@ -8,6 +8,7 @@
 
 struct s_matchmaking_hopper;
 struct s_matchmaking_hopper_map_block;
+enum { k_matchmaking_hopper_map_block_size = 0x15cb8 };
 
 /* Types 1 and 2 set limits for the whole game. Types 3 through 5 set limits per team. */
 long __fastcall matchmaking_hopper_get_minimum_players(s_matchmaking_hopper* p);

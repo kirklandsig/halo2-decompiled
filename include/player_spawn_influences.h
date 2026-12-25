@@ -4,9 +4,28 @@
 #define PLAYER_SPAWN_INFLUENCES_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
 
-union point3f;
-struct s_spawn_influence_list;
+enum { k_maximum_spawn_influences = 0x80 };
+
+struct s_spawn_influence
+{
+	point3f point;
+	real inner_radius;
+	real outer_radius;
+	real upper_height;
+	real lower_height;
+	real weight;
+};
+CHECK_SIZE(s_spawn_influence, 0x20);
+
+struct s_spawn_influence_list
+{
+	long count;
+	s_spawn_influence influences[k_maximum_spawn_influences];
+};
+CHECK_SIZE(s_spawn_influence_list, 0x1004);
 
 void __fastcall spawn_influences_initialize();
 void __fastcall spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influence_list *list);

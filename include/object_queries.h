@@ -20,9 +20,10 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 
 struct s_object;
 
-/* Returns the region count and three optional arrays. states holds current permutations, a holds the
-   permutations saved by object_choose_permutations and b holds 8-byte change records. */
-void __fastcall object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
+/* Each array is optional. The saved permutations are the original choices made at creation.
+   The last array records the current permutation choice, damage state, flags and effect. */
+void __fastcall object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
+	long *saved_permutations, long *choices);
 
 /* Reads one of an object's current tint colors. Returns false when it has no such color.
    At change_colors_offset the object holds its base colors followed by as many current ones. */

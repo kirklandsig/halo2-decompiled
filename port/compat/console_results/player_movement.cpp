@@ -29,7 +29,7 @@ static void port_test(void)
 	port_players.data = port_player;
 	port_objects.data = port_header;
 	*(byte **)(port_header + 8) = port_unit;
-	((s_tail_player *)port_player)->unit_index = 0;
+	((s_player_datum *)port_player)->unit_index = 0;
 	for (int i = 0; i < 6; i++)
 	{
 		vector3f movement = { 0.0f, 0.0f, 0.0f }, facing, held;

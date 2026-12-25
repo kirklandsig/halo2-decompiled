@@ -33,29 +33,39 @@
 #include "online_account_picker.h"
 #include "level_catalog.h"
 #include "localized_definition_text.h"
+#include "settings_menu_rows.h"
+#include "user_interface_lists.h"
+#include "game_loop.h"
+#include "gamepad_preferences.h"
+#include "screen_text_entry.h"
 
-/* A saved profile as the list keeps it while an item shows it: the profile's file index, a copy of its
-   settings (0x1e0 bytes from byte 4 on) and the name as it is displayed. */
+/* A saved profile as the list keeps it while an item shows it: the profile's file index, a copy of its settings and the
+   name as it is displayed. s_profile_list_entry is the same record with a constructor. */
 struct s_profile_list_cached_entry
 {
 	long index;
-	byte field_04[8];
-	word base_name[32];
-	char gamertag[16];
-	byte field_5c[0x11c - 0x5c];
-	byte appearance[0x1e4 - 0x11c];
+	s_player_profile_settings settings;
 	word display_name[50];
 };
+CHECK_SIZE(s_profile_list_cached_entry, 0x248);
 
-// Opens the keyboard to name a new profile. In edit mode, type 0 assigns it to the controller and opens
-// its settings. Otherwise, type 1 starts sign-in if no player is active, and type 2 opens settings without
-// assigning the profile if a player is already active.
+enum
+{
+	_text_new_profile = 0x12000195,
+
+	k_saved_profile_limit = 0x1000,
+	/* the most rows that a list of profiles can show */
+	k_profile_row_limit = 16
+};
+
+// Opens the keyboard to name a new profile. In edit mode the profile then goes to the controller and its settings open.
+// Otherwise the player signs in with it if nobody is signed in yet, and only its settings open if somebody is.
 // @retail 0x24a2e7
 bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {
-	long type = 0;
+	long type = _virtual_keyboard_new_profile;
 	if (!is_edit_mode)
-		type = player_slot_count_active() ? 2 : 1;
+		type = player_slot_count_active() ? _virtual_keyboard_new_profile_to_edit : _virtual_keyboard_new_profile_to_sign_in;
 	return profile_edit_prompt_new_name(controller, type);
 }
 
@@ -70,7 +80,7 @@ void *c_profile_selection_list_base::profile_list_get_appearance(long index)
 	{
 		if (entries[i].index == index)
 		{
-			result = (byte *)&entries[i] + 0x11c;
+			result = entries[i].settings.colors;
 			break;
 		}
 	}
@@ -80,7 +90,8 @@ void *c_profile_selection_list_base::profile_list_get_appearance(long index)
 /* Each row stores a profile's file index or NONE for the row that creates a profile. */
 struct s_profile_list_datum
 {
-	long field_00;
+	short salt;
+	byte unknown02[2];
 	long index;
 };
 
@@ -157,8 +168,8 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long)
 			if (datum->index == NONE)
 			{
 				layout.shows_placeholder = true;
-				layout.flags = 0x20;
-				text->widget_text_set_from_screen(0x12000195);
+				layout.flags = k_widget_item_has_placeholder_flag;
+				text->widget_text_set_from_screen(_text_new_profile);
 				text->is_visible = true;
 			}
 			else
@@ -189,12 +200,12 @@ word const *c_profile_selection_list_base::profile_list_get_display_name(long in
 	{
 		if (entries[i].index == index)
 		{
-			if (append && entries[i].gamertag[0])
+			if (append && entries[i].settings.gamertag[0])
 			{
 				word suffix[16] = { 0 };
-				ascii_string_to_unicode(entries[i].gamertag, suffix, sizeof(suffix) / sizeof(suffix[0]) - 1);
+				ascii_string_to_unicode((char const *)entries[i].settings.gamertag, suffix, sizeof(suffix) / sizeof(suffix[0]) - 1);
 				long maximum_length = sizeof(entries[i].display_name) / sizeof(entries[i].display_name[0]) - 1;
-				unicode_string_copy(entries[i].display_name, entries[i].base_name, maximum_length);
+				unicode_string_copy(entries[i].display_name, entries[i].settings.name, maximum_length);
 				wcsncat((wchar_t *)entries[i].display_name, L" (", maximum_length);
 				wcsncat((wchar_t *)entries[i].display_name, (wchar_t *)suffix, maximum_length);
 				wcsncat((wchar_t *)entries[i].display_name, L")", maximum_length);
@@ -202,7 +213,7 @@ word const *c_profile_selection_list_base::profile_list_get_display_name(long in
 				result = entries[i].display_name;
 			}
 			else
-				result = entries[i].base_name;
+				result = entries[i].settings.name;
 			break;
 		}
 	}
@@ -215,15 +226,17 @@ bool player_profile_load(long file_index, s_player_profile_settings *settings);
 // profiles of new rows are read into free ones. The profile being edited is copied from the edit each time. A
 // profile that cannot be read keeps empty settings and the name of its file.
 // @retail 0x24a52b
-void c_profile_selection_list_base::v24()
+void c_profile_selection_list_base::refresh_cached_records()
 {
 	long count;
 	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	long capacity = count;
-	long indices[16];
+	long indices[k_profile_row_limit];
 	array_fill_sixteen_longs(indices, NONE);
+
+	/* the profiles of the rows on show */
 	long i = 0;
-	for (c_ui_widget *item = child; item && i < 16; item = item->next, ++i)
+	for (c_ui_widget *item = child; item && i < k_profile_row_limit; item = item->next, ++i)
 	{
 		long datum_index = ((c_ui_list_entry *)item)->datum_index;
 		if (datum_index != NONE)
@@ -233,11 +246,12 @@ void c_profile_selection_list_base::v24()
 				indices[i] = datum->index;
 		}
 	}
+	/* Free the entries of rows that are gone. The indices that are left have no entry. */
 	for (i = 0; i < count; ++i)
 	{
 		long index = entries[i].index;
 		long j;
-		for (j = 0; j < 16; ++j)
+		for (j = 0; j < k_profile_row_limit; ++j)
 		{
 			if (index == indices[j] && index != g_window_manager.profile_edit.profile_index)
 			{
@@ -245,10 +259,11 @@ void c_profile_selection_list_base::v24()
 				break;
 			}
 		}
-		if (j == 16 && index != NONE)
+		if (j == k_profile_row_limit && index != NONE)
 			entries[i].index = NONE;
 	}
-	for (i = 0; i < 16; ++i)
+	/* Read the profiles of the new rows. */
+	for (i = 0; i < k_profile_row_limit; ++i)
 	{
 		long index = indices[i];
 		if (index != NONE)
@@ -261,13 +276,13 @@ void c_profile_selection_list_base::v24()
 			{
 				s_profile_list_cached_entry *entry = entries + j;
 				entry->index = index;
-				s_player_profile_settings *settings = (s_player_profile_settings *)((byte *)entry + 4);
+				s_player_profile_settings *settings = &entry->settings;
 				if (index == g_window_manager.profile_edit.profile_index)
 					*settings = g_window_manager.profile_edit.settings;
 				else if (!player_profile_load(index, settings))
 				{
 					memset(settings, 0, sizeof(*settings));
-					saved_game_copy_file_title(entry->index, entry->base_name);
+					saved_game_copy_file_title(entry->index, entry->settings.name);
 				}
 			}
 		}
@@ -283,7 +298,7 @@ c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
 	previous_edit_index(NONE),
 	selection_callback(this, (list_item_method)&c_profile_selection_list_base::profile_list_on_selection)
 {
-	data = user_interface_data_new("player profile list", 0x1001, 8);
+	data = user_interface_data_new("player profile list", k_saved_profile_limit + 1, sizeof(s_profile_list_datum));
 	record_pool_activate(data);
 	delegate_register(&item_handlers, &selection_callback);
 }
@@ -296,14 +311,16 @@ void profile_list_rebuild(void *profile_list)
 	c_profile_selection_list_base *list = (c_profile_selection_list_base *)profile_list;
 	record_pool_release_all(list->data);
 	list_detach_children(list);
-	bool include_cached = !list->is_edit_mode;
-	word file_count = 0x1000;
-	long file_indices[0x1000];
+
+	bool include_builtin = !list->is_edit_mode;
+	word file_count = k_saved_profile_limit;
+	long file_indices[k_saved_profile_limit];
 	long row_index = 0;
 	long i = 0;
 	c_ui_list_entry *items = (c_ui_list_entry *)list->get_item_data();
 	long item_count = list->get_item_count();
-	saved_game_list_by_type(list->get_controller_index(), _saved_game_type_profile, &file_count, file_indices, include_cached);
+	saved_game_list_by_type(list->get_controller_index(), _saved_game_type_profile, &file_count, file_indices, include_builtin);
+	/* the row for a new profile */
 	if (!network_session_manager_has_active_party())
 	{
 		long datum_index = record_pool_allocate(list->data);
@@ -312,6 +329,7 @@ void profile_list_rebuild(void *profile_list)
 			list->add_child(&items[0]);
 		row_index = 1;
 	}
+	/* the saved profiles */
 	for (; i < file_count; ++i)
 	{
 		if (list->is_edit_mode || !player_slot_profile_in_use(file_indices[i]))
@@ -329,7 +347,7 @@ void profile_list_rebuild(void *profile_list)
 		for (long entry_index = 0; entry_index < entry_count; ++entry_index)
 		{
 			entries[entry_index].index = NONE;
-			memset((byte *)&entries[entry_index] + 4, 0, 0x1e0);
+			memset(&entries[entry_index].settings, 0, sizeof(entries[entry_index].settings));
 		}
 	}
 	list_assign_initial_records((c_widget *)list);
@@ -348,6 +366,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, *item);
 	if (datum)
 	{
+		/* the row for a new profile */
 		if (datum->index == NONE)
 		{
 			if (profile_list_prompt_new_name((*controller)->controller_index) && !is_edit_mode)
@@ -367,13 +386,13 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					c_ui_screen *screen = actions_parameters.load(&actions_parameters);
 					if (screen)
 					{
-						// The modes of the c_actions_screen and of its list: the actions are for a profile.
-						*(long *)((byte *)screen + 0x614) = 0;
-						*(long *)((byte *)screen + 0x6a0) = 0;
+						((c_actions_screen *)screen)->mode = _actions_screen_profile;
+						((c_actions_screen *)screen)->list.mode = _actions_screen_profile;
 					}
 				}
 				else
 				{
+					/* sign in with the profile */
 					s_player_slot_profile *player_slot = player_slot_profile_get((*controller)->controller_index);
 					player_slot->initialize((*controller)->controller_index);
 					player_slot->set_profile_index(datum->index);
@@ -383,7 +402,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 						if (transport_is_started())
 						{
 							XONLINE_USER signed_in_user = {0};
-							if (online_find_automatic_signin_user((*controller)->controller_index, &signed_in_user, (char const *)&settings + 0x48))
+							if (online_find_automatic_signin_user((*controller)->controller_index, &signed_in_user, (char const *)settings.gamertag))
 							{
 								player_slot->user = signed_in_user;
 							}
@@ -416,9 +435,10 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			}
 			else
 			{
+				/* offer to delete a profile that cannot be read */
 				g_profile_pending_delete_index = datum->index;
 				is_delete_pending = true;
-				dialog_choice_show(1, 0x77, 4, 1 << (*controller)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
+				dialog_choice_show(_window_channel_dialog, _dialog_unreadable_profile, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_delete_unreadable_profile, 0, 0);
 			}
 		}
 	}
@@ -474,7 +494,7 @@ struct s_campaign_level_entry;
 struct s_localized_name;
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
 
-// Shows the profile's name, model, colors, thumbstick layout (byte 0x105) and button layout (byte 0x104).
+// Shows the profile's name, model, colors, thumbstick layout and button layout.
 // Shows the difficulty of the furthest completed map and the next map's name, or the last map at the end.
 // The row for a new profile shows the default texts and no model.
 // @retail 0x24a886
@@ -484,72 +504,101 @@ void c_profile_select_screen::update_tree()
 	bool is_new_entry = profile_select_is_new_entry();
 	s_profile_list_cached_entry *entry = profile_select_get_current_entry();
 	dword player_appearance[4];
-	memcpy(player_appearance, entry->appearance, sizeof(player_appearance));
+	/* The colors, the model and the emblem. The address is written out to match the original's code. */
+	memcpy(player_appearance, (byte *)entry + offsetof(s_profile_list_cached_entry, settings.colors), sizeof(player_appearance));
 	s_widget_item layout;
 	if (is_new_entry)
 	{
 		layout.shows_placeholder = true;
-		layout.flags = 0x20;
+		layout.flags = k_widget_item_has_placeholder_flag;
 	}
 	else
 	{
-		layout.display_text = (long)entry->base_name;
+		layout.display_text = (long)entry->settings.name;
 		memcpy(layout.appearance, player_appearance, sizeof(player_appearance));
 		layout.flags = k_widget_item_has_text_flag | k_widget_item_has_appearance_flag;
 	}
 	widget_populate_item_groups(&layout, this, 1);
-	set_child_visible(6, 3, false);
+	set_child_visible(_ui_widget_label, 3, false);
+
+	/* the thumbstick layout */
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 	if (text)
 	{
 		long shown_id = _string_id_default;
 		if (!is_new_entry)
 		{
-			switch (((byte *)entry)[0x105])
+			switch (entry->settings.thumbstick_layout)
 			{
-			case 0: shown_id = _string_id_default; break;
-			case 1: shown_id = 0x80002f5; break;
-			case 2: shown_id = 0x60002f6; break;
-			case 3: shown_id = 0xf0002f7; break;
-			default: shown_id = 0; break;
+			case _stick_layout_default:
+				shown_id = _string_id_default;
+				break;
+			case _stick_layout_swapped:
+				shown_id = _text_stick_layout_swapped;
+				break;
+			case _stick_layout_look_sideways_on_left:
+				shown_id = _text_stick_layout_look_sideways_on_left;
+				break;
+			case _stick_layout_look_sideways_on_right:
+				shown_id = _text_stick_layout_look_sideways_on_right;
+				break;
+			default:
+				shown_id = 0;
+				break;
 			}
 		}
 		text->widget_text_set_from_screen(shown_id);
 		text->is_visible = true;
 	}
+
+	/* the button layout */
 	text = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
 	if (text)
 	{
 		long shown_id = _string_id_default;
 		if (!is_new_entry)
 		{
-			switch (((byte *)entry)[0x104])
+			switch (entry->settings.button_layout)
 			{
-			case 0: shown_id = _string_id_default; break;
-			case 1: shown_id = 0x90003e4; break;
-			case 2: shown_id = 0x50003e5; break;
-			case 3: shown_id = 0xb0003e6; break;
-			default: shown_id = 0; break;
+			case _button_layout_default:
+				shown_id = _string_id_default;
+				break;
+			case _button_layout_swapped_triggers:
+				shown_id = _text_button_layout_swapped_triggers;
+				break;
+			case _button_layout_melee_on_left_trigger:
+				shown_id = _text_button_layout_melee_on_left_trigger;
+				break;
+			case _button_layout_melee_on_right_stick:
+				shown_id = _text_button_layout_melee_on_right_stick;
+				break;
+			default:
+				shown_id = 0;
+				break;
 			}
 		}
 		text->widget_text_set_from_screen(shown_id);
 		text->is_visible = true;
 	}
+
+	/* the next level of the campaign */
 	text = (c_label_widget_base *)find_child(_ui_widget_label, 6, false);
 	if (text)
 	{
 		if (!is_new_entry)
 		{
-			long shown_id, unused_result;
-			player_profile_get_highest_key((s_player_profile *)((byte *)entry + 4), &shown_id, &unused_result);
-			if (shown_id != level_last_campaign_map(1))
-				shown_id = level_next_campaign_map(1, shown_id);
-			if (shown_id != NONE)
+			long map_id, unused_result;
+			player_profile_get_highest_key((s_player_profile *)&entry->settings, &map_id, &unused_result);
+			if (map_id != level_last_campaign_map(k_main_campaign_id))
 			{
-				s_campaign_level_entry *campaign_progress = level_find_campaign_definition(shown_id);
-				if (campaign_progress)
+				map_id = level_next_campaign_map(k_main_campaign_id, map_id);
+			}
+			if (map_id != NONE)
+			{
+				s_campaign_level_entry *level = level_find_campaign_definition(map_id);
+				if (level)
 				{
-					word *level_name = (word *)localized_name_get((s_localized_name *)campaign_progress);
+					word *level_name = (word *)localized_name_get((s_localized_name *)level);
 					text->widget_get_text_buffer()->set_text(level_name);
 					goto level_text_done;
 				}
@@ -559,25 +608,35 @@ void c_profile_select_screen::update_tree()
 		text->widget_text_set_from_screen(default_string_handle);
 	}
 level_text_done:
+
+	/* the difficulty of the last completed one */
 	text = (c_label_widget_base *)find_child(_ui_widget_label, 7, false);
 	if (text)
 	{
-		long shown_id = 0x60000b8;
+		long shown_id = _text_difficulty_normal;
 		if (!is_new_entry)
 		{
-			long unused_result, campaign_progress;
-			player_profile_get_highest_key((s_player_profile *)((byte *)entry + 4), &unused_result, &campaign_progress);
-			switch (campaign_progress)
+			long unused_result, difficulty;
+			player_profile_get_highest_key((s_player_profile *)&entry->settings, &unused_result, &difficulty);
+			switch (difficulty)
 			{
-			case 0: shown_id = 0x400028e; break;
-			case 1: shown_id = 0x60000b8; break;
-			case 2: shown_id = 0x600028f; break;
-			case 3: shown_id = 0x9000290; break;
+			case _game_difficulty_easy:
+				shown_id = _text_difficulty_easy;
+				break;
+			case _game_difficulty_normal:
+				shown_id = _text_difficulty_normal;
+				break;
+			case _game_difficulty_heroic:
+				shown_id = _text_difficulty_heroic;
+				break;
+			case _game_difficulty_legendary:
+				shown_id = _text_difficulty_legendary;
+				break;
 			}
 		}
 		text->widget_text_set_from_screen(shown_id);
 	}
-	set_child_visible(8, 6, is_new_entry);
+	set_child_visible(_ui_widget_image, 6, is_new_entry);
 	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 0, false), 0, is_new_entry);
 	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(_ui_widget_model, 1, false), 1, is_new_entry);
 }

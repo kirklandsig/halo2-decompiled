@@ -9,8 +9,8 @@
 
 extern long g_game_language;
 
-/* Saved game names also have an entry for index 8. It uses English text,
-   and no console setting selects it. */
+/* Saved game names and the menus' sounds also have an entry for the last one. It uses English text, and no console
+   setting selects it. */
 enum e_language
 {
 	_language_english,
@@ -20,7 +20,8 @@ enum e_language
 	_language_spanish,
 	_language_italian,
 	_language_korean,
-	_language_chinese
+	_language_chinese,
+	k_language_other
 };
 
 /* Console settings 1 through 8 map to indices 0 through 7. Portuguese and unknown settings use English. */

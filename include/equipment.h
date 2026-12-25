@@ -4,6 +4,9 @@
 #ifndef EQUIPMENT_H
 #define EQUIPMENT_H
 
+#include "base_definitions.h"
+#include "layout_checks.h"
+
 struct s_equipment_type_definition_view;
 
 /* Plays the pickup sound of an equipment object, if its tag has one. */
@@ -13,5 +16,17 @@ void __fastcall equipment_play_object_pickup_sound(long equipment_index);
 void __fastcall equipment_play_tag_pickup_sound(long equipment_definition_index);
 
 extern s_equipment_type_definition_view g_object_type_equipment;
+
+/* The part of an equipment tag that says what picking it up gives. */
+struct s_pickup_equipment_tag
+{
+	byte unknown00[0x12c];
+	short kind;
+	short grenade_type;
+	real duration_seconds;
+};
+CHECK_OFFSET(s_pickup_equipment_tag, kind, 0x12c);
+CHECK_OFFSET(s_pickup_equipment_tag, grenade_type, 0x12e);
+CHECK_OFFSET(s_pickup_equipment_tag, duration_seconds, 0x130);
 
 #endif

@@ -64,9 +64,13 @@ struct s_player_slot_view
 		};
 	};
 	long team;
-	byte unknown200[0x208 - 0x200];
+	long handicap;
+	long bungienet_user_level;
 	s_player_slot_profile sign_in_profile;
-	byte unknown46c[0x470 - 0x46c];
+	bool betrayal_limit_reached;
+	/* The user has messages that arrived since the online menu was last opened. */
+	bool has_new_messages;
+	byte unknown46e[0x470 - 0x46e];
 	XONLINE_USER user;
 	s_local_clan_info clan;
 	/* This record holds the user's membership details for the clan above. */
@@ -80,7 +84,9 @@ CHECK_SIZE(s_player_slot_view, 0xc70);
 CHECK_OFFSET(s_player_slot_view, profile, 0x18);
 CHECK_OFFSET(s_player_slot_view, profile_index, 0x1f8);
 CHECK_OFFSET(s_player_slot_view, team, 0x1fc);
+CHECK_OFFSET(s_player_slot_view, handicap, 0x200);
 CHECK_OFFSET(s_player_slot_view, sign_in_profile, 0x208);
+CHECK_OFFSET(s_player_slot_view, has_new_messages, 0x46d);
 CHECK_OFFSET(s_player_slot_view, user, 0x470);
 CHECK_OFFSET(s_player_slot_view, clan, 0x4e0);
 CHECK_OFFSET(s_player_slot_view, clan_roster_entry, 0xb82);

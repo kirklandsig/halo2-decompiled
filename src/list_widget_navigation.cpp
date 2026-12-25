@@ -79,7 +79,7 @@ long c_ui_item_list::get_skin_index()
 	return 0;
 }
 
-/* Each animation takes 16 bytes. A list without a definition uses skin zero. */
+/* A list without a definition uses skin zero. */
 // @retail 0x24bd3b
 void *c_ui_item_list::get_item_animation(long index)
 {
@@ -94,7 +94,7 @@ void *c_ui_item_list::get_item_animation(long index)
 	{
 		skin = ui_definition_get_skin(0);
 	}
-	return skin->item_animations + index * 16;
+	return skin->item_animations + index * (long)sizeof(s_list_item_animation);
 }
 
 // @retail 0x24c177
@@ -119,7 +119,7 @@ long c_ui_item_list::count_filled_items()
 	{
 		switch (widget->type)
 		{
-		case 2:
+		case _ui_widget_list_row:
 			if (((c_ui_list_entry *)widget)->datum_index == NONE)
 			{
 				break;
@@ -287,6 +287,9 @@ static inline c_ui_widget *list_item_step(c_ui_widget *item, long step)
 	return step >= 0 ? item->next : item->previous;
 }
 
+/* the updates for which a scroll arrow stays bright after a move */
+enum { k_arrow_flash_updates = 5 };
+
 /* A negative direction moves up. Zero or a positive direction moves down.
    At the ends, can_wrap_focus lets focus jump between widgets. The separate wraps flag
    lets records cycle through the widgets while focus stays put. */
@@ -303,18 +306,19 @@ void list_move_selection(c_widget *widget, char direction)
 		bool blocked = false;
 		long step = direction ? (direction >= 0 ? 1 : -1) : 0;
 
+		/* moves the focus to the row below, or to the first one past the end of a list that wraps */
 		if (step >= 0)
 		{
 			c_ui_widget *next = focused->next;
 
 			if (next)
 			{
-				if (next->type == 2 && !((c_ui_list_entry *)next)->v17())
+				if (next->type == _ui_widget_list_row && !((c_ui_list_entry *)next)->has_record())
 				{
 					if (list->can_wrap_focus)
 					{
 						focused = list->child;
-						if (((c_ui_list_entry *)focused)->v17())
+						if (((c_ui_list_entry *)focused)->has_record())
 						{
 							list->focus_first_child(focused);
 							moved = true;
@@ -344,15 +348,16 @@ void list_move_selection(c_widget *widget, char direction)
 				}
 			}
 			list->up_arrow_flash_ticks = 0;
-			list->down_arrow_flash_ticks = 5;
+			list->down_arrow_flash_ticks = k_arrow_flash_updates;
 		}
+		/* the same upwards */
 		else
 		{
 			c_ui_widget *previous = focused->previous;
 
 			if (previous)
 			{
-				if (previous->type == 2 && !((c_ui_list_entry *)previous)->v17())
+				if (previous->type == _ui_widget_list_row && !((c_ui_list_entry *)previous)->has_record())
 				{
 					blocked = true;
 				}
@@ -380,7 +385,8 @@ void list_move_selection(c_widget *widget, char direction)
 						{
 							do
 							{
-								if (!focused) break;
+								if (!focused)
+									break;
 								c_ui_widget *previous = focused->previous;
 								((c_ui_list_entry *)focused)->datum_index = datum;
 								focused = previous;
@@ -392,8 +398,9 @@ void list_move_selection(c_widget *widget, char direction)
 				}
 			}
 			list->down_arrow_flash_ticks = 0;
-			list->up_arrow_flash_ticks = 5;
+			list->up_arrow_flash_ticks = k_arrow_flash_updates;
 		}
+		/* no row to move to: the records move instead */
 		if (!moved && !blocked)
 		{
 			datum_step_proc step_proc;
@@ -426,7 +433,7 @@ void list_move_selection(c_widget *widget, char direction)
 
 			if (datum != NONE && datum != old_datum)
 			{
-				ui_play_sound(0);
+				ui_play_sound(_ui_sound_move_focus);
 			}
 		}
 	}
@@ -590,9 +597,11 @@ void list_remove_item(c_ui_item_list *list, c_ui_widget *item)
 	}
 }
 
-/* The list stacks rows using the height of each row's children. The low flag bit allows
-   focus to wrap. With remove_extra set, the list drops widgets beyond the defined row count
-   or all widgets if there is no definition. */
+/* s_list_definition::flags */
+enum { k_list_focus_wraps_flag = 1 << 0 };
+
+/* The list stacks rows using the height of each row's children. With remove_extra set, the list drops widgets beyond
+   the defined row count or all widgets if there is no definition. */
 // @retail 0x24bc12
 void list_layout_items(c_ui_item_list *list, bool remove_extra)
 {
@@ -602,7 +611,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 	list->attach_items();
 	definition = list->get_list_definition();
 	item = list->child;
-	list->can_wrap_focus = (bool)(definition ? (definition->flags & 1) : 0);
+	list->can_wrap_focus = (bool)(definition ? (definition->flags & k_list_focus_wraps_flag) : 0);
 	list->animation_index = definition ? definition->animation_index - 1 : 0;
 	list->animation_delay_time = definition ? definition->intro_delay : 0;
 	if (definition)

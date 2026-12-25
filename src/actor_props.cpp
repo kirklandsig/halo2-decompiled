@@ -30,6 +30,7 @@
 #include "actor_object_knowledge.h"
 #include "ai_dialogue_requests.h"
 #include "actor_props.h"
+#include "string_handles.h"
 #include "render_light_setup.h"
 #include "simulation_entity_create.h"
 #include "actor_behavior_command_script.h"
@@ -75,15 +76,9 @@ enum
 
 enum
 {
-	_prop_event_fired = 1,
-	_prop_event_also_audible = 2,
-	_prop_event_scripted = 3,
 	_search_timeout = 1,
 	_search_exhausted = 2,
-	_search_unreachable = 3,
-	_animation_surprise_front = 0xe00002a,
-	_animation_surprise_rear = 0xd00002b,
-	_marker_unit_body = 0x40000bd
+	_search_unreachable = 3
 };
 
 enum

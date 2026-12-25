@@ -46,15 +46,31 @@ struct s_simulation_view_data
 	s_simulation_view_baseline baseline;
 };
 
-/* Types 1 and 3 face the authority, types 2 and 4 a client. Types 1 and 2 are synchronous, 3 and 4
-   distributed. On a connected view the state IDs must match and both ends must reach state 2 for
-   establishment and state 5 for synchronization. A zero failure_reason indicates no failure.
-   On a type 2 view, buffer holds the join data sent to the client. */
+/* View types name the remote end. The two machines must agree on a state ID
+   before a view can become established or synchronized. */
+enum
+{
+	_view_unused = 0,
+	_view_synchronous_authority = 1,
+	_view_synchronous_client = 2,
+	_view_distributed_authority = 3,
+	_view_distributed_client = 4
+};
+
+enum
+{
+	_view_inactive = 0,
+	_view_handshake = 1,
+	_view_established = 2,
+	_view_start_transfer = 3,
+	_view_wait_for_delivery = 4,
+	_view_synchronized = 5
+};
+
 class c_simulation_view
 {
 public:
 	word unknown00;
-	// Types 1 and 2 are synchronous and 3 and 4 distributed, with clients 1 and 3 (0xa) and hosts 2 and 4 (0x14).
 	short type;
 	long datum_index;
 	s_simulation_view_data *data;
@@ -99,7 +115,7 @@ public:
 	void update_established(void);
 	void release_buffer(void);
 	void detach(void);
-	void set_stalling(bool value);
+	void set_stalling(bool catch_up);
 	bool has_pending_entity(void);
 	bool join_data_is_delivered(void);
 	void update_baseline(void);
@@ -171,8 +187,15 @@ struct s_simulation_player_collection
 	s_simulation_owner_player players[16];
 };
 
-/* Each 0xc8-byte update records a departure (type 0), slot swap (1), removal (2), addition or
-   update (3), or change of properties (4). */
+enum
+{
+	_player_change_leave = 0,
+	_player_change_swap = 1,
+	_player_change_remove = 2,
+	_player_change_add = 3,
+	_player_change_configuration = 4
+};
+
 struct s_simulation_player_update
 {
 	long player_index;
@@ -248,7 +271,7 @@ struct s_simulation_world_owner
 {
 	byte unknown00[4];
 	c_simulation_world_state *world;
-	byte observer[4];
+	union { byte observer[4]; s_network_observer *channel_monitor; };
 	c_network_game_session *session;
 	long machine_update_number;
 	long membership_version;
@@ -270,7 +293,7 @@ dword simulation_player_collection_get_active_mask(const s_simulation_player_col
 bool simulation_watcher_player_valid(long player_index, const s_simulation_world_owner *watcher, const t_player_key *key);
 bool simulation_world_player_valid(long player_index, c_simulation_world_state *world, const t_player_key *key);
 dword simulation_world_get_confirmed_players(c_simulation_world_state *world);
-bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *unknown1c, dword *player_mask, dword *in_game_mask, dword *state, t_player_key *keys, bool force);
+bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *machine_mask, dword *player_mask, dword *in_game_mask, dword *machine_addresses, t_player_key *keys, bool force);
 
 struct s_replication_machine_address;
 void simulation_world_store_remote_actions(c_simulation_world_state *world, s_replication_machine_address *key, dword controller_mask, const s_simulation_player_state *states);
@@ -284,6 +307,21 @@ void simulation_world_disconnect(c_simulation_world_state *world);
 
 #include "simulation_entity_table.h"
 
+struct s_replication_event_queue;
+struct s_simulation_event_definitions;
+
+/* The event dispatcher, with the world, the queue, the definitions and the entities it works with. */
+struct s_event_distribution
+{
+	void *vtable;
+	bool initialized;
+	byte unknown05[3];
+	c_simulation_world_state *world;
+	s_replication_event_queue *owner;
+	s_simulation_event_definitions *definitions;
+	c_simulation_entity_database *entities;
+};
+
 /* A distributed world tracks event senders and replicated entities. The peers table records which
    machines know each entity (see s_handle_peers in replication_entity_channel.h). */
 struct s_simulation_distribution
@@ -291,11 +329,23 @@ struct s_simulation_distribution
 	byte peers[0x2048];
 	byte event_senders[0x2098 - 0x2048];
 	c_simulation_entity_database replicated_entries;
+	s_event_distribution events;
+};
+CHECK_OFFSET(s_simulation_distribution, replicated_entries, 0x2098);
+CHECK_OFFSET(s_simulation_distribution, events, 0xa0ac);
+
+/* The world role is derived from the simulation mode in simulation_world_initialize.
+   Each network mode has a different number from its corresponding role. */
+enum
+{
+	_world_unused = 0,
+	_world_local = 1,
+	_world_synchronous_authority = 2,
+	_world_synchronous_client = 3,
+	_world_distributed_authority = 4,
+	_world_distributed_client = 5
 };
 
-/* The simulation world. state is 0 for none, 1 for a game on this machine alone, 2 and 3 for the authority
-   and a client of a synchronous game, 4 and 5 for those of a distributed game. connection_state is 3 while
-   the machines join and 4 when the game may run. */
 class c_simulation_world_state
 {
 public:
@@ -305,7 +355,8 @@ public:
 	long state;
 	byte has_local_address;
 	s_machine_address local_address;
-	byte local_member_index[0x18 - 0x13];
+	byte unknown13;
+	long local_member_index;
 	long connection_state;
 	long connection_state_time;
 	long joining_machine_mask;
@@ -328,7 +379,7 @@ public:
 	byte unknown11fd[3];
 	long buffer_size;
 	byte *buffer;
-	byte last_send_failure_time[4];
+	long last_send_failure_time;
 	long first_queued_update;
 	long last_queued_update;
 	long block_count;
@@ -338,6 +389,10 @@ public:
 	void clear_players(void);
 	void clear_actors(void);
 };
+
+CHECK_OFFSET(c_simulation_world_state, local_member_index, 0x14);
+CHECK_OFFSET(c_simulation_world_state, last_send_failure_time, 0x1208);
+CHECK_OFFSET(s_simulation_world_owner, channel_monitor, 8);
 
 /* Only the low 16 bits select the player slot. The lookup does not check the salt. */
 static __forceinline s_simulation_world_player *world_player_get(c_simulation_world_state *world, long player_index)
@@ -359,7 +414,7 @@ inline bool world_receiving_join_data(c_simulation_world_state *world)
 {
 	bool result = false;
 	long state = world->state;
-	if (state && (state == 3 || state == 5) && state != 4 && state != 5)
+	if (state && (state == _world_synchronous_client || state == _world_distributed_client) && state != _world_distributed_authority && state != _world_distributed_client)
 		result = world->buffer_size != NONE;
 	return result;
 }
@@ -368,6 +423,6 @@ bool world_buffer_allocate(c_simulation_world_state *world);
 bool world_buffer_append(c_simulation_world_state *world, long size, const void *data, long offset);
 bool world_buffer_complete(c_simulation_world_state *world, long size);
 void simulation_world_update_queue_clear(c_simulation_world_state *world);
-void simulation_world_set_catching_up(c_simulation_world_state *world, bool value);
+void simulation_world_set_catching_up(c_simulation_world_state *world, bool catch_up);
 
 #endif

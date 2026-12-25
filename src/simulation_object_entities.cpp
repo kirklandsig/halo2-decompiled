@@ -345,7 +345,7 @@ bool c_object_type_definition::v19(long data_size, long info, long state_size, s
 {
 	bool result = false;
 	memset(state, 0, sizeof(s_entity_data));
-	if (simulation_object_build_initial_state((s_entity_info const *)info, (s_z_initial_state *)state, this))
+	if (simulation_object_build_initial_state((s_entity_info const *)info, (s_simulation_object_state *)state, this))
 	{
 		result = true;
 	}
@@ -712,7 +712,7 @@ __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_enti
 bool c_projectile_type::v8(long entity, long observers)
 {
 	bool result = true;
-	s_projectile_state const *state = (s_projectile_state const *)((s_simulation_entity *)entity)->data;
+	s_projectile_state const *state = (s_projectile_state const *)((s_simulation_entity *)entity)->creation_data;
 	if (state->projectile.target_entity_index != NONE)
 	{
 		// Follow the observers back to the replication storage of their view.
@@ -1419,7 +1419,7 @@ bool c_device_type::v19(long data_size, long info, long state_size, s_entity_dat
 {
 	memset(state, 0, sizeof(s_simulation_device_state));
 	bool result = false;
-	if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)state, this))
+	if (simulation_object_build_initial_state((s_entity_info *)info, (s_simulation_object_state *)state, this))
 		result = true;
 	return result;
 }
@@ -1431,7 +1431,7 @@ bool c_item_type::v19(long data_size, long info, long state_size, s_entity_data 
 	s_simulation_item_state *update = (s_simulation_item_state *)state;
 	memset(state, 0, sizeof(s_simulation_item_state));
 	bool result = false;
-	if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)state, this))
+	if (simulation_object_build_initial_state((s_entity_info *)info, (s_simulation_object_state *)state, this))
 	{
 		update->at_rest_byte = 0;
 		result = true;
@@ -1447,7 +1447,7 @@ bool c_weapon_type::v19(long data_size, long info, long state_size, s_entity_dat
 	memset(state, 0, sizeof(s_simulation_weapon_state));
 	memset(state, 0, sizeof(s_simulation_item_state));
 	bool result = false;
-	if (simulation_object_build_initial_state((s_entity_info *)info, (s_z_initial_state *)state, this))
+	if (simulation_object_build_initial_state((s_entity_info *)info, (s_simulation_object_state *)state, this))
 	{
 		update->at_rest_byte = 0;
 		update->weapon_flags = 0;

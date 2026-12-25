@@ -130,6 +130,8 @@ CHECK_OFFSET(s_interface_quad_request, preserve, 0x97);
 
 struct short_rectangle2d;
 
+#define k_black_color 0xff000000
+
 /* All four corners use the same packed ARGB color and sample the top left of the second bitmap in the fill
    tag. Without a loaded scenario the game skips the draw. */
 void __fastcall interface_rectangle_fill(short_rectangle2d const *bounds, dword color);

@@ -78,7 +78,7 @@ struct s_damage_report
 	real body_damage;
 	real shield_damage;
 	real distance;
-	long reaction_type;
+	union { long reaction_type; dword reaction_type_bits; };
 };
 CHECK_OFFSET(s_damage_report, damage_kind, 0x0);
 CHECK_OFFSET(s_damage_report, flags, 0x4);

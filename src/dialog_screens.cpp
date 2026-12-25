@@ -11,6 +11,21 @@
 #include "localized_string_tables.h"
 #include "record_pool.h"
 
+/* The items of a dialog's list. */
+enum
+{
+	_dialog_first_choice = 0,
+	_dialog_second_choice,
+	k_dialog_choice_count
+};
+
+/* The texts of the choices when the dialog's definition has none of its own. */
+enum
+{
+	_text_dialog_ok = 0xf000146,
+	_text_dialog_cancel = 0x13000147
+};
+
 class c_dialog_choice_list : public c_ui_item_list
 {
 public:
@@ -22,7 +37,7 @@ public:
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	c_ui_list_entry items[2];
+	c_ui_list_entry items[k_dialog_choice_count];
 	dialog_choice_callback first_chosen;
 	dialog_choice_callback second_chosen;
 	c_list_item_handler handler;
@@ -78,16 +93,15 @@ screen_load_proc c_dialog_choice_screen::get_load_proc()
 	return dialog_choice_screen_load;
 }
 
-/* Opens the "ok" dialog. a and b are the window channel and the window, and user_flags has a bit for each
-   controller that can answer. */
+/* Opens the "ok" dialog. user_flags has a bit for each controller that can answer. */
 // @retail 0x19b527
-void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed)
+void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed)
 {
 	s_screen_parameters parameters;
 	c_dialog_ok_screen *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, a, b, (long)dialog_ok_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot, (long)dialog_ok_screen_load);
 	screen = (c_dialog_ok_screen *)parameters.load(&parameters);
 	if (screen)
 	{
@@ -103,21 +117,21 @@ void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_cho
 
 /* opens the ok/cancel dialog with a callback for the first choice only */
 // @retail 0x19b590
-void dialog_choice_show_default(long a, long b, short user_flags, dialog_choice_callback first_chosen, long dialog_id)
+void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen, long dialog_id)
 {
-	dialog_choice_show(a, dialog_id, b, user_flags, first_chosen, 0, 0);
+	dialog_choice_show(channel, dialog_id, window_slot, user_flags, first_chosen, 0, 0);
 }
 
 /* Opens the ok/cancel dialog. A choice without a callback just closes it. The volatile casts match the
    original's code. */
 // @retail 0x19b5af
-void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed)
+void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed)
 {
 	s_screen_parameters parameters;
 	c_dialog_choice_screen *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, a, b, (long)dialog_choice_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, channel, window_slot, (long)dialog_choice_screen_load);
 	screen = (c_dialog_choice_screen *)parameters.load(&parameters);
 	if (screen)
 	{
@@ -160,11 +174,11 @@ void c_dialog_screen::update_tree()
 		title_widget->widget_get_text_buffer()->set_text(title);
 	if (message_widget)
 		message_widget->widget_get_text_buffer()->set_text(message);
-	if (closed && closed(this, dialog_id) && !ANIMATION_FLAG(animation, 1))
-		start_animation(3);
+	if (closed && closed(this, dialog_id) && !ANIMATION_FLAG(animation, _animation_closing_bit))
+		start_animation(_widget_animation_close);
 }
 
-/* Consumes buttons 1, 3 and 13 (B, Y and Back) unless the derived screen has already used them. */
+/* Consumes B, Y and Back unless the derived screen has already used them. */
 // @retail 0x19b70b
 bool c_dialog_screen::handle_event(s_widget_event *event)
 {
@@ -281,7 +295,7 @@ void c_dialog_ok_screen::handle_button(s_controller_reference **controller, long
 	else
 		close = true;
 	if (close)
-		start_animation(3);
+		start_animation(_widget_animation_close);
 }
 
 // @retail 0x19b9a7
@@ -323,17 +337,17 @@ void c_dialog_choice_list::bind_item_row(c_ui_widget *item, long unused)
 
 		switch ((short)((c_ui_list_entry *)item)->datum_index)
 		{
-		case 0:
+		case _dialog_first_choice:
 			if (first && *first)
 				text->widget_get_text_buffer()->set_text(first);
 			else
-				text->widget_text_set_from_screen(0xf000146);
+				text->widget_text_set_from_screen(_text_dialog_ok);
 			break;
-		case 1:
+		case _dialog_second_choice:
 			if (second && *second)
 				text->widget_get_text_buffer()->set_text(second);
 			else
-				text->widget_text_set_from_screen(0x13000147);
+				text->widget_text_set_from_screen(_text_dialog_cancel);
 			break;
 		}
 	}
@@ -347,10 +361,10 @@ void c_dialog_choice_list::handle_item(s_controller_reference **controller, long
 
 	switch ((short)*item)
 	{
-	case 0:
+	case _dialog_first_choice:
 		callback = first_chosen;
 		break;
-	case 1:
+	case _dialog_second_choice:
 		callback = second_chosen;
 		break;
 	default:
@@ -360,7 +374,7 @@ void c_dialog_choice_list::handle_item(s_controller_reference **controller, long
 	{
 		c_ui_screen *screen = get_screen();
 		if (screen)
-			screen->start_animation(3);
+			screen->start_animation(_widget_animation_close);
 	}
 }
 
@@ -405,21 +419,21 @@ void c_dialog_choice_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-/* gives the focus to the choice that the definition names */
+/* gives the focus to the choice that the definition names: 1 the first, 2 the second, 0 neither */
 // @retail 0x19bc60
 void c_dialog_choice_screen::on_loaded()
 {
 	if (default_choice)
 	{
 		if (default_choice == 1)
-			list.select_item(0);
+			list.select_item(_dialog_first_choice);
 		else if (default_choice == 2)
-			list.select_item(1);
+			list.select_item(_dialog_second_choice);
 	}
 	c_ui_screen::on_loaded();
 }
 
-/* a press of B or back (button 1 or 13) takes the second choice */
+/* a press of B or back takes the second choice */
 // @retail 0x19bc8e
 bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 {
@@ -430,7 +444,7 @@ bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 		case _gamepad_button_b:
 		case _gamepad_button_back:
 		{
-			long item = 1;
+			long item = _dialog_second_choice;
 
 			list.handle_item((s_controller_reference **)&event, &item);
 			return true;

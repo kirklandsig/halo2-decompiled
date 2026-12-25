@@ -4,10 +4,39 @@
 #define SIMULATION_WORLD_AND_UPDATES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_player_connection_statistics;
 class c_simulation_world_state;
-struct s_view_iterator;
+// Each bit selects a view type. NONE visits all views.
+struct s_view_iterator
+{
+	dword mask;
+	long index;
+};
+CHECK_SIZE(s_view_iterator, 8);
+
+enum
+{
+	k_synchronous_client_view_mask = 4,
+	k_client_view_mask = 0x14,
+	k_machine_mask_bits = 16,
+	_stream_writing = 1,
+	_stream_reading = 3,
+	_simulation_channel_owner = 3
+};
+
+enum
+{
+	_world_connection_unused = 0,
+	_world_connection_gave_up = 1,
+	_world_connection_disconnected = 2,
+	_world_connection_joining = 3,
+	_world_connection_running = 4,
+	_world_connection_suspending = 5,
+	_world_connection_suspended = 6
+};
+
 class c_simulation_view;
 struct s_machine_address;
 struct s_simulation_block_data;
@@ -26,7 +55,7 @@ void __fastcall simulation_world_add_player(c_simulation_world_state *world, lon
 
 /* Assigns a unit to the specified actor slot, even if occupied. An index of -1 selects the first free slot
    and returns -1 if all 16 are taken. */
-long __fastcall simulation_world_add_actor(long index, c_simulation_world_state *world, long value);
+long __fastcall simulation_world_add_actor(long index, c_simulation_world_state *world, long unit_index);
 
 /* Gets the next view of the iteration; false when there is none left. */
 bool __fastcall world_next_view(
@@ -72,8 +101,8 @@ bool __fastcall simulation_machine_is_ready(const s_machine_address *address);
 bool __fastcall simulation_is_halted();
 void __fastcall world_set_substate(c_simulation_world_state *world, long substate);
 
-/* Suspends the world of an authority that has begun to leave the session: a running world goes to state 5,
-   in which its views have to join again, and with the next call to state 6. */
+/* Suspends the world of an authority that has begun to leave the session: a running world goes to the suspending
+   state so its views can rejoin. The next call completes suspension. */
 void __fastcall simulation_world_suspend_authority(c_simulation_world_state *world);
 
 /* Suspends the world of a client that has begun to leave the session. */
@@ -87,7 +116,7 @@ bool __fastcall simulation_world_queue_block(
 	c_simulation_world_state *world, const s_simulation_block_data *data);
 
 void __stdcall simulation_world_create_view(
-	short type, const s_machine_address *address, long value, long unused);
+	short type, const s_machine_address *address, long machine_index, long unused);
 
 /* Returns whether the statistics changed. */
 bool __fastcall simulation_update_player_connection_statistics(

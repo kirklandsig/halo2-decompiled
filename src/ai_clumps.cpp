@@ -54,9 +54,7 @@ enum
 	k_object_has_prop_flag = 2,
 	_unit_ignored_by_ai_bit = 7,
 	_creature_ai_controller = 0,
-	_creature_without_actor = 1,
-	k_cluster_word_shift = 5,
-	k_cluster_bit_mask = 31
+	_creature_without_actor = 1
 };
 
 #define k_object_iterator_signature 0x86868686
@@ -66,7 +64,6 @@ enum
 #define k_clump_postcombat_seconds 30.0f
 #define k_clump_sighting_gap_seconds 5.0f
 #define k_clump_inner_radius 2.5
-#define k_clump_outer_radius 6.0
 #define k_clump_member_weight 10.0
 #define k_light_loss_fraction 0.2f
 #define k_heavy_loss_fraction 0.8f

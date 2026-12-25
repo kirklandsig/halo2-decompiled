@@ -19,18 +19,27 @@ struct s_screen_parameters;
 struct s_screen_layout;
 struct short_rectangle2d;
 
+enum { k_profile_name_capacity = 0x20 };
+
+/* the two images that make up a player's emblem */
+enum e_emblem_part
+{
+	_emblem_foreground = 0,
+	_emblem_background
+};
+
 /* The settings screens edit a 0x1e0-byte copy of the player's settings in g_window_manager.profile_edit. */
 struct s_player_profile_settings
 {
 	dword flags;
 	dword flags4;
-	word name[0x20];
+	word name[k_profile_name_capacity];
 	byte gamertag[0xfc - 0x48];
 	struct
 	{
 		dword invert_look : 1;
 		dword vibration_disabled : 1;
-		dword bit2 : 1;
+		dword invert_flight_controls : 1;
 		dword auto_level : 1;
 		dword bits4 : 28;
 	} controller_flags;
@@ -40,8 +49,10 @@ struct s_player_profile_settings
 	byte unknown103[0x118 - 0x103];
 	byte colors[4];
 	byte model;
+	/* e_emblem_part gives the index */
 	byte emblems[2];
-	bool flag;
+	/* s_player_appearance::emblem_flags. Its first bit changes how the emblem's shader draws the emblem. */
+	bool emblem_toggle;
 	byte unknown120[0x148 - 0x120];
 	long voice_mask;
 	long voice_through_tv;
@@ -93,7 +104,9 @@ enum e_window_channel
 	_window_channel_3,
 	_window_channel_online_menu,
 	_window_channel_menu,
-	k_window_channel_shared_window = 4
+	_window_channel_background,
+	k_window_channel_shared_window = 4,
+	k_windows_per_channel
 };
 
 struct s_screen_parameters
@@ -155,9 +168,17 @@ struct s_widget_bounds
 	short right;
 };
 
-/* Each pane label uses a 0x2c-byte definition. Bit 0 aligns text to the left. If it is clear,
-   bit 1 aligns it to the right and the default is centered. Bit 2 makes the text pulse.
-   Bit 3 reveals the text one character at a time. Bit 4 selects a 32-character buffer. */
+/* s_text_block::flags. A text without one of the first two is centered. */
+enum
+{
+	k_text_block_align_left_flag = 1 << 0,
+	k_text_block_align_right_flag = 1 << 1,
+	k_text_block_pulses_flag = 1 << 2,
+	k_text_block_typed_out_flag = 1 << 3,	/* one character after the other */
+	k_text_block_short_buffer_flag = 1 << 4	/* room for 32 characters */
+};
+
+/* The definition of a text in a pane or a widget group. */
 struct s_text_block
 {
 	dword flags;
@@ -173,8 +194,15 @@ struct s_text_block
 	byte unknown2a[2];
 };
 
-/* In a button's 0x3c-byte definition, text_flags controls navigation. Bit 0 blocks
-   changes of focus for directions 1 and 3, and bit 1 blocks directions 2 and 4. */
+/* s_button_block::navigation_block_flags and c_menu_push_button::navigation_block_flags: the directions that do not
+   move the focus off the button. Its parent gets them. */
+enum
+{
+	k_button_blocks_up_and_down_flag = 1 << 0,
+	k_button_blocks_left_and_right_flag = 1 << 1
+};
+
+/* The definition of a button. flags are those of a text (k_text_block_*). */
 struct s_button_block
 {
 	dword flags;
@@ -193,12 +221,18 @@ struct s_button_block
 	long string_handle;
 	short layer;
 	byte unknown36[2];
-	dword text_flags;
+	dword navigation_block_flags;
 };
 
 struct s_bitmap_block;
 struct s_model_block;
 struct s_emblem_block;
+
+enum e_widget_grid_order
+{
+	_widget_grid_by_rows = 0,
+	_widget_grid_by_columns
+};
 
 /* Each cell in the grid displays a copy of the widget group named by tag_index. */
 struct s_widget_grid_block
@@ -207,7 +241,7 @@ struct s_widget_grid_block
 	long tag_index;
 	short x;
 	short y;
-	/* Order 0 fills the grid by rows. Order 1 fills it by columns. */
+	/* an e_widget_grid_order */
 	char order;
 	char count;
 	char rows;
@@ -262,6 +296,15 @@ struct s_screen_pane
 /* Bits 0, 3 and 4 select the title font and bounds in that order of priority.
    Bit 2 hides the title. With bit 1 set, a screen without a pane container builds
    its first pane and lets list focus changes select other panes. */
+/* s_screen_definition::flags. The title and the subtitle have one of four sets of fonts and places from the user
+   interface globals, set 0 unless a flag names another. */
+enum
+{
+	k_screen_title_set_3_flag = 1 << 0,
+	k_screen_title_set_2_flag = 1 << 3,
+	k_screen_title_set_1_flag = 1 << 4
+};
+
 struct s_screen_definition
 {
 	union
@@ -269,11 +312,11 @@ struct s_screen_definition
 		dword flags;
 		struct
 		{
-			dword flag0 : 1;
+			dword uses_title_set_3 : 1;
 			dword has_dynamic_panes : 1;
 			dword no_title : 1;
-			dword flag3 : 1;
-			dword flag4 : 1;
+			dword uses_title_set_2 : 1;
+			dword uses_title_set_1 : 1;
 			dword ignores_underlying_windows : 1;
 		};
 	};
@@ -319,7 +362,8 @@ enum e_ui_widget_type
 	_ui_widget_list,
 	_ui_widget_list_row,
 	_ui_widget_button,
-	_ui_widget_label = 6,
+	_ui_widget_tab_bar = 5,
+	_ui_widget_label,
 	_ui_widget_model,
 	_ui_widget_image,
 	_ui_widget_emblem,
@@ -333,7 +377,9 @@ enum e_widget_event_type
 	_widget_event_left,
 	_widget_event_down,
 	_widget_event_right,
-	_widget_event_button
+	_widget_event_button,
+	/* No controller sends it. The two screens that handle it go on to their usual next step. */
+	_widget_event_continue
 };
 
 struct s_widget_event
@@ -343,8 +389,37 @@ struct s_widget_event
 	long param;
 };
 
+/* The kinds of animation that c_ui_widget::build_animation knows. A window channel starts the first four as
+   screens change. A menu closes itself with the closing one. */
+enum e_widget_animation_kind
+{
+	_widget_animation_open = 0,
+	_widget_animation_open_on_return,
+	_widget_animation_close_on_return,
+	_widget_animation_close,
+	_widget_animation_idle
+};
+
+/* s_ui_transition_state::transition_options: which kind of animation runs. */
+enum
+{
+	_animation_opening_bit = 0,
+	_animation_closing_bit,
+	_animation_idle_bit,
+	_animation_paused_bit
+};
+
 /* Widening the flags before the shift matches the original's code. */
 #define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).transition_options >> (bit)) & 1))
+
+/* What an animation does when it reaches its last keyframe. */
+enum e_animation_loop
+{
+	_animation_loop_none = 0,	/* stays there */
+	_animation_loop_repeat,
+	_animation_loop_back_once,
+	_animation_loop_back_and_forth
+};
 
 /* Each widget keeps 0x34 bytes of animation state. c_ui_widget::set_animation copies
    the definition and starts the clock. The duration field delays the first step in
@@ -359,17 +434,17 @@ struct s_ui_transition_state
 	union
 	{
 		short transition_options;
-		/* Window channels test these flags at widget offset 0x42. Bit 1 marks a closing animation. */
+		/* Window channels test these flags at widget offset 0x42. */
 		struct
 		{
 			word is_opening : 1;
-			word flag1 : 1;
-			word flag2 : 1;
+			word is_closing : 1;
+			word is_idle : 1;
 			word is_paused : 1;
 		} flags;
 	};
 	long duration;
-	/* Mode 0 stops, 1 repeats, 2 reverses once and 3 plays back and forth. */
+	/* an e_animation_loop */
 	long loop_mode;
 	long start_time;
 	long end_time;
@@ -435,6 +510,14 @@ void delegate_register(s_list_head *list, c_list_item_delegate *delegate);
 
 /* Labels and buttons use the same drawing and cursor logic. Slot 1 sets the string
    in the derived class's buffer and slot 2 returns the buffer. */
+/* c_ui_text_base::flags */
+enum
+{
+	k_text_pulses_flag = 1 << 0,
+	k_text_upper_case_flag = 1 << 1,
+	k_text_no_shadow_flag = 1 << 2
+};
+
 class c_ui_text_base
 {
 public:
@@ -448,9 +531,8 @@ public:
 	/* Changing the string restarts the cursor if the text is appearing one character at a time. */
 	void update_length();
 
-	/* The drawing settings are the font (value04), flags (value14), style (value18)
-	   and alignment (value1c). */
-	void setup(word *text, long value04, color3f const *color, short value14, long value18, long value1c, long value24);
+	/* Sets the string and how it is drawn. justification is an e_text_justification. */
+	void setup(word *text, long font, color3f const *color, short flags, long style, long justification, long value24);
 
 	long font;
 	color3f color;
@@ -719,7 +801,7 @@ public:
 	virtual c_ui_text_base *widget_get_text_buffer();
 
 	/* Returns frame 1 when the button has focus and a second frame exists, otherwise 0. */
-	virtual long v17();
+	virtual long get_image_frame();
 
 	/* The button takes its label from the string list of the enclosing screen. */
 	void widget_text_set_from_screen(long string_handle);
@@ -945,6 +1027,14 @@ public:
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 };
 
+/* s_bitmap_block::flags and s_emblem_block::flags */
+enum
+{
+	k_bitmap_is_progress_bar_flag = 1 << 2,
+	k_emblem_is_outside_bounds_flag = 1 << 0,
+	k_emblem_needs_bitmap_index_flag = 1 << 1
+};
+
 /* In a 0x38-byte bitmap definition, bit 0 excludes the image from the parent's bounds.
    Bit 1 selects frames according to list focus. Bit 2 makes a progress bar whose size
    comes from the definition. An ordinary image starts at the size of the first bitmap. */
@@ -998,7 +1088,7 @@ public:
 	/* Advances the bitmap and its scroll offsets, or sets the width of the progress
 	   bar from fill_fraction clamped to the range 0 to 1. */
 	virtual void update_tree();
-	virtual void render(long frame);
+	virtual void render(long screen_rect_address);
 
 	/* Images, models and emblems share this method in the original. All three
 	   definitions store the opening delay at offset 6. */
@@ -1037,7 +1127,7 @@ public:
 
 	/* Assigning the widget IDs also starts the model's animation. */
 	virtual void initialize();
-	virtual void render(long frame);
+	virtual void render(long screen_rect_address);
 	virtual long get_intro_delay()
 	{
 		if (definition)
@@ -1077,7 +1167,7 @@ public:
 
 	/* Requests the images needed to draw the emblem while the widget updates. */
 	virtual void update_tree();
-	virtual void render(long frame);
+	virtual void render(long screen_rect_address);
 	virtual long get_intro_delay()
 	{
 		if (definition)
@@ -1087,8 +1177,8 @@ public:
 
 	s_emblem_block *definition;
 	dword appearance[4];
-	short value84;
-	byte sequence[2];
+	short team_index;
+	short bitmap_index;
 };
 
 /* Each grid cell uses a 0x78-byte group widget (type 10). The group starts hidden
@@ -1132,7 +1222,7 @@ public:
 
 	/* Slot 16 skips empty rows. Slot 17 tests whether the row has a record. */
 	virtual bool can_render();
-	virtual bool v17();
+	virtual bool has_record();
 
 	long datum_index;
 	long animation_delay_time;
@@ -1230,7 +1320,8 @@ class c_list_widget_26 : public c_list_widget_with_items
 {
 public:
 	virtual void v23() {}
-	virtual void v24() {}
+	/* brings what the list keeps about its records in line with the rows on show */
+	virtual void refresh_cached_records() {}
 	virtual void v25() {}
 };
 
@@ -1242,7 +1333,13 @@ enum
 {
 	k_widget_item_has_text_flag = 1 << 0,
 	k_widget_item_has_appearance_flag = 1 << 1,
-	k_widget_item_has_placeholder_flag = 1 << 5
+	k_widget_item_has_team_flag = 1 << 2,
+	k_widget_item_has_text_id_flag = 1 << 3,
+	k_widget_item_has_placeholder_flag = 1 << 5,
+	k_widget_item_has_range_flag = 1 << 6,
+	k_widget_item_has_default_colors_flag = 1 << 7,
+	k_widget_item_has_color_icon_flag = 1 << 8,
+	k_widget_item_has_color_flag = 1 << 9
 };
 
 struct s_widget_item

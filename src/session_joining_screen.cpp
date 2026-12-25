@@ -121,7 +121,7 @@ void c_session_joining_screen::update_tree()
 		}
 		else
 		{
-			start_animation(3);
+			start_animation(_widget_animation_close);
 		}
 	}
 	c_ui_widget::update_tree();

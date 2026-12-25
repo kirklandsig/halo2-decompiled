@@ -489,8 +489,7 @@ enum
 	k_boarding_seat_bit = 11,
 	k_arc_vehicle_type_0 = 0,
 	k_arc_vehicle_type_1 = 1,
-	k_arc_vehicle_type_2 = 2,
-	k_vehicle_type_without_driver_controls = 6
+	k_arc_vehicle_type_2 = 2
 };
 
 /* Caches the unit's motion, body marker zone test, vehicle role, flight and airborne states,
@@ -836,11 +835,6 @@ enum
 	k_shield_vitality = offsetof(s_character_vitality_settings, shield_vitality) / sizeof(real),
 	k_high_difficulty_body_vitality = offsetof(s_character_vitality_settings, high_difficulty_body_vitality) / sizeof(real),
 	k_high_difficulty_shield_vitality = offsetof(s_character_vitality_settings, high_difficulty_shield_vitality) / sizeof(real),
-	k_actor_default_difficulty = 1,
-	k_blended_vitality_difficulty = 2,
-	_campaign_modifier_double_vitality = 12,
-	_campaign_modifier_keep_grenades = 9,
-	_campaign_modifier_half_ammunition = 4,
 	k_draw_best_weapon = 1,
 	k_give_offhand_weapon = 5
 };
@@ -925,8 +919,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					short grenade_index = placement->grenade_type;
 					if (grenade_index - 1 != NONE)
 						grenade = grenade_index - 1;
-					else if (squad && *(short *)((byte *)squad + 0x40) - 1 != NONE)
-						grenade = *(short *)((byte *)squad + 0x40) - 1;
+					else if (squad && *(short *)((byte *)squad + (long)offsetof(s_squad_placement_definition, grenade_type)) - 1 != NONE)
+						grenade = *(short *)((byte *)squad + (long)offsetof(s_squad_placement_definition, grenade_type)) - 1;
 					actor_initialize_unit_loadout(primary, character_index, unit_index, secondary, grenade);
 					actor_index = actor_initialize_unit_controller(character_index, squad_index, unit_index, start_inactive);
 				}
@@ -1014,12 +1008,13 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 // @retail 0x1e04a0
 void actor_initialize_unit_loadout(long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type)
 {
-	// Use the high difficulty pair if either limit is set. The next lower difficulty averages both pairs.
+	// Legendary uses the higher difficulty settings if either limit is positive.
+	// Heroic averages them with the base settings.
 	real *limits = (real *)character_vitality_settings_get(character_index);
 	if (limits)
 	{
 		short difficulty = g_current_game->game_type == _game_state_campaign ?
-			g_current_game->difficulty : (short)k_actor_default_difficulty;
+			g_current_game->difficulty : (short)_game_difficulty_normal;
 		real body, shield;
 		switch (difficulty)
 		{
@@ -1032,7 +1027,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 				shield = limits[k_shield_vitality];
 			}
 			break;
-		case k_blended_vitality_difficulty:
+		case _game_difficulty_heroic:
 			if (limits[k_high_difficulty_body_vitality] <= 0.0f && limits[k_high_difficulty_shield_vitality] <= 0.0f)
 			{
 				body = limits[k_body_vitality];
@@ -1398,8 +1393,7 @@ enum
 	k_combat_activity = 4,
 	k_death_fire_minimum_alert = 3,
 	k_unit_death_fire_flag = 1,
-	k_death_fire_buttons = 0x210000,
-	k_weapon_hand_count = 2
+	k_death_fire_buttons = 0x210000
 };
 #define k_death_fire_minimum_chance 0.1f
 #define k_death_fire_maximum_chance 0.6f
@@ -1424,7 +1418,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 			(unit_inventory_weapon_index(actor->unit_index,
 				((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object->current_weapon) != NONE ||
 			unit_inventory_weapon_index(actor->unit_index,
-				((s_unit_record *)((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object)->weapon_slots[1]) != NONE))
+				((s_unit_record *)((s_ai_object_header *)objects->data)[actor->unit_index & 0xffff].object)->weapon_slots[_unit_hand_offhand]) != NONE))
 		{
 			real probability;
 			if (weapon_options)
@@ -1466,8 +1460,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 			unit->selected_grenade_type);
 
 		// Save both held weapons before deciding which grenades and ammunition to leave.
-		long weapons[k_weapon_hand_count];
-		for (long hand = 0; hand < k_weapon_hand_count; hand++)
+		long weapons[k_unit_hand_count];
+		for (long hand = 0; hand < k_unit_hand_count; hand++)
 		{
 			long const *unit_index = &actor->unit_index;
 			s_record_pool *objects = g_object_headers;
@@ -1478,14 +1472,14 @@ void actor_remove_and_adjust_drops(long actor_index)
 			weapons[hand] = weapon;
 		}
 		// The campaign modifier can preserve grenades even when the AI has them disabled.
-		if (!campaign_modifier_is_active(_campaign_modifier_keep_grenades) &&
+		if (!campaign_modifier_is_active(_campaign_modifier_grenades_without_pause) &&
 			(!g_ai_shared_state->grenades_enabled || (grenade_options &&
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
 		// The character can specify an ammunition fraction, a round count or both.
 		if (weapon_options)
 		{
-			for (long hand = 0; hand < k_weapon_hand_count; hand++)
+			for (long hand = 0; hand < k_unit_hand_count; hand++)
 			{
 				if (weapons[hand] != NONE)
 				{

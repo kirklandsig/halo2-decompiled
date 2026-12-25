@@ -107,8 +107,8 @@ void c_progress_screen::update_tree()
 		{
 			if (cleanup)
 				cleanup(context);
-			if (!ANIMATION_FLAG(animation, 1))
-				start_animation(3);
+			if (!ANIMATION_FLAG(animation, _animation_closing_bit))
+				start_animation(_widget_animation_close);
 			finished = true;
 		}
 	}

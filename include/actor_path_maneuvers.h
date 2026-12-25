@@ -26,29 +26,27 @@ bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
 	bool *vertical_out, s_path_trace_result *trace);
 
-/* Writes the velocity of the jump the actor has pending to facing, unless the actor is in a vehicle, and
-   clears the jump. The last argument is not used. */
+// Consume the pending jump, writing its velocity only when the actor is on foot.
 bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused);
 
 /* Remembers for five seconds the object at which the actor made or tried a special move; the path settings
    pass it on to the path searches. */
-void __fastcall actor_remember_transition_object(long actor_index, long value);
+void __fastcall actor_remember_transition_object(long actor_index, long object_index);
 
-/* Asks the actor's unit, unless it is in a vehicle, to play an animation impulse (request 0x19), facing
-   along the planar direction target if there is one. */
+// Play a single animation on foot, optionally facing a horizontal direction.
 bool __fastcall actor_request_animation(long actor_index, long animation, long const *target);
 
 /* Probe backward during vertical movement or perching, or toward an unexpired perch while airborne. */
 bool __fastcall actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction);
 
-/* Asks the actor's unit to peek from cover at a point (request 0x25) once the squared distance to it is at
+/* Asks the actor's unit to peek from cover at a point once the squared distance to it is at
    most 0.5. */
 bool __fastcall actor_request_cover_pose(
-	long actor_index, short unknown, s_path_node_position const *point, bool face_prop,
+	long actor_index, short cover_mode, s_path_node_position const *point, bool face_prop,
 	vector3f const *facing);
 
 /* Returns true while the perch target is current and the unit can start an action. */
-bool __fastcall actor_approach_perch(long actor_index, vector3f *facing, short *unknown);
+bool __fastcall actor_approach_perch(long actor_index, vector3f *facing, short *movement_axis);
 
 /* Checks whether an actor outside a vehicle can play the named animation. */
 bool __fastcall actor_can_play_animation(long actor_index, long name);
@@ -70,16 +68,16 @@ bool __fastcall actor_has_reached_waypoint(
 /* Tests whether a jump can reach the target, accepting any distance for unrestricted jumpers. */
 bool __fastcall actor_can_jump_to_point(long actor_index, point3f const *origin, point3f const *target);
 
-/* Chooses a launch speed and tries to launch the actor at the target. types has a bit for each of the six
+/* Chooses a launch speed and tries to launch the actor at the target. jump_mask has a bit for each of the six
    jump heights the link in the path calls for: the lowest one decides the speed, up to what the
    character can do. */
 bool __fastcall actor_try_jump_to_point(
-	long actor_index, signed char const *types, point3f const *target, bool force);
+	long actor_index, signed char const *jump_mask, point3f const *target, bool force);
 
 /* Moves a unit that is in vertical movement (physics mode 5) up or down along its path, facing the surface
    it is on. */
 void __stdcall actor_update_vertical_movement(
-	long actor_index, vector3f const *input, vector3f *facing_out, short *type_out, vector3f *movement_out,
+	long actor_index, vector3f const *input, vector3f *facing_out, short *movement_axis_out, vector3f *movement_out,
 	bool *has_reached_waypoint);
 
 /* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach and
@@ -89,15 +87,15 @@ real __fastcall actor_get_path_speed_scale(
 	vector2f const *facing, vector2f const *desired, vector2f const *next_direction, real distance,
 	bool ignore_facing);
 
-/* Turns toward a nearby marker to climb (5) or vault (3), then tries the move and optionally a jump. */
+/* Turns toward a nearby marker to climb or vault, then tries the move and optionally a jump. */
 bool __stdcall actor_try_obstacle_transition(
-	long actor_index, short type, bool allow_jump, vector3f *direction_out, short *type_out,
+	long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out,
 	vector3f *movement_out);
 
 /* Returns the steering adjustment in radians for leaving the last waypoint (type 0) or an earlier one
    (type 1) along facing. */
 real __fastcall actor_get_turn_adjustment(
-	long actor_index, long object_index, short type, point2f const *target, point2f const *origin,
+	long actor_index, long object_index, short turn_type, point2f const *target, point2f const *origin,
 	point2f const *facing, s_obstacle_list const *obstacles);
 
 /* Checks whether the actor can go straight to a perch: it is within 3.5 of the perch, more than 1.2 in

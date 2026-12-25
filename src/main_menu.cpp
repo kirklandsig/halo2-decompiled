@@ -25,6 +25,37 @@
 #include "signin_screen.h"
 #include "dialog_callbacks.h"
 #include "session_lobby.h"
+#include "settings_menu_rows.h"
+#include "player_profile_storage.h"
+#include "saved_preferences.h"
+
+/* The rows of the legal notice. */
+enum
+{
+	_legal_notice_row_decline = 0,
+	_legal_notice_row_accept,
+
+	_text_legal_notice_decline = 0xe000223,
+	_text_legal_notice_accept = 0x7000224
+};
+
+/* The rows of the main menu. */
+enum e_main_menu_row
+{
+	_main_menu_row_campaign = 0,
+	_main_menu_row_xbox_live,
+	_main_menu_row_split_screen,
+	_main_menu_row_system_link,
+	_main_menu_row_settings,
+	k_main_menu_row_count
+};
+
+enum
+{
+	_text_xbox_live = 0x9000283,
+	_text_split_screen = 0xb000284,
+	_text_system_link = 0xa000285
+};
 
 /* The legal notice's virtual table at 0x4537b8 uses the same deleting destructor
    as the Appear Offline screen. */
@@ -108,7 +139,7 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_legalese_acceptance_list::handle_item)
 {
-	data = user_interface_data_new("legalese acceptance list", 2, 4);
+	data = user_interface_data_new("legalese acceptance list", 2, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -123,7 +154,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_main_menu_list::handle_item)
 {
-	data = user_interface_data_new("main menu list", 5, 4);
+	data = user_interface_data_new("main menu list", 5, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -144,11 +175,11 @@ void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long index)
 
 		switch (((short)widget_item(widget)->datum_index))
 		{
-		case 0:
-			string_handle = 0xe000223;
+		case _legal_notice_row_decline:
+			string_handle = _text_legal_notice_decline;
 			break;
-		case 1:
-			string_handle = 0x7000224;
+		case _legal_notice_row_accept:
+			string_handle = _text_legal_notice_accept;
 			break;
 		default:
 			string_handle = 0;
@@ -164,23 +195,24 @@ void c_legalese_acceptance_list::handle_item(s_controller_reference **controller
 {
 	switch ((short)*item)
 	{
-	case 0:
-		xbox_open_system_menu(0, 0, 0, 0);
+	case _legal_notice_row_decline:
+		xbox_open_system_menu(_dashboard_page_main_menu, 0, 0, 0);
 		break;
-	case 1:
-		window_manager_open_initial_screen(0);
+	case _legal_notice_row_accept:
+		window_manager_open_initial_screen(_menu_open_reason_none);
 		break;
 	}
 }
 
-/* Event 6 also accepts the notice without going through the list. */
+/* The continue event also accepts the notice, without going through the list. */
 // @retail 0x2305f5
 bool c_legalese_screen::handle_event(s_widget_event *event)
 {
 	bool event_consumed_flag;
-	if (event->type == 6)
+
+	if (event->type == _widget_event_continue)
 	{
-		window_manager_open_initial_screen(0);
+		window_manager_open_initial_screen(_menu_open_reason_none);
 		event_consumed_flag = true;
 	}
 	else
@@ -190,7 +222,7 @@ bool c_legalese_screen::handle_event(s_widget_event *event)
 	return event_consumed_flag;
 }
 
-/* The low half of the item handle selects the label. Its index must agree with handle_item. */
+/* The row's place in the list selects its text. */
 // @retail 0x2307c8
 void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
 {
@@ -202,20 +234,20 @@ void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
 
 		switch (((short)widget_item(widget)->datum_index))
 		{
-		case 0:
-			string_handle = 0x800010b;
+		case _main_menu_row_campaign:
+			string_handle = _text_campaign;
 			break;
-		case 1:
-			string_handle = 0x9000283;
+		case _main_menu_row_xbox_live:
+			string_handle = _text_xbox_live;
 			break;
-		case 2:
-			string_handle = 0xb000284;
+		case _main_menu_row_split_screen:
+			string_handle = _text_split_screen;
 			break;
-		case 3:
-			string_handle = 0xa000285;
+		case _main_menu_row_system_link:
+			string_handle = _text_system_link;
 			break;
-		case 4:
-			string_handle = 0x8000286;
+		case _main_menu_row_settings:
+			string_handle = _text_settings;
 			break;
 		default:
 			string_handle = NONE;
@@ -225,15 +257,7 @@ void c_main_menu_list::bind_item_row(c_ui_widget *widget, long index)
 	}
 }
 
-#include "player_profile_storage.h"
-
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-
-/* The PC version keeps the last choice and dirty flag in saved preferences.
-   The window manager holds the online play requirement and campaign choice. */
-
-#include "saved_preferences.h"
-
 
 /* The campaign flag brings a single online player back to this menu from the campaign options. */
 // @retail 0x230888
@@ -241,7 +265,7 @@ void main_menu_list_choose_campaign(s_controller_reference **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
@@ -287,12 +311,12 @@ void __stdcall main_menu_list_choose_xbox_live(c_main_menu_list *list, s_control
 		else
 		{
 			player_slots_sign_out_all();
-			main_menu_request(0);
+			main_menu_request(_menu_open_reason_none);
 		}
 	}
 	else
 	{
-		dialog_choice_show(1, 0x23, 4, 1 << (*controller)->controller_index, dialog_callback_dashboard_network_configuration, 0, 0);
+		dialog_choice_show(_window_channel_dialog, _dialog_connection_unavailable, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_dashboard_network_configuration, 0, 0);
 	}
 }
 
@@ -302,7 +326,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 {
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
@@ -311,7 +335,7 @@ void main_menu_list_choose_split_screen(s_controller_reference **controller)
 		parameters.field_c = 0;
 		if (online_is_logged_on())
 		{
-			dialog_choice_show(3, 0x78, 4, 1 << (*controller)->controller_index, dialog_callback_split_screen_sign_in, 0, 0);
+			dialog_choice_show(_window_channel_3, _dialog_leave_online_service, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_split_screen_sign_in, 0, 0);
 		}
 		else
 		{
@@ -330,7 +354,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
@@ -339,7 +363,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 		parameters.field_c = 0;
 		if (online_is_logged_on())
 		{
-			dialog_choice_show(3, 0x78, 4, 1 << (*controller)->controller_index, dialog_callback_system_link_sign_in, 0, 0);
+			dialog_choice_show(_window_channel_3, _dialog_leave_online_service, k_window_channel_shared_window, 1 << (*controller)->controller_index, dialog_callback_system_link_sign_in, 0, 0);
 		}
 		else if (connected)
 		{
@@ -348,7 +372,7 @@ void main_menu_list_choose_system_link(s_controller_reference **controller)
 		}
 		else
 		{
-			dialog_ok_show(1, 0x3b, 4, player_slots_signed_in_mask(), 0, 0);
+			dialog_ok_show(_window_channel_dialog, _dialog_system_link_unavailable, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
 		}
 	}
 }
@@ -373,32 +397,30 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 	global_preferences_globals.dirty = true;
 	switch (index)
 	{
-	case 0:
+	case _main_menu_row_campaign:
 		main_menu_list_choose_campaign(controller);
 		break;
-	case 1:
+	case _main_menu_row_xbox_live:
 		main_menu_list_choose_xbox_live(this, controller);
 		break;
-	case 2:
+	case _main_menu_row_split_screen:
 		main_menu_list_choose_split_screen(controller);
 		break;
-	case 3:
+	case _main_menu_row_system_link:
 		main_menu_list_choose_system_link(controller);
 		break;
-	case 4:
+	case _main_menu_row_settings:
 		main_menu_list_choose_settings(controller);
 		break;
 	}
 }
 
-/* Reason 1 skips the Xbox Live menu when the sign-out dialog finishes. */
+/* Called when the sign-out dialog finishes. The players who are left get the main menu, not the Xbox Live menu. */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
 {
-	window_manager_open_initial_screen(1);
+	window_manager_open_initial_screen(_menu_open_reason_back_to_main_menu);
 }
-
-
 
 short player_slot_count_active(void);
 
@@ -408,7 +430,9 @@ short player_slot_count_active(void);
 void c_main_menu_screen::on_loaded()
 {
 	if (g_window_manager.profile_edit.profile_index != NONE)
+	{
 		profile_edit_end();
+	}
 	session_lobby_initialize_game(NONE);
 	g_window_manager.campaign_id = NONE;
 	g_window_manager.campaign_map_id = NONE;
@@ -417,10 +441,12 @@ void c_main_menu_screen::on_loaded()
 	if (player_slot_count_active() != 1)
 	{
 		window_manager_sign_out();
-		main_menu_request(0);
+		main_menu_request(_menu_open_reason_none);
 	}
-	if (global_preferences_globals.current.last_main_menu_item >= 0 && global_preferences_globals.current.last_main_menu_item < 5)
+	if (global_preferences_globals.current.last_main_menu_item >= 0 && global_preferences_globals.current.last_main_menu_item < k_main_menu_row_count)
+	{
 		list.select_item((short)global_preferences_globals.current.last_main_menu_item);
+	}
 	g_window_manager.was_campaign_chosen = false;
 }
 
@@ -431,6 +457,7 @@ void c_main_menu_screen::update_tree()
 {
 	c_ui_widget::update_tree();
 	long controller_index = pending_live_controller_index;
+
 	if (controller_index != NONE)
 	{
 		if (!transport_is_started())
@@ -445,14 +472,14 @@ void c_main_menu_screen::update_tree()
 			press.type = _widget_event_button;
 			press.controller_index = controller_index;
 			press.param = _gamepad_button_a;
-			press.source = 0xff;
+			press.source = 0xff; /* fully pressed */
 			main_menu_list_choose_xbox_live(&list, (s_controller_reference **)&reference);
 			pending_live_controller_index = NONE;
 		}
 	}
 	if (g_window_manager.music_and_content_status[4])
 	{
-		dialog_ok_show(3, 0x2c, 4, player_slots_signed_in_mask(), 0, 0);
+		dialog_ok_show(_window_channel_3, _dialog_content_search_failed, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
 		g_window_manager.music_and_content_status[4] = false;
 	}
 }
@@ -462,13 +489,14 @@ void c_main_menu_screen::update_tree()
 bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
+
 	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) && event->type == _widget_event_button)
 	{
 		switch (event->param)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].profile.show_dialog(main_menu_screen_sign_out_done, 0x30);
+			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].profile.show_dialog(main_menu_screen_sign_out_done, _dialog_sign_out);
 			return true;
 		}
 	}

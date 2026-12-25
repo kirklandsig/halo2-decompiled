@@ -21,8 +21,15 @@ void __fastcall widget_text_apply_definition(
 /* Sets the look and the bounds of a text widget, without a string. value04 is the animation index. The
    layer is left uninitialized and copied to the widget, as in the original. */
 void __fastcall widget_text_set_style(
-	c_label_widget_base *widget, short value04, short font, short flags, color4f const *color,
+	c_label_widget_base *widget, short animation_index, short font, short flags, color4f const *color,
 	s_widget_bounds const *bounds);
+
+/* The subtitles that code asks for by number. The others are named by the definitions of the screens. */
+enum
+{
+	_ui_subtitle_message = 1,
+	_ui_subtitle_pause_while_online = 14
+};
 
 void __fastcall widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
 

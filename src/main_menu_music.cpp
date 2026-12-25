@@ -71,8 +71,11 @@ void main_menu_music_stop(s_main_menu_music *music)
 	}
 }
 
-/* Once a change has a nonzero timestamp, the menu waits more than six seconds of
-   interface time before the next change. Brief visits to other screens can leave music playing. */
+/* The least time between two changes of the music. */
+enum { k_music_change_milliseconds = 6000 };
+
+/* Once a change has a nonzero timestamp, the menu waits a while before the next change. Brief visits to other screens
+   can leave music playing. */
 // @retail 0x235b9c
 void main_menu_music_update_playing(s_main_menu_music *music)
 {
@@ -80,7 +83,7 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 	{
 		dword time = g_window_manager_time_ms;
 
-		if (!music->time || (long)(g_window_manager_time_ms - music->time) > 6000)
+		if (!music->time || (long)(g_window_manager_time_ms - music->time) > k_music_change_milliseconds)
 		{
 			if (music->wanted == 1)
 			{
@@ -106,7 +109,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 {
 	s_campaign_path_entry *campaign_map = window_manager_get_campaign_map();
 	char const *map_name = 0;
-	long progress = 3;
+	long progress = _map_copy_failed;
 
 	if (campaign_map)
 	{
@@ -119,12 +122,12 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 	switch (progress)
 	{
 	/* Music stays available before a copy starts, after three failures or with no map selected. */
-	case 0:
-	case 3:
+	case _map_copy_missing:
+	case _map_copy_failed:
 		music->enabled = 1;
 		break;
 	/* A queued or active copy reports its remaining time in milliseconds. */
-	case 1:
+	case _map_copy_pending:
 	{
 		long volatile silence_time = main_menu_music_silence_time();
 		long remaining_time = map_load_get_remaining_time(0, map_name);
@@ -138,7 +141,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 		break;
 	}
 	/* The map is already in the cache. */
-	case 2:
+	case _map_copy_ready:
 		music->enabled = 0;
 		break;
 	}
@@ -156,15 +159,15 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 	{
 		switch (window_manager_focused_screen_id())
 		{
-		case 6:
-		case 9:
+		case 6: /* the main menu */
+		case 9: /* Press Start */
 			music->enabled = 1;
 			return;
-		case 13:
-		case 14:
-		case 0xba:
+		case 13: /* the game browser */
+		case 14: /* the lobby */
+		case 0xba: /* the Xbox Live menu */
 			break;
-		case 0xd1:
+		case 0xd1: /* the loading screen of the campaign */
 			main_menu_music_check_campaign(music);
 			return;
 		default:

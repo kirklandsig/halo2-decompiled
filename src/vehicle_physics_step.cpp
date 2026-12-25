@@ -4,6 +4,8 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "unit_record.h"
+#include "object_script_values.h"
 #include "havok_components.h"
 #include "matrix_products.h"
 #include "vector_products.h"
@@ -13,110 +15,53 @@
 #include "object_queries.h"
 #include "object_velocity_change.h"
 
-struct s_vehicle_physics_state;
+#define k_maximum_linear_braking 270.0f
+#define k_maximum_angular_braking 18.0f
 
-struct s_vehicle_step_definition
+enum
 {
-	byte unknown00[0x44];
-	long contact_count;
-};
-
-struct s_vehicle_step_contact
-{
-	byte unknown00[0x80];
-	bool touching;
-	bool sliding;
-	byte unknown82[0xd8 - 0x82];
-};
-
-/* The physics state as this step reads it. scale and rotation are the start of the vehicle's matrix. */
-struct s_vehicle_step_state
-{
-	byte unknown000[4];
-	s_vehicle_step_definition *definition;
-	real scale;
-	matrix3x3 rotation;
-	byte unknown030[0x6c - 0x30];
-	real mass;
-	byte unknown070[0xb10 - 0x70];
-	s_vehicle_step_contact contacts[16];
-};
-
-/* Each set bit in contact_flags marks a contact that is sliding or off the ground. */
-struct s_vehicle_step_object
-{
-	byte unknown000[0xb4];
-	long havok_component_index;
-	byte unknown0b8[0x38e - 0xb8];
-	word contact_flags;
-};
-
-struct s_vehicle_step_header
-{
-	byte unknown00[8];
-	s_vehicle_step_object *object;
-};
-
-/* The motion of a rigid body, reduced to the virtual function this file calls. The empty ones keep its place
-   in the table. */
-class c_vehicle_step_motion
-{
-public:
-	virtual void slot00(void) {}
-	virtual void slot01(void) {}
-	virtual void slot02(void) {}
-	virtual void slot03(void) {}
-	virtual void slot04(void) {}
-	virtual void slot05(void) {}
-	virtual void slot06(void) {}
-	virtual void slot07(void) {}
-	virtual void slot08(void) {}
-	virtual void slot09(void) {}
-	virtual void slot0a(void) {}
-	virtual void slot0b(void) {}
-	virtual void slot0c(void) {}
-	virtual void inverse_inertia_local(hkRotation &inertia) const {}
+	k_contact_flag_value_count = 0x10000
 };
 
 /* Shortens a vector to the given length when it is longer. The double scale is not kept in a local, which
    matches the original's code. */
-PRIVATE __forceinline void vector_limit_length(vector3f *v, real maximum)
+PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 {
-	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
+	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
 	if (length_squared > maximum * maximum)
 	{
-		scale_vector_by_double(v, maximum / sqrt(length_squared), v);
+		scale_vector_by_double(vector, maximum / sqrt(length_squared), vector);
 	}
 }
 
 /* The linear brake rounds the scale to a real first to match the original's code. */
-PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *v, real maximum)
+PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *vector, real maximum)
 {
-	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
+	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
 	if (length_squared > maximum * maximum)
 	{
 		real scale = maximum / sqrt(length_squared);
-		v->i = scale * v->i;
-		v->j = scale * v->j;
-		v->k = scale * v->k;
+		vector->i = scale * vector->i;
+		vector->j = scale * vector->j;
+		vector->k = scale * vector->k;
 	}
 }
 
 /* The inverse inertia of a motion in the axes of its body, as a matrix3x3. This is a function of its own to
    match the original's code. */
-PRIVATE __forceinline void motion_inverse_inertia_local(c_vehicle_step_motion *motion, matrix3x3 *out)
+PRIVATE __forceinline void motion_inverse_inertia_local(c_havok_body_motion_state *motion, matrix3x3 *inverse_inertia)
 {
 	hkRotation inertia;
 	motion->inverse_inertia_local(inertia);
-	out->forward.i = inertia.m_col0(0);
-	out->forward.j = inertia.m_col0(1);
-	out->forward.k = inertia.m_col0(2);
-	out->left.i = inertia.m_col1(0);
-	out->left.j = inertia.m_col1(1);
-	out->left.k = inertia.m_col1(2);
-	out->up.i = inertia.m_col2(0);
-	out->up.j = inertia.m_col2(1);
-	out->up.k = inertia.m_col2(2);
+	inverse_inertia->forward.i = inertia.m_col0(0);
+	inverse_inertia->forward.j = inertia.m_col0(1);
+	inverse_inertia->forward.k = inertia.m_col0(2);
+	inverse_inertia->left.i = inertia.m_col1(0);
+	inverse_inertia->left.j = inertia.m_col1(1);
+	inverse_inertia->left.k = inertia.m_col1(2);
+	inverse_inertia->up.i = inertia.m_col2(0);
+	inverse_inertia->up.j = inertia.m_col2(1);
+	inverse_inertia->up.k = inertia.m_col2(2);
 }
 
 // Applies ground forces and optional force and torque for one tick. If vehicle_compute_ground_forces
@@ -127,22 +72,25 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	vector3f const *force, vector3f const *torque)
 {
 	real dt = g_game_time_globals->seconds_per_tick;
-	s_vehicle_step_object *vehicle = ((s_vehicle_step_header *)g_object_headers->data)[vehicle_index & 0xffff].object;
+	s_vehicle_record *vehicle = (s_vehicle_record *)OBJECT_DATUM_AT(vehicle_index);
 	s_havok_component *component = havok_component_get(vehicle->havok_component_index);
-	s_vehicle_step_state *step = (s_vehicle_step_state *)state;
 	vector3f linear_change;
 	vector3f angular_change;
+
+	// Combine the drive and ground forces. Only stable contacts allow the parking brake.
 	if (!vehicle_compute_ground_forces(state, &linear_change, &angular_change))
 		braking = 0.0f;
 	if (force)
 		vector3f_add(force, &linear_change, &linear_change);
 	if (torque)
 		vector3f_add(torque, &angular_change, &angular_change);
+
+	// Convert the net force to acceleration using the main body's mass.
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
-	c_vehicle_step_motion *motion = (c_vehicle_step_motion *)component->rigid_bodies.data[0].rigid_body->m_motion;
-	real inverse_mass = 1.0f / step->mass;
+	c_havok_body_motion_state *motion = component->rigid_bodies.data[k_vehicle_main_body].rigid_body->m_motion;
+	real inverse_mass = 1.0f / state->mass;
 	linear_change.i *= inverse_mass;
 	linear_change.j *= inverse_mass;
 	linear_change.k *= inverse_mass;
@@ -150,13 +98,13 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	motion_inverse_inertia_local(motion, &inverse_inertia);
 
 	/* Rotate the inverse inertia tensor from vehicle axes to world axes. */
-	matrix3x3 rotation = step->rotation;
+	matrix3x3 rotation = state->matrix.rotation;
 	matrix3x3_concatenate(&rotation, &inverse_inertia, &inverse_inertia);
 	matrix3x3_concatenate(&inverse_inertia, matrix3x3_swap_rows_and_columns(&rotation, &rotation), &inverse_inertia);
 
 	vector3f angular_acceleration;
 	long axis = 0;
-	while (axis < 3)
+	while (axis < (long)NUMBEROF(angular_acceleration.n))
 	{
 		angular_acceleration.n[axis] = inverse_inertia.up.n[axis] * angular_change.k +
 			inverse_inertia.left.n[axis] * angular_change.j + inverse_inertia.forward.n[axis] * angular_change.i;
@@ -164,6 +112,8 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	}
 	vector3f_add_scaled(&linear_velocity, &linear_change, dt, &linear_velocity);
 	vector3f_add_scaled(&angular_velocity, &angular_acceleration, dt, &angular_velocity);
+
+	// The brake opposes rotation and horizontal travel but leaves vertical speed alone.
 	if (braking > 0.0f)
 	{
 		real scale = -(braking / dt);
@@ -171,24 +121,25 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 		linear_brake.i = linear_velocity.i * scale;
 		linear_brake.j = linear_velocity.j * scale;
 		linear_brake.k = 0.0f;
-		vector_limit_length_real_scale(&linear_brake, 270.0f);
+		vector_limit_length_real_scale(&linear_brake, k_maximum_linear_braking);
 		vector3f angular_brake;
 		angular_brake.i = angular_velocity.i * scale;
 		angular_brake.j = angular_velocity.j * scale;
 		angular_brake.k = angular_velocity.k * scale;
-		vector_limit_length(&angular_brake, 18.0f);
+		vector_limit_length(&angular_brake, k_maximum_angular_braking);
 		vector3f_add_scaled(&linear_velocity, &linear_brake, dt, &linear_velocity);
 		vector3f_add_scaled(&angular_velocity, &angular_brake, dt, &angular_velocity);
 	}
 	object_change_velocities_and_wake(vehicle_index, &linear_velocity, &angular_velocity);
 
+	// The idle timer uses one bit per contact that is sliding or off the ground.
 	vehicle->contact_flags = 0;
-	for (long i = 0; i < step->definition->contact_count; i++)
+	for (long i = 0; i < state->definition->contact_count; i++)
 	{
 		/* With at most 16 contacts this test never succeeds. It matches the original's code. */
-		if (i >= 0x10000)
+		if (i >= k_contact_flag_value_count)
 			break;
-		if (!step->contacts[i].sliding && step->contacts[i].touching)
+		if (!state->contacts[i].sliding && state->contacts[i].touching)
 			vehicle->contact_flags &= ~(1 << i);
 		else
 			vehicle->contact_flags |= 1 << i;

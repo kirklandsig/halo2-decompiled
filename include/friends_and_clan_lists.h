@@ -53,8 +53,58 @@ struct s_online_player_data_globals
 
 extern s_online_player_data_globals g_online_player_data;
 
+/* the XUID of a player's clan, all zero if the clan is not known */
+struct s_friend_clan_id
+{
+	dword unknown0;
+	dword unknown4;
+	dword unknown8;
+};
+
+/* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
+   name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence
+   (e_friend_flag_bit). */
+struct s_friend
+{
+	byte unknown00[2];
+	short list_index;
+	union
+	{
+		XUID xuid;
+		struct
+		{
+			dword user_id_low;
+			dword user_id_high;
+			dword unknown0c;
+		};
+	};
+	union
+	{
+		char gamertag[XONLINE_GAMERTAG_SIZE];
+		bool has_gamertag;
+	};
+	union
+	{
+		dword status_flags;
+		struct
+		{
+			byte online_status;
+			byte : 2;
+			byte has_incoming_clan_invite : 1;
+			byte has_outgoing_clan_invite : 1;
+			byte : 4;
+		};
+	};
+	XNKID session_id;
+	DWORD title_id;
+	s_friend_clan_id clan_id;
+	word name[48];
+	byte state_data_size;
+	byte state_data[4];
+	byte unknowna1[0xa4 - 0xa1];
+};
+
 class c_online_task_screen;
-struct s_friend;
 
 /* Closes the screen's task and keeps the result it ended with for the error dialog. */
 void __fastcall online_task_screen_dispose_task(c_online_task_screen *screen);
@@ -85,8 +135,8 @@ bool __fastcall friends_list_contains(XUID const *xuid);
 /* This lookup includes clan invitation senders as well as members. */
 bool __fastcall clan_members_list_contains(XUID const *xuid);
 
-/* Tells whether the user leads the clan and no other listed member of it has the leader's rank, 3. xuid is
-   the id of the clan. In an entry of the list, 0xa4 is the rank and 0x30 the clan. */
+/* Tells whether the user leads the clan and no other listed member of it has the leader's rank. xuid is
+   the id of the clan. */
 bool __fastcall clan_user_is_only_leader(long index, XUID const *xuid);
 
 void __fastcall title_name_get(WCHAR *name, long name_length, DWORD title_id);
@@ -95,22 +145,20 @@ void __fastcall title_name_get(WCHAR *name, long name_length, DWORD title_id);
    the clan members are only emptied. */
 void __fastcall friends_list_reset(bool dispose);
 
-/* Gets the name of a clan rank, 0 to 3, where 3 is the leader. */
-void __fastcall clan_rank_get_name(long state, word *buffer);
+/* Gets the name of an e_clan_rank. */
+void __fastcall clan_rank_get_name(long rank, word *buffer);
 
 /* Turns an entry of the friends or the clan members list back into a friend of the online service. */
 void __fastcall friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
 
 /* Collects what the two lists know of a user. on_clan_members_list tells that the user is on the clan members list,
-   whose flags are added unless the user is a friend already, without an open friend request (0x30).
+   whose flags are added unless the user is a friend already, without an open friend request.
    in_session tells that the user is in a game session. friend_record may be NULL. */
 void __fastcall friends_lists_get_user(
 	XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags, DWORD *title_id,
 	bool *in_session, XONLINE_FRIEND *friend_record);
 
-/* Makes the lists for the user of a controller and starts the tasks that fill them. There is room for 100
-   friends and the empty entry, and for 100 clan members, 20 senders of clan invitations and the empty
-   entry. */
+/* Makes the lists for the user of a controller and starts the tasks that fill them. */
 void __fastcall friends_lists_create(long controller_index);
 
 /* Updates the two lists while the user of the controller is signed in online. */

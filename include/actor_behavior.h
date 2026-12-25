@@ -8,6 +8,19 @@
 #include "slot_handler.h"
 #include "layout_checks.h"
 
+enum
+{
+	_slot_with_callbacks = 2,
+	k_initial_decision_stamp = -2
+};
+
+enum
+{
+	_actor_aim_requested = 2,
+	_actor_aim_while_moving = 3,
+	_actor_aim_to_fire = 4
+};
+
 // Indices in g_actor_behavior_handler_table.
 enum
 {
@@ -27,8 +40,11 @@ enum
 	_behavior_joint_search = 0x1b,
 	_behavior_cover_group = 0x2a,
 	_behavior_take_cover = 0x2b,
+	_behavior_peek = 0x2c,
 	_behavior_dive_trigger = 0x2f,
+	_behavior_cover_regroup = 0x36,
 	_behavior_retreat_group = 0x38,
+	_behavior_retreat = 0x3a,
 	_behavior_retreat_leader = 0x3e,
 	_behavior_retreat_casualty = 0x3f,
 	_behavior_retreat_surprise = 0x43,
@@ -37,6 +53,7 @@ enum
 	_behavior_vehicle_reentry = 0x4e,
 	_behavior_vehicle_seek = 0x4f,
 	_behavior_vehicle_combat = 0x51,
+	_behavior_vehicle_reposition = 0x54,
 	_behavior_vehicle_flip = 0x5d,
 	_behavior_vehicle_crouch = 0x5e,
 	_behavior_vehicle_patrol = 0x5f,
@@ -75,18 +92,42 @@ struct s_command_script_behavior_state
 };
 CHECK_SIZE(s_command_script_behavior_state, 0x40);
 
-/* behavior type 0x3a: the actor retreats to a firing position */
+// Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
+struct s_actor_retreat_route
+{
+	short forced_retreat_ticks;
+	union { byte search_flag_byte; bool search_flag; };
+	bool needs_new_position;
+	s_reference destination_reference;
+	bool can_reuse_position;
+	bool has_given_up;
+	bool has_reached_safety;
+	byte unknown0b;
+	long elapsed_ticks;
+	long threat_actor_index;
+	bool is_initialized;
+	byte unknown15;
+	short dialogue_delay_ticks;
+	byte unknown18[0x34 - 0x18];
+};
+CHECK_SIZE(s_actor_retreat_route, 0x34);
+
 struct s_retreat_slot_state
 {
 	s_slot_header header;
-	byte unknown0c[3];
-	bool gave_up;           /* set when the position is dropped */
-	s_reference reference;  /* g_firing_position_none when there is none */
-	bool reference_flag;    /* copied to the actor's can_reuse_firing_position */
-	byte unknown15[0x40 - 0x15];
+	s_actor_retreat_route route;
 };
 CHECK_SIZE(s_retreat_slot_state, 0x40);
-CHECK_OFFSET(s_retreat_slot_state, reference, 0x10);
+CHECK_OFFSET(s_retreat_slot_state, route.forced_retreat_ticks, 0xc);
+CHECK_OFFSET(s_retreat_slot_state, route.needs_new_position, 0xf);
+CHECK_OFFSET(s_retreat_slot_state, route.destination_reference, 0x10);
+CHECK_OFFSET(s_retreat_slot_state, route.can_reuse_position, 0x14);
+CHECK_OFFSET(s_retreat_slot_state, route.has_given_up, 0x15);
+CHECK_OFFSET(s_retreat_slot_state, route.has_reached_safety, 0x16);
+CHECK_OFFSET(s_retreat_slot_state, route.elapsed_ticks, 0x18);
+CHECK_OFFSET(s_retreat_slot_state, route.threat_actor_index, 0x1c);
+CHECK_OFFSET(s_retreat_slot_state, route.is_initialized, 0x20);
+CHECK_OFFSET(s_retreat_slot_state, route.dialogue_delay_ticks, 0x22);
 
 /* In behavior 0x64 the actor faces the fallen ally once it is within 2 units of the destination. */
 struct s_visit_ally_body_slot_state

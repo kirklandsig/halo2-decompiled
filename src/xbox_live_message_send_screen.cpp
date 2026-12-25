@@ -31,8 +31,45 @@
 /* the voice message being recorded: its size in bytes, its data and its length in milliseconds, which the
    voice recording screen fills in */
 dword g_voice_message_size;
-byte g_voice_message_data[0x499a];
+byte g_voice_message_data[k_voice_mail_capacity];
 dword g_voice_message_length;
+
+/* The meter shows the length of the recording. It is full at 15 seconds: this is one over 15000 milliseconds. */
+#define k_voice_meter_per_millisecond 6.6666667e-5f
+
+enum { k_message_text_capacity = 0x100 };
+
+/* The titles of the screen, by what it sends and which list opened it. */
+enum
+{
+	_text_send_title_friend_request = 0x1d0002cc,
+	_text_send_title_game_invite = 0x1b0002ce,
+	_text_send_title_game_invite_to_friends = 0x260002cf,
+	_text_send_title_game_invite_to_clan = 0x280002d0,
+	_text_send_title_clan_invite = 0x1b0002d1,
+	_text_send_title_message = 0x140002d5,
+	_text_send_title_message_to_friends = 0x1f0002d6,
+	_text_send_title_message_to_clan = 0x210002d7
+};
+
+/* What the keyboard starts with, by what the screen sends. */
+enum
+{
+	_text_send_default_game_invite = 0x120002da,
+	_text_send_default_friend_request = 0x130002dc,
+	_text_send_default_clan_invite = 0x110002dd,
+	_text_send_default_message = 0x140002de
+};
+
+enum
+{
+	_text_send_voice_recorded = 0x120002e1,
+	_text_send_no_voice = 0x110002e2,
+
+	_text_send = 0xc0002a6,
+	_text_send_edit_text = 0x13000601,
+	_text_send_record_voice = 0x14000602
+};
 
 /* Makes the screen for a message of a type and puts it in its window. to_gamertag sends to a typed name. */
 // @retail 0x2b8045
@@ -50,41 +87,42 @@ c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, 
 	return screen;
 }
 
-/* The screen's load procedures: one for each type, and for types 1 and 2 another one for a typed name. */
+/* The screen's load procedures: one for each type, and for the friend request and the clan invitation another one for a
+   typed name. */
 // @retail 0x2b8099
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request(s_screen_parameters *parameters)
 {
-	return xbox_live_message_send_screen_new(parameters, 1, false);
+	return xbox_live_message_send_screen_new(parameters, _message_send_friend_request, false);
 }
 
 // @retail 0x2b80a9
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite(s_screen_parameters *parameters)
 {
-	return xbox_live_message_send_screen_new(parameters, 2, false);
+	return xbox_live_message_send_screen_new(parameters, _message_send_clan_invite, false);
 }
 
 // @retail 0x2b80b9
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request_to_gamertag(s_screen_parameters *parameters)
 {
-	return xbox_live_message_send_screen_new(parameters, 1, true);
+	return xbox_live_message_send_screen_new(parameters, _message_send_friend_request, true);
 }
 
 // @retail 0x2b80c9
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite_to_gamertag(s_screen_parameters *parameters)
 {
-	return xbox_live_message_send_screen_new(parameters, 2, true);
+	return xbox_live_message_send_screen_new(parameters, _message_send_clan_invite, true);
 }
 
 // @retail 0x2b80d9
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type3(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_game_invite(s_screen_parameters *parameters)
 {
-	return xbox_live_message_send_screen_new(parameters, 3, false);
+	return xbox_live_message_send_screen_new(parameters, _message_send_game_invite, false);
 }
 
 // @retail 0x2b80e9
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters)
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_message(s_screen_parameters *parameters)
 {
-	return xbox_live_message_send_screen_new(parameters, 4, false);
+	return xbox_live_message_send_screen_new(parameters, _message_send_message, false);
 }
 
 /* Returns the load procedure that makes this screen again. */
@@ -93,21 +131,21 @@ screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 {
 	switch (list.type)
 	{
-	case 1:
-		return list.to_gamertag ? xbox_live_message_send_screen_load_type1_to_gamertag : xbox_live_message_send_screen_load_type1;
-	case 2:
+	case _message_send_friend_request:
+		return list.to_gamertag ? xbox_live_message_send_screen_load_friend_request_to_gamertag : xbox_live_message_send_screen_load_friend_request;
+	case _message_send_clan_invite:
 		if (list.to_gamertag)
 		{
-			return xbox_live_message_send_screen_load_type2_to_gamertag;
+			return xbox_live_message_send_screen_load_clan_invite_to_gamertag;
 		}
 		else
 		{
-			return xbox_live_message_send_screen_load_type2;
+			return xbox_live_message_send_screen_load_clan_invite;
 		}
-	case 3:
-		return xbox_live_message_send_screen_load_type3;
-	case 4:
-		return xbox_live_message_send_screen_load_type4;
+	case _message_send_game_invite:
+		return xbox_live_message_send_screen_load_game_invite;
+	case _message_send_message:
+		return xbox_live_message_send_screen_load_message;
 	}
 	return 0;
 }
@@ -117,7 +155,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 	c_screen_with_menu(0xd7, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
-	opener = 0;
+	opener = _message_send_from_player;
 	sent = false;
 }
 
@@ -129,12 +167,14 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
 {
 	if (sent)
+	{
 		return sent;
+	}
 	return c_ui_screen::handle_event(event);
 }
 
 /* Updates the title, the text and the recording's meter, which is full at 15 seconds. After a send attempt,
-   only task states 0 and 1 delay the closing animation. A missing or failed task allows it to start. */
+   only a task that is still at work delays the closing animation. A missing or failed task allows it to start. */
 // @retail 0x2b81cb
 void c_xbox_live_message_send_screen::update_tree()
 {
@@ -144,27 +184,39 @@ void c_xbox_live_message_send_screen::update_tree()
 
 	switch (list.type)
 	{
-	case 1:
-		((c_label_widget_base *)&title)->widget_text_set_from_screen(0x1d0002cc);
+	case _message_send_friend_request:
+		((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_friend_request);
 		break;
-	case 2:
-		((c_label_widget_base *)&title)->widget_text_set_from_screen(0x1b0002d1);
+	case _message_send_clan_invite:
+		((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_clan_invite);
 		break;
-	case 3:
-		if (opener == 1)
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(0x260002cf);
-		else if (opener == 2)
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(0x280002d0);
+	case _message_send_game_invite:
+		if (opener == _message_send_from_friends_options)
+		{
+			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_game_invite_to_friends);
+		}
+		else if (opener == _message_send_from_clan_options)
+		{
+			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_game_invite_to_clan);
+		}
 		else
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(0x1b0002ce);
+		{
+			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_game_invite);
+		}
 		break;
 	default:
-		if (opener == 1)
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(0x1f0002d6);
-		else if (opener == 2)
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(0x210002d7);
+		if (opener == _message_send_from_friends_options)
+		{
+			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_message_to_friends);
+		}
+		else if (opener == _message_send_from_clan_options)
+		{
+			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_message_to_clan);
+		}
 		else
-			((c_label_widget_base *)&title)->widget_text_set_from_screen(0x140002d5);
+		{
+			((c_label_widget_base *)&title)->widget_text_set_from_screen(_text_send_title_message);
+		}
 		break;
 	}
 	if (text)
@@ -173,31 +225,35 @@ void c_xbox_live_message_send_screen::update_tree()
 	}
 	if (meter)
 	{
-		meter->fill_fraction = (real)g_voice_message_length * 6.6666667e-5f;
+		meter->fill_fraction = (real)g_voice_message_length * k_voice_meter_per_millisecond;
 	}
 	if (length_text)
 	{
 		if (g_voice_message_length > 0)
-			length_text->widget_text_set_from_screen(0x120002e1);
+		{
+			length_text->widget_text_set_from_screen(_text_send_voice_recorded);
+		}
 		else
-			length_text->widget_text_set_from_screen(0x110002e2);
+		{
+			length_text->widget_text_set_from_screen(_text_send_no_voice);
+		}
 	}
 	c_ui_widget::update_tree();
-	if (sent && !ANIMATION_FLAG(animation, 1))
+	if (sent && !ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		if (list.task_index != NONE)
 		{
 			switch (online_task_poll(list.task_index))
 			{
-			case 0:
+			case _online_task_started:
 				return;
-			case 1:
+			case _online_task_has_first_results:
 				return;
 			default:
 				break;
 			}
 		}
-		start_animation(3);
+		start_animation(_widget_animation_close);
 	}
 }
 
@@ -205,7 +261,7 @@ void c_xbox_live_message_send_screen::update_tree()
 // @retail 0x2b7b48
 c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 	c_ui_item_list(user_flags),
-	type(4),
+	type(_message_send_message),
 	block(0),
 	recipients(0),
 	recipient_count(0),
@@ -213,20 +269,20 @@ c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 	to_gamertag(false),
 	handler(this, (list_item_method)&c_xbox_live_message_send_list::handle_item)
 {
-	bool online;
+	bool can_use_voice;
 
 	text[0] = 0;
 	memset(g_voice_message_data, 0, sizeof(g_voice_message_data));
 	g_voice_message_size = 0;
 	g_voice_message_length = 0;
-	data = user_interface_data_new("xbox live message send list", 3, 4);
+	data = user_interface_data_new("xbox live message send list", k_message_send_item_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
-	online = player_slot_can_use_voice(get_controller_index());
-	list_item_add(this, 0);
-	if (online)
+	can_use_voice = player_slot_can_use_voice(get_controller_index());
+	list_item_add(this, _message_send_item_send);
+	if (can_use_voice)
 	{
-		list_item_add(this, 1);
-		list_item_add(this, 2);
+		list_item_add(this, _message_send_item_edit_text);
+		list_item_add(this, _message_send_item_record_voice);
 	}
 	delegate_register(&item_handlers, &handler);
 }
@@ -268,15 +324,15 @@ void c_xbox_live_message_send_list::initialize()
 // @retail 0x2b7d00
 void c_xbox_live_message_send_list::bind_item_row(c_ui_widget *widget, long index)
 {
-	s_list_item_text table[3];
+	s_list_item_text table[k_message_send_item_count];
 
 	table[0].item = _message_send_item_send;
-	table[0].string_handle = 0xc0002a6;
+	table[0].string_handle = _text_send;
 	table[1].item = _message_send_item_edit_text;
-	table[1].string_handle = 0x13000601;
+	table[1].string_handle = _text_send_edit_text;
 	table[2].item = _message_send_item_record_voice;
-	table[2].string_handle = 0x14000602;
-	list_item_set_table_text(this, widget, table, 0, 3);
+	table[2].string_handle = _text_send_record_voice;
+	list_item_set_table_text(this, widget, table, 0, k_message_send_item_count);
 }
 
 /* Runs the chosen item, or only plays a sound if the screen is marked sent or nobody is logged on. */
@@ -303,7 +359,7 @@ void c_xbox_live_message_send_list::handle_item(s_controller_reference **control
 	}
 	else
 	{
-		ui_play_sound(2);
+		ui_play_sound(_ui_sound_error);
 	}
 }
 
@@ -313,7 +369,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 {
 	unsigned long length = 0;
 
-	while (length < 0x100 && text[length])
+	while (length < k_message_text_capacity && text[length])
 	{
 		length++;
 	}
@@ -321,7 +377,7 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 	{
 		set_default_text();
 	}
-	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text, 0x100);
+	virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_message_text, text, k_message_text_capacity);
 }
 
 /* Drops the last recording and opens the voice recording screen, if the controller's user can talk. */
@@ -348,7 +404,7 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 	}
 	else
 	{
-		ui_play_sound(2);
+		ui_play_sound(_ui_sound_error);
 	}
 }
 
@@ -364,6 +420,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	s_target_player_selection selection;
 	s_target_player_selection gamertag_selection;
 
+	/* who gets it */
 	if (recipients && recipient_count > 0)
 	{
 		message_recipients = recipients;
@@ -377,19 +434,25 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		xuid = 0;
 		switch (selection.type)
 		{
-		case 1:
+		case _target_player_user:
 			xuid = &selection.user.xuid;
 			break;
-		case 2:
+		case _target_player_friend:
 			xuid = &selection.friend_record.xuid;
 			break;
 		}
 		message_recipients = xuid;
 		if (xuid && *(unsigned __int64 *)xuid)
+		{
 			count = 1;
+		}
 		else
+		{
 			count = 0;
+		}
 	}
+
+	/* the message itself */
 	voice = false;
 	if (g_voice_message_size > 0 && g_voice_message_length > 0 && voice_data_is_wave((const long *)g_voice_message_data, g_voice_message_size))
 	{
@@ -399,9 +462,9 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	{
 		long task;
 
-		if (type == 4 && !text[0] && !voice)
+		if (type == _message_send_message && !text[0] && !voice)
 		{
-			ui_play_sound(2);
+			ui_play_sound(_ui_sound_error);
 			return;
 		}
 		online_message_block_set_text(block, (const wchar_t *)text);
@@ -429,24 +492,24 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 // @retail 0x2b7fc5
 void c_xbox_live_message_send_list::set_default_text()
 {
-	word buffer[0x100];
+	word buffer[k_message_text_capacity];
 
 	buffer[0] = 0;
 	switch (type)
 	{
-	case 1:
-		((c_widget *)get_screen())->screen_get_string(0x130002dc, buffer);
+	case _message_send_friend_request:
+		((c_widget *)get_screen())->screen_get_string(_text_send_default_friend_request, buffer);
 		break;
-	case 2:
-		((c_widget *)get_screen())->screen_get_string(0x110002dd, buffer);
+	case _message_send_clan_invite:
+		((c_widget *)get_screen())->screen_get_string(_text_send_default_clan_invite, buffer);
 		break;
-	case 3:
-		((c_widget *)get_screen())->screen_get_string(0x120002da, buffer);
+	case _message_send_game_invite:
+		((c_widget *)get_screen())->screen_get_string(_text_send_default_game_invite, buffer);
 		break;
 	default:
-		((c_widget *)get_screen())->screen_get_string(0x140002de, buffer);
+		((c_widget *)get_screen())->screen_get_string(_text_send_default_message, buffer);
 		break;
 	}
-	unicode_string_copy(text, buffer, 0x100);
-	parse_text_substitutions(text, 0x100);
+	unicode_string_copy(text, buffer, k_message_text_capacity);
+	parse_text_substitutions(text, k_message_text_capacity);
 }

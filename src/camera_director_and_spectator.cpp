@@ -612,12 +612,30 @@ PRIVATE __forceinline void camera_spectator_set_channel(s_observer_command *comm
 {
 	switch (channel)
 	{
-	case _camera_channel_position: command->channel_timers[_camera_channel_position] = timer; command->channel_flags[_camera_channel_position] = flags; break;
-	case _camera_channel_offset: command->channel_timers[_camera_channel_offset] = timer; command->channel_flags[_camera_channel_offset] = flags; break;
-	case _camera_channel_screen_shift: command->channel_timers[_camera_channel_screen_shift] = timer; command->channel_flags[_camera_channel_screen_shift] = flags; break;
-	case _camera_channel_distance: command->channel_timers[_camera_channel_distance] = timer; command->channel_flags[_camera_channel_distance] = flags; break;
-	case _camera_channel_field_of_view: command->channel_timers[_camera_channel_field_of_view] = timer; command->channel_flags[_camera_channel_field_of_view] = flags; break;
-	case _camera_channel_orientation: command->channel_timers[_camera_channel_orientation] = timer; command->channel_flags[_camera_channel_orientation] = flags; break;
+	case _camera_channel_position:
+		command->channel_timers[_camera_channel_position] = timer;
+		command->channel_flags[_camera_channel_position] = flags;
+		break;
+	case _camera_channel_offset:
+		command->channel_timers[_camera_channel_offset] = timer;
+		command->channel_flags[_camera_channel_offset] = flags;
+		break;
+	case _camera_channel_screen_shift:
+		command->channel_timers[_camera_channel_screen_shift] = timer;
+		command->channel_flags[_camera_channel_screen_shift] = flags;
+		break;
+	case _camera_channel_distance:
+		command->channel_timers[_camera_channel_distance] = timer;
+		command->channel_flags[_camera_channel_distance] = flags;
+		break;
+	case _camera_channel_field_of_view:
+		command->channel_timers[_camera_channel_field_of_view] = timer;
+		command->channel_flags[_camera_channel_field_of_view] = flags;
+		break;
+	case _camera_channel_orientation:
+		command->channel_timers[_camera_channel_orientation] = timer;
+		command->channel_flags[_camera_channel_orientation] = flags;
+		break;
 	}
 }
 

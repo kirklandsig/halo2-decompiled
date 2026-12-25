@@ -1,11 +1,11 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-/* The forces that the ground puts on a vehicle: the lift of its hover points and the support and friction of
-   its contacts, such as wheels. It also keeps the impact effects of the contacts up to date. */
+// Hover markers supply lift. Friction points such as wheels support the vehicle and produce slip effects.
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_time_step.h"
 #include "data_array.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "havok_components.h"
 #include "physics_globals.h"
@@ -13,10 +13,10 @@
 #include "havok_component_impact_list.h"
 #include "havok_contact_queries.h"
 #include "vehicle_ray.h"
-#include "normalize3d.h"
 #include "vector_products.h"
 #include "vector2f_products.h"
-#include "interpolate_linear.h"
+#include "object_script_values.h"
+#include "bitstream_vectors.h"
 #include <math.h>
 #include "vehicle_ground_forces.h"
 #include "game_state_module_callbacks.h"
@@ -24,7 +24,6 @@
 #include "game_time_and_random.h"
 #include "object_queries.h"
 #include "curve_tables.h"
-#include "render_light_setup.h"
 #include "fullscreen_passes.h"
 #include "vehicles.h"
 #include "vehicle_contact_impacts.h"
@@ -34,163 +33,26 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 #define ABSOLUTE(n) ((n) >= 0.0f ? (n) : 0.0f - (n))
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-/* Compression is full within radius and falls to zero over the next height units. Its square scales
-   the gravity term. The vertical component of the vehicle's up axis scales the damped lift between
-   slope_none and slope_full. */
-struct s_hover_point_definition
+enum
 {
-	long name;
-	dword flags;
-	real strength;
-	real offset;
-	real height;
-	real damping;
-	real slope_full;
-	real slope_none;
-	real radius;
-	byte unknown24[0x4c - 0x24];
+	k_shared_impact_capacity = 32,
+	_hover_noise_curve = 8
 };
 
-struct s_friction_point_flags
-{
-	dword bit0 : 1;
-	dword powered : 1;
-	dword unknown : 30;
-};
-
-/* Sliding starts when slip exceeds sliding_speed. Braking or locking counts all motion along the
-   surface as slip for this test. Only braking selects the brake threshold and friction values. */
-struct s_friction_point_definition
-{
-	long name;
-	s_friction_point_flags flags;
-	real mass_fraction;
-	real radius;
-	real damaged_radius;
-	byte unknown14[4];
-	real sliding_speed;
-	real brake_sliding_friction;
-	real brake_friction;
-	real brake_sliding_speed;
-	byte unknown28[0x40 - 0x28];
-	c_surface_material_index material;
-	byte unknown42[0x4c - 0x42];
-};
-
-/* The physics part of the vehicle's definition. A contact at rest that is pressed in by ground_depth carries
-   the whole weight of the vehicle. Contacts have full grip on ground whose normal has an up component of
-   slope_full or more, and none at slope_none or less. */
-struct s_hover_definition
-{
-	dword flags;
-	real ground_friction;
-	real ground_depth;
-	real ground_damping;
-	real ground_sliding_friction;
-	real slope_full;
-	real slope_none;
-	byte unknown1c[0x2c - 0x1c];
-	real bank_lift;
-	real bank_scale;
-	byte unknown34[8];
-	long point_count;
-	s_hover_point_definition *points;
-	long contact_count;
-	s_friction_point_definition *contacts;
-};
-
-/* What a hover point and a contact of the physics state have in common. offset is measured from the center of
-   mass. */
-struct s_physics_point
-{
-	transform4x3f matrix;
-	point3f position;
-	vector3f offset;
-	vector3f velocity;
-	vector3f force;
-	vector3f torque;
-};
-
-/* A hover point of the physics state. active is set for points on the root node, side is how far the point
-   lies to the left of its node, and wobble is the share of the lift that noise can take away. */
-struct s_hover_point
-{
-	s_physics_point base;
-	byte unknown70[0x80 - 0x70];
-	bool touching;
-	bool active;
-	byte unknown82[0x88 - 0x82];
-	real side;
-	byte unknown8c[4];
-	vector3f lift;
-	real driver_power_scale;
-	real wobble;
-	real compression;
-};
-CHECK_SIZE(s_hover_point, 0xa8);
-
-/* speed is the signed rolling speed, supplied by the drive for powered contacts and measured along
-   the ground for others. slip is the speed relative to the surface after subtracting rolling. */
-struct s_friction_point
-{
-	s_physics_point base;
-	bool surface_moving;
-	byte unknown71[3];
-	vector3f ground_velocity;
-	bool touching;
-	bool sliding;
-	bool braking;
-	bool locked;
-	real compression;
-	real load;
-	real speed;
-	real slip;
-	vector3f support;
-	vector3f normal;
-	long contact_handle;
-	c_surface_material_index material;
-	byte unknownb2;
-	bool destroyed;
-	byte unknownb4[0xd8 - 0xb4];
-};
-CHECK_SIZE(s_friction_point, 0xd8);
-
-/* The vehicle's physics state, which vehicle_prepare_physics_state fills. lean is the sideways control input,
-   steering an angle in radians, and engine_load_torque the load that the ground puts on the engine. */
-struct s_vehicle_physics_state
-{
-	long object_index;
-	s_hover_definition *definition;
-	transform4x3f matrix;
-	byte unknown3c[0x60 - 0x3c];
-	point3f mass_center;
-	real mass;
-	real engine_load_torque;
-	real throttle;
-	real lean;
-	byte unknown7c[0x8c - 0x7c];
-	real steering;
-	s_hover_point points[16];
-	s_friction_point contacts[16];
-};
-
-struct s_hover_object
-{
-	byte unknown00[0x70];
-	vector3f forward;
-	vector3f up;
-	vector3f velocity;
-	byte unknown94[0xb4 - 0x94];
-	long component_index;
-};
-
-struct s_hover_object_header
-{
-	byte unknown00[8];
-	s_hover_object *object;
-};
+#define k_bank_steering_scale 0.31830987f
+#define k_bank_dead_zone 0.1f
+#define k_slope_step_threshold 0.001f
+#define k_last_point_rate_bonus 0.10000002384185791f
+#define k_hover_noise_base_rate 0.9f
+#define k_hover_noise_rate 0.3f
+#define k_hover_noise_phase_step 42.0f
+#define k_hover_noise_range 0.55f
+#define k_hover_noise_bias 0.45f
+#define k_minimum_body_mass_ratio 0.0625f
+#define k_maximum_body_mass_ratio 16.0f
+#define k_minimum_push_limit 8.0f
+#define k_ground_friction_scale 0.9f
 
 struct s_impact
 {
@@ -213,11 +75,6 @@ public:
 	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
 };
 
-inline s_hover_object *hover_object_get(long object_index)
-{
-	return ((s_hover_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-}
-
 inline s_impact *impact_get(long impact_index)
 {
 	return &((s_impact *)g_impacts->data)[impact_index & 0xffff];
@@ -230,69 +87,69 @@ static inline real real_pin(real value, real minimum, real maximum)
 }
 
 /* The order of products and sums in these vector helpers matches the original's code. */
-static inline real dot3f_kj_i(vector3f const *a, vector3f const *b)
+static inline real dot3f_kj_i(vector3f const *first, vector3f const *second)
 {
-	return (a->k * b->k + a->j * b->j) + a->i * b->i;
+	return (first->k * second->k + first->j * second->j) + first->i * second->i;
 }
 
-static inline real contact_dot(vector3f const *a, vector3f const *b)
+static inline real contact_dot(vector3f const *first, vector3f const *second)
 {
-	real result = a->j * b->j + a->k * b->k;
-	return result + a->i * b->i;
+	real result = first->j * second->j + first->k * second->k;
+	return result + first->i * second->i;
 }
 
-static inline real contact_dot_ikj(vector3f const *a, vector3f const *b)
+static inline real contact_dot_ikj(vector3f const *first, vector3f const *second)
 {
-	real sum = a->i * b->i;
-	return sum + a->k * b->k + a->j * b->j;
+	real sum = first->i * second->i;
+	return sum + first->k * second->k + first->j * second->j;
 }
 
-static inline real contact_dot_split(vector3f const *a, vector3f const *b)
+static inline real contact_dot_split(vector3f const *first, vector3f const *second)
 {
-	real result = dot_product2d((vector2f const *)&b->j, (vector2f const *)&a->j);
-	result += a->i * b->i;
+	real result = dot_product2d((vector2f const *)&second->j, (vector2f const *)&first->j);
+	result += first->i * second->i;
 	return result;
 }
 
-/* The result may overwrite v. */
-static __inline vector3f *contact_scale(vector3f const *v, real s, vector3f *result)
+// Save each component before writing it. The result can replace the input.
+static __inline vector3f *contact_scale(vector3f const *vector, real scale, vector3f *result)
 {
-	real ai = v->i;
-	real i = ai * s;
+	real source_i = vector->i;
+	real i = source_i * scale;
 	result->i = i;
-	real aj = v->j;
-	real j = s * aj;
+	real source_j = vector->j;
+	real j = scale * source_j;
 	result->j = j;
-	real ak = v->k;
-	real k = s * ak;
+	real source_k = vector->k;
+	real k = scale * source_k;
 	result->k = k;
 	return result;
 }
 
-static inline void contact_offset(point3f const *p0, point3f const *p1, vector3f *out)
+static inline void contact_offset(point3f const *start, point3f const *end, vector3f *out)
 {
-	real i = p1->x - p0->x;
+	real i = end->x - start->x;
 	out->i = i;
-	real j = p1->y - p0->y;
+	real j = end->y - start->y;
 	out->j = j;
-	real k = p1->z - p0->z;
+	real k = end->z - start->z;
 	out->k = k;
 }
 
 /* The cross product may overwrite either input. */
-static inline void contact_cross(vector3f const *a, vector3f const *b, vector3f *result)
+static inline void contact_cross(vector3f const *first, vector3f const *second, vector3f *result)
 {
-	real k = a->i * b->j - a->j * b->i;
-	real j = a->k * b->i - a->i * b->k;
-	real i = a->j * b->k - a->k * b->j;
+	real k = first->i * second->j - first->j * second->i;
+	real j = first->k * second->i - first->i * second->k;
+	real i = first->j * second->k - first->k * second->j;
 
 	vector3f_assign(result, i, j, k);
 }
 
 /* The sum may overwrite either input. */
-static inline void contact_add(vector3f const *a, vector3f const *b, vector3f *result)
+static inline void contact_add(vector3f const *first, vector3f const *second, vector3f *result)
 {
-	vector3f_add_scaled(a, b, 1.0f, result);
+	vector3f_add_scaled(first, second, 1.0f, result);
 }
 
 /* Splits the vector into components parallel and perpendicular to the unit normal. */
@@ -304,52 +161,53 @@ static inline void contact_split(vector3f const *vector, vector3f const *normal,
 	contact_offset((point3f const *)along, (point3f const *)vector, rest);
 }
 
-/* Scales v to unit length and returns its old length. A vector shorter than 0.0001 is kept and gives 0. */
-static __inline real contact_normalize(vector3f *v)
+// Return the original length, or zero for a vector too short to normalize.
+static __inline real contact_normalize(vector3f *vector)
 {
 #if GAME_BUILD
 	/* On the PC, calling contact_dot would round the sum before the square root. */
 #ifdef PORT_X86_IN_C_H
 	// Keep the order in contact_dot on ARM and the existing x86 rounding on PC.
-	real m = (real)sqrt(v->j * v->j + v->k * v->k + v->i * v->i);
+	real length = (real)sqrt(vector->j * vector->j + vector->k * vector->k + vector->i * vector->i);
 #else
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
+	real length = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
 #endif
 #else
-	real m = (real)sqrt(contact_dot(v, v));
+	real length = (real)sqrt(contact_dot(vector, vector));
 #endif
-	if (!(fabs(m) < 0.0001f))
-		contact_scale(v, 1.f / m, v);
+	if (!(fabs(length) < k_real_epsilon))
+		contact_scale(vector, 1.f / length, vector);
 	else
-		m = 0.f;
-	return m;
+		length = 0.f;
+	return length;
 }
 
 /* The sum uses a different order to match the original's code. */
-static inline real contact_normalize_direction(vector3f *v)
+static inline real contact_normalize_direction(vector3f *vector)
 {
-	real m = (real)sqrt(v->j * v->j + (v->i * v->i + v->k * v->k));
-	if (!(fabs(m) < 0.0001f))
-		contact_scale(v, 1.f / m, v);
+	real length = (real)sqrt(vector->j * vector->j + (vector->i * vector->i + vector->k * vector->k));
+	if (!(fabs(length) < k_real_epsilon))
+		contact_scale(vector, 1.f / length, vector);
 	else
-		m = 0.f;
-	return m;
+		length = 0.f;
+	return length;
 }
 
-// Adds up the forces and torques of all hover points and contacts into linear and angular, and pushes loose
-// bodies that the vehicle stands on. Returns whether the parking brake may hold the vehicle: more than half
-// of its intact contacts grip, none is on a moving surface, and the vehicle is not tilted too far.
+// Accumulate lift, support and friction. Parking requires a majority of intact contacts
+// to grip, no moving surface and a sufficiently upright vehicle.
 // @retail 0x206090
 bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
 {
-	s_hover_object *object = hover_object_get(state->object_index);
-	s_hover_definition *definition = state->definition;
-	s_havok_component *component = havok_component_get(object->component_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(state->object_index);
+	s_vehicle_physics_definition *definition = state->definition;
+	s_havok_component *component = havok_component_get(object->havok_component_index);
 	vector3f linear_velocity, angular_velocity;
 
 	object_root_read_velocities(state->object_index, &linear_velocity, &angular_velocity);
 	*linear = *g_real_math_zero_vector3d;
 	*angular = *g_real_math_zero_vector3d;
+
+	// The vehicle's rotation gives each hover marker a different vertical speed.
 	for (long i = 0; i < definition->point_count; i++)
 	{
 		s_hover_point *point = &state->points[i];
@@ -364,26 +222,27 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		   The extra block matches the original's code. */
 		{
 			real radius = point_definition->radius;
-			real side = point->side;
+			real side = point->node_local_position.y;
 			real height = point_definition->height;
-			real bank = PIN(definition->bank_scale * state->steering * 0.31830987f, -1.0f, 1.0f);
+			real bank = PIN(definition->bank_scale * state->steering * k_bank_steering_scale, -1.0f, 1.0f);
 			bank = (state->throttle >= 0.0f ? -1.0f : 1.0f) * bank;
 			real lean = 0.0f - state->lean * side;
 			bank = (bank * bank) * (real)(bank != 0.0f ? (bank < 0.0f ? -1 : 1) : 0) * side;
 			real tip = ABSOLUTE(lean) > ABSOLUTE(bank) ? lean : bank;
-			tip = tip > 0.0f ? real_pin(tip - 0.1f, 0.0f, 1.0f) : real_pin(tip + 0.1f, -1.0f, 0.0f);
+			tip = tip > 0.0f ? real_pin(tip - k_bank_dead_zone, 0.0f, 1.0f) : real_pin(tip + k_bank_dead_zone, -1.0f, 0.0f);
 			real scale = definition->bank_lift * tip + 1.0f;
 			radius *= scale;
 			height *= scale;
 			s_vehicle_ray ray;
 
+			// Probe downward along the adjusted reach of a root marker.
 			contact_scale(g_real_math_down3d, radius + height, &ray.vector);
 			ray.point = point->base.position;
 			if (point->active)
 			{
-				if (object->component_index != NONE)
+				if (object->havok_component_index != NONE)
 				{
-					s_havok_component *world_component = havok_component_get(object->component_index);
+					s_havok_component *world_component = havok_component_get(object->havok_component_index);
 
 					if (TEST_FIELD_BIT(world_component->is_in_world) && world_component->query_bounds_volume &&
 						((c_havok_bounds_volume_ray_query *)world_component->query_bounds_volume)->havok_bounded_ray_find_nearest(&ray, NONE))
@@ -396,8 +255,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 						/* Thresholds less than 0.001 apart switch lift on only above slope_none.
 						   The repeated test matches the original's code. */
-						if (((full - none) >= 0.0f ? (full - none) : -(full - none)) < 0.001f ||
-							((none - full) >= 0.0f ? (none - full) : -(none - full)) < 0.001f)
+						if (((full - none) >= 0.0f ? (full - none) : -(full - none)) < k_slope_step_threshold ||
+							((none - full) >= 0.0f ? (none - full) : -(none - full)) < k_slope_step_threshold)
 						{
 							if (slope <= none)
 								tilt = 0.0f;
@@ -423,15 +282,17 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 								tilt = (none - slope) / (none - full);
 						}
 						real compression = distance > 0.0f ? 1.0f - distance / height : 1.0f;
-						real force = (physics_gravity_get() * compression * compression - point_definition->damping * dot3f_kj_i(&point->base.velocity, &ray.normal)) *
+						real force = (physics_gravity_get() * compression * compression -
+							point_definition->damping * dot3f_kj_i(&point->base.velocity, &ray.normal)) *
 							point->driver_power_scale * point_definition->strength * state->mass * tilt;
-						/* Noise weakens the lift. The division is one of whole numbers, as in the original:
-						   it gives 1 for the last point and 0 for all others. */
+
+						// Integer division gives only the last point the higher noise rate.
 						if (point->wobble > 0.0f)
 						{
-							real phase = (((i + 1) / definition->point_count) * 0.10000002384185791f + 0.9f) *
-								game_time_clock_tick_count() * component_time_step() * 0.3f + i * 42.0f;
-							force *= 1.0f - point->wobble * (curve_evaluate_periodic(8, phase) * 0.55f + 0.45f);
+							real phase = (((i + 1) / definition->point_count) * k_last_point_rate_bonus + k_hover_noise_base_rate) *
+								game_time_clock_tick_count() * component_time_step() * k_hover_noise_rate + i * k_hover_noise_phase_step;
+							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_hover_noise_curve, phase) *
+								k_hover_noise_range + k_hover_noise_bias);
 						}
 						vector3f_add_scaled(&point->lift, &ray.normal, force, &point->lift);
 						point->touching = true;
@@ -445,20 +306,24 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		contact_add(linear, &point->base.force, linear);
 		contact_add(angular, &point->base.torque, angular);
 	}
-	long gripping_count = 0, contact_count = 0, found_count = 0;
-	bool on_surface = false;
-	long found[32];
-	s_query_batch_result results[16];
+
+	// Query all wheels together. Destroyed wheels do not count toward the parking brake.
+	long gripping_count = 0;
+	long contact_count = 0;
+	long shared_sound_count = 0;
+	bool on_moving_surface = false;
+	long shared_sounds[k_shared_impact_capacity];
+	s_query_batch_result results[k_vehicle_contact_capacity];
 
 	if (definition->contact_count > 0)
-		havok_component_query_ground_contacts(object->component_index, definition->slope_none, results, definition->contact_count);
+		havok_component_query_ground_contacts(object->havok_component_index, definition->slope_none, results, definition->contact_count);
 	for (long i = 0; i < definition->contact_count; i++)
 	{
 		s_friction_point *contact = &state->contacts[i];
 
 		if (!contact->destroyed)
 		{
-			s_friction_point_definition *contact_definition = &definition->contacts[i];
+			s_friction_point_definition *contact_definition = &definition->friction_points[i];
 			bool powered = TEST_FIELD_BIT(contact_definition->flags.powered);
 			vector3f friction = *g_real_math_zero_vector3d;
 			s_query_batch_result *result = &results[i];
@@ -466,17 +331,20 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			contact_count++;
 			contact_cross(&angular_velocity, &contact->base.offset, &contact->base.velocity);
 			contact_add(&linear_velocity, &contact->base.velocity, &contact->base.velocity);
-			vehicle_apply_contact_result(state, i, (s_vehicle_contact_result const *)result);
+			vehicle_apply_contact_result(state, i, result);
+
+			// Measure slip relative to a moving surface and rule out parking.
 			if (contact->surface_moving)
 			{
 				contact_offset((point3f const *)&contact->ground_velocity, (point3f const *)&contact->base.velocity, &contact->base.velocity);
-				on_surface = true;
+				on_moving_surface = true;
 			}
-			if (contact->compression > 0.0001f)
+			if (contact->compression > k_real_epsilon)
 			{
 				real normal_speed = contact_dot(&contact->base.velocity, &contact->normal);
-				vector3f direction = *g_real_math_up3d;
+				vector3f slip_direction = *g_real_math_up3d;
 
+				// Compression supports the vehicle. Damping opposes movement along the normal.
 				contact->load = (physics_gravity_get() / definition->ground_depth * contact->compression -
 					definition->ground_damping * normal_speed) * state->mass;
 				contact_scale(&contact->normal, contact->load, &contact->support);
@@ -492,11 +360,12 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 						real push_speed = g_game_time_globals->ticks_per_second * normal_speed;
 						hkRigidBody *rigid_body = havok_component_rigid_body_get(body_index, other);
 						real body_mass = MAX(1.0f, rigid_body->m_motion->getMass());
-						real mass = real_pin(body_mass, state->mass * 0.0625f, state->mass * 16.0f);
+						real mass = real_pin(body_mass, state->mass * k_minimum_body_mass_ratio,
+							state->mass * k_maximum_body_mass_ratio);
 						real push = (contact->normal.k + 1.0f) * 0.5f;
 						push = push / mass * contact->load;
 						push *= push;
-						push = MIN(push, MAX(8.0f, push_speed));
+						push = MIN(push, MAX(k_minimum_push_limit, push_speed));
 						vector3f change;
 						push *= component_time_step();
 						contact_scale(&contact->normal, push * -1.0f, &change);
@@ -520,6 +389,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					real into = contact_dot_split(&contact->normal, &contact->base.velocity);
 					contact_scale(&along, into, &along);
 					contact_offset((point3f const *)&along, (point3f const *)&contact->base.velocity, &slide);
+
+					// Powered wheels supply their rolling speed. Free wheels follow the ground.
 					vector3f rolling;
 					if (powered)
 					{
@@ -545,54 +416,63 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					real still_friction = contact->braking ? contact_definition->brake_friction : definition->ground_friction;
 					real motion_speed = stopping ? magnitude3d(&slide) : speed;
 					vector3f const *motion = stopping ? &slide : &slip;
-					real grip = 1.0f - PIN((definition->slope_full - contact->normal.k) / (definition->slope_full - definition->slope_none), 0.0f, 1.0f);
+					real grip = 1.0f - PIN((definition->slope_full - contact->normal.k) /
+						(definition->slope_full - definition->slope_none), 0.0f, 1.0f);
 					bool sliding = motion_speed > sliding_speed;
 					if (sliding)
 					{
-						real coefficient = (real)sqrt(sliding_friction * 0.9f);
+						real coefficient = (real)sqrt(sliding_friction * k_ground_friction_scale);
 						vector3f heading = *motion;
 						contact_normalize(&heading);
 						contact_scale(&heading, 0.0f - (contact_definition->mass_fraction * coefficient * grip) * contact->load, &friction);
 					}
 					else
 					{
-						contact_scale(motion, -(((real)sqrt(still_friction * 0.9f) * contact_definition->mass_fraction * component_time_step() * grip) * contact->load), &friction);
+						contact_scale(motion, -(((real)sqrt(still_friction * k_ground_friction_scale) *
+							contact_definition->mass_fraction * component_time_step() * grip) * contact->load), &friction);
 					}
 					if (sliding)
 						contact->sliding = true;
 					else
 						gripping_count++;
-					direction = slip;
+					slip_direction = slip;
 				}
+
+				// Only contacts above the slope and radius thresholds produce slip effects.
 				contact->touching = true;
-				if (contact_definition->radius > 0.0001f && contact->normal.k > definition->slope_none)
+				if (contact_definition->radius > k_real_epsilon && contact->normal.k > definition->slope_none)
 				{
-					real strength = MAX(0.0f, contact->slip - contact_definition->sliding_speed);
-					if (contact_normalize_direction(&direction) == 0.0f)
-						direction = *g_real_math_up3d;
+					real excess_slip_speed = MAX(0.0f, contact->slip - contact_definition->sliding_speed);
+					if (contact_normalize_direction(&slip_direction) == 0.0f)
+						slip_direction = *g_real_math_up3d;
 					point3f position;
-					point_offset_along_vector(&contact->base.position, &contact->normal, 0.0f - (contact_definition->radius - contact->compression - 0.0001f), &position);
-					s_impact_data data;
-					impact_data_set(&data, false, object->component_index, 0, contact_definition->material, NONE, NONE,
-						contact->material, &position, &contact->normal, i, NULL);
+					point_offset_along_vector(&contact->base.position, &contact->normal,
+						0.0f - (contact_definition->radius - contact->compression - k_real_epsilon), &position);
+					s_impact_data impact_data;
+					// The material is read through a cast to match the original's code. A constructor call changes it.
+					impact_data_set(&impact_data, false, object->havok_component_index, k_vehicle_main_body,
+						contact_definition->material, NONE, NONE, *(c_surface_material_index const *)&contact->material_index,
+						&position, &contact->normal, i, NULL);
 
 					/* Each point has its own impact. Points with the same materials share a sound. */
-					vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
-					data.is_shared_sound = true;
-					long impact_index = vehicle_update_contact_impact(&state->object_index, &data, &direction, strength, contact->braking || contact->locked);
+					vehicle_update_contact_impact(&state->object_index,
+						&impact_data, &slip_direction, excess_slip_speed, contact->braking || contact->locked);
+					impact_data.is_shared_sound = true;
+					long impact_index = vehicle_update_contact_impact(&state->object_index,
+						&impact_data, &slip_direction, excess_slip_speed, contact->braking || contact->locked);
 					if (impact_index != NONE)
 					{
-						bool known = false;
-						for (long k = 0; k < found_count; k++)
+						bool already_listed = false;
+						for (long k = 0; k < shared_sound_count; k++)
 						{
-							if (found[k] == impact_index)
+							if (shared_sounds[k] == impact_index)
 							{
-								known = true;
+								already_listed = true;
 								break;
 							}
 						}
-						if (!known && (dword)found_count < 32)
-							found[found_count++] = impact_index;
+						if (!already_listed && (dword)shared_sound_count < NUMBEROF(shared_sounds))
+							shared_sounds[shared_sound_count++] = impact_index;
 					}
 				}
 			}
@@ -602,6 +482,8 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				/* With preserve true this call does nothing. It matches the original's code. */
 				vehicle_release_contact_impacts(&state->object_index, i, true);
 			}
+
+			// Each contact adds a force and a torque about the center of mass.
 			contact_add(&contact->base.force, &contact->support, &contact->base.force);
 			contact_add(&friction, &contact->base.force, &contact->base.force);
 			contact_cross(&contact->base.offset, &contact->base.force, &contact->base.torque);
@@ -642,9 +524,9 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 		{
 			bool active = false;
 
-			for (long k = 0; k < found_count; k++)
+			for (long k = 0; k < shared_sound_count; k++)
 			{
-				if (found[k] == impact_index)
+				if (shared_sounds[k] == impact_index)
 				{
 					long j = 0;
 					s_havok_impact_list *list = havok_impact_list_get(component->impact_list_index);
@@ -672,6 +554,6 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			}
 		}
 	}
-	return !on_surface && definition->contact_count && gripping_count > (contact_count >> 1) &&
+	return !on_moving_surface && definition->contact_count && gripping_count > (contact_count >> 1) &&
 		state->matrix.up.k > definition->slope_none;
 }

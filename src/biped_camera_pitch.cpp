@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* Moves the eye point of a unit towards the place of its head as the unit looks down. The head's place is a
-   saved offset from the root node, along the horizontal axes of the view. */
+// Looking down draws the eye toward the camera marker, or the head if the marker is absent.
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
-#include "vector_magnitudes.h"
+#include "vector2f_products.h"
+#include "bitstream_vectors.h"
+#include "unit_record.h"
+#include "object_tag_definitions.h"
 #include "slot_handler.h"
 #include <math.h>
 #include "biped_camera_pitch.h"
@@ -13,56 +15,25 @@
 #include "orthonormal_vectors.h"
 #include "curve_tables.h"
 
-/* biped_camera_update_offset saves the head position relative to the root node. */
-struct s_unit_camera_object
+enum
 {
-	long definition_index;
-	byte unknown004[0x116 - 0x4];
-	short node_matrices_offset;
-	byte unknown118[0x3c8 - 0x118];
-	bool has_head_offset;
-	byte unknown3c9[3];
-	point3f head_offset;
+	_camera_pitch_curve = 5
 };
 
-struct s_unit_camera_object_header
-{
-	byte unknown00[8];
-	s_unit_camera_object *object;
-};
+#define k_camera_pitch_straight_down 1.5707964f
 
-/* The camera settings measure downward pitch in radians from the horizon. */
-struct s_unit_camera_definition
+// The port uses this helper name to preserve the rounding of its return value.
+static inline real normalize2d(vector2f *axis)
 {
-	byte unknown000[0x224];
-	real pitch_minimum;
-	real pitch_maximum;
-	real forward_movement_scale;
-	real side_movement_scale;
-	real vertical_movement_scale;
-	real exclusion_distance;
-};
-
-#define CAMERA_OBJECT(index) (((s_unit_camera_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define CAMERA_DEFINITION(index) ((s_unit_camera_definition *)g_tag_instances[(index) & 0xffff].bytes)
-
-/* Returns the old length, or 0 for a vector shorter than 0.0001, which stays unchanged. */
-static inline real normalize2d(vector2f *v)
-{
-	real m = (real)sqrt(v->i * v->i + v->j * v->j);
-	if (!(fabs(m) < 0.0001f))
+	real length = (real)sqrt(axis->i * axis->i + axis->j * axis->j);
+	if (!(fabs(length) < k_real_epsilon))
 	{
-		real inv = 1.f / m;
-		v->i = v->i * inv;
-		v->j = v->j * inv;
-		return m;
+		real inverse_length = 1.f / length;
+		axis->i = axis->i * inverse_length;
+		axis->j = axis->j * inverse_length;
+		return length;
 	}
 	return 0.f;
-}
-
-static inline real dot_product2d(vector2f const *a, vector2f const *b)
-{
-	return a->i * b->i + a->j * b->j;
 }
 
 // For a nearly vertical view, uses the horizontal part of up as forward, reversing it when looking up.
@@ -86,37 +57,36 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 	left2d->j = forward2d->i;
 }
 
-// Moves the eye towards the saved head offset. The movement starts at the definition's minimum pitch and
-// reaches its full scales at the maximum pitch. The target stays at least exclusion_distance in front of the
-// root node. The results of the two vectors_are_orthonormal calls are not used.
+// Downward pitch controls how much of the saved offset to use. The exclusion distance
+// keeps the target in front of the root. Both axis checks discard their results.
 // @retail 0xdf380
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {
-	s_unit_camera_object *unit = CAMERA_OBJECT(unit_index);
-	s_unit_camera_definition *definition = CAMERA_DEFINITION(unit->definition_index);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(unit_index);
+	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 
 	vectors_are_orthonormal(forward, up);
-	if (definition->pitch_maximum > definition->pitch_minimum)
+	if (definition->biped.camera_interpolation_end > definition->biped.camera_interpolation_start)
 	{
-		real range = definition->pitch_maximum - definition->pitch_minimum;
+		real range = definition->biped.camera_interpolation_end - definition->biped.camera_interpolation_start;
 		real pitch;
-		real t;
+		real blend;
 
 		if (-1.0f >= forward->k)
-			pitch = 1.5707964f;
+			pitch = k_camera_pitch_straight_down;
 		else if (0.0f > forward->k)
-			pitch = 1.5707964f - (real)acos(-forward->k);
+			pitch = k_camera_pitch_straight_down - (real)acos(-forward->k);
 		else
 			pitch = 0.0f;
 
-		t = (pitch - definition->pitch_minimum) / range;
-		if (0.0f > t)
-			t = 0.0f;
-		else if (t > 1.0f)
-			t = 1.0f;
-		t = curve_evaluate_transition(t, 5);
+		blend = (pitch - definition->biped.camera_interpolation_start) / range;
+		if (0.0f > blend)
+			blend = 0.0f;
+		else if (blend > 1.0f)
+			blend = 1.0f;
+		blend = curve_evaluate_transition(blend, _camera_pitch_curve);
 
-		if (t > 0.0f && unit->has_head_offset)
+		if (blend > 0.0f && biped->has_camera_offset)
 		{
 			vector2f forward2d;
 			vector2f left2d;
@@ -126,6 +96,7 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			point3f target;
 			vector3f delta;
 
+			// Measure the eye in the same horizontal frame as biped_camera_update_offset.
 			biped_camera_get_horizontal_axes(forward, up, &forward2d, &left2d);
 			origin = &object_node_matrix(object_get(unit_index), 0)->position;
 			offset.i = position->x - origin->x;
@@ -135,14 +106,16 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			local.y = dot_product2d(&left2d, (vector2f const *)&offset);
 			local.z = offset.k;
 
-			target = unit->head_offset;
-			target.x = target.x > definition->exclusion_distance ? target.x : definition->exclusion_distance;
+			// Limit the target before scaling the correction along each axis.
+			target = biped->camera_head_offset;
+			target.x = target.x > definition->biped.camera_exclusion_distance
+				? target.x : definition->biped.camera_exclusion_distance;
 			delta.i = target.x - local.x;
 			delta.j = target.y - local.y;
 			delta.k = target.z - local.z;
-			delta.i = definition->forward_movement_scale * delta.i * t;
-			delta.j = definition->side_movement_scale * delta.j * t;
-			delta.k = definition->vertical_movement_scale * delta.k * t;
+			delta.i = definition->biped.camera_forward_movement_scale * delta.i * blend;
+			delta.j = definition->biped.camera_side_movement_scale * delta.j * blend;
+			delta.k = definition->biped.camera_vertical_movement_scale * delta.k * blend;
 
 			position->x += forward2d.i * delta.i + left2d.i * delta.j;
 			position->y += forward2d.j * delta.i + left2d.j * delta.j;

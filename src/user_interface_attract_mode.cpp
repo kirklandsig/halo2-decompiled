@@ -16,6 +16,14 @@
 #include "window_manager.h"
 #include "main_menu_music.h"
 #include "record_pool.h"
+#include "game_loop.h"
+
+/* The movies on the disc. Any other number means the credits. */
+enum e_disc_movie
+{
+	_disc_movie_attract = 0,
+	_disc_movie_intro
+};
 
 #if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
@@ -26,7 +34,7 @@ extern dword g_window_manager_time_ms;
 bool g_attract_mode_music_allowed = true;
 dword g_attract_mode_delay = 75000;
 
-/* In the main menu (state 3), screen 6 (main menu) or 9 (Press Start) must have focus.
+/* Tells whether the movie should start. Screen 6 (main menu) or 9 (Press Start) must have focus.
    The delay runs from the later of the last input and the last idle timer reset. Map copying
    and open movies block playback. A party session blocks it until this machine starts leaving. */
 // @retail 0x223976
@@ -34,7 +42,7 @@ bool attract_movie_due(void)
 {
 	bool result = false;
 
-	if (game_loop_running() && g_current_game->game_type == 3 && map_copy_is_idle() && !network_session_manager_has_active_party() &&
+	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu && map_copy_is_idle() && !network_session_manager_has_active_party() &&
 		!bink_playback_has_open_movie())
 	{
 		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ? g_attract_mode_idle_start_time : g_window_manager.last_input_time);
@@ -62,15 +70,15 @@ bool attract_mode_movie_path(char *path, char const *name)
 	return true;
 }
 
-/* Writes the path of the attract (0) or intro movie (1), or for any other type of the credits movie. */
+/* Writes the path of the movie that an e_disc_movie names. */
 // @retail 0x223a7d
 bool attract_mode_movie_path_by_type(long type, char *path)
 {
 	switch (type)
 	{
-	case 0:
+	case _disc_movie_attract:
 		return attract_mode_movie_path(path, "attract");
-	case 1:
+	case _disc_movie_intro:
 		return attract_mode_movie_path(path, "intro");
 	default:
 		return attract_mode_movie_path(path, "credits");

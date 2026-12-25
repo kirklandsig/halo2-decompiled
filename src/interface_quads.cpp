@@ -8,7 +8,6 @@
 #include "real_math_types.h"
 #include <string.h>
 #include "interface_quads.h"
-#include "interface_rectangle.h"
 #include "render_device.h"
 
 long g_render_split_screen_layout;
@@ -22,7 +21,16 @@ struct s_short_rectangle_edges
 	short right;
 };
 
-// Black dividers are two pixels wide on a 640 by 480 screen. With three players, only the
+enum
+{
+	k_screen_width = 640,
+	k_screen_height = 480,
+	k_screen_middle_x = k_screen_width / 2,
+	k_screen_middle_y = k_screen_height / 2,
+	k_divider_half_width = 1
+};
+
+// Draws the black lines between the views of several players. With three players, only the
 // bottom half of layout 1 or the right half of the other layout gets a second divider.
 // @retail 0x13e635
 void split_screen_draw_dividers(void)
@@ -32,55 +40,55 @@ void split_screen_draw_dividers(void)
 		s_short_rectangle_edges divider;
 		if (g_render_split_screen_layout == 1)
 		{
-			divider.top = 239;
+			divider.top = k_screen_middle_y - k_divider_half_width;
 			divider.left = 0;
-			divider.bottom = 241;
-			divider.right = 640;
-			interface_rectangle_fill((short_rectangle2d const *)&divider, 0xff000000);
+			divider.bottom = k_screen_middle_y + k_divider_half_width;
+			divider.right = k_screen_width;
+			interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
 			if (g_render_player_view_count > 2)
 			{
 				if (g_render_player_view_count == 3)
 				{
-					divider.top = 240;
-					divider.left = 319;
-					divider.bottom = 480;
-					divider.right = 321;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, 0xff000000);
+					divider.top = k_screen_middle_y;
+					divider.left = k_screen_middle_x - k_divider_half_width;
+					divider.bottom = k_screen_height;
+					divider.right = k_screen_middle_x + k_divider_half_width;
+					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
 				}
 				else
 				{
 					divider.top = 0;
-					divider.left = 319;
-					divider.bottom = 480;
-					divider.right = 321;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, 0xff000000);
+					divider.left = k_screen_middle_x - k_divider_half_width;
+					divider.bottom = k_screen_height;
+					divider.right = k_screen_middle_x + k_divider_half_width;
+					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
 				}
 			}
 		}
 		else
 		{
 			divider.top = 0;
-			divider.left = 319;
-			divider.bottom = 480;
-			divider.right = 321;
-			interface_rectangle_fill((short_rectangle2d const *)&divider, 0xff000000);
+			divider.left = k_screen_middle_x - k_divider_half_width;
+			divider.bottom = k_screen_height;
+			divider.right = k_screen_middle_x + k_divider_half_width;
+			interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
 			if (g_render_player_view_count > 2)
 			{
 				if (g_render_player_view_count == 3)
 				{
-					divider.left = 320;
-					divider.top = 239;
-					divider.bottom = 241;
-					divider.right = 640;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, 0xff000000);
+					divider.left = k_screen_middle_x;
+					divider.top = k_screen_middle_y - k_divider_half_width;
+					divider.bottom = k_screen_middle_y + k_divider_half_width;
+					divider.right = k_screen_width;
+					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
 				}
 				else
 				{
 					divider.left = 0;
-					divider.top = 239;
-					divider.bottom = 241;
-					divider.right = 640;
-					interface_rectangle_fill((short_rectangle2d const *)&divider, 0xff000000);
+					divider.top = k_screen_middle_y - k_divider_half_width;
+					divider.bottom = k_screen_middle_y + k_divider_half_width;
+					divider.right = k_screen_width;
+					interface_rectangle_fill((short_rectangle2d const *)&divider, k_black_color);
 				}
 			}
 		}

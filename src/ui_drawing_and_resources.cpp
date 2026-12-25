@@ -28,6 +28,11 @@
 #include "game_time_and_random.h"
 #include "main_map_resources.h"
 #include "render_filters_and_visibility.h"
+#include "language.h"
+#include "level_catalog.h"
+#include "game_loop.h"
+#include "ui_drawing_and_resources.h"
+#include "ui_widget_base.h"
 
 #pragma intrinsic(memset)
 
@@ -38,11 +43,28 @@ struct s_interface_sound_reference
 	byte unknown04[4];
 };
 
-/* The UI globals reserve 13 sound slots. */
+/* The part of the user interface globals tag with the sounds, one for each e_ui_sound. */
 struct s_interface_sound_globals
 {
 	byte unknown00[0x94];
-	s_interface_sound_reference sounds[13];
+	s_interface_sound_reference sounds[k_ui_sound_count];
+};
+
+/* s_sound_tag_view::flags: the sound has a pitch range for each language, named after it. */
+enum { k_sound_has_language_ranges_flag = 0x80 };
+
+/* The names of the languages (string ids). */
+enum
+{
+	_string_id_english = 0x7000770,
+	_string_id_japanese = 0x8000771,
+	_string_id_german = 0x6000772,
+	_string_id_french = 0x6000773,
+	_string_id_spanish = 0x7000774,
+	_string_id_italian = 0x7000775,
+	_string_id_korean = 0x6000776,
+	_string_id_chinese = 0x7000777,
+	_string_id_portuguese = 0xa000778
 };
 
 /* The sets in a sound tag are pitch ranges in the sound globals. */
@@ -138,9 +160,9 @@ void ui_preload_bitmap_group(long tag_index)
 	}
 }
 
-// Plays a UI sound from slots 0 through 12. List selection uses 0 and activation uses 1.
-// With flag 0x80, playback requires a pitch range named for the current language. The call still
-// advances the permutation selection even though sound_play_nonspatial_with_label ignores the result.
+// Plays one of the menu sounds. A sound with a pitch range for each language plays only if it has one for the current
+// language. The call still advances the permutation selection even though sound_play_nonspatial_with_label ignores
+// the result.
 // @retail 0x236299
 void ui_play_sound(long sound)
 {
@@ -149,41 +171,41 @@ void ui_play_sound(long sound)
 	s_interface_sound_globals *globals = (s_interface_sound_globals *)ui_definition_get();
 	if (globals)
 	{
-		long tag_index = sound < 13 ? globals->sounds[sound].index : NONE;
+		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].index : NONE;
 		if (tag_index != NONE)
 		{
 			s_sound_tag_view *tag = (s_sound_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
-			if (tag->flags & 0x80)
+			if (tag->flags & k_sound_has_language_ranges_flag)
 			{
 				long name;
 				switch (language_get_current())
 				{
-				case 0:
-					name = 0x7000770;
+				case _language_english:
+					name = _string_id_english;
 					break;
-				case 1:
-					name = 0x8000771;
+				case _language_japanese:
+					name = _string_id_japanese;
 					break;
-				case 2:
-					name = 0x6000772;
+				case _language_german:
+					name = _string_id_german;
 					break;
-				case 3:
-					name = 0x6000773;
+				case _language_french:
+					name = _string_id_french;
 					break;
-				case 4:
-					name = 0x7000774;
+				case _language_spanish:
+					name = _string_id_spanish;
 					break;
-				case 5:
-					name = 0x7000775;
+				case _language_italian:
+					name = _string_id_italian;
 					break;
-				case 6:
-					name = 0x6000776;
+				case _language_korean:
+					name = _string_id_korean;
 					break;
-				case 7:
-					name = 0x7000777;
+				case _language_chinese:
+					name = _string_id_chinese;
 					break;
-				case 8:
-					name = 0xa000778;
+				case k_language_other:
+					name = _string_id_portuguese;
 					break;
 				default:
 					__assume(0);
@@ -292,9 +314,18 @@ s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectang
 	return rect;
 }
 
-/* Gets how far the widgets of a split screen window move away from the edges of the whole screen: 20 to the
-   side and 16 up or down in a quarter of the screen (320 wide), 16 up or down in a half (240 high), and
-   nothing in the full screen. y grows upward, so the windows at the top get a negative y. */
+enum
+{
+	k_quarter_screen_width = 320,
+	k_half_screen_height = 240,
+
+	k_split_screen_side_offset = 20,
+	k_split_screen_vertical_offset = 16
+};
+
+/* Gets how far the widgets of a split screen window move away from the edges of the whole screen: to the side and up or
+   down in a quarter of the screen, only up or down in a half, and nothing in the full screen. y grows upward, so the
+   windows at the top get a negative y. */
 // @retail 0x2363d4
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y)
 {
@@ -305,46 +336,46 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	short width = right - left;
 	short height = bottom - top;
 
-	if (width == 320)
+	if (width == k_quarter_screen_width)
 	{
 		if (top == 0)
 		{
 			if (left == 0)
 			{
-				*x = 20;
-				*y = -16;
+				*x = k_split_screen_side_offset;
+				*y = -k_split_screen_vertical_offset;
 			}
 			else
 			{
-				*x = -20;
-				*y = -16;
+				*x = -k_split_screen_side_offset;
+				*y = -k_split_screen_vertical_offset;
 			}
 		}
 		else
 		{
 			if (left == 0)
 			{
-				*x = 20;
-				*y = 16;
+				*x = k_split_screen_side_offset;
+				*y = k_split_screen_vertical_offset;
 			}
 			else
 			{
-				*x = -20;
-				*y = 16;
+				*x = -k_split_screen_side_offset;
+				*y = k_split_screen_vertical_offset;
 			}
 		}
 	}
-	else if (height == 240)
+	else if (height == k_half_screen_height)
 	{
 		if (top == 0)
 		{
 			*x = 0;
-			*y = -16;
+			*y = -k_split_screen_vertical_offset;
 		}
 		else
 		{
 			*x = 0;
-			*y = 16;
+			*y = k_split_screen_vertical_offset;
 		}
 	}
 	else
@@ -372,18 +403,20 @@ struct s_local_player_entry
 	byte record[0xe4 - 0x1c];
 };
 
+enum { k_game_player_limit = 16 };
+
 /* Lists signed-in players on this machine for the next game. The first argument points to space for
-   16 s_local_player_entry records. The other two receive the machine address and player count. */
+   k_game_player_limit s_local_player_entry records. The other two receive the machine address and player count. */
 // @retail 0x23654b
-void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
+void __stdcall player_slots_list_local_players(void *player_entries, void *machine_address, void *player_count)
 {
-	s_local_player_entry *entries = (s_local_player_entry *)c;
-	s_machine_address *address = (s_machine_address *)a;
-	long *count = (long *)b;
+	s_local_player_entry *entries = (s_local_player_entry *)player_entries;
+	s_machine_address *address = (s_machine_address *)machine_address;
+	long *count = (long *)player_count;
 
 	*address = *(s_machine_address *)g_transport_and_bandwidth_globals.hardware_address;
 	long entry_count = 0;
-	memset(entries, 0, 16 * sizeof(s_local_player_entry));
+	memset(entries, 0, k_game_player_limit * sizeof(s_local_player_entry));
 	s_local_player_entry *cursor = entries;
 	long index = 0;
 	do
@@ -426,34 +459,34 @@ struct s_game_options
 	bool has_local_machine;
 	s_machine_address address;
 	byte unknown2d3;
-	s_local_player_entry players[16];
-	byte unknown_end[0x1118 - 0x2d4 - 16 * sizeof(s_local_player_entry)];
+	s_local_player_entry players[k_game_player_limit];
+	byte unknown_end[0x1118 - 0x2d4 - k_game_player_limit * sizeof(s_local_player_entry)];
 };
 
 /* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
-   if there are more than one. Does nothing until the map is in the cache (map_location_progress_get returns
-   2). The map's name is at offset 8 of its entry. The volatile reads match the original's code. */
+   if there are more than one. Does nothing until the map is in the cache. The volatile reads match the
+   original's code. */
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {
-	long volatile value18 = g_window_manager.campaign_map_id;
-	long value12a = g_window_manager.selected_challenge_level;
-	long value14 = g_window_manager.campaign_id;
+	long volatile map_id = g_window_manager.campaign_map_id;
+	long difficulty = g_window_manager.selected_challenge_level;
+	long campaign_id = g_window_manager.campaign_id;
 	s_campaign_path_entry *entry = window_manager_get_campaign_map();
 	char const *map_name;
 
-	if (entry && (map_name = (char const *)entry + 8) != NULL && map_location_progress_get(map_name) == 2)
+	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL && map_location_progress_get(map_name) == _map_copy_ready)
 	{
 		s_game_options options;
 		s_machine_address address;
 		long count;
 
 		game_options_set_defaults(&options);
-		options.selected_difficulty = *(short volatile *)&value12a;
-		options.map_id = value18;
-		options.game_type = 1;
+		options.selected_difficulty = *(short volatile *)&difficulty;
+		options.map_id = map_id;
+		options.game_type = _game_state_campaign;
 		options.single_player = false;
-		options.campaign_id = value14;
+		options.campaign_id = campaign_id;
 		strncpy(options.map_path, map_name, sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
 		options.time = random_seed_generate();
@@ -507,9 +540,14 @@ struct s_dialog_globals_view
 	s_dialog_group *groups;
 };
 
-/* Uses the first matching dialog and inherits missing text and initial focus from its group.
-   Bit 0 in either set of flags selects screen 0xf0 instead of 7. A failed lookup retries with
-   dialog 1. If that also fails, the result keeps ID 1, screen 7 and no string list. */
+/* s_dialog_group::flags and s_dialog_entry::flags */
+enum { k_dialog_uses_other_screen_flag = 1 };
+
+/* shows in place of a dialog that the globals do not have */
+enum { k_fallback_dialog_id = 1 };
+
+/* Uses the first matching dialog and inherits missing text and initial focus from its group. A failed lookup retries
+   with the fallback dialog. If that also fails, the result keeps its ID, the usual screen and no string list. */
 // @retail 0x23661f
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
@@ -521,7 +559,9 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	definition->string_list_index = NONE;
 	definition->title = 0;
 	definition->message = 0;
-	definition->screen_id = 7;
+	definition->screen_id = k_choice_dialog_screen_id;
+
+	/* the first dialog with the ID, whose own texts go before those of its group */
 	if (globals)
 	{
 		for (long i = 0; !found && i < globals->group_count; i++)
@@ -577,22 +617,22 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 						definition->default_choice = entry->default_choice;
 					}
 					long screen_id;
-					if ((group->flags & 1) || (entry->flags & 1))
+					if ((group->flags & k_dialog_uses_other_screen_flag) || (entry->flags & k_dialog_uses_other_screen_flag))
 					{
-						screen_id = 0xf0;
+						screen_id = k_choice_dialog_other_screen_id;
 					}
 					else
 					{
-						screen_id = 7;
+						screen_id = k_choice_dialog_screen_id;
 					}
 					definition->screen_id = (short)screen_id;
 				}
 			}
 		}
 	}
-	if (!found && dialog_id != 1)
+	if (!found && dialog_id != k_fallback_dialog_id)
 	{
-		ui_definition_get_dialog(definition, 1);
+		ui_definition_get_dialog(definition, k_fallback_dialog_id);
 	}
 }
 
@@ -603,32 +643,37 @@ struct s_screen_point { short x, y; };
 void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     short_rectangle2d const *screen, color4f const *color)
 {
-    point3f a, b, c, d;
-    a.x = (real)rectangle->left;
-    a.y = (real)rectangle->top;
-    a.z = depth;
-    b.x = (real)rectangle->right;
-    b.y = (real)rectangle->top;
-    b.z = depth;
-    c.x = (real)rectangle->left;
-    c.y = (real)rectangle->bottom;
-    c.z = depth;
-    d.x = (real)rectangle->right;
-    d.y = (real)rectangle->bottom;
-    d.z = depth;
-    ui_project_point(&a, screen);
-    ui_project_point(&b, screen);
-    ui_project_point(&c, screen);
-    ui_project_point(&d, screen);
-    s_screen_point points[5];
-    points[0].x = (short)a.x; points[0].y = (short)a.y;
-    points[1].x = (short)c.x; points[1].y = (short)c.y;
-    points[2].x = (short)d.x; points[2].y = (short)d.y;
-    points[3].x = (short)b.x; points[3].y = (short)b.y;
-    points[4].x = (short)a.x; points[4].y = (short)a.y;
-    immediate_draw_begin_screen();
-    immediate_draw_line_strip(color, points, 5);
-    immediate_draw_finish();
+	point3f a, b, c, d;
+	a.x = (real)rectangle->left;
+	a.y = (real)rectangle->top;
+	a.z = depth;
+	b.x = (real)rectangle->right;
+	b.y = (real)rectangle->top;
+	b.z = depth;
+	c.x = (real)rectangle->left;
+	c.y = (real)rectangle->bottom;
+	c.z = depth;
+	d.x = (real)rectangle->right;
+	d.y = (real)rectangle->bottom;
+	d.z = depth;
+	ui_project_point(&a, screen);
+	ui_project_point(&b, screen);
+	ui_project_point(&c, screen);
+	ui_project_point(&d, screen);
+	s_screen_point points[5];
+	points[0].x = (short)a.x;
+	points[0].y = (short)a.y;
+	points[1].x = (short)c.x;
+	points[1].y = (short)c.y;
+	points[2].x = (short)d.x;
+	points[2].y = (short)d.y;
+	points[3].x = (short)b.x;
+	points[3].y = (short)b.y;
+	points[4].x = (short)a.x;
+	points[4].y = (short)a.y;
+	immediate_draw_begin_screen();
+	immediate_draw_line_strip(color, points, 5);
+	immediate_draw_finish();
 }
 
 /* Coordinates span 0 to 1 across the image unless the bitmap uses pixels. */
@@ -684,8 +729,8 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 }
 
 /* Samples from the image's top left using only the width and height of the source rectangle in pixels.
-   A nonzero low byte of clamp limits sampling to the right and bottom edges. Flag 0x10 in byte 0xe
-   selects texture coordinates in pixels instead of 0 to 1. */
+   A nonzero low byte of clamp limits sampling to the right and bottom edges. A linear texture has its
+   coordinates in pixels. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {
@@ -705,7 +750,7 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
 		if (texture.bottom > 1.0f)
 			texture.bottom = 1.0f;
 	}
-	if (((byte *)element)[0xe] & 0x10)
+	if (((s_bitmap_element *)element)->low_flags & k_bitmap_linear_flag)
 	{
 		real scale_width = element->width;
 		real scale_height = element->height;
@@ -778,7 +823,7 @@ void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *fro
 		}
 		if (bounds.x1 - bounds.x0 >= 1.0f && bounds.y1 - bounds.y0 >= 1.0f)
 		{
-			if (((byte *)element)[0xe] & 0x10)
+			if (((s_bitmap_element *)element)->low_flags & k_bitmap_linear_flag)
 			{
 				real width = element->width;
 				real height = element->height;

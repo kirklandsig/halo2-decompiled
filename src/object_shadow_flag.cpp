@@ -4,35 +4,18 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_memory_and_update.h"
+#include "object_datum.h"
+#include "object_tag_definitions.h"
 
-struct s_object_shadow_flag_view
-{
-	long definition_index;
-	dword flags;
-};
-
-struct s_object_shadow_flag_header
-{
-	byte unknown00[8];
-	s_object_shadow_flag_view *object;
-};
-
-struct s_object_definition_shadow_view
-{
-	byte unknown00[2];
-	byte flags;
-};
-
-/* Bit 16 disables the object's shadow. If bit 0 is set in the definition flags, even a request to
-   enable the shadow sets bit 16. */
+// A definition can keep the shadow off even when the caller asks to enable it.
 // @retail 0xb9d70
-void object_set_shadow_disabled(long object_index, bool flag)
+void object_set_shadow_disabled(long object_index, bool disabled)
 {
-	s_object_shadow_flag_view *object = ((s_object_shadow_flag_header *)g_object_headers->data)[object_index & 0xffff].object;
-	if (flag)
-		object->flags = object->flags | 0x10000;
-	else if ((((s_object_definition_shadow_view *)g_tag_instances[object->definition_index & 0xffff].bytes)->flags & 1))
-		object->flags = object->flags | 0x10000;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	if (disabled)
+		object->object_flags = object->object_flags | k_object_shadow_disabled;
+	else if ((((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->flags_low & k_definition_shadow_disabled))
+		object->object_flags = object->object_flags | k_object_shadow_disabled;
 	else
-		object->flags = object->flags & ~0x10000;
+		object->object_flags = object->object_flags & ~k_object_shadow_disabled;
 }

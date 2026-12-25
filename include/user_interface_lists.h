@@ -265,6 +265,13 @@ public:
 	c_list_item_handler handler;
 };
 
+enum
+{
+	k_visible_variant_count = 15,
+	/* every saved file and every built-in variant */
+	k_listed_variant_limit = 0x1065
+};
+
 /* "custom game profile list" (vtable 0x45d768; variant_selection_screens.cpp): the variants of one game type,
    saved and built in */
 class c_saved_variant_menu : public c_ui_item_list
@@ -275,7 +282,7 @@ public:
 	virtual void initialize();
 	virtual void update_tree();
 	virtual void *get_item_data() { return items; }
-	virtual long get_item_count() { return 15; }
+	virtual long get_item_count() { return k_visible_variant_count; }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -285,10 +292,10 @@ public:
 	void fill_and_keep_focus();
 	void select_last_variant();
 
-	c_ui_list_entry items[15];
+	c_ui_list_entry items[k_visible_variant_count];
 	/* the datum index of each variant's entry, NONE where there is no variant */
-	long variants[0x1065];
-	/* a saved game file type, 1 to 9 */
+	long variants[k_listed_variant_limit];
+	/* an e_saved_game_type, 1 to 9 */
 	long game_type;
 	long value49a0;
 	long previous_edit_file_index;
@@ -657,7 +664,7 @@ public:
 	c_list_item_handler handler;
 	/* set for the difficulty of a squad's campaign, clear for the solo campaign */
 	bool alternate;
-	bool value2a1;
+	bool unknown_2a1;
 };
 
 /* "custom game maps" (vtable 0x45d618; profile_and_variant_screens.cpp): the multiplayer maps. Downloaded
@@ -821,6 +828,9 @@ public:
 	c_campaign_level_handles_list list;
 };
 
+/* c_campaign_loading_screen::loading_mode */
+enum { _campaign_loading_chosen_map = 0 };
+
 /* The campaign loading screen (settings_and_options_screens.cpp) starts the level once the map
    is open, the menu music's silence interval has elapsed and the loading bar is full. */
 class c_campaign_loading_screen : public c_ui_screen
@@ -833,10 +843,48 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* the screen only copies and starts the map in mode 0 */
+	/* the screen only copies and starts the map in the first mode, and nothing sets another */
 	long loading_mode;
 	/* A load failure or an open dialog requests a return only once. */
 	bool has_requested_return;
+};
+
+/* What the actions menu works on. The screen uses the mode for its prompts and the list uses it to select the
+   editor. */
+enum e_actions_screen_mode
+{
+	_actions_screen_profile = 0,
+	_actions_screen_game_variant = 1
+};
+
+/* What can be done with a saved profile or variant: edit, rename or delete it (settings_and_options_screens.cpp). */
+class c_actions_list : public c_ui_item_list
+{
+public:
+	c_actions_list(word user_flags);
+
+	virtual void *get_item_data();
+	virtual long get_item_count() { return 3; }
+	virtual void bind_item_row(c_ui_widget *widget, long index);
+
+	void handle_item(s_controller_reference **controller, long *item);
+
+	long mode;
+	c_ui_list_entry items[3];
+	c_list_item_handler handler;
+};
+
+class c_actions_screen : public c_screen_with_menu
+{
+public:
+	c_actions_screen(long channel, long window_slot, word user_flags);
+
+	virtual bool handle_event(s_widget_event *event);
+	virtual void on_loaded();
+	virtual screen_load_proc get_load_proc();
+
+	long mode;
+	c_actions_list list;
 };
 
 #endif

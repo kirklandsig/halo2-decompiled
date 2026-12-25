@@ -17,6 +17,9 @@
 #include "text_layout.h"
 #include "session_local_users.h"
 #include "player_slot_state.h"
+#include "settings_menu_rows.h"
+#include "player_slots.h"
+#include "game_variant_validation.h"
 
 // @retail 0x24fa12
 c_session_lobby_local_team::c_session_lobby_local_team()
@@ -25,11 +28,46 @@ c_session_lobby_local_team::c_session_lobby_local_team()
 	valid = false;
 }
 
-/* This view exposes the four pending team choices to the button update in network_session_screens.cpp. */
+/* The prompts at the foot of the lobby. */
+enum
+{
+	_text_lobby_help_leader = 0x26000216,
+	_text_lobby_help_leader_with_teams = 0x25000217,
+	_text_lobby_help_member = 0x1e000218,
+	_text_lobby_help_member_with_teams = 0x1d000219,
+	_text_lobby_help_member_starting = 0x2000021a,
+	_text_lobby_help_leader_starting = 0x2700021b
+};
+
+/* The texts of the lobby's status that depend on more than the status. */
+enum
+{
+	_text_lobby_limit_of_2_teams = 0xc0001e5,
+	_text_lobby_limit_of_3_teams,
+	_text_lobby_limit_of_4_teams,
+	_text_lobby_limit_of_5_teams,
+	_text_lobby_limit_of_6_teams,
+	_text_lobby_limit_of_7_teams,
+	_text_lobby_limit_of_8_teams,
+	_text_lobby_campaign_needs_two_players = 0xe0001ec,
+	_text_lobby_waiting_for_leader = 0x100001ed,
+	_text_lobby_leader_in_settings = 0x170001ee,
+	_text_lobby_starting_for_leader = 0x200001f0,
+	_text_lobby_starting_for_member = 0x2b00020b,
+	_text_lobby_player_delays_start = 0x1b00020c,
+	_text_lobby_leader_delays_start = 0x1200020d,
+	_text_lobby_loading_campaign_level = 0x1500015d,
+	_text_lobby_loading_map = 0xa000208
+};
+
+enum { k_party_player_limit = 16 };
+
+/* The part of c_session_lobby_screen that the update of the buttons in network_session_screens.cpp reads: the team
+   that each local player is choosing. */
 struct s_session_screen_state
 {
 	byte unknown00[0x814];
-	c_session_lobby_local_team teams[4];
+	c_session_lobby_local_team teams[k_player_slot_count];
 };
 
 /* An open team selector keeps the Start and Settings buttons from taking focus. */
@@ -66,7 +104,7 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 	closed_settings_screens(false),
 	countdown_stage(NONE),
 	countdown_time(0),
-	mode(0),
+	mode(_lobby_pane_custom_game),
 	settings_invalid(false),
 	choice0(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
 	choice1(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
@@ -86,9 +124,9 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 extern bool g_session_lobby_countdown_requested;
 long player_slot_find_signed_in(long mode);
 
-/* In matchmaking, the leader can reuse the last playlist if the party qualifies.
-   A failed attempt to start the three-second countdown plays an error sound.
-   In other modes the lobby marks invalid settings for the next update. */
+/* What happens as the lobby opens. In matchmaking, the leader may have chosen the last playlist again: if the party
+   may enter it, the countdown of three seconds starts at once, and if that fails there is an error sound. In other
+   modes the lobby marks invalid settings for the next update. */
 // @retail 0x24fbea
 void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {
@@ -98,11 +136,15 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 		{
 			session_lobby_set_hopper(window_manager_get_hopper_index());
 			if (!session_lobby_advance_countdown(player_slot_find_signed_in(0), 3, 3))
-				ui_play_sound(2);
+			{
+				ui_play_sound(_ui_sound_error);
+			}
 		}
 	}
 	else if (!session_lobby_has_valid_game())
+	{
 		screen->settings_invalid = true;
+	}
 }
 
 /* Offline, system link and online games share the same campaign and custom game panes.
@@ -110,21 +152,39 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 // @retail 0x24ff0a
 void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 {
-	short mode = 0;
+	short mode = _lobby_pane_custom_game;
+
 	switch (session_lobby_get_mode())
 	{
-	case 0: mode = 1; break;
-	case 1: mode = 0; break;
-	case 2: mode = 1; break;
-	case 3: mode = 0; break;
-	case 4: mode = 1; break;
-	case 5: mode = 0; break;
-	case 6: mode = 2; break;
-	default: mode = screen->mode; break;
+	case _lobby_mode_local_campaign:
+		mode = _lobby_pane_campaign;
+		break;
+	case _lobby_mode_local_custom_game:
+		mode = _lobby_pane_custom_game;
+		break;
+	case _lobby_mode_system_link_campaign:
+		mode = _lobby_pane_campaign;
+		break;
+	case _lobby_mode_system_link_custom_game:
+		mode = _lobby_pane_custom_game;
+		break;
+	case _lobby_mode_online_campaign:
+		mode = _lobby_pane_campaign;
+		break;
+	case _lobby_mode_online_custom_game:
+		mode = _lobby_pane_custom_game;
+		break;
+	case _lobby_mode_matchmaking:
+		mode = _lobby_pane_matchmaking;
+		break;
+	default:
+		mode = screen->mode;
+		break;
 	}
 	if (mode != screen->mode)
 	{
 		long pane = mode;
+
 		screen->select_pane((short *)&pane);
 		screen->mode = mode;
 	}
@@ -136,31 +196,47 @@ void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party, s_game_variant *variant)
 {
 	c_label_widget_base *text = (c_label_widget_base *)screen->find_child(_ui_widget_label, 1, false);
+
 	if (text)
 	{
 		long string_handle;
+
 		if (session_lobby_is_starting())
-			string_handle = leads_party ? 0x2700021b : 0x2000021a;
+		{
+			string_handle = leads_party ? _text_lobby_help_leader_starting : _text_lobby_help_member_starting;
+		}
 		else
 		{
 			if (leads_party)
-				string_handle = (byte)session_lobby_is_team_game(variant) ? 0x25000217 : 0x26000216;
+			{
+				string_handle = (byte)session_lobby_is_team_game(variant) ? _text_lobby_help_leader_with_teams : _text_lobby_help_leader;
+			}
 			else
-				string_handle = (byte)session_lobby_is_team_game(variant) ? 0x1d000219 : 0x1e000218;
+			{
+				string_handle = (byte)session_lobby_is_team_game(variant) ? _text_lobby_help_member_with_teams : _text_lobby_help_member;
+			}
 		}
 		text->widget_text_set_from_screen(string_handle);
 	}
 }
 
-/* Start and Settings both call handle_lobby_choice. Bit 0 in the screen request marks a return
-   to the lobby, so the screen skips the entry checks and any automatic countdown. */
+/* Start and Settings both call handle_lobby_choice. A return to the lobby skips the entry checks and any automatic
+   countdown. */
 // @retail 0x24fc53
 void c_session_lobby_screen::load(void *parameters)
 {
 	/* The unused definition lookup matches the original's code. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[2] = { &button0, &button1 };
-	s_screen_layout layout = { 0, 1, { { 2, buttons, 0, 0 } } };
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 2, buttons, 0, 0 }
+		}
+	};
+
 	build(&layout);
 	delegate_register(&button0.handlers, &choice0);
 	delegate_register(&button1.handlers, &choice1);
@@ -170,13 +246,15 @@ void c_session_lobby_screen::load(void *parameters)
 	value1460 = false;
 	c_ui_widget::initialize();
 	focus_first_child(&button0);
-	if (!(*(byte *)parameters & 1))
+	if (!(*(byte *)parameters & k_screen_is_return_flag))
+	{
 		session_lobby_screen_enter(this);
+	}
 	text_string_is_ready((word const *)L"0123456789", 4);
 	g_session_lobby_countdown_requested = false;
 }
 
-/* If task_active is set, the lobby closes its search before the child widgets release their resources. */
+/* Closes the lobby's search for sessions, if one is open, before the child widgets release their resources. */
 // @retail 0x24fd21
 void c_session_lobby_screen::dispose()
 {
@@ -198,61 +276,96 @@ int __cdecl session_lobby_player_compare_team(void const *left, void const *righ
 	s_session_lobby_player_properties *right_player = (s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)right);
 	char left_team = left_player->team;
 	char right_team = right_player->team;
+
 	return left_team > right_team ? 1 : left_team < right_team ? -1 : 0;
 }
 
-/* Status 7 explains the campaign player requirement or the map's team limit. Status 8 tells players
-   whether the leader is editing settings. During the countdown (10), the message distinguishes
-   a player's delay from a wait for all machines to be ready. */
+/* Shows what the lobby waits for. The campaign needs two players on this machine, and a map has a limit of teams.
+   During the countdown the text tells a player's delay from a wait for all machines to be ready. */
 // @retail 0x24ffc9
 void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, bool leads_party)
 {
 	/* The extra indirection and separate cases for the same label match the original's code. */
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;
+
 	switch ((*screen_reference)->mode)
 	{
-	case 0: text_index = 2; break;
-	case 1: text_index = 2; break;
-	case 2: text_index = 2; break;
-	default: text_index = NONE; break;
+	case _lobby_pane_custom_game:
+		text_index = 2;
+		break;
+	case _lobby_pane_campaign:
+		text_index = 2;
+		break;
+	case _lobby_pane_matchmaking:
+		text_index = 2;
+		break;
+	default:
+		text_index = NONE;
+		break;
 	}
 	c_label_widget_base *text = (c_label_widget_base *)(*screen_reference)->find_text(text_index);
 	if (text)
 	{
 		long state = session_lobby_get_status(0);
 		long string_handle;
+
 		switch (state)
 		{
-		case 10:
+		case _lobby_status_counting_down:
 		{
 			long player_index = network_session_interface_find_delaying_player();
+
 			if (player_index != NONE)
-				string_handle = session_leader_has_player(player_index) ? 0x1200020d : 0x1b00020c;
+			{
+				string_handle = session_leader_has_player(player_index) ? _text_lobby_leader_delays_start : _text_lobby_player_delays_start;
+			}
 			else if (session_countdown_is_waiting())
-				string_handle = session_lobby_is_campaign() ? 0x1500015d : 0xa000208;
+			{
+				string_handle = session_lobby_is_campaign() ? _text_lobby_loading_campaign_level : _text_lobby_loading_map;
+			}
 			else
-				string_handle = leads_party ? 0x200001f0 : 0x2b00020b;
+			{
+				string_handle = leads_party ? _text_lobby_starting_for_leader : _text_lobby_starting_for_member;
+			}
 			break;
 		}
-		case 8:
-			string_handle = session_leader_is_in_settings() ? 0x170001ee : 0x100001ed;
+		case _lobby_status_waiting_for_leader:
+			string_handle = session_leader_is_in_settings() ? _text_lobby_leader_in_settings : _text_lobby_waiting_for_leader;
 			break;
-		case 7:
+		case _lobby_status_wrong_players_or_teams:
 			if (session_lobby_is_campaign())
-				string_handle = 0xe0001ec;
+			{
+				string_handle = _text_lobby_campaign_needs_two_players;
+			}
 			else
 			{
 				switch (session_lobby_get_maximum_teams())
 				{
-				case 2: string_handle = 0xc0001e5; break;
-				case 3: string_handle = 0xc0001e6; break;
-				case 4: string_handle = 0xc0001e7; break;
-				case 5: string_handle = 0xc0001e8; break;
-				case 6: string_handle = 0xc0001e9; break;
-				case 7: string_handle = 0xc0001ea; break;
-				case 8: string_handle = 0xc0001eb; break;
-				default: string_handle = 0xc0001e5; break;
+				case 2:
+					string_handle = _text_lobby_limit_of_2_teams;
+					break;
+				case 3:
+					string_handle = _text_lobby_limit_of_3_teams;
+					break;
+				case 4:
+					string_handle = _text_lobby_limit_of_4_teams;
+					break;
+				case 5:
+					string_handle = _text_lobby_limit_of_5_teams;
+					break;
+				case 6:
+					string_handle = _text_lobby_limit_of_6_teams;
+					break;
+				case 7:
+					string_handle = _text_lobby_limit_of_7_teams;
+					break;
+				case 8:
+					string_handle = _text_lobby_limit_of_8_teams;
+					break;
+				default:
+					string_handle = _text_lobby_limit_of_2_teams;
+					break;
 				}
 			}
 			break;
@@ -260,20 +373,28 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 			string_handle = session_lobby_status_string(state);
 			break;
 		}
-		if (state == 9)
+		if (state == _lobby_status_ready)
 		{
 			/* The player limit warning takes precedence over the leader's start prompt. */
 			long limit = network_session_interface_player_limit();
+
 			if (session_party_player_count() > limit)
+			{
 				string_handle = (*screen_reference)->get_definition_value(0, 3);
+			}
 		}
 		text->widget_text_set_from_screen(string_handle);
+
 		c_ui_text_base *text_object = text->widget_get_text_buffer();
-		/* Bit 0 makes the status text pulse. */
+
 		if (session_state_text_is_pulsing(state))
-			text_object->flags |= 1;
+		{
+			text_object->flags |= k_text_pulses_flag;
+		}
 		else
-			text_object->flags &= ~1;
+		{
+			text_object->flags &= ~k_text_pulses_flag;
+		}
 	}
 }
 
@@ -287,17 +408,23 @@ long player_slot_iterate_next(long player_index);
 // @retail 0x24fd74
 void c_session_lobby_screen::update_tree()
 {
-	long session_state = session_lobby_get_mode();
+	long lobby_mode = session_lobby_get_mode();
 	s_session_lobby_session_view *session = (s_session_lobby_session_view *)network_session_interface_get_game_variant();
 	bool leads_party = network_session_manager_is_leader();
-	bool host_state = session_lobby_is_campaign();
+	bool is_campaign = session_lobby_is_campaign();
+
 	if (session && !session->kind)
+	{
 		session = 0;
+	}
 	if (settings_invalid && session_lobby_repair_custom_game())
+	{
 		settings_invalid = false;
+	}
 	/* The controls use the signed-in players' mask. The screen itself also accepts new players. */
 	set_user_flags(player_slots_signed_in_mask());
 	*(short *)&user_flags = NONE;
+	/* without teams there is no team to choose */
 	if (!(byte)session_lobby_is_team_game((s_game_variant *)session))
 	{
 		for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
@@ -306,35 +433,49 @@ void c_session_lobby_screen::update_tree()
 			teams[controller].team = NONE;
 		}
 	}
-	long controller_players[4];
+
+	/* the players of the party and which of them are here */
+	long controller_players[k_player_slot_count];
 	for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
+	{
 		controller_players[controller] = session_party_find_controller_player(controller);
+	}
 	long player_count = 0;
-	long players[16];
+	long players[k_party_player_limit];
 	memset(players, 0xff, sizeof(players));
-	for (long player_index = 0; player_index < 16; ++player_index)
+	for (long player_index = 0; player_index < k_party_player_limit; ++player_index)
 	{
 		if (session_party_has_player(player_index))
+		{
 			players[player_count++] = player_index;
+		}
 	}
-	if (!host_state && session && (session->flags & 1))
+	if (!is_campaign && session && (session->flags & k_variant_teams_flag))
+	{
 		qsort(players, player_count, sizeof(long), session_lobby_player_compare_team);
+	}
+
+	/* the parts of the screen */
 	close_settings_screens();
 	update_countdown(leads_party);
-	if (session_state != NONE)
+	if (lobby_mode != NONE)
 	{
 		session_lobby_screen_update_pane(this);
 		session_lobby_screen_update_leader_buttons(this);
 		session_lobby_screen_update_help_text(this, leads_party, (s_game_variant *)session);
 		session_lobby_screen_update_status_text(this, leads_party);
 		update_privacy_text();
-		if (host_state)
+		if (is_campaign)
+		{
 			session_lobby_screen_update_campaign_info(this);
+		}
 		else
+		{
 			session_lobby_screen_update_variant_info(this, (s_game_variant *)session);
+		}
 		session_lobby_screen_update_map_image(this);
 		update_alone_hint_text();
-		session_lobby_screen_update_player_list(this, session_state, (s_session_flags_view *)session, players, controller_players, player_count);
+		session_lobby_screen_update_player_list(this, lobby_mode, (s_session_flags_view *)session, players, controller_players, player_count);
 		session_lobby_clear_leader_in_settings();
 		show_session_state();
 	}

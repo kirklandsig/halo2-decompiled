@@ -101,7 +101,7 @@ class c_object_type_definition;
 // @retail 0xa5e70
 long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
 {
-	s_z_initial_state *state = (s_z_initial_state *)state_pointer;
+	s_simulation_object_state *state = (s_simulation_object_state *)state_pointer;
 	s_object_replicated_fields_view *object = OBJECT(object_index);
 	long changed = 0;
 
@@ -259,8 +259,8 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 // @retail 0xa7180
 bool simulation_object_states_match(long state_a, long state_b, c_object_type_definition const *definition)
 {
-    s_z_initial_state *a = (s_z_initial_state *)state_a;
-    s_z_initial_state *b = (s_z_initial_state *)state_b;
+    s_simulation_object_state *a = (s_simulation_object_state *)state_a;
+    s_simulation_object_state *b = (s_simulation_object_state *)state_b;
     bool result = simulation_positions_close(16, (real const *)&a->position, (real const *)&b->position);
     b->position = *g_real_math_origin3d;
     a->position = b->position;

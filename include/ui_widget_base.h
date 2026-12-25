@@ -187,6 +187,16 @@ struct s_sprite_tag
 	s_sprite *sprite;
 };
 
+/* an item animation of a list's skin (16 bytes); target is the address of the keyframes */
+struct s_list_item_animation
+{
+	long unknown00;
+	long playback_time;
+	short frame_count;
+	short unknown0a;
+	long target;
+};
+
 /* A list's skin: the bitmap tag of its scroll arrows, the place of each arrow from the left and bottom of the
    list's bounds, and the animations of its items (ui_definition_get_skin). */
 struct s_sprite_placement
@@ -198,8 +208,7 @@ struct s_sprite_placement
 	short second_x;
 	short second_y;
 	byte unknown14[4];
-	/* Each s_list_item_animation takes 16 bytes (ui_widgets.cpp). Index 0 marks focus, 1 marks
-	   loss of focus and 2 applies to the other items. */
+	/* an array of s_list_item_animation: 0 for the row with the focus, 1 for one that loses it and 2 for the others */
 	byte *item_animations;
 };
 

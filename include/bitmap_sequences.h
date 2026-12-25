@@ -13,6 +13,13 @@ struct D3DResource;
 /* One bitmap. Its flags: 1 both sides are powers of two, 2 compressed in blocks of 4 by 4 pixels, 4
    palettized (format 17), 8 swizzled, 0x100 allocated at run time, 0x800 allocated without memory for its
    pixels. mipmap_count does not count the full size level. */
+/* s_bitmap_element::flags */
+enum
+{
+	/* The texture is a linear one: its coordinates count pixels and do not run from 0 to 1. */
+	k_bitmap_linear_flag = 0x10
+};
+
 struct s_bitmap_element
 {
 	dword signature;
