@@ -5,8 +5,7 @@
 
 #include "base_definitions.h"
 
-/* Tells whether the player has a biped that stands or walks on its own: it has no parent object, is in
-   state 1 and is not in the air. */
+// Standing still also counts. A rider or airborne biped never does.
 byte __fastcall player_is_walking(long player_index);
 
 #endif

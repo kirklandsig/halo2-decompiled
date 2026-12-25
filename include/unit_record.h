@@ -222,6 +222,15 @@ CHECK_OFFSET(s_unit_record, stun_strength, 0x2e4);
 CHECK_OFFSET(s_unit_record, dialogue_offset, 0x342);
 CHECK_OFFSET(s_unit_record, actions_offset, 0x346);
 
+enum e_biped_physics_mode
+{
+	_biped_physics_walking = 1,
+	_biped_physics_flying = 2,
+	_biped_physics_ragdoll = 3,
+	_biped_physics_animation = 4,
+	_biped_physics_vertical_animation = 5
+};
+
 struct s_biped_record : s_unit_record
 {
 	union { word biped_flags; byte biped_flags_low; };
@@ -230,9 +239,21 @@ struct s_biped_record : s_unit_record
 	short landing_kind;
 	byte landing_ticks;
 	byte landing_duration_ticks;
-	byte unknown350[0x399 - 0x350];
+	long ground_probe_time;
+	long ground_surface_index;
+	long ground_sector_index;
+	long ground_instance_index;
+	long ground_object_index;
+	long ground_bsp_key;
+	byte unknown368[0x390 - 0x368];
+	long melee_target_index;
+	byte unknown394[0x399 - 0x394];
 	signed char airborne_ticks;
-	byte unknown39a[0x3d8 - 0x39a];
+	byte unknown39a[0x39d - 0x39a];
+	byte biped_stun_ticks;
+	byte unknown39e;
+	byte footstep_scale;
+	byte unknown3a0[0x3d8 - 0x3a0];
 	long character_definition_index;
 	byte physics_mode;
 	byte unknown3dd[3];
@@ -247,7 +268,14 @@ CHECK_OFFSET(s_biped_record, biped_flags, 0x348);
 CHECK_OFFSET(s_biped_record, landing_kind, 0x34c);
 CHECK_OFFSET(s_biped_record, landing_ticks, 0x34e);
 CHECK_OFFSET(s_biped_record, landing_duration_ticks, 0x34f);
+CHECK_OFFSET(s_biped_record, ragdoll_mode, 0x34b);
+CHECK_OFFSET(s_biped_record, ground_probe_time, 0x350);
+CHECK_OFFSET(s_biped_record, ground_bsp_key, 0x364);
+CHECK_OFFSET(s_biped_record, melee_target_index, 0x390);
 CHECK_OFFSET(s_biped_record, airborne_ticks, 0x399);
+CHECK_OFFSET(s_biped_record, biped_stun_ticks, 0x39d);
+CHECK_OFFSET(s_biped_record, footstep_scale, 0x39f);
+CHECK_OFFSET(s_biped_record, physics_mode, 0x3dc);
 CHECK_OFFSET(s_biped_record, character_definition_index, 0x3d8);
 CHECK_OFFSET(s_biped_record, carrier_object_index, 0x3e4);
 CHECK_OFFSET(s_biped_record, settled_carrier_index, 0x3e8);

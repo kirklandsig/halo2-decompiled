@@ -4,6 +4,50 @@
 #define WEAPONS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+// The live weapon stores its lock separately from the wielder's aim target.
+// The magazine state is the first short of each s_weapon_magazine in weapons.cpp.
+enum
+{
+	k_weapon_magazine_slots = 2
+};
+
+struct s_magazine_state_view
+{
+	short state;
+	byte unknown02[0x10 - 2];
+};
+CHECK_SIZE(s_magazine_state_view, 0x10);
+
+struct s_weapon_firing_view
+{
+	union
+	{
+		long definition_index;
+		dword definition_index_bits;
+	};
+	byte unknown04[0x177 - 4];
+	union
+	{
+		char target_marker_index;
+		byte target_marker_byte;
+	};
+	byte unknown178[0x194 - 0x178];
+	long target_object_index;
+	byte unknown198[0x20c - 0x198];
+	byte primary_trigger_state;
+	byte unknown20d[0x224 - 0x20d];
+	s_magazine_state_view magazines[k_weapon_magazine_slots];
+	byte unknown244[0x24c - 0x244];
+	long last_target_time;
+};
+CHECK_OFFSET(s_weapon_firing_view, target_marker_index, 0x177);
+CHECK_OFFSET(s_weapon_firing_view, target_object_index, 0x194);
+CHECK_OFFSET(s_weapon_firing_view, primary_trigger_state, 0x20c);
+CHECK_OFFSET(s_weapon_firing_view, magazines, 0x224);
+CHECK_OFFSET(s_weapon_firing_view, last_target_time, 0x24c);
+CHECK_SIZE(s_weapon_firing_view, 0x250);
 
 /* States set by weapon_change_state_and_animation and by the magazine, trigger and barrel
    updates in weapons.cpp. The paired weapon states use the index of the part in the weapon. */

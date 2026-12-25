@@ -8,164 +8,92 @@
 #include "globals.h"
 #include "biped_object_callbacks.h"
 #include "render_light_setup.h"
-#include "game_subsystem_callbacks.h"
-#include "game_engine_defaults.h"
-#include "bipeds.h"
+#include "unit_record.h"
+#include "object_placement_data.h"
+#include "object_tag_definitions.h"
 
-struct s_biped_creation_data
+enum
 {
-	long definition_index;
-	byte unknown04[0x1c - 4];
-	real spawn_x;
-	real spawn_y;
-	real spawn_z;
-	byte unknown28[0x34 - 0x28];
-	real up_x;
-	real up_y;
-	real up_z;
+	_biped_function_stunned = 0x70000c9,
+	_biped_function_flight_speed_fraction = 0xc0005a4,
+	_biped_ragdoll_awake = 1,
+	k_raise_spawn_by_radius = 1,
+	_biped_follows_surfaces_bit = 3,
+	_biped_flies_bit = 4
 };
 
-struct s_biped_callback_view
-{
-	long definition_index;
-	byte unknown04[0x14 - 4];
-	long parent_object_index;
-	byte unknown18[0x40 - 0x18];
-	byte unknown40[0x88 - 0x40];
-	real vx;
-	real vy;
-	real vz;
-	byte unknown94[0x34b - 0x94];
-	byte ragdoll_state;
-	byte unknown34c[4];
-	long ground_probe_time;
-	long ground_surface_index;
-	long ground_sector_index;
-	long ground_instance_index;
-	long ground_object_index;
-	long ground_bsp_key;
-	byte unknown368[0x390 - 0x368];
-	long melee_target_index;
-	byte unknown394[0x39d - 0x394];
-	byte stun_ticks;
-	byte unknown39e[0x3dc - 0x39e];
-	byte physics_mode;
-};
-
-struct s_biped_callback_header
-{
-	byte unknown00[8];
-	s_biped_callback_view *object;
-};
-
-struct s_biped_callback_definition
-{
-	byte unknown00[0x264];
-	union
-	{
-		byte flags_byte;
-		struct
-		{
-			dword flag0 : 1;
-			dword flag1 : 1;
-			dword flag2 : 1;
-			dword can_follow_surfaces : 1;
-			dword is_flying : 1;
-		};
-	};
-	byte unknown268[0x270 - 0x268];
-	real radius;
-	byte unknown274[0x2dc - 0x274];
-	real flying_max_velocity;
-};
-
-struct s_biped_ragdoll_count_view
-{
-	byte unknown00[0x1130];
-	long active_ragdoll_count;
-};
-
-static inline s_biped_callback_view *biped_callback_object_get(long index)
-{
-	return ((s_biped_callback_header *)g_object_headers->data)[index & 0xffff].object;
-}
-
-static inline s_biped_callback_definition *biped_callback_definition_get(s_biped_callback_view *object)
-{
-	return (s_biped_callback_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-}
+CHECK_OFFSET(s_biped_definition, biped.physics.flying_physics.max_velocity, 0x2dc);
 
 // Forgets the last ground probe and the ground it found, because the structure is about to be unloaded.
 // @retail 0xdc450
-void __stdcall biped_on_bsp_unload(long index)
+void __stdcall biped_on_bsp_unload(long biped_index)
 {
-	s_biped_callback_view *object = biped_callback_object_get(index);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 
-	object->ground_surface_index = NONE;
-	object->ground_sector_index = NONE;
-	object->ground_instance_index = NONE;
-	object->ground_object_index = NONE;
-	object->ground_bsp_key = NONE;
-	object->ground_probe_time = NONE;
+	biped->ground_surface_index = NONE;
+	biped->ground_sector_index = NONE;
+	biped->ground_instance_index = NONE;
+	biped->ground_object_index = NONE;
+	biped->ground_bsp_key = NONE;
+	biped->ground_probe_time = NONE;
 }
 
-// Raises the spawn point by the collision radius along the up vector, for a biped that does not fly and whose
-// origin is at the center of its collision shape instead of its bottom (bit 0 of the physics flags).
+// A nonflying biped can start one collision radius above its placement point.
 // @retail 0xdc4c0
-void __stdcall biped_offset_spawn_by_radius(s_biped_creation_data *creation_data)
+void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 {
-	s_biped_callback_definition *tag = biped_callback_definition_get((s_biped_callback_view *)creation_data);
+	s_biped_definition *tag = (s_biped_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
 
-	if ((tag->flags_byte & 1) && !TEST_FIELD_BIT(tag->is_flying))
+	if ((*(byte *)&tag->biped.physics.flags & k_raise_spawn_by_radius) &&
+		!TEST_FIELD_BIT((tag->biped.physics.flags >> _biped_flies_bit) & 1))
 	{
-		real scale = tag->radius;
+		real radius = tag->biped.physics.radius;
 
-		creation_data->spawn_x = creation_data->up_x * scale + creation_data->spawn_x;
-		creation_data->spawn_y = creation_data->up_y * scale + creation_data->spawn_y;
-		creation_data->spawn_z = creation_data->up_z * scale + creation_data->spawn_z;
+		placement->position.x = placement->up.i * radius + placement->position.x;
+		placement->position.y = placement->up.j * radius + placement->position.y;
+		placement->position.z = placement->up.k * radius + placement->position.z;
 	}
 }
 
-// Takes the biped out of the count of active ragdolls. A ragdoll_state of 1 is a ragdoll that is still awake.
+// Only awake ragdolls contribute to the active count.
 // @retail 0xdc550
-void __stdcall biped_on_remove(long index)
+void __stdcall biped_on_remove(long biped_index)
 {
-	s_biped_callback_view *object = biped_callback_object_get(index);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 
-	if (object->ragdoll_state == 1)
-		((s_biped_ragdoll_count_view *)g_current_game)->active_ragdoll_count--;
+	if (biped->ragdoll_mode == _biped_ragdoll_awake)
+		g_current_game->active_ragdoll_count--;
 }
 
-// Drops the melee target when that object (value) is removed.
+// Forget a melee target that has disappeared.
 // @retail 0xdc580
-void __stdcall biped_on_object_removed(long index, long value)
+void __stdcall biped_on_object_removed(long biped_index, long removed_object_index)
 {
-	s_biped_callback_view *object = biped_callback_object_get(index);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 
-	if (object->melee_target_index == value)
-		object->melee_target_index = NONE;
+	if (biped->melee_target_index == removed_object_index)
+		biped->melee_target_index = NONE;
 }
 
-// The flight query (0x6000542) always succeeds and reports whether physics mode 2 is active.
-// The stun query (0x70000c9) succeeds only during stun. The speed fraction (0xc0005a4) requires a
-// positive maximum flying speed. Success stores a value from 0 to 1 and sets flag if it is positive.
+// Flight always has a value. Stun needs time left on its timer, and speed needs
+// a positive flight limit. Leave both outputs untouched for an unavailable function.
 // @retail 0xde3b0
-bool __stdcall biped_query_function_value(long index, long code, real *out, bool *flag)
+bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active)
 {
-	s_biped_callback_view *object = biped_callback_object_get(index);
-	s_biped_callback_definition *tag = biped_callback_definition_get(object);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
+	s_biped_definition *tag = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 	bool result = false;
 	real value = 0.0f;
 	real clamped;
 
-	switch (code)
+	switch (function_name)
 	{
 	case _animation_mode_flying:
-		if (object->physics_mode == 2)
+		if (biped->physics_mode == _biped_physics_flying)
 			value = 1.0f;
 		goto clamp;
-	case 0x70000c9:
-		if (object->stun_ticks > 0)
+	case _biped_function_stunned:
+		if (biped->biped_stun_ticks > 0)
 		{
 			value = 1.0f;
 			result = true;
@@ -173,10 +101,12 @@ bool __stdcall biped_query_function_value(long index, long code, real *out, bool
 			goto store;
 		}
 		break;
-	case 0xc0005a4:
-		if (tag->flying_max_velocity > 0.0f)
+	case _biped_function_flight_speed_fraction:
+		if (tag->biped.physics.flying_physics.max_velocity > 0.0f)
 		{
-			value = (real)sqrt(object->vx * object->vx + object->vy * object->vy + object->vz * object->vz) / tag->flying_max_velocity;
+			value = (real)sqrt(biped->linear_velocity.i * biped->linear_velocity.i +
+				biped->linear_velocity.j * biped->linear_velocity.j +
+				biped->linear_velocity.k * biped->linear_velocity.k) / tag->biped.physics.flying_physics.max_velocity;
 clamp:
 			result = true;
 			if (value < 0.0f)
@@ -186,39 +116,40 @@ clamp:
 			else
 				clamped = value;
 store:
-			*out = clamped;
-			*flag = value > 0.0f;
+			*magnitude = clamped;
+			*active = value > 0.0f;
 		}
 		break;
 	}
 	return result;
 }
 
-// Keeps the forward vector (a) of a moved biped horizontal and its up vector (b) vertical. Either may be
-// null. Bipeds that are attached, that can follow surfaces or that are fallen bodies (mode 3) may tilt.
+// Attached bipeds, surface followers and ragdolls may tilt. Otherwise level
+// whichever axes the caller supplied.
 // @retail 0xdffa0
-void __stdcall biped_stay_upright_on_move(long index, long unused, vector3f *a, vector3f *b)
+void __stdcall biped_stay_upright_on_move(long biped_index, long unused, vector3f *forward, vector3f *up)
 {
-	s_biped_callback_view *object = biped_callback_object_get(index);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 
-	if (object->parent_object_index == NONE)
+	if (biped->parent_index == NONE)
 	{
-		s_biped_callback_definition *tag = biped_callback_definition_get(object);
+		s_biped_definition *tag = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 
-		if (!TEST_FIELD_BIT(tag->can_follow_surfaces) && object->physics_mode != 3)
+		if (!TEST_FIELD_BIT((tag->biped.physics.flags >> _biped_follows_surfaces_bit) & 1) &&
+			biped->physics_mode != _biped_physics_ragdoll)
 		{
-			if (b)
+			if (up)
 			{
-				if (b->k != g_real_math_up3d->k)
-					*b = *g_real_math_up3d;
+				if (up->k != g_real_math_up3d->k)
+					*up = *g_real_math_up3d;
 			}
-			if (a)
+			if (forward)
 			{
-				if (a->k != 0.0f)
+				if (forward->k != 0.0f)
 				{
-					a->k = 0.0f;
-					if (vector3f_normalize_get_length(a) == g_math_real_zero)
-						*a = *g_real_math_forward3d;
+					forward->k = 0.0f;
+					if (vector3f_normalize_get_length(forward) == g_math_real_zero)
+						*forward = *g_real_math_forward3d;
 				}
 			}
 		}

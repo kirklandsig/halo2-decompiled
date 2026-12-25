@@ -34,6 +34,13 @@ union u_player_emblem
 #pragma pack(pop)
 CHECK_SIZE(u_player_emblem, 4);
 
+// Masks for callers that read the low byte of the player flags.
+enum
+{
+	k_player_has_left_flag = 2,
+	k_player_initial_spawn_flag = 8
+};
+
 /* A player record (0x21c bytes). */
 struct s_player_datum
 {

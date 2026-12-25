@@ -1,40 +1,60 @@
 // @flags /O2 /arch:SSE /Gr
-/* The network event that a projectile has hit an object: a client that receives it plays the impact effects.
-   The other methods of the event are in simulation_item_events.cpp and simulation_object_entities.cpp. */
+/* Play a remote projectile impact. simulation_item_events.cpp and simulation_object_entities.cpp
+   handle the rest of the event. */
 
 #include "tag_groups.h"
-#include "unit_requests.h"
-#include "effects.h"
-#include "base_definitions.h"
 #include "globals.h"
-#include "simulation_objects.h"
-#include "item_and_device_entities.h"
-#include <string.h>
-#include <xmmintrin.h>
+#include "event_definitions.h"
 #include "map_tags_and_load_progress.h"
 #include "projectiles.h"
-#include "record_pool.h"
 #include "simulation_entity_object.h"
 
-// Plays the hit on the first entity's node (+0x38) using the direction, point and normal (+0xc, +0x18,
-// +0x24) and material (+0x30). The flag at +0x34 selects the alternate effect for a slow or sticking hit
-// before the timer starts. Invalid definitions (+0) or scales (+4, +8) outside 0 to 1 skip playback.
-// @retail 0xa1df0
-bool c_projectile_object_impact_effect_event::v11(long a, long const *entities, long c, void const *data)
+// simulation_event_send_projectile_impact adds the stop flag and hit node
+// to the world impact data when the struck object has a simulation entity.
+struct s_projectile_object_hit
 {
-    // Even an ignored event returns true.
-    long object = simulation_entity_get_object(entities[0]);
-    if (object == NONE)
-        return true;
-    {
-        byte const *event = (byte const *)data;
-        if (*(long const *)event != NONE && cache_tag_get_in_group(_tag_code_projectile, *(long const *)event) &&
-            !(0.0f > *(real const *)(event + 4) || *(real const *)(event + 4) > 1.0f ||
-            0.0f > *(real const *)(event + 8) || *(real const *)(event + 8) > 1.0f))
-            projectile_play_impact_effects(*(long const *)event, *(real const *)(event + 4), *(real const *)(event + 8),
-                (vector3f const *)(event + 0xc), (point3f const *)(event + 0x18),
-                (vector3f const *)(event + 0x24), *(word const *)(event + 0x30), true,
-                object, *(long const *)(event + 0x38), *(bool const *)(event + 0x34));
-    }
-    return true;
+	long definition_index;
+	real first_scale;
+	real second_scale;
+	vector3f direction;
+	point3f point;
+	vector3f normal;
+	word material_index;
+	byte unknown32[2];
+	bool stopped;
+	byte unknown35[3];
+	long node_index;
+};
+CHECK_OFFSET(s_projectile_object_hit, first_scale, 4);
+CHECK_OFFSET(s_projectile_object_hit, second_scale, 8);
+CHECK_OFFSET(s_projectile_object_hit, direction, 0xc);
+CHECK_OFFSET(s_projectile_object_hit, point, 0x18);
+CHECK_OFFSET(s_projectile_object_hit, normal, 0x24);
+CHECK_OFFSET(s_projectile_object_hit, material_index, 0x30);
+CHECK_OFFSET(s_projectile_object_hit, stopped, 0x34);
+CHECK_OFFSET(s_projectile_object_hit, node_index, 0x38);
+CHECK_SIZE(s_projectile_object_hit, 0x3c);
+
+// Play the impact on the struck node. A stopped projectile can use an alternate
+// effect. A missing object, invalid tag or out-of-range scale skips playback.
+// @retail 0xa1df0
+bool c_projectile_object_impact_effect_event::v11(
+	long entity_count, long const *entities, long data_size, void const *payload)
+{
+	// Even an ignored event returns true.
+	long object_index = simulation_entity_get_object(entities[0]);
+	if (object_index == NONE)
+		return true;
+	{
+		s_projectile_object_hit const *event = (s_projectile_object_hit const *)payload;
+		if (event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index) &&
+			!(0.0f > event->first_scale || event->first_scale > 1.0f ||
+			0.0f > event->second_scale || event->second_scale > 1.0f))
+		{
+			projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale,
+				&event->direction, &event->point, &event->normal, event->material_index, true,
+				object_index, event->node_index, event->stopped);
+		}
+	}
+	return true;
 }

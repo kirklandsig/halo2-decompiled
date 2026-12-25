@@ -6,38 +6,35 @@
 #include "globals.h"
 #include "biped_platform_contact.h"
 
-struct s_biped_platform_header
+enum
 {
-    byte unknown00[8];
-    byte *unit;
+	_was_carried_by_platform_bit = 1,
+	_carried_by_platform_bit = 2
 };
 
-// A matching contact copies the support index at +0x3e4 to +0x3e8 (called weapon_index here).
-// That saved index must be present. It must still match unless a platform carried the biped last tick
-// (bit 1 at +0xc0) or carries it now (bit 2).
+// A platform ride this tick or last keeps the settled support valid even
+// when the current contact changes.
 // @retail 0xe58e0
 bool biped_has_stable_support(long unit_index)
 {
-    s_biped_record *unit =
-        (s_biped_record *)((s_biped_platform_header *)g_object_headers->data)[unit_index & 0xffff].unit;
+	s_biped_record *unit = (s_biped_record *)OBJECT_DATUM_AT(unit_index);
+	long settled_carrier = unit->settled_carrier_index;
+	bool result = false;
 
-    long weapon_index = unit->settled_carrier_index;
-    bool result = false;
+	if (settled_carrier != NONE)
+	{
+		word flags = unit->rigid_body_flags;
 
-    if (weapon_index != NONE)
-    {
-        word flags = unit->rigid_body_flags;
+		byte was_carried = (byte)(flags >> _was_carried_by_platform_bit);
+		byte carried = (byte)(flags >> _carried_by_platform_bit);
 
-        byte flag_1 = (byte)(flags >> 1);
-        byte flag_2 = (byte)(flags >> 2);
+		if (was_carried & 1)
+			result = true;
+		else if (carried & 1)
+			result = true;
+		else if (settled_carrier == unit->carrier_object_index)
+			result = true;
+	}
 
-        if (flag_1 & 1)
-            result = true;
-        else if (flag_2 & 1)
-            result = true;
-        else if (weapon_index == unit->carrier_object_index)
-            result = true;
-    }
-
-    return result;
+	return result;
 }

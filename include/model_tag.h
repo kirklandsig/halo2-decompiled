@@ -115,13 +115,16 @@ struct s_model_target
 	real radius;
 	real maximum_angle;
 	short damage_region_index;
-	byte unknown0e[0x1c - 0xe];
+	byte unknown0e[0x14 - 0xe];
+	dword lock_on_flags;
+	byte unknown18[4];
 };
 CHECK_SIZE(s_model_target, 0x1c);
 CHECK_OFFSET(s_model_target, marker_name, 0x0);
 CHECK_OFFSET(s_model_target, radius, 0x4);
 CHECK_OFFSET(s_model_target, maximum_angle, 0x8);
 CHECK_OFFSET(s_model_target, damage_region_index, 0xc);
+CHECK_OFFSET(s_model_target, lock_on_flags, 0x14);
 
 struct s_model_permutation_mapping
 {

@@ -3,45 +3,41 @@
    to the score to win. */
 
 #include "base_definitions.h"
-#include "camera_storage.h"
+#include "unit_record.h"
+#include "weapon_definition.h"
 #include "globals.h"
-#include "slot_owner.h"
 #include "game_engine_events.h"
 #include "player_queries.h"
 #include "game_engine_state_queries.h"
 
-/* Does the same as record_pool_iterator_step. The first step uses this function and the next ones
-   data_iterator_next_inlined, to match the original's code. */
-static inline byte *player_iterator_first(s_record_pool_iterator *iterator)
+enum
 {
-	s_record_pool *data = iterator->data;
-	long index = record_pool_get_next_used_index(data, iterator->index + 1);
-	byte *result;
+	k_weapon_slot_count = sizeof(((s_unit_record *)0)->weapon_object_indices) / sizeof(long),
+	k_ten_points_left = 10,
+	k_thirty_points_left = 30,
+	k_sixty_points_left = 60
+};
 
-	if (index != NONE)
-	{
-		result = data->data + data->size * index;
-		iterator->index = index;
-		iterator->datum_index = (*(short *)result << 16) | index;
-	}
-	else
-	{
-		iterator->index = data->maximum_count;
-		iterator->datum_index = NONE;
-		result = 0;
-	}
-	return result;
-}
+enum e_score_warning_event
+{
+	_score_warning_general = 0,
+	_score_warning_sixty = 7,
+	_score_warning_team_sixty = 8,
+	_score_warning_thirty = 9,
+	_score_warning_team_thirty = 10,
+	_score_warning_ten = 0x2f,
+	_score_warning_team_ten = 0x30
+};
 
-/* Steps to the next player who has not left the game. Returns false when there are no more. */
+// The first search calls the pool lookup. Skipping a departed player uses the inline search.
 // @retail 0x19f240
-bool player_iterator_next(long *iterator_)
+bool player_iterator_next(long *iterator_storage)
 {
-	s_player_iterator *iterator = (s_player_iterator *)iterator_;
+	s_player_iterator *iterator = (s_player_iterator *)iterator_storage;
 	s_record_pool_iterator *data_iterator = (s_record_pool_iterator *)&iterator->data;
 
-	iterator->player = (s_player_datum *)player_iterator_first(data_iterator);
-	while (iterator->player && (iterator->player->flags & 2))
+	iterator->player = (s_player_datum *)data_iterator_next_calling(data_iterator);
+	while (iterator->player && (iterator->player->flags & k_player_has_left_flag))
 		iterator->player = (s_player_datum *)data_iterator_next_inlined(data_iterator);
 
 	return iterator->player != 0;
@@ -50,41 +46,42 @@ bool player_iterator_next(long *iterator_)
 /* Steps to the next player who has a unit, even if the player has left the game.
    Returns false when there are no more. */
 // @retail 0x19f300
-bool player_iterator_next_with_unit(long *iterator_)
+bool player_iterator_next_with_unit(long *iterator_storage)
 {
-	s_player_iterator *iterator = (s_player_iterator *)iterator_;
+	s_player_iterator *iterator = (s_player_iterator *)iterator_storage;
 	s_record_pool_iterator *data_iterator = (s_record_pool_iterator *)&iterator->data;
 
-	iterator->player = (s_player_datum *)player_iterator_first(data_iterator);
+	iterator->player = (s_player_datum *)data_iterator_next_calling(data_iterator);
 	while (iterator->player && iterator->player->unit_index == NONE)
 		iterator->player = (s_player_datum *)data_iterator_next_inlined(data_iterator);
 
 	return iterator->player != 0;
 }
 
-/* Returns the first of the four items of the player's unit whose tag has the given type, or NONE. */
+// Search the weapon slots in order for a carried objective such as a flag or ball.
 // @retail 0x19f3c0
-long player_find_unit_item_of_type(long player_index, long type)
+long player_find_unit_item_of_type(long player_index, long objective_type)
 {
-	s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long result = NONE;
 
 	if (player->unit_index != NONE)
 	{
-		s_player_object_header *headers = (s_player_object_header *)g_object_headers->data;
-		s_player_unit *unit = (s_player_unit *)headers[player->unit_index & 0xffff].object;
+		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+		s_unit_record *unit = (s_unit_record *)headers[player->unit_index & 0xffff].object;
 		long i;
 
-		for (i = 0; i < 4; i++)
+		for (i = 0; i < k_weapon_slot_count; i++)
 		{
-			long item_index = unit->items[i];
+			long item_index = unit->weapon_object_indices[i];
 
 			if (item_index != NONE)
 			{
-				s_player_item *item = (s_player_item *)headers[item_index & 0xffff].object;
-				s_player_item_tag *tag = (s_player_item_tag *)g_tag_instances[item->tag_index & 0xffff].bytes;
+				s_object_common_datum *item = headers[item_index & 0xffff].object;
+				s_weapon_definition *tag =
+					(s_weapon_definition *)g_tag_instances[item->definition_index & 0xffff].bytes;
 
-				if (tag->type == type)
+				if (tag->objective_type == objective_type)
 				{
 					result = item_index;
 					break;
@@ -96,21 +93,6 @@ long player_find_unit_item_of_type(long player_index, long type)
 	return result;
 }
 
-/* Clears a game engine event to no players and teams, with its type and subtype. */
-static inline void score_event_initialize(s_event *event, long type, long subtype)
-{
-	event->type = type;
-	event->subtype = subtype;
-	event->a = NONE;
-	event->cause_player_index = NONE;
-	event->cause_team = NONE;
-	event->effect_player_index = NONE;
-	event->effect_team = NONE;
-	event->f = 0;
-	event->g = NONE;
-}
-
-/* Names the player, and with it the team, that caused an event. */
 static inline void score_event_set_cause_player(s_event *event, long player_index)
 {
 	event->cause_player_index = player_index;
@@ -122,40 +104,31 @@ static inline void score_event_set_cause_player(s_event *event, long player_inde
 // @retail 0x19f470
 void player_announce_points_to_win(long player_index, long score)
 {
-	if (g_current_game->score_to_win - score == 10)
+	if (g_current_game->score_to_win - score == k_ten_points_left)
 	{
 		s_event event;
 
-		score_event_initialize(&event, 0, game_engine_is_team_game() ? 0x30 : 0x2f);
+		game_engine_event_initialize_inline(&event, _score_warning_general,
+			game_engine_is_team_game() ? _score_warning_team_ten : _score_warning_ten);
 		score_event_set_cause_player(&event, player_index);
-		if (g_current_game->simulation_mode != 4)
-		{
-			simulation_event_send_game_engine(&event);
-			game_engine_event_dispatch(&event);
-		}
+		game_engine_event_send_inline(&event);
 	}
-	if (g_current_game->score_to_win - score == 30)
+	if (g_current_game->score_to_win - score == k_thirty_points_left)
 	{
 		s_event event;
 
-		score_event_initialize(&event, 0, game_engine_is_team_game() ? 10 : 9);
+		game_engine_event_initialize_inline(&event, _score_warning_general,
+			game_engine_is_team_game() ? _score_warning_team_thirty : _score_warning_thirty);
 		score_event_set_cause_player(&event, player_index);
-		if (g_current_game->simulation_mode != 4)
-		{
-			simulation_event_send_game_engine(&event);
-			game_engine_event_dispatch(&event);
-		}
+		game_engine_event_send_inline(&event);
 	}
-	if (g_current_game->score_to_win - score == 60)
+	if (g_current_game->score_to_win - score == k_sixty_points_left)
 	{
 		s_event event;
 
-		score_event_initialize(&event, 0, game_engine_is_team_game() ? 8 : 7);
+		game_engine_event_initialize_inline(&event, _score_warning_general,
+			game_engine_is_team_game() ? _score_warning_team_sixty : _score_warning_sixty);
 		score_event_set_cause_player(&event, player_index);
-		if (g_current_game->simulation_mode != 4)
-		{
-			simulation_event_send_game_engine(&event);
-			game_engine_event_dispatch(&event);
-		}
+		game_engine_event_send_inline(&event);
 	}
 }

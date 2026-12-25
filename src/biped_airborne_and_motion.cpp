@@ -9,60 +9,49 @@
 #include "biped_airborne_and_motion.h"
 #include "object_attachment.h"
 #include "object_transforms.h"
-#include "character_motion_and_contacts.h"
-#include "bipeds.h"
-#include "unit_actions.h"
-#include "biped_death_physics.h"
+#include "biped_airborne.h"
+#include "x87_round.h"
 
-struct s_biped_movement_header
+// In the two animation modes the physics state holds a tracked point and
+// an offset that character_physics_track_animation_motion consumes once.
+struct s_animation_driven_biped : s_biped_record
 {
-	byte unknown00[8];
-	byte *biped;
+	byte unknown3f0[0x3f8 - 0x3f0];
+	vector3f offset;
+	byte unknown404[0x415 - 0x404];
+	byte has_pending_offset;
 };
+CHECK_OFFSET(s_animation_driven_biped, offset, 0x3f8);
+CHECK_OFFSET(s_animation_driven_biped, has_pending_offset, 0x415);
+CHECK_SIZE(s_animation_driven_biped, 0x418);
 
-#define E57E0_BIPED_GET(index) (((s_biped_movement_header *)g_object_headers->data)[(index) & 0xffff].biped)
-
-/* Rounds to an integer in the processor's current rounding mode. */
-__forceinline long e57e0_round(real value)
-{
-	long result;
-
-	__asm
-	{
-		fld value
-		fistp result
-	}
-	return result;
-}
-
-/* Sets the airborne flag (bit 0 of +0x348) and sets the count of airborne ticks (+0x399) to the 0.18
-   seconds for which biped_is_airborne would otherwise wait. Also wakes the physics of the biped. */
+// Skip the usual delay before the airborne test succeeds and wake the body.
 // @retail 0xe57e0
 void __stdcall biped_mark_airborne(long object_index)
 {
-	s_biped_record *biped = (s_biped_record *)E57E0_BIPED_GET(object_index);
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(object_index);
 
-	biped->biped_flags |= 1;
-	((byte *)biped)[0x399] = (byte)e57e0_round(g_game_time_globals->ticks_per_second * 0.18f);
+	biped->biped_flags |= k_biped_airborne_flag;
+	*(byte *)&biped->airborne_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_airborne_delay_seconds);
 	object_set_physics_at_rest(object_index, false);
 }
 
-/* In the two physics modes in which an animation controls the position (4 and 5), moves the biped by the
-   offset at once, or keeps the offset (+0x3f8, with a flag at +0x415) for the next physics update. */
+// Apply the change now or let animation tracking take it on the next physics tick.
 // @retail 0xe5840
 void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move)
 {
-	s_object_common_datum *biped = (s_object_common_datum *)E57E0_BIPED_GET(object_index);
-	long mode = ((byte *)biped)[0x3dc];
+	s_animation_driven_biped *biped = (s_animation_driven_biped *)OBJECT_DATUM_AT(object_index);
+	long mode = biped->physics_mode;
 
-	if (mode == 4 || mode == 5)
+	if (mode == _biped_physics_animation || mode == _biped_physics_vertical_animation)
 	{
 		if (move)
 		{
-			point3f const *position = (point3f const *)((byte *)biped + 0x64);
+			// Byte addressing keeps the compiler from combining the x and y additions.
+			point3f const *position =
+				(point3f const *)((byte *)biped + offsetof(s_object_common_datum, position));
 			point3f point;
 
-			/* The different read of x matches the original's code. */
 			point.x = biped->position.x + offset->i;
 			point.y = position->y + offset->j;
 			point.z = position->z + offset->k;
@@ -70,8 +59,8 @@ void biped_apply_animation_offset(long object_index, vector3f const *offset, boo
 		}
 		else
 		{
-			((byte *)biped)[0x415] = 1;
-			*(vector3f *)((byte *)biped + 0x3f8) = *offset;
+			biped->has_pending_offset = 1;
+			biped->offset = *offset;
 		}
 	}
 }

@@ -5,29 +5,16 @@
 #include "globals.h"
 #include "biped_airborne_walker.h"
 #include "biped_airborne.h"
+#include "unit_record.h"
 
-struct s_biped_physics_mode_view
-{
-    byte unknown00[0x3dc];
-    byte physics_mode;
-};
-
-struct s_biped_mode_header
-{
-    byte unknown00[8];
-    s_biped_physics_mode_view *object;
-};
-
-// Holds only in the walking physics mode (1). biped_is_airborne alone also accepts a fallen body (mode 3).
+// The general airborne test also accepts ragdolls.
 // @retail 0xe5240
 bool biped_walker_is_airborne(long object_index)
 {
-    s_biped_physics_mode_view *object =
-        ((s_biped_mode_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(object_index);
+	bool result = false;
 
-    bool result = false;
-
-    if (object->physics_mode == 1)
-        result = biped_is_airborne(object_index);
-    return result;
+	if (biped->physics_mode == _biped_physics_walking)
+		result = biped_is_airborne(object_index);
+	return result;
 }

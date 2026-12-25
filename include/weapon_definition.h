@@ -129,6 +129,7 @@ CHECK_OFFSET(s_weapon_definition, zoom_out_sound, 0x278);
 CHECK_OFFSET(s_weapon_definition, hand_marker_name, 0x284);
 CHECK_OFFSET(s_weapon_definition, animation_weapon_class, 0x288);
 CHECK_OFFSET(s_weapon_definition, animation_weapon_type, 0x28c);
+CHECK_OFFSET(s_weapon_definition, objective_type, 0x290);
 CHECK_OFFSET(s_weapon_definition, reload_style, 0x292);
 CHECK_OFFSET(s_weapon_definition, magazine_count, 0x2c0);
 CHECK_OFFSET(s_weapon_definition, deployed_definition_index, 0x2f4);
