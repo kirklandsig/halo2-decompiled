@@ -14,8 +14,8 @@ andrewnakas/halo2-decompiled.
   this size. `tools/build.py` sets `INLINE_THRESHOLD = 81`, which gives **71**.
 - A callee whose final cost is 64 to 70 is therefore expanded in our build and called in retail. About 150 of the
   `inline_depth` and `noinline` workarounds in `src/` exist only because of that.
-- Switching today would lose 164 matches, because helpers written for this project were shaped at 71. With 64 files
-  edited, 35 stay lost. The switch alone brings no open function much closer.
+- Switching in the measured build loses 164 matches, because helpers written for this project were shaped at 71. With 64 files
+  edited, 35 stay lost.
 - So this page is mainly for diagnosis: when a call and an expansion disagree and the final cost is 64 to 70, the
   limit is the reason, not the source.
 
@@ -63,7 +63,7 @@ The decision turns between 63 and 64. From 64 to 70, where a limit of 71 expands
   At 64 all five match without it. Four need no other edit; `0x90880` also needs `0x1931a0`'s parameters as
   (description, count).
 - `0x14f820` matches at 64 with `0xccd20` in an ordinary file. At 71 it needs a file of its own with `/Ob1`.
-- Nine real functions are called by open functions at a final cost of 64 to 70. Retail calls eight of them.
+- In the measured build, nine callees of functions that differed from retail cost 64 to 70. Retail calls eight of them.
 - Our matches of `0x260670` and `0xcd7b0` need `while` loops at 71, to keep the frequency of the code after them low.
   At 64 both match with plain `for` loops instead (reduced image only).
 
@@ -75,7 +75,7 @@ no explanation; all 11 are calls below 64, so they do not fit 71 either.
 
 | Build of r1606 | Limit | Matched | Lost |
 | --- | --- | --- | --- |
-| as it is | 71 | 12,681 | |
+| r1606 baseline | 71 | 12,681 | |
 | `INLINE_THRESHOLD = 74` | 64 | 12,517 | 164 |
 | the same with 64 files edited | 64 | 12,649 | 35 |
 
@@ -86,11 +86,6 @@ no explanation; all 11 are calls below 64, so they do not fit 71 either.
 - Two repairs with a reason of their own: `0x7af40` with `case NONE:` and `case k_ipv4_address_length:` as two cases
   has the same bytes and costs 63 instead of 65. The online task lookup through the shared `datum_get_inlined`, which
   takes the pool as a parameter, costs 51 instead of 61.
-- Our nearest forms of `0x156090`, `0x1e55d0` and `0x47930` are further away at 64. Nobody has looked for their
-  spelling there yet.
-
-The choice is the maintainers': keep 71 and accept a workaround where the final cost is 64 to 70, now with the reason
-known, or move to 64 and repair the helpers.
 
 ## 4. A called `inline` function costs its caller the scratch registers
 

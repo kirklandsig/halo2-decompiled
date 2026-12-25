@@ -282,7 +282,8 @@ So the work runs in stages:
 4. **Readability (in progress).** Functions, types, variables and source
    files have names from what the code does, and most functions a line that
    says it. [docs/READING_THE_SOURCE.md](docs/READING_THE_SOURCE.md) is the
-   way in, and [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
+   way in. [Guides and notes by subject](docs/README.md) link game behaviour
+   to the source. [docs/RENAMES.tsv](docs/RENAMES.tsv) has the old names. The
    fields of the game's records come next, then fewer workarounds for the
    compiler, all without changing a byte of the build.
 5. **Havok (done).** The physics library was decompiled the same way, and

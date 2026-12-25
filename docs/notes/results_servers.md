@@ -1,0 +1,17 @@
+# Results servers
+
+`g_online_result_cache` holds the servers for uploading [multiplayer results](multiplayer_results.md).
+The query asks for up to eight. `online_result_query_finish` closes the task and makes the list
+valid only for a successful, nonempty result. The shuffle swaps whole records. Its unsigned loop
+bound subtracts one from the count, so the nonempty check matters.
+
+`s_online_cached_result` uses two-byte packing. The entity begins at zero, the address at `0xa`,
+the key identifier at `0x30` and the key at `0x3a`. Each record occupies `0x4a` bytes. The list
+with its count and registration fields takes `0x260` bytes. The cache with its validity flag and
+task takes `0x268`.
+
+`online_result_get_address` returns the cached address for the registered index. A different
+index clears the previous registration before trying the new one. The cleanup calls
+the console's connect routine on a nonzero old address before clearing it and unregistering the key.
+
+[online_result_cache.cpp](../../src/online_result_cache.cpp) · [online_result_cache.h](../../include/online_result_cache.h)

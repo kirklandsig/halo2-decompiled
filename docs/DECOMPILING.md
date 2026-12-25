@@ -56,8 +56,8 @@ This is the procedure for one function, written for a person or a subagent.
 5. **Callees.** Every call out of the function must reach the right function:
    - *Matched or in-progress game functions:* declare them (a header in
      `include/`) and call them; their `@retail` markers tie them to retail.
-   - *Third-party code* (Havok, Bink, ...) and game functions not decompiled
-     yet: write a stub in `src/stubs/<owner>.cpp` with a plausible signature,
+   - *External code* such as Bink and functions still missing in a fork:
+     write a stub in `src/stubs/<owner>.cpp` with a plausible signature,
      with `// @stub 0x<va>` (retail's address) above its definition. The body
      does not matter; the signature and calling convention do. Stubs are
      compiled without `/GL`, so they keep the standard convention retail uses
@@ -230,6 +230,56 @@ learned so far:
   you rename a file, change its line there and leave the line where it is, then
   run the full check.
 
+### When the signature and the call disagree
+
+Compare these two uses of an unused parameter.
+
+- [The box edge helper](../src/box3f_points_and_edges.cpp) always writes twelve pairs.
+  The source keeps the capacity parameter of `box3f_get_edges`. LTCG drops
+  it and the callee pops eight bytes. A stack listing alone misses the
+  parameter.
+- [The screen vertex callback](../src/quad_vertex_copy.cpp) ignores its middle argument
+  too. But [the draw](../src/render_device.cpp) passes the address of
+  `screen_quad_fill_vertices` to `push_buffer_draw_vertices`. The callback
+  keeps three stack arguments. Compiling it without that caller lets LTCG
+  remove the unused argument and pass the others in registers. Check how
+  the program uses the address before adding a `standard` marker.
+
+A change in a different file can also move arguments. In the antenna
+example, including `antenna_chain_create` changes the registers assigned
+to [the cache slot comparison](../src/cache_file_slots.cpp). The definition
+of `cache_file_slot_is_worse_than` and its caller agree on current best
+first, candidate second. Check the full link even when the two files
+share no calls. The [screen rectangle](notes/screen_quads.md) provides
+another example. In an isolated build, an extra translation unit with
+graphics headers changes the code for the player count parser.
+
+### Calls, storage and rounding
+
+- [Animation placement](../src/path_transitions.cpp) keeps the local,
+  inverse and source matrices together. With separate buffers LTCG can
+  merge the inputs around the assembly body of `matrix4x3_concatenate`
+  and remove the inverse calculation. Check the input addresses as well
+  as the call instruction.
+- A call can leave a scratch register live when LTCG sees that the
+  callee preserves it. The sprint rate in
+  [`player_apply_unit_action`](../src/player_lifecycle.cpp) stays in
+  `xmm2` across several calls in the retail listing.
+- A store through a pointer can make a global lookup necessary again.
+  In [player actions](../src/player_lifecycle.cpp), the secondary pickup
+  sets `flags_word` and passes the same player pointer to
+  `player_clear_weapon_view`. Looking up the player again after that store
+  can introduce another load if the compiler cannot rule out aliasing.
+- [Quad alpha](notes/screen_quads.md) uses a single precision reciprocal.
+  [`pack_alpha`](../src/color_packing.cpp) multiplies by 255 on the x87
+  stack and converts with `fistp`. Rounding the product to a float before
+  conversion can change the integer at a rounding boundary.
+- The linker can give two functions one address. The always true
+  `looping_sound_tracking_data_equal` in [looping sounds](../src/looping_sounds.cpp)
+  and `c_object_type_definition::v8` in
+  [object simulation](../src/simulation_object_entities.cpp) share the same
+  body in the link map. Check the map before assigning another retail marker.
+
 ## Stand-ins: marking functions
 
 Each function marked `// @retail 0x<va>` gets a stand-in caller that keeps it
@@ -262,7 +312,7 @@ share the source's translation unit, so:
 - **Standard convention with no visible reason (last resort):** a few retail functions keep the standard stack convention (`__stdcall`, `ret N`) although nothing in retail's image holds their address and every caller is LTCG code. Under LTCG such a function gets a register convention unless its address escapes. For these, and only these, mark the function with `// @retail 0x<va> standard`. The build then gives it the same generated address global as a function called from library code. That global is data, so the checker never compares it.
   - **When it is allowed:** only after the body matches retail byte for byte with the standard convention, and the ordinary idioms have failed. Write the function `__stdcall` (or as the method it is) as Bungie would have. Never use the marker to steer a function whose retail convention is a register one, and never on stubs or destructors; the build rejects those.
   - **Before the body matches (frame alignment):** the marker may go on an unmatched function when retail's own bytes show the case: its prologue self-aligns its frame (`and esp, -8`), which our build does for such a function only when its address escapes, and it takes no arguments, or retail's callers push every argument as the standard convention does. Its evidence comment says the body doesn't match yet and names the callers the marker lets match. 0x217c40 is the model case.
-  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle through code this project has not written yet, and LTCG keeps the default convention for a cycle member it reaches through a back edge.
+  - **Constructors:** C++ cannot take a constructor's address, so for a constructor marked `standard` the build instead compiles a caller without LTCG (as it compiles the stubs): `build/gen/<stem>_standard.cpp`, made of the source's `#include` lines and one function that constructs the class into a volatile buffer, linked as `standard_<stem>.obj` after the stubs. A function that code outside LTCG calls keeps the standard (`thiscall`) convention. The class must be declared in a header the source includes; the constructor's body stays in the source's own LTCG object, and nothing else changes for any other function. The evidence rules below apply as for any function. 0x2c4ea0 (`src/profile_and_variant_screens.cpp`) is the model case: in retail it lies on a call cycle and LTCG keeps the default convention for a cycle member it reaches through a back edge.
   - **Abstract classes:** a constructor stand-in normally constructs the class into a buffer with placement new, which C++ refuses for a class with pure virtual members. Mark such a constructor `abstract` (`// @retail 0x31bbd0 abstract`) and its stand-in calls it on the buffer explicitly instead (`p->c::c(...)`, which MSVC accepts). Nothing else changes; derived classes still call it as usual. 0x31bbd0 (`src/c_havok_rigid_constraint.cpp`) is the model case.
   - **Evidence:** put a comment above the function that records three things:
     1. Retail's body matches only with the standard convention: the build with the marker matches, and without it LTCG moves the arguments into registers.
@@ -439,11 +489,10 @@ They can save a long search:
   allocator counts. This held in plain and LTCG builds alike (tried inside
   `0x8c5f0`, `0x91f00` and `0x151aa0`). Rewrites like these have broken
   colouring walls for other compilers; they do not here.
-- **Edits inside the body are largely used up on the functions left.**
+- **Limits of the measured searches.**
   Permuter and beam searches over accepted source forms (several thousand of
   them), template and note miners, control-flow restructuring, and frame
-  packing and flag models moved no remaining function to a match. What is
-  left is mostly register-colouring order, ties in the instruction scheduler
+  packing and flag models found no match in that sample. The differences were mostly register-colouring order, ties in the instruction scheduler
   and the order of stack slots.
 - **Edits outside the function finish only a body that is already right.**
   About half of the recent matches came from a change outside the function: a
