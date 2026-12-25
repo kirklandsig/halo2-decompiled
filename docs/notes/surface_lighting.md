@@ -1,0 +1,35 @@
+# Light and colour at a surface
+
+`object_lighting_sample_environment` checks the loaded section against the baked lighting data.
+Either the object or its definition can ask for several rays. `surface_lighting_trace_rays`
+normally traces 10 units down. Mask 1 selects five rays and takes priority over mask 4, which
+selects a supplied direction.
+
+| Status | Meaning | Try another ray in this pass |
+| --- | --- | --- |
+| 0 | Sample ready | No |
+| 1 | Data unavailable | No |
+| 2 | No usable sample | Yes |
+| 3 | Lower resolution texture sampled | No |
+
+An unsuccessful pass with multiple rays can lead to a separate single direction query. Sky
+sampling combines light directions and weights colours by power. It checks a 100 unit ray and
+can fall back to ambient light.
+
+## Reading a triangle
+
+Structure triangles can supply baked vertex colours or lightmap coordinates. A vertex colour
+occupies four bytes in block type `0x2e` and three otherwise. Lightmap interpolation starts
+looking at the fourth block. With fewer blocks it leaves the coordinates alone. Base texture
+coordinates clamp to the range from -1000 to 1000.
+
+Object triangles combine mesh colour with transferred light. A transfer sample has five values,
+each 16 bits for block type `0x39` and a float otherwise. Mesh colour alone can fill the query
+while its status stays 2.
+
+`lightmap_sample_bitmap` uses a palette for format `0x12`. A missing bitmap tag leaves the
+output untouched. A failed sample with a tag gives black. Both can return 1. The separate
+`lightmap_get_collision_color` always returns false, so [decal creation](decals.md) ignores even
+a colour it writes.
+
+[object_surface_lighting.cpp](../../src/object_surface_lighting.cpp) · [decal_quad_creation.cpp](../../src/decal_quad_creation.cpp)

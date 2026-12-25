@@ -1,8 +1,7 @@
 # Operand order, register ties and frame slots under c2 (VC 7.1)
 
 These are rules we measured on traced compiles with the project's compiler (VC 7.1, c2 back end), on plain `/GL-`
-probes and on a reduced LTCG image of the game. Some of the remaining residue in the open game functions comes from these
-three places. Each rule says what decides the outcome and what a source edit can and cannot move. They are
+probes and on a reduced LTCG image of the game. Each rule says what decides the outcome and what a source edit can and cannot move. They are
 observations, not documentation: a counter-example is welcome.
 
 ## 1. Commutative operand order (float add and multiply)
@@ -49,8 +48,8 @@ rank is `(max + 2*min + 0x30) & 0xffff`, which wraps.
   code.
 - Spellings that exist only to shift a temp id are not proposed here; the review rules already exclude them.
 - Members referenced inside a shared inline helper take ids the caller cannot steer without changing the helper for
-  every user. This is the remaining block for 0x297d30 (`vector3d_apply_axis_rotation`) and for 0xc1d90 (`cross3f_staged`,
-  `normalize3d`).
+  every user. See `actor_find_open_direction` in [actor aim](../src/actor_aim_and_gaze.cpp) and
+  `light_shape_build_projections` in [lights](../src/dynamic_lights.cpp).
 
 ## 2. Register colouring ties
 
@@ -78,26 +77,21 @@ When two candidates have the same colouring priority, the tie stamp decides.
 A slot pair therefore flips only by changing which slot an object joins. That takes one more reference reached
 earlier, a store inside the other object's lifetime, or one variable doing both jobs.
 
-## 4. Open functions one decision away from a byte match
+## 4. Reading a compiler trace
 
-For these functions, forcing **one** decision in a traced compile gives a byte match. No source form that is
-acceptable here has been found to produce that decision.
+These examples from @andrewnakas describe choices in traced variants of
+functions that now match. The numbers belong to those variants.
 
-| Function | Score | Form measured | The one decision |
-|---|---|---|---|
-| 0x27dff0, 0x281b60 (`src/animation_node_sampling.cpp`) | 2 | main | Scheduler. The EBX spill reload must rank above the ECX one at the loop bottom of the shared `function_288572` (+0x276 / +0x268, around `g_animation_rotation_channel_index++`). Any one of three scheduler decisions (height or ready-time) for that pair gives the match. |
-| 0x8c5f0 (`src/bungienet_user_settings.cpp`) | 4 | main | A 20/20 colouring tie between the request and the kind in the entry block: request -1 or kind +1 priority unit gives the match. |
-| 0x200462 (`src/new_hud_warning_icons.cpp`) | 12 | the 12 form in the notes (named draw-bounds pointer) | `local_25`'s copy (the half height) takes XMM4 instead of XMM3. Both rivals have priority 162; the tie goes to `local_25` because its copy is defined first in the IL. Defining the stepped x first fixes the tie, but every such order moves the height chain after the product (18). |
-| 0x4c690 (`src/render_device.cpp`) | 44 on our form | `<= 0` section-word tests plus `count` declared ahead of `vertices` | `section_index` takes EBX instead of EAX: pass-1 priority 124 must drop to ≤ 71, or the section piece's pass-4 priority 102 must rise to ≥ 143. The B9 weight comes from the in-place multiply on `section_index`'s web. (Upstream's newer 3-point lead was not measured.) |
-| 0x213970 (`src/disc_error_overlay.cpp`) | 7 | main | The write's flags temporary in ECX (one forced pick). |
-
-A comparable MSVC decomp, reccmp, shows functions that match up to one register bijection as "effective matches"
-(`100%*`). This table is offered in the same spirit: it records how close each function is, and it is not a request to
-count them as matched.
+| Function | Decision visible in the trace |
+| --- | --- |
+| `animation_blend_masked_inherited_frames` and `animation_overlay_masked_inherited_frames` | At the loop bottom the scheduler can put the EBX spill reload ahead of the ECX reload by height or ready time. |
+| `bungienet_user_access_level_apply` | The request and kind tie at priority 20. A single priority unit changes the choice. |
+| `new_hud_warning_icons_draw` | Both candidates have priority 162. The earlier definition gives the half height XMM4. Moving the other definition also changes product order. |
+| `render_model_draw_with_nodes` | An in-place multiply contributes to the priority of the section index. The competing value gets its priority on a different pass. |
+| `cache_files_open_slots` | The register choice for one temporary holding the write flags decides whether it uses ECX. |
 
 ### How these were measured
 
 - A licensed VC 7.1, with c2 traced to print its operand ranks, colouring candidates (priority, tie stamp, pick) and
   frame packing.
 - "Forcing a decision" means replaying the compile with one recorded decision changed and comparing bytes with retail.
-- Scores are from a reduced LTCG image of the function's file; the full build agrees on the functions where we ran both.

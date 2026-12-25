@@ -36,8 +36,9 @@ python tools/decomp_dev_export.py -o build/decomp.dev.json
 ```
 
 That reads `config/functions.csv` only. Default `--scope game` is the README
-headline (owner `game`). `--scope in-scope` is the checker's second line:
-everything except `eh` and `third:`. `--scope all` is the whole CSV.
+headline (owner `game`). `--scope in-scope` covers the same functions as
+the checker's third line.
+It excludes `eh` and the `third:` owners except `third:havok`. `--scope all` is the whole CSV.
 
 | CSV status | In the report |
 | --- | --- |
