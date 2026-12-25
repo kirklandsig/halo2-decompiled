@@ -193,11 +193,12 @@ console's program; the source marks it with a line `@retail 0x...` in the file b
 
 ### The game's own wide setting
 
-It is bit 0 (value 1) of the console's video flags: `HALO2_PORT_VIDEO_FLAGS=1` turns it on in the port, and the default is
-off. 0x123b0 reads the flags once at start-up into `g_video_widescreen_enabled`. (Value 8 is the progressive picture, `g_video_480p_enabled` and
-`g_video_progressive_enabled`; value 0x10 goes into `g_video_letterbox_enabled`, which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game
-goes on drawing 640 by 480 dots and expects the television to stretch them to 16:9. **These six places are all it
-changes:**
+It is bit 0 (value 1) of the console's video flags. In the port `HALO2_PORT_WIDESCREEN=1` turns it on and has the
+window show the picture as 16:9 ([window/README.md](../window/README.md#the-wide-picture)); the default is off. 0x123b0
+reads the flags once at start-up into `g_video_widescreen_enabled`. (Value 8 is the progressive picture,
+`g_video_480p_enabled` and `g_video_progressive_enabled`; value 0x10 goes into `g_video_letterbox_enabled`, which
+nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game goes on drawing 640 by 480 dots and expects the
+television to stretch them to 16:9. **These six places are all it changes:**
 
 | Address | File | With the wide setting |
 |---|---|---|
@@ -206,11 +207,16 @@ changes:**
 | 0x13ccf0 | cutscene_state.cpp | leaves out a cutscene's black bars (an eighth of the height each), but not in the menus' scenario |
 | 0x2234e0 | render_frame_views.cpp | two players side by side, not one above the other; never in the menus' scenario |
 | 0x13a690 | new_hud_state_and_layouts.cpp | the HUD of a small window takes the smallest of its three sizes where it would take the middle one (mode 3) |
-| 0x3ca90 | render_queue.cpp | the sheet of water reaches half as far again to the sides |
+| 0x3ca90 | render_queue.cpp | the sheet of water reaches half as far again to the sides, where the level's own sheet is narrower than that |
 
 What is left out of the drawing follows the projection (0x2fd90, 0x441b0, 0x163db0), so the wide setting covers it. **HUD,
 menus, text, screen effects and films are not covered**: they are placed in dots of the 640 by 480 picture and come out a
 third wider than they are high.
+
+The sea at a far horizon ends 4 or 5 dots short of both sides of the wide picture, and the fog behind it shows there. That
+is the game's own sum: the level's sheet is wide enough for what 0x3ca90 asks, which leaves the safe area's margins out,
+and too narrow for the picture with them. A television cuts off more than that at its edges. With the
+narrower margins of the progressive picture (value 8 of the flags) the sheet reaches both sides.
 
 A picture that is itself wide (more dots across, square dots) is another thing than this setting: 0x2fb70 takes the shape
 from the window's width and height already, so with the setting on as well the view would be 4/3 too wide. Such a picture

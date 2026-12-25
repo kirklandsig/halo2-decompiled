@@ -574,6 +574,11 @@ int main()
 	TEST_CHECK("XGetVideoFlags", "no flags by default", XGetVideoFlags() == 0);
 	setenv("HALO2_PORT_VIDEO_FLAGS", "0x50", 1);
 	TEST_CHECK("XGetVideoFlags", "HALO2_PORT_VIDEO_FLAGS sets them (video_settings_read's 0x10 and 0x40)", XGetVideoFlags() == 0x50);
+	setenv("HALO2_PORT_WIDESCREEN", "1", 1);
+	TEST_CHECK("XGetVideoFlags", "HALO2_PORT_WIDESCREEN adds the wide picture (video_settings_read's 1)", XGetVideoFlags() == 0x51);
+	setenv("HALO2_PORT_WIDESCREEN", "0", 1);
+	setenv("HALO2_PORT_VIDEO_FLAGS", "0x51", 1);
+	TEST_CHECK("XGetVideoFlags", "which HALO2_PORT_VIDEO_FLAGS cannot: the window would not have its shape", XGetVideoFlags() == 0x50);
 	TEST_CHECK("XGetGameRegion", "North America by default (console_get_region)", XGetGameRegion() == XC_GAME_REGION_NA);
 	setenv("HALO2_PORT_GAME_REGION", "4", 1);
 	TEST_CHECK("XGetGameRegion", "HALO2_PORT_GAME_REGION sets it", XGetGameRegion() == XC_GAME_REGION_RESTOFWORLD);

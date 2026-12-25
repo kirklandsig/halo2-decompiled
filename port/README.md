@@ -67,8 +67,7 @@ You need **your own copy of the game**, in one of two forms:
   (without it the menus work and the game stops as a level begins); and beside both the films'
   folder, `bink`, without which the films are passed over.
 
-The port only reads these files. The game's own copies of its maps and your saves take about 2 GB
-more.
+The port only reads these files. The game's copies of its maps and your saves take about 2 GB more.
 
 ### On Linux
 
@@ -145,8 +144,7 @@ See `READ ME FIRST.txt` for the controls and [the folder guide](link/README.md#a
 
 The keys stand for a gamepad's controls ([window/README.md](window/README.md) has each, and how to
 change them). The keyboard is player one and the first gamepad player two, unless
-`HALO2_PORT_WINDOW_PLAYER=first` gives both to one player. A fourth gamepad shares player one with
-the keyboard.
+`HALO2_PORT_WINDOW_PLAYER=first` gives both to one player. A fourth gamepad is player one's too.
 
 **To leave**, open the menu in the level: its last line in the campaign, its first in a game of
 several players. Close the window in the main menu, which has no line that ends the program. Ctrl+C
@@ -232,6 +230,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
 | "The game's program ... is not the one of ..." | the start file and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
+| black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
 | a setting does nothing | its line still has a `#` in front, or the log has a line about it, "port runtime: settings: ..." |
 | the game is gone | the last line of the log says why, in words. Send `report.txt`, not the log itself: that has names of your folders in it |
@@ -287,8 +286,9 @@ below, each switched off by a `#` in front. To change one, open the file with an
 | `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |  |
 | `HALO2_PORT_ROOT` | the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself |  |
 | `HALO2_PORT_DRIVE_U`, `HALO2_PORT_DRIVE_Z` | one of the console's drives in a folder of its own: `U` has the profiles and saved games, `Z` the copies of the maps; any other letter goes too |  |
-| **The window and the graphics card (`window/`, `graphics/`)** | | |
+| **The window and the graphics card (`window/`, `graphics/`, `runtime/`)** | | |
 | `HALO2_PORT_WINDOW_FULLSCREEN` | `1`: full screen from the start; `0`: a window. In the game F11 or Alt+Enter switches | `0` |
+| `HALO2_PORT_WIDESCREEN` | `1`: the wide picture, 16:9, as on a console set to widescreen: a level shows more to the sides, its scenes have no black bars, and two players on one screen sit side by side. The menus, the letters and the films become a third wider. `0`: the normal picture, 4:3 | `0` |
 | `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
 | `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
 | **The sound device and the headset (`sound/`, `online/`)** | | |
@@ -344,8 +344,7 @@ everywhere are at [the end](#rules).
 
 ## The folders
 
-Everything the port adds is in `port/`. `src/` and `include/` hold the game and are read, never
-changed.
+Everything the port adds is in `port/`. `src/` and `include/` hold the game and are only read.
 
 | Folder | What it is | Its README |
 | --- | --- | --- |
@@ -671,7 +670,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | --- | --- | --- |
 | **The window and the picture in it (`window/`, `graphics/`)** | | |
 | `HALO2_PORT_WINDOW_SCALE` | the window's size in frames, 1 to 16; `auto`: the largest that fits, which the start files take | `1` |
-| `HALO2_PORT_WINDOW_FIT`, `HALO2_PORT_WINDOW_ASPECT` | `whole`: only whole multiples of the frame, `any`: as large as the window holds; the picture's shape, such as `16:9` | `any`, - |
+| `HALO2_PORT_WINDOW_FIT` | `whole`: only whole multiples of the frame, `any`: as large as the window holds | `any` |
 | `HALO2_PORT_WINDOW_FILTER` | the picture where it is no whole multiple: `nearest`, `linear` (soft) or `sharp` | `nearest` |
 | `HALO2_PORT_WINDOW_VSYNC` | `1`: each frame waits for the display's refresh, against tearing | `0` |
 | `HALO2_PORT_WINDOW_TITLE_RATE` | `1`: the frames a second in the window's title. The start files turn it on | `0` |
@@ -692,7 +691,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | `PORT_ONLINE_PORT_BASE` | added to the game's ports; two copies on one PC need two | `30000` |
 | **What the console's own menus would have set (`runtime/`)** | | |
 | `HALO2_PORT_LANGUAGE` | the game's language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own |  |
-| `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | the television standard (3: 50 Hz), the video flags as bits (1 wide, 8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start | `1`, `0`, `1`, -, `0` |
+| `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | the television standard (3: 50 Hz), the video flags as bits (8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start | `1`, `0`, `1`, -, `0` |
 | **The window and the program (`window/`, `runtime/`)** | | |
 | `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |  |
 | `HALO2_PORT_WINDOW` | `1`: a window, which the start files ask for; without it nothing is shown and only a gamepad plays | `0` |
@@ -875,6 +874,7 @@ The numbers are the same. Each line says what to do, then what should happen. Th
 - **30. The speakers.** Stand beside something that sounds steadily, a machine or a fire, and turn round once. With six speakers the sound goes once round you with no gap and no jump, people talk from the middle, and the low-frequency speaker is silent unless the PC gives it the low tones of the others. With two, or a headset, left and right are right and what is behind you is a little quieter. In a fight the talk can be understood over the music and nothing crackles. Then change the PC's speaker setting while the game plays: the sound goes on with no jump, and the new speakers play from the next start on.
 - **31. The virus scanner.** If Windows says that it found a threat, or halo2-port.exe is gone from the folder, leave the scanner on and take nothing back yet. In a command prompt type certutil -hashfile "%USERPROFILE%\Downloads\NAME.zip" SHA256, with the ZIP file's own name and place, and compare the checksum with the one on the release page. If they differ, delete the ZIP file and the folder. If they are the same, the ZIP file is the one that was put there; that is no promise that it is safe, and the choice is yours. The file is in Windows Security under Protection history, with Restore among its actions. A threat's name that ends in !ml is a guess: send that name with your report.
 - **32. Aiming with the mouse itself.** Put HALO2_PORT_WINDOW_MOUSE_AIM = 1 into settings.txt and play a level with a mouse. The same way on the desk turns the view by the same angle, whether the hand goes slowly or quickly. The view does not jump when a menu closes, a level begins or the window is clicked again, and it is steady while you aim through a scope.
+- **33. The wide picture.** With a wide display, 16:9, take the # away from HALO2_PORT_WIDESCREEN in settings.txt, put 1 behind its =, start the game and press F11. The picture fills the display with no bars. In a level the people and the wheels have their right shape, a scene has no bars above and below, and two players on one screen sit side by side. The menus, the letters and the display over a level are a third wider than usual: so they were on the console.
 
 ## What is not done
 

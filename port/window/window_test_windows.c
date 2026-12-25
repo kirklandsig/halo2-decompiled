@@ -17,7 +17,8 @@
    One mode a run (the first argument): frames (also the process marked
    aware of the display's density and the display kept on), input, resize (the
    player's resizing made with the system's own size call, full screen
-   by F11 and Alt+Enter, Alt alone), scale-auto (HALO2_PORT_WINDOW_SCALE=
+   by F11 and Alt+Enter, Alt alone), wide (HALO2_PORT_WIDESCREEN=1: the
+   window, a size of the player's and full screen), scale-auto (HALO2_PORT_WINDOW_SCALE=
    auto: the largest scale whose window fits the work area, the window
    centred there), fullscreen-display (full screen kept over the display's
    own size), display (the display as another program reads it, during
@@ -432,10 +433,32 @@ static int client_is(int width, int height)
 	return system_client(test_window, &rect) && rect.right - rect.left == width && rect.bottom - rect.top == height;
 }
 
-/* the window's pixels against the frame fitted into it (README.md, "The
-   picture", worked out here again; the frames of this test fit at whole
-   factors, where the system's stretch is exact): the status's picture must
-   be the rule's, each picture pixel the frame's, each other pixel black.
+static int test_wide; /* frames are shown a third wider (mode_wide) */
+
+/* the largest picture of the frame's shape in an area, centred, worked out
+   here again (README.md, "The picture") */
+static void rule_fit(unsigned width, unsigned height, unsigned area_width, unsigned area_height, unsigned *fit_x, unsigned *fit_y,
+	unsigned *fit_width, unsigned *fit_height)
+{
+	const unsigned long long across = test_wide ? 4 * width : width, down = test_wide ? 3 * height : height;
+	if (area_width * down <= area_height * across)
+	{
+		*fit_width = area_width;
+		*fit_height = (unsigned)((area_width * down * 2 + across) / (2 * across));
+	}
+	else
+	{
+		*fit_height = area_height;
+		*fit_width = (unsigned)((area_height * across * 2 + down) / (2 * down));
+	}
+	*fit_x = (area_width - *fit_width) / 2;
+	*fit_y = (area_height - *fit_height) / 2;
+}
+
+/* the window's pixels against the frame fitted into it (the frames of this
+   test fit at whole factors, where the system's stretch is exact): the
+   status's picture must be the rule's, each picture pixel the frame's, each
+   other pixel black.
    The pixels that differ (a wrong place counts as all of them), or -1 */
 static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 {
@@ -449,18 +472,7 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 		return -1;
 	area_width = (unsigned)(rect.right - rect.left);
 	area_height = (unsigned)(rect.bottom - rect.top);
-	if ((unsigned long long)area_width * height <= (unsigned long long)area_height * width)
-	{
-		fit_width = area_width;
-		fit_height = (unsigned)(((unsigned long long)area_width * height * 2 + width) / (2ull * width));
-	}
-	else
-	{
-		fit_height = area_height;
-		fit_width = (unsigned)(((unsigned long long)area_height * width * 2 + height) / (2ull * height));
-	}
-	fit_x = (area_width - fit_width) / 2;
-	fit_y = (area_height - fit_height) / 2;
+	rule_fit(width, height, area_width, area_height, &fit_x, &fit_y, &fit_width, &fit_height);
 	if (status.width != area_width || status.height != area_height || status.picture_x != fit_x ||
 		status.picture_y != fit_y || status.picture_width != fit_width || status.picture_height != fit_height)
 	{
@@ -1031,8 +1043,35 @@ static void mode_resize(void)
 	test_line("NOTE", "resize", text);
 }
 
-/* Wine's ordinary desktop here has no display: the system refuses the
-   window, the window says so once and the run goes on without it */
+/* HALO2_PORT_WIDESCREEN=1: every picture a third wider than its frame. At scale
+   3 a frame's pixel is 4 x 3 of the window's, where the system's stretch is exact */
+static void mode_wide(void)
+{
+	struct test_rect outer = {0, 0, 480, 270}, display;
+	unsigned full_width, full_height;
+	test_wide = 1;
+	if (!present_sized(100, 90, 1) || !(test_window = find_test_window()))
+	{
+		test_check("wide", "the window opens", 0);
+		return;
+	}
+	test_check("wide", "a frame of 100 x 90 at scale 3: 400 x 270", client_is(400, 270) && compare_fitted(100, 90, 100 * 4) == 0);
+	system_adjust(&outer, (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX), 0, 0);
+	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
+	present_sized(100, 90, 2);
+	test_check("wide", "the player's size (480 x 270 inside): the same picture, black bars at the sides",
+		client_is(480, 270) && compare_fitted(100, 90, 100 * 4) == 0);
+	/* a frame whose picture is as wide as the display */
+	display_rect(&display);
+	full_width = (unsigned)(display.right - display.left) / 4;
+	full_height = (unsigned)(display.bottom - display.top) / 4;
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_until_over(full_width, full_height, 3, 1000);
+	test_check("wide", "full screen: the picture as wide as the display, black bars above and below",
+		over_display() && compare_fitted(full_width, full_height, full_width * 4) == 0);
+}
+
 /* HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose window, its
    frame included, fits the main display's work area (the system parameter
    0x30; the display's size when it gives none), the window centred in it.
@@ -1770,6 +1809,8 @@ static void mode_cut(void)
 		shown == 1 && client_is(500, 360) && port_window_system_asked_again() == 2);
 }
 
+/* Wine's ordinary desktop here has no display: the system refuses the
+   window, the window says so once and the run goes on without it */
 static void mode_no_display(void)
 {
 	struct port_window_status status;
@@ -3143,18 +3184,7 @@ static long compare_filtered(unsigned width, unsigned height, unsigned pitch, do
 		return -1;
 	area_width = (unsigned)(rect.right - rect.left);
 	area_height = (unsigned)(rect.bottom - rect.top);
-	if ((unsigned long long)area_width * height <= (unsigned long long)area_height * width)
-	{
-		fit_width = area_width;
-		fit_height = (unsigned)(((unsigned long long)area_width * height * 2 + width) / (2ull * width));
-	}
-	else
-	{
-		fit_height = area_height;
-		fit_width = (unsigned)(((unsigned long long)area_height * width * 2 + height) / (2ull * height));
-	}
-	fit_x = (area_width - fit_width) / 2;
-	fit_y = (area_height - fit_height) / 2;
+	rule_fit(width, height, area_width, area_height, &fit_x, &fit_y, &fit_width, &fit_height);
 	if (status.width != area_width || status.height != area_height || status.picture_x != fit_x ||
 		status.picture_y != fit_y || status.picture_width != fit_width || status.picture_height != fit_height)
 		return (long)area_width * area_height;
@@ -4188,6 +4218,8 @@ int main(int argc, char **argv)
 		mode_input();
 	else if (strcmp(mode, "resize") == 0)
 		mode_resize();
+	else if (strcmp(mode, "wide") == 0)
+		mode_wide();
 	else if (strcmp(mode, "scale-auto") == 0)
 		mode_scale_auto();
 	else if (strcmp(mode, "fullscreen-display") == 0)

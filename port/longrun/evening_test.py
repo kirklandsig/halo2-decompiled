@@ -18,7 +18,7 @@
   goes on by a night, a sound card that is taken away) against small programs; the folder it closes and the small disk it
   fills, against real folders; and its Windows way: the settings a program under Wine gets, its Wine folder, its names
   from a map file, its status from the batch file, and the sound card as the wave library of Windows (nothing runs Wine);
-- keys.py: every key and button of the window's default map is pressed in one of its two games, each of its rules passes a
+- keys.py: every key and button of the window's default map is pressed in one of its games, each of its rules passes a
   press that did its work and fails one that did not, and it knows from the window's own lines when a press is made.
 """
 
@@ -59,10 +59,14 @@ PLACES = [("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, cu
           ("s_player_profile_settings", "controller_flags", evening.SETTING_FLAGS),
           ("s_player_profile_settings", "look_sensitivity", evening.SETTING_LOOK),
           ("s_player_slots_storage", "reconnect", evening.ASKED_BACK),
-          ("s_game_state_globals", "has_valid_save", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME)]
+          ("s_game_state_globals", "has_valid_save", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME),
+          ("s_havok_component", "rigid_bodies", keys.PARTS), ("s_havok_component_rigid_body", "rigid_body", keys.PART_BODY),
+          ("hkRigidBody", "m_motion", keys.MOTION), ("c_havok_body_motion_state", "m_angular_velocity", keys.TUMBLES),
+          ("c_havok_body_motion_state", "m_linear_velocity", keys.FLIES)]
 PLACES += [(struct, field, dict((name, where) for name, where, _ in trouble.SCENE_BEGINS)[name]) for struct, field, name in (
     ("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"), ("s_game_options_view", "includes_camera_visibility", "g_current_game_options"), ("s_looping_sound_globals", "allows_cutscene_loops", "g_object_looping_sound_globals"))]
-SIZES = [("s_input_controller_sample", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE)]
+SIZES = [("s_input_controller_sample", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE),
+         ("s_havok_component", keys.BODY_SIZE)]
 
 ASKER = r"""
 /* opens the first gamepad of the folder as the runtime's backend does, and says what it hears */
@@ -107,7 +111,7 @@ def check(good, what, more=""):
 def game_places(folder):
     lines = ["#include <xtl.h>", '#include "globals.h"', '#include "screen_widgets.h"', '#include "window_channels.h"',
              '#include "player_slots.h"', '#include "input_gamepads.h"', '#include "base_definitions.h"',
-             '#include "game_state_memory.h"', "#include <stddef.h>"]
+             '#include "game_state_memory.h"', '#include "havok_components.h"', "#include <stddef.h>"]
     lines += ["typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (i, a, b, c)
               for i, (a, b, c) in enumerate(PLACES)]
     lines += ["typedef char size_%d[sizeof(%s) == %d ? 1 : -1];" % (i, a, b) for i, (a, b) in enumerate(SIZES)]
@@ -290,17 +294,21 @@ def person(folder):
                  "a second player joins though each screen comes late", "%s, %s" % (fault, game.screens))
 
     class Lobby(Screens):
-        """The lobby's settings; the list of maps goes a few looks after the A that takes one."""
+        """The lobby's settings; the list of maps goes a few looks after the A that takes one. The game stands still for a few looks
+        after a step to the side, and an A in that time undoes the step."""
 
         def __init__(self):
             super().__init__()
-            self.screens, self.rows, self.side, self.leaves = {"5.4": evening.LOBBY}, {"5.4": 0, "3.4": 0}, 0, 0
+            self.screens, self.rows, self.side, self.leaves, self.stands = {"5.4": evening.LOBBY}, {"5.4": 0, "3.4": 0}, 0, 0, 0
 
         def top(self):
             return ("3.4", self.screens["3.4"]) if "3.4" in self.screens else ("5.4", self.screens["5.4"])
 
         def look(self):
-            super().look()
+            if self.stands:
+                self.stands -= 1
+            else:
+                super().look()
             if self.leaves:
                 self.leaves -= 1
                 if not self.leaves:
@@ -313,7 +321,9 @@ def person(folder):
             elif front == evening.MAPS and button == "a-button":
                 self.leaves = 12
             elif front is None and button.startswith("dpad"):
-                self.side = int(button == "dpad-right") if button in ("dpad-left", "dpad-right") else self.side
+                self.side, self.stands = int(button == "dpad-right") if button in ("dpad-left", "dpad-right") else self.side, 5
+            elif front is None and self.stands:
+                self.side = 0
             elif front is None and self.side:
                 self.screens["3.4"] = evening.SQUAD
     game = Lobby()
@@ -799,7 +809,8 @@ class Read:
         self.tick, self.screen, self.row, self.scores, self.actions, self.across, self.up, self.kind, self.zoom = 0, None, None, 0, 0, 90.0, 0.0, 0, -1
         self.place, self.speed, self.light, self.right, self.left, self.weapons = (0.0, 0.0, 0.0), 0.0, False, 0, -1, (7, 8, -1, -1)
         self.grenades, self.rounds, self.target = (2, 2), [(60, 30, 0), (90, 12, 0), None, None], -1
-        self.offer, self.seat, self.rides, self.ride_place = 0, 0, -1, None
+        self.offer, self.seat, self.rides, self.sits, self.ride_place = 0, 0, -1, -1, None
+        self.gun_works, self.watched, self.roof, self.switched = False, -1, -1.0, b"off"
         self.__dict__.update(more)
 
     loaded = keys.Reading.loaded
@@ -836,17 +847,27 @@ def key_rules(folder):
             ("the second put down", keys.puts_down, both, {}, {}, (both,)),
             ("the weapon on the ground", keys.swaps, dict(target=9), {}, dict(weapons=(9, 8, -1, -1)),
              ({}, dict(right=1, weapons=(8, 7, -1, -1)), dict(weapons=(7, 9, -1, -1)), dict(right=-1, weapons=(7, 8, -1, 9)))),
-            ("into a vehicle", keys.gets_in, dict(offer=5, target=5), {}, dict(rides=5), ({}, dict(rides=6))),
+            ("into a vehicle", keys.gets_in, dict(offer=5, target=5), {}, dict(rides=5, sits=0), ({}, dict(rides=6, sits=0))),
+            ("the seat beside the driver", keys.gets_in, dict(offer=5, target=5, seat=1), {}, dict(rides=5, sits=1), (dict(rides=5, sits=0),)),
+            ("a vehicle's gun", keys.shoots, dict(rides=6), dict(gun_works=True), dict(rides=6), ()),
+            ("a vehicle on its back", keys.sets_upright, dict(offer=8, target=5, watched=5, roof=-0.9), {}, dict(roof=1.0),
+             (dict(roof=-0.9), dict(roof=0.3))),
+            ("a switch", keys.switches, dict(offer=3, target=5, watched=5, switched=b"off"), dict(switched=b"off"), dict(switched=b"on"),
+             (dict(switched=b"off"),)),
             ("a way in it", keys.drives, dict(rides=5, ride_place=(1, 1, 0)), {}, dict(rides=5, ride_place=(1, 3, 0)),
              (dict(rides=5, ride_place=(1, 1.1, 0)), {})),
             ("out of it", keys.gets_out, dict(rides=5), {}, {}, (dict(rides=5),))):
         said = rule(Read(**before), [Read(**seen)], Read(**after))
         passed = [w for w in wrong if not rule(Read(**before), [Read()], Read(**w))]
-        missed = [] if name not in ("crouch", "jump", "the scores") else [1] if not rule(Read(**before), [Read()], Read(**after)) else []
+        missed = [] if name not in ("crouch", "jump", "the scores", "a vehicle's gun") else [1] if not rule(Read(**before), [Read()], Read(**after)) else []
         bad += check(not said and not passed and not missed, "a key's rule: %s" % name, (said, passed, missed))
-    seated = Read(rides=5)
-    bad += check(all(keys.gets_in(Read(target=5, **before), [], seated) for before in (dict(offer=1), dict(offer=5, seat=1), dict(offer=5, rides=5)))
+    seated = Read(rides=5, sits=0)
+    bad += check(all(keys.gets_in(Read(target=5, **before), [], seated) for before in (dict(offer=1), dict(offer=5, rides=5)))
                  and keys.gets_out(Read(), [], Read()), "a key's rule: no seat in reach, or one that was sat in before, is no work of the press")
+    bad += check(keys.shoots(Read(rides=6, gun_works=True), [Read(gun_works=True)], Read()) and
+                 all(rule(Read(offer=offer, target=target, watched=5), [], Read(roof=1.0, switched=b"on")) for rule, offer, target in (
+                     (keys.sets_upright, 5, 5), (keys.sets_upright, 8, 6), (keys.switches, 1, 5), (keys.switches, 3, 6))),
+                 "a key's rule: a gun at work before the press, or a vehicle or a switch out of reach, is no work of the press")
     taken = Read(weapons=(9, 8, -1, -1))
     bad += check(keys.swaps(Read(), [], taken) and keys.swaps(Read(target=9, weapons=(9, 8, -1, -1)), [], taken),
                  "a key's rule: no weapon in reach, or one that was taken before the press, is no work of the press")

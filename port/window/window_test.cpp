@@ -266,21 +266,13 @@ static unsigned int setting_number(const char *text, const char **end)
 	return value;
 }
 
-/* the shape: HALO2_PORT_WINDOW_ASPECT as W:H, or the frame's own */
+/* the shape: the frame's own, or a third wider with HALO2_PORT_WIDESCREEN=1 */
 static void shape_of(unsigned int frame_width, unsigned int frame_height, unsigned int *across, unsigned int *down)
 {
-	*across = frame_width;
-	*down = frame_height;
-	const char *aspect = host_getenv("HALO2_PORT_WINDOW_ASPECT");
-	if (aspect && *aspect)
-	{
-		const char *end;
-		unsigned int w = setting_number(aspect, &end), h = 0;
-		if (*end == ':')
-			h = setting_number(end + 1, &end);
-		if (!*end && w && h)
-			*across = w, *down = h;
-	}
+	const char *wide = host_getenv("HALO2_PORT_WIDESCREEN");
+	const bool third = wide && test_same(wide, "1");
+	*across = third ? frame_width * 4 : frame_width;
+	*down = third ? frame_height * 3 : frame_height;
 }
 
 /* x rounded to the nearest whole number, halves up */
@@ -581,7 +573,7 @@ static bool window_is(unsigned int width, unsigned int height)
 /* the player's resizing (made through the library's own size call, as the
    window system's would be) and the window's following of the frames'
    size; run with the default fit, HALO2_PORT_WINDOW_FIT=whole and
-   HALO2_PORT_WINDOW_ASPECT=16:9 (test.py), the checks the same */
+   HALO2_PORT_WIDESCREEN=1 (test.py), the checks the same */
 static void mode_resize()
 {
 	struct port_window_status status;
@@ -1340,7 +1332,7 @@ static void mode_filter()
 	unsigned int first_width, first_height;
 	natural_size(320, 240, 4, &first_width, &first_height);
 	TEST_CHECK("filter", "the frame at scale 4 (a whole scale: sharp is the nearest pixel, linear blends; with "
-		"HALO2_PORT_WINDOW_ASPECT the shape's width)", window_is(first_width, first_height) &&
+		"HALO2_PORT_WIDESCREEN=1 a third wider)", window_is(first_width, first_height) &&
 		FILTER_RIGHT(320, 240, pitch, true));
 	/* the player's sizes */
 	static const struct { unsigned int width, height; const char *what; } sizes[] = {

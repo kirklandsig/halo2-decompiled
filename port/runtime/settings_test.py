@@ -17,9 +17,9 @@ folder whose code reads it; the tests' own names (TESTS_OWN) need neither. The
 other way round, each name in the table must be read by something.
 
 **What a player may set.** The settings file is for what a PC needs to be told
-and the console did not. PLAYERS has the names that may stand in it, a second
-time, so that nothing gets into the player's file by a line put into the wrong
-group.
+and the console did not, and for the console's own wide picture. PLAYERS has
+the names that may stand in it, a second time, so that nothing gets into the
+player's file by a line put into the wrong group.
 
 **The settings file.** CASES are files as players and editors write them, with
 what each has to give. The Python reader (settings.py) and the one in play.sh
@@ -47,11 +47,13 @@ BEGINNINGS = r"(?:HALO2_PORT|PORT_ONLINE|PORT_PC_CHECK)_"
 NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
-# all a player's settings file may have: the player's files, a window or the full screen, which card, sound device,
-# gamepad and network, the keys, the log. What changes the picture, the sound or the play is not among them
+# all a player's settings file may have: the player's files, a window or the full screen, the wide picture (a setting of
+# the console's own), which card, sound device, gamepad and network, the keys, the log. Whatever else changes the picture,
+# the sound or the play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
-    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE "
-    "WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE LOG LOG_MB").split()} | {
+    "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN GRAPHICS VULKAN_DEVICE SOUND_OUTPUT SOUND_ALSA_DEVICE "
+    "WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY "
+    "GAMEPAD_MAP GAMEPAD_MAP_FILE LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
 # the parts of port/README.md with a table of the settings, and whether those are the player's

@@ -1,9 +1,10 @@
 /* port/runtime/settings.c: the settings file, a plain text a player opens
    and changes. It has what a PC needs to be told and the console did not:
    where the player's files are, the window or full screen, which card, sound
-   device, gamepad and network, the keys, the log. How the game looks and
-   plays is the console's and no setting of the file; what the tests change of
-   that is a variable of the environment alone.
+   device, gamepad and network, the keys, the log; and the wide picture, which
+   was among the console's own settings, outside the game. How else the game
+   looks and plays is the console's and no setting of the file; what the tests
+   change of that is a variable of the environment alone.
 
    Where it is. settings.txt lies in the folder of the saves
    (port_root_folder), on both systems: a player may always write there,

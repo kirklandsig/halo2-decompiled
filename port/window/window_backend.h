@@ -11,8 +11,8 @@
 
    The picture. The player may resize the window or switch it to full
    screen; the frame then keeps its shape: window.c works out the largest
-   picture of the frame's shape (or of HALO2_PORT_WINDOW_ASPECT) that fits
-   the window's inside, centred, and the rest is black bars
+   picture of the frame's shape (a third wider with HALO2_PORT_WIDESCREEN=1)
+   that fits the window's inside, centred, and the rest is black bars
    (port_window_fit). A backend draws the frame there, by the nearest
    pixel (port_window_draw), or has the system scale it to that place.
 
@@ -174,7 +174,7 @@ void port_window_on_event(void);                      /* counts every event hand
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height);
 
 /* the picture's place for a frame in an area (window.c: the frame's
-   shape or HALO2_PORT_WINDOW_ASPECT, and HALO2_PORT_WINDOW_FIT) */
+   shape, HALO2_PORT_WIDESCREEN and HALO2_PORT_WINDOW_FIT) */
 void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
 	struct port_window_picture *picture);
 
