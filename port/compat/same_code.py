@@ -11,11 +11,11 @@ GAME_BUILD, and another compiler may take a line differently that made no differ
 
 It builds every game file twice with the port's compiler and the player's flags, from COMMIT and from this checkout,
 each with its own port/compat and port/platform, and compares each function's machine code and what it refers to. Names
-are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, the names of types in a signature are left
-out, texts are compared by their letters, and the line numbers that __assume(0) reports count as equal. It needs git and
-clang and about two minutes; its files are in build/port/same-code/.
+are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, and a name that neither has is known by its
+code. The names of types in a signature are left out, texts are compared by their letters, and the line numbers that
+__assume(0) reports count as equal. It needs git and clang and about two minutes; its files are in build/port/same-code/.
 
-A small program of its own comes first: a renamed one must come out the same, and three changed ones must not. The exit
+A small program of its own comes first: two renamed ones must come out the same, and four changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
 behaviour.
 
@@ -163,17 +163,38 @@ def objects(tree, probe, sources, folder, jobs, defines=()):
         return list(pool.map(one, sources))
 
 
+def by_code(side, single):
+    """SIDE's functions with each name of SINGLE, those that the other side lacks, replaced by the code it stands for."""
+    def replaced(name, stands_for):
+        return frozenset((code, size, tuple((at, how, stands_for.get(target, target), added)
+                                            for at, how, target, added in places)) for code, size, places in side[name])
+    unnamed = dict.fromkeys(single, "a name that the other side lacks")
+    codes = {name: replaced(name, unnamed) for name in single}
+    return {name: codes[name] if name in single else replaced(name, codes) for name in side}
+
+
 def compare(old, new, names):
-    """(names in both, those that differ, those only in one) of two lists of objects."""
+    """Two lists of objects as (how many names are in both, those of them that differ, those in one only, how many have
+    the same code under a new name that the lists of renames lack, as a class's members do)."""
     before, after = collections.defaultdict(set), collections.defaultdict(set)
     where = {}
     for made, side, rename in [(o, before, names.decorated) for o in old] + [(o, after, lambda n: n) for o in new]:
         for name, what in functions(made, rename).items():
             side[name].add(what)
             where[name] = made.stem
-    both = set(before) & set(after)
-    differ = sorted((where[n], n) for n in both if before[n] != after[n])
-    return len(both), differ, sorted((where[n], n) for n in set(before) ^ set(after))
+    both, gone, come = set(before) & set(after), set(before) - set(after), set(after) - set(before)
+    before, after = by_code(before, gone), by_code(after, come)
+    differ = [n for n in both if before[n] != after[n]]
+    had, have = (collections.Counter(side[n] for n in single) for side, single in ((before, gone), (after, come)))
+    renamed, single = had & have, []
+    for side, names_there in ((before, gone), (after, come)):
+        left = collections.Counter(renamed)
+        for name in sorted(names_there):
+            if left[side[name]]:
+                left[side[name]] -= 1
+            else:
+                single.append(name)
+    return len(both), *(sorted((where[n], n) for n in found) for found in (differ, single)), sum(renamed.values())
 
 
 SMALL = """
@@ -193,20 +214,24 @@ def check_itself(probe, jobs):
                    ("identifier", "s_1a2b3c", "s_player"), ("identifier", "s_1a2b3c::v1", "s_player::lead"),
                    ("identifier", "points", "marks")],
                   [("00401000", "g_score")], [("00401000", "g_points")])
-    cases = [("new names alone", renamed, 0), ("another number", dict(renamed, number="5"), 1),
-             ("another variable", dict(renamed, used="another"), 1), ("another text", dict(renamed, text="a nome"), 1)]
+    unlisted = dict(renamed, function="player_points")
+    # (each with how many functions differ, and how many are in one of the two only)
+    cases = [("new names alone", renamed, 0, 0), ("another number", dict(renamed, number="5"), 1, 0),
+             ("another variable", dict(renamed, used="another"), 1, 0), ("another text", dict(renamed, text="a nome"), 1, 0),
+             ("a name on no list", unlisted, 0, 0), ("such a name and another number", dict(unlisted, number="5"), 0, 2)]
     folder, right = OUT / "itself", True
     made = {}
-    for i, (_, words, _) in enumerate([("", first, 0)] + cases):
+    for i, words in enumerate([first] + [case[1] for case in cases]):
         source = folder / str(i) / "small.cpp"
         source.parent.mkdir(parents=True)
         source.write_text("\n" * i + SMALL % words)
         made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
-    for i, (what, _, expected) in enumerate(cases, 1):
-        both, differ, single = compare(made[0], made[i], names)
-        good = both >= 6 and len(differ) == expected and not single
+    for i, (what, _, other, alone) in enumerate(cases, 1):
+        both, differ, single, named_anew = compare(made[0], made[i], names)
+        good = both + named_anew + alone // 2 >= 6 and (len(differ), len(single)) == (other, alone)
         right &= good
-        print("%s: %s: %d of %d differ" % ("ok" if good else "FAIL", what, len(differ), both))
+        print("%s: %s: %d differ, %d in one only, %d the same" %
+              ("ok" if good else "FAIL", what, len(differ), len(single), both + named_anew - len(differ)))
     return right
 
 
@@ -256,13 +281,14 @@ def main():
             back.setdefault(new, old)
         was = sorted({f if (tree / f).exists() else back.get(f, f) for f in now})
     old_probe = load("old_probe", tree / "port" / "probe.py")
-    both, differ, single = compare(objects(tree, old_probe, was, OUT / "old", args.jobs),
-                                   objects(ROOT, probe, now, OUT / "new", args.jobs), names)
+    both, differ, single, named_anew = compare(objects(tree, old_probe, was, OUT / "old", args.jobs),
+                                               objects(ROOT, probe, now, OUT / "new", args.jobs), names)
     for file, name in differ:
         print("differs: %s: %s" % (file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))
     for file, name in single:
         print("in one only: %s: %s" % (file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))
-    print("same code: %d functions and tables in both, %d differ, %d in one only" % (both, len(differ), len(single)))
+    print("same code: %d functions and tables in both, %d differ, %d in one only; %d more have a new name and the same code" %
+          (both, len(differ), len(single), named_anew))
     return 1 if differ or single else 0
 
 

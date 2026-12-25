@@ -7,6 +7,8 @@ import inspect
 import os
 import pkgutil
 import shutil
+import subprocess
+import sys
 import traceback
 from pathlib import Path
 
@@ -101,6 +103,18 @@ def small_link(folder, built=(), port_built=(), args=None, **holds):
     return link
 
 
+def refusals_missed(tag, cases):
+    """What is wrong with port/link.py's answers to options it must refuse: one line, status 1 and no folder made. cases: (the
+    options, words of the line)."""
+    missed = []
+    for words, line in cases:
+        p = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--tag", tag] + words,
+                           capture_output=True, text=True, cwd=str(ROOT), timeout=120)
+        if p.returncode != 1 or line not in p.stderr or (ROOT / "build" / "port" / tag).exists():
+            missed.append("port/link.py %s: exit %s, %r" % (" ".join(words[-2:]), p.returncode, p.stderr.strip()[-200:]))
+    return missed
+
+
 class Case:
     """One compiler's test. compile_cmd builds an object as a game file's is built, drv links a program of objects, and asm
     assembles; ms_names: whether the names are Microsoft's."""
@@ -128,21 +142,61 @@ class Case:
             print("FAIL %s: it raised\n%s" % (check.__name__, traceback.format_exc()))
             return 1
 
-    def compiled(self, folder, name, text, flags=()):
-        """The object of a text, built as a game file's; what the compiler says of a text it refuses ends the test."""
-        file = folder / name
-        file.write_text(text)
-        obj = file.with_suffix(".o")
-        p = self.link.run(self.compile_cmd + list(flags) + ["-c", "-o", rel(obj), rel(file)])
+    def built(self, command, obj, file):
+        """obj, made of a file by a compiler's or an assembler's command; what the tool says of a file it refuses ends the check."""
+        p = self.link.run(list(command) + ["-c", "-o", rel(obj), rel(file)])
         if p.returncode:
             raise SystemExit("%s does not compile:\n%s" % (rel(file), p.stderr[-2000:]))
         return obj
+
+    def compiled(self, folder, name, text, flags=()):
+        """The object of a text, built as a game file's."""
+        file = folder / name
+        file.write_text(text)
+        return self.built(self.compile_cmd + list(flags), file.with_suffix(".o"), file)
+
+    def host_built(self, folder, file, owner="port/link"):
+        """The object of a C file, built as this folder of the port has its own built."""
+        command = self.link.folder_c_command(owner) or self.cc + self.link.PORT_C_FLAGS
+        return self.built(command, folder / (file.stem + ".o"), file)
+
+    def handler(self, folder):
+        """The object with the handler that every program of the link's has, for its faults and its time limit."""
+        text = folder / "stand-ins.s"
+        text.write_text(self.link.standins_text([]))
+        return self.built(self.asm, text.with_suffix(".o"), text)
+
+    def with_start(self, folder, *objects):
+        """port/link/start.cpp's object and these, as the linkers take them."""
+        start = self.built(self.compile_cmd, folder / "start.o", ROOT / "port" / "link" / "start.cpp")
+        return self.for_linker(folder / "objects", [start, *objects])
+
+    def for_linker(self, folder, objects):
+        """A program's objects with names that a linker takes ('@' is a version's mark in one). All together: the character that
+        stands for it is one that none of their names has."""
+        keys = [rel(obj) for obj in objects]
+        tables = dict((key, self.link.read_symbols(ROOT / key)) for key in keys)
+        names = self.link.link_name_map(tables)[0] if self.ms_names else {}
+        return self.link.rename_objects(objects, keys, tables, names, folder, 1)[0] if names else objects
+
+    def linked(self, image, objects, flags=()):
+        """A program of these objects; a linker that makes none ends the check."""
+        p = self.link.run(self.drv + ["-no-pie", "-o", rel(image)] + [rel(obj) for obj in objects] + list(flags))
+        if p.returncode or not image.exists():
+            raise SystemExit("%s does not link:\n%s" % (rel(image), p.stderr[-2000:]))
+        return image
 
     @functools.cached_property
     def calls(self):
         """The program that calls what nobody has written (faults.py)."""
         from .faults import Calls
         return Calls(self)
+
+    @functools.cached_property
+    def thread_stacks(self):
+        """The programs whose threads use their stacks up (endings.py)."""
+        from .endings import ThreadStacks
+        return ThreadStacks(self)
 
     @property
     def image(self):

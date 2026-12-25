@@ -49,7 +49,7 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    newest state, 0 when a source has given one since, the game has not
    read it, or a press still waits for a read. For what must stay until the
    game has seen it: the scripted gamepad's tap (gamepad_script.c), the
-   window's keys (port/window/window.c). A button that a source's states show
+   window's keys (port/window/window_player.c). A button that a source's states show
    down and up again between two reads reaches the next read without it, but
    for a real gamepad's (port_gamepad_device); pressed twice there it reaches
    the next read, is up at the one after and down again at the third; a
@@ -62,7 +62,7 @@ int PORT_HOST_CALL port_gamepad_state_read(int port);
    press for the game's next read (port_gamepad_set_state), so here it is
    forgotten; a button that is still held counts, as on the console.
    port_gamepad_forgotten says how often that has been done, for a source
-   that keeps presses of its own (port/window/window.c). */
+   that keeps presses of its own (port/window/window_player.c). */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
 /* what the game has down by its last reads, in words ("gamepad 1: a (255)",

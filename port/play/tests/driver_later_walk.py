@@ -1,0 +1,418 @@
+"""The later levels' walk by the planner's ways: along them, past what holds the unit, up columns and over gaps."""
+import math
+
+from driver import conditions, look
+from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive, walk_of
+from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
+
+STILL = (0.0, 0.0)          # the stick let go
+RUN, EVERY = 0.066, 4       # a unit's way in a tick, and the ticks between two looks
+
+
+class Due:
+    """The lines the driver sends, as the runtime makes them: each at its tick, and a `drop` forgets those to come."""
+
+    def __init__(self):
+        self.tick, self.due = 0, []
+
+    def send(self, lines):
+        at = self.tick
+        for wait, *words in (l.split() for l in lines):
+            at += int(wait.strip("+t"))
+            self.due = [] if words == ["drop"] else self.due + [(at, words)]
+        return 1
+
+    def now(self):
+        """The words of the lines that are due."""
+        made = [words for at, words in self.due if at <= self.tick]
+        self.due = [x for x in self.due if x[0] > self.tick]
+        return made
+
+
+# ---- a whole made-up level
+
+BOXES = {0: ((5.0, 0.0, -0.5), (2.0, 2.0, 3.0)), 1: ((20.0, 0.0, -0.5), (2.0, 2.0, 3.0))}
+FLOORS = {"name": "made up", "thousand": 90000, "friends": (), "switches": ((0, 0, 1),),
+          "goals": (90000, "control", "gap", "wait", "over"),
+          "waits": {"control": (("use", (10.0, 1.0, 0.6), (0.0, -0.8), ("global", 7)),),
+                    "gap": (("fall", (21.0, 1.0, 0.0, 30.0), ("inside", 1)),),
+                    "wait": (("wait", ("global", 8)),)}}
+
+
+class StraightLines(NoPlanner):
+    """A planner that knows straight lines only, and says which structures it is told to lay out ahead."""
+
+    def __init__(self):
+        NoPlanner.__init__(self)
+        self.early = []
+
+    def ahead(self, structures):
+        self.early.append(structures)
+
+    def got(self, number):
+        q = self.asked[number - 1]
+        if "machines" in q:
+            return {"machines": []}
+        to = q.get("point") or [c + 1.0 for c in BOXES[q["volume"]][0][:2]]
+        return {"way": [[*q["at"], "walk"], [to[0], to[1], 0.0, "walk"]], "end": "there", "to": q.get("volume")}
+
+
+class Walk:
+    """That level played: a unit that looks along x, and a corner between x 15 and 15.5 that it slides along."""
+
+    def __init__(self):
+        self.script, self.logs, self.pos, self.stick = Due(), [], [0.0, 1.0, 0.0], STILL
+        # the globals that are on, where the button was held, what was looked at, and the goals gone after
+        self.on, self.pressed, self.looked, self.seen = set(), set(), [], set()
+        self.d = d = load_drive().Driver(self.script.send, lambda: "", self.logs.append)
+        d.later_begin(1.0, 1000, MADE_UP, tuple(self.pos))
+        d.s["planner"] = StraightLines()
+        d.look_to = lambda place, *_, **k: self.looked.append(place) or False
+        self.goal = d.goals[0]
+
+    def look(self, tick):
+        """A look of the driver; global 8 comes on once the wait for it has lasted 200 ticks."""
+        d = self.d
+        self.goal = d.goals[d.s["goal"]]
+        self.seen.add(self.goal)
+        reads = dict(box_reads(BOXES), **{conditions.global_place(n): int(n in self.on) for n in (7, 8)})
+        d.later_walk(tick / 30.0, tick, reads, tuple(self.pos), AHEAD, self.goal)
+        if self.goal == "wait" and tick - d.s["passed"][-1][1] > 200:
+            self.on.add(8)
+
+    def move(self):
+        for words in self.script.now():
+            if words[:2] == ["stick", "left"]:
+                self.stick = walk_of(*words[2:])
+            elif words[:2] == ["press", "x-button"]:
+                self.pressed.add((tuple(self.pos), self.goal))
+                self.on.add(7)
+        x, y = self.pos[0] + RUN * self.stick[1], self.pos[1] - RUN * self.stick[0]
+        if not (15.0 < x < 15.5 and self.pos[1] < 1.6):
+            self.pos[0] = x
+        if not (15.0 < self.pos[0] < 15.5 and y < 1.6):
+            self.pos[1] = y
+
+    def play(self):
+        for tick in range(1000, 9000):
+            self.script.tick = tick
+            if tick % EVERY == 0:
+                self.look(tick)
+            self.move()
+            if self.goal == "over":
+                return self
+        raise AssertionError((self.pos, self.goal, self.logs[-6:]))
+
+
+@check
+def later_level_walked():
+    """Into a volume; before a control on the side its step names, with the button held there; straight over a gap that
+    the floors do not have, past a corner that holds the unit; a wait that ends by a global; and the last goal, where
+    nothing is pressed."""
+    with made_up_level(FLOORS):
+        w = Walk().play()
+    assert not w.script.due and w.stick == STILL, (w.script.due, w.stick)
+    passed = w.d.s["passed"]
+    assert [g for g, _ in passed] == [90000, "control", "gap", "wait"] and w.seen == set(FLOORS["goals"]), w.logs[-6:]
+    assert passed[3][1] - passed[2][1] >= 200, passed
+    (where, goal), = w.pressed
+    assert goal == "control" and math.dist(where[:2], (10.0, 0.2)) <= 0.36 and w.looked[-1] == (10.0, 1.0, 0.6), where
+    early = w.d.s["planner"].early
+    assert early and all(e == [1] for e in early), "the one structure that a switch leads to from here"
+
+
+# ---- one way
+
+WAY = [(0.0, 0.0, 0.0, "walk"), (8.0, 0.0, 0.0, "walk")]
+
+
+def on_a_way(places=WAY, i=1, end="there", aim=None):
+    """A way as the driver keeps it, gone to its place i."""
+    return {"way": list(places), "i": i, "best": None, "tried": 0, "end": end, "t": 100, "key": 1, "st": 0, "aim": aim}
+
+
+class OneWay:
+    """A driver on the made-up level's only way. sent has the walks it pushes for, pushes the driver's own steps and
+    jumps (their jump: None for a step)."""
+
+    def __init__(self, pushes_only=False):
+        self.sent, self.pushes = [], []
+        self.d = d = load_drive().Driver(self.take, lambda: "", lambda text: None)
+        d.look_to = lambda *a, **k: False
+        d.s.update(later=MADE_UP, goal=0, view=(0.0, 0.0), planner=NoPlanner())
+        d.look = look.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED)
+        if pushes_only:
+            d.push = lambda *a, **k: self.pushes.append(k.get("jump")) or True
+
+    def take(self, lines):
+        self.sent += [walk_of(*w[3:]) for w in (l.split() for l in lines) if w[1:3] == ["stick", "left"]]
+
+    def follow(self, tick, w, pos=(2.0, 0.0, 0.0), view=0.0):
+        """One look along the way from a place, the view so many degrees off to the left: the first walk."""
+        del self.sent[:]
+        self.d.s["view"] = view, 0.0
+        ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
+        self.d.later_follow(tick / 30.0, tick, {}, pos, ahead, 1, w)
+        return self.sent[0] if self.sent else STILL
+
+
+UP = one_wait(up=())
+UP_BESIDE_A_SHAFT = dict(UP, edges=("up",))
+
+
+@check
+def later_column():
+    """In a column that carries upwards nothing is pressed until the unit is up, and then it walks out."""
+    w = on_a_way([(0.0, 0.0, 0.0, "walk"), (4.0, 0.0, 0.0, "walk"), (5.0, 0.0, 3.0, "carried"),
+                  (9.0, 0.0, 3.0, "walk")], i=2)
+    with made_up_level(UP):
+        one = OneWay()
+        for tick, z in ((100, 0.0), (104, 1.8)):
+            assert one.follow(tick, w, (4.05, 0.0, z)) == STILL and w["i"] == 2, one.sent
+        x, y = one.follow(108, w, (4.05, 0.0, 2.9))
+    assert y > 0.6 and abs(x) < 0.05, (x, y)
+
+
+@check
+def later_wide_turn():
+    """A wide turn of the view is waited for, but only so long. One that turns to and fro and comes no nearer counts as
+    held all the same."""
+    with made_up_level(UP):
+        one = OneWay()
+        still = next(k for k in range(20) if one.follow(200 + 4 * k, on_a_way(), view=120.0) != STILL)
+        assert still == 12, still
+        one, blocked, w = OneWay(pushes_only=True), [], on_a_way()
+        one.d.view_turning = lambda *a: False
+        one.d.later_blocked = lambda seconds, tick, *more: blocked.append(tick)
+        for tick in range(4000, 6000, 8):
+            one.follow(tick, w, view=120.0 if tick // 8 % 6 < 4 else 20.0)
+    assert blocked and 4400 < blocked[0] < 4800, blocked[:1]
+
+
+@check
+def later_look_ends_the_walk():
+    """The view is turned to an enemy or a control only once the walk's last push is let go: it would bend with the
+    view, off a ledge say. The second look leaves the turn alone."""
+    with made_up_level(UP):
+        for look_there in ("look_at", "look_to"):
+            one, lines = OneWay(), []
+            one.d.look_to = type(one.d).look_to.__get__(one.d)
+            one.follow(200, on_a_way())
+            one.d.send = lines.extend
+            for tick in (204, 208):
+                assert getattr(one.d, look_there)((2.0, 4.0, 0.62), (2.0, 0.0, 0.0), AHEAD, tick)
+            assert lines[:3] == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"], (look_there, lines)
+            assert len(lines) == 5 and lines[3].startswith("+0 stick right -"), (look_there, lines)
+
+
+@check
+def later_back_onto_the_line():
+    """From beside the way back onto it, in a slant."""
+    with made_up_level(UP):
+        one = OneWay()
+        one.d.s["later_turned"] = 13        # (its wait for a turn of the view is over)
+        x, y = one.follow(600, on_a_way(), (2.0, 0.6, 0.0))
+    assert abs(math.degrees(math.atan2(x, y)) - math.degrees(math.atan2(0.6, 1.2))) < 2.0, (x, y)
+
+
+@check
+def later_held():
+    """Held on its way: two jumps, then a step to each side; but beside a shaft only over places the unit has stood
+    on."""
+    walked = [(2.0 + 0.3 * k, 0.0, 0.0) for k in range(-9, 9)]
+    for level, trail, wanted in ((UP, (), ["crouched"] * 2 + [None] * 2), (UP_BESIDE_A_SHAFT, (), []),
+                                 (UP_BESIDE_A_SHAFT, walked, ["crouched"] * 2)):
+        with made_up_level(level):
+            one, w = OneWay(pushes_only=True), on_a_way()
+            one.d.s["trail"] = trail
+            for tick in range(2000, 2190, 4):
+                one.follow(tick, w)
+        assert [j or None for j in one.pushes] == wanted, (trail, one.pushes)
+
+
+@check
+def later_held_while_the_view_turns():
+    """No jump while the view still turns: the stick would be taken from another view."""
+    with made_up_level(UP):
+        one, w = OneWay(pushes_only=True), on_a_way()
+        w["best"], one.d.s["later_look"] = (1, 6.0, 2150), 2210
+        for tick in range(2200, 2220, 4):
+            one.follow(tick, w)
+            assert len(one.pushes) == (tick >= 2210), (tick, one.pushes)
+
+
+def ground(row):
+    """The floor round (2, 0) as the planner tells it, each row the same: # a wall, o a fall."""
+    return {"at": (2.0, 0.0, 0.0), "corner": [-1.0, -3.0], "size": 0.2, "rows": [row] * 30}
+
+
+@check
+def later_low_rim():
+    """Held before a low rim: hopped onto where the way itself goes down behind it, not where the fall behind it is
+    none of the way's."""
+    for how, z, hops in (("drop", -3.4, 2), ("walk", 0.2, 0)):
+        with made_up_level(UP):
+            one = OneWay(pushes_only=True)
+            one.d.s["ground"] = ground("." * 18 + "o" * 12)
+            w = on_a_way([(0.0, 0.0, 0.0, "walk"), (2.5, 0.0, 0.2, "walk"), (3.2, 0.0, z, how)])
+            for tick in range(2400, 2500, 4):
+                one.follow(tick, w)
+        assert one.pushes == ["crouched"] * hops, (how, one.pushes)
+
+
+@check
+def later_floors_end():
+    """Where the floors go no nearer: from the second time on one hop toward the goal, but into no fall."""
+    for blocks, letter, hops in ((0, ".", 0), (1, ".", 1), (1, "o", 0)):
+        with made_up_level(UP):
+            one, w = OneWay(pushes_only=True), on_a_way((), end="near", aim=(9.0, 0.0, 0.0))
+            one.d.s.update(later_blocks={1: blocks}, ground=ground(letter * 30))
+            for tick in range(2300, 2352, 4):
+                one.d.later_blocked(tick / 30.0, tick, (2.0, 0.0, 0.0), AHEAD, 1, w, "the floors go no nearer")
+        assert one.pushes == ["crouched"] * hops, (blocks, letter, one.pushes)
+
+
+# ---- jumps
+
+
+class AtWait:
+    """A driver at a made-up level's only wait, its pushes kept: (tick, where to, jump)."""
+
+    def __init__(self, name, step=(0, 1000)):
+        self.name, self.pushes, self.logs = name, [], []
+        self.d = d = load_drive().Driver(lambda lines: 1, lambda: "", self.logs.append)
+        d.later_begin(1.0, 1000, MADE_UP, ORIGIN)
+        d.push = self.push
+        d.s["later_step"] = {name: step}
+
+    def push(self, pos, fw, target, ticks, tick, why, jump=False, pace=1.0):
+        self.pushes.append((tick, target, jump))
+        return True
+
+    def step(self, tick, *pos):
+        """One look from a place: the number of the wait's step after it, None once it is passed."""
+        self.d.later_walk(tick / 30.0, tick, {}, pos, AHEAD, self.name)
+        return self.d.s["later_step"].get(self.name, (None,))[0]
+
+
+FROM, TO = (0.0, 0.0, 0.0), (2.0, 0.0, 1.6)
+LEAP = one_wait(up=(("fall", FROM + (9.0,), ("near", FROM, 0.4)), ("leap", TO, FROM, ("above", 1.4), ("lost", -1.0))))
+OVER, BACK = (TO, "crouched"), (FROM, False)            # a jump over, and a walk back to where it begins
+
+
+@check
+def later_leap():
+    """To its place first, then crouched over, again after 70 ticks, and back to that place after one that fell
+    short; from what lies over the first place, and nearer than that one, on from there."""
+    with made_up_level(LEAP):
+        w = AtWait("up")
+        for tick in range(1000, 1160, 4):
+            step = w.step(tick, 0.1, 0.0, 0.0)
+        jumps = [tick for tick, *how in w.pushes]
+        assert step == 1 and len(jumps) == 3 and all(p[1:] == OVER for p in w.pushes), w.pushes
+        assert all(70 < b - a <= 76 for a, b in zip(jumps, jumps[1:])), jumps
+        w.step(1240, 1.0, 0.0, 0.0)
+        assert w.pushes[-1][1:] == BACK, w.pushes[-1]
+        w = AtWait("up", (1, 1000))
+        w.step(1400, 1.2, 0.0, 1.0)
+        assert w.pushes == [(1400, *OVER)], w.pushes
+
+
+@check
+def later_leap_ends():
+    """In the air the unit is neither up nor lost; standing too low the wait begins anew; and two looks alike at a
+    jump's top are no stand."""
+    with made_up_level(LEAP):
+        w = AtWait("up", (1, 1200))
+        assert w.step(1244, 1.5, 0.0, 1.7) == 1 and not w.d.s["passed"], w.d.s["passed"]
+        assert [w.step(tick, 1.5, 0.0, -1.4) for tick in (1248, 1252, 1256, 1260)][-1] == 0, w.logs
+        assert "again" in "".join(w.logs[-2:]), w.logs[-3:]
+        for tick, x, z in ((1264, 0.0, 0.0), (1268, 2.0, 1.6), (1272, 2.0, 1.6), (1276, 2.0, 1.3), (1280, 2.0, 1.6),
+                           (1284, 2.0, 1.6)):
+            w.step(tick, x, 0.0, z)
+        assert w.d.s["goal"] == 0, "two looks alike at a jump's top are no stand"
+        w.step(1288, 2.0, 0.0, 1.6)
+        w.step(1292, 2.0, 0.0, 1.6)
+        assert [g for g, _ in w.d.s["passed"]] == ["up"], w.logs[-4:]
+
+
+@check
+def later_rim_before_a_fall():
+    """A low rim 1.0 before the place, which a step aside does not lead round, holds the unit whatever is pushed: a jump
+    over it, and again, with no push while it is in the air. From 5 off it counts as held after 300 ticks."""
+    with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
+        for x, first, last in ((0.0, 220, 300), (-4.0, 400, 500)):
+            w = AtWait("rim", (0, 100))
+            for tick in range(100, 700, 4):
+                w.step(tick, x, 0.0, 0.0)
+            hops = [tick for tick, _, jump in w.pushes if jump]
+            assert first < hops[0] < last and len(hops) >= 2, (x, hops)
+            assert all(b - a >= 30 for a, b in zip(hops, hops[1:])), hops
+            assert not [t for t, *_ in w.pushes for h in hops if h < t < h + 30], w.pushes
+
+
+@check
+def later_fall_begun_again():
+    """What a rim has cost a step counts for this try only: begun again later, from as near, it goes straight on for its
+    first 60 ticks, and not aside and over the rim as the try before did in the end."""
+    with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
+        w = AtWait("rim", (0, 100))
+        for tick in (*range(100, 700, 4), *range(900, 960, 4)):
+            w.step(tick, 0.0, 0.0, 0.0)
+        again = [how for tick, *how in w.pushes if tick >= 900]
+        assert len(again) == 15 and all(how == [(1.0, 0.0, 0.0, 14.0), False] for how in again), again
+
+
+class Gap:
+    """A gap of 3.8 after x 10, onto a floor 1.7 lower. The unit runs 0.07 a tick, rises 1.05 and is in the air for some
+    70 ticks. Until the tick blocked somebody stands in the way."""
+
+    WAIT = one_wait(gap=(("spring", (16.0, 0.0, -1.7), (7.0, 0.0, 0.0), (10.0, 0.0, 0.0), ("at", -1.7)),))
+
+    def __init__(self, blocked):
+        self.script, self.logs, self.blocked = Due(), [], blocked
+        self.pos, self.stick, self.up, self.jumps = [5.0, 1.0, 0.0], STILL, None, []
+        self.d = d = load_drive().Driver(self.script.send, lambda: "", self.logs.append)
+        d.later_begin(1.0, 100, MADE_UP, tuple(self.pos))
+        d.later_go = lambda seconds, tick, reads, pos, fw, goal, to: d.push(pos, fw, to["point"], 8, tick, "later")
+        d.look_at = lambda *a: False
+
+    def move(self, tick):
+        for words in self.script.now():
+            if words[:2] == ["stick", "left"]:
+                self.stick = walk_of(*words[2:])
+            elif words[:2] == ["press", "a-button"] and self.up is None:
+                self.up = tick
+                self.jumps.append(self.pos[0])
+        if not (tick < self.blocked and self.pos[0] >= 8.5 and self.stick[1] > 0.0):
+            self.pos[0] += 0.07 * self.stick[1]
+        self.pos[1] -= 0.07 * self.stick[0]
+        floor = 0.0 if self.pos[0] < 10.0 else -1.7 if self.pos[0] > 13.8 else None
+        if self.up is None:
+            assert floor is not None, ("walked off", self.pos, self.jumps, self.logs)
+            return
+        t = tick - self.up
+        self.pos[2] = 1.05 - 1.05 * ((t - 27) / 27.0) ** 2
+        if t > 5 and floor is not None and self.pos[2] <= floor:
+            self.pos[2], self.up = floor, None
+        assert self.pos[2] > -2.5, ("fell", self.pos, self.jumps, self.logs)
+
+    def cross(self):
+        for tick in range(101, 3000):
+            self.script.tick = tick
+            if tick % 5 == 0:
+                self.d.later_walk(tick / 30.0, tick, {}, tuple(self.pos), AHEAD, "gap")
+            self.move(tick)
+            if self.d.s["passed"]:
+                return self
+        raise AssertionError((self.pos, self.jumps, self.logs))
+
+
+@check
+def later_jump_with_a_run_up():
+    """It comes over from the run only, with the button pressed just before the edge; somebody who stands in the way at
+    first makes it begin anew."""
+    with made_up_level(Gap.WAIT):
+        for blocked in (0, 260):
+            w = Gap(blocked).cross()
+            assert w.pos[0] > 13.8 and 9.3 < w.jumps[-1] < 10.0, (blocked, w.pos, w.jumps, w.logs)

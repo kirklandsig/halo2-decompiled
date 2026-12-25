@@ -41,18 +41,19 @@ player's executable, as for the other whole-game runs. Output:
 build/port/TAG/network-away/ (--name for another folder there): each
 copy's output.txt, and away.txt, the times the network went."""
 import argparse
-import importlib.util
 import os
 import shutil
 import signal
-import subprocess
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
+import private_network  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
+import whole_game  # noqa: E402
 ADDRESSES = {"host": "203.0.113.11", "client": "203.0.113.12"}
 SECOND = {"host": "203.0.113.21", "client": "203.0.113.22"}    # --second-card
 CARD = "%s/26 brd 203.0.113.63"
@@ -63,75 +64,25 @@ WALKS = ("player walk with that client's stick", "player walks on the client's g
          "has the walk the")
 
 
-def load(name, file):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, file))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def sh(command, inside=None):
-    """A command, in the switch's network or in a copy's (its holder)."""
-    words = ["sh", "-ec", command]
-    if inside is not None:
-        words = ["nsenter", "--net=/proc/%d/ns/net" % inside.pid, "--"] + words
-    p = subprocess.run(words, capture_output=True, text=True)
-    if p.returncode:
-        sys.exit("network away test: %s: %s" % (command, p.stderr.strip()))
-
-
-def build(args, work, test, source="system_link_game_test.cpp"):
-    """The program, from link.py's whole-game link (system_link_test.py's
-    build_program), in work, which is made afresh; None when it is not built."""
-    log = []
-
-    def step(name, command, **more):
-        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
-                           errors="replace", **more)
-        log.append("$ " + " ".join(command) + "\n" + p.stdout + p.stderr)
-        if p.returncode:
-            print("%s: exit %d" % (name, p.returncode))
-        return p
-
-    program = load("online_system_link_test", "system_link_test.py").build_program(
-        args.tag, args.jobs, args.reuse, source, work, step, [])
-    os.makedirs(work, exist_ok=True)
-    with open(os.path.join(work, "build.log"), "w") as f:
-        f.write("\n".join(log))
-    if program is None:
-        print("%s: FAIL (not built)" % test)
-    return program
-
-
-def text_of(folder):
-    with open(os.path.join(folder, "output.txt"), errors="replace") as f:
-        return f.read().replace("\r", "")
-
-
 def play(args, program, work):
     """The two copies and the network under them; 0 when nobody was thrown
     out, 1 when a copy's transport stopped, 2 for anything else."""
-    sh("ip link set lo up; ip link add switch0 type bridge; ip link set switch0 up")
+    private_network.sh("ip link set lo up; ip link add switch0 type bridge; ip link set switch0 up")
     holders = {}
     try:
         for name in ADDRESSES:
-            # a network lives as long as a process is in it
-            holders[name] = subprocess.Popen(["unshare", "-n", "sh", "-c", "echo; exec cat"], stdin=subprocess.PIPE,
-                                             stdout=subprocess.PIPE)
-            holders[name].stdout.readline()
-            sh("ip link add %s-end type veth peer name %s-card; ip link set %s-end master switch0 up; "
+            holders[name] = private_network.start()
+            private_network.sh("ip link add %s-end type veth peer name %s-card; ip link set %s-end master switch0 up; "
                "ip link set %s-card netns %d" % (name, name, name, name, holders[name].pid))
-            sh("ip link set lo up; ip link set %s-card name card0; ip addr add %s dev card0; ip link set card0 up"
+            private_network.sh("ip link set %s-card name card0; ip addr add %s dev card0; ip link set card0 up"
                % (name, CARD % ADDRESSES[name]), holders[name])
             if args.second_card:
-                sh("ip link add %s-end2 type veth peer name card1 netns %d; ip link set %s-end2 master switch0 up"
+                private_network.sh("ip link add %s-end2 type veth peer name card1 netns %d; ip link set %s-end2 master switch0 up"
                    % (name, holders[name].pid, name))
-                sh("ip addr add %s dev card1; ip link set card1 up" % (CARD % SECOND[name]), holders[name])
+                private_network.sh("ip addr add %s dev card1; ip link set card1 up" % (CARD % SECOND[name]), holders[name])
         return play_on(args, program, work, holders)
     finally:
-        for holder in holders.values():
-            holder.stdin.close()
-            holder.wait()
+        private_network.end(holders.values())
 
 
 def play_on(args, program, work, holders):
@@ -141,21 +92,13 @@ def play_on(args, program, work, holders):
     for name in ("host", "client"):
         folder = os.path.join(work, name)
         os.makedirs(folder)
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-        if os.environ.get("HALO2_PORT_XBE"):
-            env["HALO2_PORT_XBE"] = os.environ["HALO2_PORT_XBE"]
-        env.update(LC_ALL="C", HALO2_PORT_ROOT=os.path.join(folder, "root"), HALO2_PORT_GAMEPADS="0",
-                   HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
+        env = whole_game.copy_environment(folder, "HALO2_PORT_XBE")
+        env.update(HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
                    PORT_TEST_MAP_SECONDS=str(args.map_seconds), PORT_TEST_MEMBERS="2", PORT_TEST_SECOND_GAME="0",
                    PORT_TEST_TIME_LIMIT="0",    # none: the variant's own would end an hour's game after 8 minutes
                    PORT_TEST_CLIENT="0" if name == "host" else "1")
         words = ["host", exchange, "0", args.map] if name == "host" else ["client", exchange]
-        output = open(os.path.join(folder, "output.txt"), "w")
-        copies.append((name, folder, subprocess.Popen(
-            ["nsenter", "--net=/proc/%d/ns/net" % holders[name].pid, "--", program] + words, cwd=folder, env=env,
-            stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)))
-        output.close()
+        copies.append((name, folder, whole_game.start_copy(private_network.enter(holders[name]) + [program] + words, folder, env)))
 
     def running():
         return all(p.poll() is None for _, _, p in copies)
@@ -179,16 +122,16 @@ def play_on(args, program, work, holders):
         name, how = turns[len(away) % len(turns)]
         gone = time.monotonic()
         if how == "sleep":
-            process[name].send_signal(signal.SIGSTOP)      # nsenter became the program
+            process[name].send_signal(signal.SIGSTOP)      # the program itself (private_network.enter)
         if how == "cable":
-            sh("ip link set %s-end down" % name)
+            private_network.sh("ip link set %s-end down" % name)
         else:
-            sh("ip link set card0 down; ip addr flush dev card0", holders[name])
+            private_network.sh("ip link set card0 down; ip addr flush dev card0", holders[name])
         time.sleep(args.away)
         if how == "cable":
-            sh("ip link set %s-end up" % name)
+            private_network.sh("ip link set %s-end up" % name)
         else:
-            sh("ip addr add %s dev card0; ip link set card0 up" % (CARD % ADDRESSES[name]), holders[name])
+            private_network.sh("ip addr add %s dev card0; ip link set card0 up" % (CARD % ADDRESSES[name]), holders[name])
         if how == "sleep":
             process[name].send_signal(signal.SIGCONT)
         away.append("%.1f s in the map: the %s's %s, away for %.2f s" % (gone - in_map, name, how, time.monotonic() - gone))
@@ -197,12 +140,8 @@ def play_on(args, program, work, holders):
     limit = in_map + args.map_seconds + END_SECONDS
     good, thrown_out = bool(away), False
     for name, folder, copy in copies:
-        try:
-            code = copy.wait(timeout=max(1, limit - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            copy.terminate()
-            code = "none by the time limit (%s)" % copy.wait()
-        text = text_of(folder)
+        code = whole_game.end_of(copy, limit - time.monotonic())
+        text = whole_game.output_of(folder)
         # the transport's starts and stops (PORT_ONLINE_TRACE's lines)
         starts, stops = (text.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup"))
         checks = [l for l in text.splitlines() if l.endswith("checks pass")]
@@ -246,16 +185,14 @@ def main():
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
-    game_test = load("online_system_link_game_test", "system_link_game_test.py")
-    args.map = args.map or game_test.first_multiplayer_map(os.path.join(args.drive_d, "maps"))
+    args.map = args.map or whole_game.first_multiplayer_map(os.path.join(args.drive_d, "maps"))
     work = os.path.join(ROOT, "build", "port", args.tag, args.name)
     if args.built:
         return play(args, args.built, work)
-    program = build(args, work, "network away test")
+    program = whole_game.build_quietly(args, work, "network away test", "system_link_game_test.cpp")
     if program is None:
         return 1
-    status = subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--built", program,
-                             "--drive-d", args.drive_d] + sys.argv[1:]).returncode
+    status = private_network.start_again(__file__, ["--built", program, "--drive-d", args.drive_d])
     if args.expect == "thrown-out":
         status = 0 if status == 1 else 1
     print("network away test (%s): %s" % (args.expect, "pass" if status == 0 else "FAIL"))

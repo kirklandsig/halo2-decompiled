@@ -74,7 +74,8 @@ def settings_words(settings):
         yield "the cache drives z: and n: kept in build/play/cache/%s%s" % (
             settings["cache"], preferences_words(settings.get("cache_preferences")))
     if settings.get("xbe"):
-        yield "the player's executable named for the physics library's start-up values (%s; raw fault words left out of the logs)" % XBE_SETTING
+        yield "the player's executable named for the physics library's start-up values (%s; raw fault words left out " \
+                "of the logs)" % XBE_SETTING
     if settings.get("difficulty") not in (None, "normal"):
         yield "the campaign's difficulty %s (--difficulty)" % settings["difficulty"]
     if settings.get("sample"):
@@ -90,7 +91,8 @@ def preferences_words(how):
         return ""
     if how.startswith(("put back", "saved", "not there to save")):
         return " (the game's preferences file on z: %s: --freeze-preferences)" % how
-    return " (the game's preferences file on z: %s: --forget-preferences; the game's start-up then deletes its map copies)" % how
+    return " (the game's preferences file on z: %s: --forget-preferences; the game's start-up then deletes its map " \
+            "copies)" % how
 
 
 def reached_lines(summary):

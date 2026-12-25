@@ -9,6 +9,7 @@ import math
 from driver import levels
 from driver.geometry import SPEED, box_at, centre, flat, inside, local
 from driver.levels import level3, level4, level7
+from driver.look import move_stick
 
 NEAR, NEAR_JUMP = 0.45, 0.15                # how near a place counts as come to, and one that a jump begins at
 SEARCH_FOR = 1200                           # ticks of a search before the known way is tried once more
@@ -61,8 +62,7 @@ class Walk:
         if far < 1e-6:
             return False
         dx, dy, fx, fy = dx / far, dy / far, fw[0] / ahead, fw[1] / ahead
-        # (to the right, and ahead)
-        stick = "+0 stick left %.3f %.3f" % (-(dx * -fy + dy * fx) * pace, (dx * fx + dy * fy) * pace)
+        stick = "+0 stick left %.3f %.3f" % move_stick(-(dx * -fy + dy * fx) * pace, (dx * fx + dy * fy) * pace)
         if jump == "crouched":
             ticks = max(24, ticks + 6)
             self.send([stick, "+3t press a-button 4t", "+6t press left-thumb %dt" % max(24, ticks - 6),
@@ -243,7 +243,8 @@ class Walk:
         s["hint_i"], s["hint_fail"], s["detours"], s["straight_fail"], s["hint_shut"] = k, 0, 0, 0, None
         s.pop("hint_off")
         self.log(
-            "t%d no nearer to volume %s by a straight walk, at %s: the known way again, from its point %d, %.2f away" % (
+            "t%d no nearer to volume %s by a straight walk, at %s: the known way again, from its point %d, %.2f "
+            "away" % (
             tick, goal, self.where(pos), k + 1, flat(pos, self.unframe(way[k]))))
         return True
 

@@ -23,6 +23,7 @@ def within(point, boxes, margin):
 
 # ---- how far a point is from a goal: functions that give (the distance, whether the unit is there)
 
+
 def off_box(box):
     """From standing in a trigger volume."""
     size = box[4]

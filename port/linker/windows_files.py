@@ -44,7 +44,7 @@ class WindowsFiles:
         self.log, self.reused, self.source_of = [], [], {}
         self.how, self.not_built, self.failed = {}, {}, {}      # by port file: how it was built, why not, (where, error)
         if not self.tools:
-            raise NotMade("not made: it needs lld-link, llvm-readobj, llvm-dlltool and llvm-nm")
+            raise NotMade("it needs lld-link, llvm-readobj, llvm-dlltool and llvm-nm")
         self.scratch = self.scratch_forms()
 
     def scratch_forms(self):
@@ -53,7 +53,7 @@ class WindowsFiles:
         for pair in self.args.windows_source:
             port_file, _, other = pair.partition("=")
             if not other or not (ROOT / port_file).exists() or not os.path.exists(other):
-                raise NotMade("not made: --windows-source wants PORTFILE=FILE, both existing (%s)" % pair)
+                raise NotMade("--windows-source wants PORTFILE=FILE, both existing (%s)" % pair)
             forms[port_file] = other
         return forms
 
@@ -294,14 +294,14 @@ class WindowsFiles:
         if not rows:
             return
         them = plural(len(rows), "it", "them")
-        raise NotMade("failed, not linked: %d port file%s not compile for Windows%s: %s (%s; windows/port-files.tsv, "
+        raise NotMade("%d port file%s not compile for Windows%s: %s (%s; windows/port-files.tsv, "
                       "windows/link.log, port-left-out.tsv)" % (
                           len(rows), plural(len(rows), " does", "s do"), ", and the image cannot do without %s" % them if needed
                           else " and would be left out of the image", left_out_named(rows),
                           "the compiler layer's file and the runtime's own are needed by every Windows image" if needed else
                           "%s links the image without %s" % (LEFT_OUT_FLAG, them)),
                       "port files left out of the Windows link by rule: %s (port-left-out.tsv)" % left_out_rules(
-                          self.link.left_out, "windows"))
+                          self.link.left_out, "windows"), how="failed, not linked")
 
     # ---- the start-up
 
@@ -318,6 +318,6 @@ class WindowsFiles:
             file, obj = name if name.startswith("port/") else "port/runtime/" + name, self.out / ("start_%s.obj" % key)
             if self.run(self.c_commands["runtime"] + (details if key == "start" else []) + self.source_words(file) +
                         ["-o", str(obj)]).returncode:
-                raise NotMade("not made: the start-up's %s does not compile (windows/link.log)" % file)
+                raise NotMade("the start-up's %s does not compile (windows/link.log)" % file)
             self.start[key] = obj
             self.source_of[obj.name] = file

@@ -2,6 +2,8 @@
 
 import argparse
 import concurrent.futures
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -10,192 +12,219 @@ import subprocess
 import threading
 import time
 
-from .case import ROOT, build_these, failed, fresh, passed, rel
+from .case import ROOT, build_these, failed, fresh, passed, rel, verdict
 from .endings import press_ctrl_c
 
 
-def check_reuse(link, out):
-    """--reuse: command_key, source_state and its like, and reusable on files made here, and windows_wait at Ctrl+C with a
-    plain host program in place of Wine."""
-    rdir = fresh(out / "reuse")
-    fails = []
-    # the object's path left out; a flag kept
-    a = ["clang++", "-O0", "-c", "-o", "build/port/one/obj/x.o", "src/x.cpp"]
-    b = a[:4] + ["build/port/two/obj/x.o", "src/x.cpp"]
-    if link.command_key(a) != link.command_key(b):
-        fails.append("the object's path counts: %s" % link.command_key(a))
-    if link.command_key(a) == link.command_key(["clang++", "-O2"] + a[2:]):
-        fails.append("a changed flag does not count")
-    if link.command_key(a) == link.command_key(a[:5] + ["src/y.cpp"]):
-        fails.append("another source does not count")
-    # a generated unit under the tag's folder (the Windows keep units)
-    one, two = rdir / "one", rdir / "two"
+def unit_command(tag, *flags):
+    """The command of a unit the link makes in the tag's own folder, as the Windows program's are."""
+    return ["clang++"] + list(flags) + ["-c", "-o", str(tag / "keep" / "x.obj"), str(tag / "keep" / "x.cpp")]
 
-    def unit_cmd(tag):
-        return ["clang++", "-c", "-o", str(tag / "keep" / "x.obj"), str(tag / "keep" / "x.cpp")]
-    if link.command_key(unit_cmd(one), one) != link.command_key(unit_cmd(two), two):
-        fails.append("a unit under another tag's folder does not count: %s" % link.command_key(unit_cmd(one), one))
-    if link.command_key(unit_cmd(one), one) == link.command_key(unit_cmd(two), one):
-        fails.append("a unit outside the tag's folder counts as one inside it")
-    # source_state: a .cpp and a .inl included by name are followed, a header is not; the texts count, never the times
-    files = {"a.cpp": '#include "x.h"\n#include "b.cpp"\n', "b.cpp": '  #  include "c.inl"\n',
-             "c.inl": "int c;\n", "x.h": "int x;\n"}
-    for name, text in files.items():
-        (rdir / name).write_text(text)
-    (rdir / "include").mkdir()
-    (rdir / "include" / "y.h").write_text('#include "../b.cpp"\n')
 
-    def states():
-        link.STATES.clear()
-        return dict(a=link.source_state(rdir / "a.cpp"), b=link.source_state(rdir / "b.cpp"),
-                    rest=link.source_state(rdir / "b.cpp", own=False), headers=link.headers_state(rdir),
-                    made=link.made_of(rdir / "a.cpp"))
-    first = states()
+def check_command_key(link, out):
+    """Two commands count as one when only the object's path differs, or the tag's folder a unit lies in."""
+    words = ["clang++", "-O0", "-c", "-o", "build/port/one/obj/x.o", "src/x.cpp"]
+    one, two, key = out / "one", out / "two", link.command_key
+    faults = []
+    if key(words) != key(words[:4] + ["build/port/two/obj/x.o", "src/x.cpp"]):
+        faults.append("the object's path counts: %s" % key(words))
+    if key(words) in (key(["clang++", "-O2"] + words[2:]), key(words[:5] + ["src/y.cpp"])):
+        faults.append("another flag, or another source, does not count")
+    if key(unit_command(one), one) != key(unit_command(two), two):
+        faults.append("a unit under another tag's folder does not count: %s" % key(unit_command(one), one))
+    if key(unit_command(one), one) == key(unit_command(two), one):
+        faults.append("a unit outside the tag's folder counts as one inside it")
+    return verdict("command key", faults, "a command compares with the object's path left out and the tag's folder written from "
+                   "the folder; another flag or source counts")
 
-    def moved(name, text=None, when=None):
-        """the states that are others once the file holds text, or has another time; then as it was"""
-        f = rdir / name
-        s = f.stat()
-        if text is not None:
-            f.write_text(text)
-        os.utime(f, ns=(s.st_atime_ns, s.st_mtime_ns if when is None else when))
-        now = states()
-        f.write_text(files.get(name, '#include "../b.cpp"\n'))
-        return "".join(k[0] for k in sorted(first) if now[k] != first[k])
-    got = [moved("a.cpp", "int a;\n"), moved("b.cpp", '#include "c.inl" \n'), moved("c.inl", "int d;\n"),
-           moved("x.h", "int y;\n"), moved("include/y.h", "int y;\n"), moved("a.cpp", None, 10 ** 9)]
-    if got != ["am", "abhm", "abhmr", "", "h", ""] or None in first.values():
-        fails.append("the states that follow a changed text (a.cpp, b.cpp, c.inl, a header a source names, a header of the "
-                     "tree, a time alone): %s" % got)
+
+# a source file that includes a header, a source file and through it another (check_made_of)
+MADE_OF = {"a.cpp": '#include "x.h"\n#include "b.cpp"\n', "b.cpp": '  #  include "c.inl"\n', "c.inl": "int c;\n", "x.h": "int x;\n",
+           "include/y.h": '#include "../b.cpp"\n'}
+
+
+def made_of_tree(folder):
+    fresh(folder)
+    (folder / "include").mkdir()
+    for name, text in MADE_OF.items():
+        (folder / name).write_text(text)
+    return folder
+
+
+def states_of(link, folder):
+    """The digests of what the made-up objects are made of, by a letter each: of a.cpp and b.cpp with what they include, of what
+    b.cpp includes alone (r), of the headers (h), and of all an object of a.cpp is made of (m)."""
     link.STATES.clear()
-    if link.source_state(rdir / "gone.cpp") is not None or link.made_of(rdir / "gone.cpp") is not None:
-        fails.append("a file that is not there has a state")
-    # the compilers: their own files, what they load, the host's libraries, and what they read of the environment
-    tools, before = link.tool_files(), dict(link.READ)
-    if not any("clang" in os.path.basename(f) for f in tools) or not any("libstdc++" in f for f in tools) or \
-            not any(os.path.basename(f).startswith("libLLVM") for f in tools) and link.shared_libraries(
-                os.path.realpath(shutil.which("clang")))[:1] and "libLLVM" in " ".join(
-                    link.shared_libraries(os.path.realpath(shutil.which("clang")))):
-        fails.append("the compilers' files: %s" % tools)
+    return dict(a=link.source_state(folder / "a.cpp"), b=link.source_state(folder / "b.cpp"),
+                r=link.source_state(folder / "b.cpp", own=False), h=link.headers_state(folder), m=link.made_of(folder / "a.cpp"))
+
+
+def check_made_of(link, out):
+    """What an object is made of: its source with the .cpp and .inl files it includes by name, and every header under include/.
+    The texts count, never the times."""
+    folder, faults = made_of_tree(out / "made-of"), []
+    first = states_of(link, folder)
+    for name, text, when, want in (("a.cpp", "int a;\n", None, "am"), ("b.cpp", '#include "c.inl" \n', None, "abhm"),
+                                   ("c.inl", "int d;\n", None, "abhmr"), ("x.h", "int y;\n", None, ""),
+                                   ("include/y.h", "int y;\n", None, "h"), ("a.cpp", None, 10 ** 9, "")):
+        file = folder / name
+        stat = file.stat()
+        if text is not None:
+            file.write_text(text)
+        os.utime(file, ns=(stat.st_atime_ns, when or stat.st_mtime_ns))
+        now = states_of(link, folder)
+        file.write_text(MADE_OF[name])
+        changed = "".join(letter for letter in sorted(first) if now[letter] != first[letter])
+        if changed != want:
+            faults.append("with another %s of %s the states %r change, expected %r" % (
+                "time" if text is None else "text", name, changed, want))
+    link.STATES.clear()
+    if None in first.values() or link.source_state(folder / "gone.cpp") is not None or link.made_of(folder / "gone.cpp") is not None:
+        faults.append("a file that is there has no state, or one that is not has one: %s" % first)
+    shutil.rmtree(folder)
+    return verdict("made of", faults, "an object is made of the texts, not the times, of its source, what that includes by name "
+                   "and every header")
+
+
+def check_compilers(link, out):
+    """The compilers count in what an object is made of: their files, the libraries they load, and what they read of the
+    environment."""
+    folder, faults = made_of_tree(out / "compilers"), []
+    tools, read = link.tool_files(), dict(link.READ)
+    loads_llvm = "libLLVM" in " ".join(link.shared_libraries(os.path.realpath(shutil.which("clang"))))
+    for part in ("clang", "libstdc++") + (("libLLVM",) if loads_llvm else ()):
+        if not any(part in os.path.basename(file) for file in tools):
+            faults.append("no %s among the compilers' files: %s" % (part, tools))
     had = os.environ.pop("CPATH", None)
     try:
-        one_state = states()["made"]
-        link.READ[tools[0]] = [1, 2, 3]
-        other = states()["made"]
-        link.READ.update(before)
-        os.environ["CPATH"] = str(rdir)
-        third = states()["made"]
+        states = [states_of(link, folder)["m"]]
+        link.READ[tools[0]] = [1, 2, 3]                          # another compiler's mark
+        states.append(states_of(link, folder)["m"])
+        link.READ.update(read)
+        os.environ["CPATH"] = str(folder)
+        states.append(states_of(link, folder)["m"])
     finally:
         os.environ.pop("CPATH", None)
         if had is not None:
             os.environ["CPATH"] = had
-    if len(set((one_state, other, third))) != 3:
-        fails.append("another compiler, or another CPATH, makes the same objects")
-    # a file changed while the link runs: the records of the objects made of it go, a header's change takes all
-    for changed, want in (("c.inl", ["b.cmd"]), ("x.h", ["b.cmd", "x.cmd"]), (None, [])):
-        link.READ.clear(), link.STATES.clear(), link.WRITTEN.clear()
-        (rdir / "own.cpp").write_text("int own;\n")
-        link.text_state(rdir / "x.h")
-        link.write_record(rdir / "b.cmd", "b", rdir / "b.cpp")
-        link.write_record(rdir / "x.cmd", "x", rdir / "own.cpp")
-        if changed:
-            s = (rdir / changed).stat()
-            (rdir / changed).write_text((rdir / changed).read_text())
-            os.utime(rdir / changed, ns=(s.st_atime_ns, s.st_mtime_ns))
-        said = link.changed_meanwhile()
-        gone = [n for n in ("b.cmd", "x.cmd") if not (rdir / n).exists()]
-        if gone != want or [os.path.basename(f) for f in said] != ([changed] if changed else []):
-            fails.append("%s changed while the link ran: said %s, the records gone %s" % (changed, said, gone))
-    link.READ.clear(), link.STATES.clear(), link.WRITTEN.clear()
-    # a Windows object's record, built under one tag and copied to another
-    obj = one / "keep" / "x.obj"
-    obj.parent.mkdir(parents=True)
-    obj.write_bytes(b"object")
-    obj.with_suffix(".cmd").write_text(link.reuse_record(unit_cmd(one), one, "the kind", "digest", "texts"))
-    (two / "keep").mkdir(parents=True)
-    for f in (obj, obj.with_suffix(".cmd")):
-        shutil.copy2(f, two / "keep" / f.name)
-    copy = two / "keep" / "x.obj"
-    kept = link.reusable(copy, [(unit_cmd(two), "digest")], "texts", two)
-    if not kept or kept.get("kind") != "the kind":
-        fails.append("reusable: a copied object with its record is not kept (%s)" % kept)
-    for made in ("other texts", None):
-        if link.reusable(copy, [(unit_cmd(two), "digest")], made, two) is not None:
-            fails.append("reusable: an object made of %s is kept" % (made or "a file that cannot be read"))
-    if link.reusable(copy, [(unit_cmd(two), "other")], "texts", two) is not None:
-        fails.append("reusable: an object whose unit's text changed is kept")
-    if link.reusable(copy, [(["clang++", "-O2"] + unit_cmd(two)[1:], "digest")], "texts", two) is not None:
-        fails.append("reusable: an object built by another command is kept")
-    if link.reusable(copy, [(["clang++", "-O2"] + unit_cmd(two)[1:], "digest"), (unit_cmd(two), "digest")],
-                     "texts", two) is None:
-        fails.append("reusable: the second of two commands (the stand-in headers' retry) is not taken")
-    copy.with_suffix(".cmd").unlink()
-    if link.reusable(copy, [(unit_cmd(two), "digest")], "texts", two) is not None:
-        fails.append("reusable: an object with no record is kept")
-    json.loads(obj.with_suffix(".cmd").read_text())
-    # the Windows run's wait: a plain program, its own status; at Ctrl+C (which the program gets too) its status, never
-    # stopped from here the port's own objects: two of the tree's files built, kept by a second build, and built again once
-    # one's form or the command changed, its object's record is gone or it no longer compiles
-    form = rdir / "blocks_form.c"
-    names = ["port/library/blocks.c", "port/link/pad.c"]
-    form.write_text("int port_test_reuse_form(void) { return 1; }\n")
-
-    def port_build(folder, **more):
+        link.READ.update(read)
         link.STATES.clear()
-        rows = build_these(link, names, rdir / folder, **dict(dict(
-            scratch_sources={names[0]: os.path.relpath(form, ROOT)}, jobs=2, reuse=True), **more))
-        return [r["file"] for r in rows] == names and [
-            "kept" if r.get("reused") else r["status"] for r in rows]
-    got = [port_build("own"), port_build("own"), port_build("own", reuse=False)]
-    shutil.copytree(rdir / "own", rdir / "copied")
-    got += [port_build("copied"), port_build("own", define=["PORT_TEST_REUSE=1"]), port_build("own")]
-    (rdir / "own" / "port" / "port__link__pad.cmd").unlink()
-    got.append(port_build("own"))
-    # the same size and an old date, as a file put back from a copy has
-    form.write_text("int port_test_reuse_form(void) { return 2; }\n")
-    os.utime(form, (10 ** 9, 10 ** 9))
-    got.append(port_build("own"))
-    form.write_text("int port_test_reuse_form(void) { return no_such_name; }\n")
-    os.utime(form, (10 ** 9, 10 ** 9))
-    got.append(port_build("own"))
-    want = [["built", "built"], ["kept", "kept"], ["built", "built"], ["kept", "kept"], ["built", "built"],
-            ["built", "built"], ["kept", "built"], ["built", "kept"], ["failed", "kept"]]
-    if got != want or (rdir / "own" / "port" / "port__library__blocks.o").exists():
-        fails.append("the port's own objects: %s, expected %s; after a compile that failed its object %s" % (
-            got, want, "is still there" if (rdir / "own" / "port" / "port__library__blocks.o").exists() else "went"))
-    said = ""
-    env = dict(os.environ)
-    plain = link.windows_wait(["sh", "-c", "exit 3"], str(rdir), env, subprocess.DEVNULL, subprocess.DEVNULL,
-                              None)
-    timer = threading.Timer(1.0, press_ctrl_c, [link])
-    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    if len(set(states)) != 3:
+        faults.append("another compiler, or another CPATH, makes the same objects")
+    shutil.rmtree(folder)
+    return verdict("compilers", faults, "another compiler, and another CPATH, make other objects")
+
+
+def check_changed_meanwhile(link, out):
+    """A file changed while the link runs takes the records of the objects made of it with it; a header's takes all."""
+    folder, faults = made_of_tree(out / "changed"), []
+    (folder / "own.cpp").write_text("int own;\n")
+    for changed, want in (("c.inl", ["b.cmd"]), ("x.h", ["b.cmd", "x.cmd"]), (None, [])):
+        for seen in (link.READ, link.STATES, link.WRITTEN):
+            seen.clear()
+        link.text_state(folder / "x.h")
+        link.write_record(folder / "b.cmd", "b", folder / "b.cpp")
+        link.write_record(folder / "x.cmd", "x", folder / "own.cpp")
+        if changed:
+            stat = (folder / changed).stat()
+            (folder / changed).write_text(MADE_OF[changed])
+            os.utime(folder / changed, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        said = [os.path.basename(file) for file in link.changed_meanwhile()]
+        gone = [name for name in ("b.cmd", "x.cmd") if not (folder / name).exists()]
+        if gone != want or said != ([changed] if changed else []):
+            faults.append("%s changed while the link ran: said %s, the records gone %s" % (changed, said, gone))
+    for seen in (link.READ, link.STATES, link.WRITTEN):
+        seen.clear()
+    shutil.rmtree(folder)
+    return verdict("changed", faults, "a file changed while the link ran takes its objects' records with it")
+
+
+def check_records(link, out):
+    """The record beside an object built under one tag and copied to another: the object is kept for the same command and the
+    same texts, and for nothing else."""
+    folder = fresh(out / "records")
+    one, two, faults = folder / "one", folder / "two", []
+    for tag in (one, two):
+        (tag / "keep").mkdir(parents=True)
+    obj, copy = one / "keep" / "x.obj", two / "keep" / "x.obj"
+    obj.write_bytes(b"object")
+    obj.with_suffix(".cmd").write_text(link.reuse_record(unit_command(one), one, "the kind", "digest", "texts"))
+    for file in (obj, obj.with_suffix(".cmd")):
+        shutil.copy2(file, copy.with_name(file.name))
+    same, optimised = (unit_command(two), "digest"), (unit_command(two, "-O2"), "digest")
+    for what, commands, made, kept in (("the same", [same], "texts", True), ("made of other texts", [same], "other texts", False),
+                                       ("made of a file that cannot be read", [same], None, False),
+                                       ("of another unit", [(unit_command(two), "other")], "texts", False),
+                                       ("built by another command", [optimised], "texts", False),
+                                       ("built by the second of two commands", [optimised, same], "texts", True)):
+        got = link.reusable(copy, commands, made, two)
+        if (got is not None) != kept or kept and got.get("kind") != "the kind":
+            faults.append("an object %s: %s" % (what, "kept (%s)" % got if got else "not kept"))
+    copy.with_suffix(".cmd").unlink()
+    if link.reusable(copy, [same], "texts", two) is not None:
+        faults.append("an object with no record is kept")
+    shutil.rmtree(folder)
+    return verdict("records", faults, "an object copied from another tag's folder is kept for the same command, unit and texts, "
+                   "from either of two commands, and refused with one of them another or its record gone")
+
+
+def check_port_objects(link, out):
+    """Two of the port's own files built, kept by a second build, and built again once one's form, the command or the object's
+    record is another. One that no longer compiles leaves no object."""
+    folder, names = fresh(out / "port-objects"), ["port/library/blocks.c", "port/library/checksum.c"]
+    form, own = folder / "blocks_form.c", folder / "own"
+
+    def write_form(answer):
+        """Another text of the first file, of one size and with one old date, as a file put back from a copy has."""
+        form.write_text("int port_test_reuse_form(void) { return %s; }\n" % answer)
+        os.utime(form, (10 ** 9, 10 ** 9))
+
+    def build(where=own, reuse=True, **more):
+        link.STATES.clear()
+        rows = build_these(link, names, where, scratch_sources={names[0]: rel(form)}, jobs=2, reuse=reuse, **more)
+        return tuple("kept" if r.get("reused") else r["status"] for r in rows)
+    write_form(1)
+    got = [build(), build(), build(reuse=False)]
+    shutil.copytree(own, folder / "copied")
+    got += [build(folder / "copied"), build(define=["PORT_TEST_REUSE=1"]), build()]
+    (own / "port" / "port__library__checksum.cmd").unlink()
+    got.append(build())
+    for answer in (2, "no_such_name"):
+        write_form(answer)
+        got.append(build())
+    want = [("built", "built"), ("kept", "kept"), ("built", "built"), ("kept", "kept"), ("built", "built"), ("built", "built"),
+            ("kept", "built"), ("built", "kept"), ("failed", "kept")]
+    faults = [] if got == want else ["built and kept: %s, expected %s" % (got, want)]
+    if (own / "port" / "port__library__blocks.o").exists():
+        faults.append("a file that no longer compiles left its last object")
+    shutil.rmtree(folder)
+    return verdict("port objects", faults, "the port's own objects are kept by the same rule, and one whose file no longer "
+                   "compiles is deleted")
+
+
+def check_windows_wait(link, out):
+    """The wait for the Windows program, with a plain host program in Wine's place: its own status; and at Ctrl+C, which the
+    program gets too, its end by the interrupt and when that came. It is never stopped from here."""
+    faults = []
+
+    def wait(*command):
+        return link.windows_wait(list(command), str(out), dict(os.environ), subprocess.DEVNULL, subprocess.DEVNULL, None)
+    plain = wait("sh", "-c", "exit 3")
+    if plain != (3, None):
+        faults.append("a program's exit 3 reads %s" % (plain,))
+    timer, before = threading.Timer(1.0, press_ctrl_c, [link]), signal.signal(signal.SIGINT, signal.default_int_handler)
     timer.start()
     try:
-        stopped = link.windows_wait(["sleep", "30"], str(rdir), env, subprocess.DEVNULL, subprocess.DEVNULL,
-                                    None)
+        status, seconds = wait("sleep", "30")
     except KeyboardInterrupt:
-        stopped = ("the interrupt went past windows_wait", None)
+        status, seconds = "the interrupt went past windows_wait", None
     finally:
         timer.cancel()
         signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
-    if plain != (3, None):
-        fails.append("windows_wait: a program's exit 3 reads %s" % (plain,))
-    if stopped[0] != -signal.SIGINT or stopped[1] is None or not 0.5 <= stopped[1] <= 6:
-        fails.append("windows_wait at Ctrl+C: %s (expected the program's end by the interrupt, -%d, near "
-                     "1 s)" % (stopped, signal.SIGINT))
-    else:
-        said = "; the Windows run's wait at Ctrl+C: the program's own end (status %d), %.1f s in" % stopped
-    shutil.rmtree(rdir)
-    if fails:
-        return failed("reuse: " + "; ".join(fails))
-    return passed("reuse: a command compares with the object's path left out and the tag's folder written from the "
-          "folder (an object copied from another tag counts; a changed flag or source does not); what an object is made "
-          "of goes by the texts, not the times: its source, a .cpp and a .inl included by name, every header, the "
-          "compilers and what they read of the environment; a file changed while the link ran takes its objects' "
-          "records with it; a Windows object's record is kept for the "
-          "same command and text, from either of two commands, and refused when the object is made of other texts, "
-          "its unit's text changed or the record is gone; the port's own objects kept by the same rule, "
-          "one whose file no longer compiles deleted%s" % said)
+    if status != -signal.SIGINT or seconds is None or not 0.5 <= seconds <= 6:
+        faults.append("at Ctrl+C: %s after %s s (expected -%d near 1 s)" % (status, seconds, signal.SIGINT))
+    return verdict("windows wait", faults, "a program's own status; at Ctrl+C its own end, status %s, %.1f s "
+                                           "in" % (status, seconds or 0))
 
 
 def check_refused(link, compile_cmd, out):
@@ -393,80 +422,124 @@ INDEX_TREE = {
 INDEX_FIELDS = ("defs", "decls", "var_decls", "declared_port", "retail", "cond_ranges")
 
 
-def check_sources(link, out):
-    """What a relink reads of the source text: SourceIndex.scan from its record, kept_or_built and coff_symbols_of, on files
-    made here."""
-    d = out / "sources"
-    shutil.rmtree(d, ignore_errors=True)
-    for name, text in INDEX_TREE.items():
-        (d / name).parent.mkdir(parents=True, exist_ok=True)
-        (d / name).write_text(text)
-    fails, record = [], d / "record.json"
+class IndexTree:
+    """The made-up tree (INDEX_TREE) with a record of its text (SourceIndex.scan). faults: what the checks of it found."""
 
-    def fields(index):
-        # the names' order too: the lists are written in it
-        return [repr(list(v.items()) if isinstance(v, dict) else sorted(v))
-                for v in (getattr(index, f) for f in INDEX_FIELDS)]
+    def __init__(self, link, folder):
+        self.link, self.folder, self.record, self.faults = link, folder, folder / "record.json", []
+        for name, text in INDEX_TREE.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text)
 
-    def compare(what, kept):
-        """An index from the record against one from the text alone."""
-        plain, again = link.SourceIndex().scan(), link.SourceIndex().scan(record, True)
-        wrong = [f for f, a, b in zip(INDEX_FIELDS, fields(plain), fields(again)) if a != b]
-        srcs = [n for n in INDEX_TREE if (d / n).exists()]
-        if wrong or [sorted(plain.includes_of(s)) for s in srcs] != [sorted(again.includes_of(s)) for s in srcs]:
-            fails.append("%s: the index differs in %s" % (what, ", ".join(wrong) or "the included files"))
-        if again.kept_files != kept:
-            fails.append("%s: %d files taken from the record, expected %d" % (what, again.kept_files, kept))
+    def expect(self, good, words):
+        if not good:
+            self.faults.append(words)
+
+    def compare(self, what, kept):
+        """An index from the record held against one from the text alone, name for name in the same order, since the lists are
+        written in it. kept: how many files the record had to answer for."""
+        plain, again = self.link.SourceIndex().scan(), self.link.SourceIndex().scan(self.record, True)
+        fields = lambda index: [repr(list(v.items()) if isinstance(v, dict) else sorted(v)) for v in (
+            getattr(index, field) for field in INDEX_FIELDS)]
+        wrong = [field for field, a, b in zip(INDEX_FIELDS, fields(plain), fields(again)) if a != b]
+        sources = [name for name in INDEX_TREE if (self.folder / name).exists()]
+        if [sorted(plain.includes_of(s)) for s in sources] != [sorted(again.includes_of(s)) for s in sources]:
+            wrong.append("the included files")
+        self.expect(not wrong, "%s: the index differs in %s" % (what, ", ".join(wrong)))
+        self.expect(again.kept_files == kept, "%s: %d files taken from the record, expected %d" % (what, again.kept_files, kept))
         return again
-    with link.replaced(ROOT=d):
-        first = link.SourceIndex().scan(record)
-        if first.kept_files or not record.exists():
-            fails.append("a first scan: %d files from a record, record written: %s" % (first.kept_files,
-                                                                                   record.exists()))
-        index = compare("nothing changed", len(INDEX_TREE))
+
+
+@contextlib.contextmanager
+def index_tree(link, out, name):
+    """An IndexTree that stands for the repository, deleted at the end."""
+    folder = fresh(out / name)
+    with link.replaced(ROOT=folder):
+        yield IndexTree(link, folder)
+    shutil.rmtree(folder)
+
+
+def check_source_index(link, out):
+    """What a relink takes of the source's text from an earlier link's record: the same as from the text itself, and only of
+    the files whose text is the same. Each address mark is the next definition's alone."""
+    with index_tree(link, out, "source-index") as tree:
+        first = link.SourceIndex().scan(tree.record)
+        tree.expect(not first.kept_files and tree.record.exists(), "a first scan: %d files from a record, record written: %s" % (
+            first.kept_files, tree.record.exists()))
+        index = tree.compare("nothing changed", len(INDEX_TREE))
         want = {"src/one.cpp": ["include/deeper.h", "include/shared.h", "src/two.h"],
                 "src/two.cpp": ["include/deeper.h", "include/shared.h"], "include/deeper.h": []}
-        got = dict((s, sorted(index.includes_of(s))) for s in want)
-        if got != want:
-            fails.append("the included files: %s" % got)
-        # each mark is the next definition's alone
-        marks = {"function_12345": "00012345", "s_shape::clear": "20", "marked": "40"}
-        if index.retail != marks or index.branch_at("src/one.cpp", 9) != 1 or \
-                not index.defs.get("s_shape::clear") or \
-                index.declared_port.get("port_call") != "port/platform/layer.h:2":
-            fails.append("the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
-        if link.SourceIndex().scan(record, False).kept_files:
-            fails.append("a link without --reuse took files from the record")
+        got = dict((source, sorted(index.includes_of(source))) for source in want)
+        tree.expect(got == want, "the included files: %s" % got)
+        tree.expect(index.retail == {"function_12345": "00012345", "s_shape::clear": "20", "marked": "40"} and
+                    index.branch_at("src/one.cpp", 9) == 1 and index.defs.get("s_shape::clear") and
+                    index.declared_port.get("port_call") == "port/platform/layer.h:2",
+                    "the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
+        tree.expect(not link.SourceIndex().scan(tree.record, False).kept_files, "a link without --reuse took files from the "
+                                                                                "record")
         # a file changed though its time says otherwise: the text decides
-        st = (d / "src/two.cpp").stat()
-        (d / "src/two.cpp").write_text(INDEX_TREE["src/two.cpp"].replace("g_2000", "g_3000"))
-        os.utime(d / "src/two.cpp", ns=(st.st_atime_ns, st.st_mtime_ns))
-        index = compare("a changed file", len(INDEX_TREE) - 1)
-        if not index.defs.get("g_3000") or index.defs.get("g_2000"):
-            fails.append("a changed file: its old names stayed")
-        (d / "src/new.cpp").write_text("int g_4000;\n")
-        (d / "src/one.cpp").unlink()
-        index = compare("a new file and a deleted one", len(INDEX_TREE) - 1)
-        if index.defs.get("function_12345") or not index.defs.get("g_4000"):
-            fails.append("a deleted file's names stayed, or a new one's are missing")
+        two = tree.folder / "src/two.cpp"
+        stat = two.stat()
+        two.write_text(INDEX_TREE["src/two.cpp"].replace("g_2000", "g_3000"))
+        os.utime(two, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        index = tree.compare("a changed file", len(INDEX_TREE) - 1)
+        tree.expect(index.defs.get("g_3000") and not index.defs.get("g_2000"), "a changed file: its old names stayed")
+        (tree.folder / "src/new.cpp").write_text("int g_4000;\n")
+        (tree.folder / "src/one.cpp").unlink()
+        index = tree.compare("a new file and a deleted one", len(INDEX_TREE) - 1)
+        tree.expect(index.defs.get("g_4000") and not index.defs.get("function_12345"),
+                    "a deleted file's names stayed, or a new one's are missing")
+    return verdict("source index", tree.faults, "the index from the record is the text's, name for name in the same order (%d "
+                   "files; one changed under its old time, one new, one deleted)" % len(INDEX_TREE))
+
+
+def check_source_record(link, out):
+    """The record itself: another link.py's, a cut-off one and one of another shape are read past and written again. It is the
+    same when a process of its own reads the source beside a first link's compilers; one that fails is not taken for done."""
+    with index_tree(link, out, "source-record") as tree:
+        record, index = tree.record, link.SourceIndex
+        index().scan(record)
         whole = record.read_text()
-        for what, text in (("another link.py's record", whole.replace('"link.py": "', '"link.py": "0', 1)),
-                           ("a cut-off record", whole[:len(whole) // 2]), ("a record of another shape", "[]")):
+        others = whole.replace('"link.py": "', '"link.py": "0', 1)
+        for what, text in (("another link.py's record", others), ("a cut-off record", whole[:len(whole) // 2]),
+                           ("a record of another shape", "[]")):
             record.write_text(text)
-            compare(what, 0)
-            if record.read_text() != whole:
-                fails.append("%s was not written again" % what)
-        # read in a process of its own, beside a first link's compilers
-        record.write_text(whole.replace('"link.py": "', '"link.py": "0', 1))
-        others = link.SourceIndex.record_counts(record)
+            tree.compare(what, 0)
+            tree.expect(record.read_text() == whole, "%s was not written again" % what)
+        record.write_text(others)
+        counted = [index.record_counts(record)]
         record.unlink()
-        if others or link.SourceIndex.record_counts(record) or \
-                not link.SourceIndex.beside_done(link.SourceIndex.scan_beside(record)) or \
-                not link.SourceIndex.record_counts(record) or record.read_text() != whole:
-            fails.append("the record of a process of its own is not the same, or counts when it must not")
-        compare("read in a process of its own", len(INDEX_TREE))
-    # the order, and who does what: the questions here, one after another
-    here, asked, made = threading.get_ident(), [], []
+        counted += [index.record_counts(record), index.beside_done(index.scan_beside(record)), index.record_counts(record)]
+        tree.expect([bool(c) for c in counted] == [False, False, True, True] and record.read_text() == whole,
+                    "a process of its own: the record counts %s, and is%s the same" % (counted, "" if record.read_text() == whole else " not"))
+        tree.compare("read in a process of its own", len(INDEX_TREE))
+        tree.expect(not index.beside_done(os.fork() or os._exit(1)), "a reader that failed counts as done")
+    return verdict("source record", tree.faults, "a record of another link.py's, of another shape or cut off is read past and "
+                   "written again; a process of its own leaves the same one")
+
+
+class Counted:
+    """A stand-in for a compile: what was begun, in its order, and how many ran at once at most."""
+
+    def __init__(self):
+        self.begun, self.now, self.most, self.guard = [], 0, 0, threading.Lock()
+
+    def __call__(self, n):
+        with self.guard:
+            self.begun.append(n)
+            self.now += 1
+            self.most = max(self.most, self.now)
+        time.sleep(0.01)
+        with self.guard:
+            self.now -= 1
+        return n
+
+
+def check_kept_or_built(link):
+    """Many compiles at once (kept_or_built): what is kept is asked on this thread, one after another, what is built is built on
+    others, and the answers keep the order; the largest file begins first; two pools share one link's room; none begins once
+    the link is stopped."""
+    here, asked, made, faults = threading.get_ident(), [], [], []
 
     def keep(n):
         asked.append((n, threading.get_ident()))
@@ -476,81 +549,61 @@ def check_sources(link, out):
         made.append((n, threading.get_ident()))
         time.sleep(0.02 if n == 0 else 0)            # the first one done last
         return "built %d" % n
+    nothing, itself = lambda n: None, lambda n: n
     got = list(link.kept_or_built(iter(range(10)), keep, build, 4))
-    if got != ["kept %d" % n if n % 3 else "built %d" % n for n in range(10)] or \
-            asked != [(n, here) for n in range(10)] or sorted(n for n, t in made) != [0, 3, 6, 9] or \
-            any(t == here for n, t in made):
-        fails.append("kept_or_built: %s; asked %s; built %s" % (got, asked, made))
-    # the longest first; two pools that share one link's room; none begun once the link is stopped
-    begun, now, most, guard = [], [0], [0], threading.Lock()
-
-    def sized(n):
-        with guard:
-            begun.append(n)
-            now[0] += 1
-            most[0] = max(most[0], now[0])
-        time.sleep(0.01)
-        with guard:
-            now[0] -= 1
-        return n
-    got = list(link.kept_or_built([3, 1, 4, 5, 9], lambda n: None, sized, 1, None, lambda n: n))
-    if got != [3, 1, 4, 5, 9] or begun != [9, 5, 4, 3, 1] or most != [1]:
-        fails.append("kept_or_built with sizes: %s, begun %s, %d at once" % (got, begun, most[0]))
-    del begun[:]
-    most[0], compiles = 0, link.Compiles(2)
+    if got != ["kept %d" % n if n % 3 else "built %d" % n for n in range(10)] or asked != [(n, here) for n in range(10)] or \
+            sorted(n for n, _ in made) != [0, 3, 6, 9] or here in [thread for _, thread in made]:
+        faults.append("%s; asked %s; built %s" % (got, asked, made))
+    sized = Counted()
+    got = list(link.kept_or_built([3, 1, 4, 5, 9], nothing, sized, 1, None, itself))
+    if got != [3, 1, 4, 5, 9] or sized.begun != [9, 5, 4, 3, 1] or sized.most != 1:
+        faults.append("with sizes: %s, begun %s, %d at once" % (got, sized.begun, sized.most))
+    sized, compiles = Counted(), link.Compiles(2)
     with concurrent.futures.ThreadPoolExecutor(1) as other:
-        beside = other.submit(lambda: list(link.kept_or_built(range(100, 110), lambda n: None, sized, 2, compiles)))
-        got = list(link.kept_or_built(range(10), lambda n: None, sized, 2, compiles)) + beside.result()
-    if got != list(range(10)) + list(range(100, 110)) or most != [2]:
-        fails.append("two pools with room for 2: %s, %d at once" % (got, most[0]))
-    if sum(1 for n in begun[:12] if n >= 100) < 4:
-        fails.append("the second pool waits for the end of the first: %s" % begun)
-    del begun[:]
+        beside = other.submit(lambda: list(link.kept_or_built(range(100, 110), nothing, sized, 2, compiles)))
+        got = list(link.kept_or_built(range(10), nothing, sized, 2, compiles)) + beside.result()
+    if got != list(range(10)) + list(range(100, 110)) or sized.most != 2 or sum(1 for n in sized.begun[:12] if n >= 100) < 4:
+        faults.append("two pools with room for 2: %s, %d at once, begun %s" % (got, sized.most, sized.begun))
+    sized = Counted()
     try:
         with link.Compiles(1) as compiles:
-            for n in link.kept_or_built(range(50), lambda n: None, sized, 1, compiles):
+            for _ in link.kept_or_built(range(50), nothing, sized, 1, compiles):
                 raise KeyboardInterrupt
     except KeyboardInterrupt:
         pass
-    if len(begun) > 3 or not compiles.stopped:
-        fails.append("a stopped link went on to %d compiles" % len(begun))
-    # a reader of the source in a process of its own that fails is not taken for done
-    if link.SourceIndex.beside_done(os.fork() or os._exit(1)):
-        fails.append("a reader that failed counts as done")
-    # --short: a line cut where it is too long, and only there
-    if [link.said("a" * n, 10) for n in (9, 10, 11)] != ["a" * 9, "a" * 10, "a" * 6 + " ..."] or \
-            link.said("a" * 500, None) != "a" * 500:
-        fails.append("said: %s" % [link.said("a" * n, 10) for n in (9, 10, 11)])
-    # COFF objects' names, many at a time and one at a time
-    nm, said = link.find_tool("llvm-nm"), "no llvm-nm: the COFF objects' names not checked"
-    folder = d / "coff: objects"
-    folder.mkdir()
-    objs = [folder / ("o%d.obj" % i) for i in range(3)]
-    for i, obj in enumerate(objs):
-        (d / "coff.c").write_text("extern int port_test_far%d(int);\nint port_test_near%d = 1;\n"
-                                  "int port_test_call%d(void) { return port_test_far%d(port_test_near%d); }\n"
-                                  % ((i,) * 5))
-        p = link.run(["clang", "--target=i686-pc-windows-msvc", "-c", "-o", str(obj), str(d / "coff.c")]) \
-            if nm else None
-        if p is None or p.returncode != 0:
-            objs = []
-            break
-    if objs:
-        many = link.coff_symbols_of(nm, objs)
-        want = dict((o, (set(["_port_test_near%d" % i, "_port_test_call%d" % i]), set(["_port_test_far%d" % i])))
-                    for i, o in enumerate(objs))
-        near = dict((o, (set(n for n in a if "port_test" in n), b)) for o, (a, b) in many.items())
-        if near != want or any(link.coff_symbols_of(nm, [o])[o] != many[o] for o in objs) or \
-                sorted(link.coff_undefined(nm, objs)) != sorted((o, n) for o, (a, b) in many.items() for n in b):
-            fails.append("COFF objects' names: %s" % many)
-        said = "%d COFF objects' names read by one nm as by one each" % len(objs)
-    shutil.rmtree(d)
-    if fails:
-        return failed("sources: " + "; ".join(fails)[:900])
-    return passed("sources: the index from the record is the text's, name for name in the same order (%d files; one "
-                  "changed under its old time, one new, one deleted), each address mark is the next definition's, a record of "
-                  "another link.py's or cut off is read past and written again, and none is used without --reuse; "
-                  "kept_or_built asks on one thread, builds on others and keeps the order; %s" % (len(INDEX_TREE), said))
+    if len(sized.begun) > 3 or not compiles.stopped:
+        faults.append("a stopped link went on to %d compiles" % len(sized.begun))
+    return verdict("kept or built", faults, "asked on one thread, built on others, in the order given; the largest first; two "
+                   "pools never over their shared room; a stopped link begins no more")
+
+
+def check_short_lines(link):
+    """--short: a line is cut where it is too long, and only there."""
+    got = [link.said("a" * n, 10) for n in (9, 10, 11)] + [link.said("a" * 500, None)]
+    return verdict("short lines", [] if got == ["a" * 9, "a" * 10, "a" * 6 + " ...", "a" * 500] else ["%s" % got],
+                   "a line past the limit ends in three points, and no other is touched")
+
+
+def check_coff_names(link, out):
+    """The names of COFF objects are the same read many at a time and one at a time, in a folder with a colon in its name too."""
+    nm, folder = link.find_tool("llvm-nm"), fresh(out / "coff: objects")
+    if not nm:
+        return passed("coff names: skipped (no llvm-nm)")
+    objects = {}
+    for i in range(3):
+        file, obj = folder / ("o%d.c" % i), folder / ("o%d.obj" % i)
+        file.write_text("extern int port_test_far%d(int);\nint port_test_near%d = 1;\n"
+                        "int port_test_call%d(void) { return port_test_far%d(port_test_near%d); }\n" % ((i,) * 5))
+        p = link.run(["clang", "--target=i686-pc-windows-msvc", "-c", "-o", str(obj), str(file)])
+        if p.returncode:
+            return passed("coff names: skipped (no Windows target in clang)")
+        objects[obj] = {"_port_test_near%d" % i, "_port_test_call%d" % i}, {"_port_test_far%d" % i}
+    many = link.coff_symbols_of(nm, list(objects))
+    ours = dict((obj, (set(n for n in defined if "port_test" in n), asked)) for obj, (defined, asked) in many.items())
+    right = ours == objects and all(link.coff_symbols_of(nm, [obj])[obj] == many[obj] for obj in objects) and \
+        sorted(link.coff_undefined(nm, list(objects))) == sorted((obj, name) for obj, (_, asked) in many.items() for name in asked)
+    shutil.rmtree(folder)
+    return verdict("coff names", [] if right else ["%s" % many], "%d objects' names read by one nm as by one each" % len(objects))
 
 
 EARLY_SOURCE = """/* link_test early: writes a line, waits for the limit's signal, ends with status 5 */
@@ -575,53 +628,45 @@ int main(int argc, char **argv)
 """
 
 
-def check_early(link, out):
-    """A start with nothing changed: start_key is the same for the same files, options and command and another one after any
-    of them changed (a source, a header, a script, a list; a new file, one gone), and None for options that look into the run;
-    early_start starts the image the record names, and nothing when the key, the image or the record is another; a Run with it
-    reads all the program wrote before, counts the time limit from its start, takes a Ctrl+C that came before it, and gives
-    the program's own end when that came first; and a program link.py leaves behind is ended.
-    """
-    import contextlib
-    import io
-    fails = []
-    base = out / "early"
-    shutil.rmtree(base, ignore_errors=True)
-    tree, tag = base / "tree", base / "tag"
-    names = ("src/a.cpp", "include/a.h", "port/link.py", "port/link/a.c", "port/link/known.tsv", "port/compat/new",
+KEY_FILES = ("src/a.cpp", "include/a.h", "port/link.py", "port/link/a.c", "port/link/known.tsv", "port/compat/new",
              "port/link/README.md", "port/play/a.txt")
-    for name in names:
+
+
+def check_start_key(link, out):
+    """start_key: the same for the same files, options and command; another one after a source, a header, a script or a list
+    changed (its size and time kept too), came or went, and with another option, command or CPATH; none for a start that looks
+    into the run."""
+    tree, faults = fresh(out / "start-key"), []
+    for name in KEY_FILES:
         (tree / name).parent.mkdir(parents=True, exist_ok=True)
         (tree / name).write_text(name)
     defaults = dict(tag="link", jobs=8, compiler="gcc", game_opt=None, reuse=False, run=None, port_root=None, sample=None,
                     pad_script=None, relink=False)
-    asked = dict(defaults, tag="t", compiler="clang", reuse=True, run=30.0)
-    key = lambda **more: link.start_key(dict(asked, **more), defaults, ["cc", "-O1"], tree)
+    player = dict(defaults, tag="t", compiler="clang", reuse=True, run=30.0)
+    key = lambda command=("cc", "-O1"), **more: link.start_key(dict(player, **more), defaults, list(command), tree)
+
+    def expect(good, words):
+        if not good:
+            faults.append(words)
     first = key()
-    if not first or key(jobs=0, run=5.0, port_root="x", tag="u", relink=True, inner=[]) != first:
-        fails.append("the key is not the same for the same program")
-    if None not in (key(sample=2.0), key(pad_script="x"), key(reuse=False), key(run=None)) or \
-            any(k is not None for k in (key(sample=2.0), key(pad_script="x"), key(reuse=False), key(run=None))):
-        fails.append("a key for a start that is no player's")
-    if first in (key(game_opt="2"), key(compiler="gcc"), link.start_key(asked, defaults, ["cc", "-O2"], tree)):
-        fails.append("the same key for another option or command")
-    # a file changed with its size and its time as before (a copy put back): the system's own note of the change tells
-    for name in names:
-        f = tree / name
-        s, now = f.stat(), key()
-        f.write_text(name.swapcase())
-        os.utime(f, ns=(s.st_atime_ns, s.st_mtime_ns))
-        if f.stat().st_size != s.st_size or f.stat().st_mtime_ns != s.st_mtime_ns or \
-                (key() != now) != (not name.endswith((".md", ".txt"))):
-            fails.append("%s changed: the key is %s" % (name, "another" if key() != now else "the same"))
-    first = key()
-    had = os.environ.pop("CPATH", None)
+    expect(first and key(jobs=0, run=5.0, port_root="x", tag="u", relink=True, inner=[]) == first, "another key for the same "
+                                                                                                   "program")
+    expect([key(sample=2.0), key(pad_script="x"), key(reuse=False), key(run=None)] == [None] * 4, "a key for a start that is no "
+                                                                                                  "player's")
+    expect(first not in (key(game_opt="2"), key(compiler="gcc"), key(command=("cc", "-O2"))), "the same key for another option "
+                                                                                              "or command")
+    for name in KEY_FILES:
+        file = tree / name
+        stat, before = file.stat(), key()
+        file.write_text(name.swapcase())
+        os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        expect((key() != before) == (not name.endswith((".md", ".txt"))), "%s changed: the key is %s" % (
+            name, "another" if key() != before else "the same"))
+    first, had = key(), os.environ.pop("CPATH", None)
     try:
-        if key() != first and had is None:
-            fails.append("the key changes by itself")
+        expect(had is not None or key() == first, "the key changes by itself")
         os.environ["CPATH"] = "port_test"
-        if key() == first:
-            fails.append("the same key with another CPATH")
+        expect(key() != first, "the same key with another CPATH")
     finally:
         os.environ.pop("CPATH", None)
         if had is not None:
@@ -629,125 +674,145 @@ def check_early(link, out):
     (tree / "src" / "b.cpp").write_text("b")
     more = key()
     (tree / "src" / "b.cpp").unlink()
-    if key() != first:
-        fails.append("another key once an added file is gone")
+    expect(key() == first, "another key once an added file is gone")
     (tree / "include" / "a.h").rename(tree / "a.h")
-    less = key()
-    if first in (more, less):
-        fails.append("the same key with a file more or less")
-    # the image, its record and its starts
-    tag.mkdir()
-    image, src = tag / "image-run.elf", base / "early.c"
-    src.write_text(EARLY_SOURCE)
-    q = link.run(["clang", "--target=i686-linux-gnu", "-O1", "-o", os.path.relpath(image, ROOT), os.path.relpath(src, ROOT)])
-    if q.returncode != 0:
-        return failed("early: the program does not build: %s" % q.stderr[-400:])
-    (tag / "image.elf").write_text("")
-    args = argparse.Namespace(port_root=None)
-    # the record link.py writes itself, and what it holds
-    link.STATES.clear()
-    link.write_start_record(tag, "k", image, link_note="", host_note="", run_note="", debug_note="")
-    record = json.loads((tag / link.START_RECORD).read_text())
-    if record["key"] != "k" or record["image"] != link.file_mark(image) or [p for p, _ in record["outside"]] != link.tool_files() or \
-            (tag / (link.START_RECORD + ".part")).exists():
-        fails.append("the record written: %s" % str(record)[:300])
-    tool = record["outside"][0]
+    expect(first not in (more, key()), "the same key with a file more or less")
+    shutil.rmtree(tree)
+    return verdict("start key", faults, "the same for the same files, options and command, and another once one of them is "
+                                        "another")
 
-    def start(kept=record, asked_key="k"):
-        (tag / link.START_RECORD).write_text(kept if isinstance(kept, str) else json.dumps(kept))
+
+class EarlyStarts:
+    """A tag's folder with a made-up program in it and the record a link leaves for the next start (START_RECORD)."""
+
+    def __init__(self, link, folder):
+        self.link, self.tag, self.image = link, folder, folder / "image-run.elf"
+        (folder / "early.c").write_text(EARLY_SOURCE)
+        p = link.run(["clang", "--target=i686-linux-gnu", "-O1", "-o", rel(self.image), rel(folder / "early.c")])
+        if p.returncode:
+            raise SystemExit("the early program does not build: %s" % p.stderr[-400:])
+        (folder / "image.elf").write_text("")
+        link.STATES.clear()
+        link.write_start_record(folder, "k", self.image, link_note="", host_note="", run_note="", debug_note="")
+        self.record = json.loads((folder / link.START_RECORD).read_text())
+
+    def start(self, record=None, key="k"):
+        """(the EarlyRun of a start that finds this record, or None; what link.py said)"""
+        record = self.record if record is None else record
+        (self.tag / self.link.START_RECORD).write_text(record if isinstance(record, str) else json.dumps(record))
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            got = link.early_start(args, tag, asked_key)
-        return got, said.getvalue()
-    for what, kept, asked_key in (("another key", record, "l"), ("no key", record, None),
-                                  ("another image", dict(record, image=[1, 2]), "k"), ("a broken record", "{", "k"),
-                                  ("a record of another kind", "[]", "k"),
-                                  ("an updated compiler", dict(record, outside=[[tool[0], [tool[1][0]] + [1, 2]]]), "k"),
-                                  ("a compiler that is gone", dict(record, outside=[[str(tag / "no-tool"), None]]), "k"),
-                                  ("no word on the compilers", dict(record, outside=[]), "k")):
-        if start(kept, asked_key)[0] is not None:
-            fails.append("started with " + what)
-    b = image.read_bytes()
-    s = image.stat()
-    image.write_bytes(b)                           # another program in its place, its size and time as before
-    os.utime(image, ns=(s.st_atime_ns, s.st_mtime_ns))
-    if start()[0] is not None:
-        fails.append("started another program than the record's")
-    record["image"] = link.file_mark(image)
-    if link.EARLY:
-        fails.append("%d programs left from starts refused" % len(link.EARLY))
+            early = self.link.early_start(argparse.Namespace(port_root=None), self.tag, key)
+        return early, said.getvalue()
 
-    def ended(early, seconds, wait, press=False):
-        """(status, its standard error, ended, the seconds it ran)"""
+    def run(self, seconds, wait, press=False):
+        """A Run that takes up a program started wait seconds earlier, with a Ctrl+C before it or without; its took: the seconds
+        since the program's own start."""
+        early, _ = self.start()
         time.sleep(wait)
         if press:
             os.kill(os.getpid(), signal.SIGINT)
         with contextlib.redirect_stdout(io.StringIO()):
-            run = link.Run(image, tag / "run", seconds, notes=early.notes, early=early).go()
-        took = time.monotonic() - early.t0
+            run = self.link.Run(self.image, self.tag / "run", seconds, notes=early.notes, early=early).go()
+        run.took = time.monotonic() - early.t0
         early.notes.close()
-        return run.status, run.err, run.ended, took
-    said_all = "port link: game data: a made-up line\nroot %s\ntold 15\n" % (tag / "run" / "root").resolve()
-    early, said = start()
+        return run
+
+    def end(self):
+        for early in self.link.EARLY:
+            early.end()
+        del self.link.EARLY[:]
+        shutil.rmtree(self.tag)
+
+
+def check_start_record(link, out):
+    """The record a link leaves, and the starts that take it: the program starts from its record and from no other."""
+    starts, faults = EarlyStarts(link, fresh(out / "start-record")), []
+    record, tag, image = starts.record, starts.tag, starts.image
+    if record["key"] != "k" or record["image"] != link.file_mark(image) or [p for p, _ in record["outside"]] != link.tool_files() or \
+            (tag / (link.START_RECORD + ".part")).exists():
+        faults.append("the record written: %s" % str(record)[:300])
+    tool, mark = record["outside"][0]
+    refused = (("another key", record, "l"), ("no key", record, None), ("another image", dict(record, image=[1, 2]), "k"),
+               ("a broken record", "{", "k"), ("a record of another kind", "[]", "k"),
+               ("an updated compiler", dict(record, outside=[[tool, [mark[0], 1, 2]]]), "k"),
+               ("a compiler that is gone", dict(record, outside=[[str(tag / "no-tool"), None]]), "k"),
+               ("no word on the compilers", dict(record, outside=[]), "k"))
+    faults += ["started with " + what for what, kept, key in refused if starts.start(kept, key)[0] is not None]
+    data, stat = image.read_bytes(), image.stat()
+    image.write_bytes(data)                          # another program in its place, its size and time as before
+    os.utime(image, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    if starts.start()[0] is not None:
+        faults.append("started another program than the record's")
+    if link.EARLY:
+        faults.append("%d programs left from starts refused" % len(link.EARLY))
+    record["image"] = link.file_mark(image)
+    early, said = starts.start()
     if early is None or "nothing has changed" not in said:
-        fails.append("the image did not start (%r)" % said)
+        faults.append("the image did not start (%r)" % said)
     else:
-        status, errs, how, took = ended(early, 2.0, 1.2)
-        if status is not None or how.get("status") != 5 or errs != said_all or not 1.9 < took < 3.5:
-            fails.append("the time limit: status %s, %s, %.1f s, %r" % (status, how, took, errs))
-        # a shell's background program ignores Ctrl+C from its start, and so would this one
-        before = signal.signal(signal.SIGINT, signal.default_int_handler)
-        early, _ = start()
-        status, errs, how, took = ended(early, 30.0, 0.5, press=True)
-        signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
-        if how.get("status") != 5 or not 0.3 < how.get("interrupted", 0) < 2 or errs != said_all or took > 5:
-            fails.append("Ctrl+C before the wait: %s, %.1f s, %r" % (how, took, errs))
-        (tag / "quick").write_text("")
-        early, _ = start()
-        status, errs, how, took = ended(early, 30.0, 0.5)
-        (tag / "quick").unlink()
-        if status != 7 or how or "root " not in errs:
-            fails.append("a program that ended first: status %s, %s, %r" % (status, how, errs))
-        early, _ = start()
-        time.sleep(0.3)
-        early.end()
         early.notes.close()
-        if early.proc.poll() != 5:
-            fails.append("a program left behind: %s" % early.proc.poll())
-    # the clock set back, and ahead, while a program runs: its time limit is the same
-    real = time.time
-    early, _ = start()
+    starts.end()
+    return verdict("start record", faults, "a program starts from its record, and not with any of %d others or as another "
+                                           "file" % len(refused))
+
+
+def check_early_run(link, out):
+    """A Run that takes up a program started before it: it reads all the program wrote before, counts the time limit from the
+    program's start and by no clock that is set, takes a Ctrl+C that came first, and gives the program's own end where that
+    came first. A program that link.py leaves behind is ended."""
+    starts, faults = EarlyStarts(link, fresh(out / "early-run")), []
+    wrote = "port link: game data: a made-up line\nroot %s\ntold 15\n" % (starts.tag / "run" / "root").resolve()
+    tell = lambda run: "status %s, %s, %.1f s, %r" % (run.status, run.ended, run.took, run.err)
+
+    def expect(what, run, good):
+        if not good:
+            faults.append("%s: %s" % (what, tell(run)))
+    run = starts.run(2.0, 1.2)
+    expect("the time limit", run, run.status is None and run.ended.get("status") == 5 and run.err == wrote and 1.9 < run.took < 3.5)
+    # a shell's background program ignores Ctrl+C from its start, and so would this one
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    run = starts.run(30.0, 0.5, press=True)
+    signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
+    expect("Ctrl+C before the wait", run, run.ended.get("status") == 5 and 0.3 < run.ended.get("interrupted", 0) < 2 and
+           run.err == wrote and run.took <= 5)
+    (starts.tag / "quick").write_text("")
+    run = starts.run(30.0, 0.5)
+    (starts.tag / "quick").unlink()
+    expect("a program that ended first", run, run.status == 7 and not run.ended and "root " in run.err)
+    real, begun = time.time, time.monotonic()
     try:
-        time.time = lambda: real() + (-7200 if time.monotonic() - early.t0 < 0.8 else 7200)
-        status, errs, how, took = ended(early, 2.0, 0.2)
+        time.time = lambda: real() + (-7200 if time.monotonic() - begun < 0.8 else 7200)
+        run = starts.run(2.0, 0.2)
     finally:
         time.time = real
-    if how.get("status") != 5 or not 1.9 < took < 3.5:
-        fails.append("the time limit with the clock set back and ahead: %s, %.1f s" % (how, took))
-    # one link.py in a tag's folder: another is told, until the first and the game it started have ended
-    held = link.hold_tag(tag)
-    second = link.hold_tag(tag)
-    link.HELD[:] = [held]
-    early, _ = start()
-    os.close(held)
-    link.HELD[:] = []
-    third = link.hold_tag(tag)
+    expect("the time limit with the clock set back and ahead", run, run.ended.get("status") == 5 and 1.9 < run.took < 3.5)
+    early, _ = starts.start()
+    time.sleep(0.3)
     early.end()
     early.notes.close()
-    fourth = link.hold_tag(tag)
-    if held is None or held < 0 or second is not None or third is not None or fourth is None:
-        fails.append("the tag's folder held: %s, by a second %s, with the game still going %s, after it %s" % (
-            held, second, third, fourth))
-    os.close(fourth) if fourth is not None and fourth >= 0 else None
-    for one in link.EARLY:
-        one.end()
-    del link.EARLY[:]
-    for f in fails:
-        print("FAIL early: " + f)
-    if not fails:
-        print("ok   early: a start with nothing changed: the same key for the same files, options and command, another "
-              "after a source, header, script or list changed (its size and time kept too), came or went, none for a run that "
-              "is looked into; the image starts from its record and from no other (9 cases, an updated compiler among "
-              "them); its lines from before the wait are all read, "
-              "the time limit counts from its start and by no clock that is set, a Ctrl+C from before the wait ends it, its "
-              "own end is kept, and one left behind is ended; the tag's folder is held for one link.py and its game")
-    return 1 if fails else 0
+    if early.proc.poll() != 5:
+        faults.append("a program left behind: %s" % early.proc.poll())
+    starts.end()
+    return verdict("early run", faults, "the lines from before the wait are all read, the time limit counts from the program's "
+                   "start and by no clock that is set, a Ctrl+C from before the wait ends it, its own end is kept, and one left "
+                   "behind is ended")
+
+
+def check_held_tag(link, out):
+    """A tag's folder is held for one link.py and the game it started: another is refused until both have ended."""
+    starts = EarlyStarts(link, fresh(out / "held-tag"))
+    held, second = link.hold_tag(starts.tag), link.hold_tag(starts.tag)
+    link.HELD[:] = [held]
+    early, _ = starts.start()
+    os.close(held)
+    link.HELD[:] = []
+    third = link.hold_tag(starts.tag)
+    early.end()
+    early.notes.close()
+    fourth = link.hold_tag(starts.tag)
+    right = held is not None and held >= 0 and second is None and third is None and fourth is not None
+    if fourth is not None and fourth >= 0:
+        os.close(fourth)
+    starts.end()
+    return verdict("held tag", [] if right else ["held %s, by a second %s, with the game still going %s, after it %s" % (
+        held, second, third, fourth)], "one link.py at a time in a tag's folder, and none beside the game it started")

@@ -3,7 +3,9 @@
    one part for each kind of host (online_host_posix.c,
    online_host_windows.c) carries the socket calls out and knows the host's
    error numbers, its interfaces and its random source; the headset is
-   voice_headset.c. Host code; nothing but those files includes this.
+   voice_headset.c. Host code; besides those files only their Windows test
+   (online_windows_test.c) and the PC check (port/runtime/windows/pc_check.c)
+   include this.
 
    Every socket call of online_host.h that is not named here is defined
    by the host's part directly (open, connect, send and receive on a
@@ -25,21 +27,20 @@
 #ifdef PORT_ONLINE_NATIVE
 
 #include "online_host.h"
+#include <string.h>
 
-/* ---- the shared part, for the host's ---- */
+/* ---- what the shared part gives the others ---- */
 
 /* records the calling thread's failure and returns -1; a detail of 0
    becomes the host's number for a wrong argument */
 int port_net_record(int reason, int detail);
-
-/* ---- the settings, for the shared part and the headset ---- */
 
 /* sees to it that the settings are read (online_host.c), the headset's among
    them, which voice_headset.c reads */
 void port_net_know_settings(void);
 void port_voice_read_settings(void);
 
-/* ---- the host's part, for the shared one ---- */
+/* ---- what the host's part gives: failures ---- */
 
 /* the calling thread's last failure, kept for each thread */
 void port_net_host_set_last(int reason, int detail);
@@ -55,10 +56,13 @@ int port_net_host_would_wait(void);
    bytes, the zero included) */
 void port_net_host_error_text(int detail, char *text, int size);
 
+/* ---- its sockets ---- */
+
 /* closes the host's socket: 0, or -1 with the failure recorded */
 int port_net_host_close(int s);
 
-/* A fresh socket used to choose a base must have the port to itself. */
+/* with choosing (a fresh socket that tries a base) the port must be this
+   socket's alone */
 int port_net_host_bind(int s, const struct port_net_address *address, int choosing);
 
 /* a datagram with the port's header in front (online_host.h's
@@ -80,24 +84,17 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 int port_net_host_is_datagram(int s);
 int port_net_host_is_nonblocking(int s);
 
-/* What an interface is worth as the first of the machine's addresses, from
-   its own address, whether it can broadcast, and whether it is the one the
-   system sends to far hosts from; the first of the best is taken. (A
-   search for games goes out on all of them, and the machine's others are
-   told beside this one, so another machine finds it by any.) One that
-   cannot broadcast (a private network's
-   tunnel) comes last, though the system may send everything through it;
-   then the way out, which is not a virtual machine's network; then an
-   address that was given, before one an interface gave itself
-   (169.254.x.y) */
-static __inline int port_net_interface_worth(const unsigned char *own, int broadcasts, int way_out)
-{
-	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;
-}
-/* A network card with an IPv4 address that is up (on a POSIX host: and
-   running) and is not the loopback one. The broadcast address is worked
-   out from the mask, and is zeros for one that cannot broadcast or whose
-   network has no room for one */
+/* a number of this process, for the seed of the worse link's dice */
+unsigned int port_net_host_process(void);
+/* a pause of about a millisecond */
+void port_net_host_pause(void);
+
+/* ---- the machine's network cards ---- */
+
+/* A card with an IPv4 address that is up (on a POSIX host: and running) and
+   is not the loopback one. The broadcast address is worked out from the mask,
+   and is zeros for one that cannot broadcast or whose network has no room for
+   one */
 struct port_net_card
 {
 	unsigned char address[4];
@@ -106,38 +103,75 @@ struct port_net_card
 };
 #define PORT_NET_CARDS_MAX 32
 
-/* ---- the host's part ---- */
-/* the cards, at most room of them: how many, or -1 when the host does not
-   say */
+/* the shared part's: fills in a card's broadcast address from its other two
+   and whether it can broadcast */
+void port_net_card_broadcast(struct port_net_card *card, int broadcasts);
+
+/* the host's: the cards, at most room of them: how many, or -1 when the host
+   does not say */
 int port_net_host_cards(struct port_net_card *cards, int room);
-/* the address the system would send from to another one: 0 with it, or -1
-   when there is no way there */
-int port_net_host_way_to(const unsigned char *to, unsigned char *from);
 /* the hardware addresses of the cards that have an IPv4 address, 6 bytes
    each, at most room of them: how many (0 when the host does not say) */
 int port_net_host_hardware(unsigned char *addresses, int room);
+/* the address the system would send from to another one: 0 with it, or -1
+   when there is no way there */
+int port_net_host_way_to(const unsigned char *to, unsigned char *from);
+/* the same for far hosts: 192.0.2.1 stands for them, an address set aside
+   for documents that no network of a player's has */
+static __inline int port_net_host_way_out(unsigned char *from)
+{
+	static const unsigned char far_host[4] = { 192, 0, 2, 1 };
+	return port_net_host_way_to(far_host, from);
+}
 
-/* ---- the shared part, over those ---- */
-/* fills in a card's broadcast address from its other two and whether it
-   can broadcast */
-void port_net_card_broadcast(struct port_net_card *card, int broadcasts);
-/* the address of the best card. 0 with it (4 bytes, network order), -1
-   with none */
-int port_net_host_scan(unsigned char *address);
-/* 1 while a card holds address */
-int port_net_host_holds(const unsigned char *address);
-/* the broadcast address of the card that holds address, or
-   255.255.255.255 when no card does or it has none */
-void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast);
+/* What a card is worth as the first of the machine's addresses, from its own
+   address, whether it can broadcast, and whether it is the one the system
+   sends to far hosts from; the first of the best is taken. (A search for games
+   goes out on all of them, and the machine's others are told beside this one,
+   so another machine finds it by any.) One that cannot broadcast (a private
+   network's tunnel) comes last, though the system may send everything through
+   it; then the way out, which is not a virtual machine's network; then an
+   address that was given, before one a card gave itself (169.254.x.y) */
+static __inline int port_net_interface_worth(const unsigned char *own, int broadcasts, int way_out)
+{
+	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;
+}
 
-/* an IPv4 address in dotted form: 1 with the 4 bytes (network order)
-   when the text is one, whole; 0 when not */
-int port_net_host_ipv4(const char *text, unsigned char *address);
+/* the shared part's: the address of the best card, 0 with it (4 bytes,
+   network order), -1 with none; and 1 while a card holds address */
+int port_net_best_address(unsigned char *address);
+int port_net_holds_address(const unsigned char *address);
 
-/* a number of this process, for the seed of the worse link's dice */
-unsigned int port_net_host_process(void);
-/* a pause of about a millisecond */
-void port_net_host_pause(void);
+/* An IPv4 address in dotted form: 1 with the 4 bytes (network order) when
+   the text is four numbers of 0 to 255 with dots between them and nothing
+   else, none with a zero in front; 0 when not. Here, and not in
+   online_host.c, for the PC check (port/runtime/windows/pc_check.c), which
+   links the Windows part without the shared one */
+static __inline int port_net_host_ipv4(const char *text, unsigned char *address)
+{
+	unsigned char bytes[4];
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		unsigned int value = 0;
+		int digits = 0;
+		while (*text >= '0' && *text <= '9')
+		{
+			if (digits && !value)
+				return 0;
+			value = value * 10 + (unsigned int)(*text++ - '0');
+			if (++digits > 3 || value > 255)
+				return 0;
+		}
+		if (!digits || *text != (part < 3 ? '.' : 0))
+			return 0;
+		if (part < 3)
+			text++;
+		bytes[part] = (unsigned char)value;
+	}
+	memcpy(address, bytes, 4);
+	return 1;
+}
 
 #ifdef _WIN32
 /* for tests (online_windows_test.c): one of the socket library's calls this

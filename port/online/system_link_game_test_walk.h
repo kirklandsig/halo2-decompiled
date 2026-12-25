@@ -1,6 +1,7 @@
-/* port: the system link game test: the players walking in the map, and what a
-   client sees of the host's. system_link_game_test.cpp includes this file and
-   nothing else does. */
+/* port: the system link game test: the players walking in the map, and what
+   a client sees of the host's. full_house_test.cpp includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 
 /* ---- in the map: the game time, the host's player walking, and what the
    client sees of it ---- */
@@ -12,7 +13,6 @@ extern "C" {
 void __attribute__((cdecl)) port_gamepad_connect(int port);
 void __attribute__((cdecl)) port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
-int __attribute__((cdecl)) port_link_test_setting_number(const char *name, int fallback);
 }
 
 enum
@@ -237,12 +237,9 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
    second of this copy's frames in the map must have the ground within half
    a unit under it. Called right after those frames, while the world is as
    the last sample has it. (A player can stop just past the top of a jump
-   and stay there, README.md's stop 9; the walking checks do not see
-   that. The reason: the physics library puts
-   the player's island to sleep at the top of a standing jump when its
-   gamepad does nothing at all, as retail's code does, and only the stick
-   wakes it; the actions now step after each jump, so a player still
-   hanging here is one its own stick did not wake.) */
+   and stay there, which the walking checks do not see: README.md, "What can
+   stop a game or a player". The actions step after each jump, so a player
+   still hanging here is one that its own stick did not wake.) */
 static void none_hangs(void)
 {
 	if (own_samples.count < 31)
@@ -411,10 +408,11 @@ static void compare_with_host(long player_index, long *common, long *near, real 
    (g_game_globals, 2/3 a synchronous client/host, 4/5 a distributed
    client/host), the world's state (simulation_world_initialize 0x68c00 maps the
    modes to 3, 2, 5, 4) and step (4 when it runs, simulation_is_running 0x68250),
-   the next block's number (unknown28, simulation_distribute_tick_update 0x684e0), the blocks
-   a client has queued from the host (simulation_world_update_queue_push 0x6ab90), the number
-   of the last one it queued (unknown1210) and how many it has taken
-   (unknown120c, simulation_world_update_queue_pop 0x6ac30), and each view's type, state and
+   the next block's number (unknown28, simulation_distribute_tick_update
+   0x684e0), the blocks a client has queued from the host
+   (simulation_world_update_queue_push 0x6ab90), the number of the last one it
+   queued (unknown1210) and how many it has taken (unknown120c,
+   simulation_world_update_queue_pop 0x6ac30), and each view's type, state and
    whether it is established */
 static void world_status(const char *label)
 {
@@ -491,12 +489,11 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
    that is a jump, a burst of fire (and a step there and back), a grenade
    at the player's own feet, a melee, a reload, the other weapon and a
    burst from it, a crouch, and the two last buttons. The step is there
-   for README.md's stop 9: a standing jump with a gamepad that does
-   nothing else can stop at its top, because the physics library puts the
-   player's island to sleep there (retail's own code: the island's
-   listener swaps the game's deactivator, which keeps a biped in the air
-   awake, for the library's plain one after the player's first rest), and
-   nothing but the stick wakes it; a person's thumb always does.
+   because a standing jump with a gamepad that does nothing else can stop at
+   its top: the physics library puts the player's island to sleep there (as on
+   the console: the island's listener swaps the game's deactivator, which keeps
+   a biped in the air awake, for the library's plain one after the player's
+   first rest), and nothing but the stick wakes it, as a thumb does.
    milliseconds counts from the cycle's start */
 static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 {
@@ -530,3 +527,5 @@ static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 	if (c >= 15000 && c < 15300)
 		pad->analog[4] = 255;
 }
+
+#endif

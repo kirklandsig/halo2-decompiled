@@ -20,6 +20,8 @@
    client's press goes to the host as an event of its own (c_device_touch_event,
    0xa4540), and the host sends back how far the switch's group of machines is
    to go. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 
 #include "object_dispatch.h"
 
@@ -256,3 +258,5 @@ static void switch_ends(void)
 	switch_was = NONE;
 	memset(switch_visit, 0, sizeof(switch_visit));
 }
+
+#endif

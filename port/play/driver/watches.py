@@ -12,6 +12,7 @@ from driver import look
 
 # ---- numbers of a read
 
+
 def number(v):
     """A float as link.py gives it, its four bytes, or a number; None when it is neither."""
     if isinstance(v, (bytes, bytearray)):
@@ -199,6 +200,7 @@ ACTORS_WATCHED = 32
 # and of each so many of its references to the objects it knows of (include/props.h: chained by +0x2c, the newest first;
 # where friends fight beside the unit an enemy knows of a dozen and more)
 SIGHT_DEPTH = 20
+
 
 def actor_specs(i):
     """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""

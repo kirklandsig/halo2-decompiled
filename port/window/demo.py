@@ -65,14 +65,14 @@ What it sets for the run, and nothing else of the port's switches:
         of the first level on a busy host advise, else at most
         2000 ms: without the clock the game hands its sound over in bursts
         while its frames are slow, and a smaller queue loses most of it;
-        port/sound/README.md, "Host outputs: timing"). Where the tree's
-        host output says its own default is measured for the whole game
-        (the name whole_game_queue_ms in port/sound/host_output.c), the queue is left unset and the output takes its
-        default, on Linux and in a run of the Windows image alike (the
-        link's --windows or --windows-run after --, or --sound windows:
-        the Windows image runs under Wine through the default with no dry
-        spell). Its wave file switch taken out (the
-        file would take the sound's place)
+        port/sound/README.md, "From the mixer to the sound card"). Where the
+        tree's host output says its own default is measured for the whole game
+        (the name whole_game_queue_ms in port/sound/host_output.c), the queue
+        is left unset and the output takes its default, on Linux and in a run
+        of the Windows image alike (the link's --windows or --windows-run
+        after --, or --sound windows: the Windows image runs under Wine
+        through the default with no dry spell). Its wave file switch taken
+        out (the file would take the sound's place)
     with --no-sound, or a --driver that shows nothing and no --sound: the
         sound's switches taken out, so the game is silent
     HALO2_PORT_XBE with --xbe (below; else the environment's passes through)
@@ -274,7 +274,7 @@ CONTROLS_HEAD = ("press", "the gamepad's", "in the game")
 # presses buttons), the frame file, and the window's own switches this
 # script sets itself
 REMOVED = ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_QUEUE_MS", "HALO2_PORT_GAMEPAD_SCRIPT",
-           "HALO2_PORT_LINK_PAD", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_FRAME_NUMBER", "HALO2_PORT_WINDOW",
+           "HALO2_PORT_FRAME_FILE", "HALO2_PORT_FRAME_NUMBER", "HALO2_PORT_WINDOW",
            "HALO2_PORT_WINDOW_SCALE", "HALO2_PORT_WINDOW_DRIVER", "HALO2_PORT_WINDOW_STATE_FILE")
 # the host's window library (window_library.c loads it at run time by this
 # name, or the file or name HALO2_PORT_WINDOW_LIBRARY gives). The game is a
@@ -913,7 +913,7 @@ ENDED_ROW, AFTER_ROW = "ended", "end"
 # closed (window.c)
 VALUES_NOT_FOUND = "start-up values were not found"
 WINDOW_CLOSED = "port window: the window was closed"
-# the window's lines of counts (window.c, port_window_counts): the totals
+# the window's lines of counts (window_counts.c): the totals
 # with the frames a second since the line before, and the frame's own line
 COUNTS_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
 FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
@@ -2344,7 +2344,11 @@ def graphics_said(devices, why, taken, named, wanted):
         card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
 
 
-def main():
+class Refused(Exception):
+    """Why demo.py builds and starts nothing, in the words for its user."""
+
+
+def command_line():
     ap = argparse.ArgumentParser(description="builds the whole game with the port's link and runs it in the port's "
                                              "window (the largest scale that fits the display, sound on, "
                                              "keyboard and mouse as a gamepad)")
@@ -2429,102 +2433,70 @@ def main():
                                                                 "run.log), and stop")
     ap.add_argument("--dry-run", action="store_true", help="print what would run, and its settings, and stop")
     ap.add_argument("link", nargs="*", metavar="LINK-OPTION", help="after --: more options for port/link.py")
-    args = ap.parse_args()
+    return ap
 
-    if args.controls:
-        print("\n".join(controls_table()))
-        return 0
-    if args.frames:
-        return print_frames(args.frames)
-    if args.cards:
-        return print_cards(args.card or os.environ.get(CARD_SETTING, ""))
+
+def check_options(args):
+    """What cannot go together, or has no such value."""
     if args.card is not None and (not args.card or args.graphics != "vulkan"):
-        print("demo.py: --card takes a part of a graphics device's name, and goes with the default --graphics vulkan "
-              "(the software path draws on no device)", file=sys.stderr)
-        return 2
-    folder_only = args.windows_folder is not None
-    if args.film_decoder is not None and not folder_only:
-        print("demo.py: --film-decoder goes with --windows-folder: on Linux the films' decoder is the system's",
-              file=sys.stderr)
-        return 2
-    if folder_only and (not args.windows_folder or args.data or args.driver or args.map_file or args.root or args.fresh
-                        or args.xbe or args.sound in ("pulse", "alsa") or windows_run_asked(args.link) is not None):
-        print("demo.py: --windows-folder names a folder to make for a Windows PC, and goes with the picture's, the "
-              "controls' and the sound's options alone (not --data, --driver, --map-file, --root, --fresh, --xbe, a "
-              "Linux sound output or a run): the start file there is given the data's folder", file=sys.stderr)
-        return 2
-    data = None if folder_only else args.data or os.environ.get("HALO2_PORT_DRIVE_D")
-    refused = None if folder_only else data_refused(data)
-    if refused:
-        print("demo.py: " + refused, file=sys.stderr)
-        return 2
+        raise Refused("--card takes a part of a graphics device's name, and goes with the default --graphics vulkan "
+                      "(the software path draws on no device)")
+    if args.film_decoder is not None and args.windows_folder is None:
+        raise Refused("--film-decoder goes with --windows-folder: on Linux the films' decoder is the system's")
+    if args.windows_folder is not None and (
+            not args.windows_folder or args.data or args.driver or args.map_file or args.root or args.fresh or args.xbe
+            or args.sound in ("pulse", "alsa") or windows_run_asked(args.link) is not None):
+        raise Refused("--windows-folder names a folder to make for a Windows PC, and goes with the picture's, the "
+                      "controls' and the sound's options alone (not --data, --driver, --map-file, --root, --fresh, "
+                      "--xbe, a Linux sound output or a run): the start file there is given the data's folder")
+
+
+def check_values(args, output):
+    """The options' own values; OUTPUT is the way the sound takes, None for a silent run."""
     if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
-        print("demo.py: --scale is auto or a whole number from 1 to 16", file=sys.stderr)
-        return 2
+        raise Refused("--scale is auto or a whole number from 1 to 16")
     if args.walk is not None and not 0.0 < args.walk <= 1.0:
-        print("demo.py: --walk is a number above 0 and up to 1", file=sys.stderr)
-        return 2
-    output = sound_asked(args, os.environ)
+        raise Refused("--walk is a number above 0 and up to 1")
     if args.sound_queue is not None and output is None:
-        print("demo.py: --sound-queue is for a run with sound, and this one has none (--no-sound, "
-              "HALO2_PORT_SOUND_OUTPUT=%s, or a --driver that shows nothing without --sound)" % SOUND_OFF,
-              file=sys.stderr)
-        return 2
+        raise Refused("--sound-queue is for a run with sound, and this one has none (--no-sound, "
+                      "HALO2_PORT_SOUND_OUTPUT=%s, or a --driver that shows nothing without --sound)" % SOUND_OFF)
     if args.fresh and args.root:
-        print("demo.py: --fresh and --root do not go together (--root keeps the drives in a folder, --fresh asks for "
-              "a blank console)", file=sys.stderr)
-        return 2
-    # what runs: the Windows program under Wine when the link is asked for
-    # it, then the Linux one (alone by default; after the Windows one only
-    # with --seconds)
-    windows_seconds = windows_run_asked(args.link)
-    longest = UNSEEN_SECONDS if args.driver in SILENT_DRIVERS else PLAYED_SECONDS
-    linux_seconds = args.seconds if args.seconds is not None else longest if windows_seconds is None else None
-    images = (["windows"] if windows_seconds is not None else []) + (["linux"] if linux_seconds is not None else [])
-    # the console's drives: kept between runs (KEPT_DRIVES, or --root's
-    # folder), or a blank console with --fresh
-    drives = None if args.fresh else pathlib.Path(os.path.abspath(args.root)) if args.root else KEPT_DRIVES
-    in_tree = device_hands_frames(ROOT)
-    if not in_tree and not args.dry_run:
-        print("demo.py: the graphics device in this tree does not hand its frames to the window (no call of "
-              "port_window_present in port/graphics), so there would be nothing to show; run it in a tree whose "
-              "device does (main since the port's window call landed)", file=sys.stderr)
-        return 2
-    whole_game = output_default_queue(ROOT)
-    sound = sound_settings(output, args.sound_queue, {} if folder_only else os.environ, queue_limits(ROOT),
-                           sound_clock(ROOT, os.environ), whole_game)
-    if isinstance(sound, str):
-        print("demo.py: " + sound, file=sys.stderr)
-        return 2
-    if args.windows_folder is not None:
-        return make_windows_folder(args, sound)
-    values = start_up_values(args.xbe, os.environ, data, loader_in_tree(ROOT))
-    if isinstance(values, str):
-        print("demo.py: " + values, file=sys.stderr)
-        return 2
-    values, values_said = values
+        raise Refused("--fresh and --root do not go together (--root keeps the drives in a folder, --fresh asks for "
+                      "a blank console)")
+
+
+def answer(value):
+    """A step's answer; the steps that give a text in its place refuse with it."""
+    if isinstance(value, str):
+        raise Refused(value)
+    return value
+
+
+def level_stand_ins(args):
+    """The link's stand-ins that the first level needs: (those to ask for, the words on them, the notes)."""
     given = [word.split("=", 1)[1] if word.startswith("--stand-in=") else args.link[i + 1]
              for i, word in enumerate(args.link)
              if word.startswith("--stand-in=") or (word == "--stand-in" and i + 1 < len(args.link))]
     own = own_answers(ROOT)
     standing = [] if args.no_stand_ins else [(name, why) for name, why in stand_ins(ROOT)
                                              if name not in given and name not in own]
-    level_said = ["the link's stand-in for %s (%s)" % (why, name) for name, why in standing]
-    level_said += ["no stand-in for %s (%s): the game source fills it itself, through a start-up registration (%s)"
-                   % (why, name, own[name]) for name, why in STAND_INS if name in own and name not in given]
-    if not level_said:
-        level_said = ["no stand-in of demo.py's (%s)" % ("--no-stand-ins" if args.no_stand_ins else
-                                                         "given after --" if given else
-                                                         "the tree's link offers none it adds")]
-    # a stand-in given after -- for a global the game source fills itself:
-    # passed as given, with a word on what it does
-    level_notes = ["the stand-in given after -- fills %s before the game's main runs, so the game's own start-up "
-                   "registration (%s) finds it filled and makes no block of its own" % (name, own[name])
-                   for name in given if name in own]
+    said = ["the link's stand-in for %s (%s)" % (why, name) for name, why in standing]
+    said += ["no stand-in for %s (%s): the game source fills it itself, through a start-up registration (%s)"
+             % (why, name, own[name]) for name, why in STAND_INS if name in own and name not in given]
+    if not said:
+        said = ["no stand-in of demo.py's (%s)" % ("--no-stand-ins" if args.no_stand_ins else
+                                                   "given after --" if given else
+                                                   "the tree's link offers none it adds")]
+    # one given after -- for a global the game source fills itself is passed as given, with a word on what it does
+    notes = ["the stand-in given after -- fills %s before the game's main runs, so the game's own start-up "
+             "registration (%s) finds it filled and makes no block of its own" % (name, own[name])
+             for name in given if name in own]
+    return [name for name, _ in standing], said, notes
 
-    env = dict(os.environ)
-    for name in REMOVED:
-        env.pop(name, None)
+
+def run_settings(args, data, sound, values):
+    """The game's settings for this run: (the environment they go into, the settings, what was taken out of it)."""
+    env = {name: value for name, value in os.environ.items() if name not in REMOVED}
     settings = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_DRIVE_D": os.path.abspath(data)}
     settings.update(window_choices(args, env))
     if args.graphics != "vulkan":
@@ -2536,93 +2508,183 @@ def main():
     removed = [name for name in REMOVED if name in os.environ and name not in settings]
     if args.driver:
         settings["HALO2_PORT_WINDOW_DRIVER"] = args.driver
-        if args.driver in SILENT_DRIVERS:
-            # a check with no display: the library's own variable names the
-            # same driver and no display can be reached
-            settings["SDL_VIDEODRIVER"] = args.driver
-            for name in DISPLAY_NAMES:
-                if env.pop(name, None) is not None:
-                    removed.append(name)
-    elif not any(env.get(name) for name in DISPLAY_NAMES) and (linux_seconds is not None or not any(
-            word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=") for word in args.link)):
-        print("demo.py: no display in this environment (DISPLAY, WAYLAND_DISPLAY): the window could not open. Run it "
-              "in a desktop session's terminal (or, for a check that shows nothing, with --driver dummy)",
-              file=sys.stderr)
-        return 2
-    # the window library's 32-bit form, before anything is built (for the
-    # Linux program; the Windows one uses its system's own calls where it
-    # has no library of its own)
-    library, library_why = window_library(env) if linux_seconds is not None else (None, None)
-    if library_why is not None and not args.dry_run:
-        print("demo.py: the window could not open in this run, so nothing was built or started: %s." % library_why,
-              file=sys.stderr)
-        print("\n".join(WINDOW_LIBRARY_ADVICE), file=sys.stderr)
-        return 2
-    # what will draw the game, asked of the host's Vulkan loader before
-    # anything is built
-    card_line, card_notes = "the port's own software path, on the processor (--graphics software)", []
-    if args.graphics == "vulkan" and linux_seconds is None:
-        # the Windows program alone: its system's own Vulkan loader decides
-        if args.card:
-            settings[CARD_SETTING] = args.card
-        card_line = "the Windows program asks its own system's Vulkan loader, which is not asked here%s; its own " \
-            "line on it is printed after the run" % (", for a device named %s" % args.card if args.card else "")
-    elif args.graphics == "vulkan":
-        if args.card:
-            settings[CARD_SETTING] = args.card
-        wanted = settings.get(CARD_SETTING, env.get(CARD_SETTING, ""))
-        devices, why = graphics_devices(dict(env, **settings))
-        taken, named = device_choice(devices, wanted) if devices else (None, None)
-        if named:
-            settings[CARD_SETTING] = named
-        card_line, card_notes, stops = graphics_said(devices, why, taken, named, wanted)
-        if stops and not args.dry_run:
-            print("demo.py: %s, so nothing was built or started: the game would fall back to its own software path, "
-                  "its slowest. Give --card another name, or leave it (and %s) out" % (card_line, CARD_SETTING),
-                  file=sys.stderr)
-            return 2
-        if stops:
-            card_line += ": a run stops here, before the build"
-    # the kept drives: held for the run, so a second run on them at once is
-    # refused before anything is built
-    held = None
-    if drives is not None and not args.dry_run:
-        try:
-            drives.mkdir(parents=True, exist_ok=True)
-            held = hold_drives(drives)
-        except OSError as e:
-            print("demo.py: the console's drives cannot be kept in %s: %s; give --root DIR for another folder, or "
-                  "--fresh for a blank console" % (drives, e.strerror), file=sys.stderr)
-            return 2
-        if held is None:
-            print("demo.py: the console's drives in %s are in use by another run of demo.py (it holds their lock), so "
-                  "nothing was built or started; wait for that run to end, or give --root DIR for another folder, or "
-                  "--fresh for a blank console" % drives, file=sys.stderr)
-            return 2
-        still = games_on(drives)
-        if still:
-            print("demo.py: a game of an earlier run still runs on the console's drives in %s (%s), so nothing was "
-                  "built or started: two games would write the same files. Close its window (without one it ends at "
-                  "its run's time limit), or give --root DIR for another folder, or --fresh for a blank console" % (
-                      drives, processes_text(still)), file=sys.stderr)
-            return 2
-    drives_before = drives_summary(drives) if drives is not None else None
-    # the window's state at the first frame, read while the run goes (the
-    # link gives the Windows program the same file as a path of Wine's)
-    out = ROOT / "build" / "port" / args.tag
-    state = out / WINDOW_STATE_FILE
-    settings[WINDOW_STATE_SETTING] = str(state)
-    env.update(settings)
+    if args.driver in SILENT_DRIVERS:
+        # a check with no display: the library's own variable names the same driver and no display can be reached
+        settings["SDL_VIDEODRIVER"] = args.driver
+        removed += [name for name in DISPLAY_NAMES if env.pop(name, None) is not None]
+    return env, settings, removed
 
+
+def check_display(args, env, linux_runs):
+    wine_desktop = any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=") for word in args.link)
+    if not args.driver and not any(env.get(name) for name in DISPLAY_NAMES) and (linux_runs or not wine_desktop):
+        raise Refused("no display in this environment (DISPLAY, WAYLAND_DISPLAY): the window could not open. Run it "
+                      "in a desktop session's terminal (or, for a check that shows nothing, with --driver dummy)")
+
+
+def choose_card(args, env, settings, linux_runs):
+    """What will draw the game, asked of the host's Vulkan loader before anything is built, and the device named in
+    SETTINGS where the game is not to choose: (the words on it, the notes)."""
+    if args.graphics != "vulkan":
+        return "the port's own software path, on the processor (--graphics software)", []
+    if args.card:
+        settings[CARD_SETTING] = args.card
+    if not linux_runs:
+        return "the Windows program asks its own system's Vulkan loader, which is not asked here%s; its own line on it " \
+            "is printed after the run" % (", for a device named %s" % args.card if args.card else ""), []
+    wanted = settings.get(CARD_SETTING, env.get(CARD_SETTING, ""))
+    devices, why = graphics_devices(dict(env, **settings))
+    taken, named = device_choice(devices, wanted) if devices else (None, None)
+    if named:
+        settings[CARD_SETTING] = named
+    line, notes, stops = graphics_said(devices, why, taken, named, wanted)
+    if stops and not args.dry_run:
+        raise Refused("%s, so nothing was built or started: the game would fall back to its own software path, its "
+                      "slowest. Give --card another name, or leave it (and %s) out" % (line, CARD_SETTING))
+    return line + (": a run stops here, before the build" if stops else ""), notes
+
+
+def take_drives(drives):
+    """The kept drives, held for the run, so that a second run on them is refused before anything is built."""
+    try:
+        drives.mkdir(parents=True, exist_ok=True)
+        held = hold_drives(drives)
+    except OSError as e:
+        raise Refused("the console's drives cannot be kept in %s: %s; give --root DIR for another folder, or "
+                      "--fresh for a blank console" % (drives, e.strerror))
+    if held is None:
+        raise Refused("the console's drives in %s are in use by another run of demo.py (it holds their lock), so "
+                      "nothing was built or started; wait for that run to end, or give --root DIR for another folder, "
+                      "or --fresh for a blank console" % drives)
+    still = games_on(drives)
+    if still:
+        raise Refused("a game of an earlier run still runs on the console's drives in %s (%s), so nothing was "
+                      "built or started: two games would write the same files. Close its window (without one it ends at "
+                      "its run's time limit), or give --root DIR for another folder, or --fresh for a blank console" % (
+                          drives, processes_text(still)))
+    return held
+
+
+def link_command(args, drives, standing, linux_seconds):
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"]
     command += build_options(args) + players_options(args)
     if drives is not None:
         command += ["--port-root", str(drives), "--keep-run-files"]
-    for name, _ in standing:
+    for name in standing:
         command += ["--stand-in", name]
     if linux_seconds is not None:
         command += ["--run", "%g" % linux_seconds]
-    command += args.link
+    return command + args.link
+
+
+def sound_said(args, sound):
+    if not sound:
+        return "off (%s)" % ("--no-sound" if args.no_sound else
+                             "a run that shows nothing plays nothing; --sound turns it on" if args.driver in SILENT_DRIVERS
+                             else "HALO2_PORT_SOUND_OUTPUT=%s" % SOUND_OFF)
+    line = "on, through the host's %s output, with " % sound["HALO2_PORT_SOUND_OUTPUT"]
+    if "HALO2_PORT_SOUND_QUEUE_MS" in sound:
+        return line + "a queue of %s ms" % sound["HALO2_PORT_SOUND_QUEUE_MS"]
+    whole_game = output_default_queue(ROOT)
+    return line + "the output's own default queue (%s, measured for the whole game)" % (
+        "%d ms" % whole_game if whole_game else "its number unread")
+
+
+def programs_said(windows_seconds, linux_seconds):
+    return "the Windows program under Wine, for %g s" % windows_seconds + (
+        "; then the Linux program, for %g s (--seconds)" % linux_seconds if linux_seconds is not None else
+        "; the Linux program is built and not run (--seconds N runs it after)")
+
+
+def library_said(library, why):
+    if library:
+        return "%s (%s), loaded by the game at its first frame" % (library, ELF_32_X86)
+    if why:
+        return "none found (%s): a run stops here, before the build" % why
+    return "the Windows program's own: the library's DLL where its system finds one, else the system's own window calls"
+
+
+def drives_shown(drives):
+    """The drives' folder as demo.py names it: from the tree's top, where it lies in the tree."""
+    return os.path.relpath(str(drives), str(ROOT)) if str(drives).startswith(str(ROOT) + os.sep) else str(drives)
+
+
+def drives_said(args, drives, before):
+    """BEFORE: what the drives held as the run was asked for."""
+    if drives is None:
+        return "fresh: a blank console in the link's run folder, emptied after the run (--fresh)"
+    return "kept between runs in %s (%s)%s: the profile, settings, saved games and the game's cache stay for the next " \
+        "run (--fresh for a blank console%s)" % (
+            drives_shown(drives), drives_text(before),
+            "; in use by another run now, so a run would stop here" if args.dry_run and drives_in_use(drives) else "",
+            "" if args.root else ", --root DIR for another folder")
+
+
+def main():
+    args = command_line().parse_args()
+    if args.controls:
+        print("\n".join(controls_table()))
+        return 0
+    if args.frames:
+        return print_frames(args.frames)
+    if args.cards:
+        return print_cards(args.card or os.environ.get(CARD_SETTING, ""))
+    try:
+        return build_and_run(args)
+    except Refused as why:
+        print("demo.py: %s" % why, file=sys.stderr)
+        return 2
+
+
+def build_and_run(args):
+    """The folder for a Windows PC, or a run here: the exit status."""
+    check_options(args)
+    to_folder = args.windows_folder is not None
+    data = None if to_folder else args.data or os.environ.get("HALO2_PORT_DRIVE_D")
+    refused = None if to_folder else data_refused(data)
+    if refused:
+        raise Refused(refused)
+    output = sound_asked(args, os.environ)
+    check_values(args, output)
+    in_tree = device_hands_frames(ROOT)
+    if not in_tree and not args.dry_run:
+        raise Refused("the graphics device in this tree does not hand its frames to the window (no call of "
+                      "port_window_present in port/graphics), so there would be nothing to show; run it in a tree whose "
+                      "device does (main since the port's window call landed)")
+    sound = answer(sound_settings(output, args.sound_queue, {} if to_folder else os.environ, queue_limits(ROOT),
+                                  sound_clock(ROOT, os.environ), output_default_queue(ROOT)))
+    if to_folder:
+        return make_windows_folder(args, sound)
+    values, values_said = answer(start_up_values(args.xbe, os.environ, data, loader_in_tree(ROOT)))
+
+    # what runs: the Windows program under Wine when the link is asked for it, then the Linux one (alone by default;
+    # after the Windows one only with --seconds)
+    windows_seconds = windows_run_asked(args.link)
+    longest = UNSEEN_SECONDS if args.driver in SILENT_DRIVERS else PLAYED_SECONDS
+    linux_seconds = args.seconds if args.seconds is not None else longest if windows_seconds is None else None
+    linux_runs = linux_seconds is not None
+    images = (["windows"] if windows_seconds is not None else []) + (["linux"] if linux_runs else [])
+    # the console's drives: kept between runs, or a blank console
+    drives = None if args.fresh else pathlib.Path(os.path.abspath(args.root)) if args.root else KEPT_DRIVES
+
+    standing, level_said, level_notes = level_stand_ins(args)
+    env, settings, removed = run_settings(args, data, sound, values)
+    check_display(args, env, linux_runs)
+    # the window library's 32-bit form (the Windows program uses its system's own calls where it has none)
+    library, library_why = window_library(env) if linux_runs else (None, None)
+    if library_why is not None and not args.dry_run:
+        raise Refused("the window could not open in this run, so nothing was built or started: %s.\n%s" % (
+            library_why, "\n".join(WINDOW_LIBRARY_ADVICE)))
+    card_line, card_notes = choose_card(args, env, settings, linux_runs)
+    held = take_drives(drives) if drives is not None and not args.dry_run else None
+    before = drives_summary(drives) if drives is not None else None
+    # the window's state at the first frame, read while the run goes (the link gives the Windows program the same file
+    # as a path of Wine's)
+    out = ROOT / "build" / "port" / args.tag
+    state = out / WINDOW_STATE_FILE
+    settings[WINDOW_STATE_SETTING] = str(state)
+    env.update(settings)
+    command = link_command(args, drives, standing, linux_seconds)
 
     print("port window demo: the whole game in a window, %s" % (
         "built in this tree" if in_tree else
@@ -2633,15 +2695,7 @@ def main():
         print("  %s=%s" % (name, settings[name]))
     if removed:
         print("  taken out of the run's environment: " + ", ".join(sorted(removed)))
-    print("  the sound: " + ("off (%s)" % ("--no-sound" if args.no_sound else "a run that shows nothing plays nothing; "
-                                           "--sound turns it on" if args.driver in SILENT_DRIVERS else
-                                           "HALO2_PORT_SOUND_OUTPUT=%s" % SOUND_OFF) if not sound else
-                             "on, through the host's %s output, with a queue of %s ms" % (
-                                 sound["HALO2_PORT_SOUND_OUTPUT"], sound["HALO2_PORT_SOUND_QUEUE_MS"])
-                             if "HALO2_PORT_SOUND_QUEUE_MS" in sound else
-                             "on, through the host's %s output, with the output's own default queue (%s, measured "
-                             "for the whole game)" % (sound["HALO2_PORT_SOUND_OUTPUT"],
-                                                      "%d ms" % whole_game if whole_game else "its number unread")))
+    print("  the sound: " + sound_said(args, sound))
     print("  what draws the game: " + card_line)
     for note in card_notes:
         print("    " + note)
@@ -2653,24 +2707,11 @@ def main():
         print("  note: " + note)
     print("  the physics library's start-up values: " + values_said)
     if windows_seconds is not None:
-        print("  what runs: the Windows program under Wine, for %g s%s" % (windows_seconds, (
-            "; then the Linux program, for %g s (--seconds)" % linux_seconds) if linux_seconds is not None else
-            "; the Linux program is built and not run (--seconds N runs it after)"))
-    print("  the window library: " + ("%s (%s), loaded by the game at its first frame" % (library, ELF_32_X86)
-                                      if library else "none found (%s): a run stops here, before the build"
-                                      % library_why if library_why else
-                                      "the Windows program's own: the library's DLL where its system finds one, else "
-                                      "the system's own window calls"))
+        print("  what runs: " + programs_said(windows_seconds, linux_seconds))
+    print("  the window library: " + library_said(library, library_why))
     print("  the window's state: written by the game at its first frame to %s; demo.py prints it at once, and ends the "
           "run there if the window could not open" % state)
-    where = os.path.relpath(str(drives), str(ROOT)) if drives is not None and \
-        str(drives).startswith(str(ROOT) + os.sep) else str(drives)
-    print("  the console's drives: " + (
-        "fresh: a blank console in the link's run folder, emptied after the run (--fresh)" if drives is None else
-        "kept between runs in %s (%s)%s: the profile, settings, saved games and the game's cache stay for the next "
-        "run (--fresh for a blank console%s)" % (
-            where, drives_text(drives_before), "; in use by another run now, so a run would stop here" if
-            args.dry_run and drives_in_use(drives) else "", "" if args.root else ", --root DIR for another folder")))
+    print("  the console's drives: " + drives_said(args, drives, before))
     if len(images) > 1:
         print("  note: %s" % ("the two programs use the same drives, one after the other" if drives is not None else
                               "each of the two programs has a blank console of its own"))
@@ -2681,8 +2722,12 @@ def main():
     print("\n".join(FIRST_STEPS + OPENING_SCENE))
     if args.dry_run:
         return 0
-
     sys.stdout.flush()
+    return run_and_report(command, env, out, state, images, drives, held, sound)
+
+
+def run_and_report(command, env, out, state, images, drives, held, sound):
+    """The build and the run, and what is told of them; HELD: the lock on the drives."""
     try:
         state.unlink()
     except OSError:
@@ -2693,8 +2738,8 @@ def main():
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
     if drives is not None:
-        print("demo.py: the console's drives, kept for the next run in %s: %s" % (where,
-                                                                                drives_text(drives_summary(drives))))
+        print("demo.py: the console's drives, kept for the next run in %s: %s" % (
+            drives_shown(drives), drives_text(drives_summary(drives))))
         still = games_on(drives)
         if still:
             # a Windows program on a desktop of Wine's own gets no interrupt

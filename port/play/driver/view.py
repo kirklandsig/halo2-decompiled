@@ -152,6 +152,7 @@ class View:
         ey = math.degrees(math.atan2(place[2] - pos[2] - EYE, max(flat(place, pos), 0.1))) - pitch
         if max(abs(ex), abs(ey)) < most:
             return False
+        self.later_stop()                   # (a walk that goes on would bend with the view)
         self.turn_view(ex, ey, tick, yaw, pitch)
         return True
 
@@ -166,5 +167,6 @@ class View:
         err = half_turn(bearing(pos, place) - yaw)
         if abs(err) < most:
             return False
+        self.later_stop()                   # (a walk that goes on would bend with the view)
         self.turn_view(err, 0.0, tick, yaw, pitch)
         return True

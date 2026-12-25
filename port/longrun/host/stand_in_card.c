@@ -1,5 +1,5 @@
 /* port/longrun/host/stand_in_card.c: the sound test's stand-in for the
-   host's sound library (port/sound/outputs_test_library.c), whose card is
+   host's sound library (port/sound/outputs_test_host.h), whose card is
    taken away when somebody asks for it: a file named by STAND_IN_CARD_ASK
    with the milliseconds it is gone and, after a space, the speakers it has
    when it is back (the test library's SOUND_STAND_IN_SPEAKERS). The file is
@@ -14,12 +14,13 @@
    Windows program (trouble.py builds both). */
 #ifdef STAND_IN_WAVE
 #define stand_in_write card_write
+#include "../../sound/outputs_test_wave.c"
+#undef stand_in_write
 #else
 #define pa_simple_write card_write
-#endif
-#include "../../sound/outputs_test_library.c"
-#undef stand_in_write
+#include "../../sound/outputs_test_pulse.c"
 #undef pa_simple_write
+#endif
 
 #ifdef STAND_IN_WAVE
 #define CALL(type) __declspec(dllimport) type __stdcall

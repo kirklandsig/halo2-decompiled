@@ -1,28 +1,28 @@
 /* port: checks the native families (online_native.h) on the loopback
    interface, calling it the way the game's callers do: start-up as
-   transport_start_network_libraries 0x8d840 makes it, the transport's datagram endpoints (UDP
-   and the voice-and-data kind), a TCP connection made without blocking and
-   watched with select as transport_endpoint_test_connection 0xb52b0
-   watches it, the reasons WSAGetLastError gives, the key, address and
-   connection calls, a peer's datagrams between two processes (a session's
-   host and a client joining it, each with its own port base) with the
-   host finding the client's console address and key as transport_security_resolve_address
-   0x7ab60 does, quality-of-service probes (in one process and between
-   the two) read as network_qos.cpp reads them, what a stranger on the
-   network can send (made-up senders, answers to probes nobody asked it,
-   more than the game can read: outsiders), probes on a network that loses
-   datagrams, the link going down, and
-   the voice engine driven as network_voice.cpp drives it, with the
+   transport_start_network_libraries 0x8d840 makes it, the transport's datagram
+   endpoints (UDP and the voice-and-data kind), a TCP connection made without
+   blocking and watched with select as transport_endpoint_test_connection
+   0xb52b0 watches it, the reasons WSAGetLastError gives, the key, address and
+   connection calls, a peer's datagrams between two processes (a session's host
+   and a client joining it, each with its own port base) with the host finding
+   the client's console address and key as transport_security_resolve_address
+   0x7ab60 does, quality-of-service probes (in one process and between the two)
+   read as network_qos.cpp reads them, what a stranger on the network can send
+   (made-up senders, answers to probes nobody asked it, more than the game can
+   read: outsiders), probes on a network that loses datagrams, the link going
+   down, and the voice engine driven as network_voice.cpp drives it, with the
    scripted headset at both ends of one process. Built as a game file is built,
    so every call goes through the decorated name a game object uses;
-   online_native_test_host.c plays the far end of the TCP connection and
-   sets the port's settings. build_test.py --native builds, links and runs
-   it; it prints one line per failed check and exits nonzero on any. */
+   online_native_test_host.c plays the far end of the TCP connection and sets
+   the port's settings. build_test.py --native builds, links and runs it; it
+   prints one line per failed check and exits nonzero on any. */
 
 #ifdef PORT_ONLINE_NATIVE
 
 #include "xhv.h"   /* xonline.h comes with it */
 #include "online_host.h"   /* the headset's push to talk and what was heard */
+#include "test_checks.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -66,20 +66,6 @@ struct port_test_speakers
 };
 void PORT_NET_CALL port_test_speakers_reset(void);
 const port_test_speakers *PORT_NET_CALL port_test_speakers_get(void);
-}
-
-static int failures;
-static int checks;
-static const char *who = "";               /* "(client) " in the second process */
-
-static void check(bool ok, const char *what)
-{
-	checks++;
-	if (!ok)
-	{
-		failures++;
-		printf("FAIL: %s%s\n", who, what);
-	}
 }
 
 /* the game's socket address (network_socket.cpp's s_socket_address) */
@@ -157,6 +143,49 @@ static long nonblocking_socket(int family, int type, int protocol)
 		s = -1;
 	}
 	return s;
+}
+
+/* 0x17 is the console's IPv6, with addresses of 0x1c bytes; only where the host
+   has the loopback address */
+static void datagrams_on_ipv6(void)
+{
+	long v6 = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
+	if (v6 == -1)
+	{
+		printf("note: no IPv6 sockets on this host; IPv6 checks skipped\n");
+		return;
+	}
+	test_socket_address six;
+	memset(&six, 0, sizeof(six));
+	six.family = 0x17;
+	six.ipv6_address[7] = htons(1);
+	if (bind(v6, (const sockaddr *)&six, 0x1c) != 0)
+	{
+		printf("note: no IPv6 loopback address on this host; IPv6 checks skipped\n");
+		closesocket(v6);
+		return;
+	}
+	/* the port the host chose is not known to the game's calls, so send to
+	   a second socket on a free port */
+	long v6b = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
+	unsigned short port_6 = 0;
+	check(port_test_free_udp_port(&port_6) == 0, "free port for IPv6");
+	six.port = htons(port_6);
+	check(v6b != -1 && bind(v6b, (const sockaddr *)&six, 0x1c) == 0, "IPv6 bind");
+	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000), "IPv6 sendto");
+	char buffer[64];
+	union { char bytes[0x1c]; test_socket_address address; } from;
+	memset(&from, 0, sizeof(from));
+	int from_length = sizeof(from);
+	check(recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == 5 &&
+		from_length == 0x1c && from.address.family == 0x17 && from.address.ipv6_address[7] == htons(1),
+		"IPv6 recvfrom: 0x1c bytes, family 0x17");
+	from_length = 0x10;
+	check(sendto(v6, "over six", 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000) &&
+		recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 && other_reason(),
+		"IPv6 sender in a 0x10-byte buffer fails");
+	closesocket(v6b);
+	closesocket(v6);
 }
 
 static void datagrams(void)
@@ -246,49 +275,14 @@ static void datagrams(void)
 	check(closesocket(a) == -1 && other_reason(), "closesocket on a closed socket fails");
 	check(socket(AF_INET, SOCK_STREAM, IPPROTO_UDP) == -1 && other_reason(), "a kind the game never asks for");
 	check(socket(-1, SOCK_DGRAM, IPPROTO_UDP) == -1 && other_reason(), "family NONE (transport_endpoint_open_for_type) fails");
-
-	/* IPv6 (0x17, 0x1c bytes), when the host has the loopback address */
-	long v6 = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
-	if (v6 == -1)
-	{
-		printf("note: no IPv6 sockets on this host; IPv6 checks skipped\n");
-		return;
-	}
-	test_socket_address six;
-	memset(&six, 0, sizeof(six));
-	six.family = 0x17;
-	six.ipv6_address[7] = htons(1);
-	if (bind(v6, (const sockaddr *)&six, 0x1c) != 0)
-	{
-		printf("note: no IPv6 loopback address on this host; IPv6 checks skipped\n");
-		closesocket(v6);
-		return;
-	}
-	/* the port the host chose is not known to the game's calls, so send to
-	   a second socket on a free port */
-	long v6b = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
-	unsigned short port_6 = 0;
-	check(port_test_free_udp_port(&port_6) == 0, "free port for IPv6");
-	six.port = htons(port_6);
-	check(v6b != -1 && bind(v6b, (const sockaddr *)&six, 0x1c) == 0, "IPv6 bind");
-	check(sendto(v6, message, 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000), "IPv6 sendto");
-	memset(&from, 0, sizeof(from));
-	from_length = sizeof(from);
-	check(recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == 5 &&
-		from_length == 0x1c && from.address.family == 0x17 && from.address.ipv6_address[7] == htons(1),
-		"IPv6 recvfrom: 0x1c bytes, family 0x17");
-	from_length = 0x10;
-	check(sendto(v6, message, 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000) &&
-		recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 && other_reason(),
-		"IPv6 sender in a 0x10-byte buffer fails");
-	closesocket(v6b);
-	closesocket(v6);
+	datagrams_on_ipv6();
 }
 
 static void streams(void)
 {
-	/* transport_endpoint_begin_connection 0xb51b0: non-blocking, then connect; 0 is made at
-	   once, WSAEWOULDBLOCK is still being made, anything else failed */
+	/* transport_endpoint_begin_connection 0xb51b0: non-blocking, then connect;
+	   0 is made at once, WSAEWOULDBLOCK is still being made, anything else
+	   failed */
 	unsigned short port = 0;
 	int listener = port_test_listen(&port);
 	check(listener >= 0, "a listener on the loopback interface");
@@ -312,8 +306,8 @@ static void streams(void)
 	check(closesocket(s) == 0, "closesocket");
 	port_test_close(far);
 
-	/* the far end goes away: transport_endpoint_receive 0xb4fa0 reads 0, and writing
-	   fails without stopping the program */
+	/* the far end goes away: transport_endpoint_receive 0xb4fa0 reads 0, and
+	   writing fails without stopping the program */
 	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	result = connect(s, (const sockaddr *)&to, 0x10);
 	check(test_connection(s, 2000) == 1, "second connection made");
@@ -322,9 +316,7 @@ static void streams(void)
 	check(wait_readable(s, 2000) && recv(s, buffer, sizeof(buffer), 0) == 0, "recv after the far end closed: 0");
 	/* the far end's reset comes after the first send reaches it; a
 	   select would not wait for it (the socket is readable from the end
-	   of the stream on), so each try is a real pause apart: up to 2 s.
-	   Under Wine with the sends back to back the reset came after the
-	   last try in one run of four. */
+	   of the stream on), so each try is a real pause apart: up to 2 s */
 	int sent = 0;
 	for (int i = 0; i < 100 && sent != -1; i++)
 	{
@@ -398,7 +390,8 @@ static void keys(void)
 static void connections(void)
 {
 	/* the machine itself connects; an address that is not a peer's secure
-	   one does not, and is not "connected" to network_observer_answer_connect_request */
+	   one does not, and is not "connected" to
+	   network_observer_answer_connect_request */
 	IN_ADDR in;
 	in.s_addr = htonl(test_loopback);
 	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "127.0.0.1 (the machine itself): connected");
@@ -450,9 +443,9 @@ static DWORD byte_swap(DWORD v)
 	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
 }
 
-/* transport_address_to_secure_xnet_ip 0x7aec0's test of a secure address, as the game holds it
-   (byte-swapped): not 0 (transport_address_is_set), and its low byte, once swapped
-   back, 0 */
+/* transport_address_to_secure_xnet_ip 0x7aec0's test of a secure address, as
+   the game holds it (byte-swapped): not 0 (transport_address_is_set), and its
+   low byte, once swapped back, 0 */
 static bool test_secure(IN_ADDR in)
 {
 	DWORD held = byte_swap(in.s_addr);
@@ -483,7 +476,8 @@ static void startup(void)
 
 /* the accounts and sign-in: PORT_ONLINE_ACCOUNTS, the account
    list as online_get_users 0x6c800 reads it, and a sign-in task as
-   online_logon_add_user 0x6c8b0 starts it and online_logon_task_update 0x6c2a0 drives it */
+   online_logon_add_user 0x6c8b0 starts it and online_logon_task_update 0x6c2a0
+   drives it */
 static void accounts(void)
 {
 	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
@@ -666,7 +660,19 @@ static const char test_description[] = "a session's description";
 
 static void set_base(unsigned base);
 
-static void qos(void)
+/* what the probes' checks share: a session's key, listened under; a key that is
+   not; and a lookup's two targets, this machine under each */
+static struct
+{
+	XNKID kid, stranger;
+	XNKEY key;
+	XNADDR own;
+	const XNADDR *addresses[2];
+	const XNKID *kids[2];
+	const XNKEY *keys[2];
+} qos_test;
+
+static void qos_start(void)
 {
 	/* the QoS port is the game's 1002 plus the base, so not base 0 */
 	unsigned base = 0;
@@ -676,33 +682,37 @@ static void qos(void)
 	   when the base changes. */
 	XNetCleanup();
 	set_base(base);
-	XNKID kid, stranger;
-	XNKEY key;
-	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "QoS: a session's key");
-	memset(&stranger, 0x5a, sizeof(stranger));
-	XNADDR own;
-	XNetGetTitleXnAddr(&own);
+	check(XNetCreateKey(&qos_test.kid, &qos_test.key) == 0 && XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0, "QoS: a session's key");
+	memset(&qos_test.stranger, 0x5a, sizeof(qos_test.stranger));
+	XNetGetTitleXnAddr(&qos_test.own);
+	qos_test.addresses[0] = qos_test.addresses[1] = &qos_test.own;
+	qos_test.kids[0] = &qos_test.kid;
+	qos_test.kids[1] = &qos_test.stranger;
+	qos_test.keys[0] = qos_test.keys[1] = &qos_test.key;
+}
 
-	/* network_session_set_key 0x5fb00, then session_listing_update_probe_reply 0x731d0 */
-	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
-	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
-	check(XNetQosListen(&kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
+/* network_session_set_key 0x5fb00, then session_listing_update_probe_reply 0x731d0 */
+static void qos_listen(void)
+{
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
+	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
 	static BYTE big[0x3fd];
-	check(XNetQosListen(&kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&kid, big, sizeof(big), 0, 5) != 0,
+	check(XNetQosListen(&qos_test.kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&qos_test.kid, big, sizeof(big), 0, 5) != 0,
 		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
-	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
-	check(XNetQosListen(&stranger, big, sizeof(big), 0, 5) != 0, "a new listener refuses too much data");
-	check(XNetQosListen(&stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
+	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
+	check(XNetQosListen(&qos_test.stranger, big, sizeof(big), 0, 5) != 0, "a new listener refuses too much data");
+	check(XNetQosListen(&qos_test.stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
+}
 
-	/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
-	   second (qos_lookup's rate for NONE); one target answers, one (a key
-	   not listened under) does not and completes when its time is up */
-	const XNADDR *addresses[2] = { &own, &own };
-	const XNKID *kids[2] = { &kid, &stranger };
-	const XNKEY *keys[2] = { &key, &key };
+/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
+   second (qos_lookup's rate for NONE); one target answers, one (a key
+   not listened under) does not and completes when its time is up */
+static XNQOS *qos_two_targets(void)
+{
 	XNQOS *probe = NULL;
 	unsigned asked = port_net_milliseconds();
-	check(XNetQosLookup(2, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe &&
+	check(XNetQosLookup(2, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe &&
 		probe->cxnqos == 2 && probe->axnqosinfo[0].cProbesXmit == 1, "a lookup of two targets: 0, a result, one probe out");
 	check(qos_wait(probe, 4000), "it completes (qos_is_complete), the unanswered target too");
 	asked = port_net_milliseconds() - asked;
@@ -720,24 +730,27 @@ static void qos(void)
 		check(probe->axnqosinfo[1].cProbesRecv == 0 && !(probe->axnqosinfo[1].bFlags & XNET_XNQOSINFO_DATA_RECEIVED),
 			"nothing from the other");
 	}
+	return probe;
+}
 
-	/* session_state_joining_update_lookup 0x6f4b0: no probes, only the data */
+/* session_state_joining_update_lookup 0x6f4b0: no probes, only the data */
+static XNQOS *qos_data_only(void)
+{
 	XNQOS *data_only = NULL;
-	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && qos_wait(data_only, 3000) &&
+	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && qos_wait(data_only, 3000) &&
 		qos_status(data_only, 0) == 5 && data_only->axnqosinfo[0].cbData == sizeof(test_description),
 		"a lookup with no probes: the data");
+	return data_only;
+}
 
-	/* network_session_release_key 0x5fb60 */
-	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0, "listening stops (0x10)");
-	check(XNetQosRelease(probe) == 0 && XNetQosRelease(data_only) == 0, "XNetQosRelease: 0 (qos_release forgets them)");
-	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
-
-	/* the online service's probe (qos_service_lookup 0x7b5e0, which
-	   online_logon_update_qos_probe 0x2bb04e starts while a sign-in task's status is 1):
-	   no service, so a result complete at once, its one target not
-	   contacted; the game counts it as done, takes no measurement from it
-	   and releases it (online_logon_finish_qos_probe 0x2bb0e9), so it does not start a
-	   new probe the next frame */
+/* the online service's probe (qos_service_lookup 0x7b5e0, which
+   online_logon_update_qos_probe 0x2bb04e starts while a sign-in task's
+   status is 1): no service, so a result complete at once, its one target
+   not contacted; the game counts it as done, takes no measurement from it
+   and releases it (online_logon_finish_qos_probe 0x2bb0e9), so it does not
+   start a new probe the next frame */
+static void qos_of_the_service(void)
+{
 	XNQOS *service = NULL, *service_again = NULL;
 	check(XNetQosServiceLookup(0, 0, &service) == 0 && service && service->cxnqos == 1 && service->cxnqosPending == 0,
 		"the service's probe: 0, a result with nothing pending (qos_is_complete)");
@@ -748,10 +761,13 @@ static void qos(void)
 		"a second call: a result of its own");
 	check(XNetQosRelease(service) == 0 && XNetQosRelease(service_again) == 0 && XNetQosRelease(service) != 0,
 		"both released, each once");
+}
 
-	/* the tables' ends: 8 listeners, one a key; 32 lookups at once, the
-	   game's own pool of handles (qos_attempts_initialize 0x7b3e0); 64 targets a
-	   lookup. One past each is refused, and room given back is used again */
+/* the tables' ends: 8 listeners, one a key; 32 lookups at once, the
+   game's own pool of handles (qos_attempts_initialize 0x7b3e0); 64 targets a
+   lookup. One past each is refused, and room given back is used again */
+static void qos_most_listeners(void)
+{
 	XNKID listened[9];
 	bool all = true;
 	for (int i = 0; i < 9; i++)
@@ -768,28 +784,36 @@ static void qos(void)
 	for (int i = 0; i < 9; i++)
 		all = (XNetQosListen(&listened[i], NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0) == (i != 3) && all;
 	check(all, "every listener stopped");
+}
+
+static void qos_most_lookups(void)
+{
 	static XNQOS *lookups[33];
-	const XNKID *nobody[1] = { &stranger };
-	all = true;
+	bool all = true;
+	const XNKID *nobody[1] = { &qos_test.stranger };
 	for (int i = 0; i < 32; i++)
-		all = XNetQosLookup(1, addresses, nobody, keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[i]) == 0 && lookups[i] && all;
+		all = XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[i]) == 0 && lookups[i] && all;
 	check(all, "32 lookups at once");
-	check(XNetQosLookup(1, addresses, nobody, keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[32]) != 0 && !lookups[32],
+	check(XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[32]) != 0 && !lookups[32],
 		"a 33rd is refused, with no result");
 	check(XNetQosRelease(lookups[5]) == 0 &&
-		XNetQosLookup(1, addresses, nobody, keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[5]) == 0, "one released, and the next has room");
+		XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[5]) == 0, "one released, and the next has room");
 	all = true;
 	for (int i = 0; i < 32; i++)
 		all = XNetQosRelease(lookups[i]) == 0 && all;
 	check(all, "every lookup released");
+}
+
+static void qos_most_targets(void)
+{
 	static const XNADDR *many_addresses[65];
 	static const XNKID *many_kids[65];
 	static const XNKEY *many_keys[65];
 	for (int i = 0; i < 65; i++)
 	{
-		many_addresses[i] = &own;
-		many_kids[i] = &stranger;
-		many_keys[i] = &key;
+		many_addresses[i] = &qos_test.own;
+		many_kids[i] = &qos_test.stranger;
+		many_keys[i] = &qos_test.key;
 	}
 	XNQOS *many = NULL;
 	check(XNetQosLookup(65, many_addresses, many_kids, many_keys, 0, 0, 0, 1, 16384, 0, 0, &many) != 0 && !many,
@@ -798,10 +822,26 @@ static void qos(void)
 		many->cxnqos == 64 && qos_wait(many, 4000) && many->axnqosinfo[63].cProbesXmit == 16,
 		"64 are not; of 20 probes to each, 16 are sent");
 	check(XNetQosRelease(many) == 0, "and the lookup is released");
+}
+
+static void qos(void)
+{
+	qos_start();
+	qos_listen();
+	XNQOS *probe = qos_two_targets(), *data_only = qos_data_only();
+
+	/* network_session_release_key 0x5fb60 */
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0, "listening stops (0x10)");
+	check(XNetQosRelease(probe) == 0 && XNetQosRelease(data_only) == 0, "XNetQosRelease: 0 (qos_release forgets them)");
+	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
+	qos_of_the_service();
+	qos_most_listeners();
+	qos_most_lookups();
+	qos_most_targets();
 
 	/* clean-up completes what is pending */
 	XNQOS *pending = NULL;
-	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
+	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
 		pending->cxnqosPending == 1, "a lookup nobody answers now");
 	check(XNetCleanup() == 0 && pending && pending->cxnqosPending == 0 && qos_status(pending, 0) == 3,
 		"XNetCleanup completes it, not contacted");
@@ -898,32 +938,13 @@ static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsig
 	port_test_exit(failures ? 1 : 0);
 }
 
-static void peers(void)
+/* with the host's port 1000 bound: ports that another socket holds */
+static void ports_are_taken(void)
 {
-	/* each process's game ports 1000 and 1002 land on free host ports */
-	unsigned host_base = 0, client_base = 0;
-	check(port_test_free_base(&host_base) == 0 && port_test_free_base(&client_base) == 0 &&
-		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
-		"two bases with free ports");
-	unsigned short host_port = (unsigned short)(host_base + 1000u);
-	/* Release the preceding check's port before starting the host. */
-	XNetCleanup();
-	set_base(host_base);
-	XNADDR host;
-	XNetGetTitleXnAddr(&host);
-	XNKID kid;
-	XNKEY key;
-	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "the host's session key");
-	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
-		XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
-		"the host listens for QoS probes, with its session's data");
-	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any = test_ipv4(0, 1000);
-	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
-
 	/* a port another socket holds: the bind fails with the host's own
-	   reason, which transport_endpoint_open_at_local_address 0xb4ed0 reads and drops, and the port
-	   prints one error line for it */
+	   reason, which transport_endpoint_open_at_local_address 0xb4ed0 reads and
+	   drops, and the port prints one error line for it */
 	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	unsigned long reports = port_net_bind_reports();
 	int reason = 0;
@@ -958,6 +979,32 @@ static void peers(void)
 	}
 	check(up_again && bind(again, (const sockaddr *)&last, 0x10) == 0, "and up once it is free, for the game to take");
 	closesocket(again);
+}
+
+static void peers(void)
+{
+	/* each process's game ports 1000 and 1002 land on free host ports */
+	unsigned host_base = 0, client_base = 0;
+	check(port_test_free_base(&host_base) == 0 && port_test_free_base(&client_base) == 0 &&
+		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
+		"two bases with free ports");
+	unsigned short host_port = (unsigned short)(host_base + 1000u);
+	/* Release the preceding check's port before starting the host. */
+	XNetCleanup();
+	set_base(host_base);
+	XNADDR host;
+	XNetGetTitleXnAddr(&host);
+	XNKID kid;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "the host's session key");
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		"the host listens for QoS probes, with its session's data");
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
+
+	ports_are_taken();
 
 	/* a datagram without the port's header is not the port's */
 	char buffer[32];
@@ -1043,12 +1090,12 @@ static bool free_link_base(unsigned *base)
 }
 
 /* The system link broadcasts: system_link_search_update 0xb2ea0 sends its session
-   query, and network_message_handler_answer_search 0x93fa0 the answer, to 255.255.255.255 on
-   the game's port 1001. Natively a broadcast goes to the host's broadcast
-   address for the port's network (127.255.255.255 for 127.0.0.1), at this
-   copy's base and each base PORT_ONLINE_LINK_BASES names. Three copies'
-   endpoints in one process: this one's, a listed copy's and an unlisted
-   one's. (system_link_test.py runs the game's own query and answer
+   query, and network_message_handler_answer_search 0x93fa0 the answer, to
+   255.255.255.255 on the game's port 1001. Natively a broadcast goes to the
+   host's broadcast address for the port's network (127.255.255.255 for
+   127.0.0.1), at this copy's base and each base PORT_ONLINE_LINK_BASES names.
+   Three copies' endpoints in one process: this one's, a listed copy's and an
+   unlisted one's. (system_link_test.py runs the game's own query and answer
    between two processes.) */
 static void broadcasts(void)
 {
@@ -1125,58 +1172,64 @@ static void broadcasts(void)
 
 #include "online_native_test_sound.h"
 
-/* the worse link (PORT_ONLINE_LAG, online_host.h): the same calls as
-   datagrams(), with every datagram kept back, some overtaking others, or
-   some dropped */
-static void lag(void)
+static struct
+{
+	long a, b;                             /* two datagram sockets; b sends to a */
+	test_socket_address to_a;
+} lag_test;
+
+/* the link as PORT_ONLINE_LAG has it */
+static void lag_of(const char *setting)
 {
 	XNetStartupParams parameters = test_parameters();
-	unsigned short port_a = 0, port_b = 0;
-	port_test_free_udp_port(&port_a);
-	port_test_free_udp_port(&port_b);
-	long a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP), b = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	test_socket_address to_a = test_ipv4(test_loopback, port_a), here_b = test_ipv4(test_loopback, port_b);
-	check(bind(a, (const sockaddr *)&to_a, 0x10) == 0 && bind(b, (const sockaddr *)&here_b, 0x10) == 0, "lag: two datagram sockets");
+	port_test_setenv("PORT_ONLINE_LAG", setting);
+	XNetStartup(&parameters);
+}
+
+/* a delay alone: nothing before it, everything in order after it */
+static void lag_delay(void)
+{
 	port_net_lag before, after;
 	char buffer[64];
-
-	/* a delay alone: nothing before it, everything in order after it */
-	port_test_setenv("PORT_ONLINE_LAG", "60");
-	XNetStartup(&parameters);
+	lag_of("60");
 	port_net_lag_counts(&before);
 	unsigned int sent = port_net_milliseconds();
 	for (int i = 0; i < 5; i++)
 	{
 		buffer[0] = (char)i;
-		sendto(b, buffer, 8 + i, 0, (const sockaddr *)&to_a, 0x10);
+		sendto(lag_test.b, buffer, 8 + i, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 	}
 	port_test_sleep(10);
-	check(recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "lag: a datagram that came is not there before its delay (WSAEWOULDBLOCK)");
-	bool waited = wait_readable(a, 2000);
+	check(recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "lag: a datagram that came is not there before its delay (WSAEWOULDBLOCK)");
+	bool waited = wait_readable(lag_test.a, 2000);
 	unsigned int took = port_net_milliseconds() - sent;
 	check(waited && took >= 60 && took <= 160, "lag: select waits for the delay");
 	bool order = true;
 	for (int i = 0; i < 5; i++)
-		order = recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 8 + i && buffer[0] == (char)i && order;
+		order = recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 8 + i && buffer[0] == (char)i && order;
 	port_net_lag_counts(&after);
-	check(order && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == -1, "lag: then all five come whole and in order");
+	check(order && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1, "lag: then all five come whole and in order");
 	check(after.read - before.read == 5 && after.dropped == before.dropped && after.overtaken == before.overtaken, "lag: and are counted");
+}
 
-	/* jitter: some overtake, none is lost */
-	port_test_setenv("PORT_ONLINE_LAG", "5,40");
-	XNetStartup(&parameters);
+/* jitter: some overtake, none is lost */
+static void lag_jitter(void)
+{
+	port_net_lag before, after;
+	char buffer[64];
+	lag_of("5,40");
 	port_net_lag_counts(&before);
 	int seen = 0, behind = 0, last = -1;
 	unsigned int mask = 0;
 	for (int i = 0; i < 30; i++)
 	{
 		buffer[0] = (char)i;
-		sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
+		sendto(lag_test.b, buffer, 1, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 	}
 	for (int i = 0; i < 100 && seen < 30; i++)
 	{
 		port_test_sleep(2);
-		while (recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 1)
+		while (recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 1)
 		{
 			behind += buffer[0] < last;
 			last = buffer[0];
@@ -1187,66 +1240,97 @@ static void lag(void)
 	port_net_lag_counts(&after);
 	check(seen == 30 && mask == 0x3fffffff && after.dropped == before.dropped, "lag: with jitter every datagram comes, once");
 	check(behind > 0 && after.overtaken > before.overtaken, "lag: and some overtake earlier ones");
+}
 
-	/* loss: about the part asked for; a closed socket keeps nothing */
-	port_test_setenv("PORT_ONLINE_LAG", "0,0,300");
-	XNetStartup(&parameters);
+/* loss: about the part asked for; a closed socket keeps nothing */
+static void lag_loss(void)
+{
+	port_net_lag before, after;
+	char buffer[64];
+	lag_of("0,0,300");
 	port_net_lag_counts(&before);
-	seen = 0;
+	int seen = 0;
 	for (int i = 0; i < 1000; i++)
 	{
-		sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
-		while (recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 1)
+		sendto(lag_test.b, buffer, 1, 0, (const sockaddr *)&lag_test.to_a, 0x10);
+		while (recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 1)
 			seen++;
 	}
 	port_net_lag_counts(&after);
 	check(after.read - before.read == 1000 && seen == (int)(1000 - (after.dropped - before.dropped)) && seen > 600 && seen < 800,
 		"lag: 300 in a thousand are dropped, the rest come");
-	port_test_setenv("PORT_ONLINE_LAG", "20");
-	XNetStartup(&parameters);
-	sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
-	recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL);
-	closesocket(a);
-	a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	check(bind(a, (const sockaddr *)&to_a, 0x10) == 0 && !wait_readable(a, 60), "lag: what a closed socket had kept is gone");
+	lag_of("20");
+	sendto(lag_test.b, buffer, 1, 0, (const sockaddr *)&lag_test.to_a, 0x10);
+	recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL);
+	closesocket(lag_test.a);
+	lag_test.a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	check(bind(lag_test.a, (const sockaddr *)&lag_test.to_a, 0x10) == 0 && !wait_readable(lag_test.a, 60), "lag: what a closed socket had kept is gone");
+}
 
-	/* the most it keeps: the rest waits in the host's buffer */
-	port_test_setenv("PORT_ONLINE_LAG", "9000");
-	XNetStartup(&parameters);
+/* the most it keeps: the rest waits in the host's buffer */
+static void lag_most(void)
+{
+	port_net_lag before, after;
+	char buffer[64];
+	lag_of("9000");
 	port_net_lag_counts(&before);
 	for (int i = 0; i < 5000; i++)
 	{
-		sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
+		sendto(lag_test.b, buffer, 1, 0, (const sockaddr *)&lag_test.to_a, 0x10);
 		if (i % 50 == 49)
-			wait_readable(a, 0);
+			wait_readable(lag_test.a, 0);
 	}
 	port_net_lag_counts(&after);
-	check(after.read - before.read == 4096 && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
+	check(after.read - before.read == 4096 && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
 		"lag: of 5,000 datagrams it keeps 4,096 (WSAEWOULDBLOCK until one is due)");
-	closesocket(a);
-	a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	check(bind(a, (const sockaddr *)&to_a, 0x10) == 0, "lag: the socket closed and made anew");
-	port_test_setenv("PORT_ONLINE_LAG", "20");
-	XNetStartup(&parameters);
-	sendto(b, buffer, 5, 0, (const sockaddr *)&to_a, 0x10);
-	check(wait_readable(a, 2000) && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 5, "lag: and it keeps datagrams again");
+	closesocket(lag_test.a);
+	lag_test.a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	check(bind(lag_test.a, (const sockaddr *)&lag_test.to_a, 0x10) == 0, "lag: the socket closed and made anew");
+	lag_of("20");
+	sendto(lag_test.b, buffer, 5, 0, (const sockaddr *)&lag_test.to_a, 0x10);
+	check(wait_readable(lag_test.a, 2000) && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 5, "lag: and it keeps datagrams again");
+}
 
-	/* a setting that does not read whole, and none */
+/* a setting that does not read whole, and none */
+static void lag_not_set(void)
+{
+	port_net_lag before, after;
+	char buffer[64];
 	static const char *const bad[4] = { "a", "20,", "20,10,2000", "1,2,3,4" };
 	bool plain = true;
 	for (int i = 0; i < 5; i++)
 	{
-		port_test_setenv("PORT_ONLINE_LAG", i < 4 ? bad[i] : NULL);
-		XNetStartup(&parameters);
+		lag_of(i < 4 ? bad[i] : NULL);
 		port_net_lag_counts(&before);
-		sendto(b, buffer, 3, 0, (const sockaddr *)&to_a, 0x10);
-		plain = wait_readable(a, 2000) && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 3 && plain;
+		sendto(lag_test.b, buffer, 3, 0, (const sockaddr *)&lag_test.to_a, 0x10);
+		plain = wait_readable(lag_test.a, 2000) && recvfrom(lag_test.a, buffer, sizeof(buffer), 0, NULL, NULL) == 3 && plain;
 		port_net_lag_counts(&after);
 		plain = after.read == before.read && plain;
 	}
 	check(plain, "lag: without the setting, or with one that does not read, the link is the host's own");
-	closesocket(a);
-	closesocket(b);
+}
+
+/* the worse link (PORT_ONLINE_LAG, online_host.h): the same calls as
+   datagrams(), with every datagram kept back, some overtaking others, or
+   some dropped */
+static void lag(void)
+{
+	unsigned short port_a = 0, port_b = 0;
+	port_test_free_udp_port(&port_a);
+	port_test_free_udp_port(&port_b);
+	lag_test.a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	lag_test.b = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	lag_test.to_a = test_ipv4(test_loopback, port_a);
+	test_socket_address here_b = test_ipv4(test_loopback, port_b);
+	check(bind(lag_test.a, (const sockaddr *)&lag_test.to_a, 0x10) == 0 && bind(lag_test.b, (const sockaddr *)&here_b, 0x10) == 0,
+		"lag: two datagram sockets");
+	lag_delay();
+	lag_jitter();
+	lag_loss();
+	lag_most();
+	lag_not_set();
+	closesocket(lag_test.a);
+	closesocket(lag_test.b);
 }
 
 static void link_down(void)

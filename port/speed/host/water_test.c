@@ -1,47 +1,39 @@
-/* port/speed/host/water_test.c: the water's texture mode, 6, and its
-   texture of pairs of bytes, in the software path (graphics_pixel.c, "the
-   water"), a host C test of port/speed/test.py's.
+/* port/speed/host/water_test.c: the water's texture mode, 6, and its texture
+   of pairs of bytes, in the software path (graphics_pixel.c, "the water"), a
+   host C test of port/speed/test.py's.
 
-   Each draw is a rectangle whose stage 0 reads a texture of pairs (the
-   parts signed or not by the stage's colour sign, in the swizzled order or
-   in rows) and whose stages 1 to 3 are each of mode 6 or, stage 1 apart,
-   read nothing: random numbers on each stage, stages 2 and 3 fed by any
-   stage before them, each stage reading a texture of random colours. The
-   pixel gives one stage's texel as it is. What it must be is worked out
-   here from the rule alone, in double, with this file's own reading of a
-   texel: the stage's place, moved by the feeding texel's two parts through
-   the stage's four numbers. A pixel whose place is within a hair of a
-   texel's edge, on its own stage or one it is fed by, is passed over and
-   counted.
+   Each draw is a rectangle whose stage 0 reads a texture of pairs (the parts
+   signed or not by the stage's colour sign, in the swizzled order or in rows)
+   and whose stages 1 to 3 are each of mode 6 or, stage 1 apart, read nothing:
+   random numbers on each stage, stages 2 and 3 fed by any stage before them,
+   each stage reading a texture of random colours. The pixel gives one stage's
+   texel as it is. What it must be is worked out here from the rule alone, in
+   double, with this file's own reading of a texel: the stage's place, moved by
+   the feeding texel's two parts through the stage's four numbers. A pixel
+   whose place is within a hair of a texel's edge, on its own stage or one it
+   is fed by, is passed over and counted.
 
-   The draws go into the queue, and right after each one its stages'
-   numbers are set to others: a draw must keep the numbers it was queued
-   with. Sixteen draws, each with textures of its own, are waited for at
-   once.
+   The draws go into the queue, and right after each one its stages' numbers
+   are set to others: a draw must keep the numbers it was queued with. Sixteen
+   draws, each with textures of its own, are waited for at once.
 
    Prints "water: <draws> draws, <pixels> pixels, <passed> passed over,
-   <signed> of them of signed pairs, <fed> fed by a stage of mode 6, <wrong> wrong". */
+   <signed> of them of signed pairs, <fed> fed by a stage of mode 6, <wrong>
+   wrong". */
 
 #include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #include "../../graphics/graphics_pixel.c"
-#include "../../runtime/host_faults.h"
+#include "test_random.h"
+#include "test_target.h"
 
-/* the textures' memory, at this physical address */
-#define TEST_PHYSICAL 0x100000u
 #define TEST_ROOM (4u * 65536u)      /* a draw's four textures */
 #define TEST_WAITING 16              /* the draws between two waits */
-static BYTE __attribute__((aligned(4096))) test_memory[TEST_WAITING * TEST_ROOM];
+#define TEST_MEMORY (TEST_WAITING * TEST_ROOM)
+#include "test_video_memory.h"
 
-void *port_video_pointer(DWORD physical)
-{
-	return test_memory + (physical - TEST_PHYSICAL);
-}
-
-/* a texture's one level, and its texels' bits: the pairs 16, the colours 32 */
+/* a texel's bits: the pairs 16, the colours 32 */
 int port_format_bits(DWORD format)
 {
 	return format == 0x28 || format == 0x17 ? 16 : 32;
@@ -50,35 +42,6 @@ int port_format_bits(DWORD format)
 int port_format_linear(DWORD format)
 {
 	return format == 0x17;
-}
-
-int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
-{
-	DWORD format = (container->Format >> 8) & 0xff;
-	if (face || level)
-		return 0;
-	memset(out, 0, sizeof(*out));
-	out->width = container->Size ? (container->Size & 0xfff) + 1 : 1u << ((container->Format >> 20) & 15);
-	out->height = container->Size ? ((container->Size >> 12) & 0xfff) + 1 : 1u << ((container->Format >> 24) & 15);
-	out->depth = 1;
-	out->pitch = container->Size ? ((container->Size >> 24) + 1) * 64 : out->width * port_format_bits(format) / 8;
-	out->slice = out->size = out->pitch * out->height;
-	return 1;
-}
-
-static unsigned long long test_state = 88172645463325252ull;
-
-static unsigned test_next(unsigned n)
-{
-	test_state ^= test_state << 13;
-	test_state ^= test_state >> 7;
-	test_state ^= test_state << 17;
-	return (unsigned)(test_state >> 20) % n;
-}
-
-static float test_part(void)
-{
-	return (float)test_next(1u << 20) / (float)(1u << 20);
 }
 
 #define TEST_WIDTH 96
@@ -98,21 +61,6 @@ static struct test_draw test_draws[TEST_WAITING];
 static struct D3DPixelContainer test_textures[4];
 static unsigned test_bits[4][2];
 static int test_rows;   /* the pairs are in rows, their coordinates in texels */
-
-/* a texel's number in the swizzled order: the column's and the row's bits
-   in turns, the longer side's last bits on top */
-static unsigned test_swizzled(unsigned column, unsigned row, unsigned across, unsigned down)
-{
-	unsigned out = 0, at = 0, bit;
-	for (bit = 0; bit < across || bit < down; bit++)
-	{
-		if (bit < across)
-			out |= (column >> bit & 1) << at++;
-		if (bit < down)
-			out |= (row >> bit & 1) << at++;
-	}
-	return out;
-}
 
 static DWORD test_numbers[4][4];
 
@@ -176,18 +124,135 @@ static int test_texel(BYTE const *memory, int stage, double u, double v, int is_
 	return 1;
 }
 
+/* a draw: its stages' modes, the stage each one's place is moved by, the stage
+   whose texel is the pixel, and where each reads, in texels */
+struct test_pass
+{
+	unsigned modes, feeds[4], given;
+	struct test_plane place[4][2];
+};
+
+/* a texture for STAGE in MEMORY, given to the device; and its place in PASS */
+static void test_random_stage(struct test_pass *pass, unsigned stage, BYTE const *memory)
+{
+	struct D3DPixelContainer *t = &test_textures[stage];
+	DWORD *state = D3D__TextureState[stage];
+	unsigned c, *feed = &pass->feeds[stage];
+	test_bits[stage][0] = 1 + test_next(6);
+	test_bits[stage][1] = 1 + test_next(6);
+	memset(t, 0, sizeof(*t));
+	t->Data = TEST_PHYSICAL + (DWORD)(memory - test_memory) + stage * 65536u;
+	t->Format = (stage ? 0x06u : test_rows ? 0x17u : 0x28u) << 8 | 2u << 4 | 1u << 16;
+	if (stage || !test_rows)
+		t->Format |= test_bits[stage][0] << 20 | test_bits[stage][1] << 24;
+	else
+		t->Size = ((1u << test_bits[0][0]) - 1) | ((1u << test_bits[0][1]) - 1) << 12 |
+			((((2u << test_bits[0][0]) + 63) / 64) - 1) << 24;
+	port_graphics.textures[stage] = (struct D3DBaseTexture *)t;
+	state[D3DTSS_ADDRESSU] = state[D3DTSS_ADDRESSV] = 1;
+	state[D3DTSS_MAGFILTER] = state[D3DTSS_MINFILTER] = 1;
+	if (stage)
+	{
+		if (stage == 1 || test_next(3) || stage == pass->given)
+			pass->modes |= 6u << (5 * stage);
+		*feed = test_next(stage);
+		if (*feed && !((pass->modes >> (5 * *feed)) & 31))
+			*feed = 0;
+	}
+	for (c = 0; c < 2; c++)
+	{
+		struct test_plane *p = &pass->place[stage][c];
+		p->at = 40.0 * test_part() - 20.0;
+		p->across = 0.9 * test_part() - 0.45;
+		p->down = 0.9 * test_part() - 0.45;
+	}
+}
+
+/* the program: one stage's texel as it is */
+static void test_program(struct port_pixel_state *pixel, struct test_pass const *pass)
+{
+	unsigned stage;
+	memset(pixel, 0, sizeof(*pixel));
+	pixel->on = pixel->program = 1;
+	pixel->definition.PSTextureModes = pass->modes;
+	pixel->definition.PSInputTexture = pass->feeds[2] << 16 | pass->feeds[3] << 20;
+	pixel->definition.PSCombinerCount = 1;
+	pixel->definition.PSFinalCombinerInputsABCD = PORT_REG_T0 + pass->given;
+	pixel->definition.PSFinalCombinerInputsEFG = (0x10u | (PORT_REG_T0 + pass->given)) << 8;
+	pixel->counts = &port_pixel_counts;
+	for (stage = 0; stage < 4; stage++)
+	{
+		pixel->texture_modes[stage] = (pass->modes >> (5 * stage)) & 31;
+		pixel->input_textures[stage] = pass->feeds[stage];
+		if (pixel->texture_modes[stage])
+			port_sampler_setup(stage, &pixel->samplers[stage], 0);
+	}
+}
+
+/* the stages' places at the triangles' corners, in the stage's own
+   coordinates */
+static void test_corners(struct port_triangle t[2], struct test_pass const *pass)
+{
+	unsigned k, stage, c;
+	test_whole_target(t, TEST_WIDTH, TEST_HEIGHT);
+	for (k = 0; k < 6; k++)
+		for (stage = 0; stage < 4; stage++)
+		{
+			struct port_triangle *own = &t[k / 3];
+			float *to = own->texture[k % 3][stage];
+			for (c = 0; c < 2; c++)
+				to[c] = (float)(test_plane_at(&pass->place[stage][c], own->x[k % 3], own->y[k % 3]) /
+					(stage || !test_rows ? 1u << test_bits[stage][c] : 1u));
+			to[3] = 1.0f;
+		}
+}
+
+/* what the pixel at X and Y must be by the rule; 0 when it is too near a
+   texel's edge to say */
+static int test_expected(struct test_pass const *pass, BYTE const *memory, int is_signed, double x, double y, DWORD *expected)
+{
+	double texel[4][4], *own = texel[pass->given];
+	unsigned stage, c;
+	int sure[4];
+	memset(texel, 0, sizeof(texel));
+	for (stage = 0; stage < 4; stage++)
+	{
+		double place[2];
+		sure[stage] = 1;
+		if (!((pass->modes >> (5 * stage)) & 31))
+			continue;
+		for (c = 0; c < 2; c++)
+			place[c] = test_plane_at(&pass->place[stage][c], x, y);
+		if (stage)
+		{
+			float m[4];
+			double const *fed = texel[pass->feeds[stage]];
+			memcpy(m, test_numbers[stage], sizeof(m));
+			/* (a part pushes by 255 / 256 of its value: a signed byte over
+			   128, port/graphics/water_test.cpp's rule) */
+			place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][0]);
+			place[1] += (m[1] * fed[2] + m[3] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][1]);
+		}
+		sure[stage] = test_texel(memory, (int)stage, place[0], place[1], is_signed, texel[stage]) &&
+			(!stage || sure[pass->feeds[stage]]);
+	}
+	*expected = (DWORD)(own[3] * 255.0 + 0.5) << 24 | (DWORD)(own[0] * 255.0 + 0.5) << 16 |
+		(DWORD)(own[1] * 255.0 + 0.5) << 8 | (DWORD)(own[2] * 255.0 + 0.5);
+	return sure[pass->given];
+}
+
 static void test_one(struct test_draw *d)
 {
 	static struct port_pixel_state pixel;
 	static struct port_triangle triangles[2];
-	struct port_target target;
+	struct test_pass pass = { .modes = 1, .given = 1 + test_next(3) };
+	struct port_target target = test_target_of(d->target, TEST_WIDTH, TEST_HEIGHT);
 	BYTE *memory = test_memory + (size_t)(d - test_draws) * TEST_ROOM;
-	unsigned stage, k, c, feeds[4] = { 0, 0, 0, 0 }, modes = 1, given = 1 + test_next(3);
-	double from[4][2], across[4][2], down[4][2];
-	unsigned long before = port_pixel_counts.formats_unknown;
+	unsigned stage, k;
+	unsigned long const before = port_pixel_counts.formats_unknown;
 	for (k = 0; k < TEST_ROOM; k += 4)
 	{
-		DWORD word = (test_next(65536) << 16) | test_next(65536);
+		DWORD word = test_word();
 		memcpy(memory + k, &word, 4);
 	}
 	port_pixel_kept_moved();
@@ -196,114 +261,18 @@ static void test_one(struct test_draw *d)
 	d->is_signed = test_next(2) ? 14 : (int)test_next(16);
 	test_rows = test_next(4) == 0;
 	for (stage = 0; stage < 4; stage++)
-	{
-		struct D3DPixelContainer *t = &test_textures[stage];
-		test_bits[stage][0] = 1 + test_next(6);
-		test_bits[stage][1] = 1 + test_next(6);
-		memset(t, 0, sizeof(*t));
-		t->Data = TEST_PHYSICAL + (DWORD)(memory - test_memory) + stage * 65536u;
-		t->Format = (stage ? 0x06u : test_rows ? 0x17u : 0x28u) << 8 | 2u << 4 | 1u << 16;
-		if (stage || !test_rows)
-			t->Format |= test_bits[stage][0] << 20 | test_bits[stage][1] << 24;
-		else
-			t->Size = ((1u << test_bits[0][0]) - 1) | ((1u << test_bits[0][1]) - 1) << 12 |
-				((((2u << test_bits[0][0]) + 63) / 64) - 1) << 24;
-		port_graphics.textures[stage] = (struct D3DBaseTexture *)t;
-		D3D__TextureState[stage][D3DTSS_ADDRESSU] = D3D__TextureState[stage][D3DTSS_ADDRESSV] = 1;
-		D3D__TextureState[stage][D3DTSS_MAGFILTER] = D3D__TextureState[stage][D3DTSS_MINFILTER] = 1;
-		if (stage)
-		{
-			if (stage == 1 || test_next(3) || stage == given)
-				modes |= 6u << (5 * stage);
-			feeds[stage] = test_next(stage);
-			if (feeds[stage] && !((modes >> (5 * feeds[stage])) & 31))
-				feeds[stage] = 0;
-		}
-		for (c = 0; c < 2; c++)
-		{
-			/* in texels here, turned into the stage's own below */
-			from[stage][c] = 40.0 * test_part() - 20.0;
-			across[stage][c] = 0.9 * test_part() - 0.45;
-			down[stage][c] = 0.9 * test_part() - 0.45;
-		}
-	}
+		test_random_stage(&pass, stage, memory);
 	D3D__TextureState[0][D3DTSS_COLORSIGN] = (DWORD)d->is_signed << 28;
-	d->fed = feeds[given] != 0;
+	d->fed = pass.feeds[pass.given] != 0;
 	test_make_numbers();
 	test_set(test_numbers);
-	/* the program: one stage's texel as it is */
-	memset(&pixel, 0, sizeof(pixel));
-	pixel.on = pixel.program = 1;
-	pixel.definition.PSTextureModes = modes;
-	pixel.definition.PSInputTexture = feeds[2] << 16 | feeds[3] << 20;
-	pixel.definition.PSCombinerCount = 1;
-	pixel.definition.PSFinalCombinerInputsABCD = PORT_REG_T0 + given;
-	pixel.definition.PSFinalCombinerInputsEFG = (0x10u | (PORT_REG_T0 + given)) << 8;
-	pixel.counts = &port_pixel_counts;
-	for (stage = 0; stage < 4; stage++)
-	{
-		pixel.texture_modes[stage] = (modes >> (5 * stage)) & 31;
-		pixel.input_textures[stage] = feeds[stage];
-		if (pixel.texture_modes[stage])
-			port_sampler_setup(stage, &pixel.samplers[stage], 0);
-	}
-	/* two triangles over the whole target, every corner at one distance */
-	memset(triangles, 0, sizeof(triangles));
-	for (k = 0; k < 6; k++)
-	{
-		static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, low[6] = { 0, 0, 1, 0, 1, 1 };
-		struct port_triangle *t = &triangles[k / 3];
-		unsigned i = k % 3;
-		t->x[i] = right[k] ? TEST_WIDTH : 0.0f;
-		t->y[i] = low[k] ? TEST_HEIGHT : 0.0f;
-		t->w[i] = 1.0f;
-		t->fog[i] = 1.0f;
-		for (stage = 0; stage < 4; stage++)
-		{
-			for (c = 0; c < 2; c++)
-				t->texture[i][stage][c] = (float)((from[stage][c] + (right[k] ? across[stage][c] * TEST_WIDTH : 0.0) +
-					(low[k] ? down[stage][c] * TEST_HEIGHT : 0.0)) / (stage || !test_rows ? 1u << test_bits[stage][c] : 1u));
-			t->texture[i][stage][3] = 1.0f;
-		}
-	}
-	/* what each pixel must be */
+	test_program(&pixel, &pass);
+	test_corners(triangles, &pass);
 	for (k = 0; k < TEST_WIDTH * TEST_HEIGHT; k++)
 	{
-		double x = k % TEST_WIDTH + 0.5, y = k / TEST_WIDTH + 0.5, texel[4][4];
-		int sure[4];
-		memset(texel, 0, sizeof(texel));
-		for (stage = 0; stage < 4; stage++)
-		{
-			double place[2];
-			sure[stage] = 1;
-			if (!((modes >> (5 * stage)) & 31))
-				continue;
-			for (c = 0; c < 2; c++)
-				place[c] = from[stage][c] + across[stage][c] * x + down[stage][c] * y;
-			if (stage)
-			{
-				float m[4];
-				double const *fed = texel[feeds[stage]];
-				memcpy(m, test_numbers[stage], sizeof(m));
-				/* (a part pushes by 255 / 256 of its value: a signed byte over
-				   128, port/graphics/water_test.cpp's rule) */
-				place[0] += (m[0] * fed[2] + m[2] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][0]);
-				place[1] += (m[1] * fed[2] + m[3] * fed[1]) * (255.0 / 256.0) * (1u << test_bits[stage][1]);
-			}
-			sure[stage] = test_texel(memory, (int)stage, place[0], place[1], d->is_signed, texel[stage]) &&
-				(!stage || sure[feeds[stage]]);
-		}
-		d->known[k] = (BYTE)sure[given];
-		d->expected[k] = (DWORD)(texel[given][3] * 255.0 + 0.5) << 24 | (DWORD)(texel[given][0] * 255.0 + 0.5) << 16 |
-			(DWORD)(texel[given][1] * 255.0 + 0.5) << 8 | (DWORD)(texel[given][2] * 255.0 + 0.5);
+		d->known[k] = (BYTE)test_expected(&pass, memory, d->is_signed, k % TEST_WIDTH + 0.5, k / TEST_WIDTH + 0.5, &d->expected[k]);
 		d->target[k] = ~d->expected[k];
 	}
-	memset(&target, 0, sizeof(target));
-	target.bits = (BYTE *)d->target;
-	target.width = TEST_WIDTH;
-	target.height = TEST_HEIGHT;
-	target.pitch = TEST_WIDTH * 4;
-	target.format = 0x12;
 	if (port_pixel_counts.formats_unknown != before)
 		printf("a format is not read\n");
 	port_raster(&target, triangles, 2, 0, 0, TEST_WIDTH, TEST_HEIGHT, 0xffffffffu, &pixel);
@@ -314,7 +283,7 @@ static void test_one(struct test_draw *d)
 
 int main(int argc, char **argv)
 {
-	unsigned draws = argc > 1 ? (unsigned)atoi(argv[1]) : 300, n, k, told = 0;
+	unsigned draws = test_count_of(argc, argv, 300), n, k, told = 0;
 	unsigned long long pixels = 0, passed = 0, of_signed = 0, fed = 0, wrong = 0;
 	for (n = 0; n < draws; n++)
 	{

@@ -7,14 +7,15 @@ The headset must play and record each time, say what became of its devices,
 send nothing of a room in which nobody speaks, and leave no stream open at its
 end. Eight seconds.
 Output: build/port/headset-server/. Exit status 0 when it passes."""
-import importlib.util
 import os
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
+import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 SOURCES = ("voice_sound.c", "voice_sound_posix.c", "voice_codec.c", "voice_headset.c", "online_host.c", "online_host_posix.c",
            "voice_speakers_test_stand_in.c", "headset_server_test.c")
@@ -22,14 +23,11 @@ SOURCES = ("voice_sound.c", "voice_sound_posix.c", "voice_codec.c", "voice_heads
 
 def main():
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"))
-    spec = importlib.util.spec_from_file_location("online_build_test", os.path.join(HERE, "build_test.py"))
-    build_test = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build_test)
     out = os.path.join(ROOT, "build", "port", "headset-server")
     os.makedirs(out, exist_ok=True)
     library, program = os.path.join(out, "stand_in.so"), os.path.join(out, "headset_server_test")
     host = build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-pthread"]
-    commands = [host + ["-shared", "-fPIC", "-DSTAND_IN", os.path.join(HERE, "headset_server_test.c"), "-o", library],
+    commands = [host + ["-shared", "-fPIC", os.path.join(HERE, "headset_server_test_stand_in.c"), "-o", library],
                 host + [os.path.join(HERE, name) for name in SOURCES] +
                 [os.path.join(ROOT, build_test.RUNTIME_FAULTS), "-o", program, "-lm", "-ldl"]]
     for command in commands:

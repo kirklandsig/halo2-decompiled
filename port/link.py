@@ -21,14 +21,13 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 
 from linker import (
     agreement, code_lists, compare, definitions, doubled, game_files, host, host_link, inline_units, joined_names, link_copies,
-    linux_names, options, replacements, report, run_program, runtime_calls, start_again, state, tools_needed, type_check,
+    linux_names, options, own_copies, replacements, report, run_program, runtime_calls, start_again, state, tools_needed, type_check,
     undefined, windows_link
 )
 
 # What the port's other programs take from here.
 from linker.commands import (
-    GAME_OPT_FLAGS, MEMBER_TABLES_DEFINE, MEMBER_TABLES_FILE, PORT_C_FLAGS, base_command, folder_c_command, game_command,
-    load_probe, with_host_fp
+    GAME_OPT_FLAGS, MEMBER_TABLES_DEFINE, MEMBER_TABLES_FILE, PORT_C_FLAGS, folder_c_command, game_command, load_probe
 )
 from linker.common import find_tool
 from linker.port_files import port_link_files, port_object_stem
@@ -58,6 +57,7 @@ def link_objects(link):
     runtime_calls.point_runtime_calls(link)
     replacements.mark_replaced(link)
     link_copies.name_for_the_linkers(link)
+    own_copies.keep_own_copies(link)
     runtime_calls.count_sound_work(link)
     link_copies.copy_objects(link)
     doubled.choose_definitions(link)

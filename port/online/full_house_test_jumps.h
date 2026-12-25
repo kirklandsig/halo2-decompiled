@@ -14,6 +14,8 @@
    What it saw goes to DIR/NAME-jumps, a line for each jump; the last line has
    the ticks it looked at a player of another machine, and at its own, and the
    same of drivers. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 
@@ -170,3 +172,5 @@ static void jumps_end(const char *directory)
 	path(file, directory, house_file("jumps"));
 	check(jump_count < JUMP_NOTES && port_link_test_write(file, text, at) == 0, "and who jumped on its screen");
 }
+
+#endif

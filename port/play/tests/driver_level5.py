@@ -114,6 +114,7 @@ class Aboard:
 
 # ---- before the platform
 
+
 @check
 def fifth_level_ways():
     """Its goals are its own, and their known ways are joined end to end."""
@@ -185,13 +186,13 @@ def waits_of_the_fifth_level():
     door before volume 32, until global 26 is set, 9,000 ticks at most."""
     d = on_level5(2061, passed=[(2033, 7000)], globals={33: 0, 26: 0})
     assert "global 33 not set" in d.hold(2061, 7100) and d.hold(2105, 7100) is None
-    for set_, tick in ((1, 7200), (0, 13000), (None, 7100)):
-        d.s["globals"][33] = set_
-        assert d.hold(2061, tick) is None and d.s.pop("hold_open") == 2061, (set_, tick)
+    for value, tick in ((1, 7200), (0, 13000), (None, 7100)):
+        d.s["globals"][33] = value
+        assert d.hold(2061, tick) is None and d.s.pop("hold_open") == 2061, (value, tick)
     assert "global 26 not set" in d.hold(2032, 7100)
-    for set_, tick in ((0, 16100), (1, 7100)):
-        d.s["globals"][26] = set_
-        assert d.hold(2032, tick) is None and d.s.pop("hold_open") == 2032, (set_, tick)
+    for value, tick in ((0, 16100), (1, 7100)):
+        d.s["globals"][26] = value
+        assert d.hold(2032, tick) is None and d.s.pop("hold_open") == 2032, (value, tick)
 
 
 @check
@@ -255,6 +256,7 @@ def weapon_that_bursts():
 
 
 # ---- onto the platform
+
 
 @check
 def stand_before_the_platform():
@@ -354,6 +356,7 @@ def jump_waits_for_the_crew():
 
 
 # ---- on board
+
 
 @check
 def stands_on_board():
@@ -457,6 +460,7 @@ def seen_on_the_way_down():
 
 
 # ---- the fight there
+
 
 @check
 def crew_that_is_fought():

@@ -28,7 +28,6 @@ Needs Linux with user namespaces, and the whole game's link (port/link.py,
 as system_link_test.py; --reuse takes an earlier one). Output:
 build/port/TAG/stranger/. Exit status 0 when every part passes."""
 import argparse
-import importlib.util
 import os
 import random
 import shutil
@@ -40,8 +39,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
+import private_network  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
+import whole_game  # noqa: E402
 PARTS = ("searches", "noise", "damage", "member")
 HEADER = 60                             # PORT_NET_FRAME_SIZE (online_host.h)
 PLAIN, SECURE = 1, 2                    # its kinds
@@ -77,18 +79,13 @@ def once_more(datagram):
 def start(program, work, role, words, base, others):
     folder = os.path.join(work, role)
     os.makedirs(folder)
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("PORT_ONLINE", "HALO2_PORT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(base), HALO2_PORT_GAMEPADS="0",
-               HALO2_PORT_ROOT=os.path.join(folder, "root"), PORT_ONLINE_LINK_BASES=",".join(map(str, others)))
-    with open(os.path.join(folder, "output.txt"), "w") as log:
-        return subprocess.Popen([program, role] + words, cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL)
+    env = whole_game.copy_environment(folder)
+    env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(base), PORT_ONLINE_LINK_BASES=",".join(str(b) for b in others))
+    return whole_game.start_copy([program, role] + words, folder, env)
 
 
 def output_of(work, role):
-    with open(os.path.join(work, role, "output.txt"), errors="replace") as f:
-        return f.read()
+    return whole_game.output_of(os.path.join(work, role))
 
 
 def end(copy, seconds):
@@ -276,6 +273,7 @@ def main():
         args.seed = random.randrange(1 << 30)
     out = os.path.join(ROOT, "build", "port", args.tag, "stranger")
     if args.built:
+        private_network.sh("ip link set lo up")
         failed = []
         for part in parts:
             print(part)
@@ -288,25 +286,10 @@ def main():
             print("%s: %s" % (part, "passes" if good else "FAILS"), flush=True)
         print("stranger test: %d of %d parts pass" % (len(parts) - len(failed), len(parts)))
         return 1 if failed else 0
-    log = []
-
-    def step(name, command, **more):
-        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
-                           errors="replace", **more)
-        log.append("$ " + " ".join(command) + "\n" + p.stdout + p.stderr)
-        if p.returncode:
-            print("%s: exit %d" % (name, p.returncode))
-        return p
-
-    spec = importlib.util.spec_from_file_location("online_system_link_test", os.path.join(HERE, "system_link_test.py"))
-    link_test = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(link_test)
-    program = link_test.build_program(args.tag, args.jobs, args.reuse, "system_link_test.cpp", out, step, [])
+    program = whole_game.build_quietly(args, out, "stranger test", "system_link_test.cpp")
     if program is None:
-        print("stranger test: FAIL (not built)")
         return 1
-    return subprocess.run(["unshare", "-Urn", "sh", "-c", 'ip link set lo up; exec "$@"', "sh", sys.executable,
-                           os.path.abspath(__file__), "--built", program, "--seed", str(args.seed)] + sys.argv[1:]).returncode
+    return private_network.start_again(__file__, ["--built", program, "--seed", str(args.seed)])
 
 
 if __name__ == "__main__":

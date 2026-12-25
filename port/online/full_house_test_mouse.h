@@ -8,6 +8,8 @@
    moves its mouse; the port turns the view by that motion, and the game gives
    that player no help with the aim. Whether the other copies give none either
    is what the meetings of full_house_test_hits.h show. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_MOUSE_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_MOUSE_H
 
 #include "../window/window.h"
 
@@ -47,3 +49,5 @@ static void look_along(long local, vector3f const *along)
 	left -= 6.2831853f * (real)floor(left / 6.2831853f + 0.5f);		/* the short way round */
 	port_window_on_motion((int)floor(-left / MOUSE_STEP + 0.5f), (int)floor(-up / MOUSE_STEP + 0.5f));
 }
+
+#endif

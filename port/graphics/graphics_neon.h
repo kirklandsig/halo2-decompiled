@@ -11,7 +11,7 @@
 
    Every step gives the PC's bits for every operand, with one exception that
    the drawing never sees: the sign of a "not a number" that a step makes
-   itself. port/speed/host/steps_test.c compares the two processors' answers.
+   itself. port/speed/host/vector_steps_test.c compares the two processors' answers.
    32-bit ARM does not come here: its vector unit takes very small numbers for
    0, which no PC does. */
 

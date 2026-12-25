@@ -691,7 +691,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
    count, so reads of one colour give that colour's own bits. Every way
    here takes the same steps: one pixel (port_spread_of: port_pixel_shade
    and the plan's reads), and four or eight side by side (PORT_W(lods),
-   PORT_W(spread)). port/speed/host/spread_test.c holds them against the
+   PORT_W(spread)). port/speed/host/several_reads_test.c holds them against the
    rule in double. HALO2_PORT_PIXEL_SPREAD=0: one read (for a comparison). */
 #define PORT_FILTER_SPREAD 3
 

@@ -1,5 +1,7 @@
 /* port: the system link game test: players who get into vehicles.
-   system_link_game_test.cpp includes this file and nothing else does. */
+   full_house_test.cpp includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEATS_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEATS_H
 
 /* ---- the varied cycle's seat tries: a check of the game's
    seats, not of the schedule. Two things can spoil it. A player killed by a
@@ -140,16 +142,13 @@ static long seat_given_count;
 
 /* each vehicle (by its first place) in the seat tries: the host's puts
    beside it, and on every copy the frames of the tries in which a player
-   rode it (on map E one of three vehicles parked about 2 apart
-   got puts in try after try and no rider), in the game and in the seat
-   window under way (one a VARIED_CYCLE), and this copy's tries in that
-   window that met every condition at it. When a window ends,
-   this copy's tries in it at a vehicle that no player got into in that
-   window are set apart, as the lost tries are, if some other vehicle was
-   ridden in the window (on map E nobody got into the middle one of the
-   three in any game's first window, while its neighbours stood beside
-   it; in the second window, after one of them had been driven off,
-   players did); when no vehicle was ridden in the window they count */
+   rode it, in the game and in the seat window under way (one a VARIED_CYCLE),
+   and this copy's tries in that window that met every condition at it. When a
+   window ends, this copy's tries in it at a vehicle that no player got into in
+   that window are set apart, as the lost tries are, if some other vehicle was
+   ridden in the window: of three parked side by side nobody gets into the
+   middle one until a neighbour has been driven off. When no vehicle was ridden
+   in the window they count */
 static long vehicle_puts[SEAT_FIRST_PLACES];
 static long vehicle_ridden[SEAT_FIRST_PLACES];
 static long window_ridden[SEAT_FIRST_PLACES];
@@ -350,9 +349,9 @@ static void face_nearest_vehicle(long own, long local_index, bool armed = false)
 }
 
 /* this copy's own player: the first local player slot that holds one
-   (g_local_player_assignments's entries, local_players.h: a player's index with its salt in
-   the high half), as an index into the players; NONE while there is none.
-   local_index, if given, gets the slot */
+   (g_local_player_assignments's entries, local_players.h: a player's index with
+   its salt in the high half), as an index into the players; NONE while there is
+   none. local_index, if given, gets the slot */
 static long own_player(long *local_index = NULL)
 {
 	if (local_index)
@@ -368,3 +367,5 @@ static long own_player(long *local_index = NULL)
 		}
 	return NONE;
 }
+
+#endif

@@ -42,7 +42,6 @@
    and a move that comes before the last has arrived are all in one
    capture (PACING names the work calls, their milliseconds and the
    moves). It builds for Linux. */
-#define _GNU_SOURCE
 #include "checks.h"
 #include <float.h>
 #include <math.h>
@@ -67,8 +66,6 @@ ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
-ENTRY(XAudioDownloadEffectsImage, 16);
-ENTRY(XAudioSetEffectData, 12);
 
 enum { rate = sound_output_rate, frames = rate / 10, gap_ms = 100, room_gap_ms = 200, step_ms = 20,
        room_effect = 9, room_delay = 3 * rate / 20, move_steps = 20, move_hold = 2, turn_hold = 4,
@@ -128,23 +125,14 @@ static const float facings[][3] = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0},
    the room's input at full level after room_delay frames. */
 static void room_set(float rolloff)
 {
-    DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION room;
-    memset(&room, 0, sizeof(room));
-    room.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
-    room.I3DL2Reverb.flDecayTime = 1;
-    room.I3DL2Reverb.flDecayHFRatio = 1;
-    room.I3DL2Reverb.flReflectionsDelay = (float)room_delay / rate;
-    room.I3DL2Reverb.lReverb = -10000;
-    room.I3DL2Reverb.flHFReference = 5000;
-    room.I3DL2Reverb.flRoomRolloffFactor = rolloff;
-    XAudioSetEffectData(room_effect, &room, NULL);
+    test_set_room(room_effect, &(const port_dsi3dl2reverb){
+        .flDecayTime = 1, .flDecayHFRatio = 1, .flReflectionsDelay = (float)room_delay / rate, .lReverb = -10000,
+        .flHFReference = 5000, .flRoomRolloffFactor = rolloff});
 }
 
 static int room_on(void)
 {
-    DSEFFECTIMAGELOC location = {room_effect, 10};
-    LPDSEFFECTIMAGEDESC image = NULL;
-    if (XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) != S_OK || !image)
+    if (!test_load_effects(room_effect))
         return 0;
     room_set(0);
     return 1;

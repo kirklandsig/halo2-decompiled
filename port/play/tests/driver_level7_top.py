@@ -63,6 +63,7 @@ class Top(Waits):
 
 # ---- the floor
 
+
 @check
 def web_of_the_top_floor():
     """What is floor there and what is not, and the ways over it, from its middle to every blade."""
@@ -133,6 +134,7 @@ def floor_that_swings():
 
 # ---- the three parts
 
+
 @check
 def blade_is_fetched_and_a_part_is_struck():
     """Once the lift has stopped: a blade first, then to the part, and blows at it by the trigger and the button in
@@ -150,10 +152,10 @@ def blade_is_fetched_and_a_part_is_struck():
     d.cut7(1.0, 900, reads, d.s["blade7"], NORTH)
     assert w.presses("press x-button") == 1, w.pressed
 
-    def cut(tick, **globals_):
+    def cut(tick, **values):
         w.pressed.clear()
         w.walked.clear()
-        d.s["globals"].update((int(n[1:]), v) for n, v in globals_.items())
+        d.s["globals"].update((int(n[1:]), v) for n, v in values.items())
         d.cut7(1.0, tick, reads, (8.0, 6.0, 93.65), NORTH)
         return [l.split()[2] for l in w.pressed]
     reads[watches.magazine_specs(1)[0]] = blade
@@ -230,6 +232,7 @@ def down_from_the_top_floor():
 
 
 # ---- the core once more, and the flight
+
 
 @check
 def core_once_more():
@@ -337,6 +340,7 @@ def place_ahead_on_a_line():
 
 
 # ---- the last room
+
 
 @check
 def last_room():

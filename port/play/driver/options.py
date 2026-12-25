@@ -5,7 +5,8 @@ from driver.menus import MENU_LEVELS, MENU_WAYS
 
 DEFAULTS = {
     # ---- where the run begins
-    # the way through the menus, each press made once its screen is up: one of MENU_WAYS, with a difficulty after a colon
+    # the way through the menus, each press made once its screen is up: one of MENU_WAYS, with a difficulty after a
+    # colon
     "menus": "",
     "players": 2,           # how many go the way "shared", each on a gamepad of its own: 2, 3 or 4
     "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)

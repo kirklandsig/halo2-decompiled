@@ -67,11 +67,11 @@ image-run.elf must be there. --graphics vulkan sets HALO2_PORT_GRAPHICS for
 the copies (no window is opened either way). --offline leaves the native
 networking's address out (PORT_ONLINE_ADDRESS=off: the link stays down).
 --watch NAME[+OFFSET][->OFFSET2]:SIZE logs a global's bytes (or those it
-points at) in each copy when they change (<copy>/watch.txt); --root-from RUN starts each copy with the drives
-a run kept with --keep left (its map cache copies done), the copy of the
-same name's, or with RUN/COPY that one copy's for every copy; --root-files
-GLOB copies only the seed's files that match (for example the cache slots,
-z/cache*.map and n/cache*.map, without the profiles).
+points at) in each copy when they change (<copy>/watch.txt); --root-from RUN
+starts each copy with the drives a run kept with --keep left (its map cache
+copies done), the copy of the same name's, or with RUN/COPY that one copy's
+for every copy; --root-files GLOB copies only the seed's files that match (for
+example the cache slots, z/cache*.map and n/cache*.map, without the profiles).
 
 The runner also logs each copy's map cache slots (menu_copies.py, CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
@@ -118,15 +118,15 @@ first.
 A saved profile that remembers an account, with the console's automatic
 sign-in on (HALO2_PORT_AUTO_LOGON=1 and the account among
 PORT_ONLINE_ACCOUNTS), is signed in at once by A, and with no service to
-answer, that sign-in ends in the network problems dialog. The
-game tries its automatic sign-in once a run (online_find_automatic_signin_user sets
-g_online_auto_signin_attempted, which nothing clears; online_can_sign_in_automatically then answers no). So when
-the plan goes on to the main menu (its next step is the list of
-accounts), the step answers the dialog with Cancel, where its focus
-starts, presses START on the title and takes the same profile again: the
-list of accounts follows, and the plan's next step answers it with "Don't
-sign in". A plan that stays after the profile step
-(title-profile) keeps the dialog on the screen, as before.
+answer, that sign-in ends in the network problems dialog. The game tries its
+automatic sign-in once a run (online_find_automatic_signin_user sets
+g_online_auto_signin_attempted, which nothing clears;
+online_can_sign_in_automatically then answers no). So when the plan goes on to
+the main menu (its next step is the list of accounts), the step answers the
+dialog with Cancel, where its focus starts, presses START on the title and
+takes the same profile again: the list of accounts follows, and the plan's
+next step answers it with "Don't sign in". A plan that stays after the profile
+step (title-profile) keeps the dialog on the screen.
 
 A system link game to its end: the plans
 system-link-host-game-end and system-link-join-game-end (GAME_PLANS).
@@ -227,7 +227,6 @@ Wine's desktop and its command go with it.
 """
 import argparse
 import glob
-import importlib.util
 import os
 import shutil
 import signal
@@ -238,7 +237,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.dirname(HERE))      # port/link.py
 # (port/winplay/games.py makes plans of its own, and a Planner with one step more, from the names it finds here)
+import menu_fight                                                                                           # noqa: E402
+import whole_game                                                                                           # noqa: E402
 from menu_copies import CACHE_SLOTS, LINK, ROOT, CacheSlots, Copy, DesktopCopy, FrameTimes, Watch, \
     profile_accounts, saved_profiles, snapshot                                                              # noqa: E402
 from menu_planner import Guests, Planner                                                                    # noqa: E402
@@ -254,13 +256,6 @@ KILL_AFTER = 10                     # seconds from the time limit's signal to a 
 # drives' folders, HALO2_PORT_DRIVE_<LETTER>)
 WINDOWS_PATH_SETTINGS = ("HALO2_PORT_ROOT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_GAMEPAD_SCRIPT",
                          "PORT_ONLINE_MENU_PAD", "HALO2_PORT_XBE")
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 # ---------------------------------------------------------------- the command line
@@ -436,7 +431,7 @@ def desktop_link(args):
     None when none is asked for."""
     if args.windows_desktop is None:
         return None
-    link = load("port_link", LINK)
+    import link
     args.windows_desktop = args.windows_desktop or link.WINDOWS_DESKTOP_SIZE
     if not (args.windows or args.windows_copy):
         sys.exit("--windows-desktop: only a Windows copy has one (--windows or --windows-copy NAME)")
@@ -599,14 +594,13 @@ def make_fighters(args, copies, kinds):
     fighting = [c for c in copies if c.planner and ("fight",) in c.planner.steps]
     if not fighting:
         return
-    mf = load("menu_fight", os.path.join(HERE, "menu_fight.py"))
-    symbols = dict((k, fight_symbols(kind.image, mf.SYMBOLS)) for k, kind in kinds.items())
+    symbols = dict((k, fight_symbols(kind.image, menu_fight.SYMBOLS)) for k, kind in kinds.items())
     for found in symbols.values():
-        lacks = [n for n in mf.SYMBOLS if n not in found]
+        lacks = [n for n in menu_fight.SYMBOLS if n not in found]
         if lacks:
             sys.exit("--fight: the image has no %s" % ", ".join(lacks))
     for c in fighting:
-        c.fighter = mf.Fighter(c, symbols[c.windows is not None], c.planner.pad_file, log=fight_log(c),
+        c.fighter = menu_fight.Fighter(c, symbols[c.windows is not None], c.planner.pad_file, log=fight_log(c),
                                fires=not args.fight_copy or c.name in args.fight_copy)
 
 
@@ -820,11 +814,10 @@ def main():
 
     on_windows = set(scripts) if args.windows else set(args.windows_copy)
     images = image_files(args, on_windows, scripts)
-    sl = load("system_link_test", os.path.join(HERE, "system_link_test.py"))
     wine, preferred = None, 0
     if on_windows:
         # only a prefix that needs no update: no Wine service is started here
-        command, no_randomisation, why_not = sl.wine_command()
+        command, no_randomisation, why_not = whole_game.wine_command()
         if not command:
             sys.exit("--windows: not run under Wine: %s" % why_not)
         wine, preferred = (command, no_randomisation), image_symbols(images[True])[1]
@@ -850,14 +843,14 @@ def main():
         signal.signal(number, lambda number, frame: asked.append(number))
     bases = []
     for _ in copies:
-        bases.append(sl.free_base(bases))
+        bases.append(whole_game.free_base(bases))
     if link is not None:
         # the program is an orphan a few processes down: the runner its parent,
         # since a host may let a process read only its descendants' memory
         link.child_subreaper(True)
     start = time.time()
     for number, c in enumerate(copies):
-        env = environment(args, c, bases[number], bases[:number] + bases[number + 1:], sl.windows_path)
+        env = environment(args, c, bases[number], bases[:number] + bases[number + 1:], whole_game.windows_path)
         start_copy(args, c, env, start, wine, link, number)
     cache = CacheSlots()
     ended, why = follow(args, copies, kinds, cache, until, asked, start)

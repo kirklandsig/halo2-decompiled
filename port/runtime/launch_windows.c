@@ -28,6 +28,7 @@
 #include "host_windows.h"
 #include "host_settings.h"
 #include "launch_windows.h"
+#include "windows/log_words.h"
 #include "windows/new_process.h"
 
 #define PORT_IMPORT __declspec(dllimport)
@@ -67,8 +68,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 #define ENDED_WITHOUT_COPY 6
 
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
-#define DATA_LINE "port link: game data:"
-#define COPY_LINE "port link: disc image:"
+#define WRONG_FILES "What is wrong with the folder of the game's files:\n"
 
 #ifdef PORT_BUILD_NAME
 #define BUILD ": " PORT_BUILD_NAME
@@ -148,8 +148,9 @@ static int is_beside(const char *name, int kind)
 	return stat(beside(name), &status) == 0 && (int)(status.st_mode & S_IFMT) == kind;
 }
 
-/* whether a line of the log has these words; SHOWN: every such line is said */
-static int log_has(const char *words, int shown)
+/* how many lines of the log have these words (log_words.h); SHOWN: each is
+   said */
+static int log_lines(const char *words, int shown)
 {
 	static char line[LINE];
 	FILE *file = fopen(beside("log.txt"), "rb");
@@ -157,13 +158,23 @@ static int log_has(const char *words, int shown)
 	while (file && fgets(line, sizeof(line), file))
 		if (strstr(line, words))
 		{
-			found = 1;
+			found++;
 			if (shown)
 				say(line);
 		}
 	if (file)
 		fclose(file);
 	return found;
+}
+
+/* the log's lines that have these words, under a title; 0, and nothing said,
+   when there are none */
+static int say_lines(const char *title, const char *words)
+{
+	if (!log_lines(words, 0))
+		return 0;
+	say(title);
+	return log_lines(words, 1);
 }
 
 static int log_open(void)
@@ -396,8 +407,8 @@ static void say_check(void)
 
 static enum told ask_for_help(void)
 {
-	say("To ask for help, double-click make-report.cmd in this folder and send the file it\n"
-		"makes, report.txt. Do it before you play twice more; you can read it first.\n"
+	say("To ask for help, double-click make-report.cmd in this folder and send the file\n"
+		"it makes, report.txt. Do it before you play twice more; you can read it first.\n"
 		"Where to send it: https://github.com/kirklandsig/halo2-decompiled/issues/2316\n");
 	return TOLD_WRONG;
 }
@@ -413,8 +424,8 @@ static enum told say_end(unsigned long status)
 		{0xc0000005ul, "it stopped at a fault that its own report did not catch"},
 		{0xc0000022ul, "Windows or a virus scanner did not let it run"},
 		{0xc0000142ul, "a library it needs could not start"},
-		{0xc0000374ul, "its memory was damaged, by itself or by a program that puts parts of its own into others"},
-		{0xc0000409ul, "a library it uses, often the graphics card's driver, found a fault and stopped it"},
+		{0xc0000374ul, "its memory was damaged, by itself or by a program that adds itself to others"},
+		{0xc0000409ul, "a library it uses, often the graphics card's driver, stopped it at a fault"},
 	};
 	const char *limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");
 	char words[NAME + 200];
@@ -435,30 +446,27 @@ static enum told say_end(unsigned long status)
 	for (i = 0; i < sizeof(windows_ends) / sizeof(windows_ends[0]); i++)
 		if (status == windows_ends[i].status)
 		{
-			snprintf(words, sizeof(words), "Windows ended the game with status 0x%lx: %s.\n", status, windows_ends[i].words);
+			snprintf(words, sizeof(words), "Windows ended the game with status 0x%lx:\n%s.\n", status, windows_ends[i].words);
 			say(words);
 			say_check();
 			return ask_for_help();
 		}
-	if (log_has("the game cannot run", 0))
-	{
-		say("The game cannot run on this PC as it is now:\n");
-		log_has("the game cannot run", 1);
-	}
-	else if (status == ENDED_AS_SECOND)
+	if (say_lines("The game cannot run on this PC as it is now:\n", LOG_CANNOT_RUN))
+		return ask_for_help();
+	if (status == ENDED_AS_SECOND)
 	{
 		say("The game did not start: another copy of it runs with the same folder for its\n"
 			"saves. Close that one first.\n");
 		return TOLD_WRONG;
 	}
-	else if (status == ENDED_AT_FAULT)
+	if (status == ENDED_AT_FAULT)
 	{
 		snprintf(words, sizeof(words), "The game stopped at a fault: the end of \"%s\" says where.\n", beside("log.txt"));
 		say(words);
-		log_has("port windows: the program crashed", 1);
-		if (log_has("start-up values were not found", 0))
-			say("The physics library's start-up values were not found, which every game needs: put\n"
-				"your copy of the game's executable, default.xbe, beside the maps folder.\n");
+		log_lines(LOG_CRASH_IN_WORDS, 1);
+		if (log_lines(LOG_NO_PHYSICS, 0))
+			say("The physics library's start-up values were not found, which every game needs:\n"
+				"put your copy of the game's executable, default.xbe, beside the maps folder.\n");
 	}
 	else if (status == ENDED_WITHOUT_WINDOW)
 		say("The game's window could not be opened, so the game ended. The reason stands\n"
@@ -472,41 +480,53 @@ static enum told say_end(unsigned long status)
 	return ask_for_help();
 }
 
-/* what the game's own lines say of the window, the graphics card and the
-   music; a player who could have it better is told so */
+/* whether the game had no sound as it ended: no way to the speakers opened, or
+   their device went away and no other came */
+static int was_silent(void)
+{
+	return log_lines(LOG_SILENT, 0) || log_lines(LOG_SILENT_BY_ITSELF, 0) ||
+		log_lines(LOG_LOST_SOUND, 0) > log_lines(LOG_SOUND_BACK, 0);
+}
+
+/* what the game's own lines say of the window, the graphics card, the sound and
+   the settings; a player who could have it better is told so */
 static enum told say_game(void)
 {
 	static char line[LINE];
 	FILE *file = fopen(beside("window.txt"), "rb");
+	const int opened = file && fgets(line, sizeof(line), file);
 	enum told told = TOLD_NOTHING;
-	say("What the window said when it opened:\n");
-	if (file && fgets(line, sizeof(line), file))
-		say(line);
-	else
-		say("nothing: the game ended before its first frame.\n");
 	if (file)
 		fclose(file);
-	if (log_has(DATA_LINE, 0))
-	{
-		say("What is wrong with the folder of the game's files:\n");
-		log_has(DATA_LINE, 1);
-	}
-	say("What drew the game:\n");
-	if (!log_has("graphics: Vulkan backend", 1))
-		say("the port's own drawing, on the processor.\n");
-	if (log_has("graphics: Vulkan backend off", 0))
+	say("What the window said when it opened:\n");
+	say(opened ? line : "nothing: the game ended before its first frame.\n");
+	say_lines(WRONG_FILES, LOG_DATA);
+	if (!say_lines("What drew the game:\n", LOG_DRAWN) && opened)
+		say("The port's own drawing, on the processor, drew the game.\n");
+	if (log_lines(LOG_BY_PROCESSOR, 0))
 	{
 		say("So no graphics card drew it: the processor did, many times slower. The graphics\n"
 			"card's current driver, from the card's maker, brings its 32-bit Vulkan driver.\n");
 		told = TOLD_ADVICE;
 	}
-	if (log_has("music is silent", 0))
+	if (was_silent())
 	{
-		say("The game's music was silent: this Windows has no decoder for it. An edition sold\n"
-			"without the media player, with an N in its name, gets it with the Media Feature\n"
-			"Pack, one of the optional features in Windows's settings.\n");
+		say("The game had no sound as it ended. See whether another program is heard now. If\n"
+			"none is, plug in or switch on speakers or headphones, or choose a device in\n"
+			"Windows's sound settings. check-pc.exe in this folder looks for the cause.\n");
 		told = TOLD_ADVICE;
 	}
+	if (log_lines(LOG_NO_MUSIC, 0))
+	{
+		say("The game's music was silent: this Windows has no decoder for it. An edition\n"
+			"sold without the media player, with an N in its name, gets it with the Media\n"
+			"Feature Pack, one of the optional features in Windows's settings.\n");
+		told = TOLD_ADVICE;
+	}
+	if (say_lines("What the game could not use of your settings file, settings.txt:\n", LOG_SETTINGS))
+		told = TOLD_ADVICE;
+	if (say_lines("What it could not use of your own keys in that file:\n", LOG_KEYS))
+		told = TOLD_ADVICE;
 	return told;
 }
 
@@ -541,11 +561,11 @@ static int look(void)
 			"folder that holds the disc's files.\n");
 		return 0;
 	}
-	copying = log_has(COPY_LINE, 0) && !log_has(COPY_LINE " all files are copied", 0);
+	copying = log_lines(LOG_COPY, 0) && !log_lines(LOG_COPY_WHOLE, 0);
 	if (copying)
-		say("The copy of your disc's files was broken off before its end, so the game did not\n"
-			"start. Start it again and choose the same image: what is there and whole is kept,\n"
-			"and the copy goes on behind it.\n");
+		say("The copy of your disc's files was broken off before its end, so the game did\n"
+			"not start. Start it again and choose the same image: what is there and whole is\n"
+			"kept, and the copy goes on behind it.\n");
 	/* 0 and 1 are the look's own ends: nothing is wrong, or something is */
 	if (status > 1 && !(copying && status == ENDED_BY_CLOSE))
 	{
@@ -556,14 +576,10 @@ static int look(void)
 	}
 	if (copying)
 		return 0;
-	if (log_has(DATA_LINE, 0))
-	{
-		say("What is wrong with the folder of the game's files:\n");
-		log_has(DATA_LINE, 1);
+	if (say_lines(WRONG_FILES, LOG_DATA))
 		let_read("\nThe game starts all the same when you press Enter, but it stays black or stops\n"
 			"where it needs what is missing. To put it right first, close this window.\n");
-	}
-	else if (log_has("port runtime: drives:", 0))
+	else if (log_lines(LOG_DRIVES, 0))
 		/* (the program has said the line itself, in this window) */
 		let_read("\nRead the line above first. To put that right before the game starts, close this\n"
 			"window. Enter starts the game as it is.\n");
@@ -579,8 +595,8 @@ static enum told play(int argc, char **argv)
 	say("Halo 2, the native port" BUILD ".\n");
 	if (!*here)
 	{
-		say("This folder's name is too long, or has letters that this Windows cannot give the\n"
-			"game. Move the folder to another place, such as C:\\Games.\n");
+		say("This folder's name is too long, or has letters that this Windows cannot give\n"
+			"the game. Move the folder to another place, such as C:\\Games.\n");
 		return TOLD_WRONG;
 	}
 	if (port_host_program_inside(L"TEMP") && !is_beside(PORT_START_FILE, S_IFREG))
@@ -615,13 +631,14 @@ static enum told play(int argc, char **argv)
 		set("HALO2_PORT_WINDOW_NEEDED", "1");
 	say("The game starts; its window opens in a moment. Close the game's window to end\n"
 		"it, not this text window, which belongs to the game and would end it at once.\n"
-		"In a game, press Escape first and leave by the menu that opens: by its last line\n"
-		"in the campaign, by its first in a game of several players.\n"
-		"If no window has opened after a minute, press Ctrl+C here, to read what the game\n"
-		"said.\n"
-		"At the game's title press Escape (start). Then the arrow keys move, Enter chooses,\n"
-		"Backspace goes back. A new profile's name is picked on the screen's own keyboard:\n"
-		"Escape there takes the name offered. READ ME FIRST.txt has all the controls.\n\n");
+		"In a game, press Escape first and leave by the menu that opens: by its last\n"
+		"line in the campaign, by its first in a game of several players.\n"
+		"If no window has opened after a minute, press Ctrl+C here, to read what the\n"
+		"game said.\n"
+		"At the game's title press Escape (start). Then the arrow keys move, Enter\n"
+		"chooses, Backspace goes back. A new profile's name is picked on the screen's\n"
+		"own keyboard: Escape there takes the name offered.\n"
+		"READ ME FIRST.txt has all the controls.\n\n");
 	log_empty();
 	if (!run(NULL, beside("output.txt"), &status))
 	{

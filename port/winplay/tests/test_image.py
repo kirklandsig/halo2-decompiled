@@ -99,7 +99,7 @@ def left_out_images():
         assert image.refusal_flag(image.link_refusal(log)) == "--allow-missing"
         assert image.link_missing_lines(log) == [("image-msvcrt.exe", "a_name", "library")]
         with open(log, "w") as f:
-            f.write("windows link: failed, not made: image-msvcrt.exe (defined twice: a_name) (the lines above say why)\n")
+            f.write("failed: no Windows program: image-msvcrt.exe: a_name is defined by a.obj and by b.obj; link.py exits with 7\n")
         assert image.refusal_flag(image.link_refusal(log)) is None
     return "two refusals (a file left out, names missing), 5 links, 1 older link"
 

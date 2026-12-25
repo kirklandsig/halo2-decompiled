@@ -2,11 +2,11 @@
 
 import os
 import re
-import sys
+import shutil
 import time
 
 import loops
-from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, source
+from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, source, verdict
 
 
 # two game files that share names, and what each means by them (check_names)
@@ -149,122 +149,139 @@ int main(void)
 """
 
 
-def check_names(link, compile_cmd, out, drv, compiler, ms_names):
-    """One name, two meanings: body_rows on the objects of NAMES_SOURCES and what the linked program answers with,
-    port/link/reach.py --names' rows on the same files, and names_against_known's words."""
-    ndir = fresh(out / "names")
-    bad = []
-
+def check_known_names(link):
+    """What a list of names says beside the known one (names_against_known): listed, new, with more forms than listed, gone; and
+    the tree's own list is whole."""
     known = {("body", "a"): (2, "why a"), ("body", "b"): (2, "why b"), ("body", "c"): (3, "why c")}
     words, new, gone = link.names_against_known({("body", "a"): 2, ("body", "b"): 3, ("body", "d"): 2}, known)
+    faults = []
     if new != [("body", "b"), ("body", "d")] or gone != [("body", "c")] or words[("body", "a")] != "listed (why a)" or \
             "3 forms, 2 listed" not in words[("body", "b")] or "not in" not in words[("body", "d")]:
-        bad.append("the known list's words: %s, new %s, gone %s" % (words, new, gone))
+        faults.append("the words: %s, new %s, gone %s" % (words, new, gone))
     if link.names_against_known({}, known, whole=False)[2]:
-        bad.append("a listed name said to be gone from a link of a part of the files")
+        faults.append("a listed name said to be gone from a link of a part of the files")
     listed = link.read_names_known(("body", "signature", "global"))
     if not listed or not all(why and forms > 1 for forms, why in listed.values()):
-        bad.append("%s: %s" % (link.NAMES_KNOWN_FILE, listed))
-    # which link gets the list of bodies: the reason, and an empty list, where it is not made
-    objects = {}
-    for name, text in sorted(NAMES_SOURCES.items()):
-        (ndir / (name + ".cpp")).write_text(text)
-        p = link.run(compile_cmd + ["-c", "-o", rel(ndir / (name + ".o")), rel(ndir / (name + ".cpp"))])
-        if p.returncode != 0:
-            return failed("names: the %s file does not compile: %s" % (name, p.stderr[-600:]))
-        objects[rel(ndir / (name + ".o"))] = ndir / (name + ".o")
-    pairs = list(objects.items())
-    tables = dict((k, link.read_symbols(p)) for k, p in pairs)
-    src = dict((k, k[:-2] + ".cpp") for k in objects)
-    for opt, ms in ((None, ms_names), ("2", ms_names)):
-        step = small_link(ndir, src.items(), args=options_with(link, game_opt=opt), tables=tables, microsoft=ms)
-        new = link.list_bodies(step)
-        line = " ".join(step.lines["bodies"])
-        rows = (ndir / "bodies.tsv").read_text().splitlines()[1:]
-        if opt or not ms:
-            if "not looked for" not in line or rows or new:
-                bad.append("bodies.tsv where it is not made (%s, Microsoft names %s): %r, %d rows" % (
-                    opt, ms, line, len(rows)))
-        elif len(rows) != len(new) or not all("new: not in" in r for r in rows):
-            bad.append("bodies.tsv: %d rows, %d new: %r" % (len(rows), len(new), line))
+        faults.append("%s: %s" % (link.NAMES_KNOWN_FILE, listed))
+    return verdict("known names", faults, "a listed name, a new one, one with more forms and one that is gone are told apart")
+
+
+class NamesFiles:
+    """The three made-up files that share names (NAMES_SOURCES), built as game files: objects, {key: path}, and their tables."""
+
+    def __init__(self, case, name):
+        self.folder = fresh(case.out / name)
+        paths = [case.compiled(self.folder, stem + ".cpp", text) for stem, text in sorted(NAMES_SOURCES.items())]
+        self.objects = dict((rel(path), path) for path in paths)
+        self.sources = dict((key, key[:-2] + ".cpp") for key in self.objects)
+        self.tables = dict((key, case.link.read_symbols(path)) for key, path in self.objects.items())
+        self.pairs = list(self.objects.items())
+
+
+def check_bodies(case, link, ms_names):
+    """bodies.tsv: the names of which two files hold another body, each with the one the link keeps; not a port file's own
+    fallback beside a strong definition. An optimised link and a Linux-named one make no such list, and say why."""
+    files, faults = NamesFiles(case, "bodies"), []
+    for optimised in (None, "2"):
+        step = small_link(files.folder, files.sources.items(), args=options_with(link, game_opt=optimised), tables=files.tables,
+                          microsoft=ms_names)
+        new, line = link.list_bodies(step), " ".join(step.lines["bodies"])
+        rows = (files.folder / "bodies.tsv").read_text().splitlines()[1:]
+        if optimised or not ms_names:
+            right = "not looked for" in line and not rows and not new
+        else:
+            right = len(rows) == len(new) and all("new: not in" in row for row in rows)
+        if not right:
+            faults.append("bodies.tsv (optimised: %s): %d rows, %d new: %r" % (optimised, len(rows), len(new), line))
     if not ms_names:
-        if bad:
-            return failed("names: " + "; ".join(bad))
-        return passed("names: the known list's words (new, more forms, gone); the bodies are not compared in this "
-                      "Linux-named link, and its list says why")
-    rows, shared = link.body_rows(pairs, tables)
+        return verdict("bodies", faults, "not compared in this Linux-named link, and its list says why")
+    rows, shared = link.body_rows(files.pairs, files.tables)
     got = dict((re.sub(r"^\?\??_?7?(\w+?)@.*$", r"\1", r[0]), r) for r in rows)
-    want = {"port_test_constant": 2, "port_test_text": 2, "port_test_deep": 2, "port_test_own": 2,
-            "s_port_test_table": 2, "port_test_strong": 2}
-    if dict((n, len(r[2])) for n, r in got.items()) != want:
-        bad.append("the bodies listed: %s, expected %s" % (dict((n, len(r[2])) for n, r in got.items()), want))
-    else:
-        first, second = pairs[0][0], pairs[1][0]
-        if got["s_port_test_table"][1] != "data" or got["port_test_deep"][1] != "code" or \
-                got["port_test_constant"][3] != first or got["port_test_strong"][3] != second:
-            bad.append("kinds and the one kept: %s" % [(n, r[1], r[3]) for n, r in sorted(got.items())])
-    # a port file's own fallback beside the strong definition: not listed
-    if any("port_test_strong" in r[0] for r in link.body_rows(pairs, tables, (pairs[2][0],))[0]):
-        bad.append("a port file's weak fallback is listed")
-    # texts and constants in a C object's pools: held by what they say, not by where they lie
-    pool = []
+    want = ["port_test_constant", "port_test_deep", "port_test_own", "port_test_strong", "port_test_text", "s_port_test_table"]
+    (first, _), (second, _), (third, _) = files.pairs
+    if sorted(got) != want or any(len(r[2]) != 2 for r in rows):
+        faults.append("the names listed: %s, expected %s with two forms "
+                      "each" % (dict((n, len(r[2])) for n, r in got.items()), want))
+    elif (got["s_port_test_table"][1], got["port_test_deep"][1], got["port_test_constant"][3], got["port_test_strong"][3]) != (
+            "data", "code", first, second):
+        faults.append("the kinds, and the one kept: %s" % [(n, r[1], r[3]) for n, r in sorted(got.items())])
+    if any("port_test_strong" in r[0] for r in link.body_rows(files.pairs, files.tables, (third,))[0]):
+        faults.append("a port file's weak fallback is listed")
+    shutil.rmtree(files.folder)
+    return verdict("bodies", faults, "of %d names the files share, the %d they define differently listed (%s), with the one the "
+                   "linker keeps" % (shared, len(want), ", ".join(want)))
+
+
+def check_bodies_of_c(link, out, ms_names):
+    """The texts and constants of C objects lie in pools of the file: they are held by what they say, not by where they lie."""
+    if not ms_names:
+        return passed("bodies of C files: no part of a link with Linux names")
+    folder, objects = fresh(out / "bodies-c"), {}
     for i, defines in enumerate(NAMES_C_DEFINES):
-        c, o = ndir / ("pool%d.c" % i), ndir / ("pool%d.o" % i)
-        c.write_text(defines + NAMES_C)
-        p = link.run(["clang", "--target=i686-linux-gnu", "-O1", "-msse2", "-mfpmath=sse", "-fshort-wchar", "-c", "-o",
-                      rel(o), rel(c)])
-        if p.returncode != 0:
-            bad.append("a C file does not compile: " + p.stderr[-300:])
-        pool.append((rel(o), o))
-    if all(o.exists() for _, o in pool):
-        sections = link.run(["readelf", "-SW"] + [k for k, _ in pool]).stdout
-        crows, cshared = link.body_rows(pool, dict((k, link.read_symbols(o)) for k, o in pool))
-        cwant = ["port_test_c_number", "port_test_c_text", "port_test_c_wide"]
-        if [r[0] for r in crows] != cwant or cshared != 6 or \
-                not all(w in sections for w in (".rodata.str1", ".rodata.str2", ".rodata.cst")):
-            bad.append("the C files' texts and constants: %s of %d listed, expected %s" % (
-                [r[0] for r in crows], cshared, cwant))
-    # what the linker keeps: the first object's
-    (ndir / "main.c").write_text(NAMES_MAIN)
-    keys = [k for k, _ in pairs] + [rel(ndir / "main.o")]
-    p = link.run(["clang", "--target=i686-linux-gnu", "-c", "-o", keys[-1], rel(ndir / "main.c")])
-    answers = []
-    if p.returncode == 0:
-        both = [p for _, p in pairs] + [ndir / "main.o"]
-        for order in ((0, 1, 2, 3), (1, 0, 2, 3)):
-            named = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-            copies, _ = link.rename_objects([both[i] for i in order], [keys[i] for i in order], named,
-                                            link.link_name_map(named)[0], ndir / "link-objects", 1)
-            image = ndir / "names.elf"
-            p = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(c) for c in copies] + [
-                "-Wl,--unresolved-symbols=ignore-all"])
-            kept = [r for r in link.body_rows([pairs[i] for i in order[:3]], tables)[0] if "constant" in r[0]]
-            answers.append((link.run([str(image)]).stdout.strip() if p.returncode == 0 else p.stderr[-300:],
-                            kept[0][3] == keys[order[0]] if kept else None))
-    if answers != [("1001", True), ("2001", True)]:
-        bad.append("the one the linker keeps, with either file first: %s %s" % (answers, p.stderr[-300:]))
-    # the names' signatures, and the globals' sizes
-    commands = [(src[k], list(compile_cmd)) for k in objects]
-    found, note = link.reach_rows(commands, ndir, 2)
-    listed_rows = (ndir / link.NAMES_FOUND_FILE).read_text().splitlines()[1:] if found is not None else [note]
-    sig = dict((re.sub(r"^\??(\w+?)@.*$", r"\1", r.split("\t")[1]), r.split("\t")) for r in listed_rows if "\t" in r)
-    want_sig = {"port_test_result": ("sret 1", "sret 4"), "port_test_kept": ("i64", "sret 8"),
-                "port_test_given": ("(i32, i32 inreg)", "(i32, i32, i32 inreg)"),
-                "port_test_long": ("8 bytes", "12 bytes")}
-    if set(sig) != set(want_sig) or any(a not in sig[n][3] or b not in sig[n][4] for n, (a, b) in want_sig.items()
-                                        if n in sig):
-        bad.append("the signatures listed: %s, expected %s" % (listed_rows, want_sig))
-    step = small_link(ndir)
-    new = link.list_signatures(step)
-    if len(new) != len(want_sig) or (ndir / link.NAMES_FOUND_FILE).exists() or \
-            len((ndir / "signatures.tsv").read_text().splitlines()) != 1 + len(want_sig):
-        bad.append("signatures.tsv: %r, new %s" % (step.lines["loops"], new))
-    if bad:
-        return failed("names: " + "; ".join(bad))
-    return passed("names: of %d names the files share, the %d they define differently listed (%s) with the one the "
-                  "linker keeps (the program answers 1001 or 2001 by the order of the files); by their callers: %s; none of "
-                  "the names that agree" % (shared, len(want), ", ".join(sorted(want)), ", ".join(
-                      "%s %s for %s" % (n, b, a) for n, (a, b) in sorted(want_sig.items()))))
+        file, obj = folder / ("pool%d.c" % i), folder / ("pool%d.o" % i)
+        file.write_text(defines + NAMES_C)
+        p = link.run(["clang", "--target=i686-linux-gnu", "-O1", "-msse2", "-mfpmath=sse", "-fshort-wchar", "-c", "-o", rel(obj), rel(file)])
+        if p.returncode:
+            return failed("bodies of C files: one does not compile: " + p.stderr[-300:])
+        objects[rel(obj)] = obj
+    sections = link.run(["readelf", "-SW"] + list(objects)).stdout
+    rows, shared = link.body_rows(list(objects.items()), dict((key, link.read_symbols(path)) for key, path in objects.items()))
+    want, faults = ["port_test_c_number", "port_test_c_text", "port_test_c_wide"], []
+    if [r[0] for r in rows] != want or shared != 6:
+        faults.append("%s of %d listed, expected %s" % ([r[0] for r in rows], shared, want))
+    if not all(name in sections for name in (".rodata.str1", ".rodata.str2", ".rodata.cst")):
+        faults.append("the objects have no pools, so the check shows nothing")
+    shutil.rmtree(folder)
+    return verdict("bodies of C files", faults, "a text, a wide one and a number that differ are listed, and the same ones at "
+                   "another place are not")
+
+
+def check_body_kept(case, link, ms_names):
+    """What bodies.tsv says the linker keeps is what the program has: the first object's, with either file first."""
+    if not ms_names:
+        return passed("body kept: no part of a link with Linux names")
+    files, faults = NamesFiles(case, "body-kept"), []
+    main = files.folder / "main.c"
+    main.write_text(NAMES_MAIN)
+    main_object = case.built(["clang", "--target=i686-linux-gnu"], files.folder / "main.o", main)
+    for order, want in (((0, 1, 2), "1001"), ((1, 0, 2), "2001")):
+        pairs = [files.pairs[i] for i in order]
+        objects = case.for_linker(files.folder / "link-objects", [path for _, path in pairs] + [main_object])
+        program = case.linked(files.folder / "kept.elf", objects, ["-Wl,--unresolved-symbols=ignore-all"])
+        answer = link.run([str(program)]).stdout.strip()
+        kept = [r[3] for r in link.body_rows(pairs, files.tables)[0] if "constant" in r[0]]
+        if answer != want or kept != [pairs[0][0]]:
+            faults.append("with %s first the program answers %s, and the list says %s" % (pairs[0][0], answer, kept))
+    shutil.rmtree(files.folder)
+    return verdict("body kept", faults, "the program answers 1001 or 2001 by the order of the files, as the list says")
+
+
+# a name, and what its definition and its callers, or its declaration, say of it (port/link/reach.py --names)
+NAMES_SIGNATURES = {"port_test_result": ("sret 1", "sret 4"), "port_test_kept": ("i64", "sret 8"),
+                    "port_test_given": ("(i32, i32 inreg)", "(i32, i32, i32 inreg)"), "port_test_long": ("8 bytes", "12 bytes")}
+
+
+def check_signatures(case, link, ms_names):
+    """signatures.tsv: a function that a caller passes or is answered another way than its definition says, and a global one file
+    declares larger than it is; none of the names that agree."""
+    if not ms_names:
+        return passed("signatures: no part of a link with Linux names")
+    files, faults = NamesFiles(case, "signatures"), []
+    found, note = link.reach_rows([(source, list(case.compile_cmd)) for source in files.sources.values()], files.folder, 2)
+    listed = files.folder / link.NAMES_FOUND_FILE
+    rows = [row.split("\t") for row in listed.read_text().splitlines()[1:]] if found is not None else []
+    got = dict((re.sub(r"^\??(\w+?)@.*$", r"\1", row[1]), row) for row in rows)
+    if set(got) != set(NAMES_SIGNATURES) or any(a not in got[n][3] or b not in got[n][4] for n, (a, b) in NAMES_SIGNATURES.items()):
+        faults.append("listed: %s, expected %s; %s" % (rows, NAMES_SIGNATURES, note))
+    else:
+        step = small_link(files.folder)
+        new = link.list_signatures(step)
+        lines = (files.folder / "signatures.tsv").read_text().splitlines()
+        if len(new) != len(NAMES_SIGNATURES) or listed.exists() or len(lines) != 1 + len(NAMES_SIGNATURES):
+            faults.append("signatures.tsv: %r, new %s" % (step.lines["loops"], new))
+    shutil.rmtree(files.folder)
+    return verdict("signatures", faults, "by their callers: %s; none of the names that agree" % ", ".join(
+        "%s %s for %s" % (n, b, a) for n, (a, b) in sorted(NAMES_SIGNATURES.items())))
 
 
 # Variables shorter than what is read or written through their address, and the same variables at the right size

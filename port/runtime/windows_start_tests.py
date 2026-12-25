@@ -566,13 +566,15 @@ def start_trace_problems(calls, library):
 # whether play.cmd is beside it, the settings, whether it has a text window
 # to itself, the mode, what comes of it). "game": it goes on as the game;
 # "player": it plays the game for a player; "told": it does, something went
-# wrong, and the window stays until Enter is pressed; "stopped": Ctrl+C ends
-# the game, and the window stays too; "other build": it ends with nothing said
+# wrong, and the window stays until Enter is pressed; "advised": it does, all
+# is well but something could be better, and the window stays too; "stopped":
+# Ctrl+C ends the game, and it stays as well; "other build": it ends with
+# nothing said
 ALONE_WAIT = "Press Enter to close this window."
 ALONE_SAYS = "Halo 2, the native port."
 ALONE_PLACE = "its folder"  # a setting's value: the folder the copy is in
 ALONE_GAME = "has all the controls"  # the last words before the game
-ALONE_STATUS = {"game": 0, "player": 0, "told": 1, "stopped": 0, "other build": 2}
+ALONE_STATUS = {"game": 0, "player": 0, "told": 1, "advised": 0, "stopped": 0, "other build": 2}
 ALONE_RUNS = [
     ("beside play.cmd", "image-test.exe", True, {}, False, "play-fine", "player"),
     ("beside play.cmd, by the name a player has it under", "Halo2-Port.exe", True, {}, False, "play-fine", "player"),
@@ -580,6 +582,7 @@ ALONE_RUNS = [
     ("by a double click", "halo2-port.exe", False, {}, True, "play-fine", "player"),
     ("by a double click, a folder for the saves set", "halo2-port.exe", True, {"HALO2_PORT_ROOT": ALONE_PLACE}, True, "play-fine", "player"),
     ("by a double click, and a crash", "halo2-port.exe", True, {}, True, "play-crash", "told"),
+    ("by a double click, and a game without sound", "halo2-port.exe", True, {}, True, "play-advice", "advised"),
     ("by a double click, and ended by Ctrl+C", "halo2-port.exe", True, {}, True, "play-wait", "stopped"),
     ("with the player's copy set", "image-test.exe", True, {"HALO2_PORT_DRIVE_D": ALONE_PLACE}, False, "play-fine", "game"),
     ("with a drives folder set", "image-test.exe", True, {"HALO2_PORT_ROOT": ALONE_PLACE}, False, "play-fine", "game"),
@@ -606,16 +609,19 @@ PLAY_BARE = "bare"
 PLAY_LOOK = "port start: this start got as far as the look at your copy of the game"
 PLAY_RUNS = [
     ("a first game", "play-fine", 0, 0, ["Close the game's window to end", "not this text window", "The game ended by itself."],
-     [PLAY_HELP, "the program crashed", "ended with status"], False, False),
+     [PLAY_HELP, "the program crashed", "ended with status", "had no sound", "settings file"], False, False),
     ("a crash", "play-crash", 0, 1, ["The game stopped at a fault: the end of", "port windows: the program crashed: ",
                                      "in the program itself, exception 0xc0000005", PLAY_HELP], ["ended by itself"], True, False),
     ("a start after the crash", "play-fine", 0, 0, ["The game ended by itself."], [PLAY_HELP, "the program crashed"], False, True),
+    ("a game without sound", "play-advice", 0, 0, [
+        "The game had no sound as it ended.", "What the game could not use of your settings file, settings.txt:",
+        "line 3: no setting has this name", "\"keybord\" is left out", "The game ended by itself."], [PLAY_HELP], False, False),
     ("a second crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
     ("a start that was " + PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
     None,
     ("no fixed place", "play-refused", 0, 1, ["The game cannot run on this PC as it is now:",
                                               "port runtime: a place of the test's is taken", PLAY_HELP], ["may say why"], False, False),
-    ("a fault with no report", "play-status", 0xc0000005, 1, ["status 0xc0000005: it stopped at a fault that its own report did not catch",
+    ("a fault with no report", "play-status", 0xc0000005, 1, ["status 0xc0000005:\nit stopped at a fault that its own report did not catch",
                                                               "check-pc.exe", PLAY_HELP], ["may say why"], False, False),
     ("a damaged heap", "play-status", 0xc0000374, 1, ["its memory was damaged"], [], False, False),
     None,
@@ -659,6 +665,14 @@ RUNNER_RUNS = [
 # has to be the whole of the status, as a signed number.
 SHELL_MODE = "break"
 SHELL_LINE = "status %d" % (CONSOLE_EVENT_STATUS - (1 << 32))
+
+
+def wide_lines():
+    """the lines of the start's own words that a text window of 80 letters would break (an end at the 80th letter counts: the
+    window goes to the next line by itself, and then once more)"""
+    source = (tools.ROOT / "port/runtime/launch_windows.c").read_text()
+    words = re.sub(r'\\n"\s*"', "\\\\n", source)
+    return [line for text in re.findall(r'"((?:[^"\\\n]|\\.)*)"', words) for line in text.replace('\\"', '"').split("\\n") if len(line) > 79]
 
 
 def start_file_problems(launching, bare, library, wine, env):
@@ -930,9 +944,9 @@ class StartProgram:
             presses, keys = (ALONE_GAME, 1), {"key": b"\x03", "then": [(ALONE_WAIT, b"\r")], "delay": 1}
         output, _, code, typed = self.start([self.build.wine, str(folder / name)], folder / "run.out", env, presses, **keys)
         problems = ["exit %s, not %d" % (code, ALONE_STATUS[comes])] * (code != ALONE_STATUS[comes])
-        if (ALONE_SAYS in output) != (comes in ("player", "told", "stopped")):
+        if (ALONE_SAYS in output) != (comes in ("player", "told", "advised", "stopped")):
             problems.append("it %s a player's start" % ("is" if ALONE_SAYS in output else "is not"))
-        problems += ["%d keys typed" % typed] * (typed != {"told": 1, "stopped": 2}.get(comes, 0))
+        problems += ["%d keys typed" % typed] * (typed != {"told": 1, "advised": 1, "stopped": 2}.get(comes, 0))
         return problems
 
     def run_shell(self):
@@ -954,6 +968,8 @@ class StartProgram:
 def programs(build, part):
     """The four programs; what does not build is said in the part. The library of the "library-" runs lies beside them."""
     made = []
+    for line in wide_lines():
+        part.say("  FAIL the start-up, launch_windows.c: too wide for a text window: %s" % line, True)
     try:
         library, _, entry = TEST_LIBRARY
         build.link_dll(build.start_library, build.out / library, entry, libraries=build.system)

@@ -1,0 +1,194 @@
+"""The driver beside a run: run.py --drive's command, the script handed over, and what link.py calls."""
+import importlib.util
+import json
+import os
+import shutil
+import types
+
+import run
+from driver import beside, watches
+from harness import outcome, script_copy
+from tests.common import HERE, ROOT, capture, check, line, load_drive, refused, scratch
+
+
+@check
+def driver_dry_run():
+    """link.py gets the driver as its sample module, with the run's own copy of the script, the watches and the
+    options; a dry run writes none of the files."""
+    out = os.path.join(scratch(), "drive-dry")
+    code, text = capture(["--script", "tutorial", "--name", "drv", "--seconds", "90", "--out", out, "--drive",
+                          "--drive-opt", "charge=2", "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert os.path.samefile(words[1], os.path.join(ROOT, "port", "link.py"))
+    own = words[words.index("--sample-module") + 1:]
+    assert os.path.samefile(own[0], run.DRIVE) and words.count("--sample-module") == 1
+    followed = own[own.index("--script") + 1]
+    assert followed == os.path.join(out, "drv", "followed.txt")
+    assert words[words.index("--pad-script") + 1] == followed, "the runtime must follow the run's copy"
+    for word, given in (("--opt", "charge=2"), ("--log", os.path.join(out, "drv", "drive.log")),
+                        ("--held", os.path.join(out, "drv", "held.txt"))):
+        assert own[own.index(word) + 1] == given, own
+    assert words[words.index("--sample") + 1] == str(run.DRIVE_SAMPLE) == "0.12"
+    assert words.count("--watch") == len(load_drive().WATCHES)
+    assert "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1" in line(text, "run environment: ")
+    drive = json.loads(line(text, "settings: "))["drive"]
+    assert drive["opts"] == ["charge=2", "menus=new"] and drive["replaced"] == 22 and drive["held"] > 100, drive
+    assert not os.path.exists(followed), "a dry run writes no file"
+
+
+@check
+def driver_dry_run_for_more_players():
+    """A campaign for three or four has the game's own setting for them, and one for two none of it."""
+    for players in ("2", "3", "4"):
+        _, text = capture(["--script", "split-campaign", "--name", "drv", "--out", os.path.join(scratch(), "drive-dry"),
+                           "--drive", "--drive-opt", "players=" + players, "--dry-run"])
+        told = "HALO2_PORT_CAMPAIGN_PLAYERS=" + players in line(text, "run environment: ")
+        assert told == (players != "2"), text
+
+
+@check
+def driver_refused():
+    """No script, options with no driver, an option there is none of, and a second sample module."""
+    out = os.path.join(scratch(), "drive-refused")
+    for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
+                ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"],
+                ["--script", "tutorial", "--drive", "--link-arg=--sample-module=x.py"]):
+        refused(["--name", "drv", "--out", out, "--dry-run", *bad])
+
+
+@check
+def hand_over_marks():
+    """The marks between which the driver takes over come in pairs; a script without them stays whole."""
+    begins, ends = script_copy.HAND_OVER + "\n", script_copy.GIVEN_BACK + "\n"
+    for bad in (begins + "+1t stick left 0 0\n", ends + begins, begins + begins + ends):
+        try:
+            script_copy.drive_cut(bad)
+        except ValueError:
+            continue
+        raise AssertionError("taken: %r" % bad)
+    assert script_copy.drive_cut("1 press a-button\n") == ("1 press a-button\n", [], 0)
+
+
+@check
+def beside_words():
+    """The words that link.py hands on to the driver."""
+    assert beside.split_words(["--script", "S", "--log", "G", "--opt", "a=1", "--opt", "b=2"]) == {
+        "--script": "S", "--log": "G", "--held": None, "--opt": ["a=1", "b=2"]}
+    for bad in (["--script", "S"], ["--script", "S", "--log"], ["--script", "S", "--log", "G", "--watch", "x"]):
+        try:
+            beside.split_words(bad)
+        except ValueError:
+            continue
+        raise AssertionError("taken: %s" % bad)
+
+
+class BesideRun:
+    """A copy of the driver's files beside a made-up run, called as link.py calls its sample module. It is link.py's
+    view of the run as well."""
+
+    def __init__(self, name):
+        self.folder = os.path.join(scratch(), name)
+        os.makedirs(self.folder)
+        self.driver_file = os.path.join(self.folder, "drive.py")
+        shutil.copy(os.path.join(HERE, "drive.py"), self.driver_file)
+        for part in beside.PARTS:
+            shutil.copytree(os.path.join(HERE, part), os.path.join(self.folder, part),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+        with open(self.file("held"), "w") as f:
+            f.write("+1t stick left 0 0\n")
+        spec = importlib.util.spec_from_file_location("play_beside_test", self.driver_file)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.words = ["--script", self.file("script"), "--log", self.file("log"), "--held", self.file("held"),
+                      "--opt", "cell=2"]
+        self.errors, self.reads, self.scripts, self.seconds = [], {watches.VOLUMES: 3}, None, 1.0
+        self.sampler, self.pid, self.grown = types.SimpleNamespace(chains="all"), None, []
+        self.module.begin(self)
+        self.beside = self.module.BESIDE[0]
+
+    def file(self, name):
+        return os.path.join(self.folder, name)
+
+    def watch(self, *specs):
+        """link.py's: more places to read; the first one it cannot."""
+        self.grown.append(specs)
+        return [specs[0]]
+
+    def sample(self):
+        self.module.sample(self)
+        return self.beside.driver
+
+    def change_driver(self, text, stamp):
+        """More text at the end of the driver's file, which shows as a newer time."""
+        with open(self.driver_file, "a") as f:
+            f.write(text)
+        os.utime(self.driver_file, (stamp, stamp))
+
+    def log(self):
+        self.module.end(self)
+        with open(self.file("log")) as f:
+            return f.read()
+
+
+@check
+def beside_a_sample():
+    """A sample's readings and the script's lines that the runtime has made come to the driver. Its samples ask for the
+    call chains of the game's own thread only."""
+    r = BesideRun("beside-sample")
+    r.errors = ["port runtime: gamepad script: 8.00 s (line 3): start-button down", "another line"]
+    r.scripts = 77, []
+    d = r.sample()
+    assert r.beside.made == 3 and d.made_line == 3 and d.o["cell"] == 2.0 and r.sampler.chains == "main"
+    assert d.held == ["+1t stick left 0 0"] and d.s["prev_tick"] == 77, d.s
+    assert "drive.py loaded\n" in r.log()
+
+
+@check
+def beside_loaded_again():
+    """A driver whose file changes is loaded again, keeps what it knows, of the second player too, and adds its
+    watches once."""
+    r = BesideRun("beside-again")
+    r.errors = ["port runtime: gamepad script: 8.00 s (line 3): start-button down"]
+    first = r.sample()
+    first.s["kept"] = 5
+    was = first.beside_me()[0]
+    was.trail, was.falls = [(1.0, 2.0, 3.0)], 4
+    r.change_driver("\nMARK = 1\n", 1)
+    r.errors, r.seconds = [], 2.0
+    second = r.sample()
+    assert second is not first and second.s["kept"] == 5 and r.beside.made == 3
+    now = second.beside_me()[0]
+    assert now is not was and (now.trail, now.falls) == ([(1.0, 2.0, 3.0)], 4), vars(now)
+    assert now.log == second.log != was.log, vars(now)
+    r.sample()
+    r.sample()
+    assert r.grown == [tuple(r.module.WATCHES)], len(r.grown)
+    logged = r.log()
+    assert "drive.py loaded again\n" in logged, logged
+    assert "%d watches asked for; not to be read: 1\n" % len(r.module.WATCHES) in logged, logged
+
+
+@check
+def beside_keeps_failures_out():
+    """A driver's file that does not load leaves the old driver in its place, and one that fails does not end the run:
+    it is told five times and counted."""
+    r = BesideRun("beside-fails")
+    good = r.sample()
+    r.change_driver("this does not load\n", 2)
+    assert r.sample() is good
+    good.sample = None
+    for _ in range(7):
+        r.sample()
+    logged = r.log()
+    assert "did not load" in logged and logged.count("the driver failed at") == 5, logged[-2000:]
+    assert r.beside.failures == 7
+
+
+@check
+def driver_lines_of_the_log():
+    """The report has the goals of the driver's log, without its status lines."""
+    log = os.path.join(scratch(), "drive.log")
+    with open(log, "w") as f:
+        f.write("drive: 1.0 s tick 3 volumes 7 pos - goal -\ndrive: 9.0 s t20: goal 27 done (inside 120 ticks)\n")
+    assert outcome.driver_lines(log) == ["9.0 s t20: goal 27 done (inside 120 ticks)"]

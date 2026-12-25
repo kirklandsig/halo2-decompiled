@@ -1,0 +1,307 @@
+/* port/speed/host/test_random_draws.h: random draws of a few triangles over
+   random textures, and random colour programs, for the host tests of what a
+   draw's plan makes of its program. */
+
+#ifndef PORT_SPEED_TEST_RANDOM_DRAWS_H
+#define PORT_SPEED_TEST_RANDOM_DRAWS_H
+
+#include "test_twice.h"
+
+#define TEST_TEXTURES 39
+#define TEST_KINDS 13
+#define TEST_ROOM (70u * 1024u)
+
+static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
+static DWORD test_palettes[TEST_TEXTURES][256];
+static struct port_sampler test_textures[TEST_TEXTURES];
+
+/* texture WHICH: words and half words in rows or in the swizzled order,
+   greys, a palette, compressed blocks. Its texels or blocks are random, or
+   random with an alpha of 0, or all bytes 0, or it is one colour all over;
+   with DARK some textures have more of the zeros, and whole stretches */
+static void test_texture(unsigned which, int dark)
+{
+	static int const kinds[TEST_KINDS] = { PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB4444, PORT_TEXEL_ARGB1555,
+		PORT_TEXEL_AY8, PORT_TEXEL_A8, PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_DXT1, PORT_TEXEL_DXT3, PORT_TEXEL_DXT5,
+		PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8 };
+	static unsigned const bytes[TEST_KINDS] = { 4, 4, 2, 2, 1, 1, 2, 1, 0, 0, 0, 4, 1 };
+	struct port_sampler *s = &test_textures[which];
+	unsigned kind = which % TEST_KINDS, blocks = !bytes[kind], unit = blocks ? kinds[kind] == PORT_TEXEL_DXT1 ? 8 : 16 : bytes[kind];
+	unsigned i, one_colour = test_next(5) == 0, zeros = dark && test_next(4);
+	DWORD past;
+	memset(s, 0, sizeof(*s));
+	s->on = 1;
+	s->kind = kinds[kind];
+	s->bits = test_bytes[which];
+	s->palette = test_palettes[which];
+	s->linear = kind == 0;
+	s->swizzled = !blocks && !s->linear;
+	s->bytes = blocks ? 0 : unit;
+	s->width = s->linear ? 40 + test_next(100) : 4u << test_next(5);
+	s->height = s->linear ? 20 + test_next(60) : 4u << test_next(5);
+	s->depth = 1;
+	s->mip_levels = s->linear ? 1 : 1 + test_next(3);
+	past = test_levels_in_memory(s, unit);
+	for (i = 0; i < 256; i++)
+	{
+		DWORD const word = test_word();
+		test_palettes[which][i] = word & (test_next(2) ? 0xffffffffu : 0x00ffffffu);
+	}
+	for (i = 0; i + unit <= past; i += unit)
+	{
+		BYTE *to = &test_bytes[which][i];
+		unsigned part, like = test_next(zeros ? 12 : 3);
+		if (one_colour && i)
+		{
+			memcpy(to, test_bytes[which], unit);
+			continue;
+		}
+		for (part = 0; part < unit; part++)
+			to[part] = like == 2 || (zeros && i % (past / 4 + 1) < past / 8) ? 0 : (BYTE)test_next(256);
+		if (like == 1 && kinds[kind] == PORT_TEXEL_ARGB8888)
+			to[3] = 0;
+		else if (like == 1 && unit == 2)
+			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 ? 0 : 0x0f;
+		else if (like == 1 && kinds[kind] == PORT_TEXEL_DXT1)
+		{
+			/* the second colour the larger: the last index is an alpha of 0 */
+			to[1] &= 0x7f;
+			to[3] |= 0x80;
+			to[4 + test_next(4)] = 0xff;
+		}
+		else if (like == 1 && unit == 16)
+			memset(to, 0, 8);
+	}
+}
+
+static void test_textures_made(int dark)
+{
+	unsigned k;
+	for (k = 0; k < TEST_TEXTURES; k++)
+		test_texture(k, dark);
+}
+
+/* the memory before draw D: every word another, the depths near or far. Now
+   and then a texture's bytes change, as the device tells the drawing */
+static void test_memory_before(unsigned d, int dark)
+{
+	unsigned k;
+	if (d % 64 == 63)
+	{
+		test_texture(test_next(TEST_TEXTURES), dark);
+		port_memory_epoch++;
+	}
+	for (k = 0; k < TEST_WORDS; k++)
+	{
+		test_before[k] = (k + d) * 2654435761u;
+		test_depth_before[k] = (test_next(2) ? 0xffffffu : 400u) << 8 | (k & 3);
+	}
+}
+
+/* ---- the parts of a draw */
+
+static void test_random_alpha_test(void)
+{
+	test_pixel.alpha_test = 1;
+	test_pixel.alpha_function = 0x200 + test_next(8);
+	test_pixel.alpha_reference = test_next(256);
+}
+
+static void test_random_depth_and_stencil(void)
+{
+	if (test_next(3))
+	{
+		test_pixel.depth = 2;
+		test_pixel.depth_function = 0x201 + test_next(7);
+		test_pixel.writes_depth = test_next(3) != 0;
+		test_near_and_far(&test_pixel);
+	}
+	if (test_next(5) == 0)
+	{
+		test_pixel.stencil = 1;
+		test_pixel.stencil_function = 0x200 + test_next(8);
+		test_pixel.stencil_reference = test_next(4);
+		test_pixel.stencil_mask = 3;
+		test_pixel.stencil_write_mask = 0xff;
+		test_pixel.stencil_fail = test_pixel.stencil_depth_fail = D3DSTENCILOP_KEEP;
+		test_pixel.stencil_pass = test_next(2) ? D3DSTENCILOP_REPLACE : D3DSTENCILOP_KEEP;
+	}
+}
+
+/* any texture in STAGE, by any address modes and filters */
+static struct port_sampler *test_random_sampler(unsigned stage)
+{
+	static DWORD const address[] = { 1, 1, 1, 3, 3, 2, 4, 4 };
+	struct port_sampler *s = &test_pixel.samplers[stage];
+	*s = test_textures[test_next(TEST_TEXTURES)];
+	s->address_u = address[test_next(8)];
+	s->address_v = address[test_next(8)];
+	s->address_w = 1;
+	s->border = test_next(2) ? test_next(0x10000) : test_next(0x10000) * 0x10001u;
+	s->mag_filter = 1 + test_next(2);
+	s->min_filter = test_next(4) ? s->mag_filter : 3 - s->mag_filter;
+	s->mip_reads = s->mip_levels > 1 && test_next(4);
+	s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
+	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
+	test_pixel.texture_modes[stage] = 1;
+	return s;
+}
+
+/* triangles anywhere, WEIGHED through 1/w or not; with DARK some have a
+   colour of 0. Now and then a coordinate is no number, or very far */
+static void test_random_triangles(unsigned stages, int weighed, int dark)
+{
+	unsigned k, i, part, stage;
+	for (k = 0; k < TEST_TRIANGLES; k++)
+	{
+		struct port_triangle *t = &test_triangles[k];
+		float ox = TEST_WIDTH * test_part(), oy = TEST_HEIGHT * test_part(), size = 10.0f + 150.0f * test_part();
+		float w = 100.0f + 1000.0f * test_part(), reach = test_next(2) ? 10.0f : 100.0f;
+		for (i = 0; i < 3; i++)
+		{
+			t->x[i] = ox + size * (test_part() - 0.5f);
+			t->y[i] = oy + size * (test_part() - 0.5f);
+			t->w[i] = weighed ? 100.0f + 1000.0f * test_part() : w;
+			t->z[i] = 1000.0f;
+			t->fog[i] = 1.0f;
+			for (part = 0; part < 4; part++)
+			{
+				t->color[i][part] = !dark || k & 1 ? test_part() : 0.0f;
+				t->specular[i][part] = !dark || k & 2 ? test_part() : 0.0f;
+			}
+			for (stage = 0; stage < stages; stage++)
+			{
+				struct port_sampler const *s = &test_pixel.samplers[stage];
+				t->texture[i][stage][0] = reach * (test_part() - 0.3f) / (s->linear ? 1.0f : (float)s->width);
+				t->texture[i][stage][1] = reach * (test_part() - 0.3f) / (s->linear ? 1.0f : (float)s->height);
+				t->texture[i][stage][3] = 1.0f;
+			}
+		}
+	}
+	if (test_next(12) == 0)
+	{
+		float const odd = test_next(2) ? __builtin_nanf("") : 1.0e30f;
+		struct port_triangle *t = &test_triangles[test_next(TEST_TRIANGLES)];
+		unsigned const corner = test_next(3), of = test_next(stages);
+		t->texture[corner][of][test_next(2)] = odd;
+	}
+}
+
+/* ---- a draw of a random program */
+
+/* a register an input may read: a texel, most of the time */
+static unsigned test_register(void)
+{
+	static unsigned char const others[] = { 0, 1, 2, 3, 4, 4, 5, 12, 12, 12, 13, 13 };
+	return test_next(5) < 2 ? 8 + test_next(4) : others[test_next(12)];
+}
+
+/* four inputs: any mapping in one of four, else the number as it is */
+static DWORD test_inputs(unsigned alpha)
+{
+	DWORD out = 0;
+	int k;
+	for (k = 0; k < 4; k++)
+		out = out << 8 | (test_next(4) ? 0 : test_next(8)) << 5 | (alpha || test_next(5) == 0 ? 16u : 0u) | test_register();
+	return out;
+}
+
+static DWORD test_outputs(int alpha)
+{
+	static unsigned char const to[] = { 0, 12, 12, 13, 13, 8, 9, 4 };
+	DWORD ab = to[test_next(8)], cd = to[test_next(8)], sum = test_next(3) ? 12 : 0, out;
+	/* (each result a register of its own) */
+	if (cd == ab)
+		cd = 0;
+	if (sum == ab || sum == cd)
+		sum = 0;
+	out = cd | ab << 4 | sum << 8;
+	if (test_next(5) == 0)
+		out |= test_next(6) << 15;
+	if (!alpha && test_next(6) == 0 && !sum)
+		out |= 1u << (12 + test_next(2));
+	if (test_next(8) == 0)
+		out |= 1u << 14;
+	return out;
+}
+
+static void test_random_program(void)
+{
+	D3DPIXELSHADERDEF *p = &test_pixel.definition;
+	unsigned i, count = 1 + test_next(4), way = test_next(4), k;
+	memset(p, 0, sizeof(*p));
+	p->PSCombinerCount = 0x11000 | count;
+	for (i = 0; i < count; i++)
+	{
+		p->PSRGBInputs[i] = test_inputs(0);
+		p->PSAlphaInputs[i] = test_inputs(1);
+		p->PSRGBOutputs[i] = test_outputs(0);
+		p->PSAlphaOutputs[i] = test_outputs(1);
+		p->PSConstant0[i] = test_next(4) ? test_word() : 0;
+		p->PSConstant1[i] = test_next(4) ? test_word() : 0;
+		if (way < 2)
+		{
+			/* a light's: one product after another in R0 */
+			p->PSRGBInputs[i] = (i ? 0x0cu : 8 + test_next(4)) << 24 | (test_next(4) ? 8 + test_next(4) : 4) << 16;
+			p->PSAlphaInputs[i] = (i ? 0x1cu : 0x18 + test_next(4)) << 24 | (test_next(4) ? 0x18 + test_next(4) : 0x14) << 16;
+			p->PSRGBOutputs[i] = p->PSAlphaOutputs[i] = 0xc0;
+		}
+	}
+	if (way < 2 && count > 1 && test_next(3) == 0)
+	{
+		/* two lights' sum: the second stage adds a texel to the product */
+		p->PSRGBInputs[1] = 0x0c200020u | (8 + test_next(4)) << 8;
+		p->PSRGBOutputs[1] = 0xc00;
+	}
+	p->PSFinalCombinerInputsABCD = p->PSFinalCombinerInputsEFG = 0;
+	for (k = 0; k < 4; k++)
+		p->PSFinalCombinerInputsABCD = p->PSFinalCombinerInputsABCD << 8 | (test_next(4) ? 0 : 0x20) |
+			(test_next(4) ? 0 : 0x10) | (test_next(4) ? test_register() : 14 + test_next(2));
+	p->PSFinalCombinerInputsEFG = test_register() << 24 | test_register() << 16 |
+		(0x10u | (test_next(6) ? 0 : 0x20) | test_register()) << 8 | (test_next(4) ? 0x80u : test_next(8) << 5);
+	if (way < 3)
+	{
+		p->PSFinalCombinerInputsABCD = test_next(3) ? 0x0c : 0x0c1c0000 | test_next(2) * 0x0d;
+		p->PSFinalCombinerInputsEFG = test_next(3) ? 0x1c80 : 0x1880;
+	}
+}
+
+/* a random program over dark textures and colours, with any blend and
+   channels */
+static void test_random_draw(void)
+{
+	unsigned stages = 1 + test_next(4), stage;
+	int weighed = (int)test_next(2);
+	test_begin_draw();
+	test_random_program();
+	if (test_next(12) == 0)
+		test_random_alpha_test();
+	test_random_depth_and_stencil();
+	if (test_next(16))
+	{
+		static DWORD const from[] = { 1, 1, 0x302, 0x302, 0x302, 0x307, 0, 0x306, 0x8001, 0x304 };
+		static DWORD const to[] = { 1, 1, 1, 0x303, 0x303, 0x301, 0, 0x300, 0x302, 0x305 };
+		test_pixel.blend = 1;
+		test_pixel.source_factor = from[test_next(10)];
+		test_pixel.destination_factor = to[test_next(10)];
+		test_pixel.operation = test_next(6) ? 0x8006 : 0x8007 + test_next(5);
+		if (test_pixel.operation == 0x8009)
+			test_pixel.operation = 0x8006;
+		test_pixel.blend_color = test_word();
+	}
+	test_mask = test_next(2) ? 0xffffffu : test_next(4) ? 0xffffffffu : test_next(2) ? 0xff000000u : 0xff00ff00u;
+	test_pixel.fog = test_next(4) == 0;
+	D3D__RenderState[D3DRS_FOGCOLOR] = test_word();
+	for (stage = 0; stage < stages; stage++)
+	{
+		struct port_sampler *s = test_random_sampler(stage);
+		/* (the reads a pixel takes at most: port_sampler_spread) */
+		s->spread = test_next(2) ? 1 + test_next(4) : 0;
+		if (s->spread > 1)
+			s->mag_filter = s->min_filter = 2;
+		test_pixel.texture_modes[stage] = test_next(12) ? 1 : 4;
+	}
+	test_random_triangles(stages, weighed, 1);
+}
+
+#endif

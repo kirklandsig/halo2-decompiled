@@ -261,13 +261,10 @@ static long trigger_place(long place)
 	return place > 30 ? place : 0;
 }
 
-static void check_kind(int which)
+static void plug_in()
 {
-	const kind *k = &g_kinds[which];
 	int fds[2];
 	XINPUT_STATE state;
-	g_kind = k;
-	printf("NOTE %s: %ld steps to an axis, %ld to a trigger\n", k->name, k->maximum - k->minimum + 1, k->trigger ? k->trigger + 1 : 2);
 	socketpair(1, 1, 0, fds);
 	test_fill(g_said, 0, sizeof(g_said));
 	g_other = fds[1];
@@ -287,7 +284,11 @@ static void check_kind(int which)
 	TEST_CHECK("port_evdev_attach", "nothing is pushed or pressed before its first event", input_current_buttons_and_sticks(0) &&
 		pushed(STEP_FRONT) == 0 && pushed(STEP_LEFT) == 0 && pushed(TURN_LEFT) == 0 && pushed(TURN_UP) == 0 &&
 		pushed(LEFT_TRIGGER) == 0 && pushed(RIGHT_TRIGGER) == 0);
+}
 
+static void check_sticks(const kind *k)
+{
+	XINPUT_STATE state;
 	/* a pad's first report has all of its axes */
 	const int sticks[4] = { ABS_X, ABS_Y, k->right_x, k->right_y };
 	for (int i = 0; i < 4; i++)
@@ -325,9 +326,12 @@ static void check_kind(int which)
 		absolute(turn.first - up.first) <= step && absolute(right.first - turn.first) <= step);
 	printf("NOTE  sticks: the number at most %ld off, the push at most %.6f; it begins at %.4f of the way to the right, %.4f up; "
 		"one step of the pad is %.4f of it\n", number_off, worst, right.first, front.first, step);
+}
 
-	/* the triggers */
-	bool same = true, half = true;
+static void check_triggers(const kind *k)
+{
+	XINPUT_STATE state;
+	bool came = true, same = true, half = true;
 	if (k->trigger)
 	{
 		for (long value = 0; value <= k->trigger; value++)
@@ -352,17 +356,24 @@ static void check_kind(int which)
 		same = give(EV_KEY, BTN_TR2, 0, &state) && state.Gamepad.bAnalogButtons[7] == 0 && same;
 	}
 	TEST_CHECK("XInputGetState", "each place of a trigger past its rest is one of the console's 256, or a key all the way", came && same && half);
+}
 
-	/* the buttons the console's pad has and a bumper stands for */
+/* the buttons the console's pad has and a bumper stands for */
+static void check_black_and_white(const kind *k)
+{
+	XINPUT_STATE state;
 	const int black = k->bumpers ? BTN_TR : BTN_C, white = k->bumpers ? BTN_TL : BTN_Z;
 	bool buttons = give(EV_KEY, black, 1, &state) && state.Gamepad.bAnalogButtons[4] == 255 && state.Gamepad.bAnalogButtons[5] == 0;
 	buttons = give(EV_KEY, black, 0, &state) && buttons;
 	buttons = give(EV_KEY, white, 1, &state) && state.Gamepad.bAnalogButtons[5] == 255 && state.Gamepad.bAnalogButtons[4] == 0 && buttons;
 	buttons = give(EV_KEY, white, 0, &state) && state.Gamepad.bAnalogButtons[5] == 0 && buttons;
 	TEST_CHECK("XInputGetState", "black and white are the right and left bumper, or the console's pad's own two", buttons);
+}
 
+static void pull_out()
+{
 	XInputClose(g_reader);
-	close(fds[1]);
+	close(g_other);
 	for (long i = 0; i < 400 && input_current_buttons_and_sticks(0); i++)
 	{
 		Sleep(1);
@@ -371,13 +382,24 @@ static void check_kind(int which)
 	g_device = -1;
 }
 
+static void check_kind(const kind *k)
+{
+	g_kind = k;
+	printf("NOTE %s: %ld steps to an axis, %ld to a trigger\n", k->name, k->maximum - k->minimum + 1, k->trigger ? k->trigger + 1 : 2);
+	plug_in();
+	check_sticks(k);
+	check_triggers(k);
+	check_black_and_white(k);
+	pull_out();
+}
+
 int main()
 {
 	test_own_root();
 	TEST_CHECK("input_gamepads.cpp", "input_open_devices starts the input layer", input_open_devices());
 #ifdef HOST_IOCTL
 	for (int i = 0; i < KINDS; i++)
-		check_kind(i);
+		check_kind(&g_kinds[i]);
 #endif
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;

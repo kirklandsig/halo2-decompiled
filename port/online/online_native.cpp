@@ -12,13 +12,13 @@
    The callers (transport.cpp):
    - transport_update 0x8d7e0 (and transport_layer_create 0x8d690 at start-up)
      polls XNetGetEthernetLinkStatus every frame and tests only bit 0
-     (XNET_ETHERNET_LINK_ACTIVE). When it comes on, transport_start_network_libraries 0x8d840
-     calls XNetStartup with its parameters (12 bytes), WSAStartup(2.0) and
-     XOnlineStartup with a zeroed dword, in that order, and starts the
-     transport only when all three return 0; it cleans up what started
-     when one fails. When the bit goes off, transport_shutdown 0x8d970
-     releases the game's keys and calls XOnlineCleanup, WSACleanup and
-     XNetCleanup; no caller reads their results.
+     (XNET_ETHERNET_LINK_ACTIVE). When it comes on,
+     transport_start_network_libraries 0x8d840 calls XNetStartup with its
+     parameters (12 bytes), WSAStartup(2.0) and XOnlineStartup with a zeroed
+     dword, in that order, and starts the transport only when all three return
+     0; it cleans up what started when one fails. When the bit goes off,
+     transport_shutdown 0x8d970 releases the game's keys and calls
+     XOnlineCleanup, WSACleanup and XNetCleanup; no caller reads their results.
    Natively the link is up whenever the port has a host address (its
    settings, online_host.h) and the game's ports are not taken
    (port_is_taken): with no address (no running interface, or
@@ -69,11 +69,11 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
 
 /* The online service's start-up and clean-up (xonline.h): the service has
    nothing to start natively, so XOnlineStartup returns S_OK and
-   transport_start_network_libraries can start the transport. Every call past it still
-   answers offline (online_offline.cpp): sign-in fails, and the game frees
+   transport_start_network_libraries can start the transport. Every call past it
+   still answers offline (online_offline.cpp): sign-in fails, and the game frees
    the sign-in task (online_logon_add_user 0x6c8b0). Both go to the online
-   service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins'
-   recorded calls do. */
+   service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins' recorded
+   calls do. */
 static unsigned long port_online_startups;
 static unsigned long port_online_cleanups;
 

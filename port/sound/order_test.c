@@ -24,12 +24,10 @@
    end, in microseconds: the device's clock starts inside that call,
    after the output has opened), then DONE as the program ends. It
    builds for Linux and, with the port's Windows command, for Windows. */
-#define _GNU_SOURCE
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #ifdef __linux__
 #include <dirent.h>
 #endif
@@ -53,28 +51,6 @@ static int16_t third_left(unsigned i) { return (int16_t)(3500 + (i * 52361u) % 8
 static int16_t third_right(unsigned i) { return (int16_t)(3500 + (i * 81019u) % 9000u); }
 
 static int16_t first_sound[2 * long_frames], second_sound[2 * short_frames], third_sound[2 * long_frames];
-
-static void fill(int16_t *out, unsigned frames, int16_t (*left)(unsigned), int16_t (*right)(unsigned))
-{
-    for (unsigned i = 0; i < frames; ++i) {
-        out[2 * i] = left(i);
-        out[2 * i + 1] = right(i);
-    }
-}
-
-static uint64_t monotonic_us(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
-}
-
-static void pause_ms(unsigned ms)
-{
-    struct timespec wait = {ms / 1000, (long)(ms % 1000) * 1000000};
-    while (nanosleep(&wait, &wait))
-        ;
-}
 
 /* The process's threads, or -1 where the host does not list them. */
 static int threads(void)
@@ -120,12 +96,12 @@ static LPDIRECTSOUNDBUFFER play(int16_t *samples, unsigned frames)
 static LPDIRECTSOUND make(unsigned number, uint64_t *made)
 {
     LPDIRECTSOUND sound = NULL;
-    uint64_t asked = monotonic_us();
+    uint64_t asked = port_monotonic_us();
     if (DirectSoundCreate(NULL, &sound, NULL) != S_OK || !sound) {
         printf("FAIL no device %u\n", number);
         exit(1);
     }
-    *made = monotonic_us();
+    *made = port_monotonic_us();
     printf("OPEN %u %d %llu\n", number, sound_output_live(), (unsigned long long)(*made - asked));
     return sound;
 }
@@ -134,25 +110,25 @@ static LPDIRECTSOUND make(unsigned number, uint64_t *made)
 static void frames_for(unsigned ms)
 {
     for (unsigned spent = 0; spent < ms; spent += 50) {
-        pause_ms(ms - spent < 50 ? ms - spent : 50);
+        test_pause_ms(ms - spent < 50 ? ms - spent : 50);
         DirectSoundDoWork();
     }
 }
 
 static void release(LPDIRECTSOUND sound, unsigned number, uint64_t made)
 {
-    uint64_t start = monotonic_us();
+    uint64_t start = port_monotonic_us();
     IDirectSound_Release(sound);
-    uint64_t end = monotonic_us();
+    uint64_t end = port_monotonic_us();
     printf("RELEASED %u %d %llu\n", number, sound_output_live(), (unsigned long long)(end - start));
     printf("SESSION %u %llu\n", number, (unsigned long long)(start - made));
 }
 
 static int order(void)
 {
-    fill(first_sound, long_frames, first_left, first_right);
-    fill(second_sound, short_frames, second_left, second_right);
-    fill(third_sound, long_frames, third_left, third_right);
+    test_fill_pairs(first_sound, long_frames, first_left, first_right);
+    test_fill_pairs(second_sound, short_frames, second_left, second_right);
+    test_fill_pairs(third_sound, long_frames, third_left, third_right);
     print_threads("before");
     /* 1: the device, a second reference to it, a sound cut by the release */
     uint64_t made;
@@ -170,7 +146,7 @@ static int order(void)
     }
     frames_for(500);
     release(sound, 1, made);
-    pause_ms(300);
+    test_pause_ms(300);
     /* 2: the device again, a sound played whole */
     sound = make(2, &made);
     LPDIRECTSOUNDBUFFER b = play(second_sound, short_frames);
@@ -190,7 +166,7 @@ static int order(void)
         return 1;
     }
     frames_for(400);
-    printf("SESSION 3 %llu\n", (unsigned long long)(monotonic_us() - made));
+    printf("SESSION 3 %llu\n", (unsigned long long)(port_monotonic_us() - made));
     return 0;
 }
 

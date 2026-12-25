@@ -90,167 +90,163 @@ def summarise_fight(copy):
     return out
 
 
-def summarise(copy, names, seconds):
-    out = []
-    faults = [(t, l) for t, l in copy.lines if FAULT_RE.search(l)]
-    if copy.windows is not None:
-        out += summarise_windows(copy, names, seconds)
-        faults = []
+def rows(title, seen):
+    """A title and a line for each (time, text) of what was seen; nothing without any."""
+    return [title] + ["    %7.1f s  %s" % one for one in seen] if seen else []
+
+
+def summarise_end(copy, names, seconds):
+    """How a Linux copy ended: its fault, or the time limit's signal, with the calls that led there."""
+    faults = [(t, FAULT_RE.search(l)) for t, l in copy.lines if FAULT_RE.search(l)]
+    if copy.signalled and faults and int(faults[-1][1].group(1), 16) == TIME_SIGNAL:
+        ended = "still going when the run ended (%d s)" % seconds
+    elif faults:
+        ended = "stopped at %.1f s" % faults[0][0]
     else:
-        if copy.signalled and faults and int(FAULT_RE.search(faults[-1][1]).group(1), 16) == TIME_SIGNAL:
-            ended = "still going when the run ended (%d s)" % seconds
-        elif faults:
-            ended = "stopped at %.1f s" % faults[0][0]
+        ended = "ended at its own exit, status %s" % copy.status
+    out = ["copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames)]
+    if not faults:
+        return out
+    began, m = faults[0]
+    sig, ip, address = (int(g, 16) for g in m.groups())
+    out.append("  %s 0x%x at %s, address 0x%08x" % ("the time limit's signal" if sig == TIME_SIGNAL else "signal",
+                                                     sig, names.where(ip), address))
+    chain = []
+    for f in (FRAME_RE.search(l) for t, l in copy.lines if t >= began):
+        where = names.where(int(f.group(1), 16) - 1) if f else None
+        if f and (not chain or chain[-1] != where):
+            chain.append(where)
+    if chain:
+        out.append("  frame chain: " + " <- ".join(chain[:16]))
+    return out
+
+
+def games_of(states):
+    """The games in the log of a session's owner states: for each, when it began,
+    when it went to its results, and when it was back in the lobby, None for what this
+    run did not come to. In place of the second (when, state) for a game that was left with no results."""
+    games = []
+    for k, (began, state) in enumerate(states):
+        if state != SESSION_IN_GAME:
+            continue
+        after, last = (states[k + i] if k + i < len(states) else None for i in (1, 2))
+        if after is None or after[1] != SESSION_POST_GAME:
+            games.append((began, after, None))
         else:
-            ended = "ended at its own exit, status %s" % copy.status
-        out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
-    if faults:
-        t, line = faults[0]
-        m = FAULT_RE.search(line)
-        sig, ip, address = (int(g, 16) for g in m.groups())
-        out.append("  %s 0x%x at %s, address 0x%08x" % ("the time limit's signal" if sig == TIME_SIGNAL else "signal",
-                                                         sig, names.where(ip), address))
-        after = [l for tt, l in copy.lines if tt >= t]
-        chain = []
-        for l in after:
-            f = FRAME_RE.search(l)
-            if f:
-                w = names.where(int(f.group(1), 16) - 1)
-                if not chain or chain[-1] != w:
-                    chain.append(w)
-        if chain:
-            out.append("  frame chain: " + " <- ".join(chain[:16]))
-    if copy.screen_log:
-        out.append("  screens shown (the window manager's screen objects, each time they changed): %d"
-                   % len(copy.screen_log))
-        for t, shown in copy.screen_log:
-            out.append("    %7.1f s  %s" % (t, ", ".join(shown) or "none"))
-    if copy.state_log:
-        out.append("  the session's owner state (%s, each change): %d" % (SESSION_MANAGER, len(copy.state_log)))
-        for t, state in copy.state_log:
-            out.append("    %7.1f s  %s" % (t, Session.describe(state)))
-        if copy.lead_log:
-            out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s" % "; ".join(
-                "%s from %.1f s" % ("yes" if leads else "no", t) for t, leads in copy.lead_log))
-        if copy.house_log:
-            out.append("  the session as the copy has it (each change): %d" % len(copy.house_log))
-            for t, text in copy.house_log:
-                out.append("    %7.1f s  %s" % (t, text))
-        # each game: in the game, then the post-game state, then the pre-game state again
-        games = []
-        log = copy.state_log
-        for k, (t, state) in enumerate(log):
-            if state == SESSION_IN_GAME:
-                game = [t, None, None]
-                if k + 1 < len(log) and log[k + 1][1] != SESSION_POST_GAME:
-                    game[1] = log[k + 1]            # out of the game with no post-game state: (when, state)
-                if k + 1 < len(log) and log[k + 1][1] == SESSION_POST_GAME:
-                    game[1] = log[k + 1][0]
-                    if k + 2 < len(log) and log[k + 2][1] == SESSION_PRE_GAME:
-                        game[2] = log[k + 2][0]
-                games.append(game)
-        for k, (began, ended, lobby) in enumerate(games):
-            if isinstance(ended, tuple):
-                out.append("  game %d: in the game from %.1f s; out of it at %.1f s with no post-game state "
-                           "(the owner state then: %s), %.1f s in the game" % (
-                               k + 1, began, ended[0], Session.describe(ended[1]), ended[0] - began))
-                continue
-            out.append("  game %d: in the game from %.1f s; %s" % (
-                k + 1, began, "not ended in this run" if ended is None else
-                "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
-                    ended, ended - began, "not back in the lobby in this run" if lobby is None else
-                    "the lobby again from %.1f s" % lobby)))
-    out += summarise_fight(copy)
-    if copy.results_log:
-        out.append("  the results the post-game statistics screen shows (the game's own rows, %s, read while the "
-                   "screen is shown: each time it came up, and each change): %d" % (RESULTS_ROWS, len(copy.results_log)))
-        for t, line in copy.results_log:
-            out.append("    %7.1f s  %s" % (t, line))
-    if copy.planner:
-        presses = [(t, n) for t, n in copy.planner.notes if not n.startswith("screens:")]
-        if copy.planner.stopped is not None:
-            out.append("  plan: stopped at step %d of %d (%d done); presses and waits: %d" % (
-                copy.planner.stopped, len(copy.planner.steps), copy.planner.stopped - 1, len(presses)))
+            games.append((began, after[0], last[0] if last and last[1] == SESSION_PRE_GAME else None))
+    return games
+
+
+def summarise_session(copy):
+    """The session's states, who led it, who was in it, and each game."""
+    if not copy.state_log:
+        return []
+    out = rows("  the session's owner state (%s, each change): %d" % (SESSION_MANAGER, len(copy.state_log)),
+               [(t, Session.describe(state)) for t, state in copy.state_log])
+    if copy.lead_log:
+        out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s" % "; ".join(
+            "%s from %.1f s" % ("yes" if leads else "no", t) for t, leads in copy.lead_log))
+    out += rows("  the session as the copy has it (each change): %d" % len(copy.house_log), copy.house_log)
+    for number, (began, ended, lobby) in enumerate(games_of(copy.state_log), 1):
+        if isinstance(ended, tuple):
+            how = "out of it at %.1f s with no post-game state (the owner state then: %s), %.1f s in the game" % (
+                ended[0], Session.describe(ended[1]), ended[0] - began)
+        elif ended is None:
+            how = "not ended in this run"
         else:
-            out.append("  plan: %d of %d steps done; presses and waits: %d" % (
-                min(copy.planner.index, len(copy.planner.steps)), len(copy.planner.steps), len(presses)))
-        for t, n in presses:
-            out.append("    %7.1f s  %s" % (t, n))
-        if copy.planner.list_views:
-            out.append("  the title's list of profiles, read from the copy's memory each time the step acted:")
-            for t, text in copy.planner.list_views:
-                out.append("    %7.1f s  %s" % (t, text))
-        if copy.planner.guests_in:
-            out.append("  the guests: %s" % "; ".join("guest %d %s at %.1f s" % (g, how, t)
-                                                      for t, g, how in copy.planner.guests_in))
-        if copy.planner.account_views:
-            out.append("  the list of accounts, read from the copy's memory each time the step acted:")
-            for t, text in copy.planner.account_views:
-                out.append("    %7.1f s  %s" % (t, text))
-        if copy.planner.end_views:
-            out.append("  the pause list and the dialogs of the game's end, read from the copy's memory each time "
-                       "a step acted:")
-            for t, text in copy.planner.end_views:
-                out.append("    %7.1f s  %s" % (t, text))
-        if copy.planner.profile_taken:
-            what, when = copy.planner.profile_taken
-            item = copy.planner.profile_item
-            out.append("  profile: %s, at %.1f s%s" % (
-                ("a saved profile of the drive, taken from the title's list with no name asked" +
-                 (" (%s, %s %d%s)" % (item["name"], "the game's own cached profile" if (item["index"] >> 21) & 1
-                                       else "file", item["index"], ", by its name after %d move%s" % (
-                     copy.planner.profile_moves, "" if copy.planner.profile_moves == 1 else "s")
-                     if copy.planner.profile_name is not None else "")
-                  if item and item["index"] is not None else "") +
-                 (" (after B on the name screen and one move down: the focus started on the first item)"
-                  if copy.planner.profile_moved else "") +
-                 ("; the game signed it in at once with the account it remembers (the online task screen "
-                  "after A: the console's automatic sign-in)" if copy.planner.profile_signed_in else "") +
-                 ("; the first A signed it in at once with the account it remembers (the console's automatic "
-                  "sign-in), which ended in a dialog at %.1f s: Cancel, and the profile taken again (the game "
-                  "tries the automatic sign-in once a run)" % copy.planner.profile_auto_dialog
-                  if copy.planner.profile_auto_dialog is not None and copy.planner.profile_retaken else "")) if what == "kept"
-                else "a new one, made at the title (the name screen)", when,
-                "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
-    if copy.profiles_start is not None:
-        # what the game's own profile files say at the end (a profile signed in with no
-        # account forgets the one it remembered: player_slot_remember_gamertag with an empty name)
-        end = profile_accounts(os.path.join(copy.folder, "root"))
-        before = dict(copy.profiles_start)
-        changes = ["%s %s" % (n, "is new" if n not in before else "now remembers %s" % a if a else
-                              "forgot %s" % before[n]) for n, a in end if before.get(n) != a]
-        if copy.profiles_start or end:
-            out.append("  saved profiles (the game's profile files): at the start %s; at the end %s%s" % (
-                describe_accounts(copy.profiles_start), describe_accounts(end),
-                " (%s)" % "; ".join(changes) if changes else ", the same"))
-    steps = [(t, STEP_RE.search(l).group(1)) for t, l in copy.lines if STEP_RE.search(l)]
-    if steps:
-        out.append("  gamepad script steps: %d" % len(steps))
-    for t, s in steps:
-        out.append("    %7.1f s  %s" % (t, s))
+            how = "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
+                ended, ended - began, "not back in the lobby in this run" if lobby is None else "the lobby again from %.1f s" % lobby)
+        out.append("  game %d: in the game from %.1f s; %s" % (number, began, how))
+    return out
+
+
+def describe_profile(planner):
+    """Which saved profile a plan took, and how the game took that."""
+    out, item = "a saved profile of the drive, taken from the title's list with no name asked", planner.profile_item
+    if item and item["index"] is not None:
+        by_name = "" if planner.profile_name is None else ", by its name after %d move%s" % (
+            planner.profile_moves, "" if planner.profile_moves == 1 else "s")
+        out += " (%s, %s %d%s)" % (item["name"], "the game's own cached profile" if (item["index"] >> 21) & 1 else "file",
+                                   item["index"], by_name)
+    if planner.profile_moved:
+        out += " (after B on the name screen and one move down: the focus started on the first item)"
+    if planner.profile_signed_in:
+        out += ("; the game signed it in at once with the account it remembers (the online task screen after A: the "
+                "console's automatic sign-in)")
+    if planner.profile_auto_dialog is not None and planner.profile_retaken:
+        out += ("; the first A signed it in at once with the account it remembers (the console's automatic sign-in), which "
+                "ended in a dialog at %.1f s: Cancel, and the profile taken again (the game tries the automatic sign-in "
+                "once a run)" % planner.profile_auto_dialog)
+    return out
+
+
+def summarise_plan(copy):
+    """The plan's steps and presses, and what the planner read from the copy's memory."""
+    planner = copy.planner
+    if not planner:
+        return []
+    presses = [(t, n) for t, n in planner.notes if not n.startswith("screens:")]
+    steps = len(planner.steps)
+    if planner.stopped is not None:
+        title = "stopped at step %d of %d (%d done)" % (planner.stopped, steps, planner.stopped - 1)
+    else:
+        title = "%d of %d steps done" % (min(planner.index, steps), steps)
+    out = ["  plan: %s; presses and waits: %d" % (title, len(presses))] + rows(None, presses)[1:]
+    out += rows("  the title's list of profiles, read from the copy's memory each time the step acted:", planner.list_views)
+    if planner.guests_in:
+        out.append("  the guests: %s" % "; ".join("guest %d %s at %.1f s" % (g, how, t) for t, g, how in planner.guests_in))
+    out += rows("  the list of accounts, read from the copy's memory each time the step acted:", planner.account_views)
+    out += rows("  the pause list and the dialogs of the game's end, read from the copy's memory each time a step acted:",
+                planner.end_views)
+    if planner.profile_taken:
+        what, when = planner.profile_taken
+        out.append("  profile: %s, at %.1f s%s" % (
+            describe_profile(planner) if what == "kept" else "a new one, made at the title (the name screen)", when,
+            "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
+    return out
+
+
+def summarise_profile_files(copy):
+    """What the game's own profile files say at the end. (A profile signed in with no account
+    forgets the one it remembered: player_slot_remember_gamertag with an empty name.)"""
+    if copy.profiles_start is None:
+        return []
+    end = profile_accounts(os.path.join(copy.folder, "root"))
+    if not copy.profiles_start and not end:
+        return []
+    before = dict(copy.profiles_start)
+    changes = ["%s %s" % (n, "is new" if n not in before else "now remembers %s" % a if a else "forgot %s" % before[n])
+               for n, a in end if before.get(n) != a]
+    return ["  saved profiles (the game's profile files): at the start %s; at the end %s%s" % (
+        describe_accounts(copy.profiles_start), describe_accounts(end), " (%s)" % "; ".join(changes) if changes else ", the same")]
+
+
+def summarise_calls(copy, names):
+    """The online service calls that the trace showed, by the calls that led to each."""
     calls = {}
-    order = []
     for t, l in copy.lines:
         m = TRACE_RE.search(l)
-        if not m:
-            continue
-        name, count = m.group(1), int(m.group(3))
-        caller = tuple(int(a, 16) for a in re.findall(r"0x([0-9a-f]{8})", m.group(2)))
-        key = (name, caller)
-        if key not in calls:
-            calls[key] = [t, count]
-            order.append(key)
-        calls[key][1] = max(calls[key][1], count)
-    out.append("  online service calls (first call, name, calls the trace showed, the calls that led to it): %d"
-               % len(order))
-    for key in order:
-        t, count = calls[key]
-        out.append("    %7.1f s  %-38s %-12s from %s" % (
-            t, key[0], "%d" % count if count <= 16 else "at least %d" % count,
-            " <- ".join(names.where(a - 1 - copy.moved()) for a in key[1]) or "?"))
-    errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
-    if errors:
-        out.append("  the port's error lines (a port the copy could not bind): %d" % len(errors))
-        for t, l in errors:
-            out.append("    %7.1f s  %s" % (t, l[l.find("port online:"):]))
-    return out
+        if m:
+            caller = tuple(int(a, 16) for a in re.findall(r"0x([0-9a-f]{8})", m.group(2)))
+            first, most = calls.get((m.group(1), caller), (t, 0))
+            calls[m.group(1), caller] = first, max(most, int(m.group(3)))
+    title = "  online service calls (first call, name, calls the trace showed, the calls that led to it): %d" % len(calls)
+    return [title] + ["    %7.1f s  %-38s %-12s from %s" % (
+        t, name, "%d" % count if count <= 16 else "at least %d" % count,
+        " <- ".join(names.where(a - 1 - copy.moved()) for a in caller) or "?") for (name, caller), (t, count) in calls.items()]
+
+
+def summarise(copy, names, seconds):
+    """The lines that a run's summary has about one copy."""
+    out = summarise_end(copy, names, seconds) if copy.windows is None else summarise_windows(copy, names, seconds)
+    out += rows("  screens shown (the window manager's screen objects, each time they changed): %d" % len(copy.screen_log),
+                [(t, ", ".join(shown) or "none") for t, shown in copy.screen_log])
+    out += summarise_session(copy) + summarise_fight(copy)
+    out += rows("  the results the post-game statistics screen shows (the game's own rows, %s, read while the screen is "
+                "shown: each time it came up, and each change): %d" % (RESULTS_ROWS, len(copy.results_log)), copy.results_log)
+    out += summarise_plan(copy) + summarise_profile_files(copy)
+    steps = [(t, STEP_RE.search(l).group(1)) for t, l in copy.lines if STEP_RE.search(l)]
+    out += rows("  gamepad script steps: %d" % len(steps), steps)
+    out += summarise_calls(copy, names)
+    errors = [(t, l.strip()[l.strip().find("port online:"):]) for t, l in copy.lines if ERROR_RE.search(l)]
+    return out + rows("  the port's error lines (a port the copy could not bind): %d" % len(errors), errors)

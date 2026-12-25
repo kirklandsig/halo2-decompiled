@@ -1,7 +1,8 @@
 /* port: the host's part of the native networking for a Windows host
    (online_host_system.h; online_host.c has the part that every host shares,
-   online_host_posix.c is this file's twin): the game's socket calls on the system's socket library, its
-   error numbers, the host's interfaces and its random source.
+   online_host_posix.c is this file's twin): the game's socket calls on the
+   system's socket library, its error numbers, the host's interfaces and its
+   random source.
 
    Names. The game's objects define five socket calls with C linkage that
    the system's socket library exports too (the sockets' start-up,
@@ -852,7 +853,7 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
 }
 
 /* a datagram socket pointed at the other address, which sends nothing, is
-   given its own */
+   given the one it would send from */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	static const unsigned char far_port[2] = { 0, 9 };
@@ -939,34 +940,6 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	free(list);
 	dlclose(library);
 	return count;
-}
-
-/* four numbers of 0 to 255 with dots between them and nothing else, none
-   with a zero in front: what the POSIX host's own call takes */
-int port_net_host_ipv4(const char *text, unsigned char *address)
-{
-	unsigned char bytes[4];
-	int part;
-	for (part = 0; part < 4; part++)
-	{
-		unsigned int value = 0;
-		int digits = 0;
-		while (*text >= '0' && *text <= '9')
-		{
-			if (digits && !value)
-				return 0;
-			value = value * 10 + (unsigned int)(*text++ - '0');
-			if (++digits > 3 || value > 255)
-				return 0;
-		}
-		if (!digits || *text != (part < 3 ? '.' : 0))
-			return 0;
-		if (part < 3)
-			text++;
-		bytes[part] = (unsigned char)value;
-	}
-	memcpy(address, bytes, 4);
-	return 1;
 }
 
 unsigned int port_net_host_process(void)

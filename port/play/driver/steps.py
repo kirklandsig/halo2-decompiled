@@ -4,6 +4,7 @@ import math
 
 from driver import levels
 from driver.geometry import SPEED, flat, heading
+from driver.look import move_stick
 
 STEP, DODGE = 10, 16        # the ticks of a step, and of one to the side under fire
 STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # and how far each goes
@@ -40,7 +41,7 @@ class Steps:
         if not st:
             return []
         off = st["way"] - math.radians(yaw)
-        return [(0, "stick left %.3f %.3f" % (-math.sin(off), math.cos(off))),
+        return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))),
                 (max(1, st["t0"] + (DODGE + 6 if st.get("dodge") else STEP) - tick), "stick left 0 0")]
 
     def footing(self, pos, way, reach=STEP_WIDE):

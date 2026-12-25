@@ -89,6 +89,7 @@ intptr_t __cdecl _get_osfhandle(int file);
 #include "../../online/online_host.h"
 #include "../../online/online_host_system.h"
 
+#include "log_words.h"
 #include "new_process.h"
 #include "report.h"
 
@@ -943,7 +944,6 @@ static void part_start(void)
 
 /* how the last game went, by the lines it left in log.txt and window.txt
    beside the game's program. They may name folders, so only their kinds are told */
-#define FRAMES_WORDS " frames shown ("
 #define RATE_MOST 1000
 static unsigned long rates[RATE_MOST + 1]; /* how often a hundred of its pictures came so many a second */
 
@@ -963,9 +963,9 @@ static int count_lines(const char *own, const char *name, const char *const *wor
 		lines++;
 		for (i = 0; i < kinds; i++)
 			counts[i] += strstr(line, words[i]) != NULL;
-		if ((rate = strstr(line, FRAMES_WORDS)) != NULL)
+		if ((rate = strstr(line, LOG_FRAMES)) != NULL)
 		{
-			i = atoi(rate + sizeof(FRAMES_WORDS) - 1);
+			i = atoi(rate + sizeof(LOG_FRAMES) - 1);
 			rates[i < 0 ? 0 : i > RATE_MOST ? RATE_MOST : i]++;
 		}
 	}
@@ -973,21 +973,15 @@ static int count_lines(const char *own, const char *name, const char *const *wor
 	return lines;
 }
 
-/* the kinds of the log's lines, and words that are in each: lines of the game's
-   own (pc_check_test.py looks for them in the sources). The first is in every
-   game that begins, and in no look at the player's files, which has the same log
-   (launch_windows.c) */
+/* the kinds of the log's lines, and the words by which each is known (log_words.h).
+   The first is in every game that begins, and in no look at the player's files,
+   which has the same log (launch_windows.c) */
 enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 	FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
-	SILENT, SILENT_BY_ITSELF, KEYS, LOG_KINDS };
-static const char *const log_words[] = {"port runtime: this game's settings: ", "port windows: crash: exception",
-	"graphics: Vulkan backend on", "graphics: Vulkan backend off", "output: no sound device now",
-	"output: a sound device opened", "cannot bind the game's port", " is full: the ", "drives: the game may not write in ",
-	" is no longer there: its drive was unplugged", "The drive was unplugged, its network is down, or it is failing.",
-	"port runtime: a fixed place of the program was taken as it started", "'s fixed place (",
-	"port online: another program on this PC has the ports ", "the game's music is silent: ",
-	FRAMES_WORDS, "graphics: Vulkan backend on (llvmpipe", ", using silence", "silence, as no way to the speakers opened",
-	"map: \""};
+	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, LOG_KINDS };
+static const char *const log_words[] = {LOG_BEGAN, LOG_CRASH, LOG_BY_CARD, LOG_BY_PROCESSOR, LOG_LOST_SOUND, LOG_SOUND_BACK,
+	LOG_PORT_TAKEN, LOG_DISK_FULL, LOG_NOT_WRITABLE, LOG_FOLDER_GONE, LOG_DISK_FAILS, LOG_STARTED_AGAIN, LOG_NO_PLACE,
+	LOG_OTHER_PORTS, LOG_NO_MUSIC, LOG_FRAMES, LOG_BY_SOFTWARE, LOG_SILENT, LOG_SILENT_BY_ITSELF, LOG_KEYS, LOG_KEYS_FILE};
 
 /* whether its window opened, and whether it stopped at a fault or for want of
    a place in memory */
@@ -1080,6 +1074,10 @@ static void tell_sound_and_network(const unsigned long *log)
 		result(TO_KNOW, "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use "
 			"(%lu part%s of the line). log.txt, beside this program, names it and what would be right: look there for "
 			"\"is left out\".", log[KEYS], log[KEYS] == 1 ? "" : "s");
+	if (log[KEYS_FILE])
+		result(TO_KNOW, "The last game could use nothing of your file of keys, HALO2_PORT_WINDOW_MAP_FILE in settings.txt. See "
+			"whether it is there under just that name: Windows may hide the end of a name, so that a file shown as keys.txt is "
+			"keys.txt.txt.");
 	if (log[NO_MUSIC])
 		result(FAILED, "The last game had no music: this Windows has no decoder for it. On an edition with an N in its name, "
 			"install the Media Feature Pack from the optional features in Windows's settings.");
@@ -1223,7 +1221,6 @@ static void look_at_films(const char *copy)
    that is missing, an executable that is not the game's. Its lines name
    folders, so they are for the window alone. What it has against default.xbe
    names none, and look_at_executable tells it */
-#define DATA_WORDS "port link: game data: "
 #define EXECUTABLE_WORDS "the game's executable, default.xbe, "
 enum { EXECUTABLE_GOOD, EXECUTABLE_SHUT, EXECUTABLE_OTHER };
 
@@ -1256,9 +1253,9 @@ static int look_at_copy(const char *folder)
 		end = at + up_to(at, "\r\n");
 		while (*end == '\r' || *end == '\n')
 			*end++ = 0;
-		if (strncmp(at, DATA_WORDS, sizeof(DATA_WORDS) - 1) != 0)
+		if (strncmp(at, LOG_DATA, sizeof(LOG_DATA) - 1) != 0)
 			continue;
-		at += sizeof(DATA_WORDS) - 1;
+		at += sizeof(LOG_DATA) - 1;
 		if (strncmp(at, EXECUTABLE_WORDS, sizeof(EXECUTABLE_WORDS) - 1) == 0)
 		{
 			at += sizeof(EXECUTABLE_WORDS) - 1;
@@ -2381,11 +2378,11 @@ void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
 
 int port_net_host_scan(unsigned char *address)
 {
-	static const unsigned char zeros[4], far_host[4] = {192, 0, 2, 1};
+	static const unsigned char zeros[4];
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
 	unsigned char way_out[4];
 	int i, worth, best = 0, count = port_net_host_cards(cards, PORT_NET_CARDS_MAX);
-	int has_way_out = count > 0 && !port_net_host_way_to(far_host, way_out);
+	int has_way_out = count > 0 && !port_net_host_way_out(way_out);
 	for (i = 0; i < count; i++)
 	{
 		worth = port_net_interface_worth(cards[i].address, memcmp(cards[i].broadcast, zeros, 4) != 0,

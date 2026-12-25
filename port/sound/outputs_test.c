@@ -36,12 +36,8 @@
    "wait MS" waits that long after the close before the program ends (so a
    thread a library left behind runs while the program still does), and
    "limit SECONDS" ends the program with status 5 after that long, from a
-   thread that is running before anything else starts. (The Windows
-   start-up's own time limit starts its thread just before main, and under
-   Wine a program that ends while that thread is still starting is now
-   and then ended with a fault of Wine's own: 98 runs in 1,200 of a program
-   that ends at once, on a busy host. This one is never starting at the
-   end.) */
+   thread that is running before anything else starts: under Wine a program
+   that ends while a thread of its own is still starting can fault. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include <pthread.h>

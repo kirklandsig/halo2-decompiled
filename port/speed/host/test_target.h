@@ -1,0 +1,115 @@
+/* port/speed/host/test_target.h: a target and a depth buffer in a host test's
+   own memory, and the states that several tests draw with. */
+
+#ifndef PORT_SPEED_TEST_TARGET_H
+#define PORT_SPEED_TEST_TARGET_H
+
+#include <string.h>
+
+#include "../../graphics/graphics.h"
+
+/* WORDS as a target of 32-bit colours in rows */
+static struct port_target test_target_of(DWORD *words, unsigned width, unsigned height)
+{
+	struct port_target target;
+	memset(&target, 0, sizeof(target));
+	target.bits = (BYTE *)words;
+	target.width = width;
+	target.height = height;
+	target.pitch = width * 4;
+	target.format = 0x12;
+	return target;
+}
+
+/* WORDS as the depth buffer of a draw */
+static void test_depth_in(struct port_pixel_state *p, DWORD *words, unsigned width, unsigned height)
+{
+	p->depth_bits = (BYTE *)words;
+	p->depth_pitch = width * 4;
+	p->depth_width = width;
+	p->depth_height = height;
+}
+
+/* the levels of a sampler whose sizes, bytes a texel (0: compressed blocks)
+   and number of levels are set, one after another in its memory, a texel or a
+   block UNIT bytes; the bytes of them all */
+static DWORD test_levels_in_memory(struct port_sampler *s, unsigned unit)
+{
+	DWORD width = s->width, height = s->height, depth = s->depth, offset = 0;
+	unsigned level;
+	for (level = 0; level < s->mip_levels; level++)
+	{
+		struct port_sampler_level *m = &s->mips[level];
+		m->offset = offset;
+		m->width = width;
+		m->height = height;
+		m->depth = depth;
+		m->pitch = (s->bytes ? width : (width + 3) / 4) * unit;
+		m->slice = m->pitch * (s->bytes ? height : (height + 3) / 4);
+		m->size = m->slice * depth;
+		offset += m->size;
+		width = width > 1 ? width / 2 : 1;
+		height = height > 1 ? height / 2 : 1;
+		depth = depth > 1 ? depth / 2 : 1;
+	}
+	s->levels = s->mip_levels;
+	s->pitch = s->mips[0].pitch;
+	s->slice = s->mips[0].slice;
+	s->size = s->mips[0].size;
+	return offset;
+}
+
+/* the near and the far plane of the game's own draws */
+static void test_near_and_far(struct port_pixel_state *p)
+{
+	p->depth_near = 10.0f;
+	p->depth_near_test = 10.0f - 10.0f / 1024.0f;
+	p->depth_far = 16777215.0f;
+}
+
+/* the source weighed by its alpha, the target by the rest */
+static void test_blend_by_alpha(struct port_pixel_state *p)
+{
+	p->blend = 1;
+	p->source_factor = 0x302;
+	p->destination_factor = 0x303;
+	p->operation = 0x8006;
+}
+
+/* a number that changes evenly over the target: what it is at the first
+   corner, and what a pixel across and a pixel down add */
+struct test_plane
+{
+	double at, across, down;
+};
+
+static double test_plane_at(struct test_plane const *p, double x, double y)
+{
+	return p->at + p->across * x + p->down * y;
+}
+
+/* two triangles over the whole target, every corner at one distance: their
+   places alone */
+static void test_whole_target(struct port_triangle t[2], unsigned width, unsigned height)
+{
+	static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, low[6] = { 0, 0, 1, 0, 1, 1 };
+	unsigned k;
+	memset(t, 0, 2 * sizeof(*t));
+	for (k = 0; k < 6; k++)
+	{
+		t[k / 3].x[k % 3] = right[k] ? (float)width : 0.0f;
+		t[k / 3].y[k % 3] = low[k] ? (float)height : 0.0f;
+		t[k / 3].w[k % 3] = t[k / 3].fog[k % 3] = 1.0f;
+	}
+}
+
+/* a program whose last step gives the first colour and its alpha */
+static void test_first_colour_alone(struct port_pixel_state *p)
+{
+	p->on = p->program = 1;
+	p->definition.PSCombinerCount = 1;
+	p->definition.PSFinalCombinerInputsABCD = 4;
+	p->definition.PSFinalCombinerInputsEFG = 0x1400;
+}
+
+#endif

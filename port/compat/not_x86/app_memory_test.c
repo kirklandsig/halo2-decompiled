@@ -40,7 +40,7 @@ static void *save(void *unused)
 	__atomic_store_n(&saving, 0, __ATOMIC_RELEASE);
 	return unused;
 }
-void sound_lock(void) {}
+void sound_lock_and_mix(void) {}
 void sound_unlock(void) {}
 FILE *port_fopen(const char *name, const char *mode) { return fopen(name, mode); }
 

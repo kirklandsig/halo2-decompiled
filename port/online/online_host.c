@@ -9,9 +9,10 @@
    What differs between the hosts, their sockets above all, is in
    online_host_posix.c and online_host_windows.c, behind online_host_system.h;
    the headset is in voice_headset.c. Host code, built for the host's own
-   32-bit ABI; the game's side (online_native.h) and the tests call it. Built only when
-   PORT_ONLINE_NATIVE is defined: otherwise the object is empty and the offline
-   stand-ins answer every call. */
+   32-bit ABI; the game's side (online_native.h; online_offline.cpp for the
+   trace) and the tests call it. Built only when PORT_ONLINE_NATIVE is
+   defined: otherwise the object is empty and the offline stand-ins answer
+   every call. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -24,8 +25,27 @@
 #include <string.h>
 #include <time.h>
 
+#include "online_bytes.h"
 #include "online_host.h"
 #include "online_host_system.h"
+
+/* ---- the port's network settings, as they were read last ---- */
+
+static int port_net_settings_read;        /* 0: read them at the next call */
+static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set */
+static int port_net_address_found;
+static unsigned char port_net_address_bytes[4];
+static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
+static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
+static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was not set */
+static struct timespec port_net_scanned;
+static int port_net_address_missed;       /* no interface held it at the last look */
+static time_t port_net_address_missed_time;   /* and at none since this one */
+static int port_net_address_kept;         /* port_net_keep's */
+static int port_net_named_count;          /* the addresses of PORT_ONLINE_BROADCAST */
+static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];
+static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
+static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
 
 /* ---- the last failure ---- */
 
@@ -56,15 +76,13 @@ static struct
 	unsigned int set;                     /* and the base it belongs to */
 	int detail;
 } port_net_refused;
-static unsigned int port_net_base;        /* the settings', below */
-static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 
 unsigned long PORT_NET_CALL port_net_bind_reports(void) { return __atomic_load_n(&port_net_bind_failures, __ATOMIC_RELAXED); }
 
 void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address)
 {
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
-	unsigned host_port = address ? ((unsigned)address->port[0] << 8 | address->port[1]) : 0;
+	unsigned host_port = address ? port_read_be16(address->port) : 0;
 	char text[96];
 	if (port_net_refused.said && port_net_refused.set == port_net_base && port_net_refused.detail == detail)
 		return;
@@ -365,22 +383,7 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 	}
 }
 
-/* ---- the port's network settings ---- */
-
-static int port_net_settings_read;        /* 0: read them at the next call */
-static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set */
-static int port_net_address_found;
-static unsigned char port_net_address_bytes[4];
-static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
-static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was not set */
-static struct timespec port_net_scanned;
-static int port_net_address_missed;       /* no interface held it at the last look */
-static time_t port_net_address_missed_time;   /* and at none since this one */
-static int port_net_address_kept;         /* port_net_keep's */
-static int port_net_named_count;          /* the addresses of PORT_ONLINE_BROADCAST */
-static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];
-static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
-static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
+/* ---- the settings for broadcasts ---- */
 
 /* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a
    value that does not read whole is left out */
@@ -428,9 +431,8 @@ static struct timespec port_net_cards_looked;
 
 static void port_net_look_at_cards(void)
 {
-	static const unsigned char far_host[4] = { 192, 0, 2, 1 }; /* set aside for documents: nobody's */
 	port_net_card_count = port_net_host_cards(port_net_cards, PORT_NET_CARDS_MAX);
-	if (port_net_card_count <= 0 || port_net_host_way_to(far_host, port_net_way_out))
+	if (port_net_card_count <= 0 || port_net_host_way_out(port_net_way_out))
 		memset(port_net_way_out, 0, 4);
 	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
 }
@@ -460,7 +462,7 @@ void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
 		memset(card->broadcast, 0, 4);
 }
 
-int port_net_host_scan(unsigned char *address)
+int port_net_best_address(unsigned char *address)
 {
 	int i, best = 0;
 	port_net_look_at_cards();
@@ -490,20 +492,10 @@ static const struct port_net_card *port_net_card_of(const unsigned char *address
 	return NULL;
 }
 
-int port_net_host_holds(const unsigned char *address)
+int port_net_holds_address(const unsigned char *address)
 {
 	port_net_look_at_cards();
 	return port_net_card_of(address) != NULL;
-}
-
-void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast)
-{
-	const struct port_net_card *card;
-	port_net_look_at_cards();
-	card = port_net_card_of(address);
-	memset(broadcast, 0xff, 4);
-	if (card && !port_net_is_zero(card->broadcast))
-		memcpy(broadcast, card->broadcast, 4);
 }
 
 /* ---- the machine's name and its other addresses ---- */
@@ -545,8 +537,7 @@ static void port_net_take_address(void)
 	if (port_net_address_given)
 	{
 		memcpy(port_net_name, port_net_address_bytes, 4);
-		port_net_name[4] = (unsigned char)(port_net_base >> 8);
-		port_net_name[5] = (unsigned char)port_net_base;
+		port_write_be16(port_net_name + 4, port_net_base);
 		return;
 	}
 	{
@@ -575,7 +566,7 @@ static void port_net_take_address(void)
    way to. */
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 {
-	unsigned int port = address && address->family == PORT_NET_FAMILY_IPV4 ? (unsigned int)address->port[0] << 8 | address->port[1] : 0;
+	unsigned int port = address && address->family == PORT_NET_FAMILY_IPV4 ? port_read_be16(address->port) : 0;
 	if (port_net_base_error && port >= PORT_NET_PORT_BASE_DEFAULT + 1000 && port <= PORT_NET_PORT_BASE_DEFAULT + 1006)
 		return port_net_record(PORT_NET_ERROR_OTHER, port_net_base_error);
 	if (port_net_host_bind(s, address, 0))
@@ -599,8 +590,7 @@ static int port_net_claim_base(unsigned int base)
 		int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 		memset(&address, 0, sizeof(address));
 		address.family = PORT_NET_FAMILY_IPV4;
-		address.port[0] = (unsigned char)((base + ports[i]) >> 8);
-		address.port[1] = (unsigned char)(base + ports[i]);
+		port_write_be16(address.port, base + ports[i]);
 		if (s < 0 || port_net_host_bind(s, &address, 1))
 		{
 			if (s >= 0)
@@ -684,8 +674,7 @@ int PORT_NET_CALL port_net_base_refused(void)
 		return 0;
 	memset(&first, 0, sizeof(first));
 	first.family = PORT_NET_FAMILY_IPV4;
-	first.port[0] = (unsigned char)((PORT_NET_PORT_BASE_DEFAULT + 1000) >> 8);
-	first.port[1] = (unsigned char)(PORT_NET_PORT_BASE_DEFAULT + 1000);
+	port_write_be16(first.port, PORT_NET_PORT_BASE_DEFAULT + 1000);
 	port_net_host_set_last(PORT_NET_ERROR_OTHER, port_net_base_error);
 	port_net_report_bind(1000, &first);
 	port_net_host_set_last(reason, detail);
@@ -721,7 +710,7 @@ static void port_net_take_given(const char *text)
 	if (!said && !port_net_address_found)
 		fputs("port online: PORT_ONLINE_ADDRESS is no address (four numbers with points between them), so there is no system "
 			"link. Write one of this PC's there, or take the setting out: then the game chooses\n", stderr);
-	else if (!said && parsed[0] != 127 && !port_net_host_holds(parsed))
+	else if (!said && parsed[0] != 127 && !port_net_holds_address(parsed))
 		fputs("port online: this PC does not have the address that PORT_ONLINE_ADDRESS names now, so the others are not "
 			"found. Write its present one there, or take the setting out: then the game chooses\n", stderr);
 	said = 1;
@@ -748,7 +737,7 @@ void port_net_know_settings(void)
 		port_net_take_given(text);
 	else
 	{
-		port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
+		port_net_address_found = port_net_best_address(port_net_address_bytes) == 0;
 		clock_gettime(CLOCK_MONOTONIC, &port_net_scanned);
 		port_net_address_missed = 0;
 	}
@@ -769,15 +758,15 @@ static void port_net_look(time_t now)
 	unsigned char other[4];
 	if (!port_net_address_found)
 	{
-		port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
+		port_net_address_found = port_net_best_address(port_net_address_bytes) == 0;
 		port_net_address_missed = 0;
 		port_net_take_address();
 		return;
 	}
-	if (port_net_host_holds(port_net_address_bytes) || (port_net_address_kept && port_net_card_count > 0))
+	if (port_net_holds_address(port_net_address_bytes) || (port_net_address_kept && port_net_card_count > 0))
 	{
 		port_net_address_missed = 0;
-		if (port_net_address_kept || port_net_host_scan(other) || !memcmp(other, port_net_address_bytes, 4))
+		if (port_net_address_kept || port_net_best_address(other) || !memcmp(other, port_net_address_bytes, 4))
 			return;
 	}
 	else
@@ -1079,10 +1068,10 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	head[bytes && shown > 0 ? shown * 2 : 0] = 0;
 	if (peer && peer->family == PORT_NET_FAMILY_IPV4)
 		snprintf(where, sizeof(where), "%u.%u.%u.%u:%u", peer->address[0], peer->address[1], peer->address[2],
-			peer->address[3], (unsigned)peer->port[0] << 8 | peer->port[1]);
+			peer->address[3], port_read_be16(peer->port));
 	else
 		snprintf(where, sizeof(where), "%s:%u", peer ? "ipv6" : "?",
-			peer ? ((unsigned)peer->port[0] << 8 | peer->port[1]) : 0u);
+			peer ? port_read_be16(peer->port) : 0u);
 	failed[0] = 0;
 	if (result < 0)
 		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());

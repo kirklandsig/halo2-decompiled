@@ -318,8 +318,8 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
                         count != ours or table[0][7].startswith("the port's") != ours:
                     return failed("replaced: %s: the game's definition is %s, the program says %r, the count is %d of 1, %s" % (
                         what, kind, said, count, table[0][6:]))
-    return passed("replaced: a port file's function in the place of the game's with a decorated name: the program calls it in either "
-          "order of the objects, with %s, and is counted so; without the mark the first one is taken" % " and with ".join(tools))
+    return passed("replaced: a port file's function in the place of the game's with a decorated name: the program calls it in "
+          "either order of the objects, with %s, and is counted so; without the mark the first one is taken" % " and with ".join(tools))
 
 
 RUNTIME_GAME = source("runtime_game_test.cpp")
@@ -327,122 +327,100 @@ RUNTIME_GAME = source("runtime_game_test.cpp")
 RUNTIME_HOST = source("runtime_host_test.c")
 
 
-def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
-    """The game's C runtime calls (port/link.py's game_runtime_plan): a game file (RUNTIME_GAME) calls each name
-    port/link/game_runtime.c defines, and port/link.py's plan points its
-    calls at the file's definitions. Linked so and run, each call must
-    give the meaning the game relies on, with the stack pointer the same
-    after it, and the game object's copy must name none of them plainly;
-    the names no run reaches must each give the host library's own result
-    (RUNTIME_HOST, built as the port's C files are and linked beside)."""
-    rdir = fresh(out / "runtime")
-    game, gobj = rdir / "runtime-game.cpp", rdir / "runtime-game.o"
-    game.write_text(RUNTIME_GAME)
-    # a Linux-named build (GCC, clang's linux target): the game file's tests of that build's own names, and game_runtime.c's
-    # part for them, as port/link.py turns it on (game_runtime_defines)
-    linux_defs = [] if ms_names else [link.GAME_RUNTIME_LINUX_DEFINE]
-    q = link.run(list(compile_cmd) + (["-DPORT_TEST_LINUX_NAMES"] if linux_defs else []) +
-                 ["-c", "-o", rel(gobj), rel(game)])
-    if q.returncode != 0:
-        return failed("runtime: the game file does not compile: %s" % q.stderr[-500:])
-    src = ROOT / "port" / "link" / "game_runtime.c"
-    pobj = rdir / "game_runtime.o"
-    # built as port/link.py builds the port's C files (build_port_sources), in SSE2 arithmetic as its default --host-fp has
-    # them: the form whose copy of a wrapper's arguments took them for 16-byte aligned (the host reference file below keeps
-    # the plain command, x87's: it is the test's own, called from the game file's 4-byte-aligned stack too)
-    hcmd = link.folder_c_command("port/link") or (
-        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
-    pcmd = link.with_host_fp(hcmd, "sse")
-    q = link.run(pcmd + linux_defs + ["-c", "-o", rel(pobj), rel(src)])
-    if q.returncode != 0:
-        return failed("runtime: port/link/game_runtime.c does not compile: %s" % q.stderr[-500:])
-    # the host library's own functions, the reference for the names no run reaches
-    hsrc, hobj = rdir / "runtime-host.c", rdir / "runtime-host.o"
-    hsrc.write_text(RUNTIME_HOST)
-    q = link.run(hcmd + linux_defs + ["-c", "-o", rel(hobj), rel(hsrc)])
-    if q.returncode != 0:
-        return failed("runtime: the host reference file does not compile: %s" % q.stderr[-500:])
-    built = [{"file": rel(game), "status": "built", "object": rel(gobj)}]
-    port_built = [{"file": rel(src), "status": "built", "object": rel(pobj)}]
-    tables = dict((r["object"], link.read_symbols(ROOT / r["object"])) for r in built + port_built)
-    defined = sorted(n[len(link.GAME_RUNTIME_PREFIX):] for n, t, size in tables[rel(pobj)]
-                     if t in link.STRONG_TYPES and n.startswith(link.GAME_RUNTIME_PREFIX))
-    host = link.Host()
-    rows, renames = link.game_runtime_plan(tables, built, port_built, host)
-    planned = dict((r[0], r) for r in rows)
-    named = set(n for n, t, size in tables[rel(gobj)] if t in link.UNDEF_TYPES)
-    # the names the game file reaches only through its compiler's own code may be missing from a Linux-named build's object:
-    # atexit (that build registers a static object's destructor through __cxa_atexit) and memcpy (GCC copies the aggregate
-    # inline); the port's compiler calls both, as the game's objects do
+class RuntimeCalls:
+    """A game file that calls each C library function port/link/game_runtime.c defines for the game (RUNTIME_GAME), that file, and
+    the host library's own functions to hold the answers to (RUNTIME_HOST); defined, the names the file defines; tested and
+    absent, those the game file's object asks for, and those it does not."""
+
+    def __init__(self, case):
+        self.case, self.link, self.folder = case, case.link, fresh(case.out / "runtime")
+        link, folder = self.link, self.folder
+        # a Linux-named build has tests of its own names, and the file a part for them, as link.py turns it on
+        linux = [] if case.ms_names else [link.GAME_RUNTIME_LINUX_DEFINE]
+        self.game = case.compiled(folder, "game.cpp", RUNTIME_GAME, ["-DPORT_TEST_LINUX_NAMES"] if linux else [])
+        # in SSE2 arithmetic, as link.py builds it; the host's answers in the plain command's, since the game file calls that one
+        # from its own stack too, which is aligned to 4 bytes
+        plain = link.folder_c_command("port/link") or case.cc + link.PORT_C_FLAGS
+        self.source = "port/link/game_runtime.c"
+        self.port = case.built(link.with_host_fp(plain, "sse") + linux, folder / "game_runtime.o", ROOT / self.source)
+        (folder / "host.c").write_text(RUNTIME_HOST)
+        self.host = case.built(plain + linux, folder / "host.o", folder / "host.c")
+        self.tables = dict((rel(obj), link.read_symbols(obj)) for obj in (self.game, self.port))
+        prefix = link.GAME_RUNTIME_PREFIX
+        self.defined = sorted(n[len(prefix):] for n, t, _ in self.tables[rel(self.port)] if t in link.STRONG_TYPES and n.startswith(prefix))
+        asked = set(n for n, t, _ in self.tables[rel(self.game)] if t in link.UNDEF_TYPES)
+        self.tested, self.absent = ([n for n in self.defined if (n in asked) == there] for there in (True, False))
+
+    def plan(self):
+        """(which file answers each name by link.py's plan, the renames it asks for)"""
+        row = lambda file, obj: {"file": file, "status": "built", "object": rel(obj)}
+        rows, renames = self.link.game_runtime_plan(self.tables, [row(rel(self.folder / "game.cpp"), self.game)],
+                                                    [row(self.source, self.port)], self.link.Host())
+        return dict((r[0], r[4]) for r in rows), renames
+
+    def program(self, renames):
+        """(the program linked by the plan, the names of the C library its game object still asks for plainly)"""
+        link, objects = self.link, [self.game, self.port, self.host]
+        keys = [rel(obj) for obj in objects]
+        tables = dict((key, link.read_symbols(ROOT / key)) for key in keys)
+        copies, _ = link.rename_objects(objects, keys, tables, link.link_name_map(tables)[0], self.folder / "objects", 1, None, renames)
+        left = sorted(n for n, t, _ in link.read_symbols(copies[0]) if t in link.UNDEF_TYPES and n in self.tested)
+        return self.case.linked(self.folder / "runtime.elf", copies), left
+
+
+def runtime_answers(text):
+    """{a name: (ok or FAIL, how many calls, the stack pointer the same or differs, more words)} of the program's lines"""
+    return dict((name, (good, int(calls), stack, more)) for name, good, calls, stack, more in re.findall(
+        r"^(\w+) (ok|FAIL) calls (\d+) sp (same|differs) ?(.*)$", text, re.M))
+
+
+def runtime_faults(tested, answers, text, began):
+    """What is wrong with the answers, and with what three of the calls do beside: the time, printf's line and atexit's order."""
+    faults = ["%s: %s" % (n, answers.get(n)) for n in tested if answers.get(n, ("",) * 4)[::2] != ("ok", "same")]
+    if "time" in tested and "time" in answers:
+        said = re.match(r"\d+", answers["time"][3])
+        if not said or abs(int(said.group(0)) - began) > 10:
+            faults.append("time: %r, the host's clock says %d" % (answers["time"][3], began))
+    if "printf" in tested and text.count("runtime printf says halo\n") != 2:
+        faults.append("printf: the line written %d times (expected twice, the game's and the host's)" % text.count("runtime printf says halo\n"))
+    ran = re.findall(r"atexit ran (\w+)", text)
+    if {"atexit", "__cxa_atexit"} & set(tested) and ran != ["second", "first"]:
+        faults.append("atexit: the destructors ran %s (expected second, then first)" % ran)
+    return faults
+
+
+def check_runtime(case, link, compiler, ms_names):
+    """The game's C runtime calls (game_runtime_plan): linked by the plan, each call of the game file reaches port/link's
+    definition, gives the meaning the game relies on, and leaves the stack pointer as it was; the names no run of the game
+    reaches give the host library's own answers."""
+    calls = RuntimeCalls(case)
+    planned, renames = calls.plan()
+    # names a Linux-named build's object may lack; the port's compiler calls each, as the game's objects do
     own_code = {"atexit": "a static object's destructor registers through __cxa_atexit there",
                 "memcpy": "the compiler copies the aggregate inline"}
     if compiler == "gcc":
-        # GCC expands port/compat/math.h's inline float form (floor in double), as the port's compiler does; clang's linux
-        # target calls the library's floorf
         own_code["floorf"] = "GCC expands port/compat/math.h's inline float form, floor in double"
-    absent = [n for n in defined if n not in named]
-    tested = [n for n in defined if n in named]
-    wrong = [n for n in tested if planned.get(n, [None] * 5)[4] != rel(src)]
-    if not defined or wrong or any(n not in own_code or ms_names for n in absent):
-        return failed("runtime: port/link/game_runtime.c defines %s; the game file names %s; the plan points %s "
-                      "elsewhere" % (defined, sorted(set(defined) & named), wrong))
-
-    def linked(mode, maps):
-        objects = [gobj, pobj, hobj]
-        keys = [rel(o) for o in objects]
-        tabs = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-        names, _ = link.link_name_map(tabs)
-        objects, _ = link.rename_objects(objects, keys, tabs, names, rdir / ("objects-" + mode), 1, None, maps)
-        image = rdir / ("runtime-%s.elf" % mode)
-        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects])
-        if q.returncode != 0 or not image.exists():
-            return None, objects, "the %s link failed: %s" % (mode, q.stderr[-500:])
-        return image, objects, ""
-
-    def results(text):
-        got = {}
-        for line in text.splitlines():
-            m = re.match(r"^(\w+) (ok|FAIL) calls (\d+) sp (same|differs)(?: (.*))?$", line)
-            if m:
-                got[m.group(1)] = (m.group(2), int(m.group(3)), m.group(4), (m.group(5) or "").strip())
-        return got
-
-    # the plan's link: the game object's calls go to the port's definitions
-    image, objects, why = linked("defined", renames)
-    if image is None:
-        return failed("runtime: " + why)
-    left = sorted(n for n, t, size in link.read_symbols(objects[0]) if t in link.UNDEF_TYPES and n in tested)
-    t_run = time.time()
-    r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL, cwd=str(rdir))
-    text = r.stdout.decode("latin-1")
-    got = results(text)
-    bad = []
-    for n in tested:
-        g = got.get(n)
-        if g is None or g[0] != "ok" or g[2] != "same":
-            bad.append("%s: %s" % (n, g))
-    if "time" in tested and got.get("time"):
-        try:
-            if abs(int(got["time"][3].split()[0]) - t_run) > 10:
-                bad.append("time: %s, the host's clock says %d" % (got["time"][3], t_run))
-        except ValueError:
-            bad.append("time: %r" % (got["time"][3],))
-    # printf: the game's call and the host's each wrote the line, through the host's standard output
-    if "printf" in tested and text.count("runtime printf says halo\n") != 2:
-        bad.append("printf: the line written %d times (expected twice)" % text.count("runtime printf says halo\n"))
-    if ("atexit" in tested or "__cxa_atexit" in tested) and \
-            re.findall(r"atexit ran (\w+)", text) != ["second", "first"]:
-        bad.append("atexit: the destructors ran %s (expected second, then first)" % re.findall(
-            r"atexit ran (\w+)", text))
-    if r.returncode != 0 or "done" not in text or bad or left:
-        return failed("runtime: exit %d; %s%s" % (r.returncode, "; ".join(bad) or "no line bad",
-                                                     "; the game object's copy still names %s" % left if left else ""))
-
-    for n in tested:
-        g = got[n]
-        print("ok   runtime: %-8s through port/link/game_runtime.c, %d call%s, the stack pointer the same%s" % (
-            n, g[1], "" if g[1] == 1 else "s", " (%s)" % g[3] if g[3] else ""))
-    for n in absent:
+    elsewhere = [n for n in calls.tested if planned.get(n) != calls.source]
+    if not calls.defined or elsewhere or any(ms_names or n not in own_code for n in calls.absent):
+        return failed("runtime: %s defines %s; the game file does not name %s; the plan points %s elsewhere" % (
+            calls.source, calls.defined, calls.absent, elsewhere))
+    program, left = calls.program(renames)
+    began = time.time()
+    run = subprocess.run([str(program)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL, cwd=str(calls.folder))
+    text = run.stdout.decode("latin-1")
+    answers = runtime_answers(text)
+    faults = runtime_faults(calls.tested, answers, text, began)
+    if run.returncode or "done" not in text:
+        faults.append("exit %d, %r" % (run.returncode, text[-200:]))
+    if left:
+        faults.append("the game object's copy still names %s" % left)
+    if faults:
+        return failed("runtime: " + "; ".join(faults))
+    for n in calls.tested:
+        _, count, _, more = answers[n]
+        print("ok   runtime: %-8s through %s, %d call%s, the stack pointer the same%s" % (
+            n, calls.source, count, "" if count == 1 else "s", " (%s)" % more if more else ""))
+    for n in calls.absent:
         print("ok   runtime: %-8s not named by this Linux-named build's game object (%s)" % (n, own_code[n]))
-    return passed("runtime: %d names port/link/game_runtime.c defines, each the game object's call (none left plain "
-                  "in its copy)" % len(tested))
+    return passed("runtime: %d names %s defines, each the game object's call (none left plain in its copy)" % (
+        len(calls.tested), calls.source))

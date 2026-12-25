@@ -60,9 +60,10 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import network_away_test as away                  # noqa: E402  (the private networks, the program)
+import private_network                             # noqa: E402
+import whole_game                                  # noqa: E402
+from network_away_test import WALKS                # noqa: E402
 
-ROOT = away.ROOT
 NAMES = ("host", "client") + tuple("client%d" % k for k in range(2, 16))
 ADDRESS = "203.0.113.%d"                          # 11 and up
 HOME = "198.51.100.%d"                            # in_homes: 11 and up, a home's own network, the same in each
@@ -178,7 +179,7 @@ def relay(args, names, out):
 # ---- what the copies had ----
 
 def samples_of(path, slots=4):
-    """A copy's samples (system_link_game_test.cpp's s_host_samples, or
+    """A copy's samples (system_link_game_test_walk.h's s_host_samples, or
     full_house_test.cpp's with 16 slots): for each player, the times and
     the places."""
     with open(path, "rb") as f:
@@ -248,16 +249,14 @@ def network(args, names, work, run, vpn=False):
     spread, loss, swap and seed), and run() with each one's holder and the
     relay's process; the relay's account in work/relay.json. With vpn each
     name is at a home of its own (in_homes)."""
-    away.sh("ip link set lo up")
+    private_network.sh("ip link set lo up")
     holders, between = {}, None
     try:
         for number, name in enumerate(names):
-            holders[name] = subprocess.Popen(["unshare", "-n", "sh", "-c", "echo; exec cat"], stdin=subprocess.PIPE,
-                                             stdout=subprocess.PIPE)
-            holders[name].stdout.readline()
-            away.sh("ip link add %s-end type veth peer name %s-card; ip link set %s-end up promisc on; ip link set %s-card netns %d"
+            holders[name] = private_network.start()
+            private_network.sh("ip link add %s-end type veth peer name %s-card; ip link set %s-end up promisc on; ip link set %s-card netns %d"
                     % (name, name, name, name, holders[name].pid))
-            away.sh("ip link set lo up; ip link set %s-card name card0; " % name + (
+            private_network.sh("ip link set %s-card name card0; " % name + (
                 in_homes(number, len(names)) if vpn else
                 "ip addr add %s/26 brd 203.0.113.63 dev card0; ip link set card0 up" % (ADDRESS % (11 + number))), holders[name])
         between = subprocess.Popen(
@@ -271,9 +270,7 @@ def network(args, names, work, run, vpn=False):
         if between and between.poll() is None:
             between.terminate()
             between.wait()
-        for holder in holders.values():
-            holder.stdin.close()
-            holder.wait()
+        private_network.end(holders.values())
 
 
 def ended(between, work):
@@ -307,20 +304,12 @@ def play(args, program, work, names, holders, between):
     for number, name in enumerate(names):
         folder = os.path.join(work, name)
         os.makedirs(folder)
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-        for setting in ("HALO2_PORT_XBE", "PORT_ONLINE_TRACE_PACKETS"):
-            if os.environ.get(setting):
-                env[setting] = os.environ[setting]
-        env.update(LC_ALL="C", HALO2_PORT_ROOT=os.path.join(folder, "root"), HALO2_PORT_GAMEPADS="0",
-                   HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
+        env = whole_game.copy_environment(folder, "HALO2_PORT_XBE", "PORT_ONLINE_TRACE_PACKETS")
+        env.update(HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
                    PORT_TEST_MAP_SECONDS=str(args.map_seconds), PORT_TEST_MEMBERS=str(len(names)), PORT_TEST_SECOND_GAME="0",
                    PORT_TEST_TIME_LIMIT="0", PORT_TEST_KEEP_SAMPLES="1", PORT_TEST_CLIENT=str(number))
         words = ["host", exchange, "0", args.map] if name == "host" else ["client", exchange]
-        with open(os.path.join(folder, "output.txt"), "w") as output:
-            copies.append((name, folder, subprocess.Popen(
-                ["nsenter", "--net=/proc/%d/ns/net" % holders[name].pid, "--", program] + words, cwd=folder, env=env,
-                stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)))
+        copies.append((name, folder, whole_game.start_copy(private_network.enter(holders[name]) + [program] + words, folder, env)))
 
     def running():
         return all(p.poll() is None for _, _, p in copies)
@@ -338,16 +327,12 @@ def play(args, program, work, names, holders, between):
         len(names), args.delay, args.spread, args.loss, args.swap, os.getloadavg()[0]))
     texts = {}
     for name, folder, copy in copies:
-        try:
-            code = copy.wait(timeout=max(1, limit - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            copy.terminate()
-            code = "none by the time limit (%s)" % copy.wait()
-        text = texts[name] = away.text_of(folder)
+        code = whole_game.end_of(copy, limit - time.monotonic())
+        text = texts[name] = whole_game.output_of(folder)
         starts, stops = (text.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup"))
         checks = [l for l in text.splitlines() if l.endswith("checks pass")]
         failed = [l for l in text.splitlines() if l.startswith("FAIL")]
-        judged = [l for l in failed if not any(w in l for w in away.WALKS)]
+        judged = [l for l in failed if not any(w in l for w in WALKS)]
         whole = bool(checks) and code in (0, 1) and not judged and starts == 1 and stops == 0
         good = good and whole
         print("  %s: %s%s%s" % (name, checks[-1].split(") ", 1)[-1] if checks else "no end, exit %s: %s" % (code, text.strip()[-400:]),
@@ -417,23 +402,19 @@ def main():
         return relay(args, NAMES[:args.copies], args.relay)
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
-    args.map = args.map or away.load("online_system_link_game_test", "system_link_game_test.py").first_multiplayer_map(
-        os.path.join(args.drive_d, "maps"))
-    work = os.path.join(ROOT, "build", "port", args.tag, args.name)
+    args.map = args.map or whole_game.first_multiplayer_map(os.path.join(args.drive_d, "maps"))
+    work = os.path.join(whole_game.ROOT, "build", "port", args.tag, args.name)
     if args.built:
         work, names = os.path.join(work, "run"), NAMES[:args.copies]
         return network(args, names, work, lambda holders, between: play(args, args.built, work, names, holders, between))
-    program = away.build(args, work, "poor network test")
+    program = whole_game.build_quietly(args, work, "poor network test", "system_link_game_test.cpp")
     if program is None:
         return 1
     status = 0
     for delay, loss in GRID if args.grid else [(args.delay, args.loss)]:
         shutil.rmtree(os.path.join(work, "run"), ignore_errors=True)
         os.makedirs(os.path.join(work, "run"))
-        words = [w for w in sys.argv[1:] if w != "--grid"]
-        if args.grid:
-            words += ["--delay", str(delay), "--loss", str(loss)]
-        status |= subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--built", program] + words).returncode
+        status |= private_network.start_again(__file__, ["--built", program, "--delay", str(delay), "--loss", str(loss)])
     return 1 if status else 0
 
 

@@ -190,7 +190,7 @@ void sound_stream_release(LPDIRECTSOUNDSTREAM s)
 /* sound_driver_dispose calls slot 1 before forgetting the stream. */
 static void METHOD release(LPDIRECTSOUNDSTREAM s)
 {
-    sound_lock();
+    sound_lock_and_mix();
     sound_stream_release(s);
     sound_unlock();
 }
@@ -201,7 +201,7 @@ static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 {
     if (!out)
         return E_FAIL;
-    sound_lock();
+    sound_lock_and_mix();
     DWORD flags = !s->closing && !s->flushing && s->count < s->capacity ? DSSTREAMSTATUS_READY : 0;
     if (s->pause)
         flags |= DSSTREAMSTATUS_PAUSED;
@@ -218,7 +218,7 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
 {
     if (!in || out || !PORT_LOAD(LPVOID, in->pvBuffer) || !in->dwMaxSize)
         return E_FAIL;
-    sound_lock();
+    sound_lock_and_mix();
     struct sound_span samples = sound_span(&s->format, PORT_LOAD(LPVOID, in->pvBuffer), in->dwMaxSize);
     if (s->closing || s->flushing || s->count >= s->capacity || !samples.frames) {
         sound_unlock();
@@ -260,7 +260,7 @@ static HRESULT METHOD submit(LPDIRECTSOUNDSTREAM s, XMEDIAPACKET *in, XMEDIAPACK
    up to that boundary still plays, and more data can arrive immediately. */
 static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
 {
-    sound_lock();
+    sound_lock_and_mix();
     s->end_of_segment = 1;
     sound_unlock();
 }
@@ -269,7 +269,7 @@ static void METHOD discontinuity(LPDIRECTSOUNDSTREAM s)
    Nonzero completion status keeps sound_driver_stream_callback from refilling. */
 static void METHOD flush(LPDIRECTSOUNDSTREAM s)
 {
-    sound_lock();
+    sound_lock_and_mix();
     discard_remaining(s);
     sound_stream_notify();
     sound_unlock();
@@ -335,7 +335,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     s->flags = desc->dwFlags;
     s->capacity = desc->dwMaxAttachedPackets;
     s->end_of_segment = 1;
-    sound_lock();
+    sound_lock_and_mix();
     s->next = sound->streams;
     sound->streams = s;
     *out = PORT_STORE(s);
@@ -347,7 +347,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
-    sound_lock();
+    sound_lock_and_mix();
     s->pause = pause;
     sound_unlock();
 }
@@ -358,7 +358,7 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)
 {
-    sound_lock();
+    sound_lock_and_mix();
     s->end_of_segment = 1;
     if (s->first && !s->flushing) {
         uint64_t ticks = flags & DSSTREAMFLUSHEX_ENVELOPE ? s->envelope.dwRelease : 0;
@@ -393,7 +393,7 @@ void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
 ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
-    sound_lock();
+    sound_lock_and_mix();
     s->pitch = pitch;
     s->player.step = sound_rate(pitch);
     sound_unlock();
@@ -425,7 +425,7 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
 ENTRY(IDirectSoundStream_SetFilter, 8);
 void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDESC *filter)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (filter->dwMode != s->voice.filter.dwMode)
         memset(&s->filter, 0, sizeof(s->filter));
     s->voice.filter = *filter;
@@ -437,7 +437,7 @@ ENTRY(IDirectSoundStream_SetLFO, 8);
 void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lfo)
 {
     if (lfo->dwLFO < 2) {
-        sound_lock();
+        sound_lock_and_mix();
         s->lfo[lfo->dwLFO] = *lfo;
         s->lfo_start[lfo->dwLFO] = s->age;
         if (lfo->dwLFO == 1)
@@ -450,7 +450,7 @@ void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lf
 ENTRY(IDirectSoundStream_SetEG, 8);
 void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC *envelope)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (envelope->dwAttack != s->envelope.dwAttack || envelope->dwMode != s->envelope.dwMode)
         s->envelope_start = s->age;
     s->envelope = *envelope;

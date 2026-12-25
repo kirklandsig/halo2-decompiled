@@ -13,9 +13,8 @@ ACTIONS = ("press", "down", "up", "tap", "stick", "focus", "release", "unplug", 
 PADS = 4                    # the gamepads a script may name (pad N before the action)
 # a step that waits for a screen of the game's (screen:ID, screen:ID:ROW, the same with maybe), or
 # for players in its session
-WAIT_RE = \
-        re.compile(
-            r"^(?:(?:screen|maybe):(?P<screen>0x[0-9a-fA-F]+|\d+)(?::(?P<row>[1-9]\d*))?|players:(?P<players>[1-9]\d*))$")
+WAIT_RE = re.compile(r"^(?:(?:screen|maybe):(?P<screen>0x[0-9a-fA-F]+|\d+)(?::(?P<row>[1-9]\d*))?|"
+                     r"players:(?P<players>[1-9]\d*))$")
 NO_TIME = ("the time is not a number (seconds, or reads or ticks with an r or a t; level, or levelN from 1; screen:ID "
            "or maybe:ID with or without :ROW, players:N): %s")
 

@@ -5,7 +5,7 @@ import sys
 
 from .commands import port_c_note
 from .common import (
-    APART_STATUS, LEFT_OUT_FLAG, LEFT_OUT_STATUS, MISSING_STATUS, NOT_MADE_STATUS, from_root, plural, say
+    APART_STATUS, LEFT_OUT_FLAG, LEFT_OUT_STATUS, MISSING_STATUS, WINDOWS_STATUS, from_root, plural, say
 )
 from .joined_names import join_refused
 from .port_files import (
@@ -16,9 +16,10 @@ from .run_endings import INTERRUPT_STATUS
 from .stand_ins import STAND_INS_FILE
 
 # the summary's subjects in its order (Link.tell)
-ORDER = ("files", "port files", "linux names", "replaced", "doubled", "runtime calls", "stand-ins", "links", "alignment", "joined",
-         "past", "inline units", "shadows", "undefined", "duplicates", "bodies", "types", "platform", "loops", "compare", "windows",
-         "left out", "windows missing", "apart", "end", "differ", "not whole")
+ORDER = ("files", "port files", "linux names", "replaced", "doubled", "own copies", "runtime calls", "stand-ins", "links",
+         "alignment", "joined", "past", "inline units", "shadows", "undefined", "duplicates", "bodies", "types", "platform", "loops",
+         "compare", "windows", "left out", "windows missing", "apart", "end", "differ", "unfilled", "not whole",
+         "no windows program")
 
 
 def note_left_out(link):
@@ -71,13 +72,10 @@ def end_status(link, left_out_fails):
     missing_fails = link.lack_refused or bool(link.doubled_wrong) or not link.args.allow_missing and (
         bool(link.windows_missing) or bool(link.windows_lacking) and link.must_be_whole)
     return missing_fails, LEFT_OUT_STATUS if left_out_fails else MISSING_STATUS if missing_fails else \
-        APART_STATUS if join_refused(link) else NOT_MADE_STATUS if link.windows_not_made else 0
+        APART_STATUS if join_refused(link) else WINDOWS_STATUS if link.windows_not_made else 0
 
 
-def say_ending(link, status):
-    if status == NOT_MADE_STATUS:
-        link.tell("windows missing", "windows link: failed, not made: %s (the lines above say why); link.py exits with %d" % (
-            ", ".join(link.windows_not_made), status))
+def say_ending(link):
     if link.interrupted:
         link.tell("end", "interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(link.interrupted), INTERRUPT_STATUS))
@@ -94,7 +92,9 @@ def finish(link):
     link.py's exit status."""
     left_out_fails = say_left_out(link)
     missing_fails, status = end_status(link, left_out_fails)
-    say_ending(link, status)
+    say_ending(link)
+    if status == WINDOWS_STATUS:
+        link.tell("no windows program", "failed: no Windows program: %s; link.py exits with %d" % (link.windows_not_made, status))
     lines = ["port link (%s), tag %s: %s" % (" ".join(word for word in (link.args.compiler, link.record["target"]) if word),
                                              link.args.tag, link.flags)]
     lines += [line for subject in ORDER for line in link.lines[subject]]

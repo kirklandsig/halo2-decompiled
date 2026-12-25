@@ -1,6 +1,7 @@
 /* port: the system link game test: players who fire from a vehicle: the
-   gunner's gamepad, and what came of it. system_link_game_test.cpp includes
-   this file and nothing else does. */
+   gunner's gamepad, and what came of it. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PAD_H
 
 /* the shooter's copy: its player turned to its target (the point 0.5
    above that unit's origin, from its own unit's place). The target is the
@@ -37,6 +38,125 @@ static void aim_at_target(long own, long local_index, long *target)
 		player_control_point_view(local_index, &forward);
 }
 
+/* the map's vehicles, once a game */
+static void list_the_vehicles(void)
+{
+	long all[MAXIMUM_VEHICLES], armed[MAXIMUM_VEHICLES];
+	long count = find_vehicles(all), armed_count = find_vehicles(armed, true);
+	for (long v = 0; v < count; v++)
+	{
+		byte *object = object_data(all[v]);
+		bool chosen = false;
+		long gunner_seats = 0;
+		long seats = object ? vehicle_seats(object, &gunner_seats) : 0;
+		for (long a = 0; a < armed_count; a++)
+			chosen = chosen || armed[a] == all[v];
+		printf("%svehicle 0x%lx: %ld seats, %ld of them a gunner's, weapon 0x%lx%s\n", who, (unsigned long)all[v],
+			seats, gunner_seats, object ? (unsigned long)vehicle_weapon(object) : 0xffffffffUL,
+			chosen ? " (one the shooters take a seat in)" : "");
+	}
+}
+
+/* a cycle begins on this copy */
+static void fire_cycle_begins(long k, long shooter)
+{
+	s_fire_cycle *cycle = &own_fire.cycles[k];
+	memset(cycle, 0, sizeof(*cycle));
+	cycle->shooter = shooter;
+	cycle->vehicle = NONE;
+	cycle->target = NONE;
+	cycle->objects_start = -1;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		cycle->units[i] = NONE;
+	if (k + 1 > own_fire.count)
+		own_fire.count = k + 1;
+}
+
+/* the first seconds: the shooter asks for a gunner's seat, t milliseconds into
+   its try, and leaves one that does not fire (a driver's or a passenger's) for
+   the next try's place */
+static bool shooter_presses_x(long own, long local_index, bool seated, unsigned int t, bool another_try)
+{
+	bool pressed = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+	if (!seated)
+	{
+		face_nearest_vehicle(own, local_index, true);
+		return pressed;
+	}
+	return pressed && another_try && !in_gunner_seat(player_unit(own, NULL));
+}
+
+/* the fire's start: the shooter's seat, and what the others have to lose */
+static void note_the_start(s_fire_cycle *cycle, long shooter, long shooter_unit, long shooter_parent)
+{
+	cycle->vehicle = shooter_unit != NONE ? shooter_parent : NONE;
+	cycle->gunner = cycle->vehicle == NONE ? 0 :
+		(in_gunner_seat(shooter_unit) ? 1 : 0) | (gunner_seat_occupant(cycle->vehicle) == shooter_unit ? 2 : 0);
+	cycle->objects_start = g_object_headers ? g_object_headers->actual_count : 0;
+	cycle->objects_most = cycle->objects_start;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long unit_index = i == shooter ? NONE : player_unit(i, NULL);
+		real shield = 0.0f, body = 0.0f;
+		if (unit_index == NONE || !unit_vitality(unit_index, &shield, &body))
+			continue;
+		cycle->units[i] = unit_index;
+		cycle->shield_start[i] = cycle->shield_least[i] = shield;
+		cycle->body_start[i] = cycle->body_least[i] = body;
+	}
+}
+
+/* a frame of the fire, and until the seat is left: shots still on their way */
+static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
+{
+	if (firing)
+	{
+		cycle->fire_frames++;
+		if (sits)
+			cycle->sat_frames++;
+		if (cycle->vehicle != NONE && vehicle_barrel_firing(cycle->vehicle))
+			cycle->shot_frames++;
+	}
+	if (g_object_headers && g_object_headers->actual_count > cycle->objects_most)
+		cycle->objects_most = g_object_headers->actual_count;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		if (cycle->units[i] == NONE || cycle->killed[i])
+			continue;
+		real shield = 0.0f, body = 0.0f;
+		if (player_unit(i, NULL) != cycle->units[i] || !unit_vitality(cycle->units[i], &shield, &body))
+		{
+			cycle->killed[i] = 1;
+			continue;
+		}
+		if (shield < cycle->shield_least[i])
+			cycle->shield_least[i] = shield;
+		if (body < cycle->body_least[i])
+			cycle->body_least[i] = body;
+	}
+}
+
+/* half a second after the trigger is let go (the shots have landed): a gunner
+   that held the trigger in a seat for the whole fire and hurt nobody leaves that
+   vehicle out from now on, unless it is the last one with a weapon. Each copy
+   judges by its own record; the hurts it sees are the host's (the client check) */
+static void judge_the_fire(s_fire_cycle *cycle)
+{
+	cycle->judged = 1;
+	bool hurt = false;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		hurt = hurt || fire_hurt(cycle, i);
+	long armed[MAXIMUM_VEHICLES];
+	if (cycle->vehicle != NONE && (cycle->gunner & 2) && cycle->sat_frames == cycle->fire_frames && !hurt &&
+		find_vehicles(armed, true) > 1 && silent_count < MAXIMUM_VEHICLES)
+	{
+		silent_vehicles[silent_count++] = cycle->vehicle;
+		printf("%svehicle 0x%lx: its gunner held the trigger through the fire (a barrel firing in %ld of %ld frames) "
+			"and hurt nobody: left out of the later cycles\n", who, (unsigned long)cycle->vehicle,
+			cycle->shot_frames, cycle->fire_frames);
+	}
+}
+
 /* the gamepad in the fire cycle, and this copy's record of the cycle */
 static void pad_fire(bool hosting, s_pad_state *pad)
 {
@@ -55,149 +175,49 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 	bool seated = own != NONE && player_unit(own, &parent) != NONE && parent != NONE;
 	s_fire_cycle *cycle = k < FIRE_CYCLES ? &own_fire.cycles[k] : NULL;
 	if (cycle && cycle->shooter == NONE)
-	{
-		memset(cycle, 0, sizeof(*cycle));
-		cycle->shooter = shooter;
-		cycle->vehicle = NONE;
-		cycle->target = NONE;
-		cycle->objects_start = -1;
-		for (long i = 0; i < SAMPLED_PLAYERS; i++)
-			cycle->units[i] = NONE;
-		if (k + 1 > own_fire.count)
-			own_fire.count = k + 1;
-	}
+		fire_cycle_begins(k, shooter);
 	long shooter_parent = NONE;
 	long shooter_unit = player_unit(shooter, &shooter_parent);
+	bool shooter_sits = shooter_unit != NONE && shooter_parent != NONE;
 	if (c < FIRE_SEAT_TO)
 	{
 		if (k == 0 && c < 100 && !fire_listed)
 		{
-			/* the map's vehicles, once */
-			long all[MAXIMUM_VEHICLES], armed[MAXIMUM_VEHICLES];
-			long count = find_vehicles(all), armed_count = find_vehicles(armed, true);
 			fire_listed = true;
-			for (long v = 0; v < count; v++)
-			{
-				byte *object = object_data(all[v]);
-				bool chosen = false;
-				long gunner_seats = 0;
-				long seats = object ? vehicle_seats(object, &gunner_seats) : 0;
-				for (long a = 0; a < armed_count; a++)
-					chosen = chosen || armed[a] == all[v];
-				printf("%svehicle 0x%lx: %ld seats, %ld of them a gunner's, weapon 0x%lx%s\n", who, (unsigned long)all[v],
-					seats, gunner_seats, object ? (unsigned long)vehicle_weapon(object) : 0xffffffffUL,
-					chosen ? " (one the shooters take a seat in)" : "");
-			}
+			list_the_vehicles();
 		}
 		if (hosting && !places_surveyed)
 			survey_places(true, players - 1);
 		if (hosting)
 			place_by_vehicles(1000 + k * 16 + (long)(c / VARIED_TRY), shooter, true);
-		unsigned int t = c % VARIED_TRY;
-		if (own == shooter && !seated)
-		{
-			face_nearest_vehicle(own, local_index, true);
-			if (t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
-				pad->analog[2] = 255;
-		}
-		else if (own == shooter && !in_gunner_seat(player_unit(own, NULL)) && t >= VARIED_TRY_PRESS &&
-			t < VARIED_TRY_LET_GO && c + VARIED_TRY < FIRE_SEAT_TO)
-		{
-			/* a seat that does not fire (a driver's or a passenger's): out
-			   again, for the next try's place */
+		if (own == shooter && shooter_presses_x(own, local_index, seated, c % VARIED_TRY, c + VARIED_TRY < FIRE_SEAT_TO))
 			pad->analog[2] = 255;
-		}
 		return;
 	}
-	if (!cycle)
+	if (!cycle || c >= FIRE_LEAVE_TO)
 		return;
 	if (c < FIRE_FROM)
 	{
-		if (hosting && !cycle->placed && shooter_unit != NONE && shooter_parent != NONE)
+		if (hosting && !cycle->placed && shooter_sits)
 			cycle->placed = place_before_vehicle(shooter, shooter_parent);
 		return;
 	}
-	if (c < FIRE_LEAVE_TO)
+	bool firing = c < FIRE_TO;
+	if (cycle->objects_start < 0)
+		note_the_start(cycle, shooter, shooter_unit, shooter_parent);
+	note_the_fire(cycle, firing, shooter_sits);
+	if (own == shooter && seated)
 	{
-		bool firing = c < FIRE_TO;
-		if (cycle->objects_start < 0)
-		{
-			/* the fire's start: the shooter's seat and the others' state */
-			cycle->vehicle = shooter_unit != NONE ? shooter_parent : NONE;
-			cycle->gunner = cycle->vehicle == NONE ? 0 :
-				(in_gunner_seat(shooter_unit) ? 1 : 0) | (gunner_seat_occupant(cycle->vehicle) == shooter_unit ? 2 : 0);
-			cycle->objects_start = g_object_headers ? g_object_headers->actual_count : 0;
-			cycle->objects_most = cycle->objects_start;
-			for (long i = 0; i < SAMPLED_PLAYERS; i++)
-			{
-				long unit_index = i == shooter ? NONE : player_unit(i, NULL);
-				real shield = 0.0f, body = 0.0f;
-				if (unit_index == NONE || !unit_vitality(unit_index, &shield, &body))
-					continue;
-				cycle->units[i] = unit_index;
-				cycle->shield_start[i] = cycle->shield_least[i] = shield;
-				cycle->body_start[i] = cycle->body_least[i] = body;
-			}
-		}
 		if (firing)
 		{
-			cycle->fire_frames++;
-			if (shooter_unit != NONE && shooter_parent != NONE)
-				cycle->sat_frames++;
-			if (cycle->vehicle != NONE && vehicle_barrel_firing(cycle->vehicle))
-				cycle->shot_frames++;
+			aim_at_target(own, local_index, &cycle->target);
+			pad->analog[7] = 255;
 		}
-		if (g_object_headers && g_object_headers->actual_count > cycle->objects_most)
-			cycle->objects_most = g_object_headers->actual_count;
-		/* until the seat is left: shots still on their way */
-		for (long i = 0; i < SAMPLED_PLAYERS; i++)
-		{
-			if (cycle->units[i] == NONE || cycle->killed[i])
-				continue;
-			real shield = 0.0f, body = 0.0f;
-			if (player_unit(i, NULL) != cycle->units[i] || !unit_vitality(cycle->units[i], &shield, &body))
-			{
-				cycle->killed[i] = 1;
-				continue;
-			}
-			if (shield < cycle->shield_least[i])
-				cycle->shield_least[i] = shield;
-			if (body < cycle->body_least[i])
-				cycle->body_least[i] = body;
-		}
-		if (own == shooter && seated)
-		{
-			if (firing)
-			{
-				aim_at_target(own, local_index, &cycle->target);
-				pad->analog[7] = 255;
-			}
-			else if (c < FIRE_TO + 700)
-				pad->analog[2] = 255;
-		}
-		if (c >= FIRE_TO + 500 && !cycle->judged)
-		{
-			/* half a second after the trigger is let go (the shots have
-			   landed): a gunner that held the trigger in a seat for the
-			   whole fire and hurt nobody leaves that vehicle out from now
-			   on, unless it is the last one with a weapon. Each copy judges
-			   by its own record; the hurts it sees are the host's (the
-			   client check) */
-			cycle->judged = 1;
-			bool hurt = false;
-			for (long i = 0; i < SAMPLED_PLAYERS; i++)
-				hurt = hurt || fire_hurt(cycle, i);
-			long armed[MAXIMUM_VEHICLES];
-			if (cycle->vehicle != NONE && (cycle->gunner & 2) && cycle->sat_frames == cycle->fire_frames && !hurt &&
-				find_vehicles(armed, true) > 1 && silent_count < MAXIMUM_VEHICLES)
-			{
-				silent_vehicles[silent_count++] = cycle->vehicle;
-				printf("%svehicle 0x%lx: its gunner held the trigger through the fire (a barrel firing in %ld of %ld frames) "
-					"and hurt nobody: left out of the later cycles\n", who, (unsigned long)cycle->vehicle,
-					cycle->shot_frames, cycle->fire_frames);
-			}
-		}
+		else if (c < FIRE_TO + 700)
+			pad->analog[2] = 255;
 	}
+	if (c >= FIRE_TO + 500 && !cycle->judged)
+		judge_the_fire(cycle);
 }
 
 /* a cycle as this copy saw it, one line */
@@ -223,3 +243,5 @@ static void fire_report(long k, const s_fire_cycle *cycle)
 	}
 	printf("\n");
 }
+
+#endif

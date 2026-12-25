@@ -32,11 +32,13 @@ class Runs:
             s.pop("rush")
             s.pop("rush_for", None)
             return False
-        shield = 0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else 0.6
-        if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or (s.get("vit_now") or (0, 0, 0, 0))[3] < shield or \
-                self.o["take"] and (s.get("take") or self.calm(tick) and self.short() and self.arms(tick, pos, True)) or \
+        shield, needed = (s.get("vit_now") or (0, 0, 0, 0))[3], \
+                0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else 0.6
+        if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or shield < needed:
+            return False
+        # (a weapon first; and rounds are saved but before the last volume, which has nothing behind it)
+        if self.o["take"] and (s.get("take") or self.calm(tick) and self.short() and self.arms(tick, pos, True)) or \
                 goal in levels.RUSH_DRY and goal != 1065 and not self.dry():
-            # (a weapon first; and rounds are saved but before the last volume, which has nothing behind it)
             return False
         self.run_for(seconds, tick, pos, "%.1f from volume %s" % (flat(pos, centre(volume)), goal))
         return True

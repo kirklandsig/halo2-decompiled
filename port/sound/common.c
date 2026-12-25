@@ -8,7 +8,7 @@
 /* A completion can immediately submit another packet through the game. */
 static pthread_mutex_t mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 
-void sound_lock(void)
+void sound_lock_and_mix(void)
 {
     pthread_mutex_lock(&mutex);
     sound_mix_update(0);
@@ -61,7 +61,7 @@ static void set_levels(struct voice_settings *voice)
 /* The game compares the order and all eight possible pairs. */
 void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
 {
-    sound_lock();
+    sound_lock_and_mix();
     voice->routed = bins != NULL;
     voice->count = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
     if (voice->count > 8)
@@ -77,7 +77,7 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
    the original routing. The identity and order of the routes stay intact. */
 void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)) {
         for (DWORD i = 0; i < bins->dwMixBinCount; ++i) {
             const DSMIXBINVOLUMEPAIR *pair = &PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[i];
@@ -94,7 +94,7 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
    volume was never set has 0, whose gain is 1. */
 void sound_set_volume(struct voice_settings *voice, LONG volume)
 {
-    sound_lock();
+    sound_lock_and_mix();
     voice->volume = volume;
     voice->gain = sound_level(volume);
     sound_unlock();
@@ -103,7 +103,7 @@ void sound_set_volume(struct voice_settings *voice, LONG volume)
 /* sound_driver_channel_update reads an inline count and pairs in a 0x5c byte record. */
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties)
 {
-    sound_lock();
+    sound_lock_and_mix();
     memset(properties, 0, sizeof(*properties));
     properties->port_unknown00[0] = voice->count;
     memcpy(&properties->port_unknown00[1], voice->pairs, voice->count * sizeof(voice->pairs[0]));

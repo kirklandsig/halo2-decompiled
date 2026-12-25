@@ -1,0 +1,389 @@
+/* What the stand-ins for the hosts' sound libraries have in common, for
+   test.py: outputs_test_alsa.c, outputs_test_pulse.c and, for Windows,
+   outputs_test_wave.c. With them no test needs a sound card or a server.
+
+   Each plays at the pace of a real device on the PC's clock and tells how
+   much it holds that has not played yet. The settings, in the environment:
+
+   SOUND_STAND_IN_RECORD=FILE   the frames taken go there as raw 16-bit words,
+       the calls to FILE.calls, one a line, and the steps of the question for
+       the speakers to FILE.speakers. A write that comes after the device has
+       played everything is a line too: "underrun" (the kernel library's) or
+       "dry", with how long the device had nothing, the frames it took before,
+       how long since the write before, and the most it held in hand after any
+       of the last ten writes. All times are in microseconds.
+   SOUND_STAND_IN_APPEND=1      each device opened adds to those files
+   SOUND_STAND_IN_SLOW=N        plays N times slower
+   SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
+   SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six only a
+       format of more than two channels
+   SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; all: every
+       write
+   SOUND_STAND_IN_HOLD=N:MS     the write after the first N is held up so long
+   SOUND_STAND_IN_STALL=WHAT:MS a call takes so much longer: the device's open
+       (open), and in the Linux libraries the question for the speakers (ask)
+       or the last sound's wait (drain); several with commas between
+   SOUND_STAND_IN_LOSE=N:MS:HOW after N writes to the first device it is gone,
+       and none opens for MS milliseconds. HOW is
+         write    the next write fails, as on a card that was pulled out;
+         stuck    (wave) writes are taken and nothing plays any more. The reset
+                  and the close fail, and the blocks stay with the device, which
+                  writes into them later: a program that used them again shows it;
+         shape    (kernel library) the device opens again at once, but refuses
+                  its format until the time has gone by;
+         absent   there is none from the start;
+         taken    the same, with the answer for a device of another program's;
+         halfway  the same, but it opens and then refuses to be held still
+   SOUND_STAND_IN_LOST          20 digits: until when there is no device. The
+       Linux outputs let their library go with the device, and this file's
+       memory with it, so the time is kept here
+   SOUND_STAND_IN_SPEAKERS      what the host says of its speakers. The server:
+       its sink's channel map ("1,2,3,7,5,6"), fail to refuse the connection,
+       never to give no answer. The kernel library: the device's fewest and
+       most channels and the maps it offers ("2-8/3,4/3,4,5,6,7,8"), or fail.
+       Windows: the mix format's channels and its mask ("6:3f"), none for no
+       default device, or fail. Unset, a stereo host */
+#ifndef PORT_SOUND_OUTPUTS_TEST_HOST_H
+#define PORT_SOUND_OUTPUTS_TEST_HOST_H
+
+#ifndef _WIN32
+#define _GNU_SOURCE
+#endif
+#include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "../runtime/monotonic.h"
+
+enum { rate = 48000 };
+/* A frame's bytes, from the device's open: the stereo pair's 4 unless it
+   asks for six channels. */
+static unsigned frame_bytes = 4;
+
+static FILE *frames_file, *calls_file;
+static unsigned slow;
+/* SOUND_STAND_IN_PPM, and the part of a microsecond carried from one
+   write's time to the next: without it short blocks would make the device
+   up to 20 parts in a million fast. */
+static long ppm;
+static double carry_us;
+/* The frames given a time to play and those times added up, listed at the
+   close ("pace", frames and microseconds) so a test can see the pace kept
+   to the microsecond. */
+static unsigned long paced_frames;
+static double paced_us;
+static unsigned long fail_after, writes, taken;
+static int fail_all;
+static uint64_t play_end; /* when everything taken will have played, in microseconds */
+static int started;
+/* A paused device (the wave calls') plays nothing and keeps its place:
+   what it takes then plays from the restart on. */
+static int paused;
+static uint64_t paused_at;
+/* When the output's previous write came (0: none yet), and what the device
+   held in hand after each of its last writes, in microseconds. */
+static uint64_t last_write;
+enum { in_hand_writes = 10 };
+static unsigned long in_hand[in_hand_writes];
+static unsigned in_hand_next;
+/* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
+static unsigned long hold_after, hold_ms, writes_seen;
+
+/* One sleep for as long as a number of frames plays at the device's pace
+   (under Wine a run of short sleeps lasts far longer than their sum). */
+static void sleep_frames(unsigned long frames)
+{
+    unsigned long us = ppm ? (unsigned long)(frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)))
+                           : frames * 1000 / (rate / 1000) * slow;
+    const struct timespec pause = {(time_t)(us / 1000000), (long)(us % 1000000) * 1000 + 1000};
+    nanosleep(&pause, NULL);
+}
+
+static void note(const char *text)
+{
+    if (calls_file) {
+        fwrite(text, 1, strlen(text), calls_file);
+        fwrite("\n", 1, 1, calls_file);
+        fflush(calls_file);
+    }
+}
+
+static void setup(void)
+{
+    const char *record = getenv("SOUND_STAND_IN_RECORD");
+    frame_bytes = 4;
+    const char *factor = getenv("SOUND_STAND_IN_SLOW");
+    const char *fail = getenv("SOUND_STAND_IN_FAIL_AFTER");
+    const char *hold = getenv("SOUND_STAND_IN_HOLD");
+    const char *pace = getenv("SOUND_STAND_IN_PPM");
+    const char *append = getenv("SOUND_STAND_IN_APPEND");
+    if (record && *record && !frames_file) {
+        char name[1024];
+        int adding = append && !strcmp(append, "1");
+        frames_file = fopen(record, adding ? "ab" : "wb");
+        snprintf(name, sizeof(name), "%s.calls", record);
+        calls_file = fopen(name, adding ? "a" : "w");
+    }
+    slow = factor && atoi(factor) > 0 ? (unsigned)atoi(factor) : 1;
+    ppm = pace ? strtol(pace, NULL, 10) : 0;
+    if (ppm <= -100000 || ppm >= 100000)
+        ppm = 0;
+    carry_us = 0;
+    paced_frames = 0;
+    paced_us = 0;
+    fail_after = fail ? strtoul(fail, NULL, 10) : 0;
+    fail_all = fail && !strcmp(fail, "all");
+    writes = taken = 0;
+    play_end = 0;
+    started = 0;
+    last_write = 0;
+    memset(in_hand, 0, sizeof(in_hand));
+    in_hand_next = 0;
+    hold_after = hold_ms = writes_seen = 0;
+    if (hold && *hold) {
+        char *end;
+        hold_after = strtoul(hold, &end, 10);
+        hold_ms = *end == ':' ? strtoul(end + 1, NULL, 10) : 0;
+    }
+}
+
+/* One sleep: under Wine a millisecond's sleep lasts up to a few. */
+static void sleep_ms(unsigned long ms)
+{
+    const struct timespec pause = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
+    nanosleep(&pause, NULL);
+}
+
+/* SOUND_STAND_IN_HOLD's one held write (on the output's thread). */
+static void held_up(void)
+{
+    if (hold_ms && ++writes_seen == hold_after + 1) {
+        char line[64];
+        snprintf(line, sizeof(line), "hold %lu %lu", hold_ms, taken);
+        note(line);
+        sleep_ms(hold_ms);
+    }
+}
+
+/* SOUND_STAND_IN_STALL: each call named there takes its time. */
+static void stall(const char *what)
+{
+    size_t length = strlen(what);
+    for (const char *at = getenv("SOUND_STAND_IN_STALL"); at; at = strchr(at, ',')) {
+        at += *at == ',';
+        if (!strncmp(at, what, length) && at[length] == ':')
+            sleep_ms(strtoul(at + length + 1, NULL, 10));
+    }
+}
+
+static int refused(const char *kind)
+{
+    const char *refuse = getenv("SOUND_STAND_IN_REFUSE");
+    return refuse && !strcmp(refuse, kind);
+}
+
+/* SOUND_STAND_IN_SPEAKERS, or NULL when unset. */
+static const char *speakers_setting(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_SPEAKERS");
+    return setting && *setting ? setting : NULL;
+}
+
+/* One step of the speaker question, listed when the setting is given. */
+static void asked(const char *text)
+{
+    const char *record = getenv("SOUND_STAND_IN_RECORD");
+    char name[1024];
+    if (!speakers_setting() || !record || !*record)
+        return;
+    snprintf(name, sizeof(name), "%s.speakers", record);
+    FILE *file = fopen(name, "a");
+    if (file) {
+        fprintf(file, "%s\n", text);
+        fclose(file);
+    }
+}
+
+/* A comma list of up to 8 numbers; how many were read. */
+static inline unsigned numbers(const char *text, unsigned *out)
+{
+    unsigned count = 0;
+    while (text && *text && count < 8) {
+        char *end;
+        out[count++] = (unsigned)strtoul(text, &end, 10);
+        if (end == text)
+            return count - 1;
+        text = *end == ',' ? end + 1 : NULL;
+    }
+    return count;
+}
+
+static int failing(void)
+{
+    return fail_all || (fail_after && ++writes > fail_after);
+}
+
+static void finish(const char *what)
+{
+    char line[96];
+    if (paced_frames) {
+        snprintf(line, sizeof(line), "pace %lu %.0f", paced_frames, paced_us);
+        note(line);
+    }
+    snprintf(line, sizeof(line), "%s %lu", what, taken);
+    note(line);
+    if (frames_file)
+        fclose(frames_file);
+    if (calls_file)
+        fclose(calls_file);
+    frames_file = calls_file = NULL;
+}
+
+/* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
+   until when no device opens. */
+enum { lose_none, lose_write, lose_stuck, lose_absent };
+static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
+static unsigned long lose_after, lose_ms, lose_writes;
+static uint64_t gone_until;
+
+static char *lost_place(void)
+{
+    char *place = getenv("SOUND_STAND_IN_LOST");
+    return place && strlen(place) == 20 ? place : NULL;
+}
+
+/* until when the device is lost, as an earlier load of this library kept it;
+   0 for none (the Windows build's headers have no call for 64 bits) */
+static uint64_t lost_before(void)
+{
+    const char *place = lost_place();
+    uint64_t time = 0;
+    while (place && *place >= '0' && *place <= '9')
+        time = time * 10 + (uint64_t)(*place++ - '0');
+    return time;
+}
+
+static void lose_setting(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_LOSE");
+    char *end;
+    if (lose_read)
+        return;
+    lose_read = 1;
+    if (!setting || !*setting)
+        return;
+    lose_after = strtoul(setting, &end, 10);
+    lose_ms = *end == ':' ? strtoul(end + 1, &end, 10) : 0;
+    if (*end != ':')
+        return;
+    lose_taken = !strcmp(end + 1, "taken");
+    lose_halfway = !strcmp(end + 1, "halfway");
+    lose_shape = !strcmp(end + 1, "shape");
+    lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
+    if (lose_how == lose_absent) {
+        gone = 1;
+        gone_until = lost_before() ? lost_before() : port_monotonic_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place()) /* (the Linux libraries are loaded again at each look) */
+            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
+    } else if (lost_before()) {
+        gone = 1; /* lost before this library was loaded again */
+        gone_until = lost_before();
+    }
+}
+
+/* One write to the device; 1 when it is gone by now. */
+static int lost_now(void)
+{
+    if (!gone && (lose_how == lose_write || lose_how == lose_stuck) && !gone_until && lose_writes++ >= lose_after) {
+        char line[64];
+        gone = 1;
+        stuck = lose_how == lose_stuck;
+        gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place())
+            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
+        snprintf(line, sizeof(line), "gone %lu", taken);
+        note(line);
+    }
+    return gone;
+}
+
+/* 1 while no device is there to open (a lost one's time has not passed). */
+static int still_gone(void)
+{
+    lose_setting();
+    if (gone && port_monotonic_us() >= gone_until)
+        gone = stuck = 0;
+    return gone;
+}
+
+/* The frames the device holds that have not played yet. */
+static unsigned long ahead(void)
+{
+    uint64_t now = port_monotonic_us();
+    unsigned long left = play_end > now + 60000000u ? 60000000u : play_end > now ? (unsigned long)(play_end - now) : 0;
+    if (ppm)
+        return (unsigned long)(left * (rate * (1 + ppm * 1e-6)) / 1e6 / slow);
+    return left / slow * (rate / 1000) / 1000;
+}
+
+/* How long a number of frames plays, in microseconds. */
+static unsigned long play_us(unsigned long frames)
+{
+    double us = frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)) + carry_us;
+    unsigned long whole = (unsigned long)us;
+    carry_us = us - whole;
+    paced_frames += frames;
+    paced_us += whole;
+    return whole;
+}
+
+/* A device that was given frames and has played them all has run dry:
+   listed as what, how long ago (us) and after how many frames. */
+static int ran_dry(const char *what)
+{
+    uint64_t now = port_monotonic_us();
+    if (!started || paused || now <= play_end)
+        return 0;
+    char line[128];
+    uint64_t dry = now - play_end, gap = last_write ? now - last_write : 0;
+    unsigned long most = 0;
+    for (unsigned i = 0; i < in_hand_writes; ++i)
+        most = in_hand[i] > most ? in_hand[i] : most;
+    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, dry > 4000000000u ? 4000000000ul : (unsigned long)dry,
+             taken, gap > 4000000000u ? 4000000000ul : (unsigned long)gap, most);
+    note(line);
+    return 1;
+}
+
+/* Frames play after the ones already taken; a device that waits for room
+   takes them when they fit in its buffer (or it is empty), sleeping until
+   then. */
+static void take(const void *data, unsigned frames, unsigned long room)
+{
+    unsigned long unplayed;
+    while (room && (unplayed = ahead()) != 0 && unplayed + frames > room)
+        sleep_frames(unplayed + frames - room);
+    uint64_t now = paused ? paused_at : port_monotonic_us();
+    play_end = (play_end > now ? play_end : now) + play_us(frames);
+    started = 1;
+    taken += frames;
+    /* a paused device holds all it took; a playing one what is still to play */
+    uint64_t held_us = play_end - now;
+    in_hand[in_hand_next] = held_us > 4000000000u ? 4000000000ul : (unsigned long)held_us;
+    in_hand_next = (in_hand_next + 1) % in_hand_writes;
+    last_write = paused ? port_monotonic_us() : now;
+    if (frames_file && data)
+        fwrite(data, frame_bytes, frames, frames_file);
+}
+
+static inline void drained(void)
+{
+    unsigned long unplayed;
+    while ((unplayed = ahead()) != 0)
+        sleep_frames(unplayed);
+}
+
+#endif

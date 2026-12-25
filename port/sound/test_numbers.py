@@ -1,0 +1,280 @@
+"""What comes out for the numbers the game gives the device: how loud a full mix is, how loud and how even the rooms' echo
+comes back, and each pitch, level, filter and time by itself. All on the test clock, into wave files."""
+import cmath
+import math
+import operator
+
+# loud_test.c: 24 looped voices of one 1 kHz sine, of which 12 are just under full scale together. Every sample must be the
+# voices' sum, cut flat where 16 bits do not hold it, each speaker by itself: the right one is 6 dB under the left.
+LOUD_LEVEL, LOUD_FIRST, LOUD_VOICES = 2700, 12, 24
+LOUD_PARTS = (24000, 24000, 48000)      # frames with the first voices, with all, and with the first again
+
+
+def full_scale_part(bench, check):
+    bench.program("loud_test")
+    sine = [round(LOUD_LEVEL * math.sin(2 * math.pi * i / 48)) for i in range(48)]
+    voices = [count for count, frames in zip((LOUD_FIRST, LOUD_VOICES, LOUD_FIRST), LOUD_PARTS) for _ in range(frames)]
+    for channels, name in ((2, "the stereo pair"), (6, "six speakers")):
+        recording = bench.record("loud_test", [], channels)
+        problems, flat = [], []
+        for c, side, share in ((0, "left", 1), (1, "right", 10 ** (-600 / 2000))):
+            speaker = recording.channel(c)
+            wanted = [min(32767, max(-32768, round(sine[i % 48] * count * share))) for i, count in enumerate(voices)]
+            wrong = [i for i, (a, b) in enumerate(zip(speaker, wanted)) if a != b]
+            if wrong or len(speaker) != len(wanted):
+                problems.append(f"{len(wrong)} of {len(speaker)} frames of the {side} speaker are not the sum")
+            flat.append(sum(value in (32767, -32768) for value in speaker))
+        check(f"{name}: {LOUD_FIRST} voices just under full scale, {LOUD_VOICES} at twice that and {LOUD_FIRST} again, every "
+              f"sample the voices' sum, cut flat where 16 bits do not hold it ({flat[0]:,} frames on the left, {flat[1]:,} on "
+              f"the right)", problems)
+
+
+# echo_test.c: the late level names the whole loudness of a room's late field, so noise must come back at that level from the
+# speakers in front and from those behind, however long the decay is. The echo behind is another than the one in front, so
+# folded in on two speakers both are 1.8 dB over the front alone. And a click must come back as many small returns: a copy of
+# it some tens of milliseconds later would be heard as a second one. Six speakers have the sound itself on the centre.
+ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
+ECHO_LEVEL_DB = 0.4             # the most the echo may be off its level (left and right are up to 0.35 dB apart from it)
+ECHO_FOLDED_DB = (1.4, 2.2)
+ECHO_RUMBLE_DB = 4.0            # the most a rumble under 35 Hz may come back over its level, after three seconds' decay
+ECHO_COPY_PART = 0.05           # the most of a speaker's whole echo that one frame of a click's may have
+ECHO_STANDS_OUT_DB = 6.0        # the most its loudest millisecond may be over the mean of the ten on each side
+ECHO_FIRST_MS = 20              # the late field is dense from its start: in its first 20 ms
+ECHO_RETURNS = 150              # at least so many frames have a return within 20 dB of the biggest
+FRONT, CENTRE, REAR = (0, 1), (2,), (4, 5)
+
+
+def level_db(power, beside):
+    return 10 * math.log10(power / beside)
+
+
+def echo_power(recording, speakers):
+    """The mean power of SPEAKERS from the second second on, when the room is full"""
+    return sum(sum(v * v for v in recording.channel(c)[96000:]) for c in speakers) / len(speakers) / (len(recording) - 96000)
+
+
+def echo_part(bench, check):
+    bench.program("echo_test")
+
+    def echo(channels, kind, decay_ms):
+        return bench.record("echo_test", [kind, decay_ms], channels)
+
+    for decay_ms in ECHO_DECAYS_MS:
+        six, two = echo(6, "noise", decay_ms), echo(2, "noise", decay_ms)
+        given, front, rear = (echo_power(six, speakers) for speakers in (CENTRE, FRONT, REAR))
+        in_front, behind = level_db(front, given), level_db(rear, given)
+        folded = level_db(echo_power(two, FRONT), front)
+        problems = [f"it is {level:+.2f} dB off its level" for level in (in_front, behind) if abs(level) > ECHO_LEVEL_DB]
+        if not ECHO_FOLDED_DB[0] <= folded <= ECHO_FOLDED_DB[1]:
+            problems.append(f"not {ECHO_FOLDED_DB[0]} to {ECHO_FOLDED_DB[1]} dB")
+        check(f"a decay of {decay_ms / 1000:g} s: noise comes back at {in_front:+.2f} dB of the level set in front and "
+              f"{behind:+.2f} behind, both on two speakers {folded:+.2f} dB over the front alone", problems)
+    six = echo(6, "rumble", 3000)
+    level = level_db(echo_power(six, FRONT), echo_power(six, CENTRE))
+    check(f"a decay of 3 s: a rumble under 35 Hz comes back at {level:+.2f} dB",
+          [f"over {ECHO_RUMBLE_DB} dB"] if level > ECHO_RUMBLE_DB else [])
+    for place, kind, name in ((1, "early", "early reflections"), (2, "late", "late field")):
+        recording = echo(6, kind, 1500)
+        delay = int(next(line for line in recording.lines if line.startswith("ECHO ")).split()[1 + place])
+        speakers = [recording.channel(c) for c in FRONT + REAR]
+        starts = [next((i for i, v in enumerate(heard) if v), len(heard)) for heard in speakers]
+        worst = max(max(v * v for v in heard) / max(1, sum(v * v for v in heard)) for heard in speakers)
+        # (within the first tenth of the longest line's way: 5 ms)
+        problems = [f"the speakers begin at frames {starts}, not at {delay}"] if min(starts) < delay or \
+            max(starts) > delay + 240 else []
+        check(f"a click's {name} hold no copy of it: the biggest single return has {100 * worst:.1f}% of a speaker's echo",
+              problems + ([f"over {100 * ECHO_COPY_PART:g}%"] if worst > ECHO_COPY_PART else []))
+    check(*late_field_density(speakers, delay))
+
+
+def late_field_density(speakers, delay):
+    """The late field of a click is dense from its start, and another on every speaker"""
+    loud = [sum(v * v for heard in speakers for v in heard[i:i + 48]) for i in range(delay, len(speakers[0]) - 48, 48)]
+    most = max(range(len(loud)), key=loud.__getitem__)
+    around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]
+    over = level_db(loud[most], sum(around) / len(around))
+    first = [[abs(v) for v in heard[delay:delay + ECHO_FIRST_MS * 48]] for heard in speakers]
+    returns = min(sum(v > max(heard) / 10 for v in heard) for heard in first)
+    likeness = max(abs(sum(map(operator.mul, a, b))) / math.sqrt(sum(v * v for v in a) * sum(v * v for v in b))
+                   for i, a in enumerate(speakers) for b in speakers[:i])
+    return (f"a click's late field is dense from its start: its loudest millisecond is {over:+.1f} dB over those around it, "
+            f"{returns} frames of its first {ECHO_FIRST_MS} ms have a return, and no two speakers have the same echo (likeness "
+            f"{likeness:.2f} at most)",
+            [text for text, bad in ((f"over {ECHO_STANDS_OUT_DB} dB", over > ECHO_STANDS_OUT_DB),
+                                    (f"under {ECHO_RETURNS} returns", returns < ECHO_RETURNS),
+                                    ("too alike", likeness > .2)) if bad])
+
+
+# numbers_test.c plays one number at a time over a known sound. The values are ones that a campaign level and split screen
+# games asked for, their ends and some between. A pitch is 4,096 steps an octave from 48,000 frames a second, whatever the
+# sound's own rate; a level is in hundredths of a decibel, silent from -6,400 on; a level for highs holds at 5,000 Hz.
+NUMBER_MS = 400
+WITHIN_DB, WITHIN_PITCH, WITHIN_MS, WITHIN_DECAY = .1, .0005, .1, .08
+PITCHES = ((22050, -4597), (32000, -2396)) + tuple(
+    (44100, pitch) for pitch in (-5176, -3910, -2207, -1180, -501, 0, 523, 1225, 2011))
+LEVELS = (-14, -300, -600, -900, -1400, -2200, -3815, -5527, -6180, -6400)
+CORNERS = (0, 0xffb4, 0xfec6, 0xf589, 0xe898, 0xd540)
+HIGHS = (-18, -73, -141, -616, -889, -1200, -2634)
+ROOM = (-1200, 0, 1490, 590, -10000, 7, 441, 11, 100, 100, 5000)
+IN_PARTS = ("Hz", "s")          # units whose error counts as a part of the value
+
+
+def tone_level(heard, hz, first=9600, count=9600):
+    """The size and the phase of a tone of HZ in COUNT frames of HEARD from FIRST on, as a complex number"""
+    turn = 2 * math.pi * hz / 48000
+    total = sum(v * (1 - math.cos(2 * math.pi * i / count)) * complex(math.cos(turn * i), -math.sin(turn * i))
+                for i, v in enumerate(heard[first:first + count]))
+    return 2 * total / count
+
+
+def tone_pitch(heard, near, first, count=4800):
+    """The frequency of a tone near NEAR, by how far its phase turns between two stretches of 0.1 s"""
+    a, b = (tone_level(heard, near, start, count) for start in (first, first + count))
+    turned = (cmath.phase(b / a) - 2 * math.pi * near / 10 + math.pi) % (2 * math.pi) - math.pi
+    return near + turned / (2 * math.pi) * 10
+
+
+def decay_time(heard, hz):
+    """The seconds in which the tones about HZ (130 Hz to each side) lose 60 dB: the slope of their energy in steps of
+    50 ms from 100 ms on, as far as 25 dB down"""
+    turn = [complex(math.cos(2 * math.pi * hz * i / 48000), -math.sin(2 * math.pi * hz * i / 48000)) for i in range(160)]
+    parts = [abs(sum(map(operator.mul, heard[i:i + 160], turn))) ** 2 for i in range(4800, len(heard) - 159, 160)]
+    steps = [sum(parts[i:i + 15]) for i in range(0, len(parts) - 14, 15)]
+    levels = [10 * math.log10(step) for step in steps[:next((i for i, step in enumerate(steps) if step < steps[0] / 316),
+                                                           len(steps))]]
+    middle, mean = (len(levels) - 1) / 2, sum(levels) / len(levels)
+    slope = sum((i - middle) * level for i, level in enumerate(levels)) / sum((i - middle) ** 2 for i in range(len(levels)))
+    return -60 * .05 / slope if len(levels) > 2 else 0
+
+
+def loop_level(word, inverse, hz):
+    """What the low-pass of these two numbers makes of a tone of HZ, in decibels: a loop of two integrators (filter.c)"""
+    step, z = 2 ** ((word - 65536 if word & 0x8000 else word) / 4096), complex(math.cos(2 * math.pi * hz / 48000),
+                                                                             -math.sin(2 * math.pi * hz / 48000))
+    return 20 * math.log10(abs(step * step / (1 - (2 - step * inverse - step * step) * z + (1 - step * inverse) * z * z)))
+
+
+def tone_db(level, beside):
+    return 20 * math.log10(max(abs(level), 1e-9) / abs(beside))
+
+
+class Numbers:
+    """Runs of numbers_test.c, and the table of what each number stands for and what came out"""
+
+    def __init__(self, bench, check):
+        self.bench, self.check = bench, check
+
+    def heard(self, what, rate, hz, *numbers, ms=NUMBER_MS):
+        return self.bench.record("numbers_test", [what, rate, float(hz), ms, *numbers]).channel(0)
+
+    def tone(self, what, hz, *numbers, ms=NUMBER_MS, **stretch):
+        return tone_level(self.heard(what, 48000, hz, *numbers, ms=ms), hz, **stretch)
+
+    def compare(self, name, unit, most, rows):
+        """ROWS: what was given, what it stands for and what came out"""
+        errors = [abs(got - wanted) / (abs(wanted) if unit in IN_PARTS else 1) for _, wanted, got in rows]
+        told = f"{100 * max(errors):.2g}%" if unit in IN_PARTS else f"{max(errors):.2g} {unit}"
+        self.check(f"{name} ({len(rows)} values, {rows[0][0]} to {rows[-1][0]}): within {told}",
+                   [f"{given}: {got:.4g} {unit}, not {wanted:.4g}" for (given, wanted, got), error in zip(rows, errors)
+                    if not error <= most])
+        self.bench.log.write(f"NUMBERS {name}\n" + "".join(f"  {given}: wanted {wanted:.6g} {unit}, got {got:.6g}\n"
+                                                          for given, wanted, got in rows))
+
+
+def numbers_part(bench, check):
+    bench.program("numbers_test")
+    numbers = Numbers(bench, check)
+    pitches(numbers)
+    levels(numbers)
+    filters(numbers)
+    source_highs(numbers)
+    room(numbers)
+    rows = []
+    for release in (9, 23):
+        heard = numbers.heard("envelope", 48000, 1000, 0, release, 100, ms=600)
+        rows.append((release, 100 + release * 512 / 48, (max(i for i, v in enumerate(heard) if v) + 1) / 48))
+    numbers.compare("an envelope's release, from the flush at 100 ms to silence", "ms", 1, rows)
+
+
+def pitches(numbers):
+    rows = []
+    for rate, pitch in PITCHES:
+        wanted = 1000 / rate * 48000 * 2 ** (pitch / 4096)
+        rows.append((pitch, wanted, tone_pitch(numbers.heard("pitch", rate, 1000, pitch), wanted, 4800)))
+    numbers.compare("a stream's pitch", "Hz", WITHIN_PITCH, rows)
+    rows = []
+    for delta, depth in ((8, 25), (4, 25)):
+        # the wave's top, a quarter of a turn in, where the pitch stands still for a while
+        quarter, wanted = 65536 // delta // 4 * 32, 1000 * 2 ** (depth / 128)
+        heard = numbers.heard("vibrato", 48000, 1000, 0, delta, depth, ms=quarter // 48 + 300)
+        rows.append((f"{depth} at {delta}", wanted, tone_pitch(heard, wanted, quarter - 4800)))
+    numbers.compare("an oscillator's highest pitch, a quarter of its turn in", "Hz", WITHIN_PITCH, rows)
+
+
+def levels(numbers):
+    whole = numbers.tone("volume", 1000, 0)
+    numbers.compare("full level", "dB", WITHIN_DB, [(0, 0, tone_db(whole, 8000))])
+    for what, name, more, lost in (("volume", "a stream's volume", (), 0), ("bus", "a buffer's volume", (), 0),
+                                   ("send", "a send to one side", (6,), 0),
+                                   ("send", "a send to the centre, on two speakers", (2,), 10 * math.log10(.5))):
+        numbers.compare(name, "dB", WITHIN_DB, [
+            (level, level / 100 + lost, tone_db(numbers.tone(what, 1000, *more, level), whole)) for level in LEVELS[:-1]])
+        if any(numbers.heard(what, 48000, 1000, *more, LEVELS[-1])):
+            numbers.check(name, [f"{LEVELS[-1]} is heard"])
+
+
+def filters(numbers):
+    rows = []
+    for hz in (500, 4000, 12000, 18000):
+        whole = numbers.tone("volume", hz, 0)
+        rows += [(f"{word:#x} at {hz} Hz", loop_level(word, 1, hz), tone_db(numbers.tone("filter", hz, 1, 0, word, 0x8000), whole))
+                 for word in CORNERS]
+    numbers.compare("a stream's low-pass", "dB", WITHIN_DB, rows)
+    for name, hz, filtered, plain in (
+            ("a buffer's low-pass at its end leaves every sample as it is", 0, ("bus_filter", 1, 0, 0, 0x8000), ("bus", 0)),
+            ("a stream's parametric filter at 0 dB leaves every sample as it is", 1000, ("filter", 3, 0, 0xe742, 0),
+             ("volume", 0))):
+        a, b = (numbers.heard(what, 48000, hz, *more) for what, *more in (filtered, plain))
+        numbers.check(name, [] if a == b else ["it does not"])
+
+
+def source_highs(numbers):
+    """A 3D buffer's room settings, by which the game dulls a source behind a wall"""
+    nothing = (0, 0, 0, 0, 0, 0, 250)
+    for name, place, low in (("a blocked source's highs", 4, 0), ("a source's highs through a wall", 5, .25)):
+        rows = []
+        for hz in (5000, 100):
+            whole = numbers.tone("source", hz, *nothing)
+            for level in HIGHS if hz == 5000 else [level for level in HIGHS if level >= -889]:
+                got = tone_db(numbers.tone("source", hz, *nothing[:place], level, *nothing[place + 1:]), whole)
+                rows.append((level, level / 100, got) if hz == 5000 else (f"{level} at {hz} Hz", low * level / 100, got))
+        numbers.compare(name, "dB", WITHIN_DB, rows)
+
+
+def room(numbers):
+    """The first room. Two runs that differ in one number: what they give back differs by that number alone"""
+    def returned(settings):
+        return numbers.tone("room", 5000, *settings, ms=1000, first=36000)
+    whole = returned(ROOM)
+    for name, place, most, lowest in (("a room's level", 0, WITHIN_DB, -2500), ("a room's highs", 1, .2, -3300),
+                                      ("a room's late level", 6, WITHIN_DB, -2500)):
+        rows = []
+        for less in (-100, -300, -698, -1200, lowest):
+            settings = list(ROOM)
+            settings[place] += less
+            rows.append((less, less / 100, tone_db(returned(settings), whole)))
+        numbers.compare(name, "dB", most, rows)
+    for name, sends in (("a room's first reflection", lambda ms: (0, ms, -10000, 0)),
+                        ("a room's late field", lambda ms: (-10000, 0, 0, ms))):
+        rows = []
+        for ms in (7, 11, 30, 100, 300):
+            heard = numbers.heard("room", 48000, 0, 0, 0, 1490, 1000, *sends(ms), 0, 100, 5000, ms=ms + 60)
+            rows.append((ms, ms, next((i for i, v in enumerate(heard) if v), len(heard)) / 48))
+        numbers.compare(name, "ms", WITHIN_MS, rows)
+    rows = []
+    for decay, ratio in ((1000, 830), (1490, 590), (3000, 690), (4240, 330), (5240, 330)):
+        reference = 6000 if decay > 5000 else 5000
+        heard = numbers.heard("room", 48000, 0, 0, 0, decay, ratio, -10000, 0, 1000, 0, 100, 100, reference, ms=1200)
+        for hz, part in ((0, 1), (reference, ratio / 1000)):
+            rows.append((f"{decay} ms, highs {ratio / 1000:g} of it, at {hz} Hz", decay / 1000 * part, decay_time(heard, hz)))
+    numbers.compare("a room's decay time", "s", WITHIN_DECAY, rows)

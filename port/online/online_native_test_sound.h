@@ -2,6 +2,8 @@
    one end and written at the other, and the host's sound through the test's
    stand-in for its library (online_native_test_server.c).
    online_native_test.cpp includes this file and nothing else does. */
+#ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
+#define PORT_ONLINE_ONLINE_NATIVE_TEST_SOUND_H
 
 /* what a run of the sound headset did */
 struct s_sound_run
@@ -68,27 +70,27 @@ static void sound_word(const char *spoken, const char *heard, int skip, int word
    the next call after the secure layer starts) */
 static void sound_settings(XHVEngine *engine, const char *microphone, const char *earpiece)
 {
-	XNetStartupParams parameters = test_parameters();
 	port_test_setenv("PORT_ONLINE_HEADSET_MICROPHONE", microphone);
 	port_test_setenv("PORT_ONLINE_HEADSET_EARPIECE", earpiece);
-	XNetStartup(&parameters);
+	test_start_up();
 	if (engine)
 		test_headset(engine, 0);
 }
 
-static void voice_sound(void)
+static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
+
+/* the far talker, with nothing of an earlier run left */
+static void sound_talker_anew(XHVEngine *engine)
 {
-	static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
-	check(port_test_speech(spoken, 8000) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");
+	engine->UnregisterRemoteTalker(test_talker(5));
+	engine->RegisterRemoteTalker(test_talker(5));
+}
+
+/* files at both ends */
+static void sound_from_file_to_file(XHVEngine *engine)
+{
 	XUID five = test_talker(5);
 	int sounding = 0;
-
-	/* files at both ends */
-	sound_settings(NULL, spoken, heard);
-	XHVEngine *engine = test_voice_create(15);
-	check(engine != NULL, "sound: the engine");
-	if (!engine)
-		return;
 	engine->RegisterRemoteTalker(five);
 	check(test_headset(engine, 0) && !test_headset(engine, 1), "sound: a microphone alone gives port 0 its headset");
 	s_sound_run run = sound_run(engine, five, 4200, 3700, 0, 0);
@@ -106,98 +108,110 @@ static void voice_sound(void)
 		printf("note: %d samples, %d of them sound\n", size, sounding);
 	sound_word(spoken, heard, 44, 0, 80, "sound: the first word is heard, its wave like the one spoken");
 	sound_word(spoken, heard, 44, 1, 80, "sound: and the second");
+}
 
-	/* three frames in a row lost in the first word */
+/* three frames in a row lost in the first word */
+static void sound_with_frames_lost(XHVEngine *engine)
+{
+	XUID five = test_talker(5);
 	sound_settings(engine, spoken, heard);
-	engine->UnregisterRemoteTalker(five);
-	engine->RegisterRemoteTalker(five);
-	run = sound_run(engine, five, 4200, 3700, 20, 23);
+	sound_talker_anew(engine);
+	sound_run(engine, five, 4200, 3700, 20, 23);
 	sound_settings(engine, spoken, NULL);
 	check(test_order(5).given_up == 3, "sound: three lost frames are given up");
 	sound_word(spoken, heard, 44, 1, 80, "sound: and the next word is heard whole");
+}
 
-	/* the voice mask of the profile's settings, which the game sets by its
-	   table's second entry (voice_apply_player_voice_mask 0x53810): the words are heard at
-	   half the pitch, about as loud, and at their own again without it */
+/* the voice mask of the profile's settings, which the game sets by its
+   table's second entry (voice_apply_player_voice_mask 0x53810): the words are
+   heard at half the pitch, about as loud, and at their own again without it */
+static void sound_with_a_mask(XHVEngine *engine)
+{
+	XUID five = test_talker(5);
+	static const XHV_VOICE_MASK anonymous = XHV_VOICE_MASK_ANONYMOUS, none = XHV_VOICE_MASK_NONE;
+	int masked = 0, after = 0, masked_sound = 0;
+	for (int turn = 0; turn < 2; turn++)
 	{
-		static const XHV_VOICE_MASK anonymous = XHV_VOICE_MASK_ANONYMOUS, none = XHV_VOICE_MASK_NONE;
-		int masked = 0, after = 0, masked_sound = 0;
-		for (int turn = 0; turn < 2; turn++)
-		{
-			sound_settings(engine, spoken, heard);
-			engine->UnregisterRemoteTalker(five);
-			engine->RegisterRemoteTalker(five);
-			check(SUCCEEDED(engine->SetVoiceMask(0, turn ? &none : &anonymous)), "sound: a voice mask is taken");
-			run = sound_run(engine, five, 2200, 1700, 0, 0);
-			sound_settings(engine, spoken, NULL);
-			*(turn ? &after : &masked) = port_test_pitch(heard, 44);
-			if (!turn)
-				port_test_sound_size(heard, 44, &masked_sound);
-		}
-		check(after >= 85 && after <= 150 && masked >= after * 40 / 100 && masked <= after * 68 / 100,
-			"sound: with the game's voice mask the word is heard at half the pitch it has without");
-		check(masked_sound >= 800 * 8 && masked_sound <= 1400 * 8, "sound: and whole");
-		printf("note: the voice mask: a voice heard at %d hertz is heard at %d with it\n", after, masked);
+		sound_settings(engine, spoken, heard);
+		sound_talker_anew(engine);
+		check(SUCCEEDED(engine->SetVoiceMask(0, turn ? &none : &anonymous)), "sound: a voice mask is taken");
+		sound_run(engine, five, 2200, 1700, 0, 0);
+		sound_settings(engine, spoken, NULL);
+		*(turn ? &after : &masked) = port_test_pitch(heard, 44);
+		if (!turn)
+			port_test_sound_size(heard, 44, &masked_sound);
 	}
+	check(after >= 85 && after <= 150 && masked >= after * 40 / 100 && masked <= after * 68 / 100,
+		"sound: with the game's voice mask the word is heard at half the pitch it has without");
+	check(masked_sound >= 800 * 8 && masked_sound <= 1400 * 8, "sound: and whole");
+	printf("note: the voice mask: a voice heard at %d hertz is heard at %d with it\n", after, masked);
+}
 
-	/* a full lobby: two say the same at the same time, then all fifteen.
-	   Each has a decoder and a row of blocks of its own, so two are the
-	   same wave twice as loud. Fifteen are more than a sample holds: it
-	   stays at its limit and must not come out at the other end */
+/* a full lobby: two say the same at the same time, then all fifteen.
+   Each has a decoder and a row of blocks of its own, so two are the
+   same wave twice as loud. Fifteen are more than a sample holds: it
+   stays at its limit and must not come out at the other end */
+static void sound_of_a_crowd(XHVEngine *engine)
+{
+	XUID five = test_talker(5);
+	static const DWORD crowds[2] = { 1, 14 };
+	for (int turn = 0; turn < 2; turn++)
 	{
-		static const DWORD crowds[2] = { 1, 14 };
-		for (int turn = 0; turn < 2; turn++)
-		{
-			sound_settings(engine, spoken, heard);
-			engine->UnregisterRemoteTalker(five);
-			engine->RegisterRemoteTalker(five);
-			sound_crowd = crowds[turn];
-			for (DWORD k = 0; k < sound_crowd; k++)
-				engine->RegisterRemoteTalker(test_talker(k < 5 ? k : k + 1));
-			run = sound_run(engine, five, 2200, 1700, 0, 0);
-			sound_settings(engine, spoken, NULL);
-			for (DWORD k = 0; k < sound_crowd; k++)
-				engine->UnregisterRemoteTalker(test_talker(k < 5 ? k : k + 1));
-			sound_crowd = 0;
-			int later = -1, alike = 0, loud = 0;
-			port_test_heard(spoken, heard, 44, 0, &later, &alike, &loud);
-			printf("note: %lu say the same at once: %d ms later, %d of 100 alike, %d of 100 as loud\n", (unsigned long)crowds[turn] + 1, later,
-				alike, loud);
-			if (!turn)
-				check(alike >= 80 && loud >= 150 && loud <= 250, "sound: two talkers at once are heard together, the wave the same and twice as loud");
-			else
-				check(alike >= 50 && loud >= 250, "sound: and so are fifteen, as loud as sound can be and not broken");
-		}
+		sound_settings(engine, spoken, heard);
+		sound_talker_anew(engine);
+		sound_crowd = crowds[turn];
+		for (DWORD k = 0; k < sound_crowd; k++)
+			engine->RegisterRemoteTalker(test_talker(k < 5 ? k : k + 1));
+		sound_run(engine, five, 2200, 1700, 0, 0);
+		sound_settings(engine, spoken, NULL);
+		for (DWORD k = 0; k < sound_crowd; k++)
+			engine->UnregisterRemoteTalker(test_talker(k < 5 ? k : k + 1));
+		sound_crowd = 0;
+		int later = -1, alike = 0, loud = 0;
+		port_test_heard(spoken, heard, 44, 0, &later, &alike, &loud);
+		printf("note: %lu say the same at once: %d ms later, %d of 100 alike, %d of 100 as loud\n", (unsigned long)crowds[turn] + 1, later,
+			alike, loud);
+		if (!turn)
+			check(alike >= 80 && loud >= 150 && loud <= 250, "sound: two talkers at once are heard together, the wave the same and twice as loud");
+		else
+			check(alike >= 50 && loud >= 250, "sound: and so are fifteen, as loud as sound can be and not broken");
 	}
+}
 
-	/* the headset of who plays with the first gamepad, where the keyboard
-	   is player one: controller 1 has both ends, and controller 0 none */
+/* the headset of who plays with the first gamepad, where the keyboard
+   is player one: controller 1 has both ends, and controller 0 none */
+static void sound_of_the_second_controller(XHVEngine *engine)
+{
+	XUID five = test_talker(5);
 	port_test_setenv("PORT_ONLINE_HEADSET", "1");
 	sound_settings(engine, spoken, heard);
-	engine->UnregisterRemoteTalker(five);
-	engine->RegisterRemoteTalker(five);
+	sound_talker_anew(engine);
 	engine->DoWork();
 	check(test_headset(engine, 1) && !test_headset(engine, 0), "sound: with the second controller named, that one has the headset alone");
 	DWORD first_port = test_voice.frames[0], second_port = test_voice.frames[1];
-	run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
+	s_sound_run run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
 	sound_settings(engine, spoken, NULL);
 	check(run.given >= 35 && test_voice.frames[1] - second_port == run.given && test_voice.frames[0] == first_port,
 		"sound: its microphone's frames are the second controller's");
 	sound_word(spoken, heard, 44, 0, 80, "sound: and its earpiece plays the far talker");
+}
 
-	/* a talker that the game has off this headset, which the speakers play
-	   or nobody here is to hear: the frames come and the earpiece is silent.
-	   Off another port's headset alone it is heard */
+/* a talker that the game has off this headset, which the speakers play
+   or nobody here is to hear: the frames come and the earpiece is silent.
+   Off another port's headset alone it is heard */
+static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
+{
+	XUID five = test_talker(5);
+	int sounding = 0;
 	for (DWORD off_port = 0; off_port < 2; off_port++)
 	{
 		sound_settings(engine, spoken, heard);
-		engine->UnregisterRemoteTalker(five);
-		engine->RegisterRemoteTalker(five);
+		sound_talker_anew(engine);
 		port_voice_heard before = test_ear(5);
 		check(port_voice_headset_on(5, 0) && port_voice_headset_on(5, 1) &&
 			SUCCEEDED(engine->SetPlaybackPriority(five, off_port, (XHV_PLAYBACK_PRIORITY)-1)) && !port_voice_headset_on(5, (int)off_port) &&
 			port_voice_headset_on(5, 1 - (int)off_port), "sound: a talker begins on every headset, and priority -1 turns it off one");
-		run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
+		sound_run(engine, five, 2200, 1700, 0, 0, 1);
 		check(test_ear(5).frames - before.frames >= 35 && test_ear(5).off[off_port] - before.off[off_port] == test_ear(5).frames - before.frames &&
 			test_ear(5).off[1 - off_port] == before.off[1 - off_port], "sound: its frames come, and are counted as off that one");
 		sound_settings(engine, spoken, NULL);
@@ -208,8 +222,12 @@ static void voice_sound(void)
 	}
 	check(port_voice_headset_on(5, 0) && port_voice_headset_on(5, 1), "sound: and priority 0 turns it on again");
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+}
 
-	/* voice mail with the sound headset */
+/* voice mail with the sound headset */
+static void sound_of_voice_mail(XHVEngine *engine)
+{
+	int sounding = 0;
 	sound_settings(engine, spoken, heard);
 	static BYTE message[0x499a];
 	DWORD ready = test_voice.ready;
@@ -239,22 +257,28 @@ static void voice_sound(void)
 	check(!test_voice.mail_active[0] && sounding >= 800 * 8 && sounding <= 1400 * 8, "sound: and plays on the earpiece");
 	if (sounding < 800 * 8 || sounding > 1400 * 8)
 		printf("note: %d samples of sound for %lu ms of message\n", sounding, (unsigned long)test_voice.mail_duration);
+}
 
-	/* a file that is not such a sound file: a silent microphone */
+/* a file that is not such a sound file: a silent microphone */
+static void sound_from_a_wrong_file(XHVEngine *engine)
+{
 	sound_settings(engine, wrong, NULL);
-	run = sound_run(engine, five, 1000, 1000, 0, 0);
+	s_sound_run run = sound_run(engine, test_talker(5), 1000, 1000, 0, 0);
 	check(test_headset(engine, 0) && run.given == 0, "sound: a file at another rate is not spoken (it says so); the headset stays");
+}
 
-	/* the host's sound server: the test's stand-in for it */
+/* the host's sound server: the test's stand-in for it */
+static void sound_through_the_server(XHVEngine *engine)
+{
+	XUID five = test_talker(5);
 	static const char stacks[] = "voice-stacks.txt";
 	port_test_remove(stacks);
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
 	port_test_setenv("PORT_TEST_SERVER_STACKS", stacks);
 	sound_settings(engine, "host", "host");
-	engine->UnregisterRemoteTalker(five);
-	engine->RegisterRemoteTalker(five);
-	run = sound_run(engine, five, 4200, 0, 0, 0);
+	sound_talker_anew(engine);
+	s_sound_run run = sound_run(engine, five, 4200, 0, 0, 0);
 	sound_settings(engine, NULL, NULL);
 	port_test_setenv("PORT_TEST_SERVER_STACKS", NULL);
 	check(run.given >= 85 && run.given <= 125, "sound: the server's microphone speaks without a push to talk, the words only");
@@ -275,18 +299,43 @@ static void voice_sound(void)
 		printf("note: the headset's threads' alternate signal stacks: %d lines, recording %lu bytes, playing %lu bytes\n",
 			stack_lines, record_stack, play_stack);
 	port_test_remove(stacks);
+}
 
-	/* no server */
+/* no server */
+static void sound_with_no_server(XHVEngine *engine)
+{
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", NULL);
 	sound_settings(engine, "host", "host");
-	run = sound_run(engine, five, 300, 300, 0, 0);
+	s_sound_run run = sound_run(engine, test_talker(5), 300, 300, 0, 0);
 	check(test_headset(engine, 0) && run.given == 0, "sound: with no server the headset is silent (it says so)");
 	sound_settings(engine, NULL, NULL);
 	check(!test_headset(engine, 0), "sound: without the settings there is no headset again");
+}
+
+static void voice_sound(void)
+{
+	check(port_test_speech(spoken, 8000) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");
+	sound_settings(NULL, spoken, heard);
+	XHVEngine *engine = test_voice_create(15);
+	check(engine != NULL, "sound: the engine");
+	if (!engine)
+		return;
+	sound_from_file_to_file(engine);
+	sound_with_frames_lost(engine);
+	sound_with_a_mask(engine);
+	sound_of_a_crowd(engine);
+	sound_of_the_second_controller(engine);
+	sound_of_a_talker_off_the_headset(engine);
+	sound_of_voice_mail(engine);
+	sound_from_a_wrong_file(engine);
+	sound_through_the_server(engine);
+	sound_with_no_server(engine);
 	engine->Release();
 	port_test_remove(spoken);
 	port_test_remove(heard);
 	port_test_remove(wrong);
 	port_test_remove(played);
 }
+
+#endif

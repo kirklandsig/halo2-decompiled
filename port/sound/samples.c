@@ -1,5 +1,6 @@
 /* Read PCM frames and the game's independently decodable four-bit blocks. */
 #include "state.h"
+#include "bytes.h"
 
 /* Quantizer steps and index adjustments from the public IMA recommendation. */
 static const int steps[89] = {
@@ -12,12 +13,6 @@ static const int steps[89] = {
     13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
 };
 static const int adjust[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
-
-static int signed_word(const BYTE *data)
-{
-    unsigned value = data[0] | (unsigned)data[1] << 8;
-    return (int)value - ((value & 0x8000) ? 65536 : 0);
-}
 
 int sound_format_supported(const struct sound_format *format)
 {
@@ -69,11 +64,6 @@ struct sound_span sound_span(const struct sound_format *format, const BYTE *data
     if (index < 0) index = 0; \
 } while (0)
 
-static unsigned word_codes(const BYTE *word)
-{
-    return word[0] | (unsigned)word[1] << 8 | (unsigned)word[2] << 16 | (unsigned)word[3] << 24;
-}
-
 /* Channels alternate four-byte words, with the low nibble first in each
    byte. Read whole words except at the end of a partial block, where the
    last word may have fewer than four bytes. */
@@ -81,7 +71,7 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
 {
     unsigned whole = (count - 1) / 8;
     for (unsigned ch = 0; ch < channels; ++ch) {
-        int value = signed_word(data + 4 * ch);
+        int value = (int16_t)sound_le16(data + 4 * ch);
         int index = data[4 * ch + 2];
         if (index > 88)
             index = 88;
@@ -90,7 +80,7 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
         unsigned i = 1, codes = 0;
         for (unsigned k = 0; k < 8 * whole; ++k, ++i, codes >>= 4) {
             if (!(k & 7)) {
-                codes = word_codes(word);
+                codes = sound_le32(word);
                 word += 4 * channels;
             }
             DECODE_CODE(value, index, codes & 15);
@@ -99,7 +89,7 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
         /* the codes left (seven of a whole block's last word): a whole
            block's word is read at once, a partial block's only as far as
            its codes go */
-        codes = count == 64 ? word_codes(word) : 0;
+        codes = count == 64 ? sound_le32(word) : 0;
         for (unsigned n = 0; i < count; ++n, ++i) {
             unsigned code = count == 64 ? (codes >> (4 * n)) & 15 : (word[n / 2] >> (4 * (n % 2))) & 15;
             DECODE_CODE(value, index, code);
@@ -120,8 +110,8 @@ void read_block(const BYTE *data, unsigned channels, unsigned per_block, uint64_
 {
     unsigned last = channels - 1;
     if (!offset && count == 1 && block->data != data) {
-        out[0][0] = (int16_t)signed_word(data);
-        out[0][1] = (int16_t)signed_word(data + 4 * last);
+        out[0][0] = (int16_t)sound_le16(data);
+        out[0][1] = (int16_t)sound_le16(data + 4 * last);
     } else {
         uint64_t available = remaining + offset;
         unsigned size = available < per_block ? (unsigned)available : per_block;
@@ -144,8 +134,8 @@ static inline void read_pcm(const struct sound_format *format, const BYTE *data,
         }
     } else {
         for (unsigned j = 0; j < count; ++j, data += align) {
-            out[j][0] = (int16_t)signed_word(data);
-            out[j][1] = (int16_t)signed_word(data + 2 * last);
+            out[j][0] = (int16_t)sound_le16(data);
+            out[j][1] = (int16_t)sound_le16(data + 2 * last);
         }
     }
 }

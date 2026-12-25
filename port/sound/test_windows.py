@@ -1,0 +1,91 @@
+"""Programs of the sound test for Windows, run under Wine. Wine's own sound drivers are off, so nothing can play here."""
+import argparse
+import itertools
+import subprocess
+
+import probe            # port/probe.py: how the port builds for Windows
+import test_settings
+from test_build import OUT, ROOT, SOUND, WINDOWS_STAND_IN, WINDOWS_STAND_IN_EXPORTS, fresh_folder
+from test_runs import NotRun, Started
+
+NO_DRIVER = {"WINEDLLOVERRIDES": "winepulse.drv,winealsa.drv,wineoss.drv,winecoreaudio.drv=d",
+             "PULSE_SERVER": "unix:/nonexistent/port-sound-test"}
+LINUX_FILES = ("alsa", "pulse")
+
+
+class WindowsBench:
+    """The Bench of test_build.py for Windows: the device's files with the runtime's host layer and start-up, and beside
+    them the stand-in of the system's sound libraries and of its music decoder in one DLL"""
+    system = "windows"
+    outputs = ("windows",)
+    drive = "Z:"
+    jobs = 4
+
+    def __init__(self, log):
+        self.log, self.programs, self.numbers = log, {}, itertools.count(1)
+        self.tools, dlls = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
+        if not self.tools or not dlls:
+            raise NotRun("needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs")
+        self.wine, self.no_wine = probe.wine_ready()
+        self.folder = fresh_folder(OUT / "windows")
+        self.host_layer = self.compile("port/runtime/host_windows.c", probe.WINDOWS_START_CC)
+        self.start_up = [self.compile(source, probe.WINDOWS_START_CC)
+                         for source in (probe.WINDOWS_START, probe.WINDOWS_START_LIBRARY["msvcrt"])]
+        self.libraries = [probe.windows_import_libraries(self.tools, dlls, self.folder, self.tool)["msvcrt"][0]]
+        self.libraries += probe.windows_decorated_libraries(self.tools, dlls, self.folder, self.tool,
+                                                            [self.host_layer, *self.start_up])[0]
+        stand_ins = [self.compile(f"port/sound/{name}.c") for name in ("outputs_test_wave", "music_test_windows")]
+        self.build([self.tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
+                    f"/OUT:{self.folder / WINDOWS_STAND_IN}"] +
+                   ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_STAND_IN_EXPORTS.items())] +
+                   stand_ins + [self.host_layer] + self.libraries)
+
+    # the port's own command for a sound file on Windows, over the runtime's stand-in headers
+    port_cc = [word for word in probe.WINDOWS_PORT_CC if word != "-w"] + [
+        "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-I" + probe.WINDOWS_HOST_HEADERS]
+
+    def tool(self, command):
+        p = subprocess.run([str(word) for word in command], cwd=ROOT, capture_output=True, text=True, errors="replace",
+                           timeout=120)
+        self.log.write("$ " + " ".join(map(str, command)) + "\n" + p.stderr)
+        return p
+
+    def build(self, command):
+        """Runs a compiler or a linker, of which any word is an error"""
+        p = self.tool(command)
+        if p.returncode or p.stderr.strip():
+            raise RuntimeError(" ".join(map(str, command[:1] + command[-3:])) + ": " + (p.stdout + p.stderr)[-3000:])
+
+    def compile(self, source, command=None):
+        made = self.folder / (source.rsplit("/", 1)[-1][:-2] + ".obj")
+        if not made.exists():
+            self.build((command or self.port_cc) + ["-c", source, "-o", made])
+        return made
+
+    def program(self, name, files=None, wrap=()):
+        """Builds NAME.c with the whole device, or with FILES of it alone. WRAP: the calls that it stands in front of"""
+        if name not in self.programs:
+            if files is None:
+                files = [path.stem for path in sorted(SOUND.glob("*.c")) if "_test" not in path.stem]
+            objects = [self.compile(f"port/sound/{file}.c") for file in [*files, name] if file not in LINUX_FILES]
+            made = self.folder / (name + ".exe")
+            self.build([self.tools["lld"]] + probe.WINDOWS_LINK_FLAGS + [f"/ENTRY:{probe.WINDOWS_ENTRY}", f"/OUT:{made}"] +
+                       ["/WRAP:" + call for call in wrap] +
+                       objects + [self.host_layer] + self.start_up + self.libraries)
+            self.programs[name] = made
+        if not self.wine:
+            raise NotRun("built, but " + self.no_wine)
+
+    def settings(self, **own):
+        """A run's settings: the stand-ins and the run's own, of which None takes one away"""
+        every = {**test_settings.fresh(windows=True), **NO_DRIVER, "WINEDEBUG": "-all", "LC_ALL": "C",
+                 "HALO2_PORT_GAMEPADS": "0", "HALO2_PORT_SOUND_OUTPUT": "windows",
+                 "HALO2_PORT_SOUND_WINDOWS_LIBRARY": WINDOWS_STAND_IN,
+                 "HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY": WINDOWS_STAND_IN,
+                 "HALO2_PORT_SOUND_MUSIC_LIBRARY": WINDOWS_STAND_IN, "ALSA_CONFIG_PATH": None, **own}
+        return {name: value for name, value in every.items() if value is not None}
+
+    def start(self, name, arguments, **settings):
+        """Starts a program, which goes on while others are checked"""
+        return Started([self.wine, self.programs[name], *arguments], self.folder, f"{name}-{next(self.numbers)}", settings,
+                       self.settings, self.log, self.drive)

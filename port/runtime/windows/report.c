@@ -7,6 +7,7 @@
 #include "../runtime.h"
 #include "../host_settings.h"
 
+#include "log_words.h"
 #include "report.h"
 
 #define PORT_IMPORT __declspec(dllimport)
@@ -788,18 +789,17 @@ static size_t find_words(const port_wide *line, size_t length, size_t at, const 
    spaces in them, what is read out of the game's files, the name of a map of
    keys. A rule is for lines that begin with ONLY, and its name stands between
    FROM and TO. WORDS stand there instead, or, with NULL, the name's number */
-#define DATA_LINE "port link: game data: "
 #define FILM_LINE "film: "
 #define FILM_END ".bik: "
 #define MAP_END ".map"
 #define NAMELESS "(its name is left out)"
 struct rule { const char *only, *from, *to, *words; };
 static const struct rule rules[] = {
-	{DATA_LINE, " game data: the font ", " is missing from ", NAMELESS},
-	{DATA_LINE, " game data: the font ", " in ", NAMELESS},
-	{DATA_LINE, " of another build of the game (", "): ", "left out"},
-	{DATA_LINE, " map files (", " and others)", NULL},
-	{DATA_LINE, " game data: ", MAP_END " ", NULL},
+	{LOG_DATA, " game data: the font ", " is missing from ", NAMELESS},
+	{LOG_DATA, " game data: the font ", " in ", NAMELESS},
+	{LOG_DATA, " of another build of the game (", "): ", "left out"},
+	{LOG_DATA, " map files (", " and others)", NULL},
+	{LOG_DATA, " game data: ", MAP_END " ", NULL},
 	{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says how it ended) */
 	{"", " map for \"", "\" (", NAMELESS},
 	{"", " mouse map \"", "\" (", NAMELESS}

@@ -18,6 +18,8 @@
    speakers did with each talker against the rule, by the marks its own game
    has. The first mute stays for the map, where the turns of talk are judged by
    it too (house_voice_frame). */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 
 enum { HOUSE_MUTE_PARTS = 3 };
 static bool house_mutes;	/* PORT_TEST_MUTE */
@@ -136,3 +138,5 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 		house_mute(0, host_player);
 	frames(MUTE_SETTLE, NULL);
 }
+
+#endif

@@ -1,5 +1,5 @@
 /* port/window/window_backend.h: what the window's common part (window.c and
-   the three files of window_parts.h) and its two ways of making a window share.
+   the files of window_parts.h) and its two ways of making a window share.
    window_library.c drives the host's window library, loaded at run time (Linux
    only); window_system.c drives Windows's own window calls, which the program
    imports (Windows only). Each backend turns its events into the calls at the
@@ -91,11 +91,10 @@ struct port_window_backend
 	int (*waiting)(void);
 };
 
-/* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
-   window.c adds the game's frame rate to it once a second (README.md,
-   "The frame rate in the title") */
-/* with the build's name, when it was given one (demo.py --build-name): a
-   player's picture of the window then says which build it is of */
+/* the window's title as it opens (what comes to stand beside it:
+   window_title.c). With the build's name, when it was given one (demo.py
+   --build-name): a player's picture of the window then says which build it is
+   of */
 #ifdef PORT_BUILD_NAME
 #define PORT_WINDOW_TITLE "Halo 2 (native port), " PORT_BUILD_NAME
 #else
@@ -240,16 +239,16 @@ void port_window_on_part(int part, double seconds);
    message's handling (PORT_WINDOW_EVENT_HANDLE) and its checks after the
    queue (PORT_WINDOW_EVENT_KEEP), timed with port_window_clock, and the
    kind of each message it took (PORT_WINDOW_MESSAGE_..., window.h);
-   window.c counts them for the taking under way (a frame's, a read's or an
-   answer's) and times the gamepad state and the title itself */
+   window_counts.c counts them for the taking under way (a frame's, a read's or an
+   answer's), and the window times the gamepad state and the title itself */
 void port_window_on_event_part(int part, double seconds);
 void port_window_on_message(int kind);
 
 /* a window with a thread of its own
    (window_system.c, HALO2_PORT_WINDOW_THREAD; README.md "Held by its title
    bar"). Its backend says so once it is open (port_window_on_thread) and
-   then makes the calls above from that thread, at any moment: window.c
-   takes them under its lock, and its pump takes nothing.
+   then makes the calls above from that thread, at any moment, and its
+   pump takes nothing.
    port_window_on_thread_message: a message that thread took, its kind and
    the seconds its handling took. port_window_on_switch: the full-screen
    switch the last keys asked for, made now by the calling thread (it is

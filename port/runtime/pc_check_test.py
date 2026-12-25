@@ -12,7 +12,7 @@ as in the run without a fault, that the text file is plain, short and holds no
 user's or computer's name, no address, no folder and no word of the made
 files, that the screen said the same, that nothing of the check is left in the
 folder and that no process of it still runs. No sound device of the host is
-opened (a stand-in library answers, port/sound/outputs_test_library.c) and no
+opened (a stand-in library answers, port/sound/outputs_test_wave.c) and no
 graphics driver of the host is loaded (pc_check.c's own stand-in).
 
 It needs what pc_check.py needs, and Wine. No other Wine program should run
@@ -579,28 +579,12 @@ class ReportRun:
 
 # ---- the checks of the texts, which run nothing ----
 
-def unsaid_log_words():
-    """the words by which the check knows a line of the last game's log that are in no line the port's sources have"""
-    text = (ROOT / SOURCE).read_text()
-    table = text[text.index("log_words[] = {"):]
-    table = table[:table.index("};")].replace("FRAMES_WORDS", '" frames shown ("').replace('on (llvmpipe"', 'on ("')
-    words = re.findall(r'"((?:[^"\\]|\\.)*)"', table)
-    said = ""
-    for path in sorted((ROOT / "port").rglob("*.c")):
-        if path.name != pathlib.Path(SOURCE).name and "_test" not in path.name:
-            # (a line may be cut into pieces in the source)
-            said += re.sub(r'"\s*\n\s*"', "", path.read_text())
-    return [w for w in words if w.replace("drives: the", "the") not in said] if len(words) > 10 else ["(no table)"]
-
-
 def text_problems():
-    """what is wrong with by-hand.txt, the words the check looks for and its failing lines"""
-    items, unsaid = pc_check.by_hand_items(), unsaid_log_words()
+    """what is wrong with by-hand.txt and the check's failing lines"""
+    items = pc_check.by_hand_items()
     found = []
     if len(items) < 20 or any(len(text) < 40 for _, _, text in items) or not pc_check.by_hand_text().isascii():
         found.append("by-hand.txt: the README's list reads as %d items" % len(items))
-    if unsaid:
-        found.append("the words of the last game's log: no line of the sources has " + ", ".join(unsaid))
     failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', (ROOT / SOURCE).read_text())
     texts = ["".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)) for text in failing]
     if len(texts) < 60:
@@ -625,6 +609,9 @@ def ports_free(first):
 def wait_for_ports(end):
     """waits until no other game or test on this host holds the game's own ports: a run that needs them would tell of that one,
     not of its case. Whether they are free before the time END"""
+    if not ports_free(FIRST_PORT) and time.time() < end:
+        print("waiting, %.0f seconds at most: another program on this PC has the game's own ports, %d to %d" % (
+            end - time.time(), FIRST_PORT, FIRST_PORT + 6), flush=True)
     while not ports_free(FIRST_PORT):
         if time.time() > end:
             return False
@@ -639,13 +626,13 @@ def build(library, windows_dlls):
         for folder, _, _ in os.walk(out):
             os.chmod(folder, 0o755)                     # (a run that was cut off leaves its locked ones so)
         shutil.rmtree(out)
-    sound = pc_check.load("port_sound_test", "port/sound/test.py")
+    sound = pc_check.load("port_sound_test_build", "port/sound/test_build.py")
     builder = pc_check.Builder(library, out, windows_dlls)
     image = builder.program()
     sound_flags = ["-Iport/runtime/windows", "-fms-extensions"]
     # (the sound's table of names has the music decoder's one call too)
-    wave = builder.compile("port/sound/outputs_test_library.c", ["-DSTAND_IN_WAVE"] + sound_flags, "stand_in_wave")
-    music = builder.compile("port/sound/music_test_library.c", sound_flags, "stand_in_music")
+    wave = builder.compile("port/sound/outputs_test_wave.c", sound_flags, "stand_in_wave")
+    music = builder.compile("port/sound/music_test_windows.c", sound_flags, "stand_in_music")
     card, pad, game, sits = (builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_" + define], name) for define, name in (
         ("STAND_IN", "stand_in_card"), ("PAD", "stand_in_pad"), ("GAME", "stand_in_game"), ("SITS", "stand_in_sits")))
     shared = [builder.host_layer] + ([out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else [])

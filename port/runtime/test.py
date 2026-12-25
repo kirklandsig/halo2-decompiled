@@ -385,6 +385,28 @@ def probe_survey_check():
     return [] if told == ["function_10", "function_40"] else ["port/probe.py, only_stubs: told %s" % told]
 
 
+def log_words_faults():
+    """the lines of the game's log by which its other programs know how a game went (windows/log_words.h, and the patterns in
+    linux/check-pc.sh): each has to be in the source of the game's program, which writes it. Returns the faults."""
+    folder = tools.ROOT / "port/runtime"
+    defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
+    words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}
+    script = (folder / "linux/check-pc.sh").read_text()
+    patterns = [pattern for _, pattern in re.findall(r"""(?:\btold|grep -a -c) (["'])\^?(.*?)\1(?= *(?:\|\||&&|"\$log"|;|\n))""", script)]
+    # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
+    words["linux/check-pc.sh"] = [word for pattern in patterns
+                                  for word in re.split(r"\.\*|\[0-9\]\*|(?<=drives: )|(?<=window: )", pattern)]
+    readers = ("launch_windows.c", "pc_check.c", "report.c")
+    # (a long line may be cut into pieces in its source)
+    said = "".join(re.sub(r'"\s*\n\s*"', "", path.read_text()) for path in sorted((tools.ROOT / "port").rglob("*.c"))
+                   if path.name not in readers and "_test" not in path.name).replace('\\"', '"')
+    if min(map(len, words.values())) < 10:
+        return ["windows/log_words.h or linux/check-pc.sh: their words are not found any more"]
+    # (llvmpipe is the driver's own name for itself)
+    return ["%s: no source writes \"%s\"" % (name, word) for name, looked_for in words.items() for word in looked_for
+            if word.replace('\\"', '"').replace("llvmpipe", "") not in said]
+
+
 # ---------------------------------------------------------------------------
 
 def run_linux(args):
@@ -452,14 +474,17 @@ def check_host_calls(runtime, report):
 
 
 def check_port(report):
-    """two checks that reach beyond the runtime: the settings and the READMEs that explain them, and the probe's list"""
+    """three checks that reach beyond the runtime: the settings and the READMEs that explain them, the probe's list, and the
+    lines of the log that other programs look for"""
     import settings_test   # (here, since other folders' tools load this file without it on their path)
-    faults, line = settings_test.check()
-    report.lines += ["  FAIL " + fault for fault in faults]
-    report.say(line, bool(faults))
-    faults = probe_survey_check()
-    report.lines += ["  FAIL " + fault for fault in faults]
-    report.say("the probe's list of functions with a stub alone: %s" % ("wrong" if faults else "right"), bool(faults))
+    checks = [settings_test.check()]
+    for what, check in (("the probe's list of functions with a stub alone", probe_survey_check),
+                        ("the lines of the log that other programs look for", log_words_faults)):
+        faults = check()
+        checks.append((faults, "%s: %s" % (what, "wrong" if faults else "right")))
+    for faults, line in checks:
+        report.lines += ["  FAIL " + fault for fault in faults]
+        report.say(line, bool(faults))
 
 
 def main():

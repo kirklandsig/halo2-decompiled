@@ -25,6 +25,15 @@ FAR_BOX_2 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (22.0, -44.0, -7
 # share of 100 degrees a second
 EVEN_LOOK = look.Look([0.0, 1.0], 2.0, ((0.0, 1.0), (0.0, 1.0)), (100.0, 100.0))
 
+
+def walk_of(x, y):
+    """The walk that the move stick at (x, y) makes, to the right of the view and ahead: by the game's rule each axis
+    loses its dead zone, and what is left makes the direction. Its length is the push that goes so fast straight on."""
+    past = [math.copysign(max(0.0, abs(float(v)) - look.DEAD), float(v)) for v in (x, y)]
+    long = math.hypot(*past)
+    return tuple(v / long * (look.DEAD + long) for v in past) if long else (0.0, 0.0)
+
+
 for _name in list(os.environ):
     if _name.startswith("HALO2_PORT_DRIVE_") or _name == launch.XBE_SETTING:
         del os.environ[_name]
@@ -55,6 +64,16 @@ def capture(argv):
     with contextlib.redirect_stdout(out):
         code = run.main(argv)
     return code, out.getvalue()
+
+
+def refused(words, *said):
+    """run.py takes no such words, and its refusal says why."""
+    try:
+        run.main(words)
+    except SystemExit as e:
+        assert all(w in str(e) for w in said), e
+        return
+    raise AssertionError("taken: %s" % " ".join(words))
 
 
 def scripts():
@@ -94,6 +113,7 @@ def dist3(a, b):
 
 
 # ---- the driver
+
 
 def load_drive():
     """drive.py loaded as link.py loads it, each driver of it with a rule for the look stick, as if that
@@ -153,11 +173,11 @@ def kept_save_reads():
     reads, its turn, its shift)."""
     turn, shift = 0.7, (31.0, -12.0, 5.0)
     rs = {watches.VOLUMES: 52, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}
-    for n_, (mx, my, mz) in level3.FRAME_BY:
+    for n, (mx, my, mz) in level3.FRAME_BY:
         wx = shift[0] + mx * math.cos(turn) - my * math.sin(turn)
         wy = shift[1] + mx * math.sin(turn) + my * math.cos(turn)
         for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), (wx - 1, wy - 1, shift[2] + mz - 1), (2, 2, 2))):
-            rs[watches.box_spec(n_, field)] = struct.pack("<3f", *v)
+            rs[watches.box_spec(n, field)] = struct.pack("<3f", *v)
     return rs, turn, shift
 
 

@@ -12,11 +12,12 @@ import inside
 import two_programs_test
 import whole
 
-from .common import APART_FLAG, MISSING_FLAG, MISSING_STATUS, find_tool, from_root, plural, say, write_table
+from .common import APART_FLAG, MISSING_FLAG, MISSING_STATUS, delete, find_tool, from_root, plural, say, write_table
 from .compiler_errors import first_error
 from .doubled import lacks_known_lines, set_doubles_aside
 from .joined_names import inside_join, join_refused
 from .names import bare_name, c_name, demangle_all
+from .own_copies import keep_windows_copies
 from .port_files import left_out_line
 from .runtime_calls import (
     SOUND_FOLDER, SOUND_PUMP, WORK_COUNTER, WORK_ENTRY, WORK_HEAD, sound_work_call, work_call_name
@@ -30,6 +31,7 @@ from .windows_stand_ins import windows_missing_line, windows_port_missing
 
 DUPLICATE_RE = re.compile(r"duplicate symbol: (.*)\n((?:>>> .*\n?)*)")
 UNDEFINED_RE = re.compile(r"undefined symbol: (.*)\n((?:>>> .*\n?)*)")
+LINKER_ERROR_RE = re.compile(r"^\S*lld-link\S*: error: (.*)$", re.M)
 
 Image = collections.namedtuple("Image", "library file missing twice log")
 
@@ -46,7 +48,7 @@ class WindowsLink:
         self.probe, self.runtime = link.probe, self.files.runtime
         self.dlls = self.probe.windows_dll_dir(link.args)
         if not self.dlls:
-            raise NotMade("not made: no folder of 32-bit Windows DLLs found (--windows-dlls DIR)")
+            raise NotMade("no folder of 32-bit Windows DLLs found (--windows-dlls DIR)")
         self.images = []
 
     def make(self):
@@ -72,7 +74,7 @@ class WindowsLink:
         wanted = self.args.windows_library or self.probe.WINDOWS_C_LIBRARIES
         self.libraries = [name for name in wanted if name in self.c_libraries and name in files.start]
         if not self.libraries:
-            raise NotMade("not made: no C library DLL (%s) in %s with a start-up part" % (", ".join(wanted), self.dlls))
+            raise NotMade("no C library DLL (%s) in %s with a start-up part" % (", ".join(wanted), self.dlls))
 
     def count_sound_work(self):
         copies, self.entry, self.work_note = windows_work_call(self.out, self.files.run, self.files.tools["nm"], self.games,
@@ -95,7 +97,7 @@ class WindowsLink:
             self.paths = inside_join(rows, self.object_names, self.paths, self.out / "inside", windows_coff_name, inside.Coff)
         except (ValueError, KeyError) as e:
             link.not_joined.append("windows: not joined: %s" % e)
-            raise NotMade("not made: a name inside a record could not be joined to it: %s" % e)
+            raise NotMade("a name inside a record could not be joined to it: %s" % e)
 
     def choose_definitions(self):
         """Of a name the port and the game both define, the program has the one the Linux program has."""
@@ -105,6 +107,8 @@ class WindowsLink:
             [(key, Path(path).read_bytes()) for key, path in zip(self.object_names, self.paths)] +
             [(from_root(o), o.read_bytes()) for o in begins], windows_elf_name)
         port, games = set(from_root(o) for o in self.ports), set(from_root(o) for o in self.games)
+        self.paths, self.own_copies_note = keep_windows_copies(self.program, games, self.object_names, self.paths,
+                                                               self.out / "own-copies")
         doubles = self.program.doubles(games, port)
         nowhere = set(n for n in self.program.named if n.startswith("?") and self.program.definition(n) is None)
         self.choices = whole.choose(self.program, [self.runtime.WINDOWS_ENTRY], doubles, nowhere, link.doubled_known,
@@ -113,7 +117,7 @@ class WindowsLink:
             self.paths = set_doubles_aside(self.choices, doubles, self.object_names, self.paths, self.out / "aside", inside.Coff,
                                            windows_coff_name)
         except ValueError as e:
-            raise NotMade("not made: a definition could not be set aside: %s" % e)
+            raise NotMade("a definition could not be set aside: %s" % e)
 
     # ---- the link
 
@@ -225,6 +229,18 @@ class WindowsLink:
 
     # ---- the summary
 
+    def not_made(self):
+        """Why a program that was asked for is not there, by its linker's first error; "" where each is. (A program refused for a
+        name it lacks has its own line and its own status.)"""
+        why = []
+        for image in self.images if not self.refused else ():
+            if not image.file.exists():
+                errors = LINKER_ERROR_RE.findall((self.out / ("link-%s.log" % image.library)).read_text(errors="replace"))
+                twice = ["%s is defined by %s" % (bare_name(self.plain.get(name, name)), " and by ".join(files))
+                         for name, (files, _) in sorted(image.twice.items())]
+                why.append("%s: %s" % (image.file.name, "; ".join(twice[:3]) or (errors or ["the linker gives no reason"])[0]))
+        return "; ".join(why)
+
     def words(self):
         """The summary's lines on this link."""
         files, reused = self.files, collections.Counter(o.parent.name for o in self.files.reused)
@@ -249,6 +265,8 @@ class WindowsLink:
             wrong = self.link.not_joined
             yield "  names inside another file's record: %d joined as in the Linux link (windows/inside/); %s" % (
                 joined, "each at its place in every image" if not wrong else "WRONG: " + "; ".join(wrong))
+        if self.own_copies_note:
+            yield "  " + self.own_copies_note
         for image in self.images:
             yield from self.image_words(image)
         plain = demangle_all(set(n for l in self.lacks for n in (l.name,) + l.way))
@@ -259,11 +277,6 @@ class WindowsLink:
             yield "windows link: failed, names missing: %d name%s the game can come to (%s): no program is made and link.py exits " \
                 "with %d (%s goes on)" % (len(self.lacking), plural(len(self.lacking)), ", ".join(
                     bare_name(plain.get(l.name, l.name)) for l in self.lacking), MISSING_STATUS, MISSING_FLAG)
-
-    def why_not_made(self, image):
-        """A program the linker did not make, with the names that stand in its way."""
-        twice = [bare_name(self.plain.get(name, name)) for name in sorted(image.twice)]
-        return image.file.name + (" (defined twice: %s)" % ", ".join(twice[:3]) if twice else "")
 
     def image_words(self, image):
         counts = collections.Counter(r.group for r, libraries in self.rows if image.library in libraries)
@@ -332,26 +345,25 @@ def link_windows(link):
     """--windows: the programs, their lists, and with --windows-run the first of them run under Wine."""
     if not link.args.windows:
         return
+    delete(*(link.out / "windows").glob("image-*.exe"))             # an earlier link's
     refused = refused_with_linux(link)
     if refused:
-        for stale in (link.out / "windows").glob("image-*.exe"):
-            stale.unlink()
+        link.windows_not_made = refused
         link.tell("windows", "windows link: not made: " + refused)
-        link.windows_not_made = ["any Windows program"]
         return
     windows = None
     try:
         windows = WindowsLink(link)
         windows.make()
-        link.windows_not_made = [windows.why_not_made(image) for image in windows.images if not image.file.exists()]
         link.tell("windows", *windows.words())
+        link.windows_not_made = windows.not_made()
         link.tell("windows", *("  " + line for line in compare_programs(link, windows.files.pairs)))
         if link.args.windows_run:
             why_not = why_not_run(windows)
             link.tell("windows", *(["  windows run: not made: " + why_not] if why_not else run_windows_program(windows)))
     except NotMade as e:
+        link.windows_not_made = str(e)
         link.tell("windows", *e.lines)
-        link.windows_not_made = ["any Windows program"]
     finally:
         if windows is not None and windows.out.exists():
             windows.files.write_log()

@@ -3,16 +3,16 @@
    all, which is the most a session takes. full_house_test.py builds it and
    runs the copies, each in a network of its own.
 
-   It is the system link game test (system_link_game_test.cpp, included
-   here whole: its start-up, frame, sign-in, join and end of a game) with
-   another main. The differences: each copy signs in PORT_TEST_LOCAL
-   controllers (1 to 4) with a profile each, the first before it looks for
-   the session and the others in the lobby, as their players press START
-   there (the game's main menu takes one signed-in player and no more,
-   c_main_menu_screen::on_loaded 0x230b32); every one of them has a gamepad that walks, jumps, shoots and throws grenades, so players die
-   and come back; and somebody leaves, by the call the pause menu's quit
-   (mp_pause_game_quit_confirmed 0x232c9e) and the lobby's (session_lobby_begin_leave
-   0x199e3c) make, as PORT_TEST_SCENE says:
+   A copy starts, runs its frames and signs in as the system link game test's do
+   (system_link_game_test_run.h and the headers beside it). Here each copy
+   signs in PORT_TEST_LOCAL controllers (1 to 4) with a profile each, the
+   first before it looks for the session and the others in the lobby, as their
+   players press START there (the game's main menu takes one signed-in player
+   and no more, c_main_menu_screen::on_loaded 0x230b32); every one of them has
+   a gamepad that walks, jumps, shoots and throws grenades, so players die and
+   come back; and somebody leaves, by the call the pause menu's quit
+   (mp_pause_game_quit_confirmed 0x232c9e) and the lobby's
+   (session_lobby_begin_leave 0x199e3c) make, as PORT_TEST_SCENE says:
 
      0  nobody: the game goes on to its own end (PORT_TEST_TIME_LIMIT
         seconds, the game's own 8 minutes without it), and the host takes
@@ -36,7 +36,7 @@
         joins again
 
    With PORT_TEST_VOICE 1 the first player of every copy has the scripted
-   headset and everybody talks (house_voice below): in the lobby each in
+   headset and everybody talks (full_house_test_voice.h): in the lobby each in
    turn and then all at once, and in the map two at a time while they play.
 
    PORT_TEST_VARIANT is the kind of game, 0 (slayer) to 6. The others are
@@ -44,8 +44,8 @@
    copies play them and what each writes down. In a game of teams the talkers
    of every second turn in the map hold the white button: their whole team
    must hear them, however far. PORT_TEST_VARIANT2 and so on are the kinds of
-   the games that follow the first (and_another below), and PORT_TEST_PRESET
-   takes one of the ready-made variants of the kind (choose_the_variant below).
+   the games that follow the first (and_another), and PORT_TEST_PRESET
+   takes one of the ready-made variants of the kind (choose_the_variant).
 
    PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_DRIVE, PORT_TEST_HITS and
    PORT_TEST_MUTE at 1 add what full_house_test_world.h, _board.h, _drive.h,
@@ -65,15 +65,23 @@
    them.
 
    Usage: full_house_test host|client DIR MAP_ID PATH (a client has the map
-   too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS, _CLIENT,
-   _MAP_SECONDS and _TIME_LIMIT and the ones above. PATH can be "tables", the
-   first map of the game's own level tables, or "tables/NAME,NAME": a map for
-   each game, and the list goes round. */
-
-#define PORT_FULL_HOUSE_TEST
-#include "system_link_game_test.cpp"
+   too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS,
+   _CLIENT, _MAP_SECONDS and _TIME_LIMIT and the ones above. PATH can be
+   "tables", the first map of the game's own level tables, or
+   "tables/NAME,NAME": a map for each game, and the list goes round. */
 
 #ifdef PORT_ONLINE_NATIVE
+
+#include "system_link_game_test_run.h"
+#include "system_link_game_test_walk.h"
+#include "system_link_game_test_actions.h"
+#include "system_link_game_test_places.h"
+#include "system_link_game_test_seats.h"
+#include "system_link_game_test_fire.h"
+#include "system_link_game_test_seat_entry.h"
+#include "system_link_game_test_voice.h"
+#include "system_link_game_test_mute.h"
+#include "system_link_game_test_voice_map.h"
 
 void session_lobby_leave_both(bool close);
 void session_lobby_begin_leave(long controller);
@@ -81,8 +89,9 @@ long session_party_machine_count(void);
 void player_slot_sign_out(long index);
 byte *session_search_menu_get_description(long index);
 
-/* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes it as the
-   game ends; the record it comes from goes when the main menu's map loads) */
+/* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes
+   it as the game ends; the record it comes from goes when the main menu's map
+   loads) */
 #include "postgame_statistics_storage.h"
 #include "game_variant_presets.h"
 extern long g_postgame_player_count;	/* the players on it */
@@ -148,11 +157,6 @@ static bool leads(void)
 	return s && s->state == 5;
 }
 
-static bool map_is_loaded(void)
-{
-	return g_game_globals && g_game_globals->is_running && !strstr(g_game_globals->map_path, "mainmenu");
-}
-
 /* the controllers from first to last - 1 sign in, each with a new profile */
 static void sign_in_controllers(long first, long last)
 {
@@ -190,361 +194,9 @@ static unsigned int marked(unsigned int now)
 #include "full_house_test_jumps.h"
 #include "full_house_test_hits.h"
 #include "full_house_test_drive.h"
-
-/* ---- voice in the full house (PORT_TEST_VOICE 1) ----
-
-   The headset's frames carry numbers (online_host.h), so a copy knows how
-   many of a talker's frames came. In the lobby the talkers take turns, in
-   the order of their player slots, which is the same on every copy, and
-   everybody else must hear more than nine in ten of each one's frames; then
-   all talk at once, as a full house does. In the map two talk at a time
-   while everybody runs and fights. The game sends a player's voice to those
-   within its reach (voice_player_settings_update_proximity 0x57080), and between two that are dead
-   at any distance (voice_player_settings_get_active_value 0x56bd0), so each
-   copy counts for how long a talker was surely in reach of one of its own
-   players, and for how long it may have been, by its own view of the
-   places: what it heard must lie between the two. The turns go by the clock
-   that all copies share, since the game's own starts over on a copy that
-   joins a new host's world. */
-bool voice_player_is_alive(long player_index);
-long voice_read_enabled_mask(void);
-
-enum
-{
-	HOUSE_TURN_TALK = 1500,
-	HOUSE_TURN = 2300,
-	HOUSE_CROWD_TALK = 4000,
-	HOUSE_CROWD = 5500,
-	HOUSE_MAP_FROM = 5000,	/* a copy judges the turns that begin so long into its play: by then all play */
-	HOUSE_MAP_TALK = 4000,
-	HOUSE_MAP_TURN = 6000,
-	HOUSE_SURE_AFTER = 500,	/* in reach for so long: the frames come by now */
-	HOUSE_MAYBE_AFTER = 1000	/* out of reach for so long: none comes any more */
-};
-static const real HOUSE_EDGE = 1.5f;	/* a runner covers half of it in the time a frame takes */
-
-static bool house_talks;		/* PORT_TEST_VOICE */
-static long house_talkers[PLAYERS];	/* the players with a headset, in their slots' order */
-static long house_talker_count;
-static long house_own_talker = NONE;
-static unsigned int house_clock;	/* when the talk in the lobby began: the turns in the map count from it */
-static unsigned int house_play_from;	/* when this copy's play began */
-
-struct s_house_turn
-{
-	long turn;
-	long talker[2];
-	port_voice_heard mark[2];
-	unsigned int sure_since[2];	/* the talker has been surely in reach since then, or 0 */
-	unsigned int maybe_until[2];
-	unsigned int sure[2];	/* milliseconds of its talk */
-	unsigned int maybe[2];
-	unsigned int last;
-	bool radio;		/* the talkers hold the white button (a game of teams, every second turn) */
-	bool cut[2];		/* and the talker died meanwhile, which ends it until the button is let go */
-	bool mate[2];		/* one of this copy's players is of the talker's team */
-	bool near[2];		/* the talker was, or may have been, near one of them */
-};
-static s_house_turn house_turn;
-static bool house_turn_known;	/* the turn under way is this one, and its two talk */
-static bool house_turn_on;	/* and this copy judges it */
-static long house_turns_heard;		/* turns of others judged */
-static unsigned int house_frames_lost;	/* a network that loses datagrams (--loss) may take so many frames of a turn */
-static long house_turns_near;		/* of them, with the talker surely in reach for half a second and more */
-static long house_turns_far;		/* with the talker never in reach */
-static long house_turns_radio;		/* a talker of the own team heard by radio alone, never near */
-static bool house_radio_down;		/* this copy's first gamepad holds the white button now */
-static long house_turns_wrong;
-static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;
-
-static void house_talk_since(const port_voice_heard *then, long talker, unsigned int *frames, unsigned int *spoiled)
-{
-	port_voice_heard now;
-	memset(&now, 0, sizeof(now));
-	port_voice_heard_from((unsigned int)talker, &now);
-	*frames = now.frames - then->frames;
-	*spoiled = now.unknown - then->unknown + (now.out_of_order - then->out_of_order);
-}
-
-static void house_mark(long talker, port_voice_heard *mark)
-{
-	port_voice_heard_anew((unsigned int)talker);
-	port_voice_heard_from((unsigned int)talker, mark);
-}
-
-/* frames until the clock that every copy shares has come so far */
-static void house_frames_until(unsigned int clock)
-{
-	while ((int)(port_link_test_shared_milliseconds() - clock) < 0)
-	{
-		frame();
-		pace();
-	}
-}
-
-/* who has a headset now; the mask of them all */
-static dword house_find_talkers(void)
-{
-	dword talkers = (dword)voice_read_enabled_mask() & voice_get_player_mask();
-	house_talker_count = 0;
-	house_own_talker = NONE;
-	for (long i = 0; i < PLAYERS; i++)
-		if (talkers & (1 << i))
-		{
-			house_talkers[house_talker_count++] = i;
-			if (voice_get_local_player_mask() & (1 << i))
-				house_own_talker = i;
-		}
-	return talkers;
-}
-
-static void house_voice_in_the_lobby(const char *directory, bool hosting, long machines)
-{
-	if (!house_talks)
-		return;
-	step("voice: the talkers take turns in the lobby");
-	/* every copy's game has every headset, and counts every machine as
-	   connected (the members its voice goes to) */
-	dword everyone = (1 << machines) - 1, talkers = 0;
-	unsigned int start = port_link_test_milliseconds();
-	do
-	{
-		frame();
-		pace();
-		talkers = house_find_talkers();
-	}
-	while ((house_talker_count != machines || ((dword)voice_get_current_member_value() & everyone) != everyone) &&
-		port_link_test_milliseconds() - start < 15000);
-	printf("%svoice: %ld player(s) with a headset (%04lx), this copy's %ld, %ld machine(s), after %u ms\n", who, house_talker_count,
-		(unsigned long)talkers, house_own_talker, machines, port_link_test_milliseconds() - start);
-	check(house_talker_count == machines && house_own_talker != NONE, "voice: this copy's game has the headset of every machine");
-	tell(directory, client_file("voice-ready"));
-	char file[1024];
-	unsigned int begin = 0;
-	path(file, directory, "voice-from");
-	if (hosting)
-	{
-		wait_for_files(directory, "voice-ready", 0, machines, 30000);
-		begin = port_link_test_shared_milliseconds() + 1500;
-		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "voice: the host says when the talk begins");
-	}
-	start = port_link_test_milliseconds();
-	while (!begin && port_link_test_milliseconds() - start < 45000)
-	{
-		frame();
-		pace();
-		if (port_link_test_read(file, &begin, sizeof(begin)) != sizeof(begin))
-			begin = 0;
-	}
-	check(begin != 0, "voice: every copy knows when");
-	if (!begin)
-		return;
-	house_clock = begin;
-	long heard = 0, others = 0;
-	unsigned int least = ~0u, spoiled_in_all = 0;
-	for (long k = 0; k < house_talker_count; k++)
-	{
-		unsigned int from = begin + (unsigned int)k * HOUSE_TURN, frames_heard, spoiled;
-		bool mine = house_talkers[k] == house_own_talker;
-		house_frames_until(from);
-		port_voice_heard mark;
-		house_mark(house_talkers[k], &mark);
-		port_voice_talk(0, mine);
-		house_frames_until(from + HOUSE_TURN_TALK);
-		port_voice_talk(0, 0);
-		house_frames_until(from + HOUSE_TURN - 100);
-		if (mine)
-			continue;
-		house_talk_since(&mark, house_talkers[k], &frames_heard, &spoiled);
-		others++;
-		spoiled_in_all += spoiled;
-		if (frames_heard < least)
-			least = frames_heard;
-		if ((frames_heard + house_frames_lost) * 10 > (unsigned int)(HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9)
-			heard++;
-		else
-			printf("%svoice: player %ld alone: %u frames came of %d\n", who, house_talkers[k], frames_heard,
-				HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS);
-	}
-	printf("%svoice in the lobby, one after another: %ld of %ld others heard, %u frames of %d at the least\n", who, heard, others,
-		others ? least : 0, HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS);
-	check(others == machines - 1 && heard == others, "voice: in the lobby this copy hears every other talker (more than nine in ten frames, but for what the network loses)");
-
-	port_voice_heard marks[PLAYERS];
-	unsigned int from = begin + (unsigned int)house_talker_count * HOUSE_TURN, came[PLAYERS];
-	house_frames_until(from);
-	for (long k = 0; k < house_talker_count; k++)
-		house_mark(house_talkers[k], &marks[k]);
-	port_voice_talk(0, 1);
-	house_frames_until(from + HOUSE_CROWD_TALK);
-	port_voice_talk(0, 0);
-	house_frames_until(from + HOUSE_CROWD);
-	long count = 0;
-	for (long k = 0; k < house_talker_count; k++)
-	{
-		unsigned int spoiled, frames_heard;
-		if (house_talkers[k] == house_own_talker)
-			continue;
-		house_talk_since(&marks[k], house_talkers[k], &frames_heard, &spoiled);
-		spoiled_in_all += spoiled;
-		long at = count++;
-		for (; at > 0 && came[at - 1] > frames_heard; at--)
-			came[at] = came[at - 1];
-		came[at] = frames_heard;
-	}
-	if (count)
-		printf("%svoice in the lobby, all %ld at once: of each other's %d frames %u came at the least, %u in the middle, %u at the most\n", who,
-			house_talker_count, HOUSE_CROWD_TALK / PORT_VOICE_FRAME_MILLISECONDS, came[0], came[count / 2], came[count - 1]);
-	check(count > 0 && came[0] > 0, "voice: with everybody talking at once this copy hears each of them");
-	check(spoiled_in_all == 0, "voice: no frame comes changed or after a later one");
-}
-
+#include "full_house_test_voice.h"
 #include "full_house_test_mute.h"
-
-static long house_turns_twice;		/* a talker near by that the headset played too */
-
-static unsigned int now_off(long talker)
-{
-	port_voice_heard now;
-	memset(&now, 0, sizeof(now));
-	port_voice_heard_from((unsigned int)talker, &now);
-	return now.off[0];
-}
-
-/* a turn in the map is over: what came of its talkers */
-static void house_turn_ends(void)
-{
-	for (int t = 0; house_turn_on && t < 2; t++)
-	{
-		long talker = house_turn.talker[t];
-		unsigned int frames_heard, spoiled;
-		if (talker == NONE || talker == house_own_talker)
-			continue;
-		house_talk_since(&house_turn.mark[t], talker, &frames_heard, &spoiled);
-		unsigned int heard = frames_heard * PORT_VOICE_FRAME_MILLISECONDS, sure = house_turn.sure[t], maybe = house_turn.maybe[t];
-		bool right = (heard + house_frames_lost * PORT_VOICE_FRAME_MILLISECONDS) * 10 + 2000 >= sure * 9 && heard <= maybe + 400 && spoiled == 0;
-		house_turns_heard++;
-		house_turns_near += sure >= 500;
-		house_turns_far += maybe == 0;
-		house_turns_radio += house_turn.radio && house_turn.mate[t] && !house_turn.near[t] && sure >= 500 && heard > 0;
-		house_turns_wrong += !right;
-		house_ms_sure += sure;
-		house_ms_heard += heard;
-		if (maybe == 0)
-			house_ms_far_heard += heard;
-		/* a map's talk without the radio is for the speakers: the headset is not to play it a second time */
-		house_turns_twice += !house_turn.radio && now_off(talker) - house_turn.mark[t].off[0] != frames_heard;
-		if (!right)
-			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u\n", who,
-				house_turn.turn, talker, heard, spoiled, sure, maybe);
-	}
-	house_turn_on = false;
-}
-
-/* a frame in the map: the turn's two talk, and this copy follows how near
-   they are to its players */
-static void house_voice_frame(void)
-{
-	house_radio_down = false;
-	if (!house_talks || !house_clock)
-		return;
-	unsigned int now = port_link_test_milliseconds(), clock = port_link_test_shared_milliseconds() - house_clock;
-	long turn = (long)(clock / HOUSE_MAP_TURN);
-	unsigned int into = clock % HOUSE_MAP_TURN;
-	if (!house_turn_known || turn != house_turn.turn)
-	{
-		house_turn_ends();
-		memset(&house_turn, 0, sizeof(house_turn));
-		house_turn_known = true;
-		/* one that this copy did not see begin is not judged */
-		house_turn_on = into <= 400 && now - house_play_from >= HOUSE_MAP_FROM;
-		house_turn.turn = turn;
-		if (!house_find_talkers())
-		{
-			house_turn.talker[0] = house_turn.talker[1] = NONE;
-			house_turn_on = false;
-			return;
-		}
-		house_turn.last = now;
-		house_turn.radio = objective_teams && (turn & 1);
-		house_turn.talker[0] = house_talkers[turn % house_talker_count];
-		house_turn.talker[1] = house_talker_count >= 4 ? house_talkers[(turn + house_talker_count / 2) % house_talker_count] : NONE;
-		for (int t = 0; t < 2; t++)
-			if (house_turn.talker[t] != NONE)
-				house_mark(house_turn.talker[t], &house_turn.mark[t]);
-	}
-	bool talking = into >= 500 && into < 500 + HOUSE_MAP_TALK;
-	bool own_turn = house_turn.talker[0] == house_own_talker || house_turn.talker[1] == house_own_talker;
-	port_voice_talk(0, talking && own_turn);
-	/* from before its first word to after its last: less than the ten seconds the game lets it be held */
-	house_radio_down = house_turn.radio && own_turn && into >= 200 && into < 500 + HOUSE_MAP_TALK + 200;
-	unsigned int passed = now - house_turn.last;
-	house_turn.last = now;
-	for (int t = 0; t < 2; t++)
-	{
-		long talker = house_turn.talker[t];
-		real there[3], here[3];
-		if (talker == NONE || talker == house_own_talker)
-			continue;
-		bool sure = false, maybe = false, known = voice_position(talker, there), talker_lives = voice_player_is_alive(talker);
-		for (long i = 0; i < PLAYERS; i++)
-		{
-			if (!(house.own_mask >> i & 1) || muted_pair(i, talker))
-				continue;
-			bool lives = voice_player_is_alive(i);
-			if (!known || !voice_position(i, here) || (!lives && !talker_lives))
-			{
-				maybe = true;
-				continue;
-			}
-			real apart = separation(there, here);
-			if (lives && talker_lives && player_unit(i, NULL) != NONE && player_unit(talker, NULL) != NONE && apart < voice_reach() - HOUSE_EDGE)
-				sure = true;
-			if (apart < voice_reach() + HOUSE_EDGE)
-				maybe = true;
-		}
-		/* by radio a talker that lives has its whole team, however far
-		   (voice_observer_update_talk_button 0x57620, voice_observer_update_local_talkers 0x57360) */
-		house_turn.near[t] = house_turn.near[t] || maybe;
-		house_turn.cut[t] = house_turn.cut[t] || !talker_lives;
-		for (long i = 0; house_turn.radio && i < PLAYERS; i++)
-			if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
-			{
-				house_turn.mate[t] = maybe = true;
-				sure = sure || (!house_turn.cut[t] && voice_player_is_alive(i));
-			}
-		if (!sure)
-			house_turn.sure_since[t] = 0;
-		else if (!house_turn.sure_since[t])
-			house_turn.sure_since[t] = marked(now);
-		if (maybe)
-			house_turn.maybe_until[t] = (now + HOUSE_MAYBE_AFTER) | 1;
-		if (talking && house_turn.sure_since[t] && now - house_turn.sure_since[t] >= HOUSE_SURE_AFTER)
-			house_turn.sure[t] += passed;
-		if (house_turn.maybe_until[t] && (int)(house_turn.maybe_until[t] - now) > 0)
-			house_turn.maybe[t] += passed;
-	}
-}
-
-static void house_voice_report(void)
-{
-	if (!house_talks)
-		return;
-	/* the turn the end cut short is not judged */
-	house_turn_on = house_turn_known = false;
-	port_voice_talk(0, 0);
-	printf("%svoice in the map: %ld turns of others, with the talker surely in reach in %ld and never in reach in %ld; %ld NOT as they should be; "
-		"%u ms surely in reach, %u ms came\n", who, house_turns_heard, house_turns_near, house_turns_far, house_turns_wrong, house_ms_sure, house_ms_heard);
-	check(house_turns_heard > 0, "voice: the game held whole turns of other talkers");
-	check(house_turns_wrong == 0, "voice: this copy heard who was in reach and nobody who was not");
-	check(house_ms_far_heard == 0, "voice: and not one frame of a talker that was never in reach");
-	check(house_turns_twice == 0, "voice: who talks near by comes from the speakers, and not from the headset as well");
-	house_turns_twice = 0;
-	if (objective_teams)
-		printf("%svoice by radio: a talker of the own team that was never near was heard in %ld turns\n", who, house_turns_radio);
-	house_turns_heard = house_turns_near = house_turns_far = house_turns_wrong = house_turns_radio = 0;
-	house_ms_sure = house_ms_heard = house_ms_far_heard = 0;
-}
+#include "full_house_test_voice_map.h"
 
 /* what each gamepad does: runs in turns of two seconds, turning, and from
    ten seconds on jumps, shoots and throws, every one at another time. The
@@ -629,179 +281,7 @@ static void house_sample(void)
 	house.count++;
 }
 
-/* the session has so many members with so many players, 15 s at most */
-static bool house_is(long members, long players)
-{
-	unsigned int start = port_link_test_milliseconds();
-	c_network_game_session *s;
-	for (;;)
-	{
-		s = session();
-		if (s && s->member_count == members && s->player_count == players)
-			break;
-		if (port_link_test_milliseconds() - start >= 15000)
-			break;
-		frame();
-		pace();
-	}
-	printf("%sthe session: %ld member(s) of %ld, %ld player(s) of %ld, state %ld, after %u ms\n", who,
-		s ? s->member_count : -1L, members, s ? s->player_count : -1L, players, s ? s->state : -1L,
-		port_link_test_milliseconds() - start);
-	fflush(NULL);
-	return s && s->member_count == members && s->player_count == players;
-}
-
-/* this copy leaves, as the quit of the menus does; true once it is out of
-   the session and at its main menu */
-static bool leave_the_house(void)
-{
-	step("leaves");
-	house_pads_still();
-	/* the main menu takes one signed-in player: the others sign out first
-	   (player_slot_sign_out 0x190d4b). In a game the flag says that the player
-	   meant to leave: without it the game would show that the connection
-	   was lost, and wait for a press */
-	for (long i = 1; i < locals; i++)
-		player_slot_sign_out(i);
-	session_lobby_begin_leave(0);
-	if (g_session_lifecycle_state.state == 3)
-		g_session_lobby_state.leave_was_chosen = true;
-	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < 60000 && !(session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded()))
-	{
-		frame();
-		pace();
-	}
-	session_status("after leaving");
-	status("after leaving");
-	printf("%sout of the session and at the main menu after %u ms\n", who, port_link_test_milliseconds() - start);
-	return session()->state == 0 && g_session_lifecycle_state.state != 3 && menu_is_loaded();
-}
-
-/* With PORT_TEST_HOUSES 2 or more there are so many sessions on the
-   network: each host writes its session's identifier into DIR/hosting, and
-   its clients pick that one from their list (at 0x58 of the description,
-   s_session_browser_summary's id, network_session_browser_summary.cpp) */
-static s_session_id house_id;
-static bool house_id_known;
-
-static long find_the_house(void)
-{
-	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
-	{
-		const byte *description = session_search_menu_get_description(i);
-		if (!house_id_known || (description && memcmp(description + 0x58, &house_id, sizeof(house_id)) == 0))
-			return i;
-	}
-	return NONE;
-}
-
-static long houses_listed(void)
-{
-	long count = 0;
-	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
-		count++;
-	return count;
-}
-
-/* finds the session and asks to join it with every local user: how the
-   join ended (2 when it held), or NONE when the session was not on the
-   list within 15 s; found and took are the milliseconds of the two steps */
-static long try_to_join(unsigned int *found, unsigned int *took)
-{
-	*took = 0;
-	session_search_menu_open(false);
-	long index = NONE, houses = port_link_test_setting_number("PORT_TEST_HOUSES", 1), listed = 0;
-	unsigned int start = port_link_test_milliseconds();
-	while ((index == NONE || listed < houses) && port_link_test_milliseconds() - start < 15000)
-	{
-		frame();
-		pace();
-		index = find_the_house();
-		listed = houses_listed();
-	}
-	if (houses > 1)
-	{
-		printf("%sthe list has %ld session(s) of %ld, this one's own in place %ld\n", who, listed, houses, index);
-		check(listed == houses, "every session on the network is on the list");
-	}
-	*found = port_link_test_milliseconds() - start;
-	if (index == NONE)
-		return NONE;
-	start = port_link_test_milliseconds();
-	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
-	session_search_menu_join(index);
-	while (joining->join_result == 0 && port_link_test_milliseconds() - start < 20000)
-	{
-		frame();
-		pace();
-	}
-	*took = port_link_test_milliseconds() - start;
-	return joining->join_result;
-}
-
-static bool join_the_house(void)
-{
-	unsigned int found, took;
-	long end = try_to_join(&found, &took);
-	printf("%sfound the session after %u ms; the join ended with %ld after %u ms\n", who, found, end, took);
-	check(end != NONE, "the session is on the system link list within 15 s");
-	check(end == 2, "the join succeeds (2)");
-	return end == 2;
-}
-
-/* this copy is in no session: the state a join starts from */
-static bool on_its_own(unsigned int limit)
-{
-	unsigned int start = port_link_test_milliseconds();
-	while (port_link_test_milliseconds() - start < limit && !(session()->state == 0 && g_session_lifecycle_state.state == 0))
-	{
-		frame();
-		pace();
-	}
-	return session()->state == 0 && g_session_lifecycle_state.state == 0;
-}
-
-/* scene 4, a client: joins and leaves until the time is over */
-static void join_again_and_again(unsigned int milliseconds)
-{
-	unsigned int start = port_link_test_milliseconds(), longest = 0, all = 0;
-	long tries = 0, held = 0, unseen = 0, stuck = 0;
-	/* where datagrams are lost, a leaver's last word can be: the host then
-	   keeps its channel for some seconds, and a join that comes meanwhile
-	   fails */
-	unsigned int rest = (unsigned int)port_link_test_setting_number("PORT_TEST_REST", 12000);
-	while (port_link_test_milliseconds() - start < milliseconds)
-	{
-		unsigned int found, took, now = port_link_test_milliseconds();
-		long end = try_to_join(&found, &took);
-		if (end == NONE)
-		{
-			unseen++;
-			continue;
-		}
-		tries++;
-		printf("%stry %ld at %u ms: found after %u ms, ended with %ld after %u ms; members %ld\n", who, tries, now - start, found, end,
-			took, session()->member_count);
-		fflush(NULL);
-		if (end == 2)
-		{
-			held++;
-			all += took;
-			if (took > longest)
-				longest = took;
-			frames(500, NULL);
-			session_lobby_leave_both(session_party_machine_count() <= 1);
-		}
-		if (!on_its_own(20000))
-			stuck++;
-		frames(rest, NULL);
-	}
-	printf("%sjoins: %ld of %ld held, %u ms each on the average, %u ms at most; %ld time(s) no session on the list for 15 s\n", who,
-		held, tries, held ? all / (unsigned int)held : 0, longest, unseen);
-	check(held > 0, "a join holds");
-	check(stuck == 0, "after every one the copy is on its own again");
-}
+#include "full_house_test_meet.h"
 
 /* frames until the map is loaded and the game is on */
 static bool into_the_map(unsigned int limit)
@@ -1231,67 +711,170 @@ static void wait_for_files(const char *directory, const char *what, long from, l
 
 static void and_another(const char *directory, long members, long players, long map_id, const char *map_path);
 
+/* how many are in the house */
+struct s_house_size
+{
+	long members;
+	long players;
+};
+
+/* the host makes the session and leaves its identifier for the others */
+static void open_the_house(const char *directory)
+{
+	check(network_session_manager_host_system_link(), "a session is hosted (network_session_manager_host_system_link 0x591f0)");
+	frames(1000, NULL);
+	byte key[16];
+	long key_index, local;
+	char file[1024];
+	path(file, directory, "hosting");
+	check(network_session_get_key(session(), &house_id, key, &key_index, &local) &&
+		port_link_test_write(file, &house_id, sizeof(house_id)) == 0, "the session has an identifier, and it is written");
+}
+
+/* a client waits for the host's word */
+static void look_for_the_house(const char *directory)
+{
+	unsigned int start = port_link_test_milliseconds();
+	char file[1024];
+	path(file, directory, "hosting");
+	while (!house_id_known && port_link_test_milliseconds() - start < 60000)
+	{
+		frames(100, NULL);
+		house_id_known = port_link_test_read(file, &house_id, sizeof(house_id)) == sizeof(house_id);
+	}
+}
+
+/* the others come one after another, up to a minute for all, and then every
+   machine's guests; true when the lobby has everybody */
+static bool fill_the_lobby(const char *directory, const s_house_size *size)
+{
+	unsigned int start = port_link_test_milliseconds();
+	while (session()->member_count < size->members && port_link_test_milliseconds() - start < 60000)
+		frames(100, NULL);
+	if (locals > 1)
+		sign_in_controllers(1, locals);
+	bool full = house_is(size->members, size->players);
+	check(full, "the lobby has every machine and every player");
+	session_status("the lobby");
+	tell(directory, client_file("in-lobby"));
+	return full;
+}
+
+/* the host leaves, in the lobby or in the game; the others run frames until
+   their session has another leader. False on the host, which is done */
+static bool the_leader_leaves(bool hosting, s_house_size *size, const char *what)
+{
+	if (hosting)
+	{
+		check(leave_the_house(), "the host is out of the session and at its main menu");
+		frames(5000, NULL);
+		return false;
+	}
+	size->members--;
+	size->players -= locals;
+	unsigned int start = port_link_test_milliseconds();
+	while (!(session()->member_count == size->members && (session()->state == 5 || session()->state == 3)) &&
+		port_link_test_milliseconds() - start < 60000)
+	{
+		frame();
+		pace();
+	}
+	printf("%sthe leader left the %s: noticed after %u ms, session state %ld (5 leads), owner state %ld\n", who, what,
+		port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
+	return true;
+}
+
+/* the member that leaves the game, or whose PC sleeps, and then joins it again;
+   false when it does not get back in */
+static bool leave_and_come_back(const char *directory, long machines)
+{
+	if (scene == SCENE_SLEEPS)
+		sleep_and_wake(directory);
+	check(leave_the_house(), "the member that left is out of the session and at its main menu");
+	/* the leaver's last word can be lost on the way: the host then
+	   keeps its channel for some seconds, and a join that comes
+	   meanwhile fails */
+	frames(15000, NULL);
+	wait_for_files(directory, "one-less", 0, machines - 1, 60000);
+	step("the member that left joins again");
+	if (!join_the_house() || !into_the_map(60000))
+		return false;
+	if (locals > 1)
+		sign_in_controllers(1, locals);
+	tell(directory, "back");
+	return true;
+}
+
+/* the others: they play on without it until it is back */
+static void play_on_without_one(const char *directory, long members)
+{
+	long before = g_game_time_globals ? g_game_time_globals->game_time : 0;
+	unsigned int start = port_link_test_milliseconds();
+	while (session()->member_count != members - 1 && port_link_test_milliseconds() - start < 60000)
+	{
+		house_pads(port_link_test_milliseconds() - start);
+		frame();
+		pace();
+	}
+	printf("%sa member left: noticed after %u ms\n", who, port_link_test_milliseconds() - start);
+	check(session()->member_count == members - 1 && g_session_lifecycle_state.state == 3, "the game goes on without the member that left");
+	tell(directory, client_file("one-less"));
+	start = port_link_test_milliseconds();
+	while (!file_there(directory, "back") && g_session_lifecycle_state.state == 3 && port_link_test_milliseconds() - start < 120000)
+	{
+		if (session()->member_count == members - 1 && port_link_test_milliseconds() - start > 2000)
+			objective_stayed &= voice_get_player_mask();
+		house_pads(port_link_test_milliseconds() - start);
+		frame();
+		if (objective_looks())
+			objective_frame();
+		pace();
+	}
+	check(g_game_time_globals && g_game_time_globals->game_time > before + 90, "the game's time goes on");
+}
+
+/* the game after somebody left or came back */
+static void play_again(const char *directory, long players, bool anew)
+{
+	forget_the_walks();
+	objective_anew(anew);
+	play_the_house(SECOND_PLAY);
+	house_voice_report();
+	house_walks(directory, players);
+	objective_ends(directory);
+}
+
 static void full_house(const char *directory, bool hosting, long map_id, const char *map_path)
 {
 	long client_number = hosting ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
-	long machines = members_expected, members = machines, players = members * locals;
+	long machines = members_expected;
+	s_house_size size = {machines, machines * locals};
 	unsigned int seconds = (unsigned int)port_link_test_setting_number("PORT_TEST_MAP_SECONDS", 60);
-	bool last = client_number == members - 1;
+	bool last = client_number == machines - 1, whole = scene == SCENE_WHOLE;
 	start_up();
 	if (!main_menu_first())
 		return;
-	stand_in_memory_stage();
 	frames(300, NULL);
 	sign_in_controllers(0, 1);
 	frames(300, NULL);
 	choose_the_variant();
 	if (hosting)
-	{
-		check(network_session_manager_host_system_link(), "a session is hosted (network_session_manager_host_system_link 0x591f0)");
-		frames(1000, NULL);
-		byte key[16];
-		long key_index, local;
-		char file[1024];
-		path(file, directory, "hosting");
-		check(network_session_get_key(session(), &house_id, key, &key_index, &local) &&
-			port_link_test_write(file, &house_id, sizeof(house_id)) == 0, "the session has an identifier, and it is written");
-	}
+		open_the_house(directory);
 	else
-	{
-		unsigned int start = port_link_test_milliseconds();
-		char file[1024];
-		path(file, directory, "hosting");
-		while (!house_id_known && port_link_test_milliseconds() - start < 60000)
-		{
-			frames(100, NULL);
-			house_id_known = port_link_test_read(file, &house_id, sizeof(house_id)) == sizeof(house_id);
-		}
-		if (scene == SCENE_JOINS)
-		{
-			join_again_and_again(seconds * 1000);
-			tell(directory, client_file("done"));
-			return;
-		}
-		if (!join_the_house())
-			return;
-	}
+		look_for_the_house(directory);
 	if (scene == SCENE_JOINS)
 	{
-		wait_for_files(directory, "done", 1, machines, seconds * 1000 + 60000);
-		check(house_is(1, locals), "the host is alone in its session at the end");
+		if (hosting)
+		{
+			wait_for_files(directory, "done", 1, machines, seconds * 1000 + 60000);
+			check(house_is(1, locals), "the host is alone in its session at the end");
+			return;
+		}
+		join_again_and_again(seconds * 1000);
+		tell(directory, client_file("done"));
 		return;
 	}
-	/* the others come one after another: up to a minute for all */
-	unsigned int start = port_link_test_milliseconds();
-	while (session()->member_count < members && port_link_test_milliseconds() - start < 60000)
-		frames(100, NULL);
-	if (locals > 1)
-		sign_in_controllers(1, locals);
-	bool full = house_is(members, players);
-	check(full, "the lobby has every machine and every player");
-	session_status("the lobby");
-	tell(directory, client_file("in-lobby"));
-	if (!full)
+	if ((!hosting && !join_the_house()) || !fill_the_lobby(directory, &size))
 		return;
 	wait_for_files(directory, "in-lobby", 0, machines, 30000);
 	house_voice_in_the_lobby(directory, hosting, machines);
@@ -1300,27 +883,11 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 
 	if (scene == SCENE_LOBBY)
 	{
-		if (hosting)
-		{
-			check(leave_the_house(), "the host is out of the session and at its main menu");
-			frames(5000, NULL);
+		if (!the_leader_leaves(hosting, &size, "lobby"))
 			return;
-		}
-		members--;
-		players -= locals;
-		start = port_link_test_milliseconds();
-		while (!(session()->member_count == members && (session()->state == 5 || session()->state == 3)) &&
-			port_link_test_milliseconds() - start < 60000)
-		{
-			frame();
-			pace();
-		}
-		printf("%sthe leader left the lobby: noticed after %u ms, session state %ld (5 leads)\n", who,
-			port_link_test_milliseconds() - start, session()->state);
-		check(house_is(members, players), "the lobby goes on without the machine that left");
+		check(house_is(size.members, size.players), "the lobby goes on without the machine that left");
 		frames(5000, NULL);
 	}
-
 	if (port_link_test_setting_number("PORT_TEST_LACKS", 0))
 		one_lacks_the_map(map_id, map_path, last);
 	if (leads())
@@ -1328,106 +895,41 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 	if (!into_the_map(60000))
 		return;
 	forget_the_walks();
-	bool whole = scene == SCENE_WHOLE;
 	play_the_house(whole ? 900000 : seconds * 1000);
 	house_voice_report();
-	house_walks(directory, players);
+	house_walks(directory, size.players);
 	if (whole)
 		objective_ends(directory);
 
 	if (scene == SCENE_CLIENT_LEAVES || scene == SCENE_SLEEPS)
 	{
-		long before = g_game_time_globals ? g_game_time_globals->game_time : 0;
-		if (last)
-		{
-			if (scene == SCENE_SLEEPS)
-				sleep_and_wake(directory);
-			check(leave_the_house(), "the member that left is out of the session and at its main menu");
-			/* the leaver's last word can be lost on the way: the host then
-			   keeps its channel for some seconds, and a join that comes
-			   meanwhile fails */
-			frames(15000, NULL);
-			wait_for_files(directory, "one-less", 0, machines - 1, 60000);
-			step("the member that left joins again");
-			if (!join_the_house() || !into_the_map(60000))
-				return;
-			if (locals > 1)
-				sign_in_controllers(1, locals);
-			tell(directory, "back");
-		}
-		else
-		{
-			start = port_link_test_milliseconds();
-			while (session()->member_count != members - 1 && port_link_test_milliseconds() - start < 60000)
-			{
-				house_pads(port_link_test_milliseconds() - start);
-				frame();
-				pace();
-			}
-			printf("%sa member left: noticed after %u ms\n", who, port_link_test_milliseconds() - start);
-			check(session()->member_count == members - 1 && g_session_lifecycle_state.state == 3, "the game goes on without the member that left");
-			tell(directory, client_file("one-less"));
-			start = port_link_test_milliseconds();
-			while (!file_there(directory, "back") && g_session_lifecycle_state.state == 3 && port_link_test_milliseconds() - start < 120000)
-			{
-				if (session()->member_count == members - 1 && port_link_test_milliseconds() - start > 2000)
-					objective_stayed &= voice_get_player_mask();
-				house_pads(port_link_test_milliseconds() - start);
-				frame();
-				if (objective_looks())
-					objective_frame();
-				pace();
-			}
-			check(g_game_time_globals && g_game_time_globals->game_time > before + 90, "the game's time goes on");
-		}
-		check(house_is(members, players), "the member that left is back with its players");
-		forget_the_walks();
-		objective_anew(!last);
-		play_the_house(SECOND_PLAY);
-		house_voice_report();
-		house_walks(directory, players);
-		objective_ends(directory);
+		if (!last)
+			play_on_without_one(directory, size.members);
+		else if (!leave_and_come_back(directory, machines))
+			return;
+		check(house_is(size.members, size.players), "the member that left is back with its players");
+		play_again(directory, size.players, !last);
 	}
 	else if (scene == SCENE_HOST_LEAVES)
 	{
-		if (hosting)
-		{
-			check(leave_the_house(), "the host is out of the session and at its main menu");
-			frames(5000, NULL);
+		if (!the_leader_leaves(hosting, &size, "game"))
 			return;
-		}
-		members--;
-		players -= locals;
-		start = port_link_test_milliseconds();
-		while (!(session()->member_count == members && (session()->state == 5 || session()->state == 3)) &&
-			port_link_test_milliseconds() - start < 60000)
-		{
-			frame();
-			pace();
-		}
-		printf("%sthe leader left the game: noticed after %u ms, session state %ld (5 leads), owner state %ld\n", who,
-			port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
-		check(house_is(members, players) && g_session_lifecycle_state.state == 3, "the game goes on without the host that left");
+		check(house_is(size.members, size.players) && g_session_lifecycle_state.state == 3, "the game goes on without the host that left");
 		/* a client's world joins the new host's before its players have units */
 		frames(8000, NULL);
-		forget_the_walks();
-		objective_anew(true);
-		play_the_house(SECOND_PLAY);
-		house_voice_report();
-		house_walks(directory, players);
-		objective_ends(directory);
+		play_again(directory, size.players, true);
 	}
 	if (!whole)
 	{
 		tell(directory, client_file("played"));
-		wait_for_files(directory, "played", machines - members, machines, 60000);
+		wait_for_files(directory, "played", machines - size.members, machines, 60000);
 	}
-	end_the_house(directory, members, players, whole);
+	end_the_house(directory, size.members, size.players, whole);
 	if (whole)
-		and_another(directory, members, players, map_id, map_path);
+		and_another(directory, size.members, size.players, map_id, map_path);
 	tell(directory, client_file("done"));
 	if (leads())
-		wait_for_files(directory, "done", machines - members, machines, 60000);
+		wait_for_files(directory, "done", machines - size.members, machines, 60000);
 }
 
 /* the games after the first, of the kinds PORT_TEST_VARIANT2, PORT_TEST_VARIANT3

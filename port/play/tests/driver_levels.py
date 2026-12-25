@@ -4,77 +4,81 @@ import struct
 
 from driver import levels, saves, watches
 from driver.levels import level3, level4, level5, level6, level7
-from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, line, load_drive
+from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, framed, in_world, load_drive
+
+
+def waiting(passed, **state):
+    """A driver of the third level that has passed one goal at tick 1000, at places of its start's frame."""
+    d = fighter([])[0]
+    d.s.update(state, passed=[(passed, 1000)])
+    return d
 
 
 @check
-def doors_are_waited_for():
-    """The waits before volumes 2, 17 and 21, by a script's global or by their doors, for so long at the most; none
-    where nothing of them is read."""
-    drive = load_drive()
-    dh = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
-    dh.s["passed"] = [(46, 1000)]
-    assert dh.hold(2, 1100) is None and dh.hold(17, 1100) is None and dh.hold(4, 1100) is None
-    dh.s.setdefault("globals", {})[36], dh.s["dev"] = 0, {416: 0.0, 445: 0.0, 446: None}
-    assert "global 36" in dh.hold(2, 1100) and "445" in dh.hold(17, 1100)
-    # (the walk goes on in the wait before volume 2, by its known way and no search, to the ramp's foot)
-    dh.s.update({"origin": (0.0, 0.0, 0.0), "fa": 0.0})
-    assert dh.walks_to_door(2, (40.0, -38.0, -4.0)) and not dh.walks_to_door(2, (34.0, -38.5, -6.0))
-    assert not dh.walks_to_door(17, (40.0, -38.0, -4.0))
-    dh.s["search"] = {"goal": 2}
-    assert not dh.walks_to_door(2, (40.0, -38.0, -4.0))
-    dh.s.pop("search")
-    assert dh.hold(2, 1000 + 1500) is None and dh.s["hold_open"] == 2
-    dh.s.pop("hold_open")
-    dh.s.setdefault("globals", {})[36] = 1
-    assert dh.hold(2, 1100) is None
-    dh.s.pop("hold_open")
-    dh.s.setdefault("globals", {})[36], dh.s["dev"][416] = 0, 0.8
-    assert dh.hold(2, 1100) is None
-    dh.s.pop("hold_open")
-    assert dh.hold(17, 1000 + 120 - 1) and dh.hold(17, 1000 + 120) is None
-    dh.s.pop("hold_open")
-    dh.s["dev"][446] = 0.2
-    assert dh.hold(17, 1100) is None and dh.s["hold_open"] == 17
-    dh.s["dev"][446] = 0.0
-    assert dh.hold(17, 1101) is None            # (once open, the walk goes on though the door shuts again)
-    dq = fighter([])[0]
-    # the door before volume 21: the way walked as far as it, a wait there while it is shut, and none once it is open
-    # or where it is not read
-    dq.s.update({"goal": level3.GOALS.index(21), "passed": [(29, 1000)], "dev": {424: 0.0}, "hint_i": 3})
-    assert "424 shut" in dq.hold(21, 1100) and dq.walks_to_door(21, ORIGIN)
-    dq.s["hint_i"] = len(levels.WAYS[21]) - 1
-    assert not dq.walks_to_door(21, ORIGIN)
-    dq.s["dev"] = {424: 1.0}
-    assert dq.hold(21, 1200) is None and dq.s["hold_open"] == 21
-    dq.s.pop("hold_open")
-    dq.s["dev"] = {}
-    assert dq.hold(21, 1200) is None
+def door_before_volume_2():
+    """It opens by the script's global 36, or is seen open by its device; 1,500 ticks are waited at the most, and none
+    where nothing of it is read. The walk goes on meanwhile to the ramp's foot, by its known way and no search."""
+    assert waiting(46).hold(2, 1100) is None
+    for opened, device, tick, holds in ((0, 0.0, 1100, True), (0, 0.0, 2500, False), (1, 0.0, 1100, False),
+                                        (0, 0.8, 1100, False)):
+        d = waiting(46, globals={36: opened}, dev={416: device})
+        held = d.hold(2, tick)
+        assert ("global 36" in (held or "")) == holds and (d.s.get("hold_open") == 2) != holds, (opened, device, tick)
+    d = waiting(46)
+    assert d.walks_to_door(2, (40.0, -38.0, -4.0)) and not d.walks_to_door(2, (34.0, -38.5, -6.0))
+    assert not d.walks_to_door(17, (40.0, -38.0, -4.0))
+    d.s["search"] = {"goal": 2}
+    assert not d.walks_to_door(2, (40.0, -38.0, -4.0))
+
+
+@check
+def doors_before_volume_17():
+    """Either of its two doors open is enough, or 120 ticks; and once one was open the walk goes on though it shuts
+    again. Nothing is waited for where neither is read, nor before volume 4."""
+    assert waiting(46).hold(17, 1100) is None and waiting(46).hold(4, 1100) is None
+    d = waiting(46, dev={445: 0.0, 446: None})
+    assert "445" in d.hold(17, 1100) and d.hold(17, 1119) and d.hold(17, 1120) is None
+    d = waiting(46, dev={445: 0.0, 446: 0.2})
+    assert d.hold(17, 1100) is None and d.s["hold_open"] == 17
+    d.s["dev"][446] = 0.0
+    assert d.hold(17, 1101) is None
+
+
+@check
+def door_before_volume_21():
+    """The way is walked as far as the door, a wait there while it is shut, and none once it is open or where it is not
+    read."""
+    d = waiting(29, goal=level3.GOALS.index(21), dev={424: 0.0}, hint_i=3)
+    assert "424 shut" in d.hold(21, 1100) and d.walks_to_door(21, ORIGIN)
+    d.s["hint_i"] = len(levels.WAYS[21]) - 1
+    assert not d.walks_to_door(21, ORIGIN)
+    d.s["dev"] = {424: 1.0}
+    assert d.hold(21, 1200) is None and d.s["hold_open"] == 21
+    assert waiting(29, dev={}).hold(21, 1200) is None
 
 
 @check
 def nearest_enemy_is_gone_to():
     """In a wait the walk goes at the nearest enemy within reach, on the same floor before one above; at
     another once it is gone."""
-    dq, sentq, _ = fighter([])
-    dq.s.update({"team": 1, "actors": [(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), (5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
+    d, sent, _ = fighter([])
+    d.s.update({"team": 1, "actors": [(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), (5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
                                        (6, 62, 1, (1.0, 0.0, 0.0), None, 2.0)], "moved_once": True})
-    assert not dq.hunt(1.0, 2000, ORIGIN, AHEAD, 4.0) and not sentq
-    dq.s["faced"] = 3
-    assert dq.hunt(1.0, 2000, ORIGIN, AHEAD, 20.0) and dq.s["hunted"]["who"] == 5, dq.s["hunted"]
-    assert dq.s["pending"]["target"][:2] == (9.0, 0.0) and sentq[-2].startswith("+0 stick left"), sentq
-    dq.s["actors"] = dq.s["actors"][:1]
-    assert dq.hunt(1.0, 2050, ORIGIN, AHEAD, 20.0) and dq.s["hunted"]["who"] == 4
-    dq.s["actors"] = []
-    assert not dq.hunt(1.0, 2060, ORIGIN, AHEAD, 20.0) and "hunted" not in dq.s and "pending" not in dq.s
+    assert not d.hunt(1.0, 2000, ORIGIN, AHEAD, 4.0) and not sent
+    d.s["faced"] = 3
+    assert d.hunt(1.0, 2000, ORIGIN, AHEAD, 20.0) and d.s["hunted"]["who"] == 5, d.s["hunted"]
+    assert d.s["pending"]["target"][:2] == (9.0, 0.0) and sent[-2].startswith("+0 stick left"), sent
+    d.s["actors"] = d.s["actors"][:1]
+    assert d.hunt(1.0, 2050, ORIGIN, AHEAD, 20.0) and d.s["hunted"]["who"] == 4
+    d.s["actors"] = []
+    assert not d.hunt(1.0, 2060, ORIGIN, AHEAD, 20.0) and "hunted" not in d.s and "pending" not in d.s
 
 
 @check
 def goals_told_by_scripts():
-    """The waits from volume 34 on by their scripts' own frames; a script not read says nothing. Volume 17 counts as
-    passed once script 349 has cleared global 24, and volume 41 once that script stands at its wait for volume 40."""
-    dq = fighter([])[0]
-    for goal_, th_, said in ((34, {369: "f6,f21,f0"}, True), (34, {369: "f33,f21,f0"}, False),
+    """The waits from volume 34 on by their scripts' own frames; a script not read says nothing."""
+    d = fighter([])[0]
+    for goal, th, said in ((34, {369: "f6,f21,f0"}, True), (34, {369: "f33,f21,f0"}, False),
                              (35, {369: "f6,f21,f0"}, False), (35, {369: "f0,s368,f0"}, True),
                              (29, {373: "f33,f21,f0"}, False), (29, {373: "f18,f21,f0"}, True),
                              (21, {376: "f34,f5,f21,f0"}, False), (21, {376: "f13,f21,f0"}, True),
@@ -83,50 +87,54 @@ def goals_told_by_scripts():
                              ("last", {387: "f18,f21,f0,s380"}, False), ("last", {387: "f0,s380,f0"}, False),
                              ("last", {387: "f326,f18,f21,f0"}, False),
                              ("last", {387: "f0,s9,f0"}, True), ("last", {387: ""}, False), (4, {}, False)):
-        dq.s["threads"] = th_
-        assert bool(dq.script_is_past(goal_, 1000)) == said, (goal_, th_)
-    dq.s["threads"] = {}
-    assert not any(dq.script_is_past(g_, 1000) for g_ in level3.GOALS)
-    # volume 17 counts as passed once script 349 has cleared global 24, wherever the unit is by then
-    for g24, goal_ in ((1, 17), (0, 41), (None, 17)):
-        ds_, sents_, logs_ = fighter([], hints=0)
-        ds_.actors, ds_.look_round = (lambda *a: None), (lambda *a: None)
-        ds_.s.update({"goal": level3.GOALS.index(17), "globals": {24: g24}, "play": 1.0, "fa_settled": True,
-                      "max_tick": 1000, "vit_now": (1.0, 1.0, 1.0, 1.0), "passed": [(42, 900)]})
-        ds_.play(50.0, 1000, {}, None, ORIGIN, AHEAD)
-        assert level3.GOALS[ds_.s["goal"]] == goal_, (g24, ds_.s["goal"], logs_)
-    # and volume 41 once that script stands at its wait for volume 40, not at the wait for volume 41 itself
-    for state_, goal_ in (("f33,f21,f0", 41), ("f6,f21,f0", 40), ("f28,f33,f21,f0", 41)):
-        ds_, sents_, logs_ = fighter([], hints=0)
-        ds_.actors, ds_.look_round = (lambda *a: None), (lambda *a: None)
-        ds_.s.update({"goal": level3.GOALS.index(41), "threads": {349: state_}, "play": 1.0, "fa_settled": True,
-                      "max_tick": 1000, "vit_now": (1.0, 1.0, 1.0, 1.0), "passed": [(17, 900)]})
-        ds_.play(50.0, 1000, {}, None, ORIGIN, AHEAD)
-        assert level3.GOALS[ds_.s["goal"]] == goal_, (state_, ds_.s["goal"], logs_)
+        d.s["threads"] = th
+        assert bool(d.script_is_past(goal, 1000)) == said, (goal, th)
+    d.s["threads"] = {}
+    assert not any(d.script_is_past(g, 1000) for g in level3.GOALS)
 
 
 @check
-def stand_before_volume_17():
-    """At the head of the stair the unit stands while one of script 346's is by the doorway; and at that floor's
-    doorway, before volume 41, one that does not see the unit is fired at from as far as 7.3."""
-    for foe_, squad_, at_, holds_ in (((18.75, -45.7, -4.0), 62, (16.0, -47.7, -4.0), True),
-                                      ((18.75, -45.7, -4.0), 63, (16.0, -47.7, -4.0), False),
-                                      ((18.75, -45.7, -4.0), 62, (18.7, -47.1, -5.5), False)):
-        dh_, senth_, logh_ = fighter([])
-        dh_.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5), "goal": level3.GOALS.index(17)})
-        place_, unit_ = (dh_.unframe(q) + (q[2] + 7.01,) for q in (foe_, at_))
-        dh_.s["actors"] = [(0, squad_, 3, place_, 3, 2.0)]
-        assert dh_.head_of_stair(1000, unit_, AHEAD, 17) == holds_, (foe_, squad_, at_, logh_)
-        assert not holds_ or dh_.head_of_stair(1290, unit_, AHEAD, 17) and not dh_.head_of_stair(1320, unit_, AHEAD, 17)
-    # at that floor's doorway, before volume 41, one that does not see the unit is fired at from as far as 7.3;
-    # not farther off or in, nor before another goal
-    for goal_, at_, off_, fights_ in ((41, (19.8, -45.1, -4.0), 6.0, True), (41, (19.8, -45.1, -4.0), 7.2, False),
-                                      (41, (23.5, -46.7, -4.0), 6.0, False), (40, (19.8, -45.1, -4.0), 6.0, False)):
-        dm_, sentm_, logm_ = fighter([])
-        dm_.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5), "goal": level3.GOALS.index(goal_)})
-        unit_ = dm_.unframe(at_) + (3.01,)
-        dm_.s["actors"] = [(0, 63, 3, dm_.unframe((at_[0] + off_, at_[1] - 3.0)) + (3.01,), 0, 1.0)]
-        assert bool(dm_.fight(1.0, 1000, unit_, AHEAD)) == fights_, (goal_, at_, off_, logm_)
+def goals_passed_by_scripts():
+    """Wherever the unit is by then, volume 17 counts as passed once script 349 has cleared global 24, and volume 41
+    once that script stands at its wait for volume 40, not at the one for volume 41 itself."""
+    for goal, before, read, after in ((17, 42, {"globals": {24: 1}}, 17), (17, 42, {"globals": {24: 0}}, 41),
+                                      (17, 42, {"globals": {24: None}}, 17),
+                                      (41, 17, {"threads": {349: "f33,f21,f0"}}, 41),
+                                      (41, 17, {"threads": {349: "f6,f21,f0"}}, 40),
+                                      (41, 17, {"threads": {349: "f28,f33,f21,f0"}}, 41)):
+        d, _, log = fighter([], hints=0)
+        d.actors = d.look_round = lambda *a: None
+        d.s.update(read, goal=level3.GOALS.index(goal), play=1.0, fa_settled=True, max_tick=1000,
+                   vit_now=(1.0, 1.0, 1.0, 1.0), passed=[(before, 900)])
+        d.play(50.0, 1000, {}, None, ORIGIN, AHEAD)
+        assert level3.GOALS[d.s["goal"]] == after, (goal, read, log)
+
+
+@check
+def stand_at_the_stair_head():
+    """Before volume 17 the unit stands at the head of the stair while one of script 346's is by the doorway, for 300
+    ticks and some."""
+    foe, head, below = (18.75, -45.7, -4.0), (16.0, -47.7, -4.0), (18.7, -47.1, -5.5)
+    for squad, at, holds in ((62, head, True), (63, head, False), (62, below, False)):
+        d, _, log = fighter([])
+        framed(d).s["goal"] = level3.GOALS.index(17)
+        d.s["actors"] = [(0, squad, 3, in_world(d, foe), 3, 2.0)]
+        unit = in_world(d, at)
+        assert d.head_of_stair(1000, unit, AHEAD, 17) == holds, (squad, at, log)
+        assert not holds or d.head_of_stair(1290, unit, AHEAD, 17) and not d.head_of_stair(1320, unit, AHEAD, 17)
+
+
+@check
+def fire_from_the_doorway():
+    """At that floor's doorway, before volume 41, one that does not see the unit is fired at from as far as 7.3; not
+    farther off or in, nor before another goal."""
+    doorway, inside = (19.8, -45.1, -4.0), (23.5, -46.7, -4.0)
+    for goal, at, off, fights in ((41, doorway, 6.0, True), (41, doorway, 7.2, False), (41, inside, 6.0, False),
+                                  (40, doorway, 6.0, False)):
+        d, _, log = fighter([])
+        framed(d).s["goal"] = level3.GOALS.index(goal)
+        d.s["actors"] = [(0, 63, 3, in_world(d, (at[0] + off, at[1] - 3.0, at[2])), 0, 1.0)]
+        assert bool(d.fight(1.0, 1000, in_world(d, at), AHEAD)) == fights, (goal, at, off, log)
 
 
 @check

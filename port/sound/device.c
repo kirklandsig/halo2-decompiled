@@ -13,7 +13,7 @@ HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *soun
 {
     if (!sound)
         return E_FAIL;
-    sound_lock();
+    sound_lock_and_mix();
     sound_mix_start();
     *sound = PORT_STORE(&sound_device);
     ++sound_device.references;
@@ -80,7 +80,7 @@ void WINAPI IDirectSound_SetMixBinHeadroom(LPDIRECTSOUND sound, DWORD bin, DWORD
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 void WINAPI DirectSoundUseLightHRTF4Channel(void)
 {
-    STORE(sound_device.light_spatial, 1);
+    STORE(sound_device.places_and_glides, 1);
 }
 
 /* sound_driver_set_listener has already converted the listener to the device axes. */
@@ -96,7 +96,7 @@ ENTRY(IDirectSound_SetOrientation, 32);
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, float z,
                                         float ux, float uy, float uz, DWORD apply)
 {
-    sound_lock();
+    sound_lock_and_mix();
     sound->staged.forward = (struct sound_vector){x, y, z};
     sound->staged.up = (struct sound_vector){ux, uy, uz};
     if (apply == DS3D_IMMEDIATE) {
@@ -120,7 +120,7 @@ void WINAPI DirectSoundDoWork(void)
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 {
-    sound_lock();
+    sound_lock_and_mix();
     sound->pace = sound->frame - sound->committed_at;
     sound->committed_at = sound->frame;
     sound->listener = sound->staged;
@@ -133,7 +133,7 @@ void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 ENTRY(IDirectSound_SynchPlayback, 4);
 void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
 {
-    sound_lock();
+    sound_lock_and_mix();
     sound_stream_sync();
     sound_unlock();
 }
@@ -143,7 +143,7 @@ void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
 ENTRY(IDirectSound_Release, 4);
 void WINAPI IDirectSound_Release(LPDIRECTSOUND sound)
 {
-    sound_lock();
+    sound_lock_and_mix();
     if (sound && sound->references && --sound->references == 0) {
         sound_mix_stop();
         while (sound->streams)

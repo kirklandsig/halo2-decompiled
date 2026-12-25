@@ -7,14 +7,13 @@
    the device's commit call made before every work call as the game makes
    it every frame. MODE:
    - "voice": a voice that is not 3D, routed to the speaker bins 0, 1, 4 and
-     5, whose bins' levels move (s_mixbin_settings::set_on_buffer's calls:
-     the levels alone, each one a route's), one of them to nothing and back,
-     then the voice's own volume, then one route given another bin (the whole
-     list again);
+     5, whose bins' levels move (s_mixbin_settings::set_on_buffer: the levels alone,
+     each one a route's), one of them to nothing and back, then the voice's
+     own volume, then one route given another bin (the whole list again);
    - "stream": a stream routed to bin 11, the input of a voice's submix
      (a mix-in buffer that routes bins 0 and 1 at full level, as
      sound_driver_voice_new makes its voices), whose level to bin 11 moves
-     (s_mixbin_settings::set_on_stream's calls), to nothing and back too;
+     (s_mixbin_settings::set_on_stream), to nothing and back too;
    - "rooms": a 3D voice as the game makes its voices (bins 6, 8, 7, 9 and
      10 at full level, no distance loss) at (0, 0, 2), with the first of the
      device's rooms programmed as one reflection at full level 0.15 s after
@@ -47,7 +46,6 @@
    the device's frame at the seek or the packet, the silent frames after
    it), SPEAKERS (the device's speaker answer), ROOM (the effect and the
    delay in frames) for "rooms", and DONE. It builds for Linux. */
-#define _GNU_SOURCE
 #include "checks.h"
 #include <float.h>
 #include <stdio.h>
@@ -82,19 +80,6 @@ ENTRY(IDirectSoundStream_SetMixBins, 8);
 ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
 ENTRY(IDirectSoundStream_FlushEx, 16);
 ENTRY(IDirectSound_Release, 4);
-ENTRY(XAudioDownloadEffectsImage, 16);
-ENTRY(XAudioSetEffectData, 12);
-
-/* The stream's calls, in the slots the game's compiled callers use. */
-struct stream_calls {
-    void *unused0;
-    void (METHOD *release)(LPDIRECTSOUNDSTREAM);
-    void *unused2;
-    HRESULT (METHOD *status)(LPDIRECTSOUNDSTREAM, DWORD *);
-    HRESULT (METHOD *submit)(LPDIRECTSOUNDSTREAM, XMEDIAPACKET *, XMEDIAPACKET *);
-    void (METHOD *discontinuity)(LPDIRECTSOUNDSTREAM);
-    void (METHOD *flush)(LPDIRECTSOUNDSTREAM);
-};
 
 enum { rate = sound_output_rate, after_ms = 100, room_effect = 9, room_delay = 3 * rate / 20,
        rooms_frames = rate / 10 };
@@ -182,21 +167,14 @@ static const LONG restart_levels[3][2] = {{0, -600}, {-1200, -300}, {-300, -1500
 enum { restart_starts = 3, restart_work_ms = 60, restart_glide_ms = 5,
        restart_frames = (restart_work_ms + restart_glide_ms) * (rate / 1000) };
 
+/* One reflection of the room's input at full level after room_delay. */
 static int room_on(void)
 {
-    DSEFFECTIMAGELOC location = {room_effect, 10};
-    LPDSEFFECTIMAGEDESC image = NULL;
-    if (XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) != S_OK || !image)
+    if (!test_load_effects(room_effect))
         return 0;
-    DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION room;
-    memset(&room, 0, sizeof(room));
-    room.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
-    room.I3DL2Reverb.flDecayTime = 1;
-    room.I3DL2Reverb.flDecayHFRatio = 1;
-    room.I3DL2Reverb.flReflectionsDelay = (float)room_delay / rate;
-    room.I3DL2Reverb.lReverb = -10000;
-    room.I3DL2Reverb.flHFReference = 5000;
-    XAudioSetEffectData(room_effect, &room, NULL);
+    test_set_room(room_effect, &(const port_dsi3dl2reverb){
+        .flDecayTime = 1, .flDecayHFRatio = 1, .flReflectionsDelay = (float)room_delay / rate, .lReverb = -10000,
+        .flHFReference = 5000});
     return 1;
 }
 
@@ -260,7 +238,7 @@ static int play_stream(LPDIRECTSOUND device)
     LPDIRECTSOUNDSTREAM stream = NULL;
     if (IDirectSound_CreateSoundStream(device, &stream_desc, &stream, NULL) != S_OK || !stream)
         return 0;
-    const struct stream_calls *calls = (const void *)stream->methods;
+    const struct stream_calls *calls = test_stream_calls(stream);
     DWORD bin = 11;
     DSMIXBINVOLUMEPAIR pair;
     DSMIXBINS list = {1, &pair};
@@ -386,7 +364,7 @@ static int play_impulse(LPDIRECTSOUND device)
 static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned frames, unsigned number)
 {
     static DWORD done_bytes[restart_starts + 1], status[restart_starts + 1];
-    const struct stream_calls *calls = (const void *)stream->methods;
+    const struct stream_calls *calls = test_stream_calls(stream);
     XMEDIAPACKET packet = {sound, frames * sizeof(sound[0]), &done_bytes[number], &status[number], NULL, NULL};
     DWORD bins[2] = {0, 1};
     DSMIXBINVOLUMEPAIR pairs[2];
@@ -420,7 +398,7 @@ static int play_restart(LPDIRECTSOUND device)
     LPDIRECTSOUNDSTREAM stream = NULL;
     if (IDirectSound_CreateSoundStream(device, &desc, &stream, NULL) != S_OK || !stream)
         return 0;
-    const struct stream_calls *calls = (const void *)stream->methods;
+    const struct stream_calls *calls = test_stream_calls(stream);
     const unsigned whole = sizeof(sound) / sizeof(sound[0]);
     int played = restart_packet(stream, restart_levels[0], whole, 0);
     restart_move(device, stream, restart_levels[1]);
@@ -441,13 +419,13 @@ static int mixed_centre(void)
 {
     enum { frames = sound_block_frames };
     struct sound_pair middle[frames] = {0}, rear[frames] = {0};
-    struct sound_mix mix = {.centre = middle, .rear = rear};
+    struct sound_mix mix = {.centre_low = middle, .rear = rear};
     struct voice_settings sends = {.routed = 1, .count = 2, .pairs = {{2, 0}, {3, 0}}, .levels = {1, 1}};
     const struct sound_pair samples[] = {{2400, -800}, {-2400, 800}, {1600, -1600}, {0, 3200}};
     sound_device.buffers = calloc(1, sizeof *sound_device.buffers);
     if (!sound_device.buffers)
         return 1;
-    sound_device.light_spatial = 1;
+    sound_device.places_and_glides = 1;
     sound_device.buffers->voice = sends;
     unsigned failures = 0;
     /* Render one steady block, then change both sends and split the glide into two calls. */

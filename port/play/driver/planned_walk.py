@@ -4,6 +4,7 @@ import os
 
 from driver import watches
 from driver.geometry import SPEED, bearing, box, centre, flat, half_turn, heading, inside
+from driver.look import move_stick
 from planner.client import Planner
 
 ARRIVED = 0.3               # so near a place of the way counts as come to
@@ -246,7 +247,7 @@ class PlannedWalk:
             ahead = before[0] + on * (to[0] - before[0]), before[1] + on * (to[1] - before[1])
         ticks = max(8, min(40, int(d / SPEED) + 2))
         off = heading(pos, ahead) - math.atan2(fw[1], fw[0])
-        stick, look, turn = "+0 stick left %.3f %.3f" % (-math.sin(off), math.cos(off)), [], 0
+        stick, look, turn = "+0 stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off)), [], 0
         yaw, pitch = s.get("view") or self.view(fw)
         view_to = ahead if ahead is not to else way[min(w["i"] + 1, len(way) - 1)] if d < 1.5 else to
         side = half_turn(bearing(pos, view_to) - yaw)
@@ -283,13 +284,10 @@ class PlannedWalk:
         if w["end"] == "near" and not foe and w["aim"] and times > 1 and not w.get("hop") and tick - w["shut"] >= 20:
             w["hop"] = True
             self.hop_off(tick, pos, fw, w["aim"], times)
-        if not foe and tick == w["shut"] and self.no_way_out(tick, pos, key, w):
+        if not foe and tick == w["shut"] and self.no_way_out(tick, pos, key, w) and \
+                self.sent_back(seconds, tick, pos, key, "ten times without a way on"):
             s["later_blocks"][key] = 0
-            self.log(
-                "%.1f s t%d: ten times without a way on from %s: back to the checkpoint by the pause screen (%d)" % (
-                seconds, tick, self.where(pos), s["sent_back"][key]))
-            self.back_to_checkpoint(seconds)
-            s["later_way"] = None
+            s.pop("later_pit")
         elif foe or tick - w["shut"] > (60 if times % 3 else 300):
             self.hold_place(pos, key, w, to)
             if foe and times % 3 == 0:      # (twice round what held it, then another enemy first)
@@ -313,17 +311,26 @@ class PlannedWalk:
             self.step_to(pos, fw, to, 14, tick, jump="crouched")
 
     def no_way_out(self, tick, pos, key, w):
-        """Whether the unit is to go back to its checkpoint: ways shut ten times at one place, a gap deeper than a jump
-        say, five of them lately; or six times, or eight anywhere, where the planner sees a way and the unit does not
-        get along it. SENT_BACK times for a goal at the most."""
+        """Whether the unit does not come out of here: ways shut ten times at one place, a gap deeper than a jump say,
+        five of them lately; or six times, or eight anywhere, where the planner sees a way and the unit does not get
+        along it."""
         s, near, pit = self.s, w["end"] == "near", self.s.get("later_pit")
         pit = s["later_pit"] = (pit[0], pit[1] + 1) if pit and math.dist(pit[0], pos) <= 3.0 else (pos, 1)
         s["later_late"] = [(k, t) for k, t in s.get("later_late", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]
-        late, sent = sum(k == key for k, _ in s["later_late"]), s.setdefault("sent_back", {})
-        if not (pit[1] >= (10 if near else 6) and late >= 5 or not near and late >= 8) or sent.get(key, 0) >= SENT_BACK:
+        late = sum(k == key for k, _ in s["later_late"])
+        return pit[1] >= (10 if near else 6) and late >= 5 or not near and late >= 8
+
+    def sent_back(self, seconds, tick, pos, key, why):
+        """Back to the last checkpoint by the pause screen, SENT_BACK times for a goal at the most. True when it
+        goes."""
+        times = self.s.setdefault("sent_back", {})
+        if times.get(key, 0) >= SENT_BACK:
             return False
-        sent[key] = sent.get(key, 0) + 1
-        s.pop("later_pit")
+        times[key] = times.get(key, 0) + 1
+        self.log("%.1f s t%d: %s, at %s: back to the checkpoint by the pause screen (%d)" % (
+            seconds, tick, why, self.where(pos), times[key]))
+        self.s["later_way"] = None
+        self.back_to_checkpoint(seconds)
         return True
 
     def hold_place(self, pos, key, w, to):

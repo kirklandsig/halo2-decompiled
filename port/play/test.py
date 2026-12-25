@@ -14,14 +14,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.append(os.path.dirname(HERE))
-sys.dont_write_bytecode = True              # (no compiled copies left in port/play)
+sys.dont_write_bytecode = True              # (no compiled copies left in port/play, nor by the programs checks start)
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 import test_settings  # noqa: E402  (port/test_settings.py)
 from tests import common  # noqa: E402
-from tests import maps, pad_scripts, planner_ways, reports, runs  # noqa: E402, F401
-from tests import driver_begins, driver_fight, driver_later, driver_menus  # noqa: E402, F401
+from tests import difficulty, kept, maps, pad_scripts, planner_ways, reports, runs, tutorial_script  # noqa: E402, F401
+from tests import driver_aim, driver_beside, driver_begins, driver_fight, driver_flights  # noqa: E402, F401
+from tests import driver_later, driver_later_walk, driver_levels, driver_menus  # noqa: E402, F401
 from tests import driver_level4, driver_level5, driver_level6, driver_level7, driver_level7_top  # noqa: E402, F401
-from tests import driver_levels  # noqa: E402, F401
-from tests import driver_retreat, driver_two, driver_vehicles, driver_view  # noqa: E402, F401
+from tests import driver_retreat, driver_second, driver_vehicles, driver_view  # noqa: E402, F401
 from tests import driver_walk, driver_weapons  # noqa: E402, F401
 
 

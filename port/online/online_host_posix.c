@@ -368,7 +368,7 @@ int port_net_host_is_datagram(int s)
 /* ---- the interfaces ---- */
 
 /* a datagram socket pointed at the other address, which sends nothing, is
-   given its own */
+   given the one it would send from */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	struct sockaddr_in host;
@@ -441,15 +441,6 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	}
 	freeifaddrs(list);
 	return count;
-}
-
-int port_net_host_ipv4(const char *text, unsigned char *address)
-{
-	struct in_addr parsed;
-	if (inet_pton(AF_INET, text, &parsed) != 1)
-		return 0;
-	memcpy(address, &parsed, 4);
-	return 1;
 }
 
 unsigned int port_net_host_process(void)

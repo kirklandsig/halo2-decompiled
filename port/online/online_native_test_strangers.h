@@ -1,6 +1,8 @@
 /* port: the native test's part about who is no member, and about a network that
    loses probes: what a stranger can send, and what stops it.
    online_native_test.cpp includes this file and nothing else does. */
+#ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
+#define PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
 
 /* a datagram as another copy (or a program that pretends to be one) sends
    it: the port's header, then the body; from a loopback host address, so
@@ -102,135 +104,187 @@ static bool still_peer(IN_ADDR in, const XNADDR *address, const XNKID *kid)
 		memcmp(&back_kid, kid, sizeof(back_kid)) == 0;
 }
 
-static void outsiders(void)
-{
-	static const DWORD here = 0x7f000001UL, elsewhere = 0x7f000002UL, third = 0x7f000003UL;
-	unsigned base = 0, far_base = 0;
-	check(port_test_free_base(&base) == 0 && port_test_free_base(&far_base) == 0 && base != far_base,
-		"outsiders: two bases with free ports");
+static const DWORD here = 0x7f000001UL, elsewhere = 0x7f000002UL, third = 0x7f000003UL;
 
-	/* a machine whose QoS port the test itself reads (below) */
-	set_base(far_base);
-	long far_probes = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+/* the machine the made-up datagrams go to, and what it knows: two sessions'
+   keys, a member of the first, and another machine, whose QoS port the test
+   itself reads */
+static struct
+{
+	unsigned port, probe_port;
+	long s;                                /* its game's port 1000 */
+	XNKID kid, second_kid;
+	XNKEY key, second_key;
+	XNADDR member;
+	IN_ADDR member_in;
+	unsigned far_base;
+	long far_probes;
+} victim;
+
+static void victim_is_there(void)
+{
+	unsigned base = 0;
+	check(port_test_free_base(&base) == 0 && port_test_free_base(&victim.far_base) == 0 && base != victim.far_base,
+		"outsiders: two bases with free ports");
+	set_base(victim.far_base);
+	victim.far_probes = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any_probes = test_ipv4(0, 1002);
-	check(far_probes != -1 && bind(far_probes, (const sockaddr *)&any_probes, 0x10) == 0, "outsiders: another machine's QoS port");
+	check(victim.far_probes != -1 && bind(victim.far_probes, (const sockaddr *)&any_probes, 0x10) == 0, "outsiders: another machine's QoS port");
 
 	/* the QoS port is opened once, so an earlier check's is closed first */
 	XNetCleanup();
 	set_base(base);
-	unsigned port = base + 1000u, probe_port = base + 1002u;
-	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	victim.port = base + 1000u;
+	victim.probe_port = base + 1002u;
+	victim.s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address any = test_ipv4(0, 1000);
-	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "outsiders: port 1000");
-	XNKID kid, second_kid;
-	XNKEY key, second_key;
-	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0 && XNetCreateKey(&second_kid, &second_key) == 0 &&
-		XNetRegisterKey(&second_kid, &second_key) == 0, "outsiders: two sessions' keys");
-	XNADDR own;
-	XNetGetTitleXnAddr(&own);
+	check(victim.s != -1 && bind(victim.s, (const sockaddr *)&any, 0x10) == 0, "outsiders: port 1000");
+	check(XNetCreateKey(&victim.kid, &victim.key) == 0 && XNetRegisterKey(&victim.kid, &victim.key) == 0 &&
+		XNetCreateKey(&victim.second_kid, &victim.second_key) == 0 && XNetRegisterKey(&victim.second_kid, &victim.second_key) == 0,
+		"outsiders: two sessions' keys");
+	victim.member = test_console_address(here, 60001);
+}
+
+/* a header with nothing after it ends no look at the socket */
+static void nothing_in_them(void)
+{
+	char buffer[64];
+	IN_ADDR from;
+	check(XNetXnAddrToInAddr(&victim.member, &victim.kid, &victim.member_in) == 0, "outsiders: a member the game knows");
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, NULL, 0);
+	send_forged(here, victim.port, PORT_NET_FRAME_PLAIN, &victim.member, &victim.kid, NULL, 0);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "real", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "real", 4) == 0 && from.s_addr == victim.member_in.s_addr,
+		"outsiders: datagrams with nothing in them are passed over, the next one read");
+	read_out(victim.s);
+}
+
+/* another machine cannot speak for a member that is there */
+static void in_a_members_name(void)
+{
+	char buffer[64];
+	IN_ADDR from;
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "fake", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
+		"outsiders: a member's name on a datagram from another machine: dropped");
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "mine", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "mine", 4) == 0, "outsiders: the member's own still come");
+	read_out(victim.s);
+}
+
+/* a member whose datagrams leave by its machine's other address */
+static void from_two_addresses(void)
+{
 	char buffer[64];
 	IN_ADDR from, again;
-
-	/* a header with nothing after it ends no look at the socket */
-	const XNADDR member = test_console_address(here, 60001);
-	IN_ADDR member_in;
-	check(XNetXnAddrToInAddr(&member, &kid, &member_in) == 0, "outsiders: a member the game knows");
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &member, &kid, NULL, 0);
-	send_forged(here, port, PORT_NET_FRAME_PLAIN, &member, &kid, NULL, 0);
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &member, &kid, "real", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "real", 4) == 0 && from.s_addr == member_in.s_addr,
-		"outsiders: datagrams with nothing in them are passed over, the next one read");
-	read_out(s);
-
-	/* another machine cannot speak for a member that is there */
-	send_forged(elsewhere, port, PORT_NET_FRAME_SECURE, &member, &kid, "fake", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == -1 && WSAGetLastError() == WSAEWOULDBLOCK,
-		"outsiders: a member's name on a datagram from another machine: dropped");
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &member, &kid, "mine", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == 4 && memcmp(buffer, "mine", 4) == 0, "outsiders: the member's own still come");
-	read_out(s);
-	/* a member whose datagrams leave by its machine's other address */
 	const XNADDR two_homes = test_console_address(0x0a090807UL, 60002);
-	send_forged(elsewhere, port, PORT_NET_FRAME_SECURE, &two_homes, &kid, "one", 3);
-	int first = read_now(s, buffer, sizeof(buffer), &from);
-	send_forged(elsewhere, port, PORT_NET_FRAME_SECURE, &two_homes, &kid, "two", 3);
-	int next = read_now(s, buffer, sizeof(buffer), &again);
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &two_homes, &victim.kid, "one", 3);
+	int first = read_now(victim.s, buffer, sizeof(buffer), &from);
+	send_forged(elsewhere, victim.port, PORT_NET_FRAME_SECURE, &two_homes, &victim.kid, "two", 3);
+	int next = read_now(victim.s, buffer, sizeof(buffer), &again);
 	check(first == 3 && next == 3 && test_secure(from) && again.s_addr == from.s_addr,
 		"outsiders: a machine with two addresses is heard from the one it sends from");
-	send_forged(third, port, PORT_NET_FRAME_SECURE, &two_homes, &kid, "fake", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == -1, "outsiders: and from no other");
-	read_out(s);
+	send_forged(third, victim.port, PORT_NET_FRAME_SECURE, &two_homes, &victim.kid, "fake", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1, "outsiders: and from no other");
+	read_out(victim.s);
+}
 
-	/* senders that are no other machine */
+/* senders that are no other machine */
+static void from_nobody(void)
+{
+	char buffer[64];
+	IN_ADDR from, again;
+	XNADDR own;
+	XNetGetTitleXnAddr(&own);
 	const XNADDR everyone = test_console_address(0xffffffffUL, 60003), group = test_console_address(0xe0000001UL, 60003),
 		nobody = test_console_address(0x00000102UL, 60003);
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &own, &kid, "self", 4);
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &everyone, &kid, "all", 3);
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &group, &kid, "group", 5);
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &nobody, &kid, "none", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == -1, "outsiders: this machine, a group, everyone or nobody as the sender: dropped");
-	check(XNetXnAddrToInAddr(&everyone, &kid, &again) != 0 && again.s_addr == 0 && XNetXnAddrToInAddr(&group, &kid, &again) != 0 &&
-		XNetXnAddrToInAddr(&nobody, &kid, &again) != 0, "outsiders: and such an address is no peer's");
-	read_out(s);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &own, &victim.kid, "self", 4);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &everyone, &victim.kid, "all", 3);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &group, &victim.kid, "group", 5);
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &nobody, &victim.kid, "none", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1, "outsiders: this machine, a group, everyone or nobody as the sender: dropped");
+	check(XNetXnAddrToInAddr(&everyone, &victim.kid, &again) != 0 && again.s_addr == 0 && XNetXnAddrToInAddr(&group, &victim.kid, &again) != 0 &&
+		XNetXnAddrToInAddr(&nobody, &victim.kid, &again) != 0, "outsiders: and such an address is no peer's");
+	read_out(victim.s);
+}
 
-	/* a datagram under another key does not take the member with it */
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &member, &second_kid, "next", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == 4 && from.s_addr == member_in.s_addr && still_peer(member_in, &member, &second_kid),
+/* a datagram under another key does not take the member with it */
+static void under_another_key(void)
+{
+	char buffer[64];
+	IN_ADDR from;
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.second_kid, "next", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && from.s_addr == victim.member_in.s_addr &&
+		still_peer(victim.member_in, &victim.member, &victim.second_kid),
 		"outsiders: the member under the second key: the same secure address");
-	check(XNetUnregisterKey(&second_kid) == 0 && still_peer(member_in, &member, &kid) && XNetGetConnectStatus(member_in) == 2,
+	check(XNetUnregisterKey(&victim.second_kid) == 0 && still_peer(victim.member_in, &victim.member, &victim.kid) &&
+		XNetGetConnectStatus(victim.member_in) == 2,
 		"outsiders: that key released, the member goes on under the first");
-	read_out(s);
+	read_out(victim.s);
+}
 
-	/* made-up senders do not fill the peers' room */
+/* made-up senders do not fill the peers' room */
+static void a_crowd(void)
+{
+	char buffer[64];
+	IN_ADDR from, again;
 	for (int i = 0; i < 100; i++)
 	{
 		const XNADDR made_up = test_console_address(0x0a020000UL + (DWORD)i, 60004);
-		send_forged(here, port, PORT_NET_FRAME_SECURE, &made_up, &kid, "crowd", 5);
+		send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &made_up, &victim.kid, "crowd", 5);
 		XNetGetEthernetLinkStatus();       /* a frame for each */
-		read_now(s, buffer, sizeof(buffer), &from);
+		read_now(victim.s, buffer, sizeof(buffer), &from);
 	}
-	read_out(s);
+	read_out(victim.s);
 	const XNADDR late = test_console_address(here, 60005), invited = test_console_address(0x0a030001UL, 60005);
-	send_forged(here, port, PORT_NET_FRAME_SECURE, &late, &kid, "late", 4);
-	check(read_now(s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &late, &kid),
+	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &late, &victim.kid, "late", 4);
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 4 && still_peer(from, &late, &victim.kid),
 		"outsiders: after 100 made-up senders a new machine is still heard");
-	check(XNetXnAddrToInAddr(&invited, &kid, &again) == 0 && test_secure(again), "outsiders: and one the game looks up has room");
-	check(still_peer(member_in, &member, &kid), "outsiders: the member the game knows kept its place");
+	check(XNetXnAddrToInAddr(&invited, &victim.kid, &again) == 0 && test_secure(again), "outsiders: and one the game looks up has room");
+	check(still_peer(victim.member_in, &victim.member, &victim.kid), "outsiders: the member the game knows kept its place");
+}
 
-	/* the most read at once: with more there always, the game's loop
-	   (network_link_receive, until nothing comes) ends; then it reads on */
+/* the most read at once: with more there always, the game's loop
+   (network_link_receive, until nothing comes) ends; then it reads on */
+static void a_flood(void)
+{
+	char buffer[64];
+	IN_ADDR from;
 	port_test_sleep(300);                  /* the reads up to here are made up for */
 	int taken = 0;
 	bool held = false;
 	while (taken < 40000 && !held)
 	{
-		send_forged(here, port, PORT_NET_FRAME_SECURE, &member, &kid, "flood", 5, 100);
+		send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &victim.member, &victim.kid, "flood", 5, 100);
 		for (int i = 0; i < 100 && !held; i++)
 		{
-			held = read_now(s, buffer, sizeof(buffer), &from) < 0;
+			held = read_now(victim.s, buffer, sizeof(buffer), &from) < 0;
 			taken += !held;
 		}
 	}
 	check(held && WSAGetLastError() == WSAEWOULDBLOCK && taken >= 32,
 		"outsiders: a flood does not hold the game's read loop (WSAEWOULDBLOCK while more is there)");
 	XNetGetEthernetLinkStatus();           /* the next frame (transport_update) */
-	check(read_now(s, buffer, sizeof(buffer), &from) == 5, "outsiders: and the reading goes on a frame later");
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == 5, "outsiders: and the reading goes on a frame later");
 	port_test_sleep(300);
-	read_out(s);
+	read_out(victim.s);
+}
 
-	/* answers to a probe count only from a machine that was asked, under
-	   the key it was asked under */
-	const XNADDR far_machine = test_console_address(here, far_base);
+/* answers to a probe count only from a machine that was asked, under the key
+   it was asked under */
+static void answers_not_asked_for(void)
+{
+	const XNADDR far_machine = test_console_address(here, victim.far_base);
 	const XNADDR *addresses[1] = { &far_machine };
-	const XNKID *kids[1] = { &kid };
-	const XNKEY *keys[1] = { &key };
+	const XNKID *kids[1] = { &victim.kid };
+	const XNKEY *keys[1] = { &victim.key };
 	XNQOS *probe = NULL;
 	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 2, 16384, 0, 0, &probe) == 0 && probe && probe->cxnqosPending == 1,
 		"outsiders: a lookup of the other machine");
 	for (DWORD id = 1; id <= 200; id++)
 	{
 		BYTE answer[14 + 4] = { (BYTE)id, (BYTE)(id >> 8), 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 4, 0, 'f', 'a', 'k', 'e' };
-		send_forged(elsewhere, probe_port, PORT_NET_FRAME_QOS_REPLY, &far_machine, &kid, answer, sizeof(answer));
+		send_forged(elsewhere, victim.probe_port, PORT_NET_FRAME_QOS_REPLY, &far_machine, &victim.kid, answer, sizeof(answer));
 		if (id % 50 == 0)
 			XNetGetEthernetLinkStatus();
 	}
@@ -240,7 +294,7 @@ static void outsiders(void)
 	port_net_address asker;
 	BYTE question[64];
 	memset(question, 0, sizeof(question));
-	int size = wait_readable(far_probes, 2000) ? port_net_receive_frame((int)far_probes, &asked, question, sizeof(question), &asker) : -1;
+	int size = wait_readable(victim.far_probes, 2000) ? port_net_receive_frame((int)victim.far_probes, &asked, question, sizeof(question), &asker) : -1;
 	check(size == 8 && asked.kind == PORT_NET_FRAME_QOS_PROBE && question[5] == 0, "outsiders: the other machine gets the probe");
 	BYTE answer[14 + 4];
 	memset(answer, 0, sizeof(answer));
@@ -248,22 +302,34 @@ static void outsiders(void)
 	answer[6] = 1;
 	answer[12] = 4;
 	memcpy(answer + 14, "true", 4);
-	send_forged(here, probe_port, PORT_NET_FRAME_QOS_REPLY, &far_machine, &second_kid, answer, sizeof(answer));
+	send_forged(here, victim.probe_port, PORT_NET_FRAME_QOS_REPLY, &far_machine, &victim.second_kid, answer, sizeof(answer));
 	XNetGetEthernetLinkStatus();
 	check(probe && probe->axnqosinfo[0].cProbesRecv == 0, "outsiders: an answer under another key is not taken");
-	send_forged(here, probe_port, PORT_NET_FRAME_QOS_REPLY, &far_machine, &kid, answer, sizeof(answer));
+	send_forged(here, victim.probe_port, PORT_NET_FRAME_QOS_REPLY, &far_machine, &victim.kid, answer, sizeof(answer));
 	XNetGetEthernetLinkStatus();
 	check(probe && probe->axnqosinfo[0].cProbesRecv == 1 && probe->axnqosinfo[0].cbData == 4 &&
 		memcmp(probe->axnqosinfo[0].pbData, "true", 4) == 0, "outsiders: the machine's own answer is");
 	XNetQosRelease(probe);
+}
+
+static void outsiders(void)
+{
+	victim_is_there();
+	nothing_in_them();
+	in_a_members_name();
+	from_two_addresses();
+	from_nobody();
+	under_another_key();
+	a_crowd();
+	a_flood();
+	answers_not_asked_for();
 
 	/* a wait that signals cut short ends in its time */
-	int waited = port_test_interrupted_wait((int)s, 200);
+	int waited = port_test_interrupted_wait((int)victim.s, 200);
 	check(waited >= 190 && waited < 900, "a wait of 200 ms cut short by signals for a second still takes 200 ms");
-
-	closesocket(s);
-	closesocket(far_probes);
-	XNetUnregisterKey(&kid);
+	closesocket(victim.s);
+	closesocket(victim.far_probes);
+	XNetUnregisterKey(&victim.kid);
 	set_base(0);
 }
 
@@ -306,39 +372,33 @@ static void probe_answer(unsigned port, const XNADDR *machine, const XNKID *kid,
 		send_forged(0x7f000001UL, port, PORT_NET_FRAME_QOS_REPLY, machine, kid, answer, 14);
 }
 
-/* Probes on a network that loses datagrams: another machine whose port the
-   test reads leaves out answers of its choice, and then a link that drops
-   three datagrams in ten (PORT_ONLINE_LAG) between this copy and itself */
-static void probes_lost(void)
+/* the copy that asks and the machine that answers, whose QoS port the test
+   itself reads */
+static struct
 {
-	unsigned base = 0, far_base = 0;
-	check(port_test_free_base(&base) == 0 && port_test_free_base(&far_base) == 0 && base != far_base, "lost probes: two bases");
-	set_base(far_base);
-	long far_probes = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	test_socket_address any_probes = test_ipv4(0, 1002);
-	check(far_probes != -1 && bind(far_probes, (const sockaddr *)&any_probes, 0x10) == 0, "lost probes: the other machine's port");
-	XNetCleanup();
-	set_base(base);
-	unsigned port = base + 1002u;
-	const XNADDR far_machine = test_console_address(0x7f000001UL, far_base);
+	unsigned base, port;
+	long far_probes;
+	XNADDR far_machine;
 	XNKID kid;
 	XNKEY key;
-	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "lost probes: a session's key");
-	const XNADDR *addresses[1] = { &far_machine };
-	const XNKID *kids[1] = { &kid };
-	const XNKEY *keys[1] = { &key };
-	BYTE question[8];
+	const XNADDR *addresses[1];
+	const XNKID *kids[1];
+	const XNKEY *keys[1];
+} lost;
 
-	/* 8 probes (network_observer_channel_probe 0x77480); the first two and
-	   the fifth are lost */
+/* 8 probes (network_observer_channel_probe 0x77480); the first two and the
+   fifth are lost */
+static void three_of_eight_lost(void)
+{
+	BYTE question[8];
 	XNQOS *probe = NULL;
 	unsigned start = port_net_milliseconds(), first = 0, last = 0, seen = 0, wanting = 0;
 	bool early = false, one_by_one = true;
-	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe, "lost probes: a lookup of 8");
+	check(XNetQosLookup(1, lost.addresses, lost.kids, lost.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe, "lost probes: a lookup of 8");
 	const XNQOSINFO *info = probe ? &probe->axnqosinfo[0] : NULL;
 	while (info && probe->cxnqosPending && port_net_milliseconds() - start < 4000)
 	{
-		int count = probes_come(far_probes, question, &seen, &wanting);
+		int count = probes_come(lost.far_probes, question, &seen, &wanting);
 		one_by_one = one_by_one && count <= 1;
 		if (count)
 		{
@@ -346,7 +406,7 @@ static void probes_lost(void)
 			if (question[5] == 0)
 				first = last;
 			if (question[5] > 1 && question[5] != 4)
-				probe_answer(port, &far_machine, &kid, question, 1);
+				probe_answer(lost.port, &lost.far_machine, &lost.kid, question, 1);
 			if (question[5] == 2)
 			{
 				XNetGetEthernetLinkStatus();
@@ -364,45 +424,51 @@ static void probes_lost(void)
 	check(info && info->wRttMinInMsecs <= info->wRttMedInMsecs && info->wRttMedInMsecs < 100,
 		"lost probes: a round trip counts from its own probe, not from the lookup");
 	XNetQosRelease(probe);
+}
 
-	/* no probes, only the data (session_state_joining_update_lookup 0x6f4b0): the question
-	   goes out again until the data comes, or the word that there is none */
+/* no probes, only the data (session_state_joining_update_lookup 0x6f4b0): the
+   question goes out again until the data comes, or the word that there is
+   none */
+static void the_data_is_lost(void)
+{
+	BYTE question[8];
 	for (int none = 0; none < 2; none++)
 	{
 		XNQOS *data_only = NULL;
-		seen = wanting = 0;
-		start = port_net_milliseconds();
-		check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && data_only, "lost probes: a lookup of none");
+		unsigned start = port_net_milliseconds(), seen = 0, wanting = 0;
+		check(XNetQosLookup(1, lost.addresses, lost.kids, lost.keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && data_only, "lost probes: a lookup of none");
 		while (data_only && data_only->cxnqosPending && port_net_milliseconds() - start < 4000)
 		{
-			if (probes_come(far_probes, question, &seen, &wanting) && question[5] > 0)
-				probe_answer(port, &far_machine, &kid, question, question[5] == 1 ? 2 : !none);
+			if (probes_come(lost.far_probes, question, &seen, &wanting) && question[5] > 0)
+				probe_answer(lost.port, &lost.far_machine, &lost.kid, question, question[5] == 1 ? 2 : !none);
 			port_test_sleep(5);
 		}
-		took = port_net_milliseconds() - start;
+		unsigned took = port_net_milliseconds() - start;
 		check(data_only && seen == 7 && wanting == 7 && qos_status(data_only, 0) == 5 && took >= 450 && took < 1500 &&
 			data_only->axnqosinfo[0].cbData == (none ? 0 : 4),
 			none ? "lost probes: a machine without data says so, and the lookup ends" :
 			"lost probes: asked again after a loss and after \"later\", the data comes and the lookup ends");
 		XNetQosRelease(data_only);
 	}
-	closesocket(far_probes);
+}
 
-	/* three in ten lost each way: half of the probes come back */
+/* three in ten lost each way: half of the probes come back */
+static void three_in_ten_lost(void)
+{
 	XNADDR own;
 	XNetGetTitleXnAddr(&own);
-	addresses[0] = &own;
-	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
-		XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "lost probes: this copy listens");
+	lost.addresses[0] = &own;
+	check(XNetQosListen(&lost.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&lost.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "lost probes: this copy listens");
 	port_test_setenv("PORT_ONLINE_LAG", "0,0,300");
-	set_base(base);
+	set_base(lost.base);
 	for (int probes = 0; probes <= 8; probes += 8)
 	{
 		XNQOS *lookups[8];
 		int with_data = 0, answered = 0, out = 0;
 		bool complete = true;
 		for (int i = 0; i < 8; i++)
-			XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, (DWORD)probes, 16384, 0, 0, &lookups[i]);
+			XNetQosLookup(1, lost.addresses, lost.kids, lost.keys, 0, 0, 0, (DWORD)probes, 16384, 0, 0, &lookups[i]);
 		for (int i = 0; i < 8; i++)
 		{
 			complete = qos_wait(lookups[i], 4000) && complete;
@@ -418,8 +484,33 @@ static void probes_lost(void)
 			check(out == 64 && answered >= 12 && answered <= 52, "lost probes: and about half of the probes are answered");
 	}
 	port_test_setenv("PORT_ONLINE_LAG", NULL);
-	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
-	XNetUnregisterKey(&kid);
+	XNetQosListen(&lost.kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
+}
+
+/* Probes on a network that loses datagrams: another machine whose port the
+   test reads leaves out answers of its choice, and then a link that drops
+   three datagrams in ten (PORT_ONLINE_LAG) between this copy and itself */
+static void probes_lost(void)
+{
+	unsigned far_base = 0;
+	check(port_test_free_base(&lost.base) == 0 && port_test_free_base(&far_base) == 0 && lost.base != far_base, "lost probes: two bases");
+	set_base(far_base);
+	lost.far_probes = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address any_probes = test_ipv4(0, 1002);
+	check(lost.far_probes != -1 && bind(lost.far_probes, (const sockaddr *)&any_probes, 0x10) == 0, "lost probes: the other machine's port");
+	XNetCleanup();
+	set_base(lost.base);
+	lost.port = lost.base + 1002u;
+	lost.far_machine = test_console_address(0x7f000001UL, far_base);
+	check(XNetCreateKey(&lost.kid, &lost.key) == 0 && XNetRegisterKey(&lost.kid, &lost.key) == 0, "lost probes: a session's key");
+	lost.addresses[0] = &lost.far_machine;
+	lost.kids[0] = &lost.kid;
+	lost.keys[0] = &lost.key;
+	three_of_eight_lost();
+	the_data_is_lost();
+	closesocket(lost.far_probes);
+	three_in_ten_lost();
+	XNetUnregisterKey(&lost.kid);
 	set_base(0);
 }
 
@@ -439,3 +530,5 @@ static long broadcast_endpoint(bool broadcast)
 	}
 	return s;
 }
+
+#endif

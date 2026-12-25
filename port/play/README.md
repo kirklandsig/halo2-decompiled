@@ -137,17 +137,14 @@ the report says that the run failed, and `run.py` exits with 1.
 | `--keep-display` | leave the display settings in |
 | `--dry-run`, `--report-only`, `--clean` | only print; only write the report again; only delete |
 
-Three settings of other folders matter for a long run (`--env`):
+Two settings of other folders matter for a long run (`--env`):
 
 - `HALO2_PORT_DRAW_FRAMES=10s` draws one frame in ten seconds. The game's
   ticks do not wait for the drawing then: 25 to 35 a second on a busy computer
-  with no graphics processor, three times as many as with every frame drawn.
-  Judge pictures of water, sky or moving things only with every frame drawn.
-- `MESA_SHADER_CACHE_DIR=FOLDER` keeps the graphics driver's built shaders. Over
-  the same 780 s of play the game stood still for 118 s with an empty folder
-  and for 15 s with a kept one.
-- `HALO2_PORT_SHAPES=FILE` keeps the port's own list of pipelines. Alone it
-  saves little: 113 s against those 118.
+  with no graphics processor, three times as many as with every frame drawn
+  (which is what pictures of water, sky or moving things want).
+- `MESA_SHADER_CACHE_DIR=FOLDER` keeps the graphics driver's built shaders. Over 780 s of
+  play the game stood still for 118 s with an empty folder, for 15 s with a kept one.
 
 ### The report
 
@@ -358,7 +355,7 @@ it). What the driver knows of the run is in the dictionary `s`, its options in `
 | `geometry.py` | boxes, angles and distances |
 | `options.py`, `menus.py`, `saves.py`, `level_changes.py` | the options; the way through the menus; saving and going back; from one level to the next |
 | `goals.py`, `walk.py`, `search.py`, `runs.py` | what comes next, the known way there, the search where that fails, and the stretches that are run |
-| `look.py`, `view.py`, `pace.py` | the game's own rule for the look stick, where the view goes, and how often a sample is taken |
+| `look.py`, `view.py`, `pace.py` | the game's own rules for the two sticks, where the view goes, and how often a sample is taken |
 | `enemies.py`, `fight.py`, `steps.py`, `aim.py`, `shooting.py`, `weapons.py` | who is there, when a fight begins and ends, the feet, the aim, the trigger, and the rounds |
 | `retreat.py`, `set_backs.py` | the shield, and the stand after a set back |
 | `boarding.py`, `driving.py`, `flying.py` | into a vehicle, along a road, through the air |
@@ -409,14 +406,14 @@ one checkpoint were each lost within 400 ticks it stands in someone's view:
 then the unit does not wait there, and fights from as far as 14 off before the
 first hit, but for every fourth such life (`early`).
 
-**When and whom it fights.** An enemy is an actor of neither the player's team
-nor a friendly one. A fight begins for one within 9.0 after a hit, for one
-within 4.0 without, or for three that see the unit. The target is the nearest
-that sees it. Which enemies see the unit is read from what each one knows
-(`include/props.h`), so one behind a wall is passed over. One that loses
-nothing to four full bursts is left alone, unless a script waits for its group
-to fall. Within 2.2 the unit steps back, within 1.5 it strikes a blow. Grenades
-go at two or more standing together. Under fire it steps from side to side.
+**When and whom it fights.** An enemy is an actor of neither the player's team nor a
+friendly one. A fight begins for one within 9.0 after a hit, for one within 4.0 without,
+or for three that see the unit. The target is the nearest that sees it. Which enemies
+see the unit is read from what each one knows (`include/props.h`), so one behind a wall
+is passed over. One that loses nothing to four full bursts is left alone, unless a
+script waits for its group to fall. Within 2.2 the unit steps back, within 1.5 it
+strikes a blow. Grenades go at two or more standing together. Under fire it steps from
+side to side.
 
 **Aim.** How the look stick turns the view is the game's own rule
 (`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp`, `player_control_read_gamepad`),
@@ -426,27 +423,26 @@ a speeding up while an axis is held. Each sample of a fight works out the push a
 where the target will be when the push ends. Three things have to be counted in: the
 time from a written line to the first turn, the slowing of the view near a target (the
 game's aim help), and stands of the game, during which nothing is sent. The unit also
-fires while it walks (`moving`).
+fires while it walks (`moving`). The move stick has the same dead zone on each axis:
+`move_stick` allows for it, or a walk would go up to 16 degrees beside its way.
 
-**Rounds and weapons.** The driver reads the rounds of both weapons, or the
-charge of an energy weapon. A dry one is changed for the other. With one dry
-and nobody near it takes a weapon that an enemy dropped, or one that the level
-keeps (`ARMS`, with the way to each). A weapon that bursts is not fired within
-2 of the target, nor before the view is on it: its blast kills the one who
-fires it. A blade counts as no rounds; it is told by four pulls that spend
-nothing. With nothing left the unit runs on or goes in for blows.
+**Rounds and weapons.** The driver reads the rounds of both weapons, or the charge of an
+energy weapon. A dry one is changed for the other. With one dry and nobody near it takes
+a weapon that an enemy dropped, or one that the level keeps (`ARMS`, with the way to
+each). A weapon that bursts is not fired within 2 of the target, nor before the view is
+on it: its blast kills the one who fires it. A blade counts as no rounds; it is told by
+four pulls that spend nothing. With nothing left the unit runs on or goes in for blows.
 
-**Vehicles.** From the fourth level on the driver looks through the game's
-objects for an empty, upright, still vehicle of a known kind near the way. It
-stands beside the driver's door, looks at it and holds the action button. The
-game asks for three things there: the unit within 1.25 of the seat's marker,
-looking at it, and on the side it is entered from (`vehicle_seat_accepts_approach`). Then it
-drives along a planned road (`ROAD`) by turning the view to a place
-ahead. It lets go of the stick as the vehicle tips over, backs out when it is
-held, goes round what held it and round other vehicles, slows before lips in
-the floor, and gets out when nothing helps. One that lies on its side beside
-the unit is turned up again with the action button. A seat it did not ask for
-(a gun on a stand) is left at once.
+**Vehicles.** From the fourth level on the driver looks through the game's objects for
+an empty, upright, still vehicle of a known kind near the way. It stands beside the
+driver's door, looks at it and holds the action button. The game asks for three things
+there: the unit within 1.25 of the seat's marker, looking at it, and on the side it is
+entered from (`vehicle_seat_accepts_approach`). Then it drives along a planned road
+(`ROAD`) by turning the view to a place ahead. It lets go of the stick as the vehicle
+tips over, backs out when it is held, goes round what held it and round other vehicles,
+slows before lips in the floor, and gets out when nothing helps. One that lies on its
+side beside the unit is turned up again with the action button. A seat it did not ask
+for (a gun on a stand) is left at once.
 
 **Slow stretches.** In a long stand and on a calm walk the view goes down to
 the floor, which draws in half the time. Under 2.5 ticks a second for 20 s the
@@ -784,10 +780,11 @@ level names under `edges`: there only one back to where the unit has walked.
 Where the floors end short of a goal the unit hops once toward it, crouched,
 from the second time on.
 
-**A control answers** when the line of sight goes through it, from 0.95 away or
-less, and most only from their front (`src/player_interaction.cpp`,
-`src/devices.cpp`). So the driver steps up to it, aims on both axes before
-it holds the button, and goes round the control when three presses did nothing.
+**A control answers** when the line of sight goes through it, from 0.95 away or less, and
+most only from their front (`src/player_interaction.cpp`, `src/devices.cpp`). So the
+driver steps up to it, aims on both axes before it holds the button, and goes round it
+when three presses did nothing. One that rides on a lift is looked for from the lift's
+foot: from farther off the game's own record can still have it where it began.
 
 ## How far a player gets today
 
@@ -821,11 +818,11 @@ when they are played through. A new start gives the room back.
 
 **The campaign for two on one copy** begins on all thirteen levels that two can
 choose. Without any aid a pair has played the third level to its end. With the
-test settings above pairs have played all the others: the sixth, tenth and
-twelfth in good part, the other nine from start to end, in the Linux or the
-Windows program; the end of a level led into the next one with both there. Two
-copies on one computer play the first ticks of a match over the system link;
-split screen starts a match on one copy.
+test settings above pairs have played all the others: the sixth and twelfth in
+good part, the tenth to its last fight, the other nine from start to end, in the
+Linux or the Windows program; the end of a level led into the next one with both
+there. Two copies on one computer play the first ticks of a match over the
+system link; split screen starts a match on one copy.
 
 **No run stops at a fault of the game.** What ends a try is a life lost, a fall
 or a wait the driver does not understand.
@@ -854,9 +851,8 @@ or a wait the driver does not understand.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is
   rough and fights go worse ("held still by the sampler" in the report).
 
-Other folders name two stops by number: *stop 8*, the physics solver's scratch
-block `g_484b38`, which the port has, and *stop 9*, the physics library's
-start-up values, which come from the player's executable (`--xbe`).
+Other folders name two stops by number: *stop 8*, the physics solver's scratch block
+`g_484b38`, which the port has, and *stop 9*, the physics library's start-up values (`--xbe`).
 
 ## Watching the game from outside
 
@@ -879,20 +875,23 @@ start-up values, which come from the player's executable (`--xbe`).
     python3 port/play/test.py            # all checks, about half a minute
     python3 port/play/test.py -k seventh # those whose name has the word
 
-Python 3 and its standard library; clang for one check, skipped without it. They
-need no game data, clear every data setting first, and can run side by side.
+Python 3 only, and clang for one check, skipped without it. They need no game data,
+clear every data setting first, and can run side by side.
 
 | File of `tests/` | What its checks hold |
 | --- | --- |
-| `pad_scripts.py` | every kept script reads with no problem and in time order, presses only what its screens need, with the holds and gaps given above, and ends with both sticks let go; `run.py` reads the forms of `port/runtime` and refuses what it refuses, and the runtime's own reader, built for the check, makes the same number of steps |
-| `runs.py` | the command and environment of a dry run; a whole run against a stand-in for `link.py`; a stop from outside; two runs on one name or tag; a build that makes no run; what is kept, put back, refused and deleted; that no file names the player's executable; the port bases, and this file's table of them; the driver as `link.py` calls it |
+| `pad_scripts.py`, `tutorial_script.py` | every kept script reads with no problem and in time order, presses only what its screens need, with the holds and gaps given above, and ends with both sticks let go; `run.py` reads the forms of `port/runtime` and refuses what it refuses, and the runtime's own reader, built for the check, makes the same number of steps |
+| `runs.py` | the command and environment of a dry run; a whole run against a stand-in for `link.py` (`stand_in_links.py`); a stop from outside; two runs on one name or tag; a build that makes no run; that no file names the player's executable; the port bases, and this file's table of them |
+| `kept.py`, `difficulty.py` | the kept cache drives, the preferences and the saved games: what is kept, put back, refused and deleted; and how a run comes to its difficulty |
 | `reports.py` | the report's numbers from made-up samples, the map letters under eight processes at once, and this file: 900 lines at most, with no diary in it |
 | `maps.py`, `planner_ways.py` | `ways.py` on a made-up map file; the planner's process there; ways on made-up floors, round falls, shut doors and up a column; how much of a level is laid out |
+| `driver_beside.py` | the driver as `link.py` calls it: its words, its files loaded again when they change, its failures kept out of the run |
+| `driver_menus.py` | the menu presses on made-up screens (`menu_worlds.py`), each of them lost once, for one to four players, and the films |
 | `driver_begins.py`, `driver_walk.py`, `driver_view.py` | the driver through a made-up second and third level: every goal in order, a start from a save, a set back, the way and the search, where the view goes |
-| `driver_fight.py`, `driver_weapons.py`, `driver_retreat.py` | whom it fights and when, its steps, its aim against the game's sums, its rounds, its cover |
+| `driver_fight.py`, `driver_aim.py`, `driver_weapons.py`, `driver_retreat.py` | whom it fights and when, its steps, its aim against the game's sums, its rounds, its cover |
 | `driver_levels.py`, `driver_level4.py`, `driver_level5.py`, `driver_level6.py`, `driver_level7.py`, `driver_level7_top.py`, `driver_vehicles.py` | the third to the seventh level: each one's start, its known ways one after the other, and its waits on made-up readings; riding and tipping over |
-| `driver_later.py` | the eighth to the fifteenth: every goal once, every step and condition a known one; the walk over the planner's answers, its jumps and its wide turns |
-| `driver_menus.py`, `driver_two.py` | the menu presses on made-up screens, each of them lost once, for one to four players; the second player round a wall, over a curb, in a scene, after a fall and a set back, and in a vehicle |
+| `driver_later.py`, `driver_later_walk.py`, `driver_flights.py` | the eighth to the fifteenth: every goal once, every step and condition a known one; the walk over the planner's answers, its jumps and its wide turns; the flight, for one and for two |
+| `driver_second.py` | the other players: the second one round a wall, over a curb, in a scene, after a fall and a set back, and in a vehicle |
 | `common.py`, `worlds.py` | no checks: what the others share, and the made-up worlds |
 
 A made-up world is no proof of a level: a rule counts as shown when a run has

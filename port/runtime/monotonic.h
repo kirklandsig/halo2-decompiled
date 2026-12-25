@@ -35,6 +35,13 @@ static inline uint64_t port_monotonic_ns(void)
 	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
 }
 
+/* (the seconds multiplied and the rest divided in 32 bits) */
+static inline uint64_t port_monotonic_us(void)
+{
+	struct timespec now = port_monotonic_time();
+	return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
+}
+
 static inline int64_t port_monotonic_ms(void)
 {
 	struct timespec now = port_monotonic_time();

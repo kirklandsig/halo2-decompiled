@@ -72,7 +72,7 @@
    and what else it asks of the window (a size, full screen, the title)
    goes to the window's thread as a message, which the system's own loops
    hand on as well (port_system_call). The keys and the mouse reach
-   window.c as they come, under its lock. With 0 the presenting thread
+   window_player.c as they come, under its lock. With 0 the presenting thread
    opens the window and takes its messages at the frames and the reads.
    While such a loop runs, with either way, the game's keys and buttons are
    let go and the mouse is the player's (port_system_loop), so that nothing
@@ -94,7 +94,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "window_backend.h"
+#include "window_parts.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 #define PORT_SYSTEM_CALL __attribute__((stdcall))
@@ -946,11 +946,134 @@ static void port_system_turn(void);
 static void port_system_draw_last(void);
 static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lparam);
 
+/* the window got the keyboard's focus, or lost it. The start menu's key that was kept back
+   (port_system_start_kept) is Escape to the game: it pauses behind the menu */
+static void port_system_focus_came(int gained)
+{
+	const int start = !gained && port_system_start_kept();
+	if (gained)
+		port_system_shifts_now();
+	else
+		port_system_let_input_go();
+	port_system_shortcuts(gained);
+	port_window_on_focus(gained);
+	port_system_controls[0] = port_system_controls[1] = 0;
+	if (start)
+	{
+		port_window_on_key(41, 1);
+		port_window_on_key(41, 0);
+	}
+}
+
+/* The session ends (a shutdown, a log off): the system may end the program once its
+   message is answered, so it closes as at the player's close and is given a while to run
+   its exit-time functions */
+static void port_system_session_ends(void)
+{
+	const uint32_t from = port_system_now();
+	port_window_end();
+	while (port_system_now() - from < PORT_SYSTEM_END_MS)
+	{
+		const struct timespec pause = {0, 50000000};
+		nanosleep(&pause, NULL);
+	}
+}
+
+static void port_system_size_came(uintptr_t kind)
+{
+	port_window_on_resize();
+	port_system_on_size(kind);
+	port_system_keep_display(kind != 1 /* minimised */);
+	if (port_system_hidden)
+		port_system_clip_to_window();
+	port_system_draw_last();
+}
+
+/* the mouse's motion as raw input */
+static void port_system_motion_came(void *handle)
+{
+	struct port_system_raw_input input;
+	uint32_t size = sizeof(input);
+	if (port_system_raw_data(handle, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size, 16) == (uint32_t)-1 ||
+		input.type != PORT_SYSTEM_RAW_MOUSE || port_system_looping)
+		return;
+	if (input.flags & PORT_SYSTEM_ABSOLUTE)
+		port_system_absolute(&input);
+	else if (input.dx || input.dy)
+	{
+		port_window_on_event();
+		port_window_on_motion(input.dx, input.dy);
+	}
+}
+
+/* a fine wheel or a touch pad gives parts of a notch, which add up; a turn the other way
+   starts again */
+static void port_system_wheel_came(int turned)
+{
+	int steps;
+	if ((turned > 0) != (port_system_wheel_part > 0))
+		port_system_wheel_part = 0;
+	port_system_wheel_part += turned;
+	steps = port_system_wheel_part / PORT_SYSTEM_WHEEL_NOTCH;
+	port_system_wheel_part -= steps * PORT_SYSTEM_WHEEL_NOTCH;
+	if (steps)
+		port_window_on_wheel(steps);
+}
+
+/* a key's or the mouse's message: 1 with the answer to it in *ANSWER, or 0 when the
+   system is to do its own part too */
+static int port_system_input_came(uint32_t message, uintptr_t wparam, intptr_t lparam, intptr_t *answer)
+{
+	*answer = 0;
+	switch (message)
+	{
+	case PORT_SYSTEM_KEY_DOWN:
+	case PORT_SYSTEM_KEY_UP:
+		port_window_on_event();
+		port_system_key(wparam, lparam, message == PORT_SYSTEM_KEY_DOWN);
+		return 1;
+	case PORT_SYSTEM_ALT_KEY_DOWN:
+	case PORT_SYSTEM_ALT_KEY_UP:
+		/* the key, then the system's own use of it (Alt+F4 closes) */
+		port_window_on_event();
+		port_system_key(wparam, lparam, message == PORT_SYSTEM_ALT_KEY_DOWN);
+		return 0;
+	case PORT_SYSTEM_INPUT:
+		port_system_motion_came((void *)lparam);
+		return 0;
+	case PORT_SYSTEM_LEFT_DOWN:
+	case PORT_SYSTEM_LEFT_UP:
+		port_system_button(1, message == PORT_SYSTEM_LEFT_DOWN);
+		return 1;
+	case PORT_SYSTEM_MIDDLE_DOWN:
+	case PORT_SYSTEM_MIDDLE_UP:
+		port_system_button(2, message == PORT_SYSTEM_MIDDLE_DOWN);
+		return 1;
+	case PORT_SYSTEM_RIGHT_DOWN:
+	case PORT_SYSTEM_RIGHT_UP:
+		port_system_button(3, message == PORT_SYSTEM_RIGHT_DOWN);
+		return 1;
+	case PORT_SYSTEM_SIDE_DOWN:
+	case PORT_SYSTEM_SIDE_UP:
+		port_system_button(((wparam >> 16) & 0xffff) == 2 ? 5 : 4, message == PORT_SYSTEM_SIDE_DOWN);
+		*answer = 1; /* (what the system asks for these two) */
+		return 1;
+	case PORT_SYSTEM_WHEEL:
+		port_window_on_event();
+		port_system_wheel_came((int16_t)((wparam >> 16) & 0xffff));
+		return 1;
+	}
+	return 0;
+}
+
 static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t message, uintptr_t wparam,
 	intptr_t lparam)
 {
+	intptr_t answer;
 	if (message >= PORT_SYSTEM_DO_GO && message <= PORT_SYSTEM_DO_MARK)
 		return port_system_do(message, wparam, lparam);
+	if (port_system_input_came(message, wparam, lparam, &answer))
+		return answer;
 	switch (message)
 	{
 	case PORT_SYSTEM_MOVE_BEGINS:
@@ -969,54 +1092,30 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		return 0;
 	case PORT_SYSTEM_SET_FOCUS:
 	case PORT_SYSTEM_KILL_FOCUS:
-	{
-		const int start = message == PORT_SYSTEM_KILL_FOCUS && port_system_start_kept();
 		port_window_on_event();
-		if (message == PORT_SYSTEM_KILL_FOCUS)
-			port_system_let_input_go();
-		else
-			port_system_shifts_now();
-		port_system_shortcuts(message == PORT_SYSTEM_SET_FOCUS);
-		port_window_on_focus(message == PORT_SYSTEM_SET_FOCUS);
-		port_system_controls[0] = port_system_controls[1] = 0;
-		if (start)
-		{
-			port_window_on_key(41, 1);
-			port_window_on_key(41, 0);
-		}
+		port_system_focus_came(message == PORT_SYSTEM_SET_FOCUS);
 		return 0;
-	}
 	case PORT_SYSTEM_MOUSE_ACTIVATE:
-		/* a press on the title bar or the frame: the pointer is the
-		   player's until the release (the window's inside is hit test 1) */
+		/* a press on the title bar or the frame: the pointer is the player's until the
+		   release (the window's inside is hit test 1) */
 		if ((lparam & 0xffff) != 1 && ((lparam >> 16) & 0xffff) != 0)
 			port_system_frame_press = 1;
-		/* a press inside that brings the player back to the
-		   window makes it the active one and is no shot in the game: the
-		   system drops the press on this answer */
+		/* a press inside that brings the player back to the window makes it the active one
+		   and is no shot in the game: the system drops the press on this answer */
 		else if ((lparam & 0xffff) == 1)
 			return PORT_SYSTEM_ACTIVATE_AND_EAT;
 		break;
 	case PORT_SYSTEM_SESSION_END:
-		/* the session ends (a shutdown, a log off): the system may end
-		   the program once this returns, so it closes as at the player's
-		   close and is given a while to run its exit-time functions */
 		if (wparam)
 		{
-			uint32_t from = port_system_now();
 			port_window_on_event();
-			port_window_end();
-			while (port_system_now() - from < PORT_SYSTEM_END_MS)
-			{
-				const struct timespec pause = {0, 50000000};
-				nanosleep(&pause, NULL);
-			}
+			port_system_session_ends();
 		}
 		return 0;
 	case PORT_SYSTEM_DENSITY_CHANGE:
-		/* the window now on a display of another density: the place the
-		   system suggests keeps its size to the eye; full screen has its
-		   own place, and so does one the window is just asking for */
+		/* the window now on a display of another density: the place the system suggests
+		   keeps its size to the eye; full screen has its own place, and so does one the
+		   window is just asking for */
 		if (!port_system_full && !port_system_asking && lparam)
 		{
 			const struct port_system_rect *to = (const struct port_system_rect *)lparam;
@@ -1030,91 +1129,25 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		break;
 	case PORT_SYSTEM_SIZE:
 		port_window_on_event();
-		port_window_on_resize();
-		port_system_on_size(wparam);
-		port_system_keep_display(wparam != 1 /* minimised */);
-		if (port_system_hidden)
-			port_system_clip_to_window();
-		port_system_draw_last();
+		port_system_size_came(wparam);
 		break;
 	case PORT_SYSTEM_DISPLAY_CHANGE:
-		/* the display's settings changed: full screen is put over it again
-		   at the next frame's events, at once */
+		/* the display's settings changed: full screen is put over it again at the next
+		   frame's events, at once */
 		port_system_display_changed = 1;
 		break;
 	case PORT_SYSTEM_PAINT:
-		/* a part uncovered: the frame again at the next present (the
-		   default procedure marks it painted) */
+		/* a part uncovered: the frame again at the next present (the default procedure
+		   marks it painted) */
 		port_window_on_resize();
 		port_system_draw_last();
 		break;
 	case PORT_SYSTEM_COMMAND:
-		if ((wparam & 0xfff0) == PORT_SYSTEM_KEY_MENU)
+		/* the menu by a key alone; and what the system does when keyboard and mouse
+		   rest, as a gamepad's player touches neither */
+		if ((wparam & 0xfff0) == PORT_SYSTEM_KEY_MENU || (wparam & 0xfff0) == PORT_SYSTEM_SCREEN_SAVER ||
+			(wparam & 0xfff0) == PORT_SYSTEM_DISPLAY_OFF)
 			return 0;
-		/* a gamepad's player touches neither keyboard nor mouse */
-		if ((wparam & 0xfff0) == PORT_SYSTEM_SCREEN_SAVER || (wparam & 0xfff0) == PORT_SYSTEM_DISPLAY_OFF)
-			return 0;
-		break;
-	case PORT_SYSTEM_KEY_DOWN:
-	case PORT_SYSTEM_KEY_UP:
-		port_window_on_event();
-		port_system_key(wparam, lparam, message == PORT_SYSTEM_KEY_DOWN);
-		return 0;
-	case PORT_SYSTEM_ALT_KEY_DOWN:
-	case PORT_SYSTEM_ALT_KEY_UP:
-		/* the key, then the system's own use of it (Alt+F4 closes) */
-		port_window_on_event();
-		port_system_key(wparam, lparam, message == PORT_SYSTEM_ALT_KEY_DOWN);
-		break;
-	case PORT_SYSTEM_INPUT:
-	{
-		struct port_system_raw_input input;
-		uint32_t size = sizeof(input);
-		if (port_system_raw_data((void *)lparam, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size, 16) != (uint32_t)-1 &&
-			input.type == PORT_SYSTEM_RAW_MOUSE && !port_system_looping)
-		{
-			if (input.flags & PORT_SYSTEM_ABSOLUTE)
-				port_system_absolute(&input);
-			else if (input.dx || input.dy)
-			{
-				port_window_on_event();
-				port_window_on_motion(input.dx, input.dy);
-			}
-		}
-		break;
-	}
-	case PORT_SYSTEM_LEFT_DOWN:
-	case PORT_SYSTEM_LEFT_UP:
-		port_system_button(1, message == PORT_SYSTEM_LEFT_DOWN);
-		return 0;
-	case PORT_SYSTEM_MIDDLE_DOWN:
-	case PORT_SYSTEM_MIDDLE_UP:
-		port_system_button(2, message == PORT_SYSTEM_MIDDLE_DOWN);
-		return 0;
-	case PORT_SYSTEM_RIGHT_DOWN:
-	case PORT_SYSTEM_RIGHT_UP:
-		port_system_button(3, message == PORT_SYSTEM_RIGHT_DOWN);
-		return 0;
-	case PORT_SYSTEM_SIDE_DOWN:
-	case PORT_SYSTEM_SIDE_UP:
-		port_system_button(((wparam >> 16) & 0xffff) == 2 ? 5 : 4, message == PORT_SYSTEM_SIDE_DOWN);
-		return 1;
-	case PORT_SYSTEM_WHEEL:
-	{
-		/* a fine wheel or a touch pad gives parts of a notch, which add
-		   up; a turn the other way starts again */
-		int turned = (int16_t)((wparam >> 16) & 0xffff), steps;
-		if ((turned > 0) != (port_system_wheel_part > 0))
-			port_system_wheel_part = 0;
-		port_system_wheel_part += turned;
-		steps = port_system_wheel_part / PORT_SYSTEM_WHEEL_NOTCH;
-		port_system_wheel_part -= steps * PORT_SYSTEM_WHEEL_NOTCH;
-		port_window_on_event();
-		if (steps)
-			port_window_on_wheel(steps);
-		return 0;
-	}
-	default:
 		break;
 	}
 	return port_system_default(window, message, wparam, lparam);
@@ -1257,121 +1290,7 @@ static int port_system_same(const struct port_system_rect *a, const struct port_
 	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
 
-static void port_system_resize_here(unsigned width, unsigned height);
-
-/* the window opened on the thread that calls: its own (port_system_open),
-   or the presenting one */
-static int port_system_open_here(char *why, size_t room)
-{
-	struct port_system_class window_class;
-	struct port_system_rect rect, work;
-	int32_t free_width, free_height, x, y;
-	unsigned width, height;
-	struct port_system_raw_device mouse;
-	void *instance;
-	port_system_user = dlopen("user32.dll", RTLD_NOW);
-	if (!port_system_user)
-	{
-		snprintf(why, room, "the system's window library could not be loaded");
-		return 0;
-	}
-	port_system_take_calls();
-	/* aware of each display's own density where the system can (Windows
-	   10 from 2017), else of the main display's: a window on a second
-	   display of another density is then not stretched by the system */
-	if (!port_system_each_display || !port_system_each_display(PORT_SYSTEM_EACH_DISPLAY))
-		port_system_density_aware();
-	/* a level's loading can keep the window from its messages for seconds;
-	   the system then puts a pale picture of its own, "not responding",
-	   over it, and full screen falls back to the desktop */
-	port_system_no_ghost();
-	/* the input method editor of some languages would take the keys the
-	   game reads and open a window of its own over it */
-	port_system_no_editor(0);
-	instance = port_system_module(NULL);
-	memset(&window_class, 0, sizeof(window_class));
-	window_class.size = sizeof(window_class);
-	window_class.procedure = port_system_procedure;
-	window_class.instance = instance;
-	window_class.cursor = port_system_load_cursor(NULL, PORT_SYSTEM_ARROW);
-	window_class.name = "port window";
-	if (!port_system_register(&window_class))
-	{
-		snprintf(why, room, "the system refused the window's class");
-		port_system_let_go();
-		return 0;
-	}
-	/* the free room: the main display's work area (or, when the system
-	   does not give it, the main display's place) less the window's frame */
-	if ((!port_system_parameter(PORT_SYSTEM_WORK_AREA, 0, &work, 0) || work.right <= work.left ||
-			work.bottom <= work.top) && !port_system_main_display(&work))
-		work.left = work.top = work.right = work.bottom = 0;
-	rect.left = rect.top = rect.right = rect.bottom = 0;
-	port_system_outer(&rect);
-	free_width = (work.right - work.left) - (rect.right - rect.left);
-	free_height = (work.bottom - work.top) - (rect.bottom - rect.top);
-	port_window_first_size(free_width > 0 ? (unsigned)free_width : 0, free_height > 0 ? (unsigned)free_height : 0,
-		&width, &height);
-	rect.left = rect.top = 0;
-	rect.right = (int32_t)width;
-	rect.bottom = (int32_t)height;
-	port_system_outer(&rect);
-	/* centred in the work area; at its top left when it does not fit, so
-	   the title bar can be reached; the system's own place when the work
-	   area is not known */
-	x = y = PORT_SYSTEM_DEFAULT_PLACE;
-	if (work.right > work.left && work.bottom > work.top)
-	{
-		x = work.left + ((work.right - work.left) - (rect.right - rect.left)) / 2;
-		y = work.top + ((work.bottom - work.top) - (rect.bottom - rect.top)) / 2;
-		x = x < work.left ? work.left : x;
-		y = y < work.top ? work.top : y;
-	}
-	port_system_ask(width, height);
-	port_system_asking = 1;
-	port_system_window = port_system_create(0, "port window", PORT_WINDOW_TITLE,
-		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, x, y, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL,
-		instance, NULL);
-	port_system_asking = 0;
-	if (!port_system_window)
-	{
-		snprintf(why, room, "no display: the system could not open a window");
-		port_system_let_go();
-		return 0;
-	}
-	port_system_asked_at = port_system_hold_seen = port_system_opened_at = port_system_now();
-	port_system_front_asked = port_system_opened_at;
-	port_system_front_turns = PORT_SYSTEM_FRONT_TURNS;
-	/* a main display whose density is not the one the frame was worked out
-	   for (it was changed since the player logged on): the size again */
-	if (port_system_window_density && port_system_first_density &&
-		port_system_window_density(port_system_window) != port_system_first_density())
-		port_system_resize_here(width, height);
-	port_system_asking = 1;
-	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
-	port_system_asking = 0;
-	port_system_check_asked();
-	{
-		struct port_system_rect display;
-		port_system_display(&display); /* a first reading kept for a moment when none can be had */
-	}
-	port_system_keep_display(1);
-	/* the mouse's motion as raw input, to this window */
-	mouse.usage_page = 1;
-	mouse.usage = 2;
-	mouse.flags = 0;
-	mouse.target = port_system_window;
-	if (!port_system_register_raw(&mouse, 1, sizeof(mouse)))
-		port_window_note("the system gives no raw mouse input; the mouse's motion does not reach the game");
-	/* HALO2_PORT_WINDOW_VSYNC: the bitmap call hands the picture to the
-	   desktop's compositor (always on since Windows 8), which shows each
-	   window's picture whole at the display's refresh; nothing here waits */
-	if (port_window_refresh_wanted())
-		port_window_note("the system's own window calls add no wait for the display's refresh (the desktop's "
-			"compositor shows each picture whole); the frames are shown as they come");
-	return 1;
-}
-
+/* a size of the inside that the window asks for itself */
 static void port_system_resize_here(unsigned width, unsigned height)
 {
 	struct port_system_rect rect;
@@ -1398,87 +1317,216 @@ static void port_system_size(unsigned *width, unsigned *height)
 	}
 }
 
-/* the filter's blended picture (port_system_show), kept from one frame to
-   the next */
-static unsigned char *port_system_smooth;
-static size_t port_system_smooth_size;
+/* what the system is asked for once, before the window: how it treats this program */
+static void port_system_prepare(void)
+{
+	/* aware of each display's own density where the system can (Windows 10 from 2017),
+	   else of the main display's: a window on a second display of another density is then
+	   not stretched by the system */
+	if (!port_system_each_display || !port_system_each_display(PORT_SYSTEM_EACH_DISPLAY))
+		port_system_density_aware();
+	/* a level's loading can keep the window from its messages for seconds; the system then
+	   puts a pale picture of its own, "not responding", over it, and full screen falls back
+	   to the desktop */
+	port_system_no_ghost();
+	/* the input method editor of some languages would take the keys the game reads and open
+	   a window of its own over it */
+	port_system_no_editor(0);
+}
+
+static int port_system_register_class(void)
+{
+	struct port_system_class window_class;
+	memset(&window_class, 0, sizeof(window_class));
+	window_class.size = sizeof(window_class);
+	window_class.procedure = port_system_procedure;
+	window_class.instance = port_system_module(NULL);
+	window_class.cursor = port_system_load_cursor(NULL, PORT_SYSTEM_ARROW);
+	window_class.name = "port window";
+	return port_system_register(&window_class) != 0;
+}
+
+/* the window made, its inside of the first frame's size, centred in the main display's work
+   area: 1, or 0 */
+static int port_system_make_window(void)
+{
+	struct port_system_rect rect = {0, 0, 0, 0}, work;
+	int32_t free_width, free_height, x = PORT_SYSTEM_DEFAULT_PLACE, y = PORT_SYSTEM_DEFAULT_PLACE;
+	unsigned width, height;
+	/* the free room: the work area (or, when the system does not give it, the main
+	   display's place) less the window's frame */
+	if ((!port_system_parameter(PORT_SYSTEM_WORK_AREA, 0, &work, 0) || work.right <= work.left ||
+			work.bottom <= work.top) && !port_system_main_display(&work))
+		work.left = work.top = work.right = work.bottom = 0;
+	port_system_outer(&rect);
+	free_width = (work.right - work.left) - (rect.right - rect.left);
+	free_height = (work.bottom - work.top) - (rect.bottom - rect.top);
+	port_window_first_size(free_width > 0 ? (unsigned)free_width : 0, free_height > 0 ? (unsigned)free_height : 0,
+		&width, &height);
+	rect.left = rect.top = 0;
+	rect.right = (int32_t)width;
+	rect.bottom = (int32_t)height;
+	port_system_outer(&rect);
+	/* at the area's top left when it does not fit, so the title bar can be reached; the
+	   system's own place when the work area is not known */
+	if (work.right > work.left && work.bottom > work.top)
+	{
+		x = work.left + ((work.right - work.left) - (rect.right - rect.left)) / 2;
+		y = work.top + ((work.bottom - work.top) - (rect.bottom - rect.top)) / 2;
+		x = x < work.left ? work.left : x;
+		y = y < work.top ? work.top : y;
+	}
+	port_system_ask(width, height);
+	port_system_asking = 1;
+	port_system_window = port_system_create(0, "port window", PORT_WINDOW_TITLE,
+		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, x, y, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL,
+		port_system_module(NULL), NULL);
+	port_system_asking = 0;
+	if (!port_system_window)
+		return 0;
+	port_system_asked_at = port_system_hold_seen = port_system_opened_at = port_system_now();
+	port_system_front_asked = port_system_opened_at;
+	port_system_front_turns = PORT_SYSTEM_FRONT_TURNS;
+	/* a main display whose density is not the one the frame was worked out for (it was
+	   changed since the player logged on): the size again */
+	if (port_system_window_density && port_system_first_density &&
+		port_system_window_density(port_system_window) != port_system_first_density())
+		port_system_resize_here(width, height);
+	port_system_asking = 1;
+	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
+	port_system_asking = 0;
+	port_system_check_asked();
+	return 1;
+}
+
+/* the window opened on the thread that calls: its own (port_system_open),
+   or the presenting one */
+static int port_system_open_here(char *why, size_t room)
+{
+	struct port_system_raw_device mouse = {.usage_page = 1, .usage = 2};
+	struct port_system_rect display;
+	const char *refused = NULL;
+	port_system_user = dlopen("user32.dll", RTLD_NOW);
+	if (!port_system_user)
+	{
+		snprintf(why, room, "the system's window library could not be loaded");
+		return 0;
+	}
+	port_system_take_calls();
+	port_system_prepare();
+	if (!port_system_register_class())
+		refused = "the system refused the window's class";
+	else if (!port_system_make_window())
+		refused = "no display: the system could not open a window";
+	if (refused)
+	{
+		snprintf(why, room, "%s", refused);
+		port_system_let_go();
+		return 0;
+	}
+	port_system_display(&display); /* a first reading, kept for a moment when none can be had */
+	port_system_keep_display(1);
+	/* the mouse's motion as raw input, to this window */
+	mouse.target = port_system_window;
+	if (!port_system_register_raw(&mouse, 1, sizeof(mouse)))
+		port_window_note("the system gives no raw mouse input; the mouse's motion does not reach the game");
+	/* HALO2_PORT_WINDOW_VSYNC: the bitmap call hands the picture to the desktop's compositor
+	   (always on since Windows 8), which shows each window's picture whole at the display's
+	   refresh; nothing here waits */
+	if (port_window_refresh_wanted())
+		port_window_note("the system's own window calls add no wait for the display's refresh (the desktop's "
+			"compositor shows each picture whole); the frames are shown as they come");
+	return 1;
+}
+
+/* a frame blended by the filter to the picture's own size, or NULL when the memory for it
+   cannot be had. Kept from one frame to the next */
+static const unsigned char *port_system_blend(const struct port_window_frame *frame,
+	const struct port_window_picture *picture)
+{
+	static unsigned char *kept;
+	static size_t size;
+	/* (no bars: the area is the picture) */
+	const struct port_window_picture whole = {picture->width, picture->height, 0, 0, picture->width, picture->height};
+	const size_t bytes = (size_t)picture->width * picture->height * 4;
+	if (bytes > size)
+	{
+		unsigned char *more = realloc(kept, bytes);
+		if (!more)
+			return NULL;
+		kept = more;
+		size = bytes;
+	}
+	port_window_draw(kept, (size_t)picture->width * 4, frame->pixels, frame->width, frame->height, frame->pitch, &whole);
+	return kept;
+}
+
+/* the bars: above and below, then left and right of the picture */
+static void port_system_bars(void *dc, const struct port_window_picture *picture)
+{
+	const int x = (int)picture->x, y = (int)picture->y, right = x + (int)picture->width, bottom = y + (int)picture->height;
+	const int area_width = (int)picture->area_width, area_height = (int)picture->area_height;
+	if (y)
+		port_system_fill(dc, 0, 0, area_width, y, PORT_SYSTEM_BLACKNESS);
+	if (bottom < area_height)
+		port_system_fill(dc, 0, bottom, area_width, area_height - bottom, PORT_SYSTEM_BLACKNESS);
+	if (x)
+		port_system_fill(dc, 0, y, x, bottom - y, PORT_SYSTEM_BLACKNESS);
+	if (right < area_width)
+		port_system_fill(dc, right, y, area_width - right, bottom - y, PORT_SYSTEM_BLACKNESS);
+}
+
+/* a part of the showing's time, for a frame that counts (window_backend.h); gives the time */
+static double port_system_part(int part, double began, int counted)
+{
+	const double now = port_window_clock();
+	if (counted)
+		port_window_on_part(part, now - began);
+	return now;
+}
 
 static int port_system_draw(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture, int counted)
 {
+	struct port_window_frame frame = {pixels, width, height, pitch};
+	const unsigned char *blended;
 	struct port_system_bitmap header;
 	struct port_system_rect inside;
 	unsigned factor_x, factor_y;
+	double at = port_window_clock();
 	void *dc;
 	int drawn;
-	double began = port_window_clock(), copied, filled;
 	if (pitch % 4 || !port_system_client(port_system_window, &inside) || inside.right <= inside.left ||
 		inside.bottom <= inside.top)
 		return 0; /* minimised: nothing to draw */
 	port_window_fit(width, height, (unsigned)(inside.right - inside.left), (unsigned)(inside.bottom - inside.top),
 		picture);
+	/* a picture the filter blends is made here at its own size, then handed over one to one */
+	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
+		PORT_WINDOW_NEAREST && (blended = port_system_blend(&frame, picture)) != NULL)
+	{
+		frame.pixels = blended;
+		frame.width = picture->width;
+		frame.height = picture->height;
+		frame.pitch = picture->width * 4;
+	}
 	memset(&header, 0, sizeof(header));
 	header.size = 40;
-	header.width = (int32_t)(pitch / 4); /* the rows' room counts as pixels; the source rectangle leaves it out */
-	header.height = -(int32_t)height;
+	header.width = (int32_t)(frame.pitch / 4); /* the rows' room counts as pixels; the source rectangle leaves it out */
+	header.height = -(int32_t)frame.height;
 	header.planes = 1;
 	header.bits = 32;
-	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
-		PORT_WINDOW_NEAREST)
-	{
-		/* the filter's blend: the picture drawn here at its own size (no
-		   bars: the area is the picture), then handed over one to one */
-		struct port_window_picture whole;
-		size_t bytes = (size_t)picture->width * picture->height * 4;
-		if (bytes > port_system_smooth_size)
-		{
-			unsigned char *more = realloc(port_system_smooth, bytes);
-			if (more)
-				port_system_smooth = more, port_system_smooth_size = bytes;
-		}
-		if (bytes <= port_system_smooth_size)
-		{
-			whole.area_width = whole.width = picture->width;
-			whole.area_height = whole.height = picture->height;
-			whole.x = whole.y = 0;
-			port_window_draw(port_system_smooth, (size_t)picture->width * 4, pixels, width, height, pitch, &whole);
-			pixels = port_system_smooth;
-			width = picture->width;
-			height = picture->height;
-			header.width = (int32_t)picture->width;
-			header.height = -(int32_t)picture->height;
-		}
-	}
 	dc = port_system_get_dc(port_system_window);
 	if (!dc)
 		return 0;
 	port_system_stretch_mode(dc, PORT_SYSTEM_COLOUR_ON_COLOUR);
 	drawn = port_system_stretch(dc, (int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height, 0, 0,
-		(int)width, (int)height, pixels, &header, 0, PORT_SYSTEM_COPY) != 0;
-	/* the showing's parts (window_backend.h): the filter's
-	   blend, the device context and the system's stretch from the frame
-	   the copy, the bars the drawing, the device context let go the
-	   hand-over */
-	copied = port_window_clock();
-	if (counted)
-		port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
-	/* the bars: above and below, then left and right of the picture */
-	if (picture->y)
-		port_system_fill(dc, 0, 0, (int)picture->area_width, (int)picture->y, PORT_SYSTEM_BLACKNESS);
-	if (picture->y + picture->height < picture->area_height)
-		port_system_fill(dc, 0, (int)(picture->y + picture->height), (int)picture->area_width,
-			(int)(picture->area_height - picture->y - picture->height), PORT_SYSTEM_BLACKNESS);
-	if (picture->x)
-		port_system_fill(dc, 0, (int)picture->y, (int)picture->x, (int)picture->height, PORT_SYSTEM_BLACKNESS);
-	if (picture->x + picture->width < picture->area_width)
-		port_system_fill(dc, (int)(picture->x + picture->width), (int)picture->y,
-			(int)(picture->area_width - picture->x - picture->width), (int)picture->height, PORT_SYSTEM_BLACKNESS);
-	filled = port_window_clock();
-	if (counted)
-		port_window_on_part(PORT_WINDOW_PART_DRAW, filled - copied);
+		(int)frame.width, (int)frame.height, frame.pixels, &header, 0, PORT_SYSTEM_COPY) != 0;
+	at = port_system_part(PORT_WINDOW_PART_COPY, at, counted);
+	port_system_bars(dc, picture);
+	at = port_system_part(PORT_WINDOW_PART_DRAW, at, counted);
 	port_system_release_dc(port_system_window, dc);
-	if (counted)
-		port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - filled);
+	port_system_part(PORT_WINDOW_PART_HANDOVER, at, counted);
 	return drawn;
 }
 
@@ -1626,13 +1674,13 @@ static void port_system_wait_for_mark(void)
 }
 
 /* On a busy PC the program's text window can come up after the game's window
-   and take the front. The player then looks at
-   text, and neither keys nor gamepads reach the game (port_window_pads,
-   window.c) until the game's window is clicked. So in its first seconds the
-   window takes the front back from that one, and from no other: three times at
-   most, since the text window may be in front for a moment as this one opens,
-   and come up again later. With the first key or button here it is over: from
-   then on a text window in front is the player's doing.
+   and take the front. The player then looks at text, and neither keys nor
+   gamepads reach the game (port_window_pads_away, window_player.c) until the
+   game's window is clicked. So in its first seconds the window takes the front
+   back from that one, and from no other: three times at most, since the text
+   window may be in front for a moment as this one opens, and come up again
+   later. With the first key or button here it is over: from then on a text
+   window in front is the player's doing.
    (A terminal program that shows the text in a window of its own is that
    window's owner.) */
 static void port_system_leave_text_behind(uint32_t now)

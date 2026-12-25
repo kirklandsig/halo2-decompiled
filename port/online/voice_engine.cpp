@@ -39,14 +39,14 @@
    - The 10 bytes are the engine's own: the game copies them whole and
      sends nothing with them that counts (a packet holds, for each frame,
      one byte of the game's, a two-byte mask on the way to the host, and
-     the 10 bytes: voice_channel_write_entries 0x55c40). The first byte is the engine's
-     running number for the port (it wraps at 256); the other nine are the
-     headset's (PORT_VOICE_HEADSET_SIZE).
+     the 10 bytes: voice_channel_write_entries 0x55c40). The first byte is the
+     engine's running number for the port (it wraps at 256); the other nine are
+     the headset's (PORT_VOICE_HEADSET_SIZE).
    - The far end's game hands each frame to SubmitIncomingVoicePacket
-     (voice_xhv_submit_packet 0x553b0, from voice_channel_read_entries 0x55e10), only
-     for a registered talker. The engine passes the headset's nine bytes
-     on in the talker's order and succeeds; for an unknown talker or
-     another size it fails, which the game only notes.
+     (voice_xhv_submit_packet 0x553b0, from voice_channel_read_entries 0x55e10),
+     only for a registered talker. The engine passes the headset's nine bytes on
+     in the talker's order and succeeds; for an unknown talker or another size
+     it fails, which the game only notes.
    - The order. With three machines or more the game sends some members'
      frames itself and leaves others to the host to relay, and a few of a
      talker's frames come after later ones (measured with three and four
@@ -71,22 +71,23 @@
      came no more than port_voice_talking_milliseconds ago.
    - The speakers are port 4: the game turns a talker on them
      with playback priority 0 and off with -1, and gives the talker's mix
-     bins for them (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590). The
-     engine passes both to the host side (port_voice_speakers_enable,
-     port_voice_speakers_route), which feeds every frame of speech it is
-     handed (port_voice_play) to the sound device's voice source; that
-     plays a talker only while it is on. The headsets are ports 0 to 3,
-     turned on and off in the same way (voice_talker_set_headset_listeners
-     0x583c0, port_voice_headset_enable): in a map a talker near by comes from
-     the speakers alone, and one by radio from the headset alone.
-   - The processing modes are the game's own table (g_voice_processing_mode_table), four
-     pointers the engine only gets back. The console's library has an
-     object of its own behind each; a build from source fills the table
-     with four that only stand for them (src/view_limits.cpp). So the
-     engine reads nothing behind a mode: it keeps every one as given,
-     succeeds, and leaves the decision to the game, which drops a port's
-     frames itself when the port is off or not allowed (voice_send_local_chat_data
-     tests the player's flags before it routes).
+     bins for them (voice_talker_apply_routes 0x57eb0,
+     voice_talker_set_speaker_mix 0x58590). The engine passes both to the host
+     side (port_voice_speakers_enable, port_voice_speakers_route), which feeds
+     every frame of speech it is handed (port_voice_play) to the sound device's
+     voice source; that plays a talker only while it is on. The headsets are
+     ports 0 to 3, turned on and off in the same way
+     (voice_talker_set_headset_listeners 0x583c0, port_voice_headset_enable): in
+     a map a talker near by comes from the speakers alone, and one by radio from
+     the headset alone.
+   - The processing modes are the game's own table
+     (g_voice_processing_mode_table), four pointers the engine only gets back.
+     The console's library has an object of its own behind each; a build from
+     source fills the table with four that only stand for them
+     (src/view_limits.cpp). So the engine reads nothing behind a mode: it keeps
+     every one as given, succeeds, and leaves the decision to the game, which
+     drops a port's frames itself when the port is off or not allowed
+     (voice_send_local_chat_data tests the player's flags before it routes).
    - Voice mail, for the voice message screen (record 0x2c9532,
      stop_recording 0x2c95ac, play 0x2c961d). VoiceMailRecord takes the
      port's headset frames into the game's buffer (0x499a bytes, the
@@ -130,7 +131,7 @@ const int port_voice_sync_default = 32;
    played than one for each 20 ms that went by, with this many saved up (a
    little over 10 seconds: a long stop of the game loses nothing the
    headset would still play) */
-const int port_voice_burst = 512;
+const unsigned int port_voice_burst = 512;
 
 /* the voice mail buffer: a RIFF file of PORT_VOICE_HEADSET_SIZE-byte
    frames, one for every PORT_VOICE_FRAME_MILLISECONDS; the format word
@@ -178,8 +179,7 @@ struct port_voice_remote
 	unsigned char next;
 	XUID xuid;
 	unsigned int last_frame;   /* the host's clock at its last frame */
-	int credit;                /* frames it may still have played now (port_voice_burst) */
-	unsigned int credit_time;  /* the host's clock up to which they are counted */
+	port_allowance played;     /* of its frames (port_voice_burst) */
 	int held;                  /* frames that wait for an earlier one */
 	bool waiting[port_voice_hold];   /* by number, modulo port_voice_hold */
 	unsigned char number[port_voice_hold];
@@ -208,26 +208,6 @@ static port_voice_remote *port_voice_find(const XUID *xuid)
 			return &port_voice.remote[i];
 	}
 	return NULL;
-}
-
-/* whether a talker's next frame may be played (port_voice_burst) */
-static bool port_voice_credit(port_voice_remote *entry, unsigned int now)
-{
-	unsigned int earned = (now - entry->credit_time) / PORT_VOICE_FRAME_MILLISECONDS;
-	if (earned >= (unsigned int)(port_voice_burst - entry->credit))
-	{
-		entry->credit = port_voice_burst;
-		entry->credit_time = now;
-	}
-	else
-	{
-		entry->credit += (int)earned;
-		entry->credit_time += earned * PORT_VOICE_FRAME_MILLISECONDS;
-	}
-	if (entry->credit <= 0)
-		return false;
-	entry->credit--;
-	return true;
 }
 
 /* ---- the order of a remote talker's frames ---- */
@@ -363,17 +343,6 @@ static void port_voice_take(port_voice_remote *entry, unsigned char number, cons
 
 /* ---- voice mail ---- */
 
-static void port_voice_put16(BYTE *out, unsigned int value)
-{
-	out[0] = (BYTE)value;
-	out[1] = (BYTE)(value >> 8);
-}
-
-static unsigned int port_voice_get16(const BYTE *in)
-{
-	return in[0] | (unsigned int)in[1] << 8;
-}
-
 /* the recording ends: the header goes in and the game hears how long and
    how big it is */
 static void port_voice_mail_finish(DWORD port)
@@ -382,18 +351,18 @@ static void port_voice_mail_finish(DWORD port)
 	BYTE *out = mail->buffer;
 	DWORD data = mail->count * PORT_VOICE_HEADSET_SIZE;
 	memcpy(out, "RIFF", 4);
-	port_put32(out + 4, port_voice_mail_header - 8 + data);
+	port_write_le32(out + 4, port_voice_mail_header - 8 + data);
 	memcpy(out + 8, "WAVE", 4);
 	memcpy(out + 12, "fmt ", 4);
-	port_put32(out + 16, 16);
-	port_voice_put16(out + 20, port_voice_mail_format);
-	port_voice_put16(out + 22, 1);
-	port_put32(out + 24, 1000 / PORT_VOICE_FRAME_MILLISECONDS);
-	port_put32(out + 28, PORT_VOICE_HEADSET_SIZE * (1000 / PORT_VOICE_FRAME_MILLISECONDS));
-	port_voice_put16(out + 32, PORT_VOICE_HEADSET_SIZE);
-	port_voice_put16(out + 34, 0);
+	port_write_le32(out + 16, 16);
+	port_write_le16(out + 20, port_voice_mail_format);
+	port_write_le16(out + 22, 1);
+	port_write_le32(out + 24, 1000 / PORT_VOICE_FRAME_MILLISECONDS);
+	port_write_le32(out + 28, PORT_VOICE_HEADSET_SIZE * (1000 / PORT_VOICE_FRAME_MILLISECONDS));
+	port_write_le16(out + 32, PORT_VOICE_HEADSET_SIZE);
+	port_write_le16(out + 34, 0);
 	memcpy(out + 36, "data", 4);
-	port_put32(out + 40, data);
+	port_write_le32(out + 40, data);
 	DWORD count = mail->count;
 	memset(mail, 0, sizeof(*mail));
 	if (port_voice.callback)
@@ -405,14 +374,14 @@ static bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **fram
 {
 	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
 		return false;
-	DWORD format_size = port_get32(data + 16);
+	DWORD format_size = port_read_le32(data + 16);
 	if (format_size < 16 || format_size > size - 20 ||
-		port_voice_get16(data + 20) != port_voice_mail_format || port_voice_get16(data + 32) != PORT_VOICE_HEADSET_SIZE)
+		port_read_le16(data + 20) != port_voice_mail_format || port_read_le16(data + 32) != PORT_VOICE_HEADSET_SIZE)
 		return false;
 	DWORD at = 20 + format_size + (format_size & 1);
 	while (at <= size - 8 && size >= 8)
 	{
-		DWORD chunk = port_get32(data + at + 4);
+		DWORD chunk = port_read_le32(data + at + 4);
 		if (!memcmp(data + at, "data", 4))
 		{
 			if (chunk > size - at - 8)
@@ -558,8 +527,6 @@ HRESULT __stdcall XHVEngine::RegisterRemoteTalker(XUID xuid)
 	memset(free_entry, 0, sizeof(*free_entry));
 	free_entry->used = true;
 	free_entry->xuid = xuid;
-	free_entry->credit = port_voice_burst;
-	free_entry->credit_time = port_net_milliseconds();
 	port_voice_headset_anew((unsigned int)xuid.qwUserID);
 	return S_OK;
 }
@@ -589,10 +556,11 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 }
 
 /* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
-   talker's mix bins for them (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix
-   0x58590, voice_talker_set_headset_listeners), and the host side passes them on to the
-   sound device's voice source; a headset's port has no bins of its own.
-   The talker is the id's low dword, the player's index (voice_xuid) */
+   talker's mix bins for them (voice_talker_apply_routes 0x57eb0,
+   voice_talker_set_speaker_mix 0x58590, voice_talker_set_headset_listeners),
+   and the host side passes them on to the sound device's voice source; a
+   headset's port has no bins of its own. The talker is the id's low dword, the
+   player's index (voice_xuid) */
 HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
 {
 	if (port == PORT_VOICE_SPEAKERS)
@@ -621,7 +589,7 @@ HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DW
 		return E_FAIL;
 	unsigned int now = port_net_milliseconds();
 	const unsigned char *frame = (const unsigned char *)data;
-	if (!port_voice_credit(entry, now))
+	if (!port_allowed(&entry->played, port_voice_burst, PORT_VOICE_FRAME_MILLISECONDS))
 		return S_OK;                       /* taken, and not played */
 	port_voice_wait_out(entry, now);
 	port_voice_take(entry, frame[0], frame + 1, now);

@@ -13,6 +13,7 @@
    packet; blocks in parts and several to a packet are read too. The data
    is the player's, so every length is held against what is there. */
 #include "music.h"
+#include "bytes.h"
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -125,14 +126,6 @@ static unsigned take(struct sound_music *m, DWORD offset, uint8_t *out, unsigned
     return done;
 }
 
-static unsigned long little(const uint8_t *p, unsigned bytes)
-{
-    unsigned long value = 0;
-    for (unsigned i = 0; i < bytes; ++i)
-        value |= (unsigned long)p[i] << (8 * i);
-    return value;
-}
-
 /* The names of the container, its two header objects and an audio stream. */
 static const uint8_t container_name[16] = {0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11,
                                            0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c};
@@ -150,27 +143,27 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
     int file = 0, stream = 0;
     for (unsigned at = header_least; size - at >= object_head;) {
         const uint8_t *object = header + at, *body = object + object_head;
-        unsigned long length = little(object + 16, 4);
-        if (little(object + 20, 4) || length < object_head || length > size - at)
+        unsigned long length = sound_le32(object + 16);
+        if (sound_le32(object + 20) || length < object_head || length > size - at)
             break;
         length -= object_head;
         if (!memcmp(object, file_name, 16) && length >= 80) {
-            m->packet = little(body + 68, 4);
+            m->packet = sound_le32(body + 68);
             /* in ten-millionths of a second, with the milliseconds before its start counted in */
-            m->lasts = ((little(body + 40, 4) + little(body + 44, 4) * 4294967296.0) * 1e-7 -
-                        (little(body + 56, 4) + little(body + 60, 4) * 4294967296.0) * 1e-3) * music_rate;
-            file = m->packet > 16 && m->packet <= packet_most && little(body + 72, 4) == m->packet;
+            m->lasts = ((sound_le32(body + 40) + sound_le32(body + 44) * 4294967296.0) * 1e-7 -
+                        (sound_le32(body + 56) + sound_le32(body + 60) * 4294967296.0) * 1e-3) * music_rate;
+            file = m->packet > 16 && m->packet <= packet_most && sound_le32(body + 72) == m->packet;
         } else if (!memcmp(object, stream_name, 16) && length >= 54 + 28 && !memcmp(body, audio_name, 16) && !stream) {
             const uint8_t *wave = body + 54;
-            unsigned long wave_bytes = little(body + 40, 4), spread = little(body + 44, 4);
-            m->stream = little(body + 48, 2) & 127;
-            m->form.channels = little(wave + 2, 2);
-            m->form.rate = little(wave + 4, 4);
-            m->form.bytes_a_second = little(wave + 8, 4);
-            m->form.block = little(wave + 12, 2);
+            unsigned long wave_bytes = sound_le32(body + 40), spread = sound_le32(body + 44);
+            m->stream = sound_le16(body + 48) & 127;
+            m->form.channels = sound_le16(wave + 2);
+            m->form.rate = sound_le32(wave + 4);
+            m->form.bytes_a_second = sound_le32(wave + 8);
+            m->form.block = sound_le16(wave + 12);
             memcpy(m->form.settings, wave + 18, sizeof(m->form.settings));
-            stream = wave_bytes >= 28 && wave_bytes <= length - 54 && little(wave, 2) == music_kind &&
-                     little(wave + 16, 2) >= music_settings_bytes && m->form.rate == music_rate &&
+            stream = wave_bytes >= 28 && wave_bytes <= length - 54 && sound_le16(wave) == music_kind &&
+                     sound_le16(wave + 16) >= music_settings_bytes && m->form.rate == music_rate &&
                      (m->form.channels == 1 || m->form.channels == 2) && m->form.block && m->form.bytes_a_second &&
                      /* blocks spread over packets (a span above 1) are not read */
                      (!spread || (spread <= length - 54 - wave_bytes && wave[wave_bytes] <= 1));
@@ -190,8 +183,8 @@ static void open_music(struct sound_music *m)
         return;
     m->plain = 0;
     m->ended = 1; /* until everything it needs is there */
-    unsigned long size = little(head + 16, 4);
-    if (little(head + 20, 4) || size < header_least || size > header_most)
+    unsigned long size = sound_le32(head + 16);
+    if (sound_le32(head + 20) || size < header_least || size > header_most)
         return;
     uint8_t *header = malloc(size);
     int good = header && take(m, 0, header, size) == size && read_header(m, header, size);
@@ -280,8 +273,10 @@ static unsigned long field(struct cursor *c, unsigned width)
         c->good = 0;
         return 0;
     }
-    c->at += bytes;
-    return little(c->at - bytes, bytes);
+    unsigned long value = 0;
+    for (unsigned i = 0; i < bytes; ++i)
+        value |= (unsigned long)*c->at++ << (8 * i);
+    return value;
 }
 
 static void payload(struct sound_music *m, struct cursor *c, unsigned widths, int several, unsigned length_width)
@@ -294,7 +289,7 @@ static void payload(struct sound_music *m, struct cursor *c, unsigned widths, in
         return;
     }
     if (copied >= 8)
-        size = little(more, 4);
+        size = sound_le32(more);
     c->at += copied;
     unsigned long bytes = several ? field(c, length_width) : (unsigned long)(c->end - c->at);
     if (!c->good || bytes > (unsigned long)(c->end - c->at)) {

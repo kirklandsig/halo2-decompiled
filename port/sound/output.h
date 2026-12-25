@@ -1,5 +1,4 @@
-/* Sample sink shared by the mixer and optional native outputs: stereo, or
-   six speakers when HALO2_PORT_SOUND_CHANNELS=6. */
+/* Where the mixer's frames go: a wave file, a host output or nothing. */
 #ifndef PORT_SOUND_OUTPUT_H
 #define PORT_SOUND_OUTPUT_H
 
@@ -27,6 +26,5 @@ int sound_output_live(void); /* a host output, which plays on the host's clock *
 unsigned sound_output_behind(void);
 void sound_output_write(const int16_t *frames, unsigned count);
 void sound_output_close(void);
-const struct sound_sink *sound_host_open(const char *name);
 
 #endif

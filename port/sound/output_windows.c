@@ -6,6 +6,7 @@
 #ifdef _WIN32
 #include "host_output.h"
 #include "wave_file.h"
+#include "bytes.h"
 #include "../runtime/host_wave.h"
 #include <dlfcn.h>
 #include <stdio.h>
@@ -286,11 +287,10 @@ typedef long(__stdcall *mix_format_call)(void *self, void **format);
    format names none and is the pair. */
 static unsigned format_speakers(const unsigned char *format)
 {
-    unsigned kind = format[0] | format[1] << 8, more = format[16] | format[17] << 8;
+    unsigned kind = sound_le16(format), more = sound_le16(format + 16);
     if (kind != 0xfffe || more < 22)
         return 2;
-    unsigned long mask = format[20] | format[21] << 8 | (unsigned long)format[22] << 16 |
-                         (unsigned long)format[23] << 24;
+    uint32_t mask = sound_le32(format + 20);
     int rear = (mask & rear_pair) == rear_pair || (mask & side_pair) == side_pair;
     return (mask & front_four) == front_four && rear ? 6 : 2;
 }

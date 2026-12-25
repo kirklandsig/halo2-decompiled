@@ -5,6 +5,7 @@ import struct
 from driver import watches
 from driver.flying import LEAD
 from driver.geometry import flat, half_turn, heading
+from driver.look import move_stick
 from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
 
@@ -45,7 +46,7 @@ class LaterRides:
         past = (pos[0] - edge[0]) * (place[0] - edge[0]) + (pos[1] - edge[1]) * (place[1] - edge[1]) > 0.0
         left = 0.0 if past else flat(pos, edge) - 0.1
         off = heading(pos, place) - math.atan2(fw[1], fw[0])
-        lines = ["+0 drop", "+0 stick left %.3f %.3f" % (-math.sin(off), math.cos(off))]
+        lines = ["+0 drop", "+0 stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))]
         if left / RUN <= 16:
             r.update(up=True, t=tick)
             lines += ["+%dt press a-button 4t" % int(left / RUN), "+75t stick left 0 0"]

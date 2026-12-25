@@ -107,19 +107,13 @@ static bool pipe_holds(int descriptor, int wanted)
 	return waiting == wanted;
 }
 
-static void closed_in_flight()
+/* a read that has half of its bytes when the file is closed and another file is opened */
+static void a_read_in_flight(int descriptor)
 {
 	pipe_call call;
 	HANDLE other, thread;
 	DWORD count;
-	int descriptor;
-	bool same;
 
-	/* a read that has half of its bytes when the file is closed and
-	   another file is opened */
-	CreateDirectoryA("z:\\flight", NULL);
-	mkfifo(host("z/flight/pipe"), 0600);
-	descriptor = open(host("z/flight/pipe"), HOST_READ_WRITE | HOST_NONBLOCK);
 	test_fill(g_back, 0, 64);
 	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
 	call.writing = false;
@@ -140,7 +134,7 @@ static void closed_in_flight()
 	Sleep(SETTLE);
 	write(descriptor, "gh", 2);
 	came(&call.done, 20000);
-	same = call.done && call.result && call.count == 8;
+	bool same = call.done && call.result && call.count == 8;
 	for (long i = 0; i < 8; i++)
 		same = same && g_back[i] == "abcdefgh"[i];
 	TEST_CHECK("ReadFile", "a read under way when its file is closed ends with its own file's bytes", same);
@@ -148,9 +142,15 @@ static void closed_in_flight()
 	CloseHandle(other);
 	WaitForSingleObject(thread, 20000);
 	CloseHandle(thread);
+}
 
-	/* a write that has filled the pipe when the file is closed and
-	   another file is opened: the rest must not go to that file */
+/* a write that has filled the pipe when the file is closed and another file is opened: the rest must not go to that
+   file */
+static void a_write_in_flight(int descriptor)
+{
+	pipe_call call;
+	HANDLE other, thread;
+
 	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
 	call.writing = true;
 	call.size = 0x18000;
@@ -161,29 +161,36 @@ static void closed_in_flight()
 	pipe_holds(descriptor, fcntl(descriptor, HOST_PIPE_SIZE)); /* the pipe is full: the call waits for room */
 	CloseHandle(call.file);
 	other = create("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	long got = 0;
+	DWORD begin = GetTickCount();
+	while (got < 0x18000 && GetTickCount() - begin < 20000)
 	{
-		long got = 0;
-		DWORD begin = GetTickCount();
-		while (got < 0x18000 && GetTickCount() - begin < 20000)
-		{
-			int n = read(descriptor, g_back + got, 0x18000 - got);
-			if (n > 0)
-				got += n;
-			else if (call.done)
-				break;
-			else
-				Sleep(1);
-		}
-		came(&call.done, 20000);
-		same = call.done && call.result && call.count == 0x18000 && got == 0x18000;
-		for (long i = 0; i < got; i++)
-			same = same && g_back[i] == g_bytes[i];
+		int n = read(descriptor, g_back + got, 0x18000 - got);
+		if (n > 0)
+			got += n;
+		else if (call.done)
+			break;
+		else
+			Sleep(1);
 	}
+	came(&call.done, 20000);
+	bool same = call.done && call.result && call.count == 0x18000 && got == 0x18000;
+	for (long i = 0; i < got; i++)
+		same = same && g_back[i] == g_bytes[i];
 	TEST_CHECK("WriteFile", "a write under way when its file is closed goes to its own file whole", same);
 	TEST_CHECK("WriteFile", "and writes nothing into a file opened meanwhile", GetFileSize(other, NULL) == 0);
 	CloseHandle(other);
 	WaitForSingleObject(thread, 20000);
 	CloseHandle(thread);
+}
+
+static void closed_in_flight()
+{
+	CreateDirectoryA("z:\\flight", NULL);
+	mkfifo(host("z/flight/pipe"), 0600);
+	const int descriptor = open(host("z/flight/pipe"), HOST_READ_WRITE | HOST_NONBLOCK);
+	a_read_in_flight(descriptor);
+	a_write_in_flight(descriptor);
 	close(descriptor);
 	DeleteFileA("z:\\flight\\pipe");
 	DeleteFileA("z:\\flight\\other.bin");
@@ -372,7 +379,7 @@ static unsigned long __stdcall taking_thread(void *parameter)
 	return 0;
 }
 
-static void waits()
+static void waits_on_a_semaphore()
 {
 	/* no time at all: a try, and back at once */
 	HANDLE semaphore = CreateSemaphoreA(NULL, 1, 5, NULL);
@@ -403,9 +410,12 @@ static void waits()
 	DWORD waited = GetTickCount() - begin;
 	TEST_CHECK("WaitForSingleObject", "a wait of 120 ms on an empty semaphore ends after them", waited >= 119 && waited < 20000);
 	CloseHandle(semaphore);
+}
 
-	/* a mutex: its owner may take it again, another thread waits until the
-	   last release, and only the owner can release it */
+/* its owner may take it again, another thread waits until the last release,
+   and only the owner can release it */
+static void waits_on_a_mutex()
+{
 	HANDLE mutex = CreateMutexA(NULL, TRUE, NULL);
 	WaitForSingleObject(mutex, INFINITE);
 	wait_call call;
@@ -418,8 +428,11 @@ static void waits()
 	WaitForSingleObject(waiter, INFINITE);
 	CloseHandle(waiter);
 	CloseHandle(mutex);
+}
 
-	/* no release is lost and none counts twice: four threads take 20000 */
+/* no release is lost and none counts twice: four threads take 20000 */
+static void many_releases()
+{
 	g_items = CreateSemaphoreA(NULL, 0, 20000, NULL);
 	HANDLE takers[4];
 	for (long i = 0; i < 4; i++)
@@ -439,28 +452,29 @@ static void waits()
 		WaitForSingleObject(takers[i], INFINITE);
 		CloseHandle(takers[i]);
 	}
-	previous = -1;
+	LONG previous = -1;
 	ReleaseSemaphore(g_items, 1, &previous);
 	TEST_CHECK("ReleaseSemaphore", "wakes a waiting thread for each count (four threads, 20000 counts)",
 		g_taken[0] + g_taken[1] + g_taken[2] + g_taken[3] == 20000 && previous == 0);
 	CloseHandle(g_items);
+}
 
-	/* a thread's end: seen by every thread that waits on it, and by a wait
-	   that begins after it */
+/* seen by every thread that waits on it, and by a wait that begins after it */
+static void a_threads_end()
+{
 	g_release = 0;
 	HANDLE thread = start(held_thread, NULL);
-	begin = GetTickCount();
+	DWORD begin = GetTickCount();
 	WaitForSingleObject(thread, 0);
 	WaitForSingleObject(thread, 60);
-	waited = GetTickCount() - begin;
+	DWORD waited = GetTickCount() - begin;
 	TEST_CHECK("WaitForSingleObject", "a wait of 60 ms on a running thread ends after them", waited >= 59 && waited < 20000);
 	static wait_call calls[3];
 	HANDLE waiters[3];
 	for (long i = 0; i < 3; i++)
 		waiters[i] = start_wait(&calls[i], thread, INFINITE);
-	still = !calls[0].done && !calls[1].done && !calls[2].done;
+	bool all = !calls[0].done && !calls[1].done && !calls[2].done;
 	g_release = 1;
-	bool all = still;
 	for (long i = 0; i < 3; i++)
 	{
 		all = came(&calls[i].done, 20000) && all;
@@ -472,9 +486,11 @@ static void waits()
 	WaitForSingleObject(thread, INFINITE);
 	TEST_CHECK("WaitForSingleObject", "a wait on a thread that has ended returns, each time", true);
 	CloseHandle(thread);
+}
 
-	/* threads whose handles are closed at once */
-	all = true;
+static void threads_closed_at_once()
+{
+	bool all = true;
 	for (long i = 0; i < 200; i++)
 	{
 		HANDLE one = start(held_thread, NULL);
@@ -515,10 +531,9 @@ static long room_of_length(long length)
 }
 #endif
 
-static void positions()
+static void pieces_of_a_file(HANDLE file)
 {
 	DWORD count = 77;
-	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	TEST_CHECK("ReadFile", "an empty file: success with 0", ReadFile(file, g_back, 16, &count, NULL) && count == 0);
 	TEST_CHECK("WriteFile", "no bytes: success with 0, the size kept", WriteFile(file, g_bytes, 0, &count, NULL) && count == 0 &&
 		GetFileSize(file, NULL) == 0);
@@ -541,6 +556,12 @@ static void positions()
 			whole = whole && g_back[i] == g_bytes[at + i];
 	}
 	TEST_CHECK("ReadFile", "pieces of odd sizes at odd places, across pages", whole);
+}
+
+/* FILE has the 0x3000 bytes of pieces_of_a_file */
+static void past_a_files_end(HANDLE file)
+{
+	DWORD count = 0;
 	test_fill(g_back, 'k', 64);
 	SetFilePointer(file, 0x3000 - 5, NULL, FILE_BEGIN);
 	bool end = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && bytes_are(g_back + 5, 27, 'k');
@@ -568,12 +589,14 @@ static void positions()
 	LONG high = -1;
 	end = SetFilePointer(file, -200, &high, 1) == INVALID_SET_FILE_POINTER && GetLastError() != 0 && SetFilePointer(file, 0, NULL, 1) == 100;
 	TEST_CHECK("SetFilePointer", "a move before the start fails and moves nothing", end);
-	CloseHandle(file);
+}
 
-	/* the wrong way: a count of 0, a failure and an error */
-	file = create("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
+/* z:\edges.bin opened for the one and used for the other: a count of 0, a failure and an error */
+static void the_wrong_way()
+{
+	HANDLE file = create("z:\\edges.bin", GENERIC_WRITE, OPEN_EXISTING);
 	SetLastError(0);
-	count = 77;
+	DWORD count = 77;
 	TEST_CHECK("ReadFile", "of a file open for writing alone fails with 0 and an error",
 		!ReadFile(file, g_back, 4, &count, NULL) && count == 0 && GetLastError() != 0);
 	CloseHandle(file);
@@ -590,10 +613,12 @@ static void positions()
 	CloseHandle(file);
 	SetLastError(0);
 	TEST_CHECK("GetFileSize", "on a closed handle fails with an error", GetFileSize(file, NULL) == INVALID_FILE_SIZE && GetLastError() != 0);
+}
 
-	/* what one run left, the next opens: CREATE_ALWAYS starts it again,
-	   OPEN_ALWAYS keeps it */
-	file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
+/* what one run left, the next opens */
+static void opened_again()
+{
+	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
 	TEST_CHECK("CreateFileA", "OPEN_ALWAYS keeps a file's bytes", GetFileSize(file, NULL) == 0x9000);
 	CloseHandle(file);
 	file = create("z:\\edges.bin", GENERIC_WRITE, TRUNCATE_EXISTING);
@@ -602,6 +627,16 @@ static void positions()
 	DeleteFileA("z:\\edges.bin");
 	TEST_CHECK("CreateFileA", "TRUNCATE_EXISTING makes no file",
 		create("z:\\edges.bin", GENERIC_WRITE, TRUNCATE_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+}
+
+static void positions()
+{
+	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	pieces_of_a_file(file);
+	past_a_files_end(file);
+	CloseHandle(file);
+	the_wrong_way();
+	opened_again();
 }
 
 /* ---- names ---- */
@@ -876,7 +911,11 @@ int main()
 	positions();
 	names();
 	stale_handles();
-	waits();
+	waits_on_a_semaphore();
+	waits_on_a_mutex();
+	many_releases();
+	a_threads_end();
+	threads_closed_at_once();
 	closed_under_waits();
 #ifdef __ELF__
 	closed_in_flight();

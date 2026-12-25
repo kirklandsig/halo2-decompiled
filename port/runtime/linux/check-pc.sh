@@ -779,11 +779,13 @@ then
 	then
 		to_know "The last game was without a sound device for a while ($lost) and found one again each time."
 	fi
-	told "the game's music is silent: " &&
-		failed "The last game had no music. Look above, under \"The sound\"."
+	told "music is silent" &&
+		failed "The last game had no music. Look above, under \"The sound\". If nothing is missing there, the libavcodec here does not take the game's music: install your system's newest one, in its 32-bit form."
 	keys=$(grep -a -c '^port window: map: "' "$log")
 	[ "$keys" = 0 ] ||
 		to_know "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of the line: $keys). log.txt in the folder for saves names it and what would be right: look there for \"is left out\"."
+	told "^port window: map: the file " &&
+		to_know "The last game could use nothing of your file of keys, HALO2_PORT_WINDOW_MAP_FILE in settings.txt. See whether it is there under just that name."
 	told "^port online: another program on this PC has the ports " &&
 		to_know "The last game took other network ports than the usual ones, which another program or a second copy of the game had. That is no fault."
 fi

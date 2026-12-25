@@ -79,6 +79,7 @@ def seventh_level_has_its_own_rules():
 
 # ---- down to the hall under the ledge
 
+
 @check
 def first_room_is_won():
     """Script 171 waits for its group: the unit stands until that is over, and goes back to the stand where it has gone
@@ -177,6 +178,7 @@ def nothing_left_to_fire():
 
 # ---- the hall and the room behind it
 
+
 @check
 def hall_under_the_ledge():
     """Stood in until script 221 frees the south door, and the shield is full; back to the stand from a save made before
@@ -228,6 +230,7 @@ def room_between_two_doors():
 
 
 # ---- the core
+
 
 @check
 def core_is_won():

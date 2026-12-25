@@ -196,225 +196,247 @@ static void every(void)
 }
 #endif
 
+/* ---- one try for each kind of block, with new inputs; I counts the tries ---- */
+
+#define ALIGNED __attribute__((aligned(16)))
+
+static void try_real_to_long(result *r, long i)
+{
+	const real v = number(true);
+	SAME_BITS(real_to_long, (v));
+}
+
+static void try_real_truncate(result *r, long i)
+{
+	const real v = number(true);
+	SAME_BITS(real_truncate, (v));
+}
+
+static void try_floor_to_long(result *r, long i)
+{
+	const real v = number(true);
+	SAME_BITS(floor_to_long, (v));
+}
+
+static void try_rsqrtss(result *r, long i)
+{
+	const real v = number(true);
+	SAME_REAL(inverse_sqrt, (v));
+}
+
+static void try_rcpss(result *r, long i)
+{
+	const real v = number(true);
+	SAME_REAL(reciprocal, (v));
+}
+
+static void try_bsf_bsr(result *r, long i)
+{
+	const dword mask = i ? any() << any() % 32 >> any() % 32 : 0;
+	if (mask)
+		SAME_BITS(first_bit, (mask));
+	SAME_BITS(first_bit_or_none, (mask));
+	SAME_BITS(highest_bit, (mask));
+}
+
+static void try_colours(result *r, long i)
+{
+	ALIGNED real a[16];
+	numbers(a, 4, i % 2);
+	SAME_BITS(pack_color4f, (a));
+	SAME_BITS(pack_color3f, (a));
+	SAME_BITS(pack_alpha3f, (a[3], a));
+	SAME_BITS(pack_alpha, (a[0]));
+}
+
+static void try_pixel32_interpolate(result *r, long i)
+{
+	const real t = number(i % 4 == 0);
+	const dword first = any(), second = any();
+	SAME_BITS(pixel32, (t, second, first));
+}
+
+static void try_checksum(result *r, long i)
+{
+	static byte buffer[512];
+	for (int k = 0; k < 4; k++)
+		buffer[any() % sizeof buffer] = (byte)any();
+	const dword at = any() % 8, size = any() % (sizeof buffer - 8);
+	SAME_BITS(checksum, (buffer + at, size));
+}
+
+static void try_dot9(result *r, long i)
+{
+	ALIGNED real a[16], b[16];
+	numbers(a, 9, i % 8 == 0);
+	numbers(b, 9, i % 8 == 0);
+	SAME_REAL(dot9, (a, b));
+}
+
+static void try_distance(result *r, long i)
+{
+	ALIGNED real a[16];
+	numbers(a, 6, i % 8 == 0);
+	SAME_REAL(distance, (a, a + 3));
+}
+
+static void try_transform_points(result *r, long i)
+{
+	ALIGNED real a[16], left[16], right[16];
+	numbers(a, 13, i % 8 == 0);
+	numbers(left, 12, i % 8 == 0);
+	memcpy(right, left, sizeof right);
+	const long count = any() % 5;
+	BESIDE(points(a, count, left, left));
+	call::points(a, count, right, right);
+	same_reals(r, left, right, 12);
+}
+
+static void try_transform_product(result *r, long i)
+{
+	ALIGNED real a[16], b[16], left[16], right[16];
+	/* the result is a matrix of its own, or the first one, or the second */
+	numbers(a, 13, i % 8 == 0);
+	numbers(b, 13, i % 8 == 0);
+	memcpy(left, i % 3 == 1 ? a : b, sizeof left);
+	memcpy(right, left, sizeof right);
+	BESIDE(product(i % 3 == 1 ? left : a, i % 3 == 2 ? left : b, left));
+	call::product(i % 3 == 1 ? right : a, i % 3 == 2 ? right : b, right);
+	same_reals(r, left, right, 13);
+}
+
+static void try_orientation_to_matrix(result *r, long i)
+{
+	ALIGNED real a[16], left[16], right[16];
+	numbers(a, 8, i % 8 == 0);
+	if (i % 5 == 0)
+		for (int k = 0; k < 4; k++)
+			a[k] *= 0.01f;
+	BESIDE(to_matrix(left, a));
+	call::to_matrix(right, a);
+	same_reals(r, left, right, 13);
+}
+
+static void try_rotation_between(result *r, long i)
+{
+	ALIGNED real a[16], b[16], left[16], right[16];
+	numbers(a, 4, i % 8 == 0);
+	numbers(b, 4, i % 8 == 0);
+	const real t = number(i % 8 == 0);
+	BESIDE(between(a, b, t, left));
+	call::between(a, b, t, right);
+	same_reals(r, left, right, 4);
+}
+
+static void try_rotation_load(result *r, long i)
+{
+	ALIGNED real left[16], right[16];
+	uint32_t packed[2] = {any(), any()};
+	if (i % 16 == 0)
+		packed[any() % 2] = 0;
+	if (i % 256 == 0)
+		packed[0] = packed[1] = 0;
+	BESIDE(load(packed, left));
+	call::load(packed, right);
+	same_reals(r, left, right, 4);
+	BESIDE(load_macro(packed, left));
+	call::load_macro(packed, right);
+	same_reals(r, left, right, 4);
+}
+
+static void try_rotation_blend(result *r, long i)
+{
+	ALIGNED real left[16], right[16];
+	uint32_t from[2] = {any(), any()}, to[2] = {any(), any()};
+	const real t0 = number(i % 8 == 0), t1 = number(i % 8 == 0);
+	BESIDE(blend_macro(from, to, t0, t1, left));
+	call::blend_macro(from, to, t0, t1, right);
+	same_reals(r, left, right, 4);
+}
+
+static void try_rotation_blend_shorter(result *r, long i)
+{
+	ALIGNED real b[16], left[16], right[16];
+	numbers(left, 4, i % 8 == 0);
+	numbers(b, 4, i % 8 == 0);
+	memcpy(right, left, sizeof right);
+	const real t = number(i % 8 == 0);
+	BESIDE(shorter(left, b, t));
+	call::shorter(right, b, t);
+	same_reals(r, left, right, 4);
+}
+
+static void try_rotation_product(result *r, long i)
+{
+	ALIGNED real a[16], b[16], left[16], right[16];
+	numbers(a, 4, i % 8 == 0);
+	numbers(b, 4, i % 8 == 0);
+	BESIDE(multiply(a, b, left));
+	call::multiply(a, b, right);
+	same_reals(r, left, right, 4);
+}
+
+#if ON_A_PC
+static void try_xmmintrin(result *r, long i)
+{
+	__m128 p, q, x, y;
+	numbers(p.m128_f32, 4, i % 2);
+	numbers(q.m128_f32, 4, i % 2);
+	if (i % 3 == 0)
+		q.m128_f32[any() % 4] = p.m128_f32[any() % 4];
+#define BOTH(instruction, written_out) \
+	x.v = instruction, y.v = written_out, same_reals(r, x.m128_f32, y.m128_f32, 4)
+	BOTH(__builtin_ia32_minps(p.v, q.v), PORT_MINPS(p.v, q.v));
+	BOTH(__builtin_ia32_maxps(p.v, q.v), PORT_MAXPS(p.v, q.v));
+	x = p;
+	__asm__("sqrtss %0, %0" : "+x"(x.v));     /* (newer versions of clang have no built-in call for it) */
+	BOTH(x.v, PORT_SQRTSS(p.v));
+	BOTH(__builtin_ia32_rsqrtss(p.v), _mm_rsqrt_ss(p).v);
+	BOTH(__builtin_ia32_shufps(p.v, q.v, 0x1b), PORT_SHUFPS(p.v, q.v, 0x1b));
+	BOTH(__builtin_ia32_shufps(p.v, q.v, 0xc6), PORT_SHUFPS(p.v, q.v, 0xc6));
+#undef BOTH
+	same_bits(r, __builtin_ia32_movmskps(p.v), PORT_MOVMSKPS(p.v));
+	same_bits(r, __builtin_ia32_movmskps(__builtin_ia32_cmpltps(p.v, q.v)), PORT_MOVMSKPS(PORT_CMPLTPS(p.v, q.v)));
+	same_bits(r, __builtin_ia32_movmskps(__builtin_ia32_cmpleps(p.v, q.v)), PORT_MOVMSKPS(PORT_CMPLEPS(p.v, q.v)));
+}
+#endif
+
+static const struct { const char *name; void (*try_one)(result *r, long i); } subjects[] =
+{
+	{"real_to_long", try_real_to_long},
+	{"real_truncate", try_real_truncate},
+	{"floor_to_long", try_floor_to_long},
+	{"rsqrtss", try_rsqrtss},
+	{"rcpss", try_rcpss},
+	{"bsf, bsr", try_bsf_bsr},
+	{"colours", try_colours},
+	{"pixel32_interpolate", try_pixel32_interpolate},
+	{"checksum", try_checksum},
+	{"dot9", try_dot9},
+	{"distance", try_distance},
+	{"transform_points", try_transform_points},
+	{"transform_product", try_transform_product},
+	{"orientation_to_matrix", try_orientation_to_matrix},
+	{"rotation_between", try_rotation_between},
+	{"rotation_load", try_rotation_load},
+	{"rotation_blend", try_rotation_blend},
+	{"rotation_blend_shorter", try_rotation_blend_shorter},
+	{"rotation_product", try_rotation_product},
+#if ON_A_PC
+	{"xmmintrin.h", try_xmmintrin},
+#endif
+};
+
 int main(int argc, char **argv)
 {
 	const long inputs = argc > 1 ? atol(argv[1]) : 1000000;
-	result *r;
-	__attribute__((aligned(16))) real a[16], b[16], left[16], right[16];
-	long i;
-
-	r = begin("real_to_long");
-	for (i = 0; i < inputs; i++)
+	for (const auto &subject : subjects)
 	{
-		const real v = number(true);
-		SAME_BITS(real_to_long, (v));
+		result *r = begin(subject.name);
+		for (long i = 0; i < inputs; i++)
+			subject.try_one(r, i);
+		end(r);
 	}
-	end(r);
-	r = begin("real_truncate");
-	for (i = 0; i < inputs; i++)
-	{
-		const real v = number(true);
-		SAME_BITS(real_truncate, (v));
-	}
-	end(r);
-	r = begin("floor_to_long");
-	for (i = 0; i < inputs; i++)
-	{
-		const real v = number(true);
-		SAME_BITS(floor_to_long, (v));
-	}
-	end(r);
-	r = begin("rsqrtss");
-	for (i = 0; i < inputs; i++)
-	{
-		const real v = number(true);
-		SAME_REAL(inverse_sqrt, (v));
-	}
-	end(r);
-	r = begin("rcpss");
-	for (i = 0; i < inputs; i++)
-	{
-		const real v = number(true);
-		SAME_REAL(reciprocal, (v));
-	}
-	end(r);
-	r = begin("bsf, bsr");
-	for (i = 0; i < inputs; i++)
-	{
-		const dword mask = i ? any() << any() % 32 >> any() % 32 : 0;
-		if (mask)
-			SAME_BITS(first_bit, (mask));
-		SAME_BITS(first_bit_or_none, (mask));
-		SAME_BITS(highest_bit, (mask));
-	}
-	end(r);
-	r = begin("colours");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 4, i % 2);
-		SAME_BITS(pack_color4f, (a));
-		SAME_BITS(pack_color3f, (a));
-		SAME_BITS(pack_alpha3f, (a[3], a));
-		SAME_BITS(pack_alpha, (a[0]));
-	}
-	end(r);
-	r = begin("pixel32_interpolate");
-	for (i = 0; i < inputs; i++)
-	{
-		const real t = number(i % 4 == 0);
-		const dword first = any(), second = any();
-		SAME_BITS(pixel32, (t, second, first));
-	}
-	end(r);
-	r = begin("checksum");
-	{
-		static byte buffer[512];
-		for (i = 0; i < inputs; i++)
-		{
-			for (int k = 0; k < 4; k++)
-				buffer[any() % sizeof buffer] = (byte)any();
-			const dword at = any() % 8, size = any() % (sizeof buffer - 8);
-			SAME_BITS(checksum, (buffer + at, size));
-		}
-	}
-	end(r);
-	r = begin("dot9");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 9, i % 8 == 0);
-		numbers(b, 9, i % 8 == 0);
-		SAME_REAL(dot9, (a, b));
-	}
-	end(r);
-	r = begin("distance");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 6, i % 8 == 0);
-		SAME_REAL(distance, (a, a + 3));
-	}
-	end(r);
-	r = begin("transform_points");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 13, i % 8 == 0);
-		numbers(left, 12, i % 8 == 0);
-		memcpy(right, left, sizeof right);
-		const long count = any() % 5;
-		BESIDE(points(a, count, left, left));
-		call::points(a, count, right, right);
-		same_reals(r, left, right, 12);
-	}
-	end(r);
-	r = begin("transform_product");
-	for (i = 0; i < inputs; i++)
-	{
-		/* the result is a matrix of its own, or the first one, or the second */
-		numbers(a, 13, i % 8 == 0);
-		numbers(b, 13, i % 8 == 0);
-		memcpy(left, i % 3 == 1 ? a : b, sizeof left);
-		memcpy(right, left, sizeof right);
-		BESIDE(product(i % 3 == 1 ? left : a, i % 3 == 2 ? left : b, left));
-		call::product(i % 3 == 1 ? right : a, i % 3 == 2 ? right : b, right);
-		same_reals(r, left, right, 13);
-	}
-	end(r);
-	r = begin("orientation_to_matrix");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 8, i % 8 == 0);
-		if (i % 5 == 0)
-			for (int k = 0; k < 4; k++)
-				a[k] *= 0.01f;
-		BESIDE(to_matrix(left, a));
-		call::to_matrix(right, a);
-		same_reals(r, left, right, 13);
-	}
-	end(r);
-	r = begin("rotation_between");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 4, i % 8 == 0);
-		numbers(b, 4, i % 8 == 0);
-		const real t = number(i % 8 == 0);
-		BESIDE(between(a, b, t, left));
-		call::between(a, b, t, right);
-		same_reals(r, left, right, 4);
-	}
-	end(r);
-	r = begin("rotation_load");
-	for (i = 0; i < inputs; i++)
-	{
-		uint32_t packed[2] = {any(), any()};
-		if (i % 16 == 0)
-			packed[any() % 2] = 0;
-		if (i % 256 == 0)
-			packed[0] = packed[1] = 0;
-		BESIDE(load(packed, left));
-		call::load(packed, right);
-		same_reals(r, left, right, 4);
-		BESIDE(load_macro(packed, left));
-		call::load_macro(packed, right);
-		same_reals(r, left, right, 4);
-	}
-	end(r);
-	r = begin("rotation_blend");
-	for (i = 0; i < inputs; i++)
-	{
-		uint32_t from[2] = {any(), any()}, to[2] = {any(), any()};
-		const real t0 = number(i % 8 == 0), t1 = number(i % 8 == 0);
-		BESIDE(blend_macro(from, to, t0, t1, left));
-		call::blend_macro(from, to, t0, t1, right);
-		same_reals(r, left, right, 4);
-	}
-	end(r);
-	r = begin("rotation_blend_shorter");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(left, 4, i % 8 == 0);
-		numbers(b, 4, i % 8 == 0);
-		memcpy(right, left, sizeof right);
-		const real t = number(i % 8 == 0);
-		BESIDE(shorter(left, b, t));
-		call::shorter(right, b, t);
-		same_reals(r, left, right, 4);
-	}
-	end(r);
-	r = begin("rotation_product");
-	for (i = 0; i < inputs; i++)
-	{
-		numbers(a, 4, i % 8 == 0);
-		numbers(b, 4, i % 8 == 0);
-		BESIDE(multiply(a, b, left));
-		call::multiply(a, b, right);
-		same_reals(r, left, right, 4);
-	}
-	end(r);
-#if ON_A_PC
-	r = begin("xmmintrin.h");
-	for (i = 0; i < inputs; i++)
-	{
-		__m128 p, q, x, y;
-		numbers(p.m128_f32, 4, i % 2);
-		numbers(q.m128_f32, 4, i % 2);
-		if (i % 3 == 0)
-			q.m128_f32[any() % 4] = p.m128_f32[any() % 4];
-#define BOTH(instruction, written_out) \
-	x.v = instruction, y.v = written_out, same_reals(r, x.m128_f32, y.m128_f32, 4)
-		BOTH(__builtin_ia32_minps(p.v, q.v), PORT_MINPS(p.v, q.v));
-		BOTH(__builtin_ia32_maxps(p.v, q.v), PORT_MAXPS(p.v, q.v));
-		x = p;
-		__asm__("sqrtss %0, %0" : "+x"(x.v));     /* (newer versions of clang have no built-in call for it) */
-		BOTH(x.v, PORT_SQRTSS(p.v));
-		BOTH(__builtin_ia32_rsqrtss(p.v), _mm_rsqrt_ss(p).v);
-		BOTH(__builtin_ia32_shufps(p.v, q.v, 0x1b), PORT_SHUFPS(p.v, q.v, 0x1b));
-		BOTH(__builtin_ia32_shufps(p.v, q.v, 0xc6), PORT_SHUFPS(p.v, q.v, 0xc6));
-#undef BOTH
-		same_bits(r, __builtin_ia32_movmskps(p.v), PORT_MOVMSKPS(p.v));
-		same_bits(r, __builtin_ia32_movmskps(__builtin_ia32_cmpltps(p.v, q.v)), PORT_MOVMSKPS(PORT_CMPLTPS(p.v, q.v)));
-		same_bits(r, __builtin_ia32_movmskps(__builtin_ia32_cmpleps(p.v, q.v)), PORT_MOVMSKPS(PORT_CMPLEPS(p.v, q.v)));
-	}
-	end(r);
-#endif
 #if ON_A_PC
 	if (argc > 2)
 		every();

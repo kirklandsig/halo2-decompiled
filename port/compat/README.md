@@ -138,8 +138,8 @@ the call of the body in the block's place, which it knows by its instructions an
 the source's file (clang's `-ivfsoverlay`); the probe does this by itself for its ARM
 targets. The repository's source does not change. A block that the program has no call
 for stops the build with the file and the line, so a new one is never missed.
-`--as-written` leaves the copies out and shows what the source alone does: 1,445 of the
-1,833 files compile, the others stop at a block.
+`--as-written` leaves the copies out and shows what the source alone does: 1,483 of the
+1,871 files compile, the others stop at a block.
 
 The bodies round as the console does, and an answer out of range is the PC's
 (0x80000000), not ARM's nearest number. `x86_in_c_test.py` runs each block beside the
@@ -430,7 +430,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the game's start-up code matters in a linked program |
 | `python3 port/compat/game_build_blocks_test.py`, `console_data_test.py`, `two_forms_test.py` | places where a newer compiler would do something else with the game's source than the console's did |
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
-| `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
+| `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over (`docs/RENAMES.tsv`; one that is not listed there is known by its code). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
 | `python3 port/compat/float_unit_test.py` | 158 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
@@ -440,6 +440,15 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | nothing: it measures what this PC's C library does otherwise than another's could (`port/README.md`, "Host differences") |
 | `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported |
+
+**Values that nobody has set.** A variable or a block of memory that was never written often holds 0, and a mistake
+stays hidden until it holds something else. A folder's tests can be run with garbage in all of them: clang fills
+the variables, the C library of Linux the blocks. The first `#` keeps clang from saying so in every line.
+
+    CCC_OVERRIDE_OPTIONS='#+-ftrivial-auto-var-init=pattern' MALLOC_PERTURB_=165 python3 port/library/test.py
+
+The objects in `build/port/` have the fill in them until the same test is run without it. Of `port/runtime/test.py
+--windows --wine` four runs named "trace" fail then: they list each library call of the start, and the fill is one.
 
 The count in the running game needs a program with a call at the start of each function, a script for the gamepad that
 reaches a game, the folder of the player's game files and, as every run of the game, `HALO2_PORT_XBE`:

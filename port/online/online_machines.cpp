@@ -7,32 +7,33 @@
    (transport_security_create_key 0x7a8a0, transport_security_register_key
    0x7a920), turns a peer's console address and key into the address it
    sends to (transport_security_get_address 0x7adf0), asks for a connection
-   to that address before using it (transport_security_connect 0x7acc0), and turns the
-   address a packet came from back into the peer's console address and key
-   (transport_security_resolve_address 0x7ab60). The game takes only an address whose first
-   byte is 0 as a peer's (transport_address_to_secure_xnet_ip 0x7aec0), and treats 127.0.0.1
-   as its own (network_session_join 0x59e50 joins nothing there; network_observer_answer_connect_request
-   0x785d0 refuses a request from it). So the port hands out its own
-   secure addresses, 0.x.y.z, one for each peer it knows (an
-   "association": the peer's console address and the key it was made
-   under), and sends every datagram with a header (online_host.h) that
-   names the sender's console address and that key. The far end checks the
-   key is registered there, makes its own association for the sender, and
-   hands the game that association's address as the sender's. */
+   to that address before using it (transport_security_connect 0x7acc0), and
+   turns the address a packet came from back into the peer's console address and
+   key (transport_security_resolve_address 0x7ab60). The game takes only an
+   address whose first byte is 0 as a peer's
+   (transport_address_to_secure_xnet_ip 0x7aec0), and treats 127.0.0.1 as its
+   own (network_session_join 0x59e50 joins nothing there;
+   network_observer_answer_connect_request 0x785d0 refuses a request from it).
+   So the port hands out its own secure addresses, 0.x.y.z, one for each peer it
+   knows (an "association": the peer's console address and the key it was made
+   under), and sends every datagram with a header (online_host.h) that names the
+   sender's console address and that key. The far end checks the key is
+   registered there, makes its own association for the sender, and hands the
+   game that association's address as the sender's. */
 
 #ifdef PORT_ONLINE_NATIVE
 
 #include "online_native.h"
 
-/* The key registry. transport_start_network_libraries 0x8d840 asks the console's library for
-   8 keys (cfgKeyRegMax), and the game's own registry (g_transport_and_bandwidth_globals.key_registry) has 8
-   entries, each released (XNetUnregisterKey) before it is reused or
-   cleared. Two of the game's entries may hold the same key identifier
-   (a session's and a helper's), so a key is counted: it stays until each
-   registration of it is released. A key's identifier goes in the header
-   of every datagram sent to a peer's secure address, and a datagram whose
-   key is not registered here is dropped. All callers run on the game's
-   main loop. */
+/* The key registry. transport_start_network_libraries 0x8d840 asks the
+   console's library for 8 keys (cfgKeyRegMax), and the game's own registry
+   (g_transport_and_bandwidth_globals.key_registry) has 8 entries, each released
+   (XNetUnregisterKey) before it is reused or cleared. Two of the game's entries
+   may hold the same key identifier (a session's and a helper's), so a key is
+   counted: it stays until each registration of it is released. A key's
+   identifier goes in the header of every datagram sent to a peer's secure
+   address, and a datagram whose key is not registered here is dropped. All
+   callers run on the game's main loop. */
 const int port_key_default = 8;            /* transport_start_network_libraries's cfgKeyRegMax */
 static int port_key_capacity = port_key_default;
 
@@ -40,9 +41,9 @@ static port_key port_keys[port_key_room];
 
 /* The game has a key registered from the moment it makes or joins a system
    link lobby until it is back in the main menu, and none in its menus:
-   transport_security_register_key 0x7a920 is called for network_session_host 0x59bd0 (not
-   for a session of this machine alone, mode 0), for a join and for an
-   online match. This machine's address then stays (port_net_keep) */
+   transport_security_register_key 0x7a920 is called for network_session_host
+   0x59bd0 (not for a session of this machine alone, mode 0), for a join and for
+   an online match. This machine's address then stays (port_net_keep) */
 bool port_key_in_use(void)
 {
 	for (int i = 0; i < port_key_room; i++)
@@ -59,32 +60,25 @@ port_key *port_find_key(const XNKID *kid)
 	return NULL;
 }
 
-/* the state that lets a peer's request through (network_observer_answer_connect_request 0x785d0;
-   transport_security_get_connect_status 0x7acf0 hands the game 0 to 3 as they come); any other
-   value is "not connected" to it */
+/* the state that lets a peer's request through
+   (network_observer_answer_connect_request 0x785d0;
+   transport_security_get_connect_status 0x7acf0 hands the game 0 to 3 as they
+   come); any other value is "not connected" to it */
 const DWORD port_connected = 2;
 const DWORD port_not_connected = 0;
 
 /* ---- ports: game port p is host port p + base (online_host.h) ---- */
 
-unsigned port_port_get(const unsigned char *bytes) { return (unsigned)((bytes[0] << 8) | bytes[1]); }
-
-void port_port_set(unsigned char *bytes, unsigned port)
-{
-	bytes[0] = (unsigned char)(port >> 8);
-	bytes[1] = (unsigned char)port;
-}
-
 /* port 0 (any port) stays 0; false when the sum is not a port */
 bool port_add_base(port_net_address *plain, unsigned base)
 {
-	unsigned port = port_port_get(plain->port);
+	unsigned port = port_read_be16(plain->port);
 	if (!port)
 		return true;
 	port += base;
 	if (port > 0xffff)
 		return false;
-	port_port_set(plain->port, port);
+	port_write_be16(plain->port, port);
 	return true;
 }
 
@@ -99,11 +93,12 @@ typedef char port_xnaddr_size[sizeof(XNADDR) == 0x24 ? 1 : -1];
    so that a peer reaches the game's ports at the right host ports, abEnet
    (+0xa) is the machine's name (port_net_own), and abOnline (+0x10) begins
    with the machine's addresses on its other cards, up to four, zeros for
-   none. abEnet is the game's own name for the machine (transport_store_hardware_address
-   0x7ae70 keeps it; the game builds identifiers from it and finds itself
-   in session lists by it), so it must differ between any two copies of
-   the port that can reach each other. Returns false (and a zero address)
-   when the port has no host address; base_out gets the base either way. */
+   none. abEnet is the game's own name for the machine
+   (transport_store_hardware_address 0x7ae70 keeps it; the game builds
+   identifiers from it and finds itself in session lists by it), so it must
+   differ between any two copies of the port that can reach each other. Returns
+   false (and a zero address) when the port has no host address; base_out gets
+   the base either way. */
 const int port_address_name = 0xa;         /* abEnet */
 
 bool port_own_address(XNADDR *address, unsigned *base_out)
@@ -118,12 +113,12 @@ bool port_own_address(XNADDR *address, unsigned *base_out)
 	if (found)
 		return false;
 	memcpy(bytes, host, 4);
-	port_port_set(bytes + 8, base);
+	port_write_be16(bytes + 8, base);
 	port_net_own(bytes + port_address_name, bytes + port_address_others);
 	return true;
 }
 
-unsigned port_address_base(const XNADDR *address) { return port_port_get((const BYTE *)address + 8); }
+unsigned port_address_base(const XNADDR *address) { return port_read_be16((const BYTE *)address + 8); }
 
 /* the mark of the machine a datagram is for (online_host.h): made from
    the name and the base in its console address; never 0, which says
@@ -150,9 +145,10 @@ DWORD port_loopback(void)
    One for each peer the port knows: the peer's console address, the key
    it was last used with, and the secure address the game sees for it,
    0.x.y.z with x.y.z a counter that never hands out 0 or one in use, and
-   comes back to an old one only after 16 million others. transport_start_network_libraries asks the console's library for 40
-   (cfgSecRegMax). An association goes when the last registered key it was
-   used under is released, or at XNetCleanup.
+   comes back to an old one only after 16 million others.
+   transport_start_network_libraries asks the console's library for 40
+   (cfgSecRegMax). An association goes when the last registered key it was used
+   under is released, or at XNetCleanup.
 
    Any machine that has read a session's key off the network can send
    datagrams under it with any console address as the sender's, so what a
@@ -202,8 +198,8 @@ DWORD port_stored_address(const port_net_address *plain)
 }
 
 /* whether an address (as the game stores it) is one of the port's secure
-   ones: first byte 0, not all zero (transport_address_to_secure_xnet_ip's and transport_address_is_set
-   0x7af40's tests) */
+   ones: first byte 0, not all zero (transport_address_to_secure_xnet_ip's and
+   transport_address_is_set 0x7af40's tests) */
 static bool port_is_secure(DWORD address)
 {
 	return address != 0 && ((const BYTE *)&address)[0] == 0;
@@ -472,7 +468,7 @@ int port_ways(const XNADDR *address, unsigned game_port, port_net_address *ways)
 	}
 	for (int i = 0; i < count; i++)
 	{
-		port_port_set(ways[i].port, game_port);
+		port_write_be16(ways[i].port, game_port);
 		if (!port_add_base(&ways[i], base))
 			return 0;
 	}
@@ -529,7 +525,7 @@ int port_everybody(unsigned game_port, port_net_address *ways)
 		memset(way, 0, sizeof(*way));
 		way->family = PORT_NET_FAMILY_IPV4;
 		memcpy(way->address, entry ? entry->source : broadcasts[i].address, 4);
-		port_port_set(way->port, game_port);
+		port_write_be16(way->port, game_port);
 		if (port_add_base(way, entry ? port_address_base(&entry->address) : broadcasts[i].base))
 			kept++;
 	}
@@ -631,13 +627,14 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
 }
 
 /* ---- connections --------------------------------------------------------
-   transport_security_connect 0x7acc0 asks for a connection to a peer's secure address
-   and goes on only on 0; network_observer_channel_forget_address 0x784a0
-   makes the same call when it forgets an address and ignores the result.
-   The port's associations need nothing set up: a peer's secure address is
-   connected as long as its association is there, and so is 127.0.0.1, the
-   machine itself. Any other address cannot be connected, and its status
-   is 0 (network_observer_answer_connect_request 0x785d0 lets a request through only on 2). */
+   transport_security_connect 0x7acc0 asks for a connection to a peer's secure
+   address and goes on only on 0; network_observer_channel_forget_address
+   0x784a0 makes the same call when it forgets an address and ignores the
+   result. The port's associations need nothing set up: a peer's secure address
+   is connected as long as its association is there, and so is 127.0.0.1, the
+   machine itself. Any other address cannot be connected, and its status is 0
+   (network_observer_answer_connect_request 0x785d0 lets a request through only
+   on 2). */
 
 static bool port_connectable(IN_ADDR address)
 {
@@ -661,12 +658,14 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
 }
 
 /* ---- addresses ----------------------------------------------------------
-   - transport_title_address_update 0x7a9b0 asks for the title address until it gets one
-     (0 is "pending", 1 "none"), keeps it whole (g_transport_and_bandwidth_globals.title_xnet_address) and, when the
-     result has any of the bits 0x1c, keeps its host address byte-swapped
-     as the transport's own address; transport_store_hardware_address 0x7ae70 keeps abEnet.
-     The port's title address is its own console address (port_own_address)
-     with XNET_GET_XNADDR_STATIC (0x1c, the union the game tests), or none.
+   - transport_title_address_update 0x7a9b0 asks for the title address until it
+     gets one (0 is "pending", 1 "none"), keeps it whole
+     (g_transport_and_bandwidth_globals.title_xnet_address) and, when the result
+     has any of the bits 0x1c, keeps its host address byte-swapped as the
+     transport's own address; transport_store_hardware_address 0x7ae70 keeps
+     abEnet. The port's title address is its own console address
+     (port_own_address) with XNET_GET_XNADDR_STATIC (0x1c, the union the game
+     tests), or none.
    - transport_security_get_address 0x7adf0 turns a peer's console address
      and a registered key into the address it sends to, and network_session_join
      0x59e50 takes 127.0.0.1 from it as its own session: the machine's own
@@ -674,11 +673,11 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
      address (its association, made if there is none, now under this key).
      It fails for a key not registered, an address that names no one
      machine (port_is_machine), and when there is no room for another peer.
-   - transport_security_resolve_address 0x7ab60 turns a sender's secure address back into the
-     console address and key identifier (then looks for that key in the
-     game's registry, and compares the console address whole with the one
-     the peer's channel holds): the association's. It fails, clearing
-     both, for any address that is not a known secure one. */
+   - transport_security_resolve_address 0x7ab60 turns a sender's secure address
+     back into the console address and key identifier (then looks for that key
+     in the game's registry, and compares the console address whole with the one
+     the peer's channel holds): the association's. It fails, clearing both, for
+     any address that is not a known secure one. */
 
 DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 {

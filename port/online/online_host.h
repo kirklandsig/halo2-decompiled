@@ -1,13 +1,13 @@
 /* port: the boundary between the port's native networking and the host's
    sockets. The game's side (online_native.h; built as a game file is built)
-   defines the console calls the game makes and translates the console's constants and
-   address bytes into the plain forms below. The host side (host code) reads
-   the port's settings (online_host.c) and carries the calls out on the
-   host's own sockets (online_host_posix.c or online_host_windows.c), and
+   defines the console calls the game makes and translates the console's
+   constants and address bytes into the plain forms below. The host side (host
+   code) reads the port's settings (online_host.c) and carries the calls out on
+   the host's own sockets (online_host_posix.c or online_host_windows.c), and
    has the headset (voice_headset.c); every call here means the same on every
-   host. Neither side sees the other's headers: the console's socket names
-   and the host's are the same words with different values, so they cannot
-   share a file.
+   host. Neither side sees the other's headers: the console's socket names and
+   the host's are the same words with different values, so they cannot share a
+   file.
 
    Every function here is a plain C call with the cdecl convention written
    out, since the port's compiler gives game files the fastcall default. Only
@@ -145,13 +145,13 @@ int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
    game_port (address: the host's port, the base added), with the host's
    reason, read from the calling thread's last failure, which it leaves as
    it was. The game reads no reason from a failed bind
-   (transport_endpoint_open_at_local_address 0xb4ed0), and network_link_open 0x92bf0 then closes
-   the link's other ports and keeps the link closed, with nothing on the
-   screen; so a copy whose ports another program holds would otherwise
-   say nothing (the game's side calls it for the game's ports and the
-   port's own probe port). It is one line for as long as the same set of
-   ports is refused for the same reason, however often they are tried, and
-   one more once the port, or a whole set, is this copy's after all. */
+   (transport_endpoint_open_at_local_address 0xb4ed0), and network_link_open
+   0x92bf0 then closes the link's other ports and keeps the link closed, with
+   nothing on the screen; so a copy whose ports another program holds would
+   otherwise say nothing (the game's side calls it for the game's ports and the
+   port's own probe port). It is one line for as long as the same set of ports
+   is refused for the same reason, however often they are tried, and one more
+   once the port, or a whole set, is this copy's after all. */
 void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address);
 /* how many such refusals this process has told of (for the tests) */
 unsigned long PORT_NET_CALL port_net_bind_reports(void);
@@ -329,14 +329,14 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
    the call itself, and B, C and D those of the calls that led to it, as
    far as the frame pointer chain goes (at most four); the run's image map
    names the game functions. FRAME is the stand-in's own frame
-   (__builtin_frame_address(0)): the game's files are built without
-   optimisation, so every function keeps a frame pointer, and each link is
-   taken only when it lies above the one before and less than 64 KB from
-   it. COUNT is this call's number for that function, and MS the time since
-   the first line. A function's first 16 calls each write a line, and after
-   them every call whose number is a power of two, so a call the game makes
-   every frame does not flood the output. Without the setting nothing is
-   written and the chain is never read. */
+   (__builtin_frame_address(0)): the game's files are built with frame
+   pointers, optimised or not (port/link.py), and each link is taken only
+   when it lies above the one before and less than 64 KB from it. COUNT is
+   this call's number for that function, and MS the time since the first
+   line. A function's first 16 calls each write a line, and after them every
+   call whose number is a power of two, so a call the game makes every frame
+   does not flood the output. Without the setting nothing is written and the
+   chain is never read. */
 void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count);
 
 /* The datagram trace, for finding where a join or a session's traffic
@@ -357,9 +357,9 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    the host's socket number; KIND the header's kind (plain, secure,
    qos-probe, qos-reply, hello, or its number); LENGTH the game's bytes after the
    header; PORT the host's port (the game port plus the base of the copy
-   at that end); HEAD the first 16 of the game's bytes in hex; MS the time since the first line of either trace.
-   A send that fails says so after the length. Without the setting nothing
-   is written. */
+   at that end); HEAD the first 16 of the game's bytes in hex; MS the time since
+   the first line of either trace. A send that fails says so after the length.
+   Without the setting nothing is written. */
 #define PORT_NET_TRACE_SEND 0
 #define PORT_NET_TRACE_RECEIVE 1
 #define PORT_NET_TRACE_DROP_HEADER 2      /* no port header */
@@ -495,15 +495,15 @@ void PORT_NET_CALL port_voice_headset_anew(unsigned int talker);
 
 /* the speakers: the engine's port 4, which the game turns on
    for a talker with playback priority 0 and off with -1, and gives the
-   talker's mix bins for (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590,
-   voice_talker_set_headset_listeners). The host side passes both on to the sound device's
-   voice source (port/sound/voice_source.h) and feeds it every frame of a
-   talker's that carries speech (port_voice_play), decoded, and the frames
-   of voice mail played on the speakers as talker PORT_VOICE_MAIL_EAR +
-   the port. A frame of the scripted headset carries no speech and is not
-   fed. The talker is the game's (0 to 15); bins is the game's mix bin
-   list, a count and a pointer to that many pairs of a bin and a volume
-   in hundredths of a decibel, or NULL */
+   talker's mix bins for (voice_talker_apply_routes 0x57eb0,
+   voice_talker_set_speaker_mix 0x58590, voice_talker_set_headset_listeners).
+   The host side passes both on to the sound device's voice source
+   (port/sound/voice_source.h) and feeds it every frame of a talker's that
+   carries speech (port_voice_play), decoded, and the frames of voice mail
+   played on the speakers as talker PORT_VOICE_MAIL_EAR + the port. A frame of
+   the scripted headset carries no speech and is not fed. The talker is the
+   game's (0 to 15); bins is the game's mix bin list, a count and a pointer to
+   that many pairs of a bin and a volume in hundredths of a decibel, or NULL */
 #define PORT_VOICE_SPEAKERS 4
 void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins);
 void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on);

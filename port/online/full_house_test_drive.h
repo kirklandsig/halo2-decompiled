@@ -13,6 +13,8 @@
    The copies write who sits where (full_house_test_board.h) and which vehicles
    jump on their screens (full_house_test_jumps.h), and the results of the game
    have who killed whom: the script compares them. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_DRIVE_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_DRIVE_H
 
 enum
 {
@@ -242,3 +244,5 @@ static void drive_ends(void)
 	drive_frames = drive_fires = drive_puts = 0;
 	memset(drive_local, 0, sizeof(drive_local));
 }
+
+#endif

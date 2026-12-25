@@ -1,6 +1,5 @@
 """The planner: ways over a level's floors, by its own process on a made-up map file, and by hand on made-up floors."""
 import argparse
-import contextlib
 import fcntl
 import math
 import os
@@ -11,13 +10,12 @@ import time
 
 import planner
 import menu_fight
-from driver.levels import later
 from planner import client
 from planner.floors import DROP, JUMP, MARGIN, OVER, UNDER, Floors, Frame, Region, movement
 from planner.map_file import MapFile
 from planner.search import Grid, Search, off_box, off_point, within
 from tests.common import check, load_drive, scratch
-from tests.worlds import MadeUpMap
+from tests.worlds import MadeUpMap, made_up_level
 
 AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 WORLD = Frame((10.0, 20.0, 5.0), math.radians(90.0)).world          # the made-up map's start
@@ -31,20 +29,6 @@ def made_up_map(name):
     with open(os.path.join(folder, "maps", "made-up"), "wb") as f:
         f.write(MadeUpMap().data)
     return folder, os.path.join(folder, "grids")
-
-
-@contextlib.contextmanager
-def level_of(count, **about):
-    """What driver/levels/later.py has of a level, for as long as a check goes on."""
-    before = later.LEVELS.get(count)
-    later.LEVELS[count] = about
-    try:
-        yield
-    finally:
-        if before is None:
-            del later.LEVELS[count]
-        else:
-            later.LEVELS[count] = before
 
 
 @check
@@ -83,7 +67,7 @@ def answers_of_the_process():
     held = WORLD((1.5, 1.5, 0.0))
     one, = answers({"at": START, "point": WORLD((3.5, -1.5, 0.0)), "held": [held]})
     assert one["end"] == "there" and os.stat(path).st_mtime_ns == before, one
-    with level_of(3, machines={0: (7,)}):
+    with made_up_level(dict(machines={0: (7,)}), 3):
         assert Floors(folder, 3).answer({"at": START, "point": WORLD((11.5, 0.0, 1.0)),
                                          "structure": 0})["end"] == "there"
 
@@ -143,18 +127,18 @@ def planner_whose_run_is_gone():
     part = os.path.join(early, "3.8.pickle")
     with open(part + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        run_ = subprocess.Popen([sys.executable, "-c", "import subprocess, sys\np = "
+        run = subprocess.Popen([sys.executable, "-c", "import subprocess, sys\np = "
                                  "subprocess.Popen(sys.argv[1:])\nprint(p.pid, flush=True)\nsys.stdin.read()",
                                  sys.executable, os.path.join(planner.HERE, "serve.py"), "--lay", "8", "--data", folder,
                                  "--volumes", "3", "--grids", early],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        layer = int(run_.stdout.readline())
+        layer = int(run.stdout.readline())
         time.sleep(1.0)
         with open("%s.%d" % (part, layer), "w") as f:
             f.write("unfinished")
         assert os.path.exists("/proc/%d" % layer)
-        run_.stdin.close()
-        run_.wait(20)
+        run.stdin.close()
+        run.wait(20)
         until = time.time() + 20.0
         while os.path.exists("%s.%d" % (part, layer)) and time.time() < until:
             time.sleep(0.1)
@@ -162,6 +146,7 @@ def planner_whose_run_is_gone():
 
 
 # ---- on floors made by hand
+
 
 def grid_of(floors, solid=None):
     """A grid of columns that are made by hand, {(x, y): (height, ...)}, for a unit that moves as in the later
@@ -234,9 +219,9 @@ def columns_and_switches():
     grid = grid_of(floors)
     level, at, to, low, high = by_hand(grid), *(grid.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
     q = {"at": at, "point": to, "structure": 0}
-    with level_of(5):
+    with made_up_level({}, 5):
         assert level.answer(q)["end"] == "near", level.answer(q)
-    with level_of(5, carried={0: ((low, high),)}):
+    with made_up_level(dict(carried={0: ((low, high),)}), 5):
         got = level.answer(q)
         up = [i for i, p in enumerate(got["way"]) if p[3] == "carried"]
         assert got["end"] == "there" and len(up) == 1 and math.dist(got["way"][up[0]][:3], high) < 0.3, got
@@ -255,7 +240,7 @@ def columns_and_switches():
                                                         if left(at) == off_box(b)(at))) or way(start, left)
         return got
     level.search = noted
-    with level_of(5):
+    with made_up_level({}, 5):
         for goal, switches, end, order in ((1, (2,), ("switch", 2), [2]), (1, (3, 2), ("switch", 2), [3, 2]),
                                            (1, (3,), ("near", 1), [3, 1]), (2, (3,), ("there", 2), [2]),
                                            (4, (2,), ("near", 4), [4])):
@@ -292,13 +277,14 @@ def footing_by_the_ground():
     up = here[:2] + (1.5,)
     d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
     d.s.update(later=5, goal=0)
-    with level_of(5, goals=("up",)):
+    with made_up_level(dict(goals=("up",)), 5):
         assert all(d.later_footing(up, math.radians(a), 0.6) for a in (0, 180))
-    with level_of(5, goals=("up",), edges=("up",)):
+    with made_up_level(dict(goals=("up",), edges=("up",)), 5):
         assert [d.later_footing(up, math.radians(a), 0.6) for a in (0, 180)] == [True, False]
 
 
 # ---- what a structure's floors are laid out in
+
 
 @check
 def region_of_a_structure():
@@ -317,7 +303,7 @@ def region_of_a_structure():
     assert level.region(1) == whole and level.region(1, inside) == round_them(0.0, 52.0, 0.0, 2.0, 0.0, 2.0)
     assert level.region(1, (-20.0, 15.0, -9.0, 9.0, -5.0, 9.0)) == whole and \
             level.region(1, (-20.0, 2000.0, -9.0, 99.0, -5.0, 999.0)) == whole
-    with level_of(5, near={1: (6, 7)}):
+    with made_up_level(dict(near={1: (6, 7)}), 5):
         assert level.region(1, inside) == round_them(900.0, 912.0, 40.0, 42.0, 700.0, 702.0)
 
 

@@ -74,8 +74,8 @@ WORLD_WAYS = {
     "yard7": [(-2.7, 58.0, 20.0), (-3.1, 61.4, 20.0), (-3.3, 63.7, 20.0), (-1.5, 66.5, 20.0), YARD],
     4022: [YARD, (-1.5, 66.5, 20.0), (-3.3, 63.7, 20.0), (-3.1, 58.9, 20.0), (-2.7, 50.0, 20.0), (-2.9, 47.0, 20.0),
            (-2.8, 44.6, 20.0), (-0.5, 44.3, 20.0), (0.0, 43.2, 20.0), (0.2, 42.2, 20.0), (1.4, 41.2, 20.0)],
-    # (the room between two doors, where another structure is loaded and script 208 frees the south one, 356; a passage; and round the core by
-    # the west ramp to its south door)
+    # (the room between two doors, where another structure is loaded and script 208 frees the south one, 356; a passage;
+    # and round the core by the west ramp to its south door)
     "door7": [(0.2, 42.2, 20.0), (1.4, 41.2, 20.0), (1.8, 39.6, 20.0), DOOR],
     4024: [DOOR, (0.9, 38.1, 20.0), (0.1, 37.1, 20.0), (0.1, 34.0, 20.0), (0.1, 30.0, 20.0)],
     4026: [(0.1, 30.0, 20.0), (0.1, 24.1, 20.0), (-3.0, 20.7, 20.0), (-6.1, 17.3, 20.0), (-6.7, 15.9, 20.0),
@@ -88,7 +88,8 @@ WORLD_WAYS = {
     4032: [(-8.1, -15.7, 25.0), (-5.5, -16.2, 25.0), (-4.1, -16.5, 25.0), (-2.3, -18.1, 25.0), (-1.1, -17.3, 25.0),
            (-0.7, -16.7, 25.0), (-1.1, -14.9, 25.0)],
     "core7": [(-1.1, -14.9, 25.0), (-1.9, -13.6, 25.0), (-1.3, -12.9, 25.0), CORE_DOOR],
-    # (from where the core's scene puts the unit up two ramps to volume 35: round a curb at the first one's foot and a post between them)
+    # (from where the core's scene puts the unit up two ramps to volume 35: round a curb at the first one's foot and a
+    # post between them)
     4035: [(-0.1, 7.5, 24.5), (0.9, 6.3, 24.5), (0.9, 1.1, 24.5), (0.4, -4.3, 25.0), (0.95, -4.4, 25.0),
            (3.1, -3.7, 26.05), (4.3, -2.1, 27.0), (4.1, -1.1, 27.45), (3.5, -0.7, 27.5), (1.5, -1.3, 27.5),
            (-1.5, -1.3, 27.5), (-4.1, 0.9, 27.5), (-4.3, 1.1, 27.55), (-3.7, 3.1, 28.55),

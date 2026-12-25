@@ -3,9 +3,9 @@
    between outputs to avoid a thread exit racing process exit under Wine. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
+#include "clock_follow.h"
 #include "urgent.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
-#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,31 +38,9 @@ enum { look_ms = 50 };
 /* A host that failed is tried again this often. */
 enum { reopen_ms = 1000 };
 
-/* Follow the card's clock by watching how much sound waits in the queue
-   and in the host. Persistent drift calls for dropping or repeating a few
-   frames. A jump in the host alone can mean a switch to a device with a
-   different delay. In that case move the target with it. */
-enum { follow_window_frames = 5 * sound_output_rate, follow_most_per_write = 2 };
-static const double follow_gain = 0.1; /* frames a second for each frame of distance */
-static const double follow_jump = 1.5;
-struct follow {
-    int settled;            /* the level to keep is known */
-    double level;           /* that level, in frames */
-    double queued, held;    /* this window's levels, added up: the queue's part and the host's */
-    unsigned long samples;  /* how many */
-    unsigned long frames;   /* the frames handed on in this window */
-    int strikes;            /* windows running beyond the start: + the level grew, - it fell */
-    int active;
-    double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
-    double owed;            /* left out (+) or repeated (-) still to come */
-    struct follow_parts { double queued, held; } past[2]; /* the last two windows' means, the older first */
-    int known;              /* how many of them there are */
-    int moved;              /* the device's own delay changed: the next window says to what */
-    double before;          /* the host's part before that */
-};
 static int follow_on;
-static int skipped; /* the oldest frames gave way: the level starts again */
-static unsigned long left_out, repeated;
+static int frames_gave_way; /* the oldest ones did: the following starts again */
+static unsigned long drift_left_out, drift_repeated;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t wake = PTHREAD_COND_INITIALIZER; /* frames, the close, an output or a call, for the thread */
@@ -80,8 +58,10 @@ static int closing, failed, finished;
 static void (*call)(const char *); /* a call for the thread to make, until it has come back */
 static const char *call_name;
 static int answered;       /* it has */
-static int left;           /* the thread was given up on in a host's call: what it holds is its own to give back */
-static int late;           /* the game went on before the call came back: its queue is there and waits for a host */
+/* The thread was given up on in a host's call: what it holds is its own to give back. */
+static int thread_abandoned;
+/* The game went on before the call came back: its queue is there and waits for a host. */
+static int open_pending;
 static int starved; /* the thread waits for frames: the next write wakes it */
 /* How far the host plays behind the mixer (sound_host_behind), in frames. The
    thread looks after each write a host takes; the mean moves a part of the
@@ -90,13 +70,6 @@ static int starved; /* the thread waits for frames: the next write wakes it */
 enum { behind_parts = 50 };
 static double behind;
 static unsigned long underruns, dropped, stops;
-
-/* Microseconds, so no time needs a 64-bit division. */
-static uint64_t monotonic_us(void)
-{
-    struct timespec now = port_monotonic_time();
-    return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
-}
 
 static void add(unsigned long *counter, unsigned long amount)
 {
@@ -112,8 +85,8 @@ static unsigned long frames_us(unsigned long frames)
 
 /* A short sleep with the lock given up. The waits here are made of these,
    timed on the monotonic clock: a wait on a condition ends by the wall
-   clock, so one the user set back in the middle held the sound, or the
-   close, for as long as it was set back. */
+   clock, and setting that back in the middle would hold the sound, or the
+   close, for as long. */
 static void rest(unsigned long us)
 {
     const struct timespec pause = {0, (long)us * 1000};
@@ -125,10 +98,10 @@ static void rest(unsigned long us)
 /* Until the thread sets DONE, US at most: whether it did (under the lock). */
 static int wait_for(const int *done, unsigned long us)
 {
-    uint64_t before = monotonic_us();
+    uint64_t before = port_monotonic_us();
     for (unsigned long waited = 0; !*done && waited < us;) {
         rest(1000);
-        uint64_t now = monotonic_us();
+        uint64_t now = port_monotonic_us();
         waited += now - before < look_ms * 1000 ? (unsigned long)(now - before) : look_ms * 1000ul;
         before = now;
     }
@@ -140,7 +113,7 @@ static int wait_for(const int *done, unsigned long us)
    before it, one after another, before that. */
 static unsigned long oldest_age_us(void)
 {
-    uint64_t since = monotonic_us() - newest_us;
+    uint64_t since = port_monotonic_us() - newest_us;
     return (since > 1000000000u ? 1000000000ul : (unsigned long)since) + frames_us(count);
 }
 
@@ -150,57 +123,7 @@ static void drop_oldest(unsigned frames)
     first = (first + frames) % capacity;
     count -= frames;
     add(&dropped, frames);
-    skipped = 1;
-}
-
-static void follow_restart(struct follow *f)
-{
-    memset(f, 0, sizeof(*f));
-}
-
-/* The end of a window: its mean level is the level to keep, or is held
-   against it (under the lock). */
-static void follow_window(struct follow *f)
-{
-    double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
-    double jump = follow_jump * f->frames * follow_most_per_write / sound_host_period;
-    struct follow_parts now = {f->queued / f->samples, f->held / f->samples};
-    double level = now.queued + now.held;
-    f->queued = f->held = 0;
-    f->samples = f->frames = 0;
-    if (f->moved) {
-        f->level += now.held - f->before;
-        f->moved = f->known = 0;
-    } else if (f->known) {
-        const struct follow_parts *then = &f->past[2 - f->known];
-        double by = fabs(now.held - then->held);
-        if (by > jump && fabs(now.queued - then->queued) < by / 2) {
-            f->before = then->held;
-            f->moved = 1;
-            return;
-        }
-    }
-    f->past[0] = f->past[1];
-    f->past[1] = now;
-    f->known += f->known < 2;
-    if (!f->settled) {
-        f->level = level;
-        f->settled = 1;
-        return;
-    }
-    double off = level - f->level, distance = off < 0 ? -off : off;
-    if (!f->active) {
-        int way = distance <= start ? 0 : off > 0 ? 1 : -1;
-        if (!way || (way > 0) != (f->strikes > 0))
-            f->strikes = way;
-        else
-            f->strikes += way;
-        f->active = f->strikes >= 2 || f->strikes <= -2;
-    } else if (distance < start / 2) {
-        f->active = f->strikes = 0;
-        f->owed = 0;
-    }
-    f->rate = f->active ? (off > 0 ? 1 : -1) * (distance - start / 2) * follow_gain / sound_output_rate : 0;
+    frames_gave_way = 1;
 }
 
 /* Takes in frames from the head of the queue into chunk as out frames:
@@ -230,9 +153,9 @@ static void gather(int16_t *chunk, unsigned in, unsigned out)
     }
     memcpy(chunk + width * made, from + width * start, (in - start) * width * sizeof(*chunk));
     if (in > out)
-        add(&left_out, changes);
+        add(&drift_left_out, changes);
     else
-        add(&repeated, changes);
+        add(&drift_repeated, changes);
 }
 
 void sound_host_underrun(void)
@@ -247,29 +170,27 @@ void sound_host_underrun(void)
    what is queued and what the host holds, and as the newest frame is old. */
 static void look_behind(unsigned host_has)
 {
-    double age = (monotonic_us() - newest_us) * (sound_output_rate / 1e6);
+    double age = (port_monotonic_us() - newest_us) * (sound_output_rate / 1e6);
     behind += (count + host_has + age - behind) / behind_parts;
 }
 
 unsigned sound_host_behind(void)
 {
     pthread_mutex_lock(&lock);
-    unsigned frames = host || late ? (unsigned)(behind + 0.5) : 0;
+    unsigned frames = host || open_pending ? (unsigned)(behind + 0.5) : 0;
     pthread_mutex_unlock(&lock);
     return frames;
 }
 
-/* The host failed a write: its device went away, or its server ended, or
-   none opened yet (an output whose library is here starts all the same,
-   and waits); or it
-   opened after the game had stopped waiting for it. The output is closed
-   and opened again, every reopen_ms until the host takes it, so the game
-   has its sound back when the host does; the queue takes the mixer's
-   frames meanwhile and keeps the newest. The open goes by the channels the
-   queue has: a host that opened late did it with its own answer, which the
-   game no longer goes by. 0 when the close came first, or for an output
-   that cannot be opened again: the mixer's next write then ends it (under
-   the lock, given up for the host's calls). */
+/* Closes the output and opens it again, every reopen_ms until the host
+   takes it. That is needed when a write failed (the device went away, or
+   the server ended), when no host has opened yet (an output whose library
+   is here starts all the same, and waits), and when one opened after the
+   game had stopped waiting for it. The queue takes the mixer's frames
+   meanwhile and keeps the newest. The open goes by the channels the queue
+   has, and not by a late host's own answer. 0 when the close came first, or
+   for an output that cannot be opened again: the mixer's next write then
+   ends it (under the lock, given up for the host's calls). */
 static int reopen(const struct sound_host *output)
 {
     int opened = 0;
@@ -301,31 +222,14 @@ static int lead_ready(unsigned long lead_us)
     return 0;
 }
 
-/* Positive change skips frames, negative change repeats them. */
-static unsigned prepare_chunk(struct follow *follow, int16_t *chunk)
+/* The next write's frames, at most a host write's, with a few left out or
+   repeated where the device's clock asks for it (under the lock). */
+static unsigned prepare_chunk(struct clock_follow *follow, int16_t *chunk)
 {
-    unsigned frames = count < sound_host_period ? count : sound_host_period;
-    int change = 0;
-    if (follow->active) {
-        follow->owed += follow->rate * frames;
-        if (follow->owed > 2 * follow_most_per_write)
-            follow->owed = 2 * follow_most_per_write;
-        if (follow->owed < -2 * follow_most_per_write)
-            follow->owed = -2 * follow_most_per_write;
-        change = follow->owed >= follow_most_per_write ? follow_most_per_write
-               : follow->owed <= -follow_most_per_write ? -follow_most_per_write
-               : (int)follow->owed;
-        unsigned most = (unsigned)(sound_host_period + change), changes = change < 0 ? -change : change;
-        unsigned in = count < most ? count : most;
-        if (change && in > changes) {
-            follow->owed -= change;
-            frames = in - change;
-        } else {
-            change = 0;
-        }
-    }
-    gather(chunk, frames + change, frames);
-    return frames;
+    int change = sound_follow_change(follow, count);
+    unsigned most = (unsigned)(sound_host_period + change), in = count < most ? count : most;
+    gather(chunk, in, in - change);
+    return in - change;
 }
 
 enum silence_notice { no_loss, silent, recovered };
@@ -363,7 +267,7 @@ struct serving {
     enum silence_notice silence;     /* what was said of a time without sound */
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
-    struct follow follow;
+    struct clock_follow follow;
 };
 
 static int reopen_served(struct serving *now)
@@ -378,15 +282,15 @@ static int reopen_served(struct serving *now)
    not tell so itself, the queue counts the underrun. */
 static int wait_for_frames(struct serving *now)
 {
-    uint64_t idle = count ? 0 : monotonic_us();
+    uint64_t idle = count ? 0 : port_monotonic_us();
     while (!count && !closing) {
         starved = 1;
         pthread_cond_wait(&wake, &lock);
         starved = 0;
     }
-    if (!count || left)
+    if (!count || thread_abandoned)
         return 0;
-    if (idle && monotonic_us() - idle > frames_us(now->output->reserve) + idle_margin_us) {
+    if (idle && port_monotonic_us() - idle > frames_us(now->output->reserve) + idle_margin_us) {
         if (now->output->held && now->streamed >= now->output->held)
             add(&underruns, 1);
         now->streamed = 0;
@@ -395,44 +299,32 @@ static int wait_for_frames(struct serving *now)
     return 1;
 }
 
-/* What was queued here and held by the host after a write, for the clock's
-   next window. */
-static void follow_sample(struct follow *follow, unsigned frames, unsigned host_has)
-{
-    follow->queued += count;
-    follow->held += host_has;
-    ++follow->samples;
-    follow->frames += frames;
-    if (follow->frames >= (4ul * lead > follow_window_frames ? 4ul * lead : follow_window_frames))
-        follow_window(follow);
-}
-
 /* Serve one output under the queue lock. On close, drain without waiting
    for the lead and let the device finish the frames it has taken. */
 static void serve(void)
 {
     int16_t chunk[sound_output_most * sound_host_period];
     unsigned long lead_us = frames_us(lead);
-    struct serving now = {.output = host, .silence = late ? silent : no_loss, .holding = 1};
-    int open = !late;
-    late = 0;
+    struct serving now = {.output = host, .silence = open_pending ? silent : no_loss, .holding = 1};
+    int open = !open_pending;
+    open_pending = 0;
     if (!open) /* a host that opened late is opened once more */
         open = reopen_served(&now);
-    follow_restart(&now.follow);
+    sound_follow_restart(&now.follow);
     while (open && wait_for_frames(&now)) {
         if (now.holding && !closing) {
             if (!lead_ready(lead_us))
                 continue;
             now.holding = 0;
-            follow_restart(&now.follow);
+            sound_follow_restart(&now.follow);
         }
-        if (skipped) {
+        if (frames_gave_way) {
             /* the oldest frames gave way: the level starts again (a host
                that ran dry while it was fed, its thread or write held up,
                keeps its level: no frame was lost, and the device is only
                behind by the time it was dry) */
-            skipped = 0;
-            follow_restart(&now.follow);
+            frames_gave_way = 0;
+            sound_follow_restart(&now.follow);
         }
         unsigned frames = prepare_chunk(&now.follow, chunk);
         unsigned host_has;
@@ -448,10 +340,10 @@ static void serve(void)
             continue;
         look_behind(now.output->holding && host_has != sound_host_unknown ? host_has : now.output->reserve);
         if (follow_on && host_has != sound_host_unknown)
-            follow_sample(&now.follow, frames, host_has);
+            sound_follow_look(&now.follow, lead, count, host_has, frames);
     }
     if (open) {
-        int played = !left;
+        int played = !thread_abandoned;
         pthread_mutex_unlock(&lock);
         now.output->finish(played);
         pthread_mutex_lock(&lock);
@@ -491,9 +383,9 @@ static void *feed(void *unused)
             pthread_mutex_lock(&lock);
             call = NULL;
             answered = 1;
-            closing |= left; /* nobody took the output it opened */
-            if (late && !host) { /* it opened none: the mixer's next write ends the queue */
-                late = 0;
+            closing |= thread_abandoned; /* nobody took the output it opened */
+            if (open_pending && !host) { /* it opened none: the mixer's next write ends the queue */
+                open_pending = 0;
                 failed = finished = 1;
             }
         }
@@ -501,9 +393,9 @@ static void *feed(void *unused)
             served = outputs;
             serve();
         }
-        if (left) {
+        if (thread_abandoned) {
             clear_output();
-            left = 0;
+            thread_abandoned = 0;
         }
     }
     return NULL;
@@ -555,8 +447,8 @@ static int make_queue(unsigned samples)
     newest_us = 0;
     behind = lead;
     closing = failed = finished = starved = 0;
-    underruns = dropped = left_out = repeated = stops = 0;
-    skipped = 0;
+    underruns = dropped = drift_left_out = drift_repeated = stops = 0;
+    frames_gave_way = 0;
     follow_on = follow;
     return ring != NULL;
 }
@@ -571,16 +463,16 @@ int sound_host_call(void (*function)(const char *), const char *name, unsigned c
     pthread_mutex_lock(&lock);
     int came = 0;
     *later = NULL;
-    if (!left && !host && thread_runs()) {
+    if (!thread_abandoned && !host && thread_runs()) {
         call = function;
         call_name = name;
         answered = 0;
         pthread_cond_signal(&wake);
         came = wait_for(&answered, call_patience_ms * 1000ul);
         if (!came) {
-            late = make_queue(channels);
-            left = !late;
-            if (late)
+            open_pending = make_queue(channels);
+            thread_abandoned = !open_pending;
+            if (open_pending)
                 *later = &queue;
         }
     }
@@ -610,7 +502,7 @@ static int queue_write(const int16_t *samples, unsigned frames)
         memcpy(ring + width * end, samples, part * width * sizeof(*ring));
         memcpy(ring, samples + width * part, (frames - part) * width * sizeof(*ring));
         count += frames;
-        newest_us = monotonic_us();
+        newest_us = port_monotonic_us();
         if (starved)
             pthread_cond_signal(&wake);
     }
@@ -630,11 +522,11 @@ static void queue_close(void)
     pthread_cond_signal(&wake);
     /* (a call still out has nothing of this queue's to play: not waited for) */
     int done = name ? wait_for(&finished, close_grace_ms * 1000ul + frames_us(count + host->reserve)) : finished;
-    unsigned long lost = underruns, gone = dropped, out = left_out, again = repeated, stopped = stops;
+    unsigned long lost = underruns, gone = dropped, out = drift_left_out, again = drift_repeated, stopped = stops;
     if (done || !name)
         clear_output();
-    left = !done;
-    late = 0;
+    thread_abandoned = !done;
+    open_pending = 0;
     pthread_mutex_unlock(&lock);
     if (!name)
         return;
@@ -649,16 +541,11 @@ static void queue_close(void)
         fprintf(stderr, "sound: %s output: the host stopped %lu times\n", name, stopped);
 }
 
-const struct sound_sink *sound_host_start(const struct sound_host *output)
-{
-    return sound_host_start_reopening(output, NULL);
-}
-
-const struct sound_sink *sound_host_start_reopening(const struct sound_host *output, int (*again)(void))
+const struct sound_sink *sound_host_start(const struct sound_host *output, int (*again)(void))
 {
     pthread_mutex_lock(&lock);
-    /* (late: the queue is there, and the mixer writes to it) */
-    int started = !left && !host && (late || (thread_runs() && make_queue(sound_output_channels())));
+    /* (with an open pending the queue is there, and the mixer writes to it) */
+    int started = !thread_abandoned && !host && (open_pending || (thread_runs() && make_queue(sound_output_channels())));
     if (started) {
         host = output;
         open_again = again;

@@ -26,14 +26,15 @@ ip command and the port's compiler. Output: build/port/changing-network/.
 Exit status 0 when every part passes."""
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
+import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 WAITING = ["cards", "tunnel", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles", "taken"]
 MEASURING = ["flood", "drown", "probes"]
@@ -44,9 +45,6 @@ PART_SECONDS = 120
 
 def build(online, out):
     """The test program, built as build_test.py builds the native test."""
-    spec = importlib.util.spec_from_file_location("online_build_test", os.path.join(HERE, "build_test.py"))
-    build_test = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build_test)
     probe = build_test.load_probe(ROOT)
     like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
     os.makedirs(out, exist_ok=True)

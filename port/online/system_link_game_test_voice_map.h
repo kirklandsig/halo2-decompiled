@@ -1,14 +1,16 @@
 /* port: the system link game test: voice mail, and talk in the map.
-   system_link_game_test.cpp includes this file and nothing else does. */
+   full_house_test.cpp includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAP_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_VOICE_MAP_H
 
 /* voice mail on the host after the lobby's talk, through the game's own
    calls in the order the voice message screen makes them
-   (c_voice_message_record_screen, voice_message_record_screen.cpp: v18 0x2c9285 gives
-   the port the voice mail mode, record 0x2c9532, stop_recording 0x2c95ac,
-   play 0x2c961d, stop_playing 0x2c9677, v2 0x2c93a7 gives the mode back)
-   and the send list's test of the message (voice_data_is_wave 0x53db0,
-   c_xbox_live_message_send_list::send 0x2b7e69). The screen itself needs
-   Xbox Live; its calls do not. */
+   (c_voice_message_record_screen, voice_message_record_screen.cpp: v18 0x2c9285
+   gives the port the voice mail mode, record 0x2c9532, stop_recording 0x2c95ac,
+   play 0x2c961d, stop_playing 0x2c9677, v2 0x2c93a7 gives the mode back) and
+   the send list's test of the message (voice_data_is_wave 0x53db0,
+   c_xbox_live_message_send_list::send 0x2b7e69). The screen itself needs Xbox
+   Live; its calls do not. */
 void voice_set_port_mode(long port, long mode);
 long voice_get_port_mode(long port);
 bool __stdcall voice_mail_is_active(long port);
@@ -147,6 +149,99 @@ static bool voice_place_apart(long player, long talker, const real *target, real
 	return true;
 }
 
+/* the ground at a whole distance from the talker, by an angle; it may be higher
+   or lower than the talker: twice, the distance across that makes the whole
+   distance the wanted one. False when there is none, or an edge beside it: a
+   unit put at an edge stands with its middle over the drop (a slope of up to a
+   third is taken) */
+static bool voice_ground(const real *centre, double angle, real wanted, real *place)
+{
+	real across = wanted, z = centre[2];
+	for (int pass = 0; pass < 3; pass++)
+	{
+		place[0] = centre[0] + (real)cos(angle) * across;
+		place[1] = centre[1] + (real)sin(angle) * across;
+		if (!ground_at(place[0], place[1], centre[2] + 2.0f, &z) && !ground_at(place[0], place[1], centre[2] - 2.0f, &z))
+			return false;
+		real rise = z - centre[2];
+		if (fabsf(rise) >= wanted)
+			return false;
+		across = sqrtf(wanted * wanted - rise * rise);
+	}
+	place[0] = centre[0] + (real)cos(angle) * across;
+	place[1] = centre[1] + (real)sin(angle) * across;
+	real ground = z;
+	if (!ground_at(place[0], place[1], z + 0.5f, &ground) || fabsf(ground - z) > 0.3f)
+		return false;
+	place[2] = ground;
+	for (int corner = 0; corner < 4; corner++)
+	{
+		real beside = ground;
+		if (!ground_at(place[0] + ((corner & 1) ? 0.4f : -0.4f), place[1] + ((corner & 2) ? 0.4f : -0.4f), ground + 0.5f, &beside) ||
+			fabsf(beside - ground) > 0.35f)
+			return false;
+	}
+	return true;
+}
+
+/* the places a turn gave out already */
+struct s_voice_places
+{
+	real given[SAMPLED_PLAYERS][3];
+	long count;
+};
+
+/* a player on foot goes to the edge of the talker's reach, or stays when it
+   stands there; heading: the way from it to the talker, a little turned */
+static void voice_place_player(long i, long unit_index, const real *at, long talker, const real *centre, bool inside,
+	s_voice_places *places)
+{
+	static const int turns[16] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8};
+	real now = separation(centre, at);
+	real edge = voice_reach() + (inside ? -VOICE_EDGE : VOICE_EDGE);
+	if (fabsf(now - edge) <= VOICE_MARGIN)
+	{
+		printf("%svoice: player %ld stands %.2f from the talker, player %ld, as wanted (%.2f)\n", who, i, now, talker, edge);
+		return;
+	}
+	double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
+	bool placed = false;
+	long killing = 0, killing_volume = NONE;
+	real killing_at[3] = {0.0f, 0.0f, 0.0f};
+	for (int try_index = 0; try_index < 3 * 16 && !placed; try_index++)
+	{
+		real wanted = edge + (real)(try_index / 16) * (inside ? -1.5f : 1.5f), target[3];
+		double angle = heading + (double)turns[try_index % 16] * 0.3926991;
+		if (!voice_ground(centre, angle, wanted, target) || fabsf(separation(centre, target) - wanted) > VOICE_MARGIN ||
+			separation(at, target) < 3.5f || !voice_place_apart(i, talker, target, places->given, places->count))
+			continue;
+		long volume = kill_volume_at(target);
+		if (volume != NONE)
+		{
+			if (!killing++)
+			{
+				memcpy(killing_at, target, sizeof(killing_at));
+				killing_volume = volume;
+			}
+			continue;
+		}
+		memcpy(places->given[places->count++], target, sizeof(target));
+		point3f place = {target[0], target[1], target[2] + 0.3f};
+		vector3f forward = {-(real)cos(angle), -(real)sin(angle), 0.0f};
+		object_detach_by_type(unit_index);
+		object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
+		printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at (%.3f %.3f %.3f) at game time %ld\n",
+			who, i, wanted, talker, now, place.x, place.y, target[2], g_game_time_globals ? g_game_time_globals->game_time : -1L);
+		placed = true;
+	}
+	if (killing)
+		printf("%svoice: %ld places for player %ld were in a kill volume and not taken, the first at (%.3f %.3f %.3f) in trigger volume %ld\n",
+			who, killing, i, killing_at[0], killing_at[1], killing_at[2], killing_volume);
+	if (!placed)
+		printf("%svoice: no level ground %s the reach of the talker, player %ld, for player %ld: it stays %.2f from it\n", who,
+			inside ? "inside" : "outside", talker, i, now);
+}
+
 /* the host, when a turn of a placed round begins: every other player on
    foot is put VOICE_EDGE inside the talker's reach or VOICE_EDGE outside
    it, on the ground, unless it stands there already. The place is on the
@@ -161,113 +256,21 @@ static bool voice_place_apart(long player, long talker, const real *target, real
    (kill_volume_at) */
 static void voice_place(long talker, bool inside)
 {
-	static const int turns[16] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8};
 	real centre[3];
-	real given[SAMPLED_PLAYERS][3];
-	long given_count = 0;
 	long parent = NONE;
 	if (player_unit(talker, &parent) == NONE || parent != NONE || !player_unit_position(talker, centre))
 	{
 		printf("%svoice: the talker, player %ld, has no unit on foot: nobody is moved\n", who, talker);
 		return;
 	}
+	s_voice_places places;
+	places.count = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		real at[3];
 		long unit_index = i == talker ? NONE : player_unit(i, &parent);
-		if (unit_index == NONE || parent != NONE || !player_unit_position(i, at))
-			continue;
-		real now = separation(centre, at);
-		real edge = voice_reach() + (inside ? -VOICE_EDGE : VOICE_EDGE);
-		if (fabsf(now - edge) <= VOICE_MARGIN)
-		{
-			printf("%svoice: player %ld stands %.2f from the talker, player %ld, as wanted (%.2f)\n", who, i, now, talker, edge);
-			continue;
-		}
-		double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
-		bool placed = false;
-		long killing = 0;
-		real killing_at[3] = {0.0f, 0.0f, 0.0f};
-		long killing_volume = NONE;
-		for (int try_index = 0; try_index < 3 * 16 && !placed; try_index++)
-		{
-			real wanted = edge + (real)(try_index / 16) * (inside ? -1.5f : 1.5f);
-			double angle = heading + (double)turns[try_index % 16] * 0.3926991;
-			real across = wanted, z = centre[2];
-			point3f place;
-			/* the ground there may be higher or lower: twice, the distance
-			   across that makes the whole distance the wanted one */
-			for (int pass = 0; pass < 3; pass++)
-			{
-				place.x = centre[0] + (real)cos(angle) * across;
-				place.y = centre[1] + (real)sin(angle) * across;
-				if (!ground_at(place.x, place.y, centre[2] + 2.0f, &z) && !ground_at(place.x, place.y, centre[2] - 2.0f, &z))
-				{
-					across = -1.0f;
-					break;
-				}
-				real rise = z - centre[2];
-				if (fabsf(rise) >= wanted)
-				{
-					across = -1.0f;
-					break;
-				}
-				across = sqrtf(wanted * wanted - rise * rise);
-			}
-			if (across < 0.0f)
-				continue;
-			place.x = centre[0] + (real)cos(angle) * across;
-			place.y = centre[1] + (real)sin(angle) * across;
-			real ground = z;
-			if (!ground_at(place.x, place.y, z + 0.5f, &ground) || fabsf(ground - z) > 0.3f)
-				continue;
-			/* no edge beside it: a unit put at an edge stands with its
-			   middle over the drop (a slope of up to a third is taken) */
-			bool level = true;
-			for (int corner = 0; corner < 4 && level; corner++)
-			{
-				real beside = ground;
-				level = ground_at(place.x + ((corner & 1) ? 0.4f : -0.4f), place.y + ((corner & 2) ? 0.4f : -0.4f), ground + 0.5f,
-					&beside) && fabsf(beside - ground) <= 0.35f;
-			}
-			if (!level)
-				continue;
-			place.z = ground;
-			real target[3] = {place.x, place.y, place.z};
-			if (fabsf(separation(centre, target) - wanted) > VOICE_MARGIN || separation(at, target) < 3.5f ||
-				!voice_place_apart(i, talker, target, given, given_count))
-				continue;
-			long volume = kill_volume_at(target);
-			if (volume != NONE)
-			{
-				if (!killing++)
-				{
-					memcpy(killing_at, target, sizeof(killing_at));
-					killing_volume = volume;
-				}
-				continue;
-			}
-			given[given_count][0] = target[0];
-			given[given_count][1] = target[1];
-			given[given_count][2] = target[2];
-			given_count++;
-			vector3f forward;
-			forward.i = -(real)cos(angle);
-			forward.j = -(real)sin(angle);
-			forward.k = 0.0f;
-			place.z = ground + 0.3f;
-			object_detach_by_type(unit_index);
-			object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
-			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at (%.3f %.3f %.3f) at game time %ld\n",
-				who, i, wanted, talker, now, place.x, place.y, ground, g_game_time_globals ? g_game_time_globals->game_time : -1L);
-			placed = true;
-		}
-		if (killing)
-			printf("%svoice: %ld places for player %ld were in a kill volume and not taken, the first at (%.3f %.3f %.3f) in trigger volume %ld\n",
-				who, killing, i, killing_at[0], killing_at[1], killing_at[2], killing_volume);
-		if (!placed)
-			printf("%svoice: no level ground %s the reach of the talker, player %ld, for player %ld: it stays %.2f from it\n", who,
-				inside ? "inside" : "outside", talker, i, now);
+		if (unit_index != NONE && parent == NONE && player_unit_position(i, at))
+			voice_place_player(i, unit_index, at, talker, centre, inside, &places);
 	}
 }
 
@@ -370,17 +373,148 @@ static void voice_frame(long own, bool placing)
 		voice_since(&turn->mark, talker, &turn->heard);
 }
 
+/* the whole turns, counted by who talked and from where */
+struct s_voice_sum
+{
+	long own_turns, own_given, own_marked;             /* this copy's own; with its frames given; taken as talking */
+	long other_turns, still;                           /* the others'; frames in which a talk seemed to go on after it */
+	unsigned int changed, swapped;                     /* frames */
+	long inside, inside_heard, inside_shown;           /* inside the reach; heard; taken as talking */
+	long outside, outside_silent, missing;             /* outside it; heard nothing of; no distance known */
+	long mates, mates_heard, mates_shown;              /* by radio, out of reach: this copy's team */
+	long others, others_silent;                        /* and the other */
+	long muted, muted_near, muted_silent;
+};
+
+/* so many frames are more than nine in ten of a turn's talk */
+static bool most_of_a_talk(unsigned int frames)
+{
+	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
+	return frames * 10 > talk_frames * 9;
+}
+
+/* a turn of this copy's own player; whole: not cut short by the end of the
+   frames */
+static void voice_own_turn(long k, const s_voice_turn *turn, bool whole, s_voice_sum *sum)
+{
+	printf("%svoice turn %ld: this copy's player %ld talks: its headset gave %u frames; the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
+		who, k, turn->talker, turn->given, turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode,
+		whole ? "" : " (cut short)");
+	if (whole)
+	{
+		sum->own_turns++;
+		sum->own_given += most_of_a_talk(turn->given);
+		sum->own_marked += turn->marked * 2 > turn->frames;
+	}
+}
+
+/* where: i(nside), o(utside) or neither */
+static void voice_count_turn(const s_voice_turn *turn, char where, s_voice_sum *sum)
+{
+	sum->other_turns++;
+	if (turn->muted)
+	{
+		sum->muted++;
+		sum->muted_near += where == 'i';
+		sum->muted_silent += turn->heard.frames == 0 && turn->marked == 0;
+	}
+	else if (where == 'i')
+	{
+		sum->inside++;
+		sum->inside_heard += most_of_a_talk(turn->heard.frames);
+		sum->inside_shown += turn->marked * 2 > turn->frames;
+	}
+	else if (where == 'o' && turn->radio && turn->one_team)
+	{
+		sum->mates++;
+		sum->mates_heard += most_of_a_talk(turn->heard.frames);
+		sum->mates_shown += turn->marked * 2 > turn->frames;
+	}
+	else if (where == 'o' && turn->radio)
+	{
+		sum->others++;
+		sum->others_silent += turn->heard.frames == 0 && turn->marked == 0;
+	}
+	else if (where == 'o')
+	{
+		sum->outside++;
+		sum->outside_silent += turn->heard.frames == 0 && turn->marked == 0;
+	}
+	else if (turn->farthest < 0.0f)
+		sum->missing++;
+}
+
+static void voice_others_turn(long k, const s_voice_turn *turn, real reach, bool whole, s_voice_sum *sum)
+{
+	const char *where = turn->farthest < 0.0f ? "a unit missing" : turn->farthest <= reach - VOICE_MARGIN ? "inside" :
+		turn->nearest >= reach + VOICE_MARGIN ? "outside" : "at the edge";
+	char apart[64];
+	if (turn->farthest < 0.0f)
+		strcpy(apart, "no distance known");
+	else
+		sprintf(apart, "%.2f to %.2f from this copy's player", turn->nearest, turn->farthest);
+	printf("%svoice turn %ld: player %ld talks, %s (%s): heard %u frames (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
+		who, k, turn->talker, apart, where, turn->heard.frames, turn->heard.lost, turn->heard.swapped, turn->heard.changed,
+		turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode, whole ? "" : " (cut short)");
+	if (turn->radio)
+		printf("%svoice turn %ld: player %ld talked by radio; this copy's player is %s its team\n", who, k, turn->talker,
+			turn->one_team ? "of" : "not of");
+	sum->changed += turn->heard.changed;
+	sum->swapped += turn->heard.swapped;
+	if (whole)
+		voice_count_turn(turn, where[0], sum);
+}
+
+/* what the turns must show: heard inside a talker's reach, silent outside it */
+static void voice_check_reach(const s_voice_sum *sum)
+{
+	printf("%svoice in the map: %ld whole turns of this copy's player and %ld of the others: %ld with the talker inside its reach (heard in %ld, taken as talking in %ld) and %ld with it outside (silent in %ld)\n",
+		who, sum->own_turns, sum->other_turns, sum->inside, sum->inside_heard, sum->inside_shown, sum->outside, sum->outside_silent);
+	printf("%svoice in the map: %ld whole turns of the others with a unit missing (the talker's or this copy's player's: no distance known, so neither inside nor outside)\n",
+		who, sum->missing);
+	check(sum->own_turns > 0 && sum->other_turns > 0, "voice: the map's frames hold a whole turn of this copy's player and one of another");
+	check(sum->own_given == sum->own_turns, "voice: in each of its turns the engine hands the game this copy's frames (more than nine in ten)");
+	check(sum->own_marked == sum->own_turns, "voice: and the game takes this copy's own player as talking (voice_player_is_speaking 0x53750)");
+	if (sum->swapped)
+		printf("%svoice in the map: %u frames came after a later one\n", who, sum->swapped);
+	check(sum->changed == 0, "voice: no frame comes changed");
+	check(sum->swapped == 0, "voice: every frame plays in its talker's order");
+	check(sum->still == 0, "voice: a second after a talk the game takes its talker as quiet again");
+	if (sum->inside_heard != sum->inside || sum->inside_shown != sum->inside)
+		printf("%sstop: voice in the map: a talker inside its reach was not heard (%ld of %ld turns heard)\n", who, sum->inside_heard, sum->inside);
+	check(sum->inside_heard == sum->inside,
+		"voice: this copy hears a talker that stays inside its reach (more than nine in ten of its frames)");
+	check(sum->inside_shown == sum->inside, "voice: and the game takes that talker as talking (the engine's IsTalking, 0x551c0)");
+	check(sum->outside_silent == sum->outside, "voice: this copy hears nothing of a talker that stays outside its reach (voice_player_settings_update_proximity 0x57080)");
+}
+
+static void voice_check_mute(const s_voice_sum *sum)
+{
+	bool one_of_them = who[1] == 'h' || port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	printf("%svoice between a player and the one it muted: %ld whole turns, %ld of them inside the reach, silent in %ld\n", who, sum->muted,
+		sum->muted_near, sum->muted_silent);
+	check((sum->muted > 0) == one_of_them, "mute: in the map too the marks are between the first client's player and the host's");
+	check(sum->muted_silent == sum->muted, "mute: and this copy hears nothing of a talker it muted or that muted it, near or far");
+}
+
+static void voice_check_radio(const s_voice_sum *sum)
+{
+	printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
+		who, sum->mates, sum->mates_heard, sum->mates_shown, sum->others, sum->others_silent);
+	check((sum->mates > 0 || radio_alone()) && (sum->others > 0 || members_expected < 3) && (sum->mates == 0 || !radio_alone()),
+		"radio: the turns hold talkers by radio out of reach, of this copy's team and, with three machines or more, of the other");
+	check(sum->mates_heard == sum->mates && sum->mates_shown == sum->mates,
+		"radio: this copy hears its own team's talker at any distance, and the game takes it as talking (voice_observer_update_local_talkers 0x57360)");
+	check(sum->others_silent == sum->others, "radio: this copy hears nothing of another team's talker by radio");
+}
+
 /* the turns, one line each, and what they must show (with the gamepads'
    actions nobody is placed, and the distances are what the play makes of
    them) */
 static void voice_report(long own, bool placed)
 {
-	long own_turns = 0, own_given = 0, own_marked = 0, other_turns = 0, still = 0;
-	unsigned int changed = 0, swapped = 0;
-	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0, missing = 0;
-	long mates = 0, mates_heard = 0, mates_shown = 0, others = 0, others_silent = 0;
-	long muted = 0, muted_near = 0, muted_silent = 0;
-	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
+	s_voice_sum turns;
+	memset(&turns, 0, sizeof(turns));
 	real reach = voice_reach();
 	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, voice_player_settings_update_proximity 0x57080)\n", who,
 		reach, reach - 1.5f);
@@ -392,110 +526,19 @@ static void voice_report(long own, bool placed)
 		if (!turn->begun)
 			continue;
 		if (turn->talker == own)
-		{
-			printf("%svoice turn %ld: this copy's player %ld talks: its headset gave %u frames; the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
-				who, k, turn->talker, turn->given, turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode,
-				whole ? "" : " (cut short)");
-			if (whole)
-			{
-				own_turns++;
-				own_given += turn->given * 10 > talk_frames * 9;
-				own_marked += turn->marked * 2 > turn->frames;
-			}
-		}
+			voice_own_turn(k, turn, whole, &turns);
 		else
-		{
-			const char *where = turn->farthest < 0.0f ? "a unit missing" : turn->farthest <= reach - VOICE_MARGIN ? "inside" :
-				turn->nearest >= reach + VOICE_MARGIN ? "outside" : "at the edge";
-			char apart[64];
-			if (turn->farthest < 0.0f)
-				strcpy(apart, "no distance known");
-			else
-				sprintf(apart, "%.2f to %.2f from this copy's player", turn->nearest, turn->farthest);
-			printf("%svoice turn %ld: player %ld talks, %s (%s): heard %u frames (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after; voice mode %ld%s\n",
-				who, k, turn->talker, apart, where, turn->heard.frames, turn->heard.lost, turn->heard.swapped, turn->heard.changed,
-				turn->marked, turn->frames, turn->marked_quiet, turn->quiet, turn->mode, whole ? "" : " (cut short)");
-			if (turn->radio)
-				printf("%svoice turn %ld: player %ld talked by radio; this copy's player is %s its team\n", who, k, turn->talker,
-					turn->one_team ? "of" : "not of");
-			changed += turn->heard.changed;
-			swapped += turn->heard.swapped;
-			if (whole)
-			{
-				other_turns++;
-				if (turn->muted)
-				{
-					muted++;
-					muted_near += where[0] == 'i';
-					muted_silent += turn->heard.frames == 0 && turn->marked == 0;
-				}
-				else if (where[0] == 'i')
-				{
-					inside++;
-					inside_heard += turn->heard.frames * 10 > talk_frames * 9;
-					inside_shown += turn->marked * 2 > turn->frames;
-				}
-				else if (where[0] == 'o' && turn->radio && turn->one_team)
-				{
-					mates++;
-					mates_heard += turn->heard.frames * 10 > talk_frames * 9;
-					mates_shown += turn->marked * 2 > turn->frames;
-				}
-				else if (where[0] == 'o' && turn->radio)
-				{
-					others++;
-					others_silent += turn->heard.frames == 0 && turn->marked == 0;
-				}
-				else if (where[0] == 'o')
-				{
-					outside++;
-					outside_silent += turn->heard.frames == 0 && turn->marked == 0;
-				}
-				else if (turn->farthest < 0.0f)
-					missing++;
-			}
-		}
+			voice_others_turn(k, turn, reach, whole, &turns);
 		if (whole)
-			still += turn->marked_quiet;
+			turns.still += turn->marked_quiet;
 	}
-	printf("%svoice in the map: %ld whole turns of this copy's player and %ld of the others: %ld with the talker inside its reach (heard in %ld, taken as talking in %ld) and %ld with it outside (silent in %ld)\n",
-		who, own_turns, other_turns, inside, inside_heard, inside_shown, outside, outside_silent);
-	printf("%svoice in the map: %ld whole turns of the others with a unit missing (the talker's or this copy's player's: no distance known, so neither inside nor outside)\n",
-		who, missing);
-	check(own_turns > 0 && other_turns > 0, "voice: the map's frames hold a whole turn of this copy's player and one of another");
-	check(own_given == own_turns, "voice: in each of its turns the engine hands the game this copy's frames (more than nine in ten)");
-	check(own_marked == own_turns, "voice: and the game takes this copy's own player as talking (voice_player_is_speaking 0x53750)");
-	if (swapped)
-		printf("%svoice in the map: %u frames came after a later one\n", who, swapped);
-	check(changed == 0, "voice: no frame comes changed");
-	check(swapped == 0, "voice: every frame plays in its talker's order");
-	check(still == 0, "voice: a second after a talk the game takes its talker as quiet again");
-	if (inside_heard != inside || inside_shown != inside)
-		printf("%sstop: voice in the map: a talker inside its reach was not heard (%ld of %ld turns heard)\n", who, inside_heard, inside);
-	check(inside_heard == inside,
-		"voice: this copy hears a talker that stays inside its reach (more than nine in ten of its frames)");
-	check(inside_shown == inside, "voice: and the game takes that talker as talking (the engine's IsTalking, 0x551c0)");
-	check(outside_silent == outside, "voice: this copy hears nothing of a talker that stays outside its reach (voice_player_settings_update_proximity 0x57080)");
+	voice_check_reach(&turns);
 	if (mute_asked)
-	{
-		bool one_of_them = who[1] == 'h' || port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
-		printf("%svoice between a player and the one it muted: %ld whole turns, %ld of them inside the reach, silent in %ld\n", who, muted,
-			muted_near, muted_silent);
-		check((muted > 0) == one_of_them, "mute: in the map too the marks are between the first client's player and the host's");
-		check(muted_silent == muted, "mute: and this copy hears nothing of a talker it muted or that muted it, near or far");
-	}
+		voice_check_mute(&turns);
 	if (voice_radio)
-	{
-		printf("%svoice by radio, out of reach: %ld whole turns of this copy's team (heard in %ld, taken as talking in %ld), %ld of others (silent in %ld)\n",
-			who, mates, mates_heard, mates_shown, others, others_silent);
-		check((mates > 0 || radio_alone()) && (others > 0 || members_expected < 3) && (mates == 0 || !radio_alone()),
-			"radio: the turns hold talkers by radio out of reach, of this copy's team and, with three machines or more, of the other");
-		check(mates_heard == mates && mates_shown == mates,
-			"radio: this copy hears its own team's talker at any distance, and the game takes it as talking (voice_observer_update_local_talkers 0x57360)");
-		check(others_silent == others, "radio: this copy hears nothing of another team's talker by radio");
-	}
-	else if (placed && other_turns >= 3 * (members_expected - 1) && !(mute_asked && members_expected == 2))
-		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
+		voice_check_radio(&turns);
+	else if (placed && turns.other_turns >= 3 * (members_expected - 1) && !(mute_asked && members_expected == 2))
+		check(turns.inside > 0 && turns.outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
 /* ---- the talk in the map (with PORT_TEST_SPEAK and no
@@ -504,21 +547,21 @@ static void voice_report(long own, bool placed)
    inside its own voice's reach (voice_place), and from SPEAK_MAP_FROM ms
    it speaks the sound file again; every client follows the talk as in
    the lobby, for the file's length and VOICE_LOBBY_LISTEN after. In a
-   game the game routes a remote talker by voice_talker_update_active_routes (0x56df0): one
-   in reach is heard by its place (route 3: voice_talker_set_speaker_mix 0x58590 gives
-   port 4 the bins from the talker's place, voice_observer_compute_mix_bins 0x586f0), a
-   teammate by the team's radio (route 1, a headset; with no headset it
-   is 2, bins 0 to 2 on port 4: voice_route_apply_port_state 0x57d60). So the copy with
-   no headset (PORT_TEST_SPEAKERS) must have the talker on at the
-   speakers with the bins the game gave, the talk fed to the voice source,
-   and all of it played by the end; the others print what they had. The
-   host may find no level ground inside its reach for a player (then it
-   stays where it is), so a copy judges by where its player stood while
-   the host talked, as the voice turns do: inside the reach, those
-   checks; outside it, nothing of the talk may be fed to the speakers or
-   held there (the talker's game sends a listener out of reach nothing);
-   at the edge, only the line. The map's frames must run SPEAK_MAP_FROM
-   ms, the file and the listen, or the talk is left out */
+   game the game routes a remote talker by voice_talker_update_active_routes
+   (0x56df0): one in reach is heard by its place (route 3:
+   voice_talker_set_speaker_mix 0x58590 gives port 4 the bins from the talker's
+   place, voice_observer_compute_mix_bins 0x586f0), a teammate by the team's
+   radio (route 1, a headset; with no headset it is 2, bins 0 to 2 on port 4:
+   voice_route_apply_port_state 0x57d60). So the copy with no headset
+   (PORT_TEST_SPEAKERS) must have the talker on at the speakers with the bins
+   the game gave, the talk fed to the voice source, and all of it played by the
+   end; the others print what they had. The host may find no level ground inside
+   its reach for a player (then it stays where it is), so a copy judges by where
+   its player stood while the host talked, as the voice turns do: inside the
+   reach, those checks; outside it, nothing of the talk may be fed to the
+   speakers or held there (the talker's game sends a listener out of reach
+   nothing); at the edge, only the line. The map's frames must run
+   SPEAK_MAP_FROM ms, the file and the listen, or the talk is left out */
 enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };
 /* the walk before the talk or the voice turns (safe_walk, below): the
    frames it let the stick go at a drop, and whether it said so */
@@ -685,3 +728,5 @@ static void speak_map_report(long own, bool hosting)
 	check(speak_map.held_most[talker] > 0 && speak_map.held_end[talker] == 0,
 		"speakers: and the voice source has played it all by the end (sound_voice_mix, at the game's bins)");
 }
+
+#endif

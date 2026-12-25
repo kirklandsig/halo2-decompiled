@@ -28,6 +28,7 @@ MILESTONES = ("the second level (", "the held lines", "inside volume 5", "the pl
 
 # ---- link.py's files
 
+
 def read_tsv(path):
     """A table's rows, each a dict by the first line's names; [] where there is no such file."""
     if not os.path.exists(path):
@@ -158,6 +159,7 @@ def files_opened(tag_dir, letters):
 
 # ---- the pace
 
+
 def frame_instants(progress):
     """The run seconds at which the frames presented went up, one entry a frame; several between two of the table's rows
     come at the later one's second."""
@@ -223,6 +225,7 @@ def held_frames(pad, progress, around=20.0):
 
 
 # ---- the others' words
+
 
 def bind_failure(folders, since=0.0):
     """The first line that says the game's port could not be bound, in these folders' logs no older than since; or

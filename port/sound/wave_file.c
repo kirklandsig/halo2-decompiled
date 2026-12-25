@@ -2,6 +2,7 @@
    so a timed run leaves a playable file even if it stops between calls. */
 #define _POSIX_C_SOURCE 200809L
 #include "wave_file.h"
+#include "bytes.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -18,12 +19,6 @@ static uint32_t bytes;
 static unsigned wave_header_size(void)
 {
     return channels == 2 ? wave_plain_header : wave_extended_header;
-}
-
-static void put32(unsigned char *p, uint32_t value)
-{
-    for (unsigned i = 0; i < 4; ++i)
-        p[i] = (unsigned char)(value >> (i * 8));
 }
 
 static int write_at(off_t offset, const void *data, size_t size)
@@ -50,24 +45,24 @@ static int wave_header(void)
     unsigned char header[wave_extended_header] = {0};
     unsigned size = wave_header_size(), frame = 2 * channels;
     memcpy(header, "RIFF", 4);
-    put32(header + 4, bytes + size - 8);
+    sound_put_le32(header + 4, bytes + size - 8);
     memcpy(header + 8, "WAVEfmt ", 8);
-    put32(header + 16, size - 28);
+    sound_put_le32(header + 16, size - 28);
     header[20] = channels == 2 ? 1 : 0xfe;
     header[21] = channels == 2 ? 0 : 0xff;
     header[22] = (unsigned char)channels;
-    put32(header + 24, sound_output_rate);
-    put32(header + 28, sound_output_rate * frame);
+    sound_put_le32(header + 24, sound_output_rate);
+    sound_put_le32(header + 28, sound_output_rate * frame);
     header[32] = (unsigned char)frame;
     header[34] = 16;
     if (channels != 2) {
         header[36] = 22;
         header[38] = 16;
-        put32(header + 40, 0x3f);
+        sound_put_le32(header + 40, 0x3f);
         memcpy(header + 44, sound_pcm_id, sizeof(sound_pcm_id));
     }
     memcpy(header + size - 8, "data", 4);
-    put32(header + size - 4, bytes);
+    sound_put_le32(header + size - 4, bytes);
     return write_at(0, header, size);
 }
 

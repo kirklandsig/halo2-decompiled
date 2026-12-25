@@ -33,13 +33,13 @@ int main()
         levels = levels && test_bin_headroom(bin) == bin % 8;
     CHECK(IDirectSound_SetMixBinHeadroom, levels);
     DirectSoundUseLightHRTF4Channel();
-    CHECK(DirectSoundUseLightHRTF4Channel, test_light_spatial() == 1);
+    CHECK(DirectSoundUseLightHRTF4Channel, test_places_and_glides() == 1);
 
     LPDIRECTSOUND again = open_device();
     CHECK(DirectSoundCreate, again == sound && test_device_count() == 2);
     IDirectSound_Release(again);
     CHECK(IDirectSound_Release, test_device_count() == 1 && listener->rolloff == 2.5f);
     IDirectSound_Release(sound);
-    CHECK(IDirectSound_Release, !test_device_count() && !test_light_spatial());
+    CHECK(IDirectSound_Release, !test_device_count() && !test_places_and_glides());
     return finish();
 }

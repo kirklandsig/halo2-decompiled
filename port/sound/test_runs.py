@@ -1,0 +1,193 @@
+"""Runs of a sound program: what it said, what the stand-in of the host's library took, the pauses that a busy machine may
+put into both, and the checks of one part of the test."""
+import array
+import os
+from pathlib import Path
+import re
+import subprocess
+
+# A write of the mixer's only copies its block into the queue. A busy machine holds the mixer's thread up now and then, so
+# one write in a hundred may take longer than LONGEST_WRITE_US, in a run of a minute one in a thousand. None may take
+# LONGEST_WRITE_EVER_US: a mixer that waited for a held host (test_queue.py) would.
+LONGEST_WRITE_US = 20000
+LONGEST_WRITE_EVER_US = 500000
+# What each output keeps with its host ahead of what plays. The host runs dry only when the thread that feeds it, or the
+# stand-in's own under Wine, is held up for about that long, and on a busy machine that happens. So dry spells pass, each
+# under LONGEST_HOLD_UP_US and all of a run together under HOLD_UPS_TOTAL_US.
+OUTPUT_RESERVE_US = 100000
+LONGEST_HOLD_UP_US = 200000
+HOLD_UPS_TOTAL_US = 1000000
+# A stand-in whose clock is the PC's gives its frames their time at 48 kHz to within this.
+PACE_SPARE_US = 1
+# the stand-ins' word for a dry spell, and those of their other lines that tell no call
+DRY = {"alsa": "underrun", "pulse": "dry", "windows": "dry"}
+NO_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace")
+
+
+def numbered(count):
+    """The first COUNT numbered frames, as the stand-ins record them: a number's low 15 bits on the left, the rest on the
+    right"""
+    samples = array.array("h", bytes(4 * count))
+    samples[0::2] = array.array("h", (i & 0x7fff for i in range(count)))
+    samples[1::2] = array.array("h", (i >> 15 for i in range(count)))
+    return samples.tobytes()
+
+
+def first_difference(data, wanted):
+    """The first frame of two bytes that differs in two streams of stereo frames"""
+    return next((i // 4 for i in range(0, min(len(data), len(wanted)), 4) if data[i:i + 4] != wanted[i:i + 4]),
+                min(len(data), len(wanted)) // 4)
+
+
+class OutputRun:
+    """A run that has ended: its lines, the processor time it took, and what the stand-in of the host's library wrote down:
+    the frames it took, the calls it got (and the music decoder's), and the steps of the question for the speakers"""
+
+    def __init__(self, stdout, stderr, record, cpu_us):
+        self.stdout, self.cpu_us = stdout.splitlines(), cpu_us
+        # (the Windows start-up says once that it calls main)
+        self.stderr = [line for line in stderr.splitlines()
+                       if line.strip() and not line.startswith("port windows: start-up done")]
+        self.data = self.taken(record) or b""
+        self.calls = (self.taken(Path(f"{record}.calls")) or b"").decode().splitlines()
+        self.decoder = (self.taken(Path(f"{record}.music")) or b"").decode().splitlines()
+        asked = self.taken(Path(f"{record}.speakers"))
+        self.asked = asked if asked is None else asked.decode().splitlines()
+
+    @staticmethod
+    def taken(path):
+        """The bytes of a file, which goes; None without it"""
+        if not path.exists():
+            return None
+        data = path.read_bytes()
+        path.unlink()
+        return data
+
+    def numbers(self):
+        """The numbers of the numbered frames"""
+        samples = array.array("h", self.data)
+        return [left + (right << 15) for left, right in zip(samples[0::2], samples[1::2])]
+
+    def value(self, key):
+        """The words behind KEY in the line that begins with it"""
+        line = next((line for line in self.stdout if line.startswith(key + " ")), None)
+        return line.split()[1:] if line else None
+
+    def number(self, key):
+        return int((self.value(key) or ["0"])[0])
+
+    def spells(self, kind):
+        """The host's dry spells: (how long, the frames taken before, the time since the write before, the most in hand
+        before), all but the frames in microseconds"""
+        return [tuple(map(int, line.split()[1:5])) for line in self.calls if line.startswith(DRY[kind] + " ")]
+
+    def plain_calls(self):
+        return [line for line in self.calls if line.split(" ")[0] not in NO_CALLS]
+
+    def counts(self, kind):
+        """(underruns, dropped frames) by the output's last line, which it leaves out when both are nothing"""
+        for line in self.stderr:
+            match = re.fullmatch(rf"sound: {kind} output: (\d+) underruns, (\d+) frames dropped", line)
+            if match:
+                return int(match[1]), int(match[2])
+        return 0, 0
+
+    def said_more(self, kind, dropped="0"):
+        """Whether it said anything but that last line, with DROPPED frames (a pattern)"""
+        return any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, {dropped} frames dropped", line)
+                   for line in self.stderr)
+
+    def write_problems(self, a_thousand=False):
+        """The mixer's writes, by the line WRITES: how many, the longest, those over LONGEST_WRITE_US"""
+        if len(self.value("WRITES") or ()) != 3:
+            return ["no WRITES line"]
+        count, longest, slow = map(int, self.value("WRITES"))
+        problems = []
+        if slow > max(1, count // (1000 if a_thousand else 100)):
+            problems.append(f"{slow} of {count} writes over {LONGEST_WRITE_US // 1000} ms")
+        if longest >= LONGEST_WRITE_EVER_US:
+            problems.append(f"a write took {longest} us")
+        return problems
+
+    def write_text(self):
+        """The same in words, for a check's label"""
+        count, longest, slow = self.value("WRITES") or ("0", "?", "0")
+        return f"longest write {longest} us" + (
+            f", {slow} of {count} over {LONGEST_WRITE_US // 1000} ms" if slow != "0" else "")
+
+    def pace_problems(self, devices=1):
+        """Whether each of the run's devices gave its frames their time (PACE_SPARE_US)"""
+        paces = [tuple(map(int, line.split()[1:])) for line in self.calls if line.startswith("pace ")]
+        if len(paces) != devices or any(abs(us - frames * 1000000 / 48000) > PACE_SPARE_US for frames, us in paces):
+            return [f"the stand-in's pace (frames, microseconds): {paces[:4]}"]
+        return []
+
+
+def hold_up_problems(spells):
+    """Dry spells that are more than a busy machine's"""
+    problems = []
+    long_ones = [spell for spell in spells if spell[0] >= LONGEST_HOLD_UP_US]
+    if long_ones:
+        problems.append(f"dry spells of {LONGEST_HOLD_UP_US // 1000} ms or more (us, frames, since the write "
+                        f"before, in hand): {long_ones[:5]}")
+    if sum(spell[0] for spell in spells) >= HOLD_UPS_TOTAL_US:
+        problems.append(f"{len(spells)} dry spells, {sum(spell[0] for spell in spells)} us in all: {spells[:5]}")
+    return problems
+
+
+def hold_up_text(spells):
+    """Dry spells in words, for a check's label"""
+    if not spells:
+        return "no gap"
+    return (f"{len(spells)} dry spell{'s' if len(spells) > 1 else ''} while the machine held a thread up "
+            f"({sum(s[0] for s in spells) // 1000} ms in all, the longest {max(s[0] for s in spells)} us; "
+            f"in hand before each {min(s[3] for s in spells) // 1000} to {max(s[3] for s in spells) // 1000} ms)")
+
+
+class Started:
+    """A program that goes on while others are checked, its output in files"""
+
+    def __init__(self, command, folder, name, own, settings, log, drive):
+        """OWN: the run's own settings. SETTINGS makes all of them. DRIVE: the program's name for this system's files"""
+        self.command, self.own, self.log = [str(word) for word in command], own, log
+        self.record = folder / (name + ".pcm")
+        self.paths = [folder / (name + end) for end in (".out", ".err")]
+        env = settings(SOUND_STAND_IN_RECORD=f"{drive}{self.record}", MUSIC_STAND_IN_RECORD=f"{drive}{self.record}.music", **own)
+        with open(self.paths[0], "wb") as stdout, open(self.paths[1], "wb") as stderr:
+            self.process = subprocess.Popen(self.command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=stdout,
+                                            stderr=stderr)
+
+    def finish(self):
+        """Its OutputRun, once it has ended. One that does not end is waited for: nothing of Wine's may be stopped"""
+        _, status, usage = os.wait4(self.process.pid, 0)
+        code = self.process.returncode = os.waitstatus_to_exitcode(status)
+        stdout, stderr = (path.read_text(errors="replace").replace("\r", "") for path in self.paths)
+        self.log.write(f"$ {' '.join(self.command)} {self.own}: exit {code}\n{stdout}{stderr}")
+        for path in self.paths:
+            path.unlink()
+        run = OutputRun(stdout, stderr, self.record, int((usage.ru_utime + usage.ru_stime) * 1e6))
+        if code or "DONE" not in run.stdout:
+            raise RuntimeError(f"{' '.join(self.command)} {self.own} stopped with {code}: " + (stdout + stderr)[-2000:])
+        return run
+
+
+class NotRun(Exception):
+    """a part of the test that this PC cannot run, and why"""
+
+
+class Checks:
+    """What one part of the test found"""
+
+    def __init__(self, title):
+        self.title, self.passed, self.failed, self.not_run = title, [], [], None
+
+    def __call__(self, label, problems=()):
+        """A check, which passes without PROBLEMS"""
+        (self.failed if problems else self.passed).append(label + (": " + "; ".join(problems) if problems else ""))
+
+    def report(self):
+        """The part's lines"""
+        if self.not_run and not self.failed:
+            return [f"{self.title}: not run: {self.not_run}"]
+        return [f"{self.title}: {len(self.passed)} of {len(self.passed) + len(self.failed)} passed "
+                f"({'; '.join(self.passed)})"] + [f"FAIL {self.title}: {label}" for label in self.failed]

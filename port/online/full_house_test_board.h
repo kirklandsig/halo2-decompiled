@@ -29,6 +29,8 @@
    all copies times 64 and the seat; and for each vehicle, 100 and its place in
    the table of what the copies share, 1 while it lies on its roof; the last line
    has -1 for the player), and the script lays them side by side. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_BOARD_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_BOARD_H
 
 bool vehicle_is_overturned(long object_index);
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear, vector3f const *angular);
@@ -697,8 +699,9 @@ static void board_frame(void)
 		const byte *object = object_data(vehicles[k]);
 		long shared = *(const long *)(object + 0xd4), slot = shared & (BOARD_SHARED - 1);
 		real up = *(const real *)(object + 0x84);
-		/* between the two it is on its way, or leans on something: one that hangs at
-		   the very line would be over it on one copy and under it on another */
+		/* between the two it is on its way, or leans on something: one that
+		   hangs at the very line would be over it on one copy and under it on
+		   another */
 		signed char lies = up < -0.3f ? 2 : up > 0.8f ? 1 : board_roof[slot];
 		if (shared == NONE || !lies || lies == board_roof[slot] || board_note_count >= BOARD_NOTES)
 			continue;
@@ -745,3 +748,5 @@ static void board_ends(const char *directory)
 	memset(&board_plan, 0, sizeof(board_plan));
 	board_known = false;
 }
+
+#endif

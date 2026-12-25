@@ -14,7 +14,7 @@ from pathlib import Path
 
 import test_settings
 
-from .case import ROOT, failed, passed, rel, source
+from .case import ROOT, failed, passed, rel, source, verdict
 
 
 DATA_HOST = source("data_host_test.c")
@@ -209,153 +209,167 @@ def data_folder(ddir, name, maps="maps", **words):
 
 
 # what a line about the folder itself says to do, on each system: the player's start first, then the setting
-THE_FOLDER = "Start the game with %s and the folder of your own copy of the game, which has maps in it, and beside maps default.xbe " \
-    "and bink, the films' folder (%s), or set HALO2_PORT_DRIVE_D to that folder."
+THE_FOLDER = "Start the game with %s and the folder of your own copy of the game, which has maps in it, and beside maps " \
+    "default.xbe and bink, the films' folder (%s), or set HALO2_PORT_DRIVE_D to that folder."
 
 LINUX_FOLDER = THE_FOLDER % ("play.sh", "sh play.sh FOLDER, in a terminal")
 
 WINDOWS_FOLDER = THE_FOLDER % ("halo2-port.exe", "drop that folder on halo2-port.exe")
 
 
-def data_cases(ddir):
-    """The folders of the data check, made in ddir: [(name, the setting (None: none), what each line must hold, in any
-    order)]."""
-    def one(name, change, wanted, setting=None, **words):
-        whole, maps = data_folder(ddir, name, **words)
+def unchanged(maps):
+    """A folder left whole."""
+
+
+class DataCases:
+    """The folders of the data check, made in a folder of its own. cases: [(name, the setting or None for none, what each line must
+    hold, in any order)]."""
+
+    def __init__(self, ddir):
+        self.ddir, self.cases = ddir, []
+        for part in (self.whole, self.not_the_folder, self.the_maps_folder_itself, self.marks_in_the_name, self.missing_maps,
+                     self.other_maps, self.maps_not_whole, self.fonts_folder, self.font_files, self.not_allowed):
+            part()
+
+    def add(self, name, setting, *wanted):
+        self.cases.append((name, setting, list(wanted)))
+
+    def folder(self, name, change, *wanted, setting=None, **words):
+        """A whole folder with one change. words: data_folder's."""
+        whole, maps = data_folder(self.ddir, name, **words)
         change(maps)
-        cases.append((name, setting(whole) if setting else whole, wanted))
+        self.add(name, setting(whole) if setting else whole, *wanted)
 
-    def fonts(name, change, wanted):
-        one(name, lambda maps: change(maps / "fonts"), wanted)
+    def fonts(self, name, change, *wanted):
+        self.folder(name, lambda maps: change(maps / "fonts"), *wanted)
 
-    def bad_map(name, wanted, **words):
-        one(name, lambda maps: data_map(maps / "a.map", **words), wanted)
-    cases = []
-    nothing = lambda maps: None
-    # nothing wrong with these
-    one("whole", nothing, [])
-    one("upper", nothing, [], maps="MAPS")
+    def map(self, name, *wanted, **words):
+        """A whole folder in which one map is another. words: data_map's."""
+        self.folder(name, lambda maps: data_map(maps / "a.map", **words), *wanted)
 
-    def longer(maps):
-        with open(maps / "a.map", "ab") as f:
-            f.write(b"\0" * 5000)
-        (maps / "notes.txt").write_text("no map")
-        (maps / "._a.map").write_text("a hidden file beside it")
-        (maps / "fonts" / "notes.txt").write_text("no-such-font")
-        (maps / "fonts" / "font_table.old").write_text("no-such-font")
-        data_map(maps / "ends-in-3000-zeros.map", 9000, empty=3000)
-        data_map(maps / "header-alone.map", 0)
-        data_map(maps / "campaign.map", 100, kind=0)
-    one("longer", longer, [])
-    one("a name with spaces ", nothing, [])
-    # the folder itself
-    cases.append(("no setting", None, ["none. " + LINUX_FOLDER]))
-    cases.append(("an empty setting", "", ["none. " + LINUX_FOLDER]))
-    cases.append(("not there", ddir / "nowhere", ["there is no folder %s. %s" % (ddir / "nowhere", LINUX_FOLDER)]))
-    (ddir / "file").write_text("no folder")
-    cases.append(("a file", ddir / "file", ["%s is a file, not a folder. %s" % (ddir / "file", LINUX_FOLDER)]))
-    (ddir / "bare").mkdir()
-    cases.append(("no maps", ddir / "bare", ["there is no maps folder in %s. %s" % (ddir / "bare", LINUX_FOLDER)]))
-    one("the maps folder", nothing, ["is the maps folder itself. Start the game with play.sh and the folder it is in (sh play.sh "
-                                     "FOLDER, in a terminal), or set HALO2_PORT_DRIVE_D to that folder."],
-        lambda whole: whole / "maps")
-    one("the maps folder, no menus", lambda maps: (maps / "MainMenu.map").unlink(), ["is the maps folder itself"],
-        lambda whole: whole / "MAPS", maps="MAPS")
-    one("the maps folder, another name", lambda maps: (maps / "MainMenu.map").unlink(), ["is the maps folder itself"],
-        lambda whole: whole / "disc", maps="disc")
-    (ddir / "empty" / "maps").mkdir(parents=True)
-    cases.append(("the maps folder, empty", str(ddir / "empty" / "maps") + "/", ["is the maps folder itself"]))
-    cases.append(("empty", ddir / "empty", ["there is no map file in", "the fonts folder is missing from"]))
-    (ddir / "maps-file").mkdir()
-    (ddir / "maps-file" / "maps").write_text("a file")
-    cases.append(("maps a file", ddir / "maps-file", ["is a file, not the folder of the game's maps"]))
-    mark = "HALO2_PORT_DRIVE_D has a quotation mark or a space at an end of the folder's name: ["
-    one("marks", nothing, [mark], lambda whole: '"%s"' % whole)
-    one("a mark at the end", nothing, ["Take it off; %s is there." % (ddir / "a mark at the end")],
-        lambda whole: '%s"' % whole)
-    one("a space", nothing, [mark], lambda whole: "%s " % whole)
-    (ddir / "both ").mkdir()
-    one("both", nothing, [mark], lambda whole: "%s " % whole)
-    one("a mark, nothing there", nothing, ["there is no folder "], lambda whole: '"%s-none"' % whole)
-    # what is missing
-    one("no menus", lambda maps: (maps / "MainMenu.map").unlink(), ["mainmenu.map is missing from"])
-    one("\u0434\u0430\u043d\u043d\u044b\u0435", lambda maps: (maps / "MainMenu.map").unlink(),
-        ["mainmenu.map is missing from " + str(ddir / "\u0434\u0430\u043d\u043d\u044b\u0435")])
-    one("no level", lambda maps: (maps / "a.map").unlink(), ["there is no level's map in "])
-    # the maps
-    another = b"11081.07.04.30.0934.main"
-    one("another build", nothing, [" and others) are of another build of the game (%s): " % another.decode()],
-        build=another)
-    bad_map("one of another build", ["a.map is of another build of the game (02.01.07.4998): this program loads only "
-                                     "the maps of build 02.09.27.09809"], build=b"02.01.07.4998")
-    bad_map("no build", ["a.map is no map file of this game, or a damaged one"], build=b"\x07\x08")
-    bad_map("a build of letters", ["a.map is no map file of this game, or a damaged one"], build=b"unknown")
-    bad_map("cut", ["a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."], cut=0x800 + 60)
-    bad_map("short", ["a.map is cut short: it has only 1000 bytes"], cut=1000)
-    bad_map("its end empty", ["a.map is not whole: it has its length, but its end is empty"], extra=20000, empty=15000)
-    bad_map("empty behind its header", ["a.map is not whole"], extra=100, empty=100)
+    def whole(self):
+        def longer(maps):
+            with open(maps / "a.map", "ab") as f:
+                f.write(b"\0" * 5000)
+            (maps / "notes.txt").write_text("no map")
+            (maps / "._a.map").write_text("a hidden file beside it")
+            (maps / "fonts" / "notes.txt").write_text("no-such-font")
+            (maps / "fonts" / "font_table.old").write_text("no-such-font")
+            data_map(maps / "ends-in-3000-zeros.map", 9000, empty=3000)
+            data_map(maps / "header-alone.map", 0)
+            data_map(maps / "campaign.map", 100, kind=0)
+        self.folder("whole", unchanged)
+        self.folder("upper", unchanged, maps="MAPS")
+        self.folder("longer", longer)
+        self.folder("a name with spaces ", unchanged)
 
-    def kinds(maps):
-        data_map(maps / "a.map", version=7)
-        data_map(maps / "b.map", foot=b"none")
-        data_map(maps / "c.map", head=b"none")
-        data_map(maps / "d.map", kind=9)
-        data_map(maps / "e.map", name=b"x" * 32)
-    one("another kind", kinds, ["%s.map is no map file of this game" % n for n in "abcde"])
+    def not_the_folder(self):
+        ddir = self.ddir
+        self.add("no setting", None, "none. " + LINUX_FOLDER)
+        self.add("an empty setting", "", "none. " + LINUX_FOLDER)
+        self.add("not there", ddir / "nowhere", "there is no folder %s. %s" % (ddir / "nowhere", LINUX_FOLDER))
+        (ddir / "file").write_text("no folder")
+        self.add("a file", ddir / "file", "%s is a file, not a folder. %s" % (ddir / "file", LINUX_FOLDER))
+        (ddir / "bare").mkdir()
+        self.add("no maps", ddir / "bare", "there is no maps folder in %s. %s" % (ddir / "bare", LINUX_FOLDER))
+        (ddir / "maps-file").mkdir()
+        (ddir / "maps-file" / "maps").write_text("a file")
+        self.add("maps a file", ddir / "maps-file", "is a file, not the folder of the game's maps")
+        deep = ddir / "long"                         # a name of more than 1 KB, in the line whole
+        for _ in range(12):
+            deep = deep / ("n" * 100)
+        deep.mkdir(parents=True)
+        self.add("a long name", deep, "there is no maps folder in %s. %s" % (deep, LINUX_FOLDER))
 
-    def lengths(maps):
-        data_map(maps / "a.map", length=0x7fffffff)
-        data_map(maps / "b.map", length=0x20800200, kind=4)
-        data_map(maps / "c.map", length=0x5000200, kind=1)
-        data_map(maps / "d.map", length=0x400)
-        data_map(maps / "e.map", length=0x80000900)
-    one("lengths no map has", lengths, ["%s.map is no map file of this game, or a damaged one" % n for n in "abcde"])
+    def the_maps_folder_itself(self):
+        itself, no_menus = "is the maps folder itself", lambda maps: (maps / "MainMenu.map").unlink()
+        self.folder("the maps folder", unchanged, itself + ". Start the game with play.sh and the folder it is in (sh play.sh "
+                    "FOLDER, in a terminal), or set HALO2_PORT_DRIVE_D to that folder.", setting=lambda whole: whole / "maps")
+        for name, maps in (("the maps folder, no menus", "MAPS"), ("the maps folder, another name", "disc")):
+            self.folder(name, no_menus, itself, setting=lambda whole, maps=maps: whole / maps, maps=maps)
+        empty = self.ddir / "empty"
+        (empty / "maps").mkdir(parents=True)
+        self.add("the maps folder, empty", str(empty / "maps") + "/", itself)
+        self.add("empty", empty, "there is no map file in", "the fonts folder is missing from")
 
-    def many(maps):
-        for name in ["MainMenu.map"] + ["m%02d.map" % i for i in range(40)]:
-            data_map(maps / name, cut=0)
-    one("many", many, ["MainMenu.map is cut short: it has only 0 bytes"] + ["is cut short: it has only 0 bytes"] * 7 +
-        ["and 33 more map files like these"])
-    one("a folder named as a map", lambda maps: (maps / "b.map").mkdir(), ["b.map is no file. Copy it again."])
-    # the fonts
-    one("no fonts", lambda maps: shutil.rmtree(maps / "fonts"), ["the fonts folder is missing from"])
+    def marks_in_the_name(self):
+        mark = "HALO2_PORT_DRIVE_D has a quotation mark or a space at an end of the folder's name: ["
+        self.folder("marks", unchanged, mark, setting=lambda whole: '"%s"' % whole)
+        self.folder("a mark at the end", unchanged, "Take it off; %s is there." % (self.ddir / "a mark at the end"),
+                    setting=lambda whole: '%s"' % whole)
+        self.folder("a space", unchanged, mark, setting=lambda whole: "%s " % whole)
+        (self.ddir / "both ").mkdir()
+        self.folder("both", unchanged, mark, setting=lambda whole: "%s " % whole)
+        self.folder("a mark, nothing there", unchanged, "there is no folder ", setting=lambda whole: '"%s-none"' % whole)
 
-    def emptied(f):
-        shutil.rmtree(f)
-        f.mkdir()
-    fonts("fonts empty", emptied, ["is empty: the game has no text without its fonts"])
+    def missing_maps(self):
+        no_menus, other_letters = lambda maps: (maps / "MainMenu.map").unlink(), "\u0434\u0430\u043d\u043d\u044b\u0435"
+        self.folder("no menus", no_menus, "mainmenu.map is missing from")
+        self.folder(other_letters, no_menus, "mainmenu.map is missing from " + str(self.ddir / other_letters))
+        self.folder("no level", lambda maps: (maps / "a.map").unlink(), "there is no level's map in ")
+        self.folder("a folder named as a map", lambda maps: (maps / "b.map").mkdir(), "b.map is no file. Copy it again.")
 
-    def filed(f):
-        shutil.rmtree(f)
-        f.write_text("a file")
-    fonts("fonts a file", filed, ["is a file, not the folder of the game's fonts"])
-    fonts("a font missing", lambda f: (f / "Two-13").unlink(),
-          ["the font two-13, which font_table.txt names, is missing"])
-    fonts("a font cut short", lambda f: (f / "Two-13").write_bytes(b"\0" * 100), ["the font two-13 in "])
-    fonts("a font of zeros", lambda f: data_font(f / "one-12", 0), ["the font one-12 in "])
-    fonts("no table", lambda f: (f / "font_table.txt").unlink(), ["font_table.txt is missing from"])
-    fonts("an empty table", lambda f: (f / "font_table.txt").write_text(" \r\n"), ["font_table.txt names no font in"])
+    def other_maps(self):
+        """Maps of another build of the game, and files that are no map of it."""
+        another, no_map = b"11081.07.04.30.0934.main", ".map is no map file of this game, or a damaged one"
+        self.folder("another build", unchanged, " and others) are of another build of the game (%s): "
+                                                "" % another.decode(), build=another)
+        self.map("one of another build", "a.map is of another build of the game (02.01.07.4998): this program loads only the "
+                 "maps of build 02.09.27.09809", build=b"02.01.07.4998")
+        self.map("no build", "a" + no_map, build=b"\x07\x08")
+        self.map("a build of letters", "a" + no_map, build=b"unknown")
+        for name, line, forms in (
+                ("another kind", ".map is no map file of this game", (
+                    dict(version=7), dict(foot=b"none"), dict(head=b"none"), dict(kind=9), dict(name=b"x" * 32))),
+                ("lengths no map has", no_map, (dict(length=0x7fffffff), dict(length=0x20800200, kind=4),
+                                                dict(length=0x5000200, kind=1), dict(length=0x400), dict(length=0x80000900)))):
+            def change(maps, forms=forms):
+                for letter, words in zip("abcde", forms):
+                    data_map(maps / (letter + ".map"), **words)
+            self.folder(name, change, *(letter + line for letter in "abcde"))
 
-    def tables(f):
-        for t in range(2):
-            (f / ("font_table_%d.txt" % t)).write_text("".join("f%d-%d\n" % (t, i) for i in range(12)))
-    fonts("many fonts missing", tables, ["is missing from"] * 8 + ["and 14 more fonts like these"])
-    # a name of more than 1 KB, in the line whole
-    deep = ddir / "long"
-    for i in range(12):
-        deep = deep / ("n" * 100)
-    deep.mkdir(parents=True)
-    cases.append(("a long name", deep, ["there is no maps folder in %s. %s" % (deep, LINUX_FOLDER)]))
-    # what the account may not read (root may read everything)
-    if os.getuid():
+    def maps_not_whole(self):
+        def many(maps):
+            for name in ["MainMenu.map"] + ["m%02d.map" % i for i in range(40)]:
+                data_map(maps / name, cut=0)
+        self.map("cut", "a.map is cut short: 2108 of its 2148 bytes are there. Copy it again.", cut=0x800 + 60)
+        self.map("short", "a.map is cut short: it has only 1000 bytes", cut=1000)
+        self.map("its end empty", "a.map is not whole: it has its length, but its end is empty", extra=20000, empty=15000)
+        self.map("empty behind its header", "a.map is not whole", extra=100, empty=100)
+        cut = "is cut short: it has only 0 bytes"
+        self.folder("many", many, "MainMenu.map " + cut, *[cut] * 7, "and 33 more map files like these")
+
+    def fonts_folder(self):
+        def emptied(fonts):
+            shutil.rmtree(fonts)
+            fonts.mkdir()
+
+        def filed(fonts):
+            shutil.rmtree(fonts)
+            fonts.write_text("a file")
+        self.fonts("no fonts", shutil.rmtree, "the fonts folder is missing from")
+        self.fonts("fonts empty", emptied, "is empty: the game has no text without its fonts")
+        self.fonts("fonts a file", filed, "is a file, not the folder of the game's fonts")
+
+    def font_files(self):
+        def tables(fonts):
+            for t in range(2):
+                (fonts / ("font_table_%d.txt" % t)).write_text("".join("f%d-%d\n" % (t, i) for i in range(12)))
+        self.fonts("a font missing", lambda f: (f / "Two-13").unlink(), "the font two-13, which font_table.txt names, is missing")
+        self.fonts("a font cut short", lambda f: (f / "Two-13").write_bytes(b"\0" * 100), "the font two-13 in ")
+        self.fonts("a font of zeros", lambda f: data_font(f / "one-12", 0), "the font one-12 in ")
+        self.fonts("no table", lambda f: (f / "font_table.txt").unlink(), "font_table.txt is missing from")
+        self.fonts("an empty table", lambda f: (f / "font_table.txt").write_text(" \r\n"), "font_table.txt names no font in")
+        self.fonts("many fonts missing", tables, *["is missing from"] * 8, "and 14 more fonts like these")
+
+    def not_allowed(self):
+        """What the account may not read (root may read everything)."""
         right = "may not be opened: your account has no right to read it"
-        shut = [("shut", lambda maps: maps.parent, [right]), ("maps shut", lambda maps: maps, [right]),
-                ("fonts shut", lambda maps: maps / "fonts", [right]),
-                ("a map shut", lambda maps: maps / "a.map", ["a.map cannot be read: Permission denied. Copy it"]),
-                ("a font shut", lambda maps: maps / "fonts" / "Two-13", ["the font two-13 in "])]
-        for name, which, wanted in shut:
-            one(name, lambda maps: which(maps).chmod(0), wanted)
-    return cases
+        for name, part, wanted in (
+                ("shut", "..", right), ("maps shut", ".", right), ("fonts shut", "fonts", right),
+                ("a map shut", "a.map", "a.map cannot be read: Permission denied. Copy it"),
+                ("a font shut", "fonts/Two-13", "the font two-13 in ")) if os.getuid() else ():
+            self.folder(name, lambda maps, part=part: Path(os.path.normpath(maps / part)).chmod(0), wanted)
 
 
 def data_remove(ddir):
@@ -522,7 +536,7 @@ def check_data(link, out, compiler):
                 return "with HALO2_PORT_DATA_CHECK: exit %s, %r" % (r.returncode, r.stdout)
             r.returncode, r.stdout = 0, b"main ran\n"
         return data_line_faults(link, wanted, r.returncode, r.stdout, r.stderr)
-    cases = data_cases(ddir)
+    cases = DataCases(ddir).cases
     folders = dict((name, setting) for name, setting, wanted in cases)
     for name, setting, wanted in cases:
         faults = start(setting, wanted) or start(setting, wanted, HALO2_PORT_DATA_CHECK="1")
@@ -579,130 +593,163 @@ def windows_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
-def check_data_windows(link, probe, out):
-    """The same lines from a Windows program: data_folder.c and the runtime's host layer, linked with the older C library,
-    under Wine with no display; and the start file demo.py writes for a Windows PC, with that program in the game's place. The
-    number of failures (0 or 1)."""
-    rt = probe.load_runtime_test()
-    tools = probe.windows_tools() if rt else None
-    dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None)) if rt else None
-    wine, why_not = probe.wine_ready() if tools and dll_dir else (None, "no Windows recipe, tools or DLLs")
-    if not wine:
-        return passed("windata: skipped (%s)" % why_not)
-    ddir = out / "data-windows"
-    data_remove(ddir)
-    (ddir / "build").mkdir(parents=True)
-    build, host, exe = ddir / "build", ddir / "build" / "data-host.c", ddir / "build" / "data.exe"
+class WindowsStarts:
+    """Starts of a program under Wine, all from one batch file, so that Wine is begun once. Each leaves its output, its errors and
+    its status in files of its own."""
+
+    def __init__(self, folder):
+        self.folder, self.lines, self.count = folder, ["@echo off"], 0
+
+    def add(self, command, setting=None, look=False):
+        """A start with HALO2_PORT_DRIVE_D set as a player types it (None: not set), and with HALO2_PORT_DATA_CHECK for the look
+        alone; its number."""
+        at = windows_path(self.folder / ("start%d" % self.count))
+        self.lines += ["setlocal", "set HALO2_PORT_DRIVE_D=" + setting if setting else "rem"] + ["set HALO2_PORT_DATA_CHECK=1"] * look + [
+            '%s > "%s.out" 2> "%s.err" < nul' % (command, at, at), 'echo %%errorlevel%% > "%s.status"' % at, "endlocal"]
+        self.count += 1
+        return self.count - 1
+
+    def run(self, wine):
+        """Runs them all. Wine is waited for, never stopped: every program here ends by itself."""
+        batch = self.folder / "starts.bat"
+        batch.write_bytes(("\r\n".join(self.lines) + "\r\n").encode("ascii"))
+        env = dict((k, v) for k, v in test_settings.fresh(windows=True).items() if k not in ("DISPLAY", "WAYLAND_DISPLAY"))
+        env.update(WINEDEBUG="-all", PORT_TEST_ROOT=windows_path(self.folder / "root"))
+        subprocess.run([wine, "cmd", "/c", windows_path(batch)], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def result(self, number):
+        """(status, output, errors) of a start, -1 where it left no status."""
+        files = [self.folder / ("start%d%s" % (number, end)) for end in (".status", ".out", ".err")]
+        status, output, errors = (f.read_bytes().replace(b"\r", b"") if f.exists() else b"" for f in files)
+        return int(status.strip() or b"-1"), output, errors
+
+
+def windows_data_program(link, probe, tools, dlls, folder):
+    """data_folder.c with the runtime's host layer, linked for Windows with the older C library."""
+    runtime, host, program = probe.load_runtime_test(), folder / "data-host.c", folder / "data.exe"
     host.write_text(DATA_HOST)
 
-    def run(cmd):
-        return link.run([str(c) for c in cmd])
-    objects, wrong = [], []
-    for cc, src in ((probe.WINDOWS_PORT_CC, "port/link/data_folder.c"),
-                    (probe.WINDOWS_PORT_CC, os.path.relpath(host, ROOT)),
-                    (rt.WINDOWS_CC, "port/runtime/host_windows.c")):
-        objects.append(build / (Path(src).stem + ".obj"))
-        q = run(list(cc) + ["-w", "-I.", "-c", src, "-o", objects[-1]])
-        if q.returncode != 0:
-            return failed("windata: %s does not compile for Windows: %s" % (src, q.stderr[-500:]))
-    starts, bad = probe.windows_start_objects(build, run)
-    c_libraries = probe.windows_import_libraries(tools, dll_dir, build, run)
+    def run(command):
+        return link.run([str(word) for word in command])
+    objects = []
+    for command, file in ((probe.WINDOWS_PORT_CC, "port/link/data_folder.c"), (probe.WINDOWS_PORT_CC, rel(host)),
+                          (runtime.WINDOWS_CC, "port/runtime/host_windows.c")):
+        objects.append(folder / (Path(file).stem + ".obj"))
+        p = run(list(command) + ["-w", "-I.", "-c", file, "-o", objects[-1]])
+        if p.returncode:
+            raise SystemExit("%s does not compile for Windows: %s" % (file, p.stderr[-500:]))
+    starts, bad = probe.windows_start_objects(folder, run)
+    c_libraries = probe.windows_import_libraries(tools, dlls, folder, run)
     if not starts or "msvcrt" not in c_libraries:
-        return failed("windata: no start-up (%s) or no msvcrt.dll" % bad)
-    system = probe.windows_decorated_libraries(tools, dll_dir, build, run, objects + list(starts.values()))[0]
-    q = run([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + rt.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
-            objects + [starts["start"], starts["msvcrt"], c_libraries["msvcrt"][0]] + list(system))
-    if q.returncode != 0 or not exe.exists():
-        return failed("windata: the program does not link: %s" % (q.stdout + q.stderr)[-500:])
-    whole, _ = data_folder(ddir, "whole (1)")
-    other, _ = data_folder(ddir, "other", build=b"02.01.07.4998")
-    faulty, maps = data_folder(ddir, "faulty")
-    (maps / "fonts" / "Two-13").unlink()
-    data_map(maps / "a.map", extra=9000, empty=8000)
-    disc, maps = data_folder(ddir, "disc", "disc")
-    (maps / "MainMenu.map").unlink()
-    (ddir / "bare").mkdir()
-    deep = ddir / "long"
-    while len(windows_path(deep)) < 960:
-        deep = deep / ("n" * min(100, 975 - len(windows_path(deep))))
-    deep.mkdir(parents=True)
-    w = windows_path
-    both = ["the font two-13, which font_table.txt names, is missing from", "a.map is not whole"]
-    cases = [                    # name, the setting as a player types it, what each line must hold, the look alone
-        ("whole", w(whole), [], False), ("whole, the look alone", w(whole), [], True),
-        ("none", None, ["none. " + WINDOWS_FOLDER], False),
-        ("not there", w(ddir / "nowhere"), ["there is no folder %s. %s" % (w(ddir / "nowhere"), WINDOWS_FOLDER)], False),
-        ("marks", '"%s"' % w(whole), ["Take it off; %s is there." % w(whole)], False),
-        ("a space", w(whole) + " ", ["Take it off; %s is there." % w(whole)], False),
-        ("bare", w(ddir / "bare"), ["there is no maps folder in %s. " % w(ddir / "bare")], False),
-        ("maps itself", w(disc / "disc"), ["is the maps folder itself. Start the game with halo2-port.exe and the folder it is in ("], False),
-        ("another build", w(other), ["4 of the 4 map files ("], False),
-        ("faulty", w(faulty), both, False), ("faulty, the look alone", w(faulty), both, True),
-        ("a long name", w(deep), ["there is no maps folder in %s. %s" % (w(deep), WINDOWS_FOLDER)], False)]
-    # the start file, with this program in the game's place: name, its argument, the setting, its status, the words
-    # its output has in this order, those it has not
+        raise SystemExit("no start-up (%s) or no msvcrt.dll" % bad)
+    system = probe.windows_decorated_libraries(tools, dlls, folder, run, objects + list(starts.values()))[0]
+    p = run([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + runtime.WINDOWS_ENTRY, "/OUT:%s" % program] + objects +
+            [starts["start"], starts["msvcrt"], c_libraries["msvcrt"][0]] + list(system))
+    if p.returncode or not program.exists():
+        raise SystemExit("the program does not link: %s" % (p.stdout + p.stderr)[-500:])
+    return program
+
+
+class WindowsDataFolders:
+    """The folders a Windows program is started with."""
+
+    def __init__(self, ddir):
+        self.whole, _ = data_folder(ddir, "whole (1)")
+        self.other, _ = data_folder(ddir, "other", build=b"02.01.07.4998")
+        self.faulty, maps = data_folder(ddir, "faulty")
+        (maps / "fonts" / "Two-13").unlink()
+        data_map(maps / "a.map", extra=9000, empty=8000)
+        disc, maps = data_folder(ddir, "disc", "disc")
+        (maps / "MainMenu.map").unlink()
+        self.maps_itself, self.bare, self.nowhere = disc / "disc", ddir / "bare", ddir / "nowhere"
+        self.bare.mkdir()
+        self.long = ddir / "long"
+        while len(windows_path(self.long)) < 960:
+            self.long = self.long / ("n" * min(100, 975 - len(windows_path(self.long))))
+        self.long.mkdir(parents=True)
+
+    def cases(self):
+        """[(name, the setting as a player types it, what each line must hold, whether for the look alone)]"""
+        w, whole = windows_path, windows_path(self.whole)
+        both = ["the font two-13, which font_table.txt names, is missing from", "a.map is not whole"]
+        return [("whole", whole, [], False), ("whole, the look alone", whole, [], True),
+                ("none", None, ["none. " + WINDOWS_FOLDER], False),
+                ("not there", w(self.nowhere), ["there is no folder %s. %s" % (w(self.nowhere), WINDOWS_FOLDER)], False),
+                ("marks", '"%s"' % whole, ["Take it off; %s is there." % whole], False),
+                ("a space", whole + " ", ["Take it off; %s is there." % whole], False),
+                ("bare", w(self.bare), ["there is no maps folder in %s. " % w(self.bare)], False),
+                ("maps itself", w(self.maps_itself),
+                 ["is the maps folder itself. Start the game with halo2-port.exe and the folder it is in ("], False),
+                ("another build", w(self.other), ["4 of the 4 map files ("], False),
+                ("faulty", w(self.faulty), both, False), ("faulty, the look alone", w(self.faulty), both, True),
+                ("a long name", w(self.long), ["there is no maps folder in %s. %s" % (w(self.long), WINDOWS_FOLDER)], False)]
+
+    def plays(self):
+        """[(name, the start file's argument, the setting, its status, words its output has in this order, words it has not)]"""
+        wrong, starts, ended = "What is wrong with the folder of the game's files:", "The game starts;", "The game ended by itself."
+        return [("faulty", self.faulty, None, 0, [wrong, "is missing from", starts, wrong, ended], []),
+                ("whole", self.whole, None, 0, [starts, ended], [wrong]),
+                ("a setting with marks", None, '"%s"' % windows_path(self.whole), 0, [starts, ended], [wrong]),
+                ("maps itself", self.maps_itself, None, 2, ["is the maps folder itself: give the folder it is in."],
+                 ["The game starts", "There is no maps folder"])]
+
+
+def start_file_folder(ddir, program):
+    """A folder as a Windows PC has it, with the start file demo.py writes and this program in the game's place; the file."""
     spec = importlib.util.spec_from_file_location("port_link_test_demo_w", ROOT / "port" / "window" / "demo.py")
     demo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(demo)
-    play = ddir / "play (x86)"
-    play.mkdir()
-    shutil.copyfile(exe, play / demo.WINDOWS_PROGRAM)
-    (play / demo.WINDOWS_START).write_bytes(demo.windows_texts({})[0].encode("ascii"))
-    wrong_with = "What is wrong with the folder of the game's files:"
-    ended = "The game ended by itself."
-    plays = [("faulty", faulty, None, 0, [wrong_with, "is missing from", "The game starts;", wrong_with, ended], []),
-             ("whole", whole, None, 0, ["The game starts;", ended], [wrong_with]),
-             ("a setting with marks", None, '"%s"' % w(whole), 0, ["The game starts;", ended], [wrong_with]),
-             ("maps itself", disc / "disc", None, 2, ["is the maps folder itself: give the folder it is in."],
-              ["The game starts", "There is no maps folder"])]
-    batch = ["@echo off"]
-    for i, (name, setting, wanted, look) in enumerate(cases):
-        batch += ["setlocal", "set HALO2_PORT_DRIVE_D=" + setting if setting else "rem"]
-        batch += ["set HALO2_PORT_DATA_CHECK=1"] if look else []
-        at = w(ddir / ("case%d" % i))
-        batch += ['"%s" > "%s.out" 2> "%s.err" < nul' % (w(exe), at, at), 'echo %%errorlevel%% > "%s.status"' % at,
-                  "endlocal"]
-    for i, (name, given, setting, status, has, has_not) in enumerate(plays):
-        at = w(ddir / ("play%d" % i))
-        batch += ["setlocal", "set HALO2_PORT_DRIVE_D=" + setting if setting else "rem",
-                  'call "%s"%s > "%s.out" 2>&1 < nul' % (w(play / demo.WINDOWS_START),
-                                                         ' "%s"' % w(given) if given else "", at),
-                  'echo %%errorlevel%% > "%s.status"' % at, "endlocal"]
-    (ddir / "cases.bat").write_bytes(("\r\n".join(batch) + "\r\n").encode("ascii"))
-    env = dict((k, v) for k, v in test_settings.fresh(windows=True).items() if
-               k not in ("DISPLAY", "WAYLAND_DISPLAY"))
-    env.update(WINEDEBUG="-all", PORT_TEST_ROOT=w(ddir / "root"))
-    # Wine is waited for, never stopped: every program here ends by itself
-    subprocess.run([wine, "cmd", "/c", w(ddir / "cases.bat")], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    folder = ddir / "play (x86)"
+    folder.mkdir()
+    shutil.copyfile(program, folder / demo.WINDOWS_PROGRAM)
+    (folder / demo.WINDOWS_START).write_bytes(demo.windows_texts({})[0].encode("ascii"))
+    return folder / demo.WINDOWS_START
 
-    def result(which, end):
-        file = ddir / (which + end)
-        return file.read_bytes().replace(b"\r", b"") if file.exists() else b""
-    for i, (name, setting, wanted, look) in enumerate(cases):
-        status, stdout = result("case%d" % i, ".status").strip(), result("case%d" % i, ".out")
-        if look:
-            if stdout or status != (b"1" if wanted else b"0"):
-                wrong.append("%s: status %r, %r" % (name, status, stdout))
-            status, stdout = b"0", b"main ran\n"
-        faults = data_line_faults(link, wanted, int(status or b"-1"), stdout, result("case%d" % i, ".err"))
-        if faults:
-            wrong.append("%s: %s" % (name, faults))
-    for i, (name, given, setting, status, has, has_not) in enumerate(plays):
-        said, place = result("play%d" % i, ".out").decode("utf-8", "replace"), 0
-        for words in has:
-            found = said.find(words, place)
-            if found < 0:
-                wrong.append("the start file, %s: not said in its place: %s" % (name, words))
-                break
-            place = found + len(words)
-        if any(words in said for words in has_not) or result("play%d" % i, ".status").strip() != b"%d" % status:
-            wrong.append("the start file, %s: status %r, %r" % (name, result("play%d" % i, ".status"), said[-600:]))
+
+def play_faults(play, status, output):
+    """What is wrong with one run of the start file."""
+    name, _, _, want, has, has_not = play
+    said, place = output.decode("utf-8", "replace"), 0
+    for words in has:
+        found = said.find(words, place)
+        if found < 0:
+            return ["the start file, %s: not said in its place: %s, in %r" % (name, words, said[-600:])]
+        place = found + len(words)
+    if status != want or any(words in said for words in has_not):
+        return ["the start file, %s: status %d, %r" % (name, status, said[-600:])]
+    return []
+
+
+def check_data_windows(link, probe, out):
+    """The same lines from a Windows program under Wine with no display; and the start file of a Windows PC's folder, with that
+    program in the game's place: it says what is wrong with the data before the game starts and after it."""
+    tools, dlls = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
+    wine, why_not = probe.wine_ready() if tools and dlls else (None, "no tools for a Windows link, or no DLLs")
+    if not wine:
+        return passed("data windows: skipped (%s)" % why_not)
+    ddir = out / "data-windows"
     data_remove(ddir)
-    if wrong:
-        return failed("windata: %d: %s" % (len(wrong), "; ".join(wrong)))
-    return passed("windata: the Windows program under Wine: %d starts, each with its lines (marks and a space at the "
-                  "name's end as a command prompt leaves them, a name of 960 characters in a whole line, the look alone with "
-                  "its status); the start file of a Windows PC's folder %d times: what is wrong said before the game starts "
-                  "and after it, nothing said of a whole folder, a setting with marks taken, the maps folder itself refused" % (
-                      len(cases), len(plays)))
+    (ddir / "build").mkdir(parents=True)
+    program = windows_data_program(link, probe, tools, dlls, ddir / "build")
+    folders, starts, faults = WindowsDataFolders(ddir), WindowsStarts(ddir), []
+    cases, plays, start_file = folders.cases(), folders.plays(), windows_path(start_file_folder(ddir, program))
+    numbers = [starts.add('"%s"' % windows_path(program), setting, look) for _, setting, _, look in cases]
+    played = [starts.add('call "%s"%s' % (start_file, ' "%s"' % windows_path(given) if given else ""), setting)
+              for _, given, setting, *_ in plays]
+    starts.run(wine)
+    for number, (name, _, wanted, look) in zip(numbers, cases):
+        status, output, errors = starts.result(number)
+        if look:                    # main does not run, and the status says whether there was a line
+            if output or status != bool(wanted):
+                faults.append("%s: status %d, %r" % (name, status, output))
+            status, output = 0, b"main ran\n"
+        wrong = data_line_faults(link, wanted, status, output, errors)
+        faults += ["%s: %s" % (name, wrong)] if wrong else []
+    for number, play in zip(played, plays):
+        status, output, errors = starts.result(number)
+        faults += play_faults(play, status, output + errors)
+    data_remove(ddir)
+    return verdict("data windows", faults, "%d starts of a Windows program, each with its lines (marks and a space at the name's "
+                   "end as a command prompt leaves them, a name of 960 characters in a whole line, the look alone with its "
+                   "status), and the start file of a Windows PC's folder %d times" % (len(cases), len(plays)))

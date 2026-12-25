@@ -34,6 +34,8 @@
    rifle's own spread. Needles and a charged bolt fly after their target, so
    everybody's have to hit. There one pair meets at a time, for a shot that misses
    flies on. */
+#ifndef PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
+#define PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
 
 bool weapon_has_ammunition(long weapon_index);
 short player_control_current_magnification_index(long player_index);	/* how far a local player looks through a scope; NONE: not */
@@ -444,3 +446,5 @@ static void hits_ends(const char *directory)
 	path(file, directory, house_file("hits"));
 	check(hits_count > 0 && port_link_test_write(file, text, at) == 0, "and what it saw of the meetings");
 }
+
+#endif

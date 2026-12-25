@@ -26,8 +26,6 @@ ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
-ENTRY(XAudioDownloadEffectsImage, 16);
-ENTRY(XAudioSetEffectData, 12);
 
 enum { rate = sound_output_rate, step_ms = 10, most_ms = 6000, click_ms = 1000, returns = 4,
        room_effect = 9, early_frames = 336, late_frames = 528, level = 4096, rumble_hz = 35 };
@@ -52,23 +50,13 @@ static void make(const char *kind, unsigned frames)
 
 static int room_on(int early, int late, unsigned decay_ms)
 {
-    DSEFFECTIMAGELOC location = {room_effect, 10};
-    LPDSEFFECTIMAGEDESC image = NULL;
-    if (XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) != S_OK || !image)
+    if (!test_load_effects(room_effect))
         return 0;
-    DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION room;
-    memset(&room, 0, sizeof(room));
-    room.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
-    room.I3DL2Reverb.flDecayTime = (float)decay_ms / 1000;
-    room.I3DL2Reverb.flDecayHFRatio = 1;
-    room.I3DL2Reverb.lReflections = early ? 0 : -10000;
-    room.I3DL2Reverb.flReflectionsDelay = (float)early_frames / rate;
-    room.I3DL2Reverb.lReverb = late ? 0 : -10000;
-    room.I3DL2Reverb.flReverbDelay = (float)(late_frames - early_frames) / rate;
-    room.I3DL2Reverb.flDiffusion = 100;
-    room.I3DL2Reverb.flDensity = 100;
-    room.I3DL2Reverb.flHFReference = 5000;
-    XAudioSetEffectData(room_effect, &room, NULL);
+    test_set_room(room_effect, &(const port_dsi3dl2reverb){
+        .flDecayTime = (float)decay_ms / 1000, .flDecayHFRatio = 1,
+        .lReflections = early ? 0 : -10000, .flReflectionsDelay = (float)early_frames / rate,
+        .lReverb = late ? 0 : -10000, .flReverbDelay = (float)(late_frames - early_frames) / rate,
+        .flDiffusion = 100, .flDensity = 100, .flHFReference = 5000});
     return 1;
 }
 

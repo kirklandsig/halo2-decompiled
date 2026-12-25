@@ -1,0 +1,346 @@
+/* port: the stand-in for Windows's wave devices
+   (online_native_test_server.c) */
+#ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
+#define PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
+
+/* the library's own layouts and flags (voice_sound_windows.c) */
+struct wave_format
+{
+	unsigned short kind, channels;
+	unsigned long rate, bytes_a_second;
+	unsigned short step, bits, more;
+};
+
+struct wave_block
+{
+	char *data;
+	unsigned long length, recorded;
+	uintptr_t user;
+	unsigned long flags, loops;
+	struct wave_block *next;
+	uintptr_t unused;
+};
+
+#define WAVE_DONE 0x1
+#define WAVE_PREPARED 0x2
+#define WAVE_OUT 0x10
+#define WAVE_ROOM 16
+
+struct wave_device
+{
+	FILE *file;
+	int recording;
+	unsigned long rate;                    /* samples of every channel a second */
+	unsigned long step;                    /* bytes of one sample of every channel */
+	struct timespec start;
+	unsigned long samples;                 /* recorded or played so far, by the blocks done */
+	struct wave_block *waiting[WAVE_ROOM]; /* the blocks handed over, the oldest first */
+	int count;
+	int paused;                            /* the clock stands still from paused_at */
+	struct timespec paused_at;
+	unsigned long pauses, taken;           /* for the log: pauses, and bytes handed over */
+	int number;                            /* in the process's count of devices */
+	int stuck, left;                       /* it hung (wave_gone), and its user let it go so */
+	pthread_mutex_t lock;
+	pthread_t thread;
+	volatile int stop;
+};
+
+/* what the test has made of the devices now (PORT_TEST_WAVE_GONE) */
+enum { wave_there, wave_refuses, wave_stuck };
+enum { WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
+
+static int wave_gone(void)
+{
+	const char *how = getenv("PORT_TEST_WAVE_GONE");
+	return !how || !*how ? wave_there : !strcmp(how, "stuck") ? wave_stuck : wave_refuses;
+}
+
+/* a device that hung stays so for good */
+static int wave_hangs(struct wave_device *device)
+{
+	if (wave_gone() == wave_stuck)
+		device->stuck = 1;
+	return device->stuck;
+}
+
+static void wave_log(const char *text, const struct wave_device *device)
+{
+	stand_in_log(device->number, text, device->recording, device->rate, device->step, device->taken, device->pauses);
+}
+
+static long long wave_nanoseconds(const struct timespec *from, const struct timespec *to)
+{
+	return (long long)(to->tv_sec - from->tv_sec) * 1000000000 + (to->tv_nsec - from->tv_nsec);
+}
+
+/* the samples the device has got through since it began, less the time
+   it stood paused */
+static unsigned long wave_due(const struct wave_device *device)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (unsigned long)(wave_nanoseconds(&device->start, device->paused ? &device->paused_at : &now) *
+		(long long)device->rate / 1000000000);
+}
+
+/* gives the oldest block back, as done; called with the lock held */
+static void wave_give_back(struct wave_device *device)
+{
+	struct wave_block *block = device->waiting[0];
+	int i;
+	if (device->recording)
+	{
+		size_t got = fread(block->data, 1, block->length, device->file);
+		memset(block->data + got, 0, block->length - got);
+		block->recorded = block->length;
+	}
+	device->samples += block->length / device->step;
+	for (i = 1; i < device->count; i++)
+		device->waiting[i - 1] = device->waiting[i];
+	device->count--;
+	block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+}
+
+/* the device's own thread: a block is done when the clock has passed its end */
+static void *wave_thread(void *argument)
+{
+	struct wave_device *device = (struct wave_device *)argument;
+	while (!device->stop)
+	{
+		struct timespec pause = { 0, 2000000 };
+		pthread_mutex_lock(&device->lock);
+		if (wave_hangs(device) && device->left && wave_gone() != wave_stuck)
+		{
+			/* the late end of a device that hung */
+			while (device->count)
+			{
+				struct wave_block *block = device->waiting[--device->count];
+				memset(block->data, 0x5a, block->length);
+				block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+			}
+		}
+		while (!device->stuck && device->count && !device->paused &&
+			device->samples + device->waiting[0]->length / device->step <= wave_due(device))
+			wave_give_back(device);
+		pthread_mutex_unlock(&device->lock);
+		nanosleep(&pause, NULL);
+	}
+	return NULL;
+}
+
+static unsigned int wave_open(void **out, unsigned int which, const struct wave_format *format, int recording)
+{
+	const char *name;
+	struct wave_device *device;
+	/* the default device and plain 16-bit samples: the headset's form (8,000
+	   a second, one channel) from the headset's files, and any other form
+	   of one or two channels (the sound output's) played to its own */
+	if (!out || which != 0xffffffffu || !format || format->kind != 1 || format->bits != 16 ||
+		format->step != 2 * format->channels || format->bytes_a_second != format->rate * format->step)
+		return 1;
+	if (wave_gone())
+		return WAVE_NO_DEVICE;
+	name = stand_in_file(recording, format->rate, format->channels);
+	if (!name)
+		return 1;
+	device = (struct wave_device *)calloc(1, sizeof(*device));
+	if (!device)
+		return 1;
+	device->file = fopen(name, recording ? "rb" : "wb");
+	if (!device->file)
+	{
+		free(device);
+		return 1;
+	}
+	if (recording)
+		fseek(device->file, 44, SEEK_SET);
+	device->recording = recording;
+	device->rate = format->rate;
+	device->step = format->step;
+	clock_gettime(CLOCK_MONOTONIC, &device->start);
+	pthread_mutex_init(&device->lock, NULL);
+	if (pthread_create(&device->thread, NULL, wave_thread, device))
+	{
+		fclose(device->file);
+		free(device);
+		return 1;
+	}
+	device->number = stand_in_number();
+	wave_log("opened", device);
+	*out = device;
+	return 0;
+}
+
+static unsigned int wave_prepare(struct wave_block *block, unsigned int size, int on)
+{
+	if (!block || size != sizeof(*block) || (block->flags & WAVE_OUT))
+		return 1;
+	block->flags = on ? WAVE_PREPARED : 0;
+	return 0;
+}
+
+/* a block handed over: to be filled, or (its samples written to the file
+   at once) to be played */
+static unsigned int wave_hand_over(struct wave_device *device, struct wave_block *block, unsigned int size, int recording)
+{
+	unsigned int result = 1;
+	if (!device || device->recording != recording || !block || size != sizeof(*block) ||
+		!(block->flags & WAVE_PREPARED) || (block->flags & WAVE_OUT))
+		return 1;
+	if (wave_gone() == wave_refuses)
+		return WAVE_NO_DRIVER;
+	pthread_mutex_lock(&device->lock);
+	if (device->count < WAVE_ROOM && (recording || fwrite(block->data, 1, block->length, device->file) == block->length))
+	{
+		if (!recording)
+			fflush(device->file);
+		device->taken += block->length;
+		block->flags = (block->flags & ~(unsigned long)WAVE_DONE) | WAVE_OUT;
+		device->waiting[device->count++] = block;
+		result = 0;
+	}
+	pthread_mutex_unlock(&device->lock);
+	return result;
+}
+
+static unsigned int wave_reset(struct wave_device *device)
+{
+	if (!device)
+		return 1;
+	if (wave_hangs(device))
+		return WAVE_NO_DRIVER;
+	pthread_mutex_lock(&device->lock);
+	while (device->count)
+	{
+		device->waiting[--device->count]->flags &= ~(unsigned long)WAVE_OUT;
+		device->waiting[device->count]->flags |= WAVE_DONE;
+	}
+	pthread_mutex_unlock(&device->lock);
+	return 0;
+}
+
+/* the sound output's pause and restart: a paused device finishes no
+   block, and its clock goes on from where it stopped */
+static unsigned int wave_pause(struct wave_device *device, int pause)
+{
+	if (!device || device->recording)
+		return 1;
+	pthread_mutex_lock(&device->lock);
+	if (pause && !device->paused)
+	{
+		clock_gettime(CLOCK_MONOTONIC, &device->paused_at);
+		device->paused = 1;
+		device->pauses++;
+	}
+	else if (!pause && device->paused)
+	{
+		struct timespec now;
+		long long stood;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		stood = wave_nanoseconds(&device->paused_at, &now) + device->start.tv_nsec;
+		device->start.tv_sec += (time_t)(stood / 1000000000);
+		device->start.tv_nsec = (long)(stood % 1000000000);
+		device->paused = 0;
+	}
+	pthread_mutex_unlock(&device->lock);
+	return 0;
+}
+
+static unsigned int wave_close(struct wave_device *device)
+{
+	if (device && wave_hangs(device) && device->count)
+	{
+		device->left = 1;
+		return WAVE_STILL_PLAYING;
+	}
+	if (!device || device->count)
+		return 1;
+	device->stop = 1;
+	pthread_join(device->thread, NULL);
+	wave_log("closed", device);
+	fclose(device->file);
+	free(device);
+	return 0;
+}
+
+/* the 13 calls, and the output's pause and restart, under the test's own
+   names; build_test.py exports each under the system library's name for it */
+unsigned int __stdcall port_test_wave_in_open(void **device, unsigned int which, const struct wave_format *format,
+	uintptr_t notice, uintptr_t word, unsigned long flags)
+{
+	return notice || word || flags ? 1 : wave_open(device, which, format, 1);
+}
+
+unsigned int __stdcall port_test_wave_in_prepare(void *device, struct wave_block *block, unsigned int size)
+{
+	return device ? wave_prepare(block, size, 1) : 1;
+}
+
+unsigned int __stdcall port_test_wave_in_add(void *device, struct wave_block *block, unsigned int size)
+{
+	return wave_hand_over((struct wave_device *)device, block, size, 1);
+}
+
+unsigned int __stdcall port_test_wave_in_start(void *device)
+{
+	return device ? 0 : 1;
+}
+
+unsigned int __stdcall port_test_wave_in_reset(void *device)
+{
+	return wave_reset((struct wave_device *)device);
+}
+
+unsigned int __stdcall port_test_wave_in_unprepare(void *device, struct wave_block *block, unsigned int size)
+{
+	return device ? wave_prepare(block, size, 0) : 1;
+}
+
+unsigned int __stdcall port_test_wave_in_close(void *device)
+{
+	return wave_close((struct wave_device *)device);
+}
+
+unsigned int __stdcall port_test_wave_out_open(void **device, unsigned int which, const struct wave_format *format,
+	uintptr_t notice, uintptr_t word, unsigned long flags)
+{
+	return notice || word || flags ? 1 : wave_open(device, which, format, 0);
+}
+
+unsigned int __stdcall port_test_wave_out_prepare(void *device, struct wave_block *block, unsigned int size)
+{
+	return device ? wave_prepare(block, size, 1) : 1;
+}
+
+unsigned int __stdcall port_test_wave_out_write(void *device, struct wave_block *block, unsigned int size)
+{
+	return wave_hand_over((struct wave_device *)device, block, size, 0);
+}
+
+unsigned int __stdcall port_test_wave_out_reset(void *device)
+{
+	return wave_reset((struct wave_device *)device);
+}
+
+unsigned int __stdcall port_test_wave_out_unprepare(void *device, struct wave_block *block, unsigned int size)
+{
+	return device ? wave_prepare(block, size, 0) : 1;
+}
+
+unsigned int __stdcall port_test_wave_out_close(void *device)
+{
+	return wave_close((struct wave_device *)device);
+}
+
+unsigned int __stdcall port_test_wave_out_pause(void *device)
+{
+	return wave_pause((struct wave_device *)device, 1);
+}
+
+unsigned int __stdcall port_test_wave_out_restart(void *device)
+{
+	return wave_pause((struct wave_device *)device, 0);
+}
+
+#endif

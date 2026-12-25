@@ -1,0 +1,184 @@
+"""The game's music (music.c, with music_linux.c or music_windows.c, and decoder.c), by music_test.c: containers made here,
+read as the game's music codec reads them, and decoded by a stand-in of the host's decoder whose sound is known pair for
+pair, a block late as a real decoder's is (music_test_decoder.h). No check needs a decoder on this machine, and no file of
+the game is read."""
+import array
+from concurrent.futures import ThreadPoolExecutor
+import shutil
+import struct
+
+from test_build import OUT
+from test_runs import first_difference
+
+BLOCK_BYTES, BYTES_A_SECOND, BLOCK_PAIRS = 743, 16000, 2048
+SETTINGS = bytes.fromhex("00880000170000000000")
+SILENT_PAIRS = BLOCK_BYTES * 44100 // BYTES_A_SECOND       # the time of a block that is left out
+LASTS_MS, BEFORE_MS = 1857, 1579        # a length that a header gives, and the time it counts before the start
+NAMES = {name: bytes.fromhex(text) for name, text in {
+    "container": "3026b2758e66cf11a6d900aa0062ce6c", "file": "a1dcab8c47a9cf118ee400c00c205365",
+    "stream": "9107dcb7b7a9cf118ee600c00c205365", "audio": "409e69f84d5bcf11a8fd00805f5c442b",
+    "spread": "50cdc3bf8f61cf118bb200aa00b4e220", "data": "3626b2758e66cf11a6d900aa0062ce6c",
+    "other": "00112233445566778899aabbccddeeff"}.items()}
+REQUEST_BYTES = 65536           # what the game asks for at a time
+
+
+def music_block(number, refused=False):
+    return struct.pack("<IB", number, 255 if refused else 0) + bytes((number * 7 + i) & 255 for i in range(BLOCK_BYTES - 5))
+
+
+def music_packets(blocks, layout, size):
+    """The packets of BLOCKS: one a packet ("whole"), three a packet ("several"), each block in three parts, two parts a packet
+    ("parts"), or packets of another stream between ("streams")"""
+    parts = []
+    for number, block in enumerate(blocks):
+        cuts = [0, 300, 500, len(block)] if layout == "parts" else [0, len(block)]
+        parts += [(1, number, len(block), a, block[a:b]) for a, b in zip(cuts, cuts[1:])]
+        if layout == "streams":
+            parts.append((2, number, 40, 0, bytes(40)))
+    group = {"whole": 0, "streams": 0, "several": 3, "parts": 2}[layout]
+    packets = []
+    for i in range(0, len(parts), group or 1):
+        def payload(part, counted):
+            stream, number, whole, at, data = part
+            return struct.pack("<BBIBII", stream | 0x80, number & 255, at, 8, whole, 0) + \
+                (struct.pack("<H", len(data)) if counted else b"") + data
+        body = b"".join(payload(part, bool(group)) for part in parts[i:i + (group or 1)])
+        if group:
+            body = bytes([len(parts[i:i + group]) | 0x80]) + body
+        # the padding's length in two bytes
+        head = bytes([0x82, 0, 0, 0x10 | bool(group), 0x5d])
+        padding = size - len(head) - 2 - 6 - len(body)
+        packets.append(head + struct.pack("<HIH", padding, i * 46, 46) + body + bytes(padding))
+    return b"".join(packets)
+
+
+def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0):
+    size = {"whole": 790, "several": 2400, "parts": 620, "streams": 790}[layout]
+    packets = music_packets(blocks, layout, size)
+    wave = struct.pack("<HHIIHHH", kind, channels, rate, BYTES_A_SECOND, BLOCK_BYTES, 16, 10) + SETTINGS
+    spread = struct.pack("<BHHHB", span, BLOCK_BYTES, BLOCK_BYTES, 1, 0)
+
+    def piece(name, body):
+        return NAMES[name] + struct.pack("<Q", 24 + len(body)) + body
+    objects = [piece("file", bytes(16) + struct.pack("<QQQQQQIIII", 0, 0, len(packets) // size,
+                                                     (lasts + BEFORE_MS) * 10000 if lasts else 0, 0,
+                                                     BEFORE_MS if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
+               piece("other", bytes(33)),
+               piece("stream", NAMES["audio"] + NAMES["spread"] +
+                     struct.pack("<QIIHI", 0, len(wave), len(spread), 1, 0) + wave + spread)]
+    body = b"".join(objects)
+    header = NAMES["container"] + struct.pack("<QIBB", 30 + len(body), len(objects), 1, 2) + body
+    return header + NAMES["data"] + struct.pack("<Q", 50 + len(packets)) + bytes(16) + \
+        struct.pack("<QH", len(packets) // size, 0x101) + packets
+
+
+def music_pairs(numbers, channels=2):
+    """The stand-in's sound of blocks. None stands for a refused one, whose time passes in silence ahead of the block that the
+    decoder holds then"""
+    out, held = array.array("h"), None
+    for number in list(numbers) + ["end"]:
+        if number is None:
+            out.extend([0, 0] * SILENT_PAIRS)
+            continue
+        if held is not None:
+            for k in range(BLOCK_PAIRS):
+                v = (held * BLOCK_PAIRS + k) % 30000 + 1
+                out.extend((v, -v if channels == 2 else v))
+        held = number
+    return out.tobytes()
+
+
+# Where the host cannot play the music a piece must last as long in silence, or the game's next one would come too soon, and
+# one line names what a player has to install.
+MISSING = {"linux": "libavcodec60:i386 on Ubuntu 24.04", "windows": "add the Media Feature Pack in Settings"}
+NOT_READ = ("sound: music: a piece in a form the port does not read, left out. Copy the maps folder of your own copy of the game "
+            "again")
+
+
+class Case:
+    """A container, the run's settings, the sound that comes out, the decoder it opens and what is said"""
+
+    def __init__(self, name, data, sound, opened=None, said=None, request=REQUEST_BYTES, **settings):
+        self.name, self.data, self.sound, self.opened, self.said = name, data, sound, opened, said
+        self.request, self.settings = request, settings
+
+    def problems(self, run, sound):
+        problems = []
+        if sound != self.sound:
+            problems.append(f"{len(sound) // 4} pairs of {len(self.sound) // 4}, the first wrong one "
+                            f"{first_difference(sound, self.sound)}")
+        if run.decoder != ([self.opened, "close"] if self.opened else []):
+            problems.append(f"the decoder was asked {run.decoder[:3]}")
+        messages = [line for line in run.stderr if line.startswith("sound:")]
+        if len(messages) != bool(self.said) or self.said and self.said not in messages[0]:
+            problems.append(f"said {messages[:2]}")
+        return problems
+
+
+def music_cases(bench):
+    blocks, sound = [music_block(n) for n in range(40)], music_pairs(range(40))
+    silent = bytes(4 * (LASTS_MS * 44100 // 1000))
+    whole = music_file(blocks, lasts=LASTS_MS)
+    opened = f"open 2 44100 {BYTES_A_SECOND} {BLOCK_BYTES} {SETTINGS.hex()}"
+    refused = [music_block(n, n == 7) for n in range(40)]
+    cases = [Case("one block a packet, as the game's own", whole, sound, opened),
+             Case("asked for 1,000 bytes at a time", whole, sound, opened, request=1000),
+             Case("three blocks a packet", music_file(blocks, "several"), sound, opened),
+             Case("blocks in three parts over packets", music_file(blocks, "parts"), sound, opened),
+             Case("another stream's packets between", music_file(blocks, "streams"), sound, opened),
+             Case("one channel", music_file(blocks, channels=1), music_pairs(range(40), 1), opened.replace("open 2", "open 1")),
+             Case("cut short in its 12th packet", whole[:len(whole) - 28 * 790 - 100], music_pairs(range(11)), opened),
+             Case("a block the decoder refuses", music_file(refused), music_pairs([None if n == 7 else n for n in range(40)]),
+                  opened),
+             Case("no output playing", whole, silent, MUSIC_TEST_NO_OUTPUT="1"),
+             Case("no output playing, a header without the length", music_file(blocks), bytes(4 * SILENT_PAIRS * 40),
+                  MUSIC_TEST_NO_OUTPUT="1"),
+             Case("no decoder on the host", whole, silent, said=MISSING[bench.system],
+                  HALO2_PORT_SOUND_MUSIC_LIBRARY="no_such_music_library"),
+             Case("a decoder that takes no piece", whole, silent, said="does not take the game's music, the music is silent",
+                  MUSIC_STAND_IN_REFUSE="1"),
+             Case("another rate", music_file(blocks, rate=32000), b"", said=NOT_READ),
+             Case("another kind", music_file(blocks, kind=0x162), b"", said=NOT_READ),
+             Case("blocks spread over packets", music_file(blocks, span=4), b"", said=NOT_READ),
+             Case("a header cut short", whole[:200], b"", said=NOT_READ),
+             # (the callback gives less than was asked for, so the first read is the last, filled up)
+             Case("no container: silence", bytes(range(256)) * 300, bytes(65536))]
+    if bench.system == "linux":
+        cases += [Case(f"samples of kind {kind}", whole, sound, opened, MUSIC_STAND_IN_KIND=kind) for kind in ("1", "3", "6")]
+        cases.append(Case("the older versions' channel setting", whole, sound, opened, MUSIC_STAND_IN_OLDER="1"))
+        cases += library_cases(bench.folder, whole, sound, opened, silent)
+    return cases
+
+
+def library_cases(folder, whole, sound, opened, silent):
+    """The decoder's file found by its own name, as on a player's system: the stand-in under every name in a folder that the
+    loader looks in before the system's"""
+    every = ("63", "62", "61", "60", "59", "58", "58.134")
+    place = folder / "libavcodec"
+    place.mkdir()
+    for version in every:
+        shutil.copy(OUT / "stand_in_music.so", place / f"libavcodec.so.{version}")
+    found = {"HALO2_PORT_SOUND_MUSIC_LIBRARY": None, "LD_LIBRARY_PATH": str(place)}
+    return [Case(f"version {version} alone has the decoder", whole, sound, opened, MUSIC_STAND_IN_ONLY=f".so.{version}", **found)
+            for version in every] + \
+        [Case("no version has the decoder", whole, silent, said="libavcodec-freeworld.i686 from RPM Fusion",
+              MUSIC_STAND_IN_ONLY="none", **found)]
+
+
+def music_part(bench, check):
+    bench.program("music_test", ("music", "music_" + bench.system, "decoder"))
+    cases = music_cases(bench)
+
+    def one(numbered_case):
+        number, case = numbered_case
+        source, sound = (bench.folder / f"piece-{number}.{end}" for end in ("in", "out"))
+        source.write_bytes(case.data)
+        run = bench.start("music_test", [f"{bench.drive}{source}", f"{bench.drive}{sound}", case.request], **case.settings).finish()
+        got = sound.read_bytes()
+        source.unlink()
+        sound.unlink()
+        return case.problems(run, got)
+
+    with ThreadPoolExecutor(bench.jobs) as pool:
+        for case, problems in zip(cases, pool.map(one, enumerate(cases))):
+            check(case.name, problems)

@@ -50,6 +50,7 @@
 #include <string.h>
 
 #include "../runtime/host_faults.h"
+#include "online_bytes.h"
 #include "online_host.h"
 #include "voice_codec.h"
 #include "voice_sound.h"
@@ -66,7 +67,7 @@ enum port_voice_sound_kind
 {
 	port_voice_sound_none,
 	port_voice_sound_file,
-	port_voice_sound_server
+	port_voice_sound_device
 };
 
 /* everything below, except where a thread's own part is named */
@@ -238,22 +239,6 @@ static void earpiece_block(short *samples)
 
 /* ---- sound files ---- */
 
-static unsigned int file_number(const unsigned char *in, int bytes)
-{
-	unsigned int value = 0;
-	while (bytes-- > 0)
-		value = value << 8 | in[bytes];
-	return value;
-}
-
-static void file_put_number(unsigned char *out, unsigned int value)
-{
-	out[0] = (unsigned char)value;
-	out[1] = (unsigned char)(value >> 8);
-	out[2] = (unsigned char)(value >> 16);
-	out[3] = (unsigned char)(value >> 24);
-}
-
 static unsigned char *port_voice_file;                /* the microphone's file */
 static const unsigned char *port_voice_file_samples;
 static unsigned int port_voice_file_count;            /* samples in it */
@@ -292,13 +277,13 @@ static int file_microphone_open(const char *name)
 	while (at + 8 <= length)
 	{
 		const unsigned char *chunk = port_voice_file + at;
-		size_t bytes = file_number(chunk + 4, 4);
+		size_t bytes = port_read_le32(chunk + 4);
 		at += 8;
 		if (bytes > length - at)
 			bytes = length - at;
 		if (!memcmp(chunk, "fmt ", 4) && bytes >= 16)
-			right = file_number(chunk + 8, 2) == 1 && file_number(chunk + 10, 2) == 1 &&
-				file_number(chunk + 12, 4) == PORT_VOICE_CODEC_RATE && file_number(chunk + 22, 2) == 16;
+			right = port_read_le16(chunk + 8) == 1 && port_read_le16(chunk + 10) == 1 &&
+				port_read_le32(chunk + 12) == PORT_VOICE_CODEC_RATE && port_read_le16(chunk + 22) == 16;
 		else if (!memcmp(chunk, "data", 4))
 		{
 			port_voice_file_samples = chunk + 8;
@@ -335,7 +320,7 @@ static void file_microphone_run(int talking, unsigned int now)
 		for (i = 0; i < BLOCK; i++)
 		{
 			samples[i] = port_voice_file_at < port_voice_file_count ?
-				(short)file_number(port_voice_file_samples + 2 * port_voice_file_at, 2) : 0;
+				(short)port_read_le16(port_voice_file_samples + 2 * port_voice_file_at) : 0;
 			if (port_voice_file_at < port_voice_file_count)
 				port_voice_file_at++;
 		}
@@ -357,10 +342,10 @@ static int file_earpiece_header(void)
 	unsigned char header[44];
 	unsigned int bytes = port_voice_out_blocks * BLOCK * 2;
 	memcpy(header, plain, sizeof(header));
-	file_put_number(header + 4, 36 + bytes);
-	file_put_number(header + 24, PORT_VOICE_CODEC_RATE);
-	file_put_number(header + 28, PORT_VOICE_CODEC_RATE * 2);
-	file_put_number(header + 40, bytes);
+	port_write_le32(header + 4, 36 + bytes);
+	port_write_le32(header + 24, PORT_VOICE_CODEC_RATE);
+	port_write_le32(header + 28, PORT_VOICE_CODEC_RATE * 2);
+	port_write_le32(header + 40, bytes);
 	return !fseek(port_voice_out, 0, SEEK_SET) &&
 		fwrite(header, 1, sizeof(header), port_voice_out) == sizeof(header) &&
 		!fseek(port_voice_out, 0, SEEK_END) && !fflush(port_voice_out);
@@ -400,10 +385,7 @@ static void file_earpiece_run(unsigned int now)
 		int i;
 		earpiece_block(samples);
 		for (i = 0; i < BLOCK; i++)
-		{
-			bytes[2 * i] = (unsigned char)samples[i];
-			bytes[2 * i + 1] = (unsigned char)((unsigned short)samples[i] >> 8);
-		}
+			port_write_le16(bytes + 2 * i, (unsigned short)samples[i]);
 		if (fwrite(bytes, 1, sizeof(bytes), port_voice_out) != sizeof(bytes))
 			goto failed;
 		port_voice_out_blocks++;
@@ -421,25 +403,25 @@ failed:
 /* ---- the host's own sound: a device to record from and one to play on,
    each with a thread ---- */
 
-struct port_voice_server
+struct port_voice_device_loop
 {
-	struct port_voice_device *stream;
+	struct port_voice_device *device;
 	pthread_t thread;
 	int running;
 	int stop;
 };
 
-static struct port_voice_server port_voice_server_in, port_voice_server_out;
+static struct port_voice_device_loop port_voice_recording, port_voice_playing;
 
 /* the two threads: each waits in the device, and takes the lock only for
    a block in memory. First of all each asks the runtime for its alternate
    signal stack (host_faults.h), so a stack overflow on it is reported */
-static void *server_record_thread(void *unused)
+static void *device_record_thread(void *unused)
 {
 	short samples[BLOCK];
 	(void)unused;
 	port_host_fault_stack();
-	while (!__atomic_load_n(&port_voice_server_in.stop, __ATOMIC_ACQUIRE) && port_voice_device_read(port_voice_server_in.stream, samples, BLOCK) >= 0)
+	while (!__atomic_load_n(&port_voice_recording.stop, __ATOMIC_ACQUIRE) && port_voice_device_read(port_voice_recording.device, samples, BLOCK) >= 0)
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);
 		microphone_block(samples);
@@ -448,54 +430,60 @@ static void *server_record_thread(void *unused)
 	return NULL;
 }
 
-static void *server_play_thread(void *unused)
+static int device_play(const short *samples)
+{
+	int result;
+#ifdef PORT_APP
+	port_app_output_begin();
+#endif
+	result = port_voice_device_write(port_voice_playing.device, samples, BLOCK);
+#ifdef PORT_APP
+	port_app_output_end();
+#endif
+	return result;
+}
+
+static void *device_play_thread(void *unused)
 {
 	short samples[BLOCK];
 	(void)unused;
 	port_host_fault_stack();
-	while (!__atomic_load_n(&port_voice_server_out.stop, __ATOMIC_ACQUIRE))
+	while (!__atomic_load_n(&port_voice_playing.stop, __ATOMIC_ACQUIRE))
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);
 		earpiece_block(samples);
 		pthread_mutex_unlock(&port_voice_sound_lock);
-#ifdef PORT_APP
-		port_app_output_begin();
-		int result = port_voice_device_write(port_voice_server_out.stream, samples, BLOCK);
-		port_app_output_end();
-		if (result < 0)
-#else
-		if (port_voice_device_write(port_voice_server_out.stream, samples, BLOCK) < 0)
-#endif
+		if (device_play(samples) < 0)
 			break;
 	}
 	return NULL;
 }
 
 /* called with the lock held; the thread waits for it at its first block */
-static int server_open(struct port_voice_server *server, int record, const char *what, void *(*thread)(void *))
+static int device_start(struct port_voice_device_loop *loop, int record, const char *what, void *(*thread)(void *))
 {
-	server->stream = port_voice_device_open(record, what);
-	if (!server->stream)
+	loop->device = port_voice_device_open(record, what);
+	if (!loop->device)
 		return 0;
-	server->stop = 0;
-	server->running = !pthread_create(&server->thread, NULL, thread, NULL);
-	if (server->running)
+	loop->stop = 0;
+	loop->running = !pthread_create(&loop->thread, NULL, thread, NULL);
+	if (loop->running)
 		return 1;
-	port_voice_device_close(server->stream);
-	server->stream = NULL;
+	port_voice_device_close(loop->device);
+	loop->device = NULL;
 	return 0;
 }
 
 /* called with the lock not held: the thread may need it to finish */
-static void server_close(struct port_voice_server *server)
+static void device_stop(struct port_voice_device_loop *loop)
 {
-	if (server->running)
+	if (loop->running)
 	{
-		__atomic_store_n(&server->stop, 1, __ATOMIC_RELEASE);
-		pthread_join(server->thread, NULL);
-		port_voice_device_close(server->stream);
-		server->stream = NULL;
-		server->running = 0;
+		__atomic_store_n(&loop->stop, 1, __ATOMIC_RELEASE);
+		pthread_join(loop->thread, NULL);
+		port_voice_device_close(loop->device);
+		loop->device = NULL;
+		loop->running = 0;
 	}
 }
 
@@ -527,8 +515,8 @@ static int same_name(const char *a, const char *b)
 static void port_voice_sound_end(void)
 {
 #ifdef PORT_APP
-	server_close(&port_voice_server_in);
-	server_close(&port_voice_server_out);
+	device_stop(&port_voice_recording);
+	device_stop(&port_voice_playing);
 	file_microphone_close();
 #endif
 	if (!pthread_mutex_trylock(&port_voice_sound_lock))
@@ -554,8 +542,8 @@ int port_voice_sound_settings(void)
 		out = NULL;
 	if (same_name(in, port_voice_names[0]) && same_name(out, port_voice_names[1]))
 		return port_voice_sound_on;
-	server_close(&port_voice_server_in);
-	server_close(&port_voice_server_out);
+	device_stop(&port_voice_recording);
+	device_stop(&port_voice_playing);
 	pthread_mutex_lock(&port_voice_sound_lock);
 	file_microphone_close();
 	file_earpiece_close();
@@ -569,8 +557,8 @@ int port_voice_sound_settings(void)
 	port_voice_out_kind = port_voice_sound_none;
 	if (in && !strcmp(in, "host"))
 	{
-		if (server_open(&port_voice_server_in, 1, "Voice microphone", server_record_thread))
-			port_voice_in_kind = port_voice_sound_server;
+		if (device_start(&port_voice_recording, 1, "Voice microphone", device_record_thread))
+			port_voice_in_kind = port_voice_sound_device;
 		else
 			fputs("voice: the system's sound library is not there, the microphone is silent. See whether other programs can record "
 				"here, and start the game again\n", stderr);
@@ -585,8 +573,8 @@ int port_voice_sound_settings(void)
 	}
 	if (out && !strcmp(out, "host"))
 	{
-		if (server_open(&port_voice_server_out, 0, "Voice", server_play_thread))
-			port_voice_out_kind = port_voice_sound_server;
+		if (device_start(&port_voice_playing, 0, "Voice", device_play_thread))
+			port_voice_out_kind = port_voice_sound_device;
 		else
 			fputs("voice: the system's sound library is not there, the earpiece is silent. See whether other programs play sound "
 				"here, and start the game again\n", stderr);

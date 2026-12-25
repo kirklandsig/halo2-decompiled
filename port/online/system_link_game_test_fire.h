@@ -1,6 +1,7 @@
-/* port: the system link game test: players who fire from a vehicle: the plan
-   and its state. system_link_game_test.cpp includes this file and nothing else
-   does. */
+/* port: the system link game test: players who fire from a vehicle: the
+   plan and its state. full_house_test.cpp includes it too. */
+#ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_H
+#define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_H
 
 /* ---- weapons fired from a vehicle (PORT_TEST_ACTIONS 4): the
    players take turns, one a cycle of thirty seconds of game time from tick
@@ -41,8 +42,7 @@ enum
 };
 
 /* how far from the vehicle the others stand: 8, or when no way out is
-   clear at 8, the first of 12 and 16 that has one (on map E,
-   at 8 a turret on a platform and a vehicle its driver fires had none: both hurt from 12) */
+   clear at 8 (a turret on a platform), the first of 12 and 16 that has one */
 static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
 enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
 static const real FIRE_APART = 2.0f;	/* and how far apart */
@@ -110,8 +110,8 @@ static bool fire_hurt(const s_fire_cycle *cycle, long i)
 /* the game's collision ray from a point along a vector, with the flags
    given: whether it hits, and where. FOOTSTEP_RAY is ground_under's flags
    for the biped's footstep probe; SHOT_RAY is the projectile's path test's
-   (`projectile_path_has_collision`, 0xfc030), which also stops at things the footstep
-   flags pass through (a turret's platform edge, hit type 3) */
+   (`projectile_path_has_collision`, 0xfc030), which also stops at things the
+   footstep flags pass through (a turret's platform edge, hit type 3) */
 static const long FOOTSTEP_RAY = 0x84000d;
 static const long SHOT_RAY = 0x2480000f;
 /* what a ray hit: the kind of hit (1 the level, 4 an object, as the
@@ -160,3 +160,5 @@ static bool ground_at(real x, real y, real z, real *ground_z)
 	down.k = -5.0f;
 	return collision_ray(FOOTSTEP_RAY, &from, &down, NONE, NONE, ground_z);
 }
+
+#endif

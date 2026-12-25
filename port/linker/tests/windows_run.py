@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from .case import ROOT, failed, fresh, options_with, passed, small_link
+from .case import fresh, options_with, refusals_missed, rel, small_link, verdict
 
 
 # windrives: the stand-in for the Wine command: "wine IMAGE", with the run's settings in its environment. It says how many
@@ -39,110 +39,105 @@ sys.stderr.write("port windows: start-up done; calling main\\n")
 """
 
 
-def check_windows_drives(link, probe, out):
-    """The Windows run's console drives: run_windows_program with the stand-in for the Wine command above, its image and map
-    made up."""
-    wdir = fresh(out / "windrives")
-    wine = wdir / "wine"
-    wine.write_text(WINDRIVES_WINE % sys.executable)
-    wine.chmod(0o755)
-    win, kept = wdir / "windows", wdir / "kept"
-    names = ("HALO2_PORT_TEST_DRIVES", "HALO2_PORT_DRIVE_N", "HALO2_PORT_DRIVE_U", "HALO2_PORT_DRIVE_Z")
-    saved = dict((n, os.environ.pop(n)) for n in names if n in os.environ)
+class DriveRuns:
+    """Runs of the Windows program with a stand-in for the Wine command (WINDRIVES_WINE), its program and map made up. run gives
+    what each left: its line and rows, the folder and locale the program was given (root, locale), how many files the drives held
+    before it, those there after it with their lines (left), and the frame files (frames)."""
 
-    def made_link(library, image, flags=(), more=()):
-        image.write_bytes(b"MZ")
-        image.with_suffix(".map").write_text("")
-        return subprocess.CompletedProcess([], 0, "", "")
+    SETTINGS = ("HALO2_PORT_TEST_DRIVES", "HALO2_PORT_DRIVE_N", "HALO2_PORT_DRIVE_U", "HALO2_PORT_DRIVE_Z")
 
-    def one(drives, port_root=None, keep=False):
-        if win.exists():
-            shutil.rmtree(win)
-        win.mkdir()
+    def __init__(self, link, probe, folder):
+        self.link, self.probe, self.folder, self.out = link, probe, folder, folder / "windows"
+        self.wine = folder / "wine"
+        self.wine.write_text(WINDRIVES_WINE % sys.executable)
+        self.wine.chmod(0o755)
+
+    def run(self, drives, port_root=None, keep=False):
+        shutil.rmtree(self.out, ignore_errors=True)
+        self.out.mkdir()
+        caller = dict((name, os.environ.pop(name)) for name in self.SETTINGS if name in os.environ)
         os.environ["HALO2_PORT_TEST_DRIVES"] = drives
-        options = options_with(link, windows_run=5.0, frame=0, port_root=str(port_root) if port_root else None,
-                               keep_run_files=keep)
-        line = link.run_windows_program(argparse.Namespace(
-            args=options, out=win, link=small_link(wdir, args=options), libraries=["msvcrt"], plain={}, rows=[],
-            runtime=argparse.Namespace(no_randomisation=None), run_linker=made_link,
-            files=argparse.Namespace(run=lambda command: subprocess.CompletedProcess([], 0, "", "")),
-            probe=argparse.Namespace(wine_ready=lambda: (str(wine), None), WINDOWS_PORT_CC=probe.WINDOWS_PORT_CC,
-                                     WINDOWS_HOST_HEADERS=probe.WINDOWS_HOST_HEADERS)))[0]
-        rows = dict((r.split("\t")[0], r.split("\t")[2:4]) for r in (win / "run.txt").read_text().splitlines())
-        log = (win / "run.log").read_bytes().decode("utf-8", "backslashreplace")
-        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", log, re.M)
-        root = Path(port_root) if port_root else win / "run" / "root"
-        return {"line": line, "rows": rows, "root": said[0][0] if said else None,
-                "locale": re.findall(r"^test: locale (.*)$", log, re.M),
-                "before": int(said[1][1]) if len(said) > 1 else None,
-                "left": dict((str(p.relative_to(root)), len(p.read_text().splitlines()))
-                             for p in sorted(root.rglob("*")) if p.is_file()) if root.exists() else None,
-                "frames": sorted(p.name for p in (win / "run").glob("frame.bmp*"))}
+        try:
+            line = self.link.run_windows_program(self.windows_link(port_root, keep))[0]
+        finally:
+            del os.environ["HALO2_PORT_TEST_DRIVES"]
+            os.environ.update(caller)
+        rows = [row.split("\t") for row in (self.out / "run.txt").read_text().splitlines()]
+        log = (self.out / "run.log").read_bytes().decode("utf-8", "backslashreplace")
+        said = lambda form: (re.findall(form, log, re.M) or [None])[0]
+        root = Path(port_root) if port_root else self.out / "run" / "root"
+        return argparse.Namespace(
+            line=line, rows=dict((row[0], row[2:4]) for row in rows), root=said(r"^test: root (.*)$"),
+            locale=said(r"^test: locale (.*)$"), before=int(said(r"^test: (\d+) files before$")),
+            left=dict((str(p.relative_to(root)), len(p.read_text().splitlines())) for p in sorted(root.rglob("*")) if p.is_file())
+            if root.exists() else None, frames=sorted(p.name for p in (self.out / "run").glob("frame.bmp*")))
 
-    try:
-        new = one("nz")
-        first = one("nz", kept, True)
-        kept.mkdir(exist_ok=True)
-        (kept / "note.txt").write_text("not a drive\n")
-        second = one("nz", kept, True)
-        third = one("nuz", kept)
-        # a folder named outside ASCII
-        letters = wdir / "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
-        fourth = one("n", letters, True)
-    finally:
-        for n in names:
-            os.environ.pop(n, None)
-        os.environ.update(saved)
-    own, there = os.path.relpath(win / "run" / "root", ROOT), os.path.relpath(kept, ROOT)
-    bad = []
+    def windows_link(self, port_root, keep):
+        """What run_windows_program takes of a WindowsLink."""
+        options = options_with(self.link, windows_run=5.0, frame=0, port_root=str(port_root) if port_root else None, keep_run_files=keep)
+        done = subprocess.CompletedProcess([], 0, "", "")
 
-    def hold(what, got, want):
+        def linked(library, image, flags=(), more=()):
+            image.write_bytes(b"MZ")
+            image.with_suffix(".map").write_text("")
+            return done
+        return argparse.Namespace(
+            args=options, out=self.out, link=small_link(self.folder, args=options), libraries=["msvcrt"], plain={}, rows=[],
+            runtime=argparse.Namespace(no_randomisation=None), run_linker=linked,
+            files=argparse.Namespace(run=lambda command: done),
+            probe=argparse.Namespace(wine_ready=lambda: (str(self.wine), None), WINDOWS_PORT_CC=self.probe.WINDOWS_PORT_CC,
+                                     WINDOWS_HOST_HEADERS=self.probe.WINDOWS_HOST_HEADERS))
+
+
+def check_windows_drives(link, probe, out):
+    """The Windows run's console drives: in a folder of the run's own, gone after it; in --port-root's, where --keep-run-files
+    leaves what a run made for the next one, and without it only what was there before the run stays."""
+    folder, faults = fresh(out / "windrives"), []
+    runs, kept, letters = DriveRuns(link, probe, folder), folder / "kept", folder / "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
+    new, first = runs.run("nz"), runs.run("nz", kept, True)
+    kept.mkdir(exist_ok=True)
+    (kept / "note.txt").write_text("not a drive\n")
+    second, third, other = runs.run("nz", kept, True), runs.run("nuz", kept), runs.run("n", letters, True)
+    size, own, there = "1 file, 0.0 MB nominal", rel(runs.out / "run" / "root"), rel(kept)
+    both, gone = "n: %s, z: %s" % (size, size), "deleted after reading: the drive folder%s and the frame file"
+    for what, run, names, want in (
+            ("a fresh run", new, ("root", "before", "left", "frames"), [str(runs.out / "run" / "root"), 0, None, []]),
+            ("the first kept run", first, ("root", "before", "left", "frames"),
+             [str(kept), 0, {"n/made.txt": 1, "z/made.txt": 1}, ["frame.bmp", "frame.bmp.txt"]]),
+            ("the second kept run", second, ("root", "before", "left"),
+             [str(kept), 2, {"n/made.txt": 2, "note.txt": 1, "z/made.txt": 2}]),
+            ("a run on the kept folder without --keep-run-files", third, ("before", "left", "frames"),
+             [2, {"n/made.txt": 3, "note.txt": 1, "z/made.txt": 3}, []]),
+            ("a run in a folder named in Cyrillic", other, ("root", "locale", "before", "left"),
+             [str(letters), "C.UTF-8", 0, {"n/made.txt": 1}])):
+        got = [getattr(run, name) for name in names]
         if got != want:
-            bad.append("%s: %r, expected %r" % (what, got, want))
-    size = "1 file, 0.0 MB nominal"
-    hold("a fresh run", [new[k] for k in ("root", "before", "left", "frames")],
-         [str(win / "run" / "root"), 0, None, []])
-    hold("its rows", [new["rows"].get("drives"), new["rows"].get("deleted")],
-         [["n: %s, z: %s" % (size, size), own],
-          ["deleted after reading: the drive folders n:, z: and the frame file", own]])
-    hold("the first kept run", [first[k] for k in ("root", "before", "left", "frames")],
-         [str(kept), 0, {"n/made.txt": 1, "z/made.txt": 1}, ["frame.bmp", "frame.bmp.txt"]])
-    hold("its rows", [first["rows"].get("drives"), first["rows"].get("deleted")],
-         [["n: %s, z: %s" % (size, size), there], None])
-    hold("the second kept run", [second[k] for k in ("root", "before", "left")],
-         [str(kept), 2, {"n/made.txt": 2, "note.txt": 1, "z/made.txt": 2}])
-    hold("its drives row", second["rows"].get("drives"), ["n: %s, z: %s" % (size, size), there])
-    hold("a run on the kept folder without --keep-run-files", [third[k] for k in ("before", "left", "frames")],
-         [2, {"n/made.txt": 3, "note.txt": 1, "z/made.txt": 3}, []])
-    hold("its deleted row", third["rows"].get("deleted"),
-         ["deleted after reading: the drive folder u: and the frame file", there])
-    hold("a run in a folder named in Cyrillic", [fourth[k] for k in ("root", "locale", "before", "left")],
-         [str(letters), ["C.UTF-8"], 0, {"n/made.txt": 1}])
-    hold("its drives row", fourth["rows"].get("drives"), ["n: " + size, os.path.relpath(letters, ROOT)])
-    for what, got in (("new", new), ("first", first), ("second", second), ("third", third)):
-        if "the drives after the run (%s): " % (own if what == "new" else there) not in got["line"] or \
-                ("deleted after reading" in got["line"]) != (what in ("new", "third")):
-            bad.append("the %s run's line: %r" % (what, got["line"]))
-    # link.py itself: a --port-root that names a file, or nothing
-    tag = ROOT / "build" / "port" / "link-test-root"
-    if tag.exists():
-        shutil.rmtree(tag)
-    for value, words in ((str(kept / "note.txt"), "is not a folder"), ("", "no folder named")):
-        q = subprocess.run([sys.executable, str(ROOT / "port" / "link.py"), "--compiler", "clang", "--tag", tag.name,
-                            "--windows", "--windows-run", "5", "--port-root", value], capture_output=True, text=True,
-                           cwd=str(ROOT), timeout=120)
-        if q.returncode != 1 or words not in q.stderr or "Traceback" in q.stderr or tag.exists():
-            bad.append("--port-root %r: exit %s, %r, its folder %s" % (
-                value, q.returncode, q.stderr[-200:], "made" if tag.exists() else "not made"))
-    if bad:
-        return failed("windrives: " + "; ".join(bad))
-    shutil.rmtree(wdir, ignore_errors=True)
-    return passed("windrives: a Windows run's drives in a folder of its own, gone after it (%s); with --port-root and "
-                  "--keep-run-files the second run found the first's %d files, the program given the folder as a Z: path; "
-                  "without --keep-run-files %s, the drives there before the run kept with its writes, a loose file left; "
-                  "a folder named in Cyrillic found by its name, in a UTF-8 locale; "
-                  "--port-root with a file's name, or with none, refused before anything is made" % (
-                      new["rows"]["deleted"][0], second["before"], third["rows"]["deleted"][0]))
+            faults.append("%s: %r, expected %r" % (what, got, want))
+    for what, run, drives, deleted in (
+            ("a fresh run", new, [both, own], [gone % "s n:, z:", own]), ("the first kept run", first, [both, there], None),
+            ("the second kept run", second, [both, there], None),
+            ("a run without --keep-run-files", third, None, [gone % " u:", there]),
+            ("a run in a folder named in Cyrillic", other, ["n: " + size, rel(letters)], None)):
+        if drives and run.rows.get("drives") != drives or run.rows.get("deleted") != deleted:
+            faults.append("%s: the rows %s" % (what, run.rows))
+        if "the drives after the run (%s): " % (drives or deleted)[1] not in run.line or \
+                ("deleted after reading" in run.line) != bool(deleted):
+            faults.append("%s: the line %r" % (what, run.line))
+    shutil.rmtree(folder)
+    return verdict("windows drives", faults, "a run's drives in a folder of its own, gone after it; with --port-root and "
+                   "--keep-run-files the second run found the first's %d files, the program given the folder as a Z: path; "
+                   "without --keep-run-files the drives there before the run kept with its writes, a loose file left; a folder "
+                   "named in Cyrillic found by its name, in a UTF-8 locale" % second.before)
+
+
+def check_port_root_refused(link, out):
+    """--port-root with a file's name, or with none, is refused by link.py itself before anything is made."""
+    file = out / "port-root-file.txt"
+    file.write_text("a file\n")
+    run = ["--compiler", "clang", "--windows", "--windows-run", "5", "--port-root"]
+    faults = refusals_missed("link-test-root", ((run + [str(file)], "is not a folder"), (run + [""], "no folder named")))
+    file.unlink()
+    return verdict("port root", faults, "a file's name, and none, are refused before anything is made")
 
 
 # winsample: the made-up image's places (offsets from its first byte) and its map; the stand-in process writes a pointer to a
@@ -294,233 +289,230 @@ class WinRequestAnswers(threading.Thread):
         self.join(5)
 
 
-def check_windows_sample(link, out):
-    """The Windows run's samples and run.log, with no Windows program run: windows_run_log, windows_globals, WindowsCode, and
-    WindowsSampler through WindowsProgressReader on a host process that stands in for the run's Wine process, then
-    write_samples."""
-    wdir = fresh(out / "winsample")
-    said = []
-    # windows/run.log: each stream's last characters under plain headings, the separators a harness reads the run folder's
-    # whole streams by, and nothing written beside it (the run folder keeps them whole)
-    lines = ["frame %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 10)]
-    long_err = "".join(lines)
-    keep = link.RUN_LOG_KEEP
-    plain = link.windows_run_log("short\n", long_err)
-    desk = link.windows_run_log("short\n", long_err, long_err)
-    want = "--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
-    if plain != want or desk != want + "\n--- Wine's own standard error\n%s\n" % long_err[-keep:] or \
-            lines[0] in plain or "the whole of it" in desk or \
-            any((wdir / n).exists() for n in ("run-stdout.txt", "run-stderr.txt", "run-wine-stderr.txt")):
-        return failed("winsample: windows/run.log's text: %r ... %r" % (plain[:80], desk[-80:]))
-    said.append("windows/run.log keeps each stream's last %d characters under plain headings (a desktop start's "
-                "Wine stream after them), nothing written beside it" % keep)
-    # the words for the streams it cut (windows_log_cut): each one longer than it keeps, with its length and its whole file
-    # named; none for streams that fit
-    cut = link.windows_log_cut("short\n", long_err)
-    cut_desk = link.windows_log_cut(long_err, "short\n", long_err)
-    fits = (link.windows_log_cut("short\n", "short\n"), link.windows_log_cut("short\n", "", "short\n"),
-            link.windows_log_cut("x" * keep, "x" * keep, "x" * keep))
-    whole = "(%d characters, %d lines; the whole of it in windows/run/" % (len(long_err), len(lines))
-    if not cut.startswith("run.log keeps the last %d characters of each stream" % keep) or \
-            cut.count(whole) != 1 or "windows/run/stderr.txt)" not in cut or "standard output" in cut or \
-            cut_desk.count(whole) != 2 or "windows/run/stdout.txt)" not in cut_desk or \
-            "windows/run/wine-stderr.txt)" not in cut_desk or "program's standard error" in cut_desk or \
-            fits != ("", "", ""):
-        return failed("winsample: the words for the streams run.log cut: %r; %r; streams that fit: %r" % (
-            cut, cut_desk, fits))
-    said.append("the streams it cuts named with their whole files (%s)" % cut[cut.index("so only"):])
-    # the start-up's crash line (a stack overflow now ends with it and status 3): read as a crash, the two exceptions its
-    # filter treats on their own named in words, and its note about the overflow's own thread not taken for the line
-    line = ("port windows: crash: exception 0xc00000fd at 0x00412345 (image base 0x00400000); stack: "
-            "0x00401234 0x00402345")
-    c = link.WINDOWS_CRASH_RE.search("port windows: crash: the stack overflow's own thread did not end the "
-                                     "program in time; the thread that overflowed ends it\n" + line + "\n")
-    got = (c.groups() if c else None, link.windows_exception_words("c00000fd"),
-           link.windows_exception_words("C0000005"), link.windows_exception_words("c0000094"),
-           link.windows_exception_words("zz"), link.windows_end_kind(None, c, False, False, 3, False))
-    want = (("c00000fd", "00412345", "00400000", None, None, "0x00401234 0x00402345"), "a stack overflow",
-            "an access violation", "", "", "fault")
-    if got != want:
-        return failed("winsample: the start-up's crash line: %r (expected %r)" % (got, want))
-    said.append("the start-up's crash line read as a crash, a stack overflow and an access violation named")
-    # the map's names: data names by their plain names, code names left out
-    image_file, map_file = wdir / "image-run.exe", wdir / "image-run.map"
-    image_file.write_bytes(b"MZ" + bytes(0x2000 - 2))
-    map_file.write_text(winsample_map(link.WINDOWS_BASE))
-    names = link.windows_globals(map_file)
-    want = dict((n, link.WINDOWS_BASE + o) for n, o in (
+def check_windows_log(link):
+    """windows/run.log: each stream's last characters under plain headings, by which a harness reads the run folder's whole
+    streams; and the words for the streams it cut, each with its length and its whole file, none for those that fit."""
+    keep, lines, faults = link.RUN_LOG_KEEP, ["frame %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 10)], []
+    long = "".join(lines)
+    plain, desk = link.windows_run_log("short\n", long), link.windows_run_log("short\n", long, long)
+    want = "--- standard output\nshort\n\n--- standard error\n%s\n" % long[-keep:]
+    if plain != want or desk != want + "\n--- Wine's own standard error\n%s\n" % long[-keep:]:
+        faults.append("the text: %r ... %r" % (plain[:80], desk[-80:]))
+    whole = "(%d characters, %d lines; the whole of it in windows/run/" % (len(long), len(lines))
+    for streams, names in ((("short\n", long), ["stderr"]), ((long, "short\n", long), ["stdout", "wine-stderr"]),
+                           (("short\n", "short\n"), []), (("short\n", "", "short\n"), []), (("x" * keep,) * 3, [])):
+        said = link.windows_log_cut(*streams)
+        if names and not said.startswith("run.log keeps the last %d characters of each "
+                                         "stream" % keep) or bool(said) != bool(names) or \
+                re.findall(re.escape(whole) + r"([\w-]+)\.txt\)", said) != names:
+            faults.append("the words for %s cut: %r" % (names or "nothing", said))
+    return verdict("windows log", faults, "each stream's last %d characters under plain headings (a desktop start's Wine stream "
+                   "after them), and the streams it cuts named with their whole files" % keep)
+
+
+def check_windows_crash_line(link):
+    """The start-up's crash line, with which a stack overflow ends too, is read as a crash, and its note about the overflow's own
+    thread is not taken for it; the two exceptions the start-up treats on their own are named in words."""
+    line = "port windows: crash: exception 0xc00000fd at 0x00412345 (image base 0x00400000); stack: 0x00401234 0x00402345"
+    crash = link.WINDOWS_CRASH_RE.search("port windows: crash: the stack overflow's own thread did not end the program in time; "
+                                         "the thread that overflowed ends it\n" + line + "\n")
+    faults = [] if crash and crash.groups() == ("c00000fd", "00412345", "00400000", None, None, "0x00401234 0x00402345") and \
+        link.windows_end_kind(None, crash, False, False, 3, False) == "fault" else ["the line reads %s" % (crash and crash.groups(),)]
+    for code, words in (("c00000fd", "a stack overflow"), ("C0000005", "an access violation"), ("c0000094", ""), ("zz", "")):
+        if link.windows_exception_words(code) != words:
+            faults.append("%s is %r" % (code, link.windows_exception_words(code)))
+    return verdict("windows crash", faults, "the crash line read, a stack overflow and an access violation named")
+
+
+class SampledProcess:
+    """A host process that stands in for the Windows run's (WINSAMPLE_CHILD), its made-up program and map, and a WindowsSampler
+    that reads it while it runs."""
+
+    def __init__(self, link, folder, image=b"MZ" + bytes(0x2000 - 2), code=None):
+        self.link, self.image, self.map = link, folder / "image-run.exe", folder / "image-run.map"
+        self.image.write_bytes(image)
+        self.map.write_text(winsample_map(link.WINDOWS_BASE, code))
+        self.root = "Z:" + str(folder / "run" / "root")
+        self.marker = "HALO2_PORT_ROOT=" + self.root
+
+    def sampled(self, sampler):
+        """The sampler, once the process has ended."""
+        reader = self.link.WindowsProgressReader(self.image, self.marker, [], time.monotonic(), sampler)
+        reader.start()
+        subprocess.run([sys.executable, "-I", "-c", WINSAMPLE_CHILD % dict(WINSAMPLE_PLACES, offset=self.link.GAME_TIME_OFFSET),
+                        str(self.image)], env=dict(os.environ, HALO2_PORT_ROOT=self.root))
+        reader.join(5)
+        reader.stop()
+        return sampler
+
+
+def check_windows_globals(link, out):
+    """The map's names for the samples: a global by its plain name, no code's; and a function by an address in it."""
+    folder = fresh(out / "windows-globals")
+    file = folder / "image-run.map"
+    file.write_text(winsample_map(link.WINDOWS_BASE))
+    names = link.windows_globals(file)
+    want = dict((name, link.WINDOWS_BASE + at) for name, at in (
         ("g_4e0001", WINSAMPLE_PLACES["value"]), ("port_test_pointer", WINSAMPLE_PLACES["pointer"]),
-        ("g_game_time_globals", WINSAMPLE_PLACES["times"]), ("g_hs_threads", 0x1030), ("g_hs_expression_nodes", 0x1034), ("g_hs_functions_table", 0x1038)))
-    code = link.WindowsCode(link.windows_map(map_file)[0])
-    fn = code.function(link.WINDOWS_BASE + 0x18)
-    if names != want or not fn or fn[0] != link.WINDOWS_BASE + 0x10 or "port_test_function" not in fn[1]:
-        return failed("winsample: the map's names %s (want %s); the function at +0x18 %s" % (names, want, fn))
-    said.append("%d data names from a made-up map, its 2 code names left out, a function by address (%s)" % (
-        len(names), fn[1]))
-    # the samples, from a host process standing in for the run's Wine process
-    specs = ["g_4e0001", "deep=port_test_pointer->8", "g_game_time_globals->%d" % link.GAME_TIME_OFFSET, "g_4e0999"]
-    sampler = link.WindowsSampler(map_file, 0.2, None, specs)
-    marker = "HALO2_PORT_ROOT=Z:" + str(wdir / "run" / "root")
-    t0 = time.monotonic()
-    reader = link.WindowsProgressReader(image_file, marker, [], t0, sampler)
-    reader.start()
-    child = subprocess.Popen([sys.executable, "-I", "-c", WINSAMPLE_CHILD % dict(
-        WINSAMPLE_PLACES, offset=link.GAME_TIME_OFFSET), str(image_file)],
-        env=dict(os.environ, HALO2_PORT_ROOT=marker.split("=", 1)[1]))
-    child.wait()
-    reader.join(5)
-    reader.stop()
-    values = [v for s, v in sampler.watched]
-    times = [sc[0] for s, rows, sc, pic in sampler.samples if sc]
-    snote, slines = link.write_samples(wdir, sampler, lambda a: "0x%x" % a, lambda f: True)
-    kinds = [r[1] for r in slines]
-    head = (wdir / "samples.tsv").read_text().splitlines()[0] if (wdir / "samples.tsv").exists() else ""
-    wtsv = (wdir / "watch.tsv").read_text() if (wdir / "watch.tsv").exists() else ""
-    if not values or values[-1] != [3, 0xabcd, 43] or len(sampler.watches) != 3 or \
-            [v[0] for v in values] != sorted(v[0] for v in values) or not sampler.delta or \
-            sampler.watch_bad != ["g_4e0999"] or "not in the image" not in sampler.watch_why.get("g_4e0999", "") or \
-            not times or times[0] != 40 or times[-1] != 43 or head != "seconds\tgame time\tpicture" or \
-            "game time" not in kinds or "watched" not in kinds or "0xabcd" not in wtsv or \
-            "g_4e0001 changed 3 times" not in snote or "no thread's place" not in snote:
-        return failed("winsample: watched %s, game times %s, image moved by %#x, not read %s; %s; rows %s; %s" % (
-            values[-3:], times, sampler.delta, sampler.watch_bad, snote, kinds, reader.problem))
-    said.append("a stand-in for the run's process (its image moved by %#x) sampled %d times while it ran: "
-                "a global counted to 3, a field through its pointer, the game time 40 to 43, a missing name "
-                "not read; samples.tsv, watch.tsv and %d samples rows" % (sampler.delta, len(sampler.samples),
-                                                                        len(slines)))
-    # the threads' places on request
-    bad = winsample_requests(link, wdir, said)
-    if bad:
-        return failed("winsample: the threads' places on request: %s" % bad)
-    shutil.rmtree(wdir, ignore_errors=True)
-    return passed("winsample: " + "; ".join(said))
+        ("g_game_time_globals", WINSAMPLE_PLACES["times"]), ("g_hs_threads", 0x1030), ("g_hs_expression_nodes", 0x1034),
+        ("g_hs_functions_table", 0x1038)))
+    start, name, _ = link.WindowsCode(link.windows_map(file)[0]).function(link.WINDOWS_BASE + 0x18) or (0, "none", None)
+    shutil.rmtree(folder)
+    right = names == want and start == link.WINDOWS_BASE + 0x10 and "port_test_function" in name
+    return verdict("windows globals", [] if right else ["%s (want %s); the function at +0x18 %s" % (names, want, name)],
+                   "%d data names from a made-up map, its code names left out, a function by address (%s)" % (len(names), name))
 
 
-def winsample_requests(link, wdir, said):
-    """check_windows_sample's part for the threads' places a Windows run's samples ask its start-up for, with no Windows
-    program run: a made-up image with real calls in its code (winrequest_image) mapped by the stand-in process, and a stand-in
-    for the start-up's requests thread (WinRequestAnswers) that leaves the second request unanswered. Each answered sample has
-    the main thread in the image's code with its call chain (the port function's saved frame pointer starts the chain; the
-    game function between it and the next link is found by its call, the stale return address there left out) and a thread
-    outside the image; the unanswered one has a row with no thread; write_samples writes a row a thread, the main thread's
-    functions by share and the requests' counts. Then requests no start-up answers: none is made after the third, and the
-    request's file is taken away each time. Appends its words to said; returns what is wrong, or ''."""
-    rdir = wdir / "requests"
-    rdir.mkdir()
-    image_file, map_file = rdir / "image-run.exe", rdir / "image-run.map"
-    image_file.write_bytes(winrequest_image())
-    map_file.write_text(winsample_map(link.WINDOWS_BASE, WINREQUEST_CODE))
-    errs_file, request_file = rdir / "stderr.txt", rdir / "places-request"
-    errs_file.write_text("port windows: start-up done; calling main\n")
-    requests = link.WindowsPlaceRequests(request_file, errs_file, 0.3)
-    sampler = link.WindowsSampler(map_file, 0.2, None, [], None, requests)
-    marker = "HALO2_PORT_ROOT=Z:" + str(rdir / "run" / "root")
-    answers = WinRequestAnswers(link, request_file, errs_file, image_file, marker, skip=(2,))
-    reader = link.WindowsProgressReader(image_file, marker, [], time.monotonic(), sampler)
+def check_windows_sample(link, out):
+    """The Windows run's samples, from a stand-in for its process: a global that counts, a field through its pointer, the game's
+    time; a name the program lacks is named and not read; and the lists written of them."""
+    folder = fresh(out / "winsample")
+    process = SampledProcess(link, folder)
+    sampler = process.sampled(link.WindowsSampler(process.map, 0.2, None, [
+        "g_4e0001", "deep=port_test_pointer->8", "g_game_time_globals->%d" % link.GAME_TIME_OFFSET, "g_4e0999"]))
+    values, times = [v for _, v in sampler.watched], [scripts[0] for _, _, scripts, _ in sampler.samples if scripts]
+    note, rows = link.write_samples(folder, sampler, lambda a: "0x%x" % a, lambda f: True)
+    head, watched = (folder / "samples.tsv").read_text().splitlines()[0], (folder / "watch.tsv").read_text()
+    faults = []
+    if not values or values[-1] != [3, 0xabcd, 43] or [v[0] for v in values] != sorted(v[0] for v in values) or \
+            len(sampler.watches) != 3 or not sampler.delta or times[:1] + times[-1:] != [40, 43]:
+        faults.append("watched %s, game times %s, the program moved by %#x" % (values[-3:], times, sampler.delta))
+    if sampler.watch_bad != ["g_4e0999"] or "not in the image" not in sampler.watch_why.get("g_4e0999", ""):
+        faults.append("not read %s" % sampler.watch_why)
+    if head != "seconds\tgame time\tpicture" or not {"game time", "watched"} <= set(r[1] for r in rows) or "0xabcd" not in watched or \
+            "g_4e0001 changed 3 times" not in note or "no thread's place" not in note:
+        faults.append("the lists: %s; %s; %s" % (head, [r[1] for r in rows], note))
+    shutil.rmtree(folder)
+    return verdict("windows sample", faults, "a stand-in for the run's process, its program moved by %#x, sampled %d times while "
+                   "it ran: a global counted to 3, a field through its pointer, the game time 40 to 43, a missing name not "
+                   "read" % (
+                       sampler.delta, len(sampler.samples)))
+
+
+# who the main thread is called from in winrequest_image's code: the functions, and how each was found
+REQUEST_CALLERS = [("port_test_present", "frame"), ("port_test_frame", "call"), ("port_test_loop", "frame"), ("main", "frame")]
+
+
+def request_rows_right(link, sampler, rows):
+    """Whether an answered request's rows are the made-up ones: the main thread in the program's code with its chain of callers,
+    and a thread outside the program."""
+    main, other = [r for r in rows if r[1]], [r for r in rows if not r[1]]
+    if len(main) != 1 or len(other) != 1:
+        return False
+    (number, _, doing, _, at, chain, *_), place = main[0], sampler.code.function(main[0][4])
+    callers = [((sampler.code.function(address - 1) or (0, "?"))[1], how) for address, how in chain]
+    return number == 0x24 and doing == link.WINDOWS_IN_IMAGE and place and "port_test_wait" in place[1] and \
+        place[2] == "port__test.obj" and len(callers) == 4 and \
+        all(want in name and how == found for (want, found), (name, how) in zip(REQUEST_CALLERS, callers)) and \
+        other[0][2] == link.WINDOWS_OUTSIDE and not other[0][5] and other[0][4] == 0x7bc3a0b1
+
+
+def check_windows_requests(link, out):
+    """The threads' places a Windows run's samples ask its start-up for: a made-up program with real calls in its code
+    (winrequest_image), and a stand-in for the start-up's requests thread that leaves the second request unanswered. Each
+    answered sample has the main thread with its callers: the port function's saved frame pointer starts the chain, the game
+    function between it and the next link is found by its call, and a stale return address is left out."""
+    folder = fresh(out / "windows-requests")
+    process = SampledProcess(link, folder, winrequest_image(), WINREQUEST_CODE)
+    errors, request = folder / "stderr.txt", folder / "places-request"
+    errors.write_text("port windows: start-up done; calling main\n")
+    requests = link.WindowsPlaceRequests(request, errors, 0.3)
+    answers = WinRequestAnswers(link, request, errors, process.image, process.marker, skip=(2,))
     answers.start()
-    reader.start()
-    child = subprocess.Popen([sys.executable, "-I", "-c", WINSAMPLE_CHILD % dict(
-        WINSAMPLE_PLACES, offset=link.GAME_TIME_OFFSET), str(image_file)],
-        env=dict(os.environ, HALO2_PORT_ROOT=marker.split("=", 1)[1]))
-    child.wait()
-    reader.join(5)
-    reader.stop()
+    sampler = process.sampled(link.WindowsSampler(process.map, 0.2, None, [], None, requests))
     answers.stop()
-    with_rows = [s_ for s_ in sampler.samples if s_[1]]
-    without = [s_ for s_ in sampler.samples if not s_[1]]
-    want = ["port_test_present", "port_test_frame", "port_test_loop", "main"]
-    wrong = []
-    for seconds, rows, scripts, picture in with_rows:
-        main_r = [r for r in rows if r[1]]
-        other = [r for r in rows if not r[1]]
-        chain = main_r[0][5] if main_r else []
-        names = [(sampler.code.function(a - 1) or (0, "?"))[1] for a, how in chain]
-        at = sampler.code.function(main_r[0][4]) if main_r else None
-        if len(rows) != 2 or not main_r or main_r[0][0] != 0x24 or main_r[0][2] != link.WINDOWS_IN_IMAGE or \
-                not at or "port_test_wait" not in at[1] or at[2] != "port__test.obj" or \
-                len(names) != 4 or any(w not in n for w, n in zip(want, names)) or \
-                [how for a, how in chain] != ["frame", "call", "frame", "frame"] or \
-                other[0][2] != link.WINDOWS_OUTSIDE or other[0][5] or other[0][4] != 0x7bc3a0b1:
-            wrong.append("%.2f s: %s" % (seconds, [(r[0], r[2], [(sampler.code.function(a - 1) or (0, hex(a)))[1]
-                                                                   for a, how in r[5]]) for r in rows]))
-    if not with_rows or wrong or not without or requests.answered != len(with_rows) or \
-            requests.asked < requests.answered + 1 or requests.off or request_file.exists() or \
-            not sampler.delta or not sampler.threads:
-        return "%d samples with threads, %d without, %s; the start-up's stand-in saw %d and wrote %d; %s" % (
-            len(with_rows), len(without), requests.words(), answers.seen, answers.written, wrong[:2])
-    snote, slines = link.write_samples(rdir, sampler, sampler.where, lambda fn: (fn[2] or "").startswith("unknown_"))
-    text = (rdir / "samples.tsv").read_text()
+    answered, count = [rows for _, rows, _, _ in sampler.samples if rows], len(sampler.samples)
+    faults = []
+    if not answered or len(answered) == count or requests.answered != len(answered) or requests.asked < len(answered) + 1 or \
+            requests.off or request.exists() or not all(request_rows_right(link, sampler, rows) for rows in answered):
+        faults.append("%d of %d samples with threads, %s; the stand-in saw %d and wrote %d; the first %s" % (
+            len(answered), count, requests.words(), answers.seen, answers.written, answered[:1]))
+    else:
+        faults += request_list_faults(link, folder, sampler, len(answered), count - len(answered), requests.words())
+        faults += request_text_faults(link, errors.read_text(), answers.written)
+    shutil.rmtree(folder)
+    return verdict("windows requests", faults, "%s (the second left unanswered on purpose): each answered sample has the main "
+                   "thread in the program's code, called from %s, and a thread outside the program" % (
+                       requests.words(), " <- ".join(name for name, _ in REQUEST_CALLERS)))
+
+
+def request_list_faults(link, folder, sampler, answered, unanswered, words):
+    """What is wrong with samples.tsv, a row a thread, and with the report's rows and words."""
+    note, rows = link.write_samples(folder, sampler, sampler.where, lambda fn: (fn[2] or "").startswith("unknown_"))
+    text, kinds = (folder / "samples.tsv").read_text(), dict((r[1], r[2]) for r in rows)
     lines = text.splitlines()
-    main_lines = [l for l in lines if "\t0x00000024 (main)\t" in l]
-    kinds = dict((r[1], r[2]) for r in slines)
-    if not lines[0].startswith("seconds\tthread\tdoing\tat\tcalls") or len(main_lines) != len(with_rows) or \
-            "\t%s\t_port_test_wait+0x4 (port__test.obj)\t_port_test_present+0x7 (port__test.obj) <- " % (
-                link.WINDOWS_IN_IMAGE) not in main_lines[0] or "port_test_other" in text or \
-            len([l for l in lines if "\tno thread's place (" in l]) != len(without) or \
-            "0x7bc3a0b1" not in text or "the threads' places by the start-up on request" not in snote or \
-            requests.words() not in snote or \
-            "the main thread was in the image's code in %d of %d" % (len(with_rows), len(with_rows)) not in snote or \
-            "port_test_frame" not in kinds.get("innermost game function", "") or \
-            "port_test_loop" in kinds.get("innermost game function", "") or "100%" not in kinds.get("main thread", ""):
-        return "samples.tsv %r ...; %s; rows %s" % (text[:400], snote, kinds)
-    # the report's text without the lists, a line in each one's place
-    whole = errs_file.read_text()
-    lists, rest = link.windows_request_lists(whole, lambda l: "(request %d, %d lines)" % (l["number"], l["lines"]))
-    if [l["number"] for l in lists] != list(range(1, len(lists) + 1)) or len(lists) != answers.written or \
-            any(l["said"] != 2 or l["ended"] != 2 or len(l["places"]) != 2 or l["words"] != 64 for l in lists) or \
-            "port windows: thread " in rest or rest.count("a line of the game's\n") != len(lists) or \
-            rest.count("(request 1, 2 lines)\n") != 1 or not rest.startswith("port windows: start-up done"):
-        return "the lists read back %s; the rest %r" % ([(l["number"], l["said"], l["ended"]) for l in lists], rest[:300])
-    # requests nothing answers: none after the third, the file taken away
-    alone_errs = rdir / "alone-stderr.txt"
-    alone_errs.write_text("port windows: start-up done; calling main\n")
-    alone = link.WindowsPlaceRequests(rdir / "alone-request", alone_errs, 0.05)
-    got = [alone.ask() for _ in range(link.WINDOWS_REQUEST_TRIES + 2)]
-    if any(g is not None for g in got) or alone.asked != link.WINDOWS_REQUEST_TRIES or alone.answered or \
-            "answered none of the first %d" % link.WINDOWS_REQUEST_TRIES not in alone.off or \
-            alone.file.exists() or alone.begin() or alone.late:
-        return "requests nothing answers: %s, %s" % (got, alone.words())
-    # answers that come late: the start-up answers, so the requests go on after the third with a longer wait each time, and
-    # one answered in time is read
-    slow_errs = rdir / "slow-stderr.txt"
-    slow_errs.write_text("port windows: start-up done; calling main\n")
-    slow = link.WindowsPlaceRequests(rdir / "slow-request", slow_errs, 0.02)
-    first = [slow.ask()]
-    with open(slow_errs, "a") as f:
-        f.write("\n".join(winrequest_lines(1, WINPLACES_BASE)) + "\n")
-    first += [slow.ask() for _ in range(link.WINDOWS_REQUEST_TRIES)]
-    grown, on = slow.wait, slow.begin()
-    with open(slow_errs, "a") as f:
-        f.write("\n".join(winrequest_lines(2, WINPLACES_BASE)) + "\n")
-    if slow.file.exists():
-        slow.file.unlink()
-    got = slow.answer()
-    longest = link.WINDOWS_REQUEST_LONGEST
-    slow.wait = longest * 0.9
-    slow.begin()
-    slow.answer(True)
-    if any(first) or not on or slow.off or not got or got["number"] != 2 or slow.answered != 1 or slow.late != 1 or \
-            abs(grown - 0.02 * 2 ** len(first)) > 1e-6 or slow.wait != longest or \
-            "1 answer late and left out (the wait grown from 0.02 s to" not in slow.words():
-        return "answers that come late: %s, going on %s, then %s; %s" % (first, on, got, slow.words())
-    quiet = link.WindowsSampler(map_file, 0.2, None, [], None, alone)
-    quiet.take(lambda addr, n: None, 0.0)
-    quiet.poll(None, True)
-    qnote, _ = link.write_samples(rdir / "quiet" if (rdir / "quiet").mkdir() is None else rdir, quiet,
-                                  quiet.where, lambda fn: True)
-    qhead = (rdir / "quiet" / "samples.tsv").read_text().splitlines()[0]
-    if quiet.threads or qhead != "seconds\tgame time\tpicture" or "no thread's place is read" not in qnote or \
-            "no more were made" not in qnote:
-        return "a sampler whose requests nothing answers: %r, %s" % (qhead, qnote)
-    said.append("the threads' places on request, from a stand-in for the start-up's requests thread and a made-up "
-                "image with real calls: %s (the second left unanswered on purpose): each answered sample has the "
-                "main thread in the image's code, called from %s (the game function between a port function's "
-                "saved frame pointer and the next frame found by its call, a stale return address left out), and "
-                "a thread outside the image; samples.tsv a row a thread; requests nothing answers stop after %d, "
-                "the file taken away, and the samples keep the old form; an answer that comes late keeps them "
-                "going, each wait twice the last" % (
-                    requests.words(), " <- ".join(want), link.WINDOWS_REQUEST_TRIES))
-    return ""
+    main = [line for line in lines if "\t0x00000024 (main)\t" in line]
+    inner = kinds.get("innermost game function", "")
+    right = lines[0].startswith("seconds\tthread\tdoing\tat\tcalls") and len(main) == answered and \
+        "\t%s\t_port_test_wait+0x4 (port__test.obj)\t_port_test_present+0x7 (port__test.obj) <- " % link.WINDOWS_IN_IMAGE in main[0] and \
+        len([line for line in lines if "\tno thread's place (" in line]) == unanswered and "port_test_other" not in text and \
+        "0x7bc3a0b1" in text and "the threads' places by the start-up on request" in note and words in note and \
+        "the main thread was in the image's code in %d of %d" % (answered, answered) in note and \
+        "port_test_frame" in inner and "port_test_loop" not in inner and "100%" in kinds.get("main thread", "")
+    return [] if right else ["samples.tsv %r ...; %s; rows %s" % (text[:400], note, kinds)]
+
+
+def request_text_faults(link, text, written):
+    """What is wrong with the report's text without the lists, a line in each one's place."""
+    lists, rest = link.windows_request_lists(text, lambda l: "(request %d, %d lines)" % (l["number"], l["lines"]))
+    right = [l["number"] for l in lists] == list(range(1, written + 1)) and \
+        all((l["said"], l["ended"], len(l["places"]), l["words"]) == (2, 2, 2, 64) for l in lists) and \
+        "port windows: thread " not in rest and rest.count("a line of the game's\n") == written and \
+        rest.count("(request 1, 2 lines)\n") == 1 and rest.startswith("port windows: start-up done")
+    return [] if right else ["the lists read back %s; the rest %r" % ([(l["number"], l["said"], l["ended"]) for l in lists], rest[:300])]
+
+
+def check_windows_requests_unanswered(link, out):
+    """Requests that nothing answers: none is made after the third, the request's file is taken away, and the samples keep the
+    form without threads, with the reason in the report."""
+    folder, tries = fresh(out / "windows-requests-none"), link.WINDOWS_REQUEST_TRIES
+    errors, map_file = folder / "stderr.txt", folder / "image-run.map"
+    errors.write_text("port windows: start-up done; calling main\n")
+    map_file.write_text(winsample_map(link.WINDOWS_BASE, WINREQUEST_CODE))
+    requests, faults = link.WindowsPlaceRequests(folder / "request", errors, 0.05), []
+    got = [requests.ask() for _ in range(tries + 2)]
+    if any(g is not None for g in got) or requests.asked != tries or requests.answered or requests.late or requests.file.exists() or \
+            "answered none of the first %d" % tries not in requests.off or requests.begin():
+        faults.append("%s, %s" % (got, requests.words()))
+    sampler = link.WindowsSampler(map_file, 0.2, None, [], None, requests)
+    sampler.take(lambda place, size: None, 0.0)
+    sampler.poll(None, True)
+    note, _ = link.write_samples(folder, sampler, sampler.where, lambda fn: True)
+    head = (folder / "samples.tsv").read_text().splitlines()[0]
+    if sampler.threads or head != "seconds\tgame time\tpicture" or "no thread's place is read" not in note or "no more were made" not in note:
+        faults.append("the samples: %r, %s" % (head, note))
+    shutil.rmtree(folder)
+    return verdict("windows requests unanswered", faults, "none after the first %d, the file taken away each time" % tries)
+
+
+def check_windows_requests_late(link, out):
+    """Answers that come late: the start-up does answer, so the requests go on after the third with a longer wait each time, up to
+    the longest, and one answered in time is read."""
+    folder = fresh(out / "windows-requests-late")
+    errors = folder / "stderr.txt"
+    errors.write_text("port windows: start-up done; calling main\n")
+
+    def answer(number):
+        with open(errors, "a") as f:
+            f.write("\n".join(winrequest_lines(number, WINPLACES_BASE)) + "\n")
+    requests = link.WindowsPlaceRequests(folder / "request", errors, 0.02)
+    early = [requests.ask()]
+    answer(1)
+    early += [requests.ask() for _ in range(link.WINDOWS_REQUEST_TRIES)]
+    grown, goes_on = requests.wait, requests.begin()
+    answer(2)
+    requests.file.unlink(missing_ok=True)
+    got = requests.answer()
+    requests.wait = link.WINDOWS_REQUEST_LONGEST * 0.9
+    requests.begin()
+    requests.answer(True)
+    right = not any(early) and goes_on and not requests.off and got and got["number"] == 2 and \
+        (requests.answered, requests.late) == (1, 1) and abs(grown - 0.02 * 2 ** len(early)) <= 1e-6 and \
+        requests.wait == link.WINDOWS_REQUEST_LONGEST and "1 answer late and left out (the wait grown from 0.02 s to" in requests.words()
+    shutil.rmtree(folder)
+    return verdict("windows requests late", [] if right else ["%s, going on %s, then %s; "
+                                                              "%s" % (early, goes_on, got, requests.words())],
+                   "an answer that comes late keeps the requests going, each wait twice the last")
 
 
 # winplaces: the Windows start-up's lines at its time limit (the form of port/runtime/test.py's WINDOWS_THREAD_LINE), with the
@@ -542,107 +534,97 @@ WINPLACES_LINES = [
     "port windows: the threads' places end (lines written: 3)"]
 
 
-def check_windows_places(link, probe, out):
-    """The threads' places the Windows start-up writes at its time limit,
-    read with no Windows program
-    run, by the made-up map of the winsample image (code at 0x10 and 0x80)
-    and made-up image bytes where only the words at +0x18 and +0x85 follow a
-    call: a row a thread (its id, main marked; where it was, rebased from
-    0x10000000; the image's return addresses on its stack, the data word
-    and the word that follows no call left out; its stack pointer, top and
-    words), the summary's words; the same lines written at a crash
-    ("the threads at the crash", the note saying so); a count row when
-    the line after them is missing; and a row for places not done in time. Each made-up line
-    matches port/runtime/test.py's WINDOWS_THREAD_LINE."""
-    wdir = fresh(out / "winplaces")
-    map_file = wdir / "image-run.map"
-    map_file.write_text(winsample_map(link.WINDOWS_BASE))
-    rows = link.windows_map(map_file)[0]
-    keys = [a for a, n in rows]
+class PlacesReader:
+    """The start-up's lines read by the made-up map of the winsample program (code at 0x10 and 0x80), with program bytes in which
+    only the words at +0x18 and +0x85 follow a call."""
 
-    def code(rva, n):
-        return b"\0\0\xe8\0\0\0\0" if n == 7 and rva + 7 in (0x18, 0x85) else b"\0" * n
-    text = "\n".join(WINPLACES_LINES) + "\n"
-    dem = {}
-    got, note = link.windows_thread_places(text, rows, keys, dem, code)
-    main_r = [r for r in got if r[1] == "0x00000024 (main)"]
-    other = [r for r in got if r[1] == "0x00000030"]
-    gone = [r for r in got if r[1] == "0x00000031"]
-    bad = []
-    if len(got) != 3 or not main_r or not other or not gone:
-        bad.append("rows %s" % (got,))
-    else:
-        m = main_r[0]
-        if not re.match(r"^at .*port_test_function.*\+0x5$", m[2]) or \
-                not re.match(r"^.*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7$", m[3]) or \
-                m[4] != "stack pointer 0x0032fe00, top 0x00340000; 5 stack words, 2 of them the image's return " \
-                        "addresses":
-            bad.append("the main thread's row %s" % (m,))
-        if other[0][2] != "at 0x7bc3a0b1 (outside the image)" or other[0][3] != "" or \
-                "1 stack words, 0 of them" not in other[0][4]:
-            bad.append("the other thread's row %s" % (other[0],))
-        if gone[0][2] != "could not be opened (it may have ended)":
-            bad.append("the thread that ended %s" % (gone[0],))
-    if "3 threads, up to 256 stack words each; the main thread at " not in note or \
-            "port_test_c_function" not in note:
-        bad.append("the note %r" % note)
-    # the line after them missing, or a count before them that is not the lines': a count row; places not done in time
-    short, snote = link.windows_thread_places("\n".join(WINPLACES_LINES[:-1]) + "\n", rows, keys, dem, code)
-    if [r for r in short if r[1] == "count"] != [("thread", "count", "3 said before them, 3 lines (3 in their form), "
-                                                  "nothing said after them", "", "")]:
-        bad.append("with no line after them %s" % ([r for r in short if r[1] == "count"],))
-    four = "\n".join([WINPLACES_LINES[2].replace("limit: 3 ", "limit: 4 ")] + WINPLACES_LINES[3:]) + "\n"
-    if [r for r in link.windows_thread_places(four, rows, keys, dem, code)[0] if r[1] == "count"] != \
-            [("thread", "count", "4 said before them, 3 lines (3 in their form), 3 said after them", "", "")]:
-        bad.append("with 4 said before 3 lines: no count row")
-    late, lnote = link.windows_thread_places(
-        "\n".join(WINPLACES_LINES[:3]) + "\nport windows: the threads' places were not done in 10 s; the process "
-        "ends at once\n", rows, keys, dem, code)
-    if ("thread", "not read", "the threads' places were not done in 10 s; the process ends at once", "", "") \
-            not in late or "not done in 10 s" not in lnote:
-        bad.append("places not done %s, %r" % (late, lnote))
-    # the same places written at a crash: the same rows, the note says when
-    crash, cnote = link.windows_thread_places(text.replace("the threads at the time limit:", "the threads at the crash:"),
-                                              rows, keys, dem, code)
-    # the first line is the thread that crashed, as the exception left it; here the main thread
-    first = "the thread that crashed, as the exception left it; "
-    if len(crash) != len(got) or crash[1:] != got[1:] or crash[0][:4] != main_r[0][:4] or \
-            crash[0][4] != first + main_r[0][4] or \
-            not cnote.startswith("the threads' places at the crash (windows/run.txt): 3 threads, up to 256 stack "
-                                 "words each; the thread that crashed (the main thread) at ") or \
-            "; the main thread at" in cnote:
-        bad.append("the places at a crash %s, %r" % (crash, cnote))
-    # a crash on another thread: that thread first, then the main thread
-    swapped = "\n".join([WINPLACES_LINES[2].replace("the time limit:", "the crash:"), WINPLACES_LINES[4],
-                         WINPLACES_LINES[3], WINPLACES_LINES[5], WINPLACES_LINES[6]]) + "\n"
-    other_c, onote = link.windows_thread_places(swapped, rows, keys, dem, code)
-    if len(other_c) != 3 or other_c[0][1] != "0x00000030" or not other_c[0][4].startswith(first) or \
-            other_c[1][1] != "0x00000024 (main)" or other_c[1][4].startswith(first) or \
-            "the thread that crashed (0x00000030) at 0x7bc3a0b1 (outside the image); the main thread at " \
-            not in onote:
-        bad.append("a crash on another thread %s, %r" % (other_c, onote))
-    # lists written on request before the time limit's (a sample's): the time limit's rows and note as without them, the lists
-    # counted
-    asked = "\n".join(WINPLACES_LINES[:1] + winrequest_lines(1, WINPLACES_BASE) + ["a line of the game's"] +
-                      winrequest_lines(2, WINPLACES_BASE)[:-1] + WINPLACES_LINES[1:]) + "\n"
-    lists, rest = link.windows_request_lists(asked)
-    with_lists = link.windows_thread_places(asked, rows, keys, dem, code)
-    if with_lists != (got, note) or [(l["number"], l["said"], l["lines"], len(l["places"]), l["ended"])
-                                     for l in lists] != [(1, 2, 2, 2, 2), (2, 2, 2, 2, None)] or \
-            rest != "\n".join(WINPLACES_LINES[:1] + ["a line of the game's"] + WINPLACES_LINES[1:]) + "\n":
-        bad.append("with lists written on request: %s, %r; the lists %s" % (
-            with_lists[0], with_lists[1][:120], [(l["number"], l["lines"], l["ended"]) for l in lists]))
-    nothing = link.windows_thread_places("port windows: still running after 60 s\n", rows, keys, dem, code)
-    if nothing != ([], ""):
-        bad.append("no places %s" % (nothing,))
+    def __init__(self, link, folder):
+        file = folder / "windows-places.map"
+        file.write_text(winsample_map(link.WINDOWS_BASE))
+        self.link, self.rows = link, link.windows_map(file)[0]
+        file.unlink()
+
+    def read(self, *lines):
+        """(windows/run.txt's rows on the threads, the summary's words)"""
+        code = lambda at, n: b"\0\0\xe8\0\0\0\0" if n == 7 and at + 7 in (0x18, 0x85) else b"\0" * n
+        return self.link.windows_thread_places("\n".join(lines) + "\n", self.rows, [a for a, _ in self.rows], {}, code)
+
+    def count(self, *lines):
+        return [r[2] for r in self.read(*lines)[0] if r[1] == "count"]
+
+
+def check_windows_places(link, probe, out):
+    """The threads' places the Windows start-up writes at its time limit: a row a thread, with where it was in the program as the
+    linker placed it, the program's return addresses on its stack (a data word and one that follows no call left out), and its
+    stack; and the summary's words. Each made-up line has the start-up's form (port/runtime/test.py's WINDOWS_THREAD_LINE)."""
+    rows, note = PlacesReader(link, out).read(*WINPLACES_LINES)
+    faults = []
+    for (_, thread, at, callers, stack), (want, *forms) in zip(rows, (
+            ("0x00000024 (main)", r"at .*port_test_function.*\+0x5", r".*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7",
+             r"stack pointer 0x0032fe00, top 0x00340000; 5 stack words, 2 of them the image's return addresses"),
+            ("0x00000030", r"at 0x7bc3a0b1 \(outside the image\)", r"", r".*1 stack words, 0 of them.*"),
+            ("0x00000031", r"could not be opened \(it may have ended\)", r".*", r".*"))):
+        if thread != want or not all(re.fullmatch(form, cell) for form, cell in zip(forms, (at, callers, stack))):
+            faults.append("the row of %s: %s" % (want, (thread, at, callers, stack)))
+    if len(rows) != 3 or "3 threads, up to 256 stack words each; the main thread at " not in note or "port_test_c_function" not in note:
+        faults.append("%d rows, the note %r" % (len(rows), note))
     form = probe.load_runtime_test().WINDOWS_THREAD_LINE
-    unmatched = [l for l in WINPLACES_LINES if l.startswith("port windows: thread ") and not form.match(l)]
-    if unmatched:
-        bad.append("lines not in the start-up's form: %s" % unmatched)
-    if bad:
-        return failed("winplaces: %s" % "; ".join(bad))
-    return passed("winplaces: the threads' places at the time limit, by a made-up map with the image moved: the main "
-          "thread with 2 return addresses of 5 words, a thread outside the image, one that ended; the same "
-          "written at a crash, the thread that crashed first and named (the main thread, or another before "
-          "it); two lists written on request before them left out of the rows; a count row and places not done; the made-up "
-          "lines in port/runtime/test.py's own form")
+    faults += ["not in the start-up's form: " + line for line in WINPLACES_LINES
+               if line.startswith("port windows: thread ") and not form.match(line)]
+    if PlacesReader(link, out).read("port windows: still running after 60 s") != ([], ""):
+        faults.append("rows where no place is written")
+    return verdict("windows places", faults, "the main thread with 2 return addresses of 5 words, a thread outside the program, "
+                   "one that ended")
+
+
+def check_windows_places_counted(link, out):
+    """A list that is not whole says so: a row on the count where the line after the threads is missing, or the number before
+    them is another; and one where the places were not done in time."""
+    places, faults = PlacesReader(link, out), []
+    for what, lines, want in (
+            ("whole", WINPLACES_LINES, []),
+            ("with no line after them", WINPLACES_LINES[:-1], ["3 said before them, 3 lines (3 in their form), nothing said "
+                                                               "after them"]),
+            ("with 4 said before 3 lines", [WINPLACES_LINES[2].replace("limit: 3 ", "limit: 4 ")] + WINPLACES_LINES[3:],
+             ["4 said before them, 3 lines (3 in their form), 3 said after them"])):
+        if places.count(*lines) != want:
+            faults.append("%s: %s" % (what, places.count(*lines)))
+    late = "the threads' places were not done in 10 s; the process ends at once"
+    rows, note = places.read(*WINPLACES_LINES[:3], "port windows: " + late)
+    if ("thread", "not read", late, "", "") not in rows or "not done in 10 s" not in note:
+        faults.append("places not done: %s, %r" % (rows, note))
+    return verdict("windows places counted", faults, "a missing end, another number and places not done in time each have a row")
+
+
+def check_windows_places_at_crash(link, out):
+    """The same places written at a crash: the first line is the thread that crashed, as the exception left it, and the words name
+    it, the main thread or another before it."""
+    places, faults = PlacesReader(link, out), []
+    at_crash = lambda line: line.replace("the threads at the time limit:", "the threads at the crash:")
+    limit, (first, *others) = places.read(*WINPLACES_LINES)[0], WINPLACES_LINES[3:6]
+    left = "the thread that crashed, as the exception left it; "
+    rows, note = places.read(*(at_crash(line) for line in WINPLACES_LINES))
+    if rows != [limit[0][:4] + (left + limit[0][4],)] + limit[1:] or "; the main thread at" in note or not note.startswith(
+            "the threads' places at the crash (windows/run.txt): 3 threads, up to 256 stack words each; the thread that crashed "
+            "(the main thread) at "):
+        faults.append("on the main thread: %s, %r" % (rows, note))
+    rows, note = places.read(at_crash(WINPLACES_LINES[2]), others[0], first, others[1], WINPLACES_LINES[6])
+    if [r[1] for r in rows[:2]] != ["0x00000030", "0x00000024 (main)"] or len(rows) != 3 or \
+            [r[4].startswith(left) for r in rows[:2]] != [True, False] or \
+            "the thread that crashed (0x00000030) at 0x7bc3a0b1 (outside the image); the main thread at " not in note:
+        faults.append("on another thread: %s, %r" % (rows, note))
+    return verdict("windows places at a crash", faults, "the thread that crashed is first and named, the main thread or another")
+
+
+def check_windows_places_after_requests(link, out):
+    """Lists written on request, for the samples, before the time limit's: the time limit's rows and words are as without them,
+    and the lists can be taken out of the text."""
+    places = PlacesReader(link, out)
+    begun, rest = WINPLACES_LINES[:1], WINPLACES_LINES[1:]
+    asked = begun + winrequest_lines(1, WINPLACES_BASE) + ["a line of the game's"] + winrequest_lines(2, WINPLACES_BASE)[:-1] + rest
+    lists, text = link.windows_request_lists("\n".join(asked) + "\n")
+    got = [(l["number"], l["said"], l["lines"], len(l["places"]), l["ended"]) for l in lists]
+    right = places.read(*asked) == places.read(*WINPLACES_LINES) and got == [(1, 2, 2, 2, 2), (2, 2, 2, 2, None)] and \
+        text == "\n".join(begun + ["a line of the game's"] + rest) + "\n"
+    return verdict("windows places after requests", [] if right else ["%s; the lists %s" % (places.read(*asked), got)],
+                   "two lists written on request before them are left out of the rows")

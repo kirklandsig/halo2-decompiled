@@ -258,8 +258,8 @@ class Top:
         elif not self.look_to((a[3][0], a[3][1], a[3][2] + 0.45), pos, fw, tick, 14.0) and \
                 not 0 <= tick - s.get("struck7", -1000) < 30:
             s["struck7"], s["strikes"] = tick, s.get("strikes", 0) + 1
-            self.log(
-                "t%d a blow with the blade (%d) at actor %d, %.1f away, its body and shield %s; the unit's shield %.2f" % (
+            self.log("t%d a blow with the blade (%d) at actor %d, %.1f away, its body and shield %s; the unit's "
+                     "shield %.2f" % (
                 tick, s["strikes"], a[0], math.dist(a[3], pos), "%.2f" % a[5] if a[5] is not None else "-",
                 (s.get("vit_now") or (0.0,) * 4)[3]))
             self.send(["+0 press right-trigger 6t"])
