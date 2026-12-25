@@ -19,6 +19,13 @@ static inline int port_vk_light_end(struct port_pixel_state const *pixel, __m128
 		PORT_VK_WITHIN;
 }
 
+static inline __m128 port_vk_light_depth_w(struct port_pixel_state const *pixel, __m128 w)
+{
+	__m128 const one = _mm_set1_ps(1.0f);
+	__m128 const word = pixel->depth_offset ? _mm_add_ps(w, _mm_set1_ps(pixel->depth_offset_units)) : w;
+	return _mm_div_ps(one, _mm_max_ps(word, one));
+}
+
 /* The corners' depths as the card gets them: with the depth on w, one over the
    word (graphics_vulkan.h, port_vulkan_depth_over), and so on a depth buffer without
    floats too, where the shader turns it round; with the depth on z the word's
@@ -31,10 +38,7 @@ static inline __m128 port_vk_light_depths(struct port_pixel_state const *pixel, 
 	__m128 const one = _mm_set1_ps(1.0f);
 	__m128 z = _mm_set1_ps(0.5f);
 	if (pixel->depth == 2)
-	{
-		__m128 word = pixel->depth_offset ? _mm_add_ps(from->w, _mm_set1_ps(pixel->depth_offset_units)) : from->w;
-		z = _mm_div_ps(one, _mm_max_ps(word, one));
-	}
+		z = port_vk_light_depth_w(pixel, from->w);
 	else if (pixel->depth == 1)
 	{
 		struct port_triangle places;
@@ -61,20 +65,10 @@ static inline __m128 port_vk_light_places(__m128 at)
 		_mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF));
 }
 
-/* one triangle: each corner's place times its w, for the card to divide (1
-   where the three w are the same, or one is no w to divide by, as in the exact
-   way), then its colours, places and fog factor. Returns where it lies (one
-   without three w to divide by is not cut, as its corners do not hold them) */
-static inline int port_vk_record_light(struct port_pixel_state const *pixel, struct port_vk_corners const *from, float *out)
+static inline __attribute__((always_inline)) void port_vk_light_store(struct port_vk_corners const *from,
+	__m128 x, __m128 y, __m128 z, __m128 over, float *out)
 {
-	__m128 const w = from->w, turned = _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1));
-	int const through_w = (_mm_movemask_ps(_mm_cmpgt_ps(w, _mm_setzero_ps())) & 7) == 7 &&
-		(_mm_movemask_ps(_mm_cmpeq_ps(w, turned)) & 3) != 3;
-	int const end = port_vk_light_end(pixel, w);
-	/* (what is not drawn: its three corners to one line beside the window) */
-	__m128 x = end == PORT_VK_OUTSIDE ? _mm_set1_ps(-4.0f) : port_vk_light_places(from->x), y = port_vk_light_places(from->y);
-	__m128 z = end == PORT_VK_FARTHEST ? _mm_setzero_ps() : port_vk_light_depths(pixel, from);
-	__m128 over = through_w ? w : _mm_set1_ps(1.0f), place[3], fog = from->fog;
+	__m128 place[3], fog = from->fog;
 	int i;
 	x = _mm_mul_ps(x, over);
 	y = _mm_mul_ps(y, over);
@@ -95,6 +89,48 @@ static inline int port_vk_record_light(struct port_pixel_state const *pixel, str
 		_mm_storeu_ps(out + PORT_PIXEL_CORNER_FOG, fog);
 		fog = _mm_shuffle_ps(fog, fog, _MM_SHUFFLE(3, 3, 2, 1));
 	}
+}
+
+/* A draw by places has its x and y on the rasteriser's step already. For
+   three positive w within the depth range one test of the lanes suffices.
+   Leave a cut, the last depth word and a plane on z to the full rule. */
+static inline __attribute__((always_inline)) int port_vk_light_within(struct port_pixel_state const *pixel,
+	struct port_vk_corners const *from, float *out)
+{
+	__m128 const w = from->w, scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
+	__m128 const one = _mm_set1_ps(1.0f);
+	__m128 inside = _mm_cmpgt_ps(w, _mm_setzero_ps()), z = _mm_set1_ps(0.5f), over;
+	if (pixel->depth == 2)
+	{
+		inside = _mm_and_ps(inside, _mm_cmpge_ps(w, _mm_set1_ps(pixel->depth_near_test)));
+		inside = _mm_and_ps(inside, _mm_cmple_ps(w, _mm_set1_ps(pixel->depth_far)));
+		inside = _mm_and_ps(inside, _mm_cmplt_ps(w, _mm_set1_ps((float)PORT_DEPTH_MAX)));
+	}
+	else if (pixel->depth)
+		return 0;
+	if ((_mm_movemask_ps(inside) & 7) != 7)
+		return 0;
+	if (pixel->depth == 2)
+		z = port_vk_light_depth_w(pixel, w);
+	over = (_mm_movemask_ps(_mm_cmpeq_ps(w, _mm_shuffle_ps(w, w, _MM_SHUFFLE(0, 0, 0, 0)))) & 7) == 7 ? one : w;
+	port_vk_light_store(from, _mm_mul_ps(from->x, scale), _mm_mul_ps(from->y, scale), z, over, out);
+	return 1;
+}
+
+/* one triangle: each corner's place times its w, for the card to divide (1
+   where the three w are the same, or one is no w to divide by, as in the exact
+   way), then its colours, places and fog factor. Returns where it lies (one
+   without three w to divide by is not cut, as its corners do not hold them) */
+static inline int port_vk_record_light(struct port_pixel_state const *pixel, struct port_vk_corners const *from, float *out)
+{
+	__m128 const w = from->w, turned = _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1));
+	int const through_w = (_mm_movemask_ps(_mm_cmpgt_ps(w, _mm_setzero_ps())) & 7) == 7 &&
+		(_mm_movemask_ps(_mm_cmpeq_ps(w, turned)) & 3) != 3;
+	int const end = port_vk_light_end(pixel, w);
+	/* (what is not drawn: its three corners to one line beside the window) */
+	__m128 x = end == PORT_VK_OUTSIDE ? _mm_set1_ps(-4.0f) : port_vk_light_places(from->x), y = port_vk_light_places(from->y);
+	__m128 z = end == PORT_VK_FARTHEST ? _mm_setzero_ps() : port_vk_light_depths(pixel, from);
+	port_vk_light_store(from, x, y, z, through_w ? w : _mm_set1_ps(1.0f), out);
 	return end == PORT_VK_CROSSES && !through_w ? PORT_VK_WITHIN : end;
 }
 
@@ -158,7 +194,8 @@ static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, stru
 			port_vk_corners_of_triangle(&triangles[t], &from);
 		else
 			port_vk_corners_of_places(vertices, places[t], &from);
-		if (port_vk_record_light(pixel, &from, out) != PORT_VK_CROSSES)
+		if ((!triangles && port_vk_light_within(pixel, &from, out)) ||
+			port_vk_record_light(pixel, &from, out) != PORT_VK_CROSSES)
 		{
 			written++;
 			continue;
@@ -168,4 +205,15 @@ static unsigned port_vk_record_lights(struct port_pixel_state const *pixel, stru
 		written += port_vk_light_cut(whole, pixel->depth_far, out);
 	}
 	return written;
+}
+
+int port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
+	unsigned const place[3])
+{
+	struct port_vk_corners from;
+	float fast[PORT_VULKAN_LIGHT_FLOATS], plain[PORT_VULKAN_LIGHT_FLOATS];
+	port_vk_corners_of_places(vertices, place, &from);
+	if (!port_vk_light_within(pixel, &from, fast))
+		return 0;
+	return port_vk_record_light(pixel, &from, plain) == PORT_VK_WITHIN && !memcmp(fast, plain, sizeof(fast)) ? 1 : -1;
 }

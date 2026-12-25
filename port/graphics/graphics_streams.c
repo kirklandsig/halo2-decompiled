@@ -465,16 +465,18 @@ static void port_stream_rows_fill(void const *what, int lanes, DWORD wanted, flo
 		}
 	}
 	/* the registers no stream gives: the vertex registers, every lane */
-	for (r = 0; r < PORT_VERTEX_REGISTERS; r++)
-		if (wanted & (1u << r))
-			for (i = 0; i < 4; i++)
-			{
-				float *to = rows + PORT_PROGRAM_BLOCK * (4 * r + (unsigned)i);
-				__m128 const v = _mm_castsi128_ps(_mm_set1_epi32(
-					((int32_t const *)(void const *)port_graphics.vertex_registers[r])[i]));
-				for (l = 0; l < lanes; l += 4)
-					_mm_storeu_ps(to + l, v);
-			}
+	for (; wanted; wanted &= wanted - 1)
+	{
+		r = (unsigned)__builtin_ctz(wanted);
+		for (i = 0; i < 4; i++)
+		{
+			float *to = rows + PORT_PROGRAM_BLOCK * (4 * r + (unsigned)i);
+			__m128 const v = _mm_castsi128_ps(_mm_set1_epi32(
+				((int32_t const *)(void const *)port_graphics.vertex_registers[r])[i]));
+			for (l = 0; l < lanes; l += 4)
+				_mm_storeu_ps(to + l, v);
+		}
+	}
 }
 
 /* the check: every register of the lanes, both ways; the lanes that differ */
@@ -520,14 +522,14 @@ unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16
 }
 
 /* a block of the vertices of these indices (n of them) into the draw's
-   places at[], its inputs filled by port_stream_rows_fill */
-static void port_stream_rows_run(UINT const at[PORT_PROGRAM_BLOCK], UINT index[PORT_PROGRAM_BLOCK], int n)
+   places at[], or in order from first for a named draw */
+static void port_stream_rows_run(UINT const *at, UINT first, UINT *index, int n)
 {
 	struct port_vertex_out *outs[PORT_PROGRAM_BLOCK];
 	static struct port_vertex_out spare;
 	int l, lanes = (n + 3) & ~3;
 	for (l = 0; l < n; l++)
-		outs[l] = &port_draw_vertices[at[l]];
+		outs[l] = &port_draw_vertices[at ? at[l] : first + l];
 	/* the lanes past n repeat lane 0 */
 	for (; l < lanes; l++)
 	{
@@ -666,7 +668,8 @@ static int port_stream_named_for(UINT count)
 		if (!more)
 			return 0;
 		port_stream_order = more;
-		if (!(more = realloc(port_stream_different, (size_t)count * sizeof(*port_stream_different))))
+		/* The last group of four repeats its first index in the spare lanes. */
+		if (!(more = realloc(port_stream_different, ((size_t)count + 3) * sizeof(*port_stream_different))))
 			return 0;
 		port_stream_different = more;
 		port_stream_order_room = count;
@@ -688,12 +691,15 @@ static UINT port_stream_name(WORD const *indices, UINT count)
 	for (i = 0; i < count; i++)
 	{
 		DWORD const index = indices[i], known = port_stream_named[index];
-		UINT const fresh = (known ^ stamp) >= 0x10000u;
-		UINT const at = fresh ? used : known & 0xffffu;
-		port_stream_named[index] = stamp | at;
-		port_stream_order[i] = at;
-		port_stream_different[used] = index;
-		used += fresh;
+		/* Older stamps are smaller until the table is cleared. */
+		if (known < stamp)
+		{
+			port_stream_named[index] = stamp | used;
+			port_stream_different[used] = index + port_graphics.index_base;
+			port_stream_order[i] = used++;
+		}
+		else
+			port_stream_order[i] = known & 0xffffu;
 	}
 	return used;
 }
@@ -725,16 +731,11 @@ static int port_stream_again(UINT i, UINT index, struct port_vertex_out const *e
 static UINT port_stream_run_named(UINT count, WORD const *indices, int block)
 {
 	UINT const used = port_stream_name(indices, count);
-	UINT at[PORT_PROGRAM_BLOCK], from[PORT_PROGRAM_BLOCK], i, k, n;
+	UINT i, n;
 	for (i = 0; i < used; i += n)
 	{
 		n = used - i < (UINT)block ? used - i : (UINT)block;
-		for (k = 0; k < n; k++)
-		{
-			at[k] = i + k;
-			from[k] = port_stream_different[i + k] + port_graphics.index_base;
-		}
-		port_stream_rows_run(at, from, (int)n);
+		port_stream_rows_run(NULL, i, port_stream_different + i, (int)n);
 	}
 	port_stream_reused += count - used;
 	return used;
@@ -786,14 +787,14 @@ static int port_stream_run_blocks(UINT count, UINT start, WORD const *indices, i
 		if (pending == block)
 		{
 			if (filled)
-				port_stream_rows_run(at, from, block);
+				port_stream_rows_run(at, 0, from, block);
 			else
 				port_stream_four(at, block);
 			pending = 0;
 		}
 	}
 	if (pending && filled)
-		port_stream_rows_run(at, from, pending);
+		port_stream_rows_run(at, 0, from, pending);
 	else if (pending)
 		port_stream_four(at, pending);
 	for (k = 0; k < later; k++)

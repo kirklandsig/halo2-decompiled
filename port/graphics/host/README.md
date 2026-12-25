@@ -20,7 +20,7 @@ folder of `port/` into the game. Nothing here is a part of the port.
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, thousands of resets |
 | `decode_test.c` | a texture's texels as bytes against the same texels as values |
 | `fraction_test.c` | every depth word to a depth buffer's fraction and back; the shaders' exact inverse and square root |
-| `wide_test.c` | the backend's record of a triangle, written four numbers at a time and one at a time |
+| `wide_test.c` | the backend's record of a triangle, written four numbers at a time and one at a time, and the lighter corners against their full rule |
 | `shapes_test.c`, `code_test.c` | the two files kept from run to run, the shapes and the driver's finished code: whole, damaged, cut off, another card's |
 | `slow_test.c` | the log's lines about slow frames |
 | `host_test.h` | what these share: random numbers, a line for each check, the last line `test.py` reads |

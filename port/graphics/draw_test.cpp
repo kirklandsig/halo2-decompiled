@@ -972,7 +972,7 @@ static void make_streams(void)
 static void draw_two_streams(void)
 {
 	static long const kinds[6][2] = { { 0x41, 12 }, { 0x35, 2 }, { 0x24, 5 }, { 0x16, 16 }, { 0x11, 18 }, { 0x34, 9 } };
-	static WORD const list[6] = { 12, 13, 14, 12, 14, 15 };
+	static WORD const list[6] = { 0, 1, 2, 0, 2, 3 };
 	g_attributes[9].stream = 1;
 	g_attributes[9].offset = 0;
 	for (int i = 0; i < 6; i++)
@@ -981,7 +981,10 @@ static void draw_two_streams(void)
 		g_attributes[10 + i].offset = kinds[i][1];
 	}
 	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)g_attributes, 2, (D3DSTREAM_INPUT *)g_streams);
+	/* The base belongs to each different vertex, once. */
+	D3DDevice_SetIndices(NULL, 12);
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
+	D3DDevice_SetIndices(NULL, 0);
 	expect_rectangle(480, 300, 600, 400, 0xffffffffu, g_list_color);
 	for (int i = 10; i < 16; i++)
 	{

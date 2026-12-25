@@ -99,6 +99,10 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
 	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
 	unsigned long counts[5]);
+/* The lighter corners from vertices already on the step (host/wide_test.c).
+   1 the same bits as the full rule, -1 different, 0 the full rule needed. */
+int port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
+	unsigned const place[3]);
 /* One face of a byte image or an image of fours, also for host/decode_test.c.
    Pack selects the pixel stage's readers. On failure the image needs floats. */
 int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],

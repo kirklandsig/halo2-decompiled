@@ -1316,7 +1316,7 @@ static int port_corner_room_for(unsigned vertices, unsigned count, unsigned plac
 	return 1;
 }
 
-/* every vertex once; 1 when a cut may touch one */
+/* Every vertex once. The marks of all of them together. */
 static unsigned port_corner_look(struct port_corner_draw *draw)
 {
 	/* the bounds of port_assemble_places */
@@ -1343,8 +1343,8 @@ static unsigned port_corner_look(struct port_corner_draw *draw)
 		{
 			port_corner_marks[i] = draw->depth == 2 && v->w < draw->near ? PORT_CORNER_CUT | PORT_CORNER_BEFORE :
 				PORT_CORNER_CUT;
-			any = 1;
 		}
+		any |= port_corner_marks[i];
 		for (s = 0; s < draw->stage_count; s++)
 		{
 			__m128 const part = _mm_loadu_ps(v->texture[draw->stages[s]]);
@@ -1663,14 +1663,79 @@ static int port_corner_triangles(struct port_corner_draw *draw, D3DPRIMITIVETYPE
 	}
 }
 
+/* With no cut or side to test, cull an indexed list straight from
+   the original pairs, without expanding them for every index. */
+static void port_corner_inside_list(struct port_corner_draw *draw)
+{
+	unsigned const *order = draw->order;
+	unsigned i, kept = 0, culled = 0;
+	for (i = 0; i + 2 < draw->count; i += 3)
+	{
+		float const *a = port_corner_from[order[i]], *b = port_corner_from[order[i + 1]];
+		float const *c = port_corner_from[order[i + 2]];
+		if (draw->culls && port_cull_drops(a[0], a[1], b[0], b[1], c[0], c[1], draw->mode))
+			culled++;
+		else if (!port_cull_no_area(a[0], a[1], b[0], b[1], c[0], c[1]))
+			memcpy(port_corner_places[kept++], order + i, sizeof(*port_corner_places));
+	}
+	draw->culled = culled;
+	draw->kept = draw->left = kept;
+	draw->none = draw->count / 3 - kept - culled;
+}
+
+static int port_corner_ordered(struct port_corner_draw *draw, D3DPRIMITIVETYPE primitive, unsigned any)
+{
+	unsigned const *order = draw->order, count = draw->count, own = draw->used;
+	unsigned long counts[6] = { 0, 0, 0, 0, 0, 0 };
+	unsigned i;
+	if (order)
+		for (i = 0; i < count; i++)
+		{
+			unsigned const at = order[i];
+			port_corner_x[i] = port_corner_from[at][0];
+			port_corner_y[i] = port_corner_from[at][1];
+			port_corner_named[i] = port_corner_marks[at];
+		}
+	else
+	{
+		for (i = 0; i < count; i++)
+		{
+			port_corner_x[i] = port_corner_from[i][0];
+			port_corner_y[i] = port_corner_from[i][1];
+		}
+		memcpy(port_corner_named, port_corner_marks, count);
+	}
+	if (any & PORT_CORNER_CUT)
+	{
+		counts[0] = port_pixel_counts.culled;
+		counts[1] = port_pixel_counts.near_cut;
+		counts[2] = port_pixel_counts.depth_range_cut;
+		counts[3] = port_pixel_counts.eye_cut;
+		counts[4] = port_pixel_counts.eye_placeless;
+		counts[5] = port_pixel_counts.guard_cut;
+	}
+	if (!port_corner_triangles(draw, primitive))
+	{
+		/* as if nothing had been asked */
+		port_pixel_counts.culled = counts[0];
+		port_pixel_counts.near_cut = counts[1];
+		port_pixel_counts.depth_range_cut = counts[2];
+		port_pixel_counts.eye_cut = counts[3];
+		port_pixel_counts.eye_placeless = counts[4];
+		port_pixel_counts.guard_cut = counts[5];
+		for (i = 0; i < own; i++)
+			memcpy(&draw->vertices[i].x, port_corner_from[i], 2 * sizeof(float));
+		return 0;
+	}
+	return 1;
+}
+
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
 	unsigned (**places)[3], unsigned made[5])
 {
 	struct port_corner_draw draw;
-	unsigned const own = used;
 	int const quads = (int)primitive == D3DPT_QUADLIST || (int)primitive == PORT_PRIMITIVE_QUADSTRIP;
-	unsigned long counts[6] = { 0, 0, 0, 0, 0, 0 };
 	unsigned i, any;
 	if (!port_named_on() || !port_primitive_culled(primitive) || count < (quads ? 4u : 3u) ||
 		!used || !port_corner_room_for(used, count + 8, count + 8))
@@ -1693,63 +1758,26 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 			draw.stages[draw.stage_count++] = i;
 	draw.kept = draw.culled = draw.none = draw.left = draw.past = draw.later = 0;
 	any = port_corner_look(&draw);
-	if (order)
-		for (i = 0; i < count; i++)
-		{
-			unsigned const at = order[i];
-			port_corner_x[i] = port_corner_from[at][0];
-			port_corner_y[i] = port_corner_from[at][1];
-			port_corner_named[i] = port_corner_marks[at];
-		}
-	else
-	{
-		for (i = 0; i < count; i++)
-		{
-			port_corner_x[i] = port_corner_from[i][0];
-			port_corner_y[i] = port_corner_from[i][1];
-		}
-		memcpy(port_corner_named, port_corner_marks, count);
-	}
-	if (any)
-	{
-		counts[0] = port_pixel_counts.culled;
-		counts[1] = port_pixel_counts.near_cut;
-		counts[2] = port_pixel_counts.depth_range_cut;
-		counts[3] = port_pixel_counts.eye_cut;
-		counts[4] = port_pixel_counts.eye_placeless;
-		counts[5] = port_pixel_counts.guard_cut;
-	}
-	if (!port_corner_triangles(&draw, primitive))
-	{
-		/* as if nothing had been asked */
-		port_pixel_counts.culled = counts[0];
-		port_pixel_counts.near_cut = counts[1];
-		port_pixel_counts.depth_range_cut = counts[2];
-		port_pixel_counts.eye_cut = counts[3];
-		port_pixel_counts.eye_placeless = counts[4];
-		port_pixel_counts.guard_cut = counts[5];
-		for (i = 0; i < own; i++)
-			memcpy(&vertices[i].x, port_corner_from[i], 2 * sizeof(float));
+	if (!any && order && primitive == D3DPT_TRIANGLELIST)
+		port_corner_inside_list(&draw);
+	else if (!port_corner_ordered(&draw, primitive, any))
 		return 0;
-	}
 	port_pixel_counts.culled += draw.culled;
-	/* (a list left empty whose first triangle has two corners at one place
-	   gets it back, as port_assemble's) */
+	/* A list left empty whose first triangle has two corners at one
+	   place gets it back, as port_assemble's. */
 	if (!draw.kept && draw.none && !draw.later)
 	{
-		float const *x = port_corner_x, *y = port_corner_y;
-		/* (a strip of quads' first triangle ends at its fourth corner) */
 		unsigned const last = (int)primitive == PORT_PRIMITIVE_QUADSTRIP ? 3 : 2;
-		if (!(draw.culls && port_cull_drops(x[0], y[0], x[1], y[1], x[last], y[last], draw.mode)) &&
-			port_cull_no_area(x[0], y[0], x[1], y[1], x[last], y[last]))
+		unsigned const a = order ? order[0] : 0, b = order ? order[1] : 1, c = order ? order[last] : last;
+		float const *pa = port_corner_from[a], *pb = port_corner_from[b], *pc = port_corner_from[c];
+		if (!(draw.culls && port_cull_drops(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1], draw.mode)) &&
+			port_cull_no_area(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1]))
 		{
-			for (i = 0; i < 3; i++)
-			{
-				unsigned const at = i < 2 ? i : last;
-				port_corner_places[0][i] = order ? order[at] : at;
-			}
+			port_corner_places[0][0] = a;
+			port_corner_places[0][1] = b;
+			port_corner_places[0][2] = c;
 			draw.kept = draw.left = 1;
-			draw.past = (port_corner_named[0] & port_corner_named[1] & port_corner_named[last]) != 0;
+			draw.past = (port_corner_marks[a] & port_corner_marks[b] & port_corner_marks[c]) != 0;
 		}
 	}
 	*places = port_corner_places;

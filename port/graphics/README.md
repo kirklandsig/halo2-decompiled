@@ -777,7 +777,7 @@ a difference on the standard error.
 | `HALO2_PORT_VERTEX_PLAN` | each instruction decoded once; `0`: the plain interpreter; `check` |
 | `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a program as machine code (`check`); constants read by the address register inside that code |
 | `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_BLOCK` | vertices run in blocks; a block's vertices, a multiple of 4 up to 16 |
-| `HALO2_PORT_VERTEX_REUSE`, `HALO2_PORT_VERTEX_NAMED` | an index's vertex run once a draw; kept once too, the draw naming it by its number (Vulkan) |
+| `HALO2_PORT_VERTEX_REUSE`, `HALO2_PORT_VERTEX_NAMED` | an index's vertex runs once per draw. Vulkan keeps one copy. Set the second to `0` to compare with a copy at every index |
 | `HALO2_PORT_VERTEX_HELD` | vertices given one at a time run a block at a time |
 | `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the streams' layout worked out once a draw; read four vertices at a time; `check` for both |
 | `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES` | triangles outside the draw's rectangle left out; uncut draws handed on as vertices and places (`check`) |

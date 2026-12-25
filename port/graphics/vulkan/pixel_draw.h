@@ -132,12 +132,38 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	return 0;
 }
 
+static int port_vk_draw_pipeline(struct port_vk_draw *draw)
+{
+	struct port_vulkan_pipeline_key key;
+	int shader;
+	port_vk_states_of(draw->pixel, draw->depth_only ? 2 : draw->depth != NULL, draw->write,
+		draw->depth && draw->depth->over_w, &key);
+	/* The last place may have changed hands. Compare both keys there
+	   before hashing either. Only a finished pipeline owns its shader. */
+	if (port_vk_merging && port_vk_pipeline_last < port_vk_pipeline_count)
+	{
+		struct port_vulkan_pipeline const *last = &port_vk_pipeline_table[port_vk_pipeline_last];
+		key.shader = last->key.shader;
+		if (last->made && !last->stands && !memcmp(&last->key, &key, sizeof(key)) &&
+			!memcmp(&port_vk_shaders[key.shader].key, &draw->shape, sizeof(draw->shape)))
+		{
+			draw->pipeline = last->pipeline;
+			return 0;
+		}
+	}
+	shader = port_vk_shader_of(&draw->shape);
+	if (shader < 0 || !port_vk_shaders[shader].made)
+		return PORT_VKP_SHADER;
+	key.shader = shader;
+	draw->pipeline = port_vk_pixel_pipeline(&key);
+	return draw->pipeline ? 0 : PORT_VKP_SHADER;
+}
+
 /* the images it draws on, up to date, and the pipeline */
 static int port_vk_draw_targets(struct port_vk_draw *draw)
 {
 	struct port_pixel_state const *pixel = draw->pixel;
-	struct port_vulkan_pipeline_key key;
-	int stage, reason, shader;
+	int stage, reason;
 	if (!draw->depth_only && !(draw->image = port_vk_image_of(draw->target, 1)))
 		return PORT_VKP_OTHER;
 	if ((pixel->depth || pixel->stencil) && (reason = port_vk_draw_depth(draw)) != 0)
@@ -153,13 +179,7 @@ static int port_vk_draw_targets(struct port_vk_draw *draw)
 			return PORT_VKP_OTHER;
 	if (draw->image && draw->depth && !port_vk_both_framebuffer(draw->image, draw->depth))
 		return PORT_VKP_OTHER;
-	shader = port_vk_shader_of(&draw->shape);
-	if (shader < 0 || !port_vk_shaders[shader].made)
-		return PORT_VKP_SHADER;
-	port_vk_states_of(pixel, draw->depth_only ? 2 : draw->depth != NULL, draw->write, draw->depth && draw->depth->over_w, &key);
-	key.shader = shader;
-	draw->pipeline = port_vk_pixel_pipeline(&key);
-	return draw->pipeline ? 0 : PORT_VKP_SHADER;
+	return port_vk_draw_pipeline(draw);
 }
 
 /* the draw's pipeline and states, as far as the command buffer does not hold
