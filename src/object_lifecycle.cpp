@@ -2,6 +2,7 @@
 /* The object system as a whole: starting and stopping it, emptying it between maps, the passes over all
    objects in each game tick, and waking or removing objects as the active part of the map changes. */
 #include "object_masks_storage.h"
+#include "object_datum.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 
@@ -177,9 +178,9 @@ static __forceinline bool object_cluster_contains_ab(dword const *clusters, long
 bool object_is_in_clusters(long object_index, dword const *clusters)
 {
     s_object_visibility_header_ab *header = &((s_object_visibility_header_ab *)g_object_headers->data)[object_index & 0xffff];
-    byte *object = header->object;
+    s_object_common_datum *object = (s_object_common_datum *)header->object;
     bool result = false;
-    if ((bool)((*(dword *)(object + 4) >> 1) & 1))
+    if ((bool)((object->object_flags >> 1) & 1))
         return true;
     if (((1 << header->type) & 0x80) && object_dispatch_test_cluster_visibility(object_index, (long)clusters, (long)&result))
         return result;
@@ -418,12 +419,12 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
                     byte *object = ((s_object_visibility_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
                     if (!simulation_object_is_client_copy(object_index))
                     {
-                        if ((bool)((*(dword *)(object + 4) >> 17) & 1))
+                        if ((bool)((((s_object_common_datum *)object)->object_flags >> 17) & 1))
                             object_request_deletion(object_index);
-                        else if (!(bool)((*(dword *)(object + 4) >> 1) & 1))
+                        else if (!(bool)((((s_object_common_datum *)object)->object_flags >> 1) & 1))
                         {
                             object_make_inactive(object_index);
-                            havok_component_contacts_mark2(*(long *)(object + 0xb4));
+                            havok_component_contacts_mark2(((s_object_common_datum *)object)->havok_component_index);
                         }
                     }
                 }
@@ -432,7 +433,7 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
             {
                 byte *object = ((s_object_visibility_header_ab *)g_object_headers->data)[object_index & 0xffff].object;
                 object_make_active(object_index);
-                havok_component_contacts_mark1(*(long *)(object + 0xb4));
+                havok_component_contacts_mark1(((s_object_common_datum *)object)->havok_component_index);
             }
         }
     }

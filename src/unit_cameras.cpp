@@ -4,6 +4,7 @@
    as the player looks up and down. */
 
 #include "projection_storage.h"
+#include "unit_record.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_angles.h"
@@ -338,7 +339,7 @@ void camera_track_sample(s_camera_track_list const *camera, real time, point3f *
 	s_view_path_tag *reference = camera_track_get_reference(camera, alternate ? 1 : 0);
 	long tag_index;
 	if (!reference || (tag_index = reference->index) == NONE)
-		tag_index = (*(s_view_path_tag **)((byte *)g_globals_tag + 0xec))->index;
+		tag_index = (g_globals_tag->camera_tracks)->index;
 	s_camera_track_definition *definition = (s_camera_track_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 	if (definition && camera_track_get_key_count(definition) >= 4 && definition->count >= 4)
 	{
@@ -445,7 +446,7 @@ void __stdcall camera_apply_player_look(void *state, void *input, s_observer_com
     if (current_player->unit_index != NONE)
         unit_seat_transform_look_vector(current_player->unit_index, &forward);
     camera_build_first_person_command(unit_index, &forward, (s_camera_unit_command *)command);
-    byte *settings = *(byte **)((byte *)g_globals_tag + 0xf4);
+    byte *settings = g_globals_tag->player_control;
     real_bounds limits = *(real_bounds *)(settings + 0x18);
     *(real *)((byte *)command + 0x1c) = limits.lo;
     *(real *)((byte *)command + 0x20) = limits.hi;
@@ -472,9 +473,9 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
     unit_get_eye_position(unit_index, position);
     *forward = unit->forward;
     bool alternate = false;
-    byte *object = (byte *)object_try_get(unit_index, 3);
+    s_unit_record *object = (s_unit_record *)object_try_get(unit_index, 3);
     if (object)
-        alternate = (bool)((*(dword *)(object + 0x134) >> 17) & 1);
+        alternate = (bool)((object->state_flags >> 17) & 1);
     real vertical = forward->k;
     real clamped = vertical < -1.f ? -1.f : vertical > 1.f ? 1.f : vertical;
     real time = camera_track_find_pitch_time(camera, (real)asin(clamped), alternate);
@@ -556,8 +557,8 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
     values->seat_index = camera.seat_index;
     if (camera.camera)
     {
-        byte *unit = (byte *)((s_camera_object_header_view *)g_object_headers->data)[camera.unit_index & 0xffff].object;
-        bool constrained = (*(dword *)(unit + 0x148) & 1) || (*(dword *)(unit + 0x148) & 2);
+        s_unit_record *unit = (s_unit_record *)((s_camera_object_header_view *)g_object_headers->data)[camera.unit_index & 0xffff].object;
+        bool constrained = (unit->input_button_bits & 1) || (unit->input_button_bits & 2);
         if (constrained != values->constrained)
         {
             command->constrained_changed = true;
@@ -565,9 +566,9 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
             values->constrained = constrained;
         }
         bool alternate = false;
-        byte *object = (byte *)object_try_get(camera.unit_index, 3);
+        s_unit_record *object = (s_unit_record *)object_try_get(camera.unit_index, 3);
         if (object)
-            alternate = (bool)((*(dword *)(object + 0x134) >> 17) & 1);
+            alternate = (bool)((object->state_flags >> 17) & 1);
         if (alternate != values->alternate)
         {
             command->timer = 0.5f > command->timer ? 0.5f : command->timer;

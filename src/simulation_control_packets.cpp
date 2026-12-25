@@ -4,6 +4,7 @@
    unit or the vehicle it drives. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "mouse_aim.h"
 #include <string.h>
@@ -321,9 +322,9 @@ void simulation_control_from_player_action(s_weapon_activity_result *output, con
  if (*(const dword *)input & 0x4000) *(word *)(result + 0x10) |= 8; else result[0x10] &= ~8;
  if (object_index != NONE)
  {
-  byte *object = (byte *)control_unit_get(object_index);
-  *(long *)(result + 0x12) = *(long *)(object + 0x210);
-  *(short *)(result + 0x16) = *(signed char *)(object + 0x240);
+  s_unit_record *object = (s_unit_record *)control_unit_get(object_index);
+  *(long *)(result + 0x12) = object->weapon_set;
+  *(short *)(result + 0x16) = object->zoom_level;
   result[0x32] = motion_sensor_object_moving(object_index);
  }
  else

@@ -3,6 +3,7 @@
    first-person models such as the held weapon and apply the lights cached for those models. */
 
 #include "render_source_storage.h"
+#include "object_datum.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
 #include "material_records_storage.h"
@@ -216,7 +217,7 @@ bool first_person_geometry_draw_lights(long mode)
         {
             long parent = *(long *)(light + 0x4c);
             while (parent != NONE)
-                parent = *(long *)(*(byte **)(g_object_headers->data + (parent & 0xffff) * 12 + 8) + 0x14);
+                parent = OBJECT_DATUM_AT(parent)->parent_index;
         }
         first_person_geometry_queue_lit(cache_index, mode);
         light_begin_rendering(light_index, (s_view_source *)(light + 0x84), (s_view_camera *)&shape,

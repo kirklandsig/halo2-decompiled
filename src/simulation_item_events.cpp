@@ -5,6 +5,8 @@
    methods do is explained in object_types_21_1.h (entities) and event_definitions.h (events). */
 
 #include "unit_requests.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "effects.h"
 
 #include "base_definitions.h"
@@ -1067,10 +1069,10 @@ static inline bool event_absolute_player_to_datum_index(long index, long *player
 {
  if (index == NONE || index < 0 || index >= g_player_records->high_water_index)
   return false;
- byte *player = g_player_records->data + g_player_records->size * index;
- if (!*(short *)player)
+ s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * index);
+ if (!player->identifier)
   return false;
- *player_index = (*(short *)player << 16) | index;
+ *player_index = (player->identifier << 16) | index;
  return true;
 }
 
@@ -1160,9 +1162,9 @@ bool c_game_engine_event::v11(long a, long const *entities, long c, void const *
    if (index != NONE)
    {
     if (index < 0 || index >= g_player_records->high_water_index) return false;
-    byte *player = g_player_records->data + g_player_records->size * index;
-    if (!*(short *)player) return false;
-    *identifier = (*(short *)player << 16) | index;
+    s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * index);
+    if (!player->identifier) return false;
+    *identifier = (player->identifier << 16) | index;
    }
    return true;
   }
@@ -1474,14 +1476,14 @@ bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const
         s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
         if (((1 << headers[unit & 0xffff].type) & 3) && ((1 << headers[weapon & 0xffff].type) & 4))
         {
-            byte *unit_object = ((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
+            s_unit_record *unit_object = (s_unit_record *)((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
             byte *weapon_object = ((s_z_event_header *)g_object_headers->data)[weapon & 0xffff].object;
             if (!((bool)((s_unit_flags *)unit_object)->suppressed) && *(long *)(weapon_object + 0x14c) != unit &&
                 !(weapon_object[0x12c] & 1))
             {
                 // Read through a volatile pointer to match the original's code.
                 long const *event = (long const *)*(void const *const volatile *)&data;
-                if (*(long *)(unit_object + 0x210) == event[0])
+                if (unit_object->weapon_set == event[0])
                 {
                     bool modes[4];
                     if (unit_get_weapon_pickup_options(unit, weapon, modes))

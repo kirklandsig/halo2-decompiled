@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Updates player seat reservations and requests dialogue when a driver's vehicle lands or tips over.
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "ai_dialogue_requests.h"
@@ -33,10 +35,10 @@ void ai_players_update_vehicles()
   s_ai_player *ai_player = &g_ai_player_records[ai_player_index];
   if (ai_player->player_index != NONE)
   {
-   byte *player = g_player_records->data + (ai_player->player_index & 0xffff) * 0x21c;
-   if (*(long *)(player + 0x2c) != NONE)
+   s_player_datum *player = PLAYER_DATUM_AT(ai_player->player_index);
+   if (player->unit_index != NONE)
    {
-    byte *unit = (byte *)havok_object_get(*(long *)(player + 0x2c));
+    byte *unit = (byte *)havok_object_get(player->unit_index);
     if (ai_player->seat_reservation_ticks > 0 && ai_player->unit_index != NONE)
     {
      byte *reserved_vehicle = (byte *)havok_object_get(ai_player->unit_index);
@@ -58,14 +60,14 @@ void ai_players_update_vehicles()
      vector3f up;
      vector3f forward;
      object_get_facing_in_world(vehicle_index, &forward, &up);
-     if (*(long *)(vehicle + 0x248) == *(long *)(player + 0x2c))
+     if (*(long *)(vehicle + 0x248) == player->unit_index)
      {
       // The previous airborne count at offset 0x18 is read as signed, so 128 to 255 ticks miss the landing.
       // A successful request sets the byte at 0x19 to block retries until the unit is seen outside a vehicle.
       if (vehicle[0x34f] > 0 && (signed char)((byte *)ai_player)[0x18] > g_game_time_globals->ticks_per_second && up.k > 0.7071067690849304f)
-       vocalization_request(0x55, *(long *)(player + 0x2c), NONE, NONE, NONE, NULL);
+       vocalization_request(0x55, player->unit_index, NONE, NONE, NONE, NULL);
       else if (up.k < 0.0f && !((byte *)ai_player)[0x19])
-       ((byte *)ai_player)[0x19] = vocalization_request(0x57, *(long *)(player + 0x2c), NONE, NONE, NONE, NULL);
+       ((byte *)ai_player)[0x19] = vocalization_request(0x57, player->unit_index, NONE, NONE, NONE, NULL);
      }
      ((byte *)ai_player)[0x18] = vehicle[0x34c];
     }

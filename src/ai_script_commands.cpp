@@ -4,6 +4,7 @@
    scripts, and move or animate the actor whose command script is running. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "squads.h"
 #include "ai_script_commands.h"
@@ -2888,7 +2889,7 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 	while (controller_index != NONE)
 	{
 		s_slot_object_view *object = object_get(controller_index);
-		if (!TEST_FIELD_BIT((*(dword *)((byte *)object + 4) >> 26) & 1)) break;
+		if (!TEST_FIELD_BIT((((s_object_common_datum *)object)->object_flags >> 26) & 1)) break;
 		controller_index = object->parent_index;
 	}
 	if (object_header_get(controller_index)->type == 1)

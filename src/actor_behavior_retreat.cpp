@@ -4,6 +4,7 @@
    actor_retreat_movement.cpp and the control update in actor_behavior.cpp. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 #include "actor_path_movement.h"
@@ -192,7 +193,7 @@ void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 		fields->point = other->position;
 		fields->location_index = other->location.sector_index;
 		fields->location = other->location.point;
-		fields->cluster_index = *(short *)((byte *)unit + 0x2c);
+		fields->cluster_index = ((s_object_common_datum *)unit)->location.cluster_index;
 	}
 	if (state->count > 0)
 	{
@@ -220,8 +221,8 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
     if (*(short *)((byte *)slot + 0xc) > 0)
         --*(short *)((byte *)slot + 0xc);
     long unit_index = actor->unit_index;
-    byte *unit = (byte *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
-    if (*(short *)(unit + *(short *)(unit + 0x342) + 0xc) <= 0)
+    s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
+    if (*(short *)((byte *)unit + unit->dialogue_offset + 0xc) <= 0)
     {
         if (*(short *)((byte *)slot + 0x22) > 0)
             --*(short *)((byte *)slot + 0x22);

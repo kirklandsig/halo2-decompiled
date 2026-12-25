@@ -5,6 +5,7 @@
    tick updates. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include <xtl.h>
 #include <string.h>
 #include "globals.h"
@@ -774,14 +775,6 @@ struct s_machine_table
 };
 
 /* Each 0x21c-byte record in g_player_records identifies the player's machine and controller. */
-struct s_player_datum
-{
-	byte unknown00[0x1a];
-	short machine_index;
-	short controller_index;
-	byte unknown1e[0x21c - 0x1e];
-};
-
 struct s_replication_world_player;
 struct s_replication_machine_address;
 
@@ -812,7 +805,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 			if (world->players[j].player_index != NONE)
 			{
 				s_player_datum *datum = (s_player_datum *)g_player_records->data + (world->players[j].datum_index & 0xffff);
-				if (datum->machine_index == machine_index && datum->controller_index == index)
+				if (datum->machine_index == machine_index && datum->machine_user_index == index)
 					{ result = (s_replication_world_player *)&world->players[j]; break; }
 			}
 		}
@@ -1496,12 +1489,12 @@ bool simulation_update_player_connection_statistics(long player_index, s_player_
 	bool changed = false;
 	if (g_simulation_initialized)
 	{
-		byte *player = (byte *)g_player_records->data + (player_index & 0xffff) * 0x21c;
+		s_player_datum *player = (s_player_datum *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c);
 		s_player_connection_statistics previous = *entry;
 		memset(entry, 0, sizeof(*entry));
-		if (!(player[2] & 2))
+		if (!(player->flags & 2))
 		{
-			const s_machine_address *address = (const s_machine_address *)((byte *)g_local_player_assignments + 0x30 + *(short *)(player + 0x1a) * 6);
+			const s_machine_address *address = (const s_machine_address *)((byte *)g_local_player_assignments + 0x30 + player->machine_index * 6);
 			long machine = simulation_watcher_find_machine((s_simulation_world_owner *)g_simulation_session_tracker, address);
 			if (machine != NONE)
 			{

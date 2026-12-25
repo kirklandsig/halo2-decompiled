@@ -155,7 +155,7 @@ void network_create_subsystems(void)
 			((s_network_gateway_setup *)g_network_out_of_band_sender)->initialize((s_network_link_consumer_view *)g_network_packet_transport, g_network_message_registry) &&
 			network_message_handler_initialize((s_network_dispatch_context *)g_session_message_dispatcher, g_network_packet_transport, g_network_message_registry, (s_network_gateway_setup *)g_network_out_of_band_sender) &&
 			network_observer_initialize(g_network_channel_monitor, g_network_packet_transport,
-				(s_network_observer_configuration *)((byte *)&g_network_configuration + 0x14a0), g_network_message_registry, g_network_out_of_band_sender);
+				&g_network_configuration.observer, g_network_message_registry, g_network_out_of_band_sender);
 		((s_network_dispatch_context *)g_session_message_dispatcher)->observer = g_network_channel_monitor;
 		bool sessions_ready = observer_ready && network_session_list_initialize(g_network_session_list);
 		g_session_channel_session_list = g_network_session_list;

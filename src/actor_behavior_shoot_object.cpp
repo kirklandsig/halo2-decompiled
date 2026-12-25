@@ -3,6 +3,7 @@
    9) and at an object that hides the target (type 0x1d). */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "slot_handler.h"
 #include "prop_tracking_samples.h"
 #include "actor_behavior_shoot_object.h"
@@ -94,7 +95,7 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 			state->has_clear_shot = false;
 			if (actor_get_perception_origin(actor_index, &origin, &position) &&
 				ai_rate_line_of_sight(*(short *)((byte *)&origin + 0x28), (point3f const *)&origin, &position,
-					*(short *)((byte *)object + 0x2c), actor->blocking_object_index, 1, false, false, true, NULL) == 0)
+					((s_object_common_datum *)object)->location.cluster_index, actor->blocking_object_index, 1, false, false, true, NULL) == 0)
 				state->has_clear_shot = true;
 			result = true;
 		}

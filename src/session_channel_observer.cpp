@@ -404,13 +404,13 @@ bool network_observer_channel_stalled(s_network_observer *observer, long channel
 	}
 	if (!channel->idle_start_time)
 		channel->idle_start_time = observer_time_get();
-	bool expired = observer_time_since(channel->idle_start_time) > g_network_configuration.unused_channel_wait_time;
+	bool expired = observer_time_since(channel->idle_start_time) > g_network_configuration.observer.unused_channel_wait_time;
 	if (blocked)
 	{
 		if (!channel->blocked_start_time)
 			channel->blocked_start_time = observer_time_get();
 		long blocked_time = observer_time_since(channel->blocked_start_time);
-		if (expired || blocked_time > g_network_configuration.blocked_channel_wait_time)
+		if (expired || blocked_time > g_network_configuration.observer.blocked_channel_wait_time)
 			{
 				stalled = true;
 				goto finish_stall_check;
@@ -931,11 +931,11 @@ long network_observer_attach_channel(s_network_observer *observer, long owner_in
 				channel->activity_start_time = observer_time_get();
 				channel->idle_start_time = 0;
 				channel->blocked_start_time = 0;
-				observer_statistics_initialize(&channel->statistics_sent, monitor->configuration->statistics_interval);
-				observer_statistics_initialize(&channel->statistics_received, monitor->configuration->statistics_interval);
-				*(long *)channel->loss_samples = *(long *)((byte *)monitor->configuration + 0xfc);
+				observer_statistics_initialize(&channel->statistics_sent, monitor->configuration->traffic_window_time);
+				observer_statistics_initialize(&channel->statistics_received, monitor->configuration->traffic_window_time);
+				*(long *)channel->loss_samples = monitor->configuration->outcome_sample_count;
 				network_samples_reset((s_network_samples *)channel->loss_samples);
-				*(long *)channel->congestion_samples = *(long *)((byte *)monitor->configuration + 0xfc);
+				*(long *)channel->congestion_samples = monitor->configuration->outcome_sample_count;
 				network_samples_reset((s_network_samples *)channel->congestion_samples);
 				channel->attempts = 0;
 				channel->owner_flags = 0;
@@ -973,7 +973,7 @@ real network_observer_rate_for_size(s_network_observer *observer, long size, boo
 	real frame_rate = network_frame_rate();
 	long count = large ? observer->configuration->callback_payload_bytes : observer->configuration->standard_payload_bytes;
 	real ratio = (real)size / (real)(count * 8 + 0x168);
-	long rate_count = observer->configuration->rate_count;
+	long rate_count = observer->configuration->packet_rate_count;
 	real result = 0.0f;
 	for (long i = 0; i < rate_count - 1; i++)
 	{
@@ -1027,7 +1027,7 @@ real network_observer_rate_above(s_network_observer *observer, real minimum, boo
 	real frame_rate = network_frame_rate();
 	real result = FLT_MAX;
 	s_network_observer_configuration *configuration = observer->configuration;
-	for (long i = configuration->rate_count - 1; i >= 0; i--)
+	for (long i = configuration->packet_rate_count - 1; i >= 0; i--)
 	{
 		real rate = frame_rate * configuration->rates[i];
 		if (rate > minimum && result > rate)
@@ -1053,7 +1053,7 @@ bool network_observer_initialize(s_network_observer *observer, void *unknown04, 
 	observer->link = link;
 	observer->configuration = configuration;
 	memset(observer->owners, 0, sizeof(observer->owners));
-	network_statistics_initialize(&observer->statistics_sent, observer->configuration->statistics_interval);
+	network_statistics_initialize(&observer->statistics_sent, observer->configuration->traffic_window_time);
 	observer->cycle_reset_pending = true;
 	observer->undo_probes_pending = false;
 	observer->should_sample_ceiling = false;
@@ -1271,7 +1271,7 @@ static __forceinline long observer_channel_rate_plus_margin(s_observer_bandwidth
 	long sent_rate = channel->measured_sent_rate;
 	long higher_rate = channel->measured_received_rate;
 	higher_rate = higher_rate > sent_rate ? higher_rate : sent_rate;
-	long margin = *(long *)((byte *)configuration + 0x1b8);
+	long margin = configuration->busiest_channel_margin;
 	return margin + higher_rate;
 }
 
@@ -1286,7 +1286,7 @@ void network_observer_reduce_busiest_channel(s_network_observer *observer, long 
 	long last = observer->busiest_reduction_time;
 	if (last != NONE)
 		elapsed = observer_time_get() - last;
-	if (elapsed == NONE || elapsed >= *(long *)((byte *)observer->configuration + 0x1bc))
+	if (elapsed == NONE || elapsed >= observer->configuration->shared_reduction_wait_time)
 	{
 		bool has_callback = channel->has_callback;
 		long selected = NONE;
@@ -1338,10 +1338,10 @@ void network_observer_channel_back_off(s_network_observer *observer, long index)
 	channel->probe_reset_time = channel->backoff_time;
 	if (channel->probe_state == 2 || channel->probe_state == 3)
 		network_observer_channel_undo_probe(observer, index);
-	long budget = observer_round(channel->budget * *(real *)((byte *)observer->configuration + 0x180));
-	long burst = observer_round(channel->burst * *(real *)((byte *)observer->configuration + 0x180));
-	long minimum_budget = *(long *)((byte *)observer->configuration + 0x14c);
-	long minimum_burst = *(long *)((byte *)observer->configuration + 0xe0);
+	long budget = observer_round(channel->budget * observer->configuration->backoff_budget_scale);
+	long burst = observer_round(channel->burst * observer->configuration->backoff_budget_scale);
+	long minimum_budget = observer->configuration->minimum_channel_budget;
+	long minimum_burst = observer->configuration->minimum_burst_bytes;
 	if (budget <= minimum_budget) budget = minimum_budget;
 	if (burst <= minimum_burst) burst = minimum_burst;
 	real rate = network_observer_rate_for_size(observer, budget, channel->has_callback, channel->callback_inactive);
@@ -1352,12 +1352,12 @@ void network_observer_channel_back_off(s_network_observer *observer, long index)
 	long bytes_per_interval = delay * budget / (intervals * 8000);
 	long const &kept = bytes_per_interval;
 	long limited_burst = burst_intervals * kept;
-	long burst_floor = *(long *)((byte *)observer->configuration + 0xe0);
+	long burst_floor = observer->configuration->minimum_burst_bytes;
 	long limit = limited_burst > burst_floor ? limited_burst : burst_floor;
 	if (burst > limit) burst = limit;
 	network_observer_channel_set_rate(observer, index, budget, burst, rate);
-	channel->loss_penalty += *(long *)((byte *)observer->configuration + 0x184);
-	if (channel->loss_penalty >= *(long *)((byte *)observer->configuration + 0x188))
+	channel->loss_penalty += observer->configuration->loss_penalty_increment;
+	if (channel->loss_penalty >= observer->configuration->loss_penalty_threshold)
 	{
 		observer->channel_reduce_bandwidth(index, false);
 		channel->loss_penalty = 0;
@@ -1370,7 +1370,7 @@ void network_observer_channel_back_off(s_network_observer *observer, long index)
 void network_observer_channel_record_outcome(s_network_observer *observer, long index, bool received)
 {
 	s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[index];
-	dword oldest = 1 << (*(long *)((byte *)observer->configuration + 0x174) - 1);
+	dword oldest = 1 << (observer->configuration->loss_window_count - 1);
 	if (channel->loss_window & oldest) channel->loss_count--;
 	channel->loss_window = (channel->loss_window & ~oldest) << 1;
 	if (!received)
@@ -1378,7 +1378,7 @@ void network_observer_channel_record_outcome(s_network_observer *observer, long 
 		channel->loss_window |= 1;
 		channel->loss_count++;
 		if ((real)channel->loss_count >=
-			(real)*(long *)((byte *)observer->configuration + 0x174) * *(real *)((byte *)observer->configuration + 0x178))
+			(real)observer->configuration->loss_window_count * observer->configuration->backoff_loss_fraction)
 		{
 			network_observer_channel_back_off(observer, index);
 			channel->loss_count = 0;
@@ -1406,7 +1406,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 			total += other->budget;
 		}
 	}
-	long budget = *(long *)((byte *)observer->configuration + 0x158);
+	long budget = observer->configuration->initial_channel_budget;
 	long requested = budget + total;
 	long limit;
 	if (observer->estimate_is_reliable[0])
@@ -1422,16 +1422,16 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 		limit = available > cap ? cap : available;
 	}
 	long last = observer->bandwidth_reset_time;
-	if (observer_time_get() - last <= *(long *)((byte *)observer->configuration + 0x154))
+	if (observer_time_get() - last <= observer->configuration->startup_window_time)
 	{
-		long initial = (count + 1) * *(long *)((byte *)observer->configuration + 0x164);
+		long initial = (count + 1) * observer->configuration->startup_channel_floor;
 		if (limit <= initial) limit = initial;
 	}
 	if (requested > limit)
 	{
 		long pool = total > limit ? total : limit;
 		budget = pool / (count + 1);
-		long floor = *(long *)((byte *)observer->configuration + 0x14c);
+		long floor = observer->configuration->minimum_channel_budget;
 		if (budget <= floor) budget = floor;
 		if (count > 0 && (real)total > 0.0f)
 		{
@@ -1443,8 +1443,8 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 				{
 					long reduced = observer_round(other->budget * scale);
 					long burst = observer_round(other->burst * scale);
-					long minimum = *(long *)((byte *)observer->configuration + 0x14c);
-					long minimum_burst = *(long *)((byte *)observer->configuration + 0xe0);
+					long minimum = observer->configuration->minimum_channel_budget;
+					long minimum_burst = observer->configuration->minimum_burst_bytes;
 					if (reduced <= minimum) reduced = minimum;
 					if (burst <= minimum_burst) burst = minimum_burst;
 					// Reduced rates use the new channel's old callback flags.
@@ -1468,7 +1468,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 	if (connection->state == 5 && (connection->flags & 8))
 		delay = *(long *)((byte *)network_reliable_stream_get(connection->reliable_stream_index) + 0x96c);
 	channel->baseline_delay = delay;
-	long minimum_delay = *(long *)((byte *)observer->configuration + 0x16c);
+	long minimum_delay = observer->configuration->initial_delay_floor_time;
 	if (delay > minimum_delay) minimum_delay = delay;
 	channel->baseline_delay = minimum_delay;
 	channel->probe_failures = 0;
@@ -1481,7 +1481,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 	// The reference and separate burst limit match the original's code.
 	long const &kept = quotient;
 	long burst = (intervals + 1) * kept;
-	long minimum_burst = *(long *)((byte *)observer->configuration + 0xe0);
+	long minimum_burst = observer->configuration->minimum_burst_bytes;
 	long clamped_burst = burst > minimum_burst ? burst : minimum_burst;
 	real frame_rate = network_frame_rate();
 	bool limited = packet_rate_is_below_limits(frame_rate, rate, observer, channel->wanted, channel->has_callback, channel->callback_inactive);
@@ -1533,15 +1533,15 @@ void s_network_observer::channel_reduce_bandwidth(long index, bool pass_on)
 		old_budget = channel->budget;
 		old_burst = channel->burst;
 	}
-	long reduction = real_to_nearest_long(old_budget * *(real *)((byte *)observer->configuration + 0x198));
-	long cap = *(long *)((byte *)observer->configuration + 0x194);
+	long reduction = real_to_nearest_long(old_budget * observer->configuration->channel_reduction_fraction);
+	long cap = observer->configuration->maximum_channel_reduction;
 	if (reduction > cap)
 		reduction = cap;
 	long remaining = old_budget - reduction;
-	long minimum_budget = *(long *)((byte *)observer->configuration + 0x14c);
+	long minimum_budget = observer->configuration->minimum_channel_budget;
 	long budget = remaining > minimum_budget ? remaining : minimum_budget;
 	long burst = budget * old_burst / old_budget;
-	long floor = *(long *)((byte *)observer->configuration + 0xe0);
+	long floor = observer->configuration->minimum_burst_bytes;
 	if (burst <= floor)
 		burst = floor;
 	real rate = network_observer_rate_for_size(observer, budget, channel->has_callback, channel->callback_inactive);
@@ -1573,9 +1573,9 @@ void network_observer_channel_probe_failed(s_network_observer *observer, long in
 {
 	s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[index];
 	channel->probe_failures++;
-	if (channel->probe_failures >= *(long *)((byte *)observer->configuration + 0x1e4))
-		channel->baseline_delay += *(long *)((byte *)observer->configuration + 0x1e8);
-	else if (channel->probe_failures % *(long *)((byte *)observer->configuration + 0x1e0) == 0)
+	if (channel->probe_failures >= observer->configuration->baseline_failure_count)
+		channel->baseline_delay += observer->configuration->baseline_delay_step_time;
+	else if (channel->probe_failures % observer->configuration->reduction_failure_count == 0)
 		observer->channel_reduce_bandwidth(index, false);
 }
 
@@ -1591,14 +1591,14 @@ long network_observer_channel_judge_probe(s_network_observer *observer, long ind
 	s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[index];
 	long started = observer->cycle_start_time;
 	long elapsed = observer_time_get() - started;
-	if (elapsed >= *(long *)((byte *)observer->configuration + 0x1a0))
+	if (elapsed >= observer->configuration->probe_readiness_time)
 	{
 		long received = network_observer_channel_get_received_rate(observer, index);
 		long tolerance;
 		if (!observer->channels[index].has_callback)
-			tolerance = *(long *)((byte *)observer->configuration + 0x1d4);
+			tolerance = observer->configuration->default_probe_tolerance_time;
 		else
-			tolerance = *(long *)((byte *)observer->configuration + 0x1d8);
+			tolerance = observer->configuration->callback_probe_tolerance_time;
 		bool acceptable = observer->channels[index].smoothed_delay - observer->channels[index].smoothed_interval <= observer->channels[index].baseline_delay + tolerance;
 		if (observer->channels[index].smoothed_delay > channel->probe_delay + tolerance)
 			result = 2;
@@ -1652,10 +1652,10 @@ bool network_observer_channel_start_probe(s_network_observer *observer, long ind
 	s_observer_bandwidth_channel *channel = (s_observer_bandwidth_channel *)&observer->channels[index];
 	bool exhausted = false;
 	bool changed = false;
-	long increase = observer_round(channel->budget * *(real *)((byte *)observer->configuration + 0x190));
-	long minimum_step = *(long *)((byte *)observer->configuration + 0x18c);
+	long increase = observer_round(channel->budget * observer->configuration->probe_growth_fraction);
+	long minimum_step = observer->configuration->maximum_probe_increment;
 	long step = increase <= minimum_step ? increase : minimum_step;
-	long cap = *(long *)((byte *)observer->configuration + 0x150);
+	long cap = observer->configuration->maximum_probe_budget;
 	budget_limit = channel->budget + step;
 	if (budget_limit > cap) budget_limit = cap;
 	bool can_raise_budget = budget_limit > channel->budget;
@@ -1670,11 +1670,11 @@ bool network_observer_channel_start_probe(s_network_observer *observer, long ind
 	long elapsed = observer_time_get() - started;
 	if (!can_raise_budget && !can_raise_burst && !can_raise_rate)
 		exhausted = true;
-	else if (elapsed >= *(long *)((byte *)observer->configuration + 0x1a0))
+	else if (elapsed >= observer->configuration->probe_readiness_time)
 	{
 		if (*(long *)((byte *)observer + 0x4f40) >= *(long *)((byte *)observer + 0x4f44))
 		{
-			if (*(bool *)((byte *)observer->configuration + 0x144))
+			if (observer->configuration->reads_rates_at_limit)
 			{
 				network_observer_channel_get_sent_rate(observer, index);
 				network_observer_channel_get_received_rate(observer, index);
@@ -1795,13 +1795,13 @@ real network_observer_channel_get_probe_priority(s_network_observer *observer, l
 		if (channel->probe_time != NONE)
 		{
 			long last = channel->probe_time;
-			result = (real)((observer_time_get() - last) * *(long *)((byte *)observer->configuration + 0x1cc));
-			if (result > *(real *)((byte *)observer->configuration + 0x1c8))
-				result = *(real *)((byte *)observer->configuration + 0x1c8);
+			result = (real)((observer_time_get() - last) * observer->configuration->probe_priority_gain);
+			if (result > observer->configuration->maximum_probe_priority)
+				result = observer->configuration->maximum_probe_priority;
 		}
 		else
-			result = *(real *)((byte *)observer->configuration + 0x1c8);
-		result -= (real)channel->budget * *(real *)((byte *)observer->configuration + 0x1d0);
+			result = observer->configuration->maximum_probe_priority;
+		result -= (real)channel->budget * observer->configuration->probe_budget_penalty;
 	}
 	return result;
 }
@@ -1830,9 +1830,9 @@ void network_observer_channel_update_probe(s_network_observer *observer, long in
 		long elapsed = 0;
 		long last = observer->channels[index].probe_reset_time;
 		if (last != NONE) elapsed = observer_time_get() - last;
-		if (observer->channels[index].probe_reset_time == NONE || elapsed >= *(long *)((byte *)observer->configuration + 0x1f0))
+		if (observer->channels[index].probe_reset_time == NONE || elapsed >= observer->configuration->probe_reset_wait_time)
 		{
-			if (observer->channels[index].constrained_cycles >= *(long *)((byte *)observer->configuration + 0x1ec))
+			if (observer->channels[index].constrained_cycles >= observer->configuration->constrained_cycle_count)
 			{
 				observer->channels[index].probe_state = 1;
 				observer->cycle_reset_pending = true;
@@ -1859,8 +1859,8 @@ void network_observer_channel_update_probe(s_network_observer *observer, long in
 	else
 	{
 		long tolerance;
-		if (!observer->channels[index].has_callback) tolerance = *(long *)((byte *)observer->configuration + 0x1d4);
-		else tolerance = *(long *)((byte *)observer->configuration + 0x1d8);
+		if (!observer->channels[index].has_callback) tolerance = observer->configuration->default_probe_tolerance_time;
+		else tolerance = observer->configuration->callback_probe_tolerance_time;
 		bool exhausted = false;
 		if (!observer->channels[index].backoff && observer->channels[index].loss_penalty <= 0)
 		{
@@ -1932,13 +1932,13 @@ void network_observer_channel_receive_sample(s_network_observer *observer, long 
 	if (last != NONE)
 		interval = observer_time_get() - last;
 	channel->sample_time = observer_time_get();
-	channel->smoothed_delay += (delay - channel->smoothed_delay) >> *(long *)((byte *)observer->configuration + 0x170);
-	channel->smoothed_interval += (interval - channel->smoothed_interval) >> *(long *)((byte *)observer->configuration + 0x170);
+	channel->smoothed_delay += (delay - channel->smoothed_delay) >> observer->configuration->delay_smoothing_shift;
+	channel->smoothed_interval += (interval - channel->smoothed_interval) >> observer->configuration->delay_smoothing_shift;
 	if (channel->backoff)
 	{
 		long delay = channel->smoothed_delay > channel->backoff_delay ? channel->smoothed_delay : channel->backoff_delay;
 		long started = channel->backoff_time;
-		if (observer_time_get() - started >= *(long *)((byte *)observer->configuration + 0x17c) * delay)
+		if (observer_time_get() - started >= observer->configuration->backoff_delay_multiplier * delay)
 		{
 			network_observer_channel_set_rate(observer, index, channel->backoff_budget, channel->backoff_burst, channel->backoff_rate);
 			channel->backoff = false;
@@ -1956,7 +1956,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 {
 	long started = observer->cycle_start_time;
 	long elapsed = observer_time_get() - started;
-	if (observer->cycle_reset_pending || elapsed >= *(long *)((byte *)observer->configuration + 0x19c))
+	if (observer->cycle_reset_pending || elapsed >= observer->configuration->bandwidth_cycle_time)
 	{
 		if (observer->undo_probes_pending)
 		{
@@ -1967,7 +1967,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 					network_observer_channel_undo_probe(observer, index);
 			}
 		}
-		else if (elapsed >= *(long *)((byte *)observer->configuration + 0x1a4))
+		else if (elapsed >= observer->configuration->rate_measurement_time)
 		{
 			long penalized = 0;
 			long count = 0;
@@ -1980,7 +1980,7 @@ void network_observer_update_bandwidth_cycle(s_network_observer *observer)
 				{
 					long sent = network_observer_channel_get_sent_rate(observer, index);
 					long received = network_observer_channel_get_received_rate(observer, index);
-					bool enough = !channel->budget_limited || received >= *(long *)((byte *)observer->configuration + 0x1a8);
+					bool enough = !channel->budget_limited || received >= observer->configuration->qualifying_receive_rate;
 					count++;
 					penalized += channel->loss_penalty > 0;
 					if (enough && !channel->rate_limited)
@@ -2196,15 +2196,15 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 		{
 			long tolerance;
 			if (!channel->has_callback)
-				tolerance = *(long *)((byte *)observer->configuration + 0x1d4);
+				tolerance = observer->configuration->default_probe_tolerance_time;
 			else
-				tolerance = *(long *)((byte *)observer->configuration + 0x1dc);
+				tolerance = observer->configuration->callback_reduction_tolerance_time;
 			if (channel->smoothed_delay - channel->smoothed_interval > channel->probe_delay + tolerance)
 				observer->channel_reduce_bandwidth(i, true);
 		}
 	}
 	long last = observer->probe_update_time;
-	if (observer_time_get() - last >= *(long *)((byte *)observer->configuration + 0x148))
+	if (observer_time_get() - last >= observer->configuration->probe_round_time)
 	{
 		real values[MAXIMUM_OBSERVER_CHANNELS];
 		long indices[MAXIMUM_OBSERVER_CHANNELS];
@@ -2221,12 +2221,12 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 			}
 		}
 		/* The number of active channels sets the limit on new probes in this round. */
-		long limit = observer_round(count * *(real *)((byte *)observer->configuration + 0x1c4));
+		long limit = observer_round(count * observer->configuration->probe_channel_fraction);
 		/* The two stores of the limit match the original's code. */
 		*(long *)((byte *)observer + 0x4f44) = limit;
 		if (limit < 1) limit = 1;
-		else if (limit > *(long *)((byte *)observer->configuration + 0x1c0))
-			limit = *(long *)((byte *)observer->configuration + 0x1c0);
+		else if (limit > observer->configuration->maximum_probe_count)
+			limit = observer->configuration->maximum_probe_count;
 		*(long *)((byte *)observer + 0x4f44) = limit;
 		{
 			c_array_sorter sorter;
@@ -2267,7 +2267,7 @@ static __forceinline real observer_budget_rate(s_network_observer *observer, lon
 	real frame_rate = network_frame_rate();
 	long count = observer->configuration->callback_payload_bytes;
 	real ratio = (real)size / (real)(count * 8 + 0x168);
-	long rate_count = observer->configuration->rate_count;
+	long rate_count = observer->configuration->packet_rate_count;
 	real result = 0.0f;
 	for (long i = 0; i < rate_count - 1; i++)
 	{
@@ -2320,7 +2320,7 @@ static __forceinline long network_statistics_get_kilobits(s_network_statistics *
 // @retail 0x779f0
 void network_observer_update_channel_budgets(s_network_observer *observer)
 {
-	if (observer_time_since(observer->budget_update_time) >= *(long *)((byte *)observer->configuration + 0x118))
+	if (observer_time_since(observer->budget_update_time) >= observer->configuration->budget_update_time)
 	{
 		bool congested = false;
 		if (observer->bandwidth_control_enabled)
@@ -2331,28 +2331,28 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			byte *sample_span = (byte *)&observer->channels[0] + 0x46c;
 			for (long channels_left = MAXIMUM_OBSERVER_CHANNELS; channels_left > 0; channels_left--, sample_span += sizeof(s_network_observer_channel))
 			{
-				if (*(long *)(sample_span - 0x46c) == 7 && *(long *)sample_span <= *(long *)((byte *)observer->configuration + 0x100))
+				if (*(long *)(sample_span - 0x46c) == 7 && *(long *)sample_span <= observer->configuration->maximum_sample_span_time)
 				{
 					count++;
 					if ((real)*(long *)(sample_span - 4) / (real)*(long *)(sample_span - 0x10c) >=
-						*(real *)((byte *)observer->configuration + 0x104)) losses++;
+						observer->configuration->late_message_fraction) losses++;
 				}
 			}
-			if (count > 0 && (real)losses / (real)count >= *(real *)((byte *)observer->configuration + 0x11c))
+			if (count > 0 && (real)losses / (real)count >= observer->configuration->congested_channel_fraction)
 				congested = true;
 		}
 		if (congested)
 		{
 			observer->clear_tick_count = 0;
 			long count = observer->congested_tick_count + 1;
-			long limit = *(long *)((byte *)observer->configuration + 0x130);
+			long limit = observer->configuration->maximum_check_count;
 			observer->congested_tick_count = count > limit ? limit : count;
 		}
 		else
 		{
 			observer->congested_tick_count = 0;
 			long count = observer->clear_tick_count + 1;
-			long limit = *(long *)((byte *)observer->configuration + 0x130);
+			long limit = observer->configuration->maximum_check_count;
 			observer->clear_tick_count = count > limit ? limit : count;
 		}
 		if (*(volatile byte *)&observer->bandwidth_control_enabled)
@@ -2360,12 +2360,12 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			s_network_statistics *statistics = &observer->statistics_sent;
 			network_statistics_update(statistics);
 			long rate = network_statistics_get_kilobits(statistics);
-			if (observer->congested_tick_count >= *(long *)((byte *)observer->configuration + 0x120))
+			if (observer->congested_tick_count >= observer->configuration->congested_check_count)
 			{
-				if (observer_time_since(observer->budget_reduction_time) >= *(long *)((byte *)observer->configuration + 0x128))
+				if (observer_time_since(observer->budget_reduction_time) >= observer->configuration->budget_reduction_wait_time)
 				{
 					long budget = observer->budget_floor;
-					long reduced = rate - *(long *)((byte *)observer->configuration + 0x124);
+					long reduced = rate - observer->configuration->congestion_reduction_step;
 					long minimum = observer->configuration->minimum_shared_budget;
 					if (budget > reduced) budget = reduced;
 					budget = budget > minimum ? budget : minimum;
@@ -2375,7 +2375,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 					observer->budget_reduction_time = observer_time_get();
 				}
 			}
-			else if (observer->clear_tick_count >= *(long *)((byte *)observer->configuration + 0x12c))
+			else if (observer->clear_tick_count >= observer->configuration->uncongested_check_count)
 			{
 				if (rate > observer->budget_floor) observer->budget_floor = rate;
 				/* The reference in both branches matches the original's code. */
@@ -2383,15 +2383,15 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 				long &sum = budget;
 				if (observer->is_rate_limited)
 				{
-					sum = *(long *)((byte *)observer->configuration + 0x140);
+					sum = observer->configuration->budget_growth_step;
 					sum += observer->total_budget;
 				}
 				else
 				{
-					sum = *(long *)((byte *)observer->configuration + 0x140);
+					sum = observer->configuration->budget_growth_step;
 					sum += rate;
 				}
-				if (budget > observer->total_budget && budget + *(long *)((byte *)observer->configuration + 0x13c) < observer->budget_ceiling)
+				if (budget > observer->total_budget && budget + observer->configuration->budget_growth_margin < observer->budget_ceiling)
 				{
 					observer->total_budget = budget;
 					observer->clear_tick_count = 0;
@@ -2436,7 +2436,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 				/* The burst covers the average round trip plus twice its deviation.
 				   Dividing by 8,000 converts milliseconds times bits per second to bytes. */
 				long burst = (delay + 2 * interval) * budget / 8000;
-				long minimum = *(long *)((byte *)observer->configuration + 0xe0);
+				long minimum = observer->configuration->minimum_burst_bytes;
 				*(long *)((byte *)channel + 0x488) = burst > minimum ? burst : minimum;
 			}
 			else *(long *)((byte *)channel + 0x488) = NONE;
@@ -2482,7 +2482,7 @@ void s_network_observer::channel_advance_connection(long channel_index)
 	if (channel->state == 1)
 	{
 		long started = channel->time;
-		if (observer_time_get() - started >= *(long *)((byte *)observer->configuration + 0x6c))
+		if (observer_time_get() - started >= observer->configuration->closed_channel_retry_time)
 		{
 			network_observer_set_channel_state(observer, 2, channel_index);
 			channel->attempts = 0;
@@ -2506,18 +2506,18 @@ void s_network_observer::channel_advance_connection(long channel_index)
 		long *delays;
 		if (channel->state == 2)
 		{
-			count = *(long *)observer->configuration;
-			delays = (long *)((byte *)observer->configuration + 4);
+			count = observer->configuration->address_attempt_count;
+			delays = observer->configuration->address_delays;
 		}
 		else if (!(channel->flags & 4))
 		{
-			count = *(long *)((byte *)observer->configuration + 0x24);
-			delays = (long *)((byte *)observer->configuration + 0x28);
+			count = observer->configuration->connect_attempt_count;
+			delays = observer->configuration->connect_delays;
 		}
 		else
 		{
-			count = *(long *)((byte *)observer->configuration + 0x48);
-			delays = (long *)((byte *)observer->configuration + 0x4c);
+			count = observer->configuration->reconnect_attempt_count;
+			delays = observer->configuration->reconnect_delays;
 		}
 		if (channel->attempts || (channel->flags & 4))
 		{

@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Makes the record of a line that a unit is to say and puts it in the queue of the unit's side. */
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "ai_dialogue_requests.h"
 #include <string.h>
@@ -59,16 +61,16 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
     if (record_index != NONE)
     {
         byte *dialogue = NULL;
-        byte *globals = (byte *)g_globals_tag;
-        if (globals && *(long *)(globals + 0xc8) > 0)
+        s_tag_header_globals *globals = g_globals_tag;
+        if (globals && globals->ai_globals_count > 0)
         {
-            long dialogue_tag_index = *(long *)(*(byte **)(globals + 0xcc) + 0x64);
+            long dialogue_tag_index = globals->ai_globals->dialogue_tag_index;
             if (dialogue_tag_index != NONE)
                 dialogue = g_tag_instances[dialogue_tag_index & 0xffff].bytes;
         }
         byte *record = g_vocalization_records->data + (record_index & 0xffff) * 0x54;
         byte *definition = *(byte **)(dialogue + 4) + type * 0x60;
-        byte *speaker = *(byte **)(g_object_headers->data + (speaker_index & 0xffff) * 12 + 8);
+        byte *speaker = (byte *)OBJECT_DATUM_AT(speaker_index);
         *(long *)(record + 0x50) = NONE;
         *(long *)(record + 4) = speaker_index;
         *(short *)(record + 2) = type;

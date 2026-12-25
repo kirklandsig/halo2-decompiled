@@ -4,6 +4,9 @@
    and unpack colors, directions and vertex formats. */
 
 #include "filter_storage.h"
+#include "render_globals_definition.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
@@ -558,22 +561,22 @@ struct s_scalar_object_header
 // @retail 0x33670
 real object_get_biped_transparency(long index)
 {
-    byte *object = (byte *)object_try_get(index, NONE);
+    s_object_common_datum *object = (s_object_common_datum *)object_try_get(index, NONE);
     real result = 0.0f;
     while (object)
     {
-        if (!object[0xaa])
+        if (!object->object_type)
         {
             byte *current = ((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
             result = *(real *)(current + 0x2b0);
             result = result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
             break;
         }
-        long parent = *(long *)(object + 0x14);
+        long parent = object->parent_index;
         if (parent == NONE)
             break;
         index = parent;
-        object = ((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
+        object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[index & 0xffff].object;
     }
     return result;
 }
@@ -1314,8 +1317,8 @@ bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e,
 // @retail 0x4baf0
 void object_get_distance_fades(long object_index, real distance, byte *first, byte *second)
 {
-    byte *object = ((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    bool opaque = (bool)((*(dword *)(object + 4) >> 19) & 1) | g_render_view_storage.uses_detail_override;
+    s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    bool opaque = (bool)((object->object_flags >> 19) & 1) | g_render_view_storage.uses_detail_override;
     *first = 0;
     *second = 0;
     if (opaque)
@@ -1324,7 +1327,7 @@ void object_get_distance_fades(long object_index, real distance, byte *first, by
         *second = 0xff;
         return;
     }
-    s_object_definition *definition = (s_object_definition *)g_tag_instances[*(long *)object & 0xffff].bytes;
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
     if (definition->model.tag_index != NONE)
     {
         byte *settings = g_tag_instances[definition->model.tag_index & 0xffff].bytes + 0x28;
@@ -1337,7 +1340,7 @@ void object_get_distance_fades(long object_index, real distance, byte *first, by
                 settings = g_tag_instances[parent_definition->model.tag_index & 0xffff].bytes + 0x28;
         }
         long level = 4 - *(word *)(settings + 0x24);
-        real width = *(real *)(object + 0x3c) * 7.0f;
+        real width = object->bounds_radius * 7.0f;
         real a = 1.0f;
         real b = 1.0f;
         real limit = level > 0 ? ((real *)settings)[(level > 4 ? 4 : level) + 3] : 3.402823466e38f;
@@ -2741,13 +2744,13 @@ void __stdcall object_submit_attachments_recursive(short type, long object_index
 {
     while (true)
     {
-        byte *object = ((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
         object_widgets_submit_for_draw(object_index, type, (dword)value);
         object_submit_attachments(type, object_index);
-        long next = *(long *)(object + 0x10);
+        long next = object->first_child_index;
         if (next != NONE)
             object_submit_attachments_recursive(type, next, value);
-        long sibling = *(long *)(object + 0xc);
+        long sibling = object->next_sibling_index;
         if (sibling == NONE)
             return;
         object_index = sibling;
@@ -2796,8 +2799,8 @@ void __stdcall object_submit_attachments(short type, long object_index)
     
     if (type == 0)
     {
-        byte *object = (byte *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+        s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
         long added = 0;
         for (long i = 0; i < *(long *)(definition + 0x94); ++i)
         {
@@ -2865,11 +2868,11 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
     bool result;
     s_scalar_object_header *header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
     byte **object_slot = &header->object;
-    byte *object = *object_slot;
-    s_object_definition *definition = (s_object_definition *)g_tag_instances[*(long *)object & 0xffff].bytes;
-    long kind = *(signed char *)(object + 0xaa);
+    s_object_common_datum *object = (s_object_common_datum *)*object_slot;
+    s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+    long kind = object->type;
     real alpha = 0.0f;
-    if (!(object[6] & 1))
+    if (!(((byte *)object)[6] & 1))
     {
         byte first_output, opacity;
         switch (definition->lightmap_shadow_mode)
@@ -2898,7 +2901,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
     {
         if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died))
         {
-            real elapsed = (g_game_time_globals->game_time - *(long *)(object + 0xbc)) * g_game_time_globals->rate - 2.0f;
+            real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->rate - 2.0f;
             alpha = 1.0f - elapsed;
             if (alpha < 0.0f) alpha = 0.0f;
             else if (alpha > 1.0f) alpha = 1.0f;
@@ -2909,7 +2912,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
             *(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0))
             alpha *= 1.0f - *(real *)(((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object + 0x2b0);
     }
-    if (!result && *(long *)(object + 0x14) != NONE)
+    if (!result && object->parent_index != NONE)
         result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
     header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
     if ((1 << ((byte *)header)[3]) & 3)
@@ -2950,9 +2953,9 @@ long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
             bool special;
             if (object_get_shadow_opacity(object_index, &alpha, &special) && selected < 32)
             {
-                byte *object = ((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-                point3f position = *(point3f *)(object + 0x30);
-                real radius = *(real *)(object + 0x3c);
+                s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+                point3f position = object->bounds_center;
+                real radius = object->bounds_radius;
                 s_cached_input *entry = &output[selected];
                 entry->data[1] = object_index;
                 entry->data[2] = object_index;
@@ -3122,15 +3125,15 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 void shadow_draw_ground_quad(long object_index, real opacity)
 {
     s_collision_test_result collision;
-    byte const *object = ((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    s_object_common_datum const *object = (s_object_common_datum const *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
     collision.surface_type_index = NONE;
-    if (opacity > 0.05f && collision_trace_line(0x4800001, (point3f const *)(object + 0x30),
+    if (opacity > 0.05f && collision_trace_line(0x4800001, (point3f const *)((byte const *)object + 0x30),
             g_real_math_down3d, NONE, NONE, &collision))
     {
-        real radius = *(real const *)(object + 0x3c) * 0.35f;
+        real radius = object->bounds_radius * 0.35f;
         transform4x3f matrix;
-        matrix4x3_from_forward_and_up(&matrix, (vector3f const *)(object + 0x70),
-            (vector3f const *)(object + 0x7c));
+        matrix4x3_from_forward_and_up(&matrix, (vector3f const *)((byte const *)object + 0x70),
+            (vector3f const *)((byte const *)object + 0x7c));
         point2f const offsets[4] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
         point3f corners[4];
         long i = 0;
@@ -3993,7 +3996,7 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
                 if (local_player != NONE && !camera_get_view_type(local_player) && local_player_is_active(local_player))
                 {
                     long player = player_get_index(local_player);
-                    long unit = *(long *)(g_player_records->data + (player & 0xffff) * 0x21c + 0x2c);
+                    long unit = PLAYER_DATUM_AT(player)->unit_index;
                     if (unit != NONE)
                     {
                         byte *unit_data = ((s_scalar_object_header *)g_object_headers->data)[unit & 0xffff].object;
@@ -4051,10 +4054,10 @@ bool screen_transition_render()
     bool active = g_filter_storage.state.changed;
     if (active && g_render_globals_definition)
     {
-        byte *settings = (byte *)g_render_globals_definition;
-        long first_tag = *(long *)(settings + 0x1c), rings_tag = *(long *)(settings + 0x24);
-        long last_tag = *(long *)(settings + 0x2c), slide_tag = *(long *)(settings + 0x3c);
-        long overlay_tag = *(long *)(settings + 0x44);
+        s_render_globals_definition *settings = render_globals_get();
+        long first_tag = settings->first_filter.tag_index, rings_tag = settings->rings.tag_index;
+        long last_tag = settings->last_filter.tag_index, slide_tag = settings->slide.tag_index;
+        long overlay_tag = settings->overlay.tag_index;
         g_filter_buffer_storage.state.is_blur_enabled = 1;
         g_filter_buffer_storage.state.is_distortion_enabled = 0;
         g_filter_buffer_storage.state.color = *(color3f const *)((byte *)g_color_argb_white + 4);

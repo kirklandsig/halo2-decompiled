@@ -4,6 +4,7 @@
    actions. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include <math.h>
 #include <string.h>
@@ -83,13 +84,6 @@ struct s_player_control_globals
 };
 
 struct s_player_control_globals_view;
-
-struct s_player_datum
-{
-	short salt;
-	byte unknown02[0x2a];
-	long unit_index;
-};
 
 struct s_control_object
 {
@@ -742,7 +736,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 {
 	s_player_control_entry *entry = player_control_local_state(player_index);
 	real minimum = -1.4922565f;
-	byte *settings = *(byte **)((byte *)g_globals_tag + 0xf4);
+	byte *settings = g_globals_tag->player_control;
 	real maximum = 1.4922565f;
 	s_player_control_camera camera;
 	s_object_marker marker;

@@ -3,6 +3,8 @@
 // of a collision BSP, and the collection of the whole level with the searches for the children near a box or
 // a sphere. The keys of its children are explained in havok_bsp_surface_keys.cpp.
 #include "counted_shape_collection.h"
+#include "object_tag_definitions.h"
+#include "object_datum.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "normalize3d.h"
@@ -787,9 +789,9 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
 {
  long position = (key >> 16) & 0x1fff;
  long object_index = g_havok_scenery_map[key & 0xffff];
- byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
- byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
- byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+ s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
+ s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+ byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
  byte *region = *(byte **)(model + 0x74) + (position & 31) * 16;
  byte *choice = *(byte **)(region + 0xc) + ((position >> 5) & 255) * 8;
  if ((key & 0xe0000000) == 0x80000000)
@@ -800,8 +802,8 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
   c_havok_reference_counted *child = (c_havok_reference_counted *)(*(byte **)(entry + 0x10) + 0x40);
   c_child_transform *result = new (storage) c_child_transform(child);
   havok_reference_remove(child);
-  object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-  const transform4x3f *matrix = (const transform4x3f *)(object + *(short *)(object + 0x116));
+  object = (s_object_common_datum *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
+  const transform4x3f *matrix = (const transform4x3f *)((byte *)object + object->node_matrices_offset);
   c_query_transform transform;
   query_transform(matrix, &transform);
   c_query_transform *destination = &result->transform;

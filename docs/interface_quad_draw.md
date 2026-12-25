@@ -244,7 +244,7 @@ and output word layouts (the low nibble of an input byte is the register, with
 | `g_vertex_shader_binding_cache` | The shader cache (`s_shader_cache`, `src/render_device.cpp:1182`): `wanted[0]` at `0x51f17c`, `current[0]` at `0x51f1bc`, `descriptors_changed` at `0x51f2fc` |
 | `g_51f3c8[2][4]` | The textures: `[1][stage]` (`0x51f3d8` + 4 × stage) is set here; `texture_stages_apply` binds the ones that differ from `[0]` |
 | `g_485af4[4]`, `g_485b04[4]` | Long arrays; the bitmap's two shorts (`+4`, `+6`) per stage (`src/render_device.cpp:568`) |
-| `g_render_globals_definition` | Pointer; its dword at `+0x5c` points to 8-byte shader slots (`s_shader_slot`, `src/render_device.cpp:1318`), with the tag at `+4`. Slot 14 is used |
+| `g_render_globals_definition` | Pointer; its dword at `+0x5c` points to the vertex shaders' tag references (`vertex_shaders` in `include/render_globals_definition.h`, 8 bytes each), with the tag at `+4`. Slot 14 is used |
 | `g_color_rgb_white` | Pointer (`src/player_hud_markers.cpp:26`) to the default colour, three 1.0 reals (`0x4409e4`) |
 | `g_vertex_stream_descriptor_table[36]` | The immediate vertex descriptor of format 36 (`0x43f6fc`; `src/render_device.cpp:1547`) |
 | `g_push_buffer_primitive_code_table` | `push_buffer_draw_vertices`'s primitive table, {1, 2, 5, 8, 6} |

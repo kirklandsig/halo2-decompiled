@@ -3,6 +3,8 @@
    without a unit of its own, the camera director's free camera, or the scripted camera. The command that the
    camera gives goes on to the camera observer, which moves the view. */
 #include "camera_modes.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "projection_storage.h"
 
 #include "base_definitions.h"
@@ -364,16 +366,16 @@ void camera_update_player_mode(long local_index, bool reset)
 // @retail 0x155b60
 void camera_start_fall_observer(long unit_index)
 {
-    byte *unit = (byte *)object_try_get(unit_index, 3);
-    long owner = unit ? *(long *)(unit + 0x13c) : NONE;
+    s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, 3);
+    long owner = unit ? unit->controlling_player : NONE;
     if (owner != NONE)
     {
-        unit = (byte *)object_try_get(unit_index, 3);
+        unit = (s_unit_record *)object_try_get(unit_index, 3);
         long player_index = NONE;
         if (unit)
-            player_index = *(long *)(unit + 0x13c);
+            player_index = unit->controlling_player;
         s_camera_player *player = &((s_camera_player *)g_player_records->data)[player_index & 0xffff];
-        long local_index = *(short *)((byte *)player + 0x28);
+        long local_index = ((s_player_datum *)player)->user_index;
         if (local_index != NONE)
         {
             s_camera_mode_state *entry = &g_camera_modes.entries[local_index];

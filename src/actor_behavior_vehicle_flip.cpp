@@ -3,6 +3,7 @@
    the vehicle, stand on one side and face the push direction. When all are ready, they request a flip. */
 
 #include "base_definitions.h"
+#include "props.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "path_sector_traces.h"
@@ -382,7 +383,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 					long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
 					real distance = path_point_distance((s_path_node_position const *)&actor->location,
 						&movement->approach_goal);
-					if (prop_index != NONE && *(short *)((byte *)prop_node_get(prop_index) + 0x1c) == 0 && distance < 0.4f)
+					if (prop_index != NONE && ((s_prop_datum *)prop_node_get(prop_index))->recent_event_type == 0 && distance < 0.4f)
 						(*(short *)movement) |= 0xa;
 					if (!((*(short *)movement) & 2) && ((*(short *)movement) & 8) && distance < 0.4f)
 					{

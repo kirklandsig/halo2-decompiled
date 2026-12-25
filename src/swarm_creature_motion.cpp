@@ -3,6 +3,7 @@
 // and wandering. Also the position and motion that the swarm's actor takes from its creatures.
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "ai_object_iterators.h"
 #include "path_point_positions.h"
@@ -215,7 +216,7 @@ void swarm_creature_apply_wander(long actor_index, long object_index)
 				vector3f wander_direction = *g_real_math_zero_vector3d;
 				ai_update_wander_direction((s_ai_wander_state *)((byte *)creature + 0x64), true, 1.0f,
 					settings->minimum_blend_time, settings->maximum_blend_time, &wander_direction);
-				real threshold = *(short *)((byte *)actor_get(actor_index) + 0x86) <= 1 ? settings->low_alert_threshold : settings->high_alert_threshold;
+				real threshold = actor_get(actor_index)->alert_state <= 1 ? settings->low_alert_threshold : settings->high_alert_threshold;
 				if (threshold > fabs(wander_direction.i))
 					wander_direction.i = 0.0f;
 				if (threshold > fabs(wander_direction.j))
@@ -301,13 +302,13 @@ void swarm_refresh_actor_motion(long swarm_handle)
 	s_swarm_center_view *swarm = (s_swarm_center_view *)perception_get(swarm_handle);
 	if (swarm->actor_index != NONE)
 	{
-		byte *actor = (byte *)actor_get(swarm->actor_index);
+		s_actor_view *actor = actor_get(swarm->actor_index);
 		swarm_recompute_center(swarm);
-		memset(actor + 0x22c, 0, 0xbc);
-		*(long *)(actor + 0x26c) = NONE;
-		*(long *)(actor + 0x274) = NONE;
-		*(long *)(actor + 0x28c) = NONE;
-		*(bool *)(actor + 0x278) = false;
-		actor_sample_object_motion(swarm->first_creature_index, (s_actor_object_sample *)(actor + 0x22c));
+		memset((byte *)actor + 0x22c, 0, 0xbc);
+		actor->vehicle_index = NONE;
+		actor->weapon_holder_index = NONE;
+		actor->location.sector_index = NONE;
+		actor->has_cached_location = false;
+		actor_sample_object_motion(swarm->first_creature_index, (s_actor_object_sample *)((byte *)actor + 0x22c));
 	}
 }

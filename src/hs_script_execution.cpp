@@ -4,6 +4,7 @@
    External globals give scripts access to values in the engine. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "data_array.h"
@@ -98,14 +99,6 @@ struct s_hs_global
 	byte unknown00[0x20];
 	short type;
 	byte unknown22[0x28 - 0x22];
-};
-
-struct s_hs_scenario_view
-{
-	byte unknown000[0x1bc];
-	s_hs_script *scripts;
-	byte unknown1c0[4];
-	s_hs_global *globals;
 };
 
 typedef long (__stdcall *t_hs_cast_proc)(long value);
@@ -442,7 +435,7 @@ inline s_hs_expression *hs_expression_get(long expression_index)
 
 inline s_hs_script *hs_script_get(long script_index)
 {
-	return &((s_hs_scenario_view *)g_scenario)->scripts[script_index];
+	return &g_scenario->scripts[script_index];
 }
 
 long hs_thread_for_script(short script_index);
@@ -687,7 +680,7 @@ void hs_thread_evaluate_expression(long thread_index, long *result, long express
 			}
 			else
 			{
-				type = ((s_hs_scenario_view *)g_scenario)->globals[global_index & 0x7fff].type;
+				type = g_scenario->globals[global_index & 0x7fff].type;
 			}
 			*result = hs_cast_primitive_value(thread_index, type, expression->type, hs_global_get_value(global_index));
 		}
@@ -1131,7 +1124,7 @@ void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thre
 		long object_index = *value;
 		if (object_index != NONE)
 		{
-			byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+			byte *object = (byte *)OBJECT_DATUM_AT(object_index);
 			long type_mask = 1 << object[0xaa];
 			if (g_hs_object_filter_mask_table[(short)(function_index - 23)] & type_mask)
 				hs_thread_return_value(thread_index, object_index);
@@ -1278,7 +1271,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
     long *global_index = &variable->value;
     word initial_index = (word)*global_index;
     short type = (initial_index & 0x8000) ? g_hs_builtin_global_lookup_table[initial_index & 0x7fff]->type :
-        ((s_hs_scenario_view *)g_scenario)->globals[initial_index & 0x7fff].type;
+        g_scenario->globals[initial_index & 0x7fff].type;
     if (initialize)
     {
         if (type == _hs_type_object_list)
@@ -1332,12 +1325,12 @@ void hs_scheduler_map_begin(void)
     g_hs_running_thread_index = NONE;
     if (g_loaded_scenario_datum != NONE && g_current_game_options->mode != 4)
     {
-        byte *scenario = (byte *)g_scenario;
+        s_palette_source_globals *scenario = g_scenario;
         long thread_index = hs_thread_allocate(NONE, 1);
         s_hs_thread *thread = hs_thread_get(thread_index);
-        for (long i = 0; i < *(long *)(scenario + 0x1c0); i++)
+        for (long i = 0; i < scenario->global_count; i++)
         {
-            byte *global = *(byte **)((byte *)g_scenario + 0x1c4) + i * 0x28;
+            byte *global = g_scenario->global_data + i * 0x28;
             long slot = (i & 0x8000) ? (i & 0x7fff) : (i & 0x7fff) + 0x41d;
             long value_index = record_pool_allocate_at_index(g_hs_global_values, slot);
             s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[value_index & 0xffff];
@@ -1368,9 +1361,9 @@ void hs_scheduler_map_begin(void)
             hs_global_commit_value((short)i);
         }
         record_pool_release(g_hs_threads, thread_index);
-        for (long i = 0; i < *(long *)(scenario + 0x1b8); i++)
+        for (long i = 0; i < scenario->script_count; i++)
         {
-            s_hs_script const *script = &((s_hs_scenario_view *)scenario)->scripts[i];
+            s_hs_script const *script = &scenario->scripts[i];
             if (script->type == 0 || script->type == 1 || script->type == 2)
                 hs_thread_allocate(i, 0);
         }
@@ -1477,8 +1470,8 @@ extern s_hs_builtin_signature const g_hs_verbose_expression_signature = { _hs_ty
 // @retail 0x2095e0
 void __stdcall hs_on_object_deleted(long object_index)
 {
-    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-    if ((bool)((*(dword *)(object + 4) >> 28) & 1))
+    s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+    if ((bool)((object->object_flags >> 28) & 1))
     {
         struct
         {
@@ -1495,7 +1488,7 @@ void __stdcall hs_on_object_deleted(long object_index)
                 index -= 0x41d;
             short global_index = (index & 0x7fff) | (external ? 0x8000 : 0);
             short type = (global_index & 0x8000) ? g_hs_builtin_global_lookup_table[global_index & 0x7fff]->type :
-                ((s_hs_scenario_view *)g_scenario)->globals[global_index & 0x7fff].type;
+                g_scenario->globals[global_index & 0x7fff].type;
             if (type >= _hs_type_object && type <= _hs_type_scenery)
             {
                 hs_global_refresh_external(global_index);

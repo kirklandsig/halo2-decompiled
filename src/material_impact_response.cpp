@@ -4,6 +4,7 @@
    player's look settings and pitch. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "sound_sources.h"
 #include "impacts.h"
@@ -14,15 +15,6 @@
 #include "camera_observer_motion.h"
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"
-
-struct s_player_datum
-{
-	byte unknown00[0x24];
-	long controller_index;
-	byte unknown28[4];
-	long unit_index;
-	byte unknown30[0x21c - 0x30];
-};
 
 struct s_player_record
 {

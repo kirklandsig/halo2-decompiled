@@ -3,6 +3,8 @@
    optional hearing test filters out actors that cannot hear the event. */
 
 #include "base_definitions.h"
+#include "props.h"
+#include "actor_datum.h"
 #include "globals.h"
 #include "sound_cluster_audibility.h"
 #include "prop_tracking_samples.h"
@@ -61,10 +63,10 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor_index != source_index && actor->receives_updates && (*(short *)((byte *)actor + 0x254)) != NONE &&
-		*(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
+	if (actor_index != source_index && actor->receives_updates && (actor->object_location.cluster_index) != NONE &&
+		actor->bsp_index == g_scenario_loaded_structure)
 	{
-		if (!clusters || (clusters[(*(short *)((byte *)actor + 0x254)) >> 5] & (1 << ((*(short *)((byte *)actor + 0x254)) & 31))))
+		if (!clusters || (clusters[(actor->object_location.cluster_index) >> 5] & (1 << ((actor->object_location.cluster_index) & 31))))
 		{
 			s_actor_perception_origin origin;
 			if (actor_get_perception_origin(actor_index, &origin, point))
@@ -175,7 +177,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 			(actor->squad_index & 0xffff) * sizeof(s_event_squad));
 		blocked = (bool)(((dword)squad->flags >> 1) & 1);
 	}
-	if (actor->receives_updates && !blocked && *(short *)((byte *)actor + 0x3e) == g_scenario_loaded_structure)
+	if (actor->receives_updates && !blocked && actor->bsp_index == g_scenario_loaded_structure)
 	{
 		switch (event->stimulus_kind)
 		{
@@ -244,7 +246,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	{
 		s_clump_prop *prop = (s_clump_prop *)(g_props->data +
 			(prop_index & 0xffff) * sizeof(s_clump_prop));
-		if (!*(byte *)((byte *)prop + 0x26))
+		if (!((s_ai_prop *)prop)->ignored_flag)
 		{
 			long node_index = prop->first_node;
 			while (node_index != NONE)

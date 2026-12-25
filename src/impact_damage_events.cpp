@@ -3,6 +3,7 @@
    sets the damage limits. A moving object can transfer force and give its owner credit. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "impact_damage_events.h"
@@ -217,7 +218,7 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 	(void)&use_owner;
 	(void)&owner_index;
 	s_havok_object *object = havok_object_get(object_index);
-	s_collision_damage_limits *limits = (s_collision_damage_limits *)g_tag_instances[*(long *)object & 0xffff].bytes;
+	s_collision_damage_limits *limits = (s_collision_damage_limits *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
 	bool result = false;
 	real speed = speed_a > speed_b ? speed_a : speed_b;
 	if (object->havok_component_index != NONE)
@@ -288,7 +289,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 {
     s_havok_object *object = havok_object_get(object_index);
     s_havok_object *other = havok_object_get(other_object_index);
-    s_collision_force_definition *definition = (s_collision_force_definition *)g_tag_instances[*(long *)object & 0xffff].bytes;
+    s_collision_force_definition *definition = (s_collision_force_definition *)g_tag_instances[((s_object_common_datum *)object)->definition_index & 0xffff].bytes;
     real speed = speed_a > speed_b ? speed_a : speed_b;
     bool result = false;
     if (speed_b > speed_a * 0.25f && other->havok_component_index != NONE && (byte)collision_damage_object_is_eligible(object_index))

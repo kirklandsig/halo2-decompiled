@@ -4,6 +4,8 @@
    the talker's position. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <xhv.h>
@@ -2050,16 +2052,16 @@ bool voice_player_is_alive(long player_index)
 	bool result = false;
 	if (voice_player_is_in_world(player_index))
 	{
-		byte *player = voice_get_world_player(player_index);
+		s_player_datum *player = (s_player_datum *)voice_get_world_player(player_index);
 		if (player)
 		{
-			if (*(long *)(player + 0x2c) != NONE || *(long *)(player + 0x30) == NONE)
+			if (player->unit_index != NONE || player->previous_unit_index == NONE)
 				result = true;
 			else
 			{
-				long previous_object = *(long *)(player + 0x30);
-				byte *object = *(byte **)(g_object_headers->data + (previous_object & 0xffff) * 12 + 8);
-				long elapsed = g_game_time_globals->game_time - *(long *)(object + 0x2e0);
+				long previous_object = player->previous_unit_index;
+				s_unit_record *object = UNIT_RECORD_AT(previous_object);
+				long elapsed = g_game_time_globals->game_time - object->death_time;
 				real seconds = (real)elapsed * g_game_time_globals->rate;
 				if (1.0f >= seconds)
 					result = true;
@@ -2544,10 +2546,10 @@ static __forceinline long voice_proximity_object(long player_index)
 		byte *player = voice_get_world_player(player_index);
 		if (player)
 		{
-			if (*(long *)(player + 0x2c) != NONE)
-				object_index = *(long *)(player + 0x2c);
-			else if (*(long *)(player + 0x30) != NONE)
-				object_index = *(long *)(player + 0x30);
+			if (((s_player_datum *)player)->unit_index != NONE)
+				object_index = ((s_player_datum *)player)->unit_index;
+			else if (((s_player_datum *)player)->previous_unit_index != NONE)
+				object_index = ((s_player_datum *)player)->previous_unit_index;
 		}
 	}
 	return object_index;
@@ -2918,10 +2920,10 @@ void voice_talker_set_speaker_mix(long talker, long mode, c_voice_observer *obse
 		point3f position = {0};
 		if (voice_player_is_in_world(talker))
 		{
-			byte *world_player = voice_get_world_player(talker);
-			if (world_player && *(long *)(world_player + 0x2c) != NONE)
+			s_player_datum *world_player = (s_player_datum *)voice_get_world_player(talker);
+			if (world_player && world_player->unit_index != NONE)
 			{
-				unit_get_body_marker_position(*(long *)(world_player + 0x2c), &position);
+				unit_get_body_marker_position(world_player->unit_index, &position);
 				DSMIXBINS bins = {0};
 				DSMIXBINVOLUMEPAIR pairs[4] = {0};
 				bins.lpMixBinVolumePairs = pairs;

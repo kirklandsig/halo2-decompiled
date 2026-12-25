@@ -1246,7 +1246,7 @@ void object_lighting_build_record(long type, s_effect_color_query const *query, 
 	if (tag_index != NONE)
 		block = (s_lighting_parameter_block *)g_tag_instances[tag_index & 0xffff].bytes;
 	else
-		block = (s_lighting_parameter_block *)g_tag_instances[*(long *)((byte *)g_globals_tag + 0x184) & 0xffff].bytes;
+		block = (s_lighting_parameter_block *)g_tag_instances[g_globals_tag->lighting_parameters_index & 0xffff].bytes;
 	bool found = block && object_lighting_apply_parameters(type, query, block, record, &base, &lightmap);
 	if (!found)
 	{

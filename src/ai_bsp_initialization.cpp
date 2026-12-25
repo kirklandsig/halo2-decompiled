@@ -3,6 +3,7 @@
    start of its pathfinding bindings and flocks. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "globals.h"
 #include "squads.h"

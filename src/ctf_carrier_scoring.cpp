@@ -3,6 +3,8 @@
    and scoring with the flag or planting the bomb at a goal. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "engine_peer.h"
 #include "marker_search.h"
@@ -43,13 +45,13 @@ void c_game_engine_markers::v37(long player_index)
 	s_record_pool *objects = g_object_headers;
 	if (g_current_game_options->mode == 4 || !game_engine_is_round_active())
 		return;
-	byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-	long unit_index = *(long *)(player + 0x2c);
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	long unit_index = player->unit_index;
 	if (unit_index == NONE)
 		return;
-	byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
-	long weapon_index = unit_inventory_weapon_index(unit_index, *(signed char *)(unit + 0x212));
-	if (*(short *)(unit + 0x1fc) != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	long weapon_index = unit_inventory_weapon_index(unit_index, unit->weapon_slots[0]);
+	if (unit->parent_seat_index != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
 		weapon_get_special_kind(weapon_index) != 1 || *((byte *)g_current_game_options + 0x1128))
 		return;
 	byte *weapon = *(byte **)(objects->data + (weapon_index & 0xffff) * 12 + 8);
@@ -61,10 +63,10 @@ void c_game_engine_markers::v37(long player_index)
 		player_weaken_camouflage(player_index);
 	if (g_current_game_options->engine_index == 9 && !(g_ctf_objective_table->flags[slot] & 8))
 	{
-		signed char team = *(signed char *)(player + 0xc0);
+		signed char team = player->signed_team;
 		if (team == NONE)
 			return;
-		if (assault_is_in_arming_zone(team, *(long *)(player + 0x2c)))
+		if (assault_is_in_arming_zone(team, player->unit_index))
 		{
 			if (g_ctf_objective_table->e[slot] == NONE)
 			{
@@ -90,15 +92,15 @@ void c_game_engine_markers::v37(long player_index)
 		game_engine_globals_mark_changed(0x100);
 		return;
 	}
-	object_get_world_position(*(long *)(player + 0x2c), &position);
+	object_get_world_position(player->unit_index, &position);
 	s_ctf_goal_query point = { &position };
-	long marker = ctf_find_nearby_goal(point, *(signed char *)(player + 0xc0));
+	long marker = ctf_find_nearby_goal(point, player->signed_team);
 	if (marker == NONE)
 		return;
 	bool allowed = true;
 	if ((g_current_game_options->engine_flags & 8) && *(long *)((byte *)g_current_game_options + 0x240) != 1 && *(long *)((byte *)g_current_game_options + 0x240) != 2 && g_current_game_options->engine_index != 9)
 	{
-		signed char team = *(signed char *)(player + 0xc0);
+		signed char team = player->signed_team;
 		allowed = game_engine_find_team_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
 	}
 	if (allowed)

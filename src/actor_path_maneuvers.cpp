@@ -5,6 +5,9 @@
    mode of the unit. */
 
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "actor_path_movement.h"
 #include "object_tag_definitions.h"
@@ -152,7 +155,7 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
         {
             s_actor_moving *actor = actor_moving_get(actor_index);
             attempts = 2;
-            if (*(byte *)((byte *)actor + 0x5d0))
+            if (((s_actor_view *)actor)->moving_flag)
             {
                 vector2f perp = { 0.0f - heading->y, heading->x };
                 real side = dot_product2d((vector2f const *)((byte *)actor + 0x5ec), &perp);
@@ -232,7 +235,7 @@ real actor_get_jump_launch_speed(long actor_index, bool *fast)
 		if (fast)
 			*fast = type >= 7;
 	}
-	else if (*(byte *)((byte *)object + 0xaa) == 0)
+	else if (((s_object_common_datum *)object)->object_type == 0)
 	{
 		result = *(real *)(g_tag_instances[object->tag_index & 0xffff].bytes + 0x1f8);
 	}
@@ -557,7 +560,7 @@ long actor_choose_animation_mode(long actor_index)
 		else if (actor->animation_mode_flags[0])
 			result = 0x4000089;
 		else if (actor->is_pursuing_aggressively &&
-			(*(long *)((byte *)actor + 0x7fc) == 0x700002c || actor_has_animation_mode(actor_index, 0x700002c)))
+			(actor->animation_mode == 0x700002c || actor_has_animation_mode(actor_index, 0x700002c)))
 			result = 0x700002c;
 		else
 		{
@@ -687,7 +690,7 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	{
 		if (actor->has_facing_override || actor->has_pass_direction)
 		{
-			direction = *(vector3f *)((byte *)actor + 0x4d8);
+			direction = actor->goal_facing;
 			if (vector3f_normalize_get_length(&direction) != 0.0f)
 				direction_valid = true;
 		}
@@ -766,8 +769,8 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
     }
     if (result)
     {
-        byte *unit = (byte *)object_get(actor->unit_index);
-        if (*(short *)(unit + *(short *)(unit + 0x346) + 0x36) == 5)
+        s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
+        if (*(short *)((byte *)unit + unit->actions_offset + 0x36) == 5)
         {
             s_unit_request request;
             request.type = 0x2e;
@@ -779,19 +782,19 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
         if (!first_type)
         {
             real base_speed = 0.0f;
-            byte *globals = (byte *)g_globals_tag;
-            if (globals && *(long *)(globals + 0xc8) > 0)
-                base_speed = *(real *)(*(byte **)(globals + 0xcc) + 0x80);
+            s_tag_header_globals *globals = g_globals_tag;
+            if (globals && globals->ai_globals_count > 0)
+                base_speed = globals->ai_globals->jump_speeds[0];
             if (base_speed * 1.2f >= chosen_speed)
                 return result;
             actor->has_pending_jump = true;
             actor->has_jump_direction = true;
-            *(real *)((byte *)actor + 0x470) = horizontal;
-            *(real *)((byte *)actor + 0x474) = vertical > 1.2f ? vertical : 1.2f;
+            ((s_actor_view *)actor)->unknown470 = horizontal;
+            ((s_actor_view *)actor)->unknown474 = vertical > 1.2f ? vertical : 1.2f;
             direction.k = 0.0f;
             if (normalize2d((point2f *)&direction) > 0.0f)
             {
-                *(point2f *)((byte *)actor + 0x468) = *(point2f *)&direction;
+                ((s_actor_view *)actor)->jump_direction = *(point2f *)&direction;
             }
             else
             {
@@ -802,7 +805,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
                     if (normalize2d((point2f *)&facing) <= 0.0f)
                         facing = *g_real_math_forward3d;
                 }
-                *(point2f *)((byte *)actor + 0x468) = *(point2f *)&facing;
+                ((s_actor_view *)actor)->jump_direction = *(point2f *)&facing;
             }
             return result;
         }
@@ -848,9 +851,9 @@ bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f
                         if (i <= selected_type)
                             selected_type = i;
                         real selected_speed = 0.0f;
-                        byte *globals = (byte *)g_globals_tag;
-                        if (selected_type >= 0 && selected_type < 6 && globals && *(long *)(globals + 0xc8) > 0)
-                            selected_speed = *(real *)(*(byte **)(globals + 0xcc) + 0x80 + selected_type * 4);
+                        s_tag_header_globals *globals = g_globals_tag;
+                        if (selected_type >= 0 && selected_type < 6 && globals && globals->ai_globals_count > 0)
+                            selected_speed = globals->ai_globals->jump_speeds[selected_type];
                         speed = selected_speed;
                         first_type = i == 0;
                         valid = true;
@@ -874,26 +877,26 @@ bool actor_try_jump_to_point(long actor_index, signed char const *types, point3f
 void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *facing_out,
     short *type_out, vector3f *movement_out, bool *blocked)
 {
-    byte *actor = (byte *)actor_get(actor_index);
+    s_actor_view *actor = actor_get(actor_index);
     real distance = 3.402823466e38f;
     byte *entry = NULL;
     byte *surface = NULL;
     vector3f movement;
-    vector3f facing = *(vector3f *)(actor + 0x290);
+    vector3f facing = actor->forward;
     movement = *g_real_math_zero_vector3d;
-    actor[0x6d1] = false;
-    point3f position = *(point3f *)(actor + 0x238);
-    if (*(long *)(actor + 0x18) != NONE)
+    ((byte *)actor)[0x6d1] = false;
+    point3f position = actor->position;
+    if (actor->unit_index != NONE)
     {
-        byte *unit = (byte *)object_get(*(long *)(actor + 0x18));
-        position.z = *(real *)(unit + *(short *)(unit + 0x116) + 0x30);
+        s_object_common_datum *unit = (s_object_common_datum *)object_get(actor->unit_index);
+        position.z = *(real *)((byte *)unit + unit->node_matrices_offset + 0x30);
     }
-    long const &unit_index = *(long *)(actor + 0x18);
-    if (actor[0x5d0] && !actor[0x5d2] && *(signed char *)(actor + 0x53a) >= 0 && *(signed char *)(actor + 0x53a) < *(signed char *)(actor + 0x539))
+    long const &unit_index = actor->unit_index;
+    if (actor->moving_flag && !((byte *)actor)[0x5d2] && actor->signed_path_index >= 0 && actor->signed_path_index < actor->signed_path_count)
     {
         if (actor_is_following_path(actor_index))
         {
-            entry = actor + 0x53c + *(signed char *)(actor + 0x53a) * 0x1c;
+            entry = (byte *)actor + 0x53c + actor->signed_path_index * 0x1c;
             long surface_index = *(short *)(entry + 8);
             if (surface_index != NONE)
                 surface = *(byte **)((byte *)pathfinding_get_current_block() + 0x3c) + surface_index * 0x14;
@@ -908,7 +911,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
             facing.k = 0.0f;
             if (vector3f_normalize_get_length(&facing) == 0.0f)
             {
-                facing = *(vector3f *)(actor + 0x290);
+                facing = actor->forward;
                 facing.k = 0.0f;
                 if (vector3f_normalize_get_length(&facing) == 0.0f)
                     facing = *g_real_math_forward3d;
@@ -920,13 +923,13 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
             facing.k = 0.0f;
             if (vector3f_normalize_get_length(&facing) == 0.0f)
             {
-                facing = *(vector3f *)(actor + 0x290);
+                facing = actor->forward;
                 facing.k = 0.0f;
                 if (vector3f_normalize_get_length(&facing) == 0.0f)
                     facing = *g_real_math_forward3d;
             }
         }
-        if (actor[0x5d0])
+        if (actor->moving_flag)
         {
             if (surface && *(short *)surface == 2)
             {
@@ -1210,8 +1213,8 @@ completed:
 failed:
     *movement_out = *g_real_math_zero_vector3d;
     actor = actor_get(actor_index);
-    *(long *)((byte *)actor + 0x300) = object_index;
-    *(short *)((byte *)actor + 0x304) = g_game_time_globals->ticks_per_second * 5;
+    actor->transition_object_index = object_index;
+    actor->transition_memory_ticks = g_game_time_globals->ticks_per_second * 5;
 
 done:
     return result;
@@ -1316,7 +1319,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short type, 
         point3f local_origin = { start_point->x, start_point->y, actor->position.z };
         path_node_vector_from_world(actor->location.point.output_index, &local_direction, &local_direction);
         path_node_point_from_world(actor->location.point.output_index, &local_origin, &local_origin);
-        long sector = *(long *)((byte *)actor + 0x28c);
+        long sector = actor->location.sector_index;
         if (sector != NONE)
         {
             s_avoidance_trace trace;

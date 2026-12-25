@@ -3,6 +3,7 @@
    Loose items can spin, bounce, settle on a surface or detonate after a delay. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "object_markers.h"
 #include "object_iterator.h"
@@ -942,8 +943,8 @@ void item_attach_to_unit_marker(long weapon_index, long unit_index, long parent_
 {
     item_take_out_of_inventory(weapon_index);
     object_attach_by_markers(unit_index, parent_marker_name, weapon_index, marker_name);
-    byte *unit = (byte *)ITEM_GET(unit_index);
-    s_item_definition *definition = (s_item_definition *)g_tag_instances[*(long *)unit & 0xffff].bytes;
+    s_object_common_datum *unit = (s_object_common_datum *)ITEM_GET(unit_index);
+    s_item_definition *definition = (s_item_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
     if (TEST_FIELD_BIT(definition->hides_attached_items))
     {
         s_item *item = ITEM_GET(weapon_index);

@@ -14,10 +14,11 @@
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
 {
-	short object_type;                                  /* 0x00 */
+	union { short object_type; byte object_type_low; }; /* 0x00 */
 	union
 	{
 		word flags;                                     /* 0x02 */
+		byte flags_low;
 		struct
 		{
 			word : 6;
@@ -63,6 +64,13 @@ struct s_object_definition
 	s_tag_array tint_sets;                          /* 0xac, 0x10-byte elements */
 	s_tag_array preload_list;                    /* 0xb4 */
 };
+typedef char assert_object_definition_object_type[(offsetof(s_object_definition, object_type) == 0x0) ? 1 : -1];
+typedef char assert_object_definition_object_type_low[(offsetof(s_object_definition, object_type_low) == 0x0) ? 1 : -1];
+typedef char assert_object_definition_flags_low[(offsetof(s_object_definition, flags_low) == 0x2) ? 1 : -1];
+typedef char assert_object_definition_acceleration_scale[(offsetof(s_object_definition, acceleration_scale) == 0x14) ? 1 : -1];
+typedef char assert_object_definition_creation_effect_tag_index[(offsetof(s_object_definition, creation_effect.tag_index) == 0x50) ? 1 : -1];
+typedef char assert_object_definition_attachments_address[(offsetof(s_object_definition, attachments.address) == 0x98) ? 1 : -1];
+typedef char assert_object_definition_attachments_count[(offsetof(s_object_definition, attachments.count) == 0x94) ? 1 : -1];
 typedef char assert_object_definition_size[(sizeof(s_object_definition) == 0xbc) ? 1 : -1];
 typedef char assert_object_definition_flags[(offsetof(s_object_definition, flags) == 0x2) ? 1 : -1];
 typedef char assert_object_definition_impact_sound_size[(offsetof(s_object_definition, impact_sound_size) == 0x1a) ? 1 : -1];
@@ -180,6 +188,21 @@ struct s_unit_definition
 	s_unit_struct_definition unit;                      /* 0xbc */
 };
 typedef char assert_unit_struct_definition_size[(sizeof(s_unit_struct_definition) == 0x1ec - 0xbc) ? 1 : -1];
+typedef char assert_unit_definition_unit_soft_ping_threshold[(offsetof(s_unit_definition, unit.soft_ping_threshold) == 0x104) ? 1 : -1];
+typedef char assert_unit_definition_unit_hard_ping_threshold[(offsetof(s_unit_definition, unit.hard_ping_threshold) == 0x10c) ? 1 : -1];
+typedef char assert_unit_definition_unit_weapons_address[(offsetof(s_unit_definition, unit.weapons.address) == 0x1c4) ? 1 : -1];
+typedef char assert_unit_definition_unit_weapons_count[(offsetof(s_unit_definition, unit.weapons.count) == 0x1c0) ? 1 : -1];
+typedef char assert_unit_definition_unit_hard_death_threshold[(offsetof(s_unit_definition, unit.hard_death_threshold) == 0x114) ? 1 : -1];
+typedef char assert_unit_definition_unit_powered_seats_address[(offsetof(s_unit_definition, unit.powered_seats.address) == 0x1bc) ? 1 : -1];
+typedef char assert_unit_definition_unit_powered_seats_count[(offsetof(s_unit_definition, unit.powered_seats.count) == 0x1b8) ? 1 : -1];
+typedef char assert_unit_definition_unit_boarding_melee_boarding_melee_damage_tag_index[(offsetof(s_unit_definition, unit.boarding_melee.boarding_melee_damage.tag_index) == 0x170) ? 1 : -1];
+typedef char assert_unit_definition_unit_melee_damage_tag_index[(offsetof(s_unit_definition, unit.melee_damage.tag_index) == 0x168) ? 1 : -1];
+typedef char assert_unit_definition_unit_boarding_melee_flurry_melee_damage_tag_index[(offsetof(s_unit_definition, unit.boarding_melee.flurry_melee_damage.tag_index) == 0x188) ? 1 : -1];
+typedef char assert_unit_definition_unit_boarding_melee_landing_melee_damage_tag_index[(offsetof(s_unit_definition, unit.boarding_melee.landing_melee_damage.tag_index) == 0x180) ? 1 : -1];
+typedef char assert_unit_definition_unit_boost_dead_time[(offsetof(s_unit_definition, unit.boost.dead_time) == 0x1e0) ? 1 : -1];
+typedef char assert_unit_definition_unit_boost_boost_fall_power[(offsetof(s_unit_definition, unit.boost.boost_fall_power) == 0x1dc) ? 1 : -1];
+typedef char assert_unit_definition_unit_boost_boost_rise_power[(offsetof(s_unit_definition, unit.boost.boost_rise_power) == 0x1d4) ? 1 : -1];
+typedef char assert_unit_definition_unit_boost_boost_peak_time[(offsetof(s_unit_definition, unit.boost.boost_peak_time) == 0x1d8) ? 1 : -1];
 typedef char assert_unit_definition_size[(sizeof(s_unit_definition) == 0x1ec) ? 1 : -1];
 
 /* ---- biped ('bipd', 0x314 bytes) ---- */
@@ -294,6 +317,16 @@ struct s_biped_definition
 	s_biped_struct_definition biped;                    /* 0x1ec */
 };
 typedef char assert_biped_struct_definition_size[(sizeof(s_biped_struct_definition) == 0x314 - 0x1ec) ? 1 : -1];
+typedef char assert_biped_definition_biped_crouch_transition_velocity[(offsetof(s_biped_definition, biped.crouch_transition_velocity) == 0x250) ? 1 : -1];
+typedef char assert_biped_definition_unit_flags[(offsetof(s_biped_definition, unit.flags) == 0xbc) ? 1 : -1];
+typedef char assert_biped_definition_biped_autoaim_width[(offsetof(s_biped_definition, biped.autoaim_width) == 0x23c) ? 1 : -1];
+typedef char assert_biped_definition_biped_head_node_index[(offsetof(s_biped_definition, biped.head_node_index) == 0x256) ? 1 : -1];
+typedef char assert_biped_definition_biped_pelvis_node_index[(offsetof(s_biped_definition, biped.pelvis_node_index) == 0x254) ? 1 : -1];
+typedef char assert_biped_definition_biped_physics_dead_sphere_shapes_address[(offsetof(s_biped_definition, biped.physics.dead_sphere_shapes.address) == 0x288) ? 1 : -1];
+typedef char assert_biped_definition_biped_flags[(offsetof(s_biped_definition, biped.flags) == 0x1f0) ? 1 : -1];
+typedef char assert_biped_definition_biped_maximum_hard_landing_time[(offsetof(s_biped_definition, biped.maximum_hard_landing_time) == 0x200) ? 1 : -1];
+typedef char assert_biped_definition_biped_maximum_soft_landing_time[(offsetof(s_biped_definition, biped.maximum_soft_landing_time) == 0x1fc) ? 1 : -1];
+typedef char assert_biped_definition_biped_minimum_hard_landing_velocity[(offsetof(s_biped_definition, biped.minimum_hard_landing_velocity) == 0x208) ? 1 : -1];
 typedef char assert_biped_definition_size[(sizeof(s_biped_definition) == 0x314) ? 1 : -1];
 
 /* checks that the fields bipeds.cpp reads are at their offsets in the tag */
@@ -321,5 +354,38 @@ typedef char assert_biped_definition_sphere_shapes_address[(offsetof(s_biped_def
 typedef char assert_biped_definition_flying_physics[(offsetof(s_biped_definition, biped.physics.flying_physics) == 0x2cc) ? 1 : -1];
 typedef char assert_biped_definition_contact_points[(offsetof(s_biped_definition, biped.contact_points.count) == 0x2f8) ? 1 : -1];
 typedef char assert_biped_definition_contact_points_address[(offsetof(s_biped_definition, biped.contact_points.address) == 0x2fc) ? 1 : -1];
+
+struct s_creature_definition
+{
+	s_object_definition object;
+	dword flags;
+	short team;
+	byte unknownc2[2];
+	real max_angle;
+	real acceleration;
+	real speed_scale;
+	byte unknownd0[4];
+	dword physics_flags;
+	byte unknownd8[0x13c - 0xd8];
+	byte settings[0x16c - 0x13c];
+	long effect_index;
+	byte unknown170[4];
+	long alternate_effect_index;
+	real minimum_death_time;
+	real maximum_death_time;
+};
+
+typedef char assert_creature_definition_size[(sizeof(s_creature_definition) == 0x180) ? 1 : -1];
+typedef char assert_creature_definition_flags[(offsetof(s_creature_definition, flags) == 0xbc) ? 1 : -1];
+typedef char assert_creature_definition_team[(offsetof(s_creature_definition, team) == 0xc0) ? 1 : -1];
+typedef char assert_creature_definition_max_angle[(offsetof(s_creature_definition, max_angle) == 0xc4) ? 1 : -1];
+typedef char assert_creature_definition_acceleration[(offsetof(s_creature_definition, acceleration) == 0xc8) ? 1 : -1];
+typedef char assert_creature_definition_speed_scale[(offsetof(s_creature_definition, speed_scale) == 0xcc) ? 1 : -1];
+typedef char assert_creature_definition_physics_flags[(offsetof(s_creature_definition, physics_flags) == 0xd4) ? 1 : -1];
+typedef char assert_creature_definition_settings[(offsetof(s_creature_definition, settings) == 0x13c) ? 1 : -1];
+typedef char assert_creature_definition_effect_index[(offsetof(s_creature_definition, effect_index) == 0x16c) ? 1 : -1];
+typedef char assert_creature_definition_alternate_effect_index[(offsetof(s_creature_definition, alternate_effect_index) == 0x174) ? 1 : -1];
+typedef char assert_creature_definition_minimum_death_time[(offsetof(s_creature_definition, minimum_death_time) == 0x178) ? 1 : -1];
+typedef char assert_creature_definition_maximum_death_time[(offsetof(s_creature_definition, maximum_death_time) == 0x17c) ? 1 : -1];
 
 #endif

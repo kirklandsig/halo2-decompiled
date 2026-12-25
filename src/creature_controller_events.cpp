@@ -3,6 +3,7 @@
    creature is its controller type: 0 for a swarm, 1 for a flock, -1 for none. */
 
 #include "base_definitions.h"
+#include "creature_datum.h"
 #include "globals.h"
 #include "creature_controller_events.h"
 #include "scenario_flocks.h"
@@ -16,8 +17,8 @@ void swarm_creature_dispose(long object_index);
 void creature_controller_on_death(long object_index, word damage_type, long attacker_index)
 {
     long const *damage_type_reference = (long const *)&damage_type;
-    byte *creature = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-    switch (*(long *)(creature + 0x134))
+    s_creature_datum *creature = CREATURE_GET(object_index);
+    switch (creature->controller_type)
     {
     case 0:
         swarm_on_creature_death(object_index, (word)*damage_type_reference, attacker_index);
@@ -32,8 +33,8 @@ void creature_controller_on_death(long object_index, word damage_type, long atta
 // @retail 0x211640
 void creature_controller_on_object_deleted(long object_index)
 {
-    byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-    switch (*(long *)(object + 0x134))
+    s_creature_datum *creature = CREATURE_GET(object_index);
+    switch (creature->controller_type)
     {
     case 0:
         swarm_creature_dispose(object_index);

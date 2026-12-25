@@ -4,6 +4,7 @@
 // drawn.
 
 #include "projection_storage.h"
+#include "object_datum.h"
 
 #include "base_definitions.h"
 #include "camera_storage.h"
@@ -435,8 +436,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
         if (object_index != NONE && !(definition->render_flags & 0x80))
         {
             point3f tint = *g_color_rgb_white;
-            byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-            s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(*(long *)object) & 0xffff].bytes;
+            s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+            s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
             byte *markers = (byte *)object_tag->attachments.address;
             object_get_tint_color(object_index, *(short *)(markers + source->marker_index * 24 + 12), &tint);
             for (long c = 0; c < 3; ++c)

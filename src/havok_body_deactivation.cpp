@@ -3,6 +3,7 @@
 // to stay awake to Havok's motion tests. The file also sets a body's deactivator, its linear velocity and an
 // impulse at a point. Havok is a third-party physics library.
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "havok_reference.h"
 #include "havok_components.h"
@@ -112,14 +113,14 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 {
  long owner_object_index = deactivator->object_index;
  s_havok_deactivation_object_header *object_header = &((s_havok_deactivation_object_header *)g_object_headers->data)[owner_object_index & 0xffff];
- byte *object = object_header->owner_datum;
- s_havok_component *component = havok_component_get(*(long *)(object + 0xb4));
+ s_object_common_datum *object = (s_object_common_datum *)object_header->owner_datum;
+ s_havok_component *component = havok_component_get(object->havok_component_index);
  bool on_moving_surface = *((byte *)component->rigid_bodies.data + deactivator->rigid_body_index * 0x60 + 0x44) == 1;
  char result = false;
  switch (object_header->object_kind)
  {
  case 0: // biped
-  if (object[0x34b] == 1) break;
+  if (((byte *)object)[0x34b] == 1) break;
   result = on_moving_surface || biped_walker_is_airborne(owner_object_index);
   break;
  case 1: // vehicle

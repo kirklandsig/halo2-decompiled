@@ -124,10 +124,10 @@ void path_collect_area_flight_points(s_flight_point_list *list, short block_inde
 {
 	if (list->point_count < 30)
 	{
-		byte *scenario = (byte *)g_scenario;
-		if (block_index < 0 || block_index >= *(long *)(scenario + 0x168))
+		s_palette_source_globals *scenario = g_scenario;
+		if (block_index < 0 || block_index >= scenario->zone_count)
 			return;
-		s_firing_zone_area_table *zone = &(*(s_firing_zone_area_table **)(scenario + 0x16c))[block_index];
+		s_firing_zone_area_table *zone = &(scenario->firing_zones)[block_index];
 		if (range_index >= 0 && range_index < zone->area_count)
 		{
 			byte *pathfinding = (byte *)pathfinding_get_current_block();

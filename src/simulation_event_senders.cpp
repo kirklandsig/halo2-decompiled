@@ -4,6 +4,7 @@
    and hits are in simulation_event_shots.cpp. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
@@ -145,12 +146,8 @@ void simulation_event_request_vehicle_entry(long first, long second, short seat)
     }
 }
 
-struct s_event_object_header
-{
-    byte object_metadata[8];
-    byte *object;
-};
-#define EVENT_OBJECT(index) (((s_event_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
+#define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
 // Sends that a vehicle does a trick (1 a roll to the left, 2 a roll to the right, 3 a loop), from the host
 // to all but the driver, or from the client of the driver.
@@ -177,13 +174,13 @@ void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
 // @retail 0xa9390
 void simulation_event_request_vehicle_exit(long index)
 {
-    byte *object = EVENT_OBJECT(index);
+    s_unit_record *object = EVENT_UNIT(index);
     long objects[2];
     long seat;
     if (simulation_unit_is_local_on_client(index, 0))
     {
-        long parent = *(long *)(object + 0x14);
-        seat = *(short *)(object + 0x1fc);
+        long parent = object->parent_index;
+        seat = object->parent_seat_index;
         objects[0] = index;
         objects[1] = parent;
         simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
@@ -208,7 +205,7 @@ void simulation_event_send_teleporter_blocked(long index)
 {
     if (index != NONE)
     {
-        long player = *(long *)(EVENT_OBJECT(index) + 0x13c);
+        long player = EVENT_UNIT(index)->controlling_player;
         if (player != NONE)
         {
             long object = index;
@@ -226,7 +223,7 @@ void simulation_event_send_pickup_weapon(long index, long definition)
 {
     if (index != NONE && definition != NONE)
     {
-        long player = *(long *)(EVENT_OBJECT(index) + 0x13c);
+        long player = EVENT_UNIT(index)->controlling_player;
         if (player != NONE)
         {
             long object = index;
@@ -244,7 +241,7 @@ void simulation_event_send_pickup_grenade(long index, long definition)
 {
     if (index != NONE && definition != NONE)
     {
-        long player = *(long *)(EVENT_OBJECT(index) + 0x13c);
+        long player = EVENT_UNIT(index)->controlling_player;
         if (player != NONE)
         {
             long object = index;
@@ -262,7 +259,7 @@ void simulation_event_send_pickup_powerup(long index, long definition)
 {
     if (index != NONE && definition != NONE)
     {
-        long player = *(long *)(EVENT_OBJECT(index) + 0x13c);
+        long player = EVENT_UNIT(index)->controlling_player;
         if (player != NONE)
         {
             long object = index;
@@ -288,7 +285,7 @@ void simulation_event_request_weapon_pickup(long index, long target, short value
         {
             objects[1] = target;
             objects[0] = source;
-            data[0] = *(long *)(EVENT_OBJECT(source) + 0x210);
+            data[0] = EVENT_UNIT(source)->weapon_set;
             data[1] = value;
         }
     };
@@ -332,15 +329,15 @@ void simulation_event_send_vehicle_exit(long index)
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        byte *object = EVENT_OBJECT(index);
-        long parent = *(long *)(object + 0x14);
-        if (parent != NONE && *(short *)(object + 0x1fc) != NONE)
+        s_unit_record *object = EVENT_UNIT(index);
+        long parent = object->parent_index;
+        if (parent != NONE && object->parent_seat_index != NONE)
         {
             long objects[2];
             long seat;
             objects[0] = index;
             objects[1] = parent;
-            seat = *(short *)(object + 0x1fc);
+            seat = object->parent_seat_index;
             simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
         }
     }
@@ -353,15 +350,15 @@ void __stdcall simulation_event_send_vehicle_board(long index)
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        byte *object = EVENT_OBJECT(index);
-        long parent = *(long *)(object + 0x14);
-        if (parent != NONE && *(short *)(object + 0x1fc) != NONE)
+        s_unit_record *object = EVENT_UNIT(index);
+        long parent = object->parent_index;
+        if (parent != NONE && object->parent_seat_index != NONE)
         {
             long objects[2];
             long seat;
             objects[0] = index;
             objects[1] = parent;
-            seat = *(short *)(object + 0x1fc);
+            seat = object->parent_seat_index;
             simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_board, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_board].send_timeout);
         }
     }
@@ -383,8 +380,8 @@ void simulation_event_request_grenade_release(long index, short value, point3f c
     long current = index;
     if (simulation_unit_is_local_on_client(current, 1))
     {
-        byte *object = EVENT_OBJECT(current);
-        if (*(signed char *)(object + 0x23c) >= 0 && *(signed char *)(object + 0x23c) < 2)
+        s_unit_record *object = EVENT_UNIT(current);
+        if (object->grenade_type >= 0 && object->grenade_type < 2)
         {
             data.value = value;
             data.origin = *origin;
@@ -411,15 +408,15 @@ void simulation_event_request_weapon_put_away(long index, short slot)
     long current = index;
     if (simulation_unit_is_local_on_client(current, 1))
     {
-        byte *unit = EVENT_OBJECT(current);
-        short selected = *(signed char *)(EVENT_OBJECT(current) + slot + 0x212);
+        s_unit_record *unit = EVENT_UNIT(current);
+        short selected = EVENT_UNIT(current)->weapon_slots[slot];
         if (selected != NONE)
         {
-            long item = ((long *)(unit + 0x218))[selected];
+            long item = unit->weapon_object_indices[selected];
             if (item != NONE)
             {
-                data.selected = *(signed char *)(unit + slot + 0x212);
-                data.definition = *(long *)EVENT_OBJECT(item);
+                data.selected = unit->weapon_slots[slot];
+                data.definition = EVENT_OBJECT(item)->definition_index;
                 data.slot = slot;
                 simulation_event_send_excluding_player(NONE, _simulation_event_weapon_put_away, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_put_away].send_timeout);
             }
@@ -435,15 +432,15 @@ void simulation_event_request_weapon_drop(long index, short slot)
     long current = index;
     if (simulation_unit_is_local_on_client(current, 1))
     {
-        byte *unit = EVENT_OBJECT(current);
-        short selected = *(signed char *)(EVENT_OBJECT(current) + slot + 0x212);
+        s_unit_record *unit = EVENT_UNIT(current);
+        short selected = EVENT_UNIT(current)->weapon_slots[slot];
         if (selected != NONE)
         {
-            long item = ((long *)(unit + 0x218))[selected];
+            long item = unit->weapon_object_indices[selected];
             if (item != NONE)
             {
-                data.selected = *(signed char *)(unit + slot + 0x212);
-                data.definition = *(long *)EVENT_OBJECT(item);
+                data.selected = unit->weapon_slots[slot];
+                data.definition = EVENT_OBJECT(item)->definition_index;
                 data.slot = slot;
                 simulation_event_send_excluding_player(NONE, _simulation_event_weapon_drop, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_drop].send_timeout);
             }
@@ -465,7 +462,7 @@ void simulation_event_send_weapon_effect(long index, long value, point3f const *
 {
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) &&
-        *(long *)(EVENT_OBJECT(index) + 0xd4) != NONE && weapon_get_special_kind(index) == 1)
+        EVENT_OBJECT(index)->replication_entity_index != NONE && weapon_get_special_kind(index) == 1)
     {
         long object = index;
         s_position_event_data data;
@@ -483,7 +480,7 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
 {
     if (index != NONE && first_definition != NONE && second_definition != NONE)
     {
-        long player = *(long *)(EVENT_OBJECT(index) + 0x13c);
+        long player = EVENT_UNIT(index)->controlling_player;
         if (player != NONE)
         {
             long object = index;
@@ -505,12 +502,12 @@ PRIVATE __forceinline long event_player(long index)
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
-        byte *object = EVENT_OBJECT(index);
-        if ((1 << object[0xaa]) & 3)
+        s_unit_record *object = EVENT_UNIT(index);
+        if ((1 << object->object_type) & 3)
         {
-            player = *(long *)(object + 0x13c);
-            if (player == NONE && *(long *)(object + 0x24c) != NONE)
-                player = *(long *)(EVENT_OBJECT(*(long *)(object + 0x24c)) + 0x13c);
+            player = object->controlling_player;
+            if (player == NONE && object->gunner_index != NONE)
+                player = EVENT_UNIT(object->gunner_index)->controlling_player;
         }
     }
     return player;
@@ -581,8 +578,8 @@ void __stdcall simulation_event_send_grenade_start(long index)
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5)
     {
-        byte *object = EVENT_OBJECT(index);
-        signed char selected = *(signed char *)(object + 0x23c);
+        s_unit_record *object = EVENT_UNIT(index);
+        signed char selected = object->grenade_type;
         if (selected >= 0 && selected < 2)
         {
             long player;
@@ -597,7 +594,7 @@ void __stdcall simulation_event_send_grenade_start(long index)
             if (send)
             {
                 s_short_event_data data;
-                data.value = *(signed char *)(object + 0x23c);
+                data.value = object->grenade_type;
                 simulation_event_send_excluding_player(player, _simulation_event_grenade_start, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_grenade_start].send_timeout);
             }
         }
@@ -624,12 +621,12 @@ void __stdcall simulation_event_send_projectile_effect(long index, short *materi
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        byte *object = EVENT_OBJECT(index);
-        if (*(long *)(object + 0xd4) != NONE)
+        s_object_common_datum *object = EVENT_OBJECT(index);
+        if (object->replication_entity_index != NONE)
         {
             s_object_event_data data;
             memset(&data, 0, sizeof(data));
-            data.definition = *(long *)object;
+            data.definition = object->definition_index;
             object_get_world_position(index, &data.position);
             vector3f up;
             object_get_facing_in_world(index, &data.forward, &up);
@@ -668,7 +665,7 @@ void simulation_event_send_projectile_attached(long index, long parent, point3f 
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        if (*(long *)(EVENT_OBJECT(index) + 0xd4) != NONE)
+        if (EVENT_OBJECT(index)->replication_entity_index != NONE)
         {
             long objects[2];
             s_attachment_event_data data;
@@ -797,17 +794,17 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
     {
-        s_event_object_header *header = &((s_event_object_header *)g_object_headers->data)[index & 0xffff];
-        byte *object = header->object;
+        s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
+        s_unit_record *object = (s_unit_record *)header->object;
         byte const *input = (byte const *)report;
         long definition_index = *(long const *)(input + 8);
-        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+        byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
         byte *damage_effect_tag = g_tag_instances[definition_index & 0xffff].bytes;
-        long type = header->object_metadata[3];
+        long type = header->type;
         long mask = 1 << type;
         long player = NONE;
         if (mask & 3)
-            player = *(long *)(object + 0x13c);
+            player = object->controlling_player;
         if ((mask & 3) || ((1u << type) & 0x800))
         {
             real strength = *(real *)(damage_effect_tag + 0x40) * *(real *)(definition + 0x14);

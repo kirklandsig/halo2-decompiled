@@ -4,6 +4,8 @@
    from checking and applying their input to timers, boundaries and pickups. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "game_state_memory.h"
 #include "data_array.h"
@@ -165,25 +167,6 @@ void players_deactivate_on_map_unload(void)
 }
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
-
-/* The settings a player brings into the game (0x90 bytes). */
-struct s_player_settings_block
-{
-	byte unknown00[0x44];
-	char representation_index;
-	byte unknown45[0x7c - 0x45];
-	char team_index;
-	char handicap;
-	char active_hopper_level;
-	char highest_hopper_level;
-	byte unknown80;
-	char playlist_access_level;
-	byte unknown82[2];
-	long rated_playlist_index;
-	short adjusted_skill_level;
-	short hopper_skill_level;
-	long rating_points;
-};
 
 /* Each scenario starting location occupies 0x34 bytes. The starting_profiles pointer below refers
    to the same locations as starting_locations in s_scenario_spawn_view. */
@@ -1343,10 +1326,10 @@ bool __stdcall player_spawn_unit(long player_index)
 			else
 			{
 				object_make_active(unit_index);
-				byte *unit = object_get_unchecked(unit_index);
-				if (unit[4] & 1)
+				s_object_common_datum *unit = (s_object_common_datum *)object_get_unchecked(unit_index);
+				if (((byte *)unit)[4] & 1)
 				{
-					*(dword *)(unit + 4) &= ~1;
+					unit->object_flags &= ~1;
 					if (object_root_is_in_clusters(unit_index))
 					{
 						object_relink_attached_lights(unit_index, 0, 1, 0, false);
@@ -1414,7 +1397,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					creation.up = *g_real_math_up3d;
 					creation.player_index = player_index;
 					creation.team_index = player->team_index;
-					creation.emblem_settings = *(dword *)((byte *)player + 0x89);
+					creation.emblem_settings = ((s_player_datum *)player)->emblem.bits;
 					if (game_engine_get_player_colors(&player->appearance, player->team_index, colors))
 					{
 						creation.change_color_mask |= 0xf;
@@ -1724,12 +1707,12 @@ bool object_change_color_store(long object_index, long index, point3f const *poi
 void player_apply_object_appearance(long player_index, long object_index)
 {
     s_player *player = player_get(player_index);
-    byte *object = object_get_unchecked(object_index);
-    if ((1 << object[0xaa]) & 3)
-        *(short *)(object + 0x138) = (short)*(char *)((byte *)player + 0xc0);
-    *(long *)(object + 0x24) = *(long *)((byte *)player + 0x89);
+    s_unit_record *object = (s_unit_record *)object_get_unchecked(object_index);
+    if ((1 << object->object_type) & 3)
+        object->team = (short)((s_player_datum *)player)->team;
+    object->emblem_settings = ((s_player_datum *)player)->emblem.value;
     color3f colors[4];
-    if (game_engine_get_player_colors(&player->appearance, (short)*(char *)((byte *)player + 0xc0), colors))
+    if (game_engine_get_player_colors(&player->appearance, (short)((s_player_datum *)player)->team, colors))
     {
         object_change_color_store(object_index, 0, (point3f *)&colors[0]);
         object_change_color_store(object_index, 1, (point3f *)&colors[1]);
@@ -1908,14 +1891,14 @@ static __forceinline void player_configuration_apply(long player_index, dword co
     s_player *player = player_get(player_index);
     s_player_settings_block *current = (s_player_settings_block *)((byte *)player + 0x44);
     s_player_settings_block previous = *current;
-    *(s_player_settings_block *)((byte *)player + 0xd4) = *(s_player_settings_block const *)configuration;
+    ((s_player_datum *)player)->submitted_settings = *(s_player_settings_block const *)configuration;
     s_player_settings_block verified = *(s_player_settings_block const *)configuration;
     player_configuration_verify(&verified);
     game_engine_kill_player_changing_team(player_index, verified.team_index);
     *current = verified;
     wcsncmp((wchar_t const *)&previous, (wchar_t const *)current, 0x20);
-    if (previous.team_index != *(char *)((byte *)player + 0xc0))
-        game_engine_on_player_team_changed(player_index, *(char *)((byte *)player + 0xc0));
+    if (previous.team_index != ((s_player_datum *)player)->team)
+        game_engine_on_player_team_changed(player_index, ((s_player_datum *)player)->team);
     if (previous.handicap != *(char *)((byte *)player + 0xc1))
         game_engine_on_player_handicap_changed(previous.handicap, *(char *)((byte *)player + 0xc1), player_index);
     if (player->unit_index != NONE)
@@ -1979,7 +1962,7 @@ dword g_player_spawn_prediction_next_time;
 // @retail 0x14f0f0
 void player_predict_spawn_resources(long player_index)
 {
-    if (*(short *)((byte *)player_get(player_index) + 0x28) != NONE)
+    if (player_get(player_index)->user_index != NONE)
     {
         dword now = GetTickCount();
         if (now > g_player_spawn_prediction_next_time)
@@ -2020,7 +2003,7 @@ struct s_player_creation_record
 // @retail 0x14c090
 void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record)
 {
-    byte *player = (byte *)player_get(index);
+    s_player_datum *player = (s_player_datum *)player_get(index);
     long machine_index = NONE;
     if (!record->has_left)
     {
@@ -2040,36 +2023,36 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     iterator.index = NONE;
     /* The empty loop matches the original's code. */
     while (data_iterator_next_inlined(&iterator)) {}
-    *(word *)(player + 2) = 0;
-    *(long *)(player + 0x10) = NONE;
-    if (reuse) *(word *)(player + 2) = 8; else *(word *)(player + 2) = 0;
-    memcpy(player + 4, record->key, sizeof(record->key));
-    *(short *)(player + 0x1a) = (short)machine_index;
-    memcpy(player + 0x14, &record->machine, sizeof(record->machine));
-    *(short *)(player + 0x1c) = record->controller_index;
-    *(long *)(player + 0x20) = record->gamepad_index;
-    player[0x3e] = 0;
-    *(short *)(player + 0x17e) = 0;
-    *(short *)(player + 0x17c) = 0;
-    *(long *)(player + 0x194) = 0;
-    *(long *)(player + 0x18c) = 0;
-    player[0x1a7] = 0;
-    *(long *)(player + 0x190) = 0;
-    *(short *)(player + 0x28) = NONE;
-    *(long *)(player + 0x24) = NONE;
-    *(long *)(player + 0x2c) = NONE;
-    *(long *)(player + 0x30) = NONE;
-    *(long *)(player + 0x34) = NONE;
-    *(short *)(player + 0x2a) = NONE;
-    *(long *)(player + 0x174) = NONE;
-    *(long *)(player + 0x184) = NONE;
-    *(short *)(player + 0x188) = NONE;
-    *(real *)(player + 0x19c) = 1.0f;
-    *(short *)(player + 0x1a4) = NONE;
-    *(long *)(player + 0x1a0) = NONE;
-    *(long *)(player + 0x1b0) = NONE;
-    *(char *)(player + 0x1a8) = NONE;
-    short *mark = (short *)(player + 0x1d8);
+    player->flags_word = 0;
+    player->leave_time = NONE;
+    if (reuse) player->flags_word = 8; else player->flags_word = 0;
+    memcpy((byte *)player + 4, record->key, sizeof(record->key));
+    player->machine_index = (short)machine_index;
+    memcpy(&player->machine_address, &record->machine, sizeof(record->machine));
+    player->machine_user_index = record->controller_index;
+    player->machine_controller_index = record->gamepad_index;
+    player->outside_world_ticks = 0;
+    player->sprint_rest_ticks = 0;
+    player->sprint_ticks = 0;
+    player->spawn_protection_ticks = 0;
+    player->latched_ticks = 0;
+    player->unknown1a7 = 0;
+    player->unknown190 = 0;
+    player->user_index = NONE;
+    player->controller_index = NONE;
+    player->unit_index = NONE;
+    player->previous_unit_index = NONE;
+    player->kept_unit_index = NONE;
+    player->cluster_index = NONE;
+    player->last_shot_target_index = NONE;
+    player->latched_object_index = NONE;
+    player->latched_node_index = NONE;
+    player->speed_scale = 1.0f;
+    player->unknown1a4 = NONE;
+    player->unknown1a0 = NONE;
+    player->last_betrayer_index = NONE;
+    player->alive_ticks = NONE;
+    short *mark = (short *)((byte *)player + 0x1d8);
     long count = 8;
     do
     {
@@ -2077,8 +2060,8 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
         mark += 4;
     } while (--count);
     player_set_configuration(index, record->configuration);
-    if (*(short *)(player + 0x1a) != NONE &&
-        *(short *)(player + 0x1a) == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
+    if (player->machine_index != NONE &&
+        player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
     {
         player_set_local_user(index, record->controller_index);
         long controller = record->gamepad_index;
@@ -2105,7 +2088,7 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     if (record->has_left)
     {
         ((s_player *)player)->flags_word |= 2;
-        *(long *)(player + 0x10) = g_game_time_globals->game_time;
+        player->leave_time = g_game_time_globals->game_time;
     }
 }
 
@@ -2394,7 +2377,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 
 	if (unit->parent_index == NONE && g_current_game_options->state != 2)
 	{
-		s_player_control_settings *settings = *(s_player_control_settings **)((byte *)g_globals_tag + 0xf4);
+		s_player_control_settings *settings = g_globals_tag->player_control_settings;
 		bool moving = false;
 		long ready_ticks = game_seconds_to_ticks_round(settings->ready_seconds);
 		long rest_ticks = game_seconds_to_ticks_round(settings->rest_seconds);
@@ -2557,7 +2540,7 @@ void players_update_respawn_countdown(void)
         long unit = player->unit_index;
         if (unit == NONE) continue;
         long root = unit;
-        for (long current = unit; current != NONE; current = *(long *)(object_get_unchecked(current) + 0x14)) root = current;
+        for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index) root = current;
         bool busy = false;
         if (root == unit)
         {
@@ -2570,9 +2553,9 @@ void players_update_respawn_countdown(void)
         }
         if (!busy)
         {
-            byte *unit_object = object_get_unchecked(player->unit_index);
+            s_object_common_datum *unit_object = (s_object_common_datum *)object_get_unchecked(player->unit_index);
             last_unit = player->unit_index;
-            last_position = *(point3f *)(unit_object + 0x30);
+            last_position = unit_object->bounds_center;
         }
         else ((s_players_globals *)g_local_player_assignments)->respawn_block_reason = 6;
     }
@@ -2667,36 +2650,36 @@ struct s_unit_damage_flags
 // @retail 0x14d8b0
 void players_late_update(void)
 {
-    byte *player;
+    s_player_datum *player;
     s_player_update_iterator iterator = { NULL, { g_player_records, NONE, NONE } };
-    while ((player = iterator.current = data_iterator_next_inlined(&iterator.cursor)) != NULL)
+    while ((player = (s_player_datum *)(iterator.current = data_iterator_next_inlined(&iterator.cursor))) != NULL)
     {
         long index = iterator.cursor.datum_index;
-        if (((s_player *)player)->flags_word & 0x2000)
+        if (player->flags_word & 0x2000)
         {
-            byte *globals = *(byte **)((byte *)g_globals_tag + 0x134);
+            byte *globals = g_globals_tag->player_information;
             long effect = *(long *)(globals + 0xb4);
-            long unit = *(long *)(player + 0x2c);
+            long unit = player->unit_index;
             /* The effect test compares the unit index with zero instead of NONE in the original code. */
             if (unit != 0 && effect != NONE) effect_start_at_object_position(effect, (s_effect_owner const *)NULL, unit, 0.0f, 0.0f, NULL, NULL);
-            player[3] &= ~0x20;
+            player->flags_high &= ~0x20;
         }
-        long unit = *(long *)(player + 0x2c);
+        long unit = player->unit_index;
         if (unit != NONE && g_current_game_options->mode != 4)
         {
             long counter;
             /* Check once every 16 ticks per player, then every tick while outside. */
-            if (((g_game_time_globals->game_time + (short)index) % 16 == 0 || player[0x3e]) && object_root_is_outside_world(unit))
+            if (((g_game_time_globals->game_time + (short)index) % 16 == 0 || player->outside_world_ticks) && object_root_is_outside_world(unit))
             {
-                counter = player[0x3e] + 1;
+                counter = player->outside_world_ticks + 1;
                 if (counter > 254) counter = 254;
             }
             else counter = 0;
-            player[0x3e] = (byte)counter;
+            player->outside_world_ticks = (byte)counter;
             long limit = player_round_ticks((real)g_game_time_globals->ticks_per_second * 0.5f);
-            if (player[0x3e] > limit)
+            if (player->outside_world_ticks > limit)
             {
-                unit = *(long *)(player + 0x2c);
+                unit = player->unit_index;
                 if (unit != NONE)
                 {
                     s_unit_damage_flags *flags = (s_unit_damage_flags *)(object_get_unchecked(unit) + 0x10a);
@@ -2705,9 +2688,9 @@ void players_late_update(void)
                 }
             }
         }
-        else player[0x3e] = 0;
-        long &ticks = *(long *)(player + 0x16c);
-        if ((player[2] & 4) && (unit = *(long *)(player + 0x2c)) != NONE)
+        else player->outside_world_ticks = 0;
+        long &ticks = player->death_warning_ticks;
+        if ((player->flags & 4) && (unit = player->unit_index) != NONE)
         {
             s_game_time_globals *time_globals = g_game_time_globals;
             ++ticks;
@@ -2726,18 +2709,18 @@ void players_late_update(void)
                         {
                             s_damage_event damage;
                             damage.material_index = NONE;
-                            damage_event_initialize(&damage, *(long *)(*(byte **)((byte *)g_globals_tag + 0x144) + 0x28));
+                            damage_event_initialize(&damage, *(long *)(g_globals_tag->falling_damage + 0x28));
                             *(byte *)&damage.attack_category = 0x29;
                             damage.flags |= 4;
-                            object_get_damage_owner(*(long *)(player + 0x2c), &damage.owner);
-                            damage_apply_to_object(&damage, *(long *)(player + 0x2c), NONE, NONE, NONE, NULL);
+                            object_get_damage_owner(player->unit_index, &damage.owner);
+                            damage_apply_to_object(&damage, player->unit_index, NONE, NONE, NONE, NULL);
                         }
                     }
                     rumble_reset_motor_levels(index);
                 }
             }
-            else camera_effects_warn_of_damage(*(short *)(player + 0x28), time * 0.3333333432674408f);
-            if (g_current_game_options->mode != 4) player[2] &= ~4;
+            else camera_effects_warn_of_damage(player->user_index, time * 0.3333333432674408f);
+            if (g_current_game_options->mode != 4) player->flags &= ~4;
         }
         /* The warning counter drops one tick at a time. Clearing rumble in place matches the original. */
         else if (ticks > 0 && --ticks == 0)
@@ -2755,13 +2738,13 @@ void players_late_update(void)
                 entry->base_right_motor = 0.0f;
             }
         }
-        if (*(signed char *)(player + 0x3f) > 0) --player[0x3f];
-        if (*(signed char *)(player + 0x40) > 0) --player[0x40];
+        if (player->signed_melee_ticks > 0) --player->melee_ticks_byte;
+        if (player->signed_secondary_melee_ticks > 0) --player->secondary_melee_ticks_byte;
         if (g_current_game_options->mode != 4)
         {
-            if (*(short *)(player + 0x180) > 0 && --*(short *)(player + 0x180) == 0)
+            if (player->vehicle_entry_ban_ticks > 0 && --player->vehicle_entry_ban_ticks == 0)
             {
-                player[3] &= ~8;
+                player->flags_high &= ~8;
                 if (game_engine_get())
                 {
                     long slot = game_engine_multiplayer_state()->slots[(short)index];
@@ -2769,21 +2752,21 @@ void players_late_update(void)
                 }
             }
         }
-        if (*(long *)(player + 0x2c) != NONE) player_update_timed_effects(index);
-        unit = *(long *)(player + 0x2c);
+        if (player->unit_index != NONE) player_update_timed_effects(index);
+        unit = player->unit_index;
         if (unit != NONE)
         {
             long root = unit;
-            for (long current = unit; current != NONE; current = *(long *)(object_get_unchecked(current) + 0x14)) root = current;
-            if (!(bool)((*(dword *)(object_get_unchecked(root) + 4) >> 18) & 1))
+            for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index) root = current;
+            if (!(bool)((((s_object_common_datum *)object_get_unchecked(root))->object_flags >> 18) & 1))
             {
-                byte *scenario = (byte *)g_scenario;
-                for (short trigger = 0; trigger < *(long *)(scenario + 0x130); ++trigger)
+                s_palette_source_globals *scenario = g_scenario;
+                for (short trigger = 0; trigger < scenario->relocation_count; ++trigger)
                 {
-                    byte *volume = *(byte **)(scenario + 0x134) + trigger*0xe;
+                    byte *volume = scenario->relocations + trigger*0xe;
                     if (*(short *)(volume + 2) == g_scenario_loaded_structure)
                     {
-                        if (trigger_volume_contains_object(*(long *)(player + 0x2c), *(short *)volume))
+                        if (trigger_volume_contains_object(player->unit_index, *(short *)volume))
                         {
                             byte *globals = (byte *)g_local_player_assignments;
                             *(short *)(globals + 0xa4) = trigger;
@@ -2796,7 +2779,7 @@ void players_late_update(void)
             }
         }
         player_touch_nearby_items(index);
-        if (*(short *)(player + 0x28) != NONE) player_hint_update(index);
+        if (player->user_index != NONE) player_hint_update(index);
     }
     byte *globals = (byte *)g_local_player_assignments;
     if (*(long *)(globals + 0xa8) != NONE && ++*(short *)(globals + 0xa6) > 12)
@@ -2869,7 +2852,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
         if (unit == NONE) unit = *(long *)(player + 0x30);
         if (unit == NONE) continue;
         long root = NONE;
-        for (long current = unit; current != NONE; current = *(long *)(object_get_unchecked(current) + 0x14)) root = current;
+        for (long current = unit; current != NONE; current = ((s_object_common_datum *)object_get_unchecked(current))->parent_index) root = current;
         byte *root_object = object_get_unchecked(root);
         if (*(short *)(root_object + 0x2c) != NONE) *(short *)(player + 0x2a) = *(short *)(root_object + 0x2c);
     }
@@ -2885,7 +2868,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
         long unit = *(long *)(player + 0x2c);
         byte *object = NULL;
         if (unit != NONE) object = object_get_unchecked(unit);
-        if (unit != NONE && (*(dword *)(object + 0x134) & 1))
+        if (unit != NONE && (((s_unit_record *)object)->state_flags & 1))
         {
             byte *game = (byte *)g_cutscene_globals;
             if (action->flags & 0x100)
@@ -2914,7 +2897,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
                 player_apply_unit_action(index, *(long *)(player + 0x2c), &current);
                 player_apply_action_to_unit(index, *(long *)(player + 0x2c), (byte const *)&current);
             }
-            else if (*(long *)(object + 0x12c) == NONE) unit_apply_idle_control(*(long *)(player + 0x2c));
+            else if (((s_unit_record *)object)->actor_index == NONE) unit_apply_idle_control(*(long *)(player + 0x2c));
         }
         else if (*(short *)(player + 0x28) != NONE)
         {

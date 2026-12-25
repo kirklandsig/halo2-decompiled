@@ -3,6 +3,8 @@
 // and the wind. They are one of the widget types an object can have. cloth_pool.cpp has their pool.
 
 #include "shader_storage.h"
+#include "render_globals_definition.h"
+#include "unit_record.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -167,9 +169,9 @@ void cloth_delete_if_owner_dead(long index)
 	if (object_index != NONE)
 	{
 		s_surface_object_header *header = surface_object_header(object_index);
-		byte *object = header->object;
+		s_object_common_datum *object = (s_object_common_datum *)header->object;
 		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->has_died) &&
-			(real)(g_game_time_globals->game_time - *(long *)(object + 0xbc)) * g_game_time_globals->rate > 10.0f)
+			(real)(g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->rate > 10.0f)
 			object_widget_delete(object_index, index);
 	}
 }
@@ -189,8 +191,8 @@ bool cloth_is_visible(long index)
 	s_surface_object_header *header = surface_object_header(root);
 	if (!header->inactive && g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
 	{
-		byte *object = header->object;
-		if (player_get_index(g_render_view_storage.view_context.local_user) == *(long *)(object + 0x13c))
+		s_unit_record *object = (s_unit_record *)header->object;
+		if (player_get_index(g_render_view_storage.view_context.local_user) == object->controlling_player)
 			result = false;
 	}
 	return result;
@@ -248,8 +250,8 @@ bool cloth_place_on_object(long object_index, long index)
 	bool result = cloth_choose_attachments(index);
 	if (result)
 	{
-		byte *object = surface_object_header(object_index)->object;
-		point3f origin = *(point3f *)(object + 0x30);
+		s_object_common_datum *object = (s_object_common_datum *)surface_object_header(object_index)->object;
+		point3f origin = object->bounds_center;
 		for (long i = 0; i < definition->vertex_count; ++i)
 		{
 			point3f *source = &definition->vertices[i].position;
@@ -349,8 +351,8 @@ void cloth_follow_object(long index)
 {
 	s_surface_record *record = surface_record(index);
 	s_surface_definition *definition = surface_definition(record);
-	byte *object = surface_object_header(record->object_index)->object;
-	point3f origin = *(point3f *)(object + 0x30);
+	s_object_common_datum *object = (s_object_common_datum *)surface_object_header(record->object_index)->object;
+	point3f origin = object->bounds_center;
 	vector3f delta;
 	vector3d_from_points3d(&origin, &record->origin, &delta);
 	if (length_sq3f(&delta) > 0.1600000113248825f)
@@ -549,7 +551,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	shader_inputs_set_context(lighting);
 	vertex_compression_set_constants(0, 0);
 	material_pass_select(tag_index, group, ((byte *)context)[4], variant, pass);
-	long material_index = tag_index == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag_index;
+	long material_index = tag_index == NONE ? render_globals_get()->default_material.tag_index : tag_index;
 	byte *reference;
 	dword kind = *(dword *)&g_tag_instances[(short)material_index];
 	if (kind == 0x5052544d || kind == 0x70727433)

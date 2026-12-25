@@ -4,6 +4,8 @@
 // More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "object_markers.h"
@@ -2641,7 +2643,7 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	else
 		((s_weapon_item_flags_view *)weapon)->ignores_impulses = false;
 	if (!TEST_FIELD_BIT(placement->flags.at_rest))
-		*(real *)((byte *)weapon + 0x6c) += 0.05f;
+		((s_object_common_datum *)weapon)->position.z += 0.05f;
 	return weapon_index;
 }
 
@@ -3351,7 +3353,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         {
             if (unit_get_player_index(unit_index) != NONE)
             {
-                long player_slot = *(short *)(g_player_records->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c + 0x28);
+                long player_slot = PLAYER_DATUM_AT(unit_get_player_index(unit_index))->user_index;
                 if (player_slot != NONE)
                 {
                     real value = curve_evaluate_transition(WEAPON_REAL_AT(barrel, 0x20), WEAPON_SHORT_AT(barrel_definition, 0xc0));

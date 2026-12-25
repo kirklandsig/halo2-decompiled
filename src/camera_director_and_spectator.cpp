@@ -4,6 +4,8 @@
    shader pass, constants and quads), the texture for movie frames and a test for held gamepad buttons. */
 
 #include "shader_cache.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "render_state_cache.h"
 #include "projection_storage.h"
 
@@ -638,7 +640,7 @@ PRIVATE __forceinline dword camera_spectator_target_is_biped(byte const *object)
 
 PRIVATE __forceinline bool camera_target_has_fall_flag(byte const *object)
 {
-	return (bool)(((dword)*(word *)(object + 0x348) >> 15) & 1);
+	return (bool)(((dword)((s_biped_record *)object)->biped_flags >> 15) & 1);
 }
 
 PRIVATE __forceinline point3f const *camera_spectator_get_root_position(long object_index)
@@ -760,9 +762,9 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	if (observer->player_index != NONE)
 	{
 		s_player *player = camera_spectator_get_player(observer->player_index);
-		if (*(long *)((byte *)player + 0x24) != NONE)
+		if (((s_player_datum *)player)->controller_index != NONE)
 		{
-			short slot = (short)*(long *)((byte *)player + 0x24);
+			short slot = (short)((s_player_datum *)player)->controller_index;
 			s_input_state *gamepad = camera_get_gamepad_state(slot);
 			if (gamepad && gamepad->values[0] == 1)
 			{

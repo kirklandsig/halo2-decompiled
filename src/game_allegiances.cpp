@@ -393,7 +393,7 @@ PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator)
 	{
 		prop = prop_get(index);
 		iterator->index = index;
-		iterator->next = *(long *)((byte *)prop + 0x14);
+		iterator->next = prop->next_index;
 	}
 	return prop;
 }

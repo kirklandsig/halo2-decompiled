@@ -3,6 +3,7 @@
    cover, and the check whether the target can be reached from there. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "ai_actor.h"
 #include "props.h"
 #include "actor_shared_records.h"
@@ -42,7 +43,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
     bool result = true;
     s_object_marker cover_markers[32];
     short marker_indices[32];
-    if (!*(bool *)((byte *)actor + 0x3c) && actor->has_reached_firing_position)
+    if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
         has_cover_markers = actor_collect_object_cover_positions(actor_index, &target_state->position, cover_markers, marker_indices);
     s_prop_search search;
     memset(&search, 0, sizeof(search));

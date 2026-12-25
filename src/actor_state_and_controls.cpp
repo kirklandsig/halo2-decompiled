@@ -3,6 +3,8 @@
    throw a grenade, its alert state, whether it is active, and the orders of its squad. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "object_datum.h"
 #include "ai_actor.h"
 #include "unit_requests.h"
 #include <string.h>
@@ -131,7 +133,7 @@ void actor_set_alert_state(long actor_index, short mode)
 			break;
 		}
 		actor->alert_state = mode;
-		*(long *)actor->alert_decay_ticks = 0;
+		actor->alert_decay_ticks = 0;
 	}
 }
 
@@ -152,7 +154,7 @@ bool actor_request_grenade_throw(long actor_index)
 	bool result = false;
 	if (unit_request_simple(0x16, actor->unit_index))
 	{
-		*(long *)((byte *)actor + 0x7c8) = g_game_time_globals->game_time;
+		actor->last_throw_time = g_game_time_globals->game_time;
 		result = true;
 	}
 	return result;
@@ -234,7 +236,7 @@ bool actor_can_activate(long actor_index)
 	}
 	else
 	{
-		long perception_index = *(long *)((byte *)actor + 0x1c);
+		long perception_index = actor->perception_index;
 		if (perception_index != NONE)
 		{
 			long object_index = perception_get(perception_index)->object_index;
@@ -276,7 +278,7 @@ bool actor_change_activation(long actor_index, bool active)
   else
   {
    actor->receives_updates = false;
-   *(long *)((byte *)actor + 0x10) = g_game_time_globals->game_time;
+   actor->deactivation_time = g_game_time_globals->game_time;
    --*(short *)((byte *)g_ai_shared_state + 0x36a);
   }
  }
@@ -294,7 +296,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
  {
   if (actor->is_swarm)
   {
-   long perception_index = *(long *)actor->perception_index;
+   long perception_index = actor->perception_index;
    if (perception_index != NONE)
    {
     long object_index = perception_get(perception_index)->object_index;
@@ -304,7 +306,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
      long current = object_index;
      byte *links = object->controller_type == 0 ? (byte *)object + object->link_offset : NULL;
      object_index = links ? *(long *)(links + 0xc) : NONE;
-     long cluster = *(short *)((byte *)actor_query_object(actor_query_root(current)) + 0x2c);
+     long cluster = ((s_object_common_datum *)actor_query_object(actor_query_root(current)))->location.cluster_index;
      if (cluster == NONE)
       continue;
      result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
@@ -316,7 +318,7 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
   }
   else
   {
-   long cluster = *(short *)((byte *)actor_query_object(object_get_root(actor->unit_index)) + 0x2c);
+   long cluster = ((s_object_common_datum *)actor_query_object(object_get_root(actor->unit_index)))->location.cluster_index;
    if (cluster != NONE)
     result = (clusters[cluster >> 5] & (1 << (cluster & 31))) != 0;
   }
@@ -358,8 +360,8 @@ void actor_apply_squad_orders(long actor_index, const s_actor_options *options)
  *((bool *)actor + 0x223) = second;
  actor_toggle_unit_cloaking(*index_reference, first);
  if (*((bool *)actor + 0x224) && actor->vehicle_index != NONE &&
-  actor->unit_index != NONE && *(long *)((byte *)actor + 0x858) == NONE)
+  actor->unit_index != NONE && actor->first_command_script_index == NONE)
   unit_request_by_type(actor->unit_index, 0x1d);
- if (*(long *)((byte *)actor + 0x3f4) != NONE)
+ if (actor->location_record_index != NONE)
   dynamic_firing_points_set_owner(*index_reference, NONE);
 }

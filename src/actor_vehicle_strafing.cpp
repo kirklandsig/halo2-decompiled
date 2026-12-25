@@ -4,6 +4,8 @@
    forward throttle before clamping are at +0x65c and +0x660. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "path_obstacles_and_smoothing.h"
@@ -63,7 +65,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 	point2f const *desired_direction, vector3f *facing_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_vehicle_yaw_limits const *limits = (s_actor_vehicle_yaw_limits const *)actor_get_character_vehicle_entry(actor_index, *(long *)object_get(object_index));
+	s_actor_vehicle_yaw_limits const *limits = (s_actor_vehicle_yaw_limits const *)actor_get_character_vehicle_entry(actor_index, ((s_object_common_datum *)object_get(object_index))->definition_index);
 	real desired_yaw = vector2f_signed_angle_between((vector2f const *)current_facing, (vector2f const *)desired_direction);
 	desired_yaw += yaw_offset;
 	if (limits->yaw_scale > 0.0f)
@@ -73,7 +75,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 		desired_yaw = -yaw_limit;
 	else if (desired_yaw > yaw_limit)
 		desired_yaw = yaw_limit;
-	yaw_offset = desired_yaw - *(real *)((byte *)actor + 0x654);
+	yaw_offset = desired_yaw - actor->previous_yaw;
 	yaw_limit = 6.2831854820251465f;
 	if (limits->maximum_yaw_change > 0.0f)
 		yaw_limit = limits->maximum_yaw_change * 0.01745329238474369f;
@@ -81,11 +83,11 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 		yaw_offset = -yaw_limit;
 	else if (yaw_offset > yaw_limit)
 		yaw_offset = yaw_limit;
-	yaw_offset += *(real *)((byte *)actor + 0x654);
+	yaw_offset += actor->previous_yaw;
 	vector3f turned_direction;
 	vector3f flat_facing = { current_facing->x, current_facing->y, 0.0f };
 	actor_vehicle_rotate_direction(&flat_facing, g_real_math_up3d, yaw_offset, &turned_direction);
-	*(real *)((byte *)actor + 0x65c) = yaw_offset;
+	actor->steering_yaw = yaw_offset;
 	*facing_out = turned_direction;
 }
 
@@ -96,14 +98,14 @@ void actor_vehicle_face_aim(long actor_index, long object_index, point2f const *
 {
 	s_actor_view *actor = actor_get(actor_index);
 	vector3f desired_direction;
-	if (*(bool *)((byte *)actor + 0x5d1))
+	if (actor->movement_aiming_valid)
 	{
-		desired_direction = *(vector3f *)((byte *)actor + 0x5f8);
+		desired_direction = actor->movement_aiming_direction;
 		desired_direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&desired_direction) != 0.0f)
 			goto turn;
 	}
-	desired_direction = *(vector3f *)((byte *)actor + 0x290);
+	desired_direction = actor->forward;
 turn:
 	actor_vehicle_turn_toward(actor_index, object_index, 0.0f, current_facing, (point2f *)&desired_direction, facing_out);
 }
@@ -150,70 +152,70 @@ __forceinline real actor_vehicle_normalize_heading(vector3f *heading)
 void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
 {
-	byte *actor = (byte *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
-	long tag_index = *(long *)object;
+	long tag_index = ((s_object_common_datum *)object)->definition_index;
 	byte const *settings = (byte const *)actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool should_jump = false;
 	bool has_next_direction = false;
 	bool is_last_waypoint = true;
 	vector3f direction;
-	*(bool *)(actor + 0x6d1) = false;
+	actor->can_look_freely = false;
 	if (pass == 0)
 	{
-		*(real *)(actor + 0x654) = *(real *)(actor + 0x65c);
-		*(real *)(actor + 0x658) = *(real *)(actor + 0x660);
+		actor->previous_yaw = actor->steering_yaw;
+		actor->previous_strafing_throttle = actor->forward_throttle;
 	}
 	if (object->type == 1)
 	{
 		// Airborne vehicles request a jump and stop driving. Below 0.7 traction, grounded vehicles
 		// also request a jump and move into the lean if the up vector's vertical component is below 0.8.
-		if (*(byte *)((byte *)object + 0x34c) > 0)
+		if (((s_vehicle_record *)object)->airborne_ticks > 0)
 		{
 			should_jump = true;
-			*(bool *)(actor + 0x5d0) = false;
+			actor->is_moving = false;
 		}
-		else if (0.7f > *(real *)((byte *)object + 0x370))
+		else if (0.7f > ((s_vehicle_record *)object)->unknown370)
 		{
 			should_jump = true;
-			if (0.8f > *(real *)((byte *)object + 0x84))
+			if (0.8f > ((s_object_common_datum *)object)->up.k)
 			{
-				direction = *(vector3f *)((byte *)object + 0x7c);
+				direction = ((s_object_common_datum *)object)->up;
 				direction.k = 0.0f;
 				if (vector3f_normalize_get_length(&direction) > 0.0f)
 				{
-					*(bool *)(actor + 0x5d0) = true;
-					vector3f_scale(&direction, 3.0f, (vector3f *)(actor + 0x5ec));
+					actor->is_moving = true;
+					vector3f_scale(&direction, 3.0f, (vector3f *)((byte *)actor + 0x5ec));
 				}
 				else
-					*(bool *)(actor + 0x5d0) = false;
+					actor->is_moving = false;
 			}
 		}
 	}
 	point3f position;
 	object_get_world_position(object_index, &position);
-	vector3f forward = *(vector3f *)(actor + 0x290);
+	vector3f forward = actor->forward;
 	if (actor_vehicle_normalize_heading(&forward) == 0.0f)
 		forward = *g_real_math_forward3d;
-	if (*(bool *)(actor + 0x44d))
-		*(bool *)(actor + 0x6d2) = true;
+	if (actor->requests_precise_facing)
+		actor->requires_precise_facing = true;
 	vector3f path_direction = *waypoint_offset;
 	if (actor_vehicle_normalize_heading(&path_direction) == 0.0f)
-		*(bool *)(actor + 0x5d0) = false;
+		actor->is_moving = false;
 	real distance = magnitude3d(waypoint_offset);
 	vector3f throttle = *g_real_math_zero_vector3d;
 	vector3f left = {-forward.j, forward.i, 0.0f};
 	vector3f facing;
 	copy_vector(&facing, &forward);
 	if (!settings)
-		*(real *)(actor + 0x660) = 0.0f;
-	else if (*(bool *)(actor + 0x5d0) && !*(bool *)(actor + 0x5d2))
+		actor->forward_throttle = 0.0f;
+	else if (actor->is_moving && !actor->has_reached_waypoint)
 	{
 		vector3f next_direction;
 		bool arrived = actor_has_reached_waypoint(actor_index, object_index, &position, distance, &is_last_waypoint, &has_next_direction, &next_direction);
 		if (arrived)
 		{
-			*(real *)(actor + 0x660) = 0.0f;
+			actor->forward_throttle = 0.0f;
 			actor_vehicle_face_aim(actor_index, object_index, (point2f *)&forward, &facing);
 			*reached_waypoint = true;
 		}
@@ -226,19 +228,19 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 					has_next_direction = false;
 			}
 			real goal_facing_distance = *(real *)(settings + 0x44);
-			bool faces_aim = *(bool *)(actor + 0x5d1);
+			bool faces_aim = actor->movement_aiming_valid;
 			// Ignore aim when its horizontal projection along the path exceeds half the full distance.
 			// For level travel and a horizontal aim this means an angle under 60 degrees.
-			if (faces_aim && dot_product2d((vector2f const *)(actor + 0x5f8), (vector2f const *)waypoint_offset) / distance > 0.5)
+			if (faces_aim && dot_product2d((vector2f const *)((byte *)actor + 0x5f8), (vector2f const *)waypoint_offset) / distance > 0.5)
 				faces_aim = false;
 			vector3f movement;
 			short travel_mode;
-			if (!faces_aim && !(goal_facing_distance > distance && *(bool *)(actor + 0x4d5)))
+			if (!faces_aim && !(goal_facing_distance > distance && actor->has_facing_override))
 			{
 				facing = *waypoint_offset;
 				facing.k = 0.0f;
 				if (vector3f_normalize_get_length(&facing) == 0.0f)
-					copy_vector(&facing, (vector3f *)(actor + 0x290));
+					copy_vector(&facing, (vector3f *)((byte *)actor + 0x290));
 				travel_mode = 1;
 			}
 			else
@@ -246,13 +248,13 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				direction = *waypoint_offset;
 				travel_mode = 0;
 				if (faces_aim)
-					facing = *(vector3f *)(actor + 0x5f8);
-				else if (*(bool *)(actor + 0x4d5))
-					facing = *(vector3f *)(actor + 0x4d8);
+					facing = actor->movement_aiming_direction;
+				else if (actor->has_facing_override)
+					facing = actor->goal_facing;
 				direction.k = 0.0f;
 				facing.k = 0.0f;
 				if (vector3f_normalize_get_length(&facing) == 0.0f)
-					copy_vector(&facing, (vector3f *)(actor + 0x290));
+					copy_vector(&facing, (vector3f *)((byte *)actor + 0x290));
 				if (vector3f_normalize_get_length(&direction) == 0.0f)
 					direction = facing;
 				planar_vector_in_forward_frame(&direction, &forward, &movement);
@@ -260,7 +262,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			}
 			s_obstacle_list obstacle_list;
 			s_obstacle_list *obstacles = &obstacle_list;
-			bool ignore_obstacles = *(bool *)(actor + 0x478);
+			bool ignore_obstacles = actor->ignores_obstacles;
 			if (ignore_obstacles)
 				obstacles = NULL;
 			else
@@ -279,7 +281,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			if (travel_mode == 1)
 			{
 				actor_update_path_location(actor_index);
-				if (*(bool *)(actor + 0x278) && *(long *)(actor + 0x28c) != NONE)
+				if (actor->has_cached_location && actor->location.sector_index != NONE)
 				{
 					s_actor_vehicle_turn turn;
 					real local_angle = vector2f_angle_between((vector2f *)&forward, (vector2f *)&path_direction);
@@ -304,10 +306,10 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			real turn_adjustment = 0.0f;
 			if (has_next_direction && travel_mode == 1)
 			{
-				long path_index = *(char *)(actor + 0x53a);
+				long path_index = actor->path_index;
 				long path_offset = path_index * 0x1c;
 				turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
-					(point2f const *)(actor + 0x548 + path_offset),
+					(point2f const *)((byte *)actor + 0x548 + path_offset),
 					(point2f const *)&position, (point2f const *)&next_direction, obstacles);
 			}
 			actor_vehicle_turn_toward(actor_index, object_index, turn_adjustment, (point2f *)&forward, (point2f *)&facing, &facing);
@@ -318,9 +320,9 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			{
 				real speed_scale = actor_get_path_speed_scale(actor_index, object_index, (point2f *)&position, (vector2f *)&path_direction,
 					(vector2f *)&facing, (vector2f *)&forward, has_next_direction ? (vector2f *)&next_direction : NULL, distance, travel_mode != 1);
-				real facing_speed = *(real *)((byte *)object + 0x90) * facing.k;
-				facing_speed += *(real *)((byte *)object + 0x8c) * facing.j;
-				facing_speed += *(real *)((byte *)object + 0x88) * facing.i;
+				real facing_speed = ((s_object_common_datum *)object)->linear_velocity.k * facing.k;
+				facing_speed += ((s_object_common_datum *)object)->linear_velocity.j * facing.j;
+				facing_speed += ((s_object_common_datum *)object)->linear_velocity.i * facing.i;
 				real full_throttle_speed = *(real *)(settings + 0x68);
 				real correction_gain;
 				if (full_throttle_speed > 0.0f)
@@ -333,13 +335,13 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				throttle_scale = (speed_scale - facing_speed / full_throttle_speed) * correction_gain + speed_scale;
 				if (throttle_scale > 0.0f && *(real *)(settings + 0x60) > 0.0f)
 				{
-					real throttle_change = throttle_scale - *(real *)(actor + 0x658);
+					real throttle_change = throttle_scale - actor->previous_strafing_throttle;
 					if (throttle_change > *(real *)(settings + 0x60))
 						throttle_change = *(real *)(settings + 0x60);
-					throttle_scale = *(real *)(actor + 0x658) + throttle_change;
+					throttle_scale = actor->previous_strafing_throttle + throttle_change;
 				}
 				real new_speed = 0.0f > throttle_scale ? 0.0f : throttle_scale;
-				*(real *)(actor + 0x660) = new_speed;
+				actor->forward_throttle = new_speed;
 				if (-*(real *)(settings + 0x50) > throttle_scale)
 					throttle_scale = -*(real *)(settings + 0x50);
 				else if (throttle_scale > *(real *)(settings + 0x50))
@@ -353,18 +355,18 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			throttle.j = actor_vehicle_clamp_input(throttle.j);
 			throttle.k = actor_vehicle_clamp_input(throttle.k);
 			*is_blocked_out = false;
-			*(short *)(actor + 0x664) = travel_mode;
+			actor->travel_mode = travel_mode;
 		}
 	}
 	else
 	{
-		*(real *)(actor + 0x660) = 0.0f;
+		actor->forward_throttle = 0.0f;
 		actor_vehicle_face_aim(actor_index, object_index, (point2f *)&forward, &facing);
 	}
 	*movement_axis_out = 0;
 	copy_vector(facing_out, &facing);
 	*throttle_out = throttle;
-	if (*is_blocked_out || !*(bool *)(actor + 0x5d0))
+	if (*is_blocked_out || !actor->is_moving)
 		actor_set_boost(actor_index, false);
 	if (should_jump)
 		actor_request_jump(actor_index);

@@ -3,6 +3,7 @@
    reaches, then the geometry instances, objects and lights in them, and hands the clusters and instances to
    the list of visible geometry. */
 #include "object_masks_storage.h"
+#include "object_tag_definitions.h"
 #include "material_records_storage.h"
 #include "light_visibility_storage.h"
 #include "partition_colliding_storage.h"
@@ -512,12 +513,12 @@ void visibility_move_lit_models_first(s_bit_vector_pool *data)
 		{
 			continue;
 		}
-		byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-		if (!definition || *(long *)(definition + 0x38) == NONE)
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		if (!definition || definition->model_tag_index == NONE)
 		{
 			continue;
 		}
-		byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+		byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 		if (!model || *(long *)(model + 4) == NONE)
 		{
 			continue;

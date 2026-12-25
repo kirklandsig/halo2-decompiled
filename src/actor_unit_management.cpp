@@ -4,6 +4,8 @@
    are gone. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "squads.h"
 #include "props.h"
 #include "ai_actor.h"
@@ -141,7 +143,7 @@ void __stdcall actor_unlink_from_unit(long actor_index)
 	long unit_index = actor->unit_index;
 	if (unit_index != NONE)
 	{
-		*(long *)((byte *)ai_object_get(unit_index) + 0x12c) = NONE;
+		((s_unit_record *)ai_object_get(unit_index))->actor_index = NONE;
 		actor->unit_index = NONE;
 		unit_set_active(unit_index, false);
 	}
@@ -155,7 +157,7 @@ void actor_take_control(long actor_index, long unit_index)
 	long const *unit_reference = &unit_index;
 	s_actor_view *actor = actor_get(actor_index);
 	s_ai_object *unit = ai_object_get(*unit_reference);
-	long old_actor = *(long *)((byte *)unit + 0x12c);
+	long old_actor = ((s_unit_record *)unit)->actor_index;
 	if (old_actor != actor_index)
 	{
 		if (old_actor != NONE)
@@ -163,7 +165,7 @@ void actor_take_control(long actor_index, long unit_index)
 		if (actor->unit_index != NONE)
 			actor_unlink_from_unit(actor_index);
 		actor->unit_index = *unit_reference;
-		*(long *)((byte *)unit + 0x12c) = actor_index;
+		((s_unit_record *)unit)->actor_index = actor_index;
 		unit_set_active(*unit_reference, true);
 	}
 }
@@ -309,7 +311,7 @@ long actor_choose_character_variant(long tag_index)
 		s_actor_view *actor;
 		while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
 		{
-			if (*(long *)((byte *)actor + 0x54) == tag_index && actor->unit_index != NONE)
+			if (actor->character_index == tag_index && actor->unit_index != NONE)
 			{
 				signed char variant = *((signed char *)ai_object_get(actor->unit_index) + 0xb1);
 				if (variant >= 0 && variant < 64)
@@ -353,9 +355,9 @@ void actor_assign_allegiance(long actor_index, short team)
  s_actor_view *actor = actor_get(actor_index);
  actor->team = team;
  if (actor->is_swarm)
-  swarm_set_team(*(long *)actor->perception_index, team);
+  swarm_set_team(actor->perception_index, team);
  else if (actor->unit_index != NONE)
-  *(short *)((byte *)ai_object_get(actor->unit_index) + 0x138) = team;
+  ((s_unit_record *)ai_object_get(actor->unit_index))->team = team;
 }
 
 // Stops all active actors when the ai is switched off: units get neutral controls, and the creatures of
@@ -368,8 +370,8 @@ void actor_on_ai_disabled(void)
  while (actor_iterator_advance(&iterator))
  {
   s_actor_view *actor = actor_get(iterator.actor_index);
-  if (actor->is_swarm && *(long *)actor->perception_index != NONE)
-   swarm_reset_orientations(*(long *)actor->perception_index);
+  if (actor->is_swarm && actor->perception_index != NONE)
+   swarm_reset_orientations(actor->perception_index);
   else
    actor_neutralize_unit_controls(actor->unit_index);
   actor->needs_reactivation = 1;
@@ -386,7 +388,7 @@ void actor_release_position_claims(long actor_index, bool conditional)
  actor_claim_firing_position(actor_index, g_firing_position_none);
  if (actor->goal_type == 4 || actor->goal_type == 5 || actor->goal_type == 6)
  {
-  if (!conditional || (*(word *)((byte *)actor + 0x4ba) & 0x8000))
+  if (!conditional || (actor->goal_object_salt & 0x8000))
    actor_reset_movement_goal(actor_index);
  }
  byte *entry = (byte *)actor + 0x402;
@@ -413,10 +415,10 @@ void actor_release_position_claims(long actor_index, bool conditional)
 void actor_on_prop_removed(long actor_index, long object_index)
 {
  s_actor_view *actor = actor_get(actor_index);
- if (*(long *)((byte *)actor + 0x338) == object_index)
-  *(long *)((byte *)actor + 0x338) = NONE;
- if (*(long *)((byte *)actor + 0x32c) == object_index)
-  *(long *)((byte *)actor + 0x32c) = NONE;
+ if (actor->prop_index == object_index)
+  actor->prop_index = NONE;
+ if (actor->highest_threat_prop_index == object_index)
+  actor->highest_threat_prop_index = NONE;
  if (actor->threat_prop_index == object_index)
   actor->threat_prop_index = NONE;
  if (actor->hazard_prop_index == object_index)
@@ -424,28 +426,28 @@ void actor_on_prop_removed(long actor_index, long object_index)
   actor->hazard_prop_index = NONE;
   actor->hazard_type = 0;
  }
- if (*(short *)((byte *)actor + 0x722) == 1 && *(long *)((byte *)actor + 0x724) == object_index)
+ if (actor->target_type == 1 && actor->target_prop_ref_index == object_index)
  {
-  *(long *)((byte *)actor + 0x724) = NONE;
-  *(short *)((byte *)actor + 0x722) = 0;
+  actor->target_prop_ref_index = NONE;
+  actor->target_type = 0;
  }
- if (*(long *)((byte *)actor + 0x7e0) == object_index)
-  *(long *)((byte *)actor + 0x7e0) = NONE;
+ if (actor->grenade_target_prop_index == object_index)
+  actor->grenade_target_prop_index = NONE;
  if (actor->surprise_prop_index == object_index)
   actor->surprise_prop_index = NONE;
- if (actor->goal_type == 7 && *(long *)((byte *)actor + 0x4b8) == object_index)
+ if (actor->goal_type == 7 && actor->goal_object_index == object_index)
  {
   actor->goal_type = 0;
   actor->target_object_index = NONE;
  }
- if (*(short *)((byte *)actor + 0x688) == 1 && *(long *)((byte *)actor + 0x68c) == object_index)
-  *(long *)((byte *)actor + 0x68c) = NONE;
- if (*(short *)((byte *)actor + 0x6a0) == 1 && *(long *)((byte *)actor + 0x6a4) == object_index)
-  *(long *)((byte *)actor + 0x6a4) = NONE;
- if (*(short *)((byte *)actor + 0x6b0) == 1 && *(long *)((byte *)actor + 0x6b4) == object_index)
-  *(long *)((byte *)actor + 0x6b4) = NONE;
- if (actor->is_swarm && *(long *)actor->perception_index != NONE)
-  swarm_forget_prop(*(long *)actor->perception_index, object_index);
+ if (actor->override_direction_type == 1 && actor->override_target_index == object_index)
+  actor->override_target_index = NONE;
+ if (actor->idle_aiming_direction_type == 1 && actor->idle_aiming_object_index == object_index)
+  actor->idle_aiming_object_index = NONE;
+ if (actor->idle_looking_direction_type == 1 && actor->idle_looking_object_index == object_index)
+  actor->idle_looking_object_index = NONE;
+ if (actor->is_swarm && actor->perception_index != NONE)
+  swarm_forget_prop(actor->perception_index, object_index);
  for (short i = 0; i <= actor->current; ++i)
  {
   s_slot *slot = &actor->slots[i];
@@ -471,15 +473,15 @@ struct s_node_view;
 void actor_clear_bsp_locations(long actor_index)
 {
  s_actor_view *actor = actor_get(actor_index);
- location_make_empty(&((s_actor_datum *)actor)->location);
- actor->has_cached_location[0] = 0;
+ location_make_empty(&actor->object_location);
+ actor->cached_location_flag = 0;
  actor->location.sector_index = NONE;
  actor_reset_state(actor_index);
  if (actor->goal_type == 2)
   actor->goal_sector_index = NONE;
- *(long *)((byte *)actor + 0x4fc) = NONE;
- if (actor->is_swarm && ((s_actor_datum *)actor)->perception_index != NONE)
-  swarm_creatures_clear_index20(((s_actor_datum *)actor)->perception_index);
+ actor->unknown4fc = NONE;
+ if (actor->is_swarm && actor->perception_index != NONE)
+  swarm_creatures_clear_index20(actor->perception_index);
  for (short i = 0; i <= actor->current; ++i)
  {
   t_slot_proc callback = g_actor_behavior_handler_table[actor->slots[i].type]->on_bsp_locations_cleared;
@@ -522,7 +524,7 @@ void actor_reassign_squad_membership(long actor_index, short squad_index)
  actor_release_position_claims(actor_index, false);
  if (*((byte *)actor + 0xa))
   actor_remove_from_unassigned_list(actor_index);
- else if (*(long *)((byte *)actor + 0x30) != NONE)
+ else if (actor->squad_index != NONE)
   squad_remove_actor(actor_index, false);
  if (actor_can_activate(actor_index))
  {
@@ -533,7 +535,7 @@ void actor_reassign_squad_membership(long actor_index, short squad_index)
   }
  }
  else
-  *(long *)((byte *)actor + 0x34) = squad_index;
+  actor->previous_squad_index = squad_index;
  actor_add_to_unassigned_list(actor_index);
 }
 
@@ -549,30 +551,30 @@ void actor_on_object_deleted(long actor_index, long object_index)
   actor->vehicle_index = NONE;
   *((byte *)actor + 0x266) = 0;
   *((byte *)actor + 0x267) = 0;
-  *(short *)((byte *)actor + 0x270) = 0;
+  actor->steering_mode = 0;
  }
  if (actor->weapon_holder_index == *object_reference)
  {
   actor->weapon_holder_index = NONE;
   actor->is_gunner = 0;
  }
- if (*(long *)((byte *)actor + 0x5ac) == *object_reference)
+ if (actor->blocking_object_index == *object_reference)
  {
-  *(long *)((byte *)actor + 0x5ac) = NONE;
-  *(short *)((byte *)actor + 0x5b0) = NONE;
+  actor->blocking_object_index = NONE;
+  actor->obstacle_action = NONE;
  }
- if (*(long *)((byte *)actor + 0x348) == *object_reference)
-  *(long *)((byte *)actor + 0x348) = NONE;
- if (*(long *)((byte *)actor + 0x300) == *object_reference)
+ if (actor->sight_blocker_index == *object_reference)
+  actor->sight_blocker_index = NONE;
+ if (actor->transition_object_index == *object_reference)
  {
-  *(long *)((byte *)actor + 0x300) = NONE;
-  *(short *)((byte *)actor + 0x304) = 0;
+  actor->transition_object_index = NONE;
+  actor->transition_memory_ticks = 0;
  }
- if (*(long *)((byte *)actor + 0x2e8) == *object_reference)
-  *(long *)((byte *)actor + 0x2e8) = NONE;
- if (*(long *)((byte *)actor + 0x7e4) == *object_reference)
-  *(long *)((byte *)actor + 0x7e4) = NONE;
- if (*(long *)((byte *)actor + 0x3f8) == *object_reference)
+ if (actor->last_vehicle_index == *object_reference)
+  actor->last_vehicle_index = NONE;
+ if (actor->grenade_target_vehicle_index == *object_reference)
+  actor->grenade_target_vehicle_index = NONE;
+ if (actor->location_record_owner_index == *object_reference)
   dynamic_firing_points_set_owner(actor_index, NONE);
  for (short i = 0; i <= actor->current; ++i)
  {
@@ -622,7 +624,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 			owner->memory[memory_index].type = NONE;
 		}
 	}
-	if (actor->is_unassigned[0])
+	if (actor->unassigned_flag)
 		actor_remove_from_unassigned_list(actor_index);
 	else
 		squad_remove_actor(actor_index, value);
@@ -645,8 +647,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 	prop_iterator.index = NONE;
 	while ((prop = data_iterator_next_inlined(&prop_iterator)) != NULL)
 	{
-		if (*(long *)(prop + 0x1c) == actor_index)
-			*(long *)(prop + 0x1c) = NONE;
+		if (((s_ai_prop *)prop)->actor_index == actor_index)
+			((s_ai_prop *)prop)->actor_index = NONE;
 	}
 	s_actor_iterator iterator;
 	actor_iterator_initialize(&iterator, false);
@@ -657,21 +659,21 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 			actor_on_actor_removed(iterator.actor_index, actor_index);
 	}
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	if (*(long *)((byte *)actor + 0x3f4) != NONE)
+	if (actor->location_record_index != NONE)
 		dynamic_firing_points_detach_actor(actor_index);
 	if (actor->is_swarm)
 	{
-		if (*(long *)((byte *)actor + 0x1c) != NONE)
+		if (actor->perception_index != NONE)
 			swarm_leader_detach(actor_index);
 	}
 	else
 	{
 		if (actor->unit_index != NONE)
 		{
-			byte *unit = (byte *)ai_object_get(actor->unit_index);
+			s_biped_record *unit = (s_biped_record *)ai_object_get(actor->unit_index);
 			/* The biped keeps the character index after its controller is removed. */
-			if (*(byte *)(unit + 0xaa) == 0)
-				*(long *)(unit + 0x3d8) = actor->character_index;
+			if (unit->object_type == 0)
+				unit->character_definition_index = actor->character_index;
 		}
 		actor_unlink_from_unit(actor_index);
 	}
@@ -702,7 +704,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 	if (actor_view->receives_updates)
 	{
 		actor_view->receives_updates = false;
-		*(long *)((byte *)actor_view + 0x10) = g_game_time_globals->game_time;
+		actor_view->deactivation_time = g_game_time_globals->game_time;
 		--*(short *)((byte *)g_ai_shared_state + 0x36a);
 	}
 	record_pool_release(g_actors, actor_index);
@@ -743,7 +745,7 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 			short entry_team = 0;
 			if (resolved_squad != NONE)
 			{
-				byte *entry = *(byte **)((byte *)g_scenario + 0x164) + (resolved_squad & 0xffff) * 0x74;
+				byte *entry = g_scenario->squad_data + (resolved_squad & 0xffff) * 0x74;
 				if (entry)
 					entry_team = *(short *)(entry + 0x24);
 			}
@@ -758,9 +760,9 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 				squad[0x76] = (byte)actor->team;
 			actor->activity_mode = *flag_reference ? 0 : 3;
 			actor_refresh_movement_state(actor_index);
-			if (*(short *)((byte *)actor + 0x254) == NONE)
+			if (actor->object_location.cluster_index == NONE)
 			{
-				if (*(long *)((byte *)actor + 0x1c) != NONE)
+				if (actor->perception_index != NONE)
 					swarm_leader_detach(actor_index);
 				actor_release_and_unlink(actor_index, 0);
 				actor_index = NONE;
@@ -804,7 +806,7 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 			short entry_team = 0;
 			if (squad_index != NONE)
 			{
-				byte *entry = *(byte **)((byte *)g_scenario + 0x164) + (squad_index & 0xffff) * 0x74;
+				byte *entry = g_scenario->squad_data + (squad_index & 0xffff) * 0x74;
 				if (entry)
 					entry_team = *(short *)(entry + 0x24);
 			}
@@ -819,9 +821,9 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 				squad[0x76] = (byte)actor->team;
 			actor->activity_mode = *flag_reference ? 0 : 3;
 			actor_refresh_movement_state(actor_index);
-			if (*(short *)((byte *)actor + 0x254) == NONE)
+			if (actor->object_location.cluster_index == NONE)
 			{
-				if (*(long *)((byte *)actor + 0x1c) != NONE)
+				if (actor->perception_index != NONE)
 					swarm_leader_detach(actor_index);
 				actor_release_and_unlink(actor_index, 0);
 				actor_index = NONE;

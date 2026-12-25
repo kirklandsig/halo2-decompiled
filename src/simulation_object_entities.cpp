@@ -5,6 +5,8 @@
    object_types_21_1.h. */
 
 #include "base_definitions.h"
+#include "projectile_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "object_types_21_2.h"
@@ -781,7 +783,7 @@ bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c,
 long c_weapon_type::v27(long a, long b, long c, long d)
 {
  long object_offset = (a & 0xffff) * 12;
- byte *object = *(byte **)(object_offset + g_object_headers->data + 8);
+ s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(object_offset + g_object_headers->data + 8));
  long result = ((c_item_type *)this)->c_item_type::v27(a, b & 0x7ff, 0x94, d);
  dword requested = b;
  s_object_view *updated_object = OBJECT(a);
@@ -790,7 +792,7 @@ long c_weapon_type::v27(long a, long b, long c, long d)
  {
   if (requested & 0x800)
   {
-   dword source_flags = *(word *)(object + 0x16c);
+   dword source_flags = *(word *)((byte *)object + 0x16c);
    byte flags = (byte)((source_flags >> 8) & 1);
    if (source_flags & 0x200) flags |= 2; else flags &= ~2;
    if (source_flags & 0x400) flags |= 4; else flags &= ~4;
@@ -801,30 +803,30 @@ long c_weapon_type::v27(long a, long b, long c, long d)
     result |= 0x800;
    }
   }
-  if ((requested & 0x1000) && *(short *)(d + 0x96) != *(short *)(object + 0x17e))
+  if ((requested & 0x1000) && *(short *)(d + 0x96) != *(short *)((byte *)object + 0x17e))
   {
-   *(short *)(d + 0x96) = *(short *)(object + 0x17e);
+   *(short *)(d + 0x96) = *(short *)((byte *)object + 0x17e);
    result |= 0x1000;
   }
  }
  if (requested & 0x2000)
  {
-  definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+  definition = g_tag_instances[object->definition_index & 0xffff].bytes;
   bool changed = false;
   bool force = !weapon_has_ammunition(a);
-  if (*(real *)(d + 0x9c) != *(real *)(object + 0x184) || force)
+  if (*(real *)(d + 0x9c) != *(real *)((byte *)object + 0x184) || force)
   {
-   *(real *)(d + 0x9c) = *(real *)(object + 0x184);
+   *(real *)(d + 0x9c) = *(real *)((byte *)object + 0x184);
    result |= 0x2000;
    changed = true;
   }
   if (*(long *)(definition + 0x2c0) > 0 &&
-   (*(short *)(d + 0x98) != *(short *)(object + 0x22c) ||
-    *(short *)(d + 0x9a) != *(short *)(object + 0x22a) || changed || force))
+   (*(short *)(d + 0x98) != *(short *)((byte *)object + 0x22c) ||
+    *(short *)(d + 0x9a) != *(short *)((byte *)object + 0x22a) || changed || force))
   {
-   *(real *)(d + 0x9c) = *(real *)(object + 0x184);
-   *(short *)(d + 0x98) = *(short *)(object + 0x22c);
-   *(short *)(d + 0x9a) = *(short *)(object + 0x22a);
+   *(real *)(d + 0x9c) = *(real *)((byte *)object + 0x184);
+   *(short *)(d + 0x98) = *(short *)((byte *)object + 0x22c);
+   *(short *)(d + 0x9a) = *(short *)((byte *)object + 0x22a);
    result |= 0x2000;
   }
  }
@@ -1366,13 +1368,6 @@ long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, lon
     }
     return index;
 }
-
-struct s_projectile_target
-{
-    long object_index;
-    short node_index;
-    byte unknown06[2];
-};
 
 // For a projectile without a scenario placement, a known firing player supplies the owner, unit and team.
 // The projectile gets a target only if the target entity has an object here.

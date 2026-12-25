@@ -5,6 +5,10 @@
    when memory is short. */
 
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "squads.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "segment_sphere.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -298,30 +302,6 @@ long ai_resolve_damage_source(long object_index, bool a)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* the ai's settings in the globals tag; the threats are the thresholds for lines of dialogue */
-struct s_ai_globals_definition
-{
-	real facing_enemy_threat;
-	byte unknown04[4];
-	real off_axis_fire_threat;
-	byte unknown0c[4];
-	real aimed_fire_threat;
-	byte unknown14[4];
-	real point_blank_threat;
-	byte unknown1c[4];
-	real recent_hit_threat;
-	real heavy_shield_damage_threat;
-	real light_body_damage_threat;
-	real heavy_body_damage_threat;
-};
-
-struct s_ai_tag_header_globals
-{
-	byte unknown00[0xc8];
-	long ai_globals_count;
-	s_ai_globals_definition *ai_globals;
-};
-
 /* the actor as ai_build_actor_cluster_mask reads it */
 struct s_ai_mask_actor
 {
@@ -356,7 +336,7 @@ bool ai_build_actor_cluster_mask(dword *mask, short count)
 // @retail 0x1c9e50
 real ai_get_threat_threshold(short index)
 {
-	s_ai_tag_header_globals *globals = (s_ai_tag_header_globals *)g_globals_tag;
+	s_tag_header_globals *globals = g_globals_tag;
 	real result = 0.0f;
 
 	if (globals && globals->ai_globals_count > 0)
@@ -800,7 +780,7 @@ PRIVATE __forceinline s_ai_importance_squad *ai_importance_squad_iterator_next(s
 		{
 			squad = (s_ai_importance_squad *)(records->data + records->size * index);
 			iterator->records.index = index;
-			iterator->records.datum_index = (*(short *)squad << 16) | index;
+			iterator->records.datum_index = (((s_squad_datum *)squad)->identifier << 16) | index;
 		}
 		else
 		{
@@ -1317,39 +1297,39 @@ long __stdcall actor_create(long definition_index)
 		if (result != NONE)
 		{
 			long actor_offset = (result & 0xffff) * 0x888;
-			byte *actor = pool->data + actor_offset;
+			s_actor_view *actor = (s_actor_view *)(pool->data + actor_offset);
 			s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(*definition_reference);
-			*(long *)(actor + 0x54) = *definition_reference;
+			actor->character_index = *definition_reference;
 			dword is_swarm = definition->flags & 1;
-			*(bool *)(actor + 7) = (bool)is_swarm;
-			*(short *)(actor + 4) = definition->type;
-			*(long *)(actor + 0x18) = NONE;
-			*(long *)(actor + 0x1c) = NONE;
-			*(long *)(actor + 0x30) = NONE;
-			*(long *)(actor + 0x28) = NONE;
-			*(long *)(actor + 0x34) = NONE;
-			*(short *)(actor + 0x2c) = NONE;
-			*(byte *)(actor + 0x8) = 1;
-			*(long *)(actor + 0x10) = NONE;
-			*(long *)(actor + 0x14) = NONE;
-			*(byte *)(actor + 0xa) = 0;
-			*(byte *)(actor + 0x3c) = 0;
-			*(byte *)(actor + 0x9) = 0;
-			*(byte *)(actor + 0xc) = 0;
-			*(long *)(actor + 0x4c) = g_game_time_globals->game_time;
-			*(short *)(actor + 0x42) = 0;
-			*(short *)(actor + 0x46) = 0;
-			*(long *)(actor + 0x58) = NONE;
+			actor->is_swarm = (bool)is_swarm;
+			actor->behavior_class = definition->type;
+			actor->unit_index = NONE;
+			actor->perception_index = NONE;
+			actor->squad_index = NONE;
+			actor->reassignment_squad_index = NONE;
+			actor->previous_squad_index = NONE;
+			actor->reassignment_ticks = NONE;
+			actor->needs_reactivation = 1;
+			actor->deactivation_time = NONE;
+			actor->last_active_cluster_time = NONE;
+			actor->unassigned_flag = 0;
+			actor->awaiting_squad_flag = 0;
+			actor->active_flag = 0;
+			actor->cleanup_flag = 0;
+			actor->unknown4c = g_game_time_globals->game_time;
+			actor->unknown42 = 0;
+			actor->unknown46 = 0;
+			actor->first_prop_index = NONE;
 			for (long i = 0; i < 16; ++i)
 				((short *)((s_actor_view *)actor)->tracked_prop_indices)[i] = NONE;
-			*(short *)(actor + 0x3e) = g_scenario_loaded_structure;
-			*(long *)(actor + 0x7c) = NONE;
-			*(long *)(actor + 0x32c) = NONE;
-			*(s_reference *)(actor + 0x418) = g_firing_position_none;
-			*(byte *)(actor + 0x3f2) = 0;
-			*(long *)(actor + 0x3f4) = NONE;
-			*(long *)(actor + 0x3f8) = NONE;
-			*(short *)(actor + 0x3fc) = NONE;
+			actor->bsp_index = g_scenario_loaded_structure;
+			actor->clump_object_index = NONE;
+			actor->highest_threat_prop_index = NONE;
+			actor->claimed_firing_position = g_firing_position_none;
+			actor->search_areas_flag = 0;
+			actor->location_record_index = NONE;
+			actor->location_record_owner_index = NONE;
+			actor->location_record_update_count = NONE;
 			s_actor_view *actor_view = (s_actor_view *)(pool->data + actor_offset);
 			actor_view->position_history_index = 3;
 			long remaining = 4;
@@ -1360,65 +1340,65 @@ long __stdcall actor_create(long definition_index)
 				entry_reference = (s_reference *)((byte *)entry_reference + sizeof(actor_view->firing_position_history[0]));
 			}
 			while (--remaining);
-			*(short *)(actor + 0x84) = 3;
-			*(short *)(actor + 0x86) = 1;
-			*(long *)(actor + 0x88) = 0;
-			*(byte *)(actor + 0x220) = 0;
-			*(byte *)(actor + 0x221) = 0;
-			*(bool *)(actor + 0x229) = (bool)((definition->flags >> 1) & 1);
-			*(byte *)(actor + 0x227) = 0;
-			*(byte *)(actor + 0x228) = 0;
-			*(byte *)(actor + 0x222) = 0;
-			*(byte *)(actor + 0x22a) = 0;
-			*(byte *)(actor + 0x223) = 0;
-			*(byte *)(actor + 0x225) = 0;
-			*(byte *)(actor + 0x226) = 0;
-			*(byte *)(actor + 0x224) = 0;
+			actor->activity_mode = 3;
+			actor->alert_state = 1;
+			actor->alert_decay_ticks = 0;
+			actor->searching_flag = 0;
+			actor->share_sightings_flag = 0;
+			actor->flying = (bool)((definition->flags >> 1) & 1);
+			actor->reached_firing_position_flag = 0;
+			actor->perception_suppressed_flag = 0;
+			actor->is_retreat_blocked = 0;
+			actor->deployable_weapon_flag = 0;
+			actor->close_approach_flag = 0;
+			actor->pursuit_flag = 0;
+			actor->pursuit_action_flag = 0;
+			actor->avoids_vehicles = 0;
 			// The four behavior slots are cleared, and -1 marks them as unused.
-			memset(actor + 0x90, 0, 0x100);
+			memset(actor->slots, 0, 0x100);
 			long slot_index = 0;
 			do
 			{
-				*(short *)(actor + 0x90 + slot_index * 0x40) = NONE;
-				*(long *)(actor + 0x98 + slot_index * 0x40) = NONE;
+				actor->slots[slot_index].type = NONE;
+				*(long *)((byte *)actor + 0x98 + slot_index * 0x40) = NONE;
 				++slot_index;
 			}
 			while (slot_index < 4);
-			*(short *)(actor + 0x190) = NONE;
-			if (!*(bool *)(actor + 7))
+			actor->current = NONE;
+			if (!actor->is_swarm)
 				actor_behavior_start_at_level(result, 1, NULL, 0);
 			else
 				actor_behavior_start_at_level(result, 0x72, NULL, 0);
 			for (long i = 0; i < 14; ++i)
-				((long *)(actor + 0x1e8))[i] = NONE;
+				((long *)((byte *)actor + 0x1e8))[i] = NONE;
 			long memory_index = 0;
 			do
 			{
-				*(short *)(actor + 0x1c4 + memory_index * 0xc) = NONE;
+				*(short *)((byte *)actor + 0x1c4 + memory_index * 0xc) = NONE;
 				++memory_index;
 			}
 			while (memory_index < 3);
 			memory_index = 0;
 			do
 			{
-				*(short *)(actor + 0x194 + memory_index * 0xc) = NONE;
+				*(short *)((byte *)actor + 0x194 + memory_index * 0xc) = NONE;
 				++memory_index;
 			}
 			while (memory_index < 4);
-			*(long *)(actor + 0x858) = NONE;
-			*(long *)(actor + 0x85c) = NONE;
-			*(long *)(actor + 0x28c) = NONE;
-			*(long *)(actor + 0x26c) = NONE;
-			*(long *)(actor + 0x274) = NONE;
-			*(byte *)(actor + 0x2e0) = 0;
-			*(byte *)(actor + 0x266) = 0;
-			*(byte *)(actor + 0x268) = 0;
-			*(byte *)(actor + 0x267) = 0;
-			*(short *)(actor + 0x270) = 0;
-			memset(actor + 0x3d4, 0, 0x1c);
+			actor->first_command_script_index = NONE;
+			actor->command_script_index = NONE;
+			actor->location.sector_index = NONE;
+			actor->vehicle_index = NONE;
+			actor->weapon_holder_index = NONE;
+			actor->unknown2e0 = 0;
+			actor->is_driver = 0;
+			actor->is_gunner = 0;
+			actor->is_passenger = 0;
+			actor->steering_mode = 0;
+			memset((byte *)actor + 0x3d4, 0, 0x1c);
 			s_record_pool *reset_pool = g_actors;
-			*(long *)(actor + 0x3e8) = NONE;
-			*(byte *)(actor + 0x3e4) = 0;
+			actor->last_vehicle_charge_time = NONE;
+			actor->can_cross_broken_surfaces[0] = 0;
 			byte *reset_actor_storage = reset_pool->data;
 			s_actor_view *reset_actor = (s_actor_view *)(reset_actor_storage + *(long const volatile *)&actor_offset);
 			reset_actor->has_valid_path = false;
@@ -1428,73 +1408,73 @@ long __stdcall actor_create(long definition_index)
 			reset_actor->saved_link_count = 0;
 			reset_actor->goal_type = 0;
 			reset_actor->route_status = 0;
-			*(short *)(actor + 0x6fe) = 1;
-			*(byte *)(actor + 0x714) = 1;
-			*(byte *)(actor + 0x5d0) = 0;
-			*(byte *)(actor + 0x5d1) = 0;
-			*(long *)(actor + 0x634) = NONE;
-			*(short *)(actor + 0x6fc) = 0;
-			*(short *)(actor + 0x700) = 0;
-			*(long *)(actor + 0x718) = NONE;
-			*(real *)(actor + 0x71c) = 0.0f;
-			*(short *)(actor + 0x720) = 0;
-			*(short *)(actor + 0x702) = 0;
-			*(short *)(actor + 0x704) = 0;
-			*(short *)(actor + 0x706) = 0;
-			*(long *)(actor + 0x734) = 0;
-			*(long *)(actor + 0x724) = NONE;
-			*(short *)(actor + 0x7c4) = 0;
-			*(long *)(actor + 0x7c8) = NONE;
-			*(long *)(actor + 0x7e0) = NONE;
-			*(byte *)(actor + 0x7cc) = 0;
-			*(real *)(actor + 0x7ac) = 0.0f;
-			*(real *)(actor + 0x710) = 1.0f;
-			*(byte *)(actor + 0x6d0) = 0;
-			*(short *)(actor + 0x686) = 0;
-			*(byte *)(actor + 0x6c0) = 0;
-			*(long *)(actor + 0x6c4) = NONE;
-			*(vector3f *)(actor + 0x6e0) = *g_real_math_forward3d;
-			*(vector3f *)(actor + 0x6d4) = *g_real_math_forward3d;
-			*(vector3f *)(actor + 0x6ec) = *g_real_math_forward3d;
-			*(byte *)(actor + 0x6f8) = 1;
-			*(short *)(actor + 0x6fa) = 0;
-			*(byte *)(actor + 0x605) = 0;
-			*(short *)(actor + 0x61e) = 0;
-			*(long *)(actor + 0x6c8) = 0;
-			*(byte *)(actor + 0x6cc) = 0;
-			memset(actor + 0x654, 0, 0x28);
-			*(byte *)(actor + 0x5d8) = 0;
-			*(short *)(actor + 0x5da) = 0;
-			*(point3f *)(actor + 0x5dc) = *g_real_math_origin3d;
-			*(long *)(actor + 0x7f8) = NONE;
-			*(short *)(actor + 0x5e8) = 0;
-			*(byte *)(actor + 0x604) = 0;
-			*(long *)(actor + 0x338) = NONE;
-			*(long *)(actor + 0x33c) = 0;
-			*(byte *)(actor + 0x340) = 0;
-			*(long *)(actor + 0x350) = NONE;
-			*(long *)(actor + 0x344) = NONE;
-			*(long *)(actor + 0x348) = NONE;
-			*(byte *)(actor + 0x354) = 0;
-			*(long *)(actor + 0x2e8) = NONE;
-			*(short *)(actor + 0x2ec) = NONE;
-			*(short *)(actor + 0x2ee) = NONE;
-			*(byte *)(actor + 0x2f0) = 0;
-			*(short *)(actor + 0x2f4) = g_game_time_globals->ticks_per_second * 10;
-			*(short *)(actor + 0x2f2) = NONE;
-			*(long *)(actor + 0x2f8) = 0;
-			*(long *)(actor + 0x2fc) = NONE;
-			*(long *)(actor + 0x300) = NONE;
-			*(short *)(actor + 0x304) = 0;
-			*(short *)(actor + 0x306) = 0;
-			*(long *)(actor + 0x308) = NONE;
-			*(byte *)(actor + 0x30c) = 0;
-			*(short *)(actor + 0x30e) = 0;
-			*(short *)(actor + 0x310) = NONE;
-			*(real *)(actor + 0x318) = 0.0f;
-			*(short *)(actor + 0x31c) = NONE;
-			*(short *)(actor + 0x31e) = 0;
-			*(short *)(actor + 0x320) = 0;
+			actor->firing_state = 1;
+			actor->moved_during_burst_flag = 1;
+			actor->moving_flag = 0;
+			actor->movement_aiming_flag = 0;
+			actor->perch_expiration_time = NONE;
+			actor->weapon_flags = 0;
+			actor->firing_state_ticks = 0;
+			actor->burst_start_time = NONE;
+			actor->burst_distance = 0.0f;
+			actor->short_impact_count = 0;
+			actor->firing_delay_ticks = 0;
+			actor->shot_delay = 0;
+			actor->blocked_ticks = 0;
+			actor->target_ticks = 0;
+			actor->target_prop_ref_index = NONE;
+			actor->grenade_attempt_ticks = 0;
+			actor->last_throw_time = NONE;
+			actor->grenade_target_prop_index = NONE;
+			actor->tracks_target_flag = 0;
+			actor->projectile_speed = 0.0f;
+			actor->firing_pattern_blend_fraction = 1.0f;
+			actor->is_weapon_lowered = 0;
+			actor->override_ticks = 0;
+			actor->unknown6c0 = 0;
+			actor->unknown6c4 = NONE;
+			actor->aiming_direction = *g_real_math_forward3d;
+			actor->reference_facing = *g_real_math_forward3d;
+			actor->looking_direction = *g_real_math_forward3d;
+			actor->aiming = 1;
+			actor->unknown6fa = 0;
+			actor->movement_override_flag = 0;
+			actor->movement_pause_ticks = 0;
+			actor->unknown6c8 = 0;
+			actor->flag6cc = 0;
+			memset((byte *)actor + 0x654, 0, 0x28);
+			actor->stuck_flag = 0;
+			actor->stuck_ticks = 0;
+			actor->stuck_reference_position = *g_real_math_origin3d;
+			actor->unknown7f8 = NONE;
+			actor->isolated_search_count = 0;
+			actor->flag604 = 0;
+			actor->prop_index = NONE;
+			actor->target_marker = 0;
+			actor->target_marker_flag = 0;
+			actor->unknown350 = NONE;
+			actor->threat_prop_index = NONE;
+			actor->sight_blocker_index = NONE;
+			actor->reduce_target_bonus_flag = 0;
+			actor->last_vehicle_index = NONE;
+			actor->last_seat_index = NONE;
+			actor->vehicle_memory_ticks = NONE;
+			actor->overturned_flag = 0;
+			actor->vehicle_exit_delay_ticks = g_game_time_globals->ticks_per_second * 10;
+			actor->seat_reentry_delay_ticks = NONE;
+			actor->vehicle_crouch_start_time = 0;
+			actor->last_casualty_time = NONE;
+			actor->transition_object_index = NONE;
+			actor->transition_memory_ticks = 0;
+			actor->combat_inactivity_ticks = 0;
+			actor->last_damage_callout_time = NONE;
+			actor->player_gaze_flag = 0;
+			actor->player_gaze_ticks = 0;
+			actor->watching_player_index = NONE;
+			actor->damage_since_taunt = 0.0f;
+			actor->attention_player_index = NONE;
+			actor->player_attention_ticks = 0;
+			actor->player_attention_loss_ticks = 0;
 			dword *tag_flags = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;
@@ -1570,10 +1550,10 @@ void ai_refresh_prop_teams(void)
         prop_iterator.next = actor_get(iterator.actor_index)->first_prop_index;
         while ((node = actor_next_prop(&prop_iterator)) != NULL)
         {
-            byte *object = (byte *)((s_ai_object_header *)g_object_headers->data)[node->object_index & 0xffff].object;
+            s_unit_record *object = (s_unit_record *)((s_ai_object_header *)g_object_headers->data)[node->object_index & 0xffff].object;
             s_ai_prop_target *target = &((s_ai_prop_target *)g_props->data)[node->prop_index & 0xffff];
             s_prop_view_fields *view = prop_node_view(node);
-            *(short *)((byte *)target + 0x20) = *(short *)(object + 0x138);
+            *(short *)((byte *)target + 0x20) = object->team;
             target->is_hostile = game_is_team_hostile(actor->team, *(short *)((byte *)target + 0x20));
             target->is_allied = game_has_team_alliance(actor->team, *(short *)((byte *)target + 0x20));
             if (view)

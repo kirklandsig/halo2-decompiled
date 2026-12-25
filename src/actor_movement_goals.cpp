@@ -5,6 +5,7 @@
    only plans the path anew when that is due. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "actor_path_movement.h"
@@ -129,7 +130,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
     if (actor->location.point.output_index == ((s_path_node_position *)target)->output_index)
     {
         s_slot_object_view *unit = object_get(actor->unit_index);
-        short animation = *(short *)((byte *)unit + *(short *)((byte *)unit + 0x346) + 0x36);
+        short animation = *(short *)((byte *)unit + ((s_unit_record *)unit)->actions_offset + 0x36);
         if (animation == 6 || animation == 7)
         {
             point3f world;
@@ -138,14 +139,14 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
             object_get_world_position(actor->unit_index, &position);
             unit = object_get(actor->unit_index);
             vector3f forward;
-            long parent_index = *(long *)((byte *)unit + 0x14);
+            long parent_index = ((s_object_common_datum *)unit)->parent_index;
             if (parent_index == NONE)
-                forward = *(vector3f *)((byte *)unit + 0x70);
+                forward = ((s_object_common_datum *)unit)->forward;
             else
             {
-                signed char node = *(signed char *)((byte *)unit + 0x18);
+                signed char node = ((s_object_common_datum *)unit)->attached_node_index;
                 s_slot_object_view *parent = object_get(parent_index);
-                transform4x3f const *matrix = (transform4x3f const *)((byte *)parent + *(short *)((byte *)parent + 0x116)) + node;
+                transform4x3f const *matrix = (transform4x3f const *)((byte *)parent + ((s_object_common_datum *)parent)->node_matrices_offset) + node;
                 vector3f const *vector = (vector3f const *)((byte *)unit + 0x70);
                 real x = vector->i;
                 real y = vector->j;
@@ -447,7 +448,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real dista
 		s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(prop_index));
 		prop_update_path_location(prop_index);
 		if (actor->is_flying)
-			separation = path_point_world_distance(&((s_actor_moving *)actor)->destination, (point3f *)state->torso_marker_point);
+			separation = path_point_world_distance(&((s_actor_moving *)actor)->destination, &state->torso_marker_point);
 		else
 		{
 			((s_actor_moving *)actor)->destination = ((s_prop_state_view *)state)->location;

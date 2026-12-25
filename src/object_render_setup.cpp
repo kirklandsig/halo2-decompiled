@@ -2,6 +2,9 @@
 /* Decides how an object is drawn in the current view: its detail level, and the overlay effects for shields,
    camouflage and object functions. */
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "render_globals_definition.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "render_view_storage.h"
 #include "object_render_setup.h"
@@ -58,10 +61,10 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
     if (cached) *cached = current;
     if (eligible)
     {
-        byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+        s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
         if (force) *cached = false;
-        long model_index = *(long *)(definition + 0x38);
+        long model_index = definition->model_tag_index;
         if (model_index != NONE)
         {
             byte *model = g_tag_instances[model_index & 0xffff].bytes;
@@ -87,13 +90,13 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                 *level = *cached ? 4 : -1;
                 if (!*cached)
                 {
-                    bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)(object + 4))->uses_fixed_detail);
-                    byte *object_definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-                    byte *level_definition = g_tag_instances[*(long *)(object_definition + 0x38) & 0xffff].bytes;
+                    bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)((byte *)object + 4))->uses_fixed_detail);
+                    s_object_definition *object_definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+                    byte *level_definition = g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
                     if (g_render_view_storage.uses_detail_override) distance *= 0.3f;
                     if (!fixed_level)
                     {
-                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)(object + 0x10a))->is_body_depleted)) distance *= 1.7f;
+                        if (TEST_FIELD_BIT(((s_object_distance_flags const *)((byte *)object + 0x10a))->is_body_depleted)) distance *= 1.7f;
                         real fraction;
                         *level = (signed char)object_choose_detail_level(object_index, distance, (real const *)(level_definition + 0x28), &fraction);
                         long maximum = (*(dword *)(output + 0x16c) & 0x40) ? 4 : g_render_object_detail_level_limit;
@@ -110,7 +113,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     if (*(dword *)(model + 0x9c) & 1)
                     {
                         *(dword *)(output + 0x16c) |= 6;
-                        *(long *)(output + 0x174) = *(long *)(g_render_globals_definition + 0xd0);
+                        *(long *)(output + 0x174) = render_globals_get()->default_material.tag_index;
                         *(real *)(output + 0x184) = 0.99f;
                         transparent = true;
                     }
@@ -120,7 +123,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                         if (((1 << current_object[0xaa]) & 3) && *(real *)(current_object + 0x2b0) > 0.0f)
                         {
                             *(dword *)(output + 0x16c) |= 2;
-                            *(long *)(output + 0x174) = *(long *)(g_render_globals_definition + 0xd0);
+                            *(long *)(output + 0x174) = render_globals_get()->default_material.tag_index;
                             *(real *)(output + 0x184) = *(real *)(current_object + 0x2b0);
                             transparent = true;
                         }
@@ -137,7 +140,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     }
                     if (!override)
                     {
-                        if (*(real *)(object + 0xf4) > 0.0f && *(long *)(model + 0x60) > 0)
+                        if (object->recent_shield_damage > 0.0f && *(long *)(model + 0x60) > 0)
                         {
                             byte *materials = *(byte **)(model + 0x64);
                             long tag = *cached ? *(long *)(materials + 0x80) : *(long *)(materials + 0x88);
@@ -145,10 +148,10 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                             {
                                 *(dword *)(output + 0x16c) |= 1;
                                 *(long *)(output + 0x170) = tag;
-                                *(real *)(output + 0x180) = *(real *)(object + 0xf0);
+                                *(real *)(output + 0x180) = object->shield_vitality;
                             }
                         }
-                        if (*(real *)(object + 0xf0) > 1.0f && *(long *)(model + 0x60) > 0)
+                        if (object->shield_vitality > 1.0f && *(long *)(model + 0x60) > 0)
                         {
                             byte *materials = *(byte **)(model + 0x64);
                             long tag = *cached ? *(long *)(materials + 0xec) : *(long *)(materials + 0xf4);
@@ -156,7 +159,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                             {
                                 *(dword *)(output + 0x16c) |= 0x20;
                                 *(long *)(output + 0x178) = tag;
-                                *(real *)(output + 0x188) = 1.0f - *(real *)(object + 0xf0);
+                                *(real *)(output + 0x188) = 1.0f - object->shield_vitality;
                             }
                         }
                         if (*(long *)(model + 0xf4) != NONE)

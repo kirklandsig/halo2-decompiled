@@ -2,6 +2,7 @@
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
 #include <string.h>
+#include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_bsp_surface_keys.h"
@@ -612,8 +613,8 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
  else
  {
   s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-  byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
-  s_model_regions *model = (s_model_regions *)g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+  s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
+  s_model_regions *model = (s_model_regions *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
   for (; result == NONE && region_index < model->count; ++region_index)
   {
    s_model_region *region = &model->regions[region_index];
@@ -643,8 +644,8 @@ long havok_scenery_count_collision_permutations(long object_index)
  if (scenery_has_collision_surfaces(object_index))
  {
   s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
-  byte *definition = g_tag_instances[object->tag_index & 0xffff].bytes;
-  s_model_regions *model = (s_model_regions *)g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
+  s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
+  s_model_regions *model = (s_model_regions *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
   if (model->count > 0)
   {
    long position = havok_scenery_next_collision_permutation(object_index, NONE);

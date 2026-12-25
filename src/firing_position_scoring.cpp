@@ -5,6 +5,7 @@
    the best candidates one by one. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "firing_position_scoring.h"
 #include "globals.h"
 #include "data_array.h"
@@ -1851,7 +1852,7 @@ void __stdcall firing_position_classify_visibility(long actor_index, s_firing_po
 				position_cluster = structure_find_cluster_above_point(g_loaded_level_section, &candidate->position);
 			else
 				position_cluster = candidate->definition->cluster_index;
-			candidate->type = target_sight_type((point3f *)((byte *)actor + 0x22c), *(short *)((byte *)actor + 0x254),
+			candidate->type = target_sight_type((point3f *)((byte *)actor + 0x22c), actor->object_location.cluster_index,
 				(short)position_cluster, &sight_point, actor->vehicle_index != NONE);
 		}
 		else

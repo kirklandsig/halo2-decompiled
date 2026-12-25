@@ -5,6 +5,9 @@
    prop that it notices, sees, hears, loses or finds again. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "hud_messages.h"
@@ -244,7 +247,7 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 	}
 	if (view)
 	{
-		source_direction = (vector3f *)&view->direction_to_object[1];
+		source_direction = &view->direction_to_object;
 	}
 	else if (damage_direction)
 	{
@@ -286,7 +289,7 @@ void actor_announce_target_reacquired(long actor_index, long prop_ref_index)
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_prop_tracking_view *view = prop_ref_view(datum);
 	if ((g_game_time_globals->game_time - view->contact_lost_time) * g_game_time_globals->rate > 2.f &&
-		prop_ref_index == *(long *)((byte *)actor + 0x338))
+		prop_ref_index == actor->prop_index)
 	{
 		if (actor_behavior_find_level(actor_index, 0x2b) != NONE)
 		{
@@ -1240,10 +1243,10 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	short result;
 	s_squad_datum *squad = actor_get(actor_index)->squad_index != NONE ? squad_get(actor_get(actor_index)->squad_index) : NULL;
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
-	byte *object = (byte *)object_try_get(datum->object_index, 3);
+	s_unit_record *object = (s_unit_record *)object_try_get(datum->object_index, 3);
 	bool is_enemy = datum->type == 1;
 	bool is_unseen = (squad && squad->is_blind) || actor_get(actor_index)->activity_mode == 1 || actor_get(actor_index)->is_perception_suppressed;
-	if (object && (is_player ? *(real *)(object + 0x2b0) > 0.05f : *(real *)(object + 0x2b0) > 0.8f))
+	if (object && (is_player ? object->camouflage_strength > 0.05f : object->camouflage_strength > 0.8f))
 	{
 		if (is_enemy)
 			is_unseen = true;
@@ -1337,21 +1340,21 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			prop_sample_object_motion(object_index, (s_object_motion_view *)&sample.motion_sample);
 			motion = &sample.motion_sample;
 		}
-		*(point3f *)((byte *)state + 0x30) = motion->sight_point;
+		state->sight_point = motion->sight_point;
 		state->position = motion->position;
-		*(s_location *)((byte *)state + 0x28) = motion->location;
-		*(vector3f *)((byte *)state + 0x1c) = motion->velocity;
+		state->location = motion->location;
+		state->velocity = motion->velocity;
 		if (unit)
 		{
 			object_find_markers(object_index, 0x40000bd, &sample.unit_marker, 1, false);
-			*(point3f *)((byte *)state + 0x10) = sample.unit_marker.matrix.position;
-			state->has_target_priority_bonus = ((*(dword *)((byte *)unit + 0x134) >> 8) & 1) != 0;
+			state->torso_marker_point = sample.unit_marker.matrix.position;
+			state->has_target_priority_bonus = ((((s_unit_record *)unit)->state_flags >> 8) & 1) != 0;
 		}
 		else
 		{
-			*(point3f *)((byte *)state + 0x10) = state->position;
+			state->torso_marker_point = state->position;
 		}
-		state->is_submerged = location_point_is_submerged((s_location *)((byte *)state + 0x28), (point3f *)((byte *)state + 0x10), NULL);
+		state->is_submerged = location_point_is_submerged(&state->location, &state->torso_marker_point, NULL);
 		state->vehicle_index = NONE;
 		state->is_vehicle_gunner = false;
 		state->drives_collision_hazard = false;
@@ -1363,8 +1366,8 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			if (unit && parent->type == 1)
 			{
 				state->vehicle_index = ai_resolve_vehicle_parent(((s_slot_object_view *)unit)->parent_index);
-				state->is_vehicle_gunner = *(long *)((byte *)parent + 0x24c) == object_index || ((s_slot_object_view *)unit)->type == 15;
-				state->drives_collision_hazard = *(long *)((byte *)parent + 0x248) == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
+				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index || ((s_slot_object_view *)unit)->type == 15;
+				state->drives_collision_hazard = ((s_unit_record *)parent)->driver_index == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
 			}
 			else if ((1 << parent->type) & 3)
 			{
@@ -1490,10 +1493,10 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 			if (body_state && enemy_state)
 			{
 				prop_update_path_location(body_prop_ref_index);
-				*(point3f *)((byte *)enemy_state + 0x30) = *(point3f *)((byte *)body_state + 0x30);
+				enemy_state->sight_point = body_state->sight_point;
 				enemy_state->position = body_state->position;
-				*(long *)((byte *)enemy_state + 0x28) = *(long *)((byte *)body_state + 0x28);
-				*(long *)((byte *)enemy_state + 0x2c) = *(long *)((byte *)body_state + 0x2c);
+				enemy_state->leaf_index = body_state->leaf_index;
+				enemy_state->cluster_and_bsp = body_state->cluster_and_bsp;
 				enemy_state->sector_index = body_state->sector_index;
 				*(s_path_node_position *)&enemy_state->path_point = *(s_path_node_position *)&body_state->path_point;
 				long combat_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * 2.f);
@@ -1528,9 +1531,9 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 		vocalization_request(6, actor_get(actor_index)->unit_index, projectile_index, NONE, NONE, NULL);
 	if (projectile->type == 5)
 	{
-		long shooter_index = *(long *)((byte *)projectile + 0xc8);
+		long shooter_index = ((s_object_common_datum *)projectile)->owner_object_index;
 		if (shooter_index != NONE && object_try_get(shooter_index, NONE) &&
-			game_is_team_hostile(actor->team, *(short *)((byte *)projectile + 0xc2)))
+			game_is_team_hostile(actor->team, ((s_object_common_datum *)projectile)->owner_team))
 		{
 			long shooter_prop_ref_index = actor_resolve_object_prop(shooter_index, actor_index, false);
 			if (shooter_prop_ref_index != NONE)
@@ -1553,10 +1556,10 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 						{
 							point3f projectile_position;
 							object_get_world_position(projectile_index, &projectile_position);
-							*(point3f *)((byte *)shooter_state + 0x30) = projectile_position;
+							shooter_state->sight_point = projectile_position;
 							shooter_state->position = projectile_position;
 							s_slot_object_view *root = object_get(object_get_root(projectile_index));
-							*(s_location *)((byte *)shooter_state + 0x28) = *(s_location const *)((byte *)root + 0x28);
+							shooter_state->location = *(s_location const *)((byte *)root + 0x28);
 							s_path_node_position ground_point;
 							shooter_state->sector_index = path_find_sector_below(&projectile_position, &ground_point, pathfinding_get_current_block());
 							*(s_path_node_position *)&shooter_state->path_point = ground_point;
@@ -1593,7 +1596,7 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 	if (prop->is_player_controlled && actor->squad_index != NONE)
 	{
 		s_squad_datum *squad = squad_get(actor->squad_index);
-		*(word *)((byte *)squad + 2) |= 8;
+		squad->flags |= 8;
 	}
 	if (is_new)
 	{
@@ -1714,17 +1717,17 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 	{
 		if (shooter->player_index != NONE)
 		{
-			byte *player = g_player_records->data + (shooter->player_index & 0xffff) * 0x21c;
-			if (*(long *)(player + 0x174) != NONE &&
-				*(long *)(player + 0x178) + real_to_long(g_game_time_globals->ticks_per_second * 3.f) >= g_game_time_globals->game_time)
+			s_player_datum *player = PLAYER_DATUM_AT(shooter->player_index);
+			if (player->last_shot_target_index != NONE &&
+				player->last_shot_target_time + real_to_long(g_game_time_globals->ticks_per_second * 3.f) >= g_game_time_globals->game_time)
 			{
-				s_object_header_view *target_header = object_header_get(*(long *)(player + 0x174));
+				s_object_header_view *target_header = object_header_get(player->last_shot_target_index);
 				if ((1 << target_header->type) & 3)
 				{
 					s_slot_object_view *unit = (s_slot_object_view *)target_header->object;
 					s_actor_view *actor = actor_get(listener_index);
 					if (game_is_team_hostile(actor->team, unit->team))
-						actor_update_object_knowledge(listener_index, *(long *)(player + 0x174), 2, NONE, NONE, NONE);
+						actor_update_object_knowledge(listener_index, player->last_shot_target_index, 2, NONE, NONE, NONE);
 				}
 			}
 		}

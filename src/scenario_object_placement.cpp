@@ -3,6 +3,7 @@
    objects, and BSP switches hide, restore or replace objects as sections change. */
 
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -210,11 +211,11 @@ bool object_placement_can_persist(long type, long tag_index)
 
 	if (!result && (type_mask & 0x40))
 	{
-		byte *definition = g_tag_instances[tag_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 
 		if (definition)
 		{
-			long model_index = *(long *)(definition + 0x38);
+			long model_index = definition->model_tag_index;
 
 			if (model_index != NONE)
 				result = *(long *)(g_tag_instances[model_index & 0xffff].bytes + 0x60) > 0;

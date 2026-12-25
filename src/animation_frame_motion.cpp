@@ -3,6 +3,8 @@
    frame, its position keys, and the nodes that it moves. The file also finds the transforms of an object with
    a physics model, and holds the memory of the sound permutation history. */
 #include "base_definitions.h"
+#include "object_tag_definitions.h"
+#include "object_datum.h"
 #include <xtl.h>
 #include <string.h>
 #include "crc.h"
@@ -31,10 +33,10 @@ struct s_physics_node_matrices
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)
 {
 	bool result = false;
-	byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-	byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	(void)&definition;
-	long model_index = *(long *)(definition + 0x38);
+	long model_index = definition->model_tag_index;
 	if (model_index != NONE)
 	{
 		byte *model = g_tag_instances[model_index & 0xffff].bytes;
@@ -42,12 +44,12 @@ bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object
 		if (nodes_index != NONE)
 		{
 			byte *nodes = g_tag_instances[nodes_index & 0xffff].bytes;
-			byte *indices = object + *(short *)(object + 0x11a);
-			byte *transforms = object + *(short *)(object + 0x116);
+			byte *indices = (byte *)object + object->region_permutations_offset;
+			byte *transforms = (byte *)object + object->node_matrices_offset;
 			*(long *)&matrices->owner_indices[0] = object_index;
-			*(long *)&matrices->owner_indices[4] = *(long *)(object + 0xb4);
+			*(long *)&matrices->owner_indices[4] = object->havok_component_index;
 			object_compute_world_transform(object_index, &matrices->root_matrix);
-			*(long *)&matrices->model_references[0] = *(long *)(definition + 0x38);
+			*(long *)&matrices->model_references[0] = definition->model_tag_index;
 			*(long *)&matrices->model_references[4] = *(long *)(model + 0x24);
 			*(byte **)&matrices->model_references[8] = model;
 			matrices->node_indices = (short *)nodes;

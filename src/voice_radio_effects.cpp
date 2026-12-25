@@ -4,6 +4,7 @@
    out how loud a voice in the world is at each speaker. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -272,13 +273,13 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 		{
 			if ((local_mask & (1 << local)) && (enabled & (1 << local)) && voice_player_is_in_world(local))
 			{
-				byte *player = voice_get_world_player(local);
+				s_player_datum *player = (s_player_datum *)voice_get_world_player(local);
 				if (player)
 				{
-					long controller = *(long *)(player + 0x24);
+					long controller = player->controller_index;
 					if (controller != NONE)
 					{
-					short slot = *(short *)(player + 0x28);
+					short slot = player->user_index;
 					if (slot != NONE && !session_user_has_ui_focus(slot))
 					{
 						voice_observer_update_talk_button(observer, local, (short)controller);
@@ -328,10 +329,10 @@ static __forceinline real vector_length_from_components(real z, real y, real x)
 // @retail 0x586f0
 void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, long *count, DSMIXBINVOLUMEPAIR *bins, const point3f *position)
 {
- byte *world_player = voice_get_world_player(player);
- if (world_player && *(short *)(world_player + 0x28) != NONE)
+ s_player_datum *world_player = (s_player_datum *)voice_get_world_player(player);
+ if (world_player && world_player->user_index != NONE)
  {
-  s_local_camera *camera = local_camera_get(*(short *)(world_player + 0x28));
+  s_local_camera *camera = local_camera_get(world_player->user_index);
   if (camera && camera->active)
   {
    long smallest = 0;

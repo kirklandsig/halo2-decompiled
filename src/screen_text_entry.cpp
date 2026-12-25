@@ -1491,7 +1491,7 @@ void c_virtual_keyboard_screen::v4(long screen_rect_address)
 	{
 		if (editing && string[0])
 		{
-			byte *settings = *(long *)((byte *)g_globals_tag + 0x108) ? *(byte **)((byte *)g_globals_tag + 0x10c) : 0;
+			byte *settings = g_globals_tag->interface_count ? g_globals_tag->interface_settings : 0;
 			long tag_index = *(long *)(settings + 0x64);
 			s_sprite_element *sprite = *(s_sprite_element **)(g_tag_instances[tag_index & 0xffff].bytes + 0x48);
 			sprite = (s_sprite_element *)((byte *)sprite + 0x74);

@@ -3,6 +3,8 @@
 // resource requests, and the frame and view identify which model matrices can be reused.
 
 #include "cluster_mask_storage.h"
+#include "player_datum.h"
+#include "unit_record.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
 #include "material_records_storage.h"
@@ -599,8 +601,8 @@ bool object_is_in_first_person_view(long object_index)
             s_inactive_object_header *header = &((s_inactive_object_header *)g_object_headers->data)[parent & 0xffff];
             if (!header->inactive)
             {
-                byte *object = header->object;
-                if (player_get_index(g_render_view_storage.view_context.local_user) == *(long *)(object + 0x13c))
+                s_unit_record *object = (s_unit_record *)header->object;
+                if (player_get_index(g_render_view_storage.view_context.local_user) == object->controlling_player)
                     result = true;
             }
         }
@@ -643,14 +645,14 @@ bool light_allowed_in_view_mode(long index)
 // @retail 0x4c0d0
 void object_get_variant_region_values(long object_index, byte *output, long mode)
 {
-    byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+    s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+    byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
     byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
-    if ((signed char)object[0xb1] != -1 && mode == 1)
+    if ((signed char)((byte *)object)[0xb1] != -1 && mode == 1)
     {
         for (long i = 0; i < *(long *)(model + 0x70); ++i)
         {
-            byte *variant = *(byte **)(model + 0x54) + (signed char)object[0xb1] * 0x38;
+            byte *variant = *(byte **)(model + 0x54) + (signed char)((byte *)object)[0xb1] * 0x38;
             signed char index = (signed char)variant[i + 4];
             if (index != -1)
                 ((short *)(output + 0xc2))[i] = *(short *)(*(byte **)(variant + 0x18) + index * 20 + 0x10);
@@ -884,7 +886,7 @@ void render_view_build_visibility(long local_player_index)
 	long object_index;
 	long player_index = player_get_index(local_player_index);
 	if (player_index != NONE && !camera_get_view_type(local_player_index))
-		object_index = *(long *)((byte *)g_player_records->data + (player_index & 0xffff) * 0x21c + 0x2c);
+		object_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	else
 		object_index = NONE;
 	visibility_build_for_camera((s_planar_camera_source const *)&g_render_view_storage.camera, (byte const *)&g_render_view_storage.projection, object_index, g_render_view_storage.view_context.cluster);
@@ -916,15 +918,15 @@ void object_get_render_model(bool cached, short cache_index, long *flags,
 	else
 	{
 		long offset = (object_index & 0xffff) * sizeof(s_render_object_header);
-		byte *object = *(byte **)(offset + (dword)g_object_headers->data + 8);
-		byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+		s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
+		byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 		byte *model = g_tag_instances[*(long *)(definition + 0x38) & 0xffff].bytes;
 		long model_tag = *(long *)(model + 4);
 		byte *geometry = g_tag_instances[model_tag & 0xffff].bytes;
 		*tag = model_tag;
-		object = *(byte **)(offset + (dword)g_object_headers->data + 8);
-		**count_reference = (dword)(long)*(short *)(object + 0x114) / sizeof(transform4x3f);
-		*transforms = (transform4x3f *)(object + *(short *)(object + 0x116));
+		object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
+		**count_reference = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
+		*transforms = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 		**count_reference = *(dword *)(geometry + 0x48);
 		*flags = 0;
 		*source_object = object_index;
@@ -1153,9 +1155,9 @@ bool object_choose_loaded_detail_level(long *count, long object_index, bool defa
     signed char *current;
     if (!defaults)
     {
-        byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-        *count = *(short *)(object + 0x118);
-        byte const *object_wanted = object + *(short *)(object + 0x11a);
+        s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+        *count = object->region_permutations_size;
+        byte const *object_wanted = (byte *)object + object->region_permutations_offset;
         *count = *count / 10;
         wanted = object_wanted;
         current = object_render_state_get_permutations(object_index);
@@ -1368,10 +1370,10 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
         if (success)
         {
             ++batch->count;
-            byte *object = (byte *)((s_render_object_header *)g_object_headers->data)[batch->objects[slot] & 0xffff].object;
-            if (*(long *)(object + 0xcc) != NONE)
+            s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[batch->objects[slot] & 0xffff].object;
+            if (object->lighting_cache_index != NONE)
             {
-                byte *cache = cache_record_get(*(long *)(object + 0xcc));
+                byte *cache = cache_record_get(object->lighting_cache_index);
                 if (*(long *)(cache + 4) == batch->objects[slot]) *(dword *)(cache + 0xc) = g_render_frame_number;
             }
         }

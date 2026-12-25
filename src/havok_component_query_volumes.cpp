@@ -2,6 +2,7 @@
 // The bodies and query volumes of a vehicle's physics component, and the search for the height at which a
 // body has room.
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "havok_component_query_volumes.h"
 #include <float.h>
 #include <new>
@@ -38,9 +39,9 @@ __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
-    byte *object = *(byte **)((byte *)g_object_headers->data + (component->object_index & 0xffff) * 12 + 8);
-    byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
-    bool enabled = (bool)((object[0x348] >> 2) & 1);
+    s_vehicle_record *object = (s_vehicle_record *)(*(byte **)((byte *)g_object_headers->data + (component->object_index & 0xffff) * 12 + 8));
+    byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
+    bool enabled = (bool)((object->vehicle_flags_low >> 2) & 1);
     component->maximum_body_level = (byte)havok_component_build_from_model(component, enabled, false, true);
     char index = component->main_rigid_body_index;
     if (index >= 0 && index < component->rigid_bodies.size)

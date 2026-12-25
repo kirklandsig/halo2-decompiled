@@ -2,6 +2,7 @@
 /* The regions of an object's model: which permutation and damage state each region shows. Also looks up
    objects by index, walks the object table, climbs to parents, and reads or sets tint colors. */
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_regions.h"
@@ -111,7 +112,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
         char *regions = (char *)object + object->regions_offset;
         long count = object->regions_size / 10;
         memcpy(previous, regions, count);
-        if (((byte *)header)[3] == 6 && *(short *)((byte *)object + 0x1a) != NONE &&
+        if (((byte *)header)[3] == 6 && ((s_object_common_datum *)object)->scenario_placement_index != NONE &&
             !(((byte *)object)[0x12c] & 2))
             havok_object_wake_neighbors(object_index);
         for (long i = 0; i < count; i++)
@@ -150,7 +151,7 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
         char *regions = (char *)object + object->regions_offset;
         s_region_change_ab *changes = (s_region_change_ab *)(regions + count * 2);
         memcpy(previous, regions, count);
-        if (((byte *)header)[3] == 6 && *(short *)((byte *)object + 0x1a) != NONE &&
+        if (((byte *)header)[3] == 6 && ((s_object_common_datum *)object)->scenario_placement_index != NONE &&
             !(((byte *)object)[0x12c] & 2))
             havok_object_wake_neighbors(object_index);
         object_change_region_permutations(object_index, definition->model_index, object->variant, region_index,
@@ -375,11 +376,11 @@ long object_get_root(long object_index)
 // @retail 0xbaff0
 void object_find_surface_point(long object_index, point3f const *origin, point3f *point, vector3f *normal)
 {
-	byte *object = (byte *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	long component_index = *(long *)(object + 0xb4);
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	long component_index = object->havok_component_index;
 	if (component_index == NONE || !havok_component_find_closest_point(component_index, origin, point, normal))
 	{
-		*point = *(point3f *)(object + 0x30);
+		*point = object->bounds_center;
 		*normal = *g_real_math_up3d;
 	}
 }

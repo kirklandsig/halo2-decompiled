@@ -4,6 +4,8 @@
    and the objects, as its flags ask. */
 
 #include "object_masks_storage.h"
+#include "collision_result.h"
+#include "object_datum.h"
 #include "partition_colliding_storage.h"
 #include "projection_storage.h"
 #include "base_definitions.h"
@@ -205,7 +207,7 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 	s_collision_object const volatile *observed = object;
 
 	if (object_index != ignore_object_index && object_index != ignore_object_index2 && !(header->flags & 0x10) &&
-		!(*(dword const *)((byte const *)object + 4) & 1))
+		!(((s_object_common_datum *)object)->object_flags & 1))
 	{
 		word type = header->type;
 
@@ -242,7 +244,7 @@ word collision_object_flags(long object_index)
 	long type = object->type;
 	word result = 0;
 
-	if ((header->flags & 0x10) || (*(dword *)((byte *)object + 4) & 1))
+	if ((header->flags & 0x10) || (((s_object_common_datum *)object)->object_flags & 1))
 	{
 		result = 1;
 	}
@@ -531,39 +533,6 @@ void collision_result_set_surface(s_collision_result_surface_view *result, s_col
 	result->material_index = surface->material_index;
 }
 
-/* where a point is: the leaf, the cluster and the structure */
-struct s_collision_location
-{
-	long leaf_index;
-	short cluster_index;
-	short bsp_index;
-};
-
-/* The result of a query. type is what was hit: 0 nothing, 1 the level, 2 a fog plane, 3 an instance of the
-   level's geometry, 4 an object. t is the fraction of the line. instance_index is the fog plane that was hit,
-   and geometry_instance_index the instance; the indices of what was not hit are NONE. For an object,
-   hit_region_index holds the region and the node as shorts and then the packed key of the BSP.
-   bsp_surface_reference holds the leaf, the surface and the plane index, bsp_surface_flags the surface's
-   flags and its breakable surface number, and bsp_surface_index its material. */
-struct s_collision_test_result
-{
-	long type;
-	real t;
-	point3f point;
-	s_collision_location start_location;
-	s_collision_location end_location;
-	short material_type;
-	byte unknown26[2];
-	plane3f plane;
-	long instance_index;
-	long geometry_instance_index;
-	long struck_object_index;
-	byte hit_region_index[0x4c - 0x44];
-	long bsp_surface_reference[3];
-	byte bsp_surface_flags[2];
-	short bsp_surface_index;
-};
-
 /* what collision_bsp_trace_segment gives: the hit, with the fields of s_collision_surface_hit, and the leaves
    that the line went through */
 struct s_collision_bsp_test_vector_result
@@ -680,7 +649,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool a, dword fla
 		s_collision_object *object = header->object;
 		s_collision_object *saved_object = object;
 		if (a || (collision_object_test(object_index, header, object, flags, ignore_object_index, ignore_unit_index) &&
-			segment_intersects_sphere(point, vector, (point3f const *)((byte *)object + 0x40), *(real *)((byte *)object + 0x4c))))
+			segment_intersects_sphere(point, vector, (point3f const *)((byte *)object + 0x40), ((s_object_common_datum *)object)->world_bounding_sphere_radius)))
 		{
 			s_lookup *lookup_pointer = &lookup;
 			if (lookup_pointer->initialize(object_index) && collision_model_trace_segment(lookup_pointer, test_flags, point, vector, &hit) && result->t > hit.hit.t)

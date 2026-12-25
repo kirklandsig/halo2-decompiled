@@ -4,6 +4,7 @@
    retreat: one throws a grenade (0x39), the other rallies when the actor cannot get away (0x4a). */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
 #include "actor_behavior_search_and_retreat.h"
@@ -814,9 +815,9 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
         s_prop_node_view *node = prop_node_get(actor->threat_prop_index);
         if (g_ai_shared_state->grenades_enabled && entry && *(short *)(entry + 6) != NONE &&
             *(signed char *)((byte *)node + 0x27) >= 1 && node->distance > *(real *)(entry + 0x18) &&
-            *(short *)((byte *)actor + 0x7c4) <= 0 &&
-            (*(long *)((byte *)actor + 0x7c8) == NONE ||
-             (g_game_time_globals->game_time - *(long *)((byte *)actor + 0x7c8)) * g_game_time_globals->rate >= *(real *)(entry + 0x28)))
+            actor->grenade_attempt_ticks <= 0 &&
+            (actor->last_throw_time == NONE ||
+             (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->rate >= *(real *)(entry + 0x28)))
         {
             byte *character = (byte *)actor_get_character_retreat_settings(actor_index);
             if (random_draw_fraction(&g_random_seeds->deterministic_seed) < *(real *)(character + 0x40) && actor->clump_object_index != NONE)

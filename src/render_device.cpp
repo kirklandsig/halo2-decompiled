@@ -5,6 +5,7 @@
 // holds the start and the end of the whole program.
 
 #include "filter_storage.h"
+#include "render_globals_definition.h"
 #include "x87_round.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
@@ -155,7 +156,7 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 1, 0.0f);
+    texture_stage_bind_tag_bitmap(render_globals_get()->bitmap34.tag_index, 0, 1, 0.0f);
     sampler_state_write(1, D3DTSS_ADDRESSU, 3);
     sampler_state_write(1, D3DTSS_ADDRESSV, 3);
     sampler_state_write(1, D3DTSS_MAGFILTER, 2);
@@ -217,7 +218,7 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 bool simple_shadow_begin(void)
 {
     bool result = false;
-    if (!texture_stage_try_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 0))
+    if (!texture_stage_try_tag_bitmap(render_globals_get()->bitmap34.tag_index, 0, 0))
     {
         g_render_shader_state_dirty = true;
         shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -858,7 +859,7 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real prio
     short slot = stage;
     if (tag == NONE)
     {
-        tag = *(long *)(g_render_globals_definition + 0x64);
+        tag = render_globals_get()->default_bitmap.tag_index;
         index = 0;
     }
     if (tag != NONE)
@@ -868,7 +869,7 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real prio
         _mm_prefetch((char const *)g_texture_stage_dimensions.width, _MM_HINT_T0);
         if (index < 0 || index >= *(long *)(group + 0x44))
         {
-            tag = *(long *)(g_render_globals_definition + 0x64);
+            tag = render_globals_get()->default_bitmap.tag_index;
             index = 0;
             group = g_tag_instances[tag & 0xffff].bytes;
         }
@@ -1435,12 +1436,6 @@ inline void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byt
 
 byte g_vertex_compression_constants_set;
 
-struct s_shader_slot
-{
-	dword unknown00;
-	long tag;
-};
-
 // Loads the program of a vertex shader tag that suits a mode, and returns its input mask.
 // @retail 0x1cbb0
 dword vertex_shader_select_variant(long mode, dword index, long tag)
@@ -1455,26 +1450,26 @@ dword vertex_shader_select_variant(long mode, dword index, long tag)
 // @retail 0x1cbe0
 inline dword vertex_shader_select_global_variant(long mode, dword index, long slot_index)
 {
-	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[slot_index];
-	long selected = vertex_shader_get_variant(mode, index, slot->tag);
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag, selected);
-	return vertex_shader_get_input_mask(slot->tag, selected);
+	s_tag_reference *slot = &render_globals_get()->vertex_shaders[slot_index];
+	long selected = vertex_shader_get_variant(mode, index, slot->tag_index);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag_index, selected);
+	return vertex_shader_get_input_mask(slot->tag_index, selected);
 }
 
 // Loads one of the global vertex shaders and returns its input mask.
 // @retail 0x1cc30
 dword vertex_shader_select_global(long index)
 {
-	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[index];
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag, 0);
-	return vertex_shader_get_input_mask(slot->tag, 0);
+	s_tag_reference *slot = &render_globals_get()->vertex_shaders[index];
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag_index, 0);
+	return vertex_shader_get_input_mask(slot->tag_index, 0);
 }
 
 PRIVATE inline dword select_shader_slot_default(long index)
 {
-	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[index];
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag, 0);
-	return vertex_shader_get_input_mask(slot->tag, 0);
+	s_tag_reference *slot = &render_globals_get()->vertex_shaders[index];
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag_index, 0);
+	return vertex_shader_get_input_mask(slot->tag_index, 0);
 }
 
 // Clears the slot of a vertex program when the cache throws its block out.
@@ -4443,7 +4438,7 @@ again:
     *height = 1;
     switch (mode)
     {
-    case 1: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0xc), 0, stage, 0.0f); break;
+    case 1: texture_stage_bind_tag_bitmap(render_globals_get()->bitmap0c.tag_index, 0, stage, 0.0f); break;
     case 2: texture_stage_bind_render_target(stage, 1); break;
     case 3:
         texture_stage_bind_render_target(stage, 1);
@@ -4463,7 +4458,7 @@ again:
         }
         else { *width = 640; *height = 480; }
         break;
-    case 9: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f); break;
+    case 9: texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f); break;
     case 10:
         if (g_reset_storage.light_kind && g_reset_storage.shader)
         {
@@ -4476,7 +4471,7 @@ again:
         else
         {
             if (!g_light_bitmap_missing_seen) g_light_bitmap_missing_seen = true;
-            long tag = *(long *)(g_render_globals_definition + 0x64);
+            long tag = render_globals_get()->default_bitmap.tag_index;
             if (tag != NONE)
             {
                 s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 1);
@@ -4485,7 +4480,7 @@ again:
         }
         break;
     case 12:
-        if (!g_reset_storage.light_kind) texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 4), 0, stage, 0.0f);
+        if (!g_reset_storage.light_kind) texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
         else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.shader + 0x7c), 1, 0, 0.0f);
         break;
     case 13:
@@ -4496,8 +4491,8 @@ again:
         texture_stage_bind_render_target(stage, 10);
         texture_surface_dimensions(10, width, height);
         break;
-    case 14: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 0, stage, 0.0f); break;
-    case 15: texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x14), 1, stage, 0.0f); break;
+    case 14: texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 0, stage, 0.0f); break;
+    case 15: texture_stage_bind_tag_bitmap(render_globals_get()->bitmap14.tag_index, 1, stage, 0.0f); break;
     case 16:
         texture_stage_bind_tag_bitmap(g_interface_draw_inputs.bitmap_tag, g_interface_draw_inputs.bitmap_index, stage, 0.0f);
         if (g_interface_draw_inputs.bitmap_tag != NONE)
@@ -4522,7 +4517,7 @@ again:
             surface = render_target_get_screen_copy();
             if (surface != NONE) goto set_surface;
         }
-        texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x64), 0, stage, 0.0f);
+        texture_stage_bind_tag_bitmap(render_globals_get()->default_bitmap.tag_index, 0, stage, 0.0f);
         break;
     case 19: texture_stage_bind_render_target(stage, 21); texture_surface_dimensions(21, width, height); break;
     case 20: texture_stage_bind_render_target(stage, 22); texture_surface_dimensions(22, width, height); break;
@@ -4548,7 +4543,7 @@ again:
             long index = *(short *)(*(byte **)(parameters + 0x60) + 0x10);
             if (index == -1)
             {
-                definition = g_tag_instances[*(long *)(g_render_globals_definition + 0xd0) & 0xffff].bytes;
+                definition = g_tag_instances[render_globals_get()->default_material.tag_index & 0xffff].bytes;
                 parameters = *(byte **)(definition + 0x24);
                 index = *(short *)(*(byte **)(parameters + 0x60) + 0x10);
             }
@@ -4564,7 +4559,7 @@ again:
         }
         else
         {
-            long tag = *(long *)(g_render_globals_definition + 0x64);
+            long tag = render_globals_get()->default_bitmap.tag_index;
             if (tag != NONE)
             {
                 s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, 0);
@@ -4645,7 +4640,7 @@ void shader_load_textures(byte *state, word const *descriptor)
                     *(dword *)(state + 0x1420) |= 1 << binding[2];
                 }
                 else
-                    *(long *)(state + 0x1320 + binding[2] * 0x40) = *(long *)(g_render_globals_definition + 0x64);
+                    *(long *)(state + 0x1320 + binding[2] * 0x40) = render_globals_get()->default_bitmap.tag_index;
             }
         }
         else
@@ -5071,7 +5066,7 @@ struct s_shader_variant_lookup
 // @retail 0x4b2d0
 void material_pass_select(long tag, long first, long third, long second, long fourth)
 {
-    long selected = tag == NONE ? *(long *)(g_render_globals_definition + 0xd0) : tag;
+    long selected = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
     s_shader_variant_lookup lookup;
     lookup.instance = &g_tag_instances[(short)tag];
     dword group = *(dword const *)lookup.instance->group_and_index;
@@ -5211,16 +5206,7 @@ struct s_structure_placements_view
     s_placement_table_view const *tables;
 };
 
-struct s_scenario_placement_palette
-{
-    s_palette_source_globals base;
-    byte unknown218[0x378 - 0x218];
-    long reference_count;
-    s_tag_reference const *references;
-};
-
 typedef char assert_4e260_tables[(offsetof(s_structure_placements_view, tables) == 0x238) ? 1 : -1];
-typedef char assert_4e260_references[(offsetof(s_scenario_placement_palette, references) == 0x37c) ? 1 : -1];
 
 struct s_shader_pass_program_view
 {
@@ -5258,7 +5244,7 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
     shader_inputs_set_context(0);
     s_octree_output *node = &g_placement_visible_cells[handle & 0xff];
     s_placement_table_view const *table = ((s_structure_placements_view const *)g_loaded_level_section)->tables;
-    s_tag_reference const *references = ((s_scenario_placement_palette const *)g_scenario)->references;
+    s_tag_reference const *references = g_scenario->references;
     s_placement_batch const *record = table->placements + ((handle >> 8) & 0x3fffff);
     s_placement_definition_lookup model;
     model.entry = references + record->model;
@@ -5433,7 +5419,7 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
     byte *table = placement_table_get();
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
     byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
-    s_tag_reference const *entry = *(s_tag_reference const **)((byte *)g_scenario + 0x37c) + (signed char)record[0];
+    s_tag_reference const *entry = g_scenario->references + (signed char)record[0];
     s_tag_reference const *const &reference = entry;
     byte *definition = g_tag_instances[reference->tag_index & 0xffff].bytes;
     byte *const &definition_ref = definition;
@@ -5986,7 +5972,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     vertex_shader_select_global(10);
     vertex_shader_apply(g_shader_storage.binding_cache);
-    texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 0, 0.0f);
+    texture_stage_bind_tag_bitmap(render_globals_get()->bitmap34.tag_index, 0, 0, 0.0f);
     sampler_state_write(0, D3DTSS_ADDRESSU, 3);
     sampler_state_write(0, D3DTSS_ADDRESSV, 3);
     sampler_state_write(0, D3DTSS_MAGFILTER, 2);
@@ -6238,7 +6224,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
         sprite_set_default_states();
     short stage = filtered ? 1 : 0;
     bool skip = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, 0, 1, bitmap) :
-        texture_stage_try_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), stage, bitmap);
+        texture_stage_try_tag_bitmap(render_globals_get()->bitmap34.tag_index, stage, bitmap);
     if (!skip)
     {
         texture_stage_set_sampler_flags(stage, 0);
@@ -6294,7 +6280,7 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                         real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
                         real shift = 0.0f - (depth - adjusted_depth) * points[i].half_height;
                         point_offset_along_vector(&points[i].position, &delta, shift, &position);
-                        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x84), 0);
+                        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[16].tag_index, 0);
                         vertex_shader_apply(g_shader_storage.binding_cache);
                         texture_stages_apply();
                         s_texture_stage_transform transforms[4];
@@ -6537,9 +6523,9 @@ PRIVATE __forceinline void draw_filter_entries()
         grid[2].z = 0.0f; grid[2].w = 1.0f;
         grid[3].z = 1.0f; grid[3].w = 1.0f;
 
-        for (long i = 0; i < *(long *)((byte *)g_scenario + 0x3d0); ++i)
+        for (long i = 0; i < g_scenario->filter_count; ++i)
         {
-            byte *entry = *(byte **)((byte *)g_scenario + 0x3d4) + i * 0x24;
+            byte *entry = g_scenario->filters + i * 0x24;
             if (*(long *)(entry + 0x14) != NONE &&
                 (*(short *)(entry + 0x20) != NONE || *(short *)(entry + 0x22) != NONE))
             {
@@ -7012,7 +6998,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     D3DDevice::SetPixelShaderProgram(&g_render_pixel_shader_definition);
     device_state_write_cached(D3DRS_CULLMODE, 0x901);
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x74), 0);
+        render_globals_get()->vertex_shaders[14].tag_index, 0);
     vertex_format_select_immediate(36);
     vertex_shader_apply(g_shader_storage.binding_cache);
     texture_stages_apply();
@@ -7060,7 +7046,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
         g_stipple_opacity = 1.0f;
     }
     vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
-        *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x24), 0);
+        render_globals_get()->vertex_shaders[4].tag_index, 0);
     real transform[12] = {1.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     if (flags & 0x20)
@@ -7531,8 +7517,8 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x22590
 void render_map_begin()
 {
-    byte *globals = (byte *)g_globals_tag;
-    g_render_globals_definition = *(long *)(globals + 0x108) ? *(byte **)(globals + 0x10c) : 0;
+    s_tag_header_globals *globals = g_globals_tag;
+    g_render_globals_definition = globals->interface_count ? globals->interface_settings : 0;
     font_render_cache_clear();
     s_timed_effect_globals *effects = g_timed_effect_globals;
     if (effects)

@@ -5,6 +5,7 @@
 #define OBJECT_DISPATCH_H
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "object_tag_definitions.h"
 #include <stddef.h>
@@ -86,54 +87,7 @@ typedef char assert_object_type_definition_create[(offsetof(s_object_type_defini
 typedef char assert_object_type_definition_hierarchy[(offsetof(s_object_type_definition, type_hierarchy) == 0x84) ? 1 : -1];
 typedef char assert_object_type_definition_size[(sizeof(s_object_type_definition) == 0xc8) ? 1 : -1];
 
-/* the data that every object starts with */
-struct s_object_common_datum
-{
-	long definition_index;
-	byte unknown04[0xaa - 0x4];
-	signed char type;
-	byte unknownab[0xb8 - 0xab];
-	long platform_index;                  /* the object that carries this one (object_list.cpp) */
-	byte unknownbc[0xc0 - 0xbc];
-	union
-	{
-		struct
-		{
-			word : 1;
-			word was_carried_by_platform : 1;
-			word carried_by_platform : 1;
-			word : 3;
-			word physics_active : 1;
-			word : 9;
-		};
-		struct
-		{
-			byte : 3;
-			byte in_object_list : 1;
-			byte : 4;
-		};
-	};
-	byte unknownc2[0x12a - 0xc2];
-	short animation_state_offset;         /* NONE when the object has no animation state */
-};
-typedef char assert_object_common_datum_type[(offsetof(s_object_common_datum, type) == 0xaa) ? 1 : -1];
-typedef char assert_object_common_datum_platform[(offsetof(s_object_common_datum, platform_index) == 0xb8) ? 1 : -1];
-typedef char assert_object_common_datum_size[(sizeof(s_object_common_datum) == 0x12c) ? 1 : -1];
-
-/* an element of the object header data (g_object_headers) */
-struct s_object_header_datum
-{
-	short identifier;
-	byte flags;                           /* 1: active; 2: awake; 0x10: to be deleted at the end of the tick */
-	byte type;
-	byte unknown04[4];
-	s_object_common_datum *object;
-};
-typedef char assert_object_header_datum_size[(sizeof(s_object_header_datum) == 0xc) ? 1 : -1];
-
-// The low half of the index selects the header that points to the object.
-#define OBJECT_DATUM_GET(object_index) (((s_object_header_datum *)g_object_headers->data)[(object_index) & 0xffff].object)
-#define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_GET(object_index)->type])
+#define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->type])
 
 /* Lets each of the object's types adjust the node orientations sampled from its animation. */
 void __fastcall object_dispatch_adjust_node_orientations(

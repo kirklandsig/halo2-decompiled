@@ -4,6 +4,7 @@
    hands a player's action to its unit and takes players out of the game. */
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "x87_round.h"
 #include "segment_sphere.h"
 #include "globals.h"
@@ -204,8 +205,8 @@ void player_activate_powerup(long player_index, long object_index)
 {
 	s_tail_player *player = tail_player_get(player_index);
 	s_tail_object_header *header = (s_tail_object_header *)g_object_headers->data + (object_index & 0xffff);
-	byte *object = (byte *)tail_object_get(g_object_headers, object_index);
-	byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+	s_object_common_datum *object = (s_object_common_datum *)tail_object_get(g_object_headers, object_index);
+	byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
 	long ticks = game_seconds_to_ticks_round(*(real *)(definition + 0x130));
 	bool unavailable = false;
 	if (header->flags & 0x10)
@@ -242,7 +243,7 @@ void player_activate_powerup(long player_index, long object_index)
 		}
 		if (proceed)
 		{
-			long definition_index = *(long *)tail_object_get(g_object_headers, object_index);
+			long definition_index = ((s_object_common_datum *)tail_object_get(g_object_headers, object_index))->definition_index;
 			hud_message_show_item_pickup(definition_index, player->local_index);
 			simulation_event_send_pickup_powerup(player->unit_index, definition_index);
 			if (player->local_index != NONE) equipment_play_object_pickup_sound(object_index);
@@ -1268,7 +1269,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 			if (seat >= 0)
 			{
 				long target = candidate->object_index;
-				long definition = *(long *)tail_object_get(g_object_headers, target);
+				long definition = ((s_object_common_datum *)tail_object_get(g_object_headers, target))->definition_index;
 				byte *tag = g_tag_instances[definition & 0xffff].bytes;
 				if (seat < *(long *)(tag + 0x1c8))
 				{
@@ -1292,9 +1293,9 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 					}
 					else if (blocker != NONE)
 					{
-						byte *unit = (byte *)tail_object_get(g_object_headers, blocker);
-						if (!game_is_distributed_client() && *(long *)(unit + 0x12c) != NONE)
-							ai_unit_is_friendly_player(player->unit_index, *(long *)(unit + 0x12c), true);
+						s_unit_record *unit = (s_unit_record *)tail_object_get(g_object_headers, blocker);
+						if (!game_is_distributed_client() && unit->actor_index != NONE)
+							ai_unit_is_friendly_player(player->unit_index, unit->actor_index, true);
 						result = true;
 					}
 				}
@@ -1547,14 +1548,14 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
             result = object_new_from_placement(creation);
             if (result != NONE)
             {
-                byte *object = (byte *)tail_object_get(g_object_headers, result);
-                byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;
+                s_object_common_datum *object = (s_object_common_datum *)tail_object_get(g_object_headers, result);
+                byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
                 if (*(long *)(definition + 0x2c0) > 0)
                 {
-                    *(short *)(object + 0x22c) = state->total;
-                    *(short *)(object + 0x22a) = state->rounds;
+                    *(short *)((byte *)object + 0x22c) = state->total;
+                    *(short *)((byte *)object + 0x22a) = state->rounds;
                 }
-                *(real *)(object + 0x184) = 1.0f - (real)state->depleted * 0.01f;
+                *(real *)((byte *)object + 0x184) = 1.0f - (real)state->depleted * 0.01f;
             }
             else **failed_reference = true;
         }
@@ -1714,26 +1715,26 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
     *(long *)((byte *)output + 8) = NONE;
     long unit_index = player->unit_index;
     if (unit_index == NONE) return;
-    byte *unit = (byte *)tail_object_get(g_object_headers, unit_index);
-    if (*(long *)(unit + 0x14) != NONE) return;
+    s_object_common_datum *unit = (s_object_common_datum *)tail_object_get(g_object_headers, unit_index);
+    if (unit->parent_index != NONE) return;
     struct s_region { real radius; point3f *center; } region;
-    region.radius = *(real *)(unit + 0x3c) + 0.4f;
-    region.center = (point3f *)(unit + 0x30);
+    region.radius = unit->bounds_radius + 0.4f;
+    region.center = &unit->bounds_center;
     long objects[64];
-    long count = objects_search_by_radius(0, 0xffffebcf, unit + 0x28, region.center, region.radius + 3.0f, objects, 64);
+    long count = objects_search_by_radius(0, 0xffffebcf, (byte *)unit + 0x28, region.center, region.radius + 3.0f, objects, 64);
     for (long i = 0; i < count; ++i)
     {
         long object_index = objects[i];
-        byte *object = (byte *)tail_object_get(g_object_headers, object_index);
-        long type = *(signed char *)(object + 0xaa);
+        s_object_common_datum *object = (s_object_common_datum *)tail_object_get(g_object_headers, object_index);
+        long type = object->type;
         dword mask = 1 << type;
         if (mask & 0x1430) continue;
         if (mask & 0x184)
         {
-            real reach = *(real *)(object + 0x3c) + region.radius;
-            real x = *(real *)(object + 0x30) - region.center->x;
-            real y = *(real *)(object + 0x34) - region.center->y;
-            real z = *(real *)(object + 0x38) - region.center->z;
+            real reach = object->bounds_radius + region.radius;
+            real x = object->bounds_center.x - region.center->x;
+            real y = object->bounds_center.y - region.center->y;
+            real z = object->bounds_center.z - region.center->z;
             real distance = x * x;
             distance += z * z;
             distance += y * y;
@@ -1748,11 +1749,11 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
         case 0: player_interaction_consider_biped(object_index, player_index, best); break;
         default:
             {
-                long child_index = *(long *)(object + 0x10);
+                long child_index = object->first_child_index;
                 while (child_index != NONE && (unsigned long)count < 64)
                 {
                     objects[count++] = child_index;
-                    child_index = *(long *)((byte *)tail_object_get(g_object_headers, child_index) + 0xc);
+                    child_index = ((s_object_common_datum *)tail_object_get(g_object_headers, child_index))->next_sibling_index;
                 }
             }
             break;
@@ -1767,33 +1768,33 @@ void __stdcall player_touch_item(long player_index, long object_index)
     s_record_pool *objects = g_object_headers;
     s_tail_player *player = tail_player_get(player_index);
     if (player->unit_index == NONE) return;
-    byte *unit = (byte *)tail_object_get(objects, player->unit_index);
-    byte *object = (byte *)tail_object_get(objects, object_index);
+    s_unit_record *unit = (s_unit_record *)tail_object_get(objects, player->unit_index);
+    s_object_common_datum *object = (s_object_common_datum *)tail_object_get(objects, object_index);
     bool parent_ok = false;
-    if (*(long *)(object + 0x14) != NONE)
+    if (object->parent_index != NONE)
     {
-        long parent_type = ((s_tail_object_header *)g_object_headers->data)[*(long *)(object + 0x14) & 0xffff].type;
+        long parent_type = ((s_tail_object_header *)g_object_headers->data)[object->parent_index & 0xffff].type;
         parent_ok = parent_type == 11 || parent_type == 7;
     }
-    if (*(long *)(object + 0x14) != NONE && !parent_ok) return;
-    if (*(long *)(object + 0x14c) == player->unit_index) return;
+    if (object->parent_index != NONE && !parent_ok) return;
+    if (*(long *)((byte *)object + 0x14c) == player->unit_index) return;
     vector3f delta;
-    vector3d_from_points3d((point3f const *)(unit + 0x30), (point3f const *)(object + 0x30), &delta);
-    real radius = *(real *)(unit + 0x3c) + 0.3f;
+    vector3d_from_points3d((point3f const *)((byte *)unit + 0x30), (point3f const *)((byte *)object + 0x30), &delta);
+    real radius = unit->bounds_radius + 0.3f;
     if (!(delta.j * delta.j + delta.i * delta.i + delta.k * delta.k < radius * radius)) return;
     long weapon_index = NONE;
     short rounds;
     short i = 0;
     do
     {
-        long current = *(signed char *)(unit + 0x212);
+        long current = unit->weapon_slots[0];
         current = current < 0 ? 0 : current;
         long slot = (current + i) % 4;
-        weapon_index = *(long *)(unit + 0x218 + slot * 4);
+        weapon_index = *(long *)((byte *)unit + 0x218 + slot * 4);
         if (weapon_index != NONE && weapon_take_ammunition_from_object(weapon_index, object_index, player->unit_index, player->local_index, &rounds))
         {
             if (rounds > 0)
-                hud_message_item_announce_quantity(player->local_index, *(long *)tail_object_get(g_object_headers, weapon_index), rounds);
+                hud_message_item_announce_quantity(player->local_index, ((s_object_common_datum *)tail_object_get(g_object_headers, weapon_index))->definition_index, rounds);
             break;
         }
         ++i;
@@ -1835,24 +1836,24 @@ void __stdcall player_touch_nearby_items(long player_index)
     long objects[16];
     if (player->unit_index != NONE)
     {
-        byte *unit = (byte *)tail_object_get(g_object_headers, player->unit_index);
-        if (*(long *)(unit + 0x14) == NONE)
+        s_object_common_datum *unit = (s_object_common_datum *)tail_object_get(g_object_headers, player->unit_index);
+        if (unit->parent_index == NONE)
         {
-            long count = objects_search_by_radius(0, 0x89c, unit + 0x28, (point3f *)(unit + 0x30),
-                *(real *)(unit + 0x3c) + 0.3f, objects, 16);
+            long count = objects_search_by_radius(0, 0x89c, (byte *)unit + 0x28, &unit->bounds_center,
+                unit->bounds_radius + 0.3f, objects, 16);
             for (long i = 0; i < count; ++i)
             {
                 long index = objects[i];
-                byte *object = (byte *)tail_object_get(g_object_headers, index);
-                long type = *(signed char *)(object + 0xaa);
+                s_object_common_datum *object = (s_object_common_datum *)tail_object_get(g_object_headers, index);
+                long type = object->type;
                 if (type >= 2 && type <= 3) player_touch_item(player_index, index);
-                if (object[0xaa] == 11 || object[0xaa] == 7)
+                if (object->object_type == 11 || object->object_type == 7)
                 {
-                    long child = *(long *)(object + 0x10);
+                    long child = object->first_child_index;
                     while (child != NONE && (unsigned long)count < 16)
                     {
                         objects[count++] = child;
-                        child = *(long *)((byte *)tail_object_get(g_object_headers, child) + 0xc);
+                        child = ((s_object_common_datum *)tail_object_get(g_object_headers, child))->next_sibling_index;
                     }
                 }
             }

@@ -3,6 +3,7 @@
    moving vehicle or a driverless vehicle with pending damage. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "ai_actor.h"
 #include "actor_shared_records.h"
 #include "actor_behavior_dive_trigger.h"
@@ -36,9 +37,9 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
         return (short)result;
     vector3f hazard_path;
     point3f *hazard_start = &actor->hazard_position;
-    hazard_path.i = *(real *)((byte *)actor + 0x388) - hazard_start->x;
-    hazard_path.j = *(real *)((byte *)actor + 0x38c) - hazard_start->y;
-    hazard_path.k = *(real *)((byte *)actor + 0x390) - hazard_start->z;
+    hazard_path.i = actor->predicted_hazard_position.x - hazard_start->x;
+    hazard_path.j = actor->predicted_hazard_position.y - hazard_start->y;
+    hazard_path.k = actor->predicted_hazard_position.z - hazard_start->z;
     real danger_radius = actor->hazard_radius;
     real path_distance_squared = point_to_segment_distance_squared(&actor->position, hazard_start, &hazard_path);
     bool is_in_path = path_distance_squared < danger_radius * danger_radius;
@@ -55,18 +56,18 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
         switch (actor->hazard_type)
         {
         case 2:
-            if (seconds_to_impact <= 0.0f && *(short *)((byte *)actor + 0x3ac) != NONE &&
-                0.66f > (real)*(short *)((byte *)actor + 0x3ac) * g_game_time_globals->rate)
+            if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
+                0.66f > (real)actor->hazard_ticks * g_game_time_globals->rate)
                 is_urgent = true;
             break;
         case 4:
-            if (seconds_to_impact <= 0.0f && *(short *)((byte *)actor + 0x3ac) != NONE &&
-                0.66f > (real)*(short *)((byte *)actor + 0x3ac) * g_game_time_globals->rate)
+            if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
+                0.66f > (real)actor->hazard_ticks * g_game_time_globals->rate)
                 is_urgent = true;
             break;
         case 1:
-            if (seconds_to_impact <= 0.0f && *(short *)((byte *)actor + 0x3ac) != NONE &&
-                1.0f > (real)*(short *)((byte *)actor + 0x3ac) * g_game_time_globals->rate)
+            if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
+                1.0f > (real)actor->hazard_ticks * g_game_time_globals->rate)
                 is_urgent = true;
             break;
         case 3:
@@ -79,7 +80,7 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
         point2f dive_heading;
         bool is_over_drop;
         bool clears_path = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
-        if ((short)dive_side != NONE && *(bool *)((byte *)actor + 0x35c) && actor->vehicle_index == NONE)
+        if ((short)dive_side != NONE && actor->can_dive && actor->vehicle_index == NONE)
         {
             // Without urgency, a unit must already be in reach and types 2 and 4 must be under 0.25
             // seconds from impact. The dive must clear the path or beat the other available side.

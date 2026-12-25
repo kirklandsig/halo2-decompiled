@@ -3,6 +3,8 @@
    changes. It asks for dialogue, keeps seats for players and sorts out the squads and teams of the actors. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
@@ -136,7 +138,7 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 					time = (real)g_game_time_globals->ticks_per_second * 2.0f;
 					ticks = real_to_long(time);
 					actor->player_attention_ticks = (short)ticks;
-					*(short *)actor->player_attention_loss_ticks = 0;
+					actor->player_attention_loss_ticks = 0;
 				}
 			}
 		}
@@ -152,44 +154,44 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
     if (g_ai_shared_state->active)
     {
         s_actor_view *actor = actor_get(actor_index);
-        byte *vehicle = (byte *)object_get(vehicle_index);
-        long tag_index = *(long *)vehicle;
+        s_vehicle_record *vehicle = (s_vehicle_record *)object_get(vehicle_index);
+        long tag_index = vehicle->definition_index;
         byte *definition = (byte *)g_tag_instances[tag_index & 0xffff].bytes;
-        if (*(short *)(definition + 0x1f0) != 6 || *(long *)(vehicle + 0x14) != NONE)
+        if (*(short *)(definition + 0x1f0) != 6 || vehicle->parent_index != NONE)
         {
             s_tag_element *entry = actor_get_character_vehicle_entry(actor_index, tag_index);
-            if (entry && (*(byte *)((byte *)entry + 0x10) & 1) && *(long *)((byte *)actor + 0x28) != NONE)
-                actor_reassign_squad_membership(actor_index, (short)*(long *)((byte *)actor + 0x28));
+            if (entry && (*(byte *)((byte *)entry + 0x10) & 1) && actor->reassignment_squad_index != NONE)
+                actor_reassign_squad_membership(actor_index, (short)actor->reassignment_squad_index);
             else
             {
                 real distance = 3.4028234663852886e+38f;
-                if (*(long *)((byte *)actor + 0x28) != NONE)
-                    distance = squad_get_nearest_area_distance(*(long *)((byte *)actor + 0x28), actor_index, 0);
-                if (*(long *)((byte *)actor + 0x28) != NONE && distance < 3.0f)
-                    actor_reassign_squad_membership(actor_index, (short)*(long *)((byte *)actor + 0x28));
+                if (actor->reassignment_squad_index != NONE)
+                    distance = squad_get_nearest_area_distance(actor->reassignment_squad_index, actor_index, 0);
+                if (actor->reassignment_squad_index != NONE && distance < 3.0f)
+                    actor_reassign_squad_membership(actor_index, (short)actor->reassignment_squad_index);
                 else
                 {
                     // A nearby vehicle squad area keeps the current assignment. Otherwise set the
                     // search flag (+0x3c) so actor_update_squad_reassignment tries after 10 seconds (+0x2c).
-                    long squad_index = *(long *)(vehicle + 0x3a0);
+                    long squad_index = vehicle->squad_index;
                     if (squad_index == NONE || !(3.0f > squad_get_nearest_area_distance(squad_index, actor_index, 0)))
                     {
                         *((byte *)actor + 0x3c) = true;
-                        *(short *)((byte *)actor + 0x2c) = g_game_time_globals->ticks_per_second * 10;
+                        actor->reassignment_ticks = g_game_time_globals->ticks_per_second * 10;
                         dynamic_firing_points_set_owner(actor_index, vehicle_index);
                     }
                 }
             }
         }
         if (!*((byte *)actor + 0x3c))
-            *(long *)((byte *)actor + 0x28) = NONE;
+            actor->reassignment_squad_index = NONE;
         actor->last_seat_index = (short)seat_index;
         actor->last_vehicle_index = vehicle_index;
-        *(short *)actor->vehicle_memory_ticks = g_game_time_globals->ticks_per_second * 15;
+        actor->vehicle_memory_ticks = g_game_time_globals->ticks_per_second * 15;
         actor->was_vehicle_overturned = vehicle_is_overturned(vehicle_index);
         actor = actor_get(actor_index);
         *((byte *)actor + 0x5d4) = false;
-        *(dword *)((byte *)actor + 0x810) &= ~1;
+        actor->unit_action_requests &= ~1;
     }
 }
 
@@ -202,7 +204,7 @@ void ai_vehicle_driver_changed(long object_index)
     if (g_ai_shared_state->active)
     {
         s_slot_object_view *parent = object_get(object_index);
-        long child_index = *(long *)((byte *)parent + 0x10);
+        long child_index = ((s_object_common_datum *)parent)->first_child_index;
         while (child_index != NONE)
         {
             s_slot_object_view *child = object_get(child_index);
@@ -211,7 +213,7 @@ void ai_vehicle_driver_changed(long object_index)
                 byte *definition = g_tag_instances[child->tag_index & 0xffff].bytes;
                 if (*(long *)(definition + 0x138) != NONE)
                 {
-                    long owner_index = *(long *)((byte *)parent + 0x248);
+                    long owner_index = ((s_unit_record *)parent)->driver_index;
                     if (owner_index != NONE)
                     {
                         s_slot_object_view *owner = object_get(owner_index);
@@ -232,7 +234,7 @@ void ai_vehicle_driver_changed(long object_index)
                         actor_release_and_unlink(child->actor_index, 0);
                 }
             }
-            child_index = *(long *)((byte *)child + 0xc);
+            child_index = ((s_object_common_datum *)child)->next_sibling_index;
         }
     }
 }

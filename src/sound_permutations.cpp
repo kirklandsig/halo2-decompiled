@@ -261,9 +261,9 @@ void sound_update_cooldowns(void)
         long index;
         while ((index = cache_list_find_next(&iterator)) != NONE)
         {
-            byte *globals = (byte *)g_globals_tag;
+            s_tag_header_globals *globals = g_globals_tag;
             byte *definition = g_tag_instances[index & 0xffff].bytes;
-            byte *sound_globals = *(long *)(globals + 0xc0) ? *(byte **)(globals + 0xc4) : NULL;
+            byte *sound_globals = globals->sound_globals_count ? globals->sound_globals : NULL;
             byte *tag = g_tag_instances[*(long *)(sound_globals + 4) & 0xffff].bytes;
             byte *category = *(byte **)(tag + 4) + (signed char)definition[2] * 0x5c;
             if (TEST_FIELD_BIT(((s_sound_timer_flags *)category)->uses_replay_timer) && definition[0xa] == 1)

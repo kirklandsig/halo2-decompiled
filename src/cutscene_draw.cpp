@@ -27,7 +27,7 @@ void cutscene_draw_subtitle(void)
 {
 	if (cutscene_subtitles_are_wanted())
 	{
-		byte *scenario = (byte *)g_scenario;
+		s_palette_source_globals *scenario = g_scenario;
 		long line_count = 0;
 		long line_spacing = font_table_entry_line_spacing(9);
 		text_style_reset();
@@ -36,7 +36,7 @@ void cutscene_draw_subtitle(void)
 		g_text_draw_state.style = NONE;
 		g_text_draw_state.justification = 2;
 		g_text_draw_state.flags = 1;
-		if (scenario && *(long *)(scenario + 0x35c) != NONE)
+		if (scenario && scenario->subtitle_strings_index != NONE)
 		{
 			/* The s_display_text record holds the subtitle handle and the seconds left. */
 			byte *subtitle = (byte *)g_cutscene_globals + 0x18;
@@ -56,7 +56,7 @@ void cutscene_draw_subtitle(void)
 			if (string_handle)
 			{
 				text[0] = 0;
-				localized_text_copy(*(long *)(scenario + 0x35c), string_handle, text);
+				localized_text_copy(scenario->subtitle_strings_index, string_handle, text);
 				is_ready = text_string_is_ready(text, g_text_draw_state.font);
 				if (is_ready)
 				{
@@ -74,7 +74,7 @@ void cutscene_draw_subtitle(void)
 				text[0] = 0;
 				color4f color;
 				color.alpha = display_text_get_alpha((s_display_text *)subtitle);
-				localized_text_copy(*(long *)(scenario + 0x35c), string_handle, text);
+				localized_text_copy(scenario->subtitle_strings_index, string_handle, text);
 				short_rectangle2d shadow_bounds;
 				shadow_bounds.left = bounds.left + 1;
 				shadow_bounds.right = bounds.right + 1;
@@ -136,9 +136,9 @@ void cutscene_draw_overlay(void)
 			short *title_state = (short *)(cutscene + 8 + slot_index * 4);
 			if (title_state[0] != NONE)
 			{
-				byte *scenario = (byte *)g_scenario;
-				s_cutscene_title_definition *title = &(*(s_cutscene_title_definition **)(scenario + 0x1f4))[title_state[0]];
-				long string_list_index = *(long *)(scenario + 0x204);
+				s_palette_source_globals *scenario = g_scenario;
+				s_cutscene_title_definition *title = &(scenario->cutscene_titles)[title_state[0]];
+				long string_list_index = scenario->title_strings_index;
 				if (string_list_index != NONE)
 				{
 					word text[256];

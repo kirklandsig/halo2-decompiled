@@ -79,7 +79,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		else if (*(short const volatile *)&result != 2)
 			state->child_active = true;
 	}
-	if (result != 0 && *(long *)actor->perception_index != NONE)
+	if (result != 0 && actor->perception_index != NONE)
 	{
 		actor->swarm_order_type = 7;
 		actor->swarm_target_index = NONE;

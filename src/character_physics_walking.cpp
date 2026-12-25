@@ -4,6 +4,7 @@
    surface in each tick. One query of an object's collision model with a sphere is here too. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "real_math_types.h"
@@ -300,7 +301,7 @@ bool character_physics_sample_platform_motion(s_shape_carrier_state *state, s_sh
 			{
 				struct s_carrier_header { byte unknown00[8]; byte *object; };
 				byte *object = ((s_carrier_header *)g_object_headers->data)[object_index & 0xffff].object;
-				result = havok_component_sample_point_motion(*(long *)(object + 0xb4), &state->previous_velocity,
+				result = havok_component_sample_point_motion(((s_object_common_datum *)object)->havok_component_index, &state->previous_velocity,
 					&contact->point, &contact->transform, &state->matrix, velocity, delta_velocity, rotation);
 				break;
 			}

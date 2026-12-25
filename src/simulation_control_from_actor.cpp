@@ -3,6 +3,7 @@
 // its aim, movement and zoom. The unit supplies trigger states and the fallback weapon slots.
 
 #include "base_definitions.h"
+#include "unit_record.h"
 #include "globals.h"
 #include <string.h>
 #include <math.h>
@@ -84,7 +85,7 @@ struct s_weapon_definition_view
 // @retail 0x824d0
 void simulation_control_from_actor_state(const byte *input, s_weapon_activity_result *output, long object_index)
 {
- byte *object = (byte *)control_unit_get(object_index);
+ s_unit_record *object = (s_unit_record *)control_unit_get(object_index);
  byte *result = (byte *)output;
  memset(output, 0, 0x34);
  *(real *)result = (real)atan2(*(const real *)(input + 0x38), *(const real *)(input + 0x34));
@@ -103,7 +104,7 @@ void simulation_control_from_actor_state(const byte *input, s_weapon_activity_re
  if (*(const dword *)(input + 0x10) & 0x800) *(word *)(result + 0x10) |= 4; else result[0x10] &= ~4;
  if (*(const dword *)(input + 0x10) & 0x4000) *(word *)(result + 0x10) |= 8; else result[0x10] &= ~8;
  // A change in the unit's weapon set invalidates the actor's choice of slots.
- *(long *)(result + 0x12) = *(long *)(object + 0x210);
+ *(long *)(result + 0x12) = object->weapon_set;
  if (*(const short *)(input + 6) == *(short *)(result + 0x12))
   *(long *)(result + 0x12) = *(const long *)(input + 6);
  *(short *)(result + 0x16) = *(const short *)(input + 0xc);

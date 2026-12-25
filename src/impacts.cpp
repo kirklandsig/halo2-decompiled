@@ -2056,8 +2056,8 @@ void impact_bind_shape_contacts(
 
 	if (TEST_FIELD_BIT(component->uses_physics_model) && havok_component_any_rigid_body_active(component))
 	{
-		byte *definition = impact_tag_get(impact_object_header_get(component->object_index)->object->definition_index);
-		byte *model = impact_tag_get(*(long *)(definition + 0x38));
+		s_object_definition *definition = (s_object_definition *)impact_tag_get(impact_object_header_get(component->object_index)->object->definition_index);
+		byte *model = impact_tag_get(definition->model_tag_index);
 		byte *physics_model = impact_tag_get(*(long *)(model + 0x24));
 		long i;
 

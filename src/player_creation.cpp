@@ -3,6 +3,8 @@
    when the game switches to another part of the level (a structure BSP). */
 
 #include "base_definitions.h"
+#include "player_datum.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "data_array.h"
 #include "data_iterator.h"
@@ -65,7 +67,7 @@ long player_create(long player_index, s_player_creation_record const *record)
 	if (index != NONE)
 	{
 		player_initialize_from_record(index, true, record);
-		*(short *)(g_player_records->data + (index & 0xffff) * 0x21c + 0x218) = 0;
+		PLAYER_DATUM_AT(index)->spawn_count = 0;
 		if (!*((byte const *)record + 1))
 		{
 			++*(long *)g_local_player_assignments;
@@ -133,19 +135,19 @@ void players_relocate_after_bsp_load()
 	if (request != NONE)
 	{
 		long player_index = *(long *)(globals + 0xa8);
-		byte *scenario = (byte *)g_scenario;
-		byte *record = *(byte **)(scenario + 0x134) + request * 14;
+		s_palette_source_globals *scenario = g_scenario;
+		byte *record = scenario->relocations + request * 14;
 		byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
 		if (*(short *)(record + 8) != NONE)
 		{
-			byte *markers = *(byte **)(scenario + 0x1e4);
+			byte *markers = scenario->cutscene_flags;
 			/* The offset runs from the origin cutscene flag or trigger volume to the destination flag. */
 			point3f const *destination = (point3f *)(markers + *(short *)(record + 8) * 0x38 + 0x24);
 			point3f const *origin;
 			if (*(short *)(record + 6) != NONE)
 				origin = (point3f *)(markers + *(short *)(record + 6) * 0x38 + 0x24);
 			else
-				origin = (point3f *)(*(byte **)(scenario + 0x10c) + *(short *)record * 0x44 + 0x24);
+				origin = (point3f *)(scenario->trigger_volumes + *(short *)record * 0x44 + 0x24);
 			vector3f offset;
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
@@ -158,7 +160,7 @@ void players_relocate_after_bsp_load()
 			player_walk.index = NONE;
 			while (data_datum_iterator_next_called(&player_walk))
 			{
-				long unit = *(long *)(player_walk.datum + 0x2c);
+				long unit = ((s_player_datum *)player_walk.datum)->unit_index;
 				if (unit != NONE)
 				{
 					byte *headers = g_object_headers->data;
@@ -166,8 +168,8 @@ void players_relocate_after_bsp_load()
 					do
 					{
 						root = unit;
-						byte *object = *(byte **)(headers + (unit & 0xffff) * 12 + 8);
-						unit = *(long *)(object + 0x14);
+						s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(headers + (unit & 0xffff) * 12 + 8));
+						unit = object->parent_index;
 					} while (unit != NONE);
 					long slot = root & 0xffff;
 
@@ -194,7 +196,7 @@ void players_relocate_after_bsp_load()
 			short target_marker = *(short *)(record + 0xa);
 			if (target_marker != NONE)
 			{
-				byte *marker = *(byte **)(scenario + 0x1e4) + target_marker * 0x38;
+				byte *marker = scenario->cutscene_flags + target_marker * 0x38;
 				point3f point = *(point3f *)(marker + 0x24);
 				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_destination = true;
@@ -203,7 +205,7 @@ void players_relocate_after_bsp_load()
 			short alternate_marker = *(short *)(record + 0xc);
 			if (alternate_marker != NONE)
 			{
-				byte *marker = *(byte **)(scenario + 0x1e4) + alternate_marker * 0x38;
+				byte *marker = scenario->cutscene_flags + alternate_marker * 0x38;
 				point3f point = *(point3f *)(marker + 0x24);
 				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_alternate = true;
@@ -214,7 +216,7 @@ void players_relocate_after_bsp_load()
 			{
 				point3f center;
 				real height, radius;
-				biped_get_collision_capsule(*(long *)(player + 0x2c), &center, &height, &radius);
+				biped_get_collision_capsule(((s_player_datum *)player)->unit_index, &center, &height, &radius);
 				/* Without a target flag, regroup near the triggering player only if the center is clear. */
 				if (have_destination)
 					destination.z += radius;
@@ -235,7 +237,7 @@ void players_relocate_after_bsp_load()
 					if (iterator.datum_index != *(long *)((byte *)g_local_player_assignments + 0xa8))
 					{
 						ai_dismount_other_bsp_riders(iterator.datum_index, g_scenario_loaded_structure);
-						player_relocate_on_bsp_switch(iterator.datum_index, *(long *)(player + 0x2c), &destination,
+						player_relocate_on_bsp_switch(iterator.datum_index, ((s_player_datum *)player)->unit_index, &destination,
 							have_alternate ? &alternate : NULL);
 					}
 				}
@@ -249,6 +251,6 @@ void players_relocate_after_bsp_load()
 	players.data = g_player_records;
 	players.index = NONE;
 	while ((player = data_iterator_next_inlined(&players)) != NULL)
-		*(short *)(player + 0x2a) = NONE;
+		((s_player_datum *)player)->cluster_index = NONE;
 	players_update_dead_flags();
 }

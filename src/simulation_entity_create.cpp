@@ -4,6 +4,7 @@
    waking an object, and getting its position in the world. */
 
 #include "base_definitions.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "matrix_products.h"
 #include "simulation_view_records.h"
@@ -324,10 +325,10 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
             dword mask = NONE;
             if (state != 3 && state != 5 && player_index != NONE)
             {
-                byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-                if (*(short *)(player + 0x1a) != NONE)
+                s_player_datum *player = PLAYER_DATUM_AT(player_index);
+                if (player->machine_index != NONE)
                 {
-                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + *(short *)(player + 0x1a);
+                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + player->machine_index;
                     long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_simulation_shared_game, address);
                     if (index != NONE)
                         mask = ~(1 << index);
@@ -361,10 +362,10 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
         {
             if (state != 3 && state != 5 && player_index != NONE)
             {
-                byte *player = g_player_records->data + (player_index & 0xffff) * 0x21c;
-                if (*(short *)(player + 0x1a) != NONE)
+                s_player_datum *player = PLAYER_DATUM_AT(player_index);
+                if (player->machine_index != NONE)
                 {
-                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + *(short *)(player + 0x1a);
+                    s_machine_address const *address = (s_machine_address const *)((byte *)g_local_player_assignments + 0x30) + player->machine_index;
                     long index = simulation_watcher_find_machine(*(s_simulation_world_owner **)g_simulation_shared_game, address);
                     if (index != NONE)
                         simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0,

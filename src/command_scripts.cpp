@@ -4,6 +4,8 @@
    A joint command script (g_joint_command_scripts) shares one thread among several actors. */
 
 #include "base_definitions.h"
+#include "actor_datum.h"
+#include "unit_record.h"
 #include "globals.h"
 #include "data_array.h"
 #include "slot_handler.h"
@@ -1833,7 +1835,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				bool runs_forward;
 				if (object_index == actor->unit_index)
 				{
-					runs_forward = actor->is_moving && *(short *)((byte *)actor + 0x5d6) == 0;
+					runs_forward = actor->is_moving && actor->movement_axis == 0;
 				}
 				else
 				{
@@ -1911,12 +1913,12 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 		case 9:
 			{
 				long recording_reference = command->reference;
-				if (recording_reference < 0 || recording_reference >= *(long *)((byte *)g_scenario + 0x198))
+				if (recording_reference < 0 || recording_reference >= g_scenario->script_string_size)
 				{
 					break;
 				}
 				short recording_index = named_entry_find((s_named_entry_owner *)g_scenario,
-					*(char **)((byte *)g_scenario + 0x19c) + recording_reference * 0x28);
+					g_scenario->script_strings + recording_reference * 0x28);
 				if (recording_index == NONE)
 				{
 					break;
@@ -2092,7 +2094,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 	else
 	{
 		result = proc(actor_index, actor->unit_index, (s_cs_state *)((byte *)actor + 0x864), cs_index);
-		*(short *)((byte *)actor + 0x868) = result;
+		actor->script_result = result;
 	}
 	return result;
 }
@@ -2160,7 +2162,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	switch (cs->type)
 	{
 	case 1:
-		if (*(long *)actor->perception_index != NONE)
+		if (actor->perception_index != NONE)
 		{
 			point3f position;
 
@@ -2289,9 +2291,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case 11:
 		if (actor->unit_index == object_index)
 		{
-			byte *unit = (byte *)object_get(object_index);
+			s_unit_record *unit = (s_unit_record *)object_get(object_index);
 
-			done = *(short *)(unit + *(short *)(unit + 0x342) + 0xc) != 14;
+			done = *(short *)((byte *)unit + unit->dialogue_offset + 0xc) != 14;
 		}
 		break;
 	case 6:

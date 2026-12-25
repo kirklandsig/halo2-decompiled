@@ -3,6 +3,7 @@
    multiplayer game turns the dynamic lights off. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include "game_engine_markers.h"
@@ -25,7 +26,7 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;
-	byte *unit = *(byte **)(g_object_headers->data + (unit_index & 0xffff) * 12 + 8);
+	byte *unit = (byte *)OBJECT_DATUM_AT(unit_index);
 	long team = *(short *)(unit + 0x17e);
 	if (team == NONE || team == 8)
 		return;

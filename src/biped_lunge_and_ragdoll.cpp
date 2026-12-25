@@ -4,6 +4,7 @@
    the kill volumes of a map. */
 
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "game_state_memory.h"
@@ -660,7 +661,7 @@ void __stdcall biped_ragdoll_detach_platform(void *physics, long object_index)
   word physics_active : 1;
   word remaining : 9;
  };
- s_release_object_view *object = *(s_release_object_view **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+ s_release_object_view *object = (s_release_object_view *)OBJECT_DATUM_AT(object_index);
  *(long *)((byte *)physics + 0x14) = NONE;
  *(long *)((byte *)physics + 0x18) = NONE;
  if (!TEST_FIELD_BIT(object->physics_active))
@@ -733,10 +734,10 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
  {
   component = g_havok_components->data + (*(long *)(input + 0x40) & 0xffff) * 0xa0;
   long object_index = *(long *)(component + 8);
-  byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-  if (!(bool)((*(word *)(object + 0xc0) >> 6) & 1))
+  byte *object = (byte *)OBJECT_DATUM_AT(object_index);
+  if (!(bool)((((s_object_common_datum *)object)->rigid_body_flags >> 6) & 1))
   {
-   byte *other = *(byte **)(g_object_headers->data + (state->platform_object_index & 0xffff) * 12 + 8);
+   byte *other = (byte *)OBJECT_DATUM_AT(state->platform_object_index);
    transform4x3f matrix;
    matrix4x3_concatenate((transform4x3f *)(other + *(short *)(other + 0x116) + (short)state->platform_node_index * 0x34),
     (transform4x3f *)state->platform_local_transform, &matrix);
@@ -813,9 +814,9 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
    contact = &(*(s_biped_ragdoll_contact **)(component + 0x88))[selected];
    if (contact->other_object_index != other_index) goto increment_duration;
    long object_index = *(long *)(component + 8);
-   byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
-   if (*(long *)(object + 0x14) != NONE) goto increment_duration;
-   byte *other = *(byte **)(g_object_headers->data + (other_index & 0xffff) * 12 + 8);
+   byte *object = (byte *)OBJECT_DATUM_AT(object_index);
+   if (((s_object_common_datum *)object)->parent_index != NONE) goto increment_duration;
+   byte *other = (byte *)OBJECT_DATUM_AT(other_index);
    word definition_flags = *(word *)(g_tag_instances[*(long *)other & 0xffff].bytes + 2);
    if (!(bool)((definition_flags >> 6) & 1) || (bool)((definition_flags >> 11) & 1)) goto increment_duration;
    long other_component_index = *(long *)(other + 0xb4);
@@ -958,8 +959,8 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
  }
  else if (*(long *)(input + 0xc) != NONE)
  {
-  byte *object = *(byte **)(g_object_headers->data + (*(long *)(input + 0xc) & 0xffff) * 12 + 8);
-  s_havok_component *other_component = havok_component_get(*(long *)(object + 0xb4));
+  s_object_common_datum *object = OBJECT_DATUM_AT(*(long *)(input + 0xc));
+  s_havok_component *other_component = havok_component_get(object->havok_component_index);
   vector3f current;
   if (movement_point_sample(other_component, (point3f *)(input + 0xe8), &current))
   {

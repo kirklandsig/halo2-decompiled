@@ -4,6 +4,8 @@
    animation graph's weapon types and the lookup of a point in a collision surface tree. */
 
 #include "base_definitions.h"
+#include "ai_globals_definition.h"
+#include "actor_datum.h"
 #include "animation_graph_lookups.h"
 #include "data_array.h"
 #include "globals.h"
@@ -288,22 +290,6 @@ void reference_list_update_payload(s_record_pool *pool, long *head, long key, lo
 	}
 }
 
-/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
-   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
-struct s_ai_assault_settings
-{
-	byte field_0[0x120];
-	long timing_block_count;
-	real *time_limits;
-};
-
-struct s_ai_assault_globals_view
-{
-	byte field_0[0xc8];
-	long ai_globals_count;
-	s_ai_assault_settings *assault_settings;
-};
-
 void ai_assault_schedule_dialogue(bool prefer_selected);
 
 // Three counted casualties start an assault. The count expires after more than 10 seconds without
@@ -312,12 +298,12 @@ void ai_assault_schedule_dialogue(bool prefer_selected);
 // @retail 0x2959c0
 void ai_assault_update()
 {
-	s_ai_assault_globals_view *settings = (s_ai_assault_globals_view *)g_globals_tag;
+	s_tag_header_globals *settings = g_globals_tag;
 	long game_time = g_game_time_globals->game_time;
 
-	if (settings->ai_globals_count > 0 && settings->assault_settings->timing_block_count > 0)
+	if (settings->ai_globals_count > 0 && settings->ai_globals->timing_block_count > 0)
 	{
-		real *limits = settings->assault_settings->time_limits;
+		real *limits = settings->ai_globals->time_limits;
 
 		((s_ai_assault_state *)g_ai_assault_state)->phase_ticks++;
 		if (((s_ai_assault_state *)g_ai_assault_state)->phase_ticks > 5000)
@@ -528,7 +514,7 @@ void ai_assault_schedule_dialogue(bool prefer_selected)
 		if (enabled && actor->unit_index != NONE)
 		{
 			real score = 0.0f;
-			long prop_index = *(long *)((byte *)actor + 0x338);
+			long prop_index = actor->prop_index;
 			if (prop_index != NONE)
 			{
 				s_prop_node_view *prop = prop_node_get(prop_index);
