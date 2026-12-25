@@ -77,9 +77,6 @@ struct s_collision_target_event_data : s_collision_event_data
     s_collision_target_event_data() { memset(&flag, 0, 8); }
 };
 
-struct s_object_relevance_source;
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result);
-
 // The host or the firing player's client reports a shot. index identifies the weapon and group the barrel.
 // A barrel setting of 1 at +0x34 uses local projectiles without an event. For an immediate attachment,
 // target identifies the object and point is relative to its node. Otherwise target is NONE.

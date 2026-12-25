@@ -5,6 +5,7 @@
    unit_player_and_surface_entities.h. */
 
 #include "simulation_types.h"
+#include "simulation_event_shots.h"
 #include "tag_groups.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -52,12 +53,7 @@ enum
 	k_motion_at_rest_flag = 1,
 	k_projectile_tracer_bit = 1,
 	k_projectile_speed_override_bit = 8,
-	k_firing_player_bits = 4,
 	k_firing_player_count = 16,
-	k_projectile_target_node_bits = 5,
-	k_impact_node_bits = 8,
-	k_impact_material_bits = 16,
-	k_impact_position_bits = 12,
 	k_device_fraction_bits = 14,
 	k_device_fraction_maximum = 16383,
 	k_weapon_multiplayer_state_bits = 4,
@@ -755,24 +751,6 @@ long c_device_type::v27(long object_index, long requested_flags, long state_size
 	}
 	return result;
 }
-
-// A world impact ends after the material. An object impact adds the stop flag and hit node.
-struct s_projectile_impact_payload
-{
-	long definition_index;
-	real first_scale;
-	real second_scale;
-	vector3f direction;
-	vector3f position;
-	vector3f normal;
-	word material_index;
-	byte unknown32[2];
-	bool has_stopped;
-	dword node_index;
-};
-CHECK_OFFSET(s_projectile_impact_payload, has_stopped, 0x34);
-CHECK_OFFSET(s_projectile_impact_payload, node_index, 0x38);
-CHECK_SIZE(s_projectile_impact_payload, 0x3c);
 
 // Writes a scale of 0 to 1 in 7 bits.
 PRIVATE inline void write_seven_bit_fraction(s_bitstream *stream, real fraction)

@@ -28402,3 +28402,12 @@ field	s_unit_melee_collision.bsp_surface_reference[1]	bsp_surface_index
 field	s_unit_melee_collision.bsp_surface_reference[2]	bsp_plane_index
 field	s_unit_melee_collision.bsp_surface_flags[0]	surface_flags
 field	s_unit_melee_collision.bsp_surface_flags[1]	breakable_index
+field	s_slot_memory_entry.unknown2	participant_index
+field	s_actor_view.unknown4fc	destination_node
+field	s_ai_assault_state.counts	speaker_delay_ticks
+field	s_ai_assault_state.indices	speaker_actor_indices
+identifier	s_weapon_activity_result	s_simulation_control_packet
+field	s_weapon_activity_result.active	trigger_active
+field	s_weapon_activity_result.consumed	did_dry_fire
+field	s_weapon_activity_result.update_relevance	send_aim_target
+field	s_weapon_activity_result.relevance	aim_target

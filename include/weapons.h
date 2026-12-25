@@ -27,6 +27,27 @@ CHECK_OFFSET(s_magazine_state_view, rounds_unloaded, 6);
 CHECK_OFFSET(s_magazine_state_view, rounds_loaded, 8);
 CHECK_SIZE(s_magazine_state_view, 0x10);
 
+// A control packet consumes a pending dry fire on the barrel and samples the
+// current fire request on the trigger. The request is in the low byte of its flags.
+struct s_barrel_state_view
+{
+	byte unknown00[4];
+	word flags;
+	byte unknown06[0x34 - 6];
+};
+CHECK_OFFSET(s_barrel_state_view, flags, 4);
+CHECK_SIZE(s_barrel_state_view, 0x34);
+
+struct s_trigger_state_view
+{
+	byte state;
+	byte unknown01[3];
+	byte flags_low;
+	byte unknown05[0xc - 5];
+};
+CHECK_OFFSET(s_trigger_state_view, flags_low, 4);
+CHECK_SIZE(s_trigger_state_view, 0xc);
+
 struct s_weapon_firing_view
 {
 	union
@@ -34,7 +55,11 @@ struct s_weapon_firing_view
 		long definition_index;
 		dword definition_index_bits;
 	};
-	byte unknown04[0x154 - 4];
+	byte unknown04[0x12c - 4];
+	byte item_flags;
+	byte unknown12d[0x14c - 0x12d];
+	long ignore_object_index;
+	byte unknown150[4];
 	long unit_index;
 	byte unknown158[0x16c - 0x158];
 	union
@@ -64,17 +89,20 @@ struct s_weapon_firing_view
 	long target_object_index;
 	byte unknown198[0x19e - 0x198];
 	short draw_delay_ticks;
-	byte unknown1a0[0x20c - 0x1a0];
+	byte unknown1a0[4];
+	s_barrel_state_view barrels[k_weapon_barrel_slots];
 	union
 	{
 		byte primary_trigger_state;
 		char primary_trigger_code;
+		s_trigger_state_view triggers[k_weapon_trigger_slots];
 	};
-	byte unknown20d[0x224 - 0x20d];
 	s_magazine_state_view magazines[k_weapon_magazine_slots];
 	byte unknown244[0x24c - 0x244];
 	long last_target_time;
 };
+CHECK_OFFSET(s_weapon_firing_view, item_flags, 0x12c);
+CHECK_OFFSET(s_weapon_firing_view, ignore_object_index, 0x14c);
 CHECK_OFFSET(s_weapon_firing_view, unit_index, 0x154);
 CHECK_OFFSET(s_weapon_firing_view, status_flags, 0x16c);
 CHECK_OFFSET(s_weapon_firing_view, input_commands, 0x16e);
@@ -84,6 +112,8 @@ CHECK_OFFSET(s_weapon_firing_view, battery_used_fraction, 0x184);
 CHECK_OFFSET(s_weapon_firing_view, draw_delay_ticks, 0x19e);
 CHECK_OFFSET(s_weapon_firing_view, target_marker_index, 0x177);
 CHECK_OFFSET(s_weapon_firing_view, target_object_index, 0x194);
+CHECK_OFFSET(s_weapon_firing_view, barrels, 0x1a4);
+CHECK_OFFSET(s_weapon_firing_view, triggers, 0x20c);
 CHECK_OFFSET(s_weapon_firing_view, primary_trigger_state, 0x20c);
 CHECK_OFFSET(s_weapon_firing_view, magazines, 0x224);
 CHECK_OFFSET(s_weapon_firing_view, last_target_time, 0x24c);

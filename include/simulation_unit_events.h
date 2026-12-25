@@ -8,6 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+enum { _unit_pickup_ammunition = 1 };
+
 /* Type 0 is a weapon, 1 ammunition, 2 a grenade, 3 equipment that acts at once and 4 a blocked
    teleporter. Only an ammunition pickup carries the round count. */
 struct s_unit_pickup_event_data

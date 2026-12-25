@@ -7,15 +7,51 @@
 #include "path_point_positions.h"
 #include "layout_checks.h"
 
-// Alertness 7 counts as combat both for the actor and for its squad.
-enum { k_actor_combat_alertness = 7 };
+enum
+{
+	k_actor_behavior_depth = 4,
+	k_firing_position_history_count = 4,
+	k_dynamic_firing_position_flag = 0x8000,
+	k_character_default_team_count = 20,
+	_behavior_class_mounted_weapon = 15
+};
+
+enum
+{
+	_actor_direction_path = 0,
+	_actor_direction_prop = 1,
+	_actor_direction_target = 2,
+	_actor_direction_vector = 4,
+	_actor_direction_hazard = 5,
+	_actor_direction_object = 6
+};
+
+enum
+{
+	_actor_target_none = 0,
+	k_actor_target_prop = 1
+};
+
+enum
+{
+	_activity_inactive = 0,
+	_activity_low = 1,
+	_activity_intermediate = 3,
+	_activity_alert = 4
+};
+
+enum
+{
+	k_alert_fast_notice = 3,
+	k_actor_combat_alertness = 7 // Combat for both the actor and its squad.
+};
 
 /* an invitation to a joint behavior (memory in s_actor_view, s_joint_invitation in slot_owner.h); time is the
    game time at which it expires */
 struct s_slot_memory_entry
 {
 	short type;
-	byte unknown2[2];
+	short participant_index;
 	long joint_index;
 	long time;
 };
@@ -144,7 +180,7 @@ struct s_actor_view
 	union { long alert_decay_ticks; short alert_decay_ticks_low; };
 	bool unknown8c;
 	byte unknown08d[3];
-	s_slot slots[4];
+	s_slot slots[k_actor_behavior_depth];
 	short current;
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
@@ -293,7 +329,7 @@ struct s_actor_view
 	long location_record_owner_index;
 	short location_record_update_count;
 	short position_history_index;
-	s_reference_entry firing_position_history[4];
+	s_reference_entry firing_position_history[k_firing_position_history_count];
 	s_reference claimed_firing_position;
 	short aiming_mode;
 	byte unknown41e[0x420 - 0x41e];
@@ -380,7 +416,7 @@ struct s_actor_view
 	long target_object_index;
 	bool is_cover_goal;
 	byte unknown4e9[0x4fc - 0x4e9];
-	long unknown4fc;
+	long destination_node;
 	byte unknown500[4];
 	short route_status;
 	bool has_attempted_path_search;
@@ -569,6 +605,7 @@ struct s_actor_view
 };
 
 CHECK_SIZE(s_slot_memory_entry, 0xc);
+CHECK_OFFSET(s_slot_memory_entry, participant_index, 0x2);
 CHECK_OFFSET(s_slot_memory_entry, joint_index, 0x4);
 CHECK_OFFSET(s_slot_memory_entry, time, 0x8);
 CHECK_SIZE(s_location_view, 0x14);
@@ -743,7 +780,7 @@ CHECK_OFFSET(s_actor_view, goal_object_index, 0x4b8);
 CHECK_OFFSET(s_actor_view, goal_object_salt, 0x4ba);
 CHECK_OFFSET(s_actor_view, has_facing_override, 0x4d5);
 CHECK_OFFSET(s_actor_view, goal_facing, 0x4d8);
-CHECK_OFFSET(s_actor_view, unknown4fc, 0x4fc);
+CHECK_OFFSET(s_actor_view, destination_node, 0x4fc);
 CHECK_OFFSET(s_actor_view, signed_path_count, 0x539);
 CHECK_OFFSET(s_actor_view, signed_path_index, 0x53a);
 CHECK_OFFSET(s_actor_view, path_index, 0x53a);
@@ -845,6 +882,7 @@ CHECK_OFFSET(s_actor_view, has_pending_impulse, 0x3b8);
 CHECK_OFFSET(s_actor_view, aiming_mode, 0x41c);
 CHECK_OFFSET(s_actor_view, requested_animation_mode, 0x450);
 CHECK_OFFSET(s_actor_view, axis_override, 0x454);
+CHECK_OFFSET(s_actor_view, firing_position_history, 0x400);
 CHECK_OFFSET(s_actor_view, goal_type, 0x4ac);
 CHECK_OFFSET(s_actor_view, has_attempted_path_search, 0x506);
 CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);

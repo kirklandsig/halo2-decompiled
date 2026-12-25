@@ -70,14 +70,11 @@
 enum
 {
 	k_maximum_squads = 335,
-	k_character_default_team_count = 20,
 	k_dialogue_channel_count = 13,
 	k_short_impact_limit = 6,
 	k_short_impact_recovery = 2,
-	k_actor_target_prop = 1,
 	k_route_following = 1,
 	k_squad_clear_on_nonallied_prop_flag = 0x20,
-	k_dynamic_firing_position_flag = 0x8000,
 	k_squad_reassignment_retry_seconds = 3,
 	k_squad_area_visibility_seconds = 20,
 	k_squad_group_update_offset_ticks = 10

@@ -36,17 +36,11 @@
 
 enum
 {
-	k_unit_update_weapon_set = 1 << k_unit_weapon_set_field,
-	k_unit_update_camouflage = 1 << k_unit_camouflage_field,
-	k_unit_camouflage_active = 8,
 	k_byte_to_bit_shift = 3,
 	k_unit_team_bits = 4,
 	k_unit_controller_bits = 4,
 	k_unit_controller_slot_count = 1 << k_unit_controller_bits,
-	k_unit_seat_bits = 5,
 	k_unit_seat_count = 1 << k_unit_seat_bits,
-	k_unit_weapon_set_bits = 5,
-	k_unit_weapon_slot_bits = 3,
 	k_unit_objective_bits = 4,
 	k_grenade_counts_bits = k_unit_grenade_type_count * CHAR_BIT,
 	k_camouflage_bits = 6,

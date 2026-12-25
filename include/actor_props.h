@@ -33,7 +33,7 @@ void __fastcall actor_look_at_event_source(long actor_index, long object_index);
 void __fastcall actor_on_projectile_detonation(long actor_index, long projectile_object_index);
 
 /* Reacts to the death of another actor unless it was an enemy. */
-void __fastcall actor_on_ally_death(long actor_index, long other_index, long prop_ref_index);
+void __fastcall actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */
 void __fastcall prop_pools_initialize(void);

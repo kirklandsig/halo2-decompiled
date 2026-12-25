@@ -2,7 +2,10 @@
 /* The dispatcher routes each network event to the definition for its type. A separate channel carries
    unit controls and motion between machines in a distributed game. */
 
-#include "simulation_aim_target.h"
+#include "simulation_control.h"
+#include "simulation_controller_action.h"
+#include <string.h>
+#include "unit_control_input.h"
 #if GAME_BUILD
 #include "mouse_aim.h"
 #endif
@@ -54,6 +57,8 @@ void c_control_replicator::v3(s_replication_event_node *node, long entity_operat
 	}
 }
 
+CHECK_OFFSET(c_simulation_world_state, state, 0x8);
+
 // Copies an aim target for sending, with its object replaced by the entity of the object. Leaves the result
 // as it is if there is no target or if it has no entity.
 // @retail 0x82ac0
@@ -64,9 +69,10 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 		long index = source->object_index;
 		if (index != NONE && object_try_get(index, (dword)NONE))
 		{
-			long mode = ((long *)g_simulation_shared_game)[2];
+			// A client knows the target by the entity it received from the authority.
+			long state = ((c_simulation_world_state *)g_simulation_shared_game)->state;
 			long mapped;
-			if (mode != 3 && mode != 5)
+			if (state != _world_synchronous_client && state != _world_distributed_client)
 				mapped = simulation_object_get_owned_entity(index);
 			else
 				mapped = simulation_object_get_received_entity(index);
@@ -468,38 +474,36 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
  return result;
 }
 
-// Copies a received aim target, with its entity replaced by the object it stands for.
+// The console requires a positive aim weight. The port also sends a target with both weights
+// zero so a weapon can track it without helping the player aim.
 // @retail 0x82b30
 void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result)
 {
 #if !GAME_BUILD
- if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f)
+	if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f)
 #endif
- {
-  long index = source->entity_identifier;
-  if (index != NONE)
-  {
-   long object = simulation_entity_get_object(index);
-   if (object != NONE)
-   {
-    result->object_index = object;
-    result->identifier = source->marker_index;
-    result->first = source->primary_strength;
-    result->second = source->secondary_strength;
+	{
+		long entity_index = source->entity_identifier;
+		if (entity_index != NONE)
+		{
+			long object_index = simulation_entity_get_object(entity_index);
+			if (object_index != NONE)
+			{
+				result->object_index = object_index;
+				result->identifier = source->marker_index;
+				result->first = source->primary_strength;
+				result->second = source->secondary_strength;
 #if GAME_BUILD
-    if (!result->first && !result->second)
-    {
-     result->first = 1.0f;
-     result->flags |= k_aim_tracking_only;
-    }
+				if (!result->first && !result->second)
+				{
+					result->first = 1.0f;
+					result->flags |= k_aim_tracking_only;
+				}
 #endif
-   }
-  }
- }
+			}
+		}
+	}
 }
-
-#include "simulation_view_records.h"
-#include <string.h>
 
 struct s_view_iterator
 {
@@ -512,35 +516,35 @@ struct s_view_iterator
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {
- bool result = false;
- s_simulation_world_actor *const *actor_reference = &actor;
- c_simulation_view *view = 0;
- s_view_iterator iterator = { 0xa, 0 };
- world_next_view((c_simulation_world_state *)(*actor_reference)->world, &iterator, &view);
- if (view)
- {
-  c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
-  if (source)
-  {
-   long index = actor->actor_index + 16;
-   dword bit = 1 << index;
-   if (source->received_control_mask & bit)
-   {
-    s_dword34 activity = source->controls[index];
-    source->received_control_mask &= ~bit;
-    dword state[0x1f];
-    simulation_control_to_actor_state((const s_weapon_activity_result *)&activity, (s_unit_control_input *)state);
-    memcpy(actor->state, state, sizeof(state));
-    actor->time = g_game_time_globals->game_time;
-   }
-  }
- }
- if (actor->time != NONE &&
-  (g_game_time_globals->game_time - actor->time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time)
- {
-  *object_index = actor->unit_index;
-  memcpy(output, actor->state, sizeof(actor->state));
-  result = true;
- }
- return result;
+	bool result = false;
+	s_simulation_world_actor *const *actor_reference = &actor;
+	c_simulation_view *view = 0;
+	s_view_iterator iterator = { k_authority_view_mask, 0 };
+	world_next_view((c_simulation_world_state *)(*actor_reference)->world, &iterator, &view);
+	if (view)
+	{
+		c_control_replicator *source = &((c_replication_view_storage *)view->data)->updates;
+		if (source)
+		{
+			long index = actor->actor_index + k_player_control_count;
+			dword bit = 1 << index;
+			if (source->received_control_mask & bit)
+			{
+				s_dword34 packet = source->controls[index];
+				source->received_control_mask &= ~bit;
+				dword state[sizeof(s_unit_control_input) / sizeof(dword)];
+				simulation_control_to_actor_state((const s_simulation_control_packet *)&packet, (s_unit_control_input *)state);
+				memcpy(actor->state, state, sizeof(state));
+				actor->time = g_game_time_globals->game_time;
+			}
+		}
+	}
+	if (actor->time != NONE &&
+		(g_game_time_globals->game_time - actor->time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time)
+	{
+		*object_index = actor->unit_index;
+		memcpy(output, actor->state, sizeof(actor->state));
+		result = true;
+	}
+	return result;
 }

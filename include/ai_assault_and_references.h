@@ -3,6 +3,36 @@
 #ifndef AI_ASSAULT_AND_REFERENCES_H
 #define AI_ASSAULT_AND_REFERENCES_H
 
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+enum { k_assault_speaker_count = 3 };
+
+/* Eligible actors share phase 0 while waiting and phase 1 during the assault.
+   unseen_ticks counts ticks without a target in sight. Each speaker waits
+   for its own countdown to finish. */
+struct s_ai_assault_state
+{
+	short phase;
+	short phase_ticks;
+	short unseen_ticks;
+	short eligible_actor_count;
+	short casualty_count;
+	short unknown0a;
+	long last_casualty_time;
+	bool was_target_seen;
+	byte unknown11;
+	short speaker_delay_ticks[k_assault_speaker_count];
+	long speaker_actor_indices[k_assault_speaker_count];
+};
+
+CHECK_SIZE(s_ai_assault_state, 0x24);
+CHECK_OFFSET(s_ai_assault_state, eligible_actor_count, 0x6);
+CHECK_OFFSET(s_ai_assault_state, casualty_count, 0x8);
+CHECK_OFFSET(s_ai_assault_state, last_casualty_time, 0xc);
+CHECK_OFFSET(s_ai_assault_state, speaker_delay_ticks, 0x12);
+CHECK_OFFSET(s_ai_assault_state, speaker_actor_indices, 0x18);
+
 struct s_path_object_counts;
 struct s_record_pool;
 /* Fills objects with the objects of the scenario's scenery, then of its machines, each in scenario order. */

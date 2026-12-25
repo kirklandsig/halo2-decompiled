@@ -86,14 +86,14 @@ struct s_simulation_entity
 	{
 		void *data;
 		struct s_entity_info *object_creation_data;
-		struct s_projectile_entity_info *projectile_creation_data;
+		struct s_projectile_state *projectile_creation_data;
 	};
 	long state_size;
 	union
 	{
 		void *state;
 		struct s_entity_data *object_state;
-		struct s_unit_entity_data *unit_state;
+		struct s_unit_entity_update *unit_state;
 	};
 };
 

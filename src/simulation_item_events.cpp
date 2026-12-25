@@ -5,6 +5,10 @@
    methods do is explained in unit_player_and_surface_entities.h (entities) and event_definitions.h (events). */
 
 #include "simulation_types.h"
+#include "game_engine_events.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "projectile_datum.h"
+#include "object_datum.h"
 #include "tag_groups.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -12,17 +16,15 @@
 #include "unit_requests.h"
 #include "player_datum.h"
 #include "unit_record.h"
-#include "effects.h"
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
 #include "item_and_device_entities.h"
 #include <string.h>
-#include <xmmintrin.h>
+#include <limits.h>
 
 #include "simulation_item_events.h"
-#include "record_pool.h"
 #include "simulation_entity_object.h"
 #include "simulation_relevance.h"
 #include "string_format_and_virtual_memory.h"
@@ -37,12 +39,7 @@
 #include "simulation_event_senders.h"
 #include "devices.h"
 #include "unit_object_type.h"
-#include "object_surface_lighting.h"
 #include "weapons.h"
-#include "object_nodes_access.h"
-#include "matrix_products.h"
-#include "effect_instances.h"
-#include "vector_basis_and_quaternion.h"
 
 /* The one object of each entity type and event kind. simulation_definitions_register gives them their
    numbers. */
@@ -63,84 +60,83 @@ c_device_type g_simulation_entity_device;
 c_game_engine_event g_simulation_event_game_engine;
 c_game_engine_request_boot_player_event g_simulation_event_boot_player_request;
 
-/* The low 16 bits of an object index select its header. */
-#define OBJECT_FROM_INDEX(index) \
-	((byte *)((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-/* The projectile fields read here. In flight_flags bit 1 is set for a tracer and bit 8 when the speed is
-   overridden. end_action is what happens at the end of the tick: 1 it detonates, 2 it is deleted. */
-struct s_projectile_object
+// The estimates include presence bits for optional fields.
+enum
 {
-	long definition_index;
-	byte unknown04[0x16];
-	short placement_index;
-	byte unknown1c[8];
-	long emblem;
-	byte unknown28[0xaf - 0x28];
-	byte map_item_index;
-	byte unknownb0[0xc4 - 0xb0];
-	long firing_player_index;
-	byte unknownc8[0xd4 - 0xc8];
-	long replicated_object_index;
-	byte unknownd8[0x12c - 0xd8];
-	dword flight_flags;
-	short end_action;
-	byte unknown132[0x144 - 0x132];
-	long target_object_index;
-	short target_node_index;
+	k_item_creation_bits = 0x65,
+	k_projectile_creation_base_bits = 0x69,
+	k_item_rest_update_bits = 12,
+	k_device_position_update_bits = 26,
+	k_weapon_multiplayer_update_bits = 18,
+	k_weapon_objective_update_bits = 19,
+	k_weapon_ammo_update_bits = 40,
+	k_world_impact_bits = 0x4d,
+	k_object_impact_bits = 0x55,
+	k_projectile_effect_bits = 0x3e,
+	k_projectile_material_effect_bits = 0x5b,
+	k_projectile_attached_bits = 0x6f,
+	k_weapon_drop_bits = 0xd,
+	k_weapon_fire_bits = 0xf,
+	k_weapon_fire_relative_bits = 0x3b,
+	k_weapon_lock_bits = 0x13,
+	k_weapon_pickup_bits = 0xe,
+	k_weapon_effect_bits = 0x25,
+	k_boot_request_bits = 8,
+	k_game_event_base_bits = 0x10,
+	k_explicit_display_count_bits = 0x21
 };
+
+// Widths on the wire. A slot or revision is sent plus one to make room for NONE.
+enum
+{
+	k_event_player_bits = 4,
+	k_event_team_bits = 4,
+	k_event_type_bits = 4,
+	k_event_subtype_bits = 6,
+	k_event_territory_bits = 4,
+	k_display_count_bits = 32,
+	k_weapon_pickup_mode_bits = 3,
+	k_weapon_target_marker_bits = 5,
+	k_projectile_effect_flag_bits = 4,
+	k_attachment_position_bits = 13,
+	k_world_location_bits = sizeof(s_world_location) * CHAR_BIT
+};
+
+enum
+{
+	_projectile_delete_action = 2,
+	_game_event_territories = 9,
+	_bomb_return_effect = 1,
+	k_weapon_pickup_mode_count = 8,
+	k_item_carried_flag = 1,
+	k_detonation_effect_flag = 1,
+	k_attached_detonation_effect_flag = 2,
+	k_material_effect_flag = 4,
+	k_detonation_sound_flag = 8
+};
+
+#define k_boot_request_relevance 0.8f
 
 /* Items, weapons and devices share 0x10 bytes of creation data. */
 struct s_simple_state
 {
 	long placement_index;
 	long definition_index;
-	union
-	{
-		byte map_item_index;
-		long field8_long;
-	};
+	byte map_item_index;
 	long emblem_settings;
 };
+CHECK_SIZE(s_simple_state, 0x10);
 
 static void simple_state_clear(s_simple_state *state)
 {
 	memset(state, 0, sizeof(s_simple_state));
 }
 
-/* These fields supply the creation data in s_simple_state. */
-struct s_simple_object
-{
-	long definition_index;
-	byte unknown04[0x16];
-	short placement_index;
-	byte unknown1c[8];
-	long emblem;
-	byte unknown28[0xaf - 0x28];
-	byte map_item_index;
-};
-
-/* In this view of s_projectile_state, identifier names the target entity. */
-struct s_projectile_entity_info
-{
-	byte unknown00[0x10];
-	long firing_player_index;
-	long identifier;
-	long target_node_index;
-};
-
-/* Only the creation data pointer is needed to estimate the size in c_projectile_type::v9. */
-struct s_projectile_creation
-{
-	byte unknown00[0x14];
-	s_projectile_entity_info *info;
-};
-
 /* The data of a game engine event, the same as s_event in game_engine_events.h: the type comes first,
    recipient_player_index selects one player or NONE for all, and display_count appears in the message. */
 struct s_event_data
 {
-	byte unknown00[4];
+	long type;
 	long subtype;
 	long recipient_player_index;
 	long cause_player_index;
@@ -148,7 +144,10 @@ struct s_event_data
 	long effect_player_index;
 	long effect_team;
 	long display_count;
+	short territory_index;
 };
+CHECK_OFFSET(s_event_data, territory_index, 0x20);
+CHECK_SIZE(s_event_data, sizeof(s_event));
 
 /* A queued game engine event points to its payload at offset 0x18. */
 struct s_event_holder
@@ -164,25 +163,24 @@ struct s_event_mask
 	dword mask;
 };
 
-struct s_weapon_fire_event_holder
+// Only material effects carry the surface normal and material.
+struct s_projectile_effect_payload
 {
-	byte unknown00[0x18];
-	s_weapon_fire_event_data *data;
+	long definition_index;
+	real position[3];
+	real direction[3];
+	union
+	{
+		dword flags;
+		byte low_flags;
+	};
+	real surface_normal[3];
+	word material_index;
 };
+CHECK_SIZE(s_projectile_effect_payload, 0x30);
+CHECK_OFFSET(s_projectile_effect_payload, low_flags, 0x1c);
 
-/* The size estimate needs only the low byte of the projectile effect flags. */
-struct s_flag_event_data
-{
-	byte unknown00[0x1c];
-	byte flags;
-};
-
-struct s_flag_event_holder
-{
-	byte unknown00[0x18];
-	s_flag_event_data *data;
-};
-
+// Entity definitions give the state and creation sizes, then the fields to send at creation.
 // @retail 0xa0260
 const char *c_item_type::v1()
 {
@@ -192,39 +190,39 @@ const char *c_item_type::v1()
 // @retail 0xa0270
 long c_item_type::v2()
 {
-	return 0x94;
+	return sizeof(s_simulation_item_state);
 }
 
 // @retail 0xa0280
 long c_item_type::v3()
 {
-	return 0x10;
+	return sizeof(s_simple_state);
 }
 
 // @retail 0xa0290
 long c_item_type::v5()
 {
-	return 0x43f;
+	return k_object_creation_update_mask | k_item_rest_flag;
 }
 
 // Counts 101 bits for every item, weapon and device.
 // @retail 0xa0430
-void c_item_type::v9(long a, long b, long *size)
+void c_item_type::v9(long entity, long observers, long *bits)
 {
-	*size = 0x65;
+	*bits = k_item_creation_bits;
 }
 
 // Fills the creation data of an item from its object.
 // @retail 0xa3d60
-void c_item_type::v26(long index, long b, s_entity_state *state)
+void c_item_type::v26(long object_index, long data_size, s_entity_state *state)
 {
-	s_simple_state *s = (s_simple_state *)state;
-	simple_state_clear(s);
-	s_simple_object *object = (s_simple_object *)OBJECT_FROM_INDEX(index);
-	s->definition_index = object->definition_index;
-	s->placement_index = object->placement_index;
-	s->map_item_index = object->map_item_index;
-	s->emblem_settings = object->emblem;
+	s_simple_state *creation = (s_simple_state *)state;
+	simple_state_clear(creation);
+	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
+	creation->definition_index = object->definition_index;
+	creation->placement_index = object->scenario_placement_index;
+	creation->map_item_index = object->map_item_index;
+	creation->emblem_settings = object->emblem_settings;
 }
 
 // @retail 0xa0ad0
@@ -242,20 +240,22 @@ const char *c_projectile_type::v1()
 // @retail 0xa0af0
 long c_projectile_type::v3()
 {
-	return 0x20;
+	return sizeof(s_projectile_state);
 }
 
 // Counts 105 bits, and more for a projectile with a firing player, a target or a node of the target.
 // @retail 0xa0e90
-void c_projectile_type::v9(long a, long b, long *size)
+void c_projectile_type::v9(long entity, long observers, long *bits)
 {
-	s_projectile_entity_info *info = ((s_projectile_creation *)a)->info;
-	long extra = 0;
-	if (info->identifier != NONE)
+	s_projectile_state *creation = ((s_simulation_entity *)entity)->projectile_creation_data;
+	long target_bits = 0;
+	if (creation->projectile.target_entity_index != NONE)
 	{
-		extra = 1 + (info->target_node_index == NONE ? 0 : 5);
+		target_bits = 1 + (creation->projectile.target_node_index == NONE ? 0 : k_projectile_target_node_bits);
 	}
-	*size = 0x69 + extra + (info->firing_player_index == NONE ? 0 : 4) + (info->identifier == NONE ? 0 : 0xe);
+	*bits = k_projectile_creation_base_bits + target_bits
+		+ (creation->projectile.firing_player_index == NONE ? 0 : k_firing_player_bits)
+		+ (creation->projectile.target_entity_index == NONE ? 0 : k_entity_index_bits + k_entity_salt_bits);
 }
 
 // Gives the object the entity's new identifier. All identifiers get their next salt at the same time (see
@@ -263,44 +263,44 @@ void c_projectile_type::v9(long a, long b, long *size)
 // @retail 0xa11f0
 void c_projectile_type::v21(s_simulation_entity *entity)
 {
-	s_projectile_entity_info *info = ((s_simulation_entity *)entity)->projectile_creation_data;
+	s_projectile_state *creation = entity->projectile_creation_data;
 	if (entity->object_index != NONE)
 	{
-		((s_projectile_object *)OBJECT_FROM_INDEX(entity->object_index))->replicated_object_index = entity->identifier;
+		((s_projectile *)OBJECT_DATUM_AT(entity->object_index))->object.simulation_index = entity->identifier;
 	}
-	if (info->identifier != NONE)
+	if (creation->projectile.target_entity_index != NONE)
 	{
-		long identifier = info->identifier;
-		byte salt = (byte)(((long)((dword)identifier >> 28) + 1) % 16);
-		info->identifier = (salt << 28) | (identifier & 0x3ff);
+		long identifier = creation->projectile.target_entity_index;
+		byte salt = (byte)(((long)((dword)identifier >> k_entity_salt_shift) + 1) % k_entity_salt_count);
+		creation->projectile.target_entity_index = (salt << k_entity_salt_shift) | (identifier & k_entity_index_mask);
 	}
 }
 
 // Fills the creation data of a projectile from its object.
 // @retail 0xa0b00
-void c_projectile_type::v26(long index, long b, s_entity_state *state)
+void c_projectile_type::v26(long object_index, long data_size, s_entity_state *state)
 {
-	s_projectile_state *s = (s_projectile_state *)state;
-	s_projectile_object *definition = (s_projectile_object *)OBJECT_FROM_INDEX(index);
-	memset(s, 0, sizeof(s_projectile_state));
-	s_projectile_object *object = (s_projectile_object *)OBJECT_FROM_INDEX(index);
-	s->definition_index = object->definition_index;
-	s->placement_index = object->placement_index;
-	s->map_item_index = object->map_item_index;
-	s->emblem_settings = object->emblem;
-	if (definition->firing_player_index != NONE)
-		s->projectile.firing_player_index = definition->firing_player_index & 0xffff;
+	s_projectile_state *creation = (s_projectile_state *)state;
+	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
+	memset(creation, 0, sizeof(s_projectile_state));
+	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
+	creation->definition_index = object->definition_index;
+	creation->placement_index = object->scenario_placement_index;
+	creation->map_item_index = object->map_item_index;
+	creation->emblem_settings = object->emblem_settings;
+	if (projectile->object.owner_player_index != NONE)
+		creation->projectile.firing_player_index = projectile->object.owner_player_index & 0xffff;
 	else
-		s->projectile.firing_player_index = NONE;
-	s->projectile.target_entity_index = NONE;
-	s->projectile.target_node_index = NONE;
-	if (definition->target_object_index != NONE)
+		creation->projectile.firing_player_index = NONE;
+	creation->projectile.target_entity_index = NONE;
+	creation->projectile.target_node_index = NONE;
+	if (projectile->projectile.target.object_index != NONE)
 	{
-		s->projectile.target_entity_index = ((s_projectile_object *)OBJECT_FROM_INDEX(definition->target_object_index))->replicated_object_index;
-		s->projectile.target_node_index = definition->target_node_index;
+		creation->projectile.target_entity_index = ((s_projectile *)OBJECT_DATUM_AT(projectile->projectile.target.object_index))->object.simulation_index;
+		creation->projectile.target_node_index = projectile->projectile.target.node_index;
 	}
-	s->projectile.is_tracer = (definition->flight_flags >> 1) & 1;
-	s->projectile.has_speed_override = (definition->flight_flags >> 8) & 1;
+	creation->projectile.is_tracer = (projectile->projectile.flags >> _projectile_tracer_bit) & 1;
+	creation->projectile.has_speed_override = (projectile->projectile.flags >> _projectile_speed_override_bit) & 1;
 }
 
 // Raises the pending end action to at least 2 (delete). Returning false lets the caller request
@@ -308,9 +308,9 @@ void c_projectile_type::v26(long index, long b, s_entity_state *state)
 // @retail 0xa0dd0
 bool c_projectile_type::v30(long index)
 {
-	s_projectile_object *object = (s_projectile_object *)OBJECT_FROM_INDEX(index);
-	if (object->end_action < 2)
-		object->end_action = 2;
+	s_projectile *object = (s_projectile *)OBJECT_DATUM_AT(index);
+	if (object->projectile.action < _projectile_delete_action)
+		object->projectile.action = _projectile_delete_action;
 	return false;
 }
 
@@ -323,27 +323,27 @@ const char *c_weapon_type::v1()
 // @retail 0xa1e90
 long c_weapon_type::v2()
 {
-	return 0xa0;
+	return sizeof(s_simulation_weapon_state);
 }
 
 // @retail 0xa1ea0
 long c_weapon_type::v5()
 {
-	return 0x3c3f;
+	return k_object_creation_update_mask | k_item_rest_flag | k_weapon_extra_fields_mask;
 }
 
 // Fills the creation data of a weapon from its object. The second clear matches the original's code.
 // @retail 0xa1eb0
-void c_weapon_type::v26(long index, long b, s_entity_state *state)
+void c_weapon_type::v26(long object_index, long data_size, s_entity_state *state)
 {
-	s_simple_state *s = (s_simple_state *)state;
-	simple_state_clear(s);
-	simple_state_clear(s);
-	s_simple_object *object = (s_simple_object *)OBJECT_FROM_INDEX(index);
-	s->definition_index = object->definition_index;
-	s->placement_index = object->placement_index;
-	s->map_item_index = object->map_item_index;
-	s->emblem_settings = object->emblem;
+	s_simple_state *creation = (s_simple_state *)state;
+	simple_state_clear(creation);
+	simple_state_clear(creation);
+	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
+	creation->definition_index = object->definition_index;
+	creation->placement_index = object->scenario_placement_index;
+	creation->map_item_index = object->map_item_index;
+	creation->emblem_settings = object->emblem_settings;
 }
 
 // @retail 0xa3d30
@@ -355,22 +355,23 @@ const char *c_device_type::v1()
 // @retail 0xa3d40
 long c_device_type::v2()
 {
-	return 0x98;
+	return sizeof(s_simulation_device_state);
 }
 
 // @retail 0xa3d50
 long c_device_type::v5()
 {
-	return 0xc3f;
+	return k_object_creation_update_mask | k_device_position_fields_mask;
 }
 
 // A device has no smoothed motion to keep.
 // @retail 0xa4090
-bool c_device_type::v34(long a, s_entity_data *source, long *block)
+bool c_device_type::v34(long state_size, s_entity_data *source, long *block)
 {
 	return false;
 }
 
+// Each event reports its decoded size in bytes (v2) and estimates its cost in bits (v6).
 // @retail 0xa1860
 const char *c_projectile_impact_effect_event::v1()
 {
@@ -378,9 +379,9 @@ const char *c_projectile_impact_effect_event::v1()
 }
 
 // @retail 0xa1870
-void c_projectile_impact_effect_event::v6(void *a, long b, long *size)
+void c_projectile_impact_effect_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x4d;
+	*bits = k_world_impact_bits;
 }
 
 // @retail 0xa15c0
@@ -392,17 +393,17 @@ const char *c_projectile_effect_event::v1()
 // @retail 0xa15d0
 long c_projectile_effect_event::v2()
 {
-	return 0x30;
+	return sizeof(s_projectile_effect_payload);
 }
 
 // Flag 4 adds the material and the normal. The estimate is 62 or 91 bits, but v9 writes 66 or 99.
 // @retail 0xa15e0
-void c_projectile_effect_event::v6(void *a, long b, long *size)
+void c_projectile_effect_event::v6(void *queued_event, long context, long *bits)
 {
-	s_flag_event_data *data = ((s_flag_event_holder *)a)->data;
-	*size = 0x3e;
-	if (data->flags & 4)
-		*size = 0x5b;
+	s_projectile_effect_payload *effect = (s_projectile_effect_payload *)((s_replication_event_node *)queued_event)->data;
+	*bits = k_projectile_effect_bits;
+	if (effect->low_flags & k_material_effect_flag)
+		*bits = k_projectile_material_effect_bits;
 }
 
 // @retail 0xa1b00
@@ -414,13 +415,13 @@ const char *c_projectile_object_impact_effect_event::v1()
 // @retail 0xa1b10
 long c_projectile_object_impact_effect_event::v2()
 {
-	return 0x3c;
+	return sizeof(s_projectile_impact_payload);
 }
 
 // @retail 0xa1b20
-void c_projectile_object_impact_effect_event::v6(void *a, long b, long *size)
+void c_projectile_object_impact_effect_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x55;
+	*bits = k_object_impact_bits;
 }
 
 // @retail 0xa13b0
@@ -430,9 +431,9 @@ const char *c_projectile_attached_event::v1()
 }
 
 // @retail 0xa13c0
-void c_projectile_attached_event::v6(void *a, long b, long *size)
+void c_projectile_attached_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x6f;
+	*bits = k_projectile_attached_bits;
 }
 
 // @retail 0xa3170
@@ -442,9 +443,9 @@ const char *c_weapon_put_away_event::v1()
 }
 
 // @retail 0xa2f30
-void c_weapon_object_event::v6(void *a, long b, long *size)
+void c_weapon_object_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0xd;
+	*bits = k_weapon_drop_bits;
 }
 
 // @retail 0xa2850
@@ -456,19 +457,19 @@ const char *c_weapon_fire_event::v1()
 // @retail 0xa2860
 long c_weapon_fire_event::v2()
 {
-	return 0x44;
+	return sizeof(s_weapon_fire_event_data);
 }
 
 // Does not count what the unit aims at and the direction of the shot, which v9 writes as well.
 // @retail 0xa2870
-void c_weapon_fire_event::v6(void *a, long b, long *size)
+void c_weapon_fire_event::v6(void *queued_event, long context, long *bits)
 {
-	s_weapon_fire_event_data *data = ((s_weapon_fire_event_holder *)a)->data;
-	*size = 0xf;
-	if (data->has_relative_aim_point)
-		*size = 0x3b;
-	if (data->has_lock_target)
-		*size += 0x13;
+	s_weapon_fire_event_data *shot = (s_weapon_fire_event_data *)((s_replication_event_node *)queued_event)->data;
+	*bits = k_weapon_fire_bits;
+	if (shot->has_relative_aim_point)
+		*bits = k_weapon_fire_relative_bits;
+	if (shot->has_lock_target)
+		*bits += k_weapon_lock_bits;
 }
 
 // @retail 0xa3270
@@ -478,9 +479,9 @@ const char *c_weapon_pickup_event::v1()
 }
 
 // @retail 0xa3280
-void c_weapon_pickup_event::v6(void *a, long b, long *size)
+void c_weapon_pickup_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0xe;
+	*bits = k_weapon_pickup_bits;
 }
 
 // @retail 0xa35a0
@@ -490,9 +491,9 @@ const char *c_weapon_effect_event::v1()
 }
 
 // @retail 0xa35b0
-void c_weapon_effect_event::v6(void *a, long b, long *size)
+void c_weapon_effect_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 0x25;
+	*bits = k_weapon_effect_bits;
 }
 
 // @retail 0xa2f10
@@ -526,16 +527,16 @@ const char *c_game_engine_request_boot_player_event::v1()
 }
 
 // @retail 0xa5760
-void c_game_engine_request_boot_player_event::v6(void *a, long b, long *size)
+void c_game_engine_request_boot_player_event::v6(void *queued_event, long context, long *bits)
 {
-	*size = 8;
+	*bits = k_boot_request_bits;
 }
 
 // A request to remove a player always has the same relevance.
 // @retail 0xa5770
-real c_game_engine_request_boot_player_event::v7(long a, long b, long c)
+real c_game_engine_request_boot_player_event::v7(long queued_event, long context, long maximum_distance_bits)
 {
-	return 0.8f;
+	return k_boot_request_relevance;
 }
 
 // @retail 0x9b910
@@ -550,7 +551,7 @@ const char *c_game_engine_event::v1()
 	return "game-engine-event";
 }
 
-real c_game_engine_event::v7(long a, long b, long c)
+real c_game_engine_event::v7(long queued_event, long context, long maximum_distance_bits)
 {
 	return g_math_real_zero;
 }
@@ -558,110 +559,112 @@ real c_game_engine_event::v7(long a, long b, long c)
 // Sends the event only to a recipient that has all the players it names: the one to be told, the cause and
 // the one it happens to.
 // @retail 0xa50d0
-bool c_game_engine_event::v5(s_event_holder *a, s_event_mask *b)
+bool c_game_engine_event::v5(s_event_holder *queued_event, s_event_mask *recipient)
 {
 	bool result = true;
-	if (a->data->recipient_player_index != NONE)
-		result = (b->mask & (1 << a->data->recipient_player_index)) != 0;
-	if (a->data->cause_player_index != NONE)
-		result = result && (b->mask & (1 << a->data->cause_player_index));
-	if (a->data->effect_player_index != NONE)
-		result = result && (b->mask & (1 << a->data->effect_player_index));
+	if (queued_event->data->recipient_player_index != NONE)
+		result = (recipient->mask & (1 << queued_event->data->recipient_player_index)) != 0;
+	if (queued_event->data->cause_player_index != NONE)
+		result = result && (recipient->mask & (1 << queued_event->data->cause_player_index));
+	if (queued_event->data->effect_player_index != NONE)
+		result = result && (recipient->mask & (1 << queued_event->data->effect_player_index));
 	return result;
 }
 
 // Counts 16 bits, 4 for each player or team that is not NONE and up to 33 for the count. The territory
 // number is counted for subtype 9, although v9 writes it for type 9.
 // @retail 0xa5140
-void c_game_engine_event::v6(void *a, long b, long *size)
+void c_game_engine_event::v6(void *queued_event, long context, long *bits)
 {
-	s_event_data *data = ((s_event_holder *)a)->data;
-	long base;
-	if (data->display_count)
-		base = (data->display_count != 1) ? 0x21 : 1;
+	s_event_data *event = ((s_event_holder *)queued_event)->data;
+	long count_bits;
+	if (event->display_count)
+		count_bits = (event->display_count != 1) ? k_explicit_display_count_bits : 1;
 	else
-		base = 0;
-	long t18 = data->effect_team == NONE ? 0 : 4;
-	long t14 = data->effect_player_index == NONE ? 0 : 4;
-	long t10 = data->cause_team == NONE ? 0 : 4;
-	long t0c = data->cause_player_index == NONE ? 0 : 4;
-	long t08 = data->recipient_player_index == NONE ? 0 : 4;
-	long result = t08 + ((t0c + base) + (t18 + t14 + t10)) + 0x10;
-	if (data->subtype == 9)
-		result += 4;
-	*size = result;
+		count_bits = 0;
+	long effect_team_bits = event->effect_team == NONE ? 0 : k_event_team_bits;
+	long effect_player_bits = event->effect_player_index == NONE ? 0 : k_event_player_bits;
+	long cause_team_bits = event->cause_team == NONE ? 0 : k_event_team_bits;
+	long cause_player_bits = event->cause_player_index == NONE ? 0 : k_event_player_bits;
+	long recipient_bits = event->recipient_player_index == NONE ? 0 : k_event_player_bits;
+	long result = recipient_bits + ((cause_player_bits + count_bits) + (effect_team_bits + effect_player_bits + cause_team_bits))
+		+ k_game_event_base_bits;
+	if (event->subtype == _game_event_territories)
+		result += k_event_territory_bits;
+	*bits = result;
 }
 
+// The event descriptions include the relevance for the machine receiving the packet.
 // @retail 0xa13d0
-void c_projectile_attached_event::v8(long a, long b, long c, long size, char *buffer)
+void c_projectile_attached_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "projectile attached: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "projectile attached: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa1630
-void c_projectile_effect_event::v8(long a, long b, long c, long size, char *buffer)
+void c_projectile_effect_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "projectile effect: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "projectile effect: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa1880
-void c_projectile_impact_effect_event::v8(long a, long b, long c, long size, char *buffer)
+void c_projectile_impact_effect_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "projectile impact effect: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "projectile impact effect: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa1b60
-void c_projectile_object_impact_effect_event::v8(long a, long b, long c, long size, char *buffer)
+void c_projectile_object_impact_effect_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "projectile object impact effect: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "projectile object impact effect: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa28a0
-void c_weapon_fire_event::v8(long a, long b, long c, long size, char *buffer)
+void c_weapon_fire_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "weapon fire : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "weapon fire : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa2e50
-void c_weapon_reload_event::v8(long a, long b, long c, long size, char *buffer)
+void c_weapon_reload_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "weapon-reload: relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "weapon-reload: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa2f40
-void c_weapon_drop_event::v8(long a, long b, long c, long size, char *buffer)
+void c_weapon_drop_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "weapon-drop : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "weapon-drop : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa3180
-void c_weapon_put_away_event::v8(long a, long b, long c, long size, char *buffer)
+void c_weapon_put_away_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "weapon-put-away : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "weapon-put-away : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa3290
-void c_weapon_pickup_event::v8(long a, long b, long c, long size, char *buffer)
+void c_weapon_pickup_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "weapon-pickup : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "weapon-pickup : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa35c0
-void c_weapon_effect_event::v8(long a, long b, long c, long size, char *buffer)
+void c_weapon_effect_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "weapon-effect : relevance=%5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "weapon-effect : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0xa5780
-void c_game_engine_request_boot_player_event::v8(long a, long b, long c, long size, char *buffer)
+void c_game_engine_request_boot_player_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "game engine request boot player");
+	string_format_bounded(buffer, buffer_size, "game engine request boot player");
 }
 
 // @retail 0xa51f0
-void c_game_engine_event::v8(long a, long b, long c, long size, char *buffer)
+void c_game_engine_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "game engine");
+	string_format_bounded(buffer, buffer_size, "game engine");
 }
 
 /* A player's unit touches a device. The first entity is the device, the second the unit. The event has no
@@ -671,9 +674,9 @@ class c_device_touch_event : public c_event_definition
 public:
 	virtual long v0() { return _simulation_event_device_touch; }
 	virtual long v3() { return 2; }
-	virtual bool v11(long a, long const *entities, long c, void const *data);
+	virtual bool v11(long entity_count, long const *entities, long data_size, void const *payload);
 	virtual const char *v1();
-	virtual void v8(long a, long b, long c, long size, char *buffer);
+	virtual void v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);
 };
 
 c_device_touch_event g_simulation_event_device_touch;
@@ -685,78 +688,84 @@ const char *c_device_touch_event::v1()
 }
 
 // @retail 0xa4500
-void c_device_touch_event::v8(long a, long b, long c, long size, char *buffer)
+void c_device_touch_event::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, size, "device-touch: relevance %5.3f", v7(a, b, c));
+	string_format_bounded(buffer, buffer_size, "device-touch: relevance %5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
-// Writes the two players as absolute indices, 0 to 15. The first is to be removed, at the wish of the
-// second.
-// @retail 0xa57a0
-void c_game_engine_request_boot_player_event::v9(long a, void const *data, s_bitstream *stream)
+// Both player indices travel without their salts.
+struct s_boot_request
 {
-	long const *values = (long const *)data;
-	stream_write_checked(stream, values[0], 4);
-	stream_write_checked(stream, values[1], 4);
+	long player_to_remove;
+	long requesting_player;
+};
+CHECK_SIZE(s_boot_request, 8);
+
+// @retail 0xa57a0
+void c_game_engine_request_boot_player_event::v9(long data_size, void const *payload, s_bitstream *stream)
+{
+	s_boot_request const *request = (s_boot_request const *)payload;
+	stream_write_checked(stream, request->player_to_remove, k_event_player_bits);
+	stream_write_checked(stream, request->requesting_player, k_event_player_bits);
 }
 
 // @retail 0xa5820
-bool c_game_engine_request_boot_player_event::v10(long a, void *data, s_bitstream *stream)
+bool c_game_engine_request_boot_player_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	long *values = (long *)data;
-	values[0] = bitstream_read_number(stream, 4);
-	values[1] = bitstream_read_number(stream, 4);
+	s_boot_request *request = (s_boot_request *)payload;
+	request->player_to_remove = bitstream_read_number(stream, k_event_player_bits);
+	request->requesting_player = bitstream_read_number(stream, k_event_player_bits);
 	return true;
 }
 
 // Adds a bit to the smallest common part of an object. When the rest flag (0x400) waits to be sent, the
-// result is at most 12. The volatile read and the use of b for the result match the original's code.
+// result is at most 12. The volatile read and the use of pending_update for the result match the original's code.
 // @retail 0xa04b0
-void c_item_type::v11(long a, long b, long c)
+void c_item_type::v11(long entity, long pending_update, long bits)
 {
-	long const volatile *flags_parameter = &b;
+	long const volatile *flags_parameter = &pending_update;
 	long flags_address = *flags_parameter;
-	((s_object_update_flags const *)flags_address)->object_minimum_update_bits(&b, this);
-	long result = b + 1;
-	if (*(dword const *)flags_address & 0x400)
-		result = 12 < result ? 12 : result;
-	*(long *)c = result;
+	((s_object_update_flags const *)flags_address)->object_minimum_update_bits(&pending_update, this);
+	long result = pending_update + k_item_extra_field_count;
+	if (((s_object_update_flags const *)flags_address)->flags & k_item_rest_flag)
+		result = k_item_rest_update_bits < result ? k_item_rest_update_bits : result;
+	*(long *)bits = result;
 }
 
 // Adds 2 bits to the smallest common part of an object. When the position (0x400) or the value of the
-// position group (0x800) waits to be sent, the result is at most 26. b is used for the result to match the
+// position group (0x800) waits to be sent, the result is at most 26. pending_update is used for the result to match the
 // original's code.
 // @retail 0xa4110
-void c_device_type::v11(long a, long b, long c)
+void c_device_type::v11(long entity, long pending_update, long bits)
 {
-	dword flags = ((s_object_update_flags const *)b)->flags;
-	((s_object_update_flags const *)b)->object_minimum_update_bits(&b, this);
-	long result = b + 2;
-	if ((flags & 0x400) && result > 26)
-		result = 26;
-	if (flags & 0x800)
-		result = 26 < result ? 26 : result;
-	*(long *)c = result;
+	dword flags = ((s_object_update_flags const *)pending_update)->flags;
+	((s_object_update_flags const *)pending_update)->object_minimum_update_bits(&pending_update, this);
+	long result = pending_update + k_device_extra_field_count;
+	if ((flags & k_device_position_flag) && result > k_device_position_update_bits)
+		result = k_device_position_update_bits;
+	if (flags & k_device_group_flag)
+		result = k_device_position_update_bits < result ? k_device_position_update_bits : result;
+	*(long *)bits = result;
 }
 
 // Adds 3 bits to the item estimate. Pending changes cap the result at 18 bits for the multiplayer
 // flags (0x800), 19 for the objective slot (0x1000) and 40 for ammunition and battery use (0x2000).
 // @retail 0xa23f0
-void c_weapon_type::v11(long a, long b, long c)
+void c_weapon_type::v11(long entity, long pending_update, long bits)
 {
-	dword flags = ((s_object_update_flags const *)b)->flags;
-	((s_object_update_flags const *)b)->object_minimum_update_bits(&b, this);
-	long result = b + 1;
-	if ((flags & 0x400) && result > 12)
-		result = 12;
-	result += 3;
-	if ((flags & 0x800) && result > 18)
-		result = 18;
-	if ((flags & 0x1000) && result > 19)
-		result = 19;
-	if (flags & 0x2000)
-		result = 40 < result ? 40 : result;
-	*(long *)c = result;
+	dword flags = ((s_object_update_flags const *)pending_update)->flags;
+	((s_object_update_flags const *)pending_update)->object_minimum_update_bits(&pending_update, this);
+	long result = pending_update + k_item_extra_field_count;
+	if ((flags & k_item_rest_flag) && result > k_item_rest_update_bits)
+		result = k_item_rest_update_bits;
+	result += k_weapon_extra_field_count;
+	if ((flags & k_weapon_multiplayer_state_flag) && result > k_weapon_multiplayer_update_bits)
+		result = k_weapon_multiplayer_update_bits;
+	if ((flags & k_weapon_objective_slot_flag) && result > k_weapon_objective_update_bits)
+		result = k_weapon_objective_update_bits;
+	if (flags & k_weapon_ammo_flag)
+		result = k_weapon_ammo_update_bits < result ? k_weapon_ammo_update_bits : result;
+	*(long *)bits = result;
 }
 
 /* For an Assault bomb, kind selects the detonation effect (0) or return effect (1) from the
@@ -768,679 +777,625 @@ struct s_weapon_effect_payload
 };
 
 // @retail 0xa3600
-void c_weapon_effect_event::v9(long a, void const *data, s_bitstream *stream)
+void c_weapon_effect_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_weapon_effect_payload const *event = (s_weapon_effect_payload const *)data;
+	s_weapon_effect_payload const *event = (s_weapon_effect_payload const *)payload;
 	stream_write_checked(stream, event->kind, 1);
-	simulation_write_position(stream, event->position, 12, true);
+	simulation_write_position(stream, event->position, k_impact_position_bits, true);
 }
 
 // @retail 0xa3660
-bool c_weapon_effect_event::v10(long a, void *data, s_bitstream *stream)
+bool c_weapon_effect_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_weapon_effect_payload *event = (s_weapon_effect_payload *)data;
+	s_weapon_effect_payload *event = (s_weapon_effect_payload *)payload;
 	event->kind = bitstream_read_number(stream, 1);
-	simulation_read_position(stream, event->position, 12);
-	if ((event->kind > 1 ? 1 : event->kind) == event->kind)
+	simulation_read_position(stream, event->position, k_impact_position_bits);
+	if ((event->kind > _bomb_return_effect ? _bomb_return_effect : event->kind) == event->kind)
 		return true;
 	return false;
 }
 
-/* A weapon to pick up. The first three fields are what the sender knows about the weapons that the unit
-   holds. pickup_mode: 3 takes the weapon in the first hand and 5 in the second, 4 and 6 swap it for the one
-   in the first or second hand. */
+// The pickup is valid only for the same weapon set the sender saw.
 struct s_weapon_pickup_payload
 {
-	short weapon_set_revision;
-	char primary_weapon_slot;
-	char secondary_weapon_slot;
+	union
+	{
+		long weapon_set;
+		struct
+		{
+			short weapon_set_revision;
+			char primary_weapon_slot;
+			char secondary_weapon_slot;
+		};
+	};
 	long pickup_mode;
 };
+CHECK_OFFSET(s_weapon_pickup_payload, pickup_mode, 4);
 
 // @retail 0xa32d0
-void c_weapon_pickup_event::v9(long a, void const *data, s_bitstream *stream)
+void c_weapon_pickup_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_weapon_pickup_payload const *event = (s_weapon_pickup_payload const *)data;
-	stream_write_checked(stream, event->weapon_set_revision + 1, 5);
-	stream_write_checked(stream, event->primary_weapon_slot + 1, 3);
-	stream_write_checked(stream, event->secondary_weapon_slot + 1, 3);
-	stream_write_checked(stream, event->pickup_mode, 3);
+	s_weapon_pickup_payload const *event = (s_weapon_pickup_payload const *)payload;
+	stream_write_checked(stream, event->weapon_set_revision + 1, k_unit_weapon_set_bits);
+	stream_write_checked(stream, event->primary_weapon_slot + 1, k_unit_weapon_slot_bits);
+	stream_write_checked(stream, event->secondary_weapon_slot + 1, k_unit_weapon_slot_bits);
+	stream_write_checked(stream, event->pickup_mode, k_weapon_pickup_mode_bits);
 }
 
 // Rejects a hand slot that is neither NONE nor 0 to 3.
 // @retail 0xa33b0
-bool c_weapon_pickup_event::v10(long a, void *data, s_bitstream *stream)
+bool c_weapon_pickup_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_weapon_pickup_payload *event = (s_weapon_pickup_payload *)data;
-	event->weapon_set_revision = (short)(bitstream_read_number(stream, 5) - 1);
-	event->primary_weapon_slot = (char)(bitstream_read_number(stream, 3) - 1);
-	event->secondary_weapon_slot = (char)(bitstream_read_number(stream, 3) - 1);
-	event->pickup_mode = bitstream_read_number(stream, 3);
-	if ((event->primary_weapon_slot == NONE || (event->primary_weapon_slot >= 0 && event->primary_weapon_slot < 4)) &&
-		(event->secondary_weapon_slot == NONE || (event->secondary_weapon_slot >= 0 && event->secondary_weapon_slot < 4)) &&
-		event->pickup_mode >= 0 && event->pickup_mode < 8)
+	s_weapon_pickup_payload *event = (s_weapon_pickup_payload *)payload;
+	event->weapon_set_revision = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
+	event->primary_weapon_slot = (char)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
+	event->secondary_weapon_slot = (char)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
+	event->pickup_mode = bitstream_read_number(stream, k_weapon_pickup_mode_bits);
+	if ((event->primary_weapon_slot == NONE || (event->primary_weapon_slot >= 0 && event->primary_weapon_slot < k_unit_weapon_slot_count)) &&
+		(event->secondary_weapon_slot == NONE || (event->secondary_weapon_slot >= 0 && event->secondary_weapon_slot < k_unit_weapon_slot_count)) &&
+		event->pickup_mode >= 0 && event->pickup_mode < k_weapon_pickup_mode_count)
 		return true;
 	return false;
 }
 
-/* The weapon that a unit drops or puts away: the hand (0 or 1), the weapon's place among the unit's four,
-   and its definition, which is called object_name here. */
+// Dropping and putting away both identify the weapon by hand, slot and definition.
 struct s_weapon_drop_payload
 {
 	short hand;
 	short inventory_slot_index;
-	long object_name;
-};
-
-/* The sender uses an index into the sorted scenario definitions to identify a weapon or projectile. */
-struct s_z_event_scenario_view
-{
-	byte unknown000[0x3d8];
-	long object_name_count;
-	long *object_names;
+	long definition_index;
 };
 
 // Reads a definition that scenario_object_name_encode wrote: its place in the scenario's list plus one, in 9
 // bits. The result is NONE for 0 and for a place that the list does not have.
-PRIVATE __forceinline long z_event_read_object_name(s_bitstream *stream)
+PRIVATE __forceinline long read_event_definition_index(s_bitstream *stream)
 {
 	long result = NONE;
-	long index = bitstream_read_number(stream, 9) - 1;
+	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
 	if (index != NONE)
 	{
-		s_z_event_scenario_view *scenario = (s_z_event_scenario_view *)g_scenario;
-		long name = NONE;
+		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+		long definition_index = NONE;
 		if (scenario && scenario->object_name_count > 0)
 			if ((index < 0 ? 0 : (index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : index)) == index)
-				name = scenario->object_names[index];
-		result = name;
+				definition_index = scenario->object_names[index];
+		result = definition_index;
 	}
 	return result;
 }
 
 // @retail 0xa2f80
-void c_weapon_object_event::v9(long a, void const *data, s_bitstream *stream)
+void c_weapon_object_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)data;
+	s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)payload;
 	stream_write_checked(stream, event->hand, 1);
-	stream_write_checked(stream, event->inventory_slot_index, 3);
-	scenario_object_name_encode(event->object_name, stream);
+	stream_write_checked(stream, event->inventory_slot_index, k_unit_weapon_slot_bits);
+	scenario_object_name_encode(event->definition_index, stream);
 }
 
 // @retail 0xa3010
-bool c_weapon_object_event::v10(long a, void *data, s_bitstream *stream)
+bool c_weapon_object_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_weapon_drop_payload *event = (s_weapon_drop_payload *)data;
+	s_weapon_drop_payload *event = (s_weapon_drop_payload *)payload;
 	event->hand = (short)bitstream_read_number(stream, 1);
-	event->inventory_slot_index = (short)bitstream_read_number(stream, 3);
-	event->object_name = z_event_read_object_name(stream);
-	if (event->hand >= 0 && event->hand < 2 && event->inventory_slot_index >= 0 && event->inventory_slot_index < 4)
+	event->inventory_slot_index = (short)bitstream_read_number(stream, k_unit_weapon_slot_bits);
+	event->definition_index = read_event_definition_index(stream);
+	if (event->hand >= 0 && event->hand < k_unit_hand_count && event->inventory_slot_index >= 0 && event->inventory_slot_index < k_unit_weapon_slot_count)
 		return true;
 	return false;
 }
 
 /* Where a projectile sticks. has_target_node is set when it sticks to an object, and node_index is the node
-   of that object. payload is the s_location of the point. */
+   of that object. The location identifies the leaf, cluster and structure. */
 struct s_projectile_attached_payload
 {
-	bool has_target_node;
+	union
+	{
+		bool has_target_node;
+		byte target_node_flag;
+	};
 	short node_index;
 	real position[3];
-	byte payload[8];
+	s_world_location location;
 };
+CHECK_OFFSET(s_projectile_attached_payload, location, 0x10);
+CHECK_SIZE(s_projectile_attached_payload, 0x18);
 
 // @retail 0xa1410
-void c_projectile_attached_event::v9(long a, void const *data, s_bitstream *stream)
+void c_projectile_attached_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
-	s_projectile_attached_payload const *event = (s_projectile_attached_payload const *)data;
+	s_projectile_attached_payload const *event = (s_projectile_attached_payload const *)payload;
 	stream_write_bit(stream, event->has_target_node);
 	if (event->has_target_node)
-		stream_write_checked(stream, event->node_index, 8);
-	simulation_write_position(stream, event->position, 13, false);
-	bitstream_write_buffer(stream, event->payload, 64);
+		stream_write_checked(stream, event->node_index, k_impact_node_bits);
+	simulation_write_position(stream, event->position, k_attachment_position_bits, false);
+	bitstream_write_buffer(stream, event->location.bytes, k_world_location_bits);
 }
 
 // @retail 0xa14d0
-bool c_projectile_attached_event::v10(long a, void *data, s_bitstream *stream)
+bool c_projectile_attached_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
-	s_projectile_attached_payload *event = (s_projectile_attached_payload *)data;
+	s_projectile_attached_payload *event = (s_projectile_attached_payload *)payload;
 	event->has_target_node = bitstream_read_flag(stream);
 	if (event->has_target_node)
-		event->node_index = (short)bitstream_read_number(stream, 8);
+		event->node_index = (short)bitstream_read_number(stream, k_impact_node_bits);
 	else
 		event->node_index = NONE;
-	simulation_read_position(stream, event->position, 13);
-	bitstream_read_buffer(stream, event->payload, 64);
+	simulation_read_position(stream, event->position, k_attachment_position_bits);
+	bitstream_read_buffer(stream, event->location.bytes, k_world_location_bits);
 	return true;
 }
 
-// Rates an event by the entities it refers to, whose identifiers start at +0x10 of it. c holds the bits of a
-// real, the greatest distance that counts.
+// Use the referenced entities to rate the event for this recipient.
 // @retail 0xa44b0
-real c_event_definition::v7(long a, long b, long c)
+real c_event_definition::v7(long queued_event, long context, long maximum_distance_bits)
 {
-	long indices[2];
+	long indices[k_event_entity_limit];
 	long count = v3();
 	if (count > 0)
-		memcpy(indices, (byte *)a + 0x10, count * sizeof(long));
-	return simulation_entities_get_relevance(count, indices, *(real *)&c, (s_relevance_observers const *)b, 0);
+		memcpy(indices, ((s_simulation_event_header *)queued_event)->handles, count * sizeof(long));
+	return simulation_entities_get_relevance(count, indices, *(real *)&maximum_distance_bits, (s_relevance_observers const *)context, 0);
 }
 
-/* The effects of a projectile, whose definition is called object_name here. flags: 1 and 2 play the
-   detonation effect, 2 the one for projectiles that go off together on a unit, 4 plays the effects for the
-   material and 8 the detonation sound. material_index and secondary_direction, the normal of the surface,
-   are sent only with flag 4. */
-struct s_z_projectile_effect_payload
-{
- long object_name;
- real position[3];
- real direction[3];
- dword flags;
- real secondary_direction[3];
- word material_index;
-};
-
 // @retail 0xa1670
-void c_projectile_effect_event::v9(long a, void const *data, s_bitstream *stream)
+void c_projectile_effect_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
- s_z_projectile_effect_payload const *event = (s_z_projectile_effect_payload const *)data;
- stream_write_checked(stream, event->flags, 4);
- scenario_object_name_encode(event->object_name, stream);
- simulation_write_position(stream, event->position, 12, true);
- bitstream_write_direction(stream, (vector3f const *)event->direction);
- if (event->flags & 4)
- {
-  bitstream_write_buffer(stream, &event->material_index, 16);
-  bitstream_write_direction(stream, (vector3f const *)event->secondary_direction);
- }
+	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
+	stream_write_checked(stream, event->flags, k_projectile_effect_flag_bits);
+	scenario_object_name_encode(event->definition_index, stream);
+	simulation_write_position(stream, event->position, k_impact_position_bits, true);
+	bitstream_write_direction(stream, (vector3f const *)event->direction);
+	if (event->flags & k_material_effect_flag)
+	{
+		bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
+		bitstream_write_direction(stream, (vector3f const *)event->surface_normal);
+	}
 }
 
 // Reads the fields of s_event in their order. A bit of 1 stands for a player or team that is NONE. For the
 // count one such bit stands for 0 and a second one for 1. The territory number, sent plus one, comes only
 // with type 9 (Territories).
 // @retail 0xa5570
-bool c_game_engine_event::v10(long a, void *data, s_bitstream *stream)
+bool c_game_engine_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
- long *values = (long *)data;
- values[0] = bitstream_read_number(stream, 4);
- values[1] = bitstream_read_number(stream, 6);
- values[2] = NONE;
- if (!bitstream_read_flag(stream)) values[2] = bitstream_read_number(stream, 4);
- values[3] = NONE;
- if (!bitstream_read_flag(stream)) values[3] = bitstream_read_number(stream, 4);
- values[4] = NONE;
- if (!bitstream_read_flag(stream)) values[4] = bitstream_read_number(stream, 4);
- values[5] = NONE;
- if (!bitstream_read_flag(stream)) values[5] = bitstream_read_number(stream, 4);
- values[6] = NONE;
- if (!bitstream_read_flag(stream)) values[6] = bitstream_read_number(stream, 4);
- values[7] = 0;
- if (!bitstream_read_flag(stream))
- {
-  values[7] = 1;
-  if (!bitstream_read_flag(stream)) values[7] = bitstream_read_number(stream, 32);
- }
- if (values[0] == 9)
-  *(short *)(values + 8) = (short)(bitstream_read_number(stream, 4) - 1);
- else
-  *(short *)(values + 8) = 0;
- return true;
+	s_event_data *event = (s_event_data *)payload;
+	event->type = bitstream_read_number(stream, k_event_type_bits);
+	event->subtype = bitstream_read_number(stream, k_event_subtype_bits);
+	event->recipient_player_index = NONE;
+	if (!bitstream_read_flag(stream))
+		event->recipient_player_index = bitstream_read_number(stream, k_event_player_bits);
+	event->cause_player_index = NONE;
+	if (!bitstream_read_flag(stream))
+		event->cause_player_index = bitstream_read_number(stream, k_event_player_bits);
+	event->cause_team = NONE;
+	if (!bitstream_read_flag(stream))
+		event->cause_team = bitstream_read_number(stream, k_event_team_bits);
+	event->effect_player_index = NONE;
+	if (!bitstream_read_flag(stream))
+		event->effect_player_index = bitstream_read_number(stream, k_event_player_bits);
+	event->effect_team = NONE;
+	if (!bitstream_read_flag(stream))
+		event->effect_team = bitstream_read_number(stream, k_event_team_bits);
+	event->display_count = 0;
+	if (!bitstream_read_flag(stream))
+	{
+		event->display_count = 1;
+		if (!bitstream_read_flag(stream))
+			event->display_count = bitstream_read_number(stream, k_display_count_bits);
+	}
+	if (event->type == _game_event_territories)
+		event->territory_index = (short)(bitstream_read_number(stream, k_event_territory_bits) - 1);
+	else
+		event->territory_index = 0;
+	return true;
 }
 
 extern short g_surface_material_none;
 
-// Without flag 4 the material is none and the normal points up.
+// Without a material effect the material is none and the normal points up.
 // @retail 0xa1700
-bool c_projectile_effect_event::v10(long a, void *data, s_bitstream *stream)
+bool c_projectile_effect_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
- s_z_projectile_effect_payload *event = (s_z_projectile_effect_payload *)data;
- event->flags = bitstream_read_number(stream, 4);
- event->object_name = z_event_read_object_name(stream);
- simulation_read_position(stream, event->position, 12);
- long packed_direction_1 = bitstream_read_number(stream, 17);
- direction_unpack_unit_vector(packed_direction_1, (vector3f *)event->direction);
- if (event->flags & 4)
- {
-  bitstream_read_buffer(stream, &event->material_index, 16);
-  long packed_direction_2 = bitstream_read_number(stream, 17);
- direction_unpack_unit_vector(packed_direction_2, (vector3f *)event->secondary_direction);
- }
- else
- {
-  event->material_index = g_surface_material_none;
-  *(vector3f *)event->secondary_direction = *g_real_math_up3d;
- }
- return true;
+	s_projectile_effect_payload *event = (s_projectile_effect_payload *)payload;
+	event->flags = bitstream_read_number(stream, k_projectile_effect_flag_bits);
+	event->definition_index = read_event_definition_index(stream);
+	simulation_read_position(stream, event->position, k_impact_position_bits);
+	long packed_direction = bitstream_read_number(stream, k_direction_bits);
+	direction_unpack_unit_vector(packed_direction, (vector3f *)event->direction);
+	if (event->flags & k_material_effect_flag)
+	{
+		bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
+		long packed_normal = bitstream_read_number(stream, k_direction_bits);
+		direction_unpack_unit_vector(packed_normal, (vector3f *)event->surface_normal);
+	}
+	else
+	{
+		event->material_index = g_surface_material_none;
+		*(vector3f *)event->surface_normal = *g_real_math_up3d;
+	}
+	return true;
 }
 
-// Plays the effects and sounds that the flags ask for, unless the definition is not a projectile (group tag
-// 0x70726f6a). Always returns true.
+// Ignore effects for missing definitions and tags outside the projectile group.
 // @retail 0xa17d0
-bool c_projectile_effect_event::v11(long a, long const *entities, long c, void const *data)
+bool c_projectile_effect_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
- s_z_projectile_effect_payload const *event = (s_z_projectile_effect_payload const *)data;
- if (event->flags && event->object_name != NONE && cache_tag_get_in_group(_tag_code_projectile, event->object_name))
- {
-  if (event->flags & 3)
-   projectile_spawn_detonation_effect(event->object_name, (point3f const *)event->position,
-    (vector3f const *)event->direction, 0, (event->flags & 2) != 0, false);
-  if (event->flags & 8)
-   projectile_play_detonation_sound(event->object_name, (point3f const *)event->position, (vector3f const *)event->direction);
-  if (event->flags & 4)
-   projectile_play_material_effects(event->object_name, (point3f const *)event->position, (vector3f const *)event->direction,
-    0, event->material_index, (vector3f const *)event->secondary_direction);
- }
- return true;
+	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
+	if (event->flags && event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index))
+	{
+		if (event->flags & (k_detonation_effect_flag | k_attached_detonation_effect_flag))
+			projectile_spawn_detonation_effect(event->definition_index, (point3f const *)event->position,
+				(vector3f const *)event->direction, 0, (event->flags & k_attached_detonation_effect_flag) != 0, false);
+		if (event->flags & k_detonation_sound_flag)
+			projectile_play_detonation_sound(event->definition_index, (point3f const *)event->position, (vector3f const *)event->direction);
+		if (event->flags & k_material_effect_flag)
+			projectile_play_material_effects(event->definition_index, (point3f const *)event->position, (vector3f const *)event->direction,
+				0, event->material_index, (vector3f const *)event->surface_normal);
+	}
+	return true;
 }
 
 /* Gives the full index, with the salt, of the player at an absolute index. The result is false when the
-   index is out of range or no player is there. */
+			index is out of range or no player is there. */
 static inline bool event_absolute_player_to_datum_index(long index, long *player_index)
 {
- if (index == NONE || index < 0 || index >= g_player_records->high_water_index)
-  return false;
- s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * index);
- if (!player->identifier)
-  return false;
- *player_index = (player->identifier << 16) | index;
- return true;
+	if (index == NONE || index < 0 || index >= g_player_records->high_water_index)
+		return false;
+	s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * index);
+	if (!player->identifier)
+		return false;
+	*player_index = (player->identifier << 16) | index;
+	return true;
 }
 
 /* The record at an absolute index, or null when the index is out of range or the record is free. It makes
-   the same test as datum_get_absolute. */
-static inline byte *event_used_datum_at(s_record_pool *data, long index)
+			the same test as datum_get_absolute. */
+static inline byte *event_used_datum_at(s_record_pool *pool, long index)
 {
- byte *result = 0;
- if (index != NONE && index >= 0 && index < data->high_water_index)
- {
-  byte *datum = data->data + data->size * index;
-  if (*(short *)datum != 0)
-   result = datum;
- }
- return result;
+	byte *result = 0;
+	if (index != NONE && index >= 0 && index < pool->high_water_index)
+	{
+		byte *datum = pool->data + pool->size * index;
+		if (*(short *)datum != 0)
+			result = datum;
+	}
+	return result;
 }
 
 // Removes the first player from the game, if both player slots are occupied.
 // @retail 0xa5850
-bool c_game_engine_request_boot_player_event::v11(long a, long const *entities, long c, void const *data)
+bool c_game_engine_request_boot_player_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
- long const *values = (long const *)data;
- bool result = false;
- long player_index;
- if (event_absolute_player_to_datum_index(values[0], &player_index) &&
-  event_used_datum_at(g_player_records, values[1]))
- {
-  game_engine_boot_player(player_index);
-  result = true;
- }
- return result;
+	s_boot_request const *request = (s_boot_request const *)payload;
+	bool result = false;
+	long player_index;
+	if (event_absolute_player_to_datum_index(request->player_to_remove, &player_index) &&
+		event_used_datum_at(g_player_records, request->requesting_player))
+	{
+		game_engine_boot_player(player_index);
+		result = true;
+	}
+	return result;
 }
 
 // Writes the fields of s_event in their order, as v10 reads them.
 // @retail 0xa5210
-void c_game_engine_event::v9(long a, void const *data, s_bitstream *stream)
+void c_game_engine_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
- long const *values = (long const *)data;
- stream_write_checked(stream, values[0], 4);
- stream_write_checked(stream, values[1], 6);
- stream_write_bit(stream, values[2] == NONE);
- if (values[2] != NONE) stream_write_checked(stream, values[2], 4);
- stream_write_bit(stream, values[3] == NONE);
- if (values[3] != NONE) stream_write_checked(stream, values[3], 4);
- stream_write_bit(stream, values[4] == NONE);
- if (values[4] != NONE) stream_write_checked(stream, values[4], 4);
- stream_write_bit(stream, values[5] == NONE);
- if (values[5] != NONE) stream_write_checked(stream, values[5], 4);
- stream_write_bit(stream, values[6] == NONE);
- if (values[6] != NONE) stream_write_checked(stream, values[6], 4);
- stream_write_bit(stream, values[7] == 0);
- if (values[7] != 0)
- {
-  stream_write_bit(stream, values[7] == 1);
-  if (values[7] != 1) bitstream_write_number(stream, values[7], 32);
- }
- if (values[0] == 9)
-  stream_write_checked(stream, *(short const *)(values + 8) + 1, 4);
-}
-
-#include "game_engine_events.h"
-
-// Gives the full index of the player at an absolute index, and leaves NONE alone. Nothing calls it:
-// c_game_engine_event::v11 has its own copy.
-PRIVATE __forceinline bool z_event_restore_player(long *identifier, long index)
-{
- if (index != NONE)
- {
-  if (index < 0 || index >= g_player_records->high_water_index)
-   return false;
-  if (!*(short *)(g_player_records->data + g_player_records->size * index))
-   return false;
-  *identifier = data_datum_index(g_player_records, index);
- }
- return true;
+	s_event_data const *event = (s_event_data const *)payload;
+	stream_write_checked(stream, event->type, k_event_type_bits);
+	stream_write_checked(stream, event->subtype, k_event_subtype_bits);
+	stream_write_bit(stream, event->recipient_player_index == NONE);
+	if (event->recipient_player_index != NONE)
+		stream_write_checked(stream, event->recipient_player_index, k_event_player_bits);
+	stream_write_bit(stream, event->cause_player_index == NONE);
+	if (event->cause_player_index != NONE)
+		stream_write_checked(stream, event->cause_player_index, k_event_player_bits);
+	stream_write_bit(stream, event->cause_team == NONE);
+	if (event->cause_team != NONE)
+		stream_write_checked(stream, event->cause_team, k_event_team_bits);
+	stream_write_bit(stream, event->effect_player_index == NONE);
+	if (event->effect_player_index != NONE)
+		stream_write_checked(stream, event->effect_player_index, k_event_player_bits);
+	stream_write_bit(stream, event->effect_team == NONE);
+	if (event->effect_team != NONE)
+		stream_write_checked(stream, event->effect_team, k_event_team_bits);
+	stream_write_bit(stream, event->display_count == 0);
+	if (event->display_count != 0)
+	{
+		stream_write_bit(stream, event->display_count == 1);
+		if (event->display_count != 1)
+			bitstream_write_number(stream, event->display_count, k_display_count_bits);
+	}
+	if (event->type == _game_event_territories)
+		stream_write_checked(stream, event->territory_index + 1, k_event_territory_bits);
 }
 
 // Turns the absolute player indices of the event into full ones and passes it on to
 // game_engine_event_dispatch. The result is false when one of the players is no longer there.
 // @retail 0xa5650
-bool c_game_engine_event::v11(long a, long const *entities, long c, void const *data)
+bool c_game_engine_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
- struct s_player_restore
- {
-  __forceinline bool restore(long *identifier, long index)
-  {
-   if (index != NONE)
-   {
-    if (index < 0 || index >= g_player_records->high_water_index) return false;
-    s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * index);
-    if (!player->identifier) return false;
-    *identifier = (player->identifier << 16) | index;
-   }
-   return true;
-  }
- } restore;
- bool result = true;
- s_event const *source = (s_event const *)data;
- s_event event = *source;
- if (restore.restore(&event.a, source->a) &&
-  restore.restore(&event.cause_player_index, source->cause_player_index) &&
-  restore.restore(&event.effect_player_index, source->effect_player_index))
-  game_engine_event_dispatch(&event);
- else
-  result = false;
- return result;
+	struct s_player_restore
+	{
+		__forceinline bool restore(long *identifier, long index)
+		{
+			if (index != NONE)
+			{
+				if (index < 0 || index >= g_player_records->high_water_index)
+					return false;
+				s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * index);
+				if (!player->identifier)
+					return false;
+				*identifier = (player->identifier << 16) | index;
+			}
+			return true;
+		}
+	} restore;
+	bool result = true;
+	s_event const *source = (s_event const *)payload;
+	s_event event = *source;
+	if (restore.restore(&event.a, source->a) &&
+		restore.restore(&event.cause_player_index, source->cause_player_index) &&
+		restore.restore(&event.effect_player_index, source->effect_player_index))
+		game_engine_event_dispatch(&event);
+	else
+		result = false;
+	return result;
 }
 
-// Rates the event by the position in its data (+4), as it has no entities.
+// Rates the event by the position of the detonation, as it has no entities.
 // @retail 0xa1600
-real c_projectile_effect_event::v7(long a, long b, long c)
+real c_projectile_effect_event::v7(long queued_event, long context, long maximum_distance_bits)
 {
- byte const *payload = *(byte const **)(a + 0x18);
- return simulation_position_get_relevance((s_relevance_observers const *)b, (point3f const *)(payload + 4), *(real *)&c);
+	s_projectile_effect_payload const *payload = (s_projectile_effect_payload const *)((s_replication_event_node *)queued_event)->data;
+	return simulation_position_get_relevance((s_relevance_observers const *)context, (point3f const *)&payload->position, *(real *)&maximum_distance_bits);
 }
 
-// Rates the event by the position in its data (+0x18).
+// Rates the event by the position of the impact.
 // @retail 0xa1b30
-real c_projectile_impact_event::v7(long a, long b, long c)
+real c_projectile_impact_event::v7(long queued_event, long context, long maximum_distance_bits)
 {
- byte const *payload = *(byte const **)(a + 0x18);
- return simulation_position_get_relevance((s_relevance_observers const *)b, (point3f const *)(payload + 0x18), *(real *)&c);
+	s_projectile_impact_payload const *payload = (s_projectile_impact_payload const *)((s_replication_event_node *)queued_event)->data;
+	return simulation_position_get_relevance((s_relevance_observers const *)context, (point3f const *)&payload->position, *(real *)&maximum_distance_bits);
 }
 
 // A slot of NONE identifies a shot from the weapon itself. The node and relative position describe
 // an immediate target. The weapon can also have a lock target separate from the unit's aim.
 // @retail 0xa28e0
-void c_weapon_fire_event::v9(long a, void const *data, s_bitstream *stream)
+void c_weapon_fire_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
- s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)data;
- stream_write_checked(stream, event->slot + 1, 3);
- scenario_object_name_encode(event->definition_index, stream);
- stream_write_checked(stream, event->barrel, 1);
- stream_write_bit(stream, event->has_relative_aim_point);
- if (event->has_relative_aim_point)
- {
-  stream_write_checked(stream, event->node, 8);
-  simulation_write_relative_position(stream, 12, event->position);
- }
- simulation_write_aim_target(&event->relevance, stream);
- bitstream_write_direction(stream, &event->direction);
- stream_write_bit(stream, event->has_lock_target);
- if (event->has_lock_target)
- {
-  stream_write_checked(stream, event->target_marker_index, 5);
-  simulation_write_entity_identifier(event->target_entity_index, stream);
- }
+	s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)payload;
+	stream_write_checked(stream, event->slot + 1, k_unit_weapon_slot_bits);
+	scenario_object_name_encode(event->definition_index, stream);
+	stream_write_checked(stream, event->barrel, 1);
+	stream_write_bit(stream, event->has_relative_aim_point);
+	if (event->has_relative_aim_point)
+	{
+		stream_write_checked(stream, event->node, k_impact_node_bits);
+		simulation_write_relative_position(stream, k_impact_position_bits, event->position);
+	}
+	simulation_write_aim_target(&event->relevance, stream);
+	bitstream_write_direction(stream, &event->direction);
+	stream_write_bit(stream, event->has_lock_target);
+	if (event->has_lock_target)
+	{
+		stream_write_checked(stream, event->target_marker_index, k_weapon_target_marker_bits);
+		simulation_write_entity_identifier(event->target_entity_index, stream);
+	}
 }
 
 // Accepts slots 0 to 3 or NONE and checks the barrel and aim target. For a lock target, the
 // target_entity_index stores the index in bits 0 to 9 and the salt in bits 28 to 31.
 // @retail 0xa2a80
-bool c_weapon_fire_event::v10(long a, void *data, s_bitstream *stream)
+bool c_weapon_fire_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
- bool result = true;
- s_weapon_fire_event_data *event = (s_weapon_fire_event_data *)data;
- event->slot = bitstream_read_number(stream, 3) - 1;
- if (event->slot != NONE) result = event->slot >= 0 && event->slot < 4;
- event->definition_index = z_event_read_object_name(stream);
- event->barrel = bitstream_read_number(stream, 1);
- result = result && event->barrel >= 0 && event->barrel < 2;
- event->has_relative_aim_point = bitstream_read_flag(stream);
- if (event->has_relative_aim_point)
- {
-  event->node = (short)bitstream_read_number(stream, 8);
-  simulation_read_relative_position(stream, 12, event->position);
- }
- bool blend_valid = simulation_read_aim_target(stream, &event->relevance);
- result = result && blend_valid;
- long direction = bitstream_read_number(stream, 17);
- direction_unpack_unit_vector(direction, &event->direction);
- event->has_lock_target = bitstream_read_flag(stream);
- if (event->has_lock_target)
- {
-  event->target_marker_index = bitstream_read_number(stream, 5);
-  long index = bitstream_read_number(stream, 10);
-  byte salt = (byte)bitstream_read_number(stream, 4);
-  event->target_entity_index = index | ((dword)salt << 28);
- }
- return result;
+	bool result = true;
+	s_weapon_fire_event_data *event = (s_weapon_fire_event_data *)payload;
+	event->slot = bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1;
+	if (event->slot != NONE)
+		result = event->slot >= 0 && event->slot < k_unit_weapon_slot_count;
+	event->definition_index = read_event_definition_index(stream);
+	event->barrel = bitstream_read_number(stream, 1);
+	result = result && event->barrel >= 0 && event->barrel < k_weapon_barrel_slots;
+	event->has_relative_aim_point = bitstream_read_flag(stream);
+	if (event->has_relative_aim_point)
+	{
+		event->node = (short)bitstream_read_number(stream, k_impact_node_bits);
+		simulation_read_relative_position(stream, k_impact_position_bits, event->position);
+	}
+	bool aim_valid = simulation_read_aim_target(stream, &event->relevance);
+	result = result && aim_valid;
+	long direction = bitstream_read_number(stream, k_direction_bits);
+	direction_unpack_unit_vector(direction, &event->direction);
+	event->has_lock_target = bitstream_read_flag(stream);
+	if (event->has_lock_target)
+	{
+		event->target_marker_index = bitstream_read_number(stream, k_weapon_target_marker_bits);
+		long index = bitstream_read_number(stream, k_entity_index_bits);
+		byte salt = (byte)bitstream_read_number(stream, k_entity_salt_bits);
+		event->target_entity_index = index | ((dword)salt << k_entity_salt_shift);
+	}
+	return result;
 }
-
-/* The event checks the object type before reading the data through this header. */
-struct s_z_event_header
-{
-    word identifier;
-    byte flags, type;
-    dword unknown04;
-    byte *object;
-};
-
-struct s_z_event_unit_bits { byte unknown000[0x10a]; byte flags; };
 
 // Requests a reload for both hands of a living unit (requests 0 and 10). It calls the sender even
 // if a request fails. The host or the controlling client can forward the event.
 // @retail 0xa2e90
-bool c_weapon_reload_event::v11(long a, long const *entities, long c, void const *data)
+bool c_weapon_reload_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
-    struct s_unit_flags
-    {
-        byte unknown000[0x10a];
-        word unknown0 : 2;
-        word body_depleted : 1;
-        word unknown3 : 13;
-    };
-    bool result = false;
-    long index = simulation_entity_get_object(entities[0]);
-    if (index != NONE)
-    {
-        s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (index & 0xffff);
-        if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_unit_flags *)header->object)->body_depleted))
-        {
-            unit_request_by_type(index, _unit_request_reload_0);
-            unit_request_by_type(index, _unit_request_offhand_reload_0);
-            simulation_event_send_weapon_reload(index);
-            result = true;
-        }
-    }
-    return result;
+	bool result = false;
+	long index = simulation_entity_get_object(entities[0]);
+	if (index != NONE)
+	{
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (index & 0xffff);
+		if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_object_view *)header->object)->body_depleted))
+		{
+			unit_request_by_type(index, _unit_request_reload_0);
+			unit_request_by_type(index, _unit_request_offhand_reload_0);
+			simulation_event_send_weapon_reload(index);
+			result = true;
+		}
+	}
+	return result;
 }
 
 // Lets a living unit touch a device (object types 7 to 9). Always returns false.
 // @retail 0xa4540
-bool c_device_touch_event::v11(long a, long const *entities, long c, void const *data)
+bool c_device_touch_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
-    struct s_unit_flags
-    {
-        byte unknown000[0x10a];
-        word unknown0 : 2;
-        word body_depleted : 1;
-        word unknown3 : 13;
-    };
-    long device = simulation_entity_get_object(entities[0]);
-    long unit = simulation_entity_get_object(entities[1]);
-    if (device != NONE && unit != NONE)
-    {
-        s_record_pool *pool = g_object_headers;
-        s_z_event_header *headers = (s_z_event_header *)pool->data;
-        if ((1 << headers[device & 0xffff].type) & k_object_device_mask)
-        {
-            if ((1 << ((s_z_event_header *)pool->data)[unit & 0xffff].type) & k_object_unit_mask)
-            {
-                byte *unit_object = ((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
-                if (!((bool)((s_unit_flags *)unit_object)->body_depleted))
-                    device_touched_by_unit(device, unit);
-            }
-        }
-    }
-    return false;
+	long device = simulation_entity_get_object(entities[0]);
+	long unit = simulation_entity_get_object(entities[1]);
+	if (device != NONE && unit != NONE)
+	{
+		s_record_pool *pool = g_object_headers;
+		s_object_header_datum *headers = (s_object_header_datum *)pool->data;
+		if ((1 << headers[device & 0xffff].type) & k_object_device_mask)
+		{
+			if ((1 << ((s_object_header_datum *)pool->data)[unit & 0xffff].type) & k_object_unit_mask)
+			{
+				s_object_common_datum *unit_object = ((s_object_header_datum *)g_object_headers->data)[unit & 0xffff].object;
+				if (!((bool)((s_object_view *)unit_object)->body_depleted))
+					device_touched_by_unit(device, unit);
+			}
+		}
+	}
+	return false;
 }
 
 // Attaches an unparented projectile (type 5) to the second entity or to the world if it has no object.
 // The node flag must agree with the presence of a node index. This test does not check the target.
 // @retail 0xa1520
-bool c_projectile_attached_event::v11(long a, long const *entities, long c, void const *data)
+bool c_projectile_attached_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
-    bool result = false;
-    long projectile = simulation_entity_get_object(entities[0]);
-    long target = simulation_entity_get_object(entities[1]);
-    if (projectile != NONE)
-    {
-        s_z_event_header *header = (s_z_event_header *)g_object_headers->data + (projectile & 0xffff);
-        if (header->type == _object_kind_projectile && *(long *)(header->object + 0x14) == NONE)
-        {
-            byte const *event = (byte const *)data;
-            s_world_location const *location = (s_world_location const *)(event + 0x10);
-            if (*(short const *)(event + 0x14) == NONE && *(long const *)(event + 0x10) == NONE) location = 0;
-            if ((event[0] && *(short const *)(event + 2) != NONE) || (!event[0] && *(short const *)(event + 2) == NONE))
-            {
-                projectile_attach_at_impact(projectile, target, *(short const *)(event + 2), (point3f const *)(event + 4), location);
-                result = true;
-            }
-        }
-    }
-    return result;
+	bool result = false;
+	long projectile = simulation_entity_get_object(entities[0]);
+	long target = simulation_entity_get_object(entities[1]);
+	if (projectile != NONE)
+	{
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (projectile & 0xffff);
+		if (header->type == _object_kind_projectile && header->object->parent_index == NONE)
+		{
+			s_projectile_attached_payload const *event = (s_projectile_attached_payload const *)payload;
+			s_world_location const *location = &event->location;
+			if (event->location.cluster_index == NONE && event->location.leaf_index == NONE)
+				location = 0;
+			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
+			{
+				projectile_attach_at_impact(projectile, target, event->node_index, (point3f const *)event->position, location);
+				result = true;
+			}
+		}
+	}
+	return result;
 }
 
 // Makes a living unit put away the weapon in one hand, if that hand still holds the weapon that the sender
-// meant: the slot (+0x212 of the unit) and the weapon's definition must agree. Always returns false.
+// meant: the slot and the weapon's definition must agree. Always returns false.
 // @retail 0xa31c0
-bool c_weapon_put_away_event::v11(long a, long const *entities, long c, void const *data)
+bool c_weapon_put_away_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
-    struct s_unit_flags
-    {
-        byte unknown000[0x10a];
-        word unknown0 : 2;
-        word body_depleted : 1;
-        word unknown3 : 13;
-    };
-    long unit = simulation_entity_get_object(entities[0]);
-    if (unit != NONE)
-    {
-        s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
-        s_z_event_header *header = headers + (unit & 0xffff);
-        if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_unit_flags *)header->object)->body_depleted))
-        {
-            byte const *event = (byte const *)data;
-            short hand = *(short const *)event, slot = *(short const *)(event + 2);
-            if (slot == ((signed char *)header->object)[0x212 + hand])
-            {
-                long weapon = *(long *)(header->object + 0x218 + slot * 4);
-                if (weapon != NONE && *(long *)(event + 4) == *(long *)headers[weapon & 0xffff].object)
-                    unit_put_away_hand_weapon(unit, hand, false);
-            }
-        }
-    }
-    return false;
+	long unit = simulation_entity_get_object(entities[0]);
+	if (unit != NONE)
+	{
+		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+		s_object_header_datum *header = headers + (unit & 0xffff);
+		if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_object_view *)header->object)->body_depleted))
+		{
+			s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)payload;
+			short hand = event->hand, slot = event->inventory_slot_index;
+			if (slot == ((s_unit_record *)header->object)->weapon_slots[hand])
+			{
+				long weapon = ((s_unit_record *)header->object)->weapon_object_indices[slot];
+				if (weapon != NONE && event->definition_index == headers[weapon & 0xffff].object->definition_index)
+					unit_put_away_hand_weapon(unit, hand, false);
+			}
+		}
+	}
+	return false;
 }
 
 // Makes a living unit drop the weapon in one hand (request 9 for the first hand, 19 for the second), with
 // the same test as for putting it away. Always returns false.
 // @retail 0xa30b0
-bool c_weapon_drop_event::v11(long a, long const *entities, long c, void const *data)
+bool c_weapon_drop_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
-    struct s_unit_flags
-    {
-        byte unknown000[0x10a];
-        word unknown0 : 2;
-        word body_depleted : 1;
-        word unknown3 : 13;
-    };
-    long unit = simulation_entity_get_object(entities[0]);
-    if (unit != NONE)
-    {
-        s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
-        s_z_event_header *header = headers + (unit & 0xffff);
-        if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_unit_flags *)header->object)->body_depleted))
-        {
-            byte const *event = (byte const *)data;
-            short hand = *(short const *)event, slot = *(short const *)(event + 2);
-            if (slot == ((signed char *)header->object)[0x212 + hand])
-            {
-                long weapon = *(long *)(header->object + 0x218 + slot * 4);
-                if (weapon != NONE && *(long *)(event + 4) == *(long *)headers[weapon & 0xffff].object)
-                    unit_request_by_type(unit, hand ? _unit_request_offhand_drop_weapon : _unit_request_drop_weapon);
-            }
-        }
-    }
-    return false;
+	long unit = simulation_entity_get_object(entities[0]);
+	if (unit != NONE)
+	{
+		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+		s_object_header_datum *header = headers + (unit & 0xffff);
+		if (((1 << header->type) & k_object_unit_mask) && !((bool)((s_object_view *)header->object)->body_depleted))
+		{
+			s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)payload;
+			short hand = event->hand, slot = event->inventory_slot_index;
+			if (slot == ((s_unit_record *)header->object)->weapon_slots[hand])
+			{
+				long weapon = ((s_unit_record *)header->object)->weapon_object_indices[slot];
+				if (weapon != NONE && event->definition_index == headers[weapon & 0xffff].object->definition_index)
+					unit_request_by_type(unit, hand ? _unit_request_offhand_drop_weapon : _unit_request_drop_weapon);
+			}
+		}
+	}
+	return false;
 }
 
-/* The unit stores an object index for its aim target. The event carries an entity identifier instead. */
-void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_relevance_source *result);
-
-// Requests a pickup for a living unit if the weapon is uncarried and does not ignore the unit (+0x14c).
-// The weapon set revision and both hand slots (+0x210) must match the event, and
+// Requests a pickup for a living unit if the weapon is uncarried and does not ignore the unit.
+// The weapon set revision and both hand slots must match the event, and
 // unit_get_weapon_pickup_options must still allow the requested mode.
 // @retail 0xa3420
-bool c_weapon_pickup_event::v11(long a, long const *entities, long c, void const *data)
+bool c_weapon_pickup_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
-    struct s_unit_flags
-    {
-        byte unknown000[0x10a];
-        word unknown0 : 2;
-        word body_depleted : 1;
-        word unknown3 : 13;
-    };
-    bool result = false;
-    long unit = simulation_entity_get_object(entities[0]);
-    long weapon = simulation_entity_get_object(entities[1]);
-    if (unit != NONE && weapon != NONE)
-    {
-        s_z_event_header *headers = (s_z_event_header *)g_object_headers->data;
-        if (((1 << headers[unit & 0xffff].type) & k_object_unit_mask) && ((1 << headers[weapon & 0xffff].type) & k_object_weapon_flag))
-        {
-            s_unit_record *unit_object = (s_unit_record *)((s_z_event_header *)g_object_headers->data)[unit & 0xffff].object;
-            byte *weapon_object = ((s_z_event_header *)g_object_headers->data)[weapon & 0xffff].object;
-            if (!((bool)((s_unit_flags *)unit_object)->body_depleted) && *(long *)(weapon_object + 0x14c) != unit &&
-                !(weapon_object[0x12c] & 1))
-            {
-                // Read through a volatile pointer to match the original's code.
-                long const *event = (long const *)*(void const *const volatile *)&data;
-                if (unit_object->weapon_set == event[0])
-                {
-                    bool modes[4];
-                    if (unit_get_weapon_pickup_options(unit, weapon, modes))
-                    {
-                        bool allowed = false;
-                        switch (event[1])
-                        {
-                        case 3: allowed = modes[0]; break;
-                        case 4: allowed = modes[2]; break;
-                        case 5: allowed = modes[1]; break;
-                        case 6: allowed = modes[3]; break;
-                        }
-                        if (allowed)
-                        {
-                            s_unit_request request;
-                            memset(&request, 0, sizeof(request));
-                            request.type = _unit_request_pickup_weapon;
-                            request.weapon_pickup.weapon_index = weapon;
-                            request.weapon_pickup.mode = (short)event[1];
-                            if (unit_request_dispatch(unit, &request)) result = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return result;
+	bool result = false;
+	long unit = simulation_entity_get_object(entities[0]);
+	long weapon = simulation_entity_get_object(entities[1]);
+	if (unit != NONE && weapon != NONE)
+	{
+		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+		if (((1 << headers[unit & 0xffff].type) & k_object_unit_mask) && ((1 << headers[weapon & 0xffff].type) & k_object_weapon_flag))
+		{
+			s_unit_record *unit_object = (s_unit_record *)((s_object_header_datum *)g_object_headers->data)[unit & 0xffff].object;
+			s_weapon_firing_view *weapon_object = (s_weapon_firing_view *)((s_object_header_datum *)g_object_headers->data)[weapon & 0xffff].object;
+			if (!((bool)((s_object_view *)unit_object)->body_depleted) && weapon_object->ignore_object_index != unit &&
+				!(weapon_object->item_flags & k_item_carried_flag))
+			{
+				// Read through a volatile pointer to match the original's code.
+				s_weapon_pickup_payload const *event = (s_weapon_pickup_payload const *)*(void const *const volatile *)&payload;
+				if (unit_object->weapon_set == event->weapon_set)
+				{
+					bool modes[k_weapon_pickup_option_count];
+					if (unit_get_weapon_pickup_options(unit, weapon, modes))
+					{
+						bool allowed = false;
+						switch (event->pickup_mode)
+						{
+						case _give_weapon_primary:
+							allowed = modes[_pickup_add_primary];
+							break;
+						case _give_weapon_replace_primary:
+							allowed = modes[_pickup_replace_primary];
+							break;
+						case _give_weapon_offhand:
+							allowed = modes[_pickup_add_offhand];
+							break;
+						case _give_weapon_replace_offhand:
+							allowed = modes[_pickup_replace_offhand];
+							break;
+						}
+						if (allowed)
+						{
+							s_unit_request request;
+							memset(&request, 0, sizeof(request));
+							request.type = _unit_request_pickup_weapon;
+							request.weapon_pickup.weapon_index = weapon;
+							request.weapon_pickup.mode = (short)event->pickup_mode;
+							if (unit_request_dispatch(unit, &request))
+								result = true;
+						}
+					}
+				}
+			}
+		}
+	}
+	return result;
 }

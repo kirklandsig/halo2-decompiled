@@ -19,29 +19,17 @@ struct s_entity_slot
 	long slot;
 };
 
-/* the part of a player's update that c_game_engine_player_entity_definition::v16 compares: the value is the
-   player's speed multiplier */
-struct s_float_holder
+// The sender collects the same unit fields that the update codec reads.
+enum
 {
-	byte unknown00[0x14];
-	real value;
+	k_unit_update_weapon_set = 1 << k_unit_weapon_set_field,
+	k_unit_update_camouflage = 1 << k_unit_camouflage_field,
+	k_unit_update_grenades = 1 << k_unit_grenades_field,
+	_unit_camouflage_active_bit = 3,
+	k_unit_camouflage_active = 1 << _unit_camouflage_active_bit
 };
 
-/* the state of a unit's entity, down to the identifier of the vehicle the unit is in */
-struct s_unit_entity_data
-{
-	byte unknown00[0x94];
-	long identifier;
-};
-
-/* a player's colors and emblem, copied as four longs */
-struct s_long4
-{
-	long a;
-	long b;
-	long c;
-	long d;
-};
+struct s_game_engine_player_update;
 
 /* what another machine needs to create a unit (its creation data, 0x24 bytes). scenario_index is the unit's
    placement in the scenario, or NONE; team_index is -1 or fits in four bits. */
@@ -52,11 +40,7 @@ struct s_unit_entity_state
 	byte map_item_index;
 	byte unknown09[3];
 	long emblem_settings;
-	union
-	{
-		s_long4 colors_and_emblem;
-		s_player_appearance appearance;
-	};
+	s_player_appearance appearance;
 	short team_index;
 };
 CHECK_SIZE(s_unit_entity_state, 0x24);
@@ -93,9 +77,9 @@ public:
 	virtual long v3();
 	virtual long v4();
 	virtual long v5();
-	virtual void v9(long a, long b, long *size);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v11(long a, long b, long c);
+	virtual void v9(long entity, long observers, long *bits);
+	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
+	virtual void v11(long entity, long pending_update, long bits);
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
@@ -103,12 +87,12 @@ public:
 	virtual bool v16(long first_state, long second_state, long unused);
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
 	virtual void v21(s_simulation_entity *entity);
-	virtual void v26(long index, long b, s_entity_state *state);
+	virtual void v26(long object_index, long data_size, s_entity_state *state);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
-	virtual bool v28(long index);
+	virtual bool v28(long object_index);
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v32(long a);
+	virtual bool v32(long object_index);
 };
 
 /* a player of a multiplayer game: respawn time, speed, lives left and the like. The creation data is the
@@ -122,27 +106,27 @@ public:
 	virtual long v3();
 	virtual long v4();
 	virtual long v5() { return 0; }
-	virtual bool v6(long a) { return true; }
-	virtual bool v7(long a) { return false; }
-	virtual bool v8(long a, long b) { return true; }
-	virtual void v9(long a, long b, long *size);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v11(long a, long b, long *size);
-	virtual void v12(long a, void const *data, long c, s_bitstream *stream);
-	virtual bool v13(long a, void *data, s_bitstream *stream);
+	virtual bool v6(long entity) { return true; }
+	virtual bool v7(long entity) { return false; }
+	virtual bool v8(long entity, long observers) { return true; }
+	virtual void v9(long entity, long observers, long *bits);
+	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
+	virtual void v11(long entity, long pending_update, long *bits);
+	virtual void v12(long data_size, void const *creation, long observers, s_bitstream *stream);
+	virtual bool v13(long data_size, void *creation, s_bitstream *stream);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
-	virtual bool v16(s_float_holder *a, s_float_holder *b, long c);
-	virtual bool v17(long a, long b, long c) { return true; }
-	virtual void v18(s_entity_slot *entity, long b, short *slot);
-	virtual bool v19(long a, short *b, long c, long d);
-	virtual bool v20(s_entity_slot *entity, long b, long c, long d);
+	virtual bool v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
+	virtual bool v16(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused);
+	virtual bool v17(long first, long second, long unused) { return true; }
+	virtual void v18(s_entity_slot *entity, long data_size, short *slot);
+	virtual bool v19(long data_size, short *creation, long state_size, long state);
+	virtual bool v20(s_entity_slot *entity, long flags, long state_size, long state);
 	virtual void v21(s_entity_slot *entity);
-	virtual bool v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f);
-	virtual bool v23(s_entity_slot *entity, long b, long c, long d);
+	virtual bool v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
+	virtual bool v23(s_entity_slot *entity, long flags, long state_size, long state);
 	virtual bool v24(s_entity_slot *entity);
-	virtual bool v25(long a) { return true; }
-	virtual void v26(long a, dword *flags, long size, char *buffer);
+	virtual bool v25(long entity) { return true; }
+	virtual void v26(long request, dword *update, long buffer_size, char *buffer);
 };
 
 /* a group of up to 32 breakable surfaces: its state is a mask with one bit for each surface that is
@@ -153,30 +137,30 @@ public:
 	virtual long v0();
 	virtual const char *v1();
 	virtual long v2();
-	virtual long v3() { return 2; }
+	virtual long v3() { return sizeof(short); }
 	virtual long v4() { return 1; }
 	virtual long v5() { return 1; }
-	virtual bool v6(long a) { return true; }
-	virtual bool v7(long a) { return false; }
-	virtual bool v8(long a, long b) { return true; }
-	virtual void v9(long a, long b, long *size);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v11(long a, long b, long *size);
-	virtual void v12(long a, void const *data, long c, s_bitstream *stream);
-	virtual bool v13(long a, void *data, s_bitstream *stream);
+	virtual bool v6(long entity) { return true; }
+	virtual bool v7(long entity) { return false; }
+	virtual bool v8(long entity, long observers) { return true; }
+	virtual void v9(long entity, long observers, long *bits);
+	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
+	virtual void v11(long entity, long pending_update, long *bits);
+	virtual void v12(long data_size, void const *creation, long observers, s_bitstream *stream);
+	virtual bool v13(long data_size, void *creation, s_bitstream *stream);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, dword *flags, long c, void *data, s_bitstream *stream);
-	virtual bool v16(long a, long b, long c) { return true; }
-	virtual bool v17(long a, long b, long c) { return true; }
-	virtual void v18(s_entity_slot *entity, long b, short *slot);
-	virtual bool v19(long a, long b, long c, long *d);
-	virtual bool v20(s_entity_slot *entity, dword *flags, long c, dword *mask);
+	virtual bool v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
+	virtual bool v16(long first, long second, long unused) { return true; }
+	virtual bool v17(long first, long second, long unused) { return true; }
+	virtual void v18(s_entity_slot *entity, long data_size, short *slot);
+	virtual bool v19(long data_size, long creation, long state_size, long *state);
+	virtual bool v20(s_entity_slot *entity, dword *flags, long state_size, dword *mask);
 	virtual void v21(s_entity_slot *entity);
-	virtual bool v22(s_entity_slot *entity, long b, short *slot, long d, long e, long f);
-	virtual bool v23(s_entity_slot *entity, long b, long c, long d);
+	virtual bool v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state);
+	virtual bool v23(s_entity_slot *entity, long flags, long state_size, long state);
 	virtual bool v24(s_entity_slot *entity);
 	virtual bool v25(s_entity_slot *entity);
-	virtual void v26(long a, dword *flags, long size, char *buffer);
+	virtual void v26(long request, dword *update, long buffer_size, char *buffer);
 };
 
 #endif
