@@ -352,16 +352,16 @@ void players_update_dead_flags(void)
 		{
 			census->all_without_units = false;
 		}
-#if GAME_BUILD
-		else if (((s_player_datum *)player)->kept_unit_index != NONE)
-		{
-			census->all_without_units = false;
-		}
-#endif
 		else if (player->flags & 8)
 		{
 			census->all_without_units = false;
 		}
+#if GAME_BUILD
+		else if (((s_player_datum *)player)->kept_unit_index != NONE)
+		{
+			// This player has not fallen, but only a living teammate can bring the player back.
+		}
+#endif
 		else
 		{
 			census->any_player_dead = true;

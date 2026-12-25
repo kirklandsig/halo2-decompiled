@@ -30,6 +30,7 @@
 #if GAME_BUILD
 #include "campaign_players.h"
 #include "object_deletion.h"
+#include "object_list_creation.h"
 #endif
 
 // Direct writes to the member make the port read a full dword for a word update.
@@ -124,6 +125,7 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 
 #if GAME_BUILD // a campaign on one screen for three or four, whose levels and scripts are made for two
 void player_reserve_unit_for_respawn(long player_index, long target_index);
+void players_start_countdown(void);
 
 static bool campaign_has_extra_players()
 {
@@ -194,23 +196,85 @@ void campaign_release_kept_unit(long player_index)
 	}
 }
 
-/* object_list_from_players puts the last living player first. Pair the first two
-   script entries with one extra player each, in player order. */
+/* The units of the living players, in the players' order, and NONE behind them. */
+static long campaign_player_units(long units[MAXIMUM_CAMPAIGN_PLAYERS])
+{
+	for (long i = 0; i < MAXIMUM_CAMPAIGN_PLAYERS; ++i)
+		units[i] = NONE;
+	long count = 0;
+	s_data_datum_iterator iterator;
+	players_iterator_begin(&iterator);
+	while (count < MAXIMUM_CAMPAIGN_PLAYERS && (units[count] = next_player_unit(&iterator)) != NONE)
+		++count;
+	return count;
+}
+
+/* A script takes its two players from the first two entries of this list. They are the first two living players,
+   the second one ahead as in the original, and a third and a fourth player come behind them. */
+bool campaign_list_player_units(long list_index)
+{
+	if (!campaign_has_extra_players())
+		return false;
+	long units[MAXIMUM_CAMPAIGN_PLAYERS];
+	long count = campaign_player_units(units);
+	for (long i = k_campaign_start_slots; i < count; ++i)
+		object_list_prepend(list_index, units[i]);
+	for (long i = 0; i < count && i < k_campaign_start_slots; ++i)
+		object_list_prepend(list_index, units[i]);
+	return true;
+}
+
+/* For the unit of a player whom scripts know: the unit of the player who does the same. The third goes with the
+   first, the fourth with the second. */
 long campaign_script_partner(long unit_index)
 {
 	if (unit_index == NONE || !campaign_has_extra_players())
 		return NONE;
 
 	long units[MAXIMUM_CAMPAIGN_PLAYERS];
-	long count = 0;
-	s_data_datum_iterator iterator;
-	players_iterator_begin(&iterator);
-	while (count < MAXIMUM_CAMPAIGN_PLAYERS && (units[count] = next_player_unit(&iterator)) != NONE)
-		++count;
-	for (long i = 0; i < count - k_campaign_start_slots; ++i)
-		if (units[count - 1 - i] == unit_index)
+	long count = campaign_player_units(units);
+	for (long i = k_campaign_start_slots; i < count; ++i)
+		if (units[i - k_campaign_start_slots] == unit_index)
 			return units[i];
 	return NONE;
+}
+
+/* A script has seated one of its two players in a machine, and has none for the others. They wait like a player
+   who fell, and come back once a teammate is on foot. */
+void campaign_players_wait_for_rider(long rider_index)
+{
+	if (rider_index == NONE || !campaign_has_extra_players())
+		return;
+
+	long units[MAXIMUM_CAMPAIGN_PLAYERS];
+	long count = campaign_player_units(units);
+	if (rider_index != units[0] && rider_index != units[1])
+		return;
+	for (long i = k_campaign_start_slots; i < count; ++i)
+	{
+		s_unit_record *unit = (s_unit_record *)object_try_get(units[i], k_object_unit_mask);
+		player_reserve_unit_for_respawn(unit->controlling_player, rider_index);
+	}
+	// One who found no room where the script put the players before has a kept unit already, and a retry pending.
+	s_data_datum_iterator iterator;
+	players_iterator_begin(&iterator);
+	while (data_datum_iterator_next(&iterator))
+	{
+		s_player_datum *player = (s_player_datum *)iterator.datum;
+		player->waits_for_ride = player->kept_unit_index != NONE;
+	}
+	((s_players_globals *)g_local_player_assignments)->is_respawn_pending = false;
+	players_start_countdown();
+}
+
+bool campaign_all_players_ride()
+{
+	long units[MAXIMUM_CAMPAIGN_PLAYERS];
+	long count = campaign_player_units(units);
+	for (long i = 0; i < count; ++i)
+		if (object_get_root(units[i]) == units[i])
+			return false;
+	return true;
 }
 
 static void campaign_retry_placement()

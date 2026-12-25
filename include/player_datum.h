@@ -84,7 +84,12 @@ struct s_player_datum
 	byte outside_world_ticks;
 	union { char melee_ticks; signed char signed_melee_ticks; byte melee_ticks_byte; };
 	union { char secondary_melee_ticks; signed char signed_secondary_melee_ticks; byte secondary_melee_ticks_byte; };
+#if GAME_BUILD
+	bool waits_for_ride; /* a third or a fourth player of a campaign, until a teammate leaves a machine */
+	byte unknown42[2];
+#else
 	byte unknown41[3];
+#endif
 	union
 	{
 		s_player_settings_block settings;
