@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halo 2 decompilation: the complete source and a native PC port</title>
+<meta name="description" content="Halo 2 for the original Xbox, completely decompiled: the retail game as readable C and C++ source, all 11,326 functions matching byte for byte, and a native port for Windows, Mac, Linux and Android.">
+<link rel="canonical" href="https://kirklandsig.github.io/halo2-decompiled/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Halo 2, completely decompiled">
+<meta property="og:description" content="Halo 2 for the original Xbox, completely decompiled: the retail game as readable C and C++ source, all 11,326 functions matching byte for byte, and a native port for Windows, Mac, Linux and Android.">
+<meta property="og:url" content="https://kirklandsig.github.io/halo2-decompiled/">
+<meta property="og:image" content="https://kirklandsig.github.io/halo2-decompiled/functions.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f4c5c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 3'%3E%3Cpath fill='%230f4c5c' d='M0 0h3v3H0z'/%3E%3Cpath fill='%23d6f0f0' d='M.3.3h1v1h-1zM1.7.3h1v1h-1zM.3 1.7h1v1h-1z'/%3E%3Cpath fill='%23ff7a45' d='M1.7 1.7h1v1h-1z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Halo 2 decompilation",
+  "alternateName": "halo2-decompiled",
+  "description": "Halo 2 for the original Xbox, completely decompiled: the retail game as readable C and C++ source, all 11,326 functions matching byte for byte, and a native port for Windows, Mac, Linux and Android.",
+  "url": "https://kirklandsig.github.io/halo2-decompiled/",
+  "codeRepository": "https://github.com/kirklandsig/halo2-decompiled",
+  "programmingLanguage": [
+   "C++",
+   "C"
+  ],
+  "runtimePlatform": [
+   "Windows",
+   "macOS",
+   "Linux",
+   "Android"
+  ],
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "dateCreated": "2026-10-01",
+  "about": {
+   "@type": "VideoGame",
+   "name": "Halo 2",
+   "gamePlatform": "Xbox",
+   "datePublished": "2004-11-09"
+  }
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+   {
+    "@type": "Question",
+    "name": "Is Halo 2 fully decompiled?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes, since 24 December 2026. All 11,326 of the game’s own functions, and all 1,436 of its physics library Havok, compile to exactly the bytes on the retail disc. The Xbox SDK’s libraries are not decompiled; the native port replaces them."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Is there a native Halo 2 PC port?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes. It is built from this source and needs no emulator. Campaign, split screen, system link and films work. The Windows builds are the most tested; Mac and Android are early, and Linux builds from source."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Do I need the original game?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes. No download has any of the game’s files in it. You bring your own copy of Halo 2 for the original Xbox."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Is this Bungie’s source code?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "No. It is new source, written by analysing the retail executable, and none of the original source is in it. Names say what the code does. Some early names had come from material the project does not allow; they were found and replaced, and the provenance page tells openly where everything comes from."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "How is it different from other Halo 2 projects?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "It covers the retail game, as it was sold, down to the last function, and the result links and runs. Versions made before the game’s release are other programs, with other code. A static recompilation translates the machine code automatically and gives no readable source."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Can I play it online?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "System link works between PCs on one network. The console’s online service was shut down in 2010, and the port doesn’t replace it."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "May I use it for a mod or a port of my own?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes, that is what it is for, under the GPL, version 3 or later."
+    }
+   }
+  ]
+ }
+]
+</script>
+</head>
+<body>
+<header class="field">
+  <nav aria-label="Main">
+    <a href="#play">Play it</a>
+    <a href="#proof">How it is checked</a>
+    <a href="#questions">Questions</a>
+    <a href="https://github.com/kirklandsig/halo2-decompiled">Source on GitHub</a>
+  </nav>
+  <div class="opening">
+    <h1>Halo 2, completely decompiled</h1>
+    <div>
+      <p>The retail game for the original Xbox, recreated as readable C and C++ source. Every function compiles to exactly the bytes on the disc, and a native port runs it on Windows, Mac, Linux and Android.</p>
+      <p class="actions"><a class="button" href="#play">Get a test build</a> <a class="button plain" href="https://github.com/kirklandsig/halo2-decompiled">Read the source</a></p>
+    </div>
+  </div>
+  <figure>
+    <picture>
+      <source media="(max-width: 760px)" srcset="functions-narrow.png" width="1205" height="764">
+      <img src="functions.png" width="1853" height="494" alt="11,326 small squares, one for each function of the game. 82 of them are orange and lie scattered over the whole field.">
+    </picture>
+    <figcaption>Each square is one of the game’s 11,326 functions, in the order they lie on the disc; the brighter, the longer. <b>The 82 in orange</b> held out until 21 December 2026. Two days later the last of them was solved, and all of them match.</figcaption>
+  </figure>
+</header>
+
+<main>
+  <section id="play">
+    <h2>Play it on your own machine</h2>
+    <p class="lead">These are test builds, so expect faults. You need your own copy of Halo 2 for the original Xbox: no download has any of the game’s files in it.</p>
+    <ul class="systems">
+      <li><h3>Windows</h3><p>The most tested. The campaign runs at the console’s steady 30 pictures a second; split screen and system link between PCs work.</p><a href="https://github.com/kirklandsig/halo2-decompiled/releases">Windows downloads</a></li>
+      <li><h3>Mac</h3><p>For Apple Silicon, made and published by Scarlet-Noble. Early, and played past the first level.</p><a href="https://github.com/Scarlet-Noble/halo2-decompiled/releases">Mac downloads</a></li>
+      <li><h3>Android</h3><p>Touch controls or a gamepad. Early: at the console’s speed on a fast handheld, slow on a small phone.</p><a href="https://github.com/kirklandsig/halo2-decompiled/releases">Android downloads</a></li>
+      <li><h3>Linux</h3><p>The system the port is developed on. You build it yourself, with a guide.</p><a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/port/README.md">Build guide</a></li>
+    </ul>
+    <div class="shots">
+      <img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png" alt="The game’s main menu, drawn by the native port" loading="lazy">
+      <img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-campaign-options.png" alt="The campaign options menu, drawn by the native port" loading="lazy">
+    </div>
+    <p class="note">The port’s first pictures: the game’s own menus, drawn through Vulkan. How did it run for you? <a href="https://github.com/kirklandsig/halo2-decompiled/issues/2316">Tell us in the testers’ thread.</a></p>
+  </section>
+
+  <section id="proof">
+    <h2>Every byte is checked</h2>
+    <div class="columns">
+      <p>The source is built with the compiler of the time and compared with the retail executable, function by function. A function counts only when every byte is the same. That check runs again before anything is accepted, so the source stays a faithful record of the original.</p>
+      <p>The disc’s executable was optimized as one program, so how a function compiles can depend on the functions around it. That is why the last ones took so long. <a href="https://github.com/andrewnakas">andrewnakas</a> solved 69 of the last 82, and <a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/POSTMORTEM.md">wrote down how</a>.</p>
+      <p>This is a preservation project. The source here stays the original game: no new features and no changed behaviour. Better graphics, mods and new platforms belong in projects of your own, and we hope that many start here.</p>
+    </div>
+    <dl>
+      <div><dt>The game’s functions</dt><dd>11,326 of 11,326</dd></div>
+      <div><dt>Havok physics</dt><dd>1,436 of 1,436</dd></div>
+      <div><dt>Matching code</dt><dd>3.08 MB</dd></div>
+      <div><dt>Version</dt><dd>Retail disc, 2004</dd></div>
+    </dl>
+  </section>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <div class="faq">
+      <div>
+        <h3>Is Halo 2 fully decompiled?</h3>
+        <p>Yes, since 24 December 2026. All 11,326 of the game’s own functions, and all 1,436 of its physics library Havok, compile to exactly the bytes on the retail disc. The Xbox SDK’s libraries are not decompiled; the native port replaces them.</p>
+      </div>
+      <div>
+        <h3>Is there a native Halo 2 PC port?</h3>
+        <p>Yes. It is built from this source and needs no emulator. Campaign, split screen, system link and films work. The Windows builds are the most tested; Mac and Android are early, and Linux builds from source.</p>
+      </div>
+      <div>
+        <h3>Do I need the original game?</h3>
+        <p>Yes. No download has any of the game’s files in it. You bring your own copy of Halo 2 for the original Xbox.</p>
+      </div>
+      <div>
+        <h3>Is this Bungie’s source code?</h3>
+        <p>No. It is new source, written by analysing the retail executable, and none of the original source is in it. Names say what the code does. Some early names had come from material the project does not allow; they were found and replaced, and <a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/PROVENANCE.md">the provenance page</a> tells openly where everything comes from.</p>
+      </div>
+      <div>
+        <h3>How is it different from other Halo 2 projects?</h3>
+        <p>It covers the retail game, as it was sold, down to the last function, and the result links and runs. Versions made before the game’s release are other programs, with other code. A static recompilation translates the machine code automatically and gives no readable source.</p>
+      </div>
+      <div>
+        <h3>Can I play it online?</h3>
+        <p>System link works between PCs on one network. The console’s online service was shut down in 2010, and the port doesn’t replace it.</p>
+      </div>
+      <div>
+        <h3>May I use it for a mod or a port of my own?</h3>
+        <p>Yes, that is what it is for, under the GPL, version 3 or later.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <h2>Start reading, or take part</h2>
+    <ul class="links">
+      <li><a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/READING_THE_SOURCE.md">Reading the source</a> a guide to the code</li>
+      <li><a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/docs/DECOMPILING.md">Decompiling</a> how a function is matched, and the compiler’s habits</li>
+      <li><a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/port/README.md">The native port</a> how it works and what is missing</li>
+      <li><a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/CONTRIBUTING.md">Contributing</a> what is open, and the rules</li>
+      <li><a href="https://github.com/kirklandsig/halo2-decompiled#the-community">The community</a> everybody who made this</li>
+      <li><a href="https://github.com/kirklandsig/halo2-decompiled/discussions">Discussions</a> questions and ideas</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>Made by a community of people, many of them working alongside AI coding agents. The code is free under the <a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/LICENSE">GPL, version 3 or later</a>.</p>
+  <p>Not affiliated with, endorsed by or sponsored by Microsoft, Bungie, 343 Industries or Activision. Halo, Halo 2 and Xbox are trademarks of Microsoft. <a href="https://github.com/kirklandsig/halo2-decompiled/blob/main/LEGAL.md">Legal and scope</a></p>
+</footer>
+</body>
+</html>
