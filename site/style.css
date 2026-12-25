@@ -1,0 +1,61 @@
+/* The project's page. One colour field at the top, plain reading below; the light and the dark form follow the system. */
+:root {
+  color-scheme: light dark;
+  --field: #0f4c5c;
+  --bg: light-dark(#ffffff, #08262e);
+  --ink: light-dark(#10262c, #e6f1f1);
+  --quiet: light-dark(#48616a, #a3bec3);
+  --line: light-dark(#cbdcdd, #235460);
+  --link: light-dark(#0b5f75, #8fdcea);
+  --orange: #ff7a45;
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, dd { font-family: Bahnschrift, "DIN Alternate", "Avenir Next", "Segoe UI", system-ui, sans-serif; line-height: 1.08; text-wrap: balance; }
+h1 { margin: 0; font-size: clamp(38px, 5.4vw, 72px); letter-spacing: -0.01em; }
+h2 { margin: 0 0 16px; font-size: clamp(28px, 3.2vw, 42px); }
+h3 { margin: 0 0 6px; font-size: 21px; line-height: 1.2; }
+p { margin: 0; }
+a { color: var(--link); text-underline-offset: 3px; }
+a:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+img { max-width: 100%; height: auto; display: block; }
+header, section, footer { padding: clamp(32px, 5vw, 72px) max(5vw, 16px, calc((100vw - 1240px) / 2)); }
+
+.field { background: var(--field); color: #ffffff; padding-top: 20px; }
+.field a { color: inherit; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-bottom: clamp(28px, 4vw, 56px); font-size: 16px; }
+nav a { padding: 10px 0; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+.opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: 24px 56px; align-items: end; }
+.opening p { font-size: clamp(17px, 1.5vw, 20px); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.button { padding: 12px 20px; background: var(--orange); border: 2px solid var(--orange); border-radius: 4px; font-weight: 600; text-decoration: none; }
+.field .button { color: #1d0b03; }
+.field .button.plain { background: none; border-color: #ffffff; color: #ffffff; }
+figure { margin: clamp(28px, 4vw, 48px) 0 0; }
+figure img { width: 100%; }
+figcaption { margin-top: 14px; max-width: 78ch; font-size: 16px; }
+figcaption b { color: #ff9a70; }
+
+section + section { border-top: 1px solid var(--line); }
+.lead { max-width: 66ch; }
+.systems { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px 36px; margin: 32px 0; padding: 0; list-style: none; }
+.systems li { display: flex; flex-direction: column; }
+.systems p { flex: 1; margin-bottom: 10px; }
+.systems a { padding: 8px 0; font-weight: 600; }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.shots img { width: 100%; background: #000000; }
+.note { margin-top: 14px; color: var(--quiet); font-size: 16px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px 40px; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 24px 36px; margin: 40px 0 0; }
+dt { color: var(--quiet); font-size: 16px; }
+dd { margin: 4px 0 0; font-size: 26px; font-weight: 700; }
+.faq { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 32px 56px; }
+.faq p { max-width: 66ch; }
+.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 36px; margin: 0; padding: 0; list-style: none; color: var(--quiet); }
+.links a { display: block; font-size: 19px; font-weight: 600; }
+footer { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px 56px; border-top: 1px solid var(--line); color: var(--quiet); font-size: 15px; }
+
+@media (max-width: 760px) { .opening { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
