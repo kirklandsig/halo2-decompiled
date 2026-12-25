@@ -40,13 +40,14 @@ work](#first-steps-for-work) and all that follows it.
 **How well it is tried.** People have played it on at least four Windows PCs, among them two with
 Windows 11, a GeForce RTX 3070 in one and an RTX 4090 in the other, and one with Windows 10 and a
 Radeon RX 9060 XT. The one with the RTX 3070 keeps a steady 30 pictures a second in play, as the
-console did, and 60 in the menus. Split screen works, and so does system link, between two Windows
-PCs and between three copies on one. Two faults they reported are mended, and the player with the
-RTX 4090 has confirmed both: an echo on the sounds, and dark stripes in dark places. On the Radeon
-card, which showed the stripes too, nobody has looked again yet. Nobody has told of a Linux PC with
-a graphics card, nor of most kinds of gamepads: all else on record are the port's own tests, on one
-Linux PC where the processor draws, with the Windows program under Wine. ["What only a Windows PC can
-show"](#what-only-a-windows-pc-can-show) lists what is worth a look on yours; [the testers'
+console did, and 60 in the menus. A tester has played the campaign from its first level to its end on
+Windows. Split screen works, and so does system link, between two Windows PCs and between three copies
+on one. Two faults they reported are mended, and the player with the RTX 4090 has confirmed both: an
+echo on the sounds, and dark stripes in dark places. On the Radeon card, which showed the stripes too,
+nobody has looked again yet. Nobody has told of a Linux PC with a graphics card, nor of most kinds of
+gamepads: all else on record are the port's own tests, on one Linux PC where the processor draws, with
+the Windows program under Wine. ["What only a Windows PC can show"](#what-only-a-windows-pc-can-show)
+lists what is worth a look on yours; [the testers'
 issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) is the place to say how it went.
 
 ## Getting it and starting it
