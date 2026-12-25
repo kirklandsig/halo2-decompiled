@@ -626,7 +626,8 @@ People who took part without a merged pull request of their own:
   Android phone and tell us how it went (#2385).
 - [TannTheMann96](https://github.com/TannTheMann96): found that the game could
   not start on a Retroid Pocket 6 (#2387), then confirmed the mend (#2391) with
-  the first report of the console's speed on Android.
+  the first report of the console's speed on Android. Their clip of an Elite's
+  shield led to a fault in our shaders (#2387, #2401).
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.
