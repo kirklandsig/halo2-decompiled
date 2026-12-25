@@ -167,6 +167,9 @@ static void port_vk_own_begin(void)
 	port_own_passes(PORT_OWN_LEVELS, rank, port_vk_own_pass, NULL);
 	if (!port_vk_own_turn || !port_vk_shapes_start(1))
 		return;
+#ifdef __APPLE__
+	port_vk_shapes_start_stay();
+#endif
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	pthread_cond_broadcast(&port_vk_shapes_signal);
 	while (wait && *wait == '1' && port_vk_shapes_open(0))
