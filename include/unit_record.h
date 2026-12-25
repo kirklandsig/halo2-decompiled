@@ -285,7 +285,8 @@ struct s_biped_record : s_unit_record
 	long physics_object_index;
 	long carrier_object_index;
 	long settled_carrier_index;
-	long flight_recovery_ticks;
+	// Flight and melee use the same space for their mode-specific timers.
+	union { long flight_recovery_ticks; long lunge_ticks_left; };
 };
 CHECK_SIZE(s_biped_record, 0x3f0);
 CHECK_OFFSET(s_biped_record, biped_flags_low, 0x348);
@@ -305,6 +306,7 @@ CHECK_OFFSET(s_biped_record, character_definition_index, 0x3d8);
 CHECK_OFFSET(s_biped_record, carrier_object_index, 0x3e4);
 CHECK_OFFSET(s_biped_record, settled_carrier_index, 0x3e8);
 CHECK_OFFSET(s_biped_record, flight_recovery_ticks, 0x3ec);
+CHECK_OFFSET(s_biped_record, lunge_ticks_left, 0x3ec);
 
 struct s_vehicle_record : s_unit_record
 {

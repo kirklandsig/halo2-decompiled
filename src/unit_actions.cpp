@@ -2193,8 +2193,8 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long type)
 			long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 			s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 
-			if (((s_biped_record *)unit)->physics_mode != _biped_physics_lunge || ((s_biped_record *)unit)->flight_recovery_ticks < 0 ||
-				((s_biped_record *)unit)->flight_recovery_ticks <= ticks)
+			if (((s_biped_record *)unit)->physics_mode != _biped_physics_lunge || ((s_biped_record *)unit)->lunge_ticks_left < 0 ||
+				((s_biped_record *)unit)->lunge_ticks_left <= ticks)
 			{
 				finished = true;
 			}

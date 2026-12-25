@@ -6,15 +6,78 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-// Flags and attack category bits written by weapons and projectiles.
+// Event flags travel with the hit. An unscored kill also skips notification of the parent.
 enum
 {
+	k_damage_blast = 0x1,
+	_damage_kill_outright_bit = 2,
+	k_damage_kill_outright = 1 << _damage_kill_outright_bit,
 	_damage_scale_for_actor_bit = 3,
 	k_damage_scale_for_actor = 1 << _damage_scale_for_actor_bit,
+	k_damage_no_reaction = 0x10,
+	k_damage_skip_shield = 0x20,
+	k_damage_creature_hit = 0x40,
+	_damage_unscored_bit = 7,
+	k_damage_unscored = 1 << _damage_unscored_bit,
+	k_damage_collision = 0x100,
+	k_damage_passed_to_rider = 0x200,
+	k_damage_kill_option_11 = 0x800,
 	k_damage_to_projectile_host = 0x1000,
+	k_damage_outside_blast = 0x2000
+};
+
+// The high two bits in the reported damage kind describe the hit.
+enum
+{
 	k_damage_reporting_mask = 0x3f,
+	k_damage_lethal_region = 0x40,
 	k_damage_from_behind_or_attachment = 0x80
 };
+
+enum
+{
+	k_area_preserve_scale = 0x1,
+	k_area_players_only = 0x2
+};
+
+enum
+{
+	k_hit_rule_exclude_owner = 0x1,
+	k_hit_rule_lethal_regions = 0x2,
+	k_hit_rule_enemies_only = 0x8,
+	k_hit_rule_penetrate_protection = 0x20,
+	k_hit_rule_skip_body = 0x40,
+	k_hit_rule_skip_shield = 0x200,
+	k_hit_rule_single_creature = 0x400,
+	k_hit_rule_creatures_only = 0x1000,
+	k_hit_rule_skip_rider_multiplier = 0x2000,
+	k_hit_rule_exclude_campaign_players = 0x8000
+};
+
+enum
+{
+	_damage_side_effect_kill_from_behind = 2,
+	_damage_side_effect_drain_shield = 3,
+	_damage_category_ignore_difficulty = 1
+};
+
+// The fall observer and the fatal descent test use the same downward speed threshold.
+struct s_falling_damage_settings
+{
+	byte unknown00[0x14];
+	long default_kill_damage_index;
+	byte unknown18[0x28 - 0x18];
+	long fatal_fall_damage_index;
+	byte unknown2c[0x5c - 0x2c];
+	real fatal_fall_speed;
+	byte unknown60[4];
+	real jump_speed;
+};
+CHECK_OFFSET(s_falling_damage_settings, default_kill_damage_index, 0x14);
+CHECK_OFFSET(s_falling_damage_settings, fatal_fall_damage_index, 0x28);
+CHECK_OFFSET(s_falling_damage_settings, fatal_fall_speed, 0x5c);
+CHECK_OFFSET(s_falling_damage_settings, jump_speed, 0x64);
+CHECK_SIZE(s_falling_damage_settings, 0x68);
 
 struct s_damage_event;
 struct s_damage_owner;
@@ -51,9 +114,7 @@ CHECK_OFFSET(s_damage_seat, radius, 8);
 CHECK_OFFSET(s_damage_seat, inner_multiplier, 0xc);
 CHECK_OFFSET(s_damage_seat, outer_multiplier, 0x10);
 
-/* The damage tag starts this block at +0x10. Side effect 2 can kill an enemy biped from behind.
-   Side effect 3 drains shields within shield_bypass_radius. Category 1 skips difficulty scaling of
-   body and shield capacity. The flags here are the hit_rules of s_damage_definition. */
+// Starts at +0x10 in the damage tag. Its flags are the hit_rules below.
 struct s_damage_effect_definition
 {
 	short side_effect;
@@ -76,13 +137,8 @@ CHECK_OFFSET(s_damage_effect_definition, impulse, 0x30);
 CHECK_SIZE(s_damage_effect_definition, 0x48);
 
 /* Blast distances use world units and angles use radians. A positive player_radius sets the range
-   of screen feedback and can extend the search. In area_flags, 0x1 preserves the incoming scale
-   and 0x2 selects only player units.
-   In hit_rules, 0x1 excludes the owner, 0x2 enables lethal region hits and 0x8 excludes nonhostile units.
-   Rule 0x20 gets through damage info flag 0x20. Rules 0x40 and 0x200 skip body and shield damage.
-   Rule 0x1000 restricts blasts to eligible creatures. With 0x400, a recorded creature hit blocks further
-   hits on the same event copy. Rule 0x2000 skips the direct rider multiplier. Rule 0x8000 excludes
-   campaign player units from the ordinary blast test. */
+   of screen feedback and can extend the search. Each target gets its own event copy, so the single
+   creature rule only stops subsequent hits that share that copy. */
 struct s_damage_definition
 {
 	real minimum_radius;
@@ -134,7 +190,7 @@ CHECK_SIZE(s_damage_definition, 0xb0);
 real __fastcall damage_get_armor_multiplier(long group_a, long group_b, long armor_a, long armor_b);
 
 void __fastcall object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
-void __fastcall damage_event_initialize(s_damage_event *data, long definition_index);
+void __fastcall damage_event_initialize(s_damage_event *event, long definition_index);
 
 /* Heals a damaged body completely, unless it is depleted, and returns whether it did. */
 bool __fastcall object_heal(long object_index);
@@ -152,31 +208,30 @@ void __fastcall object_mark_shield_depleted(long object_index);
 
 /* Marks body and shield depleted. */
 void __stdcall object_mark_body_depleted(
-	long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown);
+	long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected);
 
 /* Destroys an object for good: depletes its body, destroys the regions marked for it, lets a biped spawn
    its characters, tells the attached objects and deletes the object. */
 void __stdcall damage_destroy_object(long object_index);
 
 /* Searches for up to 64 targets, including players in the wider feedback radius. */
-long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
+long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index);
 
 /* Gets the material of a part of an object's model by the part's index, or no material if the object has
    no model. */
 short *__fastcall object_lookup_model_material(long object_index, long region_index, short *material);
 
-/* Kills an object with the default damage of the game globals, unless its body is depleted already. owner
-   may be null. a leaves out the reaction and b the score; c sets event flag 0x800, which the damage
-   code does not read. */
+/* Uses the default kill tag unless the body is already depleted. The owner can be null.
+   The game sets bit 11 on some unscored kills but does not test it here. */
 void __fastcall damage_apply_default_kill(
-	long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
+	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool kill_option_11);
 
 /* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report. */
 void __fastcall damage_apply_aftermath(s_damage_report const *report, long object_index);
 
 /* Direct hits visit carriers from the root down, passing on the remaining damage. */
 void __stdcall damage_apply_to_object(
-	s_damage_event *data, long object_index, short node_index, short hit_region_index,
+	s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short region_entry_index, vector3f const *impact_normal);
 
 /* Makes the objects of an object list, and the attached objects of their model variants, invulnerable or
@@ -189,13 +244,13 @@ void __fastcall damage_apply_to_named_region(long object_index, long region_name
 /* Replays a death reported by the host using the default kill tag. */
 void __fastcall damage_force_object_death(long object_index);
 
-/* Whether damage has broken a constraint of an object's physics model. key_a is the kind of the constraint
-   and key_b its index among those of its kind. */
-bool __fastcall damage_constraint_is_broken(long object_index, long key_a, long key_b);
+/* Whether damage has broken a constraint of an object's physics model. constraint_type is the kind of the constraint
+   and constraint_index its index among those of its kind. */
+bool __fastcall damage_constraint_is_broken(long object_index, long constraint_type, long constraint_index);
 
 /* The same for a constraint that is loosened: it no longer makes one rigid body of the parts that it
    joins. */
-bool __fastcall damage_constraint_is_loosened(long object_index, long key_a, long key_b);
+bool __fastcall damage_constraint_is_loosened(long object_index, long constraint_type, long constraint_index);
 
 /* Clears an object's damage flags and restores those of its regions that can be. The vitality stays as it
    is, and a network client does nothing. */
@@ -213,8 +268,8 @@ void __fastcall damage_apply_remote_permutation(
 /* Advances delayed stages, kill requests, recharge and damage decay by one tick. */
 bool __fastcall object_advance_timers(long object_index);
 
-/* Applies section_mask_a to break constraints and section_mask_b to loosen them, then rebuilds physics. */
-void __stdcall damage_apply_constraint_changes(long object_index, short section_mask_a, short section_mask_b);
+/* Applies break_mask to break constraints and loosen_mask to loosen them, then rebuilds physics. */
+void __stdcall damage_apply_constraint_changes(long object_index, short break_mask, short loosen_mask);
 
 extern s_damage_owner const *g_damage_owner_none;
 

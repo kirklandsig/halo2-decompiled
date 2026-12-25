@@ -15,14 +15,14 @@ struct s_biped_type_definition_view;
 void __stdcall biped_place(long biped_object_index, byte const *placement);
 
 /* Gives a new biped the same clean state as one whose physics is detached. */
-bool __stdcall biped_on_create(long biped_object_index, long a, long b);
+bool __stdcall biped_on_create(long biped_object_index, long placement, long failed);
 
 /* Clears the biped's state: flags, landing, stun, crouch, melee target and ground, and returns it to its
    default physics mode. A jump_ticks of 0x7f stands for a jump long ago. */
 void __stdcall biped_on_physics_detached(long biped_object_index);
 
-/* Starts a melee lunge in mode 6. */
-void __fastcall biped_set_melee_target(long biped_object_index, long target_index, bool flag);
+/* Starts a melee lunge or clears the target when given NONE. */
+void __fastcall biped_set_melee_target(long biped_object_index, long target_index, bool fast_lunge);
 
 /* Updates movement and animation each tick and returns whether the biped needs more updates. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
@@ -48,16 +48,16 @@ void __stdcall biped_get_autoaim_capsule(
 
 /* Returns the ground surface, pathfinding sector, point, object and collision model key. */
 void __fastcall biped_get_ground_location(
-	long biped_object_index, long *surface, long *location, point3f *point, long *object,
-	long *object_surface);
+	long biped_object_index, long *surface, long *sector_index, point3f *point, long *ground_object_index,
+	long *bsp_key);
 
 /* Sets the exiting biped upright and looks for a clear spot near it, then near the vehicle. For a player
    leaving a root vehicle, the first pass requires a spot reachable from the vehicle. The second pass
    drops that restriction. */
 void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index);
 
-/* The height by which a lunge has moved the biped's body away from its place (written to seconds, although
-   it is in units); false if there is none. A step is what 0.15 units per second make in one tick. */
+/* Returns the height offset in world units, or false when there is none. A step is the distance
+   traveled at 0.15 units per second for one tick. */
 bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
 /* Rebuilds the biped and blends a stored pose into the airborne animation over 0.267 seconds. */

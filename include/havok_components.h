@@ -160,9 +160,13 @@ public:
 	byte unknown30[0x40 - 0x30];
 	hkVector4 m_linear_velocity;
 	hkVector4 m_angular_velocity;
-	byte unknown60[0x80 - 0x60];
+	byte unknown60[0x70 - 0x60];
+	point3f m_center_of_mass;
+	byte unknown7c[4];
 	hkTransform m_transform;
 };
+
+CHECK_OFFSET(c_havok_body_motion_state, m_center_of_mass, 0x70);
 
 class c_havok_body_group;
 
@@ -288,9 +292,13 @@ struct s_havok_component_constraint
    on both sides. Bit 0x20 of surface_flags marks a surface that moves what lies on it. */
 struct s_havok_component_contact
 {
-	byte id_and_shape_key[0x8];
+	union
+	{
+		byte id_and_shape_key[0x8];
+		struct { word contact_id; byte unknown02[2]; dword shape_key; };
+	};
 	long impact_index;
-	byte unknown0c[0x10 - 0xc];
+	long surface_index;
 	short material_a;
 	short material_b;
 	/* This is NONE if the other body has no component. */
@@ -307,6 +315,8 @@ struct s_havok_component_contact
 	byte unknown47;
 };
 CHECK_SIZE(s_havok_component_contact, 0x48);
+CHECK_OFFSET(s_havok_component_contact, shape_key, 4);
+CHECK_OFFSET(s_havok_component_contact, surface_index, 0xc);
 CHECK_OFFSET(s_havok_component_contact, component_b, 0x14);
 CHECK_OFFSET(s_havok_component_contact, object_index_b, 0x18);
 CHECK_OFFSET(s_havok_component_contact, position, 0x1c);

@@ -27,7 +27,7 @@ void __fastcall object_change_scale(long object_index, real scale, real seconds)
 bool __fastcall object_root_is_in_clusters(long object_index);
 
 /* Hides or shows an object, and takes its lights out of the map or puts them back. */
-void __fastcall object_hide_or_show(long object_index, bool flag);
+void __fastcall object_hide_or_show(long object_index, bool hide);
 
 /* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
 void __fastcall object_make_active(long object_index);
@@ -38,7 +38,7 @@ void __fastcall object_make_inactive(long object_index);
 /* Gets the forward and up vectors of an object in the world, through the node of its parent. */
 void __fastcall object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
-/* Detaches an object from its parent, if it has one; bipeds and vehicles are pushed off it. */
+/* Detaches an object from its parent, if it has one. Bipeds and vehicles are pushed off it. */
 void __stdcall object_detach_by_type(long object_index);
 
 /* Marks an object and its children for deletion and tells the other systems about it. On a client,
@@ -68,12 +68,12 @@ void __stdcall object_remove_from_clusters(long object_index);
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
 /* Reports to the host, from a client, what the melee attack of a local player hit. */
-void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_melee_hit const *hit, long value);
+void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_melee_hit const *hit, long damage_definition_index);
 
 /* Makes all objects inactive and takes them out of the clusters before the structure is unloaded. */
 void objects_leave_structure_bsp();
 
-/* Links the object to clusters reached by its sphere (all clusters for bit 21) and updates activity. */
+/* Links the object to clusters reached by its sphere or to the entire map and updates activity. */
 void __stdcall object_add_to_clusters(long object_index, long supplied_location);
 
 /* Creates the lights, looping sounds, effects and contrails that the definition attaches to an object. */
@@ -85,11 +85,11 @@ void objects_enter_structure_bsp();
 
 /* Moves and turns the object so its marker matches the target position and orientation. */
 void __fastcall object_move_by_marker(
-	long object_index, s_object_marker const *old_parent, transform4x3f const *new_parent);
+	long object_index, s_object_marker const *marker, transform4x3f const *target);
 
 /* Creates the object of a scenario placement, unless its name is in use, and replicates it. */
 long __fastcall object_create_from_scenario(
-	s_scenario_object_placement const *datum, long type, long index, s_scenario_block *palette,
+	s_scenario_object_placement const *datum, long type, long placement_index, s_scenario_block *palette,
 	bool test_placement, bool enabled);
 
 /* Copies position, orientation and velocity from the rigid body of an object, and notes whether it rests.
@@ -98,15 +98,15 @@ void __stdcall object_copy_physics_motion(long index);
 
 /* Attaches an object to a node of a parent, keeping its place in the world. It does nothing if the object
    has a parent already, is held by another unit, or would become its own ancestor. */
-void __stdcall object_link_to_parent_node(long parent_index, long index, short node);
+void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node);
 
 /* Attaches an object to a parent so that its marker meets the marker of the parent. Without a name for the
    object's own marker, its origin goes there. */
 void __stdcall object_attach_by_markers(
-	long parent_index, long parent_marker_name, long index, long child_marker_name);
+	long parent_index, long parent_marker_name, long child_index, long child_marker_name);
 
-/* Creates the children listed by the model variant and attaches them at their markers. Each new child gets
-   bit 26, which object_detach_from_parent clears. */
+/* Creates the children listed by the model variant and attaches them at their markers. Detaching clears
+   the flag that identifies a variant child. */
 void __stdcall object_create_variant_objects(long index);
 
 #endif
