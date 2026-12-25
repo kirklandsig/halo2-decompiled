@@ -12,7 +12,6 @@ Needs clang with a 32-bit host C library. The game's functions a test does not
 call are left without an address, so only the test's own file is compiled.
 Prints a line for each check; the exit status is 0 when every one passes."""
 
-import argparse
 import importlib.util
 import os
 import subprocess
@@ -50,10 +49,7 @@ def load(name, path):
 
 def game_command(probe, source, folder):
     """The compiler command port/probe.py uses for a game file, clang for the Linux build."""
-    args = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False,
-                              host_dirs=[], strip_asm=False, compat="port/compat", platform="port/platform",
-                              platform_from=None, game_build=None, no_game_build=False, opt="0", tag="results",
-                              objects=False)
+    args = probe.settings()
     return [c for c in probe.command(args, source, Path(folder)) if c != "-fsyntax-only"]
 
 

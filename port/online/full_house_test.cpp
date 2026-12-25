@@ -937,12 +937,12 @@ static void write_results(const char *directory)
 		for (int k = 0; k < 32 && row->name[k]; k++)
 			text[at++] = row->name[k] > ' ' && row->name[k] < 127 ? (char)row->name[k] : '_';
 		at += sprintf(text + at, " score ");
-		for (int k = 0; k < 16 && row->team_name[k]; k++)
-			text[at++] = row->team_name[k] > ' ' && row->team_name[k] < 127 ? (char)row->team_name[k] : '_';
+		for (int k = 0; k < 16 && row->score_text[k]; k++)
+			text[at++] = row->score_text[k] > ' ' && row->score_text[k] < 127 ? (char)row->score_text[k] : '_';
 		at += sprintf(text + at, " place %d numbers %ld %ld %ld %ld medals %ld %08lx against", row->standing, row->kills, row->times_killed,
 			row->assisted_kills, row->self_kills, row->medal_count, (unsigned long)row->medals);
 		for (long other = 0; other < count && other < PLAYERS; other++)
-			at += sprintf(text + at, " %ld", row->values[other]);
+			at += sprintf(text + at, " %ld", row->kills_against_player[other]);
 		text[at++] = '\n';
 	}
 	long other_points = 0;

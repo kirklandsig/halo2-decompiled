@@ -4,12 +4,12 @@
    pass the open one, its corners come right after, and its textures and constants
    (port_vk_uniforms_now's) are the same */
 static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, float const blend[4],
-	uint32_t const stencil[3], VkRenderPassBeginInfo const *pass, struct port_vulkan_texture *const textures[],
-	uint32_t first_vertex)
+	uint32_t const stencil[3], struct port_vulkan_image const *image, struct port_vulkan_image const *depth,
+	struct port_vulkan_texture *const textures[], uint32_t first_vertex)
 {
 	int stage;
 	if (!port_vk_held.count || !port_vk_merging ||
-		port_vk_open_framebuffer != pass->framebuffer || port_vk_open_pass != pass->renderPass ||
+		port_vk_open_colour != image || port_vk_open_depth != depth ||
 		first_vertex != port_vk_held.first + port_vk_held.count ||
 		!port_vk_kept_state.pipeline_set || port_vk_kept_state.pipeline != pipeline ||
 		!port_vk_kept_state.view_set || memcmp(&port_vk_kept_state.scissor, scissor, sizeof(*scissor)) != 0 ||

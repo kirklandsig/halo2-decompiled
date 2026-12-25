@@ -1,7 +1,7 @@
 """port/runtime/report_cases.py: what the file a player sends to a helper,
 report.txt, must never hold, and the lines it is held to on both systems
-(windows/report.c, tested by pc_check.py; linux/check-pc.sh, tested by
-linux/test.py).
+(windows/report.c, tested by pc_check_test.py; linux/make-report.sh, tested by
+linux/report_checks.py).
 
 NEVER is the list: each entry is a kind of thing, with lines a log might have
 that hold one, what the report must make of each line, and the words that may

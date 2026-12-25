@@ -54,7 +54,7 @@ static int port_vk_go_off(char const *what)
 		/* a device that is lost may first be seen by something
 		   it does not make: asked, with a wait the copies need anyway */
 		char const *waited;
-		VkResult result = port_vk_wait_idle(NULL, &waited);
+		VkResult result = port_vk_wait_idle(0, NULL, &waited);
 		if (result == VK_ERROR_DEVICE_LOST || result == VK_TIMEOUT)
 			return port_vk_broke(result, what);
 		port_vk_images_to_memory(0, 0xffffffffu, PORT_DOWNLOAD_RETIRED, 0, NULL);

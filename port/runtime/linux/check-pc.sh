@@ -45,7 +45,7 @@
 # words in a message window. It ends with 0 when all passed, 1 when
 # something did not.
 #
-# For the test (port/runtime/linux/test.py): PORT_PC_CHECK_ROOT is a folder
+# For the test (port/runtime/linux/check_pc_checks.py): PORT_PC_CHECK_ROOT is a folder
 # that stands in front of every place of the system's; the text says so.
 
 root=${PORT_PC_CHECK_ROOT:-}
@@ -729,6 +729,9 @@ then
 	fi
 	told "the game's music is silent: " &&
 		failed "The last game had no music. Look above, under \"The sound\"."
+	keys=$(grep -a -c '^port window: map: "' "$log")
+	[ "$keys" = 0 ] ||
+		to_know "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of the line: $keys). log.txt in the folder for saves names it and what would be right: look there for \"is left out\"."
 	told "^port online: another program on this PC has the ports " &&
 		to_know "The last game took other network ports than the usual ones, which another program or a second copy of the game had. That is no fault."
 fi

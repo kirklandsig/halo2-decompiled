@@ -1,0 +1,221 @@
+"""The fight: when one begins, whom it is with, and when it ends. What the hands and feet do in it is in
+shooting.py and steps.py."""
+import math
+
+from driver import levels
+from driver.geometry import flat
+from driver.levels import level3, level7
+
+FAR = 14.0                  # how far a fight goes after some lives lost at once (set_backs.py, early)
+# and how near one that does not see the unit is fired at before a room full of them: farther off the shots hit little
+AMBUSH_REACH = 7.3
+# one this near is fought even in the rest after a fight: a blow from behind can kill at once
+CLOSE = 3.0
+CROWD = 3                   # so many that see the unit begin a fight before the first hit
+# ticks a fight lasts at the most (three times as long while it does harm), and those of the walk after it
+MOST, REST = 450, 200
+NO_USE = 150                # ticks without harm, the shield whole, after which a fight is left
+# ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
+KEEP_SIGHT, KEEP_TARGET = 40, 60
+# what one fight leaves for the next
+KEPT = ("target", "picked", "target_at", "on_it", "worked", "place", "sight_at", "burst", "aside", "slow", "left_at",
+        "rest_until", "ended")
+
+
+class Fight:
+    """One fight after another, kept in s["fight"]: "on" while there is one, "since" the tick it began at, "target" the
+    enemy's record. Of the full bursts fired "at_it" counts those at this target, "worked" those since it last lost
+    much, "dry" those since it lost anything, and "on_it" those while it stood still."""
+
+    def fight(self, seconds, tick, pos, fw, stand=False):
+        """One sample of the fight, or of the choice to begin one: the walk stops, the view goes to an enemy
+        near and the trigger is held. With stand, at a retreat's end, there is no rest between two fights. True
+        while it has the sample."""
+        s = self.s
+        if not self.o["fight"] or s.get("team") is None:
+            return False
+        f = self.fight_so_far(tick)
+        yaw, pitch = s.get("view") or self.view(fw)
+        if not f.get("on") and self.view_turning(tick, yaw, pitch):
+            return False
+        foes, seeing, hidden = self.fight_with(tick, pos, f)
+        near = max(self.o["fight_near"], levels.NEAR.get(self.goal, 0.0), AMBUSH_REACH if self.ambush(pos) else 0.0,
+                   FAR if self.early() and seeing else 0.0)
+        if not f.get("on"):
+            if not self.begins(tick, pos, f, foes, seeing, near, stand):
+                return False
+            f = self.begin_fight(seconds, tick, pos, f, foes)
+        why = self.fight_done(tick, f, foes, near)
+        if why:
+            self.fight_end(tick, why)
+            return False
+        self.fallen(f, tick)
+        f["none"] = 0 if foes else f["none"] + 1
+        if not foes:
+            if f["none"] < 3 and not hidden:
+                return True
+            self.fight_end(tick, "%d near, none that sees the unit" % hidden if hidden else "no enemy near")
+            return False
+        d, a = self.target(tick, f, foes, seeing, near)
+        if not self.leave_alone(tick, f, d, a):
+            self.aim_and_fire(f, tick, pos, yaw, pitch, d, a, seeing)
+        return True
+
+    def fight_so_far(self, tick):
+        """The state of the fight; begun anew where it is of a later game time, the level set back since."""
+        s, f = self.s, self.s.setdefault("fight", {})
+        if f.get("since", 0) <= tick and (f.get("step") or {}).get("t0", 0) <= tick:
+            return f
+        for k in ("hit_at", "actors_at", "threw", "swapped"):
+            if s.get(k, 0) > tick:
+                s.pop(k)
+        for k in ("spent", "fallen", "take", "fresh", "turn"):
+            s.pop(k, None)
+        self.send(["+0 stick right 0 0"])
+        s["fight"] = {}
+        return s["fight"]
+
+    # ---- whom
+
+    def left_alone(self, a):
+        """Whether an enemy stands where bursts have done it no harm."""
+        return math.dist(a[3], self.s.get("spent", {}).get(a[0], (1e9, 0.0, 0.0))) <= 0.5
+
+    def fight_with(self, tick, pos, f):
+        """The enemies a fight would be with, nearest first (those that see the unit before the others, unless one is at
+        arm's length), and those of them that see it, both as (distance, actor); and how many are passed over, a wall
+        between them and the unit."""
+        s, goal, arm = self.s, self.goal, self.o["step_away"]
+        reach, high = FAR if self.early() else self.o["fight_range"], levels.HIGH.get(goal, 3.0)
+        if goal == "aboard5":
+            high = 1.2 if s.get("on_deck") is not None else 2.4         # (its two floors are 1.8 apart)
+        if goal in ("last", "aboard5") and self.dry():
+            reach = min(reach, 2.2)         # (with nothing to fire only blows are left: the walk goes up to them)
+        elif goal in levels.RUN_DRY and (self.dry() or s.get("plate7") and flat(pos, level7.LIFT) > 2.5):
+            reach = min(reach, 1.2)
+        foes = sorted((math.dist(a[3], pos), a) for a in self.wanted(self.foes()))
+        foes = [(d, a) for d, a in foes if d <= reach and abs(a[3][2] - pos[2]) <= high and not self.left_alone(a)]
+        ambush = self.ambush(pos)
+        hidden = [x for x in foes if not (ambush and x[0] <= AMBUSH_REACH) and self.hidden(x[1], x[0], tick)]
+        no_use = tuple(levels.ARMOURED.get(goal, ()))
+        if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= 0.3 for n in (445, 446)):
+            no_use += tuple(level3.UNDYING_SQUADS)
+        foes = [x for x in foes if x not in hidden and (x[0] <= arm or x[1][1] not in no_use)]
+        if goal in levels.DASH:
+            foes = [(d, a) for d, a in foes if a[3][2] - pos[2] <= levels.DASH[goal][0]]
+        # (a sight reads nothing for a sample and is back at the next: the target of now counts on for a while)
+        seeing = [x for x in foes if self.sees(x[1]) or x[1][0] == f.get("target") and
+                  tick - f.get("sight_at", -1000) <= KEEP_SIGHT]
+        if seeing and foes[0][0] > arm:
+            foes = seeing + [x for x in foes if x not in seeing]
+        return foes, seeing, len(hidden)
+
+    def target(self, tick, f, foes, seeing, near):
+        """The enemy that is aimed at, as (distance, actor): the last one, unless another is much nearer."""
+        s, arm, (nearest, _) = self.s, self.o["step_away"], foes[0]
+        d, a = foes[0]
+        for far, foe in seeing if seeing and nearest > arm else foes:
+            if foe[0] == f.get("target") and (far <= max(1.5 * nearest, min(near, 2.0 * nearest)) or
+                                              tick - f.get("picked", -1000) <= KEEP_TARGET and far <= 2.0 * nearest):
+                d, a = far, foe
+        if d > arm and self.goal == "aboard5":
+            # (by the platform the nearly beaten first: whoever turns to whole ones has the fire of all)
+            weak = [x for x in foes if x[0] <= nearest + 2.5 and self.left_of(x[1]) is not None and
+                    self.left_of(x[1]) <= 0.8]
+            if weak:
+                d, a = min(weak, key=lambda x: self.left_of(x[1]) + (0.0 if x[1][0] == f.get("target") else 0.2))
+        if self.sees(a):
+            f["sight_at"] = tick
+        if f.get("target") != a[0]:
+            f.update(target=a[0], picked=tick, target_at=None, at_it=0, worked=0, dry=0, left=None)
+        f["place"] = a[3]
+        left = self.left_of(a)
+        if left is not None and f.get("left") is not None and left < f["left"] - 0.004:
+            f["dry"], f["harm"], f["harm_at"] = 0, f.get("harm", 0.0) + f["left"] - left, tick
+            if s.get("fresh_bursts"):
+                s["fresh_bursts"] = 0
+        f["left"] = left
+        return d, a
+
+    def leave_alone(self, tick, f, d, a):
+        """Whether the target is let be while it stays where it is: bursts take nothing from it, or it stood still
+        under eight of them and nothing has hit the unit. Not one that would then have the unit's back, or that dry
+        weapons leave only blows for."""
+        s, hit = self.s, tick - self.s.get("hit_at", -10000)
+        if self.o["dry"] and self.left_of(a) is not None and f.get("dry", 0) >= self.o["dry"] and \
+                d > self.o["step_away"] and \
+                not (d <= 5.0 and (self.dry() or self.sees(a) and hit <= 60)):
+            self.log("t%d actor %d, %.1f away, lost nothing to %d full bursts (its sight of the unit %s): left alone "
+                     "while it stays there" % (
+                tick, a[0], d, int(f["dry"]), "-" if a[4] is None else a[4]))
+            f["dry"] = 0
+        else:
+            if not f.get("target_at") or math.dist(a[3], f["target_at"]) > 0.5:
+                f["target_at"], f["on_it"] = a[3], 0
+            if f["on_it"] < 8 or hit <= 250:
+                return False
+            self.log("t%d actor %d stood still under %d full bursts and hit nothing: left alone while it stays there" %
+                     (tick, a[0], int(f["on_it"])))
+        s.setdefault("spent", {})[a[0]] = a[3]
+        return True
+
+    # ---- from when to when
+
+    def begins(self, tick, pos, f, foes, seeing, near, stand):
+        """Whether a fight begins: an enemy near, or any in reach once the unit was hit or a crowd sees it; after the
+        last one only when its rest is over, or is cut short by one close or by a hit since."""
+        if not foes:
+            return False
+        nearest, hit_at = foes[0][0], self.s.get("hit_at", -10000)
+        if tick < f.get("rest_until", 0) and not stand and not self.ambush(pos) and nearest > CLOSE and \
+                not (nearest <= near and hit_at > f.get("ended", 0)):
+            return False
+        return tick - hit_at <= 150 or nearest <= near or len(seeing) >= CROWD
+
+    def begin_fight(self, seconds, tick, pos, f, foes):
+        """The walk's steps not made yet are dropped."""
+        s = self.s
+        f = s["fight"] = dict({k: f[k] for k in KEPT if k in f}, on=True, since=tick, bursts=0, pushes=0, none=0,
+                              at_it=0, blows=0, steps=0, dodges=0, foes0=len(self.foes()))
+        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        for k in ("turn", "pending", "climb", "rested"):
+            s.pop(k, None)
+        self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the nearest %.1f away%s" % (
+            seconds, tick, self.where(pos), len(foes), FAR if self.early() else self.o["fight_range"], foes[0][0],
+            ", the shield hit" if tick - s.get("hit_at", -10000) <= 150 else ""))
+        return f
+
+    def fight_done(self, tick, f, foes, near):
+        """Why the fight ends now, or None. One that takes of its target is not broken off."""
+        s, long, nearest = self.s, tick - f["since"], foes[0][0] if foes else 1e9
+        good = bool(foes) and tick - f.get("harm_at", -10000) <= 120
+        if long > MOST * (3 if good else 1):
+            return "its most ticks"
+        if long >= 100 and tick - s.get("hit_at", -10000) > 250 and not good and nearest > near:
+            return "the shield not hit for 250 ticks"
+        if foes and nearest > self.o["step_away"] and tick - max(f["since"], f.get("harm_at", 0)) >= NO_USE and \
+                self.shield_now() >= 0.8 and self.goal not in level3.WAVES:
+            return "the shield holds"
+        return None
+
+    def fight_end(self, tick, why):
+        """The fight is over, if there is one: the trigger and the sticks let go."""
+        s, f = self.s, self.s.get("fight")
+        if not f or not f.get("on"):
+            return
+        f.update(on=False, rest_until=tick + REST, ended=tick)
+        f.pop("aim", None)
+        if s.get("trigger"):
+            s["trigger"] = False
+            self.send(["+0 up right-trigger"])
+        # (a retreat has made its first push already: the move stick is its own)
+        step = f.pop("step", None)
+        self.send(["+0 stick right 0 0"] + (["+0 stick left 0 0"] if step and why != "the shield is low" else []))
+        now = self.foes()
+        self.log("t%d the fight ends (%s): %d ticks, %d bursts (%.2f of body and shield taken), %d blows, %d steps "
+                 "away, %d look pushes; enemies read %d at its start, %d now, its last target's record %s; %s; %d "
+                 "steps to the side, %.2f of its own body and shield lost" % (
+                     tick, why, tick - f["since"], f["bursts"], f.get("harm", 0.0), f["blows"], f["steps"], f["pushes"],
+                     f["foes0"], len(now),
+                     "in use" if any(a[0] == f.get("target") for a in now) else "gone", self.aim_held(f), f["dodges"],
+                     f.get("lost", 0.0)))

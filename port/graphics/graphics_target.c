@@ -239,7 +239,7 @@ static void port_swizzled_compare(struct port_target const *swizzled, BYTE const
 }
 
 /* every draw the software path has queued drawn before the device reads or writes memory a queued
-   draw may still write (graphics_raster.c's port_raster_finish), counted for the notes */
+   draw may still write (graphics_queue.c's port_raster_finish), counted for the notes */
 /* STEP is the device's step that asks, for the notes */
 static struct port_step_counts port_step_counts;
 
@@ -859,7 +859,7 @@ static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_verte
 }
 
 /* 1 where some triangle has a corner whose w is not at or past
-   near (graphics_raster.c's port_clip_w's own test, so a w of no number
+   near (graphics_triangles.c's port_clip_w's own test, so a w of no number
    among them). Only then does the near plane's cut change the list: where
    none has, port_clip_near gives every triangle as it is, in the same
    order, and counts no cut, so the draw goes on with its own list (before,
@@ -1123,7 +1123,7 @@ static void port_target_places(struct port_triangle *triangles, unsigned count, 
 static int port_target_draw_corners(D3DPRIMITIVETYPE primitive, unsigned count, struct port_target const *target, DWORD mask,
 	struct port_pixel_state *pixel, int *pixel_on);
 /* The triangles cut as the draw's depth test asks, for both paths alike
-   (graphics_raster.c), and how many they are then; 0 in *room where there was
+   (graphics_triangles.c), and how many they are then; 0 in *room where there was
    no memory for them:
 
    - the test on w: at the near plane, where one has a corner short of it
@@ -1180,7 +1180,7 @@ static unsigned port_target_cut(struct port_target_list *triangles, unsigned mad
 }
 
 /* the triangles with a corner far outside the window cut at the guard lines
-   (graphics_raster.c), for both paths alike */
+   (graphics_triangles.c), for both paths alike */
 static unsigned port_target_cut_guard(struct port_target_list *triangles, unsigned made)
 {
 	static struct port_target_list guarded;
@@ -1239,7 +1239,7 @@ static void port_target_drawn_by(struct port_target const *target, struct port_t
 static unsigned port_target_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_target_list *triangles)
 {
-	float stroke_width;                  /* (the line width state is a float: graphics_raster.c's port_line_triangles) */
+	float stroke_width;                  /* (the line width state is a float: graphics_triangles.c's port_line_triangles) */
 	DWORD const bits = D3D__RenderState[D3DRS_LINEWIDTH];
 	unsigned made;
 	if (!port_target_list_for(triangles, 2 * count))
@@ -1394,7 +1394,7 @@ void port_target_places_counts(unsigned long counts[5])
 		counts[i] = port_places_counts[i];
 }
 
-/* the triangle at a place, written out (graphics_raster.c's
+/* the triangle at a place, written out (graphics_triangles.c's
    port_triangle_of) */
 static void port_place_triangle(struct port_vertex_out const *vertices, unsigned const place[3], struct port_triangle *out)
 {
@@ -1623,7 +1623,7 @@ static void port_target_give_places(struct port_vertex_out const *vertices, unsi
 	port_visibility_draw(2, 0);
 }
 
-/* a named draw (port_target_draw_named) by graphics_raster.c's
+/* a named draw (port_target_draw_named) by graphics_triangles.c's
    port_assemble_named: the cut triangles too, and every step of the list
    above in one look at each different vertex. 1 when the draw is done
    with; pixel and pixel_on: the draw's pixel state, begun here (-1 left

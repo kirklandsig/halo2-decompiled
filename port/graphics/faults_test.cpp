@@ -29,7 +29,7 @@
 
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl strcmp(const char *a, const char *b);
-/* graphics_raster.c, for this test: the draws' numbers start at NUMBER
+/* graphics_queue.c, for this test: the draws' numbers start at NUMBER
    (asked before the first draw); the bytes of triangles the queue's places
    have room for, and the most they had */
 extern "C" void __cdecl port_raster_number_from(unsigned long number);

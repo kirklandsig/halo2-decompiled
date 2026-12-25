@@ -349,6 +349,11 @@ void port_time_pass(uint64_t framebuffer)
 	port_time_last_framebuffer = framebuffer;
 }
 
+unsigned long port_time_passes(void)
+{
+	return port_time_all.counts[PORT_COUNT_PASSES];
+}
+
 void port_time_count(int what)
 {
 	if (what >= 0 && what < 4)

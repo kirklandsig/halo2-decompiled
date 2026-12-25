@@ -27,6 +27,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	static uint32_t const dynamic_states[6] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
 		VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
 		VK_DYNAMIC_STATE_STENCIL_REFERENCE };
+	int const depth_alone = pass == port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT];
 	uint32_t i;
 	memset(stages, 0, sizeof(stages));
 	for (i = 0; i < 2; i++)
@@ -78,11 +79,11 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	memset(&blend, 0, sizeof(blend));
 	blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
 	blend.logicOp = VK_LOGIC_OP_COPY;
-	if (port_vk_blend_reads && pass != port_vk_depth_pass)
+	if (port_vk_blend_reads && !depth_alone)
 		blend.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT;
 	/* the depth buffer's pass has no colour attachment (the
 	   draws that write no colour) */
-	blend.attachmentCount = pass == port_vk_depth_pass ? 0 : 1;
+	blend.attachmentCount = depth_alone ? 0 : 1;
 	blend.pAttachments = &blend_attachment;
 	memset(&dynamic, 0, sizeof(dynamic));
 	dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
@@ -139,8 +140,8 @@ static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment,
 	blend_state.colorWriteMask = write & 15;
 	/* the pipelines' time (graphics_time.c) */
 	port_time_enter(PORT_TIME_PIPELINE);
-	made = port_vk_make_pipeline_with(vertex, fragment, layout, vectors, &blend_state, NULL, port_vk_render_pass, 0,
-		out);
+	made = port_vk_make_pipeline_with(vertex, fragment, layout, vectors, &blend_state, NULL,
+		port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT], 0, out);
 	port_time_leave();
 	return made;
 }

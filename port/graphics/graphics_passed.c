@@ -161,7 +161,7 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_SPECULARENABLE, HOW_FIXED, 1, "D3DRS_SPECULARENABLE" },
 	{ D3DRS_POINTSPRITEENABLE, HOW_SWITCH, 0, "D3DRS_POINTSPRITEENABLE" },
 	/* a point's size is the vertex program's point size output
-	   (graphics_raster.c, port_point_triangles). Public tests on the
+	   (graphics_triangles.c, port_point_triangles). Public tests on the
 	   console's hardware find that to be its way while the point scale
 	   switch is on: the size is then the program's alone, and the scale's
 	   factor, range and least size do not change it (the tests vary the

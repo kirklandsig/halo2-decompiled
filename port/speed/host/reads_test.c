@@ -1,8 +1,7 @@
 /* port/speed/host/reads_test.c: a stage's eight reads of one level at once
-   (graphics_pixel.c's port_wide8_flat) against the reads that
-   take any lanes, a host C test of port/speed/test.py's. It takes
-   graphics_pixel.c in whole, for the plan's own parts, and links nothing
-   else of the port (the three things of other files it names are here).
+   (graphics_plan.c's port_wide8_flat) against the reads that take any lanes, a
+   host C test of port/speed/test.py's. It takes graphics_plan.c in whole, for
+   the plan's own parts.
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
    texels, a palette's indices or greys in the swizzled order, or 32-bit
@@ -16,7 +15,7 @@
    walk along rows near each other, as a triangle's do (some jump anywhere,
    some coordinates are no number or far away), and each goes both ways, in
    two bands of their own: the parts the plan's combiners read and the
-   counts must be the same bits. How many spans the new way took is counted
+   counts must be the same bits. How many spans went the shorter way is counted
    too, by the kind of read. After each draw every kept level's bytes are
    compared with the memory; and each kind of notice comes once in a fixed
    order first (test_notices), then reads with no notice at all between them
@@ -31,7 +30,8 @@
    <volumes> of volumes, <past> pixels past a border, <wrong> wrong", or
    "reads: no eight lanes here" on a machine without them. */
 
-#include "../../graphics/graphics_pixel.c"
+#include "../../graphics/graphics_plan.c"
+#include "../../graphics/graphics_kept.c"
 #include "../../runtime/host_memory.h"
 
 /* the form of eight lanes under test: AVX2's, or (TEST_HALVES) by halves */
@@ -49,38 +49,6 @@
 #else
 #define TEST_STEPS __attribute__((target("avx2,fma")))
 #endif
-
-/* the other files' parts (no machine code is written here: the reads come
-   before the combiners) */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
-}
 
 #if PORT_WIDE_EIGHT
 static unsigned long long test_state = 88172645463325252ull;
@@ -660,7 +628,7 @@ TEST_STEPS static unsigned long test_draws(unsigned long draws)
 	}
 	printf("reads: %lu draws, %lu spans, %lu in blocks, %lu swizzled, %lu in rows, %lu of cube maps, %lu of "
 		"kept levels, %llu levels worked out again, %lu of them stale, %lu of volumes, %lu pixels past a border, "
-		"%lu wrong\n", d, spans, taken[0], taken[1], taken[2], taken[3], kept, port_kept_told(5), stale, slices,
+		"%lu wrong\n", d, spans, taken[0], taken[1], taken[2], taken[3], kept, port_kept_count_of(PORT_TOLD_CHANGED), stale, slices,
 		bordered, wrong);
 	return wrong + stale;
 }

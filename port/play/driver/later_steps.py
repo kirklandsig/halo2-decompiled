@@ -1,0 +1,249 @@
+"""The steps that a later level's waits are made of, on foot: controls, holes, jumps, stands, and going
+after whoever is left."""
+import math
+
+from driver.geometry import SPEED, flat, heading
+from driver.planned_walk import ARRIVED
+from driver.watches import middle_specs, triple
+
+# a control answers from 0.95 away at the most, some that are larger from farther, and most from their front only
+# (control_is_usable_from_direction)
+ANSWERS, REACH = 0.95, 1.35
+SIDES = 45.0                # degrees from one side of a control to the next that is tried
+SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
+SLOW_SPEED = 0.046
+HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
+# ticks the second player is waited for at a hole's edge: what let the first one down may shut again
+WAITS_FOR_OTHER = 300
+
+
+class LaterSteps:
+    """What one sample of a step does."""
+
+    def step_to(self, pos, fw, to, ticks, tick, **how):
+        """A push toward a place that the next sample may take back."""
+        self.push(pos, fw, to, ticks, tick, "later", **how)
+        self.s.pop("pending", None)
+        self.s["later_moves"] = True
+
+    def later_stop(self):
+        """The sticks let go, if a step or a way has moved them."""
+        if self.s.pop("later_moves", None):
+            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+
+    # ---- a control
+
+    def use_control(self, seconds, tick, reads, pos, fw, key, about, front, on_plate):
+        """To a control, and the action button held before it. on_plate: it is used from a lift's plate
+        that the unit stands on."""
+        s, place = self.s, self.nearest_control(seconds, tick, reads, pos, key[0],
+                                                about) if isinstance(about[0], int) else about
+        if place is None:
+            return
+        u = self.use_so_far(tick, key)
+        if not -0.6 < place[2] - pos[2] < 1.4:
+            # (from another floor up to it first, by whichever side: its middle is up to 0.6 over its own floor)
+            self.later_go(seconds, tick, reads, pos, fw, key[0],
+                          {"point": (place[0], place[1], place[2] - 0.4), "near": 0.9})
+            return
+        side = self.side_of_control(pos, place, front, u["side"], on_plate)
+        if side and on_plate and 0.12 < flat(pos, side) < 1.6 and abs(pos[2] - place[2]) < 0.6:
+            # (the floors do not have the plate: straight there)
+            self.step_to(pos, fw, side, max(3, min(12, int(flat(pos, side) / SPEED))), tick, pace=SLOW)
+        elif side and flat(pos, side) > ARRIVED + 0.2 and flat(pos, place) > 0.3:
+            self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": side, "near": 0.15})
+        elif flat(pos, place) > REACH:
+            self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
+        elif not self.step_before(tick, pos, fw, place, u) and not self.look_to(place, pos, fw, tick, 5.0) and \
+                not 0 <= tick - s.get("used_at", -1000) < 60:
+            s["used_at"] = tick
+            u["presses"] += 1
+            u["all"] += 1
+            self.log("t%d %s: the action button before the control, from %s" % (tick, key[0], self.where(pos)))
+            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", "+0 press x-button 30t"])
+
+    def nearest_control(self, seconds, tick, reads, pos, goal, numbers):
+        """The place of the nearest of these controls, script objects that may move, or None."""
+        s, places = self.s, [triple(reads.get(middle_specs(n)[1])) for n in numbers]
+        place = min((p for p in places if p), key=lambda p: math.dist(p, pos), default=None)
+        if place and math.dist(place, s.get("control_at", (0.0, 0.0, 0.0))) > 0.5:
+            s["control_at"] = place
+            s.pop("later_way", None)
+            self.log("%.1f s t%d: %s, the nearest control at %s" % (seconds, tick, goal, self.where(place)))
+        return place
+
+    def use_so_far(self, tick, key):
+        """What has been tried at the control: "presses" from the "side" now, "all" of them. On to the next side after
+        three presses for nothing, or once the way to this one is shut."""
+        s, u, blocks = self.s, self.s.get("later_use"), self.s.get("later_blocks", {}).get(key[0], 0)
+        if not u or u["key"] != key or u["t"] > tick + 2:
+            u = s["later_use"] = {"key": key, "side": 0, "presses": 0, "all": 0, "closer": 0, "blocks": blocks}
+        u["t"] = tick
+        if u["presses"] >= 3 or blocks > u["blocks"]:
+            u.update(side=u["side"] + 1, presses=0, blocks=blocks)
+            s.pop("later_way", None)
+        return u
+
+    @staticmethod
+    def side_of_control(pos, place, front, side, on_plate):
+        """Where to stand for a try: before its front, nearer or farther by turns, or, where that is not known, on one
+        side of it after the other; None at first, when any side will do."""
+        if front:
+            far = 0.8 if on_plate else (1.0, 0.8, 1.25)[side % 3]
+            return place[0] + far * front[0], place[1] + far * front[1], pos[2]
+        if not side:
+            return None
+        way, far = math.radians(SIDES * (side - 1)), 0.8 if side % 16 < 9 else 1.25
+        return place[0] + far * math.cos(way), place[1] + far * math.sin(way), pos[2]
+
+    def step_before(self, tick, pos, fw, place, u):
+        """A step back from a control nearly stood upon, over which the view passes, or up to one just out of reach.
+        True while one is made."""
+        s, d, since = self.s, flat(pos, place), tick - self.s.get("stepped_back", -1000)
+        if d < 0.4 and not 0 <= since <= 40:
+            s["stepped_back"] = tick
+            away = [(pos[k] - place[k]) / d if d > 0.05 else -fw[k] for k in (0, 1)]
+            self.step_to(pos, fw, (pos[0] + away[0], pos[1] + away[1], pos[2]), 6, tick)
+            return True
+        if 0 <= since < 20:
+            return True
+        if d > ANSWERS and u["closer"] < 6:
+            u["closer"], s["stepped_back"] = u["closer"] + 1, tick
+            self.step_to(pos, fw, place, max(3, int((d - 0.75) / 0.05)), tick, pace=SLOW)
+            return True
+        return False
+
+    # ---- down, and across
+
+    def fall_in(self, seconds, tick, reads, pos, fw, key, place):
+        """To the edge of a hole, and in. The floor ends some way before its middle: a slow walk
+        from there, over the edge."""
+        wide = place[3] if len(place) > 3 else 3.0
+        if flat(pos, place) > wide + 0.4 or abs(pos[2] - place[2]) > 1.5:
+            self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place[:3], "near": wide})
+        elif self.for_other(tick, pos, key):
+            self.later_stop()
+        else:
+            self.over_the_edge(tick, pos, fw, key, place)
+
+    def over_the_edge(self, tick, pos, fw, key, place):
+        """Straight on; where the unit does not get nearer for 60 ticks, aside and on, to the one side and then the
+        other, each pair of times for longer; and after a step aside that did not help a hop over what stands in the
+        way, a rim or a wreck that the floors do not have."""
+        s, d, fall = self.s, flat(pos, place), self.s.get("later_fall")
+        if not fall or fall["key"] != key or d < fall["best"] - 0.2 or fall["tick"] > tick:
+            fall = s["later_fall"] = {"key": key, "best": d, "tick": tick, "hops": 0}
+        since, turn = tick - fall["tick"] - 60, 0
+        while since >= 24 * (turn // 2 + 1) + 40:
+            since, turn = since - 24 * (turn // 2 + 1) - 40, turn + 1
+        aside = 24 * (turn // 2 + 1)
+        if since >= aside and fall["hops"] < turn and (d < 2.5 or tick - fall["tick"] > 300):
+            fall["hops"], s["later_hop"] = turn, tick
+            self.step_to(pos, fw, place, 20, tick, jump="crouched")
+            return
+        if 0 <= tick - s.get("later_hop", -1000) < 30:
+            return
+        if 0 <= since < aside:
+            ux, uy = (place[0] - pos[0]) / max(d, 0.01), (place[1] - pos[1]) / max(d, 0.01)
+            side = -2.0 if turn % 2 else 2.0
+            place = (pos[0] - uy * side + ux, pos[1] + ux * side + uy, pos[2])
+        self.step_to(pos, fw, place, 12, tick, pace=SLOW)
+
+    def for_other(self, tick, pos, key):
+        """In a campaign for two, whether the second player is still on its way to the edge of a hole: near enough to be
+        meant, and not down already."""
+        other, w = getattr(self, "other", None), self.s.get("later_edge")
+        if other is None or other.own is None or not self.o["menus"].startswith("shared") or \
+                not 3.0 < math.dist(other.own, pos) < 25.0 or \
+                other.own[2] < pos[2] - 1.5:
+            return False
+        if not w or w[0] != key or w[1] > tick:
+            w = self.s["later_edge"] = (key, tick)
+        return tick - w[1] < WAITS_FOR_OTHER
+
+    def leap(self, tick, pos, fw, place, front):
+        """From the first place, stood on, to the other: a jump crouched in the air, tried again after a fall short; or
+        from what the unit stands on already, higher than the first place and nearer."""
+        s = self.s
+        s["later_moves"] = True
+        if 0 <= tick - s.get("leapt_at", -1000) <= 70:
+            return
+        on = pos[2] > front[2] + 0.8 and flat(pos, place) < flat(front, place)
+        if not on and flat(pos, front) > 0.45:
+            self.step_to(pos, fw, front, max(4, min(12, int(flat(pos, front) / SLOW_SPEED))), tick, pace=SLOW)
+        else:
+            s["leapt_at"] = tick
+            self.step_to(pos, fw, place, max(14, int(flat(pos, place) / SPEED) + 4), tick, jump="crouched")
+
+    # ---- stands
+
+    def stand_near(self, seconds, tick, reads, pos, fw, key, place):
+        """To a place, and from there after the enemies near it, for some time without a look back at the place."""
+        s, out = self.s, self.s.get("later_out")
+        off = flat(pos, place) > 1.0 or abs(pos[2] - place[2]) > 2.0
+        if (not off or out and out[0] == key and 0 <= tick - out[1] < 900) and \
+                self.later_hunt(seconds, tick, reads, pos, fw, 25.0):
+            if not off:
+                s["later_out"] = key, tick
+        elif off:
+            self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
+        else:
+            self.later_stop()
+
+    def hold_still(self, tick, pos, fw, middle):
+        """A stand on something that moves; with middle, the line a car goes along, a step back toward it after a push
+        by those who ride along."""
+        s = self.s
+        if not middle or abs(pos[middle[0]] - middle[1]) <= 0.5:
+            self.later_stop()
+        elif not 0 <= tick - s.get("middle_at", -1000) < 14:
+            back = list(pos)
+            back[middle[0]], s["middle_at"] = middle[1], tick
+            self.step_to(pos, fw, tuple(back), max(3, min(12, int(flat(pos, back) / 0.05))), tick, pace=0.6)
+
+    def keep_aboard(self, tick, reads, pos, fw, ship, far):
+        """On a ship's sunken ring: round its tower, not through it, to where that is between the unit and the
+        enemies."""
+        at = triple(reads.get(middle_specs(ship)[1]))
+        if not at:
+            return
+        here, foes = heading(at, pos), [a[3] for a in self.foes(pos, 25.0)]
+        want = heading([sum(p[k] for p in foes) / len(foes) for k in (0, 1)], at) if foes else here
+        way = here + max(-0.7, min(0.7, (want - here + math.pi) % (2 * math.pi) - math.pi))
+        to = at[0] + far * math.cos(way), at[1] + far * math.sin(way), pos[2]
+        if flat(pos, to) > 0.6:
+            self.step_to(pos, fw, to, 8, tick)
+        else:
+            self.later_stop()
+
+    # ---- whoever is left
+
+    def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
+        """To the nearest enemy within reach, over a planned way; the fight takes over once it is
+        near. False with none."""
+        s = self.s
+        foe = self.hunted(tick, pos, reach)
+        if foe is None:
+            return False
+        if math.dist(foe[3], pos) > 5.0 or not self.look_at(foe[3], pos, fw, tick, 12.0):
+            self.later_go(seconds, tick, reads, pos, fw, ("foe", foe[0]), {"point": s["later_foe"][2], "near": 1.2})
+        return True
+
+    def hunted(self, tick, pos, reach):
+        """The enemy gone to, kept in s["later_foe"] as (its record, since when, where it was) until its
+        time is over; or None."""
+        s, left, h = self.s, self.s.setdefault("later_left", {}), self.s.get("later_foe")
+        foes = [a for a in self.foes(pos, reach) if not 0 <= tick - left.get(a[0], -10000) < LEFT_FOR]
+        a = next((a for a in foes if h and a[0] == h[0]), None)
+        if a is not None and 0 <= tick - h[1] < HUNT_FOR and math.dist(a[3], h[2]) <= 6.0:
+            return a
+        if a is not None and tick - h[1] >= HUNT_FOR:
+            left[a[0]], h = tick, None
+            s["later_foe"] = None
+            foes.remove(a)
+        if not foes:
+            return None
+        a = min(foes, key=lambda x: math.dist(x[3], pos) + 3.0 * abs(x[3][2] - pos[2]))
+        s["later_foe"] = a[0], h[1] if h and a[0] == h[0] else tick, a[3]
+        s.pop("later_way", None)
+        return a

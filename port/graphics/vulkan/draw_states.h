@@ -122,5 +122,5 @@ static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, stru
 		depth_state.flags = VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT;
 	return port_vk_make_pipeline_with(port_vk_pixel_vertex, module, port_vk_pixel_layout, 0, &blend_state,
 		key->pass ? &depth_state : NULL,
-		key->pass == 2 ? port_vk_depth_pass : key->pass ? port_vk_both_pass : port_vk_render_pass, 1, out);
+		port_vk_passes[key->pass == 2 ? PORT_VK_ABSENT : PORT_VK_KEPT][key->pass ? PORT_VK_KEPT : PORT_VK_ABSENT], 1, out);
 }

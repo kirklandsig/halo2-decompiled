@@ -39,7 +39,6 @@ LINKED = ("src", "include", "config", "docs", "tools")
 LIMITS = {True: 180, False: 90}
 
 START = """
-#ifndef PORT_WIDE_LANES
 /* port/longrun/test.py: this counter's start value, below 2^32 */
 #include <stdlib.h>
 static void __attribute__((constructor)) longrun_%(name)s(void)
@@ -51,9 +50,7 @@ static void __attribute__((constructor)) longrun_%(name)s(void)
 		%(set)s
 	}
 }
-#endif
 """
-# (graphics_raster.c includes itself with PORT_WIDE_LANES set: the start value belongs to the whole file once)
 # name: the file, what is set, what it counts, when a game reaches 2^32 (README.md has the sums)
 COUNTERS = {
     "draws": ("graphics_vulkan.c", "port_vk_draw_now = start - 1;", "the Vulkan backend's pixel stage draws", "about 3 days in a level"),
@@ -61,8 +58,7 @@ COUNTERS = {
                "about 1.5 days in a level"),
     "given": ("graphics_vulkan.c", "port_vk_submitted = port_vk_finished = start;",
               "the Vulkan backend's submissions", "about 550 days"),
-    "queued": ("graphics_raster.c", "port_raster_queued_count = port_raster_drawn_count = port_pipe_claimed = "
-               "port_pipe_dispatched = (unsigned long)start;", "the software path's queued draws",
+    "queued": ("graphics_queue.c", "port_raster_number_from((unsigned long)start);", "the software path's queued draws",
                "3 to 11 days in a level"),
     "blanks": ("graphics_device.c", "port_blanks = port_shown_blank = (unsigned long)start;",
                "the vertical blanks", "828 days"),

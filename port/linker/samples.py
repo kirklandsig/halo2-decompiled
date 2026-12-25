@@ -1,0 +1,287 @@
+"""--sample: a running program looked at every few seconds."""
+
+import bisect
+import importlib.machinery
+import importlib.util
+import os
+import shlex
+import signal
+import sys
+import threading
+import time
+import traceback
+import zlib
+from pathlib import Path
+
+from .call_chains import ImageCode
+from .run_files import frame_numbers
+from .run_threads import read_maps, stand_still, thread_snapshot
+from .scripts import read_scripts, script_globals
+from .watches import WATCH_LABEL_RE, watch_text, watched_row, WatchList
+
+
+# Every SECONDS link.py, which is the program's parent and so needs no debugger and no permission, stops the run for a moment
+# (SIGSTOP), copies each thread's place and stack and reads the game's scripts and clock, and lets it go on (SIGCONT). A run
+# under strace is read without the stop, which strace would take, so a thread that is running then gives no place.
+#
+# The callers are worked out once the run goes on, from the copies: of each stack its first SAMPLE_STACK_BYTES are searched
+# for the start of the chain of frames, which is then followed as far as the copy goes, SAMPLE_STACK_COPY at most.
+SAMPLE_STACK_BYTES = 8192
+SAMPLE_STACK_COPY = 0x100000
+
+SAMPLE_MODULE_LOG = "sample-module.log"         # what a --sample-module file says, and its calls that raised:
+SAMPLE_MODULE_KEPT = 5                          # so many of them whole,
+SAMPLE_MODULE_EVERY = 100                       # then one in so many
+SAMPLE_MODULE_NAME = "port_link_sample_module"
+WATCH_ADDED_FILE = "watch-added.tsv"            # the watches added while a run goes, and whether each can be read
+
+
+class SampleView(object):
+    """What the functions of a --sample-module file get:
+
+    words         the option's words after the file
+    folder        the tag's folder, where run.txt goes
+    sampler       the Sampler; sampler.code.function(address) names a code address, and sampler.chains may be set to "all",
+                  "main" or "none": the threads whose callers are worked out from the next sample on
+    pid, seconds, number    the run's process, its seconds so far, and the sample's number from 1 (0 in begin and end)
+    reads, texts  {a watch as it was given: its value}, and the same as watch.tsv writes them; None where not read
+    labels        {LABEL: value} of the watches with one
+    game_time     the game's clock, or None
+    scripts       (game time, the script threads) as read_scripts gives them, or None
+    threads       (thread id, is the main thread, system call or None, stack pointer, place, its callers) a thread
+    picture       (checksum, pixels not black, distinct colours) of the frame file, or None
+    output, errors    the lines the run wrote since the last call, on its two streams
+    streams       the two StreamLines, whose chunks hold every line so far
+    say(text)     writes a line to the module's log
+    watch(spec, ...)    adds watches from the next sample on; returns {spec: why} for those that cannot be read"""
+
+
+def load_sample_module(text):
+    """--sample-module's value read: (the loaded module, its file's path, the words after it). What is wrong with it ends
+    link.py, before anything is built."""
+    try:
+        words = shlex.split(text)
+    except ValueError as e:
+        sys.exit("--sample-module: %s" % e)
+    if not words:
+        sys.exit("--sample-module: no file named")
+    path = Path(words[0]).resolve()
+    if not path.is_file():
+        sys.exit("--sample-module: no such file: %s" % words[0])
+    try:        # read as Python source whatever its name ends with
+        loader = importlib.machinery.SourceFileLoader(SAMPLE_MODULE_NAME, str(path))
+        spec = importlib.util.spec_from_loader(SAMPLE_MODULE_NAME, loader)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[SAMPLE_MODULE_NAME] = mod
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        sys.modules.pop(SAMPLE_MODULE_NAME, None)
+        sys.exit("--sample-module: %s does not load: %s: %s" % (words[0], type(e).__name__, e))
+    if not callable(getattr(mod, "sample", None)):
+        sys.exit("--sample-module: %s has no sample(view) function" % words[0])
+    return mod, path, words[1:]
+
+
+class Sampler(WatchList):
+    """Takes --sample's samples of a run. samples has a row each: (seconds, [(thread id, is the main thread, system call number
+    or None, stack pointer, instruction pointer, its callers)], (game time, script threads) or None, the frame file's
+    (checksum, pixels not black, distinct colours) or None). held has the seconds each sample held the run still. chains, which
+    may be set between samples, says whose callers are worked out: every thread's ("all"), the main one's or "none"."""
+
+    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None, module=None,
+                 module_log=None, watch_file=None, watch_log=None):
+        self.every, self.frame_file, self.chains, self.held = every, frame_file, "all", []
+        self.kept = {}                  # chain_rows: each thread's place, stack and callers at the last sample
+        self.ends, self.ends_of = [], None      # mapping_ends: the last read, and the threads it was read for
+        self.code = ImageCode(image, unlink, sym_obj)
+        self.script_addrs = script_globals(image)
+        self.start_watches(image, None, watch, watch_file, watch_log)
+        self.bodies = bodies                    # --script-body's ScriptBodies
+        self.samples, self.last, self.now, self.stops = [], 0.0, None, 0
+        # --sample-module: (the module, its path, the option's words), its log, its calls, the run's two streams, how many of
+        # their lines it has seen, and a lock, since the run's end may come during a sample's call
+        self.module, self.module_log, self.module_runs = module, module_log, []
+        self.streams, self.streams_seen, self.module_raised = None, [0, 0], 0
+        self.module_lock = threading.Lock()
+        if module and module_log is not None:
+            open(module_log, "w").close()
+
+    def due(self, now):
+        """Whether a sample is due at now, by the caller's clock; take goes by the same one."""
+        self.now = now
+        return now - self.last >= self.every
+
+    def take(self, pid, seconds, may_stop):
+        self.last = time.monotonic() if self.now is None else self.now
+        self.look_for_watches(seconds)
+        chains = self.chains
+        ends = self.mapping_ends(pid) if chains != "none" else []
+
+        def stack_bytes(is_main, sp):
+            if chains == "none" or chains == "main" and not is_main:
+                return 0
+            # the first mapping that ends above the stack pointer: its own stack, or for one mapped since they were read one
+            # further up
+            i = bisect.bisect_right(ends, sp)
+            return min(ends[i] - sp, SAMPLE_STACK_COPY) if i < len(ends) else SAMPLE_STACK_BYTES
+        stopped, t_stop = False, time.monotonic()
+        if may_stop:
+            try:
+                os.kill(pid, signal.SIGSTOP)
+                stopped = True
+                stand_still(pid)
+            except OSError:
+                stopped = False
+        try:
+            try:
+                mem = open("/proc/%d/mem" % pid, "rb")
+            except OSError:
+                mem = None
+
+            def read_mem(addr, n):
+                if mem is None or addr <= 0 or n <= 0:
+                    return None
+                try:
+                    mem.seek(addr)
+                    return mem.read(n)
+                except (OSError, ValueError, OverflowError):
+                    return None
+            threads = thread_snapshot(pid, stack_bytes)
+            scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
+            if self.bodies is not None:
+                self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
+            if self.watches:
+                vals = watched_row(read_mem, self.watches)
+                if vals is not None:
+                    self.watched.append((seconds, vals))
+            if mem is not None:
+                mem.close()
+        finally:
+            if stopped:
+                self.stops += 1
+                try:
+                    os.kill(pid, signal.SIGCONT)
+                except OSError:
+                    pass
+                self.held.append(time.monotonic() - t_stop)
+        rows = self.chain_rows(threads, chains)
+        picture = None
+        if self.frame_file is not None:
+            try:
+                raw = Path(self.frame_file).read_bytes()
+                fn = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
+                if fn:
+                    picture = ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), fn[2], fn[3])
+            except OSError:
+                pass
+        self.samples.append((seconds, rows, scripts, picture))
+        if self.module:
+            self.run_module("sample", pid, seconds)
+
+    def mapping_ends(self, pid):
+        """Where the run's mappings end, in order, read before a sample stops it and only when its threads have changed: a
+        stack's end stays while its thread lives, and a game's map takes long to read."""
+        try:
+            tids = set(os.listdir("/proc/%d/task" % pid))
+        except OSError:
+            tids = None
+        if tids is None or tids != self.ends_of:
+            self.ends, self.ends_of = [m[1] for m in read_maps(pid)], tids
+        return self.ends
+
+    def chain_rows(self, threads, chains):
+        """A sample's rows, each thread's copied stack made into its call chain, for the threads that chains names. The run
+        goes on meanwhile, so nothing of it is read. A thread whose place and stack are the last sample's keeps that chain."""
+        copies = sorted((sp, data) for tid, is_main, nr, sp, pc, data in threads if data)
+        starts = [c[0] for c in copies]
+
+        def copied(addr, n):
+            # call_chain's read of a stack past the bytes it searches
+            i = bisect.bisect_right(starts, addr) - 1
+            if i < 0:
+                return None
+            at = addr - starts[i]
+            return copies[i][1][at:at + n] if at + n <= len(copies[i][1]) else None
+        rows, kept = [], {}
+        for tid, is_main, nr, sp, pc, data in threads:
+            chain = []
+            if sp is not None and (chains == "all" or chains == "main" and is_main):
+                before = self.kept.get(tid)
+                if before is not None and before[0] == (sp, pc, data):
+                    chain = before[1]
+                else:
+                    chain = self.code.call_chain(sp, pc, data[:SAMPLE_STACK_BYTES], copied)
+                kept[tid] = ((sp, pc, data), chain)
+            rows.append((tid, is_main, nr, sp, pc, chain))
+        self.kept = kept
+        return rows
+
+    def module_view(self, pid, seconds, sample):
+        """The SampleView for one call: the newest sample's reads, or none of them in begin and end; the streams' lines either
+        way."""
+        view = SampleView()
+        view.words = list(self.module[2])
+        view.folder = Path(self.module_log).parent if self.module_log is not None else None
+        view.sampler, view.pid, view.seconds = self, pid, seconds
+        view.number = len(self.samples) if sample else 0
+        view.say = self.module_say
+        view.watch = lambda *specs: self.add_watches(specs, seconds)
+        view.scripts, view.threads, view.picture = None, [], None
+        view.reads, view.texts, view.labels = {}, {}, {}
+        if sample and self.samples:
+            row = self.samples[-1]
+            view.threads, view.scripts, view.picture = list(row[1]), row[2], row[3]
+            if self.watches and self.watched and self.watched[-1][0] == row[0]:
+                for w, v in zip(self.watches, self.watched[-1][1]):
+                    view.reads[w[0]] = v
+                    view.texts[w[0]] = watch_text(v, w[3])
+                    m = WATCH_LABEL_RE.match(w[0].strip())
+                    if m:
+                        view.labels[m.group(1)] = v
+        view.game_time = view.scripts[0] if view.scripts else None
+        lines = []
+        for i in (0, 1):
+            st = self.streams[i] if self.streams else None
+            n = len(st.chunks) if st is not None else 0
+            lines.append([c.decode("latin-1").rstrip("\n") for c in st.chunks[self.streams_seen[i]:n]] if n else [])
+            self.streams_seen[i] = n
+        view.output, view.errors = lines
+        view.streams = tuple(self.streams) if self.streams else ()
+        return view
+
+    def module_say(self, text):
+        """A line of a --sample-module file's own in its log."""
+        if self.module_log is not None:
+            with open(self.module_log, "a") as log:
+                log.write(str(text).rstrip("\n") + "\n")
+
+    def run_module(self, which, pid, seconds):
+        """Calls the module's begin, sample or end where it has it. A call that raises is counted and logged, the first
+        SAMPLE_MODULE_KEPT whole; module_runs gets (which, seconds, the error's last line or None, how long it took)."""
+        call = getattr(self.module[0], which, None)
+        if call is None:
+            return
+        with self.module_lock:
+            t, error = time.monotonic(), None
+            try:
+                call(self.module_view(pid, seconds, which == "sample"))
+            except Exception:
+                text = traceback.format_exc()
+                error = text.strip().splitlines()[-1]
+                self.module_raised += 1
+                if self.module_raised <= SAMPLE_MODULE_KEPT or self.module_raised % SAMPLE_MODULE_EVERY == 0:
+                    self.module_say("== %s at %.3f s raised (%d so far):\n%s" % (
+                        which, seconds, self.module_raised, text))
+            self.module_runs.append((which, seconds, error, time.monotonic() - t))
+
+    def module_words(self):
+        """run.txt's words for --sample-module's calls."""
+        runs = [r for r in self.module_runs if r[0] == "sample"]
+        others = [r[0] for r in self.module_runs if r[0] != "sample"]
+        bad = [r for r in self.module_runs if r[2] is not None]
+        return "the sample module (%s) called %d time%s%s, %s, the longest %.2f s (%s)" % (
+            " ".join([str(self.module[1])] + list(self.module[2])), len(runs), "" if len(runs) == 1 else "s",
+            " and for its %s" % " and ".join(others) if others else "",
+            "no call raised" if not bad else "%d raised (the first, %s at %.1f s: %s)" % (
+                len(bad), bad[0][0], bad[0][1], bad[0][2][:160]),
+            max([r[3] for r in self.module_runs] or [0.0]), SAMPLE_MODULE_LOG)

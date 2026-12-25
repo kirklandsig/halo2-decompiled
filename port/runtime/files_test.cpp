@@ -607,6 +607,10 @@ int main()
 	TEST_CHECK("DeleteFileA", "deletes a file", DeleteFileA("z:\\test\\new.bin") != 0 && GetFileAttributesA("z:\\test\\new.bin") == 0xFFFFFFFF);
 	TEST_CHECK("DeleteFileA", "fails on a missing file", DeleteFileA("z:\\test\\new.bin") == 0 && GetLastError() == ERROR_FILE_NOT_FOUND);
 
+	TEST_CHECK("CreateFileA", "refuses a way of opening it does not know, and makes no file",
+		create("z:\\test\\new.bin", GENERIC_WRITE, 0, 0) == INVALID_HANDLE_VALUE &&
+		GetFileAttributesA("z:\\test\\new.bin") == 0xFFFFFFFF);
+
 	/* delete on close (file_ref_open's temporary files) */
 	file = create("z:\\test\\temporary.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE);
 	TEST_CHECK("CreateFileA", "a delete-on-close file exists while open", GetFileAttributesA("z:\\test\\temporary.bin") != 0xFFFFFFFF);
@@ -615,6 +619,8 @@ int main()
 
 	/* searches (file_search_next: folder + "\\" + pattern, skipping . and ..) */
 	CreateDirectoryA("z:\\test\\sub", NULL);
+	TEST_CHECK("DeleteFileA", "leaves a folder alone", DeleteFileA("z:\\test\\sub") == 0 &&
+		GetLastError() == ERROR_ACCESS_DENIED && GetFileAttributesA("z:\\test\\sub") != 0xFFFFFFFF);
 	file = create("z:\\test\\b.txt", GENERIC_WRITE, CREATE_ALWAYS, 0);
 	CloseHandle(file);
 	{

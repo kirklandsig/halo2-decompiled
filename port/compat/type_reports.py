@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""port/compat/type_reports.py: what a game built with the type checks has reported.
+
+    HALO2_PORT_TYPE_CHECKS=1 python3 port/link.py --compiler clang --tag TAG ...      # builds such a game
+    python3 port/compat/type_reports.py build/port/TAG/image-run.elf LOG [LOG ...]    # LOG: a run's standard error
+
+The runtime (runtime/checks.h) writes a line for each place in the source where the two compilers do something else.
+Most calls through a pointer of another type are harmless, since the two types differ in names alone. This keeps the
+ones that hand over another number of parameters, another width or by another convention, and names the functions, which
+the log has as addresses. --list shows every such call. Several logs have to be of one program. It needs nm and
+llvm-undname."""
+
+import argparse
+import bisect
+import collections
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import narrow_parameters  # noqa: E402
+
+# the lines the runtime writes
+ASSUME = re.compile(r"port runtime: __assume\(0\) reached at (\S+):(\d+) \((\w+)\): ([^\n]*)")
+BOOL = re.compile(r"port runtime: bool read at (\S+):(\d+) holds 0x([0-9a-f]{2}): true on the console(, false)?")
+FLOAT = re.compile(r"port runtime: float to integer at (\S+):(\d+) of (\S+) to (\d+) bits: 0x([0-9a-f]+) in the console's "
+                   r"x87 code, 0x([0-9a-f]+) here")
+CALL = re.compile(r"port runtime: call at (\S+):(\d+) of 0x([0-9a-f]{8}) through '?([^\r\n]*?)'?\r?$", re.M)
+# (the second is a host library's own report, without an address)
+STACK = re.compile(r"port runtime: a write past the variables of the function at 0x([0-9a-f]{8}): its stack frame held "
+                   r"0x([0-9a-f]{8}) in place of 0x([0-9a-f]{8})|\*\*\* stack smashing detected \*\*\*")
+
+CONVENTION = re.compile(r"__attribute__\(\((\w+)\)\)\s*$")
+
+
+def tool(*names):
+    path = next(filter(None, map(shutil.which, names)), None)
+    return path or sys.exit("type_reports.py: needs %s" % names[0])
+
+
+class Functions:
+    """the functions of a program, by their addresses"""
+
+    def __init__(self, image):
+        self.names = {}
+        for line in subprocess.run([tool("llvm-nm", "llvm-nm-18", "nm"), image], capture_output=True, text=True,
+                                   check=True).stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[1] in "tTwW":
+                # port/link.py writes the "@" of a Microsoft name as "~"
+                name = parts[2].replace("~", "@") if parts[2].startswith("?") else parts[2]
+                self.names.setdefault(int(parts[0], 16), name)
+        self.starts, self.plain = sorted(self.names), {}
+
+    def read_names(self, addresses):
+        """asks for the plain form of these functions' names, all at once: a start of the tool for each takes long"""
+        names = sorted({name for name in map(self.names.get, addresses) if name and name.startswith("?")})
+        said = subprocess.run([tool("llvm-undname", "llvm-undname-18")], input="\n".join(names) + "\n",
+                              capture_output=True, text=True).stdout
+        self.plain.update(block.split("\n")[:2] for block in said.split("\n\n") if "\n" in block.strip("\n"))
+
+    def name(self, address):
+        name = self.names.get(address, "0x%08x" % address)
+        return self.plain.get(name, name)
+
+    def around(self, address):
+        """the start of the function an address lies in, or None"""
+        i = bisect.bisect_right(self.starts, address)
+        return self.starts[i - 1] if i else None
+
+
+def declared_type(text):
+    """(the convention, the result, [the parameters]) of a function as llvm-undname prints it, such as
+    "short __stdcall name(long, struct s *)", or None. A member function's object is its first parameter."""
+    m = re.match(r"^((?:public|protected|private): )?(static |virtual )?(.*?)\s*__(\w+) ([^(]*?)\((.*)\)(?:const)?\s*$",
+                 text.strip())
+    if not m:
+        return None
+    member, kind, result, convention, _, parameters = m.groups()
+    of_object = ["the object"] if member and kind != "static " else []
+    return convention, result.strip(), of_object + narrow_parameters.split_parameters(parameters)
+
+
+def call_differences(function, pointer_text):
+    """What a call through a pointer hands over otherwise than the function takes it, or None where one of the two types
+    cannot be read."""
+    own, pointer = declared_type(function), narrow_parameters.function_type(pointer_text)
+    if not own or not pointer:
+        return None
+    convention, result, parameters = own
+    through = CONVENTION.search(pointer_text)
+    through = through.group(1) if through else "cdecl"
+    differences = []
+    # with no parameter at all every convention makes the same call
+    if through != convention and (parameters or pointer[1]):
+        differences.append("%s called as %s" % (convention, through))
+    widths = narrow_parameters.width_differences((result, parameters), pointer)
+    if widths is None:
+        differences.append("%d parameters called with %d" % (len(parameters), len(pointer[1])))
+    return differences + (widths or [])
+
+
+def report_calls(log, functions, every):
+    calls = sorted({(m.group(1), int(m.group(2)), int(m.group(3), 16), m.group(4)) for m in CALL.finditer(log)})
+    functions.read_names(address for _, _, address, _ in calls)
+    rows, harmless, unread = collections.defaultdict(list), 0, 0
+    for where, line, address, through in calls:
+        differences = call_differences(functions.name(address), through)
+        if differences is None:
+            unread += 1
+        elif differences:
+            rows[where, line, "; ".join(differences)].append(functions.name(address))
+        else:
+            harmless += 1
+    yield ("calls through a pointer of another type: %d pairs of place and function; %d differ in names only, %d not "
+           "named, %d differ in what is handed over (%d rows):"
+           % (len(calls), harmless, unread, sum(map(len, rows.values())), len(rows)))
+    for (where, line, what), called in sorted(rows.items()):
+        yield "  %s:%d %s: %s%s" % (where, line, what, called[0], " and %d more" % (len(called) - 1) if called[1:] else "")
+    if every:
+        places = collections.defaultdict(set)
+        for where, line, address, through in calls:
+            places[where, line, through].add(functions.name(address))
+        yield "every place of such a call: %d" % len(places)
+        for (where, line, through), called in sorted(places.items()):
+            yield "  %s:%d through %s: %s" % (where, line, through, "; ".join(sorted(called)))
+
+
+def report_bools(log):
+    reads = sorted({(m.group(1), int(m.group(2)), m.group(3), bool(m.group(4))) for m in BOOL.finditer(log)})
+    yield "bools read that hold neither 0 nor 1: %d places" % len(reads)
+    for where, line, value, false_here in reads:
+        yield "  %s:%d holds 0x%s: %s" % (where, line, value,
+                                          "true on the console, false here" if false_here else "true in both")
+
+
+def report_assumes(log):
+    places = sorted({(m.group(1), int(m.group(2)), m.group(3)) for m in ASSUME.finditer(log)})
+    yield "__assume(0) reached: %d places" % len(places)
+    for place in places:
+        yield "  %s:%d in %s" % place
+
+
+def report_stack(log, functions):
+    writes = [m.group(1) and int(m.group(1), 16) for m in STACK.finditer(log)]
+    yield "writes past a function's variables (the stack check, which ends the program): %d" % len(writes)
+    functions.read_names(functions.around(address) for address in writes if address)
+    for address in writes:
+        start = functions.around(address) if address else None
+        yield "  the host library's report, without an address" if address is None else \
+            "  at 0x%08x, outside the program's named code" % address if start is None else \
+            "  in %s (+0x%x)" % (functions.name(start), address - start)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("image", help="the program the logs are from, a Linux one")
+    ap.add_argument("logs", nargs="+", metavar="LOG", help="a run's standard error")
+    ap.add_argument("--list", action="store_true", help="every place of a call through a pointer of another type")
+    args = ap.parse_args()
+    log = "\n".join(Path(name).read_text(errors="replace") for name in args.logs).replace("\r", "")
+    functions = Functions(args.image)
+    for part in (report_calls(log, functions, args.list), report_bools(log), report_assumes(log), report_stack(log, functions)):
+        print("\n".join(part))
+
+
+if __name__ == "__main__":
+    main()

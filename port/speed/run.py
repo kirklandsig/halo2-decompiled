@@ -65,14 +65,17 @@ QUIET_WINDOWS_CALLS = {
 
 # the stages, by the source file a function of the run's image comes from
 # (addr2line on the image's debug lines) or the shared library the code
-# address is in
-FILE_STAGES = [
-    ("port/graphics/graphics_pixel.c", "software pixel stage (graphics_pixel.c)"),
-    ("port/graphics/graphics_pixel_lanes.h", "software pixel stage (graphics_pixel.c)"),
-    ("port/graphics/graphics_triangles.c", "software raster stage (graphics_triangles.c)"),
-    ("port/graphics/graphics_raster.c", "software raster stage (graphics_raster.c)"),
+# address is in. The software drawing's three have a line for each file
+DRAWING_STAGES = [
+    ("software pixel stage", "pixel.c plan.c plan.h combiners.c kept.c texels.c lod.h lanes.h halves.h neon.h"),
+    ("software raster stage", "triangles.c planes.c raster.c stages.h"),
+    ("software drawing's queue", "queue.c queue.h bands.c meets.c threads.c census.c"),
+]
+FILE_STAGES = [("port/graphics/graphics_" + name, "%s (graphics_%s)" % (stage, name))
+               for stage, names in DRAWING_STAGES for name in names.split()] + [
+    # (each a part of the file that takes it in)
+    ("port/graphics/graphics_pixel_lanes.h", "software pixel stage (graphics_plan.c)"),
     ("port/graphics/graphics_raster_lanes.h", "software raster stage (graphics_raster.c)"),
-    ("port/graphics/graphics_lod.h", "software pixel stage (graphics_lod.h)"),
     ("port/graphics/graphics_shader.c", "shader words (graphics_shader.c)"),
     ("port/graphics/graphics_program.c", "vertex stage (graphics_program.c)"),
     ("port/graphics/graphics_vulkan.c", "Vulkan backend (graphics_vulkan.c)"),
@@ -97,11 +100,11 @@ LIBRARY_STAGES = [
 ]
 JIT = "host device's compiled shaders (anonymous code)"
 SYSTEM = "system calls (the host's kernel entry)"
-# the software pixel stage's own machine code (graphics_pixel.c
+# the software pixel stage's own machine code (graphics_combiners.c
 # writes each draw's combiners into one mapping it names so), apart from
 # the host device's compiled shaders, the other anonymous code
 CODE_MAP = "[anon:port pixel code]"
-CODE = "software pixel stage's machine code (graphics_pixel.c's combiners)"
+CODE = "software pixel stage's machine code (graphics_combiners.c's programs)"
 # and the vertex stage's (graphics_program.c's), named the same way
 VERTEX_MAP = "[anon:port vertex code]"
 VERTEX = "vertex stage's machine code (graphics_program.c's programs)"
@@ -515,596 +518,98 @@ def share(n, total):
     return "%.1f%%" % (100.0 * n / total) if total else "-"
 
 
-PLAN_CHECK = re.compile(r"graphics: pixel plan check: (?:at the end, )?(\d+) draws, (\d+) pixels shaded both ways, "
-                        r"(\d+) different \(colour (\d+), level of detail (\d+), alpha test and blend (\d+)\); "
-                        r"(\d+) pixels' bytes compared, (\d+) different")
-
-
-def plan_check(run_dir):
-    """The pixel plan's check in a run's log (a run with
-    HALO2_PORT_PIXEL_PLAN=check, graphics_pixel.c's lines on the error
-    output): the last counts it printed and how many differences it
-    reported, or None when the run had no check."""
-    last, reported = None, 0
+def run_log(run_dir):
+    """the lines a run's program printed"""
     for name in ("run.out", "run.txt"):
         path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
+        if os.path.exists(path):
+            with open(path, errors="replace") as f:
+                yield from f
+
+
+# a check of the drawing (a setting's value "check"): its name, then what it counted so far or, where something differs, what
+CHECK_LINE = re.compile(r"(?:graphics: )?((?:raster|pixel|triangle|hidden)\b[a-z ]*check): (?:at the end, )?(.*)")
+
+
+def read_checks(run_dir):
+    """The drawing's checks in a run's log: {check: [its last counts, how many differences it described, the first]}."""
+    checks = {}
+    for line in run_log(run_dir):
+        m = CHECK_LINE.search(line)
+        if not m:
             continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if not line.startswith("graphics: pixel plan check:"):
-                    continue
-                m = PLAN_CHECK.search(line)
-                if m:
-                    last = m
-                elif " differs: " in line:
-                    reported += 1
-    if not last:
-        return None
-    keys = ("draws", "shaded", "different", "colour", "level of detail", "alpha test and blend", "bytes compared",
-            "bytes different")
-    out = dict(zip(keys, (int(v) for v in last.groups())))
-    out["reported"] = reported
-    return out
-
-
-CODE_CHECK = re.compile(r"graphics: pixel code check: (?:at the end, )?(\d+) draws with code \((\d+) left to the "
-                        r"combiners\), (\d+) spans run both ways, (\d+) different")
-
-
-def code_check(run_dir):
-    """The check of the combiners' machine code in a run's log
-    (a run with HALO2_PORT_PIXEL_CODE=check: graphics_pixel.c runs each
-    span both through the draw's machine code and through the combiners'
-    C, and counts the spans whose parts differ): the last counts it
-    printed, or None when the run had no such check."""
-    last = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("graphics: pixel code check:"):
-                    m = CODE_CHECK.search(line)
-                    if m:
-                        last = m
-    if not last:
-        return None
-    return dict(zip(("draws", "left", "spans", "different"), (int(v) for v in last.groups())))
-
-
-SPAN_LEVELS = re.compile(r"graphics: pixel span levels: (?:at the end, )?(\d+) spans worked out at once, (\d+) of them "
-                         r"redone pixel by pixel")
-
-
-def span_levels(run_dir):
-    """The spans whose levels of detail graphics_pixel.c worked
-    out at once, a pixel a lane, and those it redid pixel by pixel (a
-    value that was not a number), as a run with the pixel plan's check
-    prints them (HALO2_PORT_PIXEL_PLAN=check): the last counts, or None."""
-    last = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("graphics: pixel span levels:"):
-                    m = SPAN_LEVELS.search(line)
-                    if m:
-                        last = m
-    if not last:
-        return None
-    return dict(zip(("spans", "redone"), (int(v) for v in last.groups())))
-
-
-SETUP_CHECK = re.compile(r"graphics: raster setup check: (?:at the end, )?(\d+) steps \((\d+) different\), (\d+) texture "
-                         r"planes \((\d+) different, (\d+) redone one at a time\), (\d+) level-of-detail planes "
-                         r"\((\d+) different, (\d+) redone one at a time\)")
-LEVELS_CHECK = re.compile(r"graphics: triangle levels check: (?:at the end, )?(\d+) triangles' levels worked out both "
-                          r"ways, (\d+) different; (\d+) stages' logarithms left out")
-
-
-def setup_check(run_dir):
-    """The check of the triangles' setup in a run's log (a run
-    with HALO2_PORT_RASTER_SETUP=check: graphics_raster.c works each
-    triangle's corner steps, texture planes and level-of-detail planes
-    both ways, graphics_pixel.c its levels, and they count the calls whose
-    bits differ): the last counts of each line, or None when the run had
-    no such check."""
-    setup = levels = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("graphics: raster setup check:"):
-                    m = SETUP_CHECK.search(line)
-                    if m:
-                        setup = m
-                elif line.startswith("graphics: triangle levels check:"):
-                    m = LEVELS_CHECK.search(line)
-                    if m:
-                        levels = m
-    if not setup and not levels:
-        return None
-    out = {}
-    if setup:
-        out.update(zip(("steps", "steps different", "texture planes", "texture planes different",
-                        "texture planes redone", "lod planes", "lod planes different", "lod planes redone"),
-                       (int(v) for v in setup.groups())))
-    if levels:
-        out.update(zip(("levels", "levels different", "logarithms left out"), (int(v) for v in levels.groups())))
-    return out
-
-
-BAND_CHECK = re.compile(r"graphics: raster band check: (?:at the end, )?(\d+) triangles \((\d+) different\), (\d+) bands' "
-                        r"row tests \((\d+) different\), (\d+) pixels' depth and stencil tests \((\d+) different\), "
-                        r"(\d+) rows trimmed \((\d+) columns left out\), (\d+) columns inside trimmed rows \((\d+) not "
-                        r"kept by the edges\), (\d+) triangles' part planes \((\d+) different\)"
-                        r"(?:, (\d+) bands' bits \((\d+) different\))?")
-BAND_KEYS = ("triangles", "triangles different", "row tests", "row tests different", "pixel tests",
-             "pixel tests different", "rows trimmed", "columns trimmed", "columns inside", "columns inside not kept",
-             "part planes", "part planes different", "bands' bits", "bands' bits different")
-
-
-def band_check(run_dir):
-    """The check of the band walk's forms in a run's log (a run
-    with HALO2_PORT_RASTER_BAND=check: graphics_raster.c compares each
-    shared draw's list of corners with the band's own, every band's test
-    of a triangle's rows with the walk over the blocks, each pixel's depth
-    and stencil tests both ways, each triangle's part planes both ways,
-    and tests every column inside a trimmed row): the last counts the run
-    printed, or None when the run had no such check."""
-    last = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("graphics: raster band check:"):
-                    m = BAND_CHECK.search(line)
-                    if m:
-                        last = m
-    if not last:
-        return None
-    # (the bands' bits: none where the line has no such count)
-    return dict((k, int(v)) for k, v in zip(BAND_KEYS, last.groups()) if v is not None)
-
-
-WIDE_CHECK = re.compile(r"graphics: raster wide check: (?:at the end, )?(\d+) bands drawn both ways, (\d+) different, "
-                        r"(\d+) pixels written")
-
-
-def wide_check(run_dir):
-    """The check of the spans whose pixels go side by side in a
-    run's log (a run with HALO2_PORT_PIXEL_WIDE=check or check4:
-    graphics_raster.c draws each band of such a draw both ways and
-    compares its bytes and its counts): the last counts the run printed
-    and how many differences it described, or None when the run had no
-    such check."""
-    last, reported = None, 0
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if not line.startswith("graphics: raster wide check:"):
-                    continue
-                m = WIDE_CHECK.search(line)
-                if m:
-                    last = m
-                elif " differs in " in line:
-                    reported += 1
-    if not last:
-        return None
-    out = dict(zip(("bands", "different", "pixels"), (int(v) for v in last.groups())))
-    out["reported"] = reported
-    return out
-
-
-QUEUE_LINE = re.compile(r"raster queue: (\d+) draws queued, (\d+) waits, (\d+) of them for queued draws, (\d+) draws "
-                        r"waited for a slot; check: (\d+) stages compared, (\d+) changed, (\d+) passed over")
-QUEUE_KEYS = ("draws queued", "waits", "waits for queued draws", "waits for a slot", "stages compared",
-              "stages changed", "stages passed over")
-
-
-def queue_counts(run_dir):
-    """The software path's draw queue (graphics_raster.c, on by
-    default; HALO2_PORT_RASTER_QUEUE=notes or
-    check prints a line of counts every 4,096 waits): the last counts the
-    run printed, or None when it printed none."""
-    last = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("raster queue:"):
-                    m = QUEUE_LINE.search(line)
-                    if m:
-                        last = m
-    if not last:
-        return None
-    return dict(zip(QUEUE_KEYS, (int(v) for v in last.groups())))
-
-
-PIPE_LINE = re.compile(r"raster pipe: (\d+) draws handed to (\d+) bands \((\d+) threads\), (\d+) of them with nothing "
-                       r"to draw; (\d+) waited for earlier draws whose memory they met; (\d+) "
-                       r"bands' draws drawn; check: (\d+) queued draws whose fog colour")
-PIPE_KEYS = ("draws handed over", "bands", "threads", "draws with nothing to draw", "waits for earlier draws",
-             "bands' draws", "fog colour changed while queued")
-PIPE_CHECK_LINE = re.compile(r"raster pipe check: (\d+) stages compared, (\d+) changed while drawn, (\d+) passed over "
-                             r".*waits by what was met: (\d+) writes laid out another way, (\d+) reads of what the "
-                             r"draw writes, (\d+) writes of what the draw reads")
-PIPE_CHECK_KEYS = ("stages compared", "stages changed", "stages passed over", "met: writes laid out another way",
-                   "met: reads of what the draw writes", "met: writes of what the draw reads")
-
-
-def pipe_counts(run_dir):
-    """The software path's band pipeline (graphics_raster.c,
-    HALO2_PORT_RASTER_PIPE; its line printed with the queue's notes, and
-    with HALO2_PORT_RASTER_PIPE=check a line of its check's counts): the
-    last counts the run printed (the check's keys only when it printed
-    them), or None when it printed none."""
-    last = last_check = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("raster pipe: "):
-                    m = PIPE_LINE.search(line)
-                    if m:
-                        last = m
-                elif line.startswith("raster pipe check: ") and "stages compared" in line:
-                    m = PIPE_CHECK_LINE.search(line)
-                    if m:
-                        last_check = m
-    if not last:
-        return None
-    got = dict(zip(PIPE_KEYS, (int(v) for v in last.groups())))
-    if last_check:
-        got.update(zip(PIPE_CHECK_KEYS, (int(v) for v in last_check.groups())))
-    return got
-
-
-LIST_LINE = re.compile(r"raster list: mode (\d+), (\d+) times a band was left waiting, (\d+) opened by the end of what it "
-                       r"waited for; (\d+) times a drawing thread slept, (\d+) were called")
-LIST_KEYS = ("mode", "times a band was left waiting", "bands opened by the end of what they waited for",
-             "times a drawing thread slept", "drawing threads called")
-
-
-def list_counts(run_dir):
-    """The bands that wait and the threads that are called
-    (graphics_raster.c, HALO2_PORT_RASTER_LIST, with the queue's notes): the
-    last counts the run printed, or None when it printed none."""
-    last = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                last = (LIST_LINE.search(line) if line.startswith("raster list: ") else None) or last
-    return dict(zip(LIST_KEYS, (int(v) for v in last.groups()))) if last else None
-
-
-AHEAD_LINE = re.compile(r"raster pipe ahead: (\d+) of (\d+) draws set up by another thread than the queue's")
-CALLS_LINE = re.compile(r"raster queue calls: (\d+) clears queued, (\d+) copies; (\d+) waits for some memory alone, "
-                        r"(\d+) of them for queued draws on it, (\d+) queued draws left undrawn by them")
-STACKS_LINE = re.compile(r"raster threads: (\d+) started, (\d+) of them with a fault stack of the runtime's")
-AHEAD_KEYS = ("draws set up by another thread", "draws handed over")
-CALLS_KEYS = ("clears queued", "copies queued", "waits for some memory alone", "of them for queued draws on it",
-              "queued draws left undrawn by them")
-STACKS_KEYS = ("threads started", "threads with a fault stack")
-
-
-def ahead_counts(run_dir):
-    """The set-up ahead (graphics_raster.c, HALO2_PORT_RASTER_AHEAD:
-    a queued draw's plan, machine code, triangle list and bands made by
-    whichever of the pipeline's threads has no band to draw, the queue's
-    thread only handing the draws over in order), the calls taken in the
-    queue's order (clears, copies of a target, waits for some memory
-    alone) and the stage's threads with the runtime's fault stack; three
-    lines printed with the queue's notes. The last counts the run printed
-    of each line that was there, or None when it printed none of them."""
-    last = {}
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                for start, pattern, keys in (("raster pipe ahead: ", AHEAD_LINE, AHEAD_KEYS),
-                                             ("raster queue calls: ", CALLS_LINE, CALLS_KEYS),
-                                             ("raster threads: ", STACKS_LINE, STACKS_KEYS)):
-                    if line.startswith(start):
-                        m = pattern.search(line)
-                        if m:
-                            last[keys] = m
-    if not last:
-        return None
-    got = {}
-    for keys, m in last.items():
-        got.update(zip(keys, (int(v) for v in m.groups())))
-    return got
-
-
-FOLLOW_LINE = re.compile(r"raster pipe follow: mode (\d+), (\d+) of (\d+) drawing threads at work \((\d+) at least, "
-                         r"(\d+) at most, (\d+) hundredths on average\); (\d+) looks: (\d+) put more to work, "
-                         r"(\d+) fewer, (\d+) none, (\d+) found the threads asleep; the threads were awake (\d+) ms "
-                         r"and (\d+) ms of that without a processor")
-FOLLOW_KEYS = ("mode", "threads at work", "threads started", "least at work", "most at work",
-               "mean at work in hundredths", "looks", "looks that put more to work", "looks that put fewer to work",
-               "looks that changed nothing", "looks that found the threads asleep", "ms awake",
-               "ms awake without a processor")
-FLIGHT_LINE = re.compile(r"raster pipe flight: (\d+) draws in flight at most, (\d+) in the queue at most")
-FLIGHT_KEYS = ("draws in flight at most", "draws in the queue at most")
-
-
-def follow_counts(run_dir):
-    """The drawing threads at work (graphics_raster.c,
-    HALO2_PORT_RASTER_FOLLOW: as many threads started as the host has
-    processors, those past the sixteenth at work only while the threads at
-    work get a processor nearly whenever they are ready to run), one line
-    printed with the queue's notes. The last line's counts, with the
-    threads at work at each line the run printed under "at work, line by
-    line" (how the count moved through the run), and the draws in flight
-    and in the queue at most when the run printed that line (the second
-    of the round's lines); or None for a run that printed no such line."""
-    last, moved, flight = None, [], None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("raster pipe follow: "):
-                    m = FOLLOW_LINE.search(line)
-                    if m:
-                        last = m
-                        moved.append(int(m.group(2)))
-                elif line.startswith("raster pipe flight: "):
-                    m = FLIGHT_LINE.search(line)
-                    if m:
-                        flight = m
-    if not last:
-        return None
-    got = dict(zip(FOLLOW_KEYS, (int(v) for v in last.groups())))
-    got["at work, line by line"] = moved
-    if flight:
-        got.update(zip(FLIGHT_KEYS, (int(v) for v in flight.groups())))
-    return got
-
-
-def follow_lines(follow):
-    """The table section of follow_counts' counts."""
-    lines = ["## The drawing threads at work and the draws in flight", "",
-             "As many drawing threads are started as the host has processors (32 at most), and those past the "
-             "sixteenth are at work only while the threads at work get a processor nearly whenever they are ready "
-             "to run (HALO2_PORT_RASTER_FOLLOW; mode 0 a fixed count, 1 following, 2 the test's cycle); the draws "
-             "in flight at once are HALO2_PORT_RASTER_FLIGHT's. The last counts the run printed with the queue's "
-             "notes:", "",
-             "| Count | Value |", "| --- | --- |"]
-    for k in FOLLOW_KEYS:
-        if k == "mean at work in hundredths":
-            lines.append("| Mean at work | %.2f |" % (follow[k] / 100.0))
+        check = checks.setdefault(m.group(1), ["none yet", 0, ""])
+        if m.group(2)[:1].isdigit():
+            check[0] = m.group(2)
         else:
-            lines.append("| %s | %d |" % (k[0].upper() + k[1:], follow[k]))
-    for k in FLIGHT_KEYS:
-        if k in follow:
-            lines.append("| %s | %d |" % (k[0].upper() + k[1:], follow[k]))
-    lines.append("")
-    if follow["ms awake"]:
-        lines.append("The drawing threads had no processor %.1f%% of the time they were awake." % (
-            100.0 * follow["ms awake without a processor"] / follow["ms awake"]))
-    moved = follow["at work, line by line"]
-    if len(moved) > 40:
-        step = (len(moved) + 39) // 40
-        moved = moved[::step]
-    lines.append("Threads at work at the notes' lines, first to last%s: %s." % (
-        "" if len(moved) == len(follow["at work, line by line"]) else " (%d of %d lines)" % (
-            len(moved), len(follow["at work, line by line"])), " ".join(str(v) for v in moved)))
-    lines.append("")
-    return lines
+            check[1] += 1
+            check[2] = check[2] or m.group(2)
+    return checks
 
 
-CULL_LINE = re.compile(r"raster cull: mode (\d+), (\d+) triangles left out at the assembly; check: (\d+) compared at "
-                       r"the cull, (\d+) of them not dropped as they were")
-CULL_KEYS = ("mode", "triangles left out at the assembly", "triangles compared at the cull",
-             "triangles not dropped as they were")
-CULL_CHECK_LINE = re.compile(r"graphics: raster cull check: (?:at the end, )?(\d+) triangles the assembly would leave "
-                             r"out, (\d+) of them not dropped by the cull as they were")
-
-
-def cull_counts(run_dir):
-    """The cull at the assembly (graphics_triangles.c,
-    HALO2_PORT_RASTER_CULL: a triangle the cull would drop, which no cut
-    before the cull can touch, is left out as the list is put together),
-    one line printed with the queue's notes; and, in a run under the cull's check, the
-    check's own last line (the triangles the assembly would leave out,
-    and how many of them the cull did not drop as they were). The last
-    line's counts of each, or None for a run that printed neither."""
-    last = check = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("raster cull: "):
-                    m = CULL_LINE.search(line)
-                    if m:
-                        last = m
-                elif line.startswith("graphics: raster cull check: "):
-                    m = CULL_CHECK_LINE.search(line)
-                    if m:
-                        check = m
-    if not last and not check:
-        return None
-    got = {}
-    if last:
-        got.update(zip(CULL_KEYS, (int(v) for v in last.groups())))
-    if check:
-        got["check: triangles the assembly would leave out"] = int(check.group(1))
-        got["check: of them not dropped by the cull as they were"] = int(check.group(2))
-    return got
-
-
-def cull_lines(cull):
-    """The table section of cull_counts' counts."""
-    lines = ["## The cull at the assembly", "",
-             "A triangle the cull would drop, and that no cut before the cull can touch, is left out as the draw's "
-             "list is put together (HALO2_PORT_RASTER_CULL; mode 0 off, 1 on, 2 the check: every triangle put "
-             "together, the ones mode 1 would leave out looked for among those the cull drops). The last counts the "
-             "run printed:", "",
-             "| Count | Value |", "| --- | --- |"]
-    for k in CULL_KEYS + ("check: triangles the assembly would leave out",
-                          "check: of them not dropped by the cull as they were"):
-        if k in cull:
-            lines.append("| %s | %d |" % (k[0].upper() + k[1:], cull[k]))
-    lines.append("")
-    return lines
-
-
-ORDER_LINE = re.compile(r"raster visibility: (\d+) tests' draws queued with their counts to come, (\d+) waits for their "
-                        r"counts; check: (\d+) counts compared, (\d+) different; (\d+) swizzled targets' rows queued")
-ORDER_KEYS = ("visibility tests' draws queued", "waits for their counts", "check: counts compared",
-              "check: counts different", "swizzled targets' rows queued")
-PASSES_LINE = re.compile(r"raster passes: (\d+) draws whose bands wait for rows alone, (\d+) times a band was found "
-                         r"waiting")
-PASSES_KEYS = ("draws whose bands wait for rows alone", "times a band was found waiting")
-
-
-def order_counts(run_dir):
-    """The device's own steps in the queue's order
-    (graphics_raster.c, with the queue's notes): the visibility tests'
-    draws queued with their counts to come, the waits for such a count,
-    the check's counts compared and different
-    (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets'
-    copies into rows queued; and, from the line after it, the full-screen
-    passes that follow the bands of the draw before (left out for a run
-    that printed no such line). The last lines' counts, or None for a run
-    that printed none."""
-    last = passes = None
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                m = ORDER_LINE.search(line) if "raster visibility: " in line else None
-                if m:
-                    last = m
-                m = PASSES_LINE.search(line) if "raster passes: " in line else None
-                if m:
-                    passes = m
-    if not last:
-        return None
-    counts = dict(zip(ORDER_KEYS, (int(v) for v in last.groups())))
-    if passes:
-        counts.update((k, int(v)) for k, v in zip(PASSES_KEYS, passes.groups()))
-    return counts
-
-
-def order_lines(order):
-    """The table section of order_counts' counts."""
-    lines = ["## The device's steps in the queue's order", "",
-             "What the device's thread once waited for every queued draw to do, queued like a draw instead: a visibility "
-             "test's draw, its pixel count given later, and a swizzled target's copy into rows and back. And the "
-             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone. The last "
-             "counts the run printed:", "",
-             "| Count | Value |", "| --- | --- |"]
-    for k in order:
-        lines.append("| %s | %d |" % (k[0].upper() + k[1:], order[k]))
-    lines.append("")
-    return lines
-
-
-WAITS_LINE = re.compile(r"raster waits: (\d+) ms since the queue began; the device's thread waited (\d+) ms for every "
-                        r"queued draw, (\d+) ms for some memory's draws, (\d+) ms for a free slot")
-WAITS_KEYS = ("ms since the queue began", "the device's thread: every queued draw",
-              "the device's thread: some memory's draws", "the device's thread: a free slot")
-# (the line goes on: the hand-overs each of two ways of telling draws apart spared a wait or let wait for
-# an earlier draw: a depth buffer only tested, counted as read; writes in
-# the same rows, from the same start with the same pitch, laid out alike)
-WAITS_MORE = re.compile(r"; a depth buffer only tested, read: (\d+) waits "
-                        r"spared, (\d+) shortened(?:; writes in the same rows, alike: (\d+) waits spared, (\d+) "
-                        r"shortened)?")
-WAITS_MORE_KEYS = ("spared", "shortened", "rows spared", "rows shortened")
-
-
-def wait_counts(run_dir):
-    """The waits' wall time (graphics_raster.c, with the queue's
-    notes): each line's numbers, in the run's order, as dicts of
-    WAITS_KEYS (the ms since the queue began, then the ms the device's
-    thread waited for every queued draw, for some memory's draws and for a
-    free slot, all summed from the queue's start); [] for a run with
-    none."""
-    rows = []
-    for name in ("run.out", "run.txt"):
-        path = os.path.join(run_dir, name)
-        if not os.path.exists(path):
-            continue
-        with open(path, errors="replace") as f:
-            for line in f:
-                if line.startswith("raster waits: "):
-                    m = WAITS_LINE.search(line)
-                    if m:
-                        row = dict(zip(WAITS_KEYS, (int(v) for v in m.groups())))
-                        more = WAITS_MORE.search(line)
-                        if more:
-                            row.update((k, int(v)) for k, v in zip(WAITS_MORE_KEYS, more.groups()) if v is not None)
-                        rows.append(row)
-        if rows:
-            break
-    return rows
-
-
-def wait_lines(rows, span=None):
-    """The table section of wait_counts' lines: over the span (seconds,
-    told by the ms since the queue began, which starts with the run's
-    first draw, within its first seconds) from the first line in it to the
-    last, or over the whole run from the queue's start to the last line;
-    each wait's milliseconds and their share of that wall time."""
-    if not rows:
+def check_lines(checks):
+    """The checks' section of the table."""
+    if not checks:
         return []
-    first, last = None, rows[-1]
-    if span:
-        inside = [r for r in rows if span[0] * 1000.0 <= r[WAITS_KEYS[0]] <= span[1] * 1000.0]
-        if len(inside) >= 2:
-            first, last = inside[0], inside[-1]
-    base = dict((k, 0) for k in WAITS_KEYS + WAITS_MORE_KEYS) if first is None else first
-    wall = last[WAITS_KEYS[0]] - base[WAITS_KEYS[0]]
-    lines = ["## The waits", "",
-             "The wall time the device's thread spent in the waits that waited, drawing meanwhile (the queue's "
-             "notes; the clock read only around such a wait), %s: %.1f s." % (
-                 "over the span, from the notes' line at %.1f s since the queue began to the one at %.1f s" % (
-                     base[WAITS_KEYS[0]] / 1000.0, last[WAITS_KEYS[0]] / 1000.0) if first is not None else
-                 "over the run, from the queue's start to its last notes' line", wall / 1000.0), "",
-             "| Wait | Milliseconds | Share of the wall time |", "| --- | --- | --- |"]
-    more = all(k in last and k in base for k in WAITS_MORE_KEYS[:2])
-    for k in WAITS_KEYS[1:]:
-        ms = last[k] - base[k]
-        lines.append("| %s | %d | %s |" % (k[0].upper() + k[1:], ms, "%.1f%%" % (100.0 * ms / wall) if wall > 0 else "-"))
-    lines.append("")
-    if more:
-        lines += ["Hand-overs that a depth buffer the draw only tests, counted as read and not written, spared a wait: "
-                  "%d; let wait for an earlier draw: %d." % (last["spared"] - base["spared"],
-                                                              last["shortened"] - base["shortened"]), ""]
-    if all(k in last and k in base for k in WAITS_MORE_KEYS[2:]):
-        lines += ["Hand-overs that writes in the same rows (memory in rows from the same start with the same pitch), "
-                  "counted as laid out alike whatever their sizes and formats, spared a wait: %d; let wait for an "
-                  "earlier draw: %d." % (last["rows spared"] - base["rows spared"],
-                                         last["rows shortened"] - base["rows shortened"]), ""]
+    return ["## The drawing's checks", "",
+            "What each check counted last. Nothing may differ.", "",
+            "| Check | Its last counts | Differences described |", "| --- | --- | --- |"] + [
+                "| %s | %s | %s |" % (name, counts, "%d, the first: %s" % (told, first) if told else "0")
+                for name, (counts, told, first) in sorted(checks.items())] + [""]
+
+
+# the queue's notes (HALO2_PORT_RASTER_QUEUE=notes or check): a line for each subject, each count behind its name
+NOTE_LINE = re.compile(r"raster notes, ([^:]+): (.*)")
+NOTE_COUNT = re.compile(r"([^,]+?) (\d+)(?:, |$)")
+NOTE_CLOCK = ("waits of the device's thread", "ms since the queue began")
+
+
+def read_notes(run_dir):
+    """The queue's notes in a run's log, printed now and then: a {subject: {count: number}} for each time."""
+    times = []
+    for line in run_log(run_dir):
+        m = NOTE_LINE.search(line)
+        if m:
+            if not times or m.group(1) in times[-1]:
+                times.append({})
+            times[-1][m.group(1)] = {name: int(number) for name, number in NOTE_COUNT.findall(m.group(2))}
+    return times
+
+
+def note_shares(counts):
+    """What the notes' times say in shares: where the device's thread and the drawing threads had to wait."""
+    waits, threads = counts.get(NOTE_CLOCK[0], {}), counts.get("threads", {})
+    lines, whole = [], waits.get(NOTE_CLOCK[1])
+    if whole:
+        lines.append("The device's thread waited, drawing meanwhile, for %s." % ", for ".join(
+            "%s %.1f%% of the time" % (name[len("ms waited for "):], 100.0 * ms / whole)
+            for name, ms in waits.items() if name.startswith("ms waited for ")))
+    if threads.get("ms awake"):
+        lines.append("The drawing threads had no processor %.1f%% of the time they were awake." % (
+            100.0 * threads["ms awake without a processor"] / threads["ms awake"]))
     return lines
+
+
+def note_lines(times, span=None):
+    """The notes' section of the table: the last time's counts, or with SPAN (seconds) what was added to each between the
+    first and the last time in it. The clock is the queue's, which begins with the run's first draws."""
+    if not times:
+        return []
+    said, last = "at the run's last notes", times[-1]
+    counts = last
+    if span:
+        inside = [t for t in times if span[0] * 1000.0 <= t.get(NOTE_CLOCK[0], {}).get(NOTE_CLOCK[1], -1) <= span[1] * 1000.0]
+        if len(inside) < 2:
+            return []
+        first, last = inside[0], inside[-1]
+        counts = {subject: {name: number - first.get(subject, {}).get(name, 0) for name, number in of.items()}
+                  for subject, of in last.items()}
+        said = "added between %.1f and %.1f s after the queue began" % tuple(
+            t[NOTE_CLOCK[0]][NOTE_CLOCK[1]] / 1000.0 for t in (first, last))
+    lines = ["## The queue's notes", "", "| Subject | Count | The number %s |" % said, "| --- | --- | --- |"]
+    for subject, of in counts.items():
+        lines += ["| %s | %s | %d |" % (subject, name, number) for name, number in of.items()]
+    return lines + [""] + note_shares(counts) + [""]
 
 
 def scene_summary(run_dir, image, draws, tolerance=0.02, every=2.0):
@@ -1289,13 +794,12 @@ def span_summary(d, span):
 
 
 CENSUS_FIELDS = ("processor ms", "share", "draws", "triangles", "rectangle", "shaded", "written", "depth out",
-                 "stencil out", "alpha out", "through 1/w", "level of detail a pixel", "ns a shaded pixel", "wall ms",
-                 "shape")
+                 "stencil out", "alpha out", "through 1/w", "level of detail a pixel", "ns a shaded pixel", "shape")
 
 
 def read_census(run_dir):
     """The draws' census a run wrote (--census: HALO2_PORT_RASTER_CENSUS,
-    graphics_raster.c: one line for each shape of draw, the costliest
+    graphics_census.c: one line for each shape of draw, the costliest
     first, rewritten every two seconds), as a list of dicts, or None when
     the run has none."""
     path = os.path.join(run_dir, "census.tsv")
@@ -1316,7 +820,7 @@ def read_census(run_dir):
                         row[key] = value
                     elif key == "share":
                         row[key] = float(value.rstrip("%"))
-                    elif key in ("processor ms", "ns a shaded pixel", "wall ms"):
+                    elif key in ("processor ms", "ns a shaded pixel"):
                         row[key] = float(value)
                     else:
                         row[key] = int(value)
@@ -1324,46 +828,6 @@ def read_census(run_dir):
                 continue
             rows.append(row)
     return rows
-
-
-CENSUS_THREADS = re.compile(
-    r"^# drawing threads: shared draws (\d+), drawn alone for their triangles' box (\d+), "
-    r"(?:bands|threads) woken (\d+), "
-    r"the drawing thread's wall ms in (?:its own bands|the bands it took) ([0-9.]+) and waiting for the others ([0-9.]+)"
-    r"(?:, its processor ms in the draws drawn alone for their box ([0-9.]+))?")
-
-
-def census_threads(run_dir):
-    """The census file's line on the drawing threads as a whole
-    (graphics_raster.c): the draws shared between the threads, the draws
-    drawn by the drawing thread alone because their triangles' box is
-    small, the threads woken for shared draws, the drawing thread's wall
-    time in the bands it took and waiting for the other threads after
-    them, and its processor time in the draws it drew alone (None in a
-    census without it); None when the census has no such line (the
-    round's first images wrote "bands woken" and "its own bands")."""
-    path = os.path.join(run_dir, "census.tsv")
-    if not os.path.exists(path):
-        return None
-    with open(path, errors="replace") as f:
-        for line in f:
-            m = CENSUS_THREADS.match(line)
-            if m:
-                return {"shared": int(m.group(1)), "alone for the box": int(m.group(2)), "woken": int(m.group(3)),
-                        "own bands ms": float(m.group(4)), "waiting ms": float(m.group(5)),
-                        "alone ms": float(m.group(6)) if m.group(6) else None}
-    return None
-
-
-def census_threads_lines(t):
-    """The drawing threads' line as the table's lines."""
-    return ["The drawing threads (the whole run): %d draws shared, %d drawn by the drawing thread alone for their "
-            "triangles' small box, %d threads woken for the shared draws (%.1f a draw); the drawing thread's wall "
-            "time in the bands it took %.1f s, waiting for the other threads after them %.1f s." % (
-                t["shared"], t["alone for the box"], t["woken"], t["woken"] / float(t["shared"]) if t["shared"] else 0.0,
-                t["own bands ms"] / 1000.0, t["waiting ms"] / 1000.0) +
-            (" Its processor time in the draws it drew alone for their box: %.1f s." % (t["alone ms"] / 1000.0)
-             if t.get("alone ms") is not None else ""), ""]
 
 
 def census_groups(rows):
@@ -1386,7 +850,7 @@ def census_lines(rows, top=12):
     total = sum(r["processor ms"] for r in rows)
     shaded = sum(r["shaded"] for r in rows)
     lines = ["## Draws by shape (--census)", "",
-             "Every draw the software rasteriser drew, counted under its shape (the target, the write mask, the "
+             "Every draw that went through the queue, counted under its shape (the target, the write mask, the "
              "pixel program's stages, each texture stage's mode, texel kind, filters and layout, the blend, the "
              "tests); processor time of all its drawing threads: %d shapes, %.1f processor-seconds, %d draws, "
              "%d pixels shaded (%.0f ns a shaded pixel)." % (
@@ -1473,6 +937,7 @@ def slowest_lines(name, rows):
 OWNERS = [
     ("software pixel stage", "port, the drawing (the raster and the pixel stage)"),
     ("software raster stage", "port, the drawing (the raster and the pixel stage)"),
+    ("software drawing's queue", "port, the drawing (the raster and the pixel stage)"),
     ("vertex stage", "port, the graphics device (port/graphics, other files)"),
     ("Vulkan backend", "port, the graphics device (port/graphics, other files)"),
     ("shader words", "port, the graphics device (port/graphics, other files)"),
@@ -1777,170 +1242,11 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
                 if re.search(r"software path|drawing backend|backend's pixel stage|draws|frame", line):
                     lines.append("    " + line.rstrip("\n")[:160])
         lines.append("")
-    checked = plan_check(run_dir)
-    if checked:
-        lines.append("## The pixel plan's check (HALO2_PORT_PIXEL_PLAN=check)")
-        lines.append("")
-        lines.append("Each pixel shaded by the draw's compiled pixel program and by the interpreter, compared bit for bit "
-                     "(the last counts the run printed):")
-        lines.append("")
-        lines.append("| Draws | Pixels shaded both ways | Different (colour, level of detail, alpha test and blend) | "
-                     "Pixels' bytes compared | Different | Differences reported |")
-        lines.append("| --- | --- | --- | --- | --- | --- |")
-        lines.append("| %d | %d | %d (%d, %d, %d) | %d | %d | %d |" % (
-            checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
-            checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
-        lines.append("")
-    wide = wide_check(run_dir)
-    if wide:
-        lines.append("## The check of the pixels side by side (HALO2_PORT_PIXEL_WIDE=check)")
-        lines.append("")
-        lines.append("Each band of a draw whose spans go side by side drawn that way and by the steps before it, its "
-                     "bytes, its pixels and its counts compared (the last counts the run printed):")
-        lines.append("")
-        lines.append("| Bands drawn both ways | Different | Pixels written | Differences reported |")
-        lines.append("| --- | --- | --- | --- |")
-        lines.append("| %d | %d | %d | %d |" % (wide["bands"], wide["different"], wide["pixels"], wide["reported"]))
-        lines.append("")
-    levels = span_levels(run_dir)
-    if levels:
-        lines.append("## The spans' levels of detail at once")
-        lines.append("")
-        lines.append("The spans whose levels of detail were worked out at once, a pixel a lane, and those redone pixel "
-                     "by pixel because a value was not a number (the last counts the run printed; the check above "
-                     "compares every pixel's levels either way):")
-        lines.append("")
-        lines.append("| Spans worked out at once | Redone pixel by pixel |")
-        lines.append("| --- | --- |")
-        lines.append("| %d | %d |" % (levels["spans"], levels["redone"]))
-        lines.append("")
-    coded = code_check(run_dir)
-    if coded:
-        lines.append("## The combiners' machine code's check (HALO2_PORT_PIXEL_CODE=check)")
-        lines.append("")
-        lines.append("Each span of pixels run both through the draw's machine code and through the combiners' C, from "
-                     "the same registers, compared bit for bit (the last counts the run printed):")
-        lines.append("")
-        lines.append("| Draws with code | Draws left to the combiners | Spans run both ways | Different |")
-        lines.append("| --- | --- | --- | --- |")
-        lines.append("| %d | %d | %d | %d |" % (coded["draws"], coded["left"], coded["spans"], coded["different"]))
-        lines.append("")
-    setup = setup_check(run_dir)
-    if setup:
-        lines.append("## The triangles' setup check (HALO2_PORT_RASTER_SETUP=check)")
-        lines.append("")
-        lines.append("Each triangle's corner steps, texture planes, level-of-detail planes and levels worked out both "
-                     "the round's way and the way before it, compared bit for bit (the last counts the run printed; "
-                     "redone: the four-lane form handed the triangle back for a value that was not a number):")
-        lines.append("")
-        lines.append("| Part | Compared | Different | Redone one at a time |")
-        lines.append("| --- | --- | --- | --- |")
-        if "steps" in setup:
-            lines.append("| corner steps | %d | %d | - |" % (setup["steps"], setup["steps different"]))
-            lines.append("| texture planes | %d | %d | %d |" % (setup["texture planes"], setup["texture planes different"],
-                                                              setup["texture planes redone"]))
-            lines.append("| level-of-detail planes | %d | %d | %d |" % (setup["lod planes"], setup["lod planes different"],
-                                                                      setup["lod planes redone"]))
-        if "levels" in setup:
-            lines.append("| triangles' levels (%d stages' logarithms left out) | %d | %d | - |" % (
-                setup["logarithms left out"], setup["levels"], setup["levels different"]))
-        lines.append("")
-    band = band_check(run_dir)
-    if band:
-        lines.append("## The band walk's check (HALO2_PORT_RASTER_BAND=check)")
-        lines.append("")
-        lines.append("The band walk's forms against the forms before them, compared (the last counts the run printed):")
-        lines.append("")
-        lines.append("| Part | Compared | Different |")
-        lines.append("| --- | --- | --- |")
-        lines.append("| shared draws' triangles: the list's corner steps, area and box | %d | %d |" % (
-            band["triangles"], band["triangles different"]))
-        lines.append("| bands' tests of a triangle's rows | %d | %d |" % (band["row tests"], band["row tests different"]))
-        lines.append("| pixels' depth and stencil tests | %d | %d |" % (band["pixel tests"], band["pixel tests different"]))
-        lines.append("| triangles' part planes | %d | %d |" % (band["part planes"], band["part planes different"]))
-        if "bands' bits" in band:
-            lines.append("| bands' bits of a triangle, against the pixels its edges keep | %d | %d |" %
-                         (band["bands' bits"], band["bands' bits different"]))
-        lines.append("| columns inside trimmed rows (different: not kept by the edges; %d rows trimmed, %d columns left "
-                     "out) | %d | %d |" % (band["rows trimmed"], band["columns trimmed"], band["columns inside"],
-                                          band["columns inside not kept"]))
-        lines.append("")
-    queue = queue_counts(run_dir)
-    if queue:
-        lines.append("## The draw queue (HALO2_PORT_RASTER_QUEUE=notes or check)")
-        lines.append("")
-        lines.append("The software path's draws queued behind the device's thread (the last counts the run printed; "
-                     "under the check, each queued draw's texture stages compared when it is drawn):")
-        lines.append("")
-        lines.append("| Draws queued | Waits | of them for queued draws | Draws that waited for a slot | Stages compared "
-                     "| Changed | Passed over (fed by a queued draw) |")
-        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
-        lines.append("| %s |" % " | ".join(str(queue[k]) for k in QUEUE_KEYS))
-        lines.append("")
-    pipe = pipe_counts(run_dir)
-    if pipe:
-        lines.append("## The band pipeline (HALO2_PORT_RASTER_PIPE)")
-        lines.append("")
-        lines.append("The queued draws handed to the bands, each band drawing its draws in order (the last counts the "
-                     "run printed with the queue's notes):")
-        lines.append("")
-        lines.append("| " + " | ".join(k[0].upper() + k[1:] for k in PIPE_KEYS) + " |")
-        lines.append("| " + " | ".join("---" for _ in PIPE_KEYS) + " |")
-        lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_KEYS))
-        lines.append("")
-        if "stages compared" in pipe:
-            lines.append("Its check (HALO2_PORT_RASTER_PIPE=check): each draw's stages hashed when the bands got it "
-                         "and when it was done, and the waits by what the draw met:")
-            lines.append("")
-            lines.append("| " + " | ".join(k[0].upper() + k[1:] for k in PIPE_CHECK_KEYS) + " |")
-            lines.append("| " + " | ".join("---" for _ in PIPE_CHECK_KEYS) + " |")
-            lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_CHECK_KEYS))
-            lines.append("")
-    waiting = list_counts(run_dir)
-    if waiting:
-        lines += ["## The bands that wait and the threads that are called (HALO2_PORT_RASTER_LIST)", "",
-                  "A band whose next draw waits for an earlier one is left until that one's end opens it, and a drawing "
-                  "thread sleeps until there is something for it (the last counts the run printed with the queue's "
-                  "notes; mode 1 this, 0 the hand-over that waits):", "",
-                  "| " + " | ".join(k[0].upper() + k[1:] for k in LIST_KEYS) + " |",
-                  "| " + " | ".join("---" for _ in LIST_KEYS) + " |",
-                  "| %s |" % " | ".join(str(waiting[k]) for k in LIST_KEYS), ""]
-    ahead = ahead_counts(run_dir)
-    if ahead:
-        lines.append("## The set-up ahead and the calls in the queue's order")
-        lines.append("")
-        lines.append("A queued draw's set-up made by a thread with no band to draw (HALO2_PORT_RASTER_AHEAD), the "
-                     "clears, target copies and waits for some memory alone taken in the queue's order, and the "
-                     "stage's threads with the runtime's fault stack (the last counts the run printed with the "
-                     "queue's notes):")
-        lines.append("")
-        lines.append("| Count | Value |")
-        lines.append("| --- | --- |")
-        for keys in (AHEAD_KEYS, CALLS_KEYS, STACKS_KEYS):
-            for k in keys:
-                if k in ahead:
-                    lines.append("| %s | %d |" % (k[0].upper() + k[1:], ahead[k]))
-        if ahead.get("draws handed over"):
-            lines.append("")
-            lines.append("%.1f%% of the draws handed over were set up by another thread than the queue's." % (
-                100.0 * ahead["draws set up by another thread"] / ahead["draws handed over"]))
-        lines.append("")
-    follow = follow_counts(run_dir)
-    if follow:
-        lines += follow_lines(follow)
-    cull = cull_counts(run_dir)
-    if cull:
-        lines += cull_lines(cull)
-    order = order_counts(run_dir)
-    if order:
-        lines += order_lines(order)
-    lines += wait_lines(wait_counts(run_dir), span)
+    lines += check_lines(read_checks(run_dir))
+    lines += note_lines(read_notes(run_dir), span)
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
-    threads_line = census_threads(run_dir)
-    if threads_line:
-        lines += census_threads_lines(threads_line)
     text = "\n".join(lines)
     with open(os.path.join(run_dir, out_name + ".md"), "w") as f:
         f.write(text)
@@ -1949,8 +1255,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
     data = {"settings": settings, "header": header, "windows": per_window, "slices": per_slice,
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
-            "plan check": checked, "code check": coded, "census": census, "census threads": threads_line,
-            "setup check": setup, "band check": band}
+            "checks": read_checks(run_dir), "census": census}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text

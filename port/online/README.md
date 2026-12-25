@@ -36,7 +36,7 @@ the network is in the folders it makes for a player:
     python3 port/link/player_folder.py --linux FOLDER --windows OTHER
 
 **2. Start it.** Linux: double-click `halo2-port` in that folder. Windows:
-double-click `play.cmd`. The first time it asks for the copy of the game: the
+double-click `halo2-port.exe`. The first time it asks for the copy of the game: the
 image of the disc, or `default.xbe` in the folder that holds it and `maps`;
 without the executable no game starts.
 
@@ -65,14 +65,14 @@ others (a second copy on the PC has 31100 to 31106):
 
 **5. Two copies on one PC.** The second needs a place of its own for its
 files, or it says that the game runs already and ends. Copy the port's
-folder, make an empty folder `drives` in the copy, beside the start file,
+folder, make an empty folder `drives` in the copy, beside the program,
 and start both. The second finds ports by itself. Four copies are the most:
 "System Link" in a fifth says that there is no network, until one ends.
 
 **6. When it does not work.** With no network, or in a build made with
 `--no-online-native`, "System Link" answers "Network Problems: we could not
 detect a network connection". When there is only "Create New Game" in the
-list, look at `log.txt` on both PCs: on Windows beside `play.cmd`, on Linux in
+list, look at `log.txt` on both PCs: on Windows beside the program, on Linux in
 `.local/share/halo2-port` in the home folder, or in the terminal it was started
 from. A copy that hears another writes "heard another copy of the game":
 

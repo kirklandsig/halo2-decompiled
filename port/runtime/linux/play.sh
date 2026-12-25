@@ -1,7 +1,7 @@
 #!/bin/sh
 # port/runtime/linux/play.sh: the start file of the game on a Linux PC, for
 # a player who starts it from the file manager or the desktop's menu; the
-# Windows PC's is play.cmd (port/window/demo.py --windows-folder).
+# Windows PC's is play.cmd (port/runtime/windows).
 #
 #     play.sh              the game. The first time it asks for the player's
 #                          own copy of the game, and remembers it

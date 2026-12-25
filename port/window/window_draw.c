@@ -1,0 +1,481 @@
+/* port/window/window_draw.c: where a frame's picture lies in the window, and
+   the frame drawn there by the processor. How large the window is and when a
+   frame is shown is window.c's; the ways of making a window ask here for the
+   picture's place, and draw through port_window_draw where the system or the
+   graphics card does not (window_backend.h).
+
+   The picture is the largest of the frame's shape that the window's inside
+   holds, or of a shape a third wider with HALO2_PORT_WIDESCREEN=1, with which
+   the game draws for a wide screen (port/runtime/console.c). It is centred,
+   with black bars round it. HALO2_PORT_WINDOW_FIT=whole takes the largest whole
+   multiple of the frame instead. HALO2_PORT_WINDOW_FILTER says how a picture
+   that is no whole multiple of the frame is made from it (README.md, "Sharp or
+   smooth pixels"). */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "window_parts.h"
+
+/* the settings: the wide shape, whole multiples alone, and the filter
+   (PORT_WINDOW_NEAREST, _LINEAR or _SHARP) */
+static struct
+{
+	int wide, whole, filter;
+} port_window_view;
+
+void port_window_draw_ask(void)
+{
+	const char *value = port_window_setting("HALO2_PORT_WINDOW_FIT");
+	port_window_view.whole = value && strcmp(value, "whole") == 0;
+	if (value && !port_window_view.whole && strcmp(value, "any") != 0)
+		port_window_note("HALO2_PORT_WINDOW_FIT is not any or whole; the picture is as large as the window holds");
+	port_window_view.wide = port_window_setting_is_on("HALO2_PORT_WIDESCREEN", "the normal picture");
+	value = port_window_setting("HALO2_PORT_WINDOW_FILTER");
+#ifdef __ANDROID__
+	/* a phone's display is hardly ever a whole multiple of the frame */
+	if (!value)
+		value = "sharp";
+#endif
+	port_window_view.filter = PORT_WINDOW_NEAREST;
+	if (value && strcmp(value, "linear") == 0)
+		port_window_view.filter = PORT_WINDOW_LINEAR;
+	else if (value && strcmp(value, "sharp") == 0)
+		port_window_view.filter = PORT_WINDOW_SHARP;
+	else if (value && strcmp(value, "nearest") != 0)
+		port_window_note("HALO2_PORT_WINDOW_FILTER is not nearest, linear or sharp; the nearest pixel");
+}
+
+/* ---- the picture's place ---- */
+
+/* the shape the frame is shown at: its own (square pixels), or a third
+   wider, as a wide television stretches it, 16:9 for the game's 640 x 480 */
+static void port_window_shape(unsigned frame_width, unsigned frame_height, unsigned *across, unsigned *down)
+{
+	*across = port_window_view.wide ? 4 * frame_width : frame_width;
+	*down = port_window_view.wide ? 3 * frame_height : frame_height;
+}
+
+/* the width of a picture of the shape across:down and the given height,
+   to the nearest pixel */
+static unsigned port_window_width_for(unsigned height, unsigned across, unsigned down)
+{
+	return (unsigned)(((unsigned long long)height * across * 2 + down) / (2ull * down));
+}
+
+void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
+	struct port_window_picture *picture)
+{
+	unsigned across, down, width = 0, height = 0;
+	picture->area_width = area_width;
+	picture->area_height = area_height;
+	picture->x = picture->y = picture->width = picture->height = 0;
+	if (!frame_width || !frame_height || !area_width || !area_height)
+		return;
+	port_window_shape(frame_width, frame_height, &across, &down);
+	if (port_window_view.whole)
+	{
+		/* the frame's height times the largest whole factor whose picture
+		   fits; none fits (an area smaller than the frame): any size */
+		unsigned factor = area_height / frame_height;
+		while (factor >= 1 && port_window_width_for(frame_height * factor, across, down) > area_width)
+			factor--;
+		if (factor >= 1)
+		{
+			height = frame_height * factor;
+			width = port_window_width_for(height, across, down);
+		}
+	}
+	if (!height)
+	{
+		if ((unsigned long long)area_width * down <= (unsigned long long)area_height * across)
+		{
+			/* the area is narrower than the shape: bars above and below */
+			width = area_width;
+			height = (unsigned)(((unsigned long long)area_width * down * 2 + across) / (2ull * across));
+		}
+		else
+		{
+			/* wider: bars at the sides */
+			height = area_height;
+			width = port_window_width_for(area_height, across, down);
+		}
+	}
+	if (width < 1)
+		width = 1;
+	if (height < 1)
+		height = 1;
+	if (width > area_width)
+		width = area_width;
+	if (height > area_height)
+		height = area_height;
+	picture->x = (area_width - width) / 2;
+	picture->y = (area_height - height) / 2;
+	picture->width = width;
+	picture->height = height;
+}
+
+void port_window_natural_size(unsigned frame_width, unsigned frame_height, unsigned scale, unsigned *width,
+	unsigned *height)
+{
+	unsigned across, down;
+	port_window_shape(frame_width, frame_height, &across, &down);
+	*height = frame_height * scale;
+	*width = port_window_width_for(*height, across, down);
+}
+
+/* ---- the filter ---- */
+
+const char *port_window_filter_name(void)
+{
+	return port_window_view.filter == PORT_WINDOW_SHARP ? "sharp" :
+		port_window_view.filter == PORT_WINDOW_LINEAR ? "linear" : "nearest";
+}
+
+int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned picture_width,
+	unsigned picture_height, unsigned *factor_x, unsigned *factor_y)
+{
+	unsigned across, down;
+	*factor_x = *factor_y = 1;
+	if (!frame_width || !frame_height || !picture_width || !picture_height || port_window_view.filter == PORT_WINDOW_NEAREST)
+		return PORT_WINDOW_NEAREST;
+	if (port_window_view.filter == PORT_WINDOW_LINEAR)
+		return picture_width == frame_width && picture_height == frame_height ? PORT_WINDOW_NEAREST :
+			PORT_WINDOW_LINEAR;
+	/* sharp: the largest whole factor each way that the picture holds (1
+	   where the picture is smaller than the frame) */
+	across = picture_width / frame_width;
+	down = picture_height / frame_height;
+	if (!across)
+		across = 1;
+	if (!down)
+		down = 1;
+	if (across * frame_width == picture_width && down * frame_height == picture_height)
+		return PORT_WINDOW_NEAREST;
+	if (across == 1 && down == 1)
+		return PORT_WINDOW_LINEAR;
+	*factor_x = across;
+	*factor_y = down;
+	return PORT_WINDOW_SHARP;
+}
+
+/* ---- a pixel of the window ---- */
+
+/* the fourth byte; a word with nothing else in it is a black pixel */
+#define PORT_WINDOW_OPAQUE 0xff000000u
+/* a frame pixel as the window's: blue, green and red as they are, the fourth
+   byte opaque. It is read as one word whose lowest byte comes first in memory,
+   as on every system the port runs on, so the compiler can do several at a
+   time */
+static inline unsigned port_window_pixel(const unsigned char *p)
+{
+	unsigned word;
+	memcpy(&word, p, 4);
+	return word | PORT_WINDOW_OPAQUE;
+}
+
+/* COUNT black pixels, for the bars */
+static void port_window_black(unsigned *to, unsigned count)
+{
+	unsigned x;
+	for (x = 0; x < count; x++)
+		to[x] = PORT_WINDOW_OPAQUE;
+}
+
+/* ---- blended drawing ---- */
+
+/* one picture pixel along an axis: the two frame pixels it is blended
+   from (their numbers along the axis) and the second one's weight in
+   256ths (0: the first alone) */
+struct port_window_tap
+{
+	unsigned first, second, weight;
+};
+
+/* the taps of an axis: count picture pixels from size frame pixels, each
+   frame pixel first repeated factor times (sharp; 1 for linear). A
+   picture pixel's centre i + 1/2 falls at (i + 1/2) * size * factor /
+   count in the magnified frame, whose pixels' centres are at j + 1/2: it
+   is blended from the two magnified pixels whose centres are either side
+   of it, by its distance from each (the place rounded to a 256th of a
+   magnified pixel); before the first centre and after the last, the edge
+   pixel alone. The magnified pixel j is the frame's j / factor. The sums
+   need 64 bits (a picture of 16384 from a magnified frame of 16384) */
+static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
+{
+	unsigned long long magnified = (unsigned long long)size * factor;
+	unsigned i;
+	for (i = 0; i < count; i++)
+	{
+		long long at = (long long)(((2ull * i + 1) * magnified * 256 + count) / (2ull * count)) - 128;
+		unsigned long long first = at < 0 ? 0 : (unsigned long long)at >> 8;
+		unsigned weight = at < 0 ? 0 : (unsigned)(at & 255);
+		unsigned long long second = first + 1;
+		if (first >= magnified - 1)
+		{
+			first = second = magnified - 1;
+			weight = 0;
+		}
+		taps[i].first = (unsigned)(first / factor);
+		taps[i].second = (unsigned)(second / factor);
+		taps[i].weight = taps[i].first == taps[i].second ? 0 : weight;
+	}
+}
+
+/* the blended drawing's tables, kept from one frame to the next while
+   the sizes stay: the columns' and rows' taps (each made for a size, a
+   factor and a count), and two lines of a frame row blended across, each
+   tagged with the frame row it holds during one drawing. A line holds two
+   words a picture pixel: blue and red at 256 times their value (0 to
+   65280) in the low and high halves of the first, green so in the second;
+   blue and red are blended together in one word, as neither half can
+   reach the other */
+static struct
+{
+	struct port_window_tap *columns, *rows;
+	unsigned column_room, row_room;
+	unsigned column_made[3], row_made[3];
+	unsigned *lines[2];
+	unsigned line_room, line_row[2];
+} port_window_smooth;
+
+static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap **taps, unsigned *room,
+	unsigned made[3], unsigned size, unsigned factor, unsigned count)
+{
+	if (*taps && made[0] == size && made[1] == factor && made[2] == count)
+		return *taps;
+	if (count > *room)
+	{
+		struct port_window_tap *more = realloc(*taps, count * sizeof(**taps));
+		if (!more)
+			return NULL;
+		*taps = more;
+		*room = count;
+	}
+	port_window_taps(size, factor, count, *taps);
+	made[0] = size;
+	made[1] = factor;
+	made[2] = count;
+	return *taps;
+}
+
+/* the frame's row blended across into one of the two lines (the one that
+   does not hold the row keep, which the drawing still needs) */
+static const unsigned *port_window_smooth_line(const unsigned char *pixels, unsigned pitch, unsigned row,
+	unsigned keep, unsigned across)
+{
+	const struct port_window_tap *columns = port_window_smooth.columns;
+	const unsigned char *from = pixels + (size_t)row * pitch;
+	unsigned *line;
+	unsigned slot, x;
+	if (port_window_smooth.line_row[0] == row)
+		return port_window_smooth.lines[0];
+	if (port_window_smooth.line_row[1] == row)
+		return port_window_smooth.lines[1];
+	slot = port_window_smooth.line_row[0] == keep ? 1 : 0;
+	line = port_window_smooth.lines[slot];
+	for (x = 0; x < across; x++)
+	{
+		const unsigned char *a = from + 4 * columns[x].first;
+		const unsigned weight = columns[x].weight;
+		const unsigned first_br = (unsigned)a[0] | (unsigned)a[2] << 16;
+		if (!weight)
+		{
+			line[2 * x] = first_br << 8;
+			line[2 * x + 1] = (unsigned)a[1] << 8;
+		}
+		else
+		{
+			const unsigned char *b = from + 4 * columns[x].second;
+			const unsigned second_br = (unsigned)b[0] | (unsigned)b[2] << 16;
+			line[2 * x] = first_br * (256 - weight) + second_br * weight;
+			line[2 * x + 1] = (unsigned)a[1] * (256 - weight) + (unsigned)b[1] * weight;
+		}
+	}
+	port_window_smooth.line_row[slot] = row;
+	return line;
+}
+
+/* room for the two lines of a picture so wide; 0 when it cannot be had */
+static int port_window_smooth_room(unsigned across)
+{
+	int i;
+	if (across <= port_window_smooth.line_room)
+		return 1;
+	for (i = 0; i < 2; i++)
+	{
+		unsigned *line = realloc(port_window_smooth.lines[i], (size_t)across * 2 * sizeof(unsigned));
+		if (!line)
+			return 0;
+		port_window_smooth.lines[i] = line;
+	}
+	port_window_smooth.line_room = across;
+	return 1;
+}
+
+/* a row of the picture from the two lines it lies between, the lower one's
+   weight in 256ths (0: the upper one alone). Each colour is rounded to its
+   byte */
+static void port_window_smooth_row(unsigned *to, const unsigned *upper, const unsigned *lower, unsigned weight, unsigned across)
+{
+	const unsigned other = 256 - weight;
+	unsigned x;
+	if (!weight)
+		for (x = 0; x < across; x++)
+		{
+			const unsigned br = upper[2 * x] + 0x00800080u;
+			to[x] = (br >> 8 & 0xffu) | (br >> 8 & 0xff0000u) | ((upper[2 * x + 1] + 128) & 0xff00u) | PORT_WINDOW_OPAQUE;
+		}
+	else
+		for (x = 0; x < across; x++)
+		{
+			const unsigned up = upper[2 * x], down = lower[2 * x];
+			const unsigned blue = ((up & 0xffffu) * other + (down & 0xffffu) * weight + 32768) >> 16;
+			const unsigned red = ((up >> 16) * other + (down >> 16) * weight + 32768) >> 16;
+			const unsigned green = (upper[2 * x + 1] * other + lower[2 * x + 1] * weight + 32768) >> 16;
+			to[x] = blue | green << 8 | red << 16 | PORT_WINDOW_OPAQUE;
+		}
+}
+
+/* the picture blended (port_window_smoothing's linear or sharp, with its
+   factors) into the area, the bars black: each picture row from the two
+   frame rows its taps name, each blended across once per drawing. 0 when
+   the tables cannot be had (the nearest pixel then draws) */
+static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const unsigned char *pixels,
+	unsigned width, unsigned height, unsigned pitch, const struct port_window_picture *picture, unsigned factor_x,
+	unsigned factor_y)
+{
+	const unsigned area_width = picture->area_width, area_height = picture->area_height;
+	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
+	const struct port_window_tap *columns, *rows;
+	unsigned y;
+	columns = port_window_smooth_taps(&port_window_smooth.columns, &port_window_smooth.column_room,
+		port_window_smooth.column_made, width, factor_x, across);
+	rows = port_window_smooth_taps(&port_window_smooth.rows, &port_window_smooth.row_room,
+		port_window_smooth.row_made, height, factor_y, down);
+	if (!columns || !rows || !port_window_smooth_room(across))
+		return 0;
+	/* a new frame: no line holds a row of it yet */
+	port_window_smooth.line_row[0] = port_window_smooth.line_row[1] = ~0u;
+	for (y = 0; y < area_height; y++)
+	{
+		unsigned *row = (unsigned *)(area + y * area_pitch);
+		const struct port_window_tap *tap;
+		const unsigned *upper, *lower;
+		if (y < top || y >= top + down)
+		{
+			port_window_black(row, area_width);
+			continue;
+		}
+		tap = &rows[y - top];
+		upper = port_window_smooth_line(pixels, pitch, tap->first, tap->second, across);
+		lower = tap->weight ? port_window_smooth_line(pixels, pitch, tap->second, tap->first, across) : NULL;
+		port_window_black(row, left);
+		port_window_smooth_row(row + left, upper, lower, tap->weight, across);
+		port_window_black(row + left + across, area_width - left - across);
+	}
+	return 1;
+}
+
+/* ---- drawing by the nearest pixel ---- */
+
+/* each column of the picture: the byte offset of its frame pixel in a
+   row (kept from one frame to the next while the sizes stay). The sizes
+   are at most 8192 frame pixels and 16384 picture pixels, so the sums
+   stay within 32 bits */
+static const unsigned *port_window_columns(unsigned frame_width, unsigned picture_width)
+{
+	static unsigned *columns;
+	static unsigned room, made_frame, made_picture;
+	unsigned i;
+	if (columns && made_frame == frame_width && made_picture == picture_width)
+		return columns;
+	if (picture_width > room)
+	{
+		unsigned *more = realloc(columns, picture_width * sizeof(unsigned));
+		if (!more)
+			return NULL;
+		columns = more;
+		room = picture_width;
+	}
+	for (i = 0; i < picture_width; i++)
+		columns[i] = 4 * (((2 * i + 1) * frame_width) / (2 * picture_width));
+	made_frame = frame_width;
+	made_picture = picture_width;
+	return columns;
+}
+
+/* a row of the frame with each pixel FACTOR times. 1 to 4 are written out (4: a
+   4K display's scale for the game's frame), in about two thirds of the general
+   loop's time */
+static void port_window_repeat(unsigned *to, const unsigned char *from, unsigned width, unsigned factor)
+{
+	unsigned x, k;
+	if (factor == 1)
+		for (x = 0; x < width; x++)
+			to[x] = port_window_pixel(from + 4 * x);
+	else if (factor == 2)
+		for (x = 0; x < width; x++)
+			to[2 * x] = to[2 * x + 1] = port_window_pixel(from + 4 * x);
+	else if (factor == 3)
+		for (x = 0; x < width; x++)
+			to[3 * x] = to[3 * x + 1] = to[3 * x + 2] = port_window_pixel(from + 4 * x);
+	else if (factor == 4)
+		for (x = 0; x < width; x++)
+			to[4 * x] = to[4 * x + 1] = to[4 * x + 2] = to[4 * x + 3] = port_window_pixel(from + 4 * x);
+	else
+		for (x = 0; x < width; x++)
+		{
+			const unsigned pixel = port_window_pixel(from + 4 * x);
+			for (k = 0; k < factor; k++)
+				*to++ = pixel;
+		}
+}
+
+void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
+	unsigned height, unsigned pitch, const struct port_window_picture *picture)
+{
+	/* the picture's numbers in locals: the stores below could otherwise
+	   be taken to change them */
+	const unsigned area_width = picture->area_width, area_height = picture->area_height;
+	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
+	/* a whole factor across (the window's first size, and any whole multiple):
+	   each frame pixel repeated; otherwise by the table of columns */
+	const unsigned factor = width && across % width == 0 ? across / width : 0;
+	const unsigned *columns;
+	unsigned y, x, last = 0, factor_x, factor_y;
+	int any = 0;
+	if (port_window_smoothing(width, height, across, down, &factor_x, &factor_y) != PORT_WINDOW_NEAREST &&
+		port_window_draw_smooth(area, area_pitch, pixels, width, height, pitch, picture, factor_x, factor_y))
+		return;
+	columns = factor ? NULL : port_window_columns(width, across);
+	for (y = 0; y < area_height; y++)
+	{
+		unsigned *row = (unsigned *)(area + y * area_pitch);
+		const unsigned char *from;
+		unsigned source;
+		if (y < top || y >= top + down || (!factor && !columns))
+		{
+			port_window_black(row, area_width);
+			continue;
+		}
+		/* the frame's row nearest this row's centre; a row the same as the
+		   last one is copied */
+		source = ((2 * (y - top) + 1) * height) / (2 * down);
+		if (any && source == last)
+		{
+			memcpy(row, area + (y - 1) * area_pitch, (size_t)area_width * 4);
+			continue;
+		}
+		any = 1;
+		last = source;
+		from = pixels + (size_t)source * pitch;
+		port_window_black(row, left);
+		if (factor)
+			port_window_repeat(row + left, from, width, factor);
+		else
+			for (x = 0; x < across; x++)
+				row[left + x] = port_window_pixel(from + columns[x]);
+		port_window_black(row + left + across, area_width - left - across);
+	}
+}

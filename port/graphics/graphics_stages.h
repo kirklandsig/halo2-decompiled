@@ -3,17 +3,23 @@
    the port calls):
 
      graphics_triangles.c   a draw's vertices become triangles
-     graphics_raster.c      which pixels they cover, the queue and the threads
-     graphics_pixel.c       a pixel's textures, colour program, tests, blend
+     graphics_planes.c      a triangle's numbers before any of its pixels
+     graphics_queue.c       draws wait here for the threads that draw them;
+                            graphics_queue.h names the queue's other files
+     graphics_raster.c      which pixels of a band the triangles cover
+     graphics_pixel.c       a pixel's textures, colour program, tests, blend;
+                            graphics_plan.h names the files that do the same
+                            for a whole draw
 
-   The last two work on several pixels side by side. Those parts are written
-   once, in graphics_raster_lanes.h and graphics_pixel_lanes.h, and built in
-   the forms that graphics_lanes.h lists. */
+   The last two stages work on several pixels side by side. Those parts are
+   written once, in graphics_raster_lanes.h and graphics_pixel_lanes.h, and
+   built in the forms that graphics_lanes.h lists. */
 
 #ifndef PORT_GRAPHICS_STAGES_H
 #define PORT_GRAPHICS_STAGES_H
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <emmintrin.h>
@@ -108,7 +114,141 @@ enum port_form port_form(void);
 #define PORT_FORM(name) port_wide4_##name
 #endif
 
-/* ---- what the raster stage asks of the pixel stage (graphics_pixel.c) ---- */
+/* ---- a triangle's numbers (graphics_planes.c) ---- */
+
+/* 1 when the SSE unit's conversion may stand for the library's; and the
+   library's, with the check on both */
+int port_snap_fast(void);
+long port_snap_library(float steps);
+
+/* a place in the window to the fixed-point step: the centre at the whole
+   step; 0 when it is too far out (or not a number) to work on. FAST as
+   port_snap_fast gives it, taken once a draw's band by the rasteriser: the
+   SSE unit's conversion (below 2^28 in size: a long's range), not the
+   library's call */
+static inline __attribute__((always_inline)) int port_snap_with(float value, long *out, int fast)
+{
+	float offset, steps;
+	if (!(fabsf(value) < 1048576.0f))
+		return 0;
+	/* in single precision (the build keeps floats in SSE registers, so
+	   nothing is held wider), then to the nearest step, ties to even */
+	offset = value - 0.5f;
+	steps = offset * (float)PORT_RASTER_STEP;
+	*out = fast ? (long)_mm_cvtss_si32(_mm_set_ss(steps)) : port_snap_library(steps);
+	return 1;
+}
+
+/* the edge from a to b at p: positive on the side the triangle is when its
+   corners turn clockwise on the screen (y downwards) */
+static inline long long port_edge(long ax, long ay, long bx, long by, long px, long py)
+{
+	return (long long)(bx - ax) * (py - ay) - (long long)(by - ay) * (px - ax);
+}
+
+/* an edge whose centres on it are drawn: a top edge (level, the
+   triangle below it) or a left edge (going up the screen, the triangle to
+   its right), for a triangle turned clockwise */
+static inline int port_top_left(long ax, long ay, long bx, long by)
+{
+	return (ay == by && bx > ax) || by < ay;
+}
+
+/* the parts the pixel stage weighs besides the colour: the second colour,
+   then four stages of four texture coordinates, then the fog factor */
+#define PORT_PIXEL_PARTS 21
+#define PORT_PIXEL_FOG_PART 20
+
+static inline float const *port_part(struct port_triangle const *triangle, int corner, int part)
+{
+	if (part < 4)
+		return &triangle->specular[corner][part];
+	if (part == PORT_PIXEL_FOG_PART)
+		return &triangle->fog[corner];
+	return &triangle->texture[corner][(part - 4) / 4][(part - 4) % 4];
+}
+
+/* the planes of port_triangle_lod_planes, with the stages SPREADS among them
+   (port_pixel_spreads: those that take several reads) on any triangle */
+int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
+	struct port_lod_planes *planes, unsigned spreads);
+
+/* ---- a draw's part of one band (graphics_raster.c) ---- */
+
+/* the most bands a target's rows are dealt out to: a bit each in the masks */
+#define PORT_RASTER_BANDS 64
+/* the rows of a band's block. A triangle's planes, and a draw's state,
+   constants and tiles, are set up again in every band they reach, so high
+   bands are cheaper; but at 480 rows 16 is one block a band, 30 bands, and
+   more than 30 threads would find no band of their own */
+#define PORT_RASTER_BAND_ROWS 16
+
+/* the bands that the rows TOP to BOTTOM (at or above 0) fall in, a bit each */
+static inline unsigned long long port_raster_rows_bands(long top, long bottom, unsigned bands)
+{
+	unsigned long first = (unsigned long)top / PORT_RASTER_BAND_ROWS, last = (unsigned long)bottom / PORT_RASTER_BAND_ROWS;
+	unsigned long count = last - first + 1, start;
+	unsigned long long all = bands >= 64 ? ~0ull : (1ull << bands) - 1, run;
+	if (bands < 2 || count >= bands)
+		return all;
+	start = first % bands;
+	run = (1ull << count) - 1;
+	run = (run << start) | (start ? run >> (bands - start) : 0);
+	return run & all;
+}
+
+/* the bands a draw has pixels in, a bit each, of the BANDS that a target's rows
+   are dealt to; *WEIGHED is its triangles weighed through 1/w. The bands' work
+   is shorter with LIST, room for port_raster_list_bytes, which is filled on
+   the way (0 bytes: the walk is to go without) */
+struct port_raster_corners;
+size_t port_raster_list_bytes(unsigned count);
+unsigned long long port_raster_bands_of(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, struct port_pixel_state const *pixel, struct port_pixel_plan const *plan,
+	unsigned bands, struct port_raster_corners *list, unsigned long *weighed);
+/* the draw's triangles on the rows of band BAND; the pixels written. PIXEL and
+   its counts are the caller's own for the band, and the draw's rounding,
+   fog and stipple pattern are held by the calling thread */
+unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel, struct port_pixel_plan *plan,
+	unsigned band, unsigned bands, struct port_raster_corners const *list);
+
+/* the stipple pattern a draw is drawn with, and the one that this thread's
+   draws are (none: no holes) */
+struct port_raster_holes
+{
+	int on;
+	DWORD rows[32];
+};
+void port_raster_holes_of(struct port_raster_holes *holes);
+void port_raster_holes_hold(struct port_raster_holes const *holes);
+
+/* a stage that reads the memory its draw writes: how many bytes it reads from
+   its texture's first, whether each pixel reads its own texel alone, and the
+   plan told of such stages */
+size_t port_raster_stage_bytes(struct port_sampler const *sampler);
+int port_raster_own_texel(struct port_target const *target, struct port_pixel_state const *pixel, unsigned stage,
+	struct port_triangle const *triangles, unsigned count);
+void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const *target,
+	struct port_pixel_state const *pixel, struct port_triangle const *triangles, unsigned count);
+
+/* ---- what the raster stage asks of the pixel stage (graphics_plan.c) ---- */
+
+/* the inputs a draw's spans read, as port_pixel_plan_wide answers them after its
+   first bit: the first colour, the second, and each stage's third coordinate (a
+   bit a stage from this one up) */
+#define PORT_WIDE_READS_V0 2u
+#define PORT_WIDE_READS_V1 4u
+#define PORT_WIDE_READS_R 16u
+/* a pixel's alpha where a texel's alpha of 0 leaves the pixel out: a value that
+   is no number, of a kind no sum, product or bound ever makes */
+#define PORT_PIXEL_LEFT_OUT 0x7fa05a5au
+/* port_pixel_plan_near's bits for a cube map's stages, so much further up */
+#define PORT_LOD_NEAR_CUBES 8
+/* a span's levels of detail are a vector a stage, and after the four stages'
+   three more a stage for those that take several reads: each lane's count (a
+   whole number), and its step along u and along v */
+#define PORT_PIXEL_LEVELS (4 * PORT_TEXTURE_STAGES)
 
 int port_pixel_wide_mode(void);
 unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan);
@@ -122,7 +262,6 @@ unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan);
 int port_pixel_plan_points(struct port_pixel_plan const *plan);
 /* a span's levels of detail at once: each pixel's inputs kept as it comes,
    then the span's levels worked out together and its textures read */
-int port_pixel_plan_span_waits(struct port_pixel_plan const *plan);
 void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsigned lane, float const diffuse[4],
 	float const specular[4], float const texture[4][4], float fog);
 void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
@@ -147,6 +286,15 @@ PORT_EACH_FORM(PORT_PIXEL_FORM)
 PORT_EACH_FORM_OF_EIGHT(PORT_PIXEL_FORM_OF_EIGHT)
 #undef PORT_PIXEL_FORM
 #undef PORT_PIXEL_FORM_OF_EIGHT
+
+/* ---- what the queue tells the kept levels (graphics_kept.c) ---- */
+
+void port_pixel_kept_moved(void);                             /* the memory may have changed anywhere */
+void port_pixel_kept_changes(void const *bits, size_t bytes);  /* some memory may change */
+void port_pixel_kept_written(void const *bits, size_t bytes);  /* a queued draw writes some */
+void port_pixel_kept_beat(void);                              /* one more draw, clear or copy */
+void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn);
+void port_pixel_kept_report(FILE *out);
 
 /* ---- what the queue's notes ask of graphics_triangles.c ---- */
 

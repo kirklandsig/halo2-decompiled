@@ -13,6 +13,7 @@
 #include <stddef.h>
 
 #include "../host_settings.h"
+#include "../launch_windows.h"
 
 #define PORT_IMPORT __declspec(dllimport)
 
@@ -23,7 +24,6 @@ void __cdecl _cexit(void);
 int __cdecl _flushall(void);
 long __cdecl strtol(const char *text, char **end, int base);
 int __cdecl _write(int handle, const void *data, unsigned int size);
-int __cdecl _read(int handle, void *data, unsigned int size);
 /* the request file: whether it is there (mode 0), and its removal */
 int __cdecl _access(const char *path, int mode);
 int __cdecl _unlink(const char *path);
@@ -35,8 +35,6 @@ PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status)
 PORT_IMPORT void *__stdcall SetUnhandledExceptionFilter(long (__stdcall *filter)(void *information));
 PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 PORT_IMPORT int __stdcall SetConsoleCtrlHandler(int (__stdcall *handler)(unsigned long event), int add);
-/* the programs that share this one's text window: how many there are */
-PORT_IMPORT unsigned long __stdcall GetConsoleProcessList(unsigned long *list, unsigned long size);
 PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsigned long id);
 /* ntdll.dll's wait and close: the usual ones are names the game uses */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
@@ -123,6 +121,8 @@ void __cdecl port_windows_places(void) __attribute__((weak));
 /* settings.c's, weak for the same reason */
 void __cdecl port_settings_load(void) __attribute__((weak));
 void __cdecl port_settings_say(void) __attribute__((weak));
+/* launch_windows.c's too */
+int __cdecl port_launch(int argc, char **argv) __attribute__((weak));
 
 /* the image's own first byte, its PE header behind it (the linker's) */
 extern char __ImageBase[];
@@ -1448,12 +1448,6 @@ static void port_system_rules(void)
 
 /* ---- the entry point ---- */
 
-/* ---- the game's program started by itself ---- */
-
-/* the file name's two beginnings, and the file that starts it */
-static const char *const port_game_names[] = {"halo2-port", "image-"};
-#define PORT_START_FILE "play.cmd"
-
 /* whether a file is beside the program; PROGRAM is the program's own path */
 static int port_is_beside(const char *program, const char *file)
 {
@@ -1472,53 +1466,6 @@ static int port_is_beside(const char *program, const char *file)
 		path[i] = program[i];
 	*port_text(path + folder, file) = 0;
 	return _access(path, 0) == 0;
-}
-
-static void port_started_by_itself(const char *program)
-{
-	static const char *const settings[] = {"HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT", "HALO2_PORT_WINDOW"};
-	const char *name = program, *at;
-	unsigned long list[2];
-	char key;
-	size_t i, n;
-	int beside, alone, ours = 0;
-
-	for (at = program; *at; at++)
-		if (*at == '\\' || *at == '/' || *at == ':')
-			name = at + 1;
-	for (n = 0; n < sizeof(port_game_names) / sizeof(port_game_names[0]); n++)
-	{
-		const char *ends = port_game_names[n];
-		/* a capital letter counts as its small one */
-		for (i = 0; *ends && (name[i] >= 'A' && name[i] <= 'Z' ? name[i] + 32 : name[i]) == *ends; i++)
-			ends++;
-		ours |= !*ends;
-	}
-	if (!ours)
-		return;
-	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
-	{
-		if (port_setting(settings[i]))
-			return;
-	}
-	beside = port_is_beside(program, PORT_START_FILE);
-	alone = GetConsoleProcessList(list, 2) == 1;
-	if (!beside && !alone)
-		return;
-	port_say(beside ?
-		"This is the game's program, and " PORT_START_FILE " starts it: drag the folder that holds the\n"
-		"game's own maps folder (your copy of the game's files) onto " PORT_START_FILE ", which is\n"
-		"beside this file.\n" :
-		"This is the game's program, and " PORT_START_FILE " starts it, which is not beside it here.\n"
-		"If you opened this file inside a ZIP file, unpack the whole ZIP file into a folder\n"
-		"first. Then drag the folder that holds the game's own maps folder (your copy of the\n"
-		"game's files) onto " PORT_START_FILE ".\n");
-	if (alone)
-	{
-		port_say("\nPress Enter to close this window.");
-		_read(0, &key, 1);
-	}
-	ExitProcess(2);
 }
 
 void __cdecl port_windows_start(void)
@@ -1542,11 +1489,14 @@ void __cdecl port_windows_start(void)
 	SetConsoleCtrlHandler(port_console_event, 1);
 	if (argc > 0 && argv && argv[0])
 	{
-		port_started_by_itself(argv[0]);
+		/* a player's start: the game runs as a process of its own, and this
+		   one ends with it */
+		status = port_launch ? port_launch(argc, argv) : PORT_LAUNCH_NOT;
+		if (status != PORT_LAUNCH_NOT)
+			ExitProcess(status);
 		port_report_there = port_is_beside(argv[0], PORT_REPORT_FILE);
 	}
-	/* the player's settings file, before anything else asks for a setting:
-	   whatever it says, a double click on the program is one */
+	/* the player's settings file, before anything else asks for a setting */
 	if (port_settings_load)
 		port_settings_load();
 	if (port_settings_say)

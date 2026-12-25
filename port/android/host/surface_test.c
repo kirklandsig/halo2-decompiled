@@ -11,6 +11,7 @@
 
 /* Change filters between frames, including for the reference drawing.
    The app's attach call has the same name as the window's private state. */
+#include "../../window/window_draw.c"
 #define port_window window_state
 #include "../../window/window.c"
 #undef port_window
@@ -182,7 +183,7 @@ static void picture(unsigned width, unsigned height, int filter)
 	assert(!vkBindBufferMemory(view.device, readback, memory, 0));
 
 	struct port_window_picture p, expected;
-	window_state.filter = filter;
+	port_window_view.filter = filter;
 	const char *name = port_window_filter_name();
 	struct frame_slot *slot = &view.slots[view.next];
 	assert(port_window_library_backend.show(pixels, width, height, pitch, &p));
@@ -244,7 +245,7 @@ int main(void)
 	check(192, 72, 32, 24);
 	check(43, 29, 79, 59);
 	check(2992, 1344, 640, 480);
-	window_state.fit_whole = 1;
+	port_window_view.whole = 1;
 	check(173, 121, 40, 30);
 	puts("PASS acquire timeout, out of date, reopen, repeated submissions, frame resize and detach");
 	return 0;

@@ -1,0 +1,141 @@
+"""Saved games: a save made on the way and gone on from, and the way back to the last checkpoint."""
+import os
+
+from driver import levels, watches
+
+# the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); from the main
+# menu to the campaign's saved game (its first entry when there is one, src/settings_and_options_screens.cpp); and the
+# pause screen's second item, back to the last checkpoint, which asks nothing (src/pause_game.cpp)
+QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2 tap dpad-down",
+              "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
+AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
+BACK_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+3 tap a-button")
+LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
+SAVE_GOALS = "2"            # the goals before which run.py --keep-saves asks for a save (the save_at option)
+# A save is of the game's last checkpoint, so it is made only while that is at most SAVE_AGE ticks old. One put off for
+# that is made at one of the next SAVE_LATE goals, if a checkpoint is written there
+SAVE_AGE, SAVE_LATE = 600, 2
+# A unit counts as shut in after so many ticks before one volume within a square of so much
+PEN, PEN_TICKS = 14.0, 4500
+
+
+class Saves:
+    """The pause screen's quit and its way back."""
+
+    def save_asked_for(self, seconds, tick, pos, goal):
+        """A save that somebody asked for by a file named save-now in the run's folder, once the game's checkpoint is
+        new (or "at once", if the file says so), or that the save_by option names a second for, tried three times. Not
+        in the scene that puts the unit into a flying vehicle: the pause does not open there. True when it is begun."""
+        s = self.s
+        ask = os.path.join(self.folder, "save-now") if self.folder and goal != "scene7" else None
+        if ask and os.path.exists(ask):
+            with open(ask) as f:
+                at_once = f.read().strip() == "at once"
+            if at_once or 0 <= tick - (s.get("checkpoint") or 0) <= SAVE_AGE:
+                os.remove(ask)
+                self.save(seconds, tick, pos)
+                return True
+        if self.o["save_by"] and seconds >= max(self.o["save_by"], s.get("save_wait", 0)) and \
+                not s.get("saved_by") and s.get("save_fails", 0) < 3:
+            s["saved_by"] = True
+            self.save(seconds, tick, pos)
+            return True
+        return False
+
+    def save_by_goal(self, seconds, tick, reads, pos, goal):
+        """The save before each goal that the save_at option names, 60 ticks after the way to it is open.
+        True when it is begun."""
+        s, due = self.s, self.s.get("save_due")
+        if due and not due[1] <= s["goal"] <= due[1] + SAVE_LATE:
+            due = s["save_due"] = None
+        if not (due or str(goal) in self.o["save_at"].split(",")) or goal in s.setdefault("saved_for", []) or \
+                self.hold(goal, tick):
+            return False
+        if s.get("save_from", (None,))[0] != goal or tick < s["save_from"][1]:
+            s["save_from"] = (goal, tick)
+        last, waited = reads.get(watches.CHECKPOINT), tick - s["save_from"][1] >= 60
+        fresh = not isinstance(last, int) or not 0 < last <= tick or tick - last <= SAVE_AGE
+        if waited and fresh:
+            s["saved_for"] += [goal] + ([due[0]] if due else [])
+            s["save_due"] = None
+            self.save(seconds, tick, pos)
+            return True
+        if waited and not due:
+            s["save_due"] = (goal, s["goal"])
+            self.log("t%d: no save before goal %s yet: the game's last checkpoint is of tick %d" % (tick, goal, last))
+        return False
+
+    def save(self, seconds, tick, pos):
+        """The state to the profile: the pause screen's quit, by which the game writes its last saved state
+        (src/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
+        s = self.s
+        s["saved"] = tick
+        s["saving"] = {"phase": "quit", "at": seconds, "out": 0, "tries": 1}
+        self.reset_walk()
+        self.log("%.1f s t%d: saving and quitting before goal %s at %s" % (seconds, tick, self.goal, self.where(pos)))
+        self.send(LET_GO + QUIT_LINES)
+
+    def saving(self, seconds, tick, prev, count, pos):
+        """The quit, the menus back to the save, and its load. True while the walk must wait."""
+        s, v = self.s, self.s["saving"]
+        there = isinstance(count, int) and count > 40
+        if v["phase"] == "quit":
+            v["out"] = 0 if there else v["out"] + 1
+            if v["out"] >= 3:
+                v.update(phase="menu", at=seconds)
+                self.log("%.1f s: the level is left; the menus back to its save" % seconds)
+                self.send(AGAIN_LINES)
+            elif seconds - v["at"] > 90:
+                s.pop("saving")             # (a scene, say, in which the pause does not open)
+                s.pop("saved_by", None)
+                s["save_wait"], s["save_fails"] = seconds + 60, s.get("save_fails", 0) + 1
+                self.log("%.1f s: the level was not left in 90 s: the pause closed and the walk goes on" % seconds)
+                self.send(["+0 tap b-button", "+2 tap b-button", "+2 tap b-button"])
+                return False
+            return True
+        if v["phase"] == "menu" and not there:
+            if seconds - v["at"] > 240 and v["tries"] < 3:
+                v.update(at=seconds, tries=v["tries"] + 1)
+                self.log("%.1f s: no level after 240 s: the menus' presses again" % seconds)
+                self.send(["+0 tap a-button", "+25 tap a-button"])
+            return True
+        if v["phase"] == "menu":
+            v.update(phase="load", at=seconds)
+            self.log("%.1f s: the level is loaded again (tick %s)" % (seconds, tick))
+        if pos is None or tick is None or prev is None or not 200 < prev < tick < prev + 300:
+            return True
+        s.pop("saving")
+        self.log("%.1f s: the save goes on (tick %d, left at %d) at %s" % (seconds, tick, s["saved"], self.where(pos)))
+        return False
+
+    def shut_in(self, seconds, tick, pos, goal):
+        """Back to the last checkpoint, if that is older than the time there, from a place the unit does not come out
+        of; twice a goal. In the fourth to the seventh level, but for goals where a long stay in a small place is right
+        (NO_PEN). True when it goes."""
+        s, pen = self.s, self.s.get("pen")
+        if not 4 <= self.level <= 7 or not isinstance(goal, int) or goal in levels.NO_PEN or s.get("hold_said"):
+            s.pop("pen", None)
+            return False
+        if not pen or pen["goal"] != goal or pen["t0"] > tick:
+            pen = s["pen"] = {"goal": goal, "t0": tick, "box": [pos[0], pos[0], pos[1], pos[1]]}
+        x0, x1, y0, y1 = pen["box"]
+        pen["box"] = x0, x1, y0, y1 = min(x0, pos[0]), max(x1, pos[0]), min(y0, pos[1]), max(y1, pos[1])
+        if max(x1 - x0, y1 - y0) > PEN:
+            pen.update(t0=tick, box=(pos[0], pos[0], pos[1], pos[1]))
+        last, gone = s.get("checkpoint"), s.setdefault("sent_back", {})
+        if tick - pen["t0"] < PEN_TICKS or (s.get("fight") or {}).get("on") or gone.get(goal, 0) >= 2 or \
+                not isinstance(last, int) or not 0 < last < pen["t0"]:
+            return False
+        gone[goal] = gone.get(goal, 0) + 1
+        s.pop("pen")
+        s.pop("pending", None)
+        self.log("%.1f s t%d: %d ticks before volume %s within %.0f, at %s: back to the checkpoint of tick %d by the "
+                 "pause screen (%d)" % (
+            seconds, tick, PEN_TICKS, goal, PEN, self.where(pos), last, gone[goal]))
+        self.back_to_checkpoint(seconds)
+        return True
+
+    def back_to_checkpoint(self, seconds):
+        """The pause screen's second item; nothing is sent meanwhile (Goals.waits_for_set_back)."""
+        self.s["going_back"], self.s["trigger"] = seconds, False
+        self.send(LET_GO + BACK_LINES)

@@ -354,7 +354,7 @@ enum
 enum
 {
 	SCAN_ESCAPE = 0x01, SCAN_1 = 0x02, SCAN_TAB = 0x0f, SCAN_Q = 0x10, SCAN_W = 0x11, SCAN_E = 0x12,
-	SCAN_LEFT_CONTROL = 0x1d, SCAN_A = 0x1e, SCAN_S = 0x1f, SCAN_D = 0x20, SCAN_F = 0x21, SCAN_G = 0x22,
+	SCAN_LEFT_CONTROL = 0x1d, SCAN_V = 0x2f, SCAN_A = 0x1e, SCAN_S = 0x1f, SCAN_D = 0x20, SCAN_F = 0x21, SCAN_G = 0x22,
 	SCAN_SPACE = 0x39, SCAN_ENTER = 0x1c, SCAN_ALT = 0x38, SCAN_F11 = 0x57, SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150, /* 0x100: extended */
 	SCAN_I = 0x17, SCAN_L = 0x26, SCAN_LEFT_SHIFT = 0x2a, SCAN_RIGHT_SHIFT = 0x36
 };
@@ -2015,7 +2015,7 @@ static void mode_keys(void)
 	test_check("keys", "every read went through the window's call before it", status.reads == (unsigned long)reads);
 }
 
-/* The walk key (README.md "The map") through the system's own
+/* The walk key (README.md "Your own keys") through the system's own
    calls: the default map's left shift, by its scan code in the key
    messages (the right shift has another and is no walk key). While it is
    down the left stick's keys push the stick part of the way: the value
@@ -2133,6 +2133,37 @@ static void mode_walk(const char *value_text)
 	post_key(SCAN_W, 0, 0);
 	read_pad();
 	test_check("walk", "all up again", nothing_held());
+}
+
+/* a line of changes to the port's own map (CHANGES in test.py): F is the left
+   trigger, V white and the right mouse button the right stick pressed */
+static void mode_changes(void)
+{
+	if (!present_test_frame() || !(test_window = find_test_window()))
+	{
+		test_check("changes", "the window opens", 0);
+		return;
+	}
+	if (system_get_focus() != test_window)
+	{
+		system_set_focus(test_window);
+		present_test_frame();
+	}
+	read_pad();
+	post_key(SCAN_F, 1, 0);
+	post_key(SCAN_V, 1, 0);
+	system_post(test_window, MESSAGE_RIGHT_DOWN, 0, 0);
+	read_pad();
+	test_check("changes", "the two keys and the mouse button do what the line says, and not what they did",
+		analog_is(0, 0, 0, 0, 0, 255, 255, 0) && test_pad.buttons == 0x80);
+	post_key(SCAN_F, 0, 0);
+	post_key(SCAN_V, 0, 0);
+	system_post(test_window, MESSAGE_RIGHT_UP, 0, 0);
+	post_key(SCAN_SPACE, 1, 0);
+	post_key(SCAN_W, 1, 0);
+	read_pad();
+	test_check("changes", "what the line does not name is as it was", analog_is(255, 0, 0, 0, 0, 0, 0, 0) &&
+		test_pad.buttons == 0 && sticks_are(0, 32767, 0, 0));
 }
 
 /* ---- what a real PC does ----
@@ -4248,6 +4279,8 @@ int main(int argc, char **argv)
 		mode_events();
 	else if (strcmp(mode, "keys") == 0)
 		mode_keys();
+	else if (strcmp(mode, "changes") == 0)
+		mode_changes();
 	else if (strcmp(mode, "pc") == 0)
 		mode_pc();
 	else if (strcmp(mode, "pc-old") == 0)

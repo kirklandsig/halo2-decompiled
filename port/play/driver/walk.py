@@ -1,0 +1,478 @@
+"""The way to a goal: pushes of the move stick along a known way, straight at the volume, or by the search (search.py).
+
+A known way is a list of places of the start's frame, (x, y), (x, y, height) or (x, y, height, "jump"). In the state's
+keys and in the log it is called a hint, as in the option that turns the known ways off: s["hint_i"] is the index of its
+next place, s["hint_line"] which of the goal's lines is walked, s["hint_fail"] how many pushes in a row moved nothing,
+and s["hint_off"] says that it is walked to its end or given up."""
+import math
+
+from driver import levels
+from driver.geometry import SPEED, box_at, centre, flat, inside, local
+from driver.levels import level3, level4, level7
+
+NEAR, NEAR_JUMP = 0.45, 0.15                # how near a place counts as come to, and one that a jump begins at
+SEARCH_FOR = 1200                           # ticks of a search before the known way is tried once more
+# ticks of a push at the most, and toward a place with a height, which a long one would drift off
+PUSH, PUSH_LEVEL = 60, 14
+WALK_STATE = ("pending", "search", "inside_since", "straight_fail", "stood", "climb", "hint_i", "hint_fail",
+              "hint_off", "detours")
+# and what else reset_walk forgets
+WALK_MORE = ("stand_walks", "stand_said", "walk_way", "hint_restarts", "hold_said", "hold_open", "hint_line", "faced",
+             "aims", "hunted", "foot", "search_kept", "drops", "rejoin_bad", "hint_shut")
+
+
+def push_ticks(far, least=6, most=PUSH):
+    """The ticks of a push over that distance."""
+    return max(least, min(most, int(far / SPEED) + 2))
+
+
+class Walk:
+    """How the driver walks. s["pending"] is the push under way: its first tick, its ticks, from
+    where to where, and why."""
+
+    # ---- the start's frame
+
+    def frame(self, p):
+        """A place of the world as one of the start's frame."""
+        o, fa = self.s["origin"], self.s["fa"]
+        dx, dy = p[0] - o[0], p[1] - o[1]
+        return (dx * math.cos(-fa) - dy * math.sin(-fa), dx * math.sin(-fa) + dy * math.cos(-fa), p[2] - o[2])
+
+    def unframe(self, q):
+        """The x and y in the world of a place of the start's frame."""
+        o, fa = self.s["origin"], self.s["fa"]
+        return (o[0] + q[0] * math.cos(fa) - q[1] * math.sin(fa), o[1] + q[0] * math.sin(fa) + q[1] * math.cos(fa))
+
+    def world(self, q):
+        """The same with its height."""
+        return self.unframe(q) + (q[2] + self.s["origin"][2],)
+
+    def where(self, p):
+        """A place's words for the log."""
+        return "(%+.2f %+.2f z%+.2f)" % self.frame(p) if "origin" in self.s else "(world %.2f %.2f %.2f)" % p
+
+    def push(self, pos, fw, target, ticks, tick, why, jump=False, pace=1.0):
+        """One push of the move stick from pos toward target (world), ticks long; with jump, the jump button three ticks
+        into it; "crouched", the crouch button too, held from 6 ticks later for 24 or until the push ends, which is then
+        6 ticks longer than the way there: the edge to be crossed holds the unit until its feet are over it. pace is how
+        far the stick is pushed."""
+        dx, dy = target[0] - pos[0], target[1] - pos[1]
+        far, ahead = math.hypot(dx, dy), math.hypot(fw[0], fw[1]) or 1.0
+        if far < 1e-6:
+            return False
+        dx, dy, fx, fy = dx / far, dy / far, fw[0] / ahead, fw[1] / ahead
+        # (to the right, and ahead)
+        stick = "+0 stick left %.3f %.3f" % (-(dx * -fy + dy * fx) * pace, (dx * fx + dy * fy) * pace)
+        if jump == "crouched":
+            ticks = max(24, ticks + 6)
+            self.send([stick, "+3t press a-button 4t", "+6t press left-thumb %dt" % max(24, ticks - 6),
+                       "+%dt stick left 0 0" % (ticks - 9)])
+        elif jump:
+            ticks = max(ticks, 12)
+            self.send([stick, "+3t press a-button 4t", "+%dt stick left 0 0" % (ticks - 3)])
+        else:
+            self.send([stick, "+%dt stick left 0 0" % ticks])
+        self.s["pending"] = {"t0": tick, "n": ticks, "from": pos, "target": target, "why": why}
+        if jump or pace < 1.0:
+            self.s["pending"]["careful"] = True         # (nothing else is done with the sticks meanwhile)
+        return True
+
+    def reset_walk(self):
+        """The walk begins anew."""
+        for k in WALK_STATE + WALK_MORE:
+            self.s.pop(k, None)
+
+    def past(self, goal):
+        """Whether the walk's goal now is the one named or one after it."""
+        return self.level > 3 or goal in level3.GOALS and self.s.get("goal", -1) >= level3.GOALS.index(goal)
+
+    def stand_at(self, goal, place, seconds, tick, pos, fw, near=1.0, floor=None):
+        """The walk to a place of the start's frame by the known way of that name, and the stand there, this near; with
+        floor given, not where the unit is farther than that above or below it."""
+        spot = self.unframe(place) + (level4.START[2] + place[2],)
+        if goal == "aboard5" and self.off_curb(tick, pos, fw):
+            return
+        if flat(pos, spot) <= near and (floor is None or abs(pos[2] - spot[2]) <= floor):
+            self.rest(fw, tick)
+        elif self.approach(goal, box_at(spot, 0.8 * near, 1.0), pos, fw, tick, seconds):
+            self.reset_walk()
+
+    # ---- into a volume
+
+    def approach(self, goal, b, pos, fw, tick, seconds, ways=None):
+        """One sample's work toward standing inside the box b, of the volume or the place goal: True when the unit is
+        inside (s["inside_since"] has the tick it came in); else the push that has ended is judged and the next one
+        made. ways has a known way for something that is no goal."""
+        s, last = self.s, self.s.get("pending")
+        if inside(pos, b):
+            self.came_in(goal, pos, tick, seconds)
+            return True
+        if s.get("inside_since") is not None:
+            self.log("t%d: out of volume %s again at %s" % (tick, goal, self.where(pos)))
+        s["inside_since"] = None
+        if last:
+            # (a jump up to a landing is judged once it is over, 46 ticks from its start on the flat)
+            if tick < last["t0"] + (max(50, last["n"] + 10) if last.get("up") else last["n"] + 10):
+                return False
+            self.settle(last, pos, b, tick)
+            s.pop("pending", None)
+        if s.get("climb"):
+            cx, cy = s["climb"]
+            if self.push(pos, fw, (pos[0] + cx * 1.3, pos[1] + cy * 1.3), int(1.3 / SPEED) + 2, tick, "climb"):
+                return False
+        lines = self.lines_to(goal, pos, tick, ways)
+        way = lines[s["hint_line"]] if len(lines) > 1 else lines[0]
+        if way and self.o["hints"] and not s.get("hint_off") and "search" not in s and \
+                self.follow_way(goal, way, lines, pos, fw, tick, last, ways is None):
+            return False
+        if "search" not in s and (self.walk_straight(goal, b, pos, fw, tick) or ways is None and
+                                  self.way_again(goal, way, pos, tick)):
+            return False
+        self.search_step(goal, b, pos, fw, tick, seconds)
+        return False
+
+    def came_in(self, goal, pos, tick, seconds):
+        s, search = self.s, self.s.get("search")
+        if s.get("inside_since") is not None:
+            return
+        s["inside_since"] = tick
+        if s.pop("pending", None):
+            self.send(["+0 stick left 0 0"])
+        self.log("%.1f s t%d: inside volume %s at %s%s" % (
+            seconds, tick, goal, self.where(pos), " after %d steps, %d failed" % (search["steps"], search["failed"])
+            if search else ""))
+
+    def settle(self, pend, pos, b, tick):
+        """Judges the push that has ended."""
+        s, why = self.s, pend["why"]
+        moved, want = flat(pos, pend["from"]), flat(pend["target"], pend["from"])
+        s.pop("climb", None)
+        if why not in ("nudge", "away", "hint", "stand", "detour", "centre") and moved >= 0.3:
+            # (a box on another floor: a push that brought the unit nearer the box's height, on a stair
+            # or a ramp, is made again)
+            height, up = local(pos, b)[2], pos[2] - pend["from"][2]
+            if height < -0.3 and up >= 0.15 or height > b[4][2] + 0.3 and up <= -0.15:
+                s["climb"] = ((pos[0] - pend["from"][0]) / moved, (pos[1] - pend["from"][1]) / moved)
+                self.log("t%d the push went %.2f %s toward the box's height: the same way again" % (
+                    tick, abs(up), "up" if up > 0 else "down"))
+        if why == "straight":
+            self.settle_straight(pend, pos, b, tick, moved, want)
+        elif "search" in s and "cell" in pend:
+            self.settle_step(pend, pos, tick, moved, want)
+        else:
+            self.log("t%d %s ended at %s: moved %.2f" % (tick, why, self.where(pos), moved))
+
+    def settle_straight(self, pend, pos, b, tick, moved, want):
+        """After a straight walk at the volume. The first walks of a level count only once one has moved the unit: until
+        then the level does not let the player move yet."""
+        s, gain = self.s, flat(pend["from"], centre(b)) - flat(pos, centre(b))
+        if not s.get("moved_once") and moved < 0.3 and flat(pos, s["origin"]) <= 1.0:
+            self.log("t%d the unit did not move (%.2f): no walk counted yet" % (tick, moved))
+            return
+        s["moved_once"] = True
+        s["straight_fail"] = 0 if gain >= 0.1 and moved >= 0.3 * min(want, 6.0) else s.get("straight_fail", 0) + 1
+        self.log("t%d straight walk ended at %s: moved %.2f, %.2f nearer (%d poor in a row)" % (
+            tick, self.where(pos), moved, gain, s["straight_fail"]))
+
+    def walk_straight(self, goal, b, pos, fw, tick):
+        """A straight walk at the volume's middle, until two in a row did not come nearer. True while it goes on."""
+        s, c = self.s, centre(b)
+        away = flat(pos, c)
+        if away < 0.5:
+            s["straight_fail"] = 2          # (at the box's middle and not inside: above or below it)
+        if s.get("straight_fail", 0) >= 2:
+            return False
+        if not self.face(c, pos, fw, tick):
+            ticks = push_ticks(min(away, 6.0), most=90)
+            self.log("t%d straight walk from %s at volume %s's middle %s, %.2f away, %d ticks" % (
+                tick, self.where(pos), goal, self.where(c), away, ticks))
+            self.push(pos, fw, c, ticks, tick, "straight")
+        return True
+
+    # ---- the known way
+
+    def lines_to(self, goal, pos, tick, ways):
+        """The lines of places that lead to a goal: its known way, and for a goal with other ways onto that one (LEADS)
+        each of those too, s["hint_line"] being the one to walk: the line with the place nearest the unit, until the
+        unit falls off its floor onto another line's."""
+        s, own = self.s, ways is None
+        way = (self.ways if own else ways).get(goal)
+        if way and self.o["hints"] and own and "search" in s and \
+                not 0 <= tick - s["search"].setdefault("from", tick) <= SEARCH_FOR:
+            self.way_after_search(goal, tick)
+        if not way or not own or way is not levels.WAYS.get(goal) or goal not in levels.LEADS:
+            return [way]
+        lines = [way] + [list(lead) + list(way[j:]) for lead, j in levels.LEADS[goal]]
+        near = [line[self.nearest_point(line, pos)] for line in lines]
+        far = [self.off_place(w, pos) for w in near]
+        best, height = near[far.index(min(far))], self.frame(pos)[2]
+        now = near[s["hint_line"]] if "hint_i" in s and s.get("hint_line", len(lines)) < len(lines) else None
+        if now and len(best) > 2 and len(now) > 2 and height < now[2] - 1.2 and abs(height - best[2]) < 0.6:
+            self.log("t%d fallen under the known way to volume %s at %s: by another line onto it" % (
+                tick, goal, self.where(pos)))
+            del s["hint_i"]
+            now = None
+        if now is None:
+            s["hint_line"] = far.index(min(far))
+        return lines
+
+    def way_after_search(self, goal, tick):
+        """A known way that was given up for the search is walked once more from its nearest place; the search is kept
+        for when that fails too."""
+        s = self.s
+        s["search_kept"] = s.pop("search")
+        for k in ("hint_off", "hint_i", "hint_line", "hint_fail", "detours", "hint_skips", "hint_gain", "foot",
+                  "hint_restarts", "straight_fail", "climb", "stood", "drops", "hint_shut"):
+            s.pop(k, None)
+        self.log("t%d %d steps of search and not in volume %s: the known way again" % (
+            tick, s["search_kept"]["steps"], goal))
+
+    def way_again(self, goal, way, pos, tick):
+        """The known way was given up as blocked and the walk straight at the volume has ended too: a later place of the
+        way within 3.0, if there is one, before any search, twice a goal."""
+        s, again = self.s, self.s.setdefault("again", {})
+        if not way or not self.o["hints"] or s.get("hint_shut") is None or again.get(goal, 0) >= 2:
+            return False
+        first = s["hint_shut"] + 1
+        if first >= len(way):
+            return False
+        k = first + self.nearest_point(way[first:], pos)
+        if self.off_place(way[k], pos) >= 3.0:
+            return False
+        again[goal] = again.get(goal, 0) + 1
+        s["hint_i"], s["hint_fail"], s["detours"], s["straight_fail"], s["hint_shut"] = k, 0, 0, 0, None
+        s.pop("hint_off")
+        self.log(
+            "t%d no nearer to volume %s by a straight walk, at %s: the known way again, from its point %d, %.2f away" % (
+            tick, goal, self.where(pos), k + 1, flat(pos, self.unframe(way[k]))))
+        return True
+
+    def follow_way(self, goal, way, lines, pos, fw, tick, last, own):
+        """The next push along the known way. True while it is walked; False once it is walked to its end or given
+        up."""
+        s = self.s
+        if "hint_i" not in s:
+            s["hint_i"], s["hint_fail"] = self.nearest_point(way, pos), 0
+            self.log("t%d the known way to volume %s, from its point %d of %d, at %s" % (
+                tick, goal, s["hint_i"] + 1, len(way), self.where(pos)))
+        if last and last["why"] == "hint" and not last.get("aim"):
+            s["hint_fail"] = s["hint_fail"] + 1 if flat(pos, last["from"]) < 0.3 else 0
+        self.after_jump(way, pos, tick, last)
+        while s["hint_i"] < len(way) and self.away_from(way, pos) < self.near_enough(way) and \
+                self.level_with(way[s["hint_i"]], pos):
+            s["hint_i"] += 1
+            s["hint_fail"] = s["aims"] = 0
+        if self.over_drop(way, pos, fw, tick):
+            return True
+        self.off_the_way(way, pos, tick)
+        if own and s["hint_i"] < len(way) and self.gains_nothing(goal, way, lines, pos, tick, last):
+            return True
+        if s["hint_i"] < len(way) and s["hint_fail"] >= 3 and self.round_block(goal, way, lines, pos, fw, tick, own):
+            return True
+        if s["hint_i"] >= len(way) or s["hint_fail"] >= 3:
+            s["hint_off"], ended = True, s["hint_i"] >= len(way)
+            s["hint_shut"] = None if ended else s["hint_i"]
+            self.log("t%d the known way to volume %s %s at %s" % (
+                tick, goal, "is walked to its end" if ended else "is blocked before its point %d" % (s["hint_i"] + 1),
+                self.where(pos)))
+            return False
+        return self.push_on(goal, way, pos, fw, tick)
+
+    def push_on(self, goal, way, pos, fw, tick):
+        """The push toward the way's next place. One that comes after a push that moved nothing is made with a
+        jump, over a low rim say."""
+        s, w = self.s, way[self.s["hint_i"]]
+        spot, away, up = self.unframe(w), self.away_from(way, pos), len(w) > 3
+        if self.face(spot, pos, fw, tick, up):
+            return True
+        self.log("t%d known way to volume %s: point %d of %d, %.2f away, from %s" % (
+            tick, goal, s["hint_i"] + 1, len(way), away, self.where(pos)))
+        # (a landing about 1.0 up is jumped up to in one push, crouched in the air: that reaches 1.3 and not 1.08)
+        jump = "crouched" if up else s["hint_fail"] > 0 and not self.brink(pos)
+        # (long pushes where the unit runs through under fire; short ones on the top floor of the seventh level, whose
+        # walks are narrow and tilt)
+        most = PUSH_LEVEL if len(w) == 3 and goal not in level7.UP or goal == "web" else PUSH
+        if self.near_enough(way) < NEAR and away < 0.6:
+            s["aims"] = s.get("aims", 0) + 1            # (the last steps to a jump's run-up)
+            if self.push(pos, fw, spot, max(2, int(away / SPEED * 0.8 + 0.5)), tick, "hint"):
+                s["pending"]["aim"] = True
+                return True
+        if self.drops_to(way, s["hint_i"], pos) and away < 1.5 and not jump and \
+                self.push(pos, fw, spot, max(6, min(28, int((away - 0.35) / SPEED * 2.0))), tick, "hint", pace=0.5):
+            return True                     # (the last steps to the foot of a drop: at half the pace, to end before it)
+        if self.push(pos, fw, spot, push_ticks(away, most=most), tick, "hint", jump):
+            s["pending"]["up"] = jump == "crouched"
+            return True
+        return False
+
+    def after_jump(self, way, pos, tick, last):
+        """At a place to be jumped up to: on once the unit is up, else back to the place before for another run at
+        it, twelve times at most."""
+        s = self.s
+        if s["hint_i"] >= len(way) or len(way[s["hint_i"]]) <= 3:
+            return
+        if self.frame(pos)[2] > way[s["hint_i"]][2] - 0.2 and self.away_from(way, pos) < 2.5:
+            rest = way[s["hint_i"] + 1:]
+            s["hint_i"] += 1 + (self.nearest_point(rest, pos) if rest else 0)
+            s["hint_fail"] = 0
+            self.log("t%d up at %s: on from the known way's point %d" % (tick, self.where(pos), s["hint_i"] + 1))
+        elif last and last.get("up") and s["hint_i"]:
+            s["ups"] = s.get("ups", 0) + 1
+            s["hint_i"], s["hint_fail"] = s["hint_i"] - 1, 0
+            if s["ups"] >= 12:
+                s["ups"], s["hint_fail"], s["detours"] = 0, 3, 2
+
+    def over_drop(self, way, pos, fw, tick):
+        """Over the foot of a drop that is part of the way: on to the edge by short, slow pushes, for a full one flies
+        far past it. True while the unit is at it, or in the air already."""
+        s, i = self.s, self.s["hint_i"]
+        if s.get("drops", 0) >= 10 or not self.drops_to(way, i, pos) or self.away_from(way, pos) >= NEAR:
+            return False
+        if self.frame(pos)[2] < way[i - 1][2] - 0.2:
+            return True
+        (x0, y0), (x1, y1) = self.unframe(way[i - 1]), self.unframe(way[i])
+        far = max(math.hypot(x1 - x0, y1 - y0), 0.01)
+        s["drops"] = s.get("drops", 0) + 1
+        self.log("t%d over the known way's point %d, at the foot of a drop, at %s: slowly on to the edge" % (
+            tick, i + 1, self.where(pos)))
+        self.push(pos, fw, (pos[0] + 0.2 * (x1 - x0) / far, pos[1] + 0.2 * (y1 - y0) / far), 8, tick, "hint", pace=0.5)
+        s["pending"]["aim"] = True          # (a push this short counts as no failure)
+        return True
+
+    def off_the_way(self, way, pos, tick):
+        """The unit has come off the way's floor: under or over its next place, or beside a stair and below it. The way
+        again from its nearest place, a few times."""
+        s = self.s
+        if s["hint_i"] < len(way) and self.away_from(way, pos) < NEAR and not self.level_with(way[s["hint_i"]], pos):
+            # (each fall from a landing takes one)
+            if s.get("hint_restarts", 0) < (12 if any(len(w) > 3 for w in way) else 4):
+                s["hint_restarts"] = s.get("hint_restarts", 0) + 1
+                s["hint_i"], s["hint_fail"] = self.nearest_point(way, pos), 0
+                self.log("t%d under or over the known way's point at %s: the way again from its point %d" % (
+                    tick, self.where(pos), s["hint_i"] + 1))
+            else:
+                s["hint_fail"], s["detours"] = 3, 2
+        if 0 < s["hint_i"] < len(way) and s["hint_fail"] and s.get("foot", 0) < 4 and \
+                self.off_side(way, s["hint_i"], pos):
+            at, s["foot"] = s["hint_i"] + 1, s.get("foot", 0) + 1
+            s["hint_i"], s["hint_fail"] = self.nearest_point(way[:s["hint_i"]], pos), 0
+            self.log("t%d beside and below the known way's point %d at %s: again from its point %d" % (
+                tick, at, self.where(pos), s["hint_i"] + 1))
+
+    def gains_nothing(self, goal, way, lines, pos, tick, last):
+        """Pushes that move but bring the unit no nearer, back and forth between two spots: after four of them on from
+        another line, or from the way's later place nearest the unit, three times a goal; then the way counts as
+        blocked. True when the walk has been put on another line."""
+        s, gain, away = self.s, self.s.get("hint_gain"), self.away_from(way, pos)
+        if not gain or gain[:2] != [goal, s["hint_i"]] or away < gain[2] - 0.2:
+            s["hint_gain"] = [goal, s["hint_i"], away, 0]
+            return False
+        if last and last["why"] == "hint" and not last.get("aim"):
+            gain[3] += 1
+            if gain[3] >= 4:
+                skips, rest = s.setdefault("hint_skips", {}), way[s["hint_i"] + 1:]
+                s.pop("hint_gain")
+                if self.rejoin(lines, pos, tick, goal, away):
+                    return True
+                if rest and skips.get(goal, 0) < 3:
+                    skips[goal] = skips.get(goal, 0) + 1
+                    at, s["hint_fail"] = s["hint_i"] + 1, 0
+                    s["hint_i"] = at + self.nearest_point(rest, pos)
+                    self.log("t%d four pushes at the known way's point %d brought the unit no nearer than %.2f (at "
+                             "%s): on from its point %d" % (
+                        tick, at, gain[2], self.where(pos), s["hint_i"] + 1))
+                else:
+                    s["hint_fail"] = 3
+        return False
+
+    def round_block(self, goal, way, lines, pos, fw, tick, own):
+        """Something stands before the way's next place: on by another line; else a side step to the right of the way,
+        then one to its left, each followed by the way again; where nothing is beside the floor, a short step that ends
+        on it, six times. True when the sample is used."""
+        s, spot = self.s, self.unframe(way[self.s["hint_i"]])
+        away, done = self.away_from(way, pos), s.get("detours", 0)
+        if own and self.rejoin(lines, pos, tick, goal, away):
+            return True
+        if self.in_shaft(pos) and done < 6:
+            s["detours"], s["hint_fail"] = done + 1, 0
+            on = math.atan2(spot[1] - pos[1], spot[0] - pos[0])
+            for turn in ((90, -90, 180), (-90, 90, 180))[s["detours"] % 2]:
+                side = on + math.radians(turn)
+                if self.footing(pos, side, 0.9):
+                    self.log("t%d the known way to volume %s blocked before its point %d at %s, over the shaft: a step "
+                             "%+d degrees" % (
+                        tick, goal, s["hint_i"] + 1, self.where(pos), turn))
+                    self.push(pos, fw, (pos[0] + 0.8 * math.cos(side), pos[1] + 0.8 * math.sin(side), pos[2]), 14,
+                              tick, "detour")
+                    break
+            return True
+        if done >= 2:
+            return False
+        s["detours"], s["hint_fail"] = done + 1, 0
+        ux, uy = (spot[0] - pos[0]) / (away or 1.0), (spot[1] - pos[1]) / (away or 1.0)
+        side = 1.5 if s["detours"] == 1 else -3.0
+        self.log("t%d the known way to volume %s blocked before its point %d at %s: a side step %s" % (
+            tick, goal, s["hint_i"] + 1, self.where(pos), "right" if side > 0 else "left"))
+        self.push(pos, fw, (pos[0] + uy * side, pos[1] - ux * side), max(6, int(abs(side) / SPEED) + 2), tick, "detour")
+        return True
+
+    def rejoin(self, lines, pos, tick, goal, away):
+        """Blocked before the way's next place with another place of its lines much nearer: on from that one, three
+        times a goal, but never back to a place given up before."""
+        s = self.s
+        if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= 3:
+            return False
+        bad = s.setdefault("rejoin_bad", [])
+        bad.append(lines[s.get("hint_line", 0)][s["hint_i"]])
+        at = [self.nearest_point(line, pos) for line in lines]
+        far = [self.off_place(line[i], pos) + (100.0 if line[i] in bad else 0.0) for line, i in zip(lines, at)]
+        n = far.index(min(far))
+        if far[n] > away - 0.5 or n == s.get("hint_line", 0) and at[n] >= s["hint_i"]:
+            return False                    # (a later place of the same line is gains_nothing's to skip to)
+        s["rejoins"][goal] = s["rejoins"].get(goal, 0) + 1
+        self.log("t%d blocked before the known way's point %d at %s: on from point %d of its line %d, %.2f away" % (
+            tick, s["hint_i"] + 1, self.where(pos), at[n] + 1, n + 1, far[n]))
+        s["hint_line"], s["hint_i"], s["hint_fail"] = n, at[n], 0
+        s.pop("hint_gain", None)
+        return True
+
+    # ---- the unit against the way's places
+
+    def away_from(self, way, pos):
+        """How far the way's next place is, seen from above."""
+        return flat(pos, self.unframe(way[self.s["hint_i"]]))
+
+    def level_with(self, w, pos):
+        """Whether the unit is at the height of a way's place, where that has one."""
+        return len(w) < 3 or abs(self.frame(pos)[2] - w[2]) < 0.6
+
+    def near_enough(self, way):
+        """How near the way's next place counts as come to: nearer for one that a jump begins at, where the run-up
+        decides whether it is up, until eight short pushes have aimed at it."""
+        i = self.s["hint_i"]
+        return NEAR_JUMP if i + 1 < len(way) and len(way[i + 1]) > 3 and self.s.get("aims", 0) < 8 else NEAR
+
+    def nearest_point(self, way, pos):
+        """The index of the way's place nearest pos (off_place). One marked "jump" is come to from
+        the place before it only."""
+        return min(range(len(way)), key=lambda k: self.off_place(way[k], pos) + (100.0 if len(way[k]) > 3 else 0.0))
+
+    def off_place(self, w, pos):
+        """How far a way's place w is from pos: flat, and 4 times its height's distance from the unit's."""
+        return flat(pos, self.unframe(w)) + (4.0 * abs(self.frame(pos)[2] - w[2]) if len(w) > 2 else 0.0)
+
+    def drops_to(self, way, i, pos):
+        """Whether a way's place i is the foot of a drop that is part of the way (steeper than a ramp), with
+        the unit still above it."""
+        return 0 < i < len(way) and min(len(way[i - 1]), len(way[i])) > 2 and \
+            min(self.frame(pos)[2], way[i - 1][2]) - way[i][2] >= 0.6 and \
+                way[i - 1][2] - way[i][2] > 1.2 * flat(way[i - 1], way[i])
+
+    def off_side(self, way, i, pos):
+        """Whether the unit is more than 0.6 below the way's place i and more than 0.6 beside the line to it
+        from the place before."""
+        a, b, p = way[i - 1], way[i], self.frame(pos)
+        long = math.hypot(b[0] - a[0], b[1] - a[1])
+        if len(b) < 3 or b[2] - p[2] <= 0.6 or long < 0.1:
+            return False
+        return abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / long > 0.6

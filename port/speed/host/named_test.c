@@ -1,8 +1,7 @@
 /* port/speed/host/named_test.c: a draw made from its different vertices
    (graphics_triangles.c's port_assemble_named) against the whole way the
    device takes a list of triangles, a host C test of port/speed/test.py's.
-   It links with the raster stage alone (the parts it reaches; the five
-   things of other files they read are here).
+   It links without the pixel stage, whose near and far planes are its own.
 
    Random draws of 3 to 90 corners of every primitive the cull takes, each
    corner one of up to 40 vertices named again and again, or each vertex
@@ -51,14 +50,8 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 unsigned port_named_inside(unsigned made);
 
 /* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-struct port_graphics_state port_graphics;
 struct port_pixel_counts port_pixel_counts;
 
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
 static float test_near;
 
 int port_pixel_clip_planes(float *near_plane, float *far_plane)

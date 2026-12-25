@@ -4942,7 +4942,7 @@ def the_windows_commands():
     alone = dict(tag="t", seconds=9.0, every=1, bases=[])
     given = windows.play_command(None, "p", "n", alone, ["PORT_ONLINE_ADDRESS=192.0.2.1"])
     assert [w for w in given if "ONLINE" in w] == ["--env=PORT_ONLINE_ADDRESS=192.0.2.1"], given
-    with open(os.path.join(ROOT, "port", "link.py")) as f:
+    with open(os.path.join(ROOT, "port", "linker", "run_settings.py")) as f:
         rule = f.read()
     for name, value in (("ONLINE_SETTINGS", windows.NETWORK_SETTINGS), ("ONLINE_ADDRESS_SETTING", windows.NETWORK_OFF[:-4])):
         assert re.search(r'^(\w+, )?%s\b.* = .*"%s"' % (name, value), rule, re.M), (name, value)

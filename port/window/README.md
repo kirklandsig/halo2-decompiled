@@ -11,7 +11,7 @@ go to the frame file alone (`port/graphics/README.md`).
 
 Contents: what a player starts ("One command", "Whether the window opened",
 "Which graphics card draws", "Kept between runs", "On a Windows PC"), plays with
-("The controls", "The map", "The picture" and the parts after it) and leaves by
+("The controls", "Your own keys", "The picture" and the parts after it) and leaves by
 ("Closed in a campaign level"); what the window does beside that; how it is
 built; its calls; its tests; ten minutes for a person at a real PC.
 
@@ -114,64 +114,24 @@ leaves the kept folder alone; to start over for good, delete the folder.
 - The game itself writes its preferences only once a row of the main menu has been
   chosen. A run that ends before that leaves the cache's record as it was, so the
   next start copies the maps again.
-- A Windows program run under Wine from here uses the same folder.
 
 ## On a Windows PC
 
-The folder for a player is `port/link/player_folder.py`'s (`port/link/README.md`), which takes its start file from here.
-For work on the window
+The folder for a player is `port/link/player_folder.py`'s (`port/link/README.md`). For work on the window
 
     python3 port/window/demo.py --windows-folder DIR
 
-builds the Windows program on Linux and puts these files in DIR, to copy to the PC:
+builds the Windows program on Linux and has `port/link/player_folder.py` make DIR of it, with networking and with the
+window's options given here written into the program. `port/link/README.md` lists what is in DIR, and
+`port/runtime/README.md`, "Started by a player", says what a start does. With `--film-decoder DIR` the decoder of the
+game's films goes in too; without it the PC passes the films over (`port/library/README.md`, "Movies"). With
+`--no-sound` the game in the folder is silent. DIR holds none of the game's data.
 
-| File | What it is |
-| --- | --- |
-| `halo2-port.exe` | the game; it needs only what every Windows has |
-| `play.cmd` | the start file |
-| `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls, how to leave |
-| `check-pc.exe` | started first: what this PC lacks for the game |
-| `make-report.cmd` | makes `report.txt`, the one file to send with a request for help |
-| `by-hand.txt` | what to look at by eye |
-| `recomplauncher.json` | how RecompLauncher installs and starts the folder |
-| `avcodec-N.dll`, `avutil-M.dll`, `film-decoder-licence.txt`, `film-decoder.txt` | only with `--film-decoder DIR`: the decoder of the game's films, its licence and the note of how it was built, copied from DIR. Without them the PC passes the films over (`port/library/README.md`, "Movies") |
-
-In a tree that has `port/link/player_folder.py`, that script makes DIR instead, from the same
-build with networking: its start file asks for the player's copy by itself, and its page stands
-in for `how-to-play.txt` (`port/link/README.md`).
-
-There, drag the folder that holds `maps` onto `play.cmd`, or put the files beside
-`maps` and start `play.cmd` with a double click. Every level also needs your copy of
-the game's executable as `default.xbe` beside `maps`, and the films are read from
-`bink` beside it. DIR holds none of the game's data.
-
-`play.cmd` sets what `demo.py` sets here, with the options given beside
-`--windows-folder`, each only where the PC's environment has none. It
-
-- keeps the drives in `drives` beside itself;
-- looks at the data's folder first, says what is wrong with it and waits for a key;
-- says when the PC has no Vulkan loader for 32-bit programs, and what brings one;
-- keeps the game's words in `log.txt`, and those of the game before in
-  `log-before.txt`;
-- says at the end how the game ended, what drew it, whether its music had a
-  decoder, and after an end that was not the player's which file to send, and where;
-- has words for the program's status where a player can do something about it. 5 is
-  Windows's own for a program that was not let start, mostly by a virus scanner, and
-  the program's for a time that is up (`HALO2_PORT_WINDOWS_SECONDS`): it tells the two
-  apart by that setting;
-- turns the sound on. `HALO2_PORT_SOUND_OUTPUT=off`, set before it, or a folder made
-  with `--no-sound` leaves the game silent;
-- refuses a second game on the same folder while one runs;
-- takes folder names with signs that the command interpreter reads (`&`, `%`, `^`,
-  `,`, `;`, `=`, `!` and brackets). Typed at a prompt such a name needs quotation
-  marks. It cannot start from a folder whose own name has a variable's name between
-  two percent signs.
-
-`recomplauncher.json` beside it (kept at the top of this repository) tells
+`recomplauncher.json` in it (kept at the top of this repository) tells
 [RecompLauncher](https://recomplauncher.com) how to install the folder: it takes the
 player's disc image or folder into `game`, starts `play.cmd` on that with the drives in
 the launcher's own data folder, and backs up the saves (`u:`) and the preferences. With
-`RECOMPLAUNCHER` set, `play.cmd` waits for no key. The file is checked against the
+`RECOMPLAUNCHER` set, no start waits for a key. The file is checked against the
 launcher's published format; nobody has started the port from the launcher yet.
 
 `demo.py ... -- --windows --windows-run N` runs the Windows program here under Wine
@@ -250,7 +210,7 @@ A word a setting does not know gets one line, and the default counts.
 | `HALO2_PORT_WINDOW_MOUSE_AIM=1` | the mouse turns the view itself, not as the right stick |
 | `HALO2_PORT_WINDOW_WALK=P` | the walk key's part of the stick's way, above 0 and up to 1 (default 0.5) |
 | `HALO2_PORT_WINDOW_CAPTURE=0` | never hold the mouse |
-| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map, a line or a file |
+| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys, a line or a file of lines ("Your own keys") |
 | `HALO2_PORT_WINDOW_PLAYER=first` | the keyboard belongs to the first gamepad's player |
 | `HALO2_PORT_WINDOW_CLOSE=now` | a closed window ends the game at once everywhere |
 | `HALO2_PORT_WINDOW_NEEDED` | the runtime's: `1`, no window ends the game (status 4); `0`, it goes on; unset, by whether somebody reads its lines |
@@ -267,34 +227,61 @@ A word a setting does not know gets one line, and the default counts.
 When the window opens, one line gives its size and scale, the library and its driver,
 the renderer, the filter, the map and the gamepad port.
 
-## The map
+## Your own keys
 
-A map line has the form of the runtime's gamepad map lines (`port/runtime/README.md`,
-"Maps for pads with another layout"): fields with commas between, the word `keyboard`,
-a name, then `element:binding` pairs and perhaps `platform:Linux` or
-`platform:Windows`. One file may hold gamepad and keyboard lines; each side reads its
-own, and the last keyboard line rules. What a map leaves out does nothing.
+    HALO2_PORT_WINDOW_MAP = lefttrigger:f, white:v, rightstick:mouseright
 
-| Binding | Input |
+in `settings.txt` changes single keys: a button of the gamepad, a colon and the key, with commas
+between. F throws the grenade then, V is the light and the right mouse button zooms.
+
+- A button that is named has just the keys the line gives it. Named twice it has two
+  (`a:f, a:enter`).
+- A key that the line gives away is taken from the button that had it. Where that leaves a
+  button with no key, the log says so.
+- All else stays. Spaces and capital letters do not matter.
+- A part that cannot be used is left out, and a line of the log names it and what would be right:
+  `map: "white:shift" is left out: ...`, with the names there are. `check-pc` tells the player
+  that the log has such a line.
+
+The names are the gamepad's, and there are none for what a button does. A button does several
+things: whoever gave "jump" another key would find that Enter no longer chooses in the menus. And
+the game's own settings screen gives the buttons other tasks.
+
+| Button | The game's |
+| --- | --- |
+| `a`, `b`, `x`, `y`, `black`, `white`, `start`, `back`, `lefttrigger`, `righttrigger` | those; `rightshoulder` is black too, and `leftshoulder` white, as in a gamepad's line |
+| `dpup`, `dpdown`, `dpleft`, `dpright` | the directions |
+| `leftstick`, `rightstick` | the sticks pressed |
+| `leftstickup`, `leftstickdown`, `leftstickleft`, `leftstickright`, and the same with `rightstick` | a stick pushed to its end while the key is held. In a gamepad's line `-lefty`, `+lefty`, `-leftx`, `+leftx`, `-righty`, `+righty`, `-rightx`, `+rightx`: up is minus there |
+| `leftx`, `lefty`, `rightx`, `righty` | a stick moved by the mouse, across and down |
+| `walk` | while held, the left stick's keys push only `HALO2_PORT_WINDOW_WALK` of the way |
+
+| Key | Input |
 | --- | --- |
 | `a` to `z`, `0` to `9`, `f1` to `f12` | the keys, by their place on a US keyboard |
-| `space`, `enter`, `escape`, `backspace`, `tab`, `up`, `down`, `left`, `right`, `lshift`, `rshift`, `lctrl`, `rctrl`, `lalt`, `ralt`, `lgui`, `rgui`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `grave`, `comma`, `period`, `slash`, `capslock`, `insert`, `delete`, `home`, `end`, `pageup`, `pagedown`, `kp0` to `kp9`, `kp_enter`, `kp_plus`, `kp_minus`, `kp_multiply`, `kp_divide`, `kp_period`, `numlock`, `scrolllock`, `printscreen`, `pause` | those |
+| `space`, `enter`, `return`, `escape`, `backspace`, `tab`, `up`, `down`, `left`, `right`, `lshift`, `rshift`, `lctrl`, `rctrl`, `lalt`, `ralt`, `lgui`, `rgui`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `grave`, `comma`, `period`, `slash`, `capslock`, `insert`, `delete`, `home`, `end`, `pageup`, `pagedown`, `kp0` to `kp9`, `kp_enter`, `kp_plus`, `kp_minus`, `kp_multiply`, `kp_divide`, `kp_period`, `numlock`, `scrolllock`, `printscreen`, `pause` | those |
 | `keyN` | the key with the USB number N, 0 to 511: `key100` beside the left Shift of European keyboards, `key104` to `key115` F13 to F24, `key133` to `key139` those of Japanese and Brazilian ones |
 | `mouseleft`, `mousemiddle`, `mouseright`, `mouse4`, `mouse5` | the mouse's buttons |
 | `wheelup`, `wheeldown` | a notch of the wheel: down for two of the game's reads, then up for one |
-| `mousex`, `mousey` (`mousex~`, `mousey~` turned round) | the mouse's motion, on a whole axis |
+| `mousex`, `mousey` (`mousex~`, `mousey~` turned round) | the mouse's motion, for a stick alone |
 
-| Element | The game's |
-| --- | --- |
-| `a`, `b`, `x`, `y`, `rightshoulder`, `leftshoulder` | A, B, X, Y, black, white |
-| `lefttrigger`, `righttrigger` | the triggers |
-| `dpup`, `dpdown`, `dpleft`, `dpright`, `start`, `back`, `leftstick`, `rightstick` | the pad, start, back, the sticks pressed |
-| `+leftx`, `-leftx`, ... `+righty`, `-righty` | half an axis at its end while a key is held (y down is positive, as in gamepad lines) |
-| `leftx`, `lefty`, `rightx`, `righty` | a whole axis, for the mouse |
-| `walk` | while held, the left stick's halves push only `HALO2_PORT_WINDOW_WALK` of the way |
+The key for the full screen can be no button's (`HALO2_PORT_WINDOW_FULLSCREEN_KEY`).
 
-An element may be named more than once. The default map is `window.c`'s
-`port_window_default_map`; `demo.py --controls` prints it as a table.
+## The map
+
+**A whole map** is a line that begins with the word `keyboard`, then a name, then the pairs, as in
+`keyboard,my map,a:space,b:q,-lefty:w,rightx:mousex`. This is the form of the runtime's gamepad
+lines (`port/runtime/README.md`, "Maps for pads with another layout"). What it leaves out does
+nothing. Any other line is a list of changes.
+
+**Several lines.** `HALO2_PORT_WINDOW_MAP_FILE` names a file of lines of either form; one that
+begins with `#` is not read. They are read in order, those of the file first, then the setting's,
+each into the map as it is by then: changes add up, and a whole map takes the place of all before
+it. A line with `platform:Linux` or `platform:Windows` counts on that system alone. A gamepad's
+line, which begins with the pad's number, is left to the gamepads, so one file may hold both.
+
+The port's own map is `window_map.c`'s `port_window_default_map`; `demo.py --controls` prints it
+as a table.
 
 **Taps.** A key pressed and let go between two reads of the game's still reaches one
 read. Two taps between two reads are two presses, with a read between them that has the
@@ -453,8 +440,6 @@ frames the game presented since the last change, over their time, a hidden windo
 
     Halo 2 (native port), 59.9 frames a second
 
-A title that reads the same already is not set again.
-
 ## While the game loads
 
 The window opens with the game's first frame, about a second after the start. The first
@@ -467,11 +452,6 @@ once no frame has come for two seconds, or black ones at fewer than ten a second
 that are not black come within half a second. A level that is played never loads, however
 slowly the PC draws it and however dark it is; the first five seconds of a map's own time do
 not count as played, since a slow PC still makes the map ready then.
-
-Where the maps are missing or damaged the game shows its own screen about the disc. A press
-there asks for the console's dashboard, and the program ends. What is wrong is told before
-that: `port/link/data_folder.c` writes a line for each thing it finds, and a player who has
-no terminal gets the first in a message window. `play.sh` asks for the folder when it has none.
 
 ## Closed in a campaign level
 
@@ -505,7 +485,8 @@ was there counts.
 
 The program ends as at Ctrl+C: on Linux by the interrupt signal, on Windows through the
 start-up's own way for it, with the exit-time functions run. Before that the window goes
-from the display, the pointer is free, and the gamepad stays plugged in with nothing held.
+from the display, the pointer is free, and the gamepad stays plugged in with nothing held. No
+frame is shown and no event taken after it.
 
 ## When the addresses run out
 
@@ -537,16 +518,11 @@ then says yes with an address of all bits set.
 
 - **Hidden or minimised**, the window draws nothing and still answers; the first frame
   after it comes back is whole. A minimised window lets the display rest.
-- **Focus.** The keys and the mouse count only while the window has the focus. When it
-  goes, every key and button is let go and the pointer is free. A key script counts always.
 - **The display stays on** while the window is open, since a gamepad does not count as the
   user's input for a screen saver.
 - **Scaled displays.** On Windows the program is marked aware of each display's scale, so
   sizes are the display's own pixels and the picture is not softened. On Linux the library's
   units count.
-- **The close** lets the mouse go, hides the window at once and leaves its gamepad plugged in
-  with nothing held, so that the game sees none go while the exit-time functions run. No
-  frame is shown and no event taken after it.
 - **Signals.** The library's handlers for the interrupt and the termination signal are off. A
   handler the program sets for the interrupt is run by the close as Ctrl+C would run it.
 - **One read of each gamepad.** Only the library's video part is started, never its gamepad
@@ -616,23 +592,19 @@ every 50 ms, draws nothing, and keeps the title up to date. With no window open 
 flag and returns.
 
 With `HALO2_PORT_WINDOW_COUNTS` a line gives the longest stretch between two takings and the
-stretches of half a second or more. In play the longest here was about 0.4 s. On a
-first start on Linux, with the processor drawing and the game's programs still to be compiled,
-the host's graphics driver can hold a call for up to 17 s, until it has drawn what it was
-given. The graphics device waits for that itself first, and answers meanwhile. What is left is
-the making of one pipeline, which took up to 1.4 s.
-On Windows the window has a thread of its own and takes its messages meanwhile.
+stretches of half a second or more. In play the longest here was about 0.4 s. On a first start
+on Linux, with the processor drawing and the game's programs still to be compiled, the host's
+graphics driver can hold a call for up to 17 s, until it has drawn what it was given. The
+graphics device waits for that itself first, and answers meanwhile. What is left is the making
+of one pipeline, which took up to 1.4 s. On Windows the window's own thread takes its messages
+meanwhile.
 
 ## Full screen and the display's size
 
 Full screen covers the display the window is on, at the desktop's own mode. With the window
 library that is the library's own full-screen mode. Windows's own calls read the display's
-place from the first of these that gives one:
-
-1. the display the system names for the window;
-2. the desktop window's rectangle;
-3. the screen's width and height from the system's metrics;
-4. the last reading that gave a size.
+place from the first that gives one: the display the system names for the window, the desktop
+window's rectangle, the screen's width and height, the last reading that gave a size.
 
 After each frame's events the window is compared with the display, read again. When the two
 differ and the display has read the same for 250 ms, or at once when the system tells of a
@@ -667,7 +639,6 @@ through meanwhile.
 The runtime's scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`; `port/link.py --press` writes one)
 plugs into the first port. When one is set and its file can be read, the window leaves that
 port to it and takes the lowest free one after it; the opening line says so.
-`port_gamepad_script_port` of the runtime is the one place that knows the script's port.
 
 ## A scripted keyboard and mouse
 
@@ -700,8 +671,6 @@ line; `#` starts a comment:
   screen it waits for is there. A line counts once its end is written. A file holds at most
   2,048 steps still to come.
 
-Under Wine it is named by a path the Windows program can open.
-
 ## The window's own cost
 
 `HALO2_PORT_WINDOW_COUNTS=N` prints lines every N frames, so that a measurement of the game can
@@ -716,10 +685,6 @@ leave the window out:
 | unanswered | "Answered within a long frame" |
 | the window's own thread | the messages it took and their time, and how often and how long the window was held |
 
-`port_window_read_status` gives the same numbers to a program. Its microsecond sums are 32
-bits wide and go round after 71 minutes of their part, the nanosecond ones after 4.29 s, so a
-difference of two readings closer than that is exact.
-
 At 640 x 480 the showing is about 0.3 ms a frame alone and 0.5 to 2 ms inside the game, and the
 events are a hundredth of a millisecond on Linux. What the graphics device does to have the
 frame ready for the window counts as the device's. On the Vulkan path it copies each picture
@@ -727,13 +692,10 @@ into memory the host can read, and the window gets it one frame later.
 
 ## Where the events' time goes
 
-The events' line tells, for the frames, the reads and the answers apart, the time in:
-
-- *the queue asked* (each ask that gave a message) and *found empty* (each that did not);
-- *messages handled*;
-- *the window kept*: full screen kept over its display, a cut size asked again;
-- *the gamepad state*: the mouse's speed sampled and the map worked out;
-- *the title*.
+The events' line gives, for the frames, the reads and the answers apart, the time in *the queue
+asked* (each ask that gave a message) and *found empty*; *messages handled*; *the window kept*
+(full screen kept over its display, a cut size asked again); *the gamepad state* (the mouse's
+speed and the map); and *the title*.
 
 Under Wine each ask of the queue is a round trip to its server, some milliseconds a frame on a
 busy machine. With the game's thread taking the messages, a frame that finds nothing waiting
@@ -748,20 +710,17 @@ here stops a Wine process, so a time limit given to it (`HALO2_PORT_WINDOWS_SECO
 `--windows-run` sets) is what ends it. When Ctrl+C ends `demo.py` first, it says that the game
 still runs on the kept drives and refuses a new run on them until it has ended.
 
-### The pointer's room under Wine
-
-While another program of the same prefix starts, Wine's display reads no size for some
-milliseconds, and Wine then cuts the room a window holds the pointer in to nothing and does not
-give it back. The window has let the pointer go all the same, so the tests ask what the window's
-last call for the pointer was, and read the room only where the hold had taken effect.
-
 ## How it is built
 
 | File | What it is |
 | --- | --- |
 | `window.h` | the calls for the graphics device and other host code |
-| `window.c` | what every host shares: settings, map, gamepad, key script, the close, the picture's fit and its drawing on the processor, the counts |
-| `window_backend.h` | what `window.c` and the backends say to each other |
+| `window.c` | the window's life on every system, its frames and the player's input: settings, the opening, taps, the gamepad's state, the title, the close, the counts |
+| `window_map.c` | which key drives what on the gamepad: the port's own map, a player's lines and what the log says of them |
+| `window_draw.c` | the picture's place in the window, and its drawing by the processor through each filter |
+| `window_script.c` | keys and the mouse played by a script |
+| `window_parts.h` | what these four share |
+| `window_backend.h` | what they and the backends say to each other |
 | `window_library.c` | Linux: the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`) |
 | `window_system.c` | Windows: the backend on the system's own window calls |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
@@ -771,8 +730,8 @@ last call for the pointer was, and read the room only where the hold had taken e
 | `test.py`, `window_test.cpp`, `window_test_windows.c` | the tests: the script, the Linux program, the Windows one |
 | `window_test_library.c`, `window_test_system.c`, `window_test_room.c`, `window_test_lost.c`, `window_test_vulkan.c` | made-up surroundings: the library and the clock; Windows; the game and its addresses; a renderer that fails; a Vulkan loader |
 | `window_test_walk.c`, `window_test_library_walk.c` | random walks over the two backends |
+| `window_test_map.c`, `window_test_aim.cpp` | a player's lines under `window_map.c` alone; one player's made-up records under `mouse_look.cpp` |
 | `window_test_calls.c` | counts the clock reads and lock takings of a call |
-| `window_test_aim.cpp` | one player's made-up records under `mouse_look.cpp` |
 
 **A frame's way.** The graphics device calls `port_window_present` on the presenting thread
 with the finished picture: its own back buffer on the software path, the copy the present made
@@ -814,9 +773,7 @@ include it.
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a device that must copy the picture for it can leave that out otherwise |
 | `port_window_answer()` | the window answered within a long frame; 1 when it took the events |
 | `port_window_mouse_aims(port)`, `port_window_mouse_turn(right, down)` | for `mouse_look.cpp`: whether that port's player aims with the mouse itself; what the motion between the game's last two reads turns the view by, in radians, given once |
-| `port_window_room()` | where the watch stands: enough, short (the session is being ended), ended |
-| `port_window_room_refused()` | any thread: an allocation of the caller's was refused |
-| `port_window_room_driver(call)` | the graphics device's own answer: `call(kind, MB)` says whether a piece fits, holds one back, or lets it go; `NULL` takes the call away |
+| `port_window_room()`, `port_window_room_refused()`, `port_window_room_driver(call)` | the watch on the addresses: where it stands; an allocation was refused (any thread); the graphics device's own answer whether a piece fits |
 | `port_window_read_status(status)` | all of the window's state and counts |
 
 `window_backend.h` has the backends' side: the table of a backend's calls, what a backend tells of
@@ -839,7 +796,7 @@ back, and the gamepad is read through the game's own input calls. No file of the
 needed.
 
 `--only` takes the names below, the start of a name before `-` or `+`, and the parts `screen`,
-`made-up`, `play`, `demo` and `windows-room`. An unknown name is a failure, and the last line says
+`made-up`, `play`, `demo`, `windows-room` and `windows-map`. An unknown name is a failure, and the last line says
 that it was not the whole test. Without the 32-bit window library the modes that need it are
 reported as skipped.
 
@@ -848,7 +805,7 @@ reported as skipped.
 | `off`, `no-library`, `no-display` | no window wanted, or none to have: nothing loaded, one line, the run goes on, the state file's words, and calls that cost nothing |
 | `frames`, `identical`, `resize`, `renderer`, `filter`, `lost` | every pixel of what is drawn, against the rule worked out again: both formats, scales 1 to 4, the player's sizes with bars, both ways to draw, each filter, a renderer that fails |
 | `fullscreen`, `scale` | the full-screen keys and settings, the way back; the scale `auto` chooses |
-| `input`, `late-input`, `map`, `walk` | keys, buttons, motion, wheel and focus as the game reads them; taps; the map's lines; the walk key's part |
+| `input`, `late-input`, `map`, `changes`, `walk` | keys, buttons, motion, wheel and focus as the game reads them; taps; a whole map; a line of changes; the walk key's part |
 | `aim` | aiming with the mouse itself: the angle against the counts at 30 and 60 pictures a second, from a slow and a quick hand, zoomed and not; when the view may not turn; the scripts' part; and the mouse as a stick when it is off |
 | `beside`, `beside-first`, `script` | a real gamepad and a scripted one beside the keyboard |
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
@@ -856,6 +813,7 @@ reported as skipped.
 | `answer`, `events`, `cost`, `rate`, `summary`, `title`, `vsync` | the window within a long frame; the counts' numbers against the test's own clock; the title; the wait for the refresh |
 | `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
 | `made-up-walk`, `made-up-library-walk` | random walks: 1,500 steps of keys, clicks, holds, displays plugged and unplugged, sleep, calls that fail and frames, from fixed seeds, with the window's state held against a model of it after each step. The Windows ones run with the window's thread and without, the library's with the surface and with the renderer |
+| `made-up-map` | every kind of line and of slip: the map that comes of it and the log's words; with `--wine` in a Windows program too (`windows-map`) |
 | `made-up-room` | `window_room.c` with a made-up game and the program's addresses really used up: every row of the tables in "Closed in a campaign level" and "When the addresses run out", the driver asked before the watch gives up, other machines that are told and one that never answers |
 | `made-up-threads` | the same programs under the compiler's race detector, where it has one |
 | `demo` | `demo.py` with a stand-in link: options, refusals, the state file, the kept drives, the graphics devices, the folder for Windows |
@@ -876,7 +834,9 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | `held`, `held-pc`, `held-old`, `close-held` | "Held by its title bar", in the system's real loops and in a PC's |
 | `windows-room` | the watch and the closes in a Windows program |
 
-Most run twice, with the window's thread (`+own`) and without. Two such runs in one Wine prefix
+Most run twice, with the window's thread (`+own`) and without. While a program starts, Wine cuts
+the pointer's room to nothing and does not give it back, so the tests ask what the window's last call
+for the pointer was, and read the room only where the hold had taken effect. Two such runs in one Wine prefix
 disturb each other (the display reads no size while a program starts), so give each a prefix of its
 own that needs no update. A mode that failed while its log shows such a moment is run again, three
 times at most. Nothing of Wine is ever stopped; the programs end themselves.
@@ -889,12 +849,12 @@ on every screen, the PC put to sleep and the sound card pulled out.
 
 What no test here can show: a real Windows PC, a real display, a graphics card. Make the folder
 with `demo.py --windows-folder DIR`, copy it to the PC, start `check-pc.exe` once and then
-`play.cmd`. Where something else happens than the table says, write down the number and what came
+`halo2-port.exe`. Where something else happens than the table says, write down the number and what came
 instead, and make `report.txt` with `make-report.cmd`.
 
 | | Press | What should happen |
 | --- | --- | --- |
-| 1 | `play.cmd` twice (double click) | The text window names the graphics card that draws. Then the game's picture is there: right colours, no stripes, sharp, as large as the display allows, the title bar in reach |
+| 1 | A double click on `halo2-port.exe` | The text window names the graphics card that draws. Then the game's picture is there: right colours, no stripes, sharp, as large as the display allows, the title bar in reach |
 | 2 | Escape at the title, then the arrow keys and Enter to the main menu and into the campaign (space skips the opening scene) | One press is one step, and its sound comes with it. No window for entering text opens |
 | 3 | In the level: turn steadily with the mouse; tap W shortly; hold W and left Shift | The view turns evenly, with no line across the picture. The tap is a step, Shift makes it a walk. The pointer never leaves the window |
 | 4 | F11, then Alt+Enter, then F11 twice | Full screen at the display's own resolution, and back to the same size and place each time. Enter does nothing in the game |

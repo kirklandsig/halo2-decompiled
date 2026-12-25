@@ -11,9 +11,8 @@
 
    This file looks at the folder once, before main, and writes one line on
    the standard error for each thing that is wrong, with what to do. A line
-   about the folder itself names the start file first (play.sh, play.cmd),
-   which a player has, and then the setting, for who starts the program by
-   itself:
+   about the folder itself names what a player starts first (halo2-port.exe,
+   play.sh), and then the setting:
 
    - no folder was named; the one that was is not there, is a file, may not
      be opened, or is there without a quotation mark or a space at an end
@@ -38,8 +37,8 @@
    which the port's test runs do. A folder with nothing wrong gets no line.
    A player who started the game with no terminal to read a line in gets the
    first one in a message window too (port/runtime/player.c); on Windows
-   every player whose start file has not said it (HALO2_PORT_DATA_SAID,
-   which play.cmd sets).
+   every player whose start has not said it (HALO2_PORT_DATA_SAID, which
+   port/runtime/launch_windows.c sets).
    One thing takes the time to read a map whole, and is looked for only once
    the game has given one up: which map file is damaged
    (port_link_map_given_up).
@@ -698,13 +697,13 @@ static int is_maps_folder(const char *folder)
 	return holds(folder, NULL, NULL) || strcasecmp(name, "maps") == 0;
 }
 
-/* What to do about a folder that is not the right one: the start file,
+/* What to do about a folder that is not the right one: the player's start,
    which takes a folder in place of the one it knows and remembers it, and
    the setting. Films that are missing get no line of their own: without them
    the game plays, and leaves them out. */
 #ifdef _WIN32
-#define START_FILE "play.cmd"
-#define GIVE_THE_FOLDER "drop that folder on play.cmd"
+#define START_FILE "halo2-port.exe"
+#define GIVE_THE_FOLDER "drop that folder on halo2-port.exe"
 #else
 #define START_FILE "play.sh"
 #define GIVE_THE_FOLDER "sh play.sh FOLDER, in a terminal"
@@ -712,7 +711,7 @@ static int is_maps_folder(const char *folder)
 #define THE_FOLDER "the folder of your own copy of the game, which has maps in it, and beside maps default.xbe and bink, " \
 	"the films' folder"
 #define START_WITH "Start the game with " START_FILE " and "
-#define OR_SET " (" GIVE_THE_FOLDER "). Without " START_FILE ", set " DATA_SETTING " to that folder."
+#define OR_SET " (" GIVE_THE_FOLDER "), or set " DATA_SETTING " to that folder."
 #define STOPS "The menus work without it, and the game stops as a level or a match begins."
 
 /* The game's executable, by what the loader of its start-up values found;

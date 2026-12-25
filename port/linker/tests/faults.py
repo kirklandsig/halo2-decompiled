@@ -1,0 +1,369 @@
+"""A program that calls what nobody has written, or does what it must not: what its stand-ins and its handler say."""
+
+import functools
+import re
+import resource
+import shutil
+import subprocess
+import sys
+
+from .case import ROOT, failed, passed, rel, source, verdict
+
+# another class's member function of the same name as one in calls_test.cpp, in an object of its own as two game files would
+# have them
+SECOND = """
+struct port_test_right { long same(); };
+long port_test_right::same() { return 3; }
+"""
+
+# a global whose type the first file that uses it leaves incomplete and the second completes
+SHAPE_FIRST = """
+struct port_test_shape;
+extern port_test_shape port_test_shaped;
+void *port_test_shape_address() { return &port_test_shaped; }
+"""
+SHAPE_SECOND = """
+struct port_test_shape { long words[5]; };
+extern port_test_shape port_test_shaped;
+long port_test_shape_word() { return port_test_shaped.words[4]; }
+"""
+
+CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_std", "port_test_cpp_fast",
+              "port_test_cpp_float", "member", "std_member", "fast_member", "port_test_wide", "port_test_small",
+              "port_test_make", "port_test_cpp_make", "port_test_reg_make"]
+SAME_STATUS = 16            # the program's exit status when two classes' functions of one name were linked as one
+STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
+
+
+class Calls:
+    """The program of sources/calls_test.cpp, linked with stand-ins in three ways: "through" (each says its first call and
+    returns), "stop" (the first call ends the program) and "globals" (as through, with the missing globals too)."""
+
+    def __init__(self, case):
+        self.case, self.link, self.folder = case, case.link, case.out
+        link, flags = case.link, ["-DPORT_TEST_FLOAT_RESULT=%d" % case.ms_names, "-DPORT_TEST_SAME_STATUS=%d" % SAME_STATUS]
+        self.compile_cmd, self.source = case.compile_cmd + flags, self.folder / "calls.cpp"
+        self.objects = [case.compiled(self.folder, "calls.cpp", source("calls_test.cpp"), flags),
+                        case.compiled(self.folder, "second.cpp", SECOND)]
+        self.cdecl_default = link.cdecl_default_of(case.compile_cmd)
+        defined = set(name for name, kind, _ in link.read_symbols(self.objects[1]) if kind not in link.UNDEF_TYPES)
+        missing = sorted(name for name, kind, _ in link.read_symbols(self.objects[0]) if kind in link.UNDEF_TYPES and
+                         name.startswith(("port_test", "_port_test", "@port_test", "?", "_Z")) and name not in defined)
+        plain = link.demangle_all(missing)
+        self.plain = dict((n, link.c_name(n) if case.ms_names and not n.startswith("?") else plain.get(n, n)) for n in missing)
+        self.data = [n for n in missing if re.search("port_test_(global|array)", self.plain[n])]
+        self.functions = [(n, self.plain[n], "test") + link.callee_pops(n, self.plain[n], case.ms_names, self.cdecl_default)
+                          for n in missing if n not in self.data]
+        self.link_names, self.unlink, self.renamed = {}, {}, self.objects
+        if case.ms_names:
+            keys = [rel(o) for o in self.objects]
+            tables = dict((key, link.read_symbols(ROOT / key)) for key in keys)
+            self.link_names, self.unlink = link.link_name_map(tables)
+            self.renamed, self.note = link.rename_objects(self.objects, keys, tables, self.link_names,
+                                                          self.folder / "link-objects", 1)
+
+    @functools.cached_property
+    def sizes(self):
+        """{a missing global: (its bytes, how they were found, in which file)}"""
+        items = [(n, self.link.name_parts(self.plain[n], n)[0] if n.startswith(("?", "_Z")) else self.link.c_name(n),
+                  [rel(self.source)]) for n in self.data]
+        return self.link.global_sizes(self.compile_cmd, self.folder, items, 1)
+
+    @functools.lru_cache(maxsize=None)
+    def program(self, mode):
+        """The program linked in one of the three ways; what stops the link ends the test."""
+        link, case = self.link, self.case
+        stands = [(n, self.sizes[n][0] if self.sizes[n][1] == "whole" else link.GLOBAL_FLOOR) for n in self.data] \
+            if mode == "globals" else []
+        text, made = self.folder / ("stand-ins-%s.s" % mode), self.folder / ("stand-ins-%s.o" % mode)
+        image = self.folder / ("calls-%s.elf" % mode)
+        text.write_text(link.standins_text(self.functions, mode != "stop", stands, self.link_names))
+        image.unlink(missing_ok=True)
+        for command in (case.asm + ["-c", "-o", rel(made), rel(text)],
+                        case.drv + ["-no-pie", "-o", rel(image), rel(made), "-Wl,--warn-unresolved-symbols"] +
+                        [rel(o) for o in self.renamed]):
+            p = link.run(command)
+            if p.returncode:
+                raise SystemExit("the program %s cannot be linked:\n%s" % (image.name, p.stderr[-1000:]))
+        return image
+
+    def run(self, mode, *words):
+        """(exit status, standard error) of one run."""
+        p = subprocess.run([str(self.program(mode))] + list(words), capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stderr.decode("latin-1")
+
+    def fault(self, text):
+        """The handler's report: (signal, place, address, error code, trap), or None."""
+        m = self.link.FAULT_RE.search(text)
+        return tuple(int(x, 16) if x else None for x in m.groups()) if m else None
+
+    def described(self, mode, text, maps=()):
+        """(the report's place in words, its note)"""
+        names = self.link.RunNames(self.program(mode), self.unlink, {}, list(maps))
+        _, place, note = self.link.fault_description(names, text, self.link.FAULT_RE.search(text))
+        return names.where(place), note
+
+    def callers(self, mode, text):
+        names = self.link.RunNames(self.program(mode), self.unlink)
+        return [self.link.short_place(place).split("+")[0] for place in self.link.frame_chain(names, text)]
+
+    def function_at(self, mode, at):
+        """The name, as a person reads it, of the program's function at an address."""
+        symbols = [(a, self.unlink.get(n, n)) for a, n in self.link.text_symbols(self.program(mode))]
+        name = self.link.symbol_at(symbols, at)[0]
+        return self.link.demangle_all([name]).get(name, name) if name else ""
+
+
+def check_sizes(calls, case):
+    """A missing global's size: by sizeof, of an array without a bound by its element, and in the next file that uses it where
+    the first leaves its type incomplete."""
+    link, faults, file = calls.link, [], rel(calls.source)
+    for name in calls.data:
+        want = (4, "element" if "array" in calls.plain[name] else "whole", file)
+        if calls.sizes.get(name) != want:
+            faults.append("%s measured %s, not %s" % (calls.plain[name], calls.sizes.get(name), want))
+    shapes = []
+    for name, text in (("shape-first.cpp", SHAPE_FIRST), ("shape-second.cpp", SHAPE_SECOND)):
+        (case.out / name).write_text(text)
+        shapes.append(rel(case.out / name))
+    got = link.global_sizes(case.compile_cmd, case.out / "shape", [("shape", "port_test_shaped", shapes)], 1).get("shape")
+    if got != (20, "whole", shapes[1]) or len(calls.data) != 2:
+        faults.append("port_test_shaped measured %s; %d globals missing" % (got, len(calls.data)))
+    return verdict("sizes", faults, "two missing globals and one that is whole only in the second file")
+
+
+def check_calls(calls, case):
+    """Every stand-in that goes through leaves the stack as it was, and says its first call once, in order."""
+    unsure = [f[1] for f in calls.functions if f[3] is None]
+    if unsure and not case.ms_names and not calls.cdecl_default:
+        print("skip calls: a Linux name records no convention, and this command has another than a C call's")
+        return 0
+    status, text = calls.run("through")
+    order = [next((c for c in CALL_ORDER if re.search(r"\b%s\b" % c, name)), name)
+             for name in re.findall(r"port link: missing test: (.*) \[", text)]
+    faults = ["no argument size for %s" % ", ".join(unsure)] if unsure else []
+    if "port link: signal" in text:
+        faults.append("a fault after the calls: a stand-in left the stack unbalanced")
+    elif status:
+        faults.append("two classes' functions of one name were linked as one" if status == SAME_STATUS else
+                      "the stack pointer moved across %s" % CALL_ORDER[status - 1] if status <= len(CALL_ORDER) else
+                      "exit %d" % status)
+    if order != CALL_ORDER:
+        faults.append("reported %s" % order)
+    return verdict("calls", faults, "the stack pointer is the same across %d kinds of call, each said once, in order" % len(order))
+
+
+def check_first_missing(calls):
+    """The first call of a missing function ends the program and names the function and its caller."""
+    status, text = calls.run("stop")
+    m = re.search(r"port link: missing test: (.*) \[(.*)\]\nport link: called from 0x([0-9a-f]{8})", text)
+    caller = calls.function_at("stop", int(m.group(3), 16) - 1) if m else ""
+    good = status == calls.link.STOP_EXIT and m and "port_test_c" in m.group(1) and "port_test_calls" in caller
+    return verdict("stop", [] if good else ["exit %s, %r, called from %s" % (status, text[:300], caller)],
+                   "exit %d at port_test_c, called from port_test_calls" % status)
+
+
+def check_fault(calls):
+    """A read of a missing global, which lies at address 0, and a write past a null pointer in a program without one."""
+    link, faults = calls.link, []
+    for mode, words, access, address, said in (("stop", ["fault"], "read", range(0x1000), "missing global"),
+                                               ("globals", ["fault", "null", "write"], "write", (0x14,), "past a null pointer")):
+        status, text = calls.run(mode, *words)
+        report = calls.fault(text)
+        note = link.fault_note(*report, len(calls.data) if mode == "stop" else 0) if report else ""
+        if status != link.STOP_EXIT or not report or report[0] != 11 or report[2] not in address or said not in note or \
+                link.fault_access(report[0], *report[3:]) != access:
+            faults.append("%s: exit %s, %r read as %r" % (" ".join(words), status, text[:200], note))
+    status, text = calls.run("globals", "fault")
+    if status or "port link: signal" in text:
+        faults.append("a read of a global with a stand-in: exit %s, %r" % (status, text[:200]))
+    return verdict("fault", faults, "a read of a missing global and a write past a null pointer named; a global with a "
+                   "zero-filled stand-in reads as zero")
+
+
+def check_traps(calls):
+    """Faults the processor gives no address for, named from the instruction: the compiler's trap for unreachable code, and an
+    aligned store to an address that is not, with the operand's address from the registers."""
+    link, faults = calls.link, []
+    for word, signal, trap, instruction, said in (
+            ("unreachable", 4, link.INVALID_OPCODE_TRAP, "ud2", ["unreachable"]),
+            ("aligned", 11, link.PROTECTION_TRAP, "movaps", ["16-byte aligned", "port_test_bytes+0x4 ", "4 bytes past a 16-byte"])):
+        status, text = calls.run("stop", word)
+        report = calls.fault(text)
+        found = link.instruction_at(calls.program("stop"), report[1]) if report else ""
+        note = calls.described("stop", text)[1] if report else ""
+        if status != link.STOP_EXIT or not report or (report[0], report[4]) != (signal, trap) or \
+                not (found or "").startswith(instruction) or any(words not in note for words in said):
+            faults.append("%s: exit %s, %s at %r read as %r" % (word, status, report, found, note))
+    return verdict("traps", faults, "ud2 and a store to an address that is not aligned, with its operand")
+
+
+def check_abort(calls, out):
+    """A program that stops itself after the port runtime refused a release: what was refused, by whom it was asked, and the
+    place outside the program by the run's memory map."""
+    link = calls.link
+    run = link.Run(calls.program("stop"), out, 10, ["refuse"]).go()
+    report = calls.fault(run.err)
+    place, note = calls.described("stop", run.err, run.maps) if report else ("", "")
+    good = run.status == link.STOP_EXIT and report and report[0] == link.ABORT_SIGNAL and "outside the image's code: in " in place \
+        and all(words in note for words in ("stopped itself", "port_test_bytes+0x10 ", "port_test_calls"))
+    return verdict("abort", [] if good else ["exit %s, %r at %s (%d mappings read)" % (run.status, note, place, len(run.maps))],
+                   "a refused release named with its caller; stopped in %s" % place.split(": in ")[-1][:-1])
+
+
+def check_chain(calls):
+    """A fault under a function with a 2 KB frame: the stack's words end inside that frame, and the chain of frame pointers
+    names every caller up to main."""
+    link = calls.link
+    status, text = calls.run("stop", "chain")
+    names = link.RunNames(calls.program("stop"), calls.unlink)
+    words = [names.where(int(w, 16) - 1) for w in STACK_LINE_RE.findall(text) if names.in_code(int(w, 16) - 1)]
+    chain, want = calls.callers("stop", text), ["port_test_chain_outer", "port_test_calls", "main"]
+    good = status == link.STOP_EXIT and chain == want and not any("port_test_calls" in w for w in words)
+    return verdict("chain", [] if good else ["exit %s, the chain %s, the stack's words %s" % (status, chain, words)],
+                   "a fault under a 2 KB frame: " + " <- ".join(chain))
+
+
+def check_overflow(calls):
+    """A stack overflow on a thread with an alternate signal stack is reported whole, its stack words from the page past the
+    missing one, and without such a stack the program still ends by the signal, with no report. A call at a page's first byte
+    writes into the page below the stack pointer's: the stack's place is random, so the program runs until one ends so, 600
+    times at most."""
+    link, faults, edge, runs = calls.link, [], False, 0
+    while not edge and runs < 600 and not faults:
+        status, text = calls.run("stop", "overflow")
+        runs += 1
+        registers, report = link.REGISTERS_RE.search(text), calls.fault(text)
+        if status != link.STOP_EXIT or not registers or not report or report[0] != 11:
+            faults.append("exit %s, %r" % (status, text[-300:]))
+            break
+        edge = int(registers.group(5), 16) & 0xfff == 0
+        if runs > 1 and not edge:
+            continue
+        note, words, chain = calls.described("stop", text)[1], len(STACK_LINE_RE.findall(text)), calls.callers("stop", text)
+        if "a stack overflow" not in note or edge and "a missing page just below the stack" not in note or \
+                words != link.STACK_WORDS or len(chain) < 8 or set(chain) != {"port_test_overflow"}:
+            faults.append("run %d: %d stack words, the chain %s, read as %r" % (runs, words, chain[:4], note))
+    status, text = calls.run("stop", "overflow", "plain")
+    if status != -11 or "port link: signal" in text:
+        faults.append("with no alternate stack: exit %s, %r" % (status, text[-200:]))
+    return verdict("overflow", faults, "reported whole on a thread with an alternate stack, and by the signal alone without one; "
+                   "%s" % ("a call at a page's first byte too (run %d)" % runs if edge else
+                           "no call at a page's first byte in %d runs" % runs))
+
+
+def check_alignment(calls):
+    """Every global lies in the program at the alignment its object asks for."""
+    link, plain = calls.link, lambda name: calls.link.demangle_all([name]).get(name, name)
+    rows, checked, _ = link.alignment_check(calls.program("stop"), list(zip(calls.objects, ("calls.cpp", "second.cpp"))),
+                                            calls.unlink)
+    aligned = [r for r in rows if "port_test_aligned" in plain(r[0])]
+    asked = [a for name, a in link.object_alignments(calls.objects[0]).items() if "port_test_plain" in plain(name)]
+    good = aligned and aligned[0][3] == 16 and aligned[0][4] % 16 == 0 and all(r[5] for r in rows) and asked and asked[0][0] >= 4
+    return verdict("alignment", [] if good else ["rows %s, port_test_plain %s" % (rows, asked)],
+                   "%d globals, each at its object's alignment" % checked)
+
+
+def check_time_limit(calls, out):
+    """A program still going at the time limit says where it was. A thread that was running gives its place once it is stopped;
+    one that waits gives the system call, and the program's code on its stack."""
+    link, faults = calls.link, []
+    run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()
+    report = calls.fault(run.err)
+    main = next((t for t in run.threads if t[1]), (None,) * 6)
+    if run.status is not None or not report or report[0] != link.TIME_SIGNAL or \
+            "port_test_calls" not in calls.function_at("stop", report[1]):
+        faults.append("running: exit %s, %r" % (run.status, run.err[:300]))
+    if main[2] != -1 or "port_test_calls" not in calls.function_at("stop", main[4]):
+        faults.append("the running main thread read as %s" % (main[:5],))
+    run = link.Run(calls.program("stop"), out, 2, ["fault", "wait", "in", "a", "call"]).go()
+    main = next((t for t in run.threads if t[1]), (None,) * 6)
+    names, stack = link.RunNames(calls.program("stop"), calls.unlink), main[5] or b""
+    words = [int.from_bytes(stack[i:i + 4], "little") for i in range(0, len(stack) - 3, 4)]
+    found = [names.where(w - 1) for w in words if any(low < w <= high for low, high in names.ranges)]
+    if run.status is not None or main[2] != 29 or not any("main" in place for place in found):
+        faults.append("waiting: exit %s, main thread %s, code on its stack %s" % (run.status, main[:5], found[:6]))
+    return verdict("time", faults, "a running and a waiting main thread at the time limit, each with its place")
+
+
+def check_runtime_overflow(link):
+    """The port runtime's stack overflow line with no run: runtime_overflows reads the line of a
+    thread whose stack the runtime kept (its ends, the address's distance
+    below the bottom, its callers) and of one whose it did not; and
+    fault_description takes the line that names the report's own
+    instruction and address: a fault below the stack pointer (a large
+    frame's probe, which the handler's own rule does not take) is named a
+    stack overflow with the runtime's stack ends, one at the stack
+    pointer's page keeps the handler's words and adds them, and a line for
+    another address changes nothing."""
+    class Names:
+        image = None
+
+        def data_where(self, a):
+            return "0x%x" % a
+
+    def report(ip, addr, esp, err=6):
+        regs = dict(eax=1, ecx=2, edx=3, ebx=4, esp=esp, ebp=esp + 0x40, esi=5, edi=6)
+        return "port link: signal 0x0000000b at 0x%08x, address 0x%08x, error 0x%08x, trap 0x0000000e\n" \
+               "port link: registers %s\n" % (ip, addr, err, " ".join(
+                   "%s 0x%08x" % (r, regs[r]) for r, _ in link.FAULT_REGISTERS))
+    kept = "port runtime: stack overflow on thread 4242 (the main thread): at 0x08051234, address 0xff9fd000, " \
+           "stack pointer 0xffa00100; the thread's stack 0xff9fe000 to 0xffa3e000 (256 KB), the address 4096 bytes " \
+           "below its bottom; callers 0x08050010 0x08050020\n"
+    other = "port runtime: stack overflow on thread 77 (not the main thread): at 0x08052000, address 0xe0001000, " \
+            "stack pointer 0xe0001010; the thread's stack not kept (no port_host_fault_stack on it); callers " \
+            "(none found)\n"
+    rows = link.runtime_overflows("x\n" + kept + other)
+    want = [{"thread": 4242, "main": True, "ip": 0x08051234, "address": 0xff9fd000, "esp": 0xffa00100,
+             "low": 0xff9fe000, "high": 0xffa3e000, "kb": 256, "below": 4096, "callers": [0x08050010, 0x08050020]},
+            {"thread": 77, "main": False, "ip": 0x08052000, "address": 0xe0001000, "esp": 0xe0001010, "low": None,
+             "high": None, "kb": None, "below": None, "callers": []}]
+    notes = {}
+    for case, errs in (("probe", kept + report(0x08051234, 0xff9fd000, 0xffa00100)),
+                       ("probe alone", report(0x08051234, 0xff9fd000, 0xffa00100)),
+                       ("page", kept.replace("0xffa00100", "0xff9fd004") + report(0x08051234, 0xff9fd000, 0xff9fd004)),
+                       ("another", other + report(0x08051234, 0xff9fd000, 0xffa00100))):
+        f = link.FAULT_RE.search(errs)
+        notes[case] = link.fault_description(Names(), errs, f)[2] if f else ""
+    words = link.runtime_overflow_words(rows[0]) if rows else ""
+    ends = "the port runtime's line: stack overflow on the main thread; the thread's stack 0xff9fe000 to " \
+           "0xffa3e000 (256 KB), the address 4096 bytes below its bottom"
+    if rows != want or not notes["probe"].startswith("a stack overflow: a write to address 0xff9fd000, 12544 bytes "
+                                                     "below the stack pointer 0xffa00100 (a large frame's probe") or \
+            ends not in notes["probe"] or "overflow" in notes["probe alone"] or \
+            "the stack's words begin at the page past it, 0xff9fe000; " + ends not in notes["page"] or \
+            notes["another"] != notes["probe alone"] or "12544 bytes below the stack pointer" not in words:
+        return failed("runline: rows %s; notes %s; words %r" % (rows, notes, words))
+    return passed("runline: the port runtime's stack overflow line read (a kept stack's ends and callers, a thread "
+                  "with none); a fault 12544 bytes below the stack pointer named a stack overflow by it, one in the "
+                  "stack pointer's page given its stack's ends too, a line of another address taken for nothing: %s" %
+                  notes["probe"])
+
+
+def check_stack_limit(link, out):
+    """--stack-limit with no game run: the run's soft stack limit is the one asked for, set in the started process alone (a
+    shell run by run_image says it; link.py's own is unchanged, and a run without the option gets link.py's), and the option
+    is refused before anything is built without --run or under the least."""
+    import resource
+    sdir = out / "stacklimit"
+    sdir.mkdir(parents=True, exist_ok=True)
+    before = resource.getrlimit(resource.RLIMIT_STACK)
+    shell = shutil.which("sh") or "/bin/sh"
+    limited, plain = ((run.status, run.out) for run in (link.Run(shell, sdir, 20, ["-c", "ulimit -s"], stack_limit=limit).go()
+                                                        for limit in (200 * 1024, None)))
+    own = "unlimited" if before[0] == resource.RLIM_INFINITY else str(before[0] // 1024)
+    script = str(ROOT / "port" / "link.py")
+    said = []
+    for opts, want in ((["--stack-limit", "100"], "--stack-limit goes with --run"),
+                       (["--run", "1", "--stack-limit", str(link.STACK_LIMIT_LEAST - 1)], "the least is %d KB" %
+                        link.STACK_LIMIT_LEAST)):
+        p = subprocess.run([sys.executable, script, "--check-tools"] + opts, capture_output=True, text=True,
+                           cwd=str(ROOT), timeout=120)
+        said.append((p.returncode, want in p.stderr, p.stderr.strip()[-200:]))
+    if limited != (0, "200\n") or plain != (0, own + "\n") or \
+            resource.getrlimit(resource.RLIMIT_STACK) != before or any(r != 1 or not ok for r, ok, _ in said):
+        return failed("stacklimit: limited %r, plain %r (link.py's own %s), refusals %s" % (
+            limited, plain, own, said))
+    return passed("stacklimit: --stack-limit 200 gives the run 200 KB (link.py's own %s, kept, and a run without it "
+                  "gets that); without --run and under %d KB it is refused before anything is built" % (
+                      own, link.STACK_LIMIT_LEAST))

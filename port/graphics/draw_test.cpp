@@ -189,7 +189,7 @@ static bool backend_holds_expected(void)
 }
 
 /* lines anywhere, of widths from an eighth of a pixel to 8, each in a
-   place of its own 80 pixels square, against the rule of graphics_raster.c's
+   place of its own 80 pixels square, against the rule of graphics_triangles.c's
    port_line_triangles worked out here in whole numbers: the ends' places in
    sixteenths of a pixel; a centre is the line's when it is between the two
    lines square to it through its ends and no further from its middle than

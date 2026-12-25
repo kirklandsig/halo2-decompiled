@@ -201,7 +201,7 @@ static void push_window(int what)
 /* key positions (USB HID usage) */
 enum
 {
-	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_L = 15,
+	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_L = 15, KEY_V = 25,
 	KEY_Q = 20, KEY_S = 22, KEY_W = 26, KEY_1 = 30, KEY_ENTER = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44,
 	KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_LCTRL = 224, KEY_F10 = 67, KEY_F11 = 68,
 	KEY_KEYPAD_ENTER = 88, KEY_LALT = 226, KEY_RSHIFT = 229, KEY_RALT = 230
@@ -2115,7 +2115,7 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
-/* The walk key (README.md "The map"): the map's own element
+/* The walk key (README.md "Your own keys"): the map's own element
    `walk`, a key that while held makes the left stick's keys push it part
    of the way, HALO2_PORT_WINDOW_WALK of the travel the game sees past its
    dead zone (half by default; left shift in the default map). The keys go
@@ -2283,6 +2283,32 @@ static void mode_map()
 	present_test_frame();
 	TEST_CHECK("map", "mousey~: the mouse's y turned round (down is up)", read_pad(g_pad) &&
 		g_state.Gamepad.sThumbRY > 9000 && g_state.Gamepad.sThumbRX == 0);
+}
+
+/* a line of changes (CHANGES in test.py): F is the left trigger, V white and
+   the right mouse button the right stick pressed; all else is the port's own */
+static void mode_changes()
+{
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_key(KEY_F, true);
+	push_key(KEY_V, true);
+	push_button(3, true);
+	TEST_CHECK("map", "changes: the two keys and the mouse button do what the line says, and not what they did", read_pad(g_pad) &&
+		analog_is(0, 0, 0, 0, 0, 255, 255, 0) && g_state.Gamepad.wButtons == 0x80);
+	push_key(KEY_F, false);
+	push_key(KEY_V, false);
+	push_button(3, false);
+	push_button(2, true);
+	TEST_CHECK("map", "changes: the middle mouse button, which had the right stick, does nothing", read_pad(g_pad) &&
+		nothing_held());
+	push_button(2, false);
+	push_key(KEY_SPACE, true);
+	push_key(KEY_W, true);
+	push_button(1, true);
+	TEST_CHECK("map", "changes: what the line does not name is as it was", read_pad(g_pad) &&
+		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && sticks_are(0, 32767, 0, 0));
 }
 
 /* ---- aiming with the mouse itself (README.md) ----
@@ -3252,7 +3278,7 @@ static void mode_close(bool quit)
 }
 
 /* the close in a program that has set its own handler of the interrupt
-   signal (as a start-up may: README.md, "What it does", the close): the
+   signal (as a start-up may: README.md, "Closed in a campaign level"): the
    handler runs once and the close's call comes back, so the program goes
    on until it ends by that handler's way. The window is done with at the
    close: hidden at once (the library's own flags), the mouse let go, its
@@ -3673,6 +3699,8 @@ int main(int argc, char **argv)
 			mode_keys(argc > 2 ? argv[2] : "0");
 		else if (test_same(mode, "walk") && argc > 3)
 			mode_walk(argv[2], argv[3]);
+		else if (test_same(mode, "changes"))
+			mode_changes();
 		else if (test_same(mode, "map"))
 			mode_map();
 		else if (test_same(mode, "aim") && argc > 2)

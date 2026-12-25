@@ -1,5 +1,5 @@
 /* port/graphics/merge_test.cpp: draws next to each other with the same state made as one
-   (graphics_vulkan.c's port_vk_held_takes). A scene of many small quads, each blended over
+   (vulkan/like_draws.h's port_vk_held_takes). A scene of many small quads, each blended over
    what is under it, so the order they are drawn in shows. Between two draws the state stays
    as it is (two times in three), or one part of it changes: the viewport, the texture, its
    filter, the pixel program's constant, the blend's factors, its constant colour, the depth
@@ -12,8 +12,9 @@
    (counted here as they are given), none with the merging off. Last, more textures than the
    backend keeps images for, each read by one draw: the ones let go to make room must still be
    there for the draws that read them; one picture of 96 squares whose texel reads all differ,
-   for the shaders that hold those as constants; and one of small triangles whose texels
-   change with the last bits of their edges. test.py runs it on the Vulkan backend and there
+   for the shaders that hold those as constants; one of small triangles whose texels
+   change with the last bits of their edges; and how many render passes the backend takes for
+   clears, draws and textures that come in between, with what each left. test.py runs it on the Vulkan backend and there
    with the backend's check, where the memory's twin of each draw is the software path's own
    and each presented frame is compared. */
 
@@ -195,12 +196,10 @@ static void set_part(int part, int value)
 
 /* a draw a visibility test counts (frames_test.cpp's, as visibility_slots_draw
    makes one), its pixels written like any other's */
-static UINT counted_quad(DWORD index)
+static void counted_quad(DWORD index)
 {
 	DWORD **device = (DWORD **)D3D__pDevice;
 	DWORD volatile *push = device[0];
-	UINT pixels = 0xffffffffu;
-	ULONGLONG timestamp = 0;
 	if (push >= device[1])
 	{
 		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
@@ -212,6 +211,13 @@ static UINT counted_quad(DWORD index)
 	device[0] = (DWORD *)(push + 3);
 	random_quad();
 	D3DDevice_EndVisibilityTest(index);
+}
+
+/* and its count */
+static UINT count_of(DWORD index)
+{
+	UINT pixels = 0xffffffffu;
+	ULONGLONG timestamp = 0;
 	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
 }
 
@@ -277,7 +283,8 @@ static int scene(DWORD number, DWORD *counted)
 		}
 		else if (what == 23)
 		{
-			*counted = (*counted ^ counted_quad(number * 3)) * 16777619u;
+			counted_quad(number * 3);
+			*counted = (*counted ^ count_of(number * 3)) * 16777619u;
 			after = false;
 		}
 		random_quad();
@@ -536,6 +543,194 @@ static bool small_triangles(void)
 	return drawn > ACROSS * DOWN * 3 / 4;
 }
 
+/* a word of a surface in rows: a pixel, or a depth and a stencil */
+static DWORD word_at(D3DSurface *surface, int x, int y)
+{
+	D3DLOCKED_RECT locked;
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	DWORD const word = ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x];
+	D3DSurface_UnlockRect(surface);
+	return word;
+}
+
+/* The render passes begun since the last call. A present ends the pass that is
+   open, so what follows it begins one */
+static unsigned long passes_since(void)
+{
+	static unsigned long before;
+	unsigned long const now = port_time_passes(), begun = now - before;
+	before = now;
+	return begun;
+}
+
+/* a texture of one colour, made or written anew */
+static void paint(D3DTexture *texture, DWORD color)
+{
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	for (int i = 0; i < 16; i++)
+		((DWORD *)locked.pBits)[i] = color;
+	D3DTexture_UnlockRect(texture, 0);
+}
+
+/* Textures that come in the middle of a frame, each filled at the draw that
+   reads it first: in the draws' one pass. The last is then written anew, and
+   the draw before that must keep the old colour */
+static void filled_and_passes(bool counts)
+{
+	enum { COUNT = 30 };
+	D3DTexture *coming[COUNT];
+	bool right = true;
+	for (int i = 0; i < COUNT; i++)
+		paint(coming[i] = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE), 0xff000000 + 0x030201 * i);
+	D3DDevice_Swap(0);
+	passes_since();
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	for (int i = 0; i < COUNT; i++)
+	{
+		D3DDevice_SetTexture(0, coming[i]);
+		quad(20.0f * i, 0, 20.0f * i + 20, 20, 0.5f, 0xffffffff);
+	}
+	unsigned long const begun = passes_since();
+	paint(coming[COUNT - 1], 0xff405060);
+	quad(0, 40, 20, 60, 0.5f, 0xffffffff);
+	for (int i = 0; i < COUNT; i++)
+		right = right && word_at(back, 20 * i + 10, 10) == 0xff301008 + 0x030201 * i;
+	TEST_CHECK("merge", "thirty textures that come in a frame, each at its draw: one pass", right && (!counts || begun == 1));
+	TEST_CHECK("merge", "one written anew between two draws that read it: each has its own colour",
+		word_at(back, 10, 50) == 0xff301008 + 0x405060 && word_at(back, 20 * COUNT - 10, 10) == 0xff301008 + 0x030201 * (COUNT - 1));
+	D3DDevice_SetTexture(0, textures[0]);
+	for (int i = 0; i < COUNT; i++)
+		D3DResource_Release(coming[i]);
+}
+
+/* Clears and draws in turn. A driver that draws tile by tile loads and stores
+   the whole target at a pass's start and end, so neither a clear nor a counted
+   draw has a pass of its own: the passes of each case (but with the check, which
+   reads the images back in between), and what its clears left, inside the
+   rectangle of PART and outside it, away from the draws */
+static void clears_and_passes(void)
+{
+	enum { COUNTED = 40, FAR_X = 630, FAR_Y = 470, IN_X = 110, IN_Y = 90 };
+	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part = { 100, 80, 40, 30, 0.0f, 1.0f };
+	D3DVIEWPORT8 upper = { 0, 0, WIDTH, HEIGHT / 2, 0.0f, 1.0f }, little = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
+	bool const counts = port_vulkan_on() && !port_vulkan_checking();
+	unsigned long begun;
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	for (int i = 0; i < PARTS; i++)
+		set_part(i, i == 6);    /* (the depth test on) */
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+
+	D3DDevice_Swap(0);
+	passes_since();
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 7);
+	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
+	begun = passes_since();
+	TEST_CHECK("merge", "a frame's clears of the colours and the depths and the draw after them: one pass, the rest of both as cleared",
+		(!counts || begun == 1) && word_at(back, FAR_X, FAR_Y) == 0xff102030 && word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
+		word_at(back, 250, 250) != 0xff102030 && word_at(depth, 250, 250) < 0x80000100);
+
+	D3DDevice_Swap(0);
+	passes_since();
+	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff405060, 1.0f, 3);
+	quad(300, 300, 400, 400, 0.5f, 0xffffffff);
+	D3DDevice_SetViewport(&part);
+	D3DDevice_Clear(0, NULL, 0xf1, 0xff708090, 0.0f, 0);
+	D3DDevice_SetViewport(&whole);
+	quad(400, 300, 500, 400, 0.5f, 0xffffffff);
+	begun = passes_since();
+	TEST_CHECK("merge", "clears of everything and of a rectangle between draws: in the draws' pass, in the order they were made",
+		(!counts || begun == 1) && word_at(back, 250, 250) == 0xff405060 && word_at(depth, 250, 250) == 0xffffff03 &&
+		word_at(back, 350, 350) != 0xff405060 && word_at(back, 450, 350) != 0xff405060 &&
+		word_at(back, IN_X, IN_Y) == 0xff708090 && word_at(depth, IN_X, IN_Y) == 0x00000003);
+
+	/* (as a game for two clears its half of the screen for each) */
+	D3DDevice_Swap(0);
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 7);
+	word_at(back, 0, 0);
+	word_at(depth, 0, 0);
+	passes_since();
+	D3DDevice_SetViewport(&upper);
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff405060, 1.0f, 3);
+	D3DDevice_SetViewport(&whole);
+	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
+	begun = passes_since();
+	TEST_CHECK("merge", "clears of the upper half and a draw over both: one pass, each half as cleared",
+		(!counts || begun == 1) && word_at(back, FAR_X, 0) == 0xff405060 && word_at(depth, FAR_X, 0) == 0xffffff03 &&
+		word_at(back, FAR_X, FAR_Y) == 0xff102030 && word_at(depth, FAR_X, FAR_Y) == 0xffffff07 &&
+		word_at(back, 250, 220) != 0xff405060 && word_at(back, 250, 280) != 0xff102030);
+
+	D3DDevice_Swap(0);
+	passes_since();
+	set_part(6, 0);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff111111, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff222222, 1.0f, 0);
+	D3DDevice_SetViewport(&part);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff333333, 1.0f, 0);
+	D3DDevice_SetViewport(&whole);
+	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
+	begun = passes_since();
+	TEST_CHECK("merge", "clears one after another: the last one's colour, a rectangle's over it, one pass",
+		(!counts || begun == 1) && word_at(back, FAR_X, FAR_Y) == 0xff222222 && word_at(back, IN_X, IN_Y) == 0xff333333);
+
+	D3DDevice_Swap(0);
+	passes_since();
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 7);
+	D3DDevice_Clear(0, NULL, 1, 0, 0.0f, 9);
+	begun = passes_since();
+	DWORD const depths_alone = word_at(depth, FAR_X, FAR_Y);
+	D3DDevice_Clear(0, NULL, 2, 0, 1.0f, 9);
+	TEST_CHECK("merge", "a clear of the depths alone keeps the stencils, and one of the stencils the depths",
+		(!counts || begun <= 1) && depths_alone == 0x00000007 && word_at(depth, FAR_X, FAR_Y) == 0x00000009 &&
+		word_at(back, FAR_X, FAR_Y) == 0xff102030);
+
+	D3DDevice_Swap(0);
+	passes_since();
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	for (int i = 0; i < COUNTED; i++)
+	{
+		counted_quad(20 + i);
+		random_quad();
+	}
+	begun = passes_since();
+	int seen = 0;
+	for (int i = 0; i < COUNTED; i++)
+		seen += count_of(20 + i) - 1 < WIDTH * HEIGHT;
+	TEST_CHECK("merge", "forty draws counted by a visibility test each, with others between: one pass, and a count of each",
+		(!counts || !port_vulkan_queries_precise() || begun == 1) && seen == COUNTED);
+
+	/* the small target's pixels are the texture of a square of the frame */
+	D3DDevice_Swap(0);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+	D3DDevice_SetRenderTarget(small_level[0], NULL);
+	D3DDevice_SetViewport(&little);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff405060, 1.0f, 0);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&whole);
+	D3DDevice_SetTexture(0, small_texture[0]);
+	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
+	D3DDevice_SetTexture(0, textures[0]);
+	TEST_CHECK("merge", "a target cleared, drawn into by nothing and read as a texture: the clear's colour",
+		word_at(back, 250, 250) == 0xff000000 + 0x405060 + 0x301008);
+
+	/* a depth buffer larger than the target drawn with it */
+	D3DDevice_Swap(0);
+	set_part(6, 1);
+	D3DDevice_Clear(0, NULL, 3, 0, 1.0f, 5);
+	D3DDevice_SetRenderTarget(small_level[0], depth);
+	D3DDevice_SetViewport(&little);
+	quad(0, 0, 10, 10, 0.5f, 0xffffffff);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&whole);
+	TEST_CHECK("merge", "a depth buffer cleared, then drawn with on a smaller target: cleared all over",
+		word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && word_at(depth, 5, 5) < 0x80000100 && word_at(depth, SMALL, 5) == 0xffffff05);
+	filled_and_passes(counts);
+	D3DDevice_Swap(0);
+	D3DResource_Release(back);
+}
+
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters();
@@ -657,6 +852,7 @@ int main()
 		TEST_CHECK("merge", "3,072 triangles of a few pixels, whose texels change with the last bits of their edges: drawn, and "
 			"with the backend's check the software path's picture", drawn && after[7] == before[7]);
 	}
+	clears_and_passes();
 	{
 		unsigned long counts[8];
 		port_backend_counts(counts);

@@ -2,10 +2,9 @@
 
 /* ---- the visibility tests' queries ----
 
-   While a visibility test counts (graphics_visibility.c), each pass a
-   draw records holds one occlusion query around its draw command, reset
-   just before the pass; the query's result is the pixels of that part of
-   the draw that passed the depth and stencil tests (and were not
+   While a visibility test counts (graphics_visibility.c), each draw command
+   has an occlusion query around it; the query's result is the pixels of that
+   part of the draw that passed the depth and stencil tests (and were not
    discarded by the shader's alpha test). The results are read when the
    host device has finished the commands (port_vk_flush), and go to the
    test the query counted for. */
@@ -83,19 +82,38 @@ static int port_vk_queries_full(void)
 	return port_vk_query_used - port_vk_query_done >= PORT_VULKAN_QUERIES;
 }
 
-/* the next query, reset in the commands being recorded (outside a pass),
-   for the test with this serial; -1 when none counts or the pool is used
-   up (the caller has the host device finish first) */
+/* the queries after the last one used are reset in the commands being recorded,
+   outside a pass: as many as a frame may use, and no further than the counts
+   are read */
+static void port_vk_queries_reset(void)
+{
+	uint64_t const free = port_vk_query_done + PORT_VULKAN_QUERIES, wanted = port_vk_query_used + PORT_VULKAN_QUERIES_AHEAD;
+	uint64_t const end = wanted < free ? wanted : free;
+	while (port_vk_query_state > 0 && port_vk_query_reset < end)
+	{
+		uint32_t const first = (uint32_t)(port_vk_query_reset % PORT_VULKAN_QUERIES);
+		uint32_t const some = end - port_vk_query_reset < PORT_VULKAN_QUERIES - first ?
+			(uint32_t)(end - port_vk_query_reset) : PORT_VULKAN_QUERIES - first;
+		vkCmdResetQueryPool(port_vk_commands, port_vk_query_pool, first, some);
+		port_vk_query_reset += some;
+	}
+}
+
+/* the next query, for the test with this serial; -1 when none counts or the
+   pool is used up (the caller has the host device finish first) */
 static int port_vk_query_reserve(unsigned long serial)
 {
 	int query;
 	if (!serial || port_vk_query_state <= 0 || port_vk_queries_full())
 		return -1;
+	if (port_vk_query_used == port_vk_query_reset)
+	{
+		port_vk_close_pass();
+		port_vk_queries_reset();
+	}
 	query = (int)(port_vk_query_used++ % PORT_VULKAN_QUERIES);
 	port_vk_query_serial[query] = serial;
 	port_vk_query_number[query] = port_vk_submitted + 1;
-	port_vk_close_pass();
-	vkCmdResetQueryPool(port_vk_commands, port_vk_query_pool, (uint32_t)query, 1);
 	port_visibility_query_made(serial);
 	return query;
 }
@@ -221,15 +239,12 @@ static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageVi
 	return vkCreateImageView(port_vk_device, info, NULL, view);
 }
 
-/* the counts of one test, with no longer a wait than they need. Before, a count not
-   read yet had the host device finish everything it was given, the frame being
-   recorded with it (port_vk_flush), though the game reads a count two frames after its
-   test (visibility_slots_read_results) and the device's own frames are never more than
-   two submissions apart: by then the test's commands are finished, and only their
-   results had not been taken. So first what is finished is read; then, if one of the
-   test's queries is still out, the submission that holds it is waited for alone; and
-   only a query still being recorded (a count asked for in the frame of its test) needs
-   everything given. Every answer is the test's own count. */
+/* the counts of one test, with no longer a wait than they need. The game reads a count two frames
+   after its test (visibility_slots_read_results), and the device's own frames are never more than
+   two submissions apart: by then the test's commands are finished, and only their results have not
+   been taken. So first what is finished is read; then, if one of the test's queries is still out,
+   the submission that holds it is waited for alone; and only a query still being recorded (a count
+   asked for in the frame of its test) needs everything given. Every answer is the test's own count. */
 static unsigned long port_vk_query_settles[PORT_VULKAN_SETTLES];
 static unsigned long port_vk_texture_lets[PORT_VULKAN_SETTLES + 1];   /* for the notes: textures let go (port_vk_texture_settle) */
 

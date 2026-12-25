@@ -36,7 +36,6 @@ file does not compile or link.
 """
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import re
 import signal
@@ -48,6 +47,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
+from linker.commands import PORT_C_FLAGS, base_command, folder_c_command, load_probe  # noqa: E402
+from linker.link_copies import link_name_map, rename_objects  # noqa: E402
+from linker.objects import read_symbols  # noqa: E402
+from linker.options import read_options  # noqa: E402
+from linker.run_threads import THREAD_EXPORT_FLAG, THREAD_WRAP  # noqa: E402
 OUT = ROOT / "build" / "port" / "start-test"
 
 GAME = r"""
@@ -284,22 +288,12 @@ PADS = (
 PAD_MOST_CPU = 300
 
 
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def build(port, out):
     """Both programs; their paths, or None after a line that says what failed."""
-    link = load("port_link", ROOT / "port" / "link.py")
-    probe = link.load_probe()
-    ns = argparse.Namespace(compiler="clang", target="msvc-elf", std=None, cc=None, host_headers=False,
-                            game_build=False)
-    link.ensure_shims(probe)
-    game = [c for c in link.base_command(ns, probe)[0] if c != "-fsyntax-only"] + ["-w"]
-    host = link.folder_c_command("port/link") or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
+    probe = load_probe()
+    probe.ensure_shims()
+    game = [c for c in base_command(read_options(["--compiler", "clang"]), probe)[0] if c != "-fsyntax-only"] + ["-w"]
+    host = folder_c_command("port/link") or ["clang", "--target=i686-linux-gnu"] + PORT_C_FLAGS
     out.mkdir(parents=True, exist_ok=True)
     files = port / "link"
     (out / "game.cpp").write_text(GAME)
@@ -324,17 +318,17 @@ def build(port, out):
             objs[src.stem] = obj
     # the game's names hold '@', which the ELF linker reads as a version
     keys = [os.path.relpath(objs[k], ROOT) for k in ("start", "game")]
-    tables = dict((k, link.read_symbols(ROOT / k)) for k in keys)
-    names, _ = link.link_name_map(tables)
+    tables = dict((k, read_symbols(ROOT / k)) for k in keys)
+    names, _ = link_name_map(tables)
     game_objs = [objs["start"], objs["game"]]
     if names:
-        game_objs, _ = link.rename_objects(game_objs, keys, tables, names, out / "objects", 1)
+        game_objs, _ = rename_objects(game_objs, keys, tables, names, out / "objects", 1)
     drv = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"]
     images = {}
     for name, objects in (("end", game_objs + [objs["host"], objs["time_limit"], objs["thread_start"]]),
                           ("pad", [objs["pad"], objs["padmain"]])):
         image = out / (name + ".elf")
-        extra = ["-Wl,--wrap=" + link.THREAD_WRAP, link.THREAD_EXPORT_FLAG] if name == "end" else []
+        extra = ["-Wl,--wrap=" + THREAD_WRAP, THREAD_EXPORT_FLAG] if name == "end" else []
         p = run(drv + ["-o", str(image)] + [str(o) for o in objects] + extra)
         if p.returncode:
             print("FAIL the %s program does not link:\n%s" % (name, p.stderr[-2000:]))
@@ -345,7 +339,7 @@ def build(port, out):
 
 def windows_case(port, out, name):
     """One of the C files compiled as port/link.py's Windows step does."""
-    probe = load("port_probe", ROOT / "port" / "probe.py")
+    probe = load_probe()
     p = subprocess.run(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, "-c", "-o",
                                                 str(out / (name + ".obj")), str(port / "link" / (name + ".c"))],
                        cwd=ROOT, capture_output=True, text=True)

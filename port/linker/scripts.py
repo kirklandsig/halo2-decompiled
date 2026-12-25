@@ -1,0 +1,336 @@
+"""The game's own scripts, read from a running program's memory."""
+
+import re
+import struct
+import subprocess
+import zlib
+
+from .common import ROOT, find_tool
+
+
+# the globals that hold the game's script runtime, and the offsets its headers give (include/hs_scheduler.h, data_array.h,
+# globals.h, hs.h)
+SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table")
+POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
+HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
+HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
+HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expression evaluate", "static script")
+GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
+HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
+
+# how much of an expression scripts.tsv shows: levels of calls, arguments of one call, nodes a level and in all
+HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES_LEVEL = 8, 16, 32
+HS_TREE_NODES = HS_TREE_DEPTH * HS_TREE_NODES_LEVEL
+
+# A script's whole body, from the level's script block (include/hs_scheduler.h): where a script's type, its return type and
+# its root node lie in its record, and how much is read: levels of calls, arguments of one call, nodes in all, and the most
+# scripts a level is taken to have.
+SCENARIO_GLOBAL = "g_scenario"
+HS_SCENARIO_SCRIPT_COUNT, HS_SCENARIO_SCRIPTS = 0x1b8, 0x1bc
+HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # s_hs_script; type, return_type, root at 0x20
+HS_SCRIPT_NAME = 0x20                                          # s_hs_script::name, its first 32 bytes
+HS_BODY_DEPTH, HS_BODY_ARGUMENTS, HS_BODY_NODES = 200, 4096, 0x9000
+HS_SCRIPTS_MOST = 0x8000
+
+
+def script_globals(image):
+    """{name: address} of the script runtime's globals in a program, the level's among them where it is there; {} when one
+    lacks."""
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    got = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[1] not in "BbDdGgSs":
+            continue
+        m = re.match(r"^\??(g_\w+?)(?:$|@@|[^\w])", parts[2])
+        if m and (m.group(1) in SCRIPT_GLOBALS or m.group(1) == SCENARIO_GLOBAL):
+            got[m.group(1)] = int(parts[0], 16)
+    return got if all(n in got for n in SCRIPT_GLOBALS) else {}
+
+
+def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
+    """An expression as the runtime walks it: ('call', function index, its evaluator's address, [arguments]), ('script',
+    index, [arguments]), ('global', index), ('value', type, value), or ('...',) where a limit or an unreadable node cuts
+    it. node_at gives a node's bytes by its index, evaluator a function's evaluator; depth is the levels of calls left,
+    budget[0] the nodes left. A call's value is its name's node, whose next is the first argument."""
+    most = HS_TREE_ARGUMENTS if arguments is None else arguments
+    nb = node_at(index) if budget[0] > 0 else None
+    if nb is None:
+        return ("...",)
+    budget[0] -= 1
+    fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+    value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
+    if nflags & 1:
+        return ("global", value & 0xffff) if nflags & 4 else ("value", fi, value & 0xffffffff)
+    args = []
+    if depth > 0:
+        name = node_at(value)
+        nxt = struct.unpack_from("<i", name, HS_NODE_NEXT)[0] if name else -1
+        seen = set()
+        while nxt != -1 and nxt not in seen:
+            if len(args) >= most:
+                args.append(("...",))
+                break
+            seen.add(nxt)
+            args.append(hs_expression(node_at, evaluator, nxt, depth - 1, budget, arguments))
+            nb2 = node_at(nxt)
+            nxt = struct.unpack_from("<i", nb2, HS_NODE_NEXT)[0] if nb2 else -1
+    else:
+        args.append(("...",))
+    if nflags & 2:
+        return ("script", fi, args)
+    return ("call", fi, evaluator(fi), args)
+
+
+def read_scripts(read_mem, addrs):
+    """(game time, [(thread index, kind, script index, when it wakes, flags, what each frame evaluates, innermost first)]) of
+    the script threads; (None, []) before the runtime is set up. A frame is ('function', index, evaluator, its expression
+    in the innermost one), ('script', index) or ('value',)."""
+    def u32(a):
+        b = read_mem(a, 4)
+        return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
+
+    def s32(a):
+        v = u32(a)
+        return v - (1 << 32) if v is not None and v >= 0x80000000 else v
+    gt = u32(addrs["g_game_time_globals"])
+    game_time = s32(gt + GAME_TIME_OFFSET) if gt else None
+    pool, nodes = u32(addrs["g_hs_threads"]), u32(addrs["g_hs_expression_nodes"])
+    if not pool or not nodes or u32(pool + POOL_SIZE) != HS_THREAD_SIZE or \
+            u32(nodes + POOL_SIZE) != HS_NODE_SIZE:
+        return game_time, []
+    count, data = s32(pool + POOL_HIGH_WATER), u32(pool + POOL_DATA)
+    ndata = u32(nodes + POOL_DATA)
+    if not data or not ndata or count is None or not 0 <= count <= 0x140:
+        return game_time, []
+    raw = read_mem(data, count * HS_THREAD_SIZE) or b""
+    threads = []
+
+    def node_at(index):
+        nb = read_mem(ndata + (index & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if index != -1 else None
+        return nb if nb and len(nb) == HS_NODE_SIZE else None
+
+    def evaluator(fi):
+        entry = u32(addrs["g_hs_functions_table"] + 4 * fi) if 0 <= fi < 0x1000 else None
+        return u32(entry + 4) if entry else None
+
+    def tree(index, depth, budget):
+        return hs_expression(node_at, evaluator, index, depth, budget)
+    for i in range(len(raw) // HS_THREAD_SIZE):
+        base = i * HS_THREAD_SIZE
+        salt, kind, flags, script, sleep, _, frame = struct.unpack_from("<hBBiiiI", raw, base)
+        if salt == 0:
+            continue
+        frames, seen = [], set()
+        lo, hi = data + base + HS_THREAD_STACK, data + base + HS_THREAD_SIZE
+        while frame and lo <= frame < hi and frame not in seen and len(frames) < 32:
+            seen.add(frame)
+            nxt, node = struct.unpack_from("<Ii", raw, frame - data)
+            nb = read_mem(ndata + (node & 0xffff) * HS_NODE_SIZE, HS_NODE_SIZE) if node != -1 else None
+            if nb and len(nb) == HS_NODE_SIZE:
+                index, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
+                if nflags & 2:
+                    frames.append(("script", index))
+                elif nflags & 1:
+                    frames.append(("value",))
+                else:
+                    entry = u32(addrs["g_hs_functions_table"] + 4 * index) if 0 <= index < 0x1000 else None
+                    # the innermost frame also gets its expression: what a waiting thread tests each tick
+                    frames.append(("function", index, u32(entry + 4) if entry else None) +
+                                  ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
+            frame = nxt
+        threads.append(((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
+    return game_time, threads
+
+
+def script_name(raw):
+    """A script's name from its record, a byte outside printable ASCII, a backslash or a quotation mark as \\xNN."""
+    raw = raw[:HS_SCRIPT_NAME].split(b"\0", 1)[0]
+    return "".join(chr(b) if 0x20 <= b < 0x7f and b not in (0x22, 0x5c) else "\\x%02x" % b for b in raw)
+
+
+def read_script_bodies(read_mem, addrs, wanted, cache=None):
+    """(how many scripts the level has, {index: (type, return type, root node, nodes read, expression, name)}, the script
+    block's key: its address, count and checksum), or None before the level and the runtime are set up. wanted: indexes, or
+    None for every script. The block and the nodes are read at once; with a cache, kept between reads, a body whose bytes
+    are the same is not walked again."""
+    def u32(a):
+        b = read_mem(a, 4)
+        return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
+
+    def s32(a):
+        v = u32(a)
+        return v - (1 << 32) if v is not None and v >= 0x80000000 else v
+    if SCENARIO_GLOBAL not in addrs:
+        return None
+    scenario, nodes = u32(addrs[SCENARIO_GLOBAL]), u32(addrs["g_hs_expression_nodes"])
+    if not scenario or not nodes or u32(nodes + POOL_SIZE) != HS_NODE_SIZE:
+        return None
+    count, block = s32(scenario + HS_SCENARIO_SCRIPT_COUNT), u32(scenario + HS_SCENARIO_SCRIPTS)
+    high, ndata = s32(nodes + POOL_HIGH_WATER), u32(nodes + POOL_DATA)
+    if count is None or not 0 <= count <= HS_SCRIPTS_MOST or (count and not block) or \
+            not ndata or high is None or not 0 <= high <= HS_BODY_NODES:
+        return None
+    sraw = read_mem(block, count * HS_SCRIPT_SIZE) if count else b""
+    nraw = read_mem(ndata, high * HS_NODE_SIZE) if high else b""
+    if sraw is None or len(sraw) != count * HS_SCRIPT_SIZE or nraw is None:
+        return None
+    scripts_key = (block, count, zlib.crc32(sraw))
+    key = scripts_key + (ndata, len(nraw), zlib.crc32(nraw))
+    if cache is not None and cache.get("key") == key:
+        return cache["got"]
+
+    def node_at(index):
+        i = index & 0xffff
+        return nraw[i * HS_NODE_SIZE:(i + 1) * HS_NODE_SIZE] if index != -1 and \
+            (i + 1) * HS_NODE_SIZE <= len(nraw) else None
+    evaluators = {}
+
+    def evaluator(fi):
+        if fi not in evaluators:
+            entry = u32(addrs["g_hs_functions_table"] + 4 * fi) if 0 <= fi < 0x1000 else None
+            evaluators[fi] = u32(entry + 4) if entry else None
+        return evaluators[fi]
+    got = {}
+    for i in (range(count) if wanted is None else wanted):
+        if not 0 <= i < count:
+            continue
+        stype, rtype, root = struct.unpack_from("<hhi", sraw, i * HS_SCRIPT_SIZE + HS_SCRIPT_TYPE)
+        budget = [HS_BODY_NODES]
+        expr = hs_expression(node_at, evaluator, root, HS_BODY_DEPTH, budget, HS_BODY_ARGUMENTS)
+        got[i] = (stype, rtype, root & 0xffffffff, HS_BODY_NODES - budget[0], expr,
+                  script_name(sraw[i * HS_SCRIPT_SIZE:i * HS_SCRIPT_SIZE + HS_SCRIPT_NAME]))
+    if cache is not None:
+        cache["key"], cache["got"] = key, (count, got, scripts_key)
+    return count, got, scripts_key
+
+
+def hs_type_names():
+    """{number: name} of the script values' types, from include/hs.h; {} where it cannot be read so."""
+    try:
+        text = (ROOT / "include" / "hs.h").read_text(errors="replace")
+    except OSError:
+        return {}
+    m = re.search(r"enum\s+e_hs_type\s*\{(.*?)\}", text, re.S)
+    if not m:
+        return {}
+    names, n = {}, 0
+    for item in re.sub(r"/\*.*?\*/|//[^\n]*", "", m.group(1), flags=re.S).split(","):
+        item = item.strip()
+        if not item:
+            continue
+        e = re.match(r"^_hs_type_(\w+)\s*(?:=\s*(0x[0-9a-fA-F]+|\d+))?$", item)
+        if not e:
+            return {}
+        if e.group(2):
+            n = int(e.group(2), 0)
+        names[n] = e.group(1)
+        n += 1
+    return names
+
+
+def hs_value_text(vtype, value, types):
+    """A script's constant by its type: a real, a boolean and a whole number as written, any other in hex."""
+    name = types.get(vtype, "type %d" % vtype)
+    if name == "real":
+        return "real %g" % struct.unpack("<f", struct.pack("<I", value & 0xffffffff))[0]
+    if name == "boolean":
+        return "boolean %s" % ("true" if value & 0xff else "false")
+    if name == "short_integer":
+        v = value & 0xffff
+        return "short_integer %d" % (v - 0x10000 if v >= 0x8000 else v)
+    if name == "long_integer":
+        return "long_integer %d" % (value - (1 << 32) if value >= 0x80000000 else value)
+    return "%s 0x%x" % (name, value)
+
+
+def script_body_lines(expr, name_of, types, indent="  "):
+    """An expression's lines, one a node, a call's arguments a step in below it. A function is named by its evaluator
+    (name_of), a script and a global by their index."""
+    lines = []
+
+    def walk(t, level):
+        pad = indent * level
+        if t[0] == "call":
+            lines.append("%s%s (function %d)" % (pad, name_of(t[2]) if t[2] else "?", t[1]))
+        elif t[0] == "script":
+            lines.append("%sscript %d" % (pad, t[1]))
+        elif t[0] == "global":
+            lines.append("%sglobal 0x%x" % (pad, t[1]))
+            return
+        elif t[0] == "value":
+            lines.append(pad + hs_value_text(t[1], t[2], types))
+            return
+        else:
+            lines.append(pad + "...")
+            return
+        for a in t[-1]:
+            walk(a, level + 1)
+    walk(expr, 1)
+    return lines
+
+
+def script_body_list(texts):
+    """--script-body's values: (the indexes in order, or None for all, None), or (None, what is wrong)."""
+    got = set()
+    for text in texts:
+        for item in text.split(","):
+            item = item.strip()
+            if item == "all":
+                return None, None
+            try:
+                n = int(item, 0)
+            except ValueError:
+                return None, "'%s' is not a script's index (a whole number, or all)" % item
+            if not 0 <= n < HS_SCRIPTS_MOST:
+                return None, "%d is not a script's index (0 to %d)" % (n, HS_SCRIPTS_MOST - 1)
+            got.add(n)
+    return sorted(got), None
+
+
+def script_bodies(args):
+    """--script-body's ScriptBodies for one run, or None."""
+    texts = getattr(args, "script_body", None)
+    if not texts:
+        return None
+    wanted, wrong = script_body_list(texts)
+    return None if wrong else ScriptBodies(wanted)
+
+
+class ScriptBodies:
+    """--script-body, read at each sample. A body becomes a row (seconds, game time, script count, index, body) when it is
+    first read, when it differs from its last read, and when the level's script block does: another map, whose bodies are
+    all kept."""
+
+    def __init__(self, wanted):
+        self.wanted, self.rows, self.last, self.reads, self.counts = wanted, [], {}, 0, set()
+        self.cache, self.block = {}, None
+
+    def take(self, read_mem, addrs, seconds, game_time):
+        got = read_script_bodies(read_mem, addrs, self.wanted, self.cache) if addrs else None
+        if got is None:
+            return
+        self.reads += 1
+        count, bodies, block = got
+        self.counts.add(count)
+        another = block != self.block
+        self.block = block
+        for i in sorted(bodies):
+            if another or self.last.get(i) != bodies[i]:
+                self.last[i] = bodies[i]
+                self.rows.append((seconds, game_time, count, i, bodies[i]))
+
+
+def sleep_words(sleep, game_time):
+    """A script thread's sleep_until in words."""
+    if sleep == -1:
+        return "finished"
+    if sleep == -2:
+        return "dormant (until another script wakes it)"
+    if sleep == -3:
+        return "until its command script resumes it"
+    if sleep == 0:
+        return "due"
+    if game_time is not None:
+        return "until tick %d (%+d)" % (sleep, sleep - game_time)
+    return "until tick %d" % sleep

@@ -1,0 +1,246 @@
+"""Loops only another thread can end (--loops) and code that reaches past a variable (--reach)."""
+
+import collections
+import csv
+import json
+import re
+import sys
+
+import inside
+
+from .common import ROOT, from_root, run
+from .names import bare_name, demangle_all, name_parts
+from .objects import data_symbols
+
+
+LOOPS_KEPT_FILE = "loops-kept.json"          # port/link/loops.py --kept: each object's rows by its bytes
+
+
+def loop_rows(objects, out, jobs, reuse=False):
+    """port/link/loops.py over [(file, object)]: ([(kind, file, function, address, instructions, listing)], how many loops it
+    gave up on), or (None, why not). reuse: only the objects that changed are read."""
+    by_path = dict((obj, src) for src, obj in objects)
+    (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
+    if not reuse:
+        (out / LOOPS_KEPT_FILE).unlink(missing_ok=True)
+    p = run([sys.executable, "port/link/loops.py", "--jobs", str(jobs), "--kept",
+             from_root(out / LOOPS_KEPT_FILE), "--list", from_root(out / "loops.rsp")])
+    (out / "loops.rsp").unlink()
+    if p.returncode:
+        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+    rows = []
+    for line in p.stdout.splitlines()[1:]:
+        kind, obj, function, at, n, text = line.split("\t", 5)
+        rows.append((kind, by_path.get(obj, obj), function, at, n, text))
+    m = re.search(r"(\d+) loops grow", p.stderr)
+    return sorted(rows), int(m.group(1)) if m else 0
+
+
+def reach_commands(built, compile_cmd, port_built):
+    """[(source, the command that builds it, with no -c, -o or source)] of the game's files and the port's own, the latter as
+    built (or from their logs)."""
+    out = [(r["file"], list(compile_cmd)) for r in built]
+    for r in port_built:
+        if r.get("command"):
+            # a file built from its --source form: the form is what is read
+            out.append((r.get("built_from") or r["file"], list(r["command"])))
+            continue
+        log = ROOT / (r["object"][:-2] + ".log")
+        line = log.read_text(errors="replace").split("\n", 1)[0] if log.exists() else ""
+        if " -c -o " in line and line.endswith(" " + r["file"]):
+            out.append((r["file"], line.split(" -c -o ", 1)[0].split()))
+    return out
+
+
+NAMES_FOUND_FILE = "names-found.txt"         # port/link/reach.py --names, until signature_report reads it
+
+
+def reach_rows(commands, out, jobs):
+    """port/link/reach.py over [(source, command)]: ([(kind, access, file, function, variable, size, reached, at, calls)], its
+    count line), or (None, why not). It leaves the names the files disagree about for list_signatures."""
+    listed = out / "reach.cmds"
+    listed.write_text("".join(json.dumps([s, c]) + "\n" for s, c in commands))
+    (out / NAMES_FOUND_FILE).unlink(missing_ok=True)
+    p = run([sys.executable, "port/link/reach.py", "--jobs", str(jobs), "--names",
+             from_root(out / NAMES_FOUND_FILE), from_root(listed)])
+    listed.unlink()
+    lines = p.stdout.splitlines()
+    if not lines or not lines[0].startswith("kind\t"):
+        return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
+    rows = [tuple(r[:5]) + (int(r[5]), int(r[6])) + tuple(r[7:9]) for r in (l.split("\t") for l in lines[1:])]
+    return rows, "; ".join(p.stderr.strip().splitlines())
+
+
+def game_address(name):
+    """(a global's plain name, where the console's image has it) from its name in an object, or None (inside.py,
+    address_said)."""
+    m = re.match(r"\?(g_\w+)@@", name)
+    said = inside.address_said(m.group(1)) if m else None
+    return (m.group(1), said[1]) if said and not said[0] else None
+
+
+def after_global(dsyms, name, size, reached):
+    """What an image keeps in the bytes past a global that code reaches:
+    (True, text) when each variable there is as far from it as the game's
+    own addresses (config/globals.csv, g_<address>) put them, (False, text) when one is not or
+    when nothing has a place there. dsyms: data_symbols with object names."""
+    here = [a for a, _, n in dsyms if n == name]
+    own = game_address(name)
+    if not here:
+        return False, "not in the image"
+    start, end = (reached, 0) if reached < 0 else (size, reached)
+    same, seen = True, []
+    for a, n_size, n in dsyms:
+        off = a - here[0]
+        if n == name or off >= end or off + max(n_size, 1) <= start:
+            continue
+        m = game_address(n)
+        kept = bool(m and own and m[1] - own[1] == off)
+        same = same and kept
+        seen.append("%s at %+d%s" % (name_parts(n, n)[0] if not m else m[0], off,
+                                     "" if kept else " (not its place in the game)"))
+    if not seen:
+        return False, "nothing of the program's"
+    return same, "; ".join(seen[:6]) + ("; %d more" % (len(seen) - 6) if len(seen) > 6 else "")
+
+
+def reach_demangled(rows):
+    """reach_rows' rows with the functions', the globals' and the calls' names demangled."""
+    mangled = re.compile(r"\?[^\s()]+")
+    dem = demangle_all(set(n for r in rows for n in [r[3], r[4]] + mangled.findall(r[8])))
+    return [tuple(r[:3]) + (dem.get(r[3], r[3]), dem.get(r[4], r[4])) + tuple(r[5:8]) +
+            (mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),) for r in rows]
+
+
+# What --reach has found before, each with why it is or is not a fault (port/link/README.md, "Variables shorter than their
+# use"). reach.tsv is marked by it, and port/link/link_test.py fails on a variable it lacks or one reached farther.
+REACH_KNOWN_FILE = "port/link/reach_known.tsv"
+
+
+def reach_key(kind, file, function, variable):
+    """How the known list names a row's variable: (kind, file, function, variable); a global without its function."""
+    if kind == "global":
+        return (kind, file, "-", bare_name(variable))
+    return (kind, file, bare_name(function), variable)
+
+
+def read_reach_known(path=None):
+    """REACH_KNOWN_FILE: {reach_key: (size, reached, why)}, or None when the tree has no list."""
+    p = ROOT / (path or REACH_KNOWN_FILE)
+    if not p.exists():
+        return None
+    lines = [l for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    known = {}
+    for line in lines[1:]:
+        c = line.split("\t")
+        known[tuple(c[:4])] = (int(c[4]), int(c[5]), c[6] if len(c) > 6 else "")
+    return known
+
+
+def reach_against_known(drows, known, files=None):
+    """([each row's word], {key: state}) of demangled rows held to the known list: new, farther (reached past what it says),
+    resized, or gone (of the files read, where they are given)."""
+    words, state = [], {}
+    rank = {"farther": 2, "resized": 1}
+    seen = set()
+    for r in drows:
+        key = reach_key(r[0], r[2], r[3], r[4])
+        seen.add(key)
+        if key not in known:
+            words.append("new: not in " + REACH_KNOWN_FILE)
+            state[key] = "new"
+            continue
+        size, reached, why = known[key]
+        if (r[6] >= 0 and r[6] > max(reached, size)) or (r[6] < 0 and r[6] < min(reached, 0)):
+            word, what = "farther than listed (%d of %d there)" % (reached, size), "farther"
+        elif r[5] != size:
+            word, what = "listed with size %d (%s)" % (size, why), "resized"
+        else:
+            word, what = "listed (%s)" % why, None
+        words.append(word)
+        if what and rank[what] > rank.get(state.get(key), 0):
+            state[key] = what
+    for key in known:
+        if key not in seen and (files is None or key[1] in files):
+            state[key] = "gone"
+    return words, state
+
+
+def reach_known_note(state, known):
+    """One line on a reach list held to the known list (reach_against_known's states)."""
+    by = collections.defaultdict(list)
+    for key, what in sorted(state.items()):
+        by[what].append(key[3] + ("" if key[2] == "-" else " in " + key[2]))
+    return "held to %s (%d variables): %d new%s, %d reached farther%s, %d gone%s, %d resized" % (
+        REACH_KNOWN_FILE, len(known), len(by["new"]), " (" + ", ".join(by["new"]) + ")" if by["new"] else "",
+        len(by["farther"]), " (" + ", ".join(by["farther"]) + ")" if by["farther"] else "",
+        len(by["gone"]), " (" + ", ".join(by["gone"]) + ")" if by["gone"] else "", len(by["resized"]))
+
+
+def list_reach(link):
+    """reach.tsv (--reach): the variables code reads or writes past the end of, each held to the known list."""
+    if link.args.compiler != "clang":
+        link.tell("loops", "variables reached past their end: not looked for (it reads clang's text form)")
+        return
+    rows, note = reach_rows(reach_commands(link.built, link.compile_cmd, link.port_built), link.out, link.args.jobs)
+    if rows is None:
+        link.tell("loops", "variables reached past their end: not looked for (%s)" % note)
+        return
+    plain, known, image = reach_demangled(rows), read_reach_known(), link.out / "image.elf"
+    files = set(r["file"] for r in link.built) | set(r.get("built_from") or r["file"] for r in link.port_built)
+    words, state = reach_against_known(plain, known, files) if known is not None else ([""] * len(rows), {})
+    symbols = [(at, size, link.unlink.get(name, name)) for at, size, name in data_symbols(image)] if image.exists() else []
+    moved, seen, listed = 0, collections.Counter(), []
+    for raw, row, word in zip(rows, plain, words):
+        same, after = after_global(symbols, raw[4], raw[5], raw[6]) if raw[0] == "global" else (True, "")
+        moved += not same
+        seen[(raw[0] == "global", raw[1])] += 1
+        listed.append(row + (("as in the game: " if same and after else "") + after, word))
+    link.list("reach.tsv", ("kind", "access", "file", "function", "variable", "size", "reached", "at", "calls",
+                            "after it in the image", "in the known list"), listed)
+    link.tell("loops", "variables reached past their end through their address: locals and by-value parameters %d written, %d "
+              "read; globals %d written, %d read, %d of these %d with other variables after them than in the game (reach.tsv; "
+              "%s); %s" % (
+                  seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")], moved,
+                  seen[(True, "write")] + seen[(True, "read")], note, reach_known_note(state, known) if known is not None else
+                  "no known list (%s) in this tree" % REACH_KNOWN_FILE))
+
+
+def list_loops(link):
+    """loops.tsv (--loops, --game-opt): the loops of the game's objects that only another thread's write, or nothing, ends.
+    Returns the rows, or None."""
+    if not link.args.loops and (not link.args.game_opt or link.args.no_loops):
+        return None
+    rows, gave_up = loop_rows([(r["file"], r["object"]) for r in link.built], link.out, link.args.jobs, link.args.reuse)
+    if rows is None:
+        link.tell("loops", "loops: not listed (%s)" % gave_up)
+        return None
+    plain, kinds = demangle_all(set(r[2] for r in rows)), collections.Counter(r[0] for r in rows)
+    link.list("loops.tsv", ("kind", "file", "function", "mangled", "at", "instructions", "listing"), (
+        (kind, source, plain.get(name, name), name, at, n, text) for kind, source, name, at, n, text in rows))
+    link.tell("loops", "loops with no call that end only by another thread's write: %d; that nothing ends: %d (loops.tsv)" % (
+        kinds["wait"], kinds["endless"]))
+    return rows
+
+
+def compare_loops(old_file, rows):
+    """What became of an earlier run's waits and endless loops (its loops.tsv): one summary line and its details, by file and
+    function."""
+    try:
+        old_rows = list(csv.reader(open(old_file), delimiter="\t", quoting=csv.QUOTE_NONE))[1:]
+    except OSError:
+        return None, []
+    def kinds_of(rs, f, s):
+        out = collections.defaultdict(set)
+        for r in rs:
+            out[(r[f], r[s])].add(r[0])
+        return out
+    # loops.tsv: kind, file, function, name, ...; rows: kind, file, name, ...
+    was, now = kinds_of(old_rows, 1, 3), kinds_of(rows, 1, 2)
+    folded = sorted(k for k in now if "endless" in now[k] and "endless" not in was.get(k, ()) and "wait" in was.get(k, ()))
+    dropped = sorted(k for k in was if "endless" in was[k] and k not in now)
+    dem = demangle_all(set(n for _, n in folded + dropped))
+    line = "against the earlier run: functions whose wait is now endless (its read folded): %d; whose endless loop " \
+        "is gone: %d" % (len(folded), len(dropped))
+    return line, ["%s\t%s\t%s" % (what, f, dem.get(n, n)) for what, ks in
+                  (("wait now endless", folded), ("endless loop gone", dropped)) for f, n in ks]

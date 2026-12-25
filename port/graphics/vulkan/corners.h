@@ -41,7 +41,7 @@ static void port_vk_record_stages_of(struct port_pixel_state const *pixel, struc
 	out->depth_on_w = pixel->depth == 2;
 }
 
-/* graphics_raster.c's port_triangle_perspective, in line: the corners'
+/* graphics_planes.c's port_triangle_perspective, in line: the corners'
    w all above 0 and not all the same */
 static inline int port_vk_perspective(struct port_triangle const *triangle)
 {
@@ -52,7 +52,7 @@ static inline int port_vk_perspective(struct port_triangle const *triangle)
 typedef int port_vk_four_bits __attribute__((vector_size(16)));
 
 /* the planes of the stages read (made, a bit a stage): 1 with planes, 0 with none. The steps are
-   those of graphics_raster.c's port_lod_planes_four; where a number made is not a number, its
+   those of graphics_planes.c's port_lod_planes_four; where a number made is not a number, its
    port_triangle_lod_planes (made: all four stages) */
 static int port_vk_record_planes(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
 	struct port_vk_record_stages const *draw, struct port_lod_planes *planes, DWORD *made)
@@ -165,7 +165,7 @@ struct port_vk_recording
 
 /* one over the denominator of a triangle's planes (0 for a triangle with
    none), by the steps the software path takes for its own
-   (graphics_raster.c's port_texture_planes_one and the others with its
+   (graphics_planes.c's port_texture_planes_one and the others with its
    planes): the shader has it from here, so no pixel works it out again,
    and none does so by a card's own division */
 static float port_vk_over_planes(struct port_triangle const *triangle)
@@ -192,7 +192,7 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	/* the viewport's half (port_vk_draw_some) */
 	float scale = 1.0f / (float)PORT_HOST_VIEWPORT_HALF;
 	float *record = corner + PORT_PIXEL_RECORD;
-	/* graphics_raster.c's test, in line, once */
+	/* graphics_planes.c's test, in line, once */
 	int perspective = port_vk_perspective(triangle);
 	/* weighed through 1/w as the software path weighs it, or
 	   evenly on the screen (w 1); with the depth on w always
@@ -412,7 +412,7 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 	port_vk_record_stages_of(pixel, &draw->stages);
 	draw->past_level0 = draw->wide_triangles = draw->one_triangles = 0;
 	/* the wide form's conversion to steps is lrintf's where both units
-	   round to the nearest (graphics_raster.c's port_raster_both_nearest,
+	   round to the nearest (graphics_planes.c's port_raster_both_nearest,
 	   the start-up's rounding, which the game keeps) */
 #if defined(__i386__) || defined(__x86_64__)
 	__asm__ __volatile__("fnstcw %0" : "=m"(control));
@@ -513,7 +513,7 @@ static inline __attribute__((always_inline)) void port_vk_corners_of_places(stru
 }
 
 /* the triangle written out from its places, where one number at a time is
-   asked for (graphics_raster.c's port_triangle_of) */
+   asked for (graphics_triangles.c's port_triangle_of) */
 static void port_vk_triangle_of_places(struct port_vertex_out const *vertices, unsigned const place[3],
 	struct port_triangle *out)
 {
@@ -574,7 +574,7 @@ static inline __attribute__((always_inline)) int port_vk_record_wide(struct port
 		room = _mm_shuffle_ps(w, room, _MM_SHUFFLE(0, 0, 2, 2));
 		over = _mm_div_ps(one, _mm_shuffle_ps(w, room, _MM_SHUFFLE(2, 0, 1, 0)));
 	}
-	/* the planes' shared numbers (graphics_raster.c's plane arithmetic) */
+	/* the planes' shared numbers (graphics_planes.c's arithmetic) */
 	dx = _mm_sub_ps(fx, _mm_shuffle_ps(fx, fx, _MM_SHUFFLE(3, 0, 2, 1)));
 	dy = _mm_sub_ps(fy, _mm_shuffle_ps(fy, fy, _MM_SHUFFLE(3, 0, 2, 1)));
 	dx01 = PORT_VK_SPLAT(dx, 0);

@@ -1,32 +1,19 @@
-/* port/compat/msvc_runtime_test.cpp: a check of the port's C runtime as the
-   game reaches it. It is compiled like a game file (port/compat's headers,
-   the game's compiler flags, the fastcall default where the compiler has
-   one), linked with msvc_runtime.c and the host's C library, and run; it
-   prints each failing check and exits non-zero if any fails. port/probe.py
-   --runtime builds and runs it in each mode, and with --target msvc as a
-   Windows program, linked with a Windows C library (--wine runs it). Only
-   names the game itself uses are called, but for the few the test needs
-   for itself, which it declares below: the runtime's own questions about a
-   block (port_operator_new_owns), about the __assume(0) places reached
-   (port_assume_places) and about the type checks' reports
-   (port_bool_places, port_call_types, port_cast_places), the stand-in for the platform's path
-   mapping, and getenv, which chooses the test's other modes.
+/* port/compat/msvc_runtime_test.cpp: a check of the port's C runtime as the game reaches it, compiled like a game file
+   and linked with msvc_runtime.c and the system's C library. It prints each check that fails and ends with a status
+   other than 0 if any does. msvc_runtime_test.py builds and starts it.
 
-   The second mode (the environment variable PORT_RUNTIME_TEST set to
-   delete-pool-object, for a build whose operator delete is the runtime's)
-   releases an object that lies in a pool with delete: the runtime must
-   refuse it with its message and stop the program. The third mode
-   (PORT_RUNTIME_TEST=assume-stop with HALO2_PORT_ASSUME_STOP=1) reaches an
-   __assume(0): the runtime must report it and stop there. probe.py runs
-   both after the checks and reads the messages, and checks that the first
-   run reported each __assume(0) place it reached once. The fourth mode
-   (PORT_RUNTIME_TEST=type-checks, in a second build of this file with
-   HALO2_PORT_TYPE_CHECKS=1,float,stack) reads bools that hold 2 and 3 and calls
-   functions through a pointer of another type, and converts floats that 32
-   bits cannot hold: the runtime must report each once and the program must
-   go on as it does without the checks. The fifth
-   (PORT_RUNTIME_TEST=stack-check, the same build) writes past a variable of
-   its own: the runtime must report it and stop the program. */
+   PORT_RUNTIME_TEST in the environment chooses another mode. In each the runtime has to write a message, which
+   msvc_runtime_test.py reads:
+
+   delete-pool-object   deletes an object that lies in a pool: the runtime stops the program
+   assume-stop          reaches an __assume(0), with HALO2_PORT_ASSUME_STOP=1: it stops there
+   type-checks          in a build with HALO2_PORT_TYPE_CHECKS=1,float,stack: bools that hold 2 and 3, functions called
+                        through a pointer of another type, floats that 32 bits cannot hold. Each place is told once,
+                        and the program goes on as it does without the checks
+   stack-check          in the same build: writes past a variable of its own, and the program stops
+
+   Only names the game itself uses are called, but for the few the test needs, which it declares below: the runtime's
+   own questions about a block and about its reports, the stand-in for the platform's path mapping, and getenv. */
 
 #include <string.h>
 #include <stdlib.h>
@@ -485,8 +472,7 @@ extern "C" char *__cdecl getenv(const char *name);
    a class does whose deleting destructor reaches operator delete instead
    of the pool's release. The runtime's operator delete must refuse the
    address and stop the program; a return from it is the failure. The
-   object's address is printed first, for probe.py to find in the
-   message. */
+   object's address is printed first, to be found in the message. */
 static int delete_pool_object(void)
 {
 	static long pool[64];
@@ -548,7 +534,7 @@ static int assume_touch(void)
 
 #if defined(__clang__)
 /* what clang's optimiser takes for impossible and the game does (the port's
-   flags take it back, port/probe.py's CLANG_COMMON): an __assume(0) at the
+   flags take it back, CLANG_COMMON in port/probe.py): an __assume(0) at the
    end of a function that returns a value, a test of "this" for null, a value
    read by another type than it was written with, a sum that wraps. Never
    expanded, so that the compiler cannot answer them from the call. */

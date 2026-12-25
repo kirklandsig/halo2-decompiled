@@ -3,13 +3,14 @@
 
    The program holds nothing of the game's data. A player who starts it for
    the first time has a disc image or a folder with the disc's files, and has
-   not told the program where. The start files (play.cmd, play.sh) therefore
-   start it with HALO2_PORT_DRIVE_D set to a word in the place of a folder:
+   not told the program where. A player's start (runtime/launch_windows.c,
+   play.sh) therefore has HALO2_PORT_DRIVE_D set to a word in the place of a
+   folder:
 
    - "ask": the folder of last time, which data-folder.txt beside the saves
      names; without one, or when it is gone, the player is asked;
    - "ask:NAME": NAME first, a folder or a disc image that was dropped on
-     the start file; when it is of no use the player is told why, and asked.
+     the program; when it is of no use the player is told why, and asked.
 
    And with the plain name of a disc image, in either form, the image's files
    are taken. A folder's name, and no name, change nothing here:
@@ -28,7 +29,7 @@
    desktop's program for it, zenity or kdialog, which works where the system
    lacks every 32-bit library; without a desktop in the terminal, when there
    is one. The copy's progress goes to a window of zenity's, and to the
-   program's lines, which the Windows start file's text window shows.
+   program's lines, which the text window shows on Windows.
 
    On Windows the saves of the first test build lie in a folder "drives" beside
    its start file. A player who unpacks a newer version somewhere near it
@@ -42,6 +43,7 @@
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
 #include "../runtime/windows/dlfcn.h"
+char *__cdecl _fullpath(char *whole, const char *path, size_t size);
 #else
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
@@ -854,8 +856,11 @@ static void __attribute__((constructor(150))) first_start(void)
 			no_copy(text);
 		}
 	}
-#ifndef _WIN32
 	/* a name typed in a terminal may start from its folder: the next start may not */
+#ifdef _WIN32
+	if (_fullpath(why, folder, sizeof(why)) && strlen(why) < sizeof(folder))
+		strcpy(folder, why);
+#else
 	if (*folder != '/' && getcwd(why, sizeof(why)) && strlen(why) + strlen(folder) + 2 < sizeof(why))
 	{
 		strcat(strcat(why, "/"), folder);

@@ -23,7 +23,6 @@ Products go under build/port/whole-test/. Exit status 0 when every check passes,
 """
 import argparse
 import concurrent.futures
-import importlib.util
 import itertools
 import os
 import shutil
@@ -34,17 +33,17 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "whole-test"
+sys.path.append(str(ROOT / "port"))
+import linker  # noqa: E402,F401  (puts port/link/ in reach)
+import inside  # noqa: E402
+import whole  # noqa: E402
+from linker.commands import ONLINE_NATIVE_DEFINE, base_command, load_probe  # noqa: E402
+from linker.doubled import doubled_names, known_as_spelled, set_doubles_aside, whole_known  # noqa: E402
+from linker.names import bare_name, demangle_all  # noqa: E402
+from linker.windows_objects import windows_coff_name, windows_elf_name, windows_map  # noqa: E402
 
 
-def load(path, name):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-link = load(ROOT / "port" / "link.py", "port_link")
-whole, inside, probe = link.load_whole(), link.load_inside(), link.load_probe()
+probe = load_probe()
 failures = 0
 
 
@@ -56,8 +55,8 @@ def check(what, right, *more):
 
 def command(target):
     """the command for a game file's object: "msvc-elf" for Linux, "msvc" for Windows"""
-    ns = argparse.Namespace(compiler="clang", target=target, std=None, cc=None, host_headers=False, game_build=False)
-    return [c for c in link.base_command(ns, probe)[0] if c != "-fsyntax-only"]
+    ns = argparse.Namespace(compiler="clang", target=target, host_headers=False, game_build=False)
+    return [c for c in base_command(ns, probe)[0] if c != "-fsyntax-only"]
 
 
 def compiled(folder, texts, target, level):
@@ -76,7 +75,7 @@ def compiled(folder, texts, target, level):
 def program_of(objects):
     """whole.Program over objects by their names, with each name as the ELF objects spell it"""
     return whole.Program([(name, path.read_bytes()) for name, path in objects.items()],
-                         link.windows_elf_name if str(next(iter(objects.values()))).endswith((".msvc-O0.o", ".msvc-O2.o")) else str)
+                         windows_elf_name if str(next(iter(objects.values()))).endswith((".msvc-O0.o", ".msvc-O2.o")) else str)
 
 
 # ---- reach ----
@@ -134,7 +133,7 @@ def check_reach():
         texts = {n: t.replace('__asm__("main")', '__asm__("%s")' % ("main" if target == "msvc-elf" else "_main")) for n, t in REACH.items()}
         program = program_of(compiled(folder, texts, target, level))
         open_, came = program.walk(["main"])
-        names = {n: link.bare_name(d) for n, d in link.demangle_all(set(program.named)).items()}
+        names = {n: bare_name(d) for n, d in demangle_all(set(program.named)).items()}
         lacks = {names[n] for n in program.named if names[n].startswith("unwritten") and program.definition(n) is None}
         got = {names[n] for n in open_ if names.get(n, "").startswith("unwritten")}
         want = {n for n in lacks if "uncalled" not in n}
@@ -143,7 +142,7 @@ def check_reach():
               got == want and len(want) == 11 and len(lacks) == 14, "wrongly", sorted(got - want), "missed", sorted(want - got),
               "of", sorted(lacks))
         one = next(n for n in open_ if names.get(n) == "unwritten_own")
-        way = [link.bare_name(d) for n in program.way(came, open_[one]) for d in link.demangle_all([n]).values()]
+        way = [bare_name(d) for n in program.way(came, open_[one]) for d in demangle_all([n]).values()]
         check("reach (%s): the way there is told" % what, [w.lstrip("_") for w in way[:2]] == ["own", "main"], way)
 
 
@@ -196,7 +195,7 @@ def check_choose():
                  "start": main_text(sorted(want), " + also(count)" if "also" in game else "").replace(
                      "@MAIN@", "main" if target == "msvc-elf" else "_main")}
         objects, program, doubles = rule(texts, here, target)
-        plain = {k: link.bare_name(d) for k, d in link.demangle_all(set(program.named) | set(doubles)).items()}
+        plain = {k: bare_name(d) for k, d in demangle_all(set(program.named) | set(doubles)).items()}
         known = {k: (word, "a reason") for k in doubles} if word else {}
         missing = {k for k, d in plain.items() if d.startswith("unwritten")}
         rows = whole.choose(program, ["main"], doubles, missing, known)
@@ -233,9 +232,9 @@ def check_aside():
             objects, program, doubles = rule(named, here, target)
             missing = {n for n in program.named if "unwritten" in n}
             rows = whole.choose(program, ["main"], doubles, missing, {})
-            spell = (lambda n: n) if target == "msvc-elf" else link.windows_coff_name
+            spell = (lambda n: n) if target == "msvc-elf" else windows_coff_name
             for order in (("port", "game", "start"), ("game", "port", "start")):
-                paths = link.set_doubles_aside(whole, rows, doubles, list(order), [objects[o] for o in order], here / "-".join(order),
+                paths = set_doubles_aside(rows, doubles, list(order), [objects[o] for o in order], here / "-".join(order),
                                                inside.Elf if target == "msvc-elf" else inside.Coff, spell)
                 program_file = here / ("-".join(order) + (".elf" if target == "msvc-elf" else ".exe"))
                 if target == "msvc-elf":
@@ -249,7 +248,7 @@ def check_aside():
                     q = subprocess.run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:main", "/NODEFAULTLIB",
                                         "/SAFESEH:NO", "/FORCE:UNRESOLVED", "/MAP:" + str(program_file) + ".map",
                                         "/OUT:" + str(program_file)] + [str(p) for p in paths], capture_output=True, text=True)
-                    owner = link.windows_map(Path(str(program_file) + ".map"))[1]
+                    owner = windows_map(Path(str(program_file) + ".map"))[1]
                     home = {v for k, v in owner.items() if "packer" in k}
                     check("aside (Windows): %s, with the %s's file first, the program holds the %s's body" % (
                         "the game's is whole" if case == "whole" else "the game's has a hole", order[0], "game" if case == "whole" else "port"),
@@ -274,27 +273,27 @@ def has_body(text, name):
 
 
 def check_known():
-    doubled, missing = link.whole_known(whole)
+    doubled, missing = whole_known()
     texts = {p: p.read_text(errors="replace") for d in ("src", "port") for p in (ROOT / d).rglob("*.c*") if p.suffix in (".c", ".cpp")}
-    dem = link.demangle_all(set(doubled) | set(missing))
+    dem = demangle_all(set(doubled) | set(missing))
     for name in doubled:
-        ident = link.bare_name(dem.get(name, name)).split("::")[0].replace("const ", "")
+        ident = bare_name(dem.get(name, name)).split("::")[0].replace("const ", "")
         there = [any(ident in t for p, t in texts.items() if p.is_relative_to(ROOT / d)) for d in ("src", "port")]
         check("known: %s is in the game's source and in the port's" % ident, all(there), there)
     check("known: a body is told from a declaration", has_body("long f(long (*a)(int));\nlong f(long (*a)(int))\n{", "f") and
           not has_body("long f(long);\nlong g(void) { return f(1); }", "f"))
     for name in missing:
-        ident = link.bare_name(dem.get(name, name))
+        ident = bare_name(dem.get(name, name))
         # (src/stubs has empty bodies for the matching build, which no link of the port takes)
         written = [p.name for p, t in texts.items() if p.parent == ROOT / "src" and has_body(t, ident)]
         check("known: %s is written nowhere" % ident, not written, written)
     linux = {"_ZTV24c_network_page_allocator": "??_7c_network_page_allocator@@6B@", "g_render_globals_definition": "?g_render_globals_definition@@3PAEA",
              "_Z24session_lobby_leave_bothb": "?session_lobby_leave_both@@YIX_N@Z", "_Z15function_199e2fb": None}
-    got = link.known_as_spelled(doubled, linux)
+    got = known_as_spelled(doubled, linux)
     check("known: a row is found under a Linux name too", got == {k: doubled[v] for k, v in linux.items() if v}, got)
     tables = {"game.o": [("both", "T", 9), ("weak", "T", 9), ("__x86.get_pc_thunk.bx", "T", 4), ("its own", "T", 1), ("asked", "U", None)],
               "port.o": [("both", "T", 5), ("weak", "W", 5), ("__x86.get_pc_thunk.bx", "T", 4), ("asked", "T", 1)]}
-    got = link.doubled_names(tables, [{"object": "game.o"}], [{"object": "port.o"}])
+    got = doubled_names(tables, [{"object": "game.o"}], [{"object": "port.o"}])
     check("known: the names both define, without the compiler's own helpers", got == {
         "both": ("game.o", "port.o", False), "weak": ("game.o", "port.o", True)}, got)
     for text, sides in (("a\tport", whole.SIDES), ("a\tgame\t ", whole.SIDES), ("a\tmaybe\twhy", (whole.REACHED,))):
@@ -409,8 +408,11 @@ def check_link(jobs):
         commands = [(tree / "build/port/small" / folder / "port" / "port__online__online_native.cmd").read_text()
                     for folder in ["obj"] + ["windows"] * windows]
         check("link: %s: the network is %s" % (case, "left out" if "--no-online-native" in flags else "in the program"),
-              all((link.ONLINE_NATIVE_DEFINE in text) == ("--no-online-native" not in flags) for text in commands), commands)
+              all((ONLINE_NATIVE_DEFINE in text) == ("--no-online-native" not in flags) for text in commands), commands)
         if case == "a whole game":
+            words = (tree / "build/port/small/run-link.log").read_text().splitlines()[1].split()
+            check("link: the program's own link is the second line of its log, for port/online's tests",
+                  words[words.index("-o") + 1] == "build/port/small/image-run.elf" and any(w.startswith("@") for w in words), words)
             rows = [r.split("\t") for r in (tree / "build/port/small/doubled.tsv").read_text().splitlines()[1:]]
             check("link: the block writer is the port's in both programs", [(r[2], r[9]) for r in rows if "zlib_pack_buffer" in r[1]] ==
                   [("port", "port/library/encode.c" if windows else "")] and "WRONG" not in q.stdout, rows)
@@ -427,7 +429,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=6, help="files compiled at once (default: 6)")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    link.ensure_shims(probe)
+    probe.ensure_shims()
     check_reach()
     check_choose()
     check_aside()

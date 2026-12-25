@@ -58,7 +58,7 @@ neither, with nothing timed. The modes:
                that cannot be read is said once. With --wine also the same
                key script through the system's own calls: each read's
                state the Linux program's
-  walk         the walk key (README.md "The map"): the map's own element
+  walk         the walk key (README.md "Your own keys"): the map's own element
                `walk`, left shift in the default map, makes the left
                stick's keys push it part of the way while it is held
                (HALO2_PORT_WINDOW_WALK, half the travel the game sees by
@@ -70,6 +70,11 @@ neither, with nothing timed. The modes:
                keys mode's twins hold the walk key too, against the
                gamepad script's stick at the same number
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
+  changes      a line of changes to the port's own map, by the keys and
+               mouse buttons themselves, and the log's line for a part that
+               cannot be used; with --wine the same line under Windows. The
+               map's reading with every kind of slip is a program of its
+               own, on both systems (window_test_map.c)
   aim, aim-map, aim-off, aim-unknown  aiming with the mouse itself
                (HALO2_PORT_WINDOW_MOUSE_AIM, README.md): made-up motion
                through the library's event queue, the game's read and then
@@ -420,6 +425,8 @@ ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("sha
               ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""),
               # and the level's time, which taps wait for
               ("ticks", ""))
+# the map of keys alone (window_map.c), on both systems
+TEST_MAP = "window_test_map.c"
 WINE_C_LIBRARY = "msvcrt"
 # how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line
@@ -429,7 +436,7 @@ MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm", "user32", "gdi32", "imm32")
 WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
-              "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
+              "events", "keys", "changes", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end")
 # the window's own thread (README.md, "Held
 # by its title bar"). The modes above post a message and look at the next
@@ -455,6 +462,18 @@ PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,
           "dpdown:key135,dpleft:key104,dpright:key137,back:key115,-lefty:w,+lefty:s,walk:lshift,"
           "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
 WINDOWS_CLOSE_STATUS = 0xC000013A
+# the changes mode: a line as a player writes it, with one slip
+CHANGES = "lefttrigger:f, White : V, rightstick:mouseright, blak:b"
+
+
+def changes_check(lines, where):
+    """the log's lines of the changes mode"""
+    slips = [line for line in lines if ' is left out: ' in line]
+    ok = len(slips) == 1 and slips[0].startswith('port window: map: "blak:b" is left out: ') and "a, b, x, y, black" in slips[0] and \
+        any('map "default, changed" (33 bindings)' in line for line in lines)
+    return ("PASS" if ok else "FAIL", where, "changes: the log names the part that cannot be used and the buttons there are, and "
+            "the opening line says that the map was changed")
+
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
 # keyboard line, then the one that rules, with two pairs that bind
@@ -470,7 +489,7 @@ MAP_LINES = "\n".join([
 SCRIPT_LINES = "# the window test's gamepad script\n0.3   press start-button 0.6\n"
 
 
-# the walk key (README.md "The map"): what a held key of the
+# the walk key (README.md "Your own keys"): what a held key of the
 # left stick gives with the walk key down, for a part of the stick's travel
 # as the game sees it: past the game's dead zone (9000 of 32767 on each
 # axis, input_gamepads.cpp), cut to a whole number as window.c cuts it; at
@@ -538,7 +557,7 @@ KEYS_TWINS = (
     ("+1r", "stick left 0 1", "down w"),
     ("+3r", "stick left 0 0", "up w"),
 ) + tuple((t, pad.replace("H", WALK_STICK), keys) for t, pad, keys in (
-    # the walk key (README.md "The map"; left shift in the
+    # the walk key (README.md "Your own keys"; left shift in the
     # default map): while it is down the left stick's keys push it half the
     # travel the game sees, which the gamepad script gives as the stick's
     # own number H (WALK_STICK); the key alone moves nothing, and let go
@@ -649,7 +668,7 @@ def key_state_checks():
 # own go by the names below
 ONLY = []
 ONLY_USED = set()
-PARTS = ("demo", "made-up", "play", "windows-room", "screen")
+PARTS = ("demo", "made-up", "play", "windows-room", "windows-map", "screen")
 # a run another run is held against
 ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy"}
 
@@ -735,6 +754,11 @@ def window_sources():
     return sorted(p for p in WINDOW.glob("*.c") if "_test" not in p.name)
 
 
+def window_files(*without):
+    """the same for a compiler's command, but for these: a test that has them in a file of its own, or another system's"""
+    return ["port/window/" + p.name for p in window_sources() if p.name not in without]
+
+
 def build(log):
     """the program: (path, list of problems)"""
     probe = load_probe()
@@ -811,6 +835,25 @@ def windows_build(probe, log):
     return objs, problems
 
 
+def names_check():
+    """the names a player may write in a line of keys: README.md's two tables have each one of window_map.c and no other, and the
+    player's page (port/link/player_folder.py) no other"""
+    code = (WINDOW / "window_map.c").read_text()
+    known = {name for pair in re.findall(r'\{"([^"]+)", "([^"]+)"\}', code) for name in pair} | \
+        set(re.findall(r'\{"(\w+)", PORT_WINDOW_\w+, \d+\}', code))
+    numbered = re.compile(r"[a-z0-9]|f\d+|kp\d|key(N|\d+)")      # (told as "a to z" and the like)
+    guide = (WINDOW / "README.md").read_text()
+    guide = guide[guide.index("| Button | The game's |"):guide.index("The key for the full screen can be no button's")]
+    told = {name.rstrip("~") for name in re.findall(r"`([^` ]+)`", guide) if not name.startswith("HALO2_")}
+    told |= {name.replace("leftstick", "rightstick") for name in told if name.startswith("leftstick")}      # ("the same with rightstick")
+    page = (ROOT / "port" / "link" / "player_folder.py").read_text()
+    page = page[page.index("    The buttons    a, b,"):page.index("When a key does not do what you wrote")]
+    page = {word for word in re.findall(r"\w+", re.sub(r"\([^)]*\)|The (buttons|keys)|the same", "", page)) if word not in ("to", "and", "with")}
+    wrong = sorted({name for name in known ^ told if not numbered.fullmatch(name)} | {name for name in page - known if not numbered.fullmatch(name)})
+    return ("PASS" if known and page and not wrong else "FAIL", "screen", "the names of the buttons and keys are the same in window_map.c, "
+            "in the guide and on the player's page (%d; others: %s)" % (len(known), ", ".join(wrong) or "none"))
+
+
 def demo_module():
     """demo.py's own functions and names"""
     spec = importlib.util.spec_from_file_location("port_window_demo", WINDOW / "demo.py")
@@ -821,10 +864,10 @@ def demo_module():
 
 def demo_checks(log, notes):
     """demo.py without a build or a run: its controls table against the
-    default map in window.c, and what its dry run says it would set"""
+    default map in window_map.c, and what its dry run says it would set"""
     checks = []
     demo = demo_module()
-    m = re.search(r'port_window_default_map\[\] =((?:\s*"[^"]*")+);', (WINDOW / "window.c").read_text())
+    m = re.search(r'port_window_default_map\[\] =((?:\s*"[^"]*")+);', (WINDOW / "window_map.c").read_text())
     default = [pair for pair in "".join(re.findall(r'"([^"]*)"', m.group(1))).split(",")[2:] if pair] if m else []
     table = [pair for _, pairs, _, _ in demo.CONTROLS for pair in pairs]
     checks.append(("PASS" if default and sorted(default) == sorted(table) else "FAIL", "demo",
@@ -3382,20 +3425,22 @@ def wine_checks(probe, win_objs, log, linux_done):
         return [("FAIL", "windows", "the Windows test did not link: %s" % (p.stdout + p.stderr).strip()[-1500:])], [], None
     checks.append(("PASS", "windows", "the Windows test links with the window's objects, the runtime's host layer and "
                    "the port's Windows start-up (%s)" % WINE_C_LIBRARY))
-    # the watch on the program's addresses with the
-    # system's own calls for them, its cases one after another in one batch
-    # (they open no window)
-    room_exe, room_obj = out / "window_test_room.exe", out / "window_test_room.obj"
-    p = run([c for c in probe.WINDOWS_PORT_CC if c != "-w"] + [
-        "-I" + headers, "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-c", "port/window/" + TEST_ROOM, "-o",
-        str(room_obj)], log)
-    if p.returncode == 0:
-        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + probe.WINDOWS_ENTRY,
-                 "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/OUT:" + str(room_exe), str(room_obj)] +
-                [o for o in objects if pathlib.Path(o).stem == "window_room"] + objects[-3:] + libraries, log)
-    if p.returncode != 0 or not room_exe.exists():
-        checks.append(("FAIL", "windows", "the room cases did not build for Windows: %s" %
-                       (p.stdout + p.stderr).strip()[-800:]))
+    # the programs without a window: the watch on the program's addresses
+    # with the system's own calls for them, and the map of keys
+    alone = {}
+    for test, tested in ((TEST_ROOM, "window_room"), (TEST_MAP, "window_map")):
+        obj = out / (pathlib.Path(test).stem + ".obj")
+        alone[test] = obj.with_suffix(".exe")
+        p = run([c for c in probe.WINDOWS_PORT_CC if c != "-w"] + [
+            "-I" + headers, "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-c", "port/window/" + test, "-o",
+            str(obj)], log)
+        if p.returncode == 0:
+            p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + probe.WINDOWS_ENTRY,
+                     "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/OUT:" + str(alone[test]), str(obj)] +
+                    [o for o in objects if pathlib.Path(o).stem == tested] + objects[-3:] + libraries, log)
+        if p.returncode != 0 or not alone[test].exists():
+            checks.append(("FAIL", "windows", "%s did not build for Windows: %s" % (test, (p.stdout + p.stderr).strip()[-800:])))
+    room_exe, map_exe = alone[TEST_ROOM], alone[TEST_MAP]
 
     def windows_path(path):
         return "Z:" + str(path).replace("/", "\\")
@@ -3423,6 +3468,11 @@ def wine_checks(probe, win_objs, log, linux_done):
                 checks.append((state, "windows", "room %s: %s" % (case, what)))
             checks.append(("PASS" if re.search(r"^done 0\r?$", text, re.M) else "FAIL", "windows",
                            "room %s: the program ends by itself, every check passed" % case))
+    if map_exe.exists() and asked_for("windows-map"):
+        p = run([wine, windows_path(map_exe), windows_path(out / "map.txt")], log, env=env)
+        checks += [(state, "windows", "map: " + what) for state, what in re.findall(r"^(PASS|FAIL) map (.*?)\r?$", p.stdout, re.M)]
+        checks.append(("PASS" if re.search(r"^done 0\r?$", p.stdout, re.M) else "FAIL", "windows",
+                       "map: the program ends by itself, every check passed"))
     desktop = "port-window-test-%d" % os.getpid()
 
     def start(mode, where):
@@ -3473,6 +3523,8 @@ def wine_checks(probe, win_objs, log, linux_done):
             mode_env = dict(env, HALO2_PORT_GAMEPAD_SCRIPT=windows_path(script))
         elif mode in ("pc", "pc-old", "pc-refused"):
             mode_env = dict(env, HALO2_PORT_WINDOW_MAP=PC_MAP)
+        elif mode == "changes":
+            mode_env = dict(env, HALO2_PORT_WINDOW_MAP=CHANGES)
         elif mode == "walk-quarter":
             mode_env = dict(env, HALO2_PORT_WINDOW_WALK="0.25")
         elif mode == "keys":
@@ -3693,6 +3745,8 @@ def wine_checks(probe, win_objs, log, linux_done):
                                                   for state in held) else "FAIL", "windows",
                            "%s: the press timed and held in seconds after them: B, for some reads (%d)" % (
                                mode, len(held))))
+        if mode == "changes":
+            checks.append(changes_check(error_text.splitlines(), "windows"))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
@@ -4132,16 +4186,16 @@ def made_up_runs(window_objs, log):
         "library": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_LIBRARY] + window_objs +
         ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
         "system": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_SYSTEM],
+        "map": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_MAP, "port/window/window_map.c"],
         "room": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_ROOM, "port/window/window_room.c"],
-        "walk": RUNTIME_CC + ["-std=gnu99", "-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_WALK,
-                              "port/window/window_room.c"],
+        "walk": RUNTIME_CC + ["-std=gnu99", "-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_WALK] +
+        window_files("window.c", "window_library.c", "window_system.c"),
         "library_walk": RUNTIME_CC + ["-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_LIBRARY_WALK] +
         window_objs + ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
-        "library_threads": detector + ["port/window/" + TEST_LIBRARY, "port/window/window.c",
-                                       "port/window/window_room.c", "port/window/window_library.c"] +
+        "library_threads": detector + ["port/window/" + TEST_LIBRARY] + window_files("window_system.c") +
         ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED],
         "system_threads": detector + ["port/window/" + TEST_SYSTEM]}
-    runs = [("made-up-library", "library", [])]
+    runs = [("made-up-library", "library", []), ("made-up-map", "map", [str(OUT / "map.txt")])]
     for thread in ("1", "0", "wait"):
         runs += [("made-up-system-%s-thread-%s" % (mode, thread), "system", [mode, thread])
                  for mode in ("all", "no-placement", "refused")]
@@ -4252,6 +4306,7 @@ def main():
     heard = sorted({"%s in %s" % (m, name) for name, text in texts.items() for m in OTHERS_KEYS_RE.findall(text)})
     checks.append(("PASS" if not heard else "FAIL", "screen",
                    "no file asks the system for keys outside the window (%s)" % (", ".join(heard) or "none")))
+    checks.append(names_check())
     foreign = sorted({s.lstrip("_") for obj in window_objs if os.path.exists(obj)
                       for s in symbols(obj, False, weak=False) if not s.lstrip("_").startswith("port_window_")})
     checks.append(("PASS" if not foreign else "FAIL", "screen",
@@ -4393,7 +4448,7 @@ def main():
                                          for line in window_lines(err)) else "FAIL", "keys",
                            "keys-missing: a key script that cannot be read is said once, and the window opens as "
                            "without one"))
-            # the walk key (README.md "The map"): the default map's
+            # the walk key (README.md "Your own keys"): the default map's
             # left shift (position 225) at the default half on both drivers,
             # the setting's values, the values it refuses, and two maps
             said = "HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1"
@@ -4418,7 +4473,7 @@ def main():
                     checks.append(("PASS" if refused == 0 else "FAIL", "walk",
                                    "%s: no line about the setting" % label))
                 if label == "walk-map":
-                    checks.append(("PASS" if sum('map: "walk:mousex" binds nothing the window knows' in line
+                    checks.append(("PASS" if sum('map: "walk:mousex" is left out: ' in line
                                                  for line in lines) == 1 and
                                    any('map "walk test" (10 bindings)' in line for line in lines) else "FAIL", "walk",
                                    "walk-map: the mouse's motion on the walk element is left out with one line, and "
@@ -4432,15 +4487,16 @@ def main():
                            "cannot be read" in err else "FAIL", "script",
                            "script-missing: the script cannot be read, and the window's line names port 0 and no "
                            "script"))
+            c, out, err = run_mode(exe, "changes", ["changes"], dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP=CHANGES), log)
+            checks += c
+            checks.append(changes_check(err.splitlines(), "map"))
             c, out, err = run_mode(exe, "map", ["map"], dict(driver("offscreen"), HALO2_PORT_WINDOW_MAP=MAP_LINES), log)
             checks += c
             lines = window_lines(err)
-            checks.append(("PASS" if sum("binds nothing the window knows" in line for line in lines) == 2 else "FAIL",
-                           "map", "map: each pair that binds nothing known is reported once (guide, a key not known)"))
-            shown = [line.rsplit(" ", 1)[-1] for line in lines if 'map: "space" has no colon' in line]
-            checks.append(("PASS" if len(shown) == 1 and shown[0] in
-                           [pair for _, pairs, _, _ in demo_module().CONTROLS for pair in pairs] else "FAIL", "map",
-                           "map: a word with no colon is reported once, with a pair of the default map to go by"))
+            checks.append(("PASS" if [line.split('"')[1] for line in lines if " is left out: " in line] ==
+                           ["guide:h", "space", "y:nosuchkey"] else "FAIL", "map",
+                           "map: each part of the line that binds nothing is told once (a button the console's pad has not, a "
+                           "word with no colon, a key not known)"))
             checks.append(("PASS" if any('map "test map" (6 bindings)' in line for line in lines) else "FAIL", "map",
                            "map: the opening line names the map that rules and its six bindings"))
             # aiming with the mouse itself: asked for, by the player's own

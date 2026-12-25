@@ -33,7 +33,6 @@ struct port_vk_draw
 	struct port_vulkan_texture *textures[PORT_TEXTURE_STAGES];
 	struct port_vulkan_image *image, *depth;     /* the colour target's and the depth buffer's, NULL for none */
 	struct port_vulkan_image *drawn;             /* the one the pass is the size of */
-	VkFramebuffer framebuffer;
 	VkPipeline pipeline;
 	float blend_color[4];
 	uint32_t stencil[3];                         /* its masks (read, written) and reference */
@@ -90,7 +89,7 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	DWORD const depth_end = pixel->depth_physical + pixel->depth_pitch * pixel->depth_height;
 	DWORD const target_end = target->physical + target->pitch * target->height;
 	unsigned t;
-	if (!port_vk_depth_format || (!draw->depth_only && !port_vk_both_pass) || !pixel->depth_bits ||
+	if (!port_vk_depth_format || (!draw->depth_only && !port_vk_passes[PORT_VK_KEPT][PORT_VK_KEPT]) || !pixel->depth_bits ||
 		target->width > pixel->depth_width || target->height > pixel->depth_height ||
 		(!draw->depth_only && target->physical < depth_end && pixel->depth_physical < target_end))
 		return PORT_VKP_DEPTH;
@@ -143,9 +142,7 @@ static int port_vk_draw_targets(struct port_vk_draw *draw)
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (draw->textures[stage] && !draw->textures[stage]->used)
 			return PORT_VKP_OTHER;
-	draw->framebuffer = draw->depth_only ? draw->depth->framebuffer :
-		draw->depth ? port_vk_both_framebuffer(draw->image, draw->depth) : draw->image->framebuffer;
-	if (!draw->framebuffer)
+	if (draw->image && draw->depth && !port_vk_both_framebuffer(draw->image, draw->depth))
 		return PORT_VKP_OTHER;
 	port_vk_states_of(pixel, draw->depth_only ? 2 : draw->depth != NULL, draw->write, &key);
 	key.shader = shader;
@@ -208,7 +205,6 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	size_t const room = at < limit ? (limit - at) / triangle_bytes : 0;
 	unsigned const some = draw->count - first > room ? (unsigned)room : draw->count - first;
 	uint32_t const first_vertex = (uint32_t)(3 * (at / triangle_bytes));
-	VkRenderPassBeginInfo pass;
 	VkRect2D scissor;
 	VkDescriptorSet set;
 	float *corners;
@@ -227,12 +223,6 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (draw->textures[stage] && draw->textures[stage]->target)
 			port_vk_layout(draw->textures[stage]->target, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-	memset(&pass, 0, sizeof(pass));
-	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	pass.renderPass = draw->depth_only ? port_vk_depth_pass : draw->depth ? port_vk_both_pass : port_vk_render_pass;
-	pass.framebuffer = draw->framebuffer;
-	pass.renderArea.extent.width = draw->drawn->width;
-	pass.renderArea.extent.height = draw->drawn->height;
 	scissor.offset.x = (int32_t)draw->x0;
 	scissor.offset.y = (int32_t)draw->y0;
 	scissor.extent.width = draw->x1 - draw->x0;
@@ -242,8 +232,8 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	port_vk_pixel_uniforms(draw->pixel, draw->textures, port_vk_uniforms[port_vk_uniforms_now]);
 	if (draw->shape.stipple)
 		memcpy(port_vk_uniforms[port_vk_uniforms_now] + 4 * 54, draw->stipple, sizeof(draw->stipple));
-	merged = !draw->serial && port_vk_held_takes(draw->pipeline, &scissor, draw->blend_color, draw->stencil, &pass,
-		draw->textures, first_vertex);
+	merged = !draw->serial && port_vk_held_takes(draw->pipeline, &scissor, draw->blend_color, draw->stencil, draw->image,
+		draw->depth, draw->textures, first_vertex);
 	if (!merged && !port_vk_pixel_set(draw->textures, draw->image ? draw->image->view : VK_NULL_HANDLE,
 		draw->image && draw->depth ? draw->depth->depth_view : VK_NULL_HANDLE, &set))
 	{
@@ -265,7 +255,7 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 		return (int)some;
 	}
 	query = port_vk_query_reserve(draw->serial);
-	port_vk_draw_pass(&pass);
+	port_vk_pass_on(draw->image, draw->depth);
 	port_vk_held_give();
 	port_vk_draw_set(draw, &scissor);
 	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, &set, 0, NULL);

@@ -8,7 +8,7 @@
    it. So the backend keeps each shape's key (numbers of its own: which
    steps the shader takes, the blend, the tests) in a file, and the next
    run makes them on a thread of its own while the game starts
-   (graphics_vulkan.c, port_vk_shapes_main); a draw then finds its shape
+   (vulkan/shapes_ahead.h, port_vk_shapes_main); a draw then finds its shape
    made. This file reads and writes the list; it knows a record as bytes.
 
    HALO2_PORT_SHAPES: a file's name; 0, no list; unset, shapes.bin in the

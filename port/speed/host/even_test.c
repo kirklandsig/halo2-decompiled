@@ -1,8 +1,7 @@
 /* port/speed/host/even_test.c: the pixel stage's shorter ways for a draw
-   whose reads are simple (graphics_pixel.c, graphics_raster.c), a host C test
-   of port/speed/test.py's. It takes the pixel stage in whole, to turn its
-   settings, and links with the raster stage; the things of other files they
-   read are here.
+   whose reads are simple (graphics_plan.c, graphics_raster.c), a host C test of
+   port/speed/test.py's. It takes graphics_plan.c in whole, to turn its
+   settings.
 
    - A pass whose stages step a texel a pixel reads each texture straight from
      its row (port_wide8_even_begin).
@@ -40,93 +39,8 @@
    <alike> with a stage of one colour, <far> with places past 2^23, <pixels>
    pixels written, <wrong> wrong". */
 
-#include "../../graphics/graphics_pixel.c"
+#include "../../graphics/graphics_plan.c"
 #include "../../runtime/host_memory.h"
-#include <sys/mman.h>
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-void port_raster_finish(void);
-
-unsigned long port_visibility_serial(void)
-{
-	return 0;
-}
-
-void port_graphics_note(char const *text)
-{
-	(void)text;
-}
-
-int PORT_HOST_CALL port_host_fault_stack(void)
-{
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
-{
-	void *memory = mmap(NULL, length, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	(void)name;
-	return memory == MAP_FAILED ? NULL : memory;
-}
-
-int PORT_HOST_CALL port_host_code_memory_free(void *address)
-{
-	(void)address;
-	return 0;
-}
-
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
-}
-
-void *port_video_pointer(DWORD physical)
-{
-	(void)physical;
-	return NULL;
-}
-
-int port_format_bits(DWORD format)
-{
-	(void)format;
-	return 32;
-}
-
-int port_format_linear(DWORD format)
-{
-	(void)format;
-	return 0;
-}
-
-int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
-{
-	(void)container;
-	(void)face;
-	(void)level;
-	(void)out;
-	return 0;
-}
-
-struct port_resource *port_resource_lookup(void const *header)
-{
-	(void)header;
-	return NULL;
-}
 
 static unsigned long long test_state = 88172645463325252ull;
 

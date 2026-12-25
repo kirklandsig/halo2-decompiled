@@ -10,7 +10,7 @@
    stage reads. So before a level's first frame this file goes through
    every material the game has loaded, sets the device's states as the game
    would for each pass (and puts them back), and calls the drawing backend
-   for each different one (graphics_vulkan.c, port_vk_level_pass), which
+   for each different one (vulkan/level_shapes.h, port_vk_level_pass), which
    makes the shape's key as at a draw.
 
    What is read is the player's own data, where the game has it in memory;

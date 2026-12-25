@@ -113,7 +113,8 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 
 	memset(&framebuffer_info, 0, sizeof(framebuffer_info));
 	framebuffer_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	framebuffer_info.renderPass = target->depth ? port_vk_depth_pass : port_vk_render_pass;
+	framebuffer_info.renderPass = target->depth ? port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT] :
+		port_vk_passes[PORT_VK_KEPT][PORT_VK_ABSENT];
 	framebuffer_info.attachmentCount = 1;
 	framebuffer_info.pAttachments = &image->view;
 	framebuffer_info.width = target->width;

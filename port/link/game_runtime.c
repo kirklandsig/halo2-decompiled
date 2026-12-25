@@ -13,8 +13,8 @@
    relies on (rand, memcpy of overlapping blocks, fopen, qsort, the wide
    text calls, under port_ names). Every other C runtime name the game's
    objects call is left to the host's libraries. This file gives each of
-   those (port/link/README.md, "The game's C runtime calls"; port/link.py
-   --count-calls says which a run reaches) a definition of its own, under
+   those (port/link/README.md, "The game's C runtime calls"; a link lists
+   them in runtime-calls.tsv) a definition of its own, under
    the name port_game_<name>; port/link.py
    points the link's copies of the game's objects at it (the game's source
    and objects are unchanged), and the port's own code keeps calling the

@@ -1,7 +1,6 @@
 /* port/speed/host/bytes_test.c: a texture's level straight to the bytes a
-   graphics card's image takes (graphics_pixel.c, "a whole level as bytes"),
-   a host C test of port/speed/test.py's. It takes graphics_pixel.c in whole
-   (the things of other files it reads are here).
+   graphics card's image takes, a host C test of port/speed/test.py's. It takes
+   graphics_texels.c in whole.
 
    Each level has random bytes, a random kind and size: in the swizzled
    order, in rows with room between them, or in compressed blocks, whose
@@ -16,23 +15,8 @@
    refused, <wrong> wrong". With "time" it prints how long each kind takes a
    texel, the long way and this one. */
 
-#include "../../graphics/graphics_pixel.c"
-#include "../../runtime/host_faults.h"
+#include "../../graphics/graphics_texels.c"
 #include <time.h>
-
-/* the other files' parts */
-DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
-struct port_graphics_state port_graphics;
-struct port_target_counts port_target_counts;
-unsigned long port_memory_epoch = 1;
-unsigned long port_visibility_serial(void) { return 0; }
-void port_graphics_note(char const *text) { (void)text; }
-int PORT_HOST_CALL port_host_fault_stack(void) { return 0; }
-void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name) { (void)length; (void)name; return NULL; }
-int PORT_HOST_CALL port_host_code_memory_free(void *address) { (void)address; return 0; }
-void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name) { (void)length; (void)name; return NULL; }
-int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run) { (void)at; (void)length; (void)run; return -1; }
 
 static unsigned test_seed = 1;
 static unsigned test_random(void)

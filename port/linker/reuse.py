@@ -1,0 +1,260 @@
+"""--reuse: the record beside each object of what it was made of, and when an object may be kept."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from .common import ROOT, environment, said
+from .compiler_errors import ERROR_RE
+from .host import Host, host_file
+
+
+# the headers any compile may read; port/compat's headers without a suffix (the C++ library's names it stands in for) are
+# added by headers_state
+REUSE_HEADER_GLOBS = ("include/**/*.h", "port/**/*.h", "src/**/*.h")
+INCLUDE_NAMED_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
+REUSE_TAG_WORD = "<tag>"            # the tag's folder in a command as --reuse compares it
+
+# the last line of the log of a file its compiler refuses for what the source says, which --reuse then takes as the answer
+# until the source, a header or the command changes
+REFUSED_LINE = "# --reuse: refused for its source"
+PROBE_LINE = "\n# the probe (syntax only)\n"
+# the log's last line: what the object, or the refusal, was made of (made_of)
+MADE_LINE = "# --reuse: made of "
+
+# a line that says the compiler was at fault (killed, out of memory, its own error), or that a header is missing
+NOT_THE_SOURCE_RE = re.compile(r"^(?:\S*/)?(?:g\+\+|gcc|clang(?:\+\+)?(?:-\d+)?|cc1(?:plus)?|collect2|as)(?:\.\w+)?: |"
+                               r"\bfatal error: |internal compiler error|PLEASE (?:submit|ATTACH)", re.M)
+
+
+def refused_for_source(codes, logs, root=None):
+    """Whether a file that did not compile will fail again until its source changes: both compiles, the object's and the
+    probe's, ended as a compiler does that found errors, each names a place in the tree, and no line says that the compiler
+    was at fault."""
+    root = Path(root) if root is not None else ROOT
+    for code, log in zip(codes, logs):
+        m = ERROR_RE.search(log)
+        if code != 1 or not m or NOT_THE_SOURCE_RE.search(log) or not (root / m.group("file")).is_file():
+            return False
+    return True
+
+
+def made_before(text):
+    """(a log without its last line that says what the object was made of, that digest or None)."""
+    at = text.rfind(MADE_LINE)
+    if at < 0 or (at and text[at - 1] != "\n") or not text.endswith("\n"):
+        return text, None
+    return text[:at], text[at + len(MADE_LINE):].strip()
+
+
+def refused_before(text):
+    """The probe's output in a log an earlier link left for a file its compiler refused (refused_for_source), or None."""
+    if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
+        return None
+    said = text[:-len(REFUSED_LINE) - 1].split(PROBE_LINE, 1)[1]
+    return said.split("\n", 1)[1]
+
+
+# what this link has read of the tree for --reuse: each file's mark, taken before its text was read; the digests; and the
+# record of each object made here, with the files it was made of (changed_meanwhile)
+READ, STATES, WRITTEN = {}, {}, {}
+
+
+def text_state(path):
+    """(the digest of a file's text, the text)."""
+    READ.setdefault(str(path), file_mark(path))
+    data = Path(path).read_bytes()
+    return hashlib.sha1(data).hexdigest(), data.decode("utf-8", "replace")
+
+
+def shown_path(path):
+    """A file's path from the tree's root, or whole when it is outside."""
+    rel = os.path.relpath(path, ROOT)
+    return str(path) if rel.startswith("..") else rel
+
+
+def headers_state(root=None):
+    """The digest of every header a compile may read, names and texts, and of the source files a header includes by name,
+    followed as source_files follows them."""
+    root = Path(root) if root is not None else ROOT
+    key = (str(root), "headers")
+    if key in STATES:
+        return STATES[key]
+    paths = [p for pat in REUSE_HEADER_GLOBS for p in root.glob(pat)]
+    compat = root / "port" / "compat"
+    if compat.is_dir():
+        paths += [p for p in compat.iterdir() if p.is_file() and not p.suffix]
+    made = []
+    for p in sorted(set(paths)):
+        try:
+            digest, text = text_state(p)
+        except OSError:
+            continue
+        made.append("%s\t%s" % (os.path.relpath(p, root), digest))
+        for m in INCLUDE_NAMED_RE.finditer(text):
+            suffix = os.path.splitext(m.group(1))[1]
+            q = p.parent / m.group(1)
+            if suffix and suffix != ".h" and q.is_file():
+                made.append("%s" % source_state(q))
+    STATES[key] = hashlib.sha1("\n".join(made).encode("utf-8", "surrogateescape")).hexdigest()
+    return STATES[key]
+
+
+def source_files(path, own=True):
+    """[(file, the digest of its text)] of a source file and of the source files it includes by name (x.cpp, x.c, x.inl),
+    followed through theirs; None when one cannot be read. own=False leaves the file itself out."""
+    path = Path(path)
+    if not path.is_absolute():
+        path = ROOT / path
+    key = (str(path), own)
+    if key in STATES:
+        return STATES[key]
+    found, seen, stack = [], set(), [(path, own)]
+    while stack:
+        p, counted = stack.pop()
+        try:
+            rp = p.resolve()
+            if rp in seen:
+                continue
+            seen.add(rp)
+            digest, text = text_state(rp)
+        except OSError:
+            found = None
+            break
+        if counted:
+            found.append((str(rp), digest))
+        for m in INCLUDE_NAMED_RE.finditer(text):
+            suffix = os.path.splitext(m.group(1))[1]
+            q = rp.parent / m.group(1)
+            if suffix and suffix != ".h" and q.is_file():
+                stack.append((q, True))
+    STATES[key] = found
+    return found
+
+
+def source_state(path, own=True):
+    """source_files in one digest; None when a file cannot be read."""
+    files = source_files(path, own)
+    return None if files is None else hashlib.sha1("\n".join(
+        "%s\t%s" % (shown_path(f), digest) for f, digest in files).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def made_of(path, own=True):
+    """What an object of a source file is made of, in one digest: the compilers, every header and the source. None when the
+    source cannot be read, and the object is then never kept."""
+    source = source_state(path, own)
+    return None if source is None else \
+        hashlib.sha1("\n".join((tools_state(), headers_state(), source)).encode()).hexdigest()
+
+
+def write_record(path, text, source, own=True):
+    """Writes the record of an object made here, and notes what it was made of, so that it goes if a file changed while the
+    link ran."""
+    Path(path).write_text(text)
+    WRITTEN[str(path)] = set(f for f, digest in source_files(source, own) or ())
+
+
+def changed_meanwhile():
+    """The files that changed since this link read them. A compiler may have read one before or after the change, so the
+    records of the objects made of it are deleted (of all, for a header), and the next link makes them again."""
+    changed = set(p for p, mark in list(READ.items()) if file_mark(p) != mark)
+    if changed:
+        sources = set(f for files in WRITTEN.values() for f in files)
+        for record, files in list(WRITTEN.items()):
+            if files & changed or changed - sources:
+                Path(record).unlink(missing_ok=True)
+    return sorted(shown_path(p) for p in changed)
+
+
+def shared_libraries(program):
+    """The files of the shared libraries a program of the host's loads (a compiler's own code is in them), as ldd lists them."""
+    p = subprocess.run(["ldd", program], capture_output=True, text=True, env=environment())
+    return re.findall(r"^\s*(?:\S+ => )?(/\S+) \(0x", p.stdout, re.M) if p.returncode == 0 else []
+
+
+HOST_COMPILERS = ("clang", "clang++", "gcc", "g++")
+TOOL_FILES = []
+
+
+def tool_files():
+    """The files outside the tree that an object or the program is made with: the compilers, what they load and run, and the
+    host's 32-bit libraries and start-up objects, whose packages bring the headers too."""
+    if not TOOL_FILES:
+        found = []
+        for name in HOST_COMPILERS:
+            path = shutil.which(name)
+            if path:
+                found += [path] + shared_libraries(path)
+        if shutil.which("g++"):
+            for name in ("cc1", "cc1plus", "as"):
+                p = subprocess.run(["g++", "-m32", "-print-prog-name=" + name], capture_output=True, text=True, env=environment())
+                found.append(shutil.which(p.stdout.strip()) or "")
+            found += [host_file(name) or "" for name in Host.SHARED + Host.STATIC + ("libstdc++.a", "libc.a")]
+        TOOL_FILES.extend(sorted(set(os.path.realpath(f) for f in found if f)))
+    return list(TOOL_FILES)
+
+
+# what the compilers read of the environment beside their command
+COMPILER_SETTINGS = ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX",
+                     "CCC_OVERRIDE_OPTIONS")
+
+
+def tools_state():
+    """The digest of tool_files, by name, size and times, and of the compilers' settings in the environment."""
+    if "tools" not in STATES:
+        STATES["tools"] = hashlib.sha1("\n".join(
+            ["%s\t%s" % (f, READ.setdefault(f, file_mark(f))) for f in tool_files()] +
+            ["%s=%s" % (n, os.environ.get(n, "")) for n in COMPILER_SETTINGS]).encode("utf-8", "surrogateescape")).hexdigest()
+    return STATES["tools"]
+
+
+def command_key(words, tag_dir=None):
+    """A compile command as --reuse compares it: without the object's path, and with a path under the tag's folder written
+    from there, so that an object copied from another tag counts."""
+    key, skip = [], False
+    base = str(tag_dir) + os.sep if tag_dir is not None else None
+    for w in words:
+        w = str(w)
+        if skip:
+            skip = False
+            continue
+        if w == "-o":
+            skip = True
+        elif base and w.startswith(base):
+            w = REUSE_TAG_WORD + os.sep + w[len(base):]
+        key.append(w)
+    return key
+
+
+def reuse_record(cmd, tag_dir, kind="", digest="", made=None):
+    """The text of the record beside an object: its command, how it was built, a unit's digest, and what it was made of."""
+    return json.dumps({"command": command_key(cmd, tag_dir), "kind": kind, "text": digest, "made": made}) + "\n"
+
+
+def reusable(obj, candidates, made, tag_dir):
+    """An object's record where it was built by one of candidates, [(command, digest)], of what is there now (made); else
+    None."""
+    try:
+        data = json.loads(obj.with_suffix(".cmd").read_text())
+        if made is None or data.get("made") != made or not obj.exists():
+            return None
+    except (OSError, ValueError):
+        return None
+    for cmd, digest in candidates:
+        if data.get("command") == command_key(cmd, tag_dir) and data.get("text", "") == digest:
+            return data
+    return None
+
+
+def file_mark(path):
+    """[size, time of the last change, the system's own time of it] of a file, in ns, or None. A copy or an archive sets the
+    first time back; the system's own cannot be set."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return None
+    return [s.st_size, s.st_mtime_ns, s.st_ctime_ns]

@@ -1,0 +1,343 @@
+"""The planner: ways over a level's floors, by its own process on a made-up map file, and by hand on made-up floors."""
+import argparse
+import contextlib
+import fcntl
+import math
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import planner
+import menu_fight
+from driver.levels import later
+from planner import client
+from planner.floors import DROP, JUMP, MARGIN, OVER, UNDER, Floors, Frame, Region, movement
+from planner.map_file import MapFile
+from planner.search import Grid, Search, off_box, off_point, within
+from tests.common import check, load_drive, scratch
+from tests.worlds import MadeUpMap
+
+AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+WORLD = Frame((10.0, 20.0, 5.0), math.radians(90.0)).world          # the made-up map's start
+START = WORLD((0.5, -1.5, 0.0))
+
+
+def made_up_map(name):
+    """A folder with the made-up map file in it, and one for its floors."""
+    folder = os.path.join(scratch(), name)
+    os.makedirs(os.path.join(folder, "maps"))
+    with open(os.path.join(folder, "maps", "made-up"), "wb") as f:
+        f.write(MadeUpMap().data)
+    return folder, os.path.join(folder, "grids")
+
+
+@contextlib.contextmanager
+def level_of(count, **about):
+    """What driver/levels/later.py has of a level, for as long as a check goes on."""
+    before = later.LEVELS.get(count)
+    later.LEVELS[count] = about
+    try:
+        yield
+    finally:
+        if before is None:
+            del later.LEVELS[count]
+        else:
+            later.LEVELS[count] = before
+
+
+@check
+def answers_of_the_process():
+    """By the planner's own process: a way to a volume and to a place, round a place that held the unit, "near" where
+    the floors end, "no floor" in the air, what fails told and the next question answered, the floors kept and used
+    again; and a machine's arm laid in where a level names it."""
+    folder, kept = made_up_map("planner-asked")
+
+    def answers(*questions):
+        asked = client.Planner(folder, 3, kept)
+        try:
+            for q in questions:
+                n, until = asked.ask(**dict({"structure": 0}, **q)), time.time() + 60.0
+                got = asked.got(n)
+                while got is None and time.time() < until:
+                    time.sleep(0.02)
+                    got = asked.got(n)
+                yield got
+        finally:
+            asked.close()
+            assert asked.process.wait(20) == 0
+    got = list(answers({"at": START, "volume": 1}, {"at": START, "point": WORLD((3.5, -1.5, 0.0))},
+                       {"at": START, "point": WORLD((11.5, 0.0, 1.0))}, {"at": WORLD((0.5, 0.0, 9.0)), "volume": 1},
+                       {"at": START, "machines": 1}, {"machines": WORLD((6.0, 0.0, 0.0))},
+                       {"at": START, "volume": 1, "structure": 0xffff}, {"at": START, "volume": 1}))
+    assert [g["end"] for g in got[:4]] == ["there", "there", "near", "no floor"], got
+    assert got[0]["to"] == 1 and got[3]["way"] == [] and got[4]["end"] == "failed", got
+    assert [m[1:3] for m in got[5]["machines"]] == [[0, 7]], got[5]
+    # (between two structures the game has none loaded)
+    assert got[6]["end"] == "failed" and got[7]["end"] == "there", got[6:]
+    mid = [q for q in got[1]["way"]]
+    assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # (round the wall's end)
+    path = os.path.join(kept, "3.0.pickle")
+    before = os.stat(path).st_mtime_ns
+    held = WORLD((1.5, 1.5, 0.0))
+    one, = answers({"at": START, "point": WORLD((3.5, -1.5, 0.0)), "held": [held]})
+    assert one["end"] == "there" and os.stat(path).st_mtime_ns == before, one
+    with level_of(3, machines={0: (7,)}):
+        assert Floors(folder, 3).answer({"at": START, "point": WORLD((11.5, 0.0, 1.0)),
+                                         "structure": 0})["end"] == "there"
+
+
+@check
+def floors_laid_out_ahead():
+    """Structures laid out ahead by a process of its own, once each, and only with memory free; and a planner that wants
+    floors while another process is at them waits for that one's file."""
+    folder, early = made_up_map("planner-ahead")
+    asked, free = None, client.memory_free
+    try:
+        asked = client.Planner(folder, 3, early)
+        assert client.memory_free() > 0.0
+        client.memory_free = lambda: client.AHEAD_FREE - 1.0
+        asked.ahead([0])
+        assert asked.laying is None and not asked.before, "laid out ahead with little memory free"
+        client.memory_free = lambda: client.AHEAD_FREE + 1.0
+        asked.ahead([0])
+        first = asked.laying
+        asked.ahead([0])
+        assert first is not None and first.wait(60) == 0 and asked.laying is first
+        asked.ahead([0])
+        assert asked.laying is first, "laid out twice"
+        with open(Floors(folder, 3, folder).keep(0), "rb") as a, open(os.path.join(early, "3.0.pickle"), "rb") as b:
+            assert a.read() == b.read()
+        asked.ahead([1])          # (a structure the level does not have: its process fails, and nothing waits for it)
+        assert asked.laying is not first and asked.laying.wait(60) != 0
+        nowhere = client.Planner.__new__(client.Planner)
+        nowhere.kept, nowhere.before, nowhere.laying = None, set(), None
+        nowhere.ahead([0])
+        assert nowhere.laying is None, "with no folder to keep them in there is nothing to lay out ahead"
+    finally:
+        client.memory_free = free
+        if asked:
+            asked.close()
+            asked.process.wait(20)
+    plans, laid, went = Floors(folder, 3, early), [], []
+    plans.lay = lambda st: laid.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
+    other = os.path.join(early, "3.7.pickle")
+    with open(other + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        waits = threading.Thread(target=lambda: (plans.keep(7), went.append(1)))
+        waits.start()
+        time.sleep(0.3)
+        assert not went and not laid
+        with open(other, "wb") as f:
+            f.write(b"the other one's")
+    waits.join(20)
+    assert went and not laid, "laid out again beside the process that had just done it"
+
+
+@check
+def planner_whose_run_is_gone():
+    """A process that lays floors out ends once the run that began it is gone, and takes its unfinished file with it."""
+    folder, early = made_up_map("planner-alone")
+    os.makedirs(early)
+    part = os.path.join(early, "3.8.pickle")
+    with open(part + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run_ = subprocess.Popen([sys.executable, "-c", "import subprocess, sys\np = "
+                                 "subprocess.Popen(sys.argv[1:])\nprint(p.pid, flush=True)\nsys.stdin.read()",
+                                 sys.executable, os.path.join(planner.HERE, "serve.py"), "--lay", "8", "--data", folder,
+                                 "--volumes", "3", "--grids", early],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        layer = int(run_.stdout.readline())
+        time.sleep(1.0)
+        with open("%s.%d" % (part, layer), "w") as f:
+            f.write("unfinished")
+        assert os.path.exists("/proc/%d" % layer)
+        run_.stdin.close()
+        run_.wait(20)
+        until = time.time() + 20.0
+        while os.path.exists("%s.%d" % (part, layer)) and time.time() < until:
+            time.sleep(0.1)
+        assert not os.path.exists("%s.%d" % (part, layer)), "a process that lays floors out outlives its run"
+
+
+# ---- on floors made by hand
+
+def grid_of(floors, solid=None):
+    """A grid of columns that are made by hand, {(x, y): (height, ...)}, for a unit that moves as in the later
+    levels."""
+    movement(JUMP, DROP)
+    grid = Grid(menu_fight.Mesh())
+    grid.mesh.floors, grid.mesh.solid, grid.mesh.low = floors, solid or {}, -20.0
+    return grid
+
+
+def by_hand(grid, boxes=None, doors=()):
+    """The level whose only structure is that grid."""
+    level = Floors.__new__(Floors)
+    level.volumes, level.boxes, level.doors, level.grid = 5, boxes or {}, list(doors), lambda st: grid
+    return level
+
+
+def found_way(grid, start, goal, doors=()):
+    """(the columns of the way from one column to another, its places once it is smoothed)."""
+    search = Search(grid, doors)
+    found, whole, _ = search.way(start, off_point(grid.point(goal), 0.5))
+    assert whole, found
+    return [place for place, _ in found], [point for point, _ in search.smooth(found)]
+
+
+@check
+def ways_keep_from_falls_and_climbs():
+    """No way along a ledge beside a fall, nor up a rock face, where there is another."""
+    grid = grid_of(dict(((x, y), (0.0,)) for x in range(41) for y in range(21) if y < 3 or y > 8 or x < 6 or x > 34))
+    found, line = found_way(grid, (2, 1, 0), (38, 1, 0))
+    assert max(y for _, y, _ in found) > 9, found
+    assert len(line) < len(found) / 3 and max(q[1] for q in line) > 9 * 0.2, line
+    # a rise of 1.4 for each step along it, and a gentle one beside it
+    grid = grid_of(dict(((x, y), (0.28 * max(0, min(x - 10, 10)) if y < 6 else 0.1 * max(0, min(x - 10, 28)),))
+                        for x in range(41) for y in range(21)))
+    found, _ = found_way(grid, (2, 1, 0), (38, 12, 0))
+    assert all(y >= 6 for x, y, _ in found if 13 <= x <= 20), found
+
+
+@check
+def ways_round_shut_doors():
+    """A door that nothing opens, across the straight way: round its end, and no straight line through it; and only in
+    the structures it stands in."""
+    grid = grid_of(dict(((x, y), (0.0,)) for x in range(41) for y in range(21)))
+    a, b, corner = (2, 1, 0), (38, 1, 0), grid.point((20, 0, 0))
+    door = AXES + ((corner[0], corner[1], -0.2), (0.3, 2.4, 2.0))
+    found, line = found_way(grid, a, b, [door])
+    assert all(y > 13 for x, y, _ in found if x in (20, 21)) and len(line) > 2, (found, line)
+    for p, q in zip(line, line[1:]):
+        for k in range(41):
+            assert not within([p[m] + (q[m] - p[m]) * k / 40.0 for m in range(3)], [door], 0.05), (p, q)
+    assert max(y for _, y, _ in found_way(grid, a, b)[0]) < 6
+    level = by_hand(grid, doors=[(door, 0b10)])
+    far = [max(p[1] for p in level.answer({"at": grid.point(a), "point": grid.point(b), "structure": st})["way"])
+           for st in (0, 1, 2)]
+    assert far[0] < 6 * 0.2 and far[2] < 6 * 0.2 and far[1] > 13 * 0.2, far
+    # by its mask where its policy is 2, else in the one it was made for, or in all
+    for mask, origin, policy, where in ((2, 0, 2, 2), (1, 1, 2, 1), (2, 3, 0, 8), (0, -1, 0, 0xffff), (0, 0, 1, 1)):
+        memory = argparse.Namespace(get=lambda at, form: ({0x26: mask, 0x2c: origin, 0x30: policy}[at - 0x1000],))
+        assert MapFile.stands_in(memory, 0x1000) == where, (mask, origin, policy)
+
+
+@check
+def columns_and_switches():
+    """A column that carries upwards joins two floors; and a volume with no floor of the structure near it is asked for
+    after the switches, or, where those lead nowhere and where a floor is near it, first."""
+    floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12))
+    # (3.0 above the first one's far end)
+    floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
+    grid = grid_of(floors)
+    level, at, to, low, high = by_hand(grid), *(grid.point(p) for p in ((2, 2, 0), (36, 9, 0), (17, 6, 0), (24, 6, 0)))
+    q = {"at": at, "point": to, "structure": 0}
+    with level_of(5):
+        assert level.answer(q)["end"] == "near", level.answer(q)
+    with level_of(5, carried={0: ((low, high),)}):
+        got = level.answer(q)
+        up = [i for i, p in enumerate(got["way"]) if p[3] == "carried"]
+        assert got["end"] == "there" and len(up) == 1 and math.dist(got["way"][up[0]][:3], high) < 0.3, got
+        assert math.dist(got["way"][up[0] - 1][:3], low) < 0.5, got
+        assert level.answer(dict(q, structure=1))["end"] == "near"
+
+    def volume(x, y, z):
+        return AXES + ((x, y, z), (0.8, 0.8, 1.0))
+    level.boxes, asked, search = {1: volume(300.0, 0.0, 0.0), 2: volume(3.0, 1.0, -0.2), 3: volume(200.0, 0.0, 0.0),
+                                  4: volume(3.0, 1.0, 1.5)}, [], level.search
+
+    def noted(grid, q):
+        got = search(grid, q)
+        way = got.way
+        got.way = lambda start, left: asked.append(next(n for n, b in level.boxes.items()
+                                                        if left(at) == off_box(b)(at))) or way(start, left)
+        return got
+    level.search = noted
+    with level_of(5):
+        for goal, switches, end, order in ((1, (2,), ("switch", 2), [2]), (1, (3, 2), ("switch", 2), [3, 2]),
+                                           (1, (3,), ("near", 1), [3, 1]), (2, (3,), ("there", 2), [2]),
+                                           (4, (2,), ("near", 4), [4])):
+            del asked[:]
+            got = level.answer({"at": at, "volume": goal, "switches": switches, "structure": 0})
+            assert (got["end"], got["to"]) == end and asked == order, (goal, switches, got["end"], got.get("to"), asked)
+
+
+@check
+def footing_by_the_ground():
+    """The floor round the unit, as the driver has it from the planner: no step toward the fall at its end or along its
+    brink, any other, and up to a wall."""
+    floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12) if x != 5)
+    floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
+    grid = grid_of(floors)
+    grid.mesh.solid = dict(((5, y), grid.mesh.layers(0.0, 2.0)) for y in range(12))
+    level, d = by_hand(grid), load_drive().Driver(lambda *a: None, lambda: "", lambda *a: None)
+    here, wall = grid.point((16, 6, 0)), grid.point((9, 6, 0))
+
+    def ground(at):
+        return level.answer({"ground": at, "structure": 0})["ground"]
+    d.s.update(ground=ground(here), trail=[(here[0] + 0.4, here[1], 0.0)])
+    assert [d.later_footing(here, math.radians(a), 0.6) for a in (0, 180)] == [False, True], d.s["ground"]
+    assert d.later_footing(wall, math.pi, 1.5) and not d.later_footing(wall, 0.0, 2.2)
+    assert not d.later_footing(grid.point((18, 6, 0)), math.pi / 2, 0.6)
+    # a gap of 0.4 is a curb's and no fall, one of 0.6 is
+    for gone, ok in ((12,), True), ((12, 13), True), ((12, 13, 14), False):
+        grid.mesh.floors = dict((c, h) for c, h in floors.items() if c[0] not in gone)
+        d.s["ground"] = ground(wall)
+        assert d.later_footing(wall, 0.0, 0.6) == ok, (gone, d.s["ground"])
+    grid.mesh.floors = floors
+    d.s["ground"] = ground(here)
+    # not known, at another height: before a goal of "edges" only toward where the unit has stood
+    up = here[:2] + (1.5,)
+    d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
+    d.s.update(later=5, goal=0)
+    with level_of(5, goals=("up",)):
+        assert all(d.later_footing(up, math.radians(a), 0.6) for a in (0, 180))
+    with level_of(5, goals=("up",), edges=("up",)):
+        assert [d.later_footing(up, math.radians(a), 0.6) for a in (0, 180)] == [True, False]
+
+
+# ---- what a structure's floors are laid out in
+
+@check
+def region_of_a_structure():
+    """Round the volumes inside the structure, not round those of another one far off; never larger than
+    round all of them, nor where fewer than three are inside; and the volumes that a level names for a
+    structure count before that."""
+    at = [(10.0 * i, 0.0, 0.0) for i in range(6)] + [(900.0 + 10.0 * i, 40.0, 700.0)
+                                                     for i in range(6)] + [(20.0, 0.0, 400.0)]
+    level = by_hand(None, dict((i, AXES + (p, (2.0, 2.0, 2.0))) for i, p in enumerate(at)))
+    level.memory = argparse.Namespace(carrier=lambda i: 4 if i == 12 else -1)       # (the last one hangs on an object)
+    inside = (-20.0, 80.0, -9.0, 9.0, -5.0, 9.0)
+
+    def round_them(x0, x1, y0, y1, z0, z1):
+        return (x0 - MARGIN, x1 + MARGIN, y0 - MARGIN, y1 + MARGIN, z0 - UNDER, z1 + OVER)
+    whole = round_them(0.0, 952.0, 0.0, 42.0, 0.0, 702.0)
+    assert level.region(1) == whole and level.region(1, inside) == round_them(0.0, 52.0, 0.0, 2.0, 0.0, 2.0)
+    assert level.region(1, (-20.0, 15.0, -9.0, 9.0, -5.0, 9.0)) == whole and \
+            level.region(1, (-20.0, 2000.0, -9.0, 99.0, -5.0, 999.0)) == whole
+    with level_of(5, near={1: (6, 7)}):
+        assert level.region(1, inside) == round_them(900.0, 912.0, 40.0, 42.0, 700.0, 702.0)
+
+
+@check
+def surfaces_in_a_region():
+    """A region that asks for it is given what the structure's own surfaces take up, each where its matrix puts it; and
+    a surface far wider than the region is cut to it."""
+    square = ([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 1.0], [0.0, 4.0, 1.0]], [0.0, 0.0, 1.0])
+    seen = []
+
+    def region(extent):
+        seen.append(extent)
+        return (0.0,) * 6
+    part = Region.__new__(Region)
+    part.frame, part.region, part.more, part.floors, part.low = Frame((0.0, 0.0, 0.0), 0.0), region, [], {}, 0.0
+    part.PARTS = 0
+    # (one as it is, one twice as large and moved)
+    part.share([([square], None), ([square], (2.0,) + AXES[0] + AXES[1] + AXES[2] + (100.0, -50.0, 7.0))])
+    assert [round(v, 6) for v in seen[0]] == [0.0, 108.0, -50.0, 4.0, 0.0, 9.0], seen
+    part.region = (-1.0, 1.0, -1.0, 1.0, -1.0, 1.0)
+    cut = part.cropped([[-900.0, -900.0, 0.0], [900.0, -900.0, 0.0], [900.0, 900.0, 0.0], [-900.0, 900.0, 0.0]])
+    assert sorted(tuple(round(x, 6) for x in c) for c in cut) == [(-1.0, -1.0, 0.0), (-1.0, 1.0, 0.0), (1.0, -1.0, 0.0),
+                                                                  (1.0, 1.0, 0.0)], cut

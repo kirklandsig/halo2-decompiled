@@ -383,55 +383,93 @@ def held(function, whole):
             # (behind both arms' stores to one field the source reads the field)
             if kind not in ("phi", "choice") or "storemerge" not in plain(m.group(1)) or i in f.merged:
                 on.add(i)
-    on |= sources
-    if whole:
-        return on, None
-    # A file with SSE: the console's compiler chooses by whole expressions. An expression is what is worked out for one
-    # purpose: its inner results are used nowhere else. What is used elsewhere too, or in another stretch, is a variable,
-    # and so is a number that is read from memory once for several uses.
-    name_of = lambda i: f.steps[i][1].group(1)
-    once = lambda i: len(f.reads(i)) == 1 and f.here(i, f.reads(i)[0]) and name_of(i) not in f.divisors
-    arithmetic = lambda i: (f.of_the_source(i) or f.steps.get(i, ("",))[0] == "from") and i not in sources
-    shared = set()
-    for i, line in enumerate(f.lines):
-        m = LOADED.match(line)
-        if m and len(f.uses.get(m.group(1), ())) > 1:
-            place = f.lines[f.defined.get(m.group(2), 0)]
-            reads = [u for u in f.uses[m.group(1)] if f.stretch[u] == f.stretch[i]]
-            # What PORT_ROUNDED reads from the stack the float unit left there itself; and one of the game's own variables
-            # the console reads again behind a store, where clang sees that the store went elsewhere.
-            again = ("ptr @" in line or "ptr @" in place) and len(reads) > 1 and any(
-                f.lines[k].startswith("  store ") for k in range(i, reads[1]))
-            if " = alloca " in place or again:
-                continue
-            shared.add(i)
-    # A part of a variable on the stack that is written and read is a variable of SSE; not so one that an assembly block names.
-    written, kept = {}, set()
-    for i, line in enumerate(f.lines):
-        m = STORE.match(line)
-        if m and on_the_stack(f, m.group(2)):
-            written.setdefault(m.group(2), i)
-    for i, line in enumerate(f.lines):
-        m = LOADED.match(line)
-        if m and written.get(m.group(2), i) < i:
-            shared.add(i)
-            kept.add(m.group(2))
-    stored, only = set(), set()
-    # what a variable is behind the arms of a branch that set it, and the stretch that begins there
-    # (by its name: a number of its own behind it, or cond for a choice of the source. The others are fields that clang keeps
-    # out of memory)
-    joined = lambda i: f.steps.get(i, ("",))[0] in ("phi", "choice") and i not in f.merged and VARIABLE.search(plain(name_of(i)))
-    behind = lambda i: f.stretch[i] + (f.steps[i][0] == "choice")
+    return (on | sources, None) if whole else Beside(f, sources).held()
 
-    def expression(root, unit):
+
+class Beside:
+    """The float unit beside SSE. The console's compiler chooses by whole expressions. An expression is what is worked out for
+    one purpose: its inner results are used nowhere else. What is used elsewhere too, or in another stretch, is a variable, and
+    so is a number that is read from memory once for several uses."""
+
+    def __init__(self, function, sources):
+        self.f, self.sources = function, sources
+        self.shared, self.kept = self.variables_in_memory()
+        self.stored = set()      # what an expression in SSE reads: it lies in memory
+        self.only = set()        # the variables that nothing but the float unit uses beside them
+
+    def once(self, i):
+        reads, f = self.f.reads(i), self.f
+        return len(reads) == 1 and f.here(i, reads[0]) and f.steps[i][1].group(1) not in f.divisors
+
+    def arithmetic(self, i):
+        return (self.f.of_the_source(i) or self.f.steps.get(i, ("",))[0] == "from") and i not in self.sources
+
+    def joined(self, i):
+        """what a variable is behind the arms of a branch that set it (by its name: a number of its own behind it, or cond for a
+        choice of the source. The others are fields that clang keeps out of memory)"""
+        kind, m = self.f.steps.get(i, ("", None))
+        return kind in ("phi", "choice") and i not in self.f.merged and VARIABLE.search(plain(m.group(1)))
+
+    def reads_behind(self, i):
+        """the uses of such a variable in the stretch that begins there"""
+        f = self.f
+        return [u for u in f.reads(i) if f.stretch[u] == f.stretch[i] + (f.steps[i][0] == "choice")]
+
+    def variables_in_memory(self):
+        """the loads that are variables of SSE, and the places on the stack that are"""
+        f, shared = self.f, set()
+        for i, line in enumerate(f.lines):
+            m = LOADED.match(line)
+            if m and len(f.uses.get(m.group(1), ())) > 1:
+                place = f.lines[f.defined.get(m.group(2), 0)]
+                reads = [u for u in f.uses[m.group(1)] if f.stretch[u] == f.stretch[i]]
+                # What PORT_ROUNDED reads from the stack the float unit left there itself; and one of the game's own variables
+                # the console reads again behind a store, where clang sees that the store went elsewhere.
+                again = ("ptr @" in line or "ptr @" in place) and len(reads) > 1 and any(
+                    f.lines[k].startswith("  store ") for k in range(i, reads[1]))
+                if " = alloca " not in place and not again:
+                    shared.add(i)
+        # A part of a variable on the stack that is written and read is a variable of SSE; not so one that an assembly block
+        # names.
+        written_at, kept = {}, set()
+        for i, line in enumerate(f.lines):
+            m = STORE.match(line)
+            if m and on_the_stack(f, m.group(2)):
+                written_at.setdefault(m.group(2), i)
+        for i, line in enumerate(f.lines):
+            m = LOADED.match(line)
+            if m and written_at.get(m.group(2), i) < i:
+                shared.add(i)
+                kept.add(m.group(2))
+        return shared, kept
+
+    def held(self):
+        while True:
+            self.on = self.sources | {i for i in self.only if self.joined(i)}
+            # the results that the float unit has at hand, and those of them that an expression in SSE asks for
+            self.unit, self.to_sse = (self.sources | self.only) - self.stored, set()
+            self.settle_steps()
+            self.settle_other_ends()
+            # a variable of the float unit that an expression in SSE beside it uses is stored where it is made, and read from
+            # there
+            if self.to_sse - self.stored:
+                self.stored |= self.to_sse
+                continue
+            more = self.variables_of_the_unit()
+            if not more:
+                return self.on - self.shared, self.stored
+            self.only |= more
+
+    def expression(self, root):
         """(the lines of the expression that ends at line root, what kinds of value it starts from)"""
+        f = self.f
         lines, more = {root}, True
         while more:
             more = False
             for i in list(lines):
                 for x in f.operands(i):
                     d = f.defined.get(x)
-                    if d is not None and d not in lines and arithmetic(d) and f.stretch[d] == f.stretch[root] and \
+                    if d is not None and d not in lines and self.arithmetic(d) and f.stretch[d] == f.stretch[root] and \
                             all(u in lines for u in f.uses[x]):
                         lines.add(d)
                         more = True
@@ -441,79 +479,82 @@ def held(function, whole):
                 d = f.defined.get(x)
                 if d is None or d in lines:
                     continue
-                if d in unit and f.stretch[d] == f.stretch[root]:
-                    starts.add("fresh" if d in sources and once(d) and reaches(f, d, i) else "float unit")
-                elif (arithmetic(d) or joined(d)) and d not in on or (arithmetic(d) or d in sources or d in shared) and (
+                if d in self.unit and f.stretch[d] == f.stretch[root]:
+                    starts.add("fresh" if d in self.sources and self.once(d) and reaches(f, d, i) else "float unit")
+                elif (self.arithmetic(d) or self.joined(d)) and d not in self.on or (
+                        self.arithmetic(d) or d in self.sources or d in self.shared) and (
                         f.stretch[d] == f.stretch[root] or f.stretch[root] in f.loops(f.stretch[d], False)):
                     # (what the float unit made or what lay in memory another stretch reads from there, as it does a parameter,
                     # but for a loop)
                     starts.add("sse")
         return lines, starts
 
-    while True:
-        on.clear()
-        on |= sources | {i for i in only if joined(i)}
-        unit, to_sse = (sources | only) - stored, set()
+    def settle(self, i, ends):
+        """An expression that ends at line i: on the float unit or in SSE."""
+        f = self.f
+        lines, starts = self.expression(i)
+        if i in self.only or "fresh" in starts or not ends and "float unit" in starts and "sse" not in starts:
+            self.on.update(lines)
+            self.unit.update(lines - self.stored)
+        else:
+            self.to_sse.update(d for k in lines for d in map(f.defined.get, f.operands(k))
+                               if d in self.unit and d not in lines and f.stretch[d] == f.stretch[i])
 
-        def settle(i, ends):
-            """An expression that ends at line i: on the float unit or in SSE."""
-            lines, starts = expression(i, unit)
-            if i in only or "fresh" in starts or not ends and "float unit" in starts and "sse" not in starts:
-                on.update(lines)
-                unit.update(lines - stored)
-            else:
-                to_sse.update(d for k in lines for d in map(f.defined.get, f.operands(k))
-                              if d in unit and d not in lines and f.stretch[d] == f.stretch[i])
-
+    def settle_steps(self):
+        """the expressions that end in a variable, a comparison, a conversion, a return or a root"""
+        f = self.f
         for i in sorted(f.steps):
             kind = f.steps[i][0]
-            if arithmetic(i) and not once(i):
-                settle(i, True)
-            elif kind in ("widen", "return") or i in sources and kind == "intrinsic":
+            if self.arithmetic(i) and not self.once(i):
+                self.settle(i, True)
+            elif kind in ("widen", "return") or i in self.sources and kind == "intrinsic":
                 # a function's result, and what a root or a sine is taken of, is worked out on the float unit in any case,
                 # but for a variable of SSE
-                d = f.defined.get(f.operands(i)[0])
-                if kind == "widen" and f.operands(i)[0] in f.asked and d in f.steps and arithmetic(d) and \
-                        "sse" in expression(d, unit)[1]:
-                    settle(d, False)
+                operand = f.operands(i)[0]
+                d = f.defined.get(operand)
+                if kind == "widen" and operand in f.asked and d in f.steps and self.arithmetic(d) and "sse" in self.expression(d)[1]:
+                    self.settle(d, False)
                     continue
-                lines = expression(i, unit)[0] - {i}
-                on |= lines
-                unit |= lines - stored
+                lines = self.expression(i)[0] - {i}
+                self.on |= lines
+                self.unit |= lines - self.stored
                 continue
-            for x in f.operands(i) if not arithmetic(i) else ():
-                # an expression that ends in a comparison or a conversion
+            for x in f.operands(i) if not self.arithmetic(i) else ():
                 d = f.defined.get(x)
-                if d is not None and arithmetic(d) and once(d):
-                    settle(d, False)
+                if d is not None and self.arithmetic(d) and self.once(d):
+                    self.settle(d, False)
+
+    def settle_other_ends(self):
+        """the expressions that end in a store, a call or a vector"""
+        f = self.f
         for i, line in enumerate(f.lines):
             if i and (i not in f.steps or i in f.merged):
-                # one that ends in a store, a call or a vector
                 m = STORE.match(line)
                 for x in set(TOKEN.findall(line)):
                     d = f.defined.get(x)
-                    if d is not None and d in f.steps and arithmetic(d) and once(d):
-                        settle(d, bool(m) and m.group(2) in kept)
-        # a variable of the float unit that an expression in SSE beside it uses is stored where it is made, and read from there
-        if to_sse - stored:
-            stored |= to_sse
-            continue
-        # and one that starts from none of SSE and that only the float unit uses beside it is worked out there
-        more = {i for i in shared | {i for i in f.steps if arithmetic(i) and not once(i) and i not in on}
-                if i not in only and any(f.here(i, u) for u in f.reads(i)) and
-                all(u in on or f.steps.get(u, ("",))[0] == "widen" for u in f.reads(i) if f.here(i, u)) and
-                (i in shared or "sse" not in expression(i, unit)[1])}
-        # so is one that the arms of a branch set, if the float unit made what one of them gives it
-        for i in f.steps:
-            reads = [u for u in f.reads(i) if f.stretch[u] == behind(i)] if joined(i) and i not in only else []
-            given = f.operands(i) if reads and f.steps[i][0] == "choice" else [
-                x for x, _ in EDGE.findall(f.steps[i][1].group(3))] if reads else []
-            if any(f.defined.get(x) in on for x in given) and all(
-                    u in on or f.steps.get(u, ("",))[0] == "widen" for u in reads):
+                    if d is not None and d in f.steps and self.arithmetic(d) and self.once(d):
+                        self.settle(d, bool(m) and m.group(2) in self.kept)
+
+    def variables_of_the_unit(self):
+        """more variables that only the float unit uses beside them and that are worked out there"""
+        f, widens = self.f, lambda u: self.f.steps.get(u, ("",))[0] == "widen"
+        # one that starts from none of SSE
+        variables = self.shared | {i for i in f.steps if self.arithmetic(i) and not self.once(i) and i not in self.on}
+        more = set()
+        for i in variables - self.only:
+            beside = [u for u in f.reads(i) if f.here(i, u)]
+            if beside and all(u in self.on or widens(u) for u in beside) and (
+                    i in self.shared or "sse" not in self.expression(i)[1]):
                 more.add(i)
-        if not more:
-            return on - shared, stored
-        only |= more
+        # one that the arms of a branch set, if the float unit made what one of them gives it
+        for i, (kind, m) in f.steps.items():
+            if i in self.only or not self.joined(i):
+                continue
+            reads = self.reads_behind(i)
+            given = f.operands(i) if kind == "choice" else [x for x, _ in EDGE.findall(m.group(3))]
+            if reads and any(f.defined.get(x) in self.on for x in given) and all(u in self.on or widens(u) for u in reads):
+                more.add(i)
+        return more
 
 
 def on_the_stack(function, place):
@@ -997,23 +1038,8 @@ def widened_at_use(lines):
 
 def divisions(lines, repeated, divisors):
     """The function's divisions as the console's compiler does them. divisors gets the names of those with one inverse."""
-    found, widened = {}, {}
-    for i, line in enumerate(lines):
-        m = WIDENED.match(line)
-        if m:
-            widened[m.group(1)] = m.group(2)
-        m = DIVISION.match(line) if " = fdiv " in line else None
-        if not m or "contract" not in m.group(2):
-            continue
-        divisor = number(m.group(5), m.group(3)) if not m.group(5).startswith("%") else None
-        if divisor is not None:
-            try:
-                inverse = written(1.0 / divisor, m.group(3))
-            except (ZeroDivisionError, OverflowError):
-                continue
-            lines[i] = "  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))
-        elif m.group(5).startswith("%"):
-            found.setdefault((m.group(5), m.group(3)), []).append((i, m))
+    widened = {m.group(1): m.group(2) for m in map(WIDENED.match, lines) if m}
+    found = by_variables(lines)
     # what a root is taken of is a double here; where its divisor divides floats too, all have the one inverse, a float
     for divisor, kind in list(found):
         if kind == "double" and (widened.get(divisor), "float") in found:
@@ -1023,75 +1049,112 @@ def divisions(lines, repeated, divisors):
     f = Function(lines)
     # a whole number divided by a whole number stands by itself
     whole_number = lambda name: f.steps.get(f.defined.get(widened.get(name, name)), ("",))[0] == "from"
-    found = {key: sorted(((i, m) for i, m in those if not (whole_number(key[0]) and whole_number(m.group(4)))), key=lambda d: d[0])
-             for key, those in found.items()}
-    # What stands written out as the divisor of each is worked out behind the first one's own number, a variable before it: by
-    # such a product or sum the console divides each time.
-    def written_out(name, those):
-        by, first = f.defined.get(name), those[0]
-        own = f.defined.get(first[1].group(4))
-        return f.steps.get(by, ("",))[0] == "binary" and f.steps.get(own, ("",))[0] == "binary" and own < by < first[0] and \
-            f.stretch[own] == f.stretch[by] == f.stretch[first[0]] and len(f.reads(own)) == 1
-    found = {key: those for key, those in found.items() if len(those) < 2 or not written_out(key[0], those)}
-    over = dominators(f.blocks, f.ways())
-    new, gone, places = {}, set(), re.findall(r"float [^,()]*?(%s)(?=[,)])" % NAME, lines[0])
-
-    def factors(name, user):
-        """(the factors of a product that serves line user alone, the lines that work it out)"""
-        i = f.defined.get(name)
-        kind, m = f.steps.get(i, ("", None))
-        if kind != "binary" or m.group(2) != "fmul" or "contract" not in m.group(3) or f.uses[name] != [user] or \
-                f.stretch[i] != f.stretch[user] or i in new:
-            return [name], []
-        left, right = factors(m.group(4), i), factors(m.group(5), i)
-        return left[0] + right[0], left[1] + right[1] + [i]
-
+    quotients = Quotients(f)
     for (divisor, kind), those in found.items():
-        if len(those) > 1 and divisor not in repeated:
-            divisors.add(divisor)
+        those = sorted(((i, m) for i, m in those if not (whole_number(divisor) and whole_number(m.group(4)))), key=lambda d: d[0])
+        if len(those) > 1 and not written_out(f, divisor, those[0]):
+            if divisor not in repeated:
+                divisors.add(divisor)
+            quotients.share(divisor, kind, those)
+    return quotients.text()
+
+
+def by_variables(lines):
+    """The divisions by a variable: {(its name, the type): [(line, match)]}. In place of one by a constant its line gets the
+    product with the inverse."""
+    found = {}
+    for i, line in enumerate(lines):
+        m = DIVISION.match(line) if " = fdiv " in line else None
+        if not m or "contract" not in m.group(2):
+            continue
+        if m.group(5).startswith("%"):
+            found.setdefault((m.group(5), m.group(3)), []).append((i, m))
+            continue
+        divisor = number(m.group(5), m.group(3))
+        if divisor is not None:
+            try:
+                inverse = written(1.0 / divisor, m.group(3))
+            except (ZeroDivisionError, OverflowError):
+                continue
+            lines[i] = "  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))
+    return found
+
+
+def written_out(function, divisor, first):
+    """What stands written out as the divisor of each quotient is worked out behind the FIRST one's own number, a variable before
+    it: by such a product or sum the console divides each time."""
+    f, (line, m) = function, first
+    by, own = f.defined.get(divisor), f.defined.get(m.group(4))
+    return f.steps.get(by, ("",))[0] == "binary" and f.steps.get(own, ("",))[0] == "binary" and own < by < line and \
+        f.stretch[own] == f.stretch[by] == f.stretch[line] and len(f.reads(own)) == 1
+
+
+class Quotients:
+    """Divisions by one number: one of 1, the inverse, and a product for each"""
+
+    def __init__(self, function):
+        self.f, self.over = function, dominators(function.blocks, function.ways())
+        self.new = {}            # by line: what stands in its place
+        self.gone = set()        # the lines whose work a product has taken over
+        self.places = re.findall(r"float [^,()]*?(%s)(?=[,)])" % NAME, function.lines[0])
+
+    def text(self):
+        out = []
+        for i, line in enumerate(self.f.lines):
+            out += self.new.get(i, [line]) if i not in self.gone else []
+        return out
+
+    def share(self, divisor, kind, those):
+        """The divisions of one divisor. An inverse serves every one that it stands before on each way there."""
+        over, stretch = self.over, self.f.stretch
         heads = []               # (line, stretch, name) of the divisions of 1 that others can use
         for i, m in those:
             alone = number(m.group(4), kind) == 1.0
-            head = next((h for h in heads if h[0] < i and h[1] in over[f.stretch[i]]), None)
+            head = next((h for h in heads if h[0] < i and h[1] in over[stretch[i]]), None)
             if head is None:
-                if any(k != i and f.stretch[i] in over[f.stretch[k]] and k > i for k, _ in those):
-                    if alone and m.group(3) == kind:
-                        heads.append((i, f.stretch[i], m.group(1)))
-                        continue
-                    name = '%%"%s.inverse"' % plain(m.group(1))
-                    heads.append((i, f.stretch[i], name))
-                    new[i] = ["  %s = fdiv %s%s %s, %s" % (name, m.group(2), kind, written(1.0, kind), divisor)]
-                    head = heads[-1]
-                else:
+                if not any(k > i and stretch[i] in over[stretch[k]] for k, _ in those):
                     continue
-            inverse = head[2]
+                if alone and m.group(3) == kind:
+                    heads.append((i, stretch[i], m.group(1)))
+                    continue
+                head = i, stretch[i], '%%"%s.inverse"' % plain(m.group(1))
+                heads.append(head)
+                self.new[i] = ["  %s = fdiv %s%s %s, %s" % (head[2], m.group(2), kind, written(1.0, kind), divisor)]
+            inverse, own = head[2], self.new.setdefault(i, [])
             if m.group(3) != kind:
                 inverse = m.group(1) if alone else '%%"%s.by"' % plain(m.group(1))
-                new.setdefault(i, []).append("  %s = fpext float %s to double" % (inverse, head[2]))
+                own.append("  %s = fpext float %s to double" % (inverse, head[2]))
                 if alone:
                     continue
-            # a product that is divided: what is worked out or read comes first, then the inverse, parameters and constants
-            parts, steps = factors(m.group(4), i)
-            if len(parts) > 1:
-                gone |= set(steps)
-                parts = sorted(parts, key=lambda x: 2 if not x.startswith("%") else 1 if x in f.arguments else 0)
-                early = [x for x in parts if x.startswith("%") and x not in f.arguments]
-                order = early + [inverse] + sorted((x for x in parts if x in f.arguments), key=places.index) + [
-                    x for x in parts if not x.startswith("%")]
-                have = order[0]
-                for n, x in enumerate(order[1:-1]):
-                    step = '%%"%s.%d"' % (plain(m.group(1)), n)
-                    new.setdefault(i, []).append("  %s = fmul %s%s %s, %s" % (step, m.group(2), m.group(3), have, x))
-                    have = step
-                new.setdefault(i, []).append("  %s = fmul %s%s %s, %s%s" % (
-                    m.group(1), m.group(2), m.group(3), have, order[-1], m.group(6)))
-                continue
-            new.setdefault(i, []).append(
-                "  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6)))
-    out = []
-    for i, line in enumerate(lines):
-        out += new.get(i, [line]) if i not in gone else []
-    return out
+            own += self.product(i, m, inverse)
+
+    def product(self, i, m, inverse):
+        """The lines of what line i divides, times the inverse. Where that is a product itself, what is worked out or read comes
+        first, then the inverse, parameters and constants."""
+        parts, steps = self.factors(m.group(4), i)
+        if len(parts) == 1:
+            return ["  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))]
+        self.gone |= set(steps)
+        arguments = self.f.arguments
+        early = [x for x in parts if x.startswith("%") and x not in arguments]
+        order = early + [inverse] + sorted((x for x in parts if x in arguments), key=self.places.index) + [
+            x for x in parts if not x.startswith("%")]
+        out, have = [], order[0]
+        for n, x in enumerate(order[1:-1]):
+            step = '%%"%s.%d"' % (plain(m.group(1)), n)
+            out.append("  %s = fmul %s%s %s, %s" % (step, m.group(2), m.group(3), have, x))
+            have = step
+        return out + ["  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), have, order[-1], m.group(6))]
+
+    def factors(self, name, user):
+        """(the factors of a product that serves line user alone, the lines that work it out)"""
+        f, i = self.f, self.f.defined.get(name)
+        kind, m = f.steps.get(i, ("", None))
+        if kind != "binary" or m.group(2) != "fmul" or "contract" not in m.group(3) or f.uses[name] != [user] or \
+                f.stretch[i] != f.stretch[user] or i in self.new:
+            return [name], []
+        left, right = self.factors(m.group(4), i), self.factors(m.group(5), i)
+        return left[0] + right[0], left[1] + right[1] + [i]
 
 
 def named(lines):
@@ -1106,7 +1169,8 @@ def named(lines):
 
 
 def rewrite(lines, whole, needed, in_place=IN_PLACE):
-    """One function with the values that lie on the float unit in double."""
+    """One function with the values that lie on the float unit in double, and how many of them there are; needed gets the names
+    of the intrinsics it calls for that."""
     if not any("float" in line or "fdiv" in line for line in lines):
         return lines, 0
     repeated, divisors, asked = set(), set(), set()
@@ -1118,113 +1182,120 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
         f.part()
     f.sink()
     on, stored = held(f, whole)
-    result = FLOAT_RESULT.match(lines[0])
-    if not on and not result:
+    if not on and not FLOAT_RESULT.match(lines[0]):
         return lines, 0
-    before, after = lasting(f, on)
-    memory, direct = in_memory(f, on, stored, (before, after))
-    back = read_back(f, on) if whole else {}
-    exact = set()                # values of which the double form of the rounded float is asked for
-    number_of = {name: i for name, i in f.defined.items()}
+    return Unrounded(f, on, stored, whole, needed).text(), len(on)
 
-    def unrounded(name):
+
+class Unrounded:
+    """The new text of one function: every result on the float unit has an unrounded form, a double, beside the rounded one"""
+
+    def __init__(self, function, on, stored, whole, needed):
+        self.f, self.on, self.needed = function, on, needed
+        before, self.after = lasting(function, on)
+        self.memory, self.direct = in_memory(function, on, stored, (before, self.after))
+        self.back = read_back(function, on) if whole else {}
+        self.exact = set()       # values of which the double form of the rounded float is asked for
+
+    def unrounded(self, name):
         return '%"' + plain(name) + '.unrounded"'
 
-    def widened(name):
-        exact.add(name)
+    def widened(self, name):
+        self.exact.add(name)
         return '%"' + plain(name) + '.exact"'
 
-    def is_there(name, at):
+    def is_there(self, name, at):
         """whether the unrounded value of name can be read at line at"""
-        i = number_of.get(name)
-        if i is None or i not in on or name in back and at > back[name][0] and at != back[name][1]:
+        i = self.f.defined.get(name)
+        if i is None or i not in self.on or name in self.back and at > self.back[name][0] and at != self.back[name][1]:
             return False
-        return (i, at) in direct
+        return (i, at) in self.direct
 
-    def leaves(name, b):
+    def leaves(self, name, b):
         """whether the unrounded value of name can be read at the end of stretch b"""
-        return number_of.get(name) in on and number_of[name] not in memory and name in after[b] and name not in back
+        i = self.f.defined.get(name)
+        return i in self.on and i not in self.memory and name in self.after[b] and name not in self.back
 
-    def wide(name, at):
+    def wide(self, name, at):
         if not name.startswith("%"):
             return name
-        return unrounded(name) if is_there(name, at) else widened(name)
+        return self.unrounded(name) if self.is_there(name, at) else self.widened(name)
 
-    out, changed = [None] * len(lines), 0
-    for i, line in enumerate(lines):
-        kind, m = f.steps.get(i, (None, None))
-        new = [line]
-        if i == 0 and result:
-            new = [FLOAT_RESULT.sub(r"\1double \2", line)]
-        elif kind == "return":
-            new = ["  ret double %s%s" % (wide(m.group(1), i), m.group(2))]
-        elif i in on:
-            name, value = m.group(1), None
-            if kind == "narrow":
-                value = "bitcast double %s to double" % m.group(3)
-            elif kind == "call":
-                if m.group(2).startswith("musttail"):
-                    # nothing may stand between this call and the return
-                    new = ["  %s = %s %sdouble %s" % (unrounded(name), m.group(2), m.group(3), m.group(4))]
-                    out[i] = new
-                    continue
-                value = "%s %sdouble %s" % (m.group(2), m.group(3), m.group(4))
-            elif kind == "from":
-                value = "%s %s%s %s to double%s" % (m.group(2), m.group(3), m.group(4), m.group(5), m.group(6))
-            elif kind == "binary":
-                # (a stored value times itself: the one still on the unit, the other read from memory)
-                right = widened(m.group(5)) if m.group(5) == m.group(4) and number_of.get(m.group(5)) in memory else \
-                    wide(m.group(5), i)
-                value = "%s %sdouble %s, %s%s" % (m.group(2), m.group(3), wide(m.group(4), i), right, m.group(6))
-            elif kind == "negate":
-                value = "fneg %sdouble %s%s" % (m.group(3), wide(m.group(4), i), m.group(5))
-            elif kind == "intrinsic":
-                needed.add(m.group(4))
-                value = "%s %sdouble @llvm.%s.f64(%s)%s" % (
-                    m.group(2), m.group(3), m.group(4), ", ".join("double " + wide(x, i) for x in f.operands(i)), m.group(6))
-            elif kind == "choice":
-                value = "select %si1 %s, double %s, double %s%s" % (
-                    m.group(2), m.group(3), wide(m.group(4), i), wide(m.group(5), i), m.group(6))
-            elif kind == "phi":
-                ways = []
-                for x, label in EDGE.findall(m.group(3)):
-                    b = f.labels.get(plain(label), 0)
-                    if x.startswith("%"):
-                        x = unrounded(x) if leaves(x, b) else widened(x)
-                    ways.append("[ %s, %s ]" % (x, label))
-                value = "phi %sdouble %s%s" % (m.group(2), ", ".join(ways), m.group(4))
-            new = ["  %s = %s" % (unrounded(name), value), "  %s = fptrunc double %s to float" % (name, unrounded(name))]
-            changed += 1
-        elif kind == "compare" and any(is_there(x, i) for x in f.operands(i) if x.startswith("%")):
-            new = ["  %s = fcmp %s%s double %s, %s%s" % (m.group(1), m.group(2), m.group(3),
-                                                         wide(m.group(4), i), wide(m.group(5), i),
-                                                         m.group(6))]
-        elif kind == "widen" and m.group(3).startswith("%") and is_there(m.group(3), i):
-            new = ["  %s = bitcast double %s to double" % (m.group(1), unrounded(m.group(3)))]
-        elif kind == "to" and m.group(3).startswith("%") and is_there(m.group(3), i):
-            new = ["  %s = %s double %s to %s%s" % (m.group(1), m.group(2), unrounded(m.group(3)), m.group(4), m.group(5))]
-        out[i] = new
-    # the double form of a rounded value stands behind the value itself; behind the last phi of a stretch for a phi's
-    behind = {}
-    for name in sorted(exact):
-        i = number_of.get(name)
-        line = '  %s = fpext float %s to double' % ('%"' + plain(name) + '.exact"', name)
-        if i is None:            # an argument: at the head of the first stretch
-            i = 1 if len(lines) > 1 and LABEL.match(lines[1]) else 0
-        behind.setdefault(i, []).append(line)
-    text, late, waiting = [], [], False
-    for i, new in enumerate(out):
-        is_phi = " = phi " in lines[i]
-        if waiting and not is_phi:
-            text += late
-            late, waiting = [], False
-        if is_phi:
-            text.append(new[0])
-            late += new[1:] + behind.get(i, [])
-            waiting = True
-            continue
-        text += new + behind.get(i, [])
-    return text, changed
+    def text(self):
+        out = [self.line(i) for i in range(len(self.f.lines))]
+        behind = self.exact_forms()
+        text, late = [], []      # late: what a stretch's phis need, behind the last of them
+        for i, new in enumerate(out):
+            if " = phi " in self.f.lines[i]:
+                text.append(new[0])
+                late += new[1:] + behind.get(i, [])
+            else:
+                text += late + new + behind.get(i, [])
+                late = []
+        return text
+
+    def exact_forms(self):
+        """by line: the double forms of rounded values that stand behind it"""
+        behind, lines = {}, self.f.lines
+        for name in sorted(self.exact):
+            i = self.f.defined.get(name)
+            if i is None:        # an argument: at the head of the first stretch
+                i = 1 if len(lines) > 1 and LABEL.match(lines[1]) else 0
+            behind.setdefault(i, []).append('  %%"%s.exact" = fpext float %s to double' % (plain(name), name))
+        return behind
+
+    def line(self, i):
+        """what stands in the place of line i"""
+        line = self.f.lines[i]
+        kind, m = self.f.steps.get(i, (None, None))
+        if i == 0:
+            return [FLOAT_RESULT.sub(r"\1double \2", line)]
+        if kind == "return":
+            return ["  ret double %s%s" % (self.wide(m.group(1), i), m.group(2))]
+        if i in self.on:
+            name = m.group(1)
+            value = "  %s = %s" % (self.unrounded(name), self.value(i, kind, m))
+            # nothing may stand between a call of this kind and the return
+            last = kind == "call" and m.group(2).startswith("musttail")
+            return [value] if last else [value, "  %s = fptrunc double %s to float" % (name, self.unrounded(name))]
+        if kind == "compare" and any(self.is_there(x, i) for x in self.f.operands(i) if x.startswith("%")):
+            return ["  %s = fcmp %s%s double %s, %s%s" % (m.group(1), m.group(2), m.group(3), self.wide(m.group(4), i),
+                                                          self.wide(m.group(5), i), m.group(6))]
+        if kind in ("widen", "to") and m.group(3).startswith("%") and self.is_there(m.group(3), i):
+            if kind == "widen":
+                return ["  %s = bitcast double %s to double" % (m.group(1), self.unrounded(m.group(3)))]
+            return ["  %s = %s double %s to %s%s" % (m.group(1), m.group(2), self.unrounded(m.group(3)), m.group(4), m.group(5))]
+        return [line]
+
+    def value(self, i, kind, m):
+        """the step of line i in double"""
+        if kind == "narrow":
+            return "bitcast double %s to double" % m.group(3)
+        if kind == "call":
+            return "%s %sdouble %s" % (m.group(2), m.group(3), m.group(4))
+        if kind == "from":
+            return "%s %s%s %s to double%s" % (m.group(2), m.group(3), m.group(4), m.group(5), m.group(6))
+        if kind == "negate":
+            return "fneg %sdouble %s%s" % (m.group(3), self.wide(m.group(4), i), m.group(5))
+        if kind == "binary":
+            # (a stored value times itself: the one still on the unit, the other read from memory)
+            left, right = m.group(4), m.group(5)
+            square = right == left and self.f.defined.get(right) in self.memory
+            return "%s %sdouble %s, %s%s" % (m.group(2), m.group(3), self.wide(left, i),
+                                             self.widened(right) if square else self.wide(right, i), m.group(6))
+        if kind == "intrinsic":
+            self.needed.add(m.group(4))
+            return "%s %sdouble @llvm.%s.f64(%s)%s" % (m.group(2), m.group(3), m.group(4), ", ".join(
+                "double " + self.wide(x, i) for x in self.f.operands(i)), m.group(6))
+        if kind == "choice":
+            return "select %si1 %s, double %s, double %s%s" % (
+                m.group(2), m.group(3), self.wide(m.group(4), i), self.wide(m.group(5), i), m.group(6))
+        ways = []                # a phi
+        for x, label in EDGE.findall(m.group(3)):
+            if x.startswith("%"):
+                x = self.unrounded(x) if self.leaves(x, self.f.labels.get(plain(label), 0)) else self.widened(x)
+            ways.append("[ %s, %s ]" % (x, label))
+        return "phi %sdouble %s%s" % (m.group(2), ", ".join(ways), m.group(4))
 
 
 def convert(text, whole=False):

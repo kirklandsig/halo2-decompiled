@@ -1,0 +1,267 @@
+"""The names no object defines, each in the group that says where its definition should have come from."""
+
+import collections
+import csv
+import re
+
+from .common import ROOT, from_root, run
+from .names import ADDR_NAME_RE, c_convention, c_name, name_parts
+from .objects import UNDEF_TYPES, Symbols
+from .run_threads import THREAD_REAL, THREAD_WRAP, thread_wrap_on
+
+# The groups, decided by where a name is and is not defined, never by a list of library names.
+GROUPS = ("game-not-compiled",          # its source is in a game file that did not compile
+          "game-other-signature",       # a built object defines it with another signature or type
+          "game-not-emitted",           # its source is in a built file whose object does not define it
+          "game-no-source",             # a name of the game's or the physics library's with no definition in src/
+          "platform",                   # the console's libraries': declared by the port, or in no source file
+          "runtime",                    # the PC's C or C++ library defines it
+          "compiler-helper")            # the compiler's own support libraries or the linker do
+
+# who asks for a missing name: the game's objects, which the port has to answer, the port's own code alone, or both
+NAMED_BY_GAME, NAMED_BY_BOTH, NAMED_BY_PORT = "game", "game, port", "port"
+
+# a function one of the port's files calls through a weak reference and no file gives: nothing fails, and what it is for does
+# not happen
+OPTIONAL_WHERE = "called by the port's own code only where there is one (a weak reference)"
+
+Missing = collections.namedtuple("Missing", "group name mangled objects where weak named_by")
+
+
+def optional_line(rows):
+    """The summary's line for the functions the port's own code would call and no file of it gives, or None."""
+    found = ["%s (called by %s)" % (r.name, ", ".join(r.objects)) for r in rows if r.where == OPTIONAL_WHERE]
+    return found and "not in the program, and nothing fails for it: %s. A file of the port calls %s only where there is one, and " \
+        "none gives %s" % ("; ".join(found), *(("it", "it") if len(found) == 1 else ("each", "them"))) or None
+
+
+def named_by(objects, port_objects):
+    if not objects - port_objects:
+        return NAMED_BY_PORT
+    return NAMED_BY_BOTH if objects & port_objects else NAMED_BY_GAME
+
+
+def platform_work(rows):
+    """What the port has still to write, by how many objects ask for each name. One that only the port's own code asks for,
+    and weakly, is not on it: nothing waits for it."""
+    return sorted((r for r in rows if r.group == "platform" and not (r.weak and r.named_by == NAMED_BY_PORT)),
+                  key=lambda r: (-len(r.objects), r.name))
+
+
+def load_functions_csv():
+    """({retail address: (owner, source file)}, {library function's plain name: owner}) of config/functions.csv."""
+    by_va, by_name = {}, {}
+    with open(ROOT / "config" / "functions.csv", newline="") as f:
+        for row in csv.DictReader(f):
+            by_va[row.get("va", "").lower().zfill(8)] = (row.get("owner", ""), row.get("source", ""))
+            plain = re.sub(r"@\d+$", "", row.get("name", "").lstrip("_?@")).split("@")[0]
+            if plain:
+                by_name.setdefault(plain, row.get("owner", ""))
+    return by_va, by_name
+
+
+def game_owner(owner):
+    return owner in ("game",) or owner.startswith("third:havok")
+
+
+class Grouping:
+    """Which group a missing name belongs to, and in words where it is or is not defined."""
+
+    def __init__(self, link):
+        self.link, self.index, self.host, self.symbols, self.plain = link, link.index, link.host, link.symbols, link.plain
+        self.built = set(link.source_of.values())
+        self.status = dict((r["file"], r["status"]) for r in link.results)
+        self.by_address, self.by_library_name = load_functions_csv()
+        # the built objects' definitions by their qualified name, without parameters
+        self.defined_as = collections.defaultdict(set)
+        for name in link.symbols.defined_in:
+            self.defined_as[name_parts(self.plain.get(name, name), name)[0]].add(name)
+        # the outermost scopes (namespaces, classes) src/ defines a member of
+        self.game_scopes = set(key.split("::")[0] for key, defs in self.index.defs.items()
+                               if "::" in key and any(not d.file.startswith("src/stubs/") for d in defs))
+
+    def group_of(self, mangled):
+        """(group, where)"""
+        name = self.plain.get(mangled, mangled)
+        qualified, ident, cls = name_parts(name, mangled)
+        return self.answered_by_the_pc(mangled) or \
+            self.in_a_game_file(mangled, name, qualified, ident, cls) or \
+            self.declared_by_the_port(qualified, ident) or \
+            self.in_functions_csv(qualified, ident) or \
+            self.by_declaration(qualified, ident, cls)
+
+    def answered_by_the_pc(self, mangled):
+        host = self.host
+        if mangled in host.helper:
+            return "compiler-helper", host.helper[mangled]
+        if mangled in self.link.image_defines:
+            return "compiler-helper", "defined by the linker"
+        if mangled in host.runtime:
+            return "runtime", host.runtime[mangled]
+        plain = c_name(mangled) if self.link.microsoft and not mangled.startswith("?") else mangled
+        if plain != mangled and (plain in host.runtime or plain in host.helper):
+            return "platform", "the host's %s defines %s as a C call; the game calls it as %s" % (
+                host.runtime.get(plain) or host.helper.get(plain), plain, c_convention(mangled))
+        return None
+
+    def text_definitions(self, qualified, ident, cls):
+        """The definitions in the source's text that other files could link to; only where there is none, a file's own
+        function, whose callers in other files need a definition they can see."""
+        index = self.index
+        if cls:
+            return [d for key, defs in index.defs.items() if key.startswith(cls + "::")
+                    for d in defs if d.kind == "function" and d.linkage == "external"]
+        defs = index.defs.get(qualified, []) if "::" in qualified else \
+            [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
+        defs = [d for d in defs if d.file.startswith("src/")]
+        found = [d for d in defs if d.linkage in ("external", "weak")]
+        # a const global reads as its file's own, but a header's extern declaration of it makes it external
+        if not found and "::" not in qualified and \
+                any(f.startswith("include/") for f, line, text in index.var_decls.get(ident, ())):
+            found = [d for d in defs if d.kind == "variable" and d.linkage == "internal"]
+        return found or [d for d in defs if d.kind == "function" and d.linkage == "internal"]
+
+    def in_a_game_file(self, mangled, name, qualified, ident, cls):
+        found = [d for d in self.text_definitions(qualified, ident, cls) if not d.file.startswith("src/stubs/")]
+        files = sorted(set(d.file for d in found))
+        unbuilt = [f for f in files if f not in self.built]
+        if unbuilt:
+            return "game-not-compiled", "; ".join("%s:%d (%s)" % (d.file, d.line, self.status.get(d.file, "not probed"))
+                                                  for d in found if d.file in unbuilt[:3])
+        others = [] if cls else sorted(o for o in self.defined_as.get(qualified, ()) if o != mangled)
+        same = [o for o in others if self.plain.get(o, o) == name]
+        if same:
+            return "game-not-emitted", "only another variant of it is emitted (%s, in %s)" % (same[0], self.definers(same[0]))
+        if others:
+            return "game-other-signature", "defined as " + "; ".join(
+                "%s in %s" % (self.plain.get(o, o), self.definers(o)) for o in others[:2])
+        if not found:
+            return None
+        d, branch = found[0], self.index.branch_at(found[0].file, found[0].line)
+        return "game-not-emitted", "%s:%d (%s)" % (
+            d.file, d.line, "inside #if GAME_BUILD" if branch == 1 else "inside #if 0" if branch == "never" else
+            "inline" if d.linkage == "weak" else "static in its file" if d.linkage == "internal" else
+            "an inline declaration elsewhere")
+
+    def definers(self, mangled):
+        return ", ".join(sorted(self.link.file_of(o) for o in self.symbols.defined_in[mangled])[:2])
+
+    def declared_by_the_port(self, qualified, ident):
+        if "::" in qualified:
+            return None
+        if ident in self.index.declared_port:
+            return "platform", "declared at " + self.index.declared_port[ident]
+        if ident in self.host.runtime_names:
+            return "runtime", "C name declared with C++ linkage (%s)" % self.host.runtime[ident]
+        return None
+
+    def in_functions_csv(self, qualified, ident):
+        """By the retail address in the name or in the source's @retail line, or by a library function's name."""
+        m = ADDR_NAME_RE.search(ident)
+        address = m.group(1) if m else self.index.retail.get(qualified, "")
+        if address and address.zfill(8) in self.by_address:
+            owner, source = self.by_address[address.zfill(8)]
+            if not game_owner(owner):
+                return "platform", "library function in config/functions.csv"
+            if source in self.built:
+                return "game-not-emitted", "%s (functions.csv; not found in its text)" % source
+            if source and (ROOT / source).exists():
+                return "game-not-compiled", "%s (functions.csv, %s)" % (source, self.status.get(source, "not probed"))
+            return "game-no-source", "functions.csv: %s" % (source or "no source")
+        if ident in self.by_library_name and not game_owner(self.by_library_name[ident]):
+            return "platform", "library function in config/functions.csv"
+        return None
+
+    def game_declarations(self, ident):
+        return [d for d in self.index.decls.get(ident, ()) if not d[0].startswith(("port/", "src/stubs/"))]
+
+    def by_declaration(self, qualified, ident, cls):
+        """Neither defined nor known: judged by who declares it, a member by who declares its class or namespace."""
+        index, declared = self.index, self.game_declarations(ident)
+        in_header = [d for d in declared if d[0].startswith("include/")]
+        scopes = [s for s in qualified.split("::")[:-1] if s]
+        stubs = sorted(set(d.file for d in index.defs.get(ident, []) if d.file.startswith("src/stubs/")))
+        stub = "; stub in " + stubs[0] if stubs else ""
+        if scopes:
+            for scope in scopes:
+                if scope in index.declared_port:
+                    return "platform", "its scope %s is declared at %s" % (scope, index.declared_port[scope])
+            local = [d for scope in scopes for d in self.game_declarations(scope)]
+            if scopes[0] not in self.game_scopes and not any(d[0].startswith("include/") for d in local):
+                return "platform", "its scope %s is declared only locally in game source files%s, and the game defines no " \
+                    "member of it" % ("::".join(scopes), " (%s:%d)" % local[0][:2] if local else "")
+        elif declared and not in_header and not ADDR_NAME_RE.search(ident) and \
+                all(f.startswith("src/") and f.endswith(".cpp") and what in ("variable", "function declaration")
+                    for f, line, what in declared):
+            return "platform", "declared only locally in game source files (%s:%d), defined nowhere" % declared[0][:2]
+        if cls or scopes or in_header or index.is_game_name(ident):
+            at = in_header or declared
+            return "game-no-source", ("declared at %s:%d" % at[0][:2] if at else "declared in the game") + stub
+        if declared:
+            return "platform", "declared only in game source files (%s:%d), defined nowhere%s" % (*declared[0][:2], stub)
+        return "platform", "declared by no game source file"
+
+
+def read_plain_image(link):
+    """What the plain link's image holds: each name's size, and the names the linker itself defines, which no object does, not
+    even as a file's own."""
+    image = link.out / "image.elf"
+    if not image.exists():
+        return
+    for line in run(["nm", "-S", "--defined-only", from_root(image)]).stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 3:
+            name = link.unlink.get(parts[-1], parts[-1])
+            link.image_defines.add(name)
+            if len(parts) == 4:
+                link.image_sizes[name] = int(parts[1], 16)
+    for symbols in link.tables.values():
+        link.image_defines.difference_update(name for name, kind, size in symbols if kind not in UNDEF_TYPES)
+
+
+def read_symbols_of(link):
+    """Who defines and who asks for each name. A link that wraps the start of a thread asks for the library's own by the
+    linker's name for it."""
+    link.symbols = Symbols(link.tables, {THREAD_REAL: THREAD_WRAP} if thread_wrap_on(link.tables) else {})
+
+
+def group_missing(link):
+    """undefined.tsv: every name no object defines, with its group and who asks for it."""
+    symbols = link.symbols
+    read_plain_image(link)
+    link.plain = link.readable(set(symbols.undefined) | set(symbols.defined_in))
+    link.grouping = Grouping(link)
+    never = set(l.name for l in link.lacks if not l.reached)
+    link.rows = []
+    for mangled in symbols.undefined:
+        group, where = link.grouping.group_of(mangled)
+        asking = symbols.asked_by[mangled]
+        weak, by = mangled in symbols.asked_weakly, named_by(asking, link.port_objects)
+        if group == "platform" and weak and by == NAMED_BY_PORT:
+            where = OPTIONAL_WHERE
+        elif mangled in never:
+            where += "; the program never comes to it (missing.tsv)"
+        link.rows.append(Missing(group, link.plain.get(mangled, mangled), mangled, sorted(link.file_of(o) for o in asking), where,
+                                 "weak" if weak else "", by))
+    link.rows.sort(key=lambda r: (GROUPS.index(r.group), -len(r.objects), r.name))
+    link.list("undefined.tsv", ("group", "symbol", "mangled", "objects", "referenced by", "where", "weak", "named by"),
+              ((r.group, r.name, r.mangled, len(r.objects), ", ".join(r.objects), r.where, r.weak, r.named_by) for r in link.rows))
+    say_missing(link)
+
+
+def say_missing(link):
+    """The summary's lines on the missing names: by group, by who asks, and what is left for the port to write."""
+    rows, port_only = link.rows, collections.Counter(r.group for r in link.rows if r.named_by == NAMED_BY_PORT)
+    counts = collections.Counter(r.group for r in rows)
+    game = collections.Counter(r.group for r in rows if r.named_by != NAMED_BY_PORT)
+    link.tell("undefined", "undefined symbols: %d (weak references %d)" % (len(rows), sum(1 for r in rows if r.weak)),
+              *("  %-22s %d%s" % (g, counts[g], " (%d only by the port's own code)" % port_only[g] if port_only[g] else "")
+                for g in GROUPS),
+              "  named by the game's objects: %d%s; only by the port's own code: %d (undefined.tsv's last column)" % (
+                  sum(game.values()), " (%s)" % ", ".join("%s %d" % (g, game[g]) for g in GROUPS if game[g]) if game else "",
+                  sum(port_only.values())))
+    todo = platform_work(rows)
+    link.tell("platform", "platform names to implement: %d%s" % (
+        len(todo), " (%s)" % ", ".join("%s: %d" % (r.name, len(r.objects)) for r in todo[:12]) if todo else ""),
+        optional_line(rows))
+    link.record["undefined_by_group"] = dict(counts)

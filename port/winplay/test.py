@@ -661,11 +661,11 @@ def start_up_lines():
 def link_patterns():
     """The crash and missing-function patterns are port/link.py's own, and
     the options the harness passes are ones the link has."""
-    path = os.path.join(ROOT, "port", "link.py")
-    if not os.path.isfile(path):
-        raise Skip("port/link.py is not there")
-    with open(path) as f:
-        text = f.read()
+    folder, text = os.path.join(ROOT, "port", "linker"), ""      # port/link.py's modules
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".py"):
+            with open(os.path.join(folder, name)) as f:
+                text += f.read()
 
     def literal(name):
         m = re.search(r"^%s = re\.compile\(((?:\s*r\"(?:[^\"\\]|\\.)*\"\s*)+)\)" % name, text, re.M)
@@ -673,15 +673,14 @@ def link_patterns():
         return "".join(re.findall(r'r"((?:[^"\\]|\\.)*)"', m.group(1)))
     assert literal("WINDOWS_CRASH_RE") == run.CRASH_RE.pattern, "the link reads another crash line"
     assert literal("WINDOWS_MISSING_RE") == run.MISSING_RE.pattern, "the link reads another missing line"
-    for name, value in (("WINDOWS_TIME_STATUS", run.TIME_STATUS), ("WINDOWS_CRASH_STATUS", run.CRASH_STATUS),
-                        ("WINDOWS_BASE", run.IMAGE_BASE)):
+    for name, value in (("WINDOWS_TIME_STATUS", run.TIME_STATUS), ("WINDOWS_BASE", run.IMAGE_BASE)):
         m = re.search(r"^%s = (\w+)" % name, text, re.M)
         assert m and int(m.group(1), 0) == value, "port/link.py's %s is not %s" % (name, value)
     for option in ("--windows", "--stand-in", "--define", "--port-opt", "--reuse", "--tag", "--jobs", "--compiler"):
         assert '"%s"' % option in text, "port/link.py has no %s" % option
     for library in run.LIBRARIES:
         assert "image-%s.exe" in text or library in text
-    return "2 patterns, 3 numbers and 8 options"
+    return "2 patterns, 2 numbers and 8 options"
 
 
 @check

@@ -668,7 +668,6 @@ static void push_wheel(int y)
 
 #define KEY_A 4
 #define KEY_D 7
-#define KEY_K 14
 #define KEY_SPACE 44
 
 /* a small frame, so the hundreds of runs below take seconds */
@@ -1518,7 +1517,7 @@ static void part_pads_no_focus(void)
 
 static void part_script(void)
 {
-	const char *name = file_of("0.1 mouse 600 0\n0.3 mouse 0 0\n0.5 down mouseleft\n0.6 up mouseleft\n0.8 wheel up\n");
+	const char *name = file_of(".1 mouse 600 0\n0.3 mouse 0 0\n0.5 down mouseleft\n0.6 up mouseleft\n0.8 wheel up\n");
 	int i, turned = 0, pressed = 0, notch = 0;
 	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
 	library.no_focus = 1;
@@ -1727,50 +1726,6 @@ static void part_sleep(void)
 	play_on(4);
 	check("sleep", "before the end", interrupts == 1);
 	unlink(name);
-}
-
-/* ---- the map ---- */
-
-static int key_gives_a(unsigned key)
-{
-	int held;
-	push_key(key, 1);
-	read_pad();
-	held = pad.analog[0] == 255;
-	push_key(key, 0);
-	read_pad();
-	return held;
-}
-
-static void part_map_mark(void)
-{
-	const char *name = file_of("\xef\xbb\xbfkeyboard,Mine,a:k,platform:Linux,\n");
-	setenv("HALO2_PORT_WINDOW_MAP_FILE", name, 1);
-	present();
-	unlink(name);
-	check("map", "a map file saved with the mark some editors put first (UTF-8's) is read: K is A",
-		key_gives_a(KEY_K) && !key_gives_a(KEY_SPACE));
-	check("map", "and nothing is said against it", said("map: ") == 0);
-}
-
-static void part_map_none(void)
-{
-	const char *name = file_of("# my keys\nkeybord,Mine,a:k,\n");
-	setenv("HALO2_PORT_WINDOW_MAP_FILE", name, 1);
-	present();
-	unlink(name);
-	check("map", "a map file with no keyboard line: one line says so", said("has no keyboard line") == 1 &&
-		said("map: the file /tmp/") == 1);
-	check("map", "and the default map stands (space is A)", key_gives_a(KEY_SPACE));
-}
-
-static void part_map_lines_none(void)
-{
-	setenv("HALO2_PORT_WINDOW_MAP", "keybord,Mine,a:k,", 1);
-	present();
-	check("map", "the setting's own lines with no keyboard line: one line says so",
-		said("map: HALO2_PORT_WINDOW_MAP has no keyboard line") == 1);
-	check("map", "and the default map stands (space is A)", key_gives_a(KEY_SPACE));
 }
 
 /* ---- the lines, and hours of play ---- */
@@ -2105,7 +2060,7 @@ static int threads(void)
 int main(int argc, char **argv)
 {
 	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth,
-		part_pads_no_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
+		part_pads_no_focus, part_script,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
 		part_wrong_kind, part_missing, part_system,
 		part_tap, part_loads, part_dark, part_loads_rate, part_loads_without,

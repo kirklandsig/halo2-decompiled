@@ -20,12 +20,12 @@
    clear the bars (auto, the default, takes an accelerated renderer when
    the library makes one), or into the library's own off-screen pixel
    surface of the window, each pixel by this code (the picture fitted with
-   bars, window.c), handed to the window system (surface; also auto's way
+   bars, window_draw.c), handed to the window system (surface; also auto's way
    when no accelerated renderer is made). The picture's filter
    (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or smooth pixels") is the
    renderer's scaling of the frame's texture, nearest or linear, and for
    the sharp filter a pass of the renderer's into a texture at the whole
-   factors' size first; the surface's is window.c's own drawing. With
+   factors' size first; the surface's is window_draw.c's drawing. With
    HALO2_PORT_WINDOW_VSYNC=1 the renderer is asked to wait for the
    display's refresh at each hand-over (the library's call that sets it
    for a renderer, or, in versions without that call, the renderer made

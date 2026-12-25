@@ -88,9 +88,9 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	return port_vk_create_view(&view_info, &texture->view) == VK_SUCCESS;
 }
 
-/* a texture image to the layout the next command needs: written by a
-   copy, or read by the fragment shaders */
-static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t layout)
+/* a texture image to the layout the next command needs, in the commands that
+   one goes into: written by a copy, or read by the fragment shaders */
+static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout)
 {
 	VkImageMemoryBarrier barrier;
 	VkFlags source_stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, source_access = 0, target_stage, target_access;
@@ -126,9 +126,10 @@ static void port_vk_texture_layout(struct port_vulkan_texture *texture, uint32_t
 	barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	barrier.subresourceRange.levelCount = texture->levels ? texture->levels : 1;
 	barrier.subresourceRange.layerCount = texture->layers ? texture->layers : 1;
-	port_vk_close_pass();
+	if (commands == port_vk_commands)
+		port_vk_close_pass();
 	port_time_count(PORT_COUNT_BARRIERS);
-	vkCmdPipelineBarrier(port_vk_commands, source_stage, target_stage, 0, 0, NULL, 0, NULL, 1, &barrier);
+	vkCmdPipelineBarrier(commands, source_stage, target_stage, 0, 0, NULL, 0, NULL, 1, &barrier);
 	texture->layout = layout;
 }
 
@@ -396,6 +397,19 @@ static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture,
 	return 1;
 }
 
+/* the commands to fill a texture in; NULL when there are none. A fill cannot
+   be made inside a pass, and a frame that many textures come in would end and
+   begin its pass at each. So it goes ahead of all that is recorded, unless
+   that may read the texture as it was: read is the last draw that did
+   (port_vk_texture_settle) */
+static VkCommandBuffer port_vk_fill_commands(uint64_t read)
+{
+	if (read < port_vk_draws_given_last)
+		return port_vk_ahead();
+	port_vk_close_pass();
+	return port_vk_commands;
+}
+
 /* the texture made where there is none yet (TEXTURE NULL), and filled from
    the memory; NULL when the backend cannot take it. need: its texels' bytes.
    draw: this draw's number (a texture it reads is not let go for another of
@@ -405,6 +419,8 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	DWORD texel_bytes, float const divisors[4])
 {
 	VkBufferImageCopy regions[PORT_SAMPLER_LEVELS];
+	uint64_t const read = texture ? texture->used_at : 0;
+	VkCommandBuffer commands;
 	size_t offset;
 	if (!texture)
 	{
@@ -452,16 +468,18 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		texture->used_at = draw;
 		port_vk_byte_counts[1]++;
 	}
-	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	commands = port_vk_fill_commands(read);
+	if (!commands)
+		return NULL;
+	port_vk_texture_layout(commands, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	if (texture->texel_bytes == 4)
 		port_vk_byte_counts[2]++;
 	else if (texture->texel_bytes == PORT_VK_FOURS)
 		port_vk_four_counts[1]++;
 	port_time_count(PORT_COUNT_COPIES);
-	port_vk_close_pass();
-	vkCmdCopyBufferToImage(port_vk_commands, port_vk_texture_staging, texture->image,
-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, levels, regions);
-	port_vk_texture_layout(texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	vkCmdCopyBufferToImage(commands, port_vk_texture_staging, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		levels, regions);
+	port_vk_texture_layout(commands, texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	port_vk_texture_staging_used = offset - PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + need;
 	/* the copy for the next draw's compare */
 	port_time_enter(PORT_TIME_HASH);

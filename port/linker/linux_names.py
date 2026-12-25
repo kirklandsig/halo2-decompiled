@@ -1,0 +1,567 @@
+"""The bridge of a link with Linux names (GCC's, or clang's linux target).
+
+Such a link's game objects name a library call plainly, or as Linux spells a C++ function, and the port's own code, written for
+the port's compiler, defines the call under its Microsoft name only (_GetTickCount@0, ?function@@YG...). The bridge is an
+object of jumps from the one name to the other. A jump changes nothing a call passes or returns, so it is right exactly when
+caller and definition agree on the calling convention and the bytes of arguments: each name is first checked with the link's
+own compiler, in a unit that includes a game file that calls it.
+
+Beside the functions the bridge gives
+
+- a constructor's or destructor's complete-object variant (C1, D1) where only its base-object one (C2, D2) is emitted, or the
+  other way round: the two are one function unless a class has a virtual base, and none of the game's has;
+- a class whose table of virtual functions the port writes under its Microsoft name the table the game's objects name: two
+  words the game never reads, then a jump a slot through the port's;
+- the port's name of a datum the Linux one, in every copy of the objects (Renames.data), checked by its size;
+- the other way round, a plain C++ function the port's code calls by its Microsoft name the function the game's objects call,
+  so that a block the game allocated is released by the same library; a definition of the port's under that name steps aside
+  (Renames.local).
+
+A name the PC's library or the compiler's helpers define is left to them. linux-names.tsv lists every candidate and why it was
+bridged or was not."""
+
+import collections
+import concurrent.futures
+import os
+import re
+import shutil
+
+from .common import ROOT, from_root, plural, run, say, stem_of, write_table
+from .compiler_errors import ERROR_RE, first_error
+from .names import MS_DATA_QUAL_RE, demangle_all, linux_key, name_parts, other_variant, strip_params
+from .objects import STRONG_TYPES, UNDEF_TYPES, read_symbols
+from .runtime_calls import GAME_RUNTIME_PREFIX
+
+LINUX_NAMES_ARITY = 24      # the most parameters a checked declaration may have
+
+C_MS_NAME_RE = re.compile(r"^([_@])([A-Za-z_]\w*)@(\d+)$")
+CC_NAMES = {1: "__cdecl", 2: "__stdcall", 3: "__fastcall", 4: "a member call", 5: "data"}
+MS_TABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)@@6B@$")     # a plain class's table of virtual functions
+
+
+def abi_check_templates():
+    """C++98, which GCC's command reads too, that classifies a function type: port_cc (CC_NAMES), port_bytes (its arguments,
+    each rounded up to 4, a member's object with them; a reference counts as a pointer) and port_aggregate (whether it
+    returns a class or union)."""
+    out = ["namespace port_link_abi {",
+           "template <class T> struct slot { enum { size = (sizeof(T) + 3) & ~3 }; };",
+           "template <class T> struct slot<T &> { enum { size = 4 }; };",
+           "template <class T> struct of { enum { port_cc = 0, port_bytes = -1, port_aggregate = 0 }; };"]
+    # a member with no convention of its own (4: the link's member call), its bytes with the object's
+    for n in range(LINUX_NAMES_ARITY + 1):
+        ps = "".join(", class A%d" % i for i in range(n))
+        args = ", ".join("A%d" % i for i in range(n))
+        size = " + ".join(["4"] + ["slot<A%d>::size" % i for i in range(n)])
+        for const in ("", " const"):
+            out.append("template <class R, class C%s> struct of<R (C::*)(%s)%s> { enum { port_cc = 4, "
+                       "port_bytes = %s, port_aggregate = __is_class(R) || __is_union(R) }; };" % (
+                           ps, args, const, size))
+    # each convention written out: the default one is not always cdecl (the probe's clang command makes fastcall the default,
+    # as the console's /Gr)
+    for num, attr in ((1, " __attribute__((cdecl))"), (2, " __attribute__((stdcall))"),
+                      (3, " __attribute__((fastcall))")):
+        for n in range(LINUX_NAMES_ARITY + 1):
+            ps = "".join(", class A%d" % i for i in range(n))
+            args = ", ".join("A%d" % i for i in range(n))
+            size = " + ".join("slot<A%d>::size" % i for i in range(n)) or "0"
+            out.append("template <class R%s> struct of<R%s (%s)> { enum { port_cc = %d, port_bytes = %s, "
+                       "port_aggregate = __is_class(R) || __is_union(R) }; };" % (ps, attr, args, num, size))
+    out.append("}")
+    return "\n".join(out) + "\n"
+
+
+def sig_key(d, ms):
+    """A function's qualified name and parameters, comparable between llvm-undname's form of a Microsoft name and c++filt's of
+    an Itanium one: no return type, access or calling-convention words, no struct or class keywords, no spaces."""
+    if ms:
+        d = linux_key(d)
+        if d is None:
+            return None
+    d = re.sub(r"\b(?:__)?(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b", "", d)
+    d = re.sub(r"\b(?:struct|class|union|enum)\s+", "", d)
+    d = d.replace("__int64", "long long").replace("__ptr32", "").replace("(void)", "()")
+    return re.sub(r"\s+", "", d)
+
+
+VIRTUAL_BASE_RE = re.compile(r"^\s*(?:class|struct)\s+[^;(){}]*:\s*(?:[^;(){}]*,\s*)?"
+                             r"(?:virtual\b|(?:public|protected|private)\s+virtual\b)", re.M)
+
+
+def virtual_bases():
+    """Where the game's source (src/, include/ and the port's headers it includes) declares a class with a virtual base:
+    file:line, or none."""
+    hits = []
+    for base in ("src", "include", "port/compat", "port/platform"):
+        for dirpath, dirs, names in os.walk(ROOT / base):
+            for nm in sorted(names):
+                if not nm.endswith((".cpp", ".h", ".hpp", ".inl")):
+                    continue
+                path = os.path.join(dirpath, nm)
+                try:
+                    text = open(path, errors="replace").read()
+                except OSError:
+                    continue
+                for m in VIRTUAL_BASE_RE.finditer(text):
+                    hits.append("%s:%d" % (os.path.relpath(path, ROOT), text.count("\n", 0, m.start()) + 1))
+    return hits
+
+
+MS_NUMBER_SIZES = {"char": 1, "bool": 1, "short": 2, "wchar_t": 2, "int": 4, "long": 4, "float": 4, "double": 8,
+                   "__int64": 8}
+
+
+def ms_number_size(demangled, name):
+    """The size in bytes of a global whose Microsoft name, demangled, gives it a plain number type (long g, unsigned char g,
+    double g), or None: a pointer's form stands for a pointer and for an array of any length alike, and a class's size is not
+    in the name."""
+    head = demangled.strip()
+    if not head.endswith(name):
+        return None
+    words = [w for w in head[:-len(name)].split() if w not in ("signed", "unsigned", "const", "volatile")]
+    if not words or any(w not in MS_NUMBER_SIZES for w in words):
+        return None
+    if words == ["long", "long"]:
+        return 8
+    if words in (["long", "int"], ["short", "int"]):
+        return MS_NUMBER_SIZES[words[0]]
+    if words == ["long", "double"]:
+        return 8
+    return MS_NUMBER_SIZES[words[0]] if len(words) == 1 else None
+
+
+Row = collections.namedtuple("Row", "name plain to convention bytes objects checked_in answer status")
+Row.__new__.__defaults__ = ("", "", "", "", "", "")
+
+
+class Candidate:
+    """A name the game lacks and what of the port's might answer it: a "C" name (its Microsoft forms are looked up), a
+    "function", "data", or a "variant" of a constructor or destructor."""
+
+    def __init__(self, name, plain, to, kind, target_plain=""):
+        self.name, self.plain, self.to, self.kind, self.target_plain = name, plain, to, kind, target_plain
+        self.convention = None                  # the one the port defines it with (CC_NAMES); None: any its C forms have
+
+
+class Bridge:
+    """One link's bridge: rows, linux-names.tsv's by name; jumps, [(name, where to)] in the object's order; tables, [(the Linux
+    name of a class's table, the port's, its slots)]; data, {Microsoft name of a datum: its Linux name}; aside, {port object:
+    the Microsoft names whose definitions step aside}; made, the object, once it is assembled."""
+
+    def __init__(self, args, compile_cmd, out, built, port_built, tables, host, jobs):
+        self.args, self.compile_cmd, self.out, self.jobs, self.host = args, compile_cmd, out, jobs, host
+        self.folder = out / "linux-names"
+        self.symbols, self.port_objects = tables, set(r["object"] for r in port_built)
+        self.game_file = dict((r["object"], r["file"]) for r in built)
+        self.port_file = dict((r["object"], r["file"]) for r in port_built)
+        self.rows, self.jumps, self.tables, self.refused_tables = {}, [], [], []
+        self.data, self.aside, self.made, self.units = {}, collections.defaultdict(set), None, []
+        self.backed, self.backed_data = set(), set()    # the Microsoft names bridged to the game's
+        self.read_names()
+
+    def read_names(self):
+        """Who defines and who asks for what, the game's objects apart from the port's."""
+        self.defined = set()
+        self.game_refs, self.port_refs = collections.defaultdict(set), collections.defaultdict(set)
+        self.c_forms = collections.defaultdict(list)    # a C name -> [(its Microsoft name, convention, argument bytes)]
+        self.port_functions, self.port_data, self.size = [], [], {}
+        for obj, symbols in self.symbols.items():
+            ours = obj in self.port_objects
+            for name, kind, size in symbols:
+                if kind not in UNDEF_TYPES:
+                    self.defined.add(name)
+                elif not ours:
+                    self.game_refs[name].add(obj)
+                elif name.startswith("?"):
+                    self.port_refs[name].add(obj)
+        for obj in sorted(self.port_objects):
+            for name, kind, size in self.symbols.get(obj, ()):
+                if kind not in STRONG_TYPES:
+                    continue
+                self.size.setdefault(name, size)
+                m = C_MS_NAME_RE.match(name)
+                if m and kind == "T":
+                    self.c_forms[m.group(2)].append((name, 2 if m.group(1) == "_" else 3, int(m.group(3))))
+                elif name.startswith("?"):
+                    (self.port_functions if kind == "T" else self.port_data).append(name)
+        lacked = sorted(n for n in self.game_refs if n not in self.defined)
+        self.hosted = set(n for n in lacked if n in self.host.runtime or n in self.host.helper)
+        self.lacked = [n for n in lacked if n not in self.hosted]
+        self.port_lacks = sorted(n for n in self.port_refs if n not in self.defined)
+
+    def asked_in(self, objects, files):
+        """The first few files of those objects, for a row."""
+        return ", ".join(sorted(set(files.get(o, o) for o in objects))[:4])
+
+    # ---- the names the game lacks
+
+    def candidates(self):
+        found = [Candidate(n, n, None, "C") for n in self.lacked if re.fullmatch(r"[A-Za-z_]\w*", n) and n in self.c_forms]
+        linux = [n for n in self.lacked if n.startswith("_Z")]
+        plain = demangle_all(linux + self.port_functions + self.port_data) if linux else {}
+        functions, data = collections.defaultdict(list), collections.defaultdict(list)
+        for name in self.port_functions if linux else ():
+            functions[sig_key(plain.get(name, name), True)].append(name)
+        for name in self.port_data if linux else ():
+            data[name_parts(plain.get(name, name), name)[0]].append(name)
+        for name in linux:
+            words = plain.get(name, name)
+            key = sig_key(words, False)
+            hits = functions.get(key, []) if key else []
+            if len(hits) == 1:
+                found.append(Candidate(name, words, hits[0], "function", plain.get(hits[0], hits[0])))
+            elif not words.endswith(")") and words in data:
+                found.append(Candidate(name, words, data[words][0], "data"))
+        taken = set(c.name for c in found)
+        for name in linux:
+            other = other_variant(name)
+            if name not in taken and other in self.defined:
+                found.append(Candidate(name, plain.get(name, name), other, "variant"))
+        return found
+
+    def refuse(self, c, why, **more):
+        self.rows[c.name] = Row(c.name, c.plain, c.to or "", objects=self.asked_in(self.game_refs[c.name], self.game_file),
+                                status="not bridged: " + why, **more)
+
+    def decide(self, candidates):
+        """Bridges or refuses what needs no compiler; returns the rest, which has to be checked."""
+        variants, members, to_check = [], [], []
+        virtual = virtual_bases() if any(c.kind == "variant" for c in candidates) else []
+        for c in candidates:
+            member = re.match(r"^(public|private|protected): (static )?", c.target_plain)
+            convention = re.search(r"\b__(cdecl|stdcall|fastcall)\b", c.target_plain)
+            if c.kind == "variant" and virtual:
+                self.refuse(c, "a class in the game's source has a virtual base (%s), so a constructor's variants may differ" %
+                            virtual[0])
+            elif c.kind == "variant":
+                self.bridge(c, variants)
+            elif c.kind in ("C", "data"):
+                c.convention = 5 if c.kind == "data" else None
+                to_check.append(c)
+            elif member and not member.group(2):
+                self.decide_member(c, members, to_check)
+            elif not convention:
+                self.refuse(c, "no calling convention in the Microsoft name")
+            else:
+                c.convention = {"cdecl": 1, "stdcall": 2, "fastcall": 3}[convention.group(1)]
+                to_check.append(c)
+        self.jumps += variants + members
+        return to_check
+
+    def decide_member(self, c, members, to_check):
+        if "D0E" in c.name:
+            self.refuse(c, "a deleting destructor (the port's is the destructor only)")
+        elif not re.search(r"\b__thiscall\b", c.target_plain):
+            self.refuse(c, "the port's member has a convention of its own (%s)" % c.target_plain.split("(")[0])
+        elif c.to.startswith(("??0", "??1")):
+            self.bridge(c, members, convention=CC_NAMES[4], answer="by its name and parameters (a constructor's or destructor's "
+                        "address cannot be taken)")
+        else:
+            c.convention = 4
+            to_check.append(c)
+
+    def bridge(self, c, jumps, **more):
+        self.rows[c.name] = Row(c.name, c.plain, c.to, objects=self.asked_in(self.game_refs[c.name], self.game_file),
+                                status="bridged", **more)
+        jumps.append((c.name, c.to))
+
+    # ---- the check: how the game file that calls a name declares it
+
+    def share_out(self, to_check):
+        """[(game file, the candidates checked in it)]: each time the file that calls the most of those left."""
+        callers = dict((c, set(self.game_file[o] for o in self.game_refs[c.name] if o in self.game_file)) for c in to_check)
+        left, units = list(to_check), []
+        while left:
+            count = collections.Counter(f for c in left for f in callers[c])
+            if not count:
+                for c in left:
+                    self.rows[c.name] = Row(c.name, c.plain, c.to or "", status="not bridged: no built game file calls it")
+                break
+            file = min(count, key=lambda f: (-count[f], f))
+            units.append((file, [c for c in left if file in callers[c]]))
+            left = [c for c in left if file not in callers[c]]
+        return units
+
+    def check_unit(self, unit):
+        """{candidate: (the game file, [convention, bytes, returns a class or union]) or (the game file, why not)} of one unit.
+        A candidate whose line the compiler refuses is left out of the next try."""
+        file, wanted = unit
+        source = self.folder / ("check-%s.cpp" % stem_of(file))
+        listing, log = source.with_suffix(".s"), source.with_suffix(".log")
+        answers, left = {}, list(wanted)
+        for attempt in range(4):
+            line_of = self.write_check(source, file, left)
+            command = list(self.compile_cmd) + ["-fno-access-control", "-S", "-o", from_root(listing), from_root(source)]
+            p = run(command)
+            log.write_text(" ".join(command) + "\n" + p.stderr)
+            if p.returncode == 0:
+                answers.update(self.read_check(listing, file, left))
+                break
+            refused = dict((line_of[int(e.group("line"))], e.group("msg").strip()) for e in reversed(list(ERROR_RE.finditer(p.stderr)))
+                           if os.path.basename(e.group("file")) == source.name and int(e.group("line")) in line_of)
+            if not refused:
+                answers.update((c, (file, first_error(p.stderr)[2])) for c in left)
+                break
+            answers.update((c, (file, why)) for c, why in refused.items())
+            left = [c for c in left if c not in refused]
+            if not left:
+                break
+        else:
+            answers.update((c, (file, "the unit did not compile")) for c in left)
+        return answers
+
+    def write_check(self, source, file, wanted):
+        """Writes a unit that has the compiler lay down, for each candidate, four numbers: its convention, its bytes, whether it
+        returns a class, and 1. Returns {line: candidate}."""
+        lines = ["/* generated by port/link.py: the calls this game file makes that the bridge",
+                 "   would carry, classified as the file declares them */",
+                 '#include "%s"' % os.path.relpath(ROOT / file, self.folder), abi_check_templates()]
+        first, line_of = "\n".join(lines).count("\n") + 2, {}
+        for number, c in enumerate(wanted):
+            name = c.name if c.kind == "C" else c.plain if c.kind == "data" else strip_params(c.plain)
+            name = name if "::" in name or c.kind == "C" else "::" + name
+            line_of[first + number] = c
+            if c.kind == "data":
+                values = "5, (int)sizeof(%s), 0, 1" % name
+            else:
+                form = "port_link_abi::of<__typeof__(%s%s)>::" % ("&" if c.convention == 4 else "", name)
+                values = "%sport_cc, %sport_bytes, %sport_aggregate, 1" % (form, form, form)
+            lines.append('extern "C" const int port_link_abi_check_%d[4] = { %s };' % (number, values))
+        source.write_text("\n".join(lines) + "\n")
+        return line_of
+
+    def read_check(self, listing, file, wanted):
+        """The numbers from the compiler's assembly."""
+        got = dict((c, (file, "not classified")) for c in wanted)
+        text = listing.read_text(errors="replace")
+        for m in re.finditer(r"^port_link_abi_check_(\d+):.*\n(?=((?:.*\n){1,7}))", text, re.M):
+            values = [int(v) for v in re.findall(r"^\s*\.long\s+(-?\d+)", m.group(2), re.M)][:4]
+            if len(values) == 4:
+                got[wanted[int(m.group(1))]] = (file, values)
+        return got
+
+    def check(self, to_check):
+        """Asks the compiler about each candidate and bridges those that agree."""
+        self.units, answers = self.share_out(to_check), {}
+        with concurrent.futures.ThreadPoolExecutor(max(1, self.jobs)) as pool:
+            for got in pool.map(self.check_unit, self.units):
+                answers.update(got)
+        for c in to_check:
+            if c in answers:
+                self.settle(c, *answers[c])
+
+    def settle(self, c, file, answer):
+        if isinstance(answer, str):
+            to = c.to or ", ".join(form[0] for form in self.c_forms.get(c.name, ()))
+            self.rows[c.name] = Row(c.name, c.plain, to, checked_in=file, answer=answer,
+                                    status="not bridged: the check did not classify it (%s)" % answer)
+            return
+        convention, size, aggregate, _ = answer
+        words = "%s, %d bytes%s" % (CC_NAMES.get(convention, "convention %d" % convention), size,
+                                    ", returns a class or union" if aggregate else "")
+        want, wanted_size, why = CC_NAMES.get(c.convention, ""), "", ""
+        if c.kind == "C":
+            forms = self.c_forms[c.name]
+            form = next((form for form in forms if form[1:] == (convention, size)), None)
+            want, wanted_size = CC_NAMES[(form or forms[0])[1]], (form or forms[0])[2]
+            c.to = form[0] if form else ", ".join(form[0] for form in forms)
+            why = "" if form else "the game calls it as %s; the port defines %s" % (words, c.to)
+        elif c.kind == "data":
+            wanted_size, words = self.size.get(c.to), "data, %d bytes" % size
+            why = "" if size == wanted_size else "the game's is %d bytes, the port's %s" % (size, wanted_size)
+        elif convention != c.convention:
+            why = "the game calls it as %s; the port defines it as %s" % (words, want)
+        self.rows[c.name] = Row(c.name, c.plain, c.to, want, "" if wanted_size is None else wanted_size,
+                                self.asked_in(self.game_refs[c.name], self.game_file), file, words,
+                                "not bridged: " + why if why else "bridged")
+        if why:
+            return
+        if c.kind == "data":
+            self.data[c.to] = c.name
+        else:
+            self.jumps.append((c.name, c.to))
+
+    # ---- the tables of virtual functions
+
+    def find_tables(self):
+        """The classes whose tables the port writes and a game object names. A virtual destructor takes one slot in the port's
+        table and two in the Linux one, so every slot after it would be one off: such a class, whose deleting destructor (D0)
+        is named, is left alone."""
+        named = set(n for obj, symbols in self.symbols.items() if obj not in self.port_objects for n, _, _ in symbols)
+        for name in sorted(self.port_data):
+            m = MS_TABLE_RE.match(name)
+            cls = "%d%s" % (len(m.group(1)), m.group(1)) if m else ""
+            if m and "_ZTV" + cls in named and self.size.get(name):
+                (self.refused_tables if "_ZN%sD0Ev" % cls in named else self.tables).append(
+                    ("_ZTV" + cls, name, self.size[name] // 4))
+        plain = demangle_all([t[0] for t in self.tables + self.refused_tables])
+        for table in self.tables + self.refused_tables:
+            linux, microsoft, slots = table
+            objects = [obj for obj, symbols in self.symbols.items() if obj not in self.port_objects
+                       and any(n == linux for n, _, _ in symbols)]
+            self.rows[linux] = Row(
+                linux, plain.get(linux, linux), microsoft, "each slot by a jump", slots * 4,
+                self.asked_in(objects, self.game_file), "", "%d slots, as the port's table lays them out" % slots,
+                "bridged" if table in self.tables else "not bridged: the class has a virtual destructor, one slot in the port's "
+                "table and two in the Itanium one")
+
+    # ---- the other way round: what only the port's own code names, by a Microsoft name
+
+    def find_functions_back(self):
+        """A plain __cdecl C++ function that the port's code calls and nothing defines, or that a port object defines although
+        no game object names it, goes to the function the game's objects call for it: the port's own definition for the game
+        (GAME_RUNTIME_PREFIX) where there is one, else the PC's."""
+        twins = collections.defaultdict(list)
+        for obj in sorted(self.port_objects):
+            for name, kind, _ in self.symbols.get(obj, ()):
+                if kind == "T" and name.startswith("?") and name not in self.game_refs:
+                    twins[name].append(obj)
+        game = sorted(n for n in self.game_refs if n.startswith("_Z") and
+                      (n in self.hosted or GAME_RUNTIME_PREFIX + n in self.defined))
+        ours = self.port_lacks + sorted(twins)
+        if not ours or not game:
+            return
+        plain, by_key = demangle_all(game + ours), collections.defaultdict(list)
+        for name in game:
+            by_key[sig_key(plain.get(name, name), False)].append(name)
+        for name in ours:
+            words = plain.get(name, name)
+            key = sig_key(words, True) if words != name else None
+            if not key or not re.search(r"\b__cdecl\b", words) or re.match(r"^(public|private|protected): ", words) or \
+                    len(by_key.get(key, ())) != 1:
+                continue
+            self.bridge_back(name, words, by_key[key][0], twins.get(name, ()))
+
+    def bridge_back(self, name, words, linux, twins):
+        own = GAME_RUNTIME_PREFIX + linux
+        to = own if own in self.defined else linux
+        where = "the port's own definition for the game, %s" % own if to == own else \
+            "the host's %s" % (self.host.runtime.get(linux) or self.host.helper.get(linux) or "runtime")
+        for obj in twins:
+            self.aside[obj].add(name)
+        why = "the port's own code calls it by this name; " if not twins else \
+            "%s defines it for a link whose game objects carry Microsoft names; here that definition steps aside (local to its " \
+            "object), and any call by this name goes where the game's go: " % self.asked_in(twins, self.port_file)
+        self.rows[name] = Row(name, words, to, CC_NAMES[1], "", self.asked_in(self.port_refs[name], self.port_file), "",
+                              why + "the game's objects call the same function as %s (%s)" % (linux, where), "bridged")
+        self.backed.add(name)
+        self.jumps.append((name, to))
+
+    def find_data_back(self):
+        """A global of the game's that the port's code names by its Microsoft name takes the game's plain one, where exactly one
+        game object defines it, unless the Microsoft name's type is a number of another size."""
+        wanted = dict((name, MS_DATA_QUAL_RE.match(name).group(1)) for name in self.port_lacks
+                      if MS_DATA_QUAL_RE.match(name) and "@" not in MS_DATA_QUAL_RE.match(name).group(1))
+        if not wanted:
+            return
+        defined = collections.defaultdict(list)
+        for obj, symbols in self.symbols.items():
+            for name, kind, size in symbols if obj not in self.port_objects else ():
+                if name in wanted.values() and kind in STRONG_TYPES and kind != "T":
+                    defined[name].append((size, obj))
+        plain = demangle_all(wanted)
+        for name, linux in wanted.items():
+            words = plain.get(name, name)
+            if len(defined[linux]) != 1 or words == name:       # (a type that cannot be read is no reason to name it)
+                continue
+            size, obj = defined[linux][0]
+            number = ms_number_size(words, linux)
+            same = number is None or size is None or number == size
+            self.rows[name] = Row(
+                name, words, linux, CC_NAMES[5], "" if size is None else size,
+                self.asked_in(self.port_refs[name], self.port_file), "",
+                "the port's own code names the game's global by this name; %s defines it as %s" % (
+                    self.game_file.get(obj, obj), linux),
+                "bridged" if same else "not bridged: the port names it as a number of %d bytes; the game's is %d bytes" % (
+                    number, size))
+            self.backed_data.add(name)
+            if same:
+                self.data[name] = linux
+
+    # ---- the object, the list and the summary's words
+
+    def assembly(self):
+        lines = ["# generated by port/link.py: a jump from each name the game's objects call to the port's definition of it, and",
+                 "# the tables of virtual functions they name (linux-names.tsv says why each one is here)", "\t.text"]
+        for number, (linux, microsoft, slots) in enumerate(self.tables):
+            for k in range(slots):
+                lines += ["\t.p2align\t2", ".Lport_link_slot_%d_%d:" % (number, k), '\tjmp\t*"%s"+%d' % (microsoft, 4 * k)]
+            lines += ['\t.section\t.data.rel.ro,"aw",@progbits', '\t.globl\t"%s"' % linux,
+                      '\t.type\t"%s", @object' % linux, "\t.p2align\t2", '"%s":' % linux, "\t.long\t0, 0"]
+            lines += ["\t.long\t.Lport_link_slot_%d_%d" % (number, k) for k in range(slots)]
+            lines += ['\t.size\t"%s", .-"%s"' % (linux, linux), "\t.text"]
+        for name, to in self.jumps:
+            lines += ['\t.globl\t"%s"' % name, '\t.type\t"%s", @function' % name, "\t.p2align\t2",
+                      '"%s":' % name, '\tjmp\t"%s"' % to, '\t.size\t"%s", .-"%s"' % (name, name)]
+        return "\n".join(lines + ['\t.section\t.note.GNU-stack,"",@progbits']) + "\n"
+
+    def assemble(self):
+        """Makes the object. Where it does not assemble nothing is bridged, and no definition steps aside."""
+        source, made = self.folder / "linux-names.s", self.folder / "linux-names.o"
+        source.write_text(self.assembly())
+        command = (["gcc", "-m32"] if self.args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \
+            ["-c", "-o", from_root(made), from_root(source)]
+        p = run(command)
+        (self.folder / "linux-names.log").write_text(" ".join(command) + "\n" + p.stderr)
+        if p.returncode == 0:
+            self.made = {"file": from_root(source), "status": "built", "object": from_root(made)}
+            return
+        self.jumps, why = [], "not bridged: the bridge did not assemble (%s)" % first_error(p.stderr)[2]
+        self.aside.clear()
+        for name, row in self.rows.items():
+            if row.status == "bridged":
+                self.rows[name] = row._replace(status=why)
+
+    def make(self):
+        shutil.rmtree(self.folder, ignore_errors=True)
+        self.folder.mkdir(parents=True)
+        self.check(self.decide(self.candidates()))
+        self.find_functions_back()
+        self.find_data_back()
+        self.find_tables()
+        if self.jumps or self.tables:
+            self.assemble()
+        rows = sorted(self.rows.values(), key=lambda r: (r.status != "bridged", -len(self.game_refs[r.name]), r.name))
+        write_table(self.out / "linux-names.tsv", (
+            "name", "demangled", "bridged to (the port's Microsoft name, or the other variant)", "its convention",
+            "its argument bytes", "first objects", "checked in", "the game file's declaration", "status"), rows)
+        return rows
+
+    def words(self):
+        """The summary's line."""
+        if not self.rows:
+            return "linux names: none to bridge (no name the game lacks is one the port defines under a Microsoft name)"
+        ok = [r for r in self.rows.values() if r.status == "bridged"]
+        there = [r for r in ok if r.name not in self.backed | self.backed_data]
+        why = collections.Counter(re.sub(r"^not bridged: | \(.*$|: the game calls.*$", "", r.status)
+                                  for r in self.rows.values() if r.status != "bridged")
+        back = [r for r in ok if r.name in self.backed]
+        return "linux names: %d of %d names the game lacks bridged (linux-names.tsv): %d functions, %d of them members, checked in " \
+            "%d game files, %d data and %d tables of virtual functions%s%s%s" % (
+                len(there), len(self.rows) - len(self.backed | self.backed_data),
+                len(there) - sum(1 for r in there if r.convention == CC_NAMES[5]) - len(self.tables),
+                sum(1 for r in there if r.convention == CC_NAMES[4]), len(self.units),
+                sum(1 for r in there if r.convention == CC_NAMES[5]), len(self.tables),
+                "; not bridged: " + ", ".join("%d %s" % (n, reason) for reason, n in why.most_common()) if why else "",
+                "; the other way round, %d Microsoft name%s only the port's own code calls: %s%s" % (
+                    len(back), plural(len(back)), ", ".join("%s to %s" % (r.plain, r.to) for r in back),
+                    "; %d of them defined by %s, whose definitions step aside" % (
+                        len(set(n for names in self.aside.values() for n in names)), self.asked_in(self.aside, self.port_file))
+                    if self.aside else "") if back else "",
+                "; %d of %d globals of the game's that only the port's own code names given the game's names (%s)" % (
+                    sum(1 for r in ok if r.name in self.backed_data), len(self.backed_data),
+                    ", ".join(r.to for r in ok if r.name in self.backed_data) or "none") if self.backed_data else "")
+
+
+def bridge_names(link):
+    """The bridge of a link with Linux names, which joins the port's objects."""
+    if link.microsoft:
+        return
+    bridge = Bridge(link.args, link.compile_cmd, link.out, link.built, link.port_built, link.tables, link.host, link.args.jobs)
+    bridge.make()
+    if bridge.made:
+        made = ROOT / bridge.made["object"]
+        link.add_object(made.with_suffix(".s"), made, read_symbols(made))
+    link.renames.data.update(bridge.data)
+    link.renames.local.update(bridge.aside)
+    say(bridge.words())
+    link.tell("linux names", bridge.words())

@@ -1,0 +1,288 @@
+"""Into a vehicle that stands by the way, and out of seats that the driver has no use for."""
+import math
+
+from driver.geometry import SPEED, bearing, flat, half_turn, off_line
+from driver.levels import level4, level5
+
+# a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
+NEAR, OWN_NEAR = 16.0, 3.0
+MOVES = 0.05                # its speed a tick over which it is let come to a stop first
+AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
+ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
+WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at the most
+ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # what a seat ends
+# what a ride ends: no way back leads past it
+WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
+
+
+class Boarding:
+    """s["board"] is the vehicle gone to: its handle and kind, "walks" and "tries" made, "held" the tick of the last
+    press; s["ridden"] are those that the unit has driven, s["refused"] those that never took it, s["board_bad"] those
+    left alone and since when."""
+
+    # ---- out of a seat
+
+    def press_out(self):
+        """The sticks and the trigger let go, and the action button, which takes the unit out of a seat."""
+        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", ACTION])
+
+    def forget(self, names):
+        for k in names:
+            self.s.pop(k, None)
+
+    def unwanted(self, tick, reads, pos):
+        """A seat that is not to be driven, a gun's most often, into which the button for a fallen enemy's weapon took
+        the unit: out of it again, and no weapon looked for there any more. True while it sits in one."""
+        s, seat, u = self.s, self.s.get("seat"), self.s.get("unseat")
+        if self.level == 7 and self.goal in ("scene7", "fly7", "land7") or s.get("later") and seat and \
+                seat["seat"] and self.later_boarding():
+            return False                    # (it is meant to be in that one)
+        if not seat:
+            if u:
+                s.pop("unseat")
+                self.reset_walk()
+                self.log("t%d out of the seat at %s after %d ticks" % (tick, self.where(pos), tick - u["t0"]))
+            return False
+        if not u or u["t0"] > tick or u["handle"] != seat["handle"]:
+            if seat["seat"] == 0 and (s.get("ride") or self.to_drive(reads, pos, seat)):
+                return False
+            self.forget(ON_FOOT)
+            self.fight_end(tick, "in a seat")
+            u = s["unseat"] = {"t0": tick, "handle": seat["handle"], "asked": -1000}
+            s.setdefault("seat_bad", []).append(tuple(seat["place"]))
+            self.log("t%d in seat %d of something at %s that is not to be driven: out of it" % (
+                tick, seat["seat"], self.where(seat["place"])))
+        if tick - u["asked"] >= 75:
+            u["asked"] = tick
+            self.press_out()
+        return True
+
+    def to_drive(self, reads, pos, seat):
+        """Whether the driver's seat it sits in is one of a vehicle that the level has a road for."""
+        return self.level > 3 and self.by_road(pos) and any(v.handle == seat["handle"] and v.kind in self.rides()
+                                                            for v in self.vehicles(reads, True))
+
+    # ---- into one
+
+    def by_road(self, pos):
+        """Whether there is a road for a vehicle where the unit is: in the fourth level always, in the fifth as far as
+        RIDE_TO, and in the sixth where its flight begins."""
+        if self.level in (6, 7):
+            return self.goals[self.s.get("goal", 0)] == "board6" and \
+                    (not self.peeked() or bool(self.s["globals"].get(27)))
+        return self.level != 5 or self.s.get("goal", 0) <= level5.GOALS.index(2073) and \
+                self.frame(pos)[0] < level5.RIDE_TO
+
+    def board(self, tick, reads, pos, fw):
+        """On foot: to the nearest vehicle that nobody drives, and into it by the action button, from its sides in
+        turn. True while it does."""
+        s = self.s
+        if not self.o["ride"] or self.level == 3 or s.get("later") or not self.by_road(pos):
+            s.pop("board", None)
+            return False
+        if not 0 <= tick - s.get("free_look", -1000) < 600 and not s.get("board"):
+            s["free_look"] = tick
+            self.tell_free(tick, reads)
+        if self.level == 4 and (s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or self.goal == 1065 and
+                                self.frame(pos)[1] > level4.LAST_GAP - 1.0):
+            s.pop("board", None)
+            return False
+        b = s.get("board")
+        if b and (b["t0"] > tick or b["handle"] in s.get("refused", ())):
+            b = s.pop("board") and None
+        b = b or self.choose_vehicle(tick, reads, pos)
+        if not b:
+            return False
+        v = next((v for v in self.vehicles(reads) if v.handle == b["handle"]), None)
+        if not v or tick - b["t0"] > 900 or b["tries"] >= TRIES or b["walks"] >= WALKS or flat(v.place, pos) > 30.0:
+            self.not_boarded(tick, pos, b, v)
+            return False
+        pend = s.get("pending")
+        if pend and tick < pend["t0"] + pend["n"] + 4 or b["held"] is not None and tick < b["held"] + 45:
+            return True
+        s.pop("pending", None)
+        self.to_seat(tick, pos, fw, b, v)
+        return True
+
+    def tell_free(self, tick, reads):
+        """The vehicles that nobody drives, to the log, when there is something new."""
+        s, free = self.s, self.vehicles(reads)
+        barred = s.get("barred") or []
+        now = sorted(v.handle for v in free), sorted(v[0] for v in barred)
+        if now == s.get("board_free"):
+            return
+        s["board_free"] = now
+        self.log("t%d %d objects in use, %d of them vehicles; that nobody drives: %s%s" % (
+            tick, *s["pool_seen"], "; ".join("kind %d at %s" % (v.kind, self.where(v.place))
+                                             for v in free[:8]) or "none",
+            "; not to be entered: " + "; ".join("kind %d at %s, %s" % (kind, self.where(place), why)
+                                                for _, kind, place, why in barred[:8]) if barred else ""))
+
+    def choose_vehicle(self, tick, reads, pos):
+        """The vehicle to go to, looked for every 30 ticks: the one the unit was just thrown from, else the nearest that
+        stands. As s["board"], or None."""
+        s = self.s
+        if 0 <= tick - s.get("board_look", -1000) < 30:
+            return None
+        s["board_look"] = tick
+        if self.level == 5 and tick < s.get("board_tick", tick + 1):
+            # (the level's ticks begin again after its opening, with the vehicle in place)
+            s.pop("board_bad", None)
+        s["board_tick"] = tick
+        bad = s["board_bad"] = {k: at for k, at in s.get("board_bad", {}).items() if tick - AGAIN <= at <= tick}
+        reach = 2.2 if s.get("fetching") and s.get("return") else NEAR
+        near = [v for v in self.vehicles(reads) if v.handle not in bad and v.handle not in s.get("refused", ()) and
+                flat(v.place, pos) <= reach and
+                abs(v.place[2] - pos[2]) <= 1.8 and (self.level != 6 or abs(v.place[1]) > 1.6) and
+                (v.up > 0.5 or self.is_own(v, pos))]
+        for v in near:
+            if v.handle not in s.setdefault("vehicles_seen", set()):
+                s["vehicles_seen"].add(v.handle)
+                self.log("t%d a vehicle of kind %d that nobody drives at %s, %.1f away, %d sitting in it" % (
+                    tick, v.kind, self.where(v.place), flat(v.place, pos), v.sitting))
+        own = [v for v in near if self.is_own(v, pos)]
+        if own and min(v.speed for v in own) >= MOVES:
+            s["board_look"] = tick - 24
+            return None
+        near = [v for v in own or near if v.speed < MOVES]
+        if not near:
+            return None
+        v = min(near, key=lambda v: flat(v.place, pos))
+        s["board"] = {"t0": tick, "handle": v.handle, "kind": v.kind, "walks": 0, "walked": 0, "tries": 0, "faced": 0,
+                      "held": None, "turned": False}
+        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        s.pop("pending", None)
+        self.reset_walk()
+        self.log("t%d to the vehicle at %s, %.1f away" % (tick, self.where(v.place), flat(v.place, pos)))
+        return s["board"]
+
+    def is_own(self, v, pos):
+        return v.handle in self.s.get("ridden", ()) and flat(v.place, pos) <= OWN_NEAR
+
+    def not_boarded(self, tick, pos, b, v):
+        """Given up. One that was not reached, or that the game itself took away, may be gone to again in 300
+        ticks, from further on."""
+        s = self.s
+        self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
+            tick, "%.2f away" % flat(v.place, pos) if v else "gone or taken", b["walks"], b["tries"], self.where(pos)))
+        s.setdefault("board_bad", {})[b["handle"]] = tick if b["tries"] else tick - AGAIN + (
+            10 if v and flat(v.place, pos) > 30.0 else 300)
+        if b["tries"] >= TRIES:
+            s.setdefault("refused", set()).add(b["handle"])
+        s.pop("board")
+        self.reset_walk()
+
+    def to_seat(self, tick, pos, fw, b, v):
+        """The next push toward the place beside the seat, the view toward it, or the button. Each try is from another
+        of the sides that the game takes the unit from, the nearest first; one that lies on its side is turned back up
+        by the same button, from wherever the unit stands."""
+        over = v.up <= 0.5
+        if b["turned"] and v.speed >= MOVES:
+            return                          # (it is on its way back up)
+        seat, spot = self.beside_seat(pos, b, v, over)
+        d = flat(pos, spot)
+        if d > 1.5:
+            # (four walks that brought it no nearer: something stands between)
+            b["stuck"] = 0 if d < b.get("near", 1e9) - 0.4 else b.get("stuck", 0) + 1
+            b["near"] = min(d, b.get("near", 1e9))
+            if b["stuck"] >= 4:
+                b["walks"] = WALKS
+                return
+        if d > 0.25 and (b["held"] is None or b["walked"] < 3):
+            b["walks"], b["walked"] = b["walks"] + 1, b["walked"] + 1
+            self.push(pos, fw, spot, max(4, min(30, int(d / SPEED) + 2)), tick, "away")
+            return
+        yaw, pitch = self.view(fw)
+        if self.view_turning(tick, yaw, pitch):
+            return
+        err = half_turn(bearing(pos, seat) - yaw)
+        if (abs(err) > 20.0 or abs(pitch + 15.0) > 25.0) and b["faced"] < 4:
+            b["faced"] += 1
+            self.turn_view(err, -15.0 - pitch, tick, yaw, pitch)
+            return
+        self.send([ACTION])
+        b.update(held=tick, tries=b["tries"] + 1, walked=0, faced=0, turned=over)
+        if over:
+            self.log("t%d the vehicle lies on its side, its up at %.2f: the action button beside it, %.2f from its "
+                     "middle, to turn it back up (try %d)" % (
+                tick, v.up, flat(pos, v.place), b["tries"]))
+        else:
+            self.log("t%d the action button at the vehicle, %.2f from its middle and %.2f from the seat, %+.0f degrees "
+                     "off its way, the view %+.0f degrees off the seat (try %d)" % (
+                         tick, flat(pos, v.place), flat(pos, seat),
+                         half_turn(bearing(seat, pos) - math.degrees(v.heading)), err, b["tries"]))
+
+    def beside_seat(self, pos, b, v, over):
+        """The seat's own place (the vehicle's, where it lies on its side), and the place beside it to
+        stand at for this try."""
+        if over or b["turned"]:
+            b.pop("sides", None)
+            b["turned"] = b["turned"] and over
+        if over:
+            away = bearing(v.place, pos)
+            return v.place, (v.place[0] + 0.9 * math.cos(math.radians(away)),
+                             v.place[1] + 0.9 * math.sin(math.radians(away)))
+        reach, (ahead, left), sides = self.rides()[b["kind"]]
+        ch, sh = math.cos(v.heading), math.sin(v.heading)
+        seat = v.place[0] + ahead * ch - left * sh, v.place[1] + ahead * sh + left * ch
+
+        def beside(side):
+            way = v.heading + math.radians(side)
+            return seat[0] + reach * math.cos(way), seat[1] + reach * math.sin(way)
+        order = b.setdefault("sides", sorted(sides, key=lambda side: flat(beside(side), pos)))
+        return seat, beside(order[b["tries"] % len(order)])
+
+    # ---- back for one
+
+    def fetch(self, tick, reads, pos):
+        """On foot on the fourth level's road with nobody near: back along it to a vehicle that nobody drives,
+        RIDE_BACK of road at the most, and to one that has carried the unit before any other; each once in AGAIN ticks.
+        True when a walk to one begins."""
+        s = self.s
+        if not self.o["ride"] or self.level != 4 or s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or \
+                self.goal == 1065 or \
+                0 <= tick - s.get("fetch_look", -1000) < 60 or not self.calm(tick):
+            return False
+        s["fetch_look"] = tick
+        here = self.on_road(self.frame(pos), 6.0)
+        if here is None:
+            return False
+        s.pop("fetching", None)
+        found = [f for f in (self.to_fetch(tick, pos, v, here) for v in self.vehicles(reads)) if f]
+        if not found:
+            return False
+        _, long, there, v = min(found, key=lambda f: f[:3])
+        s["fetched"][v.handle] = tick
+        s.get("board_bad", {}).pop(v.handle, None)
+        # (by the road's places to the one nearest it, and only from there straight to it)
+        road, q = level4.ROAD, self.frame(v.place)
+        a, b = min(((road[k - 1], road[k]) for k in range(max(1, there), min(len(road), there + 2))),
+                   key=lambda ab: off_line(ab[0], ab[1], q)[0])
+        k = max(0.0, min(1.0, off_line(a, b, q)[1]))
+        last = tuple(m + k * (n - m) for m, n in zip(a, b))
+        s["return"] = [self.unframe(q) + (q[2] + s["origin"][2],) for q in road[there:here + 1][::-1] + (last,)]
+        s["return_from"], s["fetching"] = tick + 900, v.handle          # (1,800 ticks in all for a walk of this length)
+        self.log("t%d back along the road for the vehicle of kind %d at %s, %.0f of road" % (
+            tick, v.kind, self.where(v.place), long))
+        return True
+
+    @staticmethod
+    def on_road(q, most):
+        """The index of the road's place nearest to one, or None where the road is more than most off."""
+        road = level4.ROAD
+        k = min(range(len(road)), key=lambda k: flat(road[k], q) + 4.0 * abs(road[k][2] - q[2]))
+        off = min(off_line(road[j - 1], road[j], q)[0] for j in range(max(1, k), min(len(road), k + 2)))
+        return k if off <= most and abs(road[k][2] - q[2]) <= 2.0 else None
+
+    def to_fetch(self, tick, pos, v, here):
+        """A vehicle worth going back for, as (whether it has not carried the unit, the road to it, the road's place
+        there, itself), or None."""
+        s, road = self.s, level4.ROAD
+        there, new = self.on_road(self.frame(v.place), 4.0), v.handle not in s.get("ridden", ())
+        if there is None or there > here or flat(v.place, pos) <= 2.2 or v.up <= 0.5 or v.speed >= MOVES or \
+                v.handle in s.get("refused", ()) or \
+                tick - AGAIN <= s.setdefault("fetched", {}).get(v.handle, -10000) <= tick or new and \
+                v.handle in s.get("board_bad", {}):
+            return None
+        long = sum(flat(road[k - 1], road[k]) for k in range(there + 1, here + 1))
+        return (new, long, there, v) if long <= level4.RIDE_BACK else None

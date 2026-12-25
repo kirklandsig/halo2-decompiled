@@ -1,94 +1,48 @@
-/* port/window/window.c: the port's window, the part both hosts share. The
-   graphics device hands each presented frame to port_window_present
-   (window.h); with HALO2_PORT_WINDOW=1 the first frame opens a window of
-   its size (times HALO2_PORT_WINDOW_SCALE) through the host's backend
-   (Linux, window_library.c: the window library, loaded at run time;
-   Windows, window_system.c: the system's own window calls), and the
-   keyboard and mouse are plugged into the game as a gamepad through the
-   runtime's slots (port/runtime/host_input.h). Without the switch nothing is
-   loaded and the call returns at once; without the library or without a
-   display one line on the standard error says so and the run goes on as
-   before. Either way the window's state at the first frame also goes to
-   the file HALO2_PORT_WINDOW_STATE_FILE names, when one is named, so a
-   script that runs the game (demo.py) can tell at once whether the window
-   opened (port_window_state_write).
+/* port/window/window.c: the port's window on every system: its life from the
+   first frame to the close, the frames shown in it, and the player's keyboard
+   and mouse on their way into the game. Three subjects have files of their own:
+   which key drives what (window_map.c), the picture's place and its drawing
+   (window_draw.c) and keys played by a script (window_script.c). README.md says
+   what a player sees of all of it.
 
-   The keyboard and mouse as a gamepad. The game reads a gamepad's state
-   in its own terms (port/runtime/README.md, "Gamepads"): eight analog
-   buttons 0-255 (A, B, X, Y, black, white, the triggers), eight digital
-   bits (the pad's four directions, start, back, the two stick presses)
-   and two sticks, -32768 to 32767, up and right positive. A map names,
-   for each of the gamepad's elements, the keys and mouse inputs that
-   drive it (README.md, "The map"): a key or button held is the analog
-   button at 255, the bit set, or a stick half at its end; the mouse's
-   motion is the right stick, its speed scaled by HALO2_PORT_WINDOW_MOUSE
-   and started past the game's own dead zone (9000 on each axis:
-   input_gamepads.cpp's input_thumbstick_dead_zone), so the slowest motion
-   already turns. With HALO2_PORT_WINDOW_MOUSE_AIM=1 the motion is no stick
-   but an angle that the view turns by (port_window_mouse_turn, for
-   mouse_look.cpp). One more element is the window's own, since a key has
-   no part push: walk, a key that while held makes the left stick's keys
-   push it part of the way (HALO2_PORT_WINDOW_WALK, half the travel the
-   game sees by default; left shift in the default map), so a player can
-   walk as well as run. The state goes to the runtime just before each of the
-   game's reads of the window's port (port_gamepad_port_calls, a call for
-   that port alone, so a gamepad backend's own call stays in place) and
-   after each frame's events. A key or button pressed and let go again
-   between two hand-overs still reads as held at the next one, so a tap
-   shorter than a frame reaches the game, and the second of two at the read
-   after the next (port_window_pressed); and in a level what a read had is
-   kept until one of the game's updates has seen it, as a picture may have
-   none (port_window_kept). A
-   gamepad script of the runtime's keeps its port: the window takes the
-   next one (port_window_script_port: the runtime's
-   port_gamepad_script_port, whose port its port_gamepad_claim leaves
-   free).
+   The window. The graphics device hands each presented frame to
+   port_window_present (window.h). With HALO2_PORT_WINDOW=1 the first one opens a
+   window of the frame's size times HALO2_PORT_WINDOW_SCALE through the system's
+   backend (window_backend.h): window_library.c on Linux, window_system.c on
+   Windows. Without the setting nothing is loaded and the call returns at once.
+   With no library or no display one line of the log says so, and the run goes on
+   without a window. The file of HALO2_PORT_WINDOW_STATE_FILE tells a script that
+   runs the game which of the two it was (port_window_state_write).
 
-   The picture. The window can be resized by the player and switched to
-   full screen (HALO2_PORT_WINDOW_FULLSCREEN=1 at the start; the key F11,
-   HALO2_PORT_WINDOW_FULLSCREEN_KEY, or Alt+Enter at any time). The frame
-   keeps its shape, or is shown a third wider with HALO2_PORT_WIDESCREEN=1,
-   with which the game draws for a wide screen (runtime/console.c): it is
-   drawn as the largest picture of that shape the window's inside holds
-   (HALO2_PORT_WINDOW_FIT=whole: the largest whole multiple of the frame),
-   centred, by the nearest pixel, with black bars round it
-   (port_window_fit, port_window_draw); HALO2_PORT_WINDOW_FILTER=linear or
-   sharp blends the frame's pixels where the picture is not a whole
-   multiple of the frame (port_window_smoothing, port_window_draw_smooth).
-   A change of the window's size seen in a frame's events shows that frame
-   again at once. HALO2_PORT_WINDOW_VSYNC=1 asks the backend to wait for
-   the display's refresh as it hands each drawn frame over (README.md,
-   "Waiting for the display's refresh"): the library's renderer can, the
-   window's surface and the system's own calls cannot (each says so once);
-   the time of that hand-over is counted apart (port_window_on_waited).
+   The keyboard and the mouse are a gamepad in a port of the runtime's
+   (port/runtime/host_input.h), since the game reads nothing else. Its state goes
+   to the runtime just before each of the game's reads of that port, and after a
+   frame's events where the game does not read (port_window_give_state):
 
-   Threads. The backends' calls are made on the thread that presents (the
-   window belongs to it). The runtime's call before a read may come on
-   another thread: it then gives the state the last frame's events made;
-   on the presenting thread it takes the waiting events first. On Windows
-   the window has a thread of its own (window_system.c,
-   HALO2_PORT_WINDOW_THREAD): its events then come from that thread as they
-   happen, under the lock, and the frames and the reads find them made.
+   - a key held is a button at its end, a bit, or a stick pushed to one side;
+   - the mouse's speed is the right stick, from just past the game's own dead
+     zone on (9000 on each axis: input_gamepads.cpp's input_thumbstick_dead_zone),
+     so the slowest motion already turns; or, with HALO2_PORT_WINDOW_MOUSE_AIM=1,
+     its motion is an angle that the view turns by (port_window_mouse_turn, for
+     mouse_look.cpp);
+   - a tap shorter than a frame still reaches one read, and the second of two the
+     read after the next (port_window_pressed);
+   - in a level, what a read had stays until one of the game's updates has seen
+     it, since a picture may have none (port_window_kept).
 
-   The window's own cost. The time spent inside the window's calls is
-   added up by part (opening, showing a frame, a frame's events, the call
-   before a read), so a frame rate measurement can leave the window out:
-   port_window_read_status gives the sums, and HALO2_PORT_WINDOW_COUNTS=N
-   prints them every N frames (README.md, "The window's own cost"), with
-   a line that tells the frame itself: when it came, how many of its
-   pixels are not black and a checksum of its colours, so a run's log
-   shows which screen the game was at and two runs' frames can be
-   compared without a picture kept (port_window_frame_summary); and a
-   line that tells how long the window went unanswered: the longest
-   stretch between two takings of its events, and the stretches of half
-   a second or more (README.md, "Answered within a long frame").
+   A gamepad script of the runtime's keeps its port, and the window takes the
+   next one (port_gamepad_script_port).
 
-   A scripted keyboard and mouse. HALO2_PORT_WINDOW_KEY_SCRIPT names a
-   file of timed key and mouse steps, which the window plays through the
-   calls its backends make for real keys, so a run with nobody at the
-   keyboard still goes through the map, the taps and the window's port
-   (port_window_key_script_run; README.md, "A scripted keyboard and
-   mouse"). */
+   Threads. The backends' calls are made on the thread that presents, since the
+   window belongs to it. A read on that thread takes the waiting events first; on
+   another one it gives the state that the last frame's events made. On Windows
+   the window has a thread of its own (window_system.c, HALO2_PORT_WINDOW_THREAD):
+   its events come from there as they happen, under the lock.
+
+   The window's own cost is added up by part, so that a measurement of the
+   frame rate can leave the window out: port_window_read_status gives the sums,
+   and HALO2_PORT_WINDOW_COUNTS=N prints them every N frames (README.md, "The
+   window's own cost"). */
 
 #ifdef _WIN32
 #include <pthread.h> /* the runtime's host layer (port/runtime/windows) */
@@ -108,7 +62,7 @@
 #endif
 
 #include "window.h"
-#include "window_backend.h"
+#include "window_parts.h"
 #include "../runtime/host_input.h"
 #include "../runtime/host_faults.h"
 #include "../runtime/host_player.h"
@@ -131,6 +85,18 @@ const char *port_window_setting(const char *name)
 	return value && *value ? value : NULL;
 }
 
+int port_window_setting_is_on(const char *name, const char *otherwise)
+{
+	const char *value = port_window_setting(name);
+	char note[160];
+	if (value && strcmp(value, "0") != 0 && strcmp(value, "1") != 0)
+	{
+		snprintf(note, sizeof(note), "%s is not 0 or 1; %s", name, otherwise);
+		port_window_note(note);
+	}
+	return value && strcmp(value, "1") == 0;
+}
+
 /* ---- notes ---- */
 
 static pthread_mutex_t port_window_note_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -140,18 +106,18 @@ void port_window_note(const char *text)
 	/* each different text once. The last 32 are kept: a map can bring any
 	   number of its own, and a text said for each frame must still be known
 	   after them */
-	static const char *said[32];
+	static char *said[32];
 	static unsigned count;
 	unsigned i;
 	int again = 0;
-	if (!text)
-		return;
 	pthread_mutex_lock(&port_window_note_lock);
 	for (i = 0; i < 32 && said[i]; i++)
-		if (said[i] == text || strcmp(said[i], text) == 0)
-			again = 1;
+		again |= strcmp(said[i], text) == 0;
 	if (!again)
-		said[count++ % 32] = text;
+	{
+		free(said[count % 32]);
+		said[count++ % 32] = strdup(text);
+	}
 	pthread_mutex_unlock(&port_window_note_lock);
 	if (!again)
 	{
@@ -160,33 +126,7 @@ void port_window_note(const char *text)
 	}
 }
 
-/* ---- the map ---- */
-
-/* the gamepad's elements, in the names of the gamepad map lines of the
-   runtime's backend (port/runtime/README.md, "Maps for pads with another
-   layout"); rightshoulder is black and leftshoulder white, as there */
-enum
-{
-	PORT_WINDOW_A, PORT_WINDOW_B, PORT_WINDOW_X, PORT_WINDOW_Y, PORT_WINDOW_BLACK, PORT_WINDOW_WHITE,
-	PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_RIGHT_TRIGGER, /* analog buttons 0-7 */
-	PORT_WINDOW_DPAD_UP, PORT_WINDOW_DPAD_DOWN, PORT_WINDOW_DPAD_LEFT, PORT_WINDOW_DPAD_RIGHT, PORT_WINDOW_START,
-	PORT_WINDOW_BACK, PORT_WINDOW_LEFT_THUMB, PORT_WINDOW_RIGHT_THUMB, /* digital bits 0x01-0x80 */
-	PORT_WINDOW_HALVES, /* +leftx, -leftx, +lefty, -lefty, +rightx, -rightx, +righty, -righty */
-	PORT_WINDOW_AXES = PORT_WINDOW_HALVES + 8, /* leftx, lefty, rightx, righty */
-	PORT_WINDOW_RIGHT_STICK = PORT_WINDOW_AXES + 2,
-	/* the window's own element, which a gamepad line has not: a key that,
-	   while held, makes the left stick's keys push it part of the way */
-	PORT_WINDOW_WALK = PORT_WINDOW_AXES + 4,
-	PORT_WINDOW_ELEMENTS
-};
-
-static const char *const port_window_elements[PORT_WINDOW_ELEMENTS] = {
-	"a", "b", "x", "y", "rightshoulder", "leftshoulder", "lefttrigger", "righttrigger",
-	"dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "rightstick",
-	"+leftx", "-leftx", "+lefty", "-lefty", "+rightx", "-rightx", "+righty", "-righty",
-	"leftx", "lefty", "rightx", "righty", "walk"};
-
-enum { PORT_WINDOW_KEY, PORT_WINDOW_BUTTON, PORT_WINDOW_WHEEL, PORT_WINDOW_MOTION };
+/* ---- the state ---- */
 
 /* what the game's reads had last, kept until an update has seen it
    (port_window_kept) */
@@ -210,250 +150,6 @@ struct port_window_press
 	unsigned char shown;   /* as the last hand-over has it */
 	unsigned char paid;    /* that hand-over shows a waiting press */
 };
-
-struct port_window_binding
-{
-	unsigned char element;
-	unsigned char kind;
-	unsigned short code;   /* the key's position; the button 1-5; the wheel 1 up, 2 down; the axis 0 x, 1 y */
-	unsigned char reversed;
-};
-
-#define PORT_WINDOW_BINDINGS 128
-
-/* the keys by name: the USB HID keyboard usage of each */
-struct port_window_key_name
-{
-	const char *name;
-	unsigned short key;
-};
-
-static const struct port_window_key_name port_window_key_names[] = {
-	{"enter", 40}, {"return", 40}, {"escape", 41}, {"backspace", 42}, {"tab", 43}, {"space", 44},
-	{"minus", 45}, {"equals", 46}, {"leftbracket", 47}, {"rightbracket", 48}, {"backslash", 49},
-	{"semicolon", 51}, {"apostrophe", 52}, {"grave", 53}, {"comma", 54}, {"period", 55}, {"slash", 56},
-	{"capslock", 57}, {"printscreen", 70}, {"scrolllock", 71}, {"pause", 72}, {"insert", 73},
-	{"home", 74}, {"pageup", 75}, {"delete", 76}, {"end", 77}, {"pagedown", 78}, {"right", 79},
-	{"left", 80}, {"down", 81}, {"up", 82}, {"numlock", 83}, {"kp_divide", 84}, {"kp_multiply", 85},
-	{"kp_minus", 86}, {"kp_plus", 87}, {"kp_enter", 88}, {"kp_period", 99}, {"lctrl", 224},
-	{"lshift", 225}, {"lalt", 226}, {"lgui", 227}, {"rctrl", 228}, {"rshift", 229}, {"ralt", 230},
-	{"rgui", 231}};
-
-/* the default map, in the map's own form (README.md shows it) */
-static const char port_window_default_map[] =
-	"keyboard,default,"
-	"a:space,a:enter,b:q,b:backspace,x:e,x:r,y:1,y:wheelup,y:wheeldown,"
-	"rightshoulder:g,leftshoulder:f,lefttrigger:mouseright,righttrigger:mouseleft,"
-	"dpup:up,dpdown:down,dpleft:left,dpright:right,start:escape,back:tab,"
-	"leftstick:lctrl,leftstick:c,rightstick:mousemiddle,rightstick:z,"
-	"-lefty:w,+lefty:s,-leftx:a,+leftx:d,walk:lshift,"
-	"rightx:mousex,righty:mousey,-righty:i,+righty:k,-rightx:j,+rightx:l,";
-
-static int port_window_lower(int c)
-{
-	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
-}
-
-/* the length of text before its first character among stops (or its
-   end); the Windows host layer has no strcspn */
-static size_t port_window_until(const char *text, const char *stops)
-{
-	size_t length = 0;
-	while (text[length] && !strchr(stops, text[length]))
-		length++;
-	return length;
-}
-
-/* text equal to a name, without regard to case */
-static int port_window_named(const char *text, size_t length, const char *name)
-{
-	size_t i;
-	for (i = 0; i < length; i++)
-		if (!name[i] || port_window_lower((unsigned char)text[i]) != name[i])
-			return 0;
-	return name[length] == 0;
-}
-
-static int port_window_number(const char *text, size_t length, unsigned limit, unsigned *out)
-{
-	unsigned value = 0;
-	size_t i;
-	if (!length || length > 4)
-		return 0;
-	for (i = 0; i < length; i++)
-	{
-		if (text[i] < '0' || text[i] > '9')
-			return 0;
-		value = value * 10 + (unsigned)(text[i] - '0');
-	}
-	if (value >= limit)
-		return 0;
-	*out = value;
-	return 1;
-}
-
-/* a binding's source from its text: 1, or 0 when the text names none */
-static int port_window_source(const char *text, size_t length, struct port_window_binding *out)
-{
-	size_t i;
-	unsigned value;
-	out->reversed = 0;
-	if (length > 1 && text[length - 1] == '~')
-	{
-		out->reversed = 1;
-		length--;
-	}
-	if (port_window_named(text, length, "mousex") || port_window_named(text, length, "mousey"))
-	{
-		out->kind = PORT_WINDOW_MOTION;
-		out->code = port_window_lower((unsigned char)text[5]) == 'x' ? 0 : 1;
-		return 1;
-	}
-	if (out->reversed)
-		return 0; /* only an axis turns round */
-	if (port_window_named(text, length, "wheelup") || port_window_named(text, length, "wheeldown"))
-	{
-		out->kind = PORT_WINDOW_WHEEL;
-		out->code = port_window_lower((unsigned char)text[5]) == 'u' ? 1 : 2;
-		return 1;
-	}
-	out->kind = PORT_WINDOW_BUTTON;
-	if (port_window_named(text, length, "mouseleft"))
-		return out->code = 1, 1;
-	if (port_window_named(text, length, "mousemiddle"))
-		return out->code = 2, 1;
-	if (port_window_named(text, length, "mouseright"))
-		return out->code = 3, 1;
-	if (length == 6 && port_window_named(text, 5, "mouse") && (text[5] == '4' || text[5] == '5'))
-		return out->code = (unsigned short)(text[5] - '0'), 1;
-	out->kind = PORT_WINDOW_KEY;
-	if (length == 1)
-	{
-		int c = port_window_lower((unsigned char)text[0]);
-		if (c >= 'a' && c <= 'z')
-			return out->code = (unsigned short)(4 + c - 'a'), 1;
-		if (c >= '1' && c <= '9')
-			return out->code = (unsigned short)(30 + c - '1'), 1;
-		if (c == '0')
-			return out->code = 39, 1;
-	}
-	if ((length == 2 || length == 3) && port_window_lower((unsigned char)text[0]) == 'f' &&
-		port_window_number(text + 1, length - 1, 13, &value) && value >= 1)
-		return out->code = (unsigned short)(58 + value - 1), 1;
-	if (length == 3 && port_window_named(text, 2, "kp") && text[2] >= '0' && text[2] <= '9')
-		return out->code = (unsigned short)(text[2] == '0' ? 98 : 89 + text[2] - '1'), 1;
-	if (length > 3 && port_window_named(text, 3, "key") && port_window_number(text + 3, length - 3, PORT_WINDOW_KEYS, &value))
-		return out->code = (unsigned short)value, 1;
-	for (i = 0; i < sizeof(port_window_key_names) / sizeof(port_window_key_names[0]); i++)
-		if (port_window_named(text, length, port_window_key_names[i].name))
-			return out->code = port_window_key_names[i].key, 1;
-	return 0;
-}
-
-/* one map line's bindings: the number read, or -1 when the line is not
-   a keyboard line for this host (left alone, as a gamepad line is) */
-static int port_window_parse_line(const char *line, struct port_window_binding *bindings, char *name, size_t room,
-	int report)
-{
-	const char *at = line, *end;
-	int field = 0, count = 0;
-	char note[200];
-	/* the mark some editors put at the start of a file (UTF-8's) */
-	if (strncmp(at, "\xef\xbb\xbf", 3) == 0)
-		at += 3;
-	while (*at == ' ' || *at == '\t')
-		at++;
-	if (*at == '#' || *at == 0)
-		return -1;
-	/* the platform first: a line for another host is not this host's */
-	{
-		const char *platform = strstr(line, "platform:");
-		if (platform)
-		{
-			const char *value = platform + 9;
-			size_t length = port_window_until(value, ",\r\n");
-#ifdef _WIN32
-			if (!port_window_named(value, length, "windows"))
-#else
-			if (!port_window_named(value, length, "linux"))
-#endif
-				return -1;
-		}
-	}
-	for (;; at = end + 1, field++)
-	{
-		size_t length;
-		const char *colon;
-		end = at + port_window_until(at, ",\r\n");
-		length = (size_t)(end - at);
-		while (length && (at[0] == ' ' || at[0] == '\t'))
-			at++, length--;
-		while (length && (at[length - 1] == ' ' || at[length - 1] == '\t'))
-			length--;
-		if (field == 0)
-		{
-			if (!port_window_named(at, length, "keyboard"))
-				return -1;
-		}
-		else if (field == 1)
-		{
-			size_t take = length < room - 1 ? length : room - 1;
-			memcpy(name, at, take);
-			name[take] = 0;
-		}
-		else if (length)
-		{
-			struct port_window_binding binding;
-			unsigned element;
-			colon = at;
-			while (colon < at + length && *colon != ':')
-				colon++;
-			if (colon == at + length)
-			{
-				if (report)
-				{
-					snprintf(note, sizeof(note), "map: \"%.*s\" has no colon; left out. Write element:key, as in a:space",
-						(int)length, at);
-					port_window_note(strdup(note));
-				}
-			}
-			else if (port_window_named(at, (size_t)(colon - at), "platform"))
-				;
-			else
-			{
-				size_t element_length = (size_t)(colon - at);
-				for (element = 0; element < PORT_WINDOW_ELEMENTS; element++)
-					if (port_window_named(at, element_length, port_window_elements[element]))
-						break;
-				if (element == PORT_WINDOW_ELEMENTS ||
-					!port_window_source(colon + 1, length - element_length - 1, &binding) ||
-					(element >= PORT_WINDOW_AXES && element < PORT_WINDOW_WALK) != (binding.kind == PORT_WINDOW_MOTION))
-				{
-					/* an element the console's pad has not (guide, paddles,
-					   touchpad), a source not known, or a key on a whole axis
-					   (its halves take keys) or the mouse's motion on a button */
-					if (report)
-					{
-						snprintf(note, sizeof(note), "map: \"%.*s\" binds nothing the window knows; left out. "
-							"port/window/README.md lists the names",
-							(int)length, at);
-						port_window_note(strdup(note));
-					}
-				}
-				else if (count < PORT_WINDOW_BINDINGS)
-				{
-					binding.element = (unsigned char)element;
-					bindings[count++] = binding;
-				}
-			}
-		}
-		if (*end != ',')
-			break;
-	}
-	return count;
-}
-
-/* ---- the state ---- */
 
 #ifdef _WIN32
 typedef unsigned long port_window_thread;
@@ -489,18 +185,14 @@ static struct
 	   window opens; the free room the backend told (0 when not known) */
 	int scale_auto;
 	unsigned opening_width, opening_height, free_width, free_height;
-	/* the picture: the fit (0 any size, 1 whole multiples), the shape asked
-	   for (0 the frame's own), the last picture, full screen, the window's
-	   key for it, a switch asked for by a key, a redraw asked for by the
-	   window's events, and the counts */
-	int fit_whole, fullscreen, fullscreen_at_start, switch_asked, redraw;
-	/* HALO2_PORT_WINDOW_FILTER: PORT_WINDOW_NEAREST, _LINEAR or _SHARP */
-	int filter;
+	/* full screen, the window's key for it, a switch asked for by a key, a
+	   redraw asked for by the window's events, the last picture's place, and
+	   the counts */
+	int fullscreen, fullscreen_at_start, switch_asked, redraw;
 	/* HALO2_PORT_WINDOW_VSYNC: the wait for the display's refresh asked
 	   for; the backend's drawing waits now (port_window_on_refresh_wait),
 	   at the rate in hertz it told (0: not known) */
 	int refresh_wanted, refresh_wait, refresh_hertz;
-	int wide; /* HALO2_PORT_WIDESCREEN */
 	unsigned fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
@@ -561,9 +253,7 @@ static struct
 	   the map's walk key is held, as the part of the stick's travel the
 	   game sees past its own dead zone (above 0, up to 1) */
 	double walk;
-	struct port_window_binding bindings[PORT_WINDOW_BINDINGS];
-	int binding_count;
-	char map_name[64];
+	struct port_window_map map;
 	char describe[96];
 	/* HALO2_PORT_WINDOW_TITLE_RATE: the game's frame rate in the title,
 	   once a second (port_window_title_rate): asked for; when the title
@@ -639,6 +329,13 @@ static double port_window_now(void)
 	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
+/* the keys the window takes for itself (USB HID usages): F11, which a setting
+   can change, and Enter and the keypad's Enter with one of the two Alt keys */
+#define PORT_WINDOW_F11 68
+#define PORT_WINDOW_ENTER 40
+#define PORT_WINDOW_KEYPAD_ENTER 88
+#define PORT_WINDOW_LEFT_ALT 226
+#define PORT_WINDOW_RIGHT_ALT 230
 /* the game's thumbstick dead zone (input_gamepads.cpp), on each axis */
 #define PORT_WINDOW_DEAD_ZONE 9000
 /* mouse speed, in pixels a second, that takes the stick to its end at
@@ -765,7 +462,8 @@ static void port_window_keep_note(struct port_window_keep *keep, int shown, cons
 	}
 }
 
-/* whether a key or button is shown as held at this hand-over (lock held).
+/* whether a key or button is shown as held at this hand-over, in its press
+   (lock held).
    seen: the game has read the last one, so what that showed is over; away:
    the game had read nothing for over a second before that (a level's
    loading), and of all that was pressed one press is left.
@@ -775,7 +473,7 @@ static void port_window_keep_note(struct port_window_keep *keep, int shown, cons
    would take the second press for the first one still held, so the key is
    shown let go for one read first, as it was. ticks: null for a hand-over
    that is not a read's */
-static int port_window_shown(struct port_window_press *press, int seen, int away, const struct port_window_ticks *ticks)
+static void port_window_shown(struct port_window_press *press, int seen, int away, const struct port_window_ticks *ticks)
 {
 	if (seen)
 		port_window_press_read(press);
@@ -793,7 +491,6 @@ static int port_window_shown(struct port_window_press *press, int seen, int away
 	}
 	if (ticks)
 		port_window_keep_note(&press->keep, press->shown, ticks);
-	return press->shown;
 }
 
 /* A film has begun, or the loading behind one is over: the presses that were
@@ -817,54 +514,21 @@ static void port_window_forget(void)
 	port_window.wheel_keep.reads = 0;
 }
 
-/* the gamepad state from the keys, buttons, wheel and mouse (lock held);
-   each call is one hand-over to the runtime (the wheel's notch counts
-   them). from_read: the hand-over is the one just before a read of the
-   game's, which takes the state at once; otherwise it follows a frame's
-   events and the state stays in the runtime until the next hand-over.
-
-   A press (port_window_pressed) must reach one read of the game's. What a
-   hand-over shows holds until the game has read it: at once for a read's own
-   hand-over, later for a frame's (port_gamepad_state_read). In a frame of
-   more than half a second the events are taken again and again
-   (port_window_answer), and a tap that ended at the second of these
-   hand-overs never reached the game. The wheel's notch waits for the reads
-   the same way, so three notches in such a frame are three presses. */
-static void PORT_HOST_CALL port_window_before_read(int port);
-static void port_window_give_state(int from_read)
+/* the wheel at this hand-over: 1 a notch up, 2 a notch down, 0 at rest (lock
+   held). A notch is down for two of the game's reads and up for one; seen and
+   ticks as port_window_shown has them */
+static int port_window_wheel_shown(int seen, const struct port_window_ticks *ticks)
 {
-	int down[PORT_WINDOW_AXES];
-	double axis[4] = {0, 0, 0, 0}, turn[2] = {0, 0};
-	unsigned short buttons = 0;
-	unsigned char analog[8];
-	unsigned char keys[PORT_WINDOW_KEYS], held[8];
-	int i, wheel = 0, walk = 0, seen, away, wheel_kept;
-	const double now = port_window_now();
-	struct port_window_ticks clock = {0, 0, now};
-	const struct port_window_ticks *ticks = from_read ? &clock : NULL;
-	if (port_window.port < 0)
-		return;
-	clock.runs = port_window_level_ticks(&clock.count);
-	port_window_forget();
-	/* whether the game has read what it was given last */
-	seen = port_window.given_to_read || port_gamepad_state_read(port_window.port);
-	port_window.given_to_read = from_read;
-	away = port_window.read_at > 0 && now - port_window.read_at > PORT_WINDOW_AWAY;
-	if (seen || from_read)
-		port_window.read_at = now;
-	for (i = 0; i < PORT_WINDOW_KEYS; i++)
-		keys[i] = (unsigned char)port_window_shown(&port_window.key_presses[i], seen, away, ticks);
-	for (i = 0; i < 8; i++)
-		held[i] = (unsigned char)port_window_shown(&port_window.button_presses[i], seen, away, ticks);
-	wheel_kept = ticks && port_window_kept(&port_window.wheel_keep, ticks);
+	const int kept = ticks && port_window_kept(&port_window.wheel_keep, ticks);
+	int wheel = 0;
 	if (seen && port_window.wheel_down_left)
 	{
-		if (port_window.wheel_down_left > 1 || !wheel_kept)
+		if (port_window.wheel_down_left > 1 || !kept)
 			port_window.wheel_down_left--;
 		if (port_window.wheel_down_left == 0)
 			port_window.wheel_up_left = 1;
 	}
-	else if (seen && port_window.wheel_up_left && !wheel_kept)
+	else if (seen && port_window.wheel_up_left && !kept)
 		port_window.wheel_up_left--;
 	if (!port_window.wheel_down_left && !port_window.wheel_up_left && port_window.wheel_waiting)
 	{
@@ -876,83 +540,134 @@ static void port_window_give_state(int from_read)
 		wheel = port_window.wheel_direction;
 	if (ticks)
 		port_window_keep_note(&port_window.wheel_keep, wheel, ticks);
-	memset(down, 0, sizeof(down));
-	for (i = 0; i < port_window.binding_count; i++)
+	return wheel;
+}
+
+/* what the map makes of the keys, the mouse and the wheel at a hand-over */
+struct port_window_pad
+{
+	int down[PORT_WINDOW_ELEMENTS]; /* the buttons, the sticks' sides, the walk key */
+	double axis[4];                 /* the mouse as a stick, y down */
+	double turn[2];                 /* and as a turn of the view itself, right and down */
+};
+
+/* one of the map's bindings (lock held) */
+static void port_window_bind(const struct port_window_binding *binding, int wheel, struct port_window_pad *pad)
+{
+	const struct port_window_input *input = &binding->input;
+	const double way = input->reversed ? -1.0 : 1.0;
+	switch (input->kind)
 	{
-		const struct port_window_binding *b = &port_window.bindings[i];
-		int on = 0;
-		switch (b->kind)
-		{
-		case PORT_WINDOW_KEY:
-			on = keys[b->code];
-			break;
-		case PORT_WINDOW_BUTTON:
-			on = held[b->code & 7];
-			break;
-		case PORT_WINDOW_WHEEL:
-			on = wheel == b->code;
-			break;
-		case PORT_WINDOW_MOTION:
-			if (port_window.mouse_aims && b->element >= PORT_WINDOW_RIGHT_STICK)
-				turn[b->element - PORT_WINDOW_RIGHT_STICK] += (b->code ? port_window.moved_y : port_window.moved_x) *
-					(b->reversed ? -1.0 : 1.0);
-			else
-				axis[b->element - PORT_WINDOW_AXES] += (b->code ? port_window.mouse_y : port_window.mouse_x) *
-					(b->reversed ? -1.0 : 1.0);
-			break;
-		}
-		if (on && b->element < PORT_WINDOW_AXES)
-			down[b->element] = 1;
-		else if (on && b->element == PORT_WINDOW_WALK)
-			walk = 1;
+	case PORT_WINDOW_KEY:
+		pad->down[binding->element] |= port_window.key_presses[input->code].shown;
+		break;
+	case PORT_WINDOW_BUTTON:
+		pad->down[binding->element] |= port_window.button_presses[input->code].shown;
+		break;
+	case PORT_WINDOW_WHEEL:
+		pad->down[binding->element] |= wheel == input->code;
+		break;
+	case PORT_WINDOW_MOTION:
+		if (port_window.mouse_aims && binding->element >= PORT_WINDOW_RIGHT_STICK)
+			pad->turn[binding->element - PORT_WINDOW_RIGHT_STICK] += way * (input->code ? port_window.moved_y : port_window.moved_x);
+		else
+			pad->axis[binding->element - PORT_WINDOW_AXES] += way * (input->code ? port_window.mouse_y : port_window.mouse_x);
+		break;
 	}
+}
+
+static void PORT_HOST_CALL port_window_before_read(int port);
+
+/* the pad to the runtime, in the game's own form (lock held) */
+static void port_window_hand_over(const struct port_window_pad *pad)
+{
+	/* The walk key is the left stick's alone: the right one's keys push it to
+	   its end, and the mouse gives it its part pushes. The game's y is up */
+	const int *side = &pad->down[PORT_WINDOW_HALVES];
+	const double walk = pad->down[PORT_WINDOW_WALK] ? port_window.walk : 1.0;
+	const short left_x = port_window_stick(side[0], side[1], pad->axis[0], walk);
+	const short left_y = port_window_stick(side[3], side[2], -pad->axis[1], walk);
+	const short right_x = port_window_stick(side[4], side[5], pad->axis[2], 1.0);
+	const short right_y = port_window_stick(side[7], side[6], -pad->axis[3], 1.0);
+	const int port = port_window.port;
+	unsigned short buttons = 0;
+	unsigned char analog[8];
+	int i, held = 0;
+	for (i = 0; i < 8; i++)
+	{
+		analog[i] = pad->down[i] ? 255 : 0;
+		if (pad->down[PORT_WINDOW_DPAD_UP + i])
+			buttons |= (unsigned short)(1u << i);
+	}
+	for (i = 0; i < PORT_WINDOW_AXES; i++)
+		held |= pad->down[i];
+	/* a player of its own, until all four ports are taken and one more gamepad
+	   comes: that one shares the keyboard's port */
+	if (!port_window.beside && !port_gamepad_lend)
+		port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+	else if (!port_window.beside && port_gamepad_lend(port, buttons, analog, left_x, left_y, right_x, right_y))
+	{
+		port_window.beside = 1;
+		port_window_note("four gamepads are plugged in: the last one and the keyboard are one player's");
+	}
+	if (!port_window.beside)
+		return;
+	/* beside the first gamepad. When that one was pulled out the game asks for
+	   it, and a key held now is the player's answer: the keyboard is in again,
+	   and the game reads the key. The mouse moved without a button is no answer:
+	   a bumped desk does that */
+	if (held && !port_gamepad_beside_there(port))
+		port_gamepad_port_calls(port, port_window_before_read);
+	if (held || port_gamepad_beside_there(port))
+		port_gamepad_beside(port, buttons, analog, left_x, left_y, right_x, right_y);
+}
+
+/* the gamepad state from the keys, buttons, wheel and mouse (lock held).
+   from_read: the hand-over is the one just before a read of the game's, which
+   takes the state at once; otherwise it follows a frame's events, and the state
+   stays in the runtime until the next hand-over.
+
+   A press (port_window_pressed) must reach one read of the game's. What a
+   hand-over shows holds until the game has read it: at once for a read's own
+   hand-over, later for a frame's (port_gamepad_state_read). In a frame of
+   more than half a second the events are taken again and again
+   (port_window_answer), and a tap that ended at the second of these
+   hand-overs never reached the game. The wheel's notch waits for the reads
+   the same way, so three notches in such a frame are three presses. */
+static void port_window_give_state(int from_read)
+{
+	const double now = port_window_now();
+	struct port_window_ticks clock = {0, 0, now};
+	const struct port_window_ticks *ticks = from_read ? &clock : NULL;
+	struct port_window_pad pad;
+	int i, wheel, seen, away;
+	if (port_window.port < 0)
+		return;
+	clock.runs = port_window_level_ticks(&clock.count);
+	port_window_forget();
+	/* whether the game has read what it was given last */
+	seen = port_window.given_to_read || port_gamepad_state_read(port_window.port);
+	port_window.given_to_read = from_read;
+	away = port_window.read_at > 0 && now - port_window.read_at > PORT_WINDOW_AWAY;
+	if (seen || from_read)
+		port_window.read_at = now;
+	for (i = 0; i < PORT_WINDOW_KEYS; i++)
+		port_window_shown(&port_window.key_presses[i], seen, away, ticks);
+	for (i = 0; i < 8; i++)
+		port_window_shown(&port_window.button_presses[i], seen, away, ticks);
+	wheel = port_window_wheel_shown(seen, ticks);
+	memset(&pad, 0, sizeof(pad));
+	for (i = 0; i < port_window.map.count; i++)
+		port_window_bind(&port_window.map.bindings[i], wheel, &pad);
 	/* a turn the game did not take is over: it was in a menu, or loading,
 	   and the view must not jump when it plays again */
 	if (from_read)
 	{
-		port_window.turn_x = turn[0];
-		port_window.turn_y = turn[1];
+		port_window.turn_x = pad.turn[0];
+		port_window.turn_y = pad.turn[1];
 		port_window.moved_x = port_window.moved_y = 0;
 	}
-	for (i = 0; i < 8; i++)
-		analog[i] = down[i] ? 255 : 0;
-	for (i = 0; i < 8; i++)
-		if (down[PORT_WINDOW_DPAD_UP + i])
-			buttons |= (unsigned short)(1u << i);
-	/* the lines' y is down positive, as on the device; the game's is up.
-	   The walk key is the left stick's alone: the right stick's keys keep
-	   its end (the mouse gives it its part pushes) */
-	{
-		double left = walk ? port_window.walk : 1.0;
-		short lx = port_window_stick(down[PORT_WINDOW_HALVES + 0], down[PORT_WINDOW_HALVES + 1], axis[0], left);
-		short ly = port_window_stick(down[PORT_WINDOW_HALVES + 3], down[PORT_WINDOW_HALVES + 2], -axis[1], left);
-		short rx = port_window_stick(down[PORT_WINDOW_HALVES + 4], down[PORT_WINDOW_HALVES + 5], axis[2], 1.0);
-		short ry = port_window_stick(down[PORT_WINDOW_HALVES + 7], down[PORT_WINDOW_HALVES + 6], -axis[3], 1.0);
-		/* a player of its own, until all four ports are taken and one more
-		   gamepad comes: that one shares the keyboard's port */
-		if (!port_window.beside && !port_gamepad_lend)
-			port_gamepad_set_state(port_window.port, buttons, analog, lx, ly, rx, ry);
-		else if (!port_window.beside && port_gamepad_lend(port_window.port, buttons, analog, lx, ly, rx, ry))
-		{
-			port_window.beside = 1;
-			port_window_note("four gamepads are plugged in: the last one and the keyboard are one player's");
-		}
-		if (port_window.beside)
-		{
-			/* beside the first gamepad. When that one was pulled out the
-			   game asks for it, and a key held now is the player's answer:
-			   the keyboard is in again, and the game reads the key. The
-			   mouse moved without a button is no answer: a bumped desk
-			   does that */
-			int held = 0;
-			for (i = 0; i < PORT_WINDOW_AXES; i++)
-				held = held || down[i];
-			if (held && !port_gamepad_beside_there(port_window.port))
-				port_gamepad_port_calls(port_window.port, port_window_before_read);
-			if (held || port_gamepad_beside_there(port_window.port))
-				port_gamepad_beside(port_window.port, buttons, analog, lx, ly, rx, ry);
-		}
-	}
+	port_window_hand_over(&pad);
 }
 
 /* the mouse's speed over the motion since the last sample, once that is
@@ -973,7 +688,6 @@ static void port_window_sample(double now)
    gone quiet (otherwise the read takes it). source: where they are taken
    (PORT_WINDOW_AT_..., window.h), for the events' parts */
 static void port_window_switch(int on);
-static int port_window_key_script_run(double at);
 
 /* a stretch this long between two takings of the events is counted
    (seconds): a window unanswered for some seconds is what a desktop calls
@@ -983,7 +697,8 @@ static int port_window_key_script_run(double at);
 static void port_window_events(int source)
 {
 	double now, state_from;
-	int switches, pump = 1;
+	unsigned long reads;
+	int switches, closed, pump = 1;
 	port_window.taking = source;
 	/* README.md "Where the events' time goes": a frame's
 	   events left to the game's next read, when the game reads the
@@ -1009,7 +724,11 @@ static void port_window_events(int source)
 	   very instant the speed is sampled at below, so a turn of the
 	   processor taken between the two (a busy host) changes no speed */
 	now = state_from = port_window_now();
-	if (port_window_key_script_run(now))
+	pthread_mutex_lock(&port_window_lock);
+	reads = port_window.reads;
+	closed = port_window.state == PORT_WINDOW_CLOSED;
+	pthread_mutex_unlock(&port_window_lock);
+	if (!closed && port_window_script_run(now - port_window.opened_at, reads))
 		state_from = port_window_now();
 	pthread_mutex_lock(&port_window_lock);
 	if (pump)
@@ -1102,13 +821,6 @@ void port_window_on_event(void)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
-/* the keys the window takes for itself: Enter and the keypad's Enter
-   (with Alt), and the two Alt keys (USB HID usages) */
-#define PORT_WINDOW_ENTER 40
-#define PORT_WINDOW_KEYPAD_ENTER 88
-#define PORT_WINDOW_LEFT_ALT 226
-#define PORT_WINDOW_RIGHT_ALT 230
-
 void port_window_on_message_time(unsigned milliseconds)
 {
 	pthread_mutex_lock(&port_window_lock);
@@ -1117,7 +829,7 @@ void port_window_on_message_time(unsigned milliseconds)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
-static void port_window_key(unsigned key, int down, int scripted)
+void port_window_key(unsigned key, int down, int scripted)
 {
 	if (key >= PORT_WINDOW_KEYS)
 		return;
@@ -1178,7 +890,7 @@ static int port_window_mouse_counts(int scripted)
 	return port_window.state != PORT_WINDOW_CLOSED && (port_window.focused || scripted);
 }
 
-static void port_window_button(unsigned button, int down, int scripted)
+void port_window_button(unsigned button, int down, int scripted)
 {
 	int again;
 	if (button >= 8)
@@ -1203,7 +915,7 @@ void port_window_on_button(unsigned button, int down)
 	port_window_button(button, down, 0);
 }
 
-static void port_window_moved(double dx, double dy, int scripted)
+void port_window_moved(double dx, double dy, int scripted)
 {
 	pthread_mutex_lock(&port_window_lock);
 	if (port_window_mouse_counts(scripted))
@@ -1239,7 +951,7 @@ void PORT_WINDOW_CALL port_window_mouse_turn(float *right, float *down)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
-static void port_window_wheel(int steps, int scripted)
+void port_window_wheel(int steps, int scripted)
 {
 	pthread_mutex_lock(&port_window_lock);
 	if (!port_window_mouse_counts(scripted))
@@ -1294,6 +1006,13 @@ static void port_window_let_go(void)
 	port_window.mouse_x = port_window.mouse_y = 0;
 	port_window.moved_x = port_window.moved_y = 0;
 	port_window.turn_x = port_window.turn_y = 0;
+}
+
+void port_window_all_up(void)
+{
+	pthread_mutex_lock(&port_window_lock);
+	port_window_let_go();
+	pthread_mutex_unlock(&port_window_lock);
 }
 
 /* the system's own loop begins or ends (window_backend.h) */
@@ -1404,600 +1123,6 @@ void port_window_on_close(void)
 		port_window_end();
 }
 
-/* ---- the scripted keyboard and mouse ----
-
-   HALO2_PORT_WINDOW_KEY_SCRIPT names a plain-text file of timed key and
-   mouse steps (README.md, "A scripted keyboard and mouse"), in the form of
-   the runtime's gamepad script (port/runtime/README.md, "A scripted
-   gamepad") with the map's key and mouse names in the buttons' place. It
-   is for a run with nobody at the keyboard (a headless run, a test) whose
-   input must still come the keyboard's way: through the map, the taps, the
-   mouse's speed and the window's own port. The steps are made on the
-   presenting thread at each taking of the window's events, after the
-   backend's own, through the calls a backend makes for a real key, button,
-   motion or wheel notch. One step a line, `#` starts a comment:
-
-       TIME press NAME [HOLD]   down at TIME, up HOLD later (default 0.5 s)
-       TIME down NAME           held from TIME
-       TIME up NAME
-       TIME tap NAME            down and up at once: one read of the game's
-       TIME mouse X Y           the mouse moving at X, Y pixels a second
-                                (right and down positive) until told again
-       TIME wheel up|down       a notch of the wheel
-       TIME release             every key and button up, the mouse still
-       TIME close               the window closed, as by its title bar
-
-   TIME is seconds after the window opened (`30`, `12.5`), or after the
-   step before when it starts with `+`; with an `r` after a whole number
-   it counts the game's reads of the window's port (`600r`: made just
-   before the read that follows the 600th, so that read sees it first;
-   `+3r`: three reads after the step before). HOLD is seconds or reads the
-   same way (`press space 4r`: down for exactly four reads). The steps are
-   made in the file's order, each when its time has come and the step
-   before it is made. A tap waits until the tap before it has been read
-   and let go (two reads), so two taps are two presses. */
-
-#define PORT_WINDOW_SCRIPT_STEPS 2048
-#define PORT_WINDOW_SCRIPT_HELD 32
-
-enum
-{
-	PORT_WINDOW_STEP_PRESS, PORT_WINDOW_STEP_DOWN, PORT_WINDOW_STEP_UP, PORT_WINDOW_STEP_TAP,
-	PORT_WINDOW_STEP_MOUSE, PORT_WINDOW_STEP_WHEEL, PORT_WINDOW_STEP_RELEASE, PORT_WINDOW_STEP_CLOSE
-};
-
-struct port_window_step
-{
-	unsigned char action, kind, relative, in_reads, hold_in_reads;
-	unsigned short code, line;
-	double at, hold, x, y;
-	char name[16];
-};
-
-struct port_window_held
-{
-	unsigned char kind, in_reads;
-	unsigned short code, line;
-	double at;
-	char name[16];
-};
-
-static struct
-{
-	struct port_window_step *steps;
-	int count, next, state; /* state: 0 not asked, 1 read, -1 the file not read */
-	/* followed (HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW=1): the file kept open,
-	   the lines read, when it was last looked at, and the steps made and
-	   forgotten to give new ones their place */
-	FILE *file;
-	int lines, before;
-	double looked_at;
-	unsigned long made, refused;
-	/* when the last step was made: seconds after the window opened, and
-	   the game's reads of the window's port by then */
-	double made_at;
-	unsigned long made_read;
-	/* the presses whose release is still to come */
-	struct port_window_held held[PORT_WINDOW_SCRIPT_HELD];
-	int held_count;
-	/* the reads when the last tap was made */
-	int tapped;
-	unsigned long tap_read;
-	/* the mouse's speed, and when its motion was last given */
-	double speed_x, speed_y, moved_at;
-} port_window_key_script;
-
-/* a number at the start of text, with an optional sign and fraction: the
-   characters it takes, 0 when there is none (the Windows host layer has
-   no strtod) */
-static size_t port_window_decimal(const char *text, double *out)
-{
-	size_t at = 0, digits = 0;
-	double value = 0, place = 0.1;
-	int negative = 0;
-	if (text[at] == '-' || text[at] == '+')
-		negative = text[at++] == '-';
-	for (; text[at] >= '0' && text[at] <= '9'; at++, digits++)
-		value = value * 10 + (text[at] - '0');
-	if (text[at] == '.')
-		for (at++; text[at] >= '0' && text[at] <= '9'; at++, digits++, place /= 10)
-			value += (text[at] - '0') * place;
-	if (!digits)
-		return 0;
-	*out = negative ? -value : value;
-	return at;
-}
-
-/* a time or a hold: seconds ("12.5"), or the game's reads ("600r", a
-   whole number); 1 when the word is one */
-static int port_window_script_time(const char *word, double *value, unsigned char *in_reads)
-{
-	size_t used = port_window_decimal(word, value);
-	if (!used || *value < 0 || word[0] == '+' || word[0] == '-')
-		return 0;
-	*in_reads = 0;
-	if (word[used] == 'r' && word[used + 1] == 0)
-	{
-		if (*value > 4294967295.0 || *value != (double)(unsigned long)*value)
-			return 0;
-		*in_reads = 1;
-		return 1;
-	}
-	return word[used] == 0;
-}
-
-/* one line of the script: 1 a step, 0 nothing (empty, a comment), -1 a
-   line that cannot be read (why says what) */
-static int port_window_script_line(char *line, int number, struct port_window_step *step, const char **why)
-{
-	char *words[6];
-	int count = 0;
-	char *at = line;
-	struct port_window_binding source;
-	memset(step, 0, sizeof(*step));
-	step->line = (unsigned short)number;
-	while (count < 6)
-	{
-		while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n')
-			at++;
-		if (!*at || *at == '#')
-			break;
-		words[count++] = at;
-		while (*at && *at != ' ' && *at != '\t' && *at != '\r' && *at != '\n' && *at != '#')
-			at++;
-		if (*at == '#')
-		{
-			*at = 0;
-			break;
-		}
-		if (*at)
-			*at++ = 0;
-	}
-	if (!count)
-		return 0;
-	*why = "the line needs a time and an action";
-	if (count < 2)
-		return -1;
-	*why = "the time is not seconds (12.5), reads (600r) or one of them after a +";
-	if (words[0][0] == '+')
-	{
-		step->relative = 1;
-		words[0]++;
-	}
-	if (!port_window_script_time(words[0], &step->at, &step->in_reads))
-		return -1;
-	*why = "the action is not press, down, up, tap, mouse, wheel, release or close";
-	if (strcmp(words[1], "press") == 0)
-		step->action = PORT_WINDOW_STEP_PRESS;
-	else if (strcmp(words[1], "down") == 0)
-		step->action = PORT_WINDOW_STEP_DOWN;
-	else if (strcmp(words[1], "up") == 0)
-		step->action = PORT_WINDOW_STEP_UP;
-	else if (strcmp(words[1], "tap") == 0)
-		step->action = PORT_WINDOW_STEP_TAP;
-	else if (strcmp(words[1], "mouse") == 0)
-		step->action = PORT_WINDOW_STEP_MOUSE;
-	else if (strcmp(words[1], "wheel") == 0)
-		step->action = PORT_WINDOW_STEP_WHEEL;
-	else if (strcmp(words[1], "release") == 0)
-		step->action = PORT_WINDOW_STEP_RELEASE;
-	else if (strcmp(words[1], "close") == 0)
-		step->action = PORT_WINDOW_STEP_CLOSE;
-	else
-		return -1;
-	switch (step->action)
-	{
-	case PORT_WINDOW_STEP_RELEASE:
-	case PORT_WINDOW_STEP_CLOSE:
-		*why = "release and close take no more words";
-		return count == 2 ? 1 : -1;
-	case PORT_WINDOW_STEP_WHEEL:
-		*why = "wheel takes up or down";
-		if (count != 3 || (strcmp(words[2], "up") != 0 && strcmp(words[2], "down") != 0))
-			return -1;
-		step->code = words[2][0] == 'u' ? 1 : 2;
-		return 1;
-	case PORT_WINDOW_STEP_MOUSE:
-	{
-		size_t used;
-		*why = "mouse takes two speeds in pixels a second, right and down";
-		if (count != 4)
-			return -1;
-		used = port_window_decimal(words[2], &step->x);
-		if (!used || words[2][used])
-			return -1;
-		used = port_window_decimal(words[3], &step->y);
-		if (!used || words[3][used])
-			return -1;
-		return 1;
-	}
-	default:
-		break;
-	}
-	*why = "the action needs the name of a key or of a mouse button, as the map names them";
-	if (count < 3 || !port_window_source(words[2], strlen(words[2]), &source) ||
-		(source.kind != PORT_WINDOW_KEY && source.kind != PORT_WINDOW_BUTTON))
-		return -1;
-	step->kind = source.kind;
-	step->code = source.code;
-	snprintf(step->name, sizeof(step->name), "%s", words[2]);
-	step->hold = 0.5;
-	if (step->action == PORT_WINDOW_STEP_PRESS && count == 4)
-	{
-		*why = "the hold is not seconds (3) or reads (4r), more than none";
-		if (!port_window_script_time(words[3], &step->hold, &step->hold_in_reads) || step->hold <= 0)
-			return -1;
-		return 1;
-	}
-	*why = "too many words";
-	return count == 3 ? 1 : -1;
-}
-
-/* the file's whole lines from where it was left. A line without its end is
-   taken at the end of a file read once; in a followed one somebody is still
-   writing it, and it is read when it is whole */
-static void port_window_key_script_lines(int follow)
-{
-	static char line[512];
-	for (;;)
-	{
-		struct port_window_step step;
-		const char *why = "";
-		const long at = follow ? ftell(port_window_key_script.file) : 0;
-		int kind;
-		if (!fgets(line, sizeof(line), port_window_key_script.file))
-			break;
-		if (follow && !strchr(line, '\n') && strlen(line) + 1 < sizeof(line))
-		{
-			fseek(port_window_key_script.file, at, SEEK_SET);
-			break;
-		}
-		kind = port_window_script_line(line, ++port_window_key_script.lines, &step, &why);
-		if (kind > 0 && port_window_key_script.count == PORT_WINDOW_SCRIPT_STEPS)
-		{
-			kind = -1;
-			why = "the script holds no more steps";
-		}
-		if (kind > 0)
-			port_window_key_script.steps[port_window_key_script.count++] = step;
-		else if (kind < 0)
-		{
-			port_window_key_script.refused++;
-			fprintf(stderr, "port window: key script: line %d left out: %s\n", port_window_key_script.lines, why);
-		}
-	}
-	/* (a move forgets that the end was met: what is written after it is seen
-	   at the next look) */
-	fseek(port_window_key_script.file, ftell(port_window_key_script.file), SEEK_SET);
-}
-
-/* a followed file's new lines, looked for twenty times a second. The steps
-   are read into the places of those made, once all of them are */
-static void port_window_key_script_more(double now)
-{
-	if (!port_window_key_script.file || now - port_window_key_script.looked_at < 0.05)
-		return;
-	port_window_key_script.looked_at = now;
-	if (port_window_key_script.next == port_window_key_script.count)
-	{
-		port_window_key_script.before += port_window_key_script.count;
-		port_window_key_script.count = port_window_key_script.next = 0;
-	}
-	port_window_key_script_lines(1);
-	fflush(stderr);
-}
-
-/* the script's file read, once, as the window opens */
-static void port_window_key_script_read(void)
-{
-	const char *path = port_window_setting("HALO2_PORT_WINDOW_KEY_SCRIPT");
-	const char *follow = port_window_setting("HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW");
-	char note[240];
-	FILE *file;
-	if (!path || port_window_key_script.state)
-		return;
-	file = fopen(path, "rb"); /* (the bytes as they are: a place in the file is asked for again) */
-	port_window_key_script.steps = file ? (struct port_window_step *)calloc(PORT_WINDOW_SCRIPT_STEPS,
-		sizeof(struct port_window_step)) : NULL;
-	if (!port_window_key_script.steps)
-	{
-		if (file)
-			fclose(file);
-		port_window_key_script.state = -1;
-		snprintf(note, sizeof(note), "key script: the file %.100s cannot be read; no key is scripted", path);
-		port_window_note(strdup(note));
-		return;
-	}
-	port_window_key_script.state = 1;
-	port_window_key_script.file = file;
-	port_window_key_script_lines(follow && strcmp(follow, "1") == 0);
-	if (!follow || strcmp(follow, "1") != 0)
-	{
-		fclose(file);
-		port_window_key_script.file = NULL;
-	}
-	fprintf(stderr, "port window: key script: %d steps read, %lu lines left out%s\n", port_window_key_script.count,
-		port_window_key_script.refused, port_window_key_script.file ? "; the file is followed" : "");
-	fflush(stderr);
-}
-
-static void port_window_script_input(int kind, unsigned code, int down)
-{
-	if (kind == PORT_WINDOW_KEY)
-		port_window_key(code, down, 1);
-	else
-		port_window_button(code, down, 1);
-}
-
-static void port_window_script_said(const struct port_window_step *step, int line, const char *name,
-	const char *what, double now, unsigned long reads)
-{
-	(void)step;
-	fprintf(stderr, "port window: key script: %.2f s (line %d, read %lu): %s%s%s\n", now, line, reads, name,
-		*name ? " " : "", what);
-	fflush(stderr);
-}
-
-/* the steps whose time has come (presenting thread, no lock held). at: the
-   instant this turn of the events samples the mouse's speed at; nonzero
-   when a script is running */
-static int port_window_key_script_run(double at)
-{
-	double now;
-	unsigned long reads;
-	int i;
-	if (port_window_key_script.state != 1)
-		return 0;
-	now = at - port_window.opened_at;
-	port_window_key_script_more(now);
-	if (!port_window_key_script.count && !port_window_key_script.before)
-		return 0;
-	pthread_mutex_lock(&port_window_lock);
-	reads = port_window.reads;
-	i = port_window.state == PORT_WINDOW_CLOSED;
-	pthread_mutex_unlock(&port_window_lock);
-	if (i)
-		return 0;
-	/* the mouse's motion since it was last given, as the backend's motion
-	   events add it up (in parts of a pixel too, so the speed the window
-	   measures is the script's and not a rounding of it) */
-	if (port_window_key_script.speed_x != 0 || port_window_key_script.speed_y != 0)
-	{
-		double elapsed = now - port_window_key_script.moved_at;
-		port_window_moved(port_window_key_script.speed_x * elapsed, port_window_key_script.speed_y * elapsed, 1);
-	}
-	port_window_key_script.moved_at = now;
-	for (;;)
-	{
-		int made = 0;
-		for (i = 0; i < port_window_key_script.held_count;)
-		{
-			struct port_window_held *held = &port_window_key_script.held[i];
-			if (held->in_reads ? (double)reads >= held->at : now >= held->at)
-			{
-				port_window_script_input(held->kind, held->code, 0);
-				port_window_script_said(NULL, held->line, held->name, "up", now, reads);
-				*held = port_window_key_script.held[--port_window_key_script.held_count];
-				made = 1;
-			}
-			else
-				i++;
-		}
-		if (port_window_key_script.next < port_window_key_script.count)
-		{
-			const struct port_window_step *step = &port_window_key_script.steps[port_window_key_script.next];
-			int due = step->in_reads ?
-				(double)reads >= (step->relative ? (double)port_window_key_script.made_read : 0.0) + step->at :
-				now >= (step->relative ? port_window_key_script.made_at : 0.0) + step->at;
-			/* a tap waits for the last tap's read and its release's */
-			if (due && step->action == PORT_WINDOW_STEP_TAP && port_window_key_script.tapped &&
-				reads < port_window_key_script.tap_read + 2)
-				due = 0;
-			if (due && step->action == PORT_WINDOW_STEP_PRESS &&
-				port_window_key_script.held_count == PORT_WINDOW_SCRIPT_HELD)
-				due = 0;
-			if (due)
-			{
-				switch (step->action)
-				{
-				case PORT_WINDOW_STEP_PRESS:
-				{
-					struct port_window_held *held = &port_window_key_script.held[port_window_key_script.held_count++];
-					held->kind = step->kind;
-					held->code = step->code;
-					held->line = step->line;
-					held->in_reads = step->hold_in_reads;
-					held->at = (step->hold_in_reads ? (double)reads : now) + step->hold;
-					memcpy(held->name, step->name, sizeof(held->name));
-					port_window_script_input(step->kind, step->code, 1);
-					port_window_script_said(step, step->line, step->name, "down", now, reads);
-					break;
-				}
-				case PORT_WINDOW_STEP_DOWN:
-					port_window_script_input(step->kind, step->code, 1);
-					port_window_script_said(step, step->line, step->name, "down (held)", now, reads);
-					break;
-				case PORT_WINDOW_STEP_UP:
-					for (i = 0; i < port_window_key_script.held_count;)
-						if (port_window_key_script.held[i].kind == step->kind &&
-							port_window_key_script.held[i].code == step->code)
-							port_window_key_script.held[i] = port_window_key_script.held[--port_window_key_script.held_count];
-						else
-							i++;
-					port_window_script_input(step->kind, step->code, 0);
-					port_window_script_said(step, step->line, step->name, "up", now, reads);
-					break;
-				case PORT_WINDOW_STEP_TAP:
-					port_window_script_input(step->kind, step->code, 1);
-					port_window_script_input(step->kind, step->code, 0);
-					port_window_key_script.tapped = 1;
-					port_window_key_script.tap_read = reads;
-					port_window_script_said(step, step->line, step->name, "tap (down for one read)", now, reads);
-					break;
-				case PORT_WINDOW_STEP_MOUSE:
-					port_window_key_script.speed_x = step->x;
-					port_window_key_script.speed_y = step->y;
-					{
-						char what[96];
-						snprintf(what, sizeof(what), "the mouse at %.0f, %.0f pixels a second", step->x, step->y);
-						port_window_script_said(step, step->line, "", what, now, reads);
-					}
-					break;
-				case PORT_WINDOW_STEP_WHEEL:
-					port_window_wheel(step->code == 1 ? 1 : -1, 1);
-					port_window_script_said(step, step->line, "", step->code == 1 ? "the wheel up a notch" :
-						"the wheel down a notch", now, reads);
-					break;
-				case PORT_WINDOW_STEP_CLOSE:
-					port_window_script_said(step, step->line, "", "the window closed", now, reads);
-					port_window_on_close();
-					break;
-				default:
-					pthread_mutex_lock(&port_window_lock);
-					port_window_let_go();
-					pthread_mutex_unlock(&port_window_lock);
-					port_window_key_script.held_count = 0;
-					port_window_key_script.speed_x = port_window_key_script.speed_y = 0;
-					port_window_script_said(step, step->line, "", "every key and button up, the mouse still", now,
-						reads);
-					break;
-				}
-				port_window_key_script.made_at = now;
-				port_window_key_script.made_read = reads;
-				port_window_key_script.next++;
-				pthread_mutex_lock(&port_window_lock);
-				port_window_key_script.made++;
-				pthread_mutex_unlock(&port_window_lock);
-				made = 1;
-				if (port_window_key_script.next == port_window_key_script.count && !port_window_key_script.file)
-				{
-					fprintf(stderr, "port window: key script: %.2f s: the last step is made (%d steps)\n", now,
-						port_window_key_script.count);
-					fflush(stderr);
-				}
-			}
-		}
-		if (!made)
-			break;
-	}
-	return 1;
-}
-
-/* ---- the picture ---- */
-
-/* the shape the frame is shown at: its own (square pixels), or a third
-   wider, as a wide television stretches it, 16:9 for the game's 640 x 480 */
-static void port_window_shape(unsigned frame_width, unsigned frame_height, unsigned *across, unsigned *down)
-{
-	*across = port_window.wide ? 4 * frame_width : frame_width;
-	*down = port_window.wide ? 3 * frame_height : frame_height;
-}
-
-/* the width of a picture of the shape across:down and the given height,
-   to the nearest pixel */
-static unsigned port_window_width_for(unsigned height, unsigned across, unsigned down)
-{
-	return (unsigned)(((unsigned long long)height * across * 2 + down) / (2ull * down));
-}
-
-void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_width, unsigned area_height,
-	struct port_window_picture *picture)
-{
-	unsigned across, down, width = 0, height = 0;
-	picture->area_width = area_width;
-	picture->area_height = area_height;
-	picture->x = picture->y = picture->width = picture->height = 0;
-	if (!frame_width || !frame_height || !area_width || !area_height)
-		return;
-	port_window_shape(frame_width, frame_height, &across, &down);
-	if (port_window.fit_whole)
-	{
-		/* the frame's height times the largest whole factor whose picture
-		   fits; none fits (an area smaller than the frame): any size */
-		unsigned factor = area_height / frame_height;
-		while (factor >= 1 && port_window_width_for(frame_height * factor, across, down) > area_width)
-			factor--;
-		if (factor >= 1)
-		{
-			height = frame_height * factor;
-			width = port_window_width_for(height, across, down);
-		}
-	}
-	if (!height)
-	{
-		if ((unsigned long long)area_width * down <= (unsigned long long)area_height * across)
-		{
-			/* the area is narrower than the shape: bars above and below */
-			width = area_width;
-			height = (unsigned)(((unsigned long long)area_width * down * 2 + across) / (2ull * across));
-		}
-		else
-		{
-			/* wider: bars at the sides */
-			height = area_height;
-			width = port_window_width_for(area_height, across, down);
-		}
-	}
-	if (width < 1)
-		width = 1;
-	if (height < 1)
-		height = 1;
-	if (width > area_width)
-		width = area_width;
-	if (height > area_height)
-		height = area_height;
-	picture->x = (area_width - width) / 2;
-	picture->y = (area_height - height) / 2;
-	picture->width = width;
-	picture->height = height;
-}
-
-/* each column of the picture: the byte offset of its frame pixel in a
-   row (kept from one frame to the next while the sizes stay). The sizes
-   are at most 8192 frame pixels and 16384 picture pixels, so the sums
-   stay within 32 bits */
-static const unsigned *port_window_columns(unsigned frame_width, unsigned picture_width)
-{
-	static unsigned *columns;
-	static unsigned room, made_frame, made_picture;
-	unsigned i;
-	if (columns && made_frame == frame_width && made_picture == picture_width)
-		return columns;
-	if (picture_width > room)
-	{
-		unsigned *more = realloc(columns, picture_width * sizeof(unsigned));
-		if (!more)
-			return NULL;
-		columns = more;
-		room = picture_width;
-	}
-	for (i = 0; i < picture_width; i++)
-		columns[i] = 4 * (((2 * i + 1) * frame_width) / (2 * picture_width));
-	made_frame = frame_width;
-	made_picture = picture_width;
-	return columns;
-}
-
-#define PORT_WINDOW_BLACK 0xff000000u
-/* a frame pixel as the window's: blue, green and red as they are, the
-   fourth byte opaque. Read as one 32-bit word with its top
-   byte set, the same bytes as putting the three together one by one
-   (README.md "How it is built"): the hosts are little-endian (the
-   lowest byte in memory is the word's lowest), so a row of the frame at
-   its own size is a plain copy with one bit-or a pixel, which the
-   compiler does several pixels at a time where it optimises loops */
-#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#define PORT_WINDOW_PIXEL(p) ((unsigned)(p)[0] | (unsigned)(p)[1] << 8 | (unsigned)(p)[2] << 16 | PORT_WINDOW_BLACK)
-#else
-static inline unsigned port_window_pixel(const unsigned char *p)
-{
-	unsigned word;
-	memcpy(&word, p, 4);
-	return word | PORT_WINDOW_BLACK;
-}
-#define PORT_WINDOW_PIXEL(p) port_window_pixel(p)
-#endif
-
 /* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC) ---- */
 
 int port_window_refresh_wanted(void)
@@ -2080,316 +1205,6 @@ double port_window_clock(void)
 	return port_window_now();
 }
 
-/* ---- the filter (HALO2_PORT_WINDOW_FILTER) ---- */
-
-const char *port_window_filter_name(void)
-{
-	return port_window.filter == PORT_WINDOW_SHARP ? "sharp" :
-		port_window.filter == PORT_WINDOW_LINEAR ? "linear" : "nearest";
-}
-
-int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned picture_width,
-	unsigned picture_height, unsigned *factor_x, unsigned *factor_y)
-{
-	unsigned across, down;
-	*factor_x = *factor_y = 1;
-	if (!frame_width || !frame_height || !picture_width || !picture_height || port_window.filter == PORT_WINDOW_NEAREST)
-		return PORT_WINDOW_NEAREST;
-	if (port_window.filter == PORT_WINDOW_LINEAR)
-		return picture_width == frame_width && picture_height == frame_height ? PORT_WINDOW_NEAREST :
-			PORT_WINDOW_LINEAR;
-	/* sharp: the largest whole factor each way that the picture holds (1
-	   where the picture is smaller than the frame) */
-	across = picture_width / frame_width;
-	down = picture_height / frame_height;
-	if (!across)
-		across = 1;
-	if (!down)
-		down = 1;
-	if (across * frame_width == picture_width && down * frame_height == picture_height)
-		return PORT_WINDOW_NEAREST;
-	if (across == 1 && down == 1)
-		return PORT_WINDOW_LINEAR;
-	*factor_x = across;
-	*factor_y = down;
-	return PORT_WINDOW_SHARP;
-}
-
-/* one picture pixel along an axis: the two frame pixels it is blended
-   from (their numbers along the axis) and the second one's weight in
-   256ths (0: the first alone) */
-struct port_window_tap
-{
-	unsigned first, second, weight;
-};
-
-/* the taps of an axis: count picture pixels from size frame pixels, each
-   frame pixel first repeated factor times (sharp; 1 for linear). A
-   picture pixel's centre i + 1/2 falls at (i + 1/2) * size * factor /
-   count in the magnified frame, whose pixels' centres are at j + 1/2: it
-   is blended from the two magnified pixels whose centres are either side
-   of it, by its distance from each (the place rounded to a 256th of a
-   magnified pixel); before the first centre and after the last, the edge
-   pixel alone. The magnified pixel j is the frame's j / factor. The sums
-   need 64 bits (a picture of 16384 from a magnified frame of 16384) */
-static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
-{
-	unsigned long long magnified = (unsigned long long)size * factor;
-	unsigned i;
-	for (i = 0; i < count; i++)
-	{
-		long long at = (long long)(((2ull * i + 1) * magnified * 256 + count) / (2ull * count)) - 128;
-		unsigned long long first = at < 0 ? 0 : (unsigned long long)at >> 8;
-		unsigned weight = at < 0 ? 0 : (unsigned)(at & 255);
-		unsigned long long second = first + 1;
-		if (first >= magnified - 1)
-		{
-			first = second = magnified - 1;
-			weight = 0;
-		}
-		taps[i].first = (unsigned)(first / factor);
-		taps[i].second = (unsigned)(second / factor);
-		taps[i].weight = taps[i].first == taps[i].second ? 0 : weight;
-	}
-}
-
-/* the blended drawing's tables, kept from one frame to the next while
-   the sizes stay: the columns' and rows' taps (each made for a size, a
-   factor and a count), and two lines of a frame row blended across, each
-   tagged with the frame row it holds during one drawing. A line holds two
-   words a picture pixel: blue and red at 256 times their value (0 to
-   65280) in the low and high halves of the first, green so in the second;
-   blue and red are blended together in one word, as neither half can
-   reach the other */
-static struct
-{
-	struct port_window_tap *columns, *rows;
-	unsigned column_room, row_room;
-	unsigned column_made[3], row_made[3];
-	unsigned *lines[2];
-	unsigned line_room, line_row[2];
-} port_window_smooth;
-
-static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap **taps, unsigned *room,
-	unsigned made[3], unsigned size, unsigned factor, unsigned count)
-{
-	if (*taps && made[0] == size && made[1] == factor && made[2] == count)
-		return *taps;
-	if (count > *room)
-	{
-		struct port_window_tap *more = realloc(*taps, count * sizeof(**taps));
-		if (!more)
-			return NULL;
-		*taps = more;
-		*room = count;
-	}
-	port_window_taps(size, factor, count, *taps);
-	made[0] = size;
-	made[1] = factor;
-	made[2] = count;
-	return *taps;
-}
-
-/* the frame's row blended across into one of the two lines (the one that
-   does not hold the row keep, which the drawing still needs) */
-static const unsigned *port_window_smooth_line(const unsigned char *pixels, unsigned pitch, unsigned row,
-	unsigned keep, unsigned across)
-{
-	const struct port_window_tap *columns = port_window_smooth.columns;
-	const unsigned char *from = pixels + (size_t)row * pitch;
-	unsigned *line;
-	unsigned slot, x;
-	if (port_window_smooth.line_row[0] == row)
-		return port_window_smooth.lines[0];
-	if (port_window_smooth.line_row[1] == row)
-		return port_window_smooth.lines[1];
-	slot = port_window_smooth.line_row[0] == keep ? 1 : 0;
-	line = port_window_smooth.lines[slot];
-	for (x = 0; x < across; x++)
-	{
-		const unsigned char *a = from + 4 * columns[x].first;
-		const unsigned weight = columns[x].weight;
-		const unsigned first_br = (unsigned)a[0] | (unsigned)a[2] << 16;
-		if (!weight)
-		{
-			line[2 * x] = first_br << 8;
-			line[2 * x + 1] = (unsigned)a[1] << 8;
-		}
-		else
-		{
-			const unsigned char *b = from + 4 * columns[x].second;
-			const unsigned second_br = (unsigned)b[0] | (unsigned)b[2] << 16;
-			line[2 * x] = first_br * (256 - weight) + second_br * weight;
-			line[2 * x + 1] = (unsigned)a[1] * (256 - weight) + (unsigned)b[1] * weight;
-		}
-	}
-	port_window_smooth.line_row[slot] = row;
-	return line;
-}
-
-/* the picture blended (port_window_smoothing's linear or sharp, with its
-   factors) into the area, the bars black: each picture row from the two
-   frame rows its taps name, each blended across once per drawing. 0 when
-   the tables cannot be had (the nearest pixel then draws) */
-static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const unsigned char *pixels,
-	unsigned width, unsigned height, unsigned pitch, const struct port_window_picture *picture, unsigned factor_x,
-	unsigned factor_y)
-{
-	const unsigned area_width = picture->area_width, area_height = picture->area_height;
-	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
-	const unsigned right = left + across, bottom = top + down;
-	const struct port_window_tap *columns, *rows;
-	unsigned y, x;
-	columns = port_window_smooth_taps(&port_window_smooth.columns, &port_window_smooth.column_room,
-		port_window_smooth.column_made, width, factor_x, across);
-	rows = port_window_smooth_taps(&port_window_smooth.rows, &port_window_smooth.row_room,
-		port_window_smooth.row_made, height, factor_y, down);
-	if (!columns || !rows)
-		return 0;
-	if (across > port_window_smooth.line_room)
-	{
-		unsigned *first = realloc(port_window_smooth.lines[0], (size_t)across * 2 * sizeof(unsigned));
-		unsigned *second;
-		if (!first)
-			return 0;
-		port_window_smooth.lines[0] = first;
-		second = realloc(port_window_smooth.lines[1], (size_t)across * 2 * sizeof(unsigned));
-		if (!second)
-			return 0;
-		port_window_smooth.lines[1] = second;
-		port_window_smooth.line_room = across;
-	}
-	/* a new frame: no line holds a row of it yet */
-	port_window_smooth.line_row[0] = port_window_smooth.line_row[1] = ~0u;
-	for (y = 0; y < area_height; y++)
-	{
-		unsigned *row = (unsigned *)(area + y * area_pitch);
-		const unsigned *upper, *lower;
-		unsigned weight;
-		if (y < top || y >= bottom)
-		{
-			for (x = 0; x < area_width; x++)
-				row[x] = PORT_WINDOW_BLACK;
-			continue;
-		}
-		weight = rows[y - top].weight;
-		upper = port_window_smooth_line(pixels, pitch, rows[y - top].first, rows[y - top].second, across);
-		for (x = 0; x < left; x++)
-			row[x] = PORT_WINDOW_BLACK;
-		if (!weight)
-			/* each half rounded to its byte: (v + 128) / 256 */
-			for (x = 0; x < across; x++)
-			{
-				const unsigned br = upper[2 * x] + 0x00800080u;
-				row[left + x] = (br >> 8 & 0xffu) | (br >> 8 & 0xff0000u) | ((upper[2 * x + 1] + 128) & 0xff00u) |
-					PORT_WINDOW_BLACK;
-			}
-		else
-		{
-			const unsigned other = 256 - weight;
-			lower = port_window_smooth_line(pixels, pitch, rows[y - top].second, rows[y - top].first, across);
-			for (x = 0; x < across; x++)
-			{
-				const unsigned up = upper[2 * x], down = lower[2 * x];
-				const unsigned blue = ((up & 0xffffu) * other + (down & 0xffffu) * weight + 32768) >> 16;
-				const unsigned red = ((up >> 16) * other + (down >> 16) * weight + 32768) >> 16;
-				const unsigned green = (upper[2 * x + 1] * other + lower[2 * x + 1] * weight + 32768) >> 16;
-				row[left + x] = blue | green << 8 | red << 16 | PORT_WINDOW_BLACK;
-			}
-		}
-		for (x = right; x < area_width; x++)
-			row[x] = PORT_WINDOW_BLACK;
-	}
-	return 1;
-}
-
-void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
-	unsigned height, unsigned pitch, const struct port_window_picture *picture)
-{
-	/* the picture's numbers in locals: the stores below could otherwise
-	   be taken to change them */
-	const unsigned area_width = picture->area_width, area_height = picture->area_height;
-	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
-	const unsigned right = left + across, bottom = top + down;
-	/* a whole factor across (the window's first size, and any whole
-	   multiple): each frame pixel made once and repeated; otherwise the
-	   column table */
-	const unsigned factor = width && across % width == 0 ? across / width : 0;
-	const unsigned *columns;
-	unsigned y, x, last = 0, factor_x, factor_y;
-	int any = 0;
-	/* blended by the filter where the nearest pixel does not give the
-	   picture (and the tables can be had) */
-	if (port_window_smoothing(width, height, across, down, &factor_x, &factor_y) != PORT_WINDOW_NEAREST &&
-		port_window_draw_smooth(area, area_pitch, pixels, width, height, pitch, picture, factor_x, factor_y))
-		return;
-	columns = factor ? NULL : port_window_columns(width, across);
-	for (y = 0; y < area_height; y++)
-	{
-		unsigned *row = (unsigned *)(area + y * area_pitch);
-		const unsigned char *from;
-		unsigned *to, source;
-		if (y < top || y >= bottom || (!factor && !columns))
-		{
-			for (x = 0; x < area_width; x++)
-				row[x] = PORT_WINDOW_BLACK;
-			continue;
-		}
-		/* the frame's row nearest this row's centre; a row the same as the
-		   last one is copied */
-		source = ((2 * (y - top) + 1) * height) / (2 * down);
-		if (any && source == last)
-		{
-			memcpy(row, area + (y - 1) * area_pitch, (size_t)area_width * 4);
-			continue;
-		}
-		any = 1;
-		last = source;
-		for (x = 0; x < left; x++)
-			row[x] = PORT_WINDOW_BLACK;
-		from = pixels + (size_t)source * pitch;
-		to = row + left;
-		if (factor == 1)
-			for (x = 0; x < width; x++)
-				to[x] = PORT_WINDOW_PIXEL(from + 4 * x);
-		else if (factor == 2)
-			for (x = 0; x < width; x++)
-				to[2 * x] = to[2 * x + 1] = PORT_WINDOW_PIXEL(from + 4 * x);
-		/* scales 3 and 4 written out as 2 is (a 1440p and a 4K
-		   display's whole scale for the game's frame), not by the general
-		   loop below: the same pixels, in about two thirds of its time */
-		else if (factor == 3)
-			for (x = 0; x < width; x++)
-				to[3 * x] = to[3 * x + 1] = to[3 * x + 2] = PORT_WINDOW_PIXEL(from + 4 * x);
-		else if (factor == 4)
-			for (x = 0; x < width; x++)
-				to[4 * x] = to[4 * x + 1] = to[4 * x + 2] = to[4 * x + 3] = PORT_WINDOW_PIXEL(from + 4 * x);
-		else if (factor)
-			for (x = 0; x < width; x++)
-			{
-				unsigned pixel = PORT_WINDOW_PIXEL(from + 4 * x), k;
-				for (k = 0; k < factor; k++)
-					*to++ = pixel;
-			}
-		else
-			for (x = 0; x < across; x++)
-				to[x] = PORT_WINDOW_PIXEL(from + columns[x]);
-		for (x = right; x < area_width; x++)
-			row[x] = PORT_WINDOW_BLACK;
-	}
-}
-
-/* the window's size for frames of this size when the player has not
-   given it another: the frame's height times the scale, its width that
-   of the shape */
-static void port_window_natural(unsigned frame_width, unsigned frame_height, unsigned *width, unsigned *height)
-{
-	unsigned across, down;
-	port_window_shape(frame_width, frame_height, &across, &down);
-	*height = frame_height * port_window.scale;
-	*width = port_window_width_for(*height, across, down);
-}
-
 /* full screen on or off (the backend's call, on the presenting thread) */
 static void port_window_switch(int on)
 {
@@ -2409,189 +1224,83 @@ static void port_window_switch(int on)
 
 /* ---- opening ---- */
 
-/* the map's lines: HALO2_PORT_WINDOW_MAP_FILE (a file), then
-   HALO2_PORT_WINDOW_MAP (lines); the last keyboard line wins, and with
-   none the default map stands (a file or lines without one are said, or a
-   word mistyped at a line's start would leave the player without a hint) */
-static void port_window_read_map(void)
+/* the window's size in frames, or the largest that fits the display */
+static void port_window_ask_scale(void)
 {
-	static char line[4096];
-	const char *path = port_window_setting("HALO2_PORT_WINDOW_MAP_FILE");
-	const char *lines = port_window_setting("HALO2_PORT_WINDOW_MAP");
-	struct port_window_binding scratch[PORT_WINDOW_BINDINGS];
-	char name[64], note[260];
-	int found = 0, count;
-	if (path)
-	{
-		FILE *file = fopen(path, "r");
-		if (!file)
-		{
-			snprintf(note, sizeof(note), "map: the file %.100s cannot be read; the default map stands. "
-				"See whether it is there under that name", path);
-			port_window_note(strdup(note));
-		}
-		else
-		{
-			while (fgets(line, sizeof(line), file))
-			{
-				count = port_window_parse_line(line, scratch, name, sizeof(name), 1);
-				if (count >= 0)
-				{
-					memcpy(port_window.bindings, scratch, sizeof(scratch));
-					port_window.binding_count = count;
-					memcpy(port_window.map_name, name, sizeof(name));
-					found = 1;
-				}
-			}
-			fclose(file);
-			if (!found)
-			{
-				snprintf(note, sizeof(note), "map: the file %.100s has no keyboard line for this host: "
-					"one begins with keyboard,", path);
-				port_window_note(strdup(note));
-			}
-		}
-	}
-	if (lines)
-	{
-		const char *at = lines;
-		int here = 0;
-		while (*at)
-		{
-			size_t length = port_window_until(at, "\n");
-			if (length >= sizeof(line))
-				length = sizeof(line) - 1;
-			memcpy(line, at, length);
-			line[length] = 0;
-			count = port_window_parse_line(line, scratch, name, sizeof(name), 1);
-			if (count >= 0)
-			{
-				memcpy(port_window.bindings, scratch, sizeof(scratch));
-				port_window.binding_count = count;
-				memcpy(port_window.map_name, name, sizeof(name));
-				found = here = 1;
-			}
-			at += length;
-			if (*at == '\n')
-				at++;
-		}
-		if (!here)
-			port_window_note("map: HALO2_PORT_WINDOW_MAP has no keyboard line for this host: one begins with keyboard,");
-	}
-	if (!found)
-	{
-		port_window.binding_count = port_window_parse_line(port_window_default_map, port_window.bindings,
-			port_window.map_name, sizeof(port_window.map_name), 1);
-	}
-}
-
-/* the settings, read once */
-static void port_window_ask(void)
-{
-	const char *value;
-	if (port_window.asked)
-		return;
-	port_window.asked = 1;
-	port_window.port = port_window.script_port = -1;
-	value = port_window_setting("HALO2_PORT_WINDOW");
-#ifdef __ANDROID__
-	port_window.wanted = !value || strcmp(value, "0") != 0;
-#else
-	port_window.wanted = value && strcmp(value, "1") == 0;
-#endif
+	const char *value = port_window_setting("HALO2_PORT_WINDOW_SCALE");
+	char *end;
 	port_window.scale = 1;
-	value = port_window_setting("HALO2_PORT_WINDOW_SCALE");
-	if (value && strcmp(value, "auto") == 0)
-		port_window.scale_auto = 1;
-	else if (value)
+	port_window.scale_auto = value && strcmp(value, "auto") == 0;
+	if (value && !port_window.scale_auto)
 	{
-		char *end;
-		long scale = strtol(value, &end, 10);
+		const long scale = strtol(value, &end, 10);
 		if (*end || scale < 1 || scale > 16)
 			port_window_note("HALO2_PORT_WINDOW_SCALE is not auto or a whole number from 1 to 16; the scale is 1");
 		else
 			port_window.scale = (unsigned)scale;
 	}
-	port_window.sensitivity = 1.0;
-	value = port_window_setting("HALO2_PORT_WINDOW_MOUSE");
-	if (value)
-	{
-		char *end;
-		double sensitivity = strtod(value, &end);
-		if (*end || !(sensitivity >= 0.0 && sensitivity <= 100.0))
-			port_window_note("HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
-		else
-			port_window.sensitivity = sensitivity;
-	}
-	value = port_window_setting("HALO2_PORT_WINDOW_MOUSE_AIM");
-	port_window.mouse_aims = value && strcmp(value, "1") == 0;
-	if (value && !port_window.mouse_aims && strcmp(value, "0") != 0)
-		port_window_note("HALO2_PORT_WINDOW_MOUSE_AIM is not 0 or 1; the mouse is the right stick");
-	/* the walk key: how far the left stick's keys then push it */
-	port_window.walk = 0.5;
-	value = port_window_setting("HALO2_PORT_WINDOW_WALK");
-	if (value)
-	{
-		double part = 0;
-		size_t used = port_window_decimal(value, &part);
-		if (!used || value[used] || !(part > 0.0 && part <= 1.0))
-			port_window_note("HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1; the walk key pushes the "
-				"left stick half way");
-		else
-			port_window.walk = part;
-	}
+}
+
+/* a number with or without a point, or USUAL where it is not set or not one
+   from LOW to HIGH (WORDS then go to the log) */
+static double port_window_ask_number(const char *name, double low, double high, double usual, const char *words)
+{
+	const char *value = port_window_setting(name);
+	char *end;
+	double number;
+	if (!value)
+		return usual;
+	number = strtod(value, &end);
+	if (!*end && number >= low && number <= high)
+		return number;
+	port_window_note(words);
+	return usual;
+}
+
+/* full screen at the start, and the key for it */
+static void port_window_ask_fullscreen(void)
+{
+	const char *value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN");
+	struct port_window_input key;
+	port_window.fullscreen_at_start = value && strcmp(value, "1") == 0;
+	port_window.fullscreen_key = PORT_WINDOW_F11;
+	value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN_KEY");
+	if (!value)
+		return;
+	if (port_window_named(value, strlen(value), "none"))
+		port_window.fullscreen_key = PORT_WINDOW_KEYS; /* no key (Alt+Enter still switches) */
+	else if (port_window_input_named(value, strlen(value), &key) && key.kind == PORT_WINDOW_KEY)
+		port_window.fullscreen_key = key.code;
+	else
+		port_window_note("HALO2_PORT_WINDOW_FULLSCREEN_KEY names no key (a key's name as in a map, or none); the key is F11");
+}
+
+/* the settings, read once */
+static void port_window_ask(void)
+{
+	const char *wanted = port_window_setting("HALO2_PORT_WINDOW"), *value;
+	if (port_window.asked)
+		return;
+	port_window.asked = 1;
+	port_window.port = port_window.script_port = -1;
 	value = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
 #ifdef __ANDROID__
+	port_window.wanted = !wanted || strcmp(wanted, "0") != 0;
 	port_window.capture_on = 0;
 #else
+	port_window.wanted = wanted && strcmp(wanted, "1") == 0;
 	port_window.capture_on = !(value && strcmp(value, "0") == 0);
 #endif
-	/* the picture: full screen at the start, the key for it, the fit, the
-	   shape */
-	value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN");
-	port_window.fullscreen_at_start = value && strcmp(value, "1") == 0;
-	port_window.fullscreen_key = 68; /* F11 */
-	value = port_window_setting("HALO2_PORT_WINDOW_FULLSCREEN_KEY");
-	if (value)
-	{
-		struct port_window_binding key;
-		if (port_window_named(value, strlen(value), "none"))
-			port_window.fullscreen_key = PORT_WINDOW_KEYS; /* no key (Alt+Enter still switches) */
-		else if (port_window_source(value, strlen(value), &key) && key.kind == PORT_WINDOW_KEY)
-			port_window.fullscreen_key = key.code;
-		else
-			port_window_note("HALO2_PORT_WINDOW_FULLSCREEN_KEY names no key (a key's name as in a map, or none); "
-				"the key is F11");
-	}
-	value = port_window_setting("HALO2_PORT_WINDOW_FIT");
-	port_window.fit_whole = value && strcmp(value, "whole") == 0;
-	if (value && !port_window.fit_whole && strcmp(value, "any") != 0)
-		port_window_note("HALO2_PORT_WINDOW_FIT is not any or whole; the picture is as large as the window holds");
-	value = port_window_setting("HALO2_PORT_WINDOW_FILTER");
-#ifdef __ANDROID__
-	/* A phone's display is hardly ever a whole multiple of the frame. */
-	if (!value)
-		value = "sharp";
-#endif
-	port_window.filter = PORT_WINDOW_NEAREST;
-	if (value && strcmp(value, "linear") == 0)
-		port_window.filter = PORT_WINDOW_LINEAR;
-	else if (value && strcmp(value, "sharp") == 0)
-		port_window.filter = PORT_WINDOW_SHARP;
-	else if (value && strcmp(value, "nearest") != 0)
-		port_window_note("HALO2_PORT_WINDOW_FILTER is not nearest, linear or sharp; the nearest pixel");
-	value = port_window_setting("HALO2_PORT_WINDOW_VSYNC");
-	port_window.refresh_wanted = value && strcmp(value, "1") == 0;
-	if (value && !port_window.refresh_wanted && strcmp(value, "0") != 0)
-		port_window_note("HALO2_PORT_WINDOW_VSYNC is not 0 or 1; no wait for the display's refresh");
-	value = port_window_setting("HALO2_PORT_WINDOW_TITLE_RATE");
-	port_window.title_wanted = value && strcmp(value, "1") == 0;
-	if (value && !port_window.title_wanted && strcmp(value, "0") != 0)
-		port_window_note("HALO2_PORT_WINDOW_TITLE_RATE is not 0 or 1; the title shows no frame rate");
-	value = port_window_setting("HALO2_PORT_WIDESCREEN");
-	port_window.wide = value && strcmp(value, "1") == 0;
-	if (value && !port_window.wide && strcmp(value, "0") != 0)
-		port_window_note("HALO2_PORT_WIDESCREEN is not 0 or 1; the normal picture");
+	port_window_ask_scale();
+	port_window_ask_fullscreen();
+	port_window_draw_ask();
+	port_window.sensitivity = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE", 0.0, 100.0, 1.0,
+		"HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
+	port_window.mouse_aims = port_window_setting_is_on("HALO2_PORT_WINDOW_MOUSE_AIM", "the mouse is the right stick");
+	port_window.walk = port_window_ask_number("HALO2_PORT_WINDOW_WALK", 1e-6, 1.0, 0.5,
+		"HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1; the walk key pushes the left stick half way");
+	port_window.refresh_wanted = port_window_setting_is_on("HALO2_PORT_WINDOW_VSYNC", "no wait for the display's refresh");
+	port_window.title_wanted = port_window_setting_is_on("HALO2_PORT_WINDOW_TITLE_RATE", "the title shows no frame rate");
 	/* a line of counts every N frames shown, for a run's log */
 	value = port_window_setting("HALO2_PORT_WINDOW_COUNTS");
 	port_window.counts_every = value ? strtoul(value, NULL, 10) : 0;
@@ -2614,7 +1323,7 @@ static void port_window_limit_scale(unsigned width, unsigned height)
 	unsigned window_width, window_height;
 	for (;;)
 	{
-		port_window_natural(width, height, &window_width, &window_height);
+		port_window_natural_size(width, height, port_window.scale, &window_width, &window_height);
 		if (port_window.scale <= 1 || (window_width <= 8192 && window_height <= 8192))
 			return;
 		port_window.scale--;
@@ -2636,25 +1345,14 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 		port_window_limit_scale(frame_width, frame_height);
 		for (;;)
 		{
-			port_window_natural(frame_width, frame_height, width, height);
+			port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
 			if (port_window.scale <= 1 || (*width <= free_width && *height <= free_height))
 				break;
 			port_window.scale--;
 		}
 	}
 	port_window_limit_scale(frame_width, frame_height);
-	port_window_natural(frame_width, frame_height, width, height);
-}
-
-/* the port the runtime's scripted gamepad takes (HALO2_PORT_GAMEPAD_SCRIPT,
-   port/runtime/gamepad_script.c): its first port, plugged in at the game's
-   input start, which in a whole-game run comes after the first frame;
-   -1 when no script is set or its file cannot be read (the script then
-   plugs nothing in). The runtime's own call gives it (host_input.h), so
-   the rule is the script's alone */
-static int port_window_script_port(void)
-{
-	return port_gamepad_script_port();
+	port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
 }
 
 /* the window's state at its opening, for a script that runs the game and
@@ -2679,51 +1377,123 @@ static void port_window_state_write(const char *kind, const char *text)
 			"on the standard error alone");
 }
 
-static int port_window_open(unsigned width, unsigned height)
+/* the system's backend opens the window; 0 with WHY it cannot */
+static int port_window_open_backend(char *why, size_t room)
 {
-	char why[200], text[480], room[120], refresh[64];
-	int seen = 1;
-	unsigned window_width, window_height;
 	const char *library = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
-	int system = library && strcmp(library, "system") == 0, opened = 0;
-	port_window.opening_width = width;
-	port_window.opening_height = height;
+	const int system = library && strcmp(library, "system") == 0;
 	why[0] = 0;
 #ifdef _WIN32
 	if (library && !system)
 		port_window_note("HALO2_PORT_WINDOW_LIBRARY is for Linux; here Windows's own calls open the window");
 	port_window.backend = &port_window_system_backend;
-	opened = port_window.backend->open(why, sizeof(why));
 #else
-	if (!system)
+	if (system)
 	{
-		port_window.backend = &port_window_library_backend;
-		opened = port_window.backend->open(why, sizeof(why));
+		snprintf(why, room, "HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone");
+		return 0;
 	}
+	port_window.backend = &port_window_library_backend;
 #endif
-	if (!opened)
+	if (port_window.backend->open(why, room))
+		return 1;
+	if (!why[0])
+		snprintf(why, room, "no reason given");
+	return 0;
+}
+
+/* there is no window, or none that anybody sees: the script that reads the
+   state is told so, and the player, and where nobody could see the game it ends
+   here (host_player.h) */
+static void port_window_no_window(const char *why)
+{
+	port_window_state_write("none", why);
+	if (port_host_player_no_window)
+		port_host_player_no_window(why);
+}
+
+#ifndef __ANDROID__
+/* the keyboard and mouse as a gamepad in the lowest free port (lock held); with
+   a gamepad script, never in the script's: that port is plugged in here for the
+   script, whose own plug-in at the game's input start then finds it plugged and
+   keeps it, so the state the window gives after every frame never covers the
+   script's presses (README.md, "A gamepad script beside the window"). With
+   HALO2_PORT_WINDOW_PLAYER=first the first gamepad's player has the keyboard too,
+   unless a script plays the gamepads. The runtime's call before each read of the
+   window's port is one call per port, so the gamepad backends keep their own */
+static void port_window_plug_in(void)
+{
+	static const unsigned char nothing[8];
+	const char *player = port_window_setting("HALO2_PORT_WINDOW_PLAYER");
+	port_window.script_port = port_gamepad_script_port();
+	if (port_window.script_port >= 0)
+		port_gamepad_connect(port_window.script_port);
+	port_window.beside = port_window.script_port < 0 && player && strcmp(player, "first") == 0;
+	port_window.port = port_window.beside ? 0 : port_gamepad_claim();
+	if (port_window.beside)
+		port_gamepad_beside(0, 0, nothing, 0, 0, 0, 0);
+	port_window.hook = port_window.port >= 0;
+	if (port_window.hook)
+		port_gamepad_port_calls(port_window.port, port_window_before_read);
+}
+#endif
+
+/* the opening line: the window's size, what draws it, the map and the port */
+static void port_window_opening_line(char *text, size_t size)
+{
+#ifdef __ANDROID__
+	snprintf(text, size, "%u x %u, %s", port_window.frame_width, port_window.frame_height, port_window.describe);
+#else
+	const struct port_window_picture *picture = &port_window.picture;
+	char room[120] = "", filter[32] = "", refresh[64] = "";
+	if (port_window.scale_auto && port_window.free_width && port_window.free_height)
+		snprintf(room, sizeof(room), ", the largest that fits the display's free %u x %u", port_window.free_width,
+			port_window.free_height);
+	else if (port_window.scale_auto)
+		snprintf(room, sizeof(room), ", as the display's free room is not known");
+	if (strcmp(port_window_filter_name(), "nearest") != 0)
+		snprintf(filter, sizeof(filter), ", filter %s", port_window_filter_name());
+	/* the wait for the display's refresh, when the backend's drawing has it
+	   (asked for and not had: the backend said why) */
+	if (port_window.refresh_wait && port_window.refresh_hertz)
+		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
+	else if (port_window.refresh_wait)
+		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh");
+	snprintf(text, size, "%u x %u (scale %u%s%s), %s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
+		picture->area_width, picture->area_height, port_window.scale, room,
+		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe, filter, refresh,
+		port_window.title_wanted ? ", the game's frame rate in its title" : "", port_window.map.name,
+		port_window.map.count, port_window.port >= 0 ? "as a gamepad" : "unplugged: the four gamepad ports are taken");
+	if (port_window.port >= 0)
+		snprintf(text + strlen(text), size - strlen(text), " in port %d", port_window.port);
+	if (port_window.script_port >= 0)
+		snprintf(text + strlen(text), size - strlen(text), " (port %d left to the gamepad script)", port_window.script_port);
+#endif
+}
+
+/* the window opened for frames of this size, and all that belongs to it; 0 when
+   there is none */
+static int port_window_open(unsigned width, unsigned height)
+{
+	char why[200], text[480];
+	const char *unseen = NULL;
+	unsigned window_width, window_height;
+	port_window.opening_width = width;
+	port_window.opening_height = height;
+	if (!port_window_open_backend(why, sizeof(why)))
 	{
-		if (!port_window.backend)
-			snprintf(why, sizeof(why), "HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone");
-		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why[0] ? why : "no reason given");
-		port_window_note(strdup(text));
-		port_window_state_write("none", why[0] ? why : "no reason given");
-		/* the player is told, and where nobody could see the game it ends
-		   here (host_player.h) */
-		if (port_host_player_no_window)
-			port_host_player_no_window(why[0] ? why : "no reason given");
+		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why);
+		port_window_note(text);
+		port_window_no_window(why);
 		return 0;
 	}
 #ifndef _WIN32
-	if (port_host_player_no_window && port_window_library_unseen())
+	/* a window nobody can see is none to a player; a test's run goes on */
+	unseen = port_host_player_no_window ? port_window_library_unseen() : NULL;
+	if (unseen)
 	{
-		/* a window nobody can see is none to a player; a test's run goes on */
-		snprintf(why, sizeof(why), "no display: the window library can only draw unseen here (its driver \"%s\")",
-			port_window_library_unseen());
-		/* the script that reads the state is told so too: it ends the run */
-		port_window_state_write("none", why);
-		seen = 0;
-		port_host_player_no_window(why);
+		snprintf(why, sizeof(why), "no display: the window library can only draw unseen here (its driver \"%s\")", unseen);
+		port_window_no_window(why);
 	}
 #endif
 	/* from here on with the lock: another thread may read the status, or
@@ -2731,76 +1501,20 @@ static int port_window_open(unsigned width, unsigned height)
 	pthread_mutex_lock(&port_window_lock);
 	port_window.frame_width = width;
 	port_window.frame_height = height;
-	port_window_natural(width, height, &window_width, &window_height);
+	port_window_natural_size(width, height, port_window.scale, &window_width, &window_height);
 	port_window_fit(width, height, window_width, window_height, &port_window.picture);
 	port_window.thread = port_window_this_thread();
 	port_window.backend->describe(port_window.describe, sizeof(port_window.describe));
 #ifndef __ANDROID__
-	port_window_read_map();
-	port_window_key_script_read();
-	/* the keyboard and mouse as a gamepad in the lowest free port; with a
-	   gamepad script, never in the script's: that port is plugged in here
-	   for the script, whose own plug-in at the game's input start then
-	   finds it plugged and keeps it, so the state the window gives after
-	   every frame never covers the script's presses (README.md, "A
-	   gamepad script beside the window"). The runtime's call before
-	   each read of the window's port (one call per port, so the gamepad
-	   backends keep their own call and their stop at exit) */
-	port_window.script_port = port_window_script_port();
-	if (port_window.script_port >= 0)
-		port_gamepad_connect(port_window.script_port);
-	/* HALO2_PORT_WINDOW_PLAYER=first: the first gamepad's player has the
-	   keyboard too (unless a script plays the gamepads); otherwise the
-	   keyboard is a player of its own, in a port of its own */
-	{
-		const char *player = port_window_setting("HALO2_PORT_WINDOW_PLAYER");
-		port_window.beside = port_window.script_port < 0 && player && strcmp(player, "first") == 0;
-	}
-	if (port_window.beside)
-	{
-		static const unsigned char nothing[8];
-		port_window.port = 0;
-		port_gamepad_beside(0, 0, nothing, 0, 0, 0, 0);
-	}
-	else
-		port_window.port = port_gamepad_claim();
-	port_window.hook = port_window.port >= 0;
-	if (port_window.hook)
-		port_gamepad_port_calls(port_window.port, port_window_before_read);
+	port_window_map_read(&port_window.map, port_window.fullscreen_key);
+	port_window_script_read();
+	port_window_plug_in();
 #endif
 	port_window.sampled = port_window_now();
 	pthread_mutex_unlock(&port_window_lock);
-	room[0] = 0;
-	if (port_window.scale_auto && port_window.free_width && port_window.free_height)
-		snprintf(room, sizeof(room), ", the largest that fits the display's free %u x %u",
-			port_window.free_width, port_window.free_height);
-	else if (port_window.scale_auto)
-		snprintf(room, sizeof(room), ", as the display's free room is not known");
-	/* the wait for the display's refresh, when the backend's drawing has
-	   it (asked for and not had: the backend said why) */
-	refresh[0] = 0;
-	if (port_window.refresh_wait && port_window.refresh_hertz)
-		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
-	else if (port_window.refresh_wait)
-		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh");
-#ifdef __ANDROID__
-	snprintf(text, sizeof(text), "%u x %u, %s", width, height, port_window.describe);
-#else
-	snprintf(text, sizeof(text), "%u x %u (scale %u%s%s), %s%s%s%s%s; keyboard and mouse map \"%s\" (%d bindings) %s",
-		window_width, window_height, port_window.scale, room,
-		port_window.fullscreen_at_start ? ", full screen next" : "", port_window.describe,
-		port_window.filter != PORT_WINDOW_NEAREST ? ", filter " : "",
-		port_window.filter != PORT_WINDOW_NEAREST ? port_window_filter_name() : "", refresh,
-		port_window.title_wanted ? ", the game's frame rate in its title" : "", port_window.map_name,
-		port_window.binding_count, port_window.port >= 0 ? "as a gamepad" : "unplugged: the four gamepad ports are taken");
-	if (port_window.port >= 0)
-		snprintf(text + strlen(text), sizeof(text) - strlen(text), " in port %d", port_window.port);
-	if (port_window.script_port >= 0)
-		snprintf(text + strlen(text), sizeof(text) - strlen(text), " (port %d left to the gamepad script)",
-			port_window.script_port);
-#endif
-	port_window_note(strdup(text));
-	if (seen)
+	port_window_opening_line(text, sizeof(text));
+	port_window_note(text);
+	if (!unseen)
 		port_window_state_write("open", text);
 	return 1;
 }
@@ -3094,9 +1808,75 @@ static int port_window_frame_lit(const unsigned char *pixels, unsigned width, un
 	return 0;
 }
 
+/* the first frame opens the window: whether there is one */
+static int port_window_begin(unsigned width, unsigned height)
+{
+	const double began = port_window_now();
+	int opened = port_window_open(width, height);
+	pthread_mutex_lock(&port_window_lock);
+	if (port_window.state == PORT_WINDOW_CLOSED)
+		opened = 0; /* closed while it opened */
+	else
+		port_window.state = opened ? PORT_WINDOW_OPEN : PORT_WINDOW_FAILED;
+	__atomic_store_n(&port_window_answerable, opened, __ATOMIC_RELEASE);
+	pthread_mutex_unlock(&port_window_lock);
+	if (!opened)
+		return 0;
+	if (port_window.backend->query_focus())
+		port_window_on_focus(1);
+	if (port_window.fullscreen_at_start)
+		port_window_switch(1);
+	pthread_mutex_lock(&port_window_lock);
+	port_window.open_time = port_window_now() - began;
+	port_window.counted_at = port_window.opened_at = began + port_window.open_time;
+	port_window.title_at = port_window.presented_at = port_window.opened_at;
+	snprintf(port_window.title, sizeof(port_window.title), "%s", PORT_WINDOW_TITLE);
+	pthread_mutex_unlock(&port_window_lock);
+	return 1;
+}
+
+/* a frame of another size than the last: the window follows while it still has
+   the size the frames gave it, not after the player gave it another, nor in full
+   screen (the picture is fitted there instead) */
+static void port_window_follow(unsigned width, unsigned height)
+{
+	unsigned old_width, old_height, new_width, new_height, now_width = 0, now_height = 0;
+	port_window_natural_size(port_window.frame_width, port_window.frame_height, port_window.scale, &old_width, &old_height);
+	port_window.backend->size(&now_width, &now_height);
+	if (!port_window.fullscreen && now_width == old_width && now_height == old_height)
+	{
+		port_window_limit_scale(width, height);
+		port_window_natural_size(width, height, port_window.scale, &new_width, &new_height);
+		if (new_width != old_width || new_height != old_height)
+			port_window.backend->resize(new_width, new_height);
+	}
+	/* a window with no inside now (minimised on Windows) cannot say whether the
+	   size it had was the frames': asked again at the next frame, until it is
+	   shown */
+	if (port_window.fullscreen || (now_width && now_height))
+	{
+		pthread_mutex_lock(&port_window_lock);
+		port_window.frame_width = width;
+		port_window.frame_height = height;
+		pthread_mutex_unlock(&port_window_lock);
+	}
+}
+
+/* whether this thread's window has been closed, in the events just taken: it is
+   hidden then, and nothing more is drawn in it or set on it */
+static int port_window_is_closed(void)
+{
+	int closed;
+	pthread_mutex_lock(&port_window_lock);
+	closed = port_window.state == PORT_WINDOW_CLOSED;
+	pthread_mutex_unlock(&port_window_lock);
+	return closed;
+}
+
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format)
 {
+	const unsigned char *frame = pixels;
 	int shown, state, redraw, counts, closed;
 	double before_show, after_show, after_events, redraw_time = 0;
 	struct port_window_picture picture;
@@ -3114,68 +1894,16 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	pthread_mutex_lock(&port_window_lock);
 	state = port_window.state;
 	pthread_mutex_unlock(&port_window_lock);
-	if (state == PORT_WINDOW_OFF)
-	{
-		double began = port_window_now();
-		int opened = port_window_open(width, height);
-		pthread_mutex_lock(&port_window_lock);
-		if (port_window.state == PORT_WINDOW_CLOSED)
-			opened = 0; /* closed while it opened */
-		else
-			port_window.state = opened ? PORT_WINDOW_OPEN : PORT_WINDOW_FAILED;
-		__atomic_store_n(&port_window_answerable, opened ? 1 : 0, __ATOMIC_RELEASE);
-		pthread_mutex_unlock(&port_window_lock);
-		if (!opened)
-			return 0;
-		if (port_window.backend->query_focus())
-			port_window_on_focus(1);
-		if (port_window.fullscreen_at_start)
-			port_window_switch(1);
-		pthread_mutex_lock(&port_window_lock);
-		port_window.open_time = port_window_now() - began;
-		port_window.counted_at = port_window.opened_at = began + port_window.open_time;
-		port_window.title_at = port_window.presented_at = port_window.opened_at;
-		snprintf(port_window.title, sizeof(port_window.title), "%s", PORT_WINDOW_TITLE);
-		pthread_mutex_unlock(&port_window_lock);
-	}
-	else if (state != PORT_WINDOW_OPEN)
+	if (state == PORT_WINDOW_OFF ? !port_window_begin(width, height) : state != PORT_WINDOW_OPEN)
 		return 0;
 	if (width != port_window.frame_width || height != port_window.frame_height)
-	{
-		/* the window follows the frames' size while it still has the size
-		   the last frames gave it: not after the player gave it another,
-		   nor in full screen (the picture is fitted there instead) */
-		unsigned old_width, old_height, new_width, new_height, now_width = 0, now_height = 0;
-		port_window_natural(port_window.frame_width, port_window.frame_height, &old_width, &old_height);
-		port_window.backend->size(&now_width, &now_height);
-		if (!port_window.fullscreen && now_width == old_width && now_height == old_height)
-		{
-			port_window_limit_scale(width, height);
-			port_window_natural(width, height, &new_width, &new_height);
-			if (new_width != old_width || new_height != old_height)
-				port_window.backend->resize(new_width, new_height);
-		}
-		/* a window with no inside now (minimised on Windows) cannot say
-		   whether the size it had was the frames': asked again at the next
-		   frame, until it is shown */
-		if (port_window.fullscreen || (now_width && now_height))
-		{
-			pthread_mutex_lock(&port_window_lock);
-			port_window.frame_width = width;
-			port_window.frame_height = height;
-			pthread_mutex_unlock(&port_window_lock);
-		}
-	}
+		port_window_follow(width, height);
 	before_show = port_window_now();
-	shown = port_window.backend->show((const unsigned char *)pixels, width, height, pitch, &picture);
+	shown = port_window.backend->show(frame, width, height, pitch, &picture);
 	after_show = port_window_now();
 	port_window_events(PORT_WINDOW_AT_FRAME);
-	/* the player closed the window in these events: it is hidden, and
-	   nothing more is drawn in it or set on it */
-	pthread_mutex_lock(&port_window_lock);
-	closed = port_window.state == PORT_WINDOW_CLOSED;
-	pthread_mutex_unlock(&port_window_lock);
-	if (port_window_frame_lit((const unsigned char *)pixels, width, height, pitch))
+	closed = port_window_is_closed();
+	if (port_window_frame_lit(frame, width, height, pitch))
 		port_window.dark_frames = 0;
 	else if (!port_window.dark_frames++)
 		port_window.dark_at = after_show;
@@ -3193,7 +1921,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	pthread_mutex_unlock(&port_window_lock);
 	if (redraw && shown)
 	{
-		shown = port_window.backend->show((const unsigned char *)pixels, width, height, pitch, &picture);
+		shown = port_window.backend->show(frame, width, height, pitch, &picture);
 		redraw_time = port_window_now() - after_events;
 		after_events += redraw_time;
 	}
@@ -3202,7 +1930,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	   the window's own time */
 	counts = shown && port_window.counts_every && (port_window.frames + 1) % port_window.counts_every == 0;
 	if (counts)
-		port_window_frame_summary((const unsigned char *)pixels, width, height, pitch, &summary);
+		port_window_frame_summary(frame, width, height, pitch, &summary);
 	pthread_mutex_lock(&port_window_lock);
 	if (shown)
 	{
@@ -3238,7 +1966,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 int PORT_WINDOW_CALL port_window_answer(void)
 {
 	double began, ended;
-	int answer, closed;
+	int answer;
 	if (!__atomic_load_n(&port_window_answerable, __ATOMIC_ACQUIRE))
 		return 0;
 	began = port_window_now();
@@ -3250,16 +1978,13 @@ int PORT_WINDOW_CALL port_window_answer(void)
 	if (!answer)
 		return 0;
 	port_window_events(PORT_WINDOW_AT_ANSWER);
-	pthread_mutex_lock(&port_window_lock);
-	closed = port_window.state == PORT_WINDOW_CLOSED;
-	pthread_mutex_unlock(&port_window_lock);
-	if (!closed)
+	if (!port_window_is_closed())
 	{
 		port_window_title_closing();
 		port_window_title_loading(PORT_WINDOW_AT_ANSWER);
+		if (port_window.title_wanted)
+			port_window_title_rate(PORT_WINDOW_AT_ANSWER);
 	}
-	if (port_window.title_wanted && !closed)
-		port_window_title_rate(PORT_WINDOW_AT_ANSWER);
 	ended = port_window_now();
 	pthread_mutex_lock(&port_window_lock);
 	port_window.answers++;
@@ -3280,6 +2005,7 @@ static unsigned long port_window_whole(double seconds, double parts)
 
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 {
+	struct port_window_script_counts script;
 	memset(status, 0, sizeof(*status));
 	pthread_mutex_lock(&port_window_lock);
 	port_window_ask();
@@ -3300,7 +2026,7 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	if (port_window.state == PORT_WINDOW_OPEN || port_window.state == PORT_WINDOW_CLOSED)
 	{
 		unsigned width, height;
-		port_window_natural(port_window.frame_width, port_window.frame_height, &width, &height);
+		port_window_natural_size(port_window.frame_width, port_window.frame_height, port_window.scale, &width, &height);
 		status->player_sized = !port_window.fullscreen && (port_window.picture.area_width != width ||
 			port_window.picture.area_height != height);
 	}
@@ -3356,10 +2082,10 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->loop_frames = port_window.loop_frames;
 	status->unanswered_longest_microseconds = port_window_whole(port_window.unanswered_longest, 1e6);
 	status->unanswered_half_seconds = port_window.unanswered_halves;
-	status->key_script_steps = port_window_key_script.state < 0 ? -1 :
-		port_window_key_script.before + port_window_key_script.count;
-	status->key_script_made = port_window_key_script.made;
-	status->key_script_refused = port_window_key_script.refused;
+	port_window_script_counts(&script);
+	status->key_script_steps = script.steps;
+	status->key_script_made = script.made;
+	status->key_script_refused = script.refused;
 	status->title_rate = port_window.title_wanted;
 	status->title_updates = port_window.title_updates;
 	status->title_same = port_window.title_same;

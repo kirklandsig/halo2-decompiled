@@ -1,0 +1,277 @@
+"""A level's floors, structure by structure: laid out on a grid from its map file, kept, and searched for ways."""
+import fcntl
+import math
+import os
+import pickle
+
+import menu_fight
+from driver.geometry import box, centre
+from driver.levels.later import LEVELS
+from planner.map_file import level_file
+from planner.search import Grid, Search, off_box, off_point
+
+# a step this high is walked up (a slope of 45 degrees rises 0.28 from one column to the next across a corner), and what
+# is solid below this height over a floor is taken for the slope's own next column
+STEP, CLEAR = 0.36, 0.52
+JUMP = 0.95             # so high a ledge a crouched jump comes onto
+DROP = 8.0              # so far down a way may go over an edge
+MARGIN, UNDER, OVER = 25.0, 60.0, 60.0      # what a grid takes in round the level's volumes
+
+
+def movement(jump, drop):
+    """How a unit moves, for menu_fight's steps from column to column."""
+    menu_fight.STEP, menu_fight.JUMP, menu_fight.DROP = STEP, jump, drop
+
+
+class Frame:
+    """The start's frame: its place in the world and its facing."""
+
+    def __init__(self, origin, facing):
+        self.origin, self.cos, self.sin = origin, math.cos(facing), math.sin(facing)
+
+    def into(self, p):
+        x, y = p[0] - self.origin[0], p[1] - self.origin[1]
+        return x * self.cos + y * self.sin, y * self.cos - x * self.sin, p[2] - self.origin[2]
+
+    def world(self, q):
+        return (self.origin[0] + q[0] * self.cos - q[1] * self.sin, self.origin[1] + q[0] * self.sin + q[1] * self.cos,
+                self.origin[2] + q[2])
+
+
+class Region(menu_fight.Mesh):
+    """The floors of the surfaces that touch a region (x0, x1, y0, y1, z0, z1) of a frame, with more surfaces added. The
+    region may be a function: it is given what the structure's own surfaces take up."""
+
+    def __init__(self, memory, frame, region, more=()):
+        self.frame, self.region, self.more = frame, region, list(more)
+        menu_fight.Mesh.__init__(self, memory)
+
+    @staticmethod
+    def placed(lots):
+        """The surfaces of LOTS, [(surfaces, matrix or None)], where their matrices put them:
+        (corners, the way up) of each."""
+        for surfaces, matrix in lots:
+            if matrix is None:
+                yield from surfaces
+                continue
+            scale, f, l, u, p = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
+            for corners, up in surfaces:
+                yield ([[p[k] + scale * (f[k] * c[0] + l[k] * c[1] + u[k] * c[2]) for k in range(3)] for c in corners],
+                       [f[k] * up[0] + l[k] * up[1] + u[k] * up[2] for k in range(3)])
+
+    def share(self, lots):
+        """menu_fight lays the surfaces out here: only those inside the region are handed on."""
+        if callable(self.region):
+            ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(lots) for c in corners)))
+            self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) or None)
+        keep = [(self.cropped(corners), up) for corners, up in self.placed(lots + [(self.more, None)])
+                if self.touches(corners)]
+        keep = [(corners, up) for corners, up in keep if len(corners) > 2]
+        self.kept, lift = len(keep), 0.0
+        if keep:
+            # (the reader puts all that is lower than its lowest layer into that one: a deep level is laid out higher
+            # up)
+            lowest = max(min(c[2] for corners, _ in keep for c in corners),
+                         self.frame.world((0.0, 0.0, self.region[4]))[2])
+            lift = max(0.0, menu_fight.LAYER * math.ceil((self.low + 1.0 - lowest) / menu_fight.LAYER))
+        menu_fight.Mesh.share(self, [([([(c[0], c[1], c[2] + lift) for c in corners], up)
+                                       for corners, up in keep], None)])
+        self.floors = dict((key, [h - lift for h in heights]) for key, heights in self.floors.items())
+        self.low -= lift
+
+    def touches(self, corners):
+        """Whether what a surface takes up touches the region."""
+        at = list(zip(*(self.frame.into(c) for c in corners)))
+        return all(min(at[k]) < self.region[2 * k + 1] and max(at[k]) > self.region[2 * k] for k in range(3))
+
+    def cropped(self, corners):
+        """A surface's part inside the region's four sides (some are hundreds of units long)."""
+        for k in (0, 1):
+            for limit, sign in ((self.region[2 * k], -1.0), (self.region[2 * k + 1], 1.0)):
+                over = [sign * (self.frame.into(c)[k] - limit) for c in corners]
+                out = []
+                for i, (c, o) in enumerate(zip(corners, over)):
+                    b, was = corners[i - 1], over[i - 1]
+                    if (was > 0.0) != (o > 0.0):
+                        t = was / (was - o)
+                        out.append([b[j] + t * (c[j] - b[j]) for j in range(3)])
+                    if o <= 0.0:
+                        out.append(c)
+                corners = out
+                if len(corners) < 3:
+                    return []
+        return corners
+
+    def body(self, x, y, z):
+        """Whether a player who stands there touches something solid; what the slope's next column may be is left
+        out."""
+        bits, solid = self.layers(z + CLEAR, z + menu_fight.HEAD), self.solid
+        return bool((solid.get((x, y), 0) | solid.get((x + 1, y), 0) | solid.get((x - 1, y), 0) |
+                     solid.get((x, y + 1), 0) | solid.get((x, y - 1), 0)) & bits)
+
+
+class Floors:
+    """One level's floors, and the answers to the driver's questions."""
+
+    def __init__(self, folder, volumes, kept=None):
+        self.volumes, self.kept, self.grids = volumes, kept, []
+        movement(self.level.get("jump", JUMP), DROP)
+        self.memory, reads = level_file(folder, volumes)
+        self.boxes = dict((i, box(reads, i)) for i in range(volumes))
+        self.doors = self.shut_doors()
+
+    @property
+    def level(self):
+        """What driver/levels/later.py has of the level."""
+        return LEVELS.get(self.volumes, {})
+
+    def shut_doors(self):
+        """The doors that nothing in the level opens, as (box, a bit for each structure it stands
+        in): walls to the player."""
+        got = []
+        for i, (_, _, place, yaw, _) in enumerate(self.memory.machines()):
+            if i in self.level.get("open", ()) or not self.memory.never_opens(i):
+                continue                    # (of "open" an actor was seen to go through)
+            corners = [p for surface, _ in self.memory.shape(i) for p in surface]
+            if not corners:
+                continue
+            c, s = math.cos(yaw), math.sin(yaw)
+            axes = ((c, s, 0.0), (-s, c, 0.0), (0.0, 0.0, 1.0))
+            own = [[sum(axis[k] * (p[k] - place[k]) for k in range(3)) for p in corners] for axis in axes]
+            low, size = [min(q) for q in own], [max(q) - min(q) for q in own]
+            if size[2] > 1.0 and min(size[:2]) < 0.6 < max(size[:2]):
+                corner = tuple(place[k] + sum(low[j] * axes[j][k] for j in range(3)) for k in range(3))
+                got.append((axes + (corner, tuple(size)), self.memory.stands_in(self.memory.machine_at(i))))
+        return got
+
+    # ---- a structure's floors
+
+    def region(self, st, extent=None):
+        """What the level's volumes take up, or a structure's own where the level names them, with a margin; the
+        few that lie far off do not count. With the structure's extent only the volumes inside that, where the
+        region gets smaller by it: nobody comes to the others in it, and where a level's structures lie far apart
+        the whole takes GB of memory."""
+        free = [i for i, b in self.boxes.items() if b and self.memory.carrier(i) < 0]
+        own = self.level.get("near", {}).get(st)
+        whole = self.box_round(free if own is None else [i for i in free if i in own])
+        if own is None and extent:
+            there = [i for i in free if all(extent[2 * k] <= v <= extent[2 * k + 1]
+                                            for k, v in enumerate(centre(self.boxes[i])))]
+            if len(there) > 2:
+                return min(whole, self.box_round(there), key=lambda r: (r[1] - r[0]) * (r[3] - r[2]) * (r[5] - r[4]))
+        return whole
+
+    def box_round(self, volumes):
+        """What those volumes take up, with the margin."""
+        at = [[], [], []]
+        for b in (self.boxes[i] for i in volumes):
+            for n in range(8):
+                for k in range(3):
+                    at[k].append(b[3][k] + sum(b[j][k] * b[4][j] * (n >> j & 1) for j in range(3)))
+        ends = [(q[len(q) // 200], q[-1 - len(q) // 200]) for q in map(sorted, at)]
+        return (ends[0][0] - MARGIN, ends[0][1] + MARGIN, ends[1][0] - MARGIN, ends[1][1] + MARGIN, ends[2][0] - UNDER,
+                ends[2][1] + OVER)
+
+    def lay(self, st):
+        """A structure's floors, laid out from the map file: {"floors", "solid", "low"}."""
+        memory, more = self.memory, []
+        memory.structure(st)
+        # (the level's machines that are floors as they are placed)
+        for also in self.level.get("machines", {}).get(st, ()):
+            number, off = also if isinstance(also, tuple) else (also, (0.0, 0.0, 0.0))
+            for i in [i for i, machine in enumerate(memory.machines()) if machine[1] == number]:
+                more += [([[p[k] + off[k] for k in range(3)] for p in corners], up) for corners, up in memory.shape(i)]
+        laid = Region(memory, Frame((0.0, 0.0, 0.0), 0.0), lambda extent: self.region(st, extent), more)
+        # (the layers begin at the region's own floor: far shorter numbers)
+        cut = max(0, int((laid.region[4] - 5.0 - laid.low) / menu_fight.LAYER))
+        return {"floors": laid.floors, "solid": dict((k, v >> cut) for k, v in laid.solid.items() if v >> cut),
+                "low": laid.low + cut * menu_fight.LAYER}
+
+    def keep(self, st):
+        """The file with a structure's floors, laid out if it is not there yet. Two processes may want the same one (the
+        planner, and the one that lays floors out ahead of it): the second waits for the first one's."""
+        os.makedirs(self.kept, exist_ok=True)
+        path = os.path.join(self.kept, "%d.%d.pickle" % (self.volumes, st))
+        with open(path + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not os.path.exists(path):
+                laid, part = self.lay(st), "%s.%d" % (path, os.getpid())
+                with open(part, "wb") as f:
+                    pickle.dump(laid, f, 4)
+                os.replace(part, path)
+        return path
+
+    def grid(self, st):
+        """A structure's grid: the two used last stay in memory."""
+        for known, grid in self.grids:
+            if known == st:
+                return grid
+        if self.kept:
+            with open(self.keep(st), "rb") as f:
+                got = pickle.load(f)
+        else:
+            got = self.lay(st)
+        mesh = menu_fight.Mesh()
+        mesh.floors, mesh.solid, mesh.low = got["floors"], got["solid"], got["low"]
+        self.grids = [(st, Grid(mesh))] + self.grids[:1]
+        return self.grids[0][1]
+
+    # ---- the questions
+
+    def answer(self, q):
+        """What a question asks for: "machines", those placed near a point; "ground", what is round one; else
+        the way from "at" to a "volume" or a "point": {"way": [[x, y, z, how]], "end": "there", "switch" or
+        "near", "to": volume}."""
+        if "machines" in q:
+            return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
+        grid = self.grid(q["structure"])
+        if "ground" in q:
+            return {"ground": grid.ground(q["ground"])}
+        start = grid.place(q["at"], 6)
+        if start is None:
+            return {"way": [], "end": "no floor"}
+        search = self.search(grid, q)
+        goal, switches = [(q.get("volume"), "there")], [(v, "switch") for v in q.get("switches", ())]
+        if switches and "volume" in q and not grid.floor_near(self.boxes[q["volume"]]):
+            # (the goal lies in another structure, and the search for it would go over every floor of
+            # this one: the switches first)
+            got = self.first_way(search, start, switches, q)
+            if got and got["end"] == "switch":
+                return got
+            switches = []
+        return self.first_way(search, start, goal + switches, q) or {"way": [], "end": "no way"}
+
+    def search(self, grid, q):
+        """The search for a question: what is shut, what held the unit, and the columns that carry upwards."""
+        st = q["structure"]
+        search = Search(grid, [b for b, where in self.doors if where >> st & 1],
+                        [self.boxes[n] for n in q.get("kill", ()) if self.boxes.get(n)], bool(q.get("no_jumps")))
+        for point in q.get("held", ()):
+            search.held_at(point)
+        for foot, top in self.level.get("carried", {}).get(st, ()):
+            search.add_column(foot, top)
+        return search
+
+    def first_way(self, search, start, goals, q):
+        """The way to the first of the goals that there is one to, or else as near as it goes to the first of them; None
+        where there is neither."""
+        near = None
+        for volume, end in goals:
+            found, whole, short = search.way(start, off_point(q["point"], q.get("near", 0.5)) if volume is None
+                                             else off_box(self.boxes[volume]))
+            if whole or near is None:
+                got = {"way": [[round(v, 2) for v in point] + [how] for point, how in search.smooth(found)], "end": end
+                       if whole else "near", "to": volume}
+                if whole:
+                    return got
+                near = got
+                if short < 4.0:
+                    break                   # (a lift or a car stands there: no way round by another structure)
+        return near
+
+    def machines(self, at, reach):
+        """The four machines placed nearest to a point, within reach: (how far, number, script object, place)."""
+        got = ((math.dist(place, at), i, name, place) for i, (_, name, place, _,
+                                                              _) in enumerate(self.memory.machines()))
+        return sorted((round(d, 2), i, name, [round(x, 2) for x in place]) for d, i, name, place in got
+                      if d <= reach)[:4]

@@ -173,7 +173,7 @@ static int port_vk_device_open(void)
 	return 1;
 }
 
-/* the command buffers, each with its fence, and one fence more for the
+/* the command buffers, each pair with its fence, and one fence more for the
    submission that is waited for at once */
 static int port_vk_submits_make(void)
 {
@@ -192,7 +192,8 @@ static int port_vk_submits_make(void)
 	buffers.commandPool = port_vk_pool;
 	buffers.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
 	buffers.commandBufferCount = PORT_VULKAN_SUBMITS;
-	if (vkAllocateCommandBuffers(port_vk_device, &buffers, port_vk_command_buffers) != VK_SUCCESS)
+	if (vkAllocateCommandBuffers(port_vk_device, &buffers, port_vk_command_buffers) != VK_SUCCESS ||
+		vkAllocateCommandBuffers(port_vk_device, &buffers, port_vk_ahead_buffers) != VK_SUCCESS)
 		return port_vulkan_fail("no command buffer");
 	port_vk_current = 0;
 	port_vk_commands = port_vk_command_buffers[0];
@@ -205,8 +206,8 @@ static int port_vk_submits_make(void)
 }
 
 /* A render pass on the target's colour image, on the depth buffer's, or on
-   both. Each part keeps what its image holds: a clear is a command inside the
-   pass, over the rectangle asked for. With port_vk_blend_reads the colour is
+   both, by what it does with each when it starts (PORT_VK_ABSENT and the
+   others, state.h). With port_vk_blend_reads the colour is
    an input attachment too (in the general layout, which both uses need), and
    with port_vk_depth_reads the depth beside it.
 
@@ -217,7 +218,7 @@ static int port_vk_submits_make(void)
    depth be tested. Everything before that writes the attachments comes first
    (a barrier's change of layout ends at these stages too, port_vk_layout), and
    the pass's writes before whatever follows */
-static int port_vk_pass_make(int colour, int depth, VkRenderPass *pass)
+static int port_vk_pass_make(int colour, int depth)
 {
 	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
 		VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
@@ -235,6 +236,7 @@ static int port_vk_pass_make(int colour, int depth, VkRenderPass *pass)
 	if (colour)
 	{
 		parts[count].format = VK_FORMAT_B8G8R8A8_UNORM;
+		parts[count].loadOp = colour == PORT_VK_CLEARED ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
 		parts[count].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 		parts[count].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 		parts[count].initialLayout = parts[count].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -249,7 +251,8 @@ static int port_vk_pass_make(int colour, int depth, VkRenderPass *pass)
 	{
 		int const read = colour && port_vk_depth_reads;
 		parts[count].format = port_vk_depth_format;
-		parts[count].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		parts[count].loadOp = parts[count].stencilLoadOp =
+			depth == PORT_VK_CLEARED ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
 		parts[count].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
 		parts[count].initialLayout = parts[count].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 		as[count].layout = read ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -263,7 +266,6 @@ static int port_vk_pass_make(int colour, int depth, VkRenderPass *pass)
 	while (count--)
 	{
 		parts[count].samples = VK_SAMPLE_COUNT_1_BIT;
-		parts[count].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 		parts[count].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 		as[count].attachment = count;
 		inputs[count] = as[count];
@@ -290,10 +292,22 @@ static int port_vk_pass_make(int colour, int depth, VkRenderPass *pass)
 	info.pSubpasses = &subpass;
 	info.dependencyCount = 2;
 	info.pDependencies = order;
-	if (vkCreateRenderPass(port_vk_device, &info, NULL, pass) == VK_SUCCESS)
+	if (vkCreateRenderPass(port_vk_device, &info, NULL, &port_vk_passes[colour][depth]) == VK_SUCCESS)
 		return 1;
-	*pass = VK_NULL_HANDLE;
+	port_vk_passes[colour][depth] = VK_NULL_HANDLE;
 	return 0;
+}
+
+/* all of them: the colour's, and the depth buffer's where the card has a
+   format for it */
+static int port_vk_passes_make(void)
+{
+	int colour, depth;
+	for (colour = PORT_VK_ABSENT; colour < PORT_VK_STARTS; colour++)
+		for (depth = PORT_VK_ABSENT; depth < (port_vk_depth_format ? PORT_VK_STARTS : PORT_VK_KEPT); depth++)
+			if ((colour || depth) && !port_vk_pass_make(colour, depth))
+				return 0;
+	return 1;
 }
 
 static int port_vulkan_start_one(void)
@@ -314,8 +328,7 @@ static int port_vulkan_start_one(void)
 	if (!port_vk_device_open() || !port_vk_submits_make())
 		return 0;
 	port_vk_code_open();
-	if (!port_vk_pass_make(1, 0, &port_vk_render_pass) ||
-		(port_vk_depth_format && !port_vk_pass_make(0, 1, &port_vk_depth_pass)))
+	if (!port_vk_passes_make())
 		return port_vulkan_fail("no render pass");
 #ifdef PORT_VK_ROOM_WATCH
 	/* the window's watch asks the driver (port_vulkan_room), and has it hold

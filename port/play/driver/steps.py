@@ -1,0 +1,113 @@
+"""The feet in a fight: steps from side to side under fire, back from an enemy too near, up to one for a blow, and past
+a friend in the line of fire."""
+import math
+
+from driver import levels
+from driver.geometry import SPEED, flat, heading
+
+STEP, DODGE = 10, 16        # the ticks of a step, and of one to the side under fire
+STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # and how far each goes
+STUCK = 0.2                 # a step that moved the unit less than this met a wall
+
+
+class Steps:
+    """One step at a time, in f["step"]: the tick and the place it began at, its way in the world, and what it is
+    for."""
+
+    def begin_step(self, f, tick, pos, way, **what):
+        f["step"] = dict(t0=tick, way=way, **what)
+        f["step"]["from"] = pos
+
+    @staticmethod
+    def step_over(f, pos, tick):
+        """The last step forgotten once it is over: where it met a wall the next one of its kind goes another way."""
+        st = f.get("step")
+        if not st or tick < st["t0"] + (DODGE if st.get("dodge") else STEP):
+            return
+        stuck = flat(pos, st["from"]) < STUCK
+        if st.get("dodge"):
+            f["side"] = -f.get("side", 1) if stuck else f.get("side", 1)
+        elif st.get("aside"):
+            f["aside"] = -st["aside"] if stuck else st["aside"]
+        else:
+            f["blocked"] = (f.get("blocked", 0) + 1) % 4 if stuck else 0
+        f.pop("step")
+
+    @staticmethod
+    def step_lines(f, tick, yaw):
+        """The move stick for the step under way, its way kept in the world as the view turns."""
+        st = f.get("step")
+        if not st:
+            return []
+        off = st["way"] - math.radians(yaw)
+        return [(0, "stick left %.3f %.3f" % (-math.sin(off), math.cos(off))),
+                (max(1, st["t0"] + (DODGE + 6 if st.get("dodge") else STEP) - tick), "stick left 0 0")]
+
+    def footing(self, pos, way, reach=STEP_WIDE):
+        """Whether a step of reach from pos along way (radians, in the world) ends on known floor, where a goal has an
+        edge near: within 0.5 of a place of the unit's trail, or by the level's own floors."""
+        to = pos[0] + reach * math.cos(way), pos[1] + reach * math.sin(way), pos[2]
+        if self.level in (6, 7):
+            return self.tower_footing(to)
+        if self.s.get("later"):
+            return self.later_footing(pos, way, reach)
+        if self.goal not in levels.EDGES:
+            return True
+        known = self.platform_footing(to, reach) if self.goal == "aboard5" else None
+        if known is not None:
+            return known
+        if self.goal != "aboard5":
+            to = pos[0] + STEP_WIDE * math.cos(way), pos[1] + STEP_WIDE * math.sin(way), pos[2]
+        return any(flat(to, p) <= 0.5 and abs(p[2] - pos[2]) <= 0.6 for p in self.s.get("trail") or ())
+
+    def step_back(self, f, place, pos, tick):
+        """A step away from an enemy at place, or to one side where the last one met a wall; none where no way
+        of three has a footing."""
+        away = heading(place, pos)
+        turn = (0.0, 90.0, -90.0, 0.0)[f.get("blocked", 0)]
+        for t in (turn, 0.0, 90.0, -90.0):
+            if self.footing(pos, away + math.radians(t)):
+                self.begin_step(f, tick, pos, away + math.radians(t))
+                f["steps"] += 1
+                return
+
+    def step_up(self, f, tick, pos, a):
+        """A step toward the enemy a, for a blow."""
+        self.begin_step(f, tick, pos, heading(pos, a[3]), aside=f.get("aside", 1))
+        f["charges"] = f.get("charges", 0) + 1
+        if f["charges"] == 1:
+            self.log("t%d actor %d stands after %d full bursts%s: up to it for a blow" % (
+                tick, a[0], int(f.get("worked", 0)), ", both weapons dry" if self.dry() else ""))
+
+    def step_past(self, f, tick, pos, yaw):
+        """A step to one side, out of the line behind a friend."""
+        side = f.get("aside", 1)
+        self.begin_step(f, tick, pos, math.radians(yaw - 90.0 * side), aside=side)
+        f["held"] = tick - 15
+        f["steps"] += 1
+
+    def dodge(self, f, tick, pos, d, a):
+        """Under fire from an enemy that is not close, a step to the side, square to the way to it, and the next one
+        back over the place it began from. What the feet do from when is kept in f["moves"], for the aim."""
+        s = self.s
+        home = f.setdefault("home", pos)
+        now = sum((s.get("vit_now") or (0, 0, 1.0, 1.0))[2:4])
+        f["lost"], f["whole"] = f.get("lost", 0.0) + max(0.0, f.get("whole", now) - now), now
+        if f.get("step"):
+            return
+        f["moves"] = [m for m in f.get("moves", []) if m[0] <= self.now]
+        if d <= self.o["step_away"] or tick - s.get("hit_at", -10000) > 100:
+            return
+        way = heading(pos, a[3])
+        beside = math.sin(heading(pos, home) - way) * flat(home, pos)
+        side = f["side"] = -f.get("side", 1) if abs(beside) < 0.35 else (1 if beside > 0 else -1)
+        way += math.radians(90.0 * side)
+        if not self.footing(pos, way, DODGE_WIDE):
+            return
+        self.begin_step(f, tick, pos, way, dodge=True)
+        f["dodges"] += 1
+        pace = self.running_pace()
+        begins, fast = self.now + self.felt_after(pace), SPEED * 30.0 * min(1.0, pace / 30.0)
+        v = fast * math.cos(way), fast * math.sin(way)
+        f["moves"] = [m for m in f["moves"] if m[0] < begins][-3:] + [
+            (begins, v[0], v[1]), (begins + (DODGE + 3) / pace, -v[0], -v[1])]          # (and then most likely back)

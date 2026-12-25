@@ -56,7 +56,6 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 		/* centred on the window's corner: the scale is the half size, the
 		   offset 0 */
 		VkViewport const view = { -half, -half, 2.0f * half, 2.0f * half, 0.0f, 1.0f };
-		VkRenderPassBeginInfo pass;
 		VkRect2D scissor;
 		VkDeviceSize const offset = port_vk_clear_corners(x, y, width, height, color);
 		scissor.offset.x = (int32_t)x;
@@ -64,13 +63,7 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 		scissor.extent.width = width;
 		scissor.extent.height = height;
 		port_vk_layout(image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		memset(&pass, 0, sizeof(pass));
-		pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-		pass.renderPass = port_vk_render_pass;
-		pass.framebuffer = image->framebuffer;
-		pass.renderArea.extent.width = image->width;
-		pass.renderArea.extent.height = image->height;
-		port_vk_draw_pass(&pass);
+		port_vk_pass_on(image, NULL);
 		port_vk_held_give();
 		vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pipeline(write));
 		port_vk_state_forget();

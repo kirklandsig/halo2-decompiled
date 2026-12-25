@@ -34,33 +34,60 @@ static struct port_vulkan_image *port_vk_clear_image(struct port_target const *t
 	return image && port_vk_bring_memory(image) && port_vk_begin() ? image : NULL;
 }
 
-/* a rectangle of an image cleared, in a pass of its own */
-static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkRenderPass kind, VkClearAttachment const *attachment,
-	DWORD x, DWORD y, DWORD width, DWORD height)
+/* whether a clear leaves nothing of the one that waits for the image */
+static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAttachment const *clear, VkRect2D const *rect)
 {
-	VkRenderPassBeginInfo pass;
-	VkClearRect rectangle;
+	VkRect2D const *const under = &image->cleared.rect;
+	return !(image->clear.aspectMask & ~clear->aspectMask) && under->offset.x >= rect->offset.x &&
+		under->offset.y >= rect->offset.y &&
+		(uint32_t)under->offset.x + under->extent.width <= (uint32_t)rect->offset.x + rect->extent.width &&
+		(uint32_t)under->offset.y + under->extent.height <= (uint32_t)rect->offset.y + rect->extent.height;
+}
+
+/* A rectangle of an image cleared. A pass for the clear alone would load and
+   store the whole target once more, which costs a phone most (state.h). So a
+   clear on an image of the open pass is a command in that pass, and another
+   waits, and the next pass on the image starts with it (port_vk_pass_on).
+   Whatever else is done with the image needs it in another layout, and
+   port_vk_layout gives the clear first */
+static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAttachment const *clear, DWORD x, DWORD y,
+	DWORD width, DWORD height)
+{
+	struct port_vulkan_image const *const size = port_vk_open_colour ? port_vk_open_colour : port_vk_open_depth;
+	VkClearRect cleared;
+	int open;
+	memset(&cleared, 0, sizeof(cleared));
+	cleared.rect.offset.x = (int32_t)x;
+	cleared.rect.offset.y = (int32_t)y;
+	cleared.rect.extent.width = width;
+	cleared.rect.extent.height = height;
+	cleared.layerCount = 1;
 	port_vk_layout(image, image->depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL :
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-	memset(&pass, 0, sizeof(pass));
-	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	pass.renderPass = kind;
-	pass.framebuffer = image->framebuffer;
-	pass.renderArea.extent.width = image->width;
-	pass.renderArea.extent.height = image->height;
-	memset(&rectangle, 0, sizeof(rectangle));
-	rectangle.rect.offset.x = (int32_t)x;
-	rectangle.rect.offset.y = (int32_t)y;
-	rectangle.rect.extent.width = width;
-	rectangle.rect.extent.height = height;
-	rectangle.layerCount = 1;
-	port_vk_close_pass();
-	port_time_pass((uint64_t)pass.framebuffer);
-	vkCmdBeginRenderPass(port_vk_commands, &pass, VK_SUBPASS_CONTENTS_INLINE);
-	vkCmdClearAttachments(port_vk_commands, 1, attachment, 1, &rectangle);
-	vkCmdEndRenderPass(port_vk_commands);
 	if (!image->shadow)
 		image->image_newer = 1;
+	open = image == port_vk_open_colour || image == port_vk_open_depth;
+	/* (a depth buffer may be larger than the pass it is open in) */
+	if (open && !port_vk_rect_within(&cleared.rect, size->width, size->height))
+	{
+		port_vk_close_pass();
+		open = 0;
+	}
+	/* one clear waits: another beside it has the pass begun with the first */
+	if (!open && image->clear_waits && !port_vk_clear_covers(image, clear, &cleared.rect))
+	{
+		port_vk_pass_alone(image);
+		open = 1;
+	}
+	if (open)
+	{
+		port_vk_held_give();
+		vkCmdClearAttachments(port_vk_commands, 1, clear, 1, &cleared);
+		return;
+	}
+	image->clear = *clear;
+	image->cleared = cleared;
+	image->clear_waits = 1;
 }
 
 int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
@@ -82,7 +109,7 @@ int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 			attachment.clearValue.color.float32[1] = (float)((color >> 8) & 0xff) / 255.0f;
 			attachment.clearValue.color.float32[2] = (float)(color & 0xff) / 255.0f;
 			attachment.clearValue.color.float32[3] = (float)(color >> 24) / 255.0f;
-			port_vk_clear_rectangle(image, port_vk_render_pass, &attachment, x, y, width, height);
+			port_vk_clear_rectangle(image, &attachment, x, y, width, height);
 			if (image->shadow)
 				port_vk_shadow_clear(image, x, y, width, height, 0xffffffffu, color);
 		}
@@ -114,7 +141,7 @@ int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, 
 				((aspects & 2) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
 			attachment.clearValue.depthStencil.depth = port_vulkan_depth_fraction(word >> 8, port_vk_depth_float);
 			attachment.clearValue.depthStencil.stencil = word & 0xffu;
-			port_vk_clear_rectangle(image, port_vk_depth_pass, &attachment, x, y, width, height);
+			port_vk_clear_rectangle(image, &attachment, x, y, width, height);
 			if (image->shadow)
 				port_vk_shadow_clear(image, x, y, width, height,
 					((aspects & 1) ? 0xffffff00u : 0) | ((aspects & 2) ? 0xffu : 0), word);

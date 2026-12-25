@@ -1,0 +1,207 @@
+"""The last means to reach a volume: a search over a grid of cells, in which a step that does not arrive
+shuts the edge it went over.
+
+It is kept in s["search"]: "anchor", the place the grid is laid round; by (cell, floor) "visited", the cells stood in,
+"fails", how often a step to one failed, and "tries", steps that ended short; "shut", by floor the edges found shut; and
+"avoid", cells never planned through."""
+import heapq
+import math
+
+from driver.geometry import SPEED, centre, flat, local
+
+REACH = 40                  # cells the grid goes each way from its first
+SHUT_AFTER = 3              # failed steps to a cell after which it counts as solid
+
+
+class Search:
+    """The driver's search."""
+
+    # ---- the grid
+
+    def cell_of(self, search, p):
+        a, c = search["anchor"], self.o["cell"]
+        return int(math.floor((p[0] - a[0]) / c + 0.5)), int(math.floor((p[1] - a[1]) / c + 0.5))
+
+    def cell_mid(self, search, cell):
+        a, c = search["anchor"], self.o["cell"]
+        return a[0] + cell[0] * c, a[1] + cell[1] * c
+
+    @staticmethod
+    def floor_of(search, p):
+        return int(math.floor(p[2] - search["anchor"][2] + 0.5))
+
+    def new_search(self, pos):
+        """A search from pos. The avoid option's places are kept out of, and the volumes that kill with 0.4
+        round them, on this floor."""
+        search = {"anchor": pos, "shut": {}, "fails": {}, "visited": {}, "notgoal": set(), "forgot": 0, "steps": 0,
+                  "failed": 0, "tries": {}, "avoid": set()}
+        if "origin" in self.s:
+            cells = range(-REACH, REACH + 1)
+            for ax, ay, radius in self.o["avoid"]:
+                w = self.unframe((ax, ay))
+                search["avoid"].update((ix, iy) for ix in cells for iy in cells
+                                       if flat(self.cell_mid(search, (ix, iy)), w) <= radius)
+        for _, b in self.s.get("kill") or ():
+            for cell in self.cells_round(search, b):
+                at = local(self.cell_mid(search, cell) + (pos[2],), b)
+                if all(-0.4 <= at[k] <= b[4][k] + 0.4 for k in range(3)):
+                    search["avoid"].add(cell)
+        return search
+
+    def cells_round(self, search, b):
+        """The cells of a square round a box that has all of it."""
+        (cx, cy), r = self.cell_of(search, centre(b)), int((b[4][0] + b[4][1]) / self.o["cell"]) + 2
+        return ((ix, iy) for ix in range(cx - r, cx + r + 1) for iy in range(cy - r, cy + r + 1))
+
+    def goal_cells(self, search, b, z):
+        """The cells whose middle is inside the box's footprint (by 0.5, or a quarter of its extent if less)."""
+        size, got = b[4], set()
+        mx, my = min(0.5, size[0] / 4), min(0.5, size[1] / 4)
+        for cell in self.cells_round(search, b):
+            if max(abs(cell[0]), abs(cell[1])) <= REACH:
+                at = local(self.cell_mid(search, cell) + (z,), b)
+                if mx <= at[0] <= size[0] - mx and my <= at[1] <= size[1] - my:
+                    got.add(cell)
+        return got
+
+    @staticmethod
+    def solid(search, floor, cell):
+        return (cell, floor) not in search["visited"] and search["fails"].get((cell, floor), 0) >= SHUT_AFTER
+
+    def plan(self, search, floor, start, goals, explore_to=None):
+        """The first step of the cheapest way over the cells not found shut on this floor, nor avoided: toward
+        the nearest goal cell, or (with explore_to) toward the cell not stood in yet that is cheapest to reach
+        and nearest that point."""
+        shut, reach = search["shut"].setdefault(floor, set()), REACH
+        cost, before, heap, best = {start: 0.0}, {}, [(0.0, start)], None
+        while heap:
+            so_far, cell = heapq.heappop(heap)
+            if so_far > cost.get(cell, 1e18):
+                continue
+            if explore_to is None:
+                if cell in goals and cell != start:
+                    best = cell
+                    break
+            elif cell != start and (cell, floor) not in search["visited"]:
+                score = flat(self.cell_mid(search, cell),
+                             explore_to) / self.o["cell"] + 0.2 * so_far + 1.0 * search["fails"].get((cell, floor), 0)
+                if best is None or score < best[0]:
+                    best = (score, cell)
+                continue                    # (not planned through a cell never stood in)
+            for ax in (-1, 0, 1):
+                for ay in (-1, 0, 1):
+                    other = (cell[0] + ax, cell[1] + ay)
+                    if not ax and not ay or max(abs(other[0]), abs(other[1])) > reach or \
+                            frozenset((cell, other)) in shut or \
+                            other in search["avoid"] and other not in goals or explore_to is None and \
+                            self.solid(search, floor, other):
+                        continue
+                    c = so_far + (1.41 if ax and ay else 1.0) + 2.0 * search["fails"].get((other, floor), 0)
+                    if c < cost.get(other, 1e18):
+                        cost[other], before[other] = c, cell
+                        heapq.heappush(heap, (c, other))
+        if explore_to is not None:
+            best = best and best[1]
+        if best is None:
+            return None
+        while before.get(best) != start:
+            best = before[best]
+        return best
+
+    # ---- a sample of it
+
+    def search_step(self, goal, b, pos, fw, tick, seconds):
+        """The next step: by the plan to a cell inside the volume, else toward the cell nearest it that the
+        unit has not stood in."""
+        s = self.s
+        search = s["search"] if "search" in s else self.begin_search(goal, b, pos, tick, seconds)
+        floor, here = self.floor_of(search, pos), self.cell_of(search, pos)
+        search["visited"].setdefault((here, floor), 0)
+        again = search.pop("jump_next", None)
+        if again and again[0] == here and again[2] == floor:
+            to = self.cell_mid(search, again[1])
+            if self.push(pos, fw, to, max(12, min(60, int(flat(pos, to) / SPEED) + 2)), tick, "jump", True):
+                s["pending"].update({"cell": here, "to": again[1], "floor": floor, "jump": True})
+                return
+        goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, floor) not in search["notgoal"])
+        if here in goals and self.over_goal(search, goal, b, goals, here, floor, pos, fw, tick):
+            return
+        step, how = self.plan(search, floor, here, goals) if goals else None, "plan"
+        if step is None:
+            step, how = self.plan(search, floor, here, set(), explore_to=centre(b)), "explore"
+        if step is None:
+            self.no_way(search, goal, pos, tick, seconds)
+            return
+        to = self.cell_mid(search, step)
+        if not self.face(to, pos, fw, tick) and self.push(pos, fw, to,
+                                                          max(6, min(60, int(flat(pos, to) / SPEED) + 2)), tick, how):
+            s["pending"].update({"cell": here, "to": step, "floor": floor})
+
+    def begin_search(self, goal, b, pos, tick, seconds):
+        """A new search, or the one that was left for the known way."""
+        s, kept = self.s, self.s.pop("search_kept", None) or {}
+        search = s["search"] = kept if kept.get("goal") == goal else self.new_search(pos)
+        search["goal"] = goal
+        search.pop("from", None)
+        self.log("%.1f s t%d: search for volume %s begins at %s, %.2f from its middle%s" % (
+            seconds, tick, goal, self.where(pos), flat(pos, centre(b)), ", %d cells avoided" % len(search["avoid"])
+            if search["avoid"] else ""))
+        return search
+
+    def over_goal(self, search, goal, b, goals, here, floor, pos, fw, tick):
+        """In a cell of the volume's footprint and not inside it: a nudge at the middle, once; but where the volume is
+        above or below this floor, its cells here are no place to get to. True when the nudge is made."""
+        s, height = self.s, local(pos, b)[2]
+        if not 0.0 <= height <= b[4][2]:
+            search["notgoal"].update((g, floor) for g in goals)
+            goals.clear()
+            self.log(
+                "t%d under or over volume %s on floor %d (height %.2f of %.2f): its cells here are no place to get to" % (
+                tick, goal, floor, height, b[4][2]))
+        elif search.get("nudged") != (here, floor):
+            search["nudged"] = (here, floor)
+            self.push(pos, fw, centre(b), max(6, int(min(flat(pos, centre(b)), 1.5) / SPEED) + 2), tick, "nudge")
+            return True
+        else:
+            search["notgoal"].add((here, floor))
+            goals.discard(here)
+        return False
+
+    def no_way(self, search, goal, pos, tick, seconds):
+        """Every way is shut: what was found shut is forgotten, twice; then the unit stands."""
+        if search["forgot"] < 2:
+            search["forgot"] += 1
+            search["shut"], search["fails"], search["tries"] = {}, {}, {}
+            self.log("t%d no way left: what was found shut is forgotten (%d)" % (tick, search["forgot"]))
+        elif not self.s.get("stood"):
+            self.s["stood"] = True
+            self.log("%.1f s t%d: no way to volume %s; standing at %s" % (seconds, tick, goal, self.where(pos)))
+
+    def settle_step(self, pend, pos, tick, moved, want):
+        """Judges a step of the search that has ended. One that fell short is made again, three times; one that
+        something stopped once more with a jump (past the goal that the jump option names), over a rail, a crate or a
+        ledge; then its edge is shut."""
+        search, floor, start, to = self.s["search"], pend["floor"], pend["cell"], pend["to"]
+        now, now_floor, key = self.cell_of(search, pos), self.floor_of(search, pos), (start, to, floor)
+        search["steps"] += 1
+        search["visited"][(now, now_floor)] = search["visited"].get((now, now_floor), 0) + 1
+        if now == to:
+            search["tries"].pop(key, None)
+            verdict = "worked"
+        elif now == start and moved >= max(0.1, 0.3 * want) and search["tries"].get(key, 0) < 3:
+            search["tries"][key] = search["tries"].get(key, 0) + 1
+            verdict = "short (try %d)" % search["tries"][key]
+        elif self.o["jump"] and now == start and now_floor == floor and not pend.get("jump") and \
+                self.past(self.o["jump"]) and \
+                key not in search.setdefault("jumped", set()):
+            search["jumped"].add(key)
+            search["jump_next"] = key
+            verdict = "blocked: again with a jump"
+        else:
+            search["shut"].setdefault(floor, set()).add(frozenset((start, to)))
+            search["fails"][(to, floor)] = search["fails"].get((to, floor), 0) + 1
+            search["failed"] += 1
+            verdict = "failed (%s)" % ("moved %.2f of %.2f" % (moved, want)
+                                       if now == start else "came to cell %d,%d" % now)
+        self.log("t%d step %d from cell %d,%d to %d,%d floor %d %s: now %s cell %d,%d floor %d" % (
+            (tick, search["steps"]) + start + to + (floor, verdict, self.where(pos)) + now + (now_floor,)))

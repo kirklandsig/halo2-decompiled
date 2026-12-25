@@ -41,11 +41,11 @@ static uint32_t port_vk_subgroup_size;
 static VkPhysicalDevice port_vk_physical;
 /* the visibility tests' queries: the pool (made when a test first counts),
    the queries recorded so far, and the test (by serial) each counts for.
-   The pool is a ring. Before, it was only taken from its start
-   again once every query in it was read, which a game that is always a
-   frame ahead of the host device never comes to: the pool was used up,
-   and everything waited for */
+   The pool is a ring, so that a game that is always a frame ahead of the host
+   device does not use it up. A query is reset before it is used again, outside
+   a pass: the next ones are as a command buffer begins (port_vk_queries_reset) */
 #define PORT_VULKAN_QUERIES 256
+#define PORT_VULKAN_QUERIES_AHEAD 64      /* more than a frame's tests draw */
 /* a pixel stage corner's vectors of four floats the vertex shader passes
    on (graphics_shader.c's PORT_CORNER_VECTORS: the place and 23 the
    fragment shader takes; Read from the corners' buffer, no
@@ -55,6 +55,7 @@ static int port_vk_query_precise;         /* the host device counts exactly */
 static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
 static VkQueryPool port_vk_query_pool;
 static uint64_t port_vk_query_used;        /* the queries made: number n (0, 1, ...) is the pool's n % PORT_VULKAN_QUERIES */
+static uint64_t port_vk_query_reset;       /* those before this number are reset, or used since */
 static unsigned long port_vk_query_serial[PORT_VULKAN_QUERIES];
 /* each query's submission (port_vk_submitted's number of the
    commands that hold it), and how many of the queries are read already
@@ -93,6 +94,10 @@ static int port_vk_recording;            /* commands recorded and not yet given 
    still running never has its room written over. */
 #define PORT_VULKAN_SUBMITS 2
 static VkCommandBuffer port_vk_command_buffers[PORT_VULKAN_SUBMITS];
+/* Beside each, one whose commands the card runs before those (port_vk_ahead):
+   a texture filled in the middle of a frame then ends no pass */
+static VkCommandBuffer port_vk_ahead_buffers[PORT_VULKAN_SUBMITS];
+static int port_vk_ahead_recording;
 static VkFence port_vk_fences[PORT_VULKAN_SUBMITS];
 static VkFence port_vk_idle_fence;       /* of the submission that is waited for at once (port_vk_wait_idle) */
 static int port_vk_pending[PORT_VULKAN_SUBMITS];  /* given with its fence and not waited for */
@@ -149,25 +154,27 @@ static unsigned long port_vk_submits_unwaited;    /* presents given without a wa
 static unsigned long port_vk_fence_waits;         /* buffers waited for before recording into them again
                                                      (or, for the window, the frame before) */
 static unsigned long port_vk_window_frames;       /* frames handed to the window from its copies */
-/* the render pass the last draw left open, for the next draw
-   into the same framebuffer through the same pass. The software Vulkan
-   device loads and stores a pass's whole target at its start and end,
-   and the second level's frames drew one pass a draw (about 630 a frame,
-   graphics_time.c's counts); a pass is closed (port_vk_close_pass) before
-   any command that cannot be inside one: a barrier, a copy, a query's
-   reset, another pass (a clear's), and the end of the commands. The
-   shaders that blend themselves read the target as an input attachment in
-   rasterization order, which holds from draw to draw within the pass. */
-static VkRenderPass port_vk_open_pass;
-static VkFramebuffer port_vk_open_framebuffer;
-static VkRenderPass port_vk_render_pass;
+/* The render pass the last draw or clear left open, by the images it draws on
+   (both NULL: none), for the next one on the same images. A driver that draws
+   on the processor, or tile by tile as a phone's does, loads and stores the
+   whole target at a pass's start and end, so a frame has as few as can be. A
+   pass is closed (port_vk_close_pass) before any command that cannot be inside
+   one: a barrier, a copy, a query's reset, another pass, and the end of the
+   commands. The shaders that blend themselves read the target as an input
+   attachment in rasterization order, which holds from draw to draw within the
+   pass. */
+static struct port_vulkan_image *port_vk_open_colour, *port_vk_open_depth;
+/* the passes, by what each does with the colour image and with the depth
+   buffer's when it starts. Those that differ in that alone share their
+   framebuffers and pipelines, which are made with the pass that keeps what the
+   images hold */
+enum { PORT_VK_ABSENT, PORT_VK_KEPT, PORT_VK_CLEARED, PORT_VK_STARTS };
+static VkRenderPass port_vk_passes[PORT_VK_STARTS][PORT_VK_STARTS];
 /* the depth and stencil buffer: the host format that holds it (0 when the
-   host device has none: the depth stays in the device's memory), whether
-   its depth is a float, and a pass with that one attachment */
+   host device has none: the depth stays in the device's memory), and
+   whether its depth is a float */
 static uint32_t port_vk_depth_format;
 static int port_vk_depth_float;
-static VkRenderPass port_vk_depth_pass;
-static VkRenderPass port_vk_both_pass;   /* a colour image and the depth buffer's (the pixel stage's) */
 
 /* an image over a target's memory (a colour target, or the depth and
    stencil buffer), with the buffer its pixels pass through on their way
@@ -199,6 +206,10 @@ struct port_vulkan_image
 	int image_newer;                     /* the backend drew since the memory last had the pixels */
 	int memory_newer;                    /* the game may have written since the image last had them */
 	int staging_busy;                    /* a recorded command still reads the buffer */
+	int clear_waits;                     /* it has a clear that the next pass on it starts with
+	                                        (clears.h); in the layout of an attachment until then */
+	VkClearAttachment clear;
+	VkClearRect cleared;
 	unsigned char *shadow;               /* the check: the memory as it was when the two were last in step */
 	uint64_t used_at;
 	/* a colour image's framebuffer with the depth buffer's image beside it

@@ -340,6 +340,10 @@ RULES = (
      ("not_ended", {}, "a command buffer given that was not ended"), ("not_ended", {}, -3),
      ("not_begun", {}, "a command buffer ended that was not begun"),
      ("given_twice", {"WATCH_LAZY": "1"}, "a command buffer given while its last commands are out"),
+     ("ahead_kept", {}, None), ("ahead_kept", {}, 0),
+     ("ahead_used", {}, "commands that run before the frame's work on an image the frame's have used"),
+     ("ahead_order", {}, "the command buffers of a submission in another order than they were made for"),
+     ("ahead_order", {}, -3),
      ("left_open", {}, "the program ends with its device open"),
      ("end_late", {"WATCH_FAIL": "vkCreateGraphicsPipelines:1:1:-2"},
       "vkDestroyDevice in an exit-time function, after the library's own data is gone"),
@@ -374,8 +378,8 @@ MERGE_TEST = "merge_test.cpp"
 MERGE_MODES = ("vulkan", "vulkan-check")
 
 # two a scene, four on the textures let go, one on the texel reads,
-# one on small triangles
-MERGE_CHECKS = 12
+# one on small triangles, ten on clears, textures and passes
+MERGE_CHECKS = 22
 # and with the check once more with the textures as images of four floats
 # (the other runs have images of fours)
 MERGE_MODES += ("vulkan-check-floats",)
@@ -450,12 +454,12 @@ WATCH_SOON = (
     ("both", "2 2 1 20", {"WATCH_LOST": "9,12", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
      ("the graphics card was lost (watch integrated", "another graphics card draws (watch integrated)"), ("(watch software)",)))
 # (name, watch_test.cpp's words, the stand-in's settings) for the program's end while a lost card is asked for, at
-# three moments, and for a card that opens and cannot be used (its render passes refused)
+# three moments, and for a card that opens and cannot be used (its render passes refused, after the first one's eight)
 WATCH_ENDS = tuple(("soon-ends-%d" % ms, ["ends", ms], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
                                                         "WATCH_CARDS_LOST": "software", "WATCH_SLOW": "vkCreateInstance:300"})
                    for ms in (60, 400, 900)) + (
     ("soon-unusable", ["unusable", 6000, 8], {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete",
-                                              "WATCH_FAIL": "vkCreateRenderPass:4:100000:-3"}),)
+                                              "WATCH_FAIL": "vkCreateRenderPass:9:100000:-3"}),)
 # the program's end in the frame the driver first compiles a shader of a kind (a kept shader hides it, so none is
 # kept): without the backend's end before the exit-time functions, about three runs of four crash or never end
 WATCH_QUITS = 6

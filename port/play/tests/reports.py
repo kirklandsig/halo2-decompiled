@@ -1,0 +1,300 @@
+"""What a run's report and frames say."""
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+
+from harness import frame_time, map_letters, outcome, pictures, report
+from tests.common import HERE, ROOT, check, line, load_drive, scratch, write_bmp
+
+
+@check
+def time_per_frame():
+    """The time per frame from link.py's samples: the window's frames from progress.tsv, each group's share of the main
+    thread's samples and its milliseconds per frame, the game's call into the port, stale return addresses ('?') left
+    out, and the frame loop named once."""
+    key = "calls (innermost first; ? a return address that may be stale)"
+    loop = \
+            " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
+    flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
+    draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
+            "geometry_part_draw_triangles+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- "
+            "render_player_view+0x1 (src/d.cpp)"
+            + loop)
+    game = "render_player_view+0x40 (src/d.cpp)" + loop
+    samples = []
+    for i in range(40):
+        t = 10 + i * 0.5
+        chain, at, doing = ((flush, "0xecdce1ec (outside the image's code)", "waiting (a futex)") if i % 4 < 2 else
+                            (draw, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
+                            if i % 4 == 2 else (game, "function_9+0x1 (src/d.cpp)", "running (stopped)"))
+        samples.append({"seconds": "%.2f" % t, "thread": "100 (main)", "doing": doing, "at": at, key: chain})
+        samples.append({"seconds": "%.2f" % t, "thread": "101", "doing": "waiting (a futex)", "at": "", key: ""})
+    progress = [{"seconds": "0.00", "frames presented": "0"}, {"seconds": "10.00", "frames presented": "100"},
+                {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
+    ft = frame_time.frame_time(samples, progress, 10.0, 29.5)
+    assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
+    assert ft["in every sample"] == ["main_loop_run_frame", "render_draw_game_views"], ft["in every sample"]
+    calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
+    assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
+    assert calls["geometry_part_draw_triangles+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
+    assert calls["function_9+0x1 itself (game code)"] == (25.0, 125.0), calls
+    under = dict((t["name"], t["share"]) for t in ft["under game function"])
+    assert under["render_player_view"] == 50.0 and "old_function" not in under, under
+    doing = dict((t["name"], t["share"]) for t in ft["doing"])
+    assert doing == {"waiting": 50.0, "running": 50.0}, doing
+    text = "\n".join(frame_time.frame_time_text(ft))
+    assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
+    assert frame_time.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
+    # the device's work per frame from two kept frames' notes
+    work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
+    try:
+        notes = []
+        for second, frame, draws, copies in ((5.0, 90, 100, 3), (12.0, 100, 600, 3), (20.0, 104, 2600, 7),
+                                             (30.0, 110, 9000, 9)):
+            path = os.path.join(work, "frame-%06d.bmp.txt" % frame)
+            with open(path, "w") as f:
+                f.write("backend\tvulkan: a device\nframe\t%d\nsize\t640 x 480\ndraws\t%d\ncopies\t%d\n"
+                        "still\t5\nmixed\t1, 2\n" % (frame, draws, copies))
+            notes.append((second, path))
+        w = frame_time.work_per_frame(notes, 10.0, 25.0)
+        assert (w["from frame"], w["to frame"], w["frames"]) == (100, 104, 4), w
+        assert w["counters"] == [{"name": "draws", "per frame": 500.0}, {"name": "copies", "per frame": 1.0}], w
+        assert frame_time.work_per_frame(notes, 25.0, 40.0) is None, "one note gives no difference"
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def sampler_stops():
+    """How long link.py's sampler held the game still: its number, sum, middle, longest and share from run.txt's summary
+    words, nothing for a run without a sampler or one that was only read as it went, the report's line; and the driver's
+    words for the half minute since its last status line."""
+    note = ("image-run.elf linked, 1 bytes; the run was still going after 100 s; 802 samples every 0.12 s "
+            "(samples.tsv), the run stopped 800 times to read them (25.50 s in all, half of the stops under 31 ms, the "
+            "longest 3780 ms); x")
+    want = {"samples": 802, "stops": 800, "seconds": 25.5, "middle": 0.031, "longest": 3.78, "share": 25.5}
+    assert outcome.sampler_stops(note, 100.0) == want, outcome.sampler_stops(note, 100.0)
+    assert outcome.sampler_stops(note, None)["share"] is None
+    for none in ("", "the run ended; no samples", "802 samples every 0.12 s (samples.tsv), the run stopped 0 times to "
+                 "read them; x",
+                 "802 samples every 0.12 s (samples.tsv), read while the run went (it is never stopped, so one "
+                 "sample's values)"):
+        assert outcome.sampler_stops(none, 100.0) is None, none
+    folder = os.path.join(scratch(), "stops")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "run.txt"), "w") as f:
+        f.write(note + "\nended\tlimit\tthe time limit\n")
+    with open(os.path.join(folder, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\n0.0\t0\n50.0\t40\n")
+    summary = outcome.summarise(folder, map_letters.MapLetters(os.path.join(folder, "key.tsv")))
+    assert summary["sampler"] == dict(want, share=51.0), summary["sampler"]
+    settings = {"name": "n", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": "3", "data": False,
+                "stand_ins": [], "defines": [], "trace": False}
+    text = report.report_text(settings, summary, [])
+    assert "held still by the sampler: 800 stops, 25.5 s in all, 51.0% of the run, half of them under 31 ms, the longest 3.78 s" in text, text
+    summary.pop("sampler")
+    assert "held still" not in report.report_text(settings, summary, [])
+    d = load_drive().Driver([].extend, lambda: "", lambda text: None)
+    assert d.held_still() == ""
+
+    class Held:
+        held = []
+    d.sampler = Held()
+    assert d.held_still() == ""
+    Held.held = [0.03, 0.05, 1.5]
+    assert d.held_still() == "; held still by 3 samples for 1.58 s, the longest 1.50"
+    assert d.held_still() == ""
+    Held.held = Held.held + [0.02]
+    assert d.held_still() == "; held still by 1 samples for 0.02 s, the longest 0.02"
+    d.s.pop("held_told")                # (as a level's beginning does: not the whole run's sum over again)
+    assert d.held_still() == ""
+
+
+@check
+def held_frames_and_pace():
+    """Each press's frames while held, from progress.tsv's count of frames presented (several frames between two rows at
+    that row's second), with the pace around it; a button's down is paired with its own up, a stick push with that
+    stick's centring, a step with no up or no run second is left out, and the report prints the section."""
+    progress = [{"seconds": "%.2f" % t, "frames presented": str(n)} for t, n in (
+        (0.0, 0), (98.0, 1), (100.5, 2), (101.5, 3), (103.5, 4), (104.5, 5), (106.0, 7), (108.0, 8),
+        (110.0, 8), (112.0, 9))]
+    assert outcome.frame_instants(progress) == [98.0, 100.5, 101.5, 103.5, 104.5, 106.0, 106.0, 108.0, 112.0]
+    pad = [{"line": 3, "what": "dpad-up down", "run second": 100.0, "note": "main menu: up one"},
+           {"line": 4, "what": "left stick 0.00 -1.00", "run second": 101.0, "note": "the list: down"},
+           {"line": 3, "what": "dpad-up up", "run second": 103.0, "note": "main menu: up one"},
+           {"line": 5, "what": "left stick 0.00 0.00", "run second": 101.2, "note": "the list: back"},
+           {"line": 6, "what": "a-button down", "run second": 105.0, "note": "A"},
+           {"line": 6, "what": "a-button up", "run second": None, "note": "A"},
+           {"line": 7, "what": "b-button down", "run second": 109.0, "note": "never let go"},
+           {"what": "the script ended"}]
+    for p in pad:
+        if "line" in p:
+            p["script second"] = (p["run second"] or 105.0) - 0.1
+    held = outcome.held_frames(pad, progress, around=5.0)
+    assert [(h["line"], h["press"], h["frames"]) for h in held] == [
+        (3, "dpad-up", 2), (4, "left stick 0.00 -1.00", 0)], held
+    d = held[0]
+    # instants from 95 to 108 s: 98, 100.5, 101.5, 103.5, 104.5, 106, 106, 108
+    assert (d["from"], d["to"], d["longest gap"], d["shortest two"]) == (100.0, 103.0, 2.5, 1.5), d
+    assert d["median gap"] == 1.5, d
+    text = "\n".join(report.held_text(held))
+    assert "line 3   dpad-up" in text and "2 frames; pace 1.50 / 2.50 / 1.50  main menu: up one" in text, text
+    summary = {"gamepad": pad, "held": held}
+    settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
+                "stand_ins": [], "defines": [], "trace": False}
+    assert "presses and the frames presented while each was held" in report.report_text(settings, summary, [])
+    assert outcome.held_frames(pad, []) == [
+        dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in held]
+
+
+@check
+def frames_counts_and_png():
+    work = tempfile.mkdtemp(prefix="frames-", dir=scratch())
+    try:
+        path = os.path.join(work, "f.bmp")
+        write_bmp(path, 4, 3, lambda x, y: (255, 0, 0) if (x, y) == (0, 0) else (0, 0, 0))
+        n = pictures.frame_numbers(path)
+        assert n["lit"] == 1 and n["colours"] == 2 and n["pixels"] == 12
+        width, height, rows = pictures.bmp_pixels(path)
+        assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
+        pictures.bmp_to_png(path, path + ".png")
+        data = open(path + ".png", "rb").read()
+        idat = data[data.index(b"IDAT") + 4:]
+        raw = zlib.decompress(idat[:struct.unpack(">I", data[data.index(b"IDAT") - 4:data.index(b"IDAT")])[0]])
+        assert raw[:4] == bytes((0, 255, 0, 0)), "the PNG's first pixel is the top left, red"
+        same = os.path.join(work, "g.bmp")
+        shutil.copyfile(path, same)
+        assert pictures.frame_numbers(same)["crc"] == n["crc"]
+        with open(path + ".bad", "wb") as f:
+            f.write(b"not a picture")
+        try:
+            pictures.bmp_pixels(path + ".bad")
+            raise AssertionError("a file that is no picture was read")
+        except ValueError:
+            pass
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def map_letters_text():
+    work = tempfile.mkdtemp(prefix="letters-", dir=scratch())
+    try:
+        letters = map_letters.MapLetters(os.path.join(work, "k.tsv"))
+        assert letters.letter("maps/one.map") == "map A"
+        assert letters.text("read two.map and ONE.MAP") == "read [map B] and [map A]"
+        assert letters.text("copied to cache001.map") == "copied to cache001.map"
+        assert letters.path_of("cache002.map", "n") == "cache002.map"
+        assert letters.path_of("maps/two.map", "d:") == "maps/[map B]"
+        for i in range(30):
+            letters.letter("m%d.map" % i)
+        assert letters.letter("m29.map") == "map AF"
+        again = map_letters.MapLetters(os.path.join(work, "k.tsv"))
+        assert again.letter("maps/two.map") == "map B"
+        assert [map_letters.letter_label(n) for n in (0, 25, 26, 31, 701, 702)] == ["A", "Z", "AA", "AF", "ZZ", "AAA"]
+        assert all(map_letters.label_index(map_letters.letter_label(n)) == n for n in range(800))
+        assert map_letters.label_index("a") == map_letters.label_index("") == map_letters.label_index("A1") == -1
+    finally:
+        shutil.rmtree(work)
+
+
+LETTERS_CHILD = r"""
+import json, os, random, sys, time
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from harness import map_letters
+key, go, seed = sys.argv[2], sys.argv[3], int(sys.argv[4])
+names = ["map%02d.map" % i for i in range(int(sys.argv[5]))]
+random.Random(seed).shuffle(names)
+while not os.path.exists(go):
+    time.sleep(0.001)
+letters = map_letters.MapLetters(key)
+print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
+"""
+
+
+@check
+def map_letters_side_by_side():
+    """Runs side by side share build/play's key (two copies of a system link game start together and letter the same
+    maps at once): eight processes letter the same 40 names in eight orders at the same moment, and the key ends with
+    each name once, each letter once, and every process's letter for a name the key's. A key from before (a name
+    written twice with two letters) keeps the first, the next letter follows the last in use, and a lock left by a
+    killed run is taken over."""
+    work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
+    try:
+        key = os.path.join(work, "k.tsv")
+        go = os.path.join(work, "go")
+        count = 40
+        procs = [subprocess.Popen([sys.executable, "-c", LETTERS_CHILD, HERE, key, go, str(seed), str(count)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                 for seed in range(8)]
+        open(go, "w").close()
+        views = []
+        for p in procs:
+            out, err = p.communicate(timeout=120)
+            assert p.returncode == 0, err
+            views.append(json.loads(out))
+        rows = [line.rstrip("\n").split("\t") for line in open(key)]
+        assert len(rows) == count, "%d lines in the key for %d maps" % (len(rows), count)
+        assert sorted(r[0] for r in rows) == sorted(map_letters.letter_label(i) for i in range(count)), \
+                "a letter given twice"
+        assert len(set(r[1] for r in rows)) == count, "a map lettered twice"
+        file_key = dict((r[1], "map " + r[0]) for r in rows)
+        for view in views:
+            assert view == file_key, "a run's letters differ from the key's"
+        assert not os.path.exists(key + ".lock"), "the lock was left behind"
+
+        old = os.path.join(work, "old.tsv")
+        with open(old, "w") as f:
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+        letters = map_letters.MapLetters(old)
+        assert letters.letter("ONE.MAP") == "map A"
+        assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"
+
+        os.mkdir(old + ".lock")
+        past = time.time() - map_letters.LETTERS_LOCK_STALE - 5
+        os.utime(old + ".lock", (past, past))
+        assert map_letters.MapLetters(old).letter("four.map") == "map E"
+        assert not os.path.exists(old + ".lock")
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def readme_is_a_document():
+    """README.md says what is true now to a reader who has never seen the project: 900 lines at most, no line far wider
+    than the rest outside its tables, no round, lane or run letter (nor in the folder's other files), every file of the
+    folder named, and the sections that the kept scripts and other folders' files name are there."""
+    text = open(os.path.join(HERE, "README.md")).read()
+    lines = text.split("\n")
+    assert len(lines) <= 900, "%d lines" % len(lines)
+    wide = [l for l in lines if len(l) > 100 and not l.startswith("|")]
+    assert not wide, wide[:3]
+    found = re.findall(r"(?i)\b(?:rounds? \d+|lanes? \d+|runs? [a-z] (?:and|was|had|came|did)\b|run [b-z]\b)", text)
+    assert not found, found[:5]
+    for folder, _, names in os.walk(HERE):
+        for name in [n for n in names if n.endswith((".py", ".txt"))]:
+            dated = re.findall(r"(?i)\brounds? [1-9]\d\d|\blanes? [1-9]\d?\b|\b[Rr]uns? [b-z]\b",
+                               open(os.path.join(folder, name)).read())
+            assert not dated or name == "reports.py", (name, dated[:5])
+            assert name in text or "scripts" in folder or name == "__init__.py", "%s is not in README.md" % name
+    for name in os.listdir(os.path.join(HERE, "scripts")):
+        stem = name[:-4]
+        assert stem in text or stem.endswith("-slow") and stem[:-5] in text, "%s is not in README.md" % name
+    heads = [l.lstrip("#").strip() for l in lines if l.startswith("#")] + re.findall(r"\*\*([^*]+?)\.?\*\*", text)
+    cited = set()
+    for folder, _, files in os.walk(os.path.join(ROOT, "port")):
+        for name in files:
+            if folder.startswith(os.path.join(HERE, "scripts")):
+                told = re.sub(r"\n# ?", " ", open(os.path.join(folder, name)).read())
+                cited.update(re.findall(r'README\.md,\s+"([^"]+)"', told))
+    assert len(cited) >= 4, cited
+    missing = [c for c in sorted(cited) if not any(h.startswith(c) for h in heads)]
+    assert not missing, "sections that a script names and README.md does not have: %s" % missing

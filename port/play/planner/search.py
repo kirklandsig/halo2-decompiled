@@ -1,0 +1,219 @@
+"""The search for a way over one structure's floors: the cheapest one, which keeps from falls, shut doors and
+places that held the unit."""
+import heapq
+import math
+
+import menu_fight
+from driver.geometry import local
+
+MOST = 900000           # the places one search looks at
+STEEP = 1.0             # a floor that rises more than this for each step along it does not carry a unit up
+HELD = 30.0             # what a place that held the unit costs more
+SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+
+
+def within(point, boxes, margin):
+    """Whether a point lies in one of the boxes, or as near to one as the margin."""
+    for box in boxes:
+        at = local(point, box)
+        if all(-margin <= at[k] <= box[4][k] + margin for k in range(3)):
+            return True
+    return False
+
+
+# ---- how far a point is from a goal: functions that give (the distance, whether the unit is there)
+
+def off_box(box):
+    """From standing in a trigger volume."""
+    size = box[4]
+    pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
+
+    def left(point):
+        at = local(point, box)
+        out = [max(pad[k] - at[k], at[k] - size[k] + pad[k], 0.0) for k in (0, 1)]
+        up = max(-0.01 - at[2], at[2] - size[2] + 0.1, 0.0)
+        return math.hypot(*out) + up, not out[0] and not out[1] and not up
+    return left
+
+
+def off_point(goal, near):
+    """From being as near to a place as that, on its floor."""
+    def left(point):
+        far, up = math.dist(point[:2], goal[:2]), abs(point[2] - goal[2])
+        return max(far - near, 0.0) + max(up - 1.0, 0.0), far <= near and up <= 1.0
+    return left
+
+
+class Grid(menu_fight.Ways):
+    """One structure's floors on a grid. A place is (column x, column y, which of the column's floors)."""
+
+    def __init__(self, mesh):
+        menu_fight.Ways.__init__(self, mesh)
+        self.falls = {}         # what deep() has worked out
+
+    def around(self, column, reach, height, close):
+        """The places in the columns so far round one whose floor is nearer to a height than close."""
+        return [(x, y, i) for x in range(column[0] - reach, column[0] + reach + 1)
+                for y in range(column[1] - reach, column[1] + reach + 1)
+                for i, h in enumerate(self.mesh.floors.get((x, y), ())) if abs(h - height) < close]
+
+    def deep(self, place):
+        """How many of the eight ways out from a place go over a fall of more than three: one for a fall within two
+        columns, less for one three or four away (the unit goes up to 0.8 beside the way it is given)."""
+        got = self.falls.get(place)
+        if got is None:
+            z, got, mesh = self.height(place), 0, self.mesh
+            body = mesh.layers(z + 0.3, z + 1.2)
+            for dx, dy in SIDES:
+                for k in (1, 2, 3, 4):
+                    column = (place[0] + dx * k, place[1] + dy * k)
+                    if mesh.solid.get(column, 0) & body:
+                        break                       # (a wall)
+                    if not any(-1.3 <= z - h <= 3.0 for h in mesh.floors.get(column, ())):
+                        got += 1.0 if k < 3 else 0.4
+                        break
+            self.falls[place] = got
+        return got
+
+    def floor_near(self, box, reach=4.0):
+        """Whether any floor of the structure is nearer to a trigger volume than that."""
+        left, size, cell, floors = off_box(box), box[4], menu_fight.CELL, self.mesh.floors
+        ends = [[box[3][k] + box[0][k] * a * size[0] + box[1][k] * b * size[1] + box[2][k] * c * size[2] for a in (0, 1)
+                 for b in (0, 1) for c in (0, 1)]
+                for k in (0, 1)]
+        xs, ys = (range(int((min(e) - reach) // cell), int((max(e) + reach) // cell) + 1) for e in ends)
+        return any(left(((x + 0.5) * cell, (y + 0.5) * cell, h))[0] < reach for x in xs for y in ys
+                   for h in floors.get((x, y), ()))
+
+    def ground(self, at, reach=5.0):
+        """What is round a point, a letter a column: "." a floor no more than 1.3 lower, "#" a wall or a gap too narrow
+        to fall into (between the two edges of a curb), "o" neither: a fall."""
+        size, z, mesh = menu_fight.CELL, at[2], self.mesh
+        x, y, n = int(at[0] // size), int(at[1] // size), int(reach / size)
+        body = mesh.layers(z + 0.3, z + 1.2)
+
+        def letter(column):
+            if any(-1.5 <= h - z <= 1.3 for h in mesh.floors.get(column, ())):
+                return "."
+            return "#" if mesh.solid.get(column, 0) & body else "o"
+        # (two columns more on each side: a fall is one where three by three columns have no floor)
+        rows = [[letter((x + dx, y + dy)) for dx in range(-n - 2, n + 3)] for dy in range(-n - 2, n + 3)]
+        three = [(a, b) for a in range(3) for b in range(3)]
+        wide = set((i + a, j + b) for i in range(2 * n + 3) for j in range(2 * n + 3)
+                   if all(rows[i + a][j + b] == "o" for a, b in three) for a, b in three)
+        inner = range(2, 2 * n + 3)
+        return {"at": list(at), "corner": [(x - n) * size, (y - n) * size], "size": size,
+                "rows": ["".join("#" if rows[i][j] == "o" and (i, j) not in wide else rows[i][j] for j in inner)
+                         for i in inner]}
+
+
+class Search:
+    """One question's search. doors: the boxes of the doors that nothing opens; kill: volumes to keep out of."""
+
+    def __init__(self, grid, doors=(), kill=(), no_jumps=False):
+        self.grid, self.doors, self.barred, self.no_jumps = grid, list(doors), list(doors) + list(kill), no_jumps
+        self.worse = {}         # place -> what it costs more
+        self.lifts = []         # the feet of the columns that carry upwards
+        self.carried = {}       # place -> the steps that such a column makes from there
+
+    def held_at(self, point):
+        """The unit was held at a point: another way is better."""
+        column = self.grid.place(point, 3)
+        for place in self.grid.around(column, 2, point[2], 1.0) if column else ():
+            self.worse[place] = HELD
+
+    def add_column(self, foot, top):
+        """A column that carries upwards. It takes whoever goes through its foot, so no way drops into it nor passes
+        close by; and only its middle lifts: half a step beside it nobody is carried."""
+        self.lifts.append(foot)
+        low, high = self.grid.place(foot, 2), self.grid.place(top, 2)
+        if not low:
+            return
+        z = self.grid.height(low)
+        for place in self.grid.around(low, 7, z, 0.6):
+            if 0 < (place[0] - low[0]) ** 2 + (place[1] - low[1]) ** 2 < 50:
+                self.worse[place] = max(self.worse.get(place, 0.0), 2.0)
+        for place in self.grid.around(low, 0, z, 0.5) if high else ():
+            self.carried.setdefault(place, []).append((high, 3.0, "carried"))
+
+    def way(self, start, left):
+        """([(place, how it is reached)] to the first place that is at the goal, or to the nearest one found; whether it
+        is there; how far it is from it). left: off_box or off_point."""
+        grid, came, cost, done = self.grid, {start: (None, None)}, {start: 0.0}, set()
+        best = (left(grid.point(start))[0], start)
+        heap = [best]
+        while heap and len(done) < MOST:
+            _, place = heapq.heappop(heap)
+            if place in done:
+                continue
+            done.add(place)
+            far, there = left(grid.point(place))
+            if there:
+                return self.trail(came, place), True, 0.0
+            if far < best[0]:
+                best = (far, place)
+            # (a climb is measured over the last few columns: stairs rise by whole steps, a rock face goes on rising)
+            back = place
+            for _ in range(3):
+                back = came[back][0] or back
+            base = grid.point(back)
+            for other, length, how in grid.steps(place) + self.carried.get(place, []):
+                if other in done or how == "jump" and self.no_jumps:
+                    continue
+                point = grid.point(other)
+                if how != "carried" and base[2] - point[2] > 1.0 and any(math.dist(point[:2], foot[:2]) < 1.0
+                                                                         for foot in self.lifts):
+                    continue
+                more = self.worse.get(other, 0.0) + (3.0 if how == "jump" else 0.0)
+                c = cost[place] + length * (1.0 + 0.15 * grid.edge(other) + 0.8 * grid.deep(other)) + more
+                if how == "walk" and point[2] - base[2] > max(0.5, STEEP * math.dist(point[:2], base[:2])):
+                    c += 15.0
+                if c < cost.get(other, 1e9):
+                    if within(point, self.barred, 0.4):
+                        done.add(other)
+                        continue
+                    cost[other], came[other] = c, (place, how)
+                    heapq.heappush(heap, (c + left(point)[0], other))
+        return self.trail(came, best[1]), False, best[0]
+
+    @staticmethod
+    def trail(came, place):
+        """The way that led to a place."""
+        out = []
+        while place is not None:
+            before, how = came[place]
+            out.append((place, how))
+            place = before
+        return out[::-1]
+
+    def safe(self, found, i, k):
+        """Whether the straight line between two places of a way keeps as far from the falls as the way does."""
+        grid = self.grid
+        a, b = grid.point(found[i][0]), grid.point(found[k][0])
+        most = max(grid.deep(place) for place, _ in found[i:k + 1])
+        n, z = int(math.dist(a[:2], b[:2]) / 0.2) + 1, a[2]
+        for j in range(1, n):
+            x, y = (a[m] + (b[m] - a[m]) * j / n for m in (0, 1))
+            place = grid.place((x, y, z + 0.1), 0)
+            if place is None or grid.deep(place) > most:
+                return False
+            z = grid.height(place)
+            if within((x, y, z), self.doors, 0.3):
+                return False
+        return True
+
+    def smooth(self, found):
+        """[(point, how it is reached: "walk", "drop", "jump" or "carried")] without the places that
+        a straight walk passes."""
+        out, i = [(found[0][0], "walk")], 0
+        while i < len(found) - 1:
+            j = i + 1
+            if found[j][1] == "walk":
+                for k in range(j + 1, min(len(found), i + 50)):
+                    if found[k][1] != "walk":
+                        break
+                    if self.grid.straight(found[i][0], found[k][0]) and self.safe(found, i, k):
+                        j = k
+            out.append(found[j])
+            i = j
+        return [(self.grid.point(place), how) for place, how in out]

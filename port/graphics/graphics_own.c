@@ -12,7 +12,7 @@
    each pass, with the game's function it is read from. On a computer's
    very first start there is no list of an earlier run (graphics_shapes.c),
    and these are then what the drawing backend can make while the game
-   still reads its files (graphics_vulkan.c, port_vk_own_begin).
+   still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
 
    A row holds what a shape is made of and no more: the program without its
    constants (they are the draw's, not the shape's), the blend, the depth

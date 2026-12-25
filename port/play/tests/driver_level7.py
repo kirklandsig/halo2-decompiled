@@ -1,0 +1,317 @@
+"""The seventh level up to its core's lift: its play begun, and its waits one after the other."""
+import math
+import struct
+
+from driver import geometry, levels, watches
+from driver.levels import level3, level4, level5, level6, level7
+from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
+
+ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
+# a script's calls as link.py tells them: under way, and in a wait of its own
+RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
+
+
+def world(place, count):
+    return {watches.VOLUMES: count, watches.PLACE: struct.pack("<3f", *place),
+            watches.FACING: struct.pack("<3f", 0.0, -1.0, 0.0)}
+
+
+@check
+def seventh_level_ways():
+    """Its goals are its own, and their known ways are joined end to end."""
+    goals = [g for g in level7.GOALS if isinstance(g, int)]
+    before = level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS
+    assert level7.GOALS[-1] == "end7" and not set(level7.GOALS) & set(before)
+    assert all(0 <= g - level7.THOUSAND < level7.VOLUMES and levels.DWELL[g] == 5 for g in goals)
+    # from the bridge at the shaft's foot, where the game saves, every way goes through the door at its end, y 82.2,
+    # first
+    for g in (4018, 4019, 4020):
+        way = levels.WAYS[g]
+        k = min(range(len(way)), key=lambda i: math.dist(way[i][:2], (-4.2, 82.3)))
+        assert abs(way[k][1] - 82.1) < 0.3 and way[k][0] > -7.9, (g, way)
+        assert any(q[0] < -8.5 and abs(q[1] - 82.1) < 0.3 for q in way[k:]), (g, way)
+    last = (1.08, 136.01, 53.9 - level6.START[2])
+    bare = {"cut7", "down7", "scene7", "fly7", "land7", "boss7"}        # (a place's own way, a flight, a scene)
+    for g in level7.GOALS[:-1]:
+        if g in bare:
+            assert g not in levels.WAYS, g
+            continue
+        # (after a lift, a scene, a drop, a flight)
+        way, first = levels.WAYS[g], g in (4018, 4035, "core8", 4050, 4057)
+        assert first or min(math.dist(last[:3], q[:3]) for q in way) < 4.0, (g, last, way)
+        for a, b in zip(way, way[1:]):
+            # (the way down in the core goes over its ramps' sides)
+            long, up = geometry.flat(a, b), b[2] - a[2]
+            assert 0.2 < long < 9.0 and (-3.0 if g == "core8" else -2.5) < up < 0.05 + 0.5 * long, (g, a, b)
+        last = way[-1]
+
+
+@check
+def seventh_level_begins():
+    """Where its opening scene puts the unit, after the sixth level and by the level list."""
+    for from_sixth in (True, False):
+        d, _, logs = a_driver([] if from_sixth else ["resume=4013"])
+        d.s["lvl"], seconds = 1.0, 6000.0
+        if from_sixth:
+            d.begin_level(1.0, 50000, (121.87, -1.94, 75.0), 3003, "a check")
+            d.s.update(goal=len(level6.GOALS) - 1, passed=[(3121, 75922)])
+            d.sample(seconds, 75933, world((1.61, 138.9, 53.91), level6.VOLUMES))
+        for tick in (0, 60, 727, 2):                                        # (the opening scene, the unit 7.3 away)
+            seconds += 2.0
+            d.sample(seconds, tick, world((5.69, 130.24, 53.91), level7.VOLUMES))
+            assert d.level != 7, logs
+        for tick in (5, 30, 60):
+            seconds += 2.0
+            d.sample(seconds, tick, world((1.08, 136.01, 53.91), level7.VOLUMES))
+        assert d.level == 7 and d.goal == 4013 and "the seventh level's play begins" in "\n".join(logs), logs
+
+
+@check
+def seventh_level_has_its_own_rules():
+    """Its friends; and what the sixth level has of vehicles, narrow floors and ways to enemies
+    does not reach into it."""
+    d = Waits(4013).d
+    assert [d.enemy(team) for team in (1, 2, 3, 6, 7)] == [False, True, False, True, False]
+    assert d.rides() == {} == d.rides(every=True)
+    assert d.footing((125.0, 6.0, 69.4), math.pi / 2, 0.8)
+    assert d.hunt_way((130.0, 8.3, 40.7), (130.0, 0.3, 38.7)) is None
+
+
+# ---- down to the hall under the ledge
+
+@check
+def first_room_is_won():
+    """Script 171 waits for its group: the unit stands until that is over, and goes back to the stand where it has gone
+    on too early."""
+    w = Waits("hall7")
+    d = w.d
+    for tick, threads in ((500, {}), (550, {168: "", 171: ""}), (600, {168: "", 171: RUNS})):
+        d.s["threads"] = threads                        # (not seen yet; there, but not woken; under way)
+        assert w.stands("hall7", ROOM, tick), tick
+    d.s.update(goal=level7.GOALS.index(4016), passed=[("hall7", 590)])
+    assert w.stands(4016, ROOM, 610, at="hall7") and d.goal == "hall7"
+    d.s["threads"] = {202: RUNS}
+    assert w.passes("hall7", ROOM, 640)
+
+
+@check
+def enemies_of_the_first_room():
+    """One is gone to in that room only."""
+    d = Waits("hall7", spent={}).d
+    d.approach = lambda *a, **k: False
+    for place, gone_to in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):
+        d.s.update(hunted=None, actors=[(5, 0, 6, place, 2, 1.0)])
+        assert bool(d.hunt(1.0, 700, ROOM, AHEAD, 16.0)) == gone_to, place
+
+
+@check
+def passage_is_held():
+    """Its end, until nobody has been near for 240 ticks."""
+    w, foe = Waits("mouth7", since=700), [(5, 0, 6, (0.0, 82.0, 52.0), 2, 1.0)]
+    for tick, who, done in ((710, foe, False), (1000, foe, False), (1100, [], False), (1230, [], False),
+                            (1245, [], True)):
+        w.d.s["actors"] = who
+        assert w.passes("mouth7", (0.5, 91.2, 52.0),
+                        tick) if done else w.stands("mouth7", (0.5, 91.2, 52.0), tick), tick
+
+
+@check
+def lift_in_the_shaft():
+    """Before it, onto the middle of its plate, and off below."""
+    w = Waits("lift7")
+    pushed = []
+    w.d.push = lambda pos, fw, to, *_: pushed.append(to)
+    assert w.stands("lift7", (0.2, 93.0, 52.0), 800)
+    assert w.wait("lift7", ON_LIFT, 900) and w.rested.pop() and not w.stood + w.passed + pushed
+    assert w.wait("lift7", (4.0, 83.0, 40.0), 950) and pushed.pop()[0] == 0.0 and not w.stood + w.passed
+    assert w.passes("lift7", (0.5, 83.0, 22.0), 990) and not pushed and not w.wait(4018, ON_LIFT, 990)
+    assert [w.d.in_shaft(q) for q in ((0.0, 83.0, 40.0), (-7.0, 82.0, 22.0), (-9.7, 82.0, 22.0),
+                                      (0.0, 91.0, 52.0))] == [True, True, False, False]
+
+
+@check
+def no_way_back_from_below():
+    """Once the unit is on the lift, and once on the floor of the hall under the ledge, its trail begins anew; what it
+    walks there is kept, a jump too."""
+    d = Waits("lift7").d
+    for tick, pos, key, kept, there in ((1250, (0.4, 90.8, 52.0), "plate7", True, False),
+                                        (1260, (0.4, 86.0, 51.8), "plate7", False, True),
+                                        (1270, (0.0, 83.0, 46.0), "plate7", True, True),
+                                        (1280, (-9.8, 64.0, 22.0), "floor7", True, False),
+                                        (1290, (-4.5, 61.4, 20.0), "floor7", False, True),
+                                        (1300, (-3.0, 60.0, 21.2), "floor7", True, True)):
+        d.s.update(trail=[pos], retreat=1)
+        d.plate(tick, pos)
+        assert (d.s["trail"] == [pos]) == kept == ("retreat" in d.s) and bool(d.s[key]) == there, (tick, d.s["trail"])
+
+
+@check
+def steps_beside_the_shaft():
+    """A fight's step ends on the bridge beside the lift's foot and on the plate, not over their sides, nor over those
+    of the gangway to that lift or its end."""
+    d = Waits("lift7").d
+    for at, way, reach, good in (((-7.4, 80.69, 22.01), 0.0, 1.1, False), ((-6.5, 82.1, 22.01), 180.0, 0.6, True),
+                                 ((-6.5, 81.9, 22.01), -90.0, 0.6, False), ((-6.5, 82.1, 22.01), -90.0, 1.1, False),
+                                 ((0.0, 83.0, 22.01), 0.0, 1.1, True), ((2.6, 83.0, 22.01), 0.0, 1.1, False),
+                                 ((-9.6, 80.0, 22.01), 90.0, 1.1, True), ((-0.2, 89.0, 52.01), 180.0, 1.1, False),
+                                 ((-0.2, 89.0, 52.01), 0.0, 1.1, False), ((0.2, 88.8, 52.01), -90.0, 1.1, False),
+                                 ((-0.2, 89.0, 52.01), 90.0, 1.1, True), ((0.2, 90.5, 52.01), 90.0, 1.1, True)):
+        assert d.footing(at, math.radians(way), reach) == good, (at, way, reach)
+
+
+@check
+def nothing_left_to_fire():
+    """From the shaft's foot the unit goes on past everybody but one beside it, to the weapons in the hall; so it does
+    on the lift, where it also leaves the plate's side for its middle before it fights anybody 3 away."""
+    for goal, x, rounds, near, fights in ((4018, 0.0, (40, 0), 3.0, True), (4018, 0.0, (0, 0), 3.0, False),
+                                          (4018, 0.0, (0, 0), 1.0, True), ("lift7", 0.0, (40, 0), 3.0, True),
+                                          ("lift7", 0.0, (0, 0), 3.0, False), ("lift7", 3.0, (40, 0), 3.0, False),
+                                          ("lift7", 3.0, (40, 0), 1.0, True), ("yard7", 0.0, (40, 0), 3.0, True),
+                                          ("yard7", 0.0, (0, 0), 3.0, False)):
+        d, _, _ = a_driver()
+        d.begin_level(1.0, 100, ORIGIN, goal, "a check")
+        d.s.update(team=1, rounds=rounds, hit_at=995, actors_at=1000, weapon=0x30001, actors_read=1000,
+                   actors=[(5, 16, 5, (x + near, 83.0, 22.0), 3, 1.0)], plate7=goal == "lift7")
+        assert bool(d.fight(1.0, 1000, (x, 83.0, 22.0), AHEAD)) == fights, (goal, x, rounds, near)
+
+
+# ---- the hall and the room behind it
+
+@check
+def hall_under_the_ledge():
+    """Stood in until script 221 frees the south door, and the shield is full; back to the stand from a save made before
+    the door was free, and no more once it is free again."""
+    w, full, low = Waits("yard7"), (30.0, 70.0, 1.0, 1.0), (30.0, 70.0, 1.0, 0.4)
+    d, at = w.d, level7.YARD
+    d.s["threads"] = {208: "", 224: "f5,f21,f0"}
+    assert w.stands("yard7", at, 650)
+    d.s.update(threads={208: "", 221: "f0", 224: "f6,f21,f0"}, vit_now=low)
+    assert w.stands("yard7", at, 655)
+    d.s.update(threads={208: "", 221: ""}, vit_now=full)
+    assert w.passes("yard7", at, 660)
+    d.s.update(goal=level7.GOALS.index(4022), passed=[("yard7", 655)])
+    assert w.stands(4022, at, 400, at="yard7") and d.goal == "yard7"
+    d.s.update(goal=level7.GOALS.index(4022), passed=[("yard7", 655)], threads={208: "", 221: "f0"})
+    assert not w.wait(4022, at, 410) and d.s["south7"] == 410 and not w.wait(4022, at, 700) and not w.stood + w.passed
+
+
+@check
+def cover_of_the_seventh_level():
+    """In that hall behind the wall at its north end, by the unit's own side, and none from the ledge; in the room
+    behind it the corners beside its south door."""
+    d = Waits("yard7").d
+    for at, first, count in (((-2.7, 55.0), (-3.1, 61.0), 4), ((2.7, 55.0), (3.1, 61.0), 4),
+                             ((-2.5, 64.0), (-3.0, 65.0), 3)):
+        way = d.cover(at + (20.0,))
+        assert way and len(way) == count and math.dist(way[0][:2], first) < 0.01, (at, way)
+        assert math.dist(way[-1], level7.YARD) < 0.05, (at, way)
+    assert d.cover((-9.8, 64.0, 22.0)) is None
+    d.s["goal"] = level7.GOALS.index(4024)
+    for at, last, count in (((0.1, 33.0), (2.0, 38.7), 3), ((0.5, 38.0), (2.0, 38.7), 1),
+                            ((-1.5, 40.0), (-2.0, 38.9), 1)):
+        way = d.cover(at + (20.0,))
+        assert way and len(way) == count and math.dist(way[-1][:2], last) < 0.01, (at, way)
+
+
+@check
+def room_between_two_doors():
+    """In its corner until script 233 runs or the door has been seen open, 300 ticks more, and the shield is full; past
+    the door at once."""
+    w = Waits("door7")
+    for tick, door, runs, shield, done in ((670, 0.0, "", 1.0, False), (700, 0.0, "f16,f21,f0", 1.0, False),
+                                           (900, 0.6, "f0", 1.0, False), (1010, 0.0, "", 0.6, False),
+                                           (1020, 0.0, "", 1.0, True), (640, 0.0, "", 1.0, False),
+                                           (660, 0.6, "", 1.0, False), (965, 0.0, "", 1.0, True)):
+        w.d.s.update(dev={356: door}, threads={233: runs}, vit_now=(30.0, 70.0, 1.0, shield))
+        assert w.passes("door7", level7.DOOR, tick) if done else w.stands("door7", level7.DOOR, tick), tick
+    assert w.passes("door7", (0.1, 36.0, 20.0), 1100)
+
+
+# ---- the core
+
+@check
+def core_is_won():
+    """Before it the unit stands until script 236 runs, and presses the A button once nobody has been near for 300
+    ticks: the scene's. That moves the unit, so its trail begins anew."""
+    w, foe = Waits("core7", spent={}, trail=[ORIGIN], trail_full=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
+    for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
+                                           (2310, [], "", 1, False), (2400, [], "", 1, False),
+                                           (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
+        w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vit_now=(1, 1, 1.0, 0.5 if who else 1.0))
+        assert w.passes("core7", level7.CORE_DOOR, tick) if done else w.stands("core7", level7.CORE_DOOR, tick), tick
+        assert w.presses("press a-button") == presses, (tick, w.pressed)
+    assert w.d.s["trail"] == [] == w.d.s["trail_full"]
+
+
+@check
+def enemies_of_the_core():
+    """One in there is gone to from the stand only, by the door and round the middle on its own side."""
+    w = Waits("core7", spent={}, threads={236: "", 252: WAITING}, actors=[(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)])
+    for x, side in ((8.3, 1), (-8.5, -1)):
+        way = w.d.hunt_way((x, -0.5, 25.0), level7.CORE_DOOR)
+        assert way and way[1][1] == -9.1 and all(q[0] * side >= 0 for q in way[2:]), way
+        assert geometry.flat(way[-1], (x, -0.5)) < 4.0, way
+    hunts, w.d.hunt = [], lambda *_: hunts.append(1) or True
+    for at, hunted in (((1.0, -14.0, 25.0), False), (level7.CORE_DOOR, True), ((1.0, -5.0, 25.0), True)):
+        assert w.wait("core7", at, 2600) and bool(hunts) == hunted == (not w.stood), (at, hunts, w.stood)
+        hunts.clear()
+        w.stood.clear()
+
+
+@check
+def places_that_are_run_through():
+    """Past those that fly nobody is fought, and nothing is fired on the way to the core's lift; where the unit runs
+    through under fire a push is as long as the leg, not 14 ticks at a time as on any other way with heights."""
+    assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_SHOTS
+    assert all(levels.DASH[goal][0] < -50 for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051))
+    assert {4018, 4035} <= set(levels.NO_PEN)
+    for goal, i, longest in ((4067, 2, 60), (4030, 1, 14)):
+        d, pushes, way = Waits(goal, hint_i=i, hint_fail=0).d, [], levels.WAYS[goal]
+        here, to, end = ((*d.unframe(q), q[2] + d.s["origin"][2]) for q in (way[i], way[i + 1], way[-1]))
+        d.push = lambda pos, fw, target, ticks, *_, **__: pushes.append(ticks) or d.s.update(pending={}) or True
+        long = geometry.flat(here, to)
+        ahead = (to[0] - here[0]) / long, (to[1] - here[1]) / long, 0.0
+        d.approach(goal, geometry.box_at(end, 1.0, 1.0), here, ahead, 4000, 1.0)
+        assert pushes and (pushes[0] > 14) == (longest > 14) and pushes[0] <= longest, (goal, pushes, long)
+
+
+@check
+def ramp_of_the_last_building():
+    """Behind its corner until squads 109 and 110 are off it, 120 ticks at the least and 1,200 at the most, and with a
+    full shield; a set back begins the wait anew; on the ramp itself no wait."""
+    w = Waits(4067)
+    for tick, squads, shield, z, held in ((5000, (109, 110), 1.0, 28.0, True), (5100, (), 1.0, 28.0, True),
+                                          (5130, (), 1.0, 28.0, False), (5130, (), 0.5, 28.0, True),
+                                          (5400, (110, 143), 1.0, 28.0, True), (5400, (143,), 1.0, 28.0, False),
+                                          (5500, (110,), 1.0, 29.5, False), (6200, (110,), 1.0, 28.0, False),
+                                          (4900, (), 1.0, 28.0, True)):
+        w.d.s.update(actors=[(i, squad, 4, (151.0, -2.0, 29.4), 0) for i, squad in enumerate(squads)],
+                     vit_now=(1, 1, 1.0, shield))
+        assert bool(w.wait(4067, (155.5, -8.0, z), tick)) == held, (tick, squads)
+        assert [place[:2] for _, place in w.stood] == [level7.RAMP_LEE[:2]] * held, (tick, squads, w.stood)
+        w.stood.clear()
+
+
+@check
+def lift_in_the_core():
+    """Beside it until it is down, then onto its plate, and the action button at its control, looked at, every 120 ticks
+    until it goes up, with a step up to it before the second press; the way up to it again from below."""
+    w = Waits("ride7")
+    w.slow_look(looks=1)
+    at = level7.CORE_LIFT
+    for tick, pos, lift, place, presses in ((3000, (-0.1, 8.5, 30.0), 0.04, level7.CORE_LIFT_SIDE, 0),
+                                            (3100, (-1.9, -4.3, 32.1), 0.0, at, 0), (3210, at, 0.0, None, 1),
+                                            (3300, at, 0.0, None, 1), (3340, at, 0.0, None, 2)):
+        w.d.s["dev"] = {372: lift}
+        assert w.wait("ride7", pos, tick) and not w.passed, tick
+        assert [q[:2] for _, q in w.stood] == ([place[:2]] if place else []), (tick, w.stood)
+        assert w.presses("press x-button") == presses, (tick, w.pressed)
+        w.stood.clear()
+    first, step = w.pressed.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
+    assert w.pressed.count(step) == 1 and w.pressed.index(step) > first, w.pressed
+    # (no way back to the plate's middle for having taken that step)
+    beside = (0.0, 1.2, 32.4)
+    assert w.wait("ride7", beside, 3350) and not w.stood and w.stands("ride7", beside, 3600)
+    assert w.passes("ride7", (0.0, 0.5, 38.0), 3400) and set(w.looks) == {level7.CORE_LIFT_CONTROL}
+    w.d.s["passed"] = [(4035, 2900)]
+    assert w.wait("ride7", (3.0, -2.0, 25.0), 3500) and w.d.goal == 4035 and not w.d.s["passed"] and not w.stood

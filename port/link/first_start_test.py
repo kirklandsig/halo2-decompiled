@@ -32,7 +32,6 @@ program does not build.
 """
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import pty
 import random
@@ -47,6 +46,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
+from linker.commands import load_probe  # noqa: E402
 OUT = ROOT / "build" / "port" / "first-start-test"
 SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
 WHOLE_DISC, FAR = 0x18300000, 3200000   # where the game's part begins in an image of all of a disc; sectors, 6.5 GB
@@ -134,8 +134,17 @@ void port_link_map_given_up(const char *path, int ends);
 int main(void)
 {
 	const char *folder = getenv("HALO2_PORT_DRIVE_D");
-	char *given_up = getenv("PORT_TEST_GIVEN_UP");
+	char *given_up = getenv("PORT_TEST_GIVEN_UP"), *asked = getenv("PORT_TEST_SETTINGS");
 	printf("main ran [%s]\\n", folder ? folder : "");
+	/* the settings the game was started with, by the names a test asks for */
+	while (asked)
+	{
+		char *end = strchr(asked, '|');
+		if (end)
+			*end++ = 0;
+		printf("%s=%s\\n", asked, getenv(asked) ? getenv(asked) : "");
+		asked = end;
+	}
 	while (given_up)
 	{
 		char *end = strchr(given_up, '|');
@@ -438,13 +447,6 @@ def taken(files):
 
 
 # ---- the program ----
-
-def load_link():
-    spec = importlib.util.spec_from_file_location("port_link_first_start_test", ROOT / "port" / "link.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
 
 def build(port, checked=False):
     """the Linux program; checked: with the compiler's address and arithmetic checks"""
@@ -947,16 +949,11 @@ def windows_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
-def build_windows(link, port):
-    """(the program, wine), or (None, why it is left out)"""
-    probe = link.load_probe() if hasattr(link, "load_probe") else None
-    if probe is None:
-        spec = importlib.util.spec_from_file_location("port_probe_first_start", ROOT / "port" / "probe.py")
-        probe = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(probe)
-    rt, _ = link.windows_owners(probe)
-    tools = probe.windows_tools() if rt else None
-    dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None)) if rt else None
+def build_windows(port, defines=()):
+    """(the program, wine), or (None, why it is left out). DEFINES: for launch_windows.c, how a folder's program is built"""
+    probe = load_probe()
+    rt, tools = probe.load_runtime_test(), probe.windows_tools()
+    dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
     wine, why_not = probe.wine_ready() if tools and dll_dir else (None, "no Windows recipe, tools or DLLs")
     if not wine:
         return None, why_not
@@ -972,7 +969,8 @@ def build_windows(link, port):
     for cc, src in ((probe.WINDOWS_PORT_CC + names, port / "link" / "first_start.c"),
                     (probe.WINDOWS_PORT_CC, port / "link" / "disc_image.c"),
                     (probe.WINDOWS_PORT_CC, port / "link" / "data_folder.c"), (probe.WINDOWS_PORT_CC, OUT / "host.c"),
-                    (rt.WINDOWS_CC, ROOT / "port" / "runtime" / "host_windows.c"), (probe.WINDOWS_PORT_CC, out / "ask.c"),
+                    (rt.WINDOWS_CC, ROOT / "port" / "runtime" / "host_windows.c"),
+                    (rt.WINDOWS_CC + list(defines), ROOT / "port" / "runtime" / "launch_windows.c"), (probe.WINDOWS_PORT_CC, out / "ask.c"),
                     (probe.WINDOWS_PORT_CC, out / "player.c"), (probe.WINDOWS_PORT_CC, port / "link" / "first_start.c")):
         obj = out / ("%d-%s.obj" % (len(objects), Path(src).stem))   # first_start.c twice: with the test's windows, with the system's
         q = run(list(cc) + ["-I.", "-c", src, "-o", obj])
@@ -994,15 +992,15 @@ def build_windows(link, port):
                   ["/DLL", "/NOENTRY", "/FORCE:UNRESOLVED", "/OUT:" + str(out / "ask-test.dll"), "/EXPORT:MessageBoxA=_MessageBoxA@16",
                    "/EXPORT:GetOpenFileNameA=_GetOpenFileNameA@4", "/EXPORT:CommDlgExtendedError=_CommDlgExtendedError@0", ask] + host +
                   [starts["msvcrt"]]):
-        q = run([tools["lld"]] + link.windows_link_flags(probe)[0] + words + [c_library] + list(system))
+        q = run([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + words + [c_library] + list(system))
         if q.returncode:
             print("the Windows program does not link:\n" + (q.stdout + q.stderr)[-3000:])
             sys.exit(2)
     return exe, wine
 
 
-def check_windows(check, link, port):
-    exe, wine = build_windows(link, port)
+def check_windows(check, port):
+    exe, wine = build_windows(port)
     if exe is None:
         return "skipped (%s)" % wine
     base = OUT / "cases" / "windows"
@@ -1162,7 +1160,7 @@ def main():
                 pool.submit(check_stopped, check, plain), pool.submit(check_asking, check, plain),
                 pool.submit(check_terminal, check, plain), pool.submit(check_damaged, check, plain)]
         reads, rounds = check_random(check, checked)
-        windows = "left out" if args.no_wine else check_windows(check, load_link(), port)
+        windows = "left out" if args.no_wine else check_windows(check, port)
         for job in jobs:
             job.result()
     if not args.keep and not check.wrong:

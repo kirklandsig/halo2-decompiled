@@ -82,7 +82,7 @@ where the two processors part:
 A call through a pointer of another type can go wrong on ARM where it does not on a PC:
 floats and whole numbers go in different registers, and a function takes it that its
 caller has widened a narrow number. `HALO2_PORT_TYPE_CHECKS=call` in a PC build and
-`probe.py --call-types` list them. The menus and the first level's start have 110; none
+`compat/type_reports.py` list them. The menus and the first level's start have 110; none
 exchanges a float for a whole number, and the narrow ones hand over 0 or 1. That check
 does not see a call through a class's table. The game has 2,470 of those. Held against
 the functions that stand in the tables, in clang's intermediate form, two are wrong on
@@ -144,9 +144,10 @@ been looked for.
   after insertion.
 - Explicitly asking the 32-bit runner for `memory` also tries two checks that fail
   here. The emulator accepts a protection change on a page it has just unmapped.
-- On 32-bit ARM the vertex and pixel programs run as loops. On 64-bit
-  ARM the processor runs the [vertex programs](../../graphics/vertex_code_arm64.h)
-  as its own instructions. The software pixel stage still uses loops.
+- On 32-bit ARM the vertex programs run as plain loops; on 64-bit ARM the processor runs them as
+  [its own instructions](../../graphics/vertex_code_arm64.h). The software path draws four pixels at
+  once on 32-bit ARM and eight on 64-bit ARM (`port/speed/README.md`), and interprets the pixel
+  programs on both.
 - The second view of the graphics memory lies at 0xf3145000. A 32-bit kernel gives a
   program nothing above about 0xbf000000, so there it has to be somewhere else; under a
   64-bit kernel and in the emulator the place is free.

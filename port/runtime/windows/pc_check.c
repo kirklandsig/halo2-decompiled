@@ -37,7 +37,7 @@
    (port/runtime/places_windows.c), the two views of the graphics memory, the host layer's files, folder lock
    and clocks, the system's sound calls and the network's host part.
 
-   What it does to the PC: the folder in which play.cmd has the game's saves
+   What it does to the PC: the folder in which the game has its saves
    (saves_folder below) gets some files
    for a moment, and goes again when it was not there before; half a second
    of silence is played; sockets are opened for this PC alone, so no
@@ -56,7 +56,7 @@
    such as the one on two displays: a part that sees so names the item
    (needless), and the text ends with their numbers.
 
-   Settings for the test (pc_check.py): HALO2_PORT_SOUND_WINDOWS_LIBRARY,
+   Settings for the test (pc_check_test.py): HALO2_PORT_SOUND_WINDOWS_LIBRARY,
    HALO2_PORT_SOUND_MUSIC_LIBRARY and HALO2_PORT_GAMEPAD_LIBRARY name other
    libraries, as for the game;
    PORT_PC_CHECK_GRAPHICS names another graphics loader;
@@ -89,6 +89,7 @@ intptr_t __cdecl _get_osfhandle(int file);
 #include "../../online/online_host.h"
 #include "../../online/online_host_system.h"
 
+#include "new_process.h"
 #include "report.h"
 
 #define PORT_IMPORT __declspec(dllimport)
@@ -98,32 +99,12 @@ typedef unsigned short port_wide;
 /* ---- the system's calls (kernel32.dll, ntdll.dll; none is a name the game
    uses, host_windows.h) ---- */
 
-struct port_start_up
-{
-	unsigned long size;
-	port_wide *reserved, *desktop, *title;
-	unsigned long x, y, width, height, columns, rows, colours, flags;
-	unsigned short show, more_size;
-	void *more, *input, *output, *errors;
-};
-
-struct port_process
-{
-	void *process, *thread;
-	unsigned long process_id, thread_id;
-};
-
 struct port_version
 {
 	unsigned long size, major, minor, build, platform;
 	port_wide words[128];
 };
 
-PORT_IMPORT int __stdcall CreateProcessW(const port_wide *program, port_wide *line, void *process_rules,
-	void *thread_rules, int inherit, unsigned long flags, void *environment, const port_wide *folder,
-	struct port_start_up *start, struct port_process *process);
-PORT_IMPORT int __stdcall SetHandleInformation(void *handle, unsigned long mask, unsigned long flags);
-PORT_IMPORT int __stdcall GetExitCodeProcess(void *process, unsigned long *status);
 PORT_IMPORT int __stdcall PeekNamedPipe(void *pipe, void *data, unsigned long size, unsigned long *got,
 	unsigned long *there, unsigned long *left);
 PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, port_wide *name, unsigned long size);
@@ -136,8 +117,6 @@ PORT_IMPORT int __stdcall GetVolumeInformationW(const port_wide *volume, port_wi
 	unsigned long *serial, unsigned long *longest, unsigned long *flags, port_wide *kind, unsigned long kind_size);
 PORT_IMPORT unsigned int __stdcall GetDriveTypeW(const port_wide *volume);
 PORT_IMPORT unsigned long __stdcall GetFileAttributesW(const port_wide *path);
-PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const port_wide *name, port_wide *value, unsigned long size);
-PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const port_wide *path, port_wide *whole, unsigned long size);
 PORT_IMPORT unsigned int __stdcall GetACP(void);
 PORT_IMPORT int __stdcall SetConsoleOutputCP(unsigned int letters);
 PORT_IMPORT int __stdcall IsWow64Process(void *process, int *answer);
@@ -155,8 +134,6 @@ struct port_file_times
 };
 int __cdecl _futime64(int file, struct port_file_times *times);
 
-#define START_USES_HANDLES 0x100
-#define HANDLE_INHERITED 1
 #define STILL_RUNNING 259
 #define NOT_THERE 0xffffffffu
 /* a new process's console has no window */
@@ -359,41 +336,10 @@ static int own_folder(char *folder, size_t size)
 	return 0;
 }
 
-static port_wide small_letter(port_wide letter)
-{
-	return letter == '/' ? '\\' : letter >= 'A' && letter <= 'Z' ? (port_wide)(letter + 32) : letter;
-}
-
-/* whether this program is somewhere inside the folder a variable of the
-   environment names. Both names are made whole first: the system may give
-   either with a short form of a long folder's name in it */
-static int inside_folder_of(const port_wide *variable)
-{
-	port_wide given[1024], outer[1024], program[1024];
-	unsigned long length = GetEnvironmentVariableW(variable, given, 1024), i;
-	if (!length || length >= 1024)
-		return 0;
-	length = GetLongPathNameW(given, outer, 1024);
-	if (!length || length >= 1024)
-		return 0;
-	i = GetModuleFileNameW(NULL, given, 1024);
-	if (!i || i >= 1024)
-		return 0;
-	i = GetLongPathNameW(given, program, 1024);
-	if (!i || i >= 1024)
-		return 0;
-	while (length && small_letter(outer[length - 1]) == '\\')
-		length--;
-	for (i = 0; i < length; i++)
-		if (small_letter(outer[i]) != small_letter(program[i]))
-			return 0;
-	return length && small_letter(program[length]) == '\\';
-}
-
 static int saves_folder(char *folder, size_t size);
 
 /* the player's settings file, which the runtime reads before main: the one
-   play.cmd's game has, in that folder. This program's own words below, and
+   game started by a player has, in that folder. This program's own words below, and
    what is wrong with the file, are said by the parts */
 const char *__cdecl port_settings_place(void)
 {
@@ -467,7 +413,7 @@ static int saves_folder(char *folder, size_t size)
 /* that folder in words with no folder's name in them, to stand after "in" */
 static const char *saves_words(int kind)
 {
-	return kind == SAVES_BESIDE ? "\"drives\" beside play.cmd" : kind == SAVES_USERS ?
+	return kind == SAVES_BESIDE ? "\"drives\" beside the game's program" : kind == SAVES_USERS ?
 		"\"halo2-port\" in your programs' data (type %LOCALAPPDATA% into the Explorer's address line)" :
 		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
 }
@@ -778,7 +724,7 @@ static int looks_whole(const char *image)
 static void part_program(void)
 {
 	char own[PATH_ROOM], path[PATH_ROOM + 300], image[PATH_ROOM + 300], build[PORT_BUILD_NAME_SIZE], start_build[PORT_BUILD_NAME_SIZE];
-	if (inside_folder_of(L"TEMP"))
+	if (port_host_program_inside(L"TEMP"))
 	{
 		/* a program opened inside a ZIP file runs from there, alone */
 		result(FAILED, "This program runs from Windows's temporary folder, as one opened inside a ZIP file does. Unpack the "
@@ -795,12 +741,12 @@ static void part_program(void)
 	if (!*image && !is_file(path))
 	{
 		result(NOT_CHECKED, "The game's program is not beside this one, so nothing was said of it. Put this file into the "
-			"game's folder, beside play.cmd.");
+			"game's folder, beside halo2-port.exe.");
 		return;
 	}
 	if (!*image)
 	{
-		result(FAILED, "play.cmd is here and the game's program is not: a virus scanner may have taken it away. Look at 31 in "
+		result(FAILED, "play.cmd is here and the game's program, halo2-port.exe, is not: a virus scanner may have taken it away. Look at 31 in "
 			"by-hand.txt, which says what to compare before you take the file back.");
 		return;
 	}
@@ -820,7 +766,7 @@ static void part_program(void)
 	if (*start_build && strcmp(build, start_build) != 0)
 		result(FAILED, "The game's program is not the one of %s, which play.cmd here belongs to%s%s. One of the two stayed from another "
 			"version, or a virus scanner took the new one away while the files were unpacked (31 in by-hand.txt). Unpack the whole ZIP "
-			"file into a new folder and start play.cmd there.", start_build, *build ? ": it is of " : "", build);
+			"file into a new folder and start the game there.", start_build, *build ? ": it is of " : "", build);
 	else if (*build)
 		result(PASSED, "This is %s%s.", build, *start_build ? ": the program and play.cmd are of one build" : "");
 }
@@ -900,10 +846,10 @@ static long start_image(const char *image, unsigned long *status, long *took, ch
 	return answer;
 }
 
-/* The settings with which play.cmd has the game's program look at a copy of
-   the game's files and end. The folder for the saves is play.cmd's, since the
-   program looks at it too (drives.c); with no copy named it looks in a folder
-   d of its own there */
+/* The settings with which a player's start (launch_windows.c) has the program
+   look at a copy of the game's files and end. The folder for the saves is the
+   same, since the program looks at it too (drives.c); with no copy named it
+   looks in a folder d of its own there */
 struct look
 {
 	char folder[PATH_ROOM], inner[PATH_ROOM + 8];
@@ -935,7 +881,7 @@ static void look_begins(struct look *look, const char *copy)
 }
 
 /* an empty folder that a program made there is taken away again: beside
-   play.cmd it would be the one that the next game keeps its saves in */
+   the program it would be the one that the next game keeps its saves in */
 static void look_ends(const struct look *look)
 {
 	if (!look->inner_there)
@@ -944,7 +890,7 @@ static void look_ends(const struct look *look)
 		rmdir(look->folder);
 }
 
-/* the game's own program, started as play.cmd starts it for its look at
+/* the game's own program, started as for a player (launch_windows.c) for its look at
    the folder of the game's files, after which it ends: everything Windows,
    a scanner or a missing library could have against the program shows
    there. The time limit is for a program that would go on */
@@ -955,7 +901,7 @@ static void part_start(void)
 	unsigned long status = 0;
 	long took = 0, slowest = 0, error = 0;
 	int i;
-	if (inside_folder_of(L"TEMP") || find_image(image, sizeof(image)) <= 0 || !looks_whole(image))
+	if (port_host_program_inside(L"TEMP") || find_image(image, sizeof(image)) <= 0 || !looks_whole(image))
 		return; /* said by the part before */
 	look_begins(&look, getenv("HALO2_PORT_DRIVE_D"));
 	for (i = 0; i < IMAGE_STARTS; i++)
@@ -996,7 +942,7 @@ static void part_start(void)
 }
 
 /* how the last game went, by the lines it left in log.txt and window.txt
-   beside play.cmd. They may name folders, so only their kinds are told */
+   beside the game's program. They may name folders, so only their kinds are told */
 #define FRAMES_WORDS " frames shown ("
 #define RATE_MOST 1000
 static unsigned long rates[RATE_MOST + 1]; /* how often a hundred of its pictures came so many a second */
@@ -1031,17 +977,18 @@ static void part_last(void)
 {
 	enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 		FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
-		SILENT, SILENT_BY_ITSELF, LOG_KINDS };
-	/* each is in a line of the game's own (pc_check.py --test looks for them
+		SILENT, SILENT_BY_ITSELF, KEYS, LOG_KINDS };
+	/* each is in a line of the game's own (pc_check_test.py looks for them
 	   in the sources); the first one in every game that begins, and in no
-	   look at the player's files, which play.cmd keeps in the same log */
+	   look at the player's files, which has the same log (launch_windows.c) */
 	static const char *const log_words[] = {"port runtime: this game's settings: ", "port windows: crash: exception",
 		"graphics: Vulkan backend on", "graphics: Vulkan backend off", "output: no sound device now",
 		"output: a sound device opened", "cannot bind the game's port", " is full: the ", "drives: the game may not write in ",
 		" is no longer there: its drive was unplugged", "The drive was unplugged, its network is down, or it is failing.",
 		"port runtime: a fixed place of the program was taken as it started", "'s fixed place (",
 		"port online: another program on this PC has the ports ", "the game's music is silent: ",
-		FRAMES_WORDS, "graphics: Vulkan backend on (llvmpipe", ", using silence", "silence, as no way to the speakers opened"};
+		FRAMES_WORDS, "graphics: Vulkan backend on (llvmpipe", ", using silence", "silence, as no way to the speakers opened",
+		"map: \""};
 	enum { OPENED, NOT_OPENED, WINDOW_KINDS };
 	static const char *const window_words[] = {"open: ", "none: "};
 	unsigned long log[LOG_KINDS] = {0}, window[WINDOW_KINDS] = {0};
@@ -1121,6 +1068,10 @@ static void part_last(void)
 	if (log[OTHER_PORTS])
 		result(TO_KNOW, "The last game took other network ports than the usual ones, which another program or a second copy of the "
 			"game had. That is no fault.");
+	if (log[KEYS])
+		result(TO_KNOW, "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use "
+			"(%lu part%s of the line). log.txt, beside this program, names it and what would be right: look there for "
+			"\"is left out\".", log[KEYS], log[KEYS] == 1 ? "" : "s");
 	if (log[NO_MUSIC])
 		result(FAILED, "The last game had no music: this Windows has no decoder for it. On an edition with an N in its name, "
 			"install the Media Feature Pack from the optional features in Windows's settings.");
@@ -1337,7 +1288,7 @@ static void part_data(void)
 	if (remembered && !is_folder(folder))
 	{
 		result(FAILED, "The folder with your copy of the game's files, which the last start used, is not there now. Is it on a "
-			"stick or a drive that is unplugged? If you moved it, start play.cmd: the game asks for your copy again.");
+			"stick or a drive that is unplugged? If you moved it, start the game: it asks for your copy again.");
 		return;
 	}
 	/* default.xbe, which the game's own question asks for, stands for the folder it is in */
@@ -1349,7 +1300,7 @@ static void part_data(void)
 		result(FAILED, !is_file(folder) ? "The folder given for the game's files is not there, or may not be opened." :
 			saves_folder(path, sizeof(path)) == SAVES_BESIDE ? "What was given as the folder with the game's files is a file. "
 			"Give the folder that holds the maps folder; a disc image has to be unpacked into a folder first." :
-			"What was given as the folder with the game's files is a file. The image of your disc is for play.cmd: drop it "
+			"What was given as the folder with the game's files is a file. The image of your disc is for halo2-port.exe: drop it "
 			"there, and the game takes its files out of it once. This program looks at them after that, when you start it "
 			"again.");
 		return;
@@ -1610,8 +1561,8 @@ static int folders_protected(void)
 /* the same for a folder among the user's own programs' data, where nothing
    keeps a program of the user's from writing as a rule */
 #define USERS_WORDS "The game cannot write in \"halo2-port\" in your programs' data (type %%LOCALAPPDATA%% into the Explorer's " \
-	"address line; error %d), so it can keep no saves there. Make an empty folder named drives beside play.cmd: the game then " \
-	"keeps them in that one."
+	"address line; error %d), so it can keep no saves there. Make an empty folder named drives beside halo2-port.exe: the game " \
+	"then keeps them in that one."
 
 /* the files' second names (port~...) an earlier game left: a game that
    ended by itself or was closed leaves none */
@@ -1637,17 +1588,17 @@ static unsigned long names_left(const char *folder, int depth)
 	return count;
 }
 
-/* the game's own folder, where the saves are elsewhere: play.cmd keeps the
-   game's log beside itself and starts no game where it cannot */
+/* the game's own folder, where the saves are elsewhere: the game keeps its log
+   beside its program, and does not start where it cannot (launch_windows.c) */
 static void look_at_own_folder(void)
 {
-	char own[PATH_ROOM], path[PATH_ROOM + 40];
-	if (own_folder(own, sizeof(own)) != 0 || snprintf(path, sizeof(path), "%s\\play.cmd", own) >= (int)sizeof(path) || !is_file(path))
+	char own[PATH_ROOM], path[PATH_ROOM + 300];
+	if (own_folder(own, sizeof(own)) != 0 || find_image(path, sizeof(path)) <= 0)
 		return;
 	snprintf(path, sizeof(path), "%s\\pc-check.tmp", own);
 	if (put_file(path, "x") != 0)
 		result(FAILED, folders_protected() ? PROTECTED_WORDS : "Windows does not let a program write into the game's own folder (as "
-			"under Program Files), and play.cmd starts no game there, since it keeps the game's log beside itself. Copy the "
+			"under Program Files), and the game does not start there, since it keeps its log beside its program. Copy the "
 			"folder to a place of your own, such as Documents.");
 	unlink(path);
 }
@@ -1668,9 +1619,9 @@ static void part_drives(void)
 	if (port_settings_unusable())
 		result(TO_KNOW, "The settings file, settings.txt, has lines that the game cannot use (%u of them): its own values count there. "
 			"The game's log, log.txt, says of each what is wrong with it.", port_settings_unusable());
-	if (kind == SAVES_BESIDE && (inside_folder_of(L"OneDrive") ||
-		inside_folder_of(L"OneDriveConsumer") || inside_folder_of(L"OneDriveCommercial")))
-		result(TO_KNOW, "This folder is in a synced one (OneDrive). The game writes up to 1.5 GB into \"drives\" beside play.cmd, "
+	if (kind == SAVES_BESIDE && (port_host_program_inside(L"OneDrive") ||
+		port_host_program_inside(L"OneDriveConsumer") || port_host_program_inside(L"OneDriveCommercial")))
+		result(TO_KNOW, "This folder is in a synced one (OneDrive). The game writes up to 1.5 GB into \"drives\" beside its program, "
 			"which would all be sent to the net, and it cannot write a file while the sync holds it. Better copy the game's "
 			"folder to a place that is not synced.");
 	if (kind != SAVES_BESIDE)
@@ -3187,7 +3138,7 @@ int __cdecl main(int count, char **words)
 		"PORT_PC_CHECK_GRAPHICS", "PORT_PC_CHECK_NETWORK", "PORT_PC_CHECK_SECONDS", "PORT_PC_CHECK_REGISTRY",
 		"PORT_PC_CHECK_PC"};
 	static char text[16384];
-	char folder[PATH_ROOM], path[PATH_ROOM + 32], line[300];
+	char folder[PATH_ROOM], path[PATH_ROOM + 300], line[300];
 	const char *temporary = getenv("TEMP");
 	const char *name = "pc-check.txt";
 	unsigned long status;
@@ -3302,11 +3253,10 @@ int __cdecl main(int count, char **words)
 		return where ? 0 : 2;
 	}
 	printf("What only a person can see is listed in by-hand.txt, a line for each.\n");
-	if (own_folder(folder, sizeof(folder)) == 0 && snprintf(path, sizeof(path), "%s\\play.cmd", folder) < (int)sizeof(path) &&
-		is_file(path))
+	if (own_folder(folder, sizeof(folder)) == 0 && find_image(path, sizeof(path)) > 0)
 		printf(start_file_makes_drives(folder) ?
 			"\n%s\ndrag the folder that holds the game's own maps folder onto play.cmd, beside this program.\n%s" :
-			"\n%s\ndouble-click play.cmd, beside this program. The first time it asks for your copy of the game.\n%s",
+			"\n%s\ndouble-click halo2-port.exe, beside this program. The first time it asks for your copy of the game.\n%s",
 			counts[1] ? "To play, first put right what did not pass, where you can. Then" : "To play,",
 			"At the game's title press Escape (the gamepad's start button). Then the arrow keys move,\n"
 			"Enter chooses (A) and Backspace goes back (B). A new profile's name is picked on the\n"
