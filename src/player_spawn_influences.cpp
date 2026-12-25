@@ -12,7 +12,7 @@
 #include "object_surface_lighting.h"
 #include "player_spawn_influences.h"
 #include "player_queries.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 
 /* Types 0 and 1 mark foes and friends. Vehicles use 2 for an enemy rider, 3 for riders with no enemy
    player among them and 4 for no biped riders. Types 5 and 6 mark a ball, 7 and 8 the hill, 10 a death

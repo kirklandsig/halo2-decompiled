@@ -5,12 +5,12 @@
 #include "object_datum.h"
 #include "globals.h"
 #include "havok_components.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_reference.h"
-#include "havok_joint_types.h"
+#include "havok_motion_deactivator.h"
 #include <new>
 #include "havok_component_insertion.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_entity_insertion.h"
 
 // The deactivator tests whether this body of the object can sleep.

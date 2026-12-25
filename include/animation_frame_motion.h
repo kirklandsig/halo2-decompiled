@@ -6,13 +6,8 @@
 
 #include "base_definitions.h"
 
-struct s_physics_node_matrices;
 struct s_animation_motion_data;
 union vector3f;
-
-/* Gets the root transform, node matrices and model references of an object; false when it has no physics
-   model. */
-bool __fastcall object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
 /* Averages the movement of all frames; w gets the turn. The translation is divided by the frames less one,
    but the turn by all of them. The movement of a single frame stays as it is. */

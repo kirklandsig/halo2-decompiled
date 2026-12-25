@@ -2,7 +2,7 @@
 // The motion deactivator tracks position and rotation against strict and relaxed limits.
 // It uses the shape's squared radius to account for its size.
 
-#include "havok_joint_types.h"
+#include "havok_motion_deactivator.h"
 #include <float.h>
 #include "havok_deactivator_construction.h"
 

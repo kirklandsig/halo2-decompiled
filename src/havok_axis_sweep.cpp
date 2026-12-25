@@ -6,7 +6,7 @@
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include <new>
-#include "havok_tagged_objects.h"
+#include "havok_axis_sweep.h"
 #include "havok_sweep_batches.h"
 #include "havok_sweep_quantization.h"
 #include "havok_motion_integration.h"

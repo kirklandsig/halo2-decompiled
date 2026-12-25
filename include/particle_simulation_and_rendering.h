@@ -34,4 +34,9 @@ void __stdcall particle_system_queue_tree(
 /* Selects the viewer's first person weapon systems for view_pass and other systems for the world pass. */
 void __stdcall particle_systems_queue_for_view(bool view_pass);
 
+struct s_flag_holder;
+
+/* Tells whether an emitter makes no new particles while earlier ones are still alive. */
+long __fastcall particle_definition_emits_only_when_empty(s_flag_holder *holder);
+
 #endif

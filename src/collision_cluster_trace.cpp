@@ -47,7 +47,7 @@ void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_tree_shape.h"
 #include "havok_components.h"
 

@@ -4,6 +4,7 @@
    processor. */
 
 #include "base_definitions.h"
+#include "array_construction.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "local_cameras.h"
@@ -26,7 +27,7 @@
 #include "breakable_surface_state.h"
 #include "collision_bsp_queries.h"
 #include "object_transforms.h"
-#include "havok_contact_constraint_removal.h"
+#include "havok_default_construction.h"
 #include "object_looping_sound_lifecycle.h"
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
@@ -764,8 +765,6 @@ struct s_voice_position_batch
 	s_voice_position_entry entries[0x48];
 };
 
-typedef void *(__fastcall *constructor_proc)(void *);
-void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 
 /* The door gain of each cluster for one listener. It is cleared by a member function to match the original's
    code. */

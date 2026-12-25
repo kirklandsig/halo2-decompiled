@@ -1,11 +1,10 @@
 #ifndef HAVOK_CONTACT_CONSTRAINT_SIZES_H
 #define HAVOK_CONTACT_CONSTRAINT_SIZES_H
 // A Havok contact constraint stores the points where two bodies touch and the properties of each point.
-// Its owner tracks how much solver space those contacts need. The empty base for sleep settings also
-// lives here.
+// Its owner tracks how much solver space those contacts need.
 #include "havok_growable_array.h"
 #include <xmmintrin.h>
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_entity_listeners.h"
 
 struct s_havok_constraint_owner;
@@ -16,12 +15,6 @@ typedef s_havok_constraint_description s_havok_constraint_parameters;
 typedef c_havok_constraint s_havok_constraint_prefix;
 struct s_havok_constraint_class;
 extern s_havok_constraint_class g_havok_constraint_type;
-
-// Deactivators use settings derived from this empty base to decide when bodies can sleep.
-struct s_havok_shared_deactivator_description
-{
-	s_havok_shared_deactivator_description();
-};
 
 // Each contact id maps to a point index. An entry containing 0xff marks a free id.
 struct s_havok_contact_id_array

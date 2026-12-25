@@ -1,6 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the default description of a capsule, and copying the description of a
-// sphere out. The two are callbacks in g_havok_capsule_callback_table and g_havok_sphere_callback_table.
+// The default description of a capsule.
 #include <new>
 #include <xmmintrin.h>
 #include "havok_capsule_type_defaults.h"
@@ -50,19 +49,4 @@ struct s_havok_capsule_description : s_havok_radius_description
 void __cdecl havok_capsule_type_init_description(void *memory)
 {
 	new (memory) s_havok_capsule_description;
-}
-
-struct s_havok_rounded_shape_values;
-
-class c_havok_sphere_source_view
-{
-public:
-	void havok_sphere_get_description(s_havok_rounded_shape_values *out) const;
-};
-
-// Copies the user value and the radius of a sphere into a description.
-// @retail 0x2df3e0
-void __cdecl havok_sphere_type_get_description(c_havok_sphere_source_view const *object, s_havok_rounded_shape_values *out)
-{
-	object->havok_sphere_get_description(out);
 }

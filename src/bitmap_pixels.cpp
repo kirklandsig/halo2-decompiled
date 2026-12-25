@@ -425,7 +425,7 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 	}
 }
 
-#include "timing_counters_and_fixups.h"
+#include "s3tc_color.h"
 struct S3TCBlockRGB;
 struct S3TCBlockRGBA_explicit;
 bool g_bitmap_pixel_read_out_of_bounds;
@@ -524,4 +524,3 @@ dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, rea
 	}
 	return 0xffffffff;
 }
-

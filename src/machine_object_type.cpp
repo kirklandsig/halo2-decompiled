@@ -24,7 +24,7 @@
 #include "devices.h"
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
-#include "animation_frame_motion.h"
+#include "object_model_transforms.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
 #include "sound_play_requests.h"
@@ -774,4 +774,3 @@ void __stdcall object_play_animation_event(long user, real frame, s_animation_fr
         if (!header[3]) biped_on_footstep_event(user, event);
     }
 }
-

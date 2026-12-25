@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
-   segments and other frustums onto a view. The file also holds the cells of the scoreboard, the search for
-   the next campaign map and the item list of the visibility query. */
+   segments and other frustums onto a view. The file also holds the cells of the scoreboard
+   and the item list of the visibility query. */
 
 #include "projection_storage.h"
 #include "base_definitions.h"
@@ -10,7 +10,6 @@
 #include "normalize3d.h"
 #include "globals.h"
 #include "unicode_characters.h"
-#include "level_catalog.h"
 #include "matrix_transform.h"
 #include <stdarg.h>
 #include <string.h>
@@ -140,52 +139,6 @@ void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color
 	text_bounds.left += 2;
 	text_bounds.right -= 2;
 	valid = 1;
-}
-
-/* The campaign lookup reads these fields from the start of the game options. */
-struct s_loading_map_view
-{
-	long game_type;
-	byte unknown04[0x14 - 4];
-	long campaign_id;
-	long map_id;
-	char map_path[256];
-};
-
-// Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
-// give the campaign, both IDs come from the map filename. The repeated lookup matches the original's code.
-// @retail 0x163610
-char *campaign_get_next_map_path()
-{
-	char *result = 0;
-	s_loading_map_view *map = (s_loading_map_view *)&g_game_globals->game_type;
-	if (map && map->game_type == 1)
-	{
-		long campaign_id = map->campaign_id;
-		long map_id = map->map_id;
-		if (campaign_id == NONE)
-		{
-			s_campaign_path_entry *entry = level_find_campaign_by_filename(map->map_path);
-			campaign_id = NONE;
-			if (entry)
-				campaign_id = entry->campaign_id;
-			entry = level_find_campaign_by_filename(map->map_path);
-			map_id = NONE;
-			if (entry)
-				map_id = entry->map_id;
-		}
-		if (campaign_id != NONE)
-		{
-			long next = level_next_campaign_map(campaign_id, map_id);
-			if (next != NONE)
-			{
-				s_campaign_path_entry *entry = level_find_campaign_scenario(campaign_id, next);
-				if (entry)
-					result = entry->map_path;
-			}
-		}
-	}
-	return result;
 }
 
 /* A list of items of the visibility query, each with four values in arrays of their own. find uses the

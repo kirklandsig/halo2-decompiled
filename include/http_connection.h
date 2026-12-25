@@ -3,9 +3,6 @@
 #ifndef HTTP_CONNECTION_H
 #define HTTP_CONNECTION_H
 
-struct s_index_pair;
-struct s_index_triple;
-struct s_small_index;
 struct s_http_upload;
 struct s_http_connection;
 
@@ -13,15 +10,6 @@ struct s_http_connection;
 char *__cdecl csprintf_1024(char *buffer, const char *format, ...);
 
 char *__cdecl csprintf_256(char *buffer, const char *format, ...);
-
-/* A channel needs both a graph and an animation within that graph. */
-bool __fastcall animation_channel_has_animation(const s_index_pair *pair);
-
-/* Only the first channel supplies the base animation. The state also needs its own graph. */
-bool __fastcall animation_state_has_animation(const s_index_triple *triple);
-
-/* An index outside the component's rigid body array counts as NONE. */
-short __fastcall havok_component_main_body_index(const s_small_index *data);
 
 /* The request position resets even if the file fails to rewind. A failed seek returns false. */
 bool __fastcall http_upload_rewind(s_http_upload *upload);

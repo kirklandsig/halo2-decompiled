@@ -1,0 +1,23 @@
+// @flags /O2 /Ob1 /Gr
+
+#include "s3tc_color.h"
+
+// Expands a packed RGB565 color into three eight-bit channels by repeating the high bits. Alpha is undefined.
+// @retail 0x223e70
+void s3tc_expand_rgb565(const word *rgb, S3TC_COLOR *out)
+{
+	S3TC_COLOR color;
+	word w = *rgb;
+	color.b = (byte)w;
+	w >>= 5;
+	color.g = (byte)w;
+	w >>= 6;
+	color.r = (byte)w;
+	color.b <<= 3;
+	color.g <<= 2;
+	color.r <<= 3;
+	color.b |= color.b >> 5;
+	color.g |= color.g >> 6;
+	color.r |= color.r >> 5;
+	*out = color;
+}

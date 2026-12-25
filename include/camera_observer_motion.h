@@ -8,7 +8,6 @@
 
 union point3f;
 struct s_observer_command;
-struct s_flag_holder;
 struct s_visible_cluster_collection;
 struct s_view_setup;
 union vector3f;
@@ -33,9 +32,6 @@ bool __fastcall point3f_is_in_world_bounds(point3f const *point);
 
 /* Repairs a camera command by limiting its parts, or resets it if that is not enough. */
 void __fastcall camera_command_make_valid(s_observer_command *command);
-
-/* Tells whether an emitter makes no new particles while earlier ones are still alive. */
-long __fastcall particle_definition_emits_only_when_empty(s_flag_holder *holder);
 
 /* Tests whether any local camera is strictly inside the radius. */
 bool __fastcall camera_observer_is_near_point(long mode, point3f const *point, real radius);

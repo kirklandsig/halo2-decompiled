@@ -9,7 +9,7 @@
 #include "cache_copy_globals.h"
 #include "map_cache_startup.h"
 #include "cache_file_cleanup.h"
-#include "disc_error_overlay.h"
+#include "cache_file_reads.h"
 
 struct s_cache_file
 {

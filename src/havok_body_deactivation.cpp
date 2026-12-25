@@ -1,14 +1,13 @@
 // @flags /O2 /Gr
 // When the rigid bodies of game objects may come to rest. The deactivator here adds the game's own reasons
-// to stay awake to Havok's motion tests. The file also sets a body's deactivator, its linear velocity and an
-// impulse at a point. Havok is a third-party physics library.
+// to stay awake to Havok's motion tests. The file also sets a body's deactivator. Havok is a third-party physics library.
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "havok_reference.h"
 #include "havok_components.h"
-#include "havok_bsp_surface_keys.h"
-#include "havok_joint_types.h"
+#include "havok_object_base.h"
+#include "havok_motion_deactivator.h"
 #include "vehicles.h"
 #include "biped_airborne_walker.h"
 
@@ -41,30 +40,6 @@ void s_havok_body_deactivator_slot::havok_body_set_deactivator(c_havok_reference
 	if (deactivator)
 		havok_reference_remove(deactivator);
 	deactivator = new_deactivator;
-}
-
-struct s_havok_body_motion_control : hkRigidBody
-{
-	void havok_body_set_linear_velocity(hkVector4 const &velocity);
-	void havok_body_apply_point_impulse(hkVector4 const &impulse, hkVector4 const &point);
-};
-
-// Requests activation before setting the velocity if the body's island is asleep.
-// @retail 0x1d8e40
-void s_havok_body_motion_control::havok_body_set_linear_velocity(hkVector4 const &velocity)
-{
-	if (!body_is_simulating().m_bool && m_simulation_island)
-		activate();
-	m_motion->setLinearVelocity(velocity);
-}
-
-// Requests activation before applying the impulse if the body's island is asleep.
-// @retail 0x1d8ec0
-void s_havok_body_motion_control::havok_body_apply_point_impulse(hkVector4 const &impulse, hkVector4 const &point)
-{
-	if (!body_is_simulating().m_bool && m_simulation_island)
-		activate();
-	m_motion->applyPointImpulse(impulse, point);
 }
 
 // The deactivator of a rigid body that belongs to a game object. rigid_body_index is the body's place among

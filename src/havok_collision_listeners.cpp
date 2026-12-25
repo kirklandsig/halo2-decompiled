@@ -3,6 +3,7 @@
 // (islands) wake or fall asleep. They also track overflow memory use during collision detection and
 // island merges. The game can walk the bodies of active islands, inactive islands or both.
 #include "base_definitions.h"
+#include "havok_body_mass.h"
 #include "globals.h"
 #include "boundary_overlap_listener.h"
 #include "havok_sized_reference.h"
@@ -811,13 +812,6 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 struct s_havok_material_body;
 class c_havok_contact_manager_view;
 class c_havok_impact_shape_view;
-struct s_mass_definition;
-struct s_mass_owner
-{
-	byte unknown00[0x3c];
-	s_mass_definition *definition;
-	real get_mass() const;
-};
 // One side of a contact. A shape inside another one has a parent; the outermost one knows the entity.
 struct s_havok_contact_body_link
 {

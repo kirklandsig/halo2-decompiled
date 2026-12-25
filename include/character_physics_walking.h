@@ -7,22 +7,12 @@
 
 #include "base_definitions.h"
 
-struct s_collision_model_lookup;
-union point3f;
-struct s_collision_shape_collection;
 struct s_shape_state;
 struct s_shape_side;
 struct s_shape_contact;
 union vector3f;
 struct s_shape_carrier_contact;
 struct transform4x3f;
-
-/* Tests a sphere against each BSP of an object's collision model, in the frame of the node that the BSP
-   hangs on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True if
-   there are any. */
-bool __stdcall collision_model_gather_sphere_hits(
-	s_collision_model_lookup *lookup, point3f const *point, real radius, real height, real thickness,
-	s_collision_shape_collection *collection);
 
 void __fastcall character_physics_reset_walker(s_shape_state *state);
 

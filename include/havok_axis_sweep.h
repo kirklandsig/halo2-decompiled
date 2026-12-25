@@ -107,7 +107,33 @@ struct s_havok_sweep_box_cast;
 class c_havok_sweep_cast_collector;
 struct s_havok_sweep_ray_bundle;
 
-struct s_havok_sweep_grid_entry;
+// The high bit of capacity tells the destructor to leave the index storage alone.
+struct s_havok_sweep_grid_indices
+{
+	short *data;
+	long size;
+	unsigned long capacity;
+	s_havok_sweep_grid_indices();
+	~s_havok_sweep_grid_indices()
+	{
+		if ((capacity & 0x80000000) == 0)
+		{
+			long count = capacity & 0x7fffffff;
+			short *block = data;
+			c_havok_memory_allocator *allocator = g_havok_block_allocator;
+			allocator->release_block(block, count * sizeof(short), 0x12);
+		}
+	}
+};
+
+inline s_havok_sweep_grid_indices::s_havok_sweep_grid_indices() : data(0), size(0), capacity(0x80000000) {}
+
+// The low 16 bits of boundary_endpoint hold the endpoint ID and the high 16 bits hold its value.
+struct s_havok_sweep_grid_entry
+{
+	long boundary_endpoint;
+	s_havok_sweep_grid_indices values;
+};
 struct s_havok_sweep_owner_array;
 struct s_havok_clamped_owner_array;
 
@@ -184,5 +210,10 @@ inline void havok_sweep_clear_bit(long *bits, long id)
 {
 	bits[id >> 5] &= ~(1 << (id & 31));
 }
+
+typedef c_havok_axis_sweep c_havok_world_broadphase;
+CHECK_SIZE(c_havok_axis_sweep, 0x80);
+
+c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long lower_corner, long upper_corner, int count);
 
 #endif

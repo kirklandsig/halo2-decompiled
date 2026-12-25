@@ -3,25 +3,18 @@
 // can stop either query after any child test. Timing marks separate the tree search
 // from the individual tests.
 #include "havok_agent_queries.h"
+#include "havok_query_flags.h"
 #include "havok_timer_marks.h"
 #include "havok_relative_bounds.h"
 #include "havok_tree_overlap.h"
 #include "render_visibility_lists.h"
-#include "havok_contact_constraint_removal.h"
+#include "havok_default_construction.h"
 
 // The tree's collection getter shares the code of s_node::get_next_event.
 // Both read the pointer at offset 0xc.
 #include "query_node.h"
 
 typedef unsigned char byte;
-
-// The timing, filter and collector tests share the game's one-byte flag helpers.
-struct s_flag_byte
-{
-	byte value;
-	bool is_set() const;
-	s_flag_byte *set(byte new_value);
-};
 
 // The collector returns a pointer to a copy of its stop flag.
 struct c_havok_collector_stop_flag

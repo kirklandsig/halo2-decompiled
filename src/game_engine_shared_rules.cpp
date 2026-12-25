@@ -127,7 +127,7 @@
 #include "object_looping_sound_disposal.h"
 #include "multiplayer_map_packages.h"
 #include "level_catalog.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_scenery_map.h"
 #include "havok_bsp_lifecycle.h"
 #include "ai.h"

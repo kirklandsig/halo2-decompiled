@@ -45,8 +45,8 @@
 #include "matrix4x3.h"
 #include "quaternion_and_segment_math.h"
 #include "moving_platforms.h"
-#include "havok_contact_mass_scaling.h"
-#include "havok_world.h"
+#include "structure_surface_velocity.h"
+#include "game_havok_world.h"
 #include "damage.h"
 #include "object_deletion.h"
 

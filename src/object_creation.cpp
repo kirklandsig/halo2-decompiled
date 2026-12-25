@@ -31,7 +31,7 @@
 #include "object_transforms.h"
 #include "visibility_slots.h"
 #include "object_carrier_list.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "damage.h"
 #include "record_pool.h"
 

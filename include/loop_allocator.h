@@ -1,12 +1,9 @@
-/* Loop allocators manage blocks in the object, voice and user interface pools.
-   This header also defines the screens and lists for choosing a saved player profile. */
+/* Loop allocators manage blocks in the object, voice and user interface pools. */
 
 #ifndef LOOP_ALLOCATOR_H
 #define LOOP_ALLOCATOR_H
 
-#include "screen_widgets.h"
 #include "base_definitions.h"
-#include <string.h>
 
 /* The memory source supplies the whole pool. The loop allocator manages individual blocks. */
 class c_memory_source
@@ -70,118 +67,6 @@ struct s_loop_allocator
 s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name);
 void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source);
 void loop_allocator_destroy(s_loop_allocator *loop);
-bool game_stage_is_connected_campaign(long stage);
-
-/* Both profile lists use the same callbacks to focus the last profile, refresh visible
-   entries after edits or deletions and handle the row that creates a profile. */
-class c_profile_selection_list_base : public c_list_widget_with_items
-{
-public:
-	c_profile_selection_list_base(word user_flags);
-	/* Both lists inherit slots 1 through 3 from this base. */
-	virtual void initialize();
-	virtual void dispose();
-	virtual void update_tree();
-	virtual void *get_item_data() = 0;
-	virtual long get_item_count() = 0;
-	virtual void *get_items(long *count) = 0;
-	/* Each row shows a profile's name and appearance or the option to create a profile. */
-	virtual void bind_item_row(c_ui_widget *item, long);
-	virtual void *profile_list_get_appearance(long index);
-	/* Only visible profiles need a place in the cache. */
-	virtual void v24();
-	virtual word const *profile_list_get_display_name(long index, bool append);
-	bool profile_list_prompt_new_name(long controller);
-	void profile_list_on_selection(s_controller_reference **controller, long *item);
-	byte requires_online_sign_in;
-	bool is_edit_mode;
-	bool is_delete_pending;
-	byte unknown8b;
-	long previous_edit_index;
-	c_list_item_handler selection_callback;
-};
-
-/* Each cached row holds the profile's file index, its settings and space for the display name. */
-struct s_profile_list_entry
-{
-	s_profile_list_entry();
-	long profile_index;
-	s_player_profile_settings settings;
-	byte unknown1e4[0x248 - 0x1e4];
-};
-
-/* The sign-in screen shows four profiles at a time. Slot 0 of the list's table runs
-   the deleting destructor, which also destroys the profile selection base. */
-class c_profile_mode_list : public c_profile_selection_list_base
-{
-public:
-	c_profile_mode_list(word user_flags);
-	virtual void *get_item_data();
-	virtual long get_item_count() { return 4; }
-	virtual void *get_items(long *count);
-
-	c_ui_list_entry entries[4];
-	s_profile_list_entry profiles[4];
-};
-
-struct s_profile_list_cached_entry;
-
-/* The profile selection screen shows six rows. Its 26-slot table shares the count callback
-   with the lists for friends, player actions, profile editing, variants and controller settings. */
-class c_profile_select_list : public c_profile_selection_list_base
-{
-public:
-	c_profile_select_list(word user_flags);
-	/* Both profile lists use the same code to return their row widgets. */
-	virtual void *get_item_data() { return entries; }
-	virtual long get_item_count();
-	virtual void *get_items(long *count);
-
-	c_ui_list_entry entries[6];
-	s_profile_list_entry items[6];
-};
-
-/* The screen builds its copy of s_profile_list_entry inline to match the original's code. */
-struct s_profile_list_entry_inline
-{
-    __forceinline s_profile_list_entry_inline()
-    {
-        profile_index = NONE;
-        memset(&settings, 0, sizeof(settings));
-    }
-    long profile_index;
-    s_player_profile_settings settings;
-    byte unknown1e4[0x248 - 0x1e4];
-};
-
-/* The screen keeps the last focused profile for times when no saved profile has focus.
-   The list starts at offset 0x614, the 0x248-byte copy at 0x176c and the focus flag at 0x19b4. */
-class c_profile_select_screen : public c_screen_with_menu
-{
-public:
-    c_profile_select_screen(long channel, long window_slot, word user_flags);
-    virtual void update_tree();
-    virtual void restore_focus(s_screen_focus *focus);
-    virtual screen_load_proc get_load_proc();
-    s_profile_list_cached_entry *profile_select_get_current_entry();
-    bool profile_select_is_new_entry();
-    c_profile_select_list profile_choices;
-    s_profile_list_entry_inline selected;
-    bool is_new_entry_focused;
-};
-
-class c_profile_mode_screen : public c_screen_with_menu
-{
-public:
-	c_profile_mode_screen(long channel, long window_slot, word user_flags);
-	virtual void before_load();
-	virtual void on_loaded();
-	virtual screen_load_proc get_load_proc();
-	c_profile_mode_list menu;
-	/* When set, choosing a profile also signs it in online. */
-	bool sign_in_online;
-};
-
 /* By default, new blocks go at the end. Pools that reuse gaps try interior gaps first, then the start and
    finally the end. If blocks can move, the caller must keep the pointer slot alive so compaction can
    update it. */

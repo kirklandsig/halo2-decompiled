@@ -3,11 +3,7 @@
 #ifndef CAMERA_SCRIPTING_VIEW_H
 #define CAMERA_SCRIPTING_VIEW_H
 
-struct s_record_pool;
 struct transform4x3f;
-
-/* Returns the index of the last element in use of a data array, or NONE if it is empty. */
-long __fastcall data_last_index(s_record_pool *data);
 
 /* Returns the unit through whose eyes the scripted camera looks, or NONE. */
 long __fastcall camera_scripting_get_first_person_unit(void);

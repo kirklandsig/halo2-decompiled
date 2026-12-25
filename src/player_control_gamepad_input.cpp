@@ -19,7 +19,7 @@
 #include "fullscreen_passes.h"
 #include "player_control_view.h"
 #include "unit_view_scaling.h"
-#include "http_connection.h"
+#include "havok_component_main_body.h"
 #include "biped_airborne.h"
 #include "weapons.h"
 #include "aim_assist_and_behavior_choice.h"

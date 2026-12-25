@@ -508,21 +508,6 @@ void visibility_window_queue_push(s_ring_buffer *buffer, short value)
 	buffer->values[index] = value;
 }
 
-struct s_flag_holder
-{
-	byte unknown00[0x16];
-	byte flag16_0 : 1;
-	byte flag16_1 : 1;
-	byte emits_only_when_empty : 1;
-};
-
-// Tells whether an emitter makes no new particles while earlier ones are still alive.
-// @retail 0x173b80
-long particle_definition_emits_only_when_empty(s_flag_holder *holder)
-{
-	return holder->emits_only_when_empty;
-}
-
 /* ---- the local players ---- */
 
 /* the next local player in the game after index, or the first for NONE */

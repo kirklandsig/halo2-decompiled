@@ -10,7 +10,6 @@
 #include "dialog_screens.h"
 #include "ui_widget_base.h"
 #include "settings_and_options_screens.h"
-#include "loop_allocator.h"
 #include <wchar.h>
 #include <string.h>
 

@@ -21,7 +21,7 @@
 #include "unit_object_type.h"
 #include "render_light_setup.h"
 #include "moving_platform_velocity.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "simulation_entity_create.h"
 #if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"

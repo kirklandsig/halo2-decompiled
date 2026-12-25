@@ -19,7 +19,7 @@
 #include <string.h>
 
 #include "record_pool.h"
-#include "http_connection.h"
+#include "havok_component_main_body.h"
 #include "simulation_entity_create.h"
 #include "render_light_setup.h"
 #include "havok_component_constraint_body_indices.h"

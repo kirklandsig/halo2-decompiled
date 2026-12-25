@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
-#include "havok_convex_search_initialization.h"
+#include "havok_output_streams.h"
 
 // The mask flips the sign in all four lanes.
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
@@ -174,21 +174,6 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	first_vertex_limit = first->slot_15();
 	second_vertex_limit = 3;
 }
-
-// The second slot supplies the stream for reporting and flushing command errors.
-class c_havok_output_stream_source
-{
-public:
-	virtual void slot_0() {}
-	virtual c_havok_text_stream *slot_1() { return 0; }
-};
-
-c_havok_output_stream_source *g_havok_output_streams;
-
-struct c_havok_text_stream_flush_view
-{
-	long havok_text_stream_flush_target();
-};
 
 struct s_havok_tree_position
 {

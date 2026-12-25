@@ -3,6 +3,7 @@
    fills in a request, which sound_play_request turns into the state that the sound system starts from. */
 
 #include "base_definitions.h"
+#include "sound_spatialization.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "sound_sources.h"

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Movie playback: the time left in the movie and the drawing of its current frame (movie_player.cpp holds the
-   rest). Also the shader input that gives the progress of an effect beam. */
+   rest). */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,21 +8,8 @@
 #include "slot_handler.h"
 #include "bink_frame_display.h"
 #include "x87_round.h"
-#include "effect_beam_render.h"
 #include "shader_pass_parameters.h"
 #include "render_device.h"
-
-/* The end of one entry of g_effect_beam_queue and the start of the next, seen from the entry's offset
-   0x18: volume is the progress value of the beam. */
-struct s_effect_beam_progress_view
-{
-	dword unknown00;
-	real progress;
-	byte unknown08[0x18];
-};
-
-/* effect_beam_render.cpp stores up to 64 beams for the current view. */
-struct s_effect_beam_render_entry;
 
 // Returns how much of the open movie is left, in ticks of 1/30 second, or 0 without a movie.
 // @retail 0x1564e0
@@ -44,19 +31,6 @@ long bink_playback_ticks_remaining(void)
 		result = real_to_long(ticks);
 		result = result > 0 ? result : 0;
 	}
-	return result;
-}
-
-/* The callback that gives shaders their inputs from a queued effect beam; render_world_view installs it.
-   track is the beam's index in the queue. For the input name 0x3000577 it returns the beam's progress, for
-   others 0. */
-// @retail 0x156b30
-real __stdcall effect_beam_on_shader_input(long beam_index, long type)
-{
-	real result = 0.0f;
-
-	if (type == 0x3000577)
-		result = ((s_effect_beam_progress_view *)((byte *)g_effect_beam_queue + 0x18))[beam_index].progress;
 	return result;
 }
 

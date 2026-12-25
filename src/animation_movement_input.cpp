@@ -8,7 +8,7 @@
 #include "havok_components.h"
 #include "animation_state.h"
 #include "animation_movement_input.h"
-#include "http_connection.h"
+#include "animation_channel_state.h"
 #include "animation_playback_sampling.h"
 #include "animation_frame_motion.h"
 

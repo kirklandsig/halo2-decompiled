@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "havok_bsp_surface_keys.h"
+#include "collision_model_lookup.h"
 #include "collision_object_containment.h"
 #include "structure_cluster_portals.h"
 

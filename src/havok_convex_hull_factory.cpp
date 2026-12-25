@@ -2,7 +2,7 @@
 // Havok builds a convex hull from a radius, points and planes.
 // The hull uses allocation tag 0x22 and keeps its own copies of the points and planes.
 
-#include "havok_tagged_objects.h"
+#include "havok_convex_hull_factory.h"
 #include "allocated_hull_shape.h"
 
 // @retail 0x2fd0b0

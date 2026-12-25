@@ -5,6 +5,7 @@
    device. */
 
 #include "orientations_storage.h"
+#include "animation_channel_state.h"
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -6,7 +6,7 @@
 #include "havok_simulation_island.h"
 #include "world_pair_filter.h"
 #include "havok_text_stream.h"
-#include "havok_tagged_objects.h"
+#include "havok_axis_sweep.h"
 #include "havok_contact_factories.h"
 #include "havok_motion_description.h"
 #include "havok_pair_dispatch.h"
@@ -18,8 +18,6 @@
 #include "havok_empty_agent_singleton.h"
 #include "havok_error_report.h"
 #include "havok_world_body_access.h"
-
-c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long lower_corner, long upper_corner, int count);
 
 // The third slot sends a message to the game's error handler.
 class c_havok_error_handler_interface

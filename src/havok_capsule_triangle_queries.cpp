@@ -4,6 +4,7 @@
 // The free functions compute them on each call. Each query marks its start and end when the timing
 // buffer has room.
 #include "havok_agent_queries.h"
+#include "array_construction.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include "havok_capsule_triangle.h"
@@ -12,7 +13,7 @@
 #include "havok_capsule_triangle_queries.h"
 #include "havok_triangle_distance_queries.h"
 #include "havok_capsule_capsule_contacts.h"
-#include "havok_contact_constraint_removal.h"
+#include "havok_default_construction.h"
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -208,8 +209,6 @@ struct s_havok_capsule_triangle_candidate
 struct s_havok_capsule_segment_contact;
 struct s_havok_capsule_segment_body;
 
-typedef void *(__fastcall *constructor_proc)(void *);
-void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 
 // Finds up to two contacts between capsule a and triangle b. Each point includes the triangle's radius.
 // The normal points out from the triangle and negative separation means overlap.

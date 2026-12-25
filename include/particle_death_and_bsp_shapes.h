@@ -1,5 +1,4 @@
-/* What happens when a particle dies, and the building of the physics shapes of a collision BSP in the
-   memory that its tag keeps for them. */
+/* The death effect of a particle and its removal from the emitter. */
 
 #ifndef PARTICLE_DEATH_AND_BSP_SHAPES_H
 #define PARTICLE_DEATH_AND_BSP_SHAPES_H
@@ -13,8 +12,5 @@ struct s_particle_emitter_count;
 void __fastcall particle_on_death(
 	s_particle_system_datum *system, s_particle_velocity_view *particle,
 	s_particle_emitter_count *emitter);
-
-/* For a BSP with surfaces, the 0x70-byte storage holds the collection at 0, wrapper at 0x40, tree at 0x50 and tree code address at 0x68. */
-void __fastcall collision_bsp_construct_shapes(long shape_storage, void *block);
 
 #endif

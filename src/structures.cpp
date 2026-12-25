@@ -363,7 +363,7 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 	return result;
 }
 
-#include "havok_bsp_surface_keys.h"
+#include "collision_model_lookup.h"
 
 struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;

@@ -9,7 +9,7 @@
 #include "object_attachments.h"
 #include <math.h>
 #include "object_attachment.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 
 /* Detaches every child attached to the node of the marker marker_name and attaches it again, with its own
    marker child_marker_name at the marker parent_marker_name of the same object (script function 874). The

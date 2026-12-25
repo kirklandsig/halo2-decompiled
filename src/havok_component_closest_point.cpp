@@ -3,11 +3,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_component_query_volumes.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include <float.h>
 #include <xmmintrin.h>
 #include "havok_component_closest_point.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 
 struct s_batch_contact;
 

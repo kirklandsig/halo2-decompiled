@@ -4,6 +4,7 @@
    running while the game waits for the copy. */
 
 #include "base_definitions.h"
+#include "campaign_map_path.h"
 #include "globals.h"
 #include "main_globals.h"
 #include <xtl.h>

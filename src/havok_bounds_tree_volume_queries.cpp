@@ -5,20 +5,7 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
-#include "havok_convex_search_initialization.h"
-
-// gives the text stream that error messages are written to (slot_1)
-class c_havok_output_stream_source
-{
-public:
-	virtual void slot_0() {}
-	virtual c_havok_text_stream *slot_1() { return 0; }
-};
-
-struct c_havok_text_stream_flush_view
-{
-	long havok_text_stream_flush_target();
-};
+#include "havok_output_streams.h"
 
 // the part of the walk's state that adding a leaf needs
 struct s_havok_tree_position

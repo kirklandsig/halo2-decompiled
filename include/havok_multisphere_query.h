@@ -3,7 +3,7 @@
 
 #ifndef HAVOK_MULTISPHERE_QUERY_H
 #define HAVOK_MULTISPHERE_QUERY_H
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_wrapped_shape_queries.h"
 #include "havok_transform_agent.h"
 #include "havok_sized_reference.h"

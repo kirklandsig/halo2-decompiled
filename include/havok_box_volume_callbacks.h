@@ -1,7 +1,5 @@
-/* Havok applies a description to an existing rigid body. */
-
-#ifndef HAVOK_BODY_AND_VOLUME_DESCRIPTIONS_H
-#define HAVOK_BODY_AND_VOLUME_DESCRIPTIONS_H
+#ifndef HAVOK_BOX_VOLUME_CALLBACKS_H
+#define HAVOK_BOX_VOLUME_CALLBACKS_H
 
 class c_havok_bounds_volume_snapshot;
 struct s_havok_bounds_volume_description;

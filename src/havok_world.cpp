@@ -4,6 +4,7 @@
    when the simulation runs short of memory or reaches its body limit. */
 
 #include "base_definitions.h"
+#include "havok_runtime_pool.h"
 #include "object_datum.h"
 #include "game_state_memory.h"
 #include "data_array.h"
@@ -16,7 +17,7 @@
 #include <xtl.h>
 
 #include "havok_memory_pools.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_world_body_access.h"
 #include "object_attachment.h"
 #include "record_pool.h"
@@ -32,7 +33,7 @@
 #include "object_deletion.h"
 #include "object_memory_and_update.h"
 #include "havok_convex_shape_test.h"
-#include "breakable_surface_state.h"
+#include "havok_component_node_body.h"
 #include "havok_overflow_usage.h"
 #include "havok_collision_listeners.h"
 #include "havok_fixed_memory.h"

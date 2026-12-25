@@ -1,8 +1,6 @@
 // @flags /O2 /GL-
 // A box sweep starts at the root of the collision grid with the full path available.
-// Clearing a contact manifold returns its saved contact IDs to their owner.
-#include "havok_contact_manifold.h"
-#include "single_contact_pair.h"
+#include <xmmintrin.h>
 
 // The fourth component of the origin gives the number of fixed-point units per world unit.
 struct s_havok_sweep_grid
@@ -122,15 +120,4 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	walk.depth = 0;
 	walk.command_value = 0;
 	((c_havok_grid_sweep_traversal *)this)->havok_grid_walk_sweep_cells(&walk, cells, &segment);
-}
-
-// Returns saved contact IDs to their owner from last to first and leaves the contact count at zero.
-// @retail 0x3029d0
-void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count, c_havok_single_contact_owner *owner)
-{
-	while (*count != 0)
-	{
-		--*count;
-		owner->release_id(entries[*count].id);
-	}
 }

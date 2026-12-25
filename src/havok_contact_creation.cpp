@@ -9,7 +9,7 @@
 #include "havok_bsp_surface_shapes.h"
 #include "game_state_module_callbacks.h"
 #include "havok_material_pair.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_component_impacts.h"
 #include "havok_component_impact_list.h"
 

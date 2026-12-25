@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The scripted camera can look through a unit's eyes and change its field of view over time.
-   This file also supplies an object's root matrix and finds the last occupied slot in a data array. */
+   This file also supplies an object's root matrix for the camera. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,56 +14,6 @@
 #include "character_physics_walking.h"
 #include "cutscene_state.h"
 #include "view_limits.h"
-
-// Finds the next occupied slot, starting at the first for NONE. The high half of the returned index
-// comes from the record so it identifies the current occupant of the slot.
-static inline long data_next_index_inlined(s_record_pool *data, long datum_index)
-{
-	long start;
-	long index;
-	long result;
-
-	if (datum_index == NONE)
-	{
-		start = 0;
-	}
-	else
-	{
-		start = (datum_index & 0xffff) + 1;
-	}
-
-	index = data_next_absolute_index_inlined(data, start);
-	result = NONE;
-	if (index != NONE)
-	{
-		result = (*(short *)(data->data + data->size * index) << 16) | index;
-	}
-
-	return result;
-}
-
-// Returns the index of the last element in use of a data array, or NONE if it is empty.
-// @retail 0x16bc40
-long data_last_index(s_record_pool *data)
-{
-	long datum_index = NONE;
-	long result;
-
-	for (;;)
-	{
-		long next_index;
-
-		result = datum_index;
-		next_index = data_next_index_inlined(data, datum_index);
-		if (next_index == NONE)
-		{
-			break;
-		}
-		datum_index = next_index;
-	}
-
-	return result;
-}
 
 /* the part of the scripted camera's state that camera_scripting_get_first_person_unit reads; mode 4 is the
    view through the eyes of a unit */

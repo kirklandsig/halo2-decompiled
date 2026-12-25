@@ -11,7 +11,7 @@
 #include "physical_memory.h"
 #include "globals.h"
 #include "async.h"
-#include "disc_error_overlay.h"
+#include "cache_file_reads.h"
 #include "record_pool.h"
 
 /* Priority 0 is needed now, 1 is urgent and 2 is predicted. */

@@ -315,16 +315,6 @@ inline real vector3f_normalize_get_length(vector3f *v)
 	return 0.f;
 }
 
-// Gives the center and radius of the object's bounding sphere. out gets the bits of the radius, which is a
-// real.
-// @retail 0x30c60
-void object_center_and_radius(dword handle, point3f *position, long *out)
-{
-	s_obj *obj = ((s_obj_array *)g_object_headers->data)->elements[handle & 0xffff].obj;
-	*position = obj->position;
-	*out = obj->bounds_radius;
-}
-
 // Sets or clears one of the flags that describe the light being drawn.
 // @retail 0x30ca0
 void light_pass_flag_set(long bit, bool value)

@@ -2,6 +2,7 @@
 /* The game advances the physics world for one tick, then requests late updates for objects
    whose bodies may have moved. */
 #include "base_definitions.h"
+#include "havok_tree_agent_reuse.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "havok_reference.h"
@@ -12,7 +13,7 @@
 #include "havok_timing_buffer_rewind.h"
 #include "havok_memory_pools.h"
 #include "havok_island_recovery.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_collision_listeners.h"
 #include "havok_component_insertion.h"
 

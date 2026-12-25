@@ -1,6 +1,7 @@
 // The level BSP supplies the fixed collision body and an optional surface tree for physics queries.
 
 #include "base_definitions.h"
+#include "havok_bsp_references.h"
 #include "globals.h"
 #include "havok_shape_collection.h"
 #include "havok_tree_shape.h"

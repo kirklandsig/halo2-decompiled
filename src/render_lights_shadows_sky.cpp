@@ -4,6 +4,7 @@
    and unpack colors, directions and vertex formats. */
 
 #include "weather_particles.h"
+#include "object_bounds.h"
 #include "filter_storage.h"
 #include "render_globals_definition.h"
 #include "player_datum.h"

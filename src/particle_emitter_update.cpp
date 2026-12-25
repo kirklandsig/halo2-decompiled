@@ -5,7 +5,6 @@
 #include "effects.h"
 #include "collision_shape_tests.h"
 #include "particle_properties.h"
-#include "camera_observer_motion.h"
 #include "particle_simulation_and_rendering.h"
 #include "view_projection_and_weather.h"
 #include "matrix_products.h"
@@ -19,7 +18,6 @@ struct s_particle_system_flags_view;
 struct s_particle_definition_flags_view;
 struct s_particle_rate_definition;
 struct s_particle_spawn_definition;
-struct s_flag_holder;
 
 // The emitter skips the extra rotation only when both angles are below this magnitude.
 extern real const g_particle_emitter_angle_epsilon = 0.0001f;

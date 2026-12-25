@@ -3,7 +3,7 @@
 // The child collection supplies the bounds used to measure reach along a direction.
 #include "descriptor_callbacks.h"
 #include "havok_bsp_shape_owner.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include <string.h>
 #include "tag_shape_tree.h"
 #include "shape_bounds_projection.h"

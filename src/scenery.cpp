@@ -3,6 +3,7 @@
    Their callbacks also control animation and register collision surfaces. */
 
 #include "base_definitions.h"
+#include "havok_tree_agent_reuse.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "matrix_products.h"
@@ -19,11 +20,11 @@
 #include "scenery_animation.h"
 #include "havok_scenery_map.h"
 #include "havok_bsp_surface_shapes.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
 #include "machine_object_type.h"
-#include "animation_frame_motion.h"
+#include "object_model_transforms.h"
 
 struct s_scenery_definition
 {

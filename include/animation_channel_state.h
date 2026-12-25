@@ -1,0 +1,13 @@
+#ifndef ANIMATION_CHANNEL_STATE_H
+#define ANIMATION_CHANNEL_STATE_H
+
+struct s_index_pair;
+struct s_index_triple;
+
+/* A channel needs both a graph and an animation within that graph. */
+bool __fastcall animation_channel_has_animation(const s_index_pair *pair);
+
+/* Only the first channel supplies the base animation. The state also needs its own graph. */
+bool __fastcall animation_state_has_animation(const s_index_triple *triple);
+
+#endif

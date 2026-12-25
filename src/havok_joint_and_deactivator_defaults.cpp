@@ -2,6 +2,7 @@
 // These constructors and callbacks initialize joint descriptions and motion limits in caller-supplied
 // storage. Ball and socket joints and springs start with both pivots at the origin.
 #include "havok_joint_types.h"
+#include "havok_motion_deactivator.h"
 #include <new>
 #include "havok_joint_and_deactivator_defaults.h"
 

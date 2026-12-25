@@ -11,7 +11,7 @@
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
 #include "moving_platforms.h"
-#include "http_connection.h"
+#include "havok_component_main_body.h"
 #include "object_transforms.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"

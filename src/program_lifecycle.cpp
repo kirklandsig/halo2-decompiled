@@ -1,0 +1,120 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+
+#include "base_definitions.h"
+#include "globals.h"
+#include <xtl.h>
+#include <string.h>
+#include "pool_storage.h"
+#include "xmemalloc_overrides.h"
+#include "saved_preferences.h"
+#include "font_table_startup.h"
+#include "map_cache_startup.h"
+#include "animation_cache.h"
+#include "game_state_memory.h"
+#include "render_device.h"
+#include "input_gamepads.h"
+#include "sound_playback.h"
+#include "game_state_cache.h"
+#include "font_character_loading.h"
+#include "main_run_and_shut_down.h"
+#include "program_lifecycle.h"
+
+#include "async.h"
+#include <float.h>
+
+// Mounts the utility drive and allocates the game state block. Returns false if the launch data check
+// fails or the renderer leaves no device. Input and sound start only once a device exists.
+// @retail 0x12000
+bool program_initialize()
+{
+    bool result = false;
+    XMountSecondaryUtilityDrive();
+    g_game_state_block.base = (dword)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
+    g_game_state_block.size = 0;
+    if (launch_data_check_demo())
+    {
+    _control87(0x9001f, 0xfffff);
+    async_queue_start();
+    global_preferences_initialize();
+    fonts_initialize();
+    cache_files_reset_and_open();
+    animation_cache_initialize();
+    game_state_allocate_storage();
+    render_device_initialize();
+    if (g_render_device)
+    {
+        input_open_devices();
+        sound_system_initialize();
+        result = true;
+    }
+    }
+    return result;
+}
+
+#include "allocator_storage.h"
+#include "font_loading_storage.h"
+#if GAME_BUILD
+/* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
+   they would be second copies that nothing sets. The other build has them to match the original's code. */
+#define g_async_worker_handle async_globals.thread
+#define g_async_unused_task_lock async_globals.free_list_mutex
+#define g_async_queued_task_lock async_globals.work_list_mutex
+#define g_async_work_semaphore async_globals.work_semaphore
+#else
+HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock, g_async_work_semaphore;
+#endif
+
+// Shuts down sound, rendering and the caches, closes the job thread handles and frees the pool.
+// @retail 0x12080
+void program_dispose()
+{
+    if (*(byte *)&g_allocator_storage.state)
+    {
+        g_game_state_cache_allocated = 0;
+        game_state_cache_files_close();
+        memset(&g_allocator_storage.state, 0, 0x2540);
+    }
+    sound_system_dispose();
+    input_close_all();
+    render_device_dispose();
+    animation_cache_dispose();
+    font_cache_pixels_dispose();
+    font_cache_dispose();
+    memset(&g_font_loading_storage.entries, 0, 0x1220);
+    CloseHandle(g_async_worker_handle);
+    CloseHandle(g_async_work_semaphore);
+    CloseHandle(g_async_queued_task_lock);
+    CloseHandle(g_async_unused_task_lock);
+    if (g_game_state_block.base)
+    {
+        VirtualFree((void *)g_game_state_block.base, 0, MEM_RELEASE);
+        memset(&g_game_state_block, 0, sizeof(g_game_state_block));
+    }
+}
+
+#include "launch_stack_storage.h"
+extern "C" void __stdcall MmFreeContiguousMemory(void *base);
+
+#include "physical_memory_stages.h"
+
+// Shows a blank frame, sets up memory, runs the game between start and shutdown and never returns.
+// @retail 0x12190
+void program_run()
+{
+    render_device_show_blank_frame();
+    physical_memory_reserve_game_range();
+    int depth = g_physical_memory_stages.heap_depth;
+    long next = depth + 1;
+    g_physical_memory_stages.stage_bottoms[depth + 1] = g_physical_memory_stages.stage_bottoms[depth];
+    long later = *(long const *)&g_physical_memory_stages.heap_depth;
+    g_physical_memory_stages.stage_tops[later + 1] = g_physical_memory_stages.stage_tops[later];
+    g_physical_memory_stages.heap_depth = next;
+    if (program_initialize())
+    {
+        main_loop_run_until_exit();
+        program_dispose();
+    }
+    memset(&g_physical_memory_stages.heap_depth, 0, 0x34);
+    MmFreeContiguousMemory((void *)0x80061000);
+    __assume(0);
+}

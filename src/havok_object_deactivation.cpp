@@ -4,7 +4,7 @@
 #include "havok_components.h"
 #include "havok_object_deactivation.h"
 #include "bipeds.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 

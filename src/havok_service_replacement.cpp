@@ -6,10 +6,11 @@
 #include "havok_sized_reference.h"
 #include "havok_service_replacement.h"
 #include "havok_error_report.h"
-#include "havok_convex_search_initialization.h"
+#include "havok_output_streams.h"
 #include "havok_reference.h"
 
 class c_havok_error_handler_interface;
+c_havok_output_stream_source *g_havok_output_streams;
 c_sized_reference_base *g_havok_stream_factory;
 
 // The game's cache check keeps the last reference to a resident service alive.

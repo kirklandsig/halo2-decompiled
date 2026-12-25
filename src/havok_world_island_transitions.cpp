@@ -2,6 +2,7 @@
 // The physics world moves simulation islands between active and inactive lists as bodies wake
 // and sleep. Its queues hold references to bodies and constraints until it can process requests.
 #include "havok_growable_array.h"
+#include "havok_world_island_transitions.h"
 #include "world_pair_filter.h"
 #include "havok_island_activation_events.h"
 #include "havok_reference.h"
@@ -209,4 +210,37 @@ public:
 s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
 {
 	return ((c_havok_pair_motion_filter const *)this)->havok_pair_has_immovable_body(a, b);
+}
+
+class c_havok_pending_body_reference
+{
+public:
+	virtual void destroy(unsigned int flags) = 0;
+};
+
+// Each cancelled request releases one reference to the body. The loop advances past the
+// replacement slot, so a duplicate request moved into that slot can survive.
+// @retail 0x30c560
+void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_havok_referenced_object *entry)
+{
+	for (int i = 0; i < entries.size; i++)
+	{
+		if (entries.data[i] == entry)
+		{
+			// The second search starts at the front to match the original's code.
+			entries.fill_from_last(entries.index_of(entry));
+			entry->reference_count--;
+			if (entry->reference_count == 0)
+			{
+				if (havok_object_is_cache_resident((long)entry))
+				{
+					entry->reference_count = 1;
+				}
+				else
+				{
+					((c_havok_pending_body_reference *)entry)->destroy(1);
+				}
+			}
+		}
+	}
 }

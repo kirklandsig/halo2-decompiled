@@ -3,7 +3,7 @@
    opens either for a local sign-in or for one that also signs the profile in online. */
 
 #include "screen_widgets.h"
-#include "loop_allocator.h"
+#include "profile_select_screen.h"
 #include <new>
 #include "profile_mode_screen.h"
 #include "record_pool.h"

@@ -4,7 +4,7 @@
 #ifndef SHAPE_CONTACT_LISTENER_H
 #define SHAPE_CONTACT_LISTENER_H
 
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
 

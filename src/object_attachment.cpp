@@ -28,7 +28,7 @@
 #include "object_memory_and_update.h"
 #include "object_transforms.h"
 #include "object_default_placement.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "havok_object_deactivation.h"
 #include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"

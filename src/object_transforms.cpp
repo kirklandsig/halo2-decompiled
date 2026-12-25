@@ -39,7 +39,7 @@
 #include "bitset.h"
 #include "object_dispatch.h"
 #include "animation_blend_counter.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "object_memory_and_update.h"
 #include "object_set_placement.h"
 #include "object_deletion.h"

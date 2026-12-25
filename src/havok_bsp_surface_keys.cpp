@@ -2,6 +2,8 @@
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
 #include <string.h>
+#include "havok_object_base.h"
+#include "collision_model_lookup.h"
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,7 +16,7 @@
 #include "havok_scenery_map.h"
 #include "structure_cluster_portals.h"
 #include "collision_object_containment.h"
-#include "animation_frame_motion.h"
+#include "object_model_transforms.h"
 #include "scenery.h"
 #include "matrix4x3.h"
 #include "collision_bsp_queries.h"

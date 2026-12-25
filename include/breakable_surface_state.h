@@ -12,9 +12,6 @@ void breakable_surface_initialize();
 /* Lets surfaces break and marks every breakable surface as whole, for a new map. */
 void breakable_surface_initialize_for_map();
 
-/* Starts with the body of the first valid node. */
-long __fastcall havok_component_find_node_body(long object_index, long maximum_node_index);
-
 extern byte *g_breakable_surface_state;
 
 #endif

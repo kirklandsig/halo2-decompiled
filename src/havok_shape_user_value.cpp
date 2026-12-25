@@ -4,7 +4,7 @@
 
 #include "havok_type_descriptor.h"
 #include "havok_shape_user_value.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 
 struct s_havok_shape_description
 {

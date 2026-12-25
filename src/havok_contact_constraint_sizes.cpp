@@ -1,15 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the solver space that a contact constraint needs, the ids of its
-// contact points, and the constructor of the empty base of the deactivators' settings.
+// Havok (third-party physics library): the solver space that a contact constraint needs and the ids of its
+// contact points.
 #include "havok_contact_constraint_sizes.h"
 #include "havok_contact_constraints.h"
-#include "havok_contact_constraint_removal.h"
-
-// @retail 0x31bc60
-s_havok_shared_deactivator_description::s_havok_shared_deactivator_description()
-{
-	havok_noop_constructor(this);
-}
 
 // Reports the solver space for the contacts of two bodies: one row for each point and two for the friction
 // between them, and from two points on one more row for the friction against turning.

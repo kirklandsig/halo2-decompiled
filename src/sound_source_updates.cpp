@@ -4,6 +4,7 @@
    The callback tables are in sound_source_callbacks.cpp. */
 
 #include "base_definitions.h"
+#include "sound_spatialization.h"
 #include "globals.h"
 #include "sound_sources.h"
 #include "sound_cluster_audibility.h"

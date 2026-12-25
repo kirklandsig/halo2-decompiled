@@ -19,7 +19,7 @@
 
 #include "object_attachment.h"
 #include "object_transforms.h"
-#include "havok_world.h"
+#include "game_havok_world.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
 #include "render_light_setup.h"

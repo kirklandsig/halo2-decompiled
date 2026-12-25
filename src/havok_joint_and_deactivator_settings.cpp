@@ -1,8 +1,9 @@
 // @flags /O2 /Ob1 /GL-
 // Joint descriptions carry settings between stored data and live constraints. The motion deactivator
-// uses separate strict and relaxed limits to decide when a body can sleep. Joint and contact constraints
+// uses separate strict and relaxed limits to decide when a body can sleep. Joint constraints
 // also report the solver storage they need.
 #include "havok_joint_types.h"
+#include "havok_motion_deactivator.h"
 #include "layout_checks.h"
 #include <float.h>
 #include <math.h>
@@ -333,20 +334,4 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 	else
 		radius_squared = -1.0f;
 	return radius_squared;
-}
-
-// @retail 0x3155f0
-void c_havok_velocity_bias_contact::info(s_havok_constraint_info *output) const
-{
-	s_havok_constraint_info *sizes = (s_havok_constraint_info *)output;
-	c_havok_default_contact_constraint::info((s_havok_constraint_info *)sizes);
-	sizes->operation_bytes += 0x28;
-}
-
-// @retail 0x315720
-void c_havok_mass_scaled_contact::info(s_havok_constraint_info *output) const
-{
-	s_havok_constraint_info *sizes = (s_havok_constraint_info *)output;
-	c_havok_default_contact_constraint::info((s_havok_constraint_info *)sizes);
-	sizes->operation_bytes += 0x88;
 }

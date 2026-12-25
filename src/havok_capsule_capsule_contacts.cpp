@@ -3,12 +3,13 @@
 // contacts between them, and the search for those contacts, which also serves a capsule and a segment.
 
 #include "havok_bounded_pair_agent.h"
+#include "array_construction.h"
 #include "havok_growable_array.h"
 #include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_capsule_capsule_contacts.h"
-#include "havok_contact_constraint_removal.h"
+#include "havok_default_construction.h"
 
 struct s_havok_capsule_segment_body;
 struct s_havok_capsule_capsule_update_input;
@@ -414,8 +415,6 @@ void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body con
 	havok_capsule_segment_find_contacts(body, segment, radius, points);
 }
 
-typedef void *(__fastcall *constructor_proc)(void *);
-void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 
 // Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
 // otherwise. Only contacts with an ID from the contact manager enter the results.

@@ -17,7 +17,7 @@
 #include "matrix4x3.h"
 #include "animation_graph_lookups.h"
 #include "animation_blend_counter.h"
-#include "http_connection.h"
+#include "animation_channel_state.h"
 #include "animation_channel_status.h"
 #include "scenery_animation.h"
 #include "animation_frame_motion.h"

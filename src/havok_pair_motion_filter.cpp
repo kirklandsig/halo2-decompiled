@@ -1,15 +1,5 @@
 // @flags /O2 /GL-
-// The contact constraint factory keeps the world that owns it.
 // The pair filter checks whether either body is fixed or follows keyframed motion.
-
-#include "havok_contact_factories.h"
-
-// The factory starts with one reference and saves the world for the managers it creates.
-// @retail 0x319080
-c_havok_contact_constraint_factory::c_havok_contact_constraint_factory(void *owner)
-	: owner(owner)
-{
-}
 
 class c_havok_filter_motion_source
 {

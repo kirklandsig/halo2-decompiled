@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scripts control one active instance of a looping sound by tag. Object sounds also use
-   the local players' cameras to decide whether to play and where the sound comes from. */
+/* Scripts control one active instance of a looping sound by tag. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,9 +8,6 @@
 #include "looping_sound_tag_control.h"
 #include "sound_playback_lookup.h"
 #include "looping_sound_tag_lookup.h"
-#include "camera_modes.h"
-#include "object_regions.h"
-#include "local_player_lookup.h"
 
 /* In each 0x18-byte entry of g_object_looping_sounds, type identifies the kind of source. */
 struct s_looping_sound_datum
@@ -124,114 +120,6 @@ void looping_sound_fade_detached_sources(void)
 
 		datum = data_datum_index(array, data_find_index(array, datum == NONE ? 0 : (datum & 0xffff) + 1));
 	}
-}
-
-/* Each 0x21c-byte player record identifies the unit to check for attached sounds. */
-struct s_player_view
-{
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0x21c - 0x30];
-};
-
-// In first-person and follow views, sounds from the local unit or any object attached
-// above or below it lose spatial positioning. The optional output identifies the first matching player.
-// @retail 0x18d4f0
-void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index)
-{
-	if (local_player_index)
-	{
-		*local_player_index = NONE;
-	}
-
-	if (*audible == 1)
-	{
-		for (long i = 0; i < 4; i++)
-		{
-			bool exists = local_player_is_active(i);
-			bool split = exists && ((1 << camera_get_view_type(i)) & 3) != 0;
-			if (split)
-			{
-				long unit_index = local_player_is_active(i) ? ((s_player_view *)g_player_records->data)[g_local_player_assignments->entries[i] & 0xffff].unit_index : NONE;
-				if (unit_index != NONE && (object_is_descendant_of(unit_index, object_index) || object_is_descendant_of(object_index, unit_index)))
-				{
-					if (local_player_index)
-					{
-						*local_player_index = i;
-					}
-					*audible = 0;
-					return;
-				}
-			}
-		}
-	}
-}
-
-struct s_sound_definition_flags
-{
-	byte flags;
-};
-
-// Bit 2 on the sound tag preserves the requested spatial mode and leaves local_player_index untouched.
-// @retail 0x18d4b0
-char sound_get_object_spatialization_mode(long tag_index, char audible, long object_index, long *local_player_index)
-{
-	s_sound_definition_flags *sound = (s_sound_definition_flags *)g_tag_instances[tag_index & 0xffff].bytes;
-	char result = audible;
-
-	if (!(sound->flags & 4))
-	{
-		sound_adjust_local_player_spatialization(object_index, &result, local_player_index);
-	}
-	return result;
-}
-
-struct s_sound_system_clock_view;
-extern s_sound_system_clock_view *g_sound_system_globals;
-
-struct s_local_camera
-{
-	byte unknown00[0xe];
-	bool active;
-	byte unknown0f[0x38 - 0xf];
-	point3f position;
-	byte unknown44[0x48 - 0x44];
-};
-
-struct s_local_cameras
-{
-	byte unknown00[0x80];
-	s_local_camera cameras[4];
-};
-
-static inline real distance_sq3f(point3f const *a, point3f const *b)
-{
-	vector3f vector;
-
-	vector3d_from_points3d(a, b, &vector);
-	return length_sq3f(&vector);
-}
-
-// An active local camera exactly on the radius is close enough to hear the sound.
-// @retail 0x18d670
-bool sound_has_listener_in_range(point3f const *point, real radius)
-{
-	bool result = false;
-	real radius_squared = radius * radius;
-
-	for (long i = 0; i < 4; i++)
-	{
-		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[i];
-		if (camera->active)
-		{
-			if (radius_squared >= distance_sq3f(point, &camera->position))
-			{
-				result = true;
-				break;
-			}
-		}
-	}
-	return result;
 }
 
 struct s_globals_sound_view

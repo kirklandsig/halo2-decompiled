@@ -2,7 +2,7 @@
 // These routines set up the entity and notify entity_listeners before releasing its references.
 #include "havok_shape_owner.h"
 #include "havok_entity_registry.h"
-#include "havok_bsp_surface_keys.h"
+#include "havok_object_base.h"
 #include "havok_entity_lifetime_events.h"
 #include "havok_reference.h"
 

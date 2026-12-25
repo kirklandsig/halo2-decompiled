@@ -6,7 +6,7 @@
 #include <float.h>
 #include "base_definitions.h"
 #include "globals.h"
-#include "havok_bsp_surface_keys.h"
+#include "collision_model_lookup.h"
 #include "havok_bsp_rigid_body.h"
 #include "collision_model_segment_trace.h"
 #include "matrix4x3.h"
