@@ -81,6 +81,9 @@ struct s_command_script
 	byte unknownd1[3];
 };
 
+CHECK_SIZE(s_command_script, 0xd4);
+CHECK_OFFSET(s_command_script, alertness_override, 0x84);
+
 /* This is the index of the script whose thread is running, or NONE. */
 extern long g_command_script_current_index;
 

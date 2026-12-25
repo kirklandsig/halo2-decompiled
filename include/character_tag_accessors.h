@@ -75,6 +75,22 @@ CHECK_OFFSET(s_character_vitality_settings, minimum_range, 0x64);
 CHECK_OFFSET(s_character_vitality_settings, body_recharge_rate, 0x68);
 CHECK_OFFSET(s_character_vitality_settings, shield_recharge_rate, 0x6c);
 
+// Target scoring uses the distance at which a melee attack can begin.
+struct s_character_melee_range
+{
+	byte flags;
+	byte unknown01[3];
+	real attack_start_distance;
+};
+CHECK_OFFSET(s_character_melee_range, attack_start_distance, 4);
+
+struct s_player_stare_delays
+{
+	real first_line_seconds;
+	real second_line_seconds;
+};
+CHECK_SIZE(s_player_stare_delays, 8);
+
 /* an element of the weapons block, keyed by the weapon's tag */
 struct s_character_weapon_settings
 {

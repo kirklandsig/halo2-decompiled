@@ -5,6 +5,35 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+// The first ten fields belong to every object. Of these, only the first six can accompany creation.
+enum
+{
+	k_object_update_field_count = 10,
+	k_object_creation_update_mask = 0x3f,
+	k_object_update_mask = 0x3ff,
+
+	k_item_rest_field = 10,
+	k_item_rest_flag = 0x400,
+	k_item_extra_field_count = 1,
+	k_item_update_mask = 0x7ff,
+
+	k_device_position_field = 10,
+	k_device_group_field = 11,
+	k_device_position_flag = 0x400,
+	k_device_group_flag = 0x800,
+	k_device_extra_field_count = 2,
+	k_device_position_fields_mask = 0xc00,
+
+	k_weapon_multiplayer_state_field = 11,
+	k_weapon_objective_slot_field = 12,
+	k_weapon_ammo_field = 13,
+	k_weapon_multiplayer_state_flag = 0x800,
+	k_weapon_objective_slot_flag = 0x1000,
+	k_weapon_ammo_flag = 0x2000,
+	k_weapon_extra_field_count = 3,
+	k_weapon_extra_fields_mask = 0x3800
+};
+
 /* The state of an object that all entity types of objects share. An update has a flag for each part of it:
    0x1    dead: whether the object is dead
    0x2    position

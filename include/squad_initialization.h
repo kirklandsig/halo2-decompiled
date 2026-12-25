@@ -3,7 +3,7 @@
 #ifndef SQUAD_INITIALIZATION_H
 #define SQUAD_INITIALIZATION_H
 
-/* On the first call (flag 4), initializes the group first. */
+/* Initialize the parent group before choosing the first order. */
 void __fastcall squad_initialize_orders_and_activity(long squad_index);
 
 #endif

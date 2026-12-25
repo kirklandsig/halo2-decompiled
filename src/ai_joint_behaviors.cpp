@@ -11,39 +11,6 @@
 #include "ai_joint_behaviors.h"
 #include "record_pool.h"
 
-enum
-{
-	k_maximum_joint_participants = 10,
-	k_maximum_joint_invitations = 4,
-	k_lowest_participant_priority = 8,
-
-	_participant_invited = 0,
-	_participant_withdrawn,
-	_participant_declined,
-	_participant_accepted
-};
-
-/* Priority determines which invitations an actor keeps. Score determines who stays in an overfull joint. */
-struct joint_participant
-{
-	long actor_index;
-	short status;
-	short priority;
-	real score;
-};
-
-/* A joint (an element of g_joint_states). The first participant is the leader; participant_count counts those
-   who have accepted and not left. The states are 0 waiting for answers, 1 under way, 2 and 3 over (3: too few
-   accepted). */
-struct joint_state
-{
-	short salt;
-	short state;
-	joint_participant participants[k_maximum_joint_participants];
-	short participant_count;
-	byte unknown7e[0xbc - 0x7e];
-};
-
 /* An invitation identifies the behavior and joint and gives the expiration time in game ticks. */
 struct s_joint_header
 {
@@ -51,18 +18,6 @@ struct s_joint_header
 	byte unknown02[2];
 	long joint_index;
 	long expiration_time;
-};
-
-/* The initiator waits for replies until the timer runs out. */
-struct s_joint_behavior_state
-{
-	s_slot_header header;
-	bool is_initiator;
-	byte unknown0d[3];
-	long joint_index;
-	short state;
-	short timer;
-	short participant_index;
 };
 
 /* The callbacks in the definitions of joint behaviors (g_actor_behavior_handler_table). create joins or

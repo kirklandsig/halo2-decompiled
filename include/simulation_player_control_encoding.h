@@ -10,6 +10,16 @@ struct s_z_input_packet;
 union point3f;
 union vector3f;
 
+enum { k_scenario_object_name_bits = 9 };
+
+/* The scenario's sorted list of the definitions that messages can name. */
+struct s_object_name_scenario_view
+{
+	unsigned char unknown000[0x3d8];
+	long object_name_count;
+	long *object_names;
+};
+
 /* Writes the definition's index in the scenario's sorted list plus one in 9 bits. Zero means the
    definition is absent or missing from the list. */
 void __fastcall scenario_object_name_encode(long object_name, s_bitstream *stream);

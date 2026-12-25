@@ -20,14 +20,6 @@ long binary_search_elements(const void *key, const void *base, long count, long 
 /* The search compares definitions by their numeric indices. */
 long __stdcall cache_tag_group_compare(void const *a, void const *b, void const *context);
 
-/* The scenario's sorted list of the definitions that messages can name. */
-struct s_object_name_scenario_view
-{
-	byte unknown000[0x3d8];
-	long object_name_count;
-	long *object_names;
-};
-
 // Writes the definition's index in the scenario's sorted list plus one in 9 bits.
 // Zero means the definition is absent or missing from the list.
 // @retail 0xaa8e0
@@ -42,7 +34,7 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream)
 		if (scenario && scenario->object_name_count > 0)
 			index = binary_search_elements(&key, scenario->object_names, scenario->object_name_count, sizeof(long), cache_tag_group_compare, 0);
 	}
-	stream_write_checked(stream, index + 1, 9);
+	stream_write_checked(stream, index + 1, k_scenario_object_name_bits);
 }
 
 #include "bitstream_vectors.h"
@@ -64,9 +56,9 @@ __declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *sta
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_player_motion_state *state)
 {
- long index = bitstream_read_number(stream, 10);
- byte salt = (byte)bitstream_read_number(stream, 4);
- state->identifier = index | ((dword)salt << 28);
+ long index = bitstream_read_number(stream, k_entity_index_bits);
+ byte salt = (byte)bitstream_read_number(stream, k_entity_salt_bits);
+ state->identifier = index | ((dword)salt << k_entity_salt_shift);
  simulation_read_position(stream, (real *)&state->position, 16);
  bitstream_read_forward_and_up(stream, &state->forward, &state->up);
  bitstream_read_direction_and_length(stream, &state->linear_velocity, 0.03f, 350.0f, 10);
@@ -107,9 +99,9 @@ bool simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state)
  {
   state->primary_strength = z_read_blend_fraction(stream);
   state->secondary_strength = z_read_blend_fraction(stream);
-  long index = bitstream_read_number(stream, 10);
-  byte salt = (byte)bitstream_read_number(stream, 4);
-  state->entity_identifier = index | ((dword)salt << 28);
+  long index = bitstream_read_number(stream, k_entity_index_bits);
+  byte salt = (byte)bitstream_read_number(stream, k_entity_salt_bits);
+  state->entity_identifier = index | ((dword)salt << k_entity_salt_shift);
   result = state->entity_identifier != NONE;
   if (bitstream_read_flag(stream))
    state->marker_index = bitstream_read_number(stream, 5);

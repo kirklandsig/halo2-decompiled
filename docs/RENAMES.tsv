@@ -28251,3 +28251,6 @@ field	s_unit_record.unknown254	last_vehicle_interaction_time
 field	s_unit_record.unknown33c	animation_control_size
 field	s_unit_record.unknown340	dialogue_size
 field	s_unit_record.unknown2f0	damage_sources
+field	s_squad_starting_location.unknown34	vehicle_variant
+field	s_squad_placement_definition.unknown44	vehicle_variant
+field	s_ai_globals.unknown1c	substitution_balance

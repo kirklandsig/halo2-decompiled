@@ -21,11 +21,20 @@ struct s_wind_cell
 	vector3f direction;
 };
 
+enum
+{
+	k_wind_band_count = 3,
+	k_wind_rows_per_band = 8,
+	k_wind_samples_per_row = 8,
+	k_wind_row_mask = k_wind_rows_per_band - 1,
+	k_wind_sample_mask = k_wind_rows_per_band * k_wind_samples_per_row - 1
+};
+
 /* The noise table holds three bands of eight rows with eight samples each. tick counts the updates and moves
    the place in the table that is read. */
 struct s_wind_field
 {
-	vector3f noise[24][8];
+	vector3f noise[k_wind_band_count * k_wind_rows_per_band][k_wind_samples_per_row];
 	short cell_count;
 	s_wind_cell cells[32];
 	long tick;

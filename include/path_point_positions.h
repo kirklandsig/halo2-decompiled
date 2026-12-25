@@ -48,12 +48,12 @@ struct s_scenario_scripting_view
 	s_scenario_scripting_data *scripting_data;
 };
 
-real path_point_distance_squared(s_path_node_position const *a, s_path_node_position const *b);
-inline real path_point_world_distance_squared(s_path_node_position const *a, point3f const *b);
+real path_point_distance_squared(s_path_node_position const *first, s_path_node_position const *second);
+inline real path_point_world_distance_squared(s_path_node_position const *first, point3f const *second);
 
-real path_point_distance(s_path_node_position const *a, s_path_node_position const *b);
+real path_point_distance(s_path_node_position const *first, s_path_node_position const *second);
 /* Both vectors are in world space and run from the first argument to the second. */
-void path_point_vector_between(s_path_node_position const *a, s_path_node_position const *b, vector3f *out);
-void path_point_vector_from_world(point3f const *b, s_path_node_position const *a, vector3f *out);
+void path_point_vector_between(s_path_node_position const *first, s_path_node_position const *second, vector3f *out);
+void path_point_vector_from_world(point3f const *start, s_path_node_position const *end, vector3f *out);
 
 #endif

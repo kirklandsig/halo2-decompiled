@@ -6,10 +6,11 @@
    entities are in event_definitions.h. What the numbered methods do is explained in unit_player_and_surface_entities.h. */
 
 #include "base_definitions.h"
+#include "simulation_types.h"
 #include "simulation_objects.h"
 #include "event_definitions.h"
 
-/* The creation data of a projectile (0x20 bytes). The player is an index without its salt, and the target is
+/* The fields a projectile adds to the common creation data. The player is an index without its salt, and the target is
    given by its simulation entity. */
 struct s_projectile_creation_fields
 {
@@ -52,26 +53,32 @@ CHECK_OFFSET(s_projectile_state, projectile, 0x10);
 class c_item_type : public c_object_type_definition
 {
 public:
-	virtual long v0() { return 10; }
-	virtual long v4() { return 11; }
-	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
-	virtual bool v28(long index) { return true; }
+	virtual long v0()
+	{
+		return _simulation_entity_item;
+	}
+	virtual long v4()
+	{
+		return k_object_update_field_count + k_item_extra_field_count;
+	}
+	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
+	virtual bool v28(long object_index) { return true; }
 	virtual bool v33() { return true; }
-	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
-	virtual bool v19(long a, long info, long c, s_entity_data *data);
-	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
-	virtual void v31(long a, long b, long c, long d);
+	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual void v31(long object_index, long flags, long state_size, long state);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
-	virtual long v27(long a, long b, long c, long d);
+	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v3();
 	virtual long v5();
-	virtual void v9(long a, long b, long *size);
-	virtual void v26(long index, long b, s_entity_state *state);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v11(long a, long b, long c);
+	virtual void v9(long entity, long observers, long *bits);
+	virtual void v26(long object_index, long data_size, s_entity_state *state);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+	virtual void v11(long entity, long pending_update, long bits);
 };
 
 /* a projectile. Its creation data also has the player who fired it, its target with a node of the target,
@@ -81,23 +88,23 @@ public:
 class c_projectile_type : public c_item_type
 {
 public:
-	virtual bool v28(long index) { return false; }
-	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
-	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
-	virtual void v31(long a, long b, long c, long d);
+	virtual bool v28(long object_index) { return false; }
+	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual void v31(long object_index, long flags, long state_size, long state);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
-	virtual bool v8(long a, long b);
-	virtual long v27(long a, long b, long c, long d);
+	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v8(long entity, long observers);
+	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual long v0();
 	virtual const char *v1();
 	virtual long v3();
-	virtual void v9(long a, long b, long *size);
+	virtual void v9(long entity, long observers, long *bits);
 	virtual void v21(s_simulation_entity *entity);
-	virtual void v26(long index, long b, s_entity_state *state);
-	virtual bool v30(long index);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-    virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
+	virtual void v26(long object_index, long data_size, s_entity_state *state);
+	virtual bool v30(long object_index);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 };
 
 /* A weapon adds multiplayer flags, an objective slot, ammunition counts and battery use to the item state
@@ -105,22 +112,28 @@ public:
 class c_weapon_type : public c_item_type
 {
 public:
-	virtual long v0() { return 14; }
-	virtual long v4() { return 14; }
-	virtual bool v19(long a, long info, long c, s_entity_data *data);
-	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
-	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
-	virtual bool v16(long a, long b, long c);
-	virtual void v31(long a, long b, long c, long d);
+	virtual long v0()
+	{
+		return _simulation_entity_weapon;
+	}
+	virtual long v4()
+	{
+		return k_object_update_field_count + k_item_extra_field_count + k_weapon_extra_field_count;
+	}
+	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
+	virtual bool v16(long first_state, long second_state, long unused);
+	virtual void v31(long object_index, long flags, long state_size, long state);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
-	virtual long v27(long a, long b, long c, long d);
+	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v5();
-	virtual void v26(long index, long b, s_entity_state *state);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v11(long a, long b, long c);
+	virtual void v26(long object_index, long data_size, s_entity_state *state);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+	virtual void v11(long entity, long pending_update, long bits);
 };
 
 /* a device: its position and the target of its position group, both 0 to 1, take the place of the item's
@@ -128,23 +141,29 @@ public:
 class c_device_type : public c_item_type
 {
 public:
-	virtual long v0() { return 16; }
-	virtual long v4() { return 12; }
+	virtual long v0()
+	{
+		return _simulation_entity_device;
+	}
+	virtual long v4()
+	{
+		return k_object_update_field_count + k_device_extra_field_count;
+	}
 	virtual bool v33() { return false; }
-	virtual void v35(long a, s_entity_data *data, long *block) {}
-	virtual bool v19(long a, long info, long c, s_entity_data *data);
-	virtual long v29(long a, s_entity_info *info, long *flags, long size, long state);
-	virtual bool v16(long a, long b, long c);
-	virtual void v31(long a, long b, long c, long d);
+	virtual void v35(long state_size, s_entity_data *state, long *block) {}
+	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual bool v16(long first_state, long second_state, long unused);
+	virtual void v31(long object_index, long flags, long state_size, long state);
 	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
-	virtual long v27(long a, long b, long c, long d);
+	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v5();
-	virtual bool v34(long a, s_entity_data *source, long *block);
-	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
-	virtual void v11(long a, long b, long c);
+	virtual bool v34(long state_size, s_entity_data *source, long *block);
+	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+	virtual void v11(long entity, long pending_update, long bits);
 };
 
 #endif

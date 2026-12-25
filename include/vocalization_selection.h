@@ -32,9 +32,9 @@ bool __fastcall vocalization_queue_insert(s_vocalization_queue *owner, long node
 /* Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false. */
 bool __fastcall path_bind_object_nodes(s_pair_table *table, long object_index);
 
-/* Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless a is
+/* Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless node_index is
    NONE, its low byte selects the node. */
-short __fastcall path_get_object_node_index(long object_index, long a);
+short __fastcall path_get_object_node_index(long object_index, long node_index);
 
 /* Returns the index in g_path_node_bindings of the object node that a sector moves with, or -1 for a
    sector that belongs to no object. */
@@ -70,11 +70,10 @@ void __fastcall level_wind_update(void);
    within the band. */
 void __fastcall level_wind_initialize_noise(void);
 
-/* Evaluates the cubic curve through four points. a is the parameter at the first point, b the step of the
-   parameter from point to point, and c the parameter to evaluate at. */
+/* Evaluate a cubic through four equally spaced samples. */
 void __fastcall point3d_interpolate_cubic(
-	point3f *out, point3f const *p0, point3f const *p1, point3f const *p2, point3f const *p3, real a,
-	real b, real c);
+	point3f *out, point3f const *p0, point3f const *p1, point3f const *p2, point3f const *p3, real start,
+	real step, real parameter);
 
 /* Converts a vector that is relative to an object node into the world, as path_node_point_to_world does
    for a point. */
@@ -87,7 +86,7 @@ bool __fastcall path_node_point_from_world(short output_index, point3f const *po
 bool __fastcall path_node_vector_from_world(short output_index, vector3f const *vector, vector3f *out);
 
 /* Returns the distance from a path point to a world position. */
-real __fastcall path_point_world_distance(s_path_node_position const *a, point3f const *b);
+real __fastcall path_point_world_distance(s_path_node_position const *first, point3f const *second);
 
 /* Clears the node bindings and rebuilds them from the placed objects in the new BSP. */
 void __fastcall path_rebuild_node_bindings(void);
@@ -95,9 +94,9 @@ void __fastcall path_rebuild_node_bindings(void);
 /* Caches the best weight across player units on the actor. */
 real __fastcall vocalization_get_player_weight(long object_index);
 
-/* Requests a look at target[1] for the queued duration plus 1 second, or 1.5 seconds without a record. */
+/* Requests a look at the subject of the line for the queued duration plus 1 second, or 1.5 seconds without a record. */
 void __fastcall vocalization_on_playback_start(
-	long record_index, long object_index, short type, long const *target);
+	long record_index, long object_index, short type, long const *context);
 
 void __fastcall vocalization_evaluate_rule(
 	s_vocalization_table *table, byte const *request, long target_index, long source, long previous_index,

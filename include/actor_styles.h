@@ -3,6 +3,8 @@
 #ifndef ACTOR_STYLES_H
 #define ACTOR_STYLES_H
 
+#include "layout_checks.h"
+
 struct s_squad_style_view
 {
 	byte unknown00[0x2a];
@@ -21,11 +23,15 @@ struct s_scenario_order_style
 /* A positive block index selects an element by its index plus one. A nonpositive value uses default_index. */
 struct s_ai_style
 {
-	byte unknown00[0x24];
+	byte unknown00[0x20];
+	short minimum_alertness_index;
+	byte unknown22[2];
 	short default_index;
 	byte unknown26[0x28 - 0x26];
 	char block_indices[11];
 };
+CHECK_OFFSET(s_ai_style, minimum_alertness_index, 0x20);
+CHECK_OFFSET(s_ai_style, default_index, 0x24);
 
 /* The two tag lookups return NULL if there is no style. */
 void *scenario_order_get_style(s_scenario_order_style *order);

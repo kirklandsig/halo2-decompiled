@@ -6,6 +6,38 @@
 #include "ai_globals_definition.h"
 #include "globals.h"
 
+enum
+{
+	k_dialogue_seat_limit = 64,
+	k_first_player_representation = 0,
+	k_second_player_representation = 1,
+	k_immediate_dialogue_priority = 13,
+	k_dialogue_look_priority = 0,
+	_dialogue_look_at_object = 6,
+	_vocalization_subject_target = 0,
+	_vocalization_subject_source = 1
+};
+
+#define k_dialogue_look_seconds 1.5f
+#define k_dialogue_look_extra_seconds 1.0f
+
+// Event rules select a speaker independently of the subject of the line.
+enum e_vocalization_speaker
+{
+	_speaker_target = 0,
+	_speaker_source = 1,
+	_speaker_nearby_nonenemy = 2,
+	_speaker_none = 3,
+	_speaker_nearby_enemy = 4,
+	_speaker_vehicle_occupant = 5,
+	_speaker_joint_partner = 6,
+	_speaker_group = 7,
+	_speaker_nearby_leader = 8,
+	_speaker_joint_leader_type = 9,
+	_speaker_clump = 10,
+	_speaker_nearby_nonenemy_of_same_type = 11
+};
+
 // A candidate pairs a line and its speaker with a subject, a sound and a weight for the draw.
 struct s_vocalization_selection
 {
@@ -197,6 +229,7 @@ CHECK_OFFSET(s_vocalization_definition, parent_type, 0x8);
 CHECK_OFFSET(s_vocalization_definition, priority, 0xa);
 CHECK_OFFSET(s_vocalization_definition, listener_report, 0x14);
 CHECK_OFFSET(s_vocalization_definition, response_animation_channel, 0x42);
+CHECK_OFFSET(s_vocalization_definition, maximum_alert_state, 0x16);
 CHECK_OFFSET(s_vocalization_definition, animation, 0x18);
 CHECK_OFFSET(s_vocalization_definition, overlap_priority, 0x1a);
 CHECK_OFFSET(s_vocalization_definition, cooldown_minutes, 0x1c);
@@ -206,8 +239,23 @@ CHECK_OFFSET(s_vocalization_definition, notification_delay, 0x28);
 CHECK_OFFSET(s_vocalization_definition, post_playback_delay, 0x2c);
 CHECK_OFFSET(s_vocalization_definition, cooldown_seconds, 0x30);
 CHECK_OFFSET(s_vocalization_definition, weight, 0x34);
+CHECK_OFFSET(s_vocalization_definition, speaker_pause, 0x38);
+CHECK_OFFSET(s_vocalization_definition, target_pause, 0x3c);
+CHECK_OFFSET(s_vocalization_definition, playing_channel, 0x40);
+CHECK_OFFSET(s_vocalization_definition, player_silence_probability, 0x44);
+CHECK_OFFSET(s_vocalization_definition, silence_probability, 0x48);
 CHECK_OFFSET(s_vocalization_definition, reply_count, 0x50);
 CHECK_OFFSET(s_vocalization_definition, replies, 0x54);
+
+// These reads need byte addressing to keep the compiler's register allocation in the speaker and reply loops.
+#define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))
+
+struct s_vocalization_rule_group
+{
+	short first_rule;
+	short count;
+};
+CHECK_SIZE(s_vocalization_rule_group, 4);
 
 struct s_vocalization_table
 {

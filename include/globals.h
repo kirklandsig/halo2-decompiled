@@ -1413,7 +1413,7 @@ struct s_ai_globals
 	byte unknown03[0x14 - 0x3];
 	long first_unassigned_actor_index;
 	long maximum_clump_wait_count;
-	byte unknown1c[4];
+	real substitution_balance;
 	bool vocalizations_enabled;
 	byte unknown21;
 	short vocalization_silence_ticks;
@@ -1424,12 +1424,15 @@ struct s_ai_globals
 	bool grenades_enabled;
 	byte unknown341[0x364 - 0x341];
 	long last_spawned_index;
-	byte unknown368[4];
+	byte unknown368[2];
+	short awake_actor_count;
 	long last_player_shot_time;
 	long next_prop_reclaim_time;
 };
 
 CHECK_OFFSET(s_ai_globals, maximum_clump_wait_count, 0x18);
+CHECK_OFFSET(s_ai_globals, substitution_balance, 0x1c);
+CHECK_OFFSET(s_ai_globals, awake_actor_count, 0x36a);
 
 extern s_ai_globals *g_ai_shared_state;
 

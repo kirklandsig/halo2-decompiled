@@ -19,7 +19,7 @@ void __fastcall squad_load_scenario_definitions(void);
 void __fastcall squad_storage_initialize(void);
 
 /* For a biped that has not moved during its burst at a prop, count impacts at least 0.5 units short of the
-   firing distance (+0x71c) unless the hit object shares the target's root. */
+   firing distance unless the hit object shares the target's root. */
 void __fastcall actor_on_projectile_impact(long object_index, long target_index);
 
 /* Blends the unit into one of 13 dialogue channels over half a second. */
@@ -40,7 +40,7 @@ bool __fastcall squad_can_activate(long squad_index);
 long __fastcall actor_has_obstructed_fire(long actor_index);
 
 /* Returns the next area of a search, or NONE at the end; palette_index of the iterator names the list it
-   is in. A squad with a target (+0x80) uses only the areas that squad_select_target_areas has chosen
+   is in. A squad with a target uses only the areas that squad_select_target_areas has chosen
    around it. */
 short __fastcall squad_find_next_area(s_squad_iterator *iterator);
 
@@ -78,9 +78,9 @@ bool __fastcall squad_roll_character_substitution(short squad_index, real probab
    goes down. */
 void __fastcall squad_suspend_members(long squad_index);
 
-/* If enabled is set, value gives the chance for mode 1, 2 or the default (0). */
+/* When enabled, roll with the returned probability. Otherwise use forced. */
 void __fastcall squad_get_character_substitution_chance(
-	long definition_index, short mode, bool *enabled, bool *forced, real *value);
+	long definition_index, short mode, bool *enabled, bool *forced, real *probability);
 
 /* Returns the distance from the actor to the edge of the nearest area of the squad, 0 inside one. mode is
    that of squad_begin_area_search. */
@@ -99,25 +99,24 @@ void __fastcall squad_add_actor(long actor_index, short squad_index, bool keep_t
 /* Each call advances squad timers by one second. */
 void __fastcall squad_update_activation(void);
 
-/* Updates the statistics of the squads whose actors have changed (flag 0x100). */
+/* Updates the statistics of the squads whose actors have changed. */
 void __fastcall squad_update_pending_statistics(void);
 
-/* Counts down the wait (+0x2c) of an actor that is looking for a squad (+0x3c) and then moves it to one
+/* Counts down the wait of an actor that is looking for a squad and then moves it to one
    nearby. If there is none it tries again in three seconds. */
 void __fastcall actor_update_squad_reassignment(long actor_index);
 
-/* Sets a direct order (is_own_order, flag 0x40) or an inherited one. */
+/* Sets a direct order or an inherited one. */
 void __stdcall squad_set_orders(long squad_index, short order_index, long is_own_order);
 
-/* Spawns the squads that are there from the start of the map (flag 0x1000 of the definition). */
+/* Spawns the squads that are there from the start of the map. */
 void __fastcall squad_spawn_on_map_start(void);
 
 /* Initializes parents before applying the group's scenario order. */
 void __stdcall squad_group_initialize_orders(long group_index, dword *handled_groups);
 
-/* Passes the order down to initialized groups and squads as an inherited order. A group whose own order
-   has flag 1 blocks an inherited change for its entire subtree. A squad keeps any order with flag 1,
-   even an inherited one. */
+/* Passes the order down to initialized groups and squads as an inherited order. A protected order blocks
+   changes to the subtree if the group owns it. Squads keep even inherited protected orders. */
 void __stdcall squad_group_propagate_orders(long group_index, short order_index, long is_own_order);
 
 /* Updates the squads each tick. */
