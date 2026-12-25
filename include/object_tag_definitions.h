@@ -10,6 +10,7 @@
 #include "real_math_types.h"
 #include "tag_links.h"
 #include "layout_checks.h"
+#include "units.h"
 
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
@@ -90,16 +91,6 @@ struct s_unit_definition_camera
 	s_tag_array camera_tracks;                          /* +0x14, tag references */
 };
 CHECK_SIZE(s_unit_definition_camera, 0x1c);
-
-/* how acceleration acts on a unit: a scale for each of its axes (forward, sideways, up), then the limits of
-   the scaled acceleration. A seat holds the same data at +0x24 for its rider. */
-struct s_unit_seat_acceleration
-{
-	vector3f acceleration_range;                        /* +0x00 */
-	real acceleration_action_scale;                     /* +0x0c */
-	real acceleration_attach_scale;                     /* +0x10 */
-};
-CHECK_SIZE(s_unit_seat_acceleration, 0x14);
 
 /* the damage tags for boarding a vehicle and for melee attacks */
 struct s_unit_boarding_melee
@@ -193,6 +184,7 @@ CHECK_OFFSET(s_unit_definition, unit.hard_ping_threshold, 0x10c);
 CHECK_OFFSET(s_unit_definition, unit.weapons.address, 0x1c4);
 CHECK_OFFSET(s_unit_definition, unit.weapons.count, 0x1c0);
 CHECK_OFFSET(s_unit_definition, unit.hard_death_threshold, 0x114);
+CHECK_OFFSET(s_unit_definition, unit.acceleration, 0xf0);
 CHECK_OFFSET(s_unit_definition, unit.powered_seats.address, 0x1bc);
 CHECK_OFFSET(s_unit_definition, unit.powered_seats.count, 0x1b8);
 CHECK_OFFSET(s_unit_definition, unit.boarding_melee.boarding_melee_damage.tag_index, 0x170);

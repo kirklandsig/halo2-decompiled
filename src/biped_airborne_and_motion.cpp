@@ -12,16 +12,22 @@
 #include "biped_airborne.h"
 #include "x87_round.h"
 
-// In the two animation modes the physics state holds a tracked point and
-// an offset that character_physics_track_animation_motion consumes once.
+// In either animation mode s_tracked_point begins at 0x3ec. Its x coordinate
+// overlaps the last word of s_biped_record. The offset lasts one tracking update.
 struct s_animation_driven_biped : s_biped_record
 {
-	byte unknown3f0[0x3f8 - 0x3f0];
+	real tracked_y;
+	real tracked_z;
 	vector3f offset;
-	byte unknown404[0x415 - 0x404];
+	vector3f velocity;
+	short graph_index;
+	short animation_index;
+	bool is_vertical;
 	byte has_pending_offset;
 };
 CHECK_OFFSET(s_animation_driven_biped, offset, 0x3f8);
+CHECK_OFFSET(s_animation_driven_biped, velocity, 0x404);
+CHECK_OFFSET(s_animation_driven_biped, is_vertical, 0x414);
 CHECK_OFFSET(s_animation_driven_biped, has_pending_offset, 0x415);
 CHECK_SIZE(s_animation_driven_biped, 0x418);
 
@@ -38,24 +44,24 @@ void __stdcall biped_mark_airborne(long object_index)
 
 // Apply the change now or let animation tracking take it on the next physics tick.
 // @retail 0xe5840
-void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move)
+void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move_now)
 {
 	s_animation_driven_biped *biped = (s_animation_driven_biped *)OBJECT_DATUM_AT(object_index);
 	long mode = biped->physics_mode;
 
 	if (mode == _biped_physics_animation || mode == _biped_physics_vertical_animation)
 	{
-		if (move)
+		if (move_now)
 		{
 			// Byte addressing keeps the compiler from combining the x and y additions.
 			point3f const *position =
 				(point3f const *)((byte *)biped + offsetof(s_object_common_datum, position));
-			point3f point;
+			point3f destination;
 
-			point.x = biped->position.x + offset->i;
-			point.y = position->y + offset->j;
-			point.z = position->z + offset->k;
-			object_set_position_and_axes(object_index, &point, NULL, NULL, NULL, false);
+			destination.x = biped->position.x + offset->i;
+			destination.y = position->y + offset->j;
+			destination.z = position->z + offset->k;
+			object_set_position_and_axes(object_index, &destination, NULL, NULL, NULL, false);
 		}
 		else
 		{

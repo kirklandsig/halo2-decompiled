@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "tag_links.h"
 
 struct s_weapon_player_animation;
 struct s_weapon_barrel_definition;
@@ -98,6 +99,33 @@ CHECK_OFFSET(s_weapon_trigger_definition, charge_expired_action, 0x24);
 CHECK_OFFSET(s_weapon_trigger_definition, charge_output_scale, 0x28);
 CHECK_SIZE(s_weapon_trigger_definition, 0x40);
 
+enum
+{
+	_melee_entry_first = 0,
+	_melee_entry_second = 1,
+	_melee_entry_third = 2,
+	_melee_entry_lunge = 3,
+	k_melee_entry_count = 4
+};
+
+// The melee animation selects the damage to the target and the response to the striker.
+struct s_unit_melee_entry
+{
+	s_tag_reference damage;
+	s_tag_reference response;
+};
+
+struct s_unit_melee_box
+{
+	real width;
+	real height;
+	real depth;
+	s_unit_melee_entry entries[k_melee_entry_count];
+	byte damage_reporting_type;
+};
+CHECK_SIZE(s_unit_melee_entry, 0x10);
+CHECK_OFFSET(s_unit_melee_box, damage_reporting_type, 0x4c);
+
 struct s_weapon_definition
 {
 	byte object_type;
@@ -124,8 +152,8 @@ struct s_weapon_definition
 			dword flag12 : 1;
 			dword flag13 : 1;
 			dword flag14 : 1;
-			dword flag15 : 1;
-			dword flag16 : 1;
+			dword override_melee_damage : 1;
+			dword blocks_unit_zoom : 1;
 			dword flag17 : 1;
 			dword prevents_sprinting : 1;
 			dword blocks_fire_while_boosting : 1;
@@ -138,7 +166,7 @@ struct s_weapon_definition
 			dword drains_on_hit : 1;
 			dword uses_dual_wield_spread : 1;
 			dword has_alternate_melee_input : 1;
-			dword flag29 : 1;
+			dword exclude_players : 1;
 			dword flag30 : 1;
 			dword flag31 : 1;
 		};
@@ -163,8 +191,16 @@ struct s_weapon_definition
 	long melee_damage_index;
 	byte unknown194[0x198 - 0x194];
 	long melee_self_damage_index;
-	byte unknown19c[0x1fe - 0x19c];
-	short zoom_level_count;
+	byte unknown19c[0x1b0 - 0x19c];
+	union
+	{
+		s_unit_melee_box melee;
+		struct
+		{
+			byte unknown1b0[0x1fe - 0x1b0];
+			short zoom_level_count;
+		};
+	};
 	real zoom_magnification_minimum;
 	real zoom_magnification_maximum;
 	byte unknown208[0x238 - 0x208];
@@ -224,6 +260,7 @@ CHECK_OFFSET(s_weapon_definition, overheat_effect, 0x170);
 CHECK_OFFSET(s_weapon_definition, detonation_effect, 0x180);
 CHECK_OFFSET(s_weapon_definition, melee_damage_index, 0x190);
 CHECK_OFFSET(s_weapon_definition, melee_self_damage_index, 0x198);
+CHECK_OFFSET(s_weapon_definition, melee, 0x1b0);
 CHECK_OFFSET(s_weapon_definition, zoom_level_count, 0x1fe);
 CHECK_OFFSET(s_weapon_definition, combat_strength, 0x238);
 CHECK_OFFSET(s_weapon_definition, ammunition_pickup_sound, 0x268);

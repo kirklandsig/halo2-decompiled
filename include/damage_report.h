@@ -19,20 +19,44 @@ CHECK_OFFSET(s_damage_owner, player_index_low, 0);
 CHECK_OFFSET(s_damage_owner, object_index, 4);
 CHECK_OFFSET(s_damage_owner, team, 8);
 
+// The accumulator passes these flags to the unit before the host sends the report.
+enum
+{
+	_damage_result_body_depleted_bit = 0,
+	k_damage_result_body_depleted = 1 << _damage_result_body_depleted_bit,
+	k_damage_result_hard_reaction = 2,
+	_damage_result_delete_object_bit = 2,
+	k_damage_result_delete_object = 1 << _damage_result_delete_object_bit,
+	_damage_result_shield_depleted_bit = 3,
+	k_damage_result_shield_depleted = 1 << _damage_result_shield_depleted_bit,
+	k_damage_result_nonhostile = 0x10,
+	k_damage_result_campaign_enemy = 0x20,
+	k_damage_result_killed_outright = 0x40,
+	k_damage_result_lethal_region = 0x80,
+	k_damage_result_force_reaction = 0x100,
+	k_damage_result_direct_target = 0x200,
+	_damage_result_stage_selected_bit = 10,
+	k_damage_result_stage_selected = 1 << _damage_result_stage_selected_bit
+};
+
 // The host sends these flags with the report to clients.
 enum
 {
 	k_damage_report_body_depleted = 0x1,
 	k_damage_report_shield_depleted = 0x2,
 	k_damage_report_blast = 0x4,
-	k_damage_report_positive_base_damage = 0x8,
-	k_damage_report_nonhostile = 0x10,
+	_damage_report_positive_base_damage_bit = 3,
+	k_damage_report_positive_base_damage = 1 << _damage_report_positive_base_damage_bit,
+	_damage_report_nonhostile_bit = 4,
+	k_damage_report_nonhostile = 1 << _damage_report_nonhostile_bit,
 	k_damage_report_no_reaction = 0x20,
-	k_damage_report_killed_outright = 0x40,
+	_damage_report_killed_outright_bit = 6,
+	k_damage_report_killed_outright = 1 << _damage_report_killed_outright_bit,
 	k_damage_report_lethal_region = 0x80,
 	k_damage_report_direct_target = 0x100,
 	k_damage_report_outside_blast = 0x200,
-	k_damage_report_delete_object = 0x400,
+	_damage_report_delete_object_bit = 10,
+	k_damage_report_delete_object = 1 << _damage_report_delete_object_bit,
 	k_damage_report_unscored = 0x800
 };
 

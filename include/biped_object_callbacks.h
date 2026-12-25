@@ -19,7 +19,7 @@ void __stdcall biped_on_object_removed(long biped_index, long removed_object_ind
 // On success, return the magnitude clamped to [0, 1] and whether the value is positive.
 bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active);
 
-// Either axis may be null.
-void __stdcall biped_stay_upright_on_move(long biped_index, long unused, vector3f *forward, vector3f *up);
+// Position is unchanged. Either axis may be null.
+void __stdcall biped_stay_upright_on_move(long biped_index, long position_address, vector3f *forward, vector3f *up);
 
 #endif

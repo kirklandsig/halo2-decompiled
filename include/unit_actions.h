@@ -8,18 +8,17 @@ struct s_unit_request;
 struct point2f;
 
 // Calls the interruption handler even for an inactive action, then clears its bit.
-void __fastcall unit_action_interrupt(long unit_index, long type);
+void __fastcall unit_action_interrupt(long unit_index, long request_type);
 
-// active records events just passed and keep records events still ahead.
 // An actor melee attack ends on its last blow.
-void __fastcall unit_action_on_animation_event(long unit_index, long name, long active, long keep);
+void __fastcall unit_action_on_animation_event(long unit_index, long animation_name, long passed_events, long remaining_events);
 
-void __fastcall unit_action_on_animation_end(long unit_index, long name, long *state_name, long *action_name);
+void __fastcall unit_action_on_animation_end(long unit_index, long animation_name, long *state_name, long *action_name);
 
 /* Drops all actions of a unit without calling their handlers, and returns it to its idle animation. */
 void __fastcall unit_action_reset(long unit_index);
 
-bool __fastcall unit_action_animation_has_requested(long unit_index, bool *alternate, long name);
+bool __fastcall unit_action_animation_has_requested(long unit_index, bool *alternate, long animation_name);
 s_unit_action_state __fastcall unit_action_get_pose_mode(long unit_index);
 
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request);
@@ -64,10 +63,10 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 // Offers the unit's weapon to the player. If the player cannot take it, the unit gets it back.
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request);
 
-/* Opens a vehicle (type 23, see vehicle_seat_request_opening) or a weapon that has just been deployed. */
+/* Opens a vehicle or a weapon that has just been deployed. */
 bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *request);
 
-/* Closes a vehicle (type 24, see vehicle_seat_request_closing). */
+/* Closes a vehicle. */
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request);
 
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
@@ -90,7 +89,7 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type);
 /* For the first 0.2 seconds of entry, a biped pushes down on a vehicle attached to another object. */
 bool __stdcall unit_action_vehicle_entry_update(long unit_index, long type);
 
-/* Gets into a vehicle's seat (type 28). While the entry animation runs, the vehicle's closing animation is
+/* Gets into a vehicle's seat. While the entry animation runs, the vehicle's closing animation is
    held at its start. */
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
 
@@ -100,7 +99,7 @@ bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request
 /* Finishes a vehicle exit with the stored hurry setting and the motion from the animation. */
 void __stdcall unit_action_complete_dismount(long unit_index, long type);
 
-/* Gets out of a vehicle at once, without an animation (type 30). */
+/* Gets out of a vehicle at once, without an animation. */
 bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request);
 
 /* Restarts a replaced exit animation. */
@@ -134,7 +133,7 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 // Returns the current biped physics mode.
 long __fastcall biped_get_physics_mode(long unit_index);
 
-/* Starts to climb at a point (type 34): at once, which drops all other actions, or with an animation that
+/* An immediate climb drops all other actions. Otherwise the unit plays an animation that
    leads into it. */
 bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request);
 
@@ -154,13 +153,13 @@ bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *requ
 // Starts a named pose at the current position.
 bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *request);
 
-/* Leaves a pose (type 39) with the exit animation, or at once if the unit has none. */
+/* Leaves a pose with the exit animation, or at once if the unit has none. */
 bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request);
 
 /* Returns the unit to its normal idle stance when a pose or movement animation ends. */
 void __stdcall unit_action_pose_exit_finished(long unit_index, long type);
 
-/* Leaves a pose in order to fly (type 40). */
+/* Leaves a pose in order to fly. */
 bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *request);
 
 void __stdcall unit_action_resume_flight_finished(long unit_index, long type);
@@ -219,7 +218,7 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 // Waits for the opening animation, then spawns the squad member unless the vehicle body is depleted.
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long type);
 
-/* Schedules a weapon check for the flinch event (type 51), or one third of the way through the animation
+/* Schedules a weapon check for the flinch event, or one third of the way through the animation
    if it has no event. If neither animation starts, the check runs on the next update. */
 bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request);
 
@@ -227,7 +226,7 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 // from its melee settings and drops the primary weapon if creation fails.
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long type);
 
-/* Plays the melee flurry (type 52), which actors use to taunt. Its event damages what is around the unit. */
+/* Plays the melee flurry, which actors use to taunt. Its event damages what is around the unit. */
 bool __stdcall unit_action_melee_flurry(long unit_index, s_unit_request *request);
 
 // Starts deployment and turns toward the requested horizontal direction.
