@@ -79,7 +79,7 @@
 #include <string.h>
 #include <xmmintrin.h>
 
-#include "graphics.h"
+#include "graphics_pixel.h"
 
 /* a fog output that is no finite number. Weighed across a triangle it is
    no number at any pixel, where the software path would draw black and the

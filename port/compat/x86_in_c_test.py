@@ -167,15 +167,9 @@ def block_text(source, found, names):
     return "/* %s */\n%s%s\n" % (file, "".join(before), "\n".join(lines))
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--inputs", type=int, default=1000000)
-    ap.add_argument("--every", action="store_true")
-    ap.add_argument("--arm", action="store_true")
-    args = ap.parse_args()
-    OUT.mkdir(parents=True, exist_ok=True)
-    source = source_program()
-    lines, found = lines_of_calls(source), source_blocks(source)
+def write_blocks(source, found):
+    """for x86_in_c_test_blocks.h: a file with each block of BLOCKS, and one with the call that stands for it"""
+    lines = lines_of_calls(source)
     for name, (word, which, names) in BLOCKS.items():
         (block, call), names = lines[word, which], names.split()
         if block not in found:
@@ -187,25 +181,49 @@ def main():
         (OUT / (name + ".inc")).write_text(block_text(source, found[block], names))
         (OUT / (name + ".call")).write_text(source.with_names(call, names) + "\n")
 
-    arm = arm_run() if args.arm else None
 
-    def build_and_run(kind, level, processor):
-        """One program: (its exit code, its lines, its answers' sums). kind: the bodies' or the vector calls'."""
-        program = OUT / ("%s-%s-O%s" % (kind, processor, level))
-        cmd = ["clang++", "-std=gnu++11", "-fms-extensions", "-fms-compatibility", "-fno-strict-aliasing", "-fwrapv",
-               "-U__OPTIMIZE__", "-iquote", str(OUT), TEST, "-lpthread"] if kind == "bodies" else \
-            ["clang", "-std=gnu99", "-frounding-math", VECTORS]
-        cmd += ["-O" + level, "-ffp-contract=off", "-w", "-lm", "-o", str(program)]
-        cmd += ARM_CC if processor == "arm" else ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"] + \
-            (["-fasm-blocks"] if kind == "bodies" else ["-mssse3"])
-        built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        if built.returncode:
-            return built.returncode, built.stderr.splitlines(), []
-        more = ["sums"] if kind == "vectors" else ["every"] * (args.every and level == "2" and processor == "pc")
-        ran = subprocess.run((arm if processor == "arm" else []) + [str(program), str(args.inputs)] + more,
-                             capture_output=True, text=True)
-        lines = (ran.stdout + ran.stderr).splitlines()
-        return ran.returncode, [x for x in lines if not x.startswith("  sum ")], [x for x in lines if x.startswith("  sum ")]
+def build_and_run(kind, level, processor, inputs, every, arm):
+    """One program: (its exit code, its lines, its answers' sums). kind: the bodies' or the vector calls'."""
+    program = OUT / ("%s-%s-O%s" % (kind, processor, level))
+    cmd = ["clang++", "-std=gnu++11", "-fms-extensions", "-fms-compatibility", "-fno-strict-aliasing", "-fwrapv",
+           "-U__OPTIMIZE__", "-iquote", str(OUT), TEST, "-lpthread"] if kind == "bodies" else \
+        ["clang", "-std=gnu99", "-frounding-math", VECTORS]
+    cmd += ["-O" + level, "-ffp-contract=off", "-w", "-lm", "-o", str(program)]
+    cmd += ARM_CC if processor == "arm" else ["--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"] + \
+        (["-fasm-blocks"] if kind == "bodies" else ["-mssse3"])
+    built = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if built.returncode:
+        return built.returncode, built.stderr.splitlines(), []
+    more = ["sums"] if kind == "vectors" else ["every"] * (every and level == "2" and processor == "pc")
+    ran = subprocess.run((arm if processor == "arm" else []) + [str(program), str(inputs)] + more, capture_output=True, text=True)
+    lines = (ran.stdout + ran.stderr).splitlines()
+    return ran.returncode, [x for x in lines if not x.startswith("  sum ")], [x for x in lines if x.startswith("  sum ")]
+
+
+def as_the_pc(level, kind, ended):
+    """Prints whether an ARM program gave the PC's sums, and says so."""
+    code, lines, sums = ended[kind, level, "arm"]
+    pc = [x for x in ended[kind, level, "pc"][2] if x.split()[1] != "xmmintrin.h"]
+    other = [x for x, y in zip(sums, pc) if x != y]
+    good = code == 0 and pc and len(sums) == len(pc) and not other
+    print("-O%s on ARM: %s" % (level, "%d of %d sums are the PC's (%s)" % (len(pc), len(pc), kind) if good else
+                               "FAILED (status %d, %d sums of %d)" % (code, len(sums), len(pc))))
+    if not good:
+        print("\n".join(lines[:30] + other))
+    return good
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--inputs", type=int, default=1000000)
+    ap.add_argument("--every", action="store_true")
+    ap.add_argument("--arm", action="store_true")
+    args = ap.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    source = source_program()
+    found = source_blocks(source)
+    write_blocks(source, found)
+    arm = arm_run() if args.arm else None
 
     faults = names_do_not_matter(source, found)
     print("names in the source: %s" % ("; ".join(faults) or "may change, an instruction may not"))
@@ -213,21 +231,14 @@ def main():
     names = {"bodies": "every body answers as its block", "vectors": "every vector call as its instruction"}
     jobs = [(kind, level, processor) for kind in names for level in ("0", "2") for processor in ["pc"] + ["arm"] * args.arm]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        ended = dict(zip(jobs, pool.map(lambda job: build_and_run(*job), jobs)))
-    for (kind, level, processor), (code, lines, sums) in ended.items():
-        if processor == "pc":
-            print("-O%s: %s" % (level, names[kind] if code == 0 else "FAILED (status %d)" % code))
-            print("\n".join(lines))
-            failed |= code != 0
+        ended = dict(zip(jobs, pool.map(lambda job: build_and_run(*job, args.inputs, args.every, arm), jobs)))
+    for (kind, level, processor), (code, lines, _) in ended.items():
+        if processor == "arm":
+            failed |= not as_the_pc(level, kind, ended)
             continue
-        pc = [x for x in ended[kind, level, "pc"][2] if x.split()[1] != "xmmintrin.h"]
-        other = [x for x, y in zip(sums, pc) if x != y]
-        good = code == 0 and pc and len(sums) == len(pc) and not other
-        print("-O%s on ARM: %s" % (level, "%d of %d sums are the PC's (%s)" % (len(pc), len(pc), kind) if good else
-                                   "FAILED (status %d, %d sums of %d)" % (code, len(sums), len(pc))))
-        if not good:
-            print("\n".join(lines[:30] + other))
-            failed = True
+        print("-O%s: %s" % (level, names[kind] if code == 0 else "FAILED (status %d)" % code))
+        print("\n".join(lines))
+        failed |= code != 0
     sys.exit(1 if failed else 0)
 
 

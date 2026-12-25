@@ -1,31 +1,24 @@
-"""port/winplay/driver_rules/last_fight.py: the last level's end, from the hall after the flight to its last opponent.
+"""port/winplay/driver_rules/last_fight.py: the last level's hall and its last opponent.
 
-The hall's far door stays shut until its guards are beaten, so they are waited for and fought. Under the hall's walkway are
-spaces that the planner does not know as such; the unit climbs out of them. From the ledge behind the door it jumps onto a
-round floor, on which the last opponent stands. That one can be hurt only in short windows, which the level's scripts count
-down in one global number; between them it strikes the unit down in one or two blows, and the unit keeps away along the outer
-ring of the floor. The places are the level's own."""
+The driver waits for the hall's guards, jumps from the ledge behind the hall onto the round floor, and fights there as it does
+anywhere. But that opponent can be hurt only in short windows, which the level's scripts count down in one global number, and
+between them it strikes the unit down in one or two blows. So here the unit keeps away from it along the outer ring of the
+floor, and fires in the windows. Under the hall's walkway are spaces that the driver's planner does not know as such; a unit
+that a fight has pushed into one climbs out. The places are the level's own."""
 
 import math
 
-from winplay.driver_rules import flight, goal_now, insert_goals
+from winplay.driver_rules import Rule, goal_now
+from winplay.geometry import flat
 
-LEVEL = flight.LEVEL
-# the hall's guards, two squads, come once the unit is some way in, its far door opens once they are beaten, and they do not come
-# after a unit that has got past them: so in, and to them, until none has been left for BEATEN ticks
-DOOR, GUARDS, SQUADS, BEATEN = 12055, "guards15", (91, 92), 240
-GUARDS_STEPS = (("stand", (1.6, 171.0, 23.6), ("runs", 347), ("inside", 55)), ("wait", ("inside", 55), ("structure", 3)))
+LEVEL = 81                      # the last level's count of trigger volumes
+# the driver's goals here: the hall's guards, the door behind them and the ledge past it, and the last fight
+GUARDS, DOOR, HALL = "hall15", 12055, "last15"
 # under the hall's walkway and its ramp are spaces 1.0 high, open at a few places only: a fight can push the unit in, and the planner
 # knows no ceilings. Each: the box of it (x, y, and its height at the most), the places to the opening, and where to jump up to
 CRAWLS = (((-6.5, -2.5, 171.5, 177.7, 23.45), ((-4.4, 174.5), (-4.85, 175.4), (-4.85, 176.2)), (-3.3, 176.2)),
           ((-6.5, -2.5, 177.7, 181.0, 23.45), ((-4.95, 179.0), (-4.85, 177.5), (-4.85, 176.4)), (-3.3, 176.4)),
           ((0.4, 7.0, 162.0, 170.0, 22.1), ((3.4, 164.6), (3.05, 166.1)), (3.75, 164.9)))
-# the goal of the last fight: down onto the round floor, 3.6 off the ledge and 1.5 lower, and there until global 20 is set
-HALL = "last15"
-HALL_STEPS = (("wait", ("below", 21.6, (-29.0, 198.0), 11.3)), ("stand", (-26.0, 197.0, 21.0), ("global", 20)))
-# the jump: where the run-up begins, the x at which the unit jumps, what it goes for; so much sooner or later at each try after
-# one that fell short; and a run's pace, a tick from its sixth on (the ledge ends at x -14.5)
-START, EDGE, TO, SOONER, PACE = (-11.4, 196.9, 22.7), -14.25, (-20.5, 197.0, 21.0), (0.0, 0.1, -0.08, 0.2), 0.0755
 SAVED = -4.5                    # the save's ledge begins here; a fight's steps to the side lead off it
 # the last opponent's squad, and the level's globals: the window's count, set once the window's harm is enough, set at the end
 CHIEF, WINDOW, ENOUGH, OVER = 102, "g3", "g15", "g20"
@@ -125,65 +118,24 @@ def window(s):
     return bool(now.get(WINDOW)) and not now.get(ENOUGH)
 
 
-def beaten(s, tick):
-    """Whether the hall's guards have come and none of them has been left for BEATEN ticks."""
-    if (s.get("later_step", {}).get(GUARDS) or (0,))[0] < 1:
-        s.pop("guards", None)                   # (they have yet to come)
-        return False
-    if any(a[1] in SQUADS for a in s.get("actors") or ()) or not 0 <= tick - s.get("guards", -1 << 30) < 1 << 20:
-        s["guards"] = tick
-    return tick - s["guards"] >= BEATEN
+class LastFight(Rule):
+    """The ways out from under the hall's walkway, and the fight on the round floor."""
 
-
-class LastFight:
-    """The hall's guards, the ways out from under its walkway, the jump, and the fight on the round floor."""
-
-    USES = ("fight", "fight_end", "flat", "hidden", "later_go", "later_ground", "later_stop", "later_walk", "log", "look_at", "passed",
-            "push", "restored", "send", "shield", "where")
-    NEEDS = ("later",)
+    USES = ("fight", "fight_end", "hidden", "later_go", "later_stop", "later_walk", "log", "look_at", "push", "restored", "send",
+            "shield", "where")
+    NEEDS = ("levels.later.LEVELS",)
 
     @classmethod
-    def begin(cls, names):
-        """The guards' goal and the last fight's steps put into the driver's list, where the flight is in it."""
-        later = names["later"]
-        level = getattr(later, "LEVELS", {}).get(LEVEL)
-        if not level or flight.GOAL not in level["goals"]:
-            return False
-        goals = level["goals"]
-        if DOOR in goals and GUARDS not in goals:
-            i = goals.index(DOOR)
-            level["waits"][GUARDS] = GUARDS_STEPS
-            insert_goals(later, LEVEL, goals[:i] + (GUARDS,) + goals[i:])
-        if len(level["waits"].get(HALL, ())) == 1:
-            level["waits"][HALL] = HALL_STEPS
-        return True
+    def begin(cls, parts):
+        return {GUARDS, DOOR, HALL} <= set(parts.levels.later.LEVELS.get(LEVEL, {}).get("goals", ()))
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        s = self.s
         if goal in (GUARDS, DOOR) and self.climb(tick, pos, fw):
             return
-        if goal == GUARDS and beaten(s, tick):
-            s.pop("guards")
-            self.later_stop()
-            self.passed(seconds, tick, pos, "none of the hall's guards is left")
-        elif goal == HALL and pos[2] > 22.0 and pos[0] > EDGE - 0.5:
-            s.setdefault("later_step", {}).pop(HALL, None)
-            if s.get("leaping", 0) <= tick:
-                s.pop("pending", None)
-            self.leap_at(seconds, tick, reads, pos, fw)
-        elif not (goal == HALL and on_floor(self, pos) and (
-                0 < s.get("leaping", 0) - tick < 200 or self.keep_away(seconds, tick, reads, pos, fw))):
-            super().later_walk(seconds, tick, reads, pos, fw, goal)
-
-    def later_ground(self, tick, reads, pos):
-        # (the driver's look at the floor round the unit; here it serves to write a jump's way down)
-        path, until = self.s.get("leap_path"), self.s.get("leaping", 0)
-        if path is not None and pos is not None and path[-1][0] < tick <= until:
-            path.append((tick, pos))
-        elif path is not None and (tick > until or tick < path[0][0]):
-            self.log("the jump's way: %s" % "; ".join("t%d %s" % (t, self.where(p)) for t, p in path))
-            self.s.pop("leap_path")
-        super().later_ground(tick, reads, pos)
+        if goal == HALL and on_floor(self, pos) and (
+                0 < self.s.get("leaping", 0) - tick < 200 or self.keep_away(seconds, tick, reads, pos, fw)):
+            return
+        super().later_walk(seconds, tick, reads, pos, fw, goal)
 
     # ---- the hall
 
@@ -201,11 +153,11 @@ class LastFight:
             return False
         c = s.get("climbing")
         if not c or c[0] != places:
-            c = s["climbing"] = [places, min(range(len(places)), key=lambda k: self.flat(pos, places[k]))]
+            c = s["climbing"] = [places, min(range(len(places)), key=lambda k: flat(pos, places[k]))]
             self.log("t%d under the walkway at %s: to its opening" % (tick, self.where(pos)))
         at = places[c[1]]
-        if self.flat(pos, at) > 0.3:
-            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(self.flat(pos, at) / 0.046))), tick, "later", pace=0.7)
+        if flat(pos, at) > 0.3:
+            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(flat(pos, at) / 0.046))), tick, "later", pace=0.7)
             s.pop("pending", None)
         elif c[1] + 1 < len(places):
             c[1] += 1
@@ -214,32 +166,6 @@ class LastFight:
             s["climb_until"] = tick + 55
         s["later_moves"] = True
         return True
-
-    def leap_at(self, seconds, tick, reads, pos, fw):
-        """From the ledge over to the round floor: to the run-up's place, the view on the far side, and the run with the jump
-        at the edge, the legs drawn up in the air."""
-        s = self.s
-        if s.get("leaping", 0) > tick and s["leaping"] - tick < 200:
-            return                              # (the last one is let end)
-        if self.flat(pos, START) > 1.2:
-            self.later_go(seconds, tick, reads, pos, fw, HALL, {"point": START, "near": 0.8})
-            return
-        if self.flat(pos, START) > 0.3:
-            self.push(pos, fw, START, max(4, int(self.flat(pos, START) / 0.046)), tick, "later", pace=0.7)
-            s.pop("pending", None)
-            return
-        if self.look_at(TO, pos, fw, tick, 6.0):
-            return
-        n = s["leaps"] = s.get("leaps", 0) + 1
-        size, long = self.flat(pos, TO), math.hypot(fw[0], fw[1]) or 1.0
-        dx, dy, fx, fy = (TO[0] - pos[0]) / size, (TO[1] - pos[1]) / size, fw[0] / long, fw[1] / long
-        run = max(4, int((pos[0] - EDGE - SOONER[(n - 1) % len(SOONER)]) / (PACE * -dx)) + 5)
-        self.log("%.1f s t%d: over the gap from %s, the jump after %d ticks (try %d)" % (seconds, tick, self.where(pos), run, n))
-        self.send(["+0 drop", "+0 stick right 0 0", "+0 stick left %.3f %.3f" % (dx * fy - dy * fx, dx * fx + dy * fy),
-                   "+%dt press a-button 4t" % run, "+10t press left-thumb 44t", "+56t stick left 0 0"])
-        s["leaping"], s["leap_path"] = tick + run + 75, [(tick, pos)]
-        # (the driver lets a jump end that stands here: a fight begun in the air would take the stick before the far edge)
-        s["pending"] = {"t0": tick, "n": run + 70, "from": pos, "target": TO, "why": "later", "careful": True, "jump": True}
 
     # ---- on the round floor
 
@@ -250,7 +176,7 @@ class LastFight:
         if not foes or (s.get("ex") or {}).get(OVER):
             return False
         foe, is_open = min(foes, key=lambda p: math.dist(p, pos)), window(s)
-        d = self.flat(foe, pos)
+        d = flat(foe, pos)
         self.tell_floor(seconds, tick, pos, foe, is_open)
         if out_of(pos) < INNER:                 # (back out by the opening it came in by)
             out = min(OPENINGS, key=lambda a: abs(turn(a - angle_of(pos))))
@@ -275,7 +201,7 @@ class LastFight:
 
     def tell_floor(self, seconds, tick, pos, foe, is_open):
         """The window's change, and where both are, to the log."""
-        s, d = self.s, self.flat(foe, pos)
+        s, d = self.s, flat(foe, pos)
         if is_open != s.get("window"):
             s["window"] = is_open
             self.log("%.1f s t%d: the last opponent, %.1f away, can %s, at %s" % (
@@ -293,10 +219,10 @@ class LastFight:
         if not still or still[0] > tick or math.dist(still[1], foe) > 1.0:
             still = self.s["stood"] = (tick, foe)
         to = foe if tick - still[0] > STILL else post(pos, foe)
-        if self.flat(pos, to) < 0.6:
+        if flat(pos, to) < 0.6:
             return None, False
         step, _, over = round_to(pos, to, False)
-        return step if over or self.flat(pos, to) > 5.0 else to, over      # (a block may stand between even when it is near)
+        return step if over or flat(pos, to) > 5.0 else to, over      # (a block may stand between even when it is near)
 
     def past_crates(self, tick, pos, to, over):
         """The place to go to and whether to jump, for a unit that may be held: crates lie on the ring, which the level's
@@ -304,7 +230,7 @@ class LastFight:
         if need be."""
         s = self.s
         was = s.get("ring_at")
-        if not was or not 0 <= tick - was[0] < 90 or self.flat(pos, was[1]) > 0.3:
+        if not was or not 0 <= tick - was[0] < 90 or flat(pos, was[1]) > 0.3:
             s["ring_at"] = (tick, pos, 0)
         elif tick - was[0] >= 18 and not over:
             s["ring_at"] = (tick, pos, was[2] + 1)
@@ -325,7 +251,7 @@ class LastFight:
             self.push(pos, fw, to, 40, tick, "later", jump=True)
             s["leaping"] = tick + 42
         else:
-            self.push(pos, fw, to, max(10, min(24, int(self.flat(pos, to) / 0.066))), tick, "later")
+            self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / 0.066))), tick, "later")
             s.pop("pending", None)
         s["later_moves"] = True
 
@@ -337,7 +263,7 @@ class LastFight:
         s["at_floor"] = pos if floor else None
         why = "nothing hurts it now" if floor and chiefs and not window(s) else \
             "no place for one" if on_ledge(self, pos) else \
-            "it is too near" if floor and window(s) and min((self.flat(a[3], pos) for a in chiefs), default=0.0) < TOUCH else None
+            "it is too near" if floor and window(s) and min((flat(a[3], pos) for a in chiefs), default=0.0) < TOUCH else None
         if why:
             self.fight_end(tick, why)
             return False

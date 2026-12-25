@@ -210,6 +210,7 @@ struct port_system_raw_input
 #define PORT_SYSTEM_HELP_ON 1u                  /* a help's flags: the player uses it; its shortcut works; it asks first */
 #define PORT_SYSTEM_HELP_SHORTCUT 4u
 #define PORT_SYSTEM_HELP_ASKS 8u
+#define PORT_SYSTEM_LEAVE 0                    /* look at the queue, and leave the message on it */
 #define PORT_SYSTEM_REMOVE 1                   /* take a message off the queue */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
 #define PORT_SYSTEM_SIZE_ONLY 0x16u              /* keep the place, the order and the activation */
@@ -263,7 +264,7 @@ enum
 	/* the program's own messages to the window's thread (from 0x8000 on
 	   they are the program's to give a meaning) */
 	PORT_SYSTEM_DO_GO = 0x8001, PORT_SYSTEM_DO_RESIZE, PORT_SYSTEM_DO_CAPTURE, PORT_SYSTEM_DO_FULL,
-	PORT_SYSTEM_DO_FOCUS, PORT_SYSTEM_DO_TITLE, PORT_SYSTEM_DO_WAITING, PORT_SYSTEM_DO_MARK
+	PORT_SYSTEM_DO_FOCUS, PORT_SYSTEM_DO_TITLE, PORT_SYSTEM_DO_WAITING, PORT_SYSTEM_DO_HIDE, PORT_SYSTEM_DO_MARK
 };
 
 /* ---- the calls ---- */
@@ -967,7 +968,8 @@ static void port_system_focus_came(int gained)
 
 /* The session ends (a shutdown, a log off): the system may end the program once its
    message is answered, so it closes as at the player's close and is given a while to run
-   its exit-time functions */
+   its exit-time functions. What other threads ask of the window meanwhile is answered at
+   each look at the queue: the game's thread may be ending the window at this moment */
 static void port_system_session_ends(void)
 {
 	const uint32_t from = port_system_now();
@@ -975,6 +977,8 @@ static void port_system_session_ends(void)
 	while (port_system_now() - from < PORT_SYSTEM_END_MS)
 	{
 		const struct timespec pause = {0, 50000000};
+		struct port_system_message message;
+		port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_LEAVE);
 		nanosleep(&pause, NULL);
 	}
 }
@@ -1180,8 +1184,9 @@ static int port_system_main_display(struct port_system_rect *whole)
 /* after a placing that should leave the window's inside at the asked
    size: whether the system gave less (port_system_short). That is asked
    again later only when the display read no size just now, or has room
-   for the size (a display too small for it is the system's to cut), and
-   only PORT_SYSTEM_ASK_TRIES times for one size */
+   for the size, and only PORT_SYSTEM_ASK_TRIES times for one size. (The
+   system cuts a window to the whole desktop, never to the one display it
+   is on, so where the main display has the room nothing is cut) */
 static void port_system_check_asked(void)
 {
 	struct port_system_rect inside, display, outer;
@@ -1260,20 +1265,27 @@ unsigned long port_window_system_asked_again(void)
 	return port_system_asked_again;
 }
 
+/* the display that the system names for the window, the one it is on or
+   the nearest: 0 when it names none (Wine's desktop without a display
+   driver) */
+static int port_system_named_display(struct port_system_monitor *monitor)
+{
+	void *display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
+	memset(monitor, 0, sizeof(*monitor));
+	monitor->size = sizeof(*monitor);
+	return display && port_system_monitor_info(display, monitor) && monitor->whole.right > monitor->whole.left &&
+		monitor->whole.bottom > monitor->whole.top;
+}
+
 /* the display the window is on, its place on the desktop; when the
-   system names no display for the window (Wine's desktop without a
-   display driver names none), the main display; when no call gives a
+   system names none, the main display; when no call gives a
    size at all (under Wine, for a moment while another program of the
    prefix starts, every one of them can fail at once), the last reading
    that gave one */
 static int port_system_display(struct port_system_rect *whole)
 {
 	struct port_system_monitor monitor;
-	void *display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
-	memset(&monitor, 0, sizeof(monitor));
-	monitor.size = sizeof(monitor);
-	if (display && port_system_monitor_info(display, &monitor) && monitor.whole.right > monitor.whole.left &&
-		monitor.whole.bottom > monitor.whole.top)
+	if (port_system_named_display(&monitor))
 		*whole = monitor.whole;
 	else if (!port_system_main_display(whole))
 	{
@@ -1660,7 +1672,7 @@ static void port_system_wait_for_mark(void)
 	struct timespec until;
 	unsigned long mine;
 	int late = 0;
-	clock_gettime(CLOCK_REALTIME, &until);
+	clock_gettime(CLOCK_MONOTONIC, &until);
 	until.tv_sec += 10;
 	pthread_mutex_lock(&port_system_thread_lock);
 	mine = ++port_system_marks_asked;
@@ -1669,7 +1681,7 @@ static void port_system_wait_for_mark(void)
 		return;
 	pthread_mutex_lock(&port_system_thread_lock);
 	while (port_system_marks_met < mine && !late)
-		late = pthread_cond_timedwait(&port_system_thread_told, &port_system_thread_lock, &until) != 0;
+		late = pthread_cond_clockwait(&port_system_thread_told, &port_system_thread_lock, CLOCK_MONOTONIC, &until) != 0;
 	pthread_mutex_unlock(&port_system_thread_lock);
 }
 
@@ -1830,26 +1842,11 @@ static int port_system_capture(int on)
 	return 1;
 }
 
-/* the display the window was on before full screen (its place on the
-   desktop, all 0 when none was named), its density there, and the
-   window's inside then */
-static struct port_system_rect port_system_display_before;
+/* the display the window was on before full screen (its place all 0 when
+   none was named), its density there, and the window's inside then */
+static struct port_system_monitor port_system_display_before;
 static uint32_t port_system_density_before;
 static unsigned port_system_inside_before[2];
-
-/* the display named for the window, its place; 0 when none is */
-static int port_system_named_display(struct port_system_rect *whole)
-{
-	struct port_system_monitor monitor;
-	void *display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
-	memset(&monitor, 0, sizeof(monitor));
-	monitor.size = sizeof(monitor);
-	memset(whole, 0, sizeof(*whole));
-	if (!display || !port_system_monitor_info(display, &monitor))
-		return 0;
-	*whole = monitor.whole;
-	return 1;
-}
 
 /* the inside the window has now, or, maximised, the one its restore button
    gives */
@@ -1924,20 +1921,21 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 static void port_system_find_place(void)
 {
 	struct port_system_monitor monitor;
-	struct port_system_rect at;
-	void *display;
+	struct port_system_rect at, room;
 	const int seen = port_system_monitor_of(port_system_window, 0) != NULL;
-	if (!port_system_window_rect(port_system_window, &at))
+	if (!port_system_window_rect(port_system_window, &at) || !port_system_named_display(&monitor) ||
+		monitor.work.right <= monitor.work.left || monitor.work.bottom <= monitor.work.top)
 		return;
-	display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
-	memset(&monitor, 0, sizeof(monitor));
-	monitor.size = sizeof(monitor);
-	if (!display || !port_system_monitor_info(display, &monitor) || monitor.work.right <= monitor.work.left ||
-		monitor.work.bottom <= monitor.work.top)
-		return; /* no display named at all (Wine's desktop without a driver) */
-	if (seen && port_system_same(&monitor.whole, &port_system_display_before))
+	if (seen && port_system_same(&monitor.whole, &port_system_display_before.whole))
 		return; /* the display it had: the place is the player's */
-	if (port_system_was_maximised && port_system_bring_in(&port_system_placement_before.normal, &monitor.work))
+	/* the restore button's place is counted from the corner of the work area, which a task
+	   bar at the left or at the top moves, and not from the display's */
+	room = monitor.work;
+	room.left -= monitor.work.left - monitor.whole.left;
+	room.right -= monitor.work.left - monitor.whole.left;
+	room.top -= monitor.work.top - monitor.whole.top;
+	room.bottom -= monitor.work.top - monitor.whole.top;
+	if (port_system_was_maximised && port_system_bring_in(&port_system_placement_before.normal, &room))
 		port_system_set_placement(port_system_window, &port_system_placement_before);
 	if (!(seen && port_system_was_maximised) && port_system_bring_in(&at, &monitor.work))
 		port_system_place(port_system_window, NULL, at.left, at.top, at.right - at.left, at.bottom - at.top,
@@ -2041,6 +2039,8 @@ static int port_system_hide(void)
 {
 	if (!port_system_window)
 		return 0;
+	if (port_system_elsewhere())
+		return port_system_call(PORT_SYSTEM_DO_HIDE, 0, 0);
 	port_system_front_turns = 0;
 	port_system_show_window(port_system_window, PORT_SYSTEM_HIDE);
 	return 1;
@@ -2074,6 +2074,8 @@ static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lpar
 		return port_system_has_focus();
 	case PORT_SYSTEM_DO_WAITING:
 		return port_system_has_messages();
+	case PORT_SYSTEM_DO_HIDE:
+		return port_system_hide();
 	case PORT_SYSTEM_DO_TITLE:
 		pthread_mutex_lock(&port_system_thread_lock);
 		memcpy(text, port_system_title_text, sizeof(text));

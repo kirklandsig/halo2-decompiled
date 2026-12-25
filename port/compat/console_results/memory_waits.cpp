@@ -1,0 +1,56 @@
+// port/compat/console_results/memory_waits.cpp: the game's waits for memory last as long as on the console
+// (src/timing_counters_and_fixups.cpp, include/texture_cache_allocation_retry.h). The game counts seconds by the
+// processor's time stamp counter, with the console's rate as a plain number. A PC's counter goes several times as
+// fast; msvc.h gives the game one with the console's rate.
+// @with port/runtime/clock_threads.c port/compat/msvc_runtime.c
+
+#include "../../../src/timing_counters_and_fixups.cpp"
+#include "../../../include/texture_cache_allocation_retry.h"
+#include "check.h"
+
+/* the texture cache's memory, all of it in use by a picture that is late */
+static s_page_cache_allocator port_cache;
+s_page_cache_allocator *g_texture_cache_physical_memory = &port_cache;
+static int port_asked, port_updates;
+
+long __stdcall texture_cache_borrow_memory(long, long, long, long) { port_asked++; return 0; }
+void texture_cache_update_frame(void) { port_updates++; }
+extern "C" int __stdcall QueryPerformanceCounter(__int64 *count); /* the runtime's: 1,000,000,000 a second */
+
+static double port_seconds(void)
+{
+	__int64 count;
+
+	QueryPerformanceCounter(&count);
+	return (double)count * 1.0e-9;
+}
+
+static void port_test(void)
+{
+	/* the two waits the game has: so many looks at once, then others until the time is over */
+	static struct { long looks; real seconds; } const waits[] = { { 30, 0.1f }, { 90, 1.0f } };
+
+	port_cache.page_count = 1;
+	for (int i = 0; i < 2; i++)
+	{
+		port_asked = port_updates = 0;
+		double const start = port_seconds();
+		long const memory = texture_cache_borrow_with_timeout(0x10000, 0, 0, 0, waits[i].looks, waits[i].seconds);
+		double const length = port_seconds() - start;
+		printf("a wait of up to %g seconds is given up after %.3f, having asked %s than %ld times\n", waits[i].seconds, length,
+			port_asked > waits[i].looks ? "more" : "no more", waits[i].looks);
+		port_check(!memory && port_updates == waits[i].looks, "the cache is asked to let go of old pictures first");
+		port_check(length >= waits[i].seconds - 0.001, "the wait is not given up too soon");
+	}
+
+	timing_counter counter;
+	double const start = port_seconds();
+	timing_counter_start(&counter);
+	double const inside = port_seconds();
+	while (port_seconds() < inside + 0.05)
+		;
+	double const least = port_seconds() - inside, counted = timing_ticks_to_seconds(timing_counter_stop(&counter));
+	double const most = port_seconds() - start;
+	printf("%.4f to %.4f seconds are %.4f to the game\n", least, most, counted);
+	port_check(counted >= least - 1.0e-6 && counted <= most + 1.0e-6, "a counter's seconds are seconds");
+}

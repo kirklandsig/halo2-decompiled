@@ -52,7 +52,7 @@ static char port_player_folder[PORT_PLAYER_PATH];
 static char port_player_log[PORT_PLAYER_PATH + 32], port_player_before[PORT_PLAYER_PATH + 32],
 	port_player_second[PORT_PLAYER_PATH + 32];
 static const char *port_player_named; /* the one that is written */
-static int port_player_first = -1;    /* the system's log, for one line that says where the rest is */
+static int port_player_system_log = -1;    /* the system's log, for one line that says where the rest is */
 
 /* whether the lines are in a log, or a memory, of the program's own */
 int port_log_own(void)
@@ -162,61 +162,68 @@ static int port_player_open(const char **name)
 	return file;
 }
 
-void port_player_keep(void)
+/* the lines in the memory from a place on, into another file; 0 when they
+   cannot be read */
+static int port_player_copy(int memory, int file, off_t *at)
 {
 	char block[512];
-	int kept, file, taken, saved = errno;
-	const char *name = NULL;
-	off_t at = 0;
 	ssize_t n;
+	while ((n = pread(memory, block, sizeof(block), *at)) > 0)
+	{
+		port_player_write(file, block, (size_t)n);
+		*at += n;
+	}
+	return n == 0;
+}
+
+/* the lines so far into the log, and the standard error to it; 0 when that
+   fails, and then nothing has changed */
+static int port_player_move(void)
+{
+	const int memory = fcntl(2, F_DUPFD_CLOEXEC, 3);
+	const char *name = NULL;
+	const int file = memory < 0 ? -1 : port_player_open(&name);
+	off_t at = 0;
+	const int moved = file >= 0 && port_player_copy(memory, file, &at) && dup2(file, 2) >= 0;
+	if (moved)
+	{
+		__atomic_store_n(&port_player_named, name, __ATOMIC_RELEASE);
+		port_player_copy(memory, 2, &at); /* what other threads wrote in between */
+	}
+	if (file >= 0)
+		close(file);
+	if (memory >= 0)
+		close(memory);
+	return moved;
+}
+
+/* the one line of the game's that the system's log still gets */
+static void port_player_tell_system_log(void)
+{
+	static const char words[] = "port runtime: the game's lines go to ";
+	port_player_write(port_player_system_log, words, sizeof(words) - 1);
+	port_player_write(port_player_system_log, port_player_named, strlen(port_player_named));
+	port_player_write(port_player_system_log, "\n", 1);
+	close(port_player_system_log);
+	port_player_system_log = -1;
+}
+
+void port_player_keep(void)
+{
+	const int saved = errno;
+	int taken, moved;
 	/* one thread alone moves them */
 	enum port_player_lines before = PORT_LINES_MEMORY;
 	if (!__atomic_compare_exchange_n(&port_player_lines, &before, PORT_LINES_FILE, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 		return;
 	taken = port_log_take(2000);
-	kept = fcntl(2, F_DUPFD_CLOEXEC, 3);
-	file = kept < 0 ? -1 : port_player_open(&name);
-	if (file < 0)
-	{
-failed:
-		/* The lines stay in memory until the switch succeeds. */
-		if (file >= 0)
-			close(file);
-		if (kept >= 0)
-			close(kept);
-		if (taken)
-			port_log_give();
-		__atomic_store_n(&port_player_lines, PORT_LINES_MEMORY, __ATOMIC_RELEASE);
-		errno = saved;
-		return;
-	}
-	while ((n = pread(kept, block, sizeof(block), at)) > 0)
-	{
-		port_player_write(file, block, (size_t)n);
-		at += n;
-	}
-	if (n < 0 || dup2(file, 2) < 0)
-		goto failed;
-	__atomic_store_n(&port_player_named, name, __ATOMIC_RELEASE);
-	/* what other threads wrote in between */
-	while ((n = pread(kept, block, sizeof(block), at)) > 0)
-	{
-		port_player_write(2, block, (size_t)n);
-		at += n;
-	}
-	close(file);
-	close(kept);
+	moved = port_player_move();
 	if (taken)
 		port_log_give();
-	if (port_player_first >= 0)
-	{
-		static const char words[] = "port runtime: the game's lines go to ";
-		port_player_write(port_player_first, words, sizeof(words) - 1);
-		port_player_write(port_player_first, name, strlen(name));
-		port_player_write(port_player_first, "\n", 1);
-		close(port_player_first);
-		port_player_first = -1;
-	}
+	if (!moved)
+		__atomic_store_n(&port_player_lines, PORT_LINES_MEMORY, __ATOMIC_RELEASE);
+	else if (port_player_system_log >= 0)
+		port_player_tell_system_log();
 	errno = saved;
 }
 
@@ -282,18 +289,13 @@ int port_player_has_report(void)
 	return port_player_report;
 }
 
-void port_player_start(void)
+/* a standard file that is closed becomes the null device, so that no file of
+   the game's gets its number; and a write to a program that has ended is an
+   error and not the game's end */
+static void port_player_mend_files(void)
 {
-	static int started;
-	const char *look = port_setting("HALO2_PORT_DATA_CHECK");
-	char name[64];
-	struct stat status, log;
 	struct sigaction broken;
-	ssize_t length;
-	int i, memory;
-	if (__atomic_exchange_n(&started, 1, __ATOMIC_ACQ_REL))
-		return;
-	port_player_report_look();
+	int i;
 	/* the lowest free number is the closed one's */
 	for (i = 0; i < 3; i++)
 		if (fcntl(i, F_GETFD) < 0 && errno == EBADF && open("/dev/null", O_RDWR) != i)
@@ -303,45 +305,67 @@ void port_player_start(void)
 		broken.sa_handler = SIG_IGN;
 		sigaction(SIGPIPE, &broken, NULL);
 	}
-	if (port_setting_off("HALO2_PORT_LOG") || look || fstat(2, &status) != 0)
-		return;
-	if (port_root_folder(port_player_folder, sizeof(port_player_folder)) != 0)
-		return;
-	snprintf(port_player_log, sizeof(port_player_log), "%s/log.txt", port_player_folder);
-	snprintf(port_player_before, sizeof(port_player_before), "%s/log-before.txt", port_player_folder);
-	snprintf(port_player_second, sizeof(port_player_second), "%s/log-second.txt", port_player_folder);
+}
+
+/* the standard error to a memory of the program's own; 0 when that fails */
+static int port_player_to_memory(int system_log)
+{
+	const int memory = memfd_create(PORT_PLAYER_MEMORY, MFD_CLOEXEC);
+	int changed;
+	if (memory < 0)
+		return 0;
+	if (system_log)
+		port_player_system_log = fcntl(2, F_DUPFD_CLOEXEC, 3);
+	changed = dup2(memory, 2) >= 0;
+	close(memory);
+	if (!changed && port_player_system_log >= 0)
+	{
+		close(port_player_system_log);
+		port_player_system_log = -1;
+	}
+	return changed;
+}
+
+/* where the lines go from here on; PORT_LINES_READ when somebody may read
+   them where they go now */
+static enum port_player_lines port_player_find_lines(void)
+{
+	static const char again[] = "/memfd:" PORT_PLAYER_MEMORY;
+	struct stat status, log;
+	char name[64];
+	ssize_t length;
+	if (fstat(2, &status) != 0)
+		return PORT_LINES_READ;
 	/* the program started itself again: its lines are where the start before
 	   this one put them */
 	length = readlink("/proc/self/fd/2", name, sizeof(name) - 1);
 	name[length > 0 ? length : 0] = 0;
-	if (strncmp(name, "/memfd:" PORT_PLAYER_MEMORY, sizeof("/memfd:" PORT_PLAYER_MEMORY) - 1) == 0)
-		port_player_lines = PORT_LINES_MEMORY;
-	else if (stat(port_player_log, &log) == 0 && log.st_dev == status.st_dev && log.st_ino == status.st_ino)
+	if (strncmp(name, again, sizeof(again) - 1) == 0)
+		return PORT_LINES_MEMORY;
+	if (stat(port_player_log, &log) == 0 && log.st_dev == status.st_dev && log.st_ino == status.st_ino)
 	{
-		port_player_lines = PORT_LINES_FILE;
 		port_player_named = port_player_log;
+		return PORT_LINES_FILE;
 	}
-	else if (!port_player_unread(&status))
+	return port_player_unread(&status) && port_player_to_memory(S_ISSOCK(status.st_mode)) ? PORT_LINES_MEMORY : PORT_LINES_READ;
+}
+
+void port_player_start(void)
+{
+	static int started;
+	if (__atomic_exchange_n(&started, 1, __ATOMIC_ACQ_REL))
 		return;
-	else
-	{
-		memory = memfd_create(PORT_PLAYER_MEMORY, MFD_CLOEXEC);
-		if (memory < 0)
-			return;
-		if (S_ISSOCK(status.st_mode))
-			port_player_first = fcntl(2, F_DUPFD_CLOEXEC, 3);
-		if (dup2(memory, 2) < 0)
-		{
-			close(memory);
-			if (port_player_first >= 0)
-				close(port_player_first);
-			port_player_first = -1;
-			return;
-		}
-		close(memory);
-		port_player_lines = PORT_LINES_MEMORY;
-	}
-	port_player_window_ready();
+	port_player_report_look();
+	port_player_mend_files();
+	if (port_setting_off("HALO2_PORT_LOG") || port_setting("HALO2_PORT_DATA_CHECK") ||
+		port_root_folder(port_player_folder, sizeof(port_player_folder)) != 0)
+		return;
+	snprintf(port_player_log, sizeof(port_player_log), "%s/log.txt", port_player_folder);
+	snprintf(port_player_before, sizeof(port_player_before), "%s/log-before.txt", port_player_folder);
+	snprintf(port_player_second, sizeof(port_player_second), "%s/log-second.txt", port_player_folder);
+	port_player_lines = port_player_find_lines();
+	if (port_player_lines != PORT_LINES_READ)
+		port_player_window_ready();
 }
 
 /* the text a window shows: the line's first letter made a capital, and

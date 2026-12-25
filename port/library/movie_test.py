@@ -524,6 +524,17 @@ def run_cases(cases, check, play, films, drive):
     cases.judged("a device that is changed for one 0.2 s later in the middle: one picture stays that long, none comes twice",
                  heard_later(play(plain, "behind=100:20:300", "samples=1"), [(2, 0.1), (21, 0.3)], [(1, 0.1), (20, 0.2)]))
 
+    def awake(said, after, seconds):
+        """the same run on a clock that left out the sleep of so many seconds behind picture AFTER"""
+        for told in [p for p in said["pictures"] if int(p["number"]) > after]:
+            told["at"] = float(told["at"]) - seconds
+        if "end" in said:
+            said["end"]["seconds"] = float(said["end"]["seconds"]) - seconds
+        return said
+    cases.judged("a PC that sleeps ten minutes in the middle: the film goes on where it was, in step with its sound",
+                 heard_later(awake(play(plain, "behind=100", "asleep=20:600000", "samples=1"), 20, 600), [(2, 0.1)],
+                             [(1, 0.1)]))
+
     def stalled(said):
         problems = in_order(said, count)
         if problems:
@@ -605,6 +616,8 @@ def run_cases(cases, check, play, films, drive):
         return problems
     cases.judged("a game without a sound device sees the film silent, at its rate by the clock",
                  by_the_clock(play(plain, "device=0", "samples=1")))
+    cases.judged("a silent film through a sleep of ten minutes: it goes on where it was",
+                 by_the_clock(awake(play(plain, "device=0", "asleep=20:600000", "samples=1"), 20, 600)))
     said = play(plain, "nocreate=1", "samples=1")
     cases.judged("a device that takes no stream leaves the film silent, at its rate", by_the_clock(said))
     check("and one line says so", said["errors"].count("the sound device does not take its sound") == 1)
@@ -730,6 +743,12 @@ def run_cases(cases, check, play, films, drive):
     check("a sound packet the decoder refuses: the film plays on, with silence as long as the packet says",
           not in_order(said, count, squares=False) and said["device"]["frames"] == str(count * BLOCK) and
           not any(quiet) and len(quiet) > 1000)
+
+    # a length of 1 GB: the packet before says how long it was. The decoder gives this one all the same
+    endless = packets[:20] + [struct.pack("<I", 1 << 30) + packets[20][4:]] + packets[21:]
+    said = play(cases.write("bad.film", film(frames, endless, channels=2)))
+    check("a sound packet with a damaged length: the film plays on, and no sound behind it is lost",
+          not in_order(said, count, squares=False) and said["device"]["frames"] == str(count * BLOCK))
 
     # ---- the buttons that end a film ----
     said = play(plain, "speed=-1", "skip=3")

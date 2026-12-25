@@ -216,6 +216,43 @@ static int port_hold_in(void *process, const struct port_host_place *places, int
 	return -1;
 }
 
+/* what the new process is started with: the same as this one, so that it
+   gets the C library's own open files too */
+static void port_again_start_up(struct port_start_up *start)
+{
+	GetStartupInfoW(start);
+	/* a shortcut's key is given in the place of the standard input's
+	   handle, and the system takes one of the two (the key brings this
+	   process's own window to the front) */
+	start->flags = (start->flags & ~START_HAS_KEY) | START_USES_HANDLES;
+	start->input = port_again_handle((unsigned long)-10);
+	start->output = port_again_handle((unsigned long)-11);
+	start->errors = port_again_handle((unsigned long)-12);
+}
+
+/* lets the new process run and ends this one with its status; returns only
+   when it cannot be let run */
+static void port_again_stand_by(const struct port_process *made)
+{
+	unsigned long status = PORT_NOT_BEGUN;
+	if (port_again_rule)
+		AssignProcessToJobObject(port_again_rule, made->process);
+	SetConsoleCtrlHandler(port_again_event, 1);
+	SetProcessShutdownParameters(ENDED_LAST, 0);
+	if (ResumeThread(made->thread) != (unsigned long)-1)
+	{
+		NtClose(made->thread);
+		NtWaitForSingleObject(made->process, 0, NULL);
+		GetExitCodeProcess(made->process, &status);
+		if (status == ENDED_BY_CTRL_C)
+			port_again_await_event();
+		/* with no last call of a library's: one an overlay put in
+		   here may never come back from its own */
+		TerminateProcess(GetCurrentProcess(), status);
+	}
+	SetConsoleCtrlHandler(port_again_event, 0);
+}
+
 /* starts the program again; returns only when that did not work, with the
    starts made */
 static int port_start_again(const struct port_host_place *places, int count, const char *holder)
@@ -224,9 +261,9 @@ static int port_start_again(const struct port_host_place *places, int count, con
 	const port_wide *given = GetCommandLineW();
 	struct port_start_up start;
 	struct port_process made;
-	unsigned long length = GetModuleFileNameW(NULL, program, 32768), status = PORT_NOT_BEGUN, i;
+	unsigned long length = GetModuleFileNameW(NULL, program, 32768), i;
 	char setting[200];
-	int tries, taken;
+	int tries;
 	if (!length || length >= 32768 || !given)
 		return 0;
 	port_again_job();
@@ -238,38 +275,11 @@ static int port_start_again(const struct port_host_place *places, int count, con
 		for (i = 0; i < 32767 && given[i]; i++)
 			line[i] = given[i];
 		line[i] = 0;
-		/* as this process was started: the C library's own open files are
-		   in what the start-up's words carry */
-		GetStartupInfoW(&start);
-		/* a shortcut's key is given in the place of the standard input's
-		   handle, and the system takes one of the two (the key brings this
-		   process's own window to the front) */
-		start.flags = (start.flags & ~START_HAS_KEY) | START_USES_HANDLES;
-		start.input = port_again_handle((unsigned long)-10);
-		start.output = port_again_handle((unsigned long)-11);
-		start.errors = port_again_handle((unsigned long)-12);
+		port_again_start_up(&start);
 		if (!CreateProcessW(program, line, NULL, NULL, 1, CREATED_STOPPED, NULL, NULL, &start, &made))
 			break;
-		taken = port_hold_in(made.process, places, count);
-		if (taken < 0)
-		{
-			if (port_again_rule)
-				AssignProcessToJobObject(port_again_rule, made.process);
-			SetConsoleCtrlHandler(port_again_event, 1);
-			SetProcessShutdownParameters(ENDED_LAST, 0);
-			if (ResumeThread(made.thread) != (unsigned long)-1)
-			{
-				NtClose(made.thread);
-				NtWaitForSingleObject(made.process, 0, NULL);
-				GetExitCodeProcess(made.process, &status);
-				if (status == ENDED_BY_CTRL_C)
-					port_again_await_event();
-				/* with no last call of a library's: one an overlay put in
-				   here may never come back from its own */
-				TerminateProcess(GetCurrentProcess(), status);
-			}
-			SetConsoleCtrlHandler(port_again_event, 0);
-		}
+		if (port_hold_in(made.process, places, count) < 0)
+			port_again_stand_by(&made);
 		/* it has not run and never will */
 		TerminateProcess(made.process, PORT_NOT_BEGUN);
 		NtWaitForSingleObject(made.process, 0, NULL);

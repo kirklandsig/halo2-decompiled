@@ -42,7 +42,7 @@
 #include <unistd.h>
 #endif
 
-#include "graphics.h"
+#include "graphics_shapes.h"
 
 #define PORT_CODE_NAME "halo2 port code\n"
 #define PORT_CODE_VERSION 1u

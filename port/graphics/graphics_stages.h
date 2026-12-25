@@ -23,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <emmintrin.h>
-#include "graphics.h"
+#include "graphics_target.h"
 
 /* the forms of eight pixels that this processor may have: with AVX2, and by
    halves */

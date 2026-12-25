@@ -64,15 +64,19 @@ static int server_library(void)
 	return 0;
 }
 
-/* A device is the library's stream. A stream ends for good when the sound
-   server does (it is started anew, or the user signs out of it), so one
-   that failed is let go and asked for again every DEVICE_AGAIN blocks */
+/* A device is the library's stream. The headset's own thread asks for it, the
+   first time too: a server that does not answer, or a wireless headset that
+   changes over to its microphone, holds an open up for seconds or for ever,
+   and the game's thread must not wait for that. A stream ends for good when
+   the sound server does (it is started anew, or the user signs out of it), so
+   one that failed is let go and asked for again every DEVICE_AGAIN blocks */
 #define DEVICE_AGAIN (2000 / BLOCK_MILLISECONDS)
 
 struct port_voice_device
 {
 	struct pa_simple *stream;
 	int record;
+	int tried;                   /* a stream has been asked for */
 	int waited;                  /* blocks without a stream since the last try */
 	int told;                    /* port_voice_device_tell's */
 	const char *what;
@@ -94,9 +98,6 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 		return NULL;
 	device->record = record;
 	device->what = what;
-	device->stream = device_stream(device);
-	if (!device->stream)
-		port_voice_device_tell(record, port_voice_device_missing, &device->told);
 	return device;
 }
 
@@ -104,11 +105,15 @@ struct port_voice_device *port_voice_device_open(int record, const char *what)
 static int device_ready(struct port_voice_device *device)
 {
 	const struct timespec block = { 0, BLOCK_MILLISECONDS * 1000000L };
-	if (!device->stream && ++device->waited >= DEVICE_AGAIN)
+	if (!device->stream && (!device->tried || ++device->waited >= DEVICE_AGAIN))
 	{
+		int first = !device->tried;
+		device->tried = 1;
 		device->waited = 0;
 		device->stream = device_stream(device);
-		if (device->stream)
+		if (first && !device->stream)
+			port_voice_device_tell(device->record, port_voice_device_missing, &device->told);
+		else if (!first && device->stream)
 			port_voice_device_tell(device->record, port_voice_device_back, &device->told);
 	}
 	if (device->stream)

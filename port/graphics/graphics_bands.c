@@ -29,7 +29,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
 #include "graphics_queue.h"
 
 /* the draws in flight at once, a power of two (HALO2_PORT_RASTER_FLIGHT, 8 to

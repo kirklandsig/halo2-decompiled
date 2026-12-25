@@ -13,7 +13,7 @@ import collections
 import math
 import struct
 
-from winplay.driver_rules import goal_now, step_at
+from winplay.driver_rules import Rule, goal_now, step_at
 
 WEAPON, GRENADE = 2, 3          # an object's kind in the list of objects, of which so many are read
 LIST_MOST = 2048
@@ -82,24 +82,6 @@ def left_in(raw, make):
     spare, loaded = struct.unpack_from("<2h", raw, COUNTS)
     spent, = struct.unpack_from("<f", raw, SPENT)
     return int(100 * (1.0 - min(max(spent, 0.0), 1.0)) + 0.5) if make["charged"] else max(spare, 0) + max(loaded, 0)
-
-
-def counted(names, kinds):
-    """The driver's own count of the rounds the unit has, without the numbers that mean nothing: those of a weapon that fires
-    from a charge, and a blade's charge."""
-    own = names["rounds"]
-
-    def rounds(reads, *more):
-        less = {}
-        for i in range(4):
-            _, both, spent = names["weapon_specs"](i)
-            make = kinds.get(reads.get(names["magazine_specs"](i)[0]))
-            if make and not make["gun"]:
-                less.update({both: 0, spent: 1.0})
-            elif names["charged"](reads, i):
-                less[both] = 0
-        return own(collections.ChainMap(less, reads) if less else reads, *more)
-    return rounds
 
 
 def loose(driver, pool, sort, size):
@@ -195,27 +177,21 @@ def since_when(s, key, handle, tick):
     return since[1]
 
 
-class Arms:
+class Arms(Rule):
     """The driver's look round, its trigger, and its fights with armoured enemies."""
 
     USES = ("actors", "calm", "dry", "enemy", "fight", "later_go", "later_level", "later_safe", "later_sample", "later_walk", "log",
-            "memory", "middle_of_actor", "pull_ticks", "push", "restored", "run_for", "send", "shield", "single", "take", "throw",
-            "trigger", "where")
-    NEEDS = ("ARMOURED", "HELD", "POOL", "VOLUMES", "charged", "magazine_specs", "rounds", "weapon_specs")
-
-    @classmethod
-    def begin(cls, names):
-        """The driver's count of rounds goes by the weapons' kinds from here on."""
-        if "weapon_kinds" not in names:
-            names["weapon_kinds"] = {}          # (the definitions of the level that is played, by their numbers)
-            names["rounds"] = counted(names, names["weapon_kinds"])
-        return True
+            "memory", "middle_of_actor", "pull_ticks", "push", "restored", "rounds_now", "run_for", "send", "shield", "single",
+            "take", "throw", "trigger", "where")
+    NEEDS = ("levels.ARMOURED", "watches.HELD", "watches.POOL", "watches.VOLUMES", "watches.charged", "watches.magazine_specs",
+             "watches.weapon_specs")
+    WATCHES = (TABLE,)
 
     # ---- the looks
 
     def weapon_kind(self, reads, kind):
         """made(), each kind of a level read once."""
-        kinds, level = self.module_names["weapon_kinds"], reads.get(self.module_names["VOLUMES"])
+        kinds, level = self.s.setdefault("weapon_kinds", {}), reads.get(self.parts.watches.VOLUMES)
         if kinds.get("level") != level:
             kinds.clear()
             kinds["level"] = level
@@ -223,8 +199,13 @@ class Arms:
             kinds[kind] = made(self, reads, kind)
         return kinds[kind]
 
+    def carried_kind(self, reads, i):
+        """The same for the weapon I of the four a unit can carry, or None."""
+        kind = reads.get(self.parts.watches.magazine_specs(i)[0])
+        return self.weapon_kind(reads, kind) if isinstance(kind, int) else None
+
     def weapons_about(self, reads):
-        return lying(self, reads.get(self.module_names["POOL"]), lambda kind: self.weapon_kind(reads, kind))
+        return lying(self, reads.get(self.parts.watches.POOL), lambda kind: self.weapon_kind(reads, kind))
 
     def looks_again(self, key, tick):
         """Whether it is time for another look round."""
@@ -234,12 +215,11 @@ class Arms:
         return True
 
     def actors(self, seconds, tick, reads, pos, fw):
-        s, names = self.s, self.module_names
-        kinds = [reads.get(names["magazine_specs"](i)[0]) for i in range(4)]
-        kinds, slot = [self.weapon_kind(reads, k) if isinstance(k, int) else None for k in kinds], reads.get(names["HELD"])
+        s, watches = self.s, self.parts.watches
+        kinds, slot = [self.carried_kind(reads, i) for i in range(4)], reads.get(watches.HELD)
         s["make"] = kinds[slot & 0xff] if isinstance(slot, int) and slot & 0xff < 4 else None
         got = super().actors(seconds, tick, reads, pos, fw)
-        if not s.get("later") and reads.get(names["VOLUMES"]) in EARLY and not any(s.get("rounds") or (1,)) and \
+        if not s.get("later") and reads.get(watches.VOLUMES) in EARLY and not any(s.get("rounds") or (1,)) and \
                 not s.get("take") and self.looks_again("looked_round", tick):
             went = s.setdefault("loose_went", {})
             s["loose_near"] = [w for w in self.weapons_about(reads) if w[2] >= LEAST and not lately(went, w[0], tick) and
@@ -285,7 +265,7 @@ class Arms:
             s["bomb"] = None
         elif self.looks_again("bombs_looked", tick):
             went, was = s.setdefault("bombs_went", {}), s.get("bomb")
-            near = [g[:2] for g in loose(self, reads.get(self.module_names["POOL"]), GRENADE, PLACE + 12)
+            near = [g[:2] for g in loose(self, reads.get(self.parts.watches.POOL), GRENADE, PLACE + 12)
                     if beside(g[1], pos) and not lately(went, g[0], tick)]
             g = s["bomb"] = min(near, key=lambda g: math.dist(g[1], pos), default=None)
             if g and (not was or was[0] != g[0]):
@@ -294,21 +274,33 @@ class Arms:
 
     # ---- the weapon in hand
 
+    def rounds_now(self, reads, blade=None):
+        # (without the numbers that mean nothing: the rounds of a weapon that fires from a charge, and a blade's charge)
+        watches, nothing = self.parts.watches, {}
+        for i in range(4):
+            _, both, spent = watches.weapon_specs(i)
+            kind = self.carried_kind(reads, i)
+            if kind and not kind["gun"]:
+                nothing.update({both: 0, spent: 1.0})
+            elif watches.charged(reads, i):
+                nothing[both] = 0
+        return super().rounds_now(collections.ChainMap(nothing, reads) if nothing else reads, blade)
+
     def single(self):
         # (the driver tells it by the rounds that go in two long holds of the trigger, for each weapon it picks up anew)
         kind = self.s.get("make")
         return kind["once"] if kind else super().single()
-
-    def pull_ticks(self):
-        # (held down until the weapon can fire again, then let go: a pull that comes too early waits, one let go is lost)
-        kind = self.s.get("make")
-        return (kind["pull"], kind["pull"] - PULL_UP) if kind and kind["once"] else super().pull_ticks()
 
     def trigger(self, f, tick, fire):
         if self.dry():
             self.s["trigger"] = False
             return [(0, "up right-trigger")]
         return super().trigger(f, tick, fire)
+
+    def pull_ticks(self):
+        # (held down until the weapon can fire again, then let go: a pull that comes too early waits, one let go is lost)
+        kind = self.s.get("make")
+        return (kind["pull"], kind["pull"] - PULL_UP) if kind and kind["once"] else super().pull_ticks()
 
     def dry(self):
         # (the driver takes one it has just picked up for loaded until ten bursts did nothing; what is left in it is read)
@@ -396,7 +388,7 @@ class Arms:
         unhurt = s.setdefault("unhurt", {})
         for k in [k for k, v in unhurt.items() if not 0 <= tick - v["t"] < PAST]:
             del unhurt[k]                       # (long ago, or the level was set back since)
-        hard, goal, known = s.setdefault("armoured", set()), goal_now(self), self.module_names["ARMOURED"]
+        hard, goal, known = s.setdefault("armoured", set()), goal_now(self), self.parts.levels.ARMOURED
         self.note_armoured(tick, goal, around or ())
         if self.dry():
             s["actors"] = [a for a in around or () if a[1] not in hard and unhurt.get(a[0], {}).get("n", 0) < BLOWS]
@@ -428,7 +420,7 @@ class Arms:
         """The squads found armoured stay so for the level, and are put into the driver's own table of those it does not go
         up to, which it keeps by goal. One of which more than a pair is there, or that has come to harm, is not armoured
         after all: blows had only missed it."""
-        s, known = self.s, self.module_names["ARMOURED"]
+        s, known = self.s, self.parts.levels.ARMOURED
         hard, marks, was = s["armoured"], s.setdefault("armoured_at", set()), s.get("hard_left", {})
         left = s["hard_left"] = dict((a[0], a[5]) for a in around if a[1] in hard and len(a) > 5 and a[5] is not None)
         for squad in [q for q in hard if sum(a[1] == q for a in around) > PAIR or any(

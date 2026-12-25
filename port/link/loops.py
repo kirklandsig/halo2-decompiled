@@ -227,69 +227,77 @@ def condition(mnemonic, stem):
     return CONDITIONS.get(c)
 
 
-def step(state, mnemonic, operands, reads):
+ARITHMETIC = {"add": lambda x, y: x + y, "inc": lambda x, y: x + y, "sub": lambda x, y: x - y, "dec": lambda x, y: x - y,
+              "and": lambda x, y: x & y, "or": lambda x, y: x | y, "xor": lambda x, y: x ^ y}
+NOTHING_DONE = ("nop", "pause", "endbr", "fwait", "lfence", "mfence", "sfence")
+
+
+def step(state, m, ops, reads):
     """Carries out one instruction that is no jump. A conditional move or a
     condition taken as a value is the caller's (it may go both ways)."""
-    m, ops = mnemonic, operands
-    if m.startswith(("nop", "pause", "endbr", "fwait", "lfence", "mfence", "sfence")) or \
-            (m in ("xchg", "lea") and len(ops) == 2 and ops[0].strip("()") == ops[1]):
+    two, mask = len(ops) == 2, operand_mask(m, ops)
+    base = m[:-1] if m[-1:] in "bwl" and m[:-1] in ARITHMETIC else m
+    if m.startswith(NOTHING_DONE) or (m in ("xchg", "lea") and two and ops[0].strip("()") == ops[1]):
         return
-    mask = operand_mask(m, ops)
-    if m.startswith(("cmp", "test")) and len(ops) == 2 and not m.startswith("cmpxchg"):
-        state.flags = (("cmp" if m[0] == "c" else "test"), read(state, ops[0], reads, mask),
-                       read(state, ops[1], reads, mask), mask)
-        return
-    if m.startswith(("ucomis", "comis")) and len(ops) == 2:
+    if two and m.startswith(("cmp", "test")) and not m.startswith("cmpxchg"):
+        state.flags = (("cmp" if m[0] == "c" else "test"), read(state, ops[0], reads, mask), read(state, ops[1], reads, mask), mask)
+    elif two and m.startswith(("ucomis", "comis")):
         state.flags = (m, read(state, ops[0], reads), read(state, ops[1], reads), 0)
-        return
-    if m.startswith("mov") and len(ops) == 2 and not m.startswith(("movs ", "movsl ")):
-        value = read(state, ops[0], reads, mask)
-        if m.startswith(("movz", "movs")) and len(m) == 6 and m[:4] in ("movz", "movs"):       # movzbl, movswl
-            size = 0xff if m[4] == "b" else 0xffff
-            if number(value) is not None:
-                value = ("n", (signed(number(value) & size, size) if m[3] == "s" else number(value) & size)
-                         & 0xffffffff)
-            else:
-                value = make(m, value)
-        write(state, ops[1], value)
-        return
-    if m.startswith("lea") and len(ops) == 2:
-        place = address(state, ops[0])
-        if place is None:
-            raise GiveUp()
-        if not place[4]:
-            write(state, ops[1], ("n", place[3]))
-        elif place[3] == 0 and len(place[4]) == 1 and place[4][0][1] == 1:
-            write(state, ops[1], place[4][0][0])
-        else:
-            write(state, ops[1], make("lea", place[2:]) if place[1] == 1 else
-                  ("op", place[1], "lea", place[2:]))
-        return
-    if m.startswith(("xor", "sub", "pxor")) and len(ops) == 2 and ops[0] == ops[1]:
+    elif two and m.startswith("mov"):
+        write(state, ops[1], moved(m, read(state, ops[0], reads, mask)))
+    elif two and m.startswith("lea"):
+        write(state, ops[1], address_value(address(state, ops[0])))
+    elif two and m.startswith(("xor", "sub", "pxor")) and ops[0] == ops[1]:
         write(state, ops[1], ("n", 0))
         state.flags = ("cmp", ("n", 0), ("n", 0), 0xffffffff)
-        return
-    base = m[:-1] if m[-1:] in "bwl" and m[:-1] in ("add", "sub", "and", "or", "xor", "inc", "dec") else m
-    if base in ("add", "sub", "and", "or", "xor", "inc", "dec") and ops:
-        b = ("n", 1) if len(ops) == 1 else read(state, ops[0], reads, mask)
-        a = read(state, ops[-1], reads, mask)
-        x, y = number(a), number(b)
-        if x is not None and y is not None:
-            r = ("n", {"add": x + y, "inc": x + y, "sub": x - y, "dec": x - y, "and": x & y, "or": x | y,
-                       "xor": x ^ y}[base] & mask)
-        elif base in ("and", "or") and a[0] == "op" and a[2:4] == (base, b):
-            r = a                                       # the same bits set or kept again
-        else:
-            r = make(base, b, a)
-        write(state, ops[-1], r)
-        state.flags = ("cmp", ("n", 0), r, mask)
-        return
-    # anything else (the rest of the integer and all of the floating-point
-    # instructions): what it writes is built from what it reads and held
-    parts = [read(state, o, reads) for o in ops]
-    grown = make(m, *(parts or [state.regs.get("other", ("in", "other"))]))
+    elif ops and base in ARITHMETIC:
+        by = ("n", 1) if len(ops) == 1 else read(state, ops[0], reads, mask)
+        result = arithmetic(base, read(state, ops[-1], reads, mask), by, mask)
+        write(state, ops[-1], result)
+        state.flags = ("cmp", ("n", 0), result, mask)
+    else:
+        step_unknown(state, m, ops, reads)
+
+
+def moved(m, value):
+    """What a move writes: movzbl, movswl and their like make a value of 1 or
+    2 bytes a whole one."""
+    if len(m) != 6 or m[:4] not in ("movz", "movs"):
+        return value
+    if number(value) is None:
+        return make(m, value)
+    size = 0xff if m[4] == "b" else 0xffff
+    low = number(value) & size
+    return ("n", (signed(low, size) if m[3] == "s" else low) & 0xffffffff)
+
+
+def address_value(place):
+    """The value that lea makes of a place."""
+    if place is None:
+        raise GiveUp()
+    total, terms = place[3], place[4]
+    if not terms:
+        return ("n", total)
+    if total == 0 and len(terms) == 1 and terms[0][1] == 1:
+        return terms[0][0]
+    return make("lea", place[2:]) if place[1] == 1 else ("op", place[1], "lea", place[2:])
+
+
+def arithmetic(name, a, b, mask):
+    if number(a) is not None and number(b) is not None:
+        return ("n", ARITHMETIC[name](number(a), number(b)) & mask)
+    if name in ("and", "or") and a[0] == "op" and a[2:4] == (name, b):
+        return a                                        # the same bits set or kept again
+    return make(name, b, a)
+
+
+def step_unknown(state, m, ops, reads):
+    """The rest of the integer and all of the floating-point instructions: what
+    one writes is built from what it reads and held."""
+    other = state.regs.get("other", ("in", "other"))
+    grown = make(m, *([read(state, o, reads) for o in ops] or [other]))
     if m.startswith("f") or not ops:                    # the x87 stack, string and one-word instructions
-        state.regs["other"] = make(m, grown, state.regs.get("other", ("in", "other")))
+        state.regs["other"] = make(m, grown, other)
     if m.startswith(("mul", "div", "idiv")) or (m.startswith("imul") and len(ops) == 1) or m in ("cltd", "cwtl", "cdq"):
         held = make(m, grown, state.reg("eax"), state.reg("edx"))
         state.set_reg("eax", held)
@@ -347,85 +355,89 @@ def registers_written(m, ops):
     return out
 
 
-def walk(code, succ, loop, entry):
-    """Follows the loop from one entry. "endless", "wait" or None, and whether
-    the walk stopped at its bound."""
-    inside = set(loop)
-    found, gave_up, steps = None, False, 0
-    # each item: the place, the state, and the path: (place, state's key, reads, tests since)
-    start = State()
-    start.regs.update(constants_before(code, loop))
-    pending = [(entry, start, ())]
-    seen = set()
-    while pending:
-        at, state, path = pending.pop()
-        while True:
-            if at not in inside:
-                break
-            steps += 1
-            if steps > MAX_STEPS:
-                return found, True
-            address_, m, ops = code[at]
-            if len(succ[at]) != 1 or at == entry or at in JOINS.get(id(code), ()):
-                key = (at, state.key())
-                for i, (k, r, t) in enumerate(path):
-                    if k == key:
-                        reads = set().union(*[p[1] for p in path[i:]])
-                        tests = [x for p in path[i:] for x in p[2]]
-                        kind = "wait" if any(mentions(x, reads) for x in tests) else "endless"
-                        if kind == "endless" or found is None:
-                            found = kind
+class Walk:
+    """One loop followed from one entry. found: "endless", "wait" or None;
+    gave_up: whether a value grew or the bound of steps was met. joins: the
+    places that more than one other leads to."""
+
+    def __init__(self, code, succ, joins, loop, entry):
+        self.code, self.succ, self.joins, self.inside, self.entry = code, succ, joins, set(loop), entry
+        self.found, self.gave_up = None, False
+        start = State()
+        start.regs.update(constants_before(code, loop))
+        # each a place, the state there, and the path to it: (a place and its state's key, the reads and the tests since)
+        self.pending, self.seen = [(entry, start, ())], set()
+
+    def run(self):
+        steps = 0
+        while self.pending:
+            at, state, path = self.pending.pop()
+            while at in self.inside:
+                steps += 1
+                if steps > MAX_STEPS:
+                    self.gave_up = True
+                    return self
+                if len(self.succ[at]) != 1 or at == self.entry or at in self.joins:
+                    path = self.arrive(at, state, path)
+                    if path is None:
                         break
-                else:
-                    whole = (key, frozenset(state.went.items()))
-                    if whole in seen:
-                        break
-                    seen.add(whole)
-                    path = path + ((key, set(), []),)
-                    i = None
-                if i is not None:
+                try:
+                    at = self.follow(at, state, path)
+                except GiveUp:
+                    self.gave_up = True
                     break
-            reads, tests = path[-1][1], path[-1][2]
-            try:
-                if m.startswith("j"):
-                    if m == "jmp":
-                        at = succ[at][0] if succ[at] else -1
-                        continue
-                    cond = condition(m, "j")
-                    if cond is None or len(succ[at]) < 2:
-                        raise GiveUp()
-                    ways = choose(state, cond)
-                    tests.append(state.flags)
-                    target, after = succ[at]
-                    nexts = [(target if w == cond[1] else after, w) for w in ways]
-                    if len(nexts) == 2:
-                        other = State(state)
-                        other.went[(state.flags, cond[0])] = nexts[1][1]
-                        pending.append((nexts[1][0], other, tuple((k, set(r), list(t)) for k, r, t in path)))
-                        state.went[(state.flags, cond[0])] = nexts[0][1]
-                    at = nexts[0][0]
-                    continue
-                if m.startswith(("set", "cmov")):
-                    cond = condition(m, "set" if m[0] == "s" else "cmov")
-                    if cond is None:
-                        raise GiveUp()
-                    ways = choose(state, cond)
-                    tests.append(state.flags)
-                    for w in ways[1:]:
-                        other = State(state)
-                        other.went[(state.flags, cond[0])] = w
-                        take(other, m, ops, w == cond[1], reads)
-                        pending.append((at + 1, other, tuple((k, set(r), list(t)) for k, r, t in path)))
-                    if len(ways) == 2:
-                        state.went[(state.flags, cond[0])] = ways[0]
-                    take(state, m, ops, ways[0] == cond[1], reads)
-                else:
-                    step(state, m, ops, reads)
-            except GiveUp:
-                gave_up = True
-                break
-            at = succ[at][0] if succ[at] else -1
-    return found, gave_up and found is None
+        self.gave_up = self.gave_up and self.found is None
+        return self
+
+    def arrive(self, at, state, path):
+        """The path with this place on it; None where the walk ends here: it was
+        here with every value as it is now, on this path or on another."""
+        key = (at, state.key())
+        for i, (before, _, _) in enumerate(path):
+            if before == key:
+                reads = set().union(*[reads for _, reads, _ in path[i:]])
+                waits = any(mentions(test, reads) for _, _, tests in path[i:] for test in tests)
+                if not waits or self.found is None:
+                    self.found = "wait" if waits else "endless"
+                return None
+        whole = (key, frozenset(state.went.items()))
+        if whole in self.seen:
+            return None
+        self.seen.add(whole)
+        return path + ((key, set(), []),)
+
+    def follow(self, at, state, path):
+        """Carries out the instruction at a place; the place after it."""
+        _, m, ops = self.code[at]
+        _, reads, tests = path[-1]
+        after = self.succ[at]
+        if m.startswith("j") and m != "jmp":
+            if len(after) < 2:
+                raise GiveUp()
+            return self.decide(state, condition(m, "j"), path, lambda state, yes: after[0] if yes else after[1])
+        if m.startswith(("set", "cmov")):
+            def taken(state, yes):
+                take(state, m, ops, yes, reads)
+                return at + 1
+            self.decide(state, condition(m, "set" if m[0] == "s" else "cmov"), path, taken)
+        elif m != "jmp":
+            step(state, m, ops, reads)
+        return after[0] if after else -1
+
+    def decide(self, state, cond, path, go):
+        """Goes one way of a condition, and leaves the other for later where it may
+        go both. go(state, whether the condition holds) gives the place after."""
+        if cond is None:
+            raise GiveUp()
+        test, sense = cond
+        ways, asked = choose(state, cond), (state.flags, test)
+        path[-1][2].append(state.flags)
+        if len(ways) == 2:
+            other = State(state)
+            other.went[asked] = ways[1]
+            self.pending.append((go(other, ways[1] == sense), other, tuple((k, set(r), list(t)) for k, r, t in path)))
+            state.went[asked] = ways[0]
+        return go(state, ways[0] == sense)
 
 
 def take(state, mnemonic, ops, yes, reads):
@@ -442,9 +454,6 @@ def choose(state, cond):
     if known is None:
         known = state.went.get((state.flags, cond[0]))
     return [True, False] if known is None else [bool(known)]
-
-
-JOINS = {}
 
 
 def components(succ):
@@ -509,8 +518,7 @@ def function_loops(name, code):
     for i, ss in enumerate(succ):
         for s in ss:
             before[s].append(i)
-    JOINS.clear()
-    JOINS[id(code)] = set(i for i, b in enumerate(before) if len(b) > 1)
+    joins = set(i for i, b in enumerate(before) if len(b) > 1)
     for loop in parts:
         if sum(1 for i in loop if not code[i][1].startswith("nop")) > MAX_LOOP:
             continue
@@ -521,10 +529,10 @@ def function_loops(name, code):
                    code[i - 1][1].startswith("call")]
         kind = None
         for e in (entries or loop[:1]):
-            k, g = walk(code, succ, loop, e)
-            gave_up += g
-            if k == "endless" or (k and kind is None):
-                kind = k
+            walk = Walk(code, succ, joins, loop, e).run()
+            gave_up += walk.gave_up
+            if walk.found == "endless" or (walk.found and kind is None):
+                kind = walk.found
         if kind:
             rows.append((kind, name, code[loop[0]][0], len(loop),
                          " | ".join((code[i][1] + " " + ",".join(code[i][2])).strip() for i in loop[:16])))

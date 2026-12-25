@@ -4,7 +4,7 @@
 #include <pthread.h>
 #include <stdio.h>
 
-#include "graphics.h"
+#include "graphics_core.h"
 
 /* the kinds of messages kept (the device has about 60) */
 #define PORT_NOTES_MOST 128

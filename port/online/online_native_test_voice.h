@@ -193,6 +193,24 @@ static void voice_speakers_run_dry(XHVEngine *engine)
 	engine->SetPlaybackPriority(talker, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1);
 }
 
+/* frames whose numbers leave as many out as a run may: each number that is
+   given up costs the decoder what a frame does */
+static void voice_flood_of_gaps(XHVEngine *engine)
+{
+	XUID talker = test_talker(13);
+	engine->RegisterRemoteTalker(talker);
+	unsigned int began = port_net_milliseconds(), before = port_voice_speakers_fed(13);
+	for (int i = 0; i < 2000; i++)
+	{
+		BYTE frame[10] = { (BYTE)(31 * i), 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+		engine->SubmitIncomingVoicePacket(talker, frame, sizeof(frame));
+	}
+	unsigned int took = port_net_milliseconds() - began, decoded = port_voice_speakers_fed(13) - before;
+	printf("note: 2,000 voice frames with 30 numbers left out before each: %u decoded in %u ms\n", decoded, took);
+	check(decoded >= 512 && decoded <= 512 + took / 20 + 1, "voice flood: numbers left out count as the frames they stand for");
+	engine->UnregisterRemoteTalker(talker);
+}
+
 /* a member of the game that sends speech faster than anyone can talk, and
    frames made to spoil the decoder */
 static void voice_flood(XHVEngine *engine)
@@ -760,6 +778,7 @@ static void voice(void)
 	voice_order(engine);
 	voice_headset_changes(engine);
 	voice_flood(engine);
+	voice_flood_of_gaps(engine);
 	voice_mail(engine);
 	check(engine->Release() == 0, "voice: release");
 

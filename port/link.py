@@ -30,6 +30,7 @@ from linker.commands import (
     GAME_OPT_FLAGS, MEMBER_TABLES_DEFINE, MEMBER_TABLES_FILE, PORT_C_FLAGS, folder_c_command, game_command, load_probe
 )
 from linker.common import find_tool
+from linker.leftovers import other_files
 from linker.port_files import port_link_files, port_object_stem
 from linker.runtime_calls import WORK_COUNTER, WORK_ENTRY, sound_work_call
 from linker.sample_report import write_samples

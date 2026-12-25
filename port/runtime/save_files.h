@@ -54,6 +54,6 @@ int port_save_release_room(struct port_file *file);
 int port_side_finish(struct port_file *file, int error);
 void port_side_forget(struct port_file *file);
 void port_save_file_end(struct port_file *file, int error);
-void port_save_remove_whole(const char *host_path);
+void port_save_remove_waiting(const char *host_path);
 
 #endif

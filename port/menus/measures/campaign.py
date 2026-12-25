@@ -1,0 +1,207 @@
+"""Steps in the campaign: its scenes, its own saves, and a level left and gone on with."""
+import math
+import struct
+import zlib
+
+from measures.game import CAMPAIGN, STATE_AT
+from measures.layout import (
+    DIFFICULTY, LANGUAGE, MAP_GLOBALS, MAP_LANGUAGE, MAP_NAME, PROFILE, PROFILE_SIZE, STORE, STORE_SAVED,
+    STORE_TIME, TICKS)
+from measures.profile import read_profile
+from measures.walking import explore, feet
+from runner.facts import GAME_OPTIONS
+from runner.memory import read_block, read_word
+from runner.session import PLAYER_SLOTS, SLOT_SIZE
+
+# the campaign's subtitles: the line that is on (cutscene_draw_subtitle draws it), and how the last text on the screen
+# was drawn (SCENE_AT: a scene runs)
+LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
+# (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
+LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
+
+
+def campaign_state(mem, address):
+    """(the level's name as a number, the difficulty, whether a save is there, the save's tick), or None outside a
+    campaign."""
+    options, store = read_word(mem, address(GAME_OPTIONS)), address(STORE)
+    if not options or read_word(mem, options + STATE_AT) != CAMPAIGN:
+        return None
+    name, difficulty = read_block(mem, options + MAP_NAME, 64), read_block(mem, options + DIFFICULTY, 2)
+    saved, at = read_block(mem, store and store + STORE_SAVED, 1), read_block(mem, store and store + STORE_TIME, 4)
+    if None in (name, difficulty, saved, at):
+        return None
+    return zlib.crc32(name.split(b"\0")[0]), struct.unpack("<h", difficulty)[0], bool(saved[0]), struct.unpack(
+        "<i", at)[0]
+
+
+def saved_at(state):
+    """The tick of the level's last save, 0 without one."""
+    return state[3] if state[2] else 0
+
+
+def remember(kept, state, tick):
+    """Keeps where a level stands, for the steps that go back to it: its save's tick, and the TICK it is at."""
+    kept.update(map=state[0], difficulty=state[1], save=saved_at(state), tick=tick, saved=state[2])
+
+
+def spoken_lines(probe, _):
+    """{campaign subtitles}: a scene's spoken lines are drawn, or not, as the players' profiles say
+    (cutscene_subtitles_are_wanted)."""
+    asked = []
+    for pad in range(4):
+        raw = read_block(probe.mem, probe.at(PLAYER_SLOTS) + pad * SLOT_SIZE, PROFILE + PROFILE_SIZE)
+        if raw and raw[0] & 0x10:              # (signed in)
+            asked.append(read_profile(raw[PROFILE:])["subtitles"])
+    language = read_word(probe.mem, probe.at(LANGUAGE))
+    spoken = read_word(probe.mem, (read_word(probe.mem, probe.at(MAP_GLOBALS)) or 0) + MAP_LANGUAGE)
+    wanted = 1 in asked or 0 in asked and language != (spoken if spoken is not None and spoken < 9 else 0)
+    lines, drawn, most = {}, 0, probe.now + 120
+    while probe.now < most and (len(lines) < 3 or sum(lines.values()) < 40):
+        yield lambda: True
+        line = read_word(probe.mem, (read_word(probe.mem, probe.at(LINE)) or 0) + LINE_AT)
+        if line:
+            lines[line] = lines.get(line, 0) + 1
+            raw = read_block(probe.mem, probe.at(TEXT), TEXT_SIZE)
+            font, _, _, side = struct.unpack_from("<4i", raw)
+            drawn += (font, side) == (9, 2) and math.dist(struct.unpack_from("<4f", raw, 16)[1:], LINE_COLOUR) < 0.02
+    looks = sum(lines.values())
+    probe.said([("subtitles", "the profiles' setting at %s: %s" %
+                              (" and ".join(map(str, asked)), "shown" if wanted else "not shown"),
+                 "%d lines spoken, drawn in %d of %d looks" % (len(lines), drawn, looks),
+                 bool(lines) and (drawn > looks // 2 if wanted else drawn == 0))])
+
+
+def scene_skipped(probe, _):
+    """{campaign skips}: A is pressed until the scene is left out: the level stands where it was before the scene, or
+    another level runs. (A puts the level back to the save its script made as the scene began, and the script then
+    leaves the scene out; a level that is one scene gives way to the next, once that is copied:
+    players_clear_storage_references's part on the skip, 0x163b60.)"""
+    kept, began, least, most, quiet, ran = probe.kept, probe.tick, probe.tick, probe.now + 230, None, False
+
+    def another():
+        state = campaign_state(probe.mem, probe.at)
+        return state is not None and state[0] != kept.get("map")
+
+    def scene():
+        raw = read_block(probe.mem, (read_word(probe.mem, probe.at(LINE)) or 0) + SCENE_AT, 1)
+        return bool(raw and raw[0])
+    while not another() and probe.now < most and (quiet is None or probe.now < quiet + 3):
+        if scene():
+            ran, quiet = True, None
+            probe.pad_line("tap a-button")
+        elif quiet is None:
+            quiet = probe.now
+        yield lambda at=probe.now: another() or probe.now > at + (2 if quiet is None else 0.2)
+        least = min(least, probe.tick if probe.tick is not None else least)
+    gone, state = another(), campaign_state(probe.mem, probe.at)
+    # (the save {campaign checkpoint} counts from)
+    kept["scene"] = (state[0], saved_at(state)) if state else None
+    probe.said([("the opening scene", "A goes past it", "asked from tick %s; %s, at tick %s" % (
+        began, "another level runs" if gone else "no scene ran" if not ran else "the scene still runs" if quiet is None
+        else "the same level goes on without it", probe.tick), gone or ran and quiet is not None and least < began)])
+
+
+def checkpoint_made(probe, _):
+    """{campaign checkpoint}: the player walks through the level until its own script makes a save, or has made one
+    since the opening scene was left out."""
+    kept, state = probe.kept, campaign_state(probe.mem, probe.at)
+    first, most, scene = saved_at(state) if state else 0, probe.now + 220, kept.pop("scene", None)
+    if state and scene and scene[0] == state[0]:
+        first = scene[1]                    # (the level may have made its save since its opening scene)
+    kept.update(map=state and state[0], difficulty=state and state[1])
+
+    def made():
+        now = campaign_state(probe.mem, probe.at)
+        return now is not None and probe.tick is not None and now[2] and now[3] != first and now[3] <= probe.tick
+    yield from explore(probe, made, most)
+    state = campaign_state(probe.mem, probe.at)
+    if state is None:
+        probe.said([("a checkpoint", "the level saves by itself", "no level runs", False)])
+        return
+    remember(kept, state, probe.tick)
+    kept["left"] = dict(kept)
+    probe.said([("a checkpoint", "the level saves by itself",
+                 "a save at tick %d, before it %s" % (state[3], "one at %d" % first if first else "none") if made()
+                 else "none in %.0f s" % (220 - (most - probe.now)),
+                 made())])
+
+
+def level_runs(probe):
+    """Waits until a level runs; the second at which that takes too long."""
+    most = probe.now + 200
+    yield lambda: campaign_state(probe.mem, probe.at) is not None and probe.tick is not None or probe.now > most
+    return most
+
+
+def level_plays(probe, difficulty):
+    """{campaign plays N}: a level runs at difficulty N (0 to 3), and is remembered."""
+    yield from level_runs(probe)
+    state = campaign_state(probe.mem, probe.at)
+    remember(probe.kept, state, probe.tick)
+    probe.said([("difficulty", difficulty, str(state[1]), str(state[1]) == difficulty)])
+
+
+def level_walked(probe, _):
+    """{campaign walk}: the player walks for a while, and where the level stands is remembered."""
+    yield from level_runs(probe)
+    stick = feet(probe)[0]["ahead"][0]
+    probe.pad_line("stick %s 0 1" % stick)
+    yield probe.ticks(60)
+    probe.pad_line("stick %s 0 0" % stick)
+    yield probe.ticks(5)
+    remember(probe.kept, campaign_state(probe.mem, probe.at), probe.tick)
+    probe.kept["left"] = dict(probe.kept)
+    probe.said([("a walk", "the time goes on", "tick %d" % probe.tick, True)])
+
+
+def level_past_its_save(probe, _):
+    """{campaign saved}: waits until the time has gone on past the level's last save (game_state_write_next_copy made
+    it), or without one past the level's beginning, and remembers both."""
+    most = yield from level_runs(probe)
+    yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + 150 or probe.now > most
+    state = campaign_state(probe.mem, probe.at)
+    remember(probe.kept, state, probe.tick)
+    probe.kept["left"] = dict(probe.kept)
+    probe.said([("the time", "five seconds past the last save",
+                 "tick %d, %s" % (probe.tick, "a save at %d" % state[3] if state[2] else "no save yet in this level"),
+                 probe.tick > saved_at(state) + 150)])
+
+
+def level_goes_back(probe, what):
+    """{campaign reverted}: the level stands at its last save again; {campaign restarted}: it began again; {campaign
+    resumed}: the level that was left goes on from what was kept."""
+    yield lambda: probe.tick is not None and campaign_state(probe.mem, probe.at) is not None
+    state, tick = campaign_state(probe.mem, probe.at), probe.tick
+    # (another game may have been played since)
+    kept = probe.kept.get("left", probe.kept) if what == "resumed" else probe.kept
+    same, saved = state[0] == kept.get("map") and state[1] == kept.get("difficulty"), kept.get("saved")
+    shows = "tick %d, %s, %s level and difficulty; before it tick %s and %s" % (
+        tick, "a save at %d" % state[3] if state[2] else "no save", "the same" if same else "ANOTHER", kept.get("tick"),
+        "a save at %s" % kept.get("save") if saved else "no save")
+    # (game_state_restore_last_save begins a level without a save again; game_state_save_to_profile keeps the save, or
+    # without one the moment of the pause, some ticks after the look that asked for it, and game_state_load_from_profile
+    # makes a save as it loads that)
+    room, slack = 30 * TICKS, 3 * TICKS
+    if what == "restarted":
+        wants, right = "the level from its beginning", tick < room
+    elif what == "reverted":
+        wants = "the level as its last save has it" if saved else "no save yet: the level from its beginning"
+        back = kept.get("save", 0) if saved else 0
+        right = back <= tick < back + room and (not saved or state[3] == back)
+    else:
+        wants = "the level as its last save has it" if saved else "no save yet: the level as it was left"
+        back = kept.get("save", 0) if saved else kept.get("tick", 0)
+        right = state[2] and back <= state[3] <= back + (0 if saved else slack) and state[3] <= tick < state[3] + room
+    probe.said([(what, wants, shows, same and right)])
+
+
+# the steps of the campaign, by the word after {campaign
+CAMPAIGN_STEPS = {"skips": scene_skipped, "subtitles": spoken_lines, "checkpoint": checkpoint_made,
+                  "plays": level_plays, "walk": level_walked, "saved": level_past_its_save, "reverted": level_goes_back,
+                  "resumed": level_goes_back, "restarted": level_goes_back}
+
+
+def campaign_step(probe, asked):
+    """The measurement {campaign ASKED} asks for."""
+    what, _, which = asked.partition(" ")
+    yield from CAMPAIGN_STEPS[what](probe, what if CAMPAIGN_STEPS[what] is level_goes_back else which)

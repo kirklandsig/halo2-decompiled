@@ -89,7 +89,7 @@ bool port_source_fits(const XNADDR *sender, const unsigned char *source);
 bool port_heard(const XNADDR *sender, const port_net_address *from);
 
 /* the host addresses a datagram goes to: for one machine, and for everybody */
-const int port_way_room = 2 + PORT_NET_OTHERS;
+const int port_way_room = 8;               /* the five a machine names, and some it was heard from */
 const int port_neighbour_room = 32;
 const int port_everybody_room = PORT_NET_WAYS_MAX + port_neighbour_room;
 int port_ways(const XNADDR *address, unsigned game_port, port_net_address *ways);

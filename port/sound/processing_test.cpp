@@ -243,22 +243,21 @@ static LPDIRECTSOUNDBUFFER effect_return(unsigned input, unsigned output)
     return b;
 }
 
-static void reverb()
+/* A room, a source that plays into it, and the source's own settings: each
+   part goes on with what the one before it left. */
+struct room_scene {
+    LPDIRECTSOUNDBUFFER b;
+    DSI3DL2BUFFER e;
+    s_sound_driver_reverb room;
+};
+static short alternating[] = {12000, 0};
+
+/* The room's first returns, and the same with something in the sound's way. */
+static void early_returns(room_scene *scene)
 {
-    WAVEFORMATEX wave = pcm(1);
-    short alternating[] = {12000, 0};
-    LPDIRECTSOUNDBUFFER b = source(&wave, alternating, sizeof(alternating));
-    route_to(b, 10);
-    DSI3DL2BUFFER e = {};
-    e.lDirect = -6400;
-    e.Obstruction.lHFLevel = -6400;
-    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
-    s_sound_driver_reverb room = {};
-    room.decay_time = .2f;
-    room.decay_hf_ratio = 1;
-    room.reverb = -100;
-    room.reflections_delay = .001f;
-    room.hf_reference = 5000;
+    LPDIRECTSOUNDBUFFER b = scene->b;
+    DSI3DL2BUFFER &e = scene->e;
+    s_sound_driver_reverb &room = scene->room;
     load_image();
     sound_driver_set_reverb(9, &room);
     b->Play(0, 0, 0);
@@ -277,7 +276,14 @@ static void reverb()
     b->Play(0, 0, 1);
     render("occluded_wet", 127);
     b->StopEx(0, 0);
+}
 
+/* The late field by itself, then with less diffusion and density. */
+static void late_field(room_scene *scene)
+{
+    LPDIRECTSOUNDBUFFER b = scene->b;
+    DSI3DL2BUFFER &e = scene->e;
+    s_sound_driver_reverb &room = scene->room;
     load_image();
     room.room_hf = 0;
     room.reflections = -100;
@@ -298,6 +304,14 @@ static void reverb()
     sound_driver_set_reverb(9, &room);
     b->Play(0, 0, 0);
     render("diffuse_tail", 24000);
+}
+
+/* A room at its lowest level is off, and one that comes back, or whose image
+   is loaded again, has nothing left of its old sound. */
+static void room_off_and_on(room_scene *scene)
+{
+    LPDIRECTSOUNDBUFFER b = scene->b;
+    s_sound_driver_reverb &room = scene->room;
     room.room = -100;
     sound_driver_set_reverb(9, &room);
     CHECK(test.room_floor, test_effect(9)->I3DL2Reverb.lRoom == -6400);
@@ -312,7 +326,14 @@ static void reverb()
     load_image();
     sound_driver_set_reverb(9, &room);
     render("reloaded_tail", 2300);
+}
 
+/* Two rooms, each with its return to one side, then one return stopped. */
+static void two_rooms(room_scene *scene)
+{
+    LPDIRECTSOUNDBUFFER b = scene->b;
+    DSI3DL2BUFFER &e = scene->e;
+    s_sound_driver_reverb &room = scene->room;
     load_image();
     room.diffusion = room.density = room.reverb_delay = 0;
     room.reflections = 0;
@@ -340,8 +361,15 @@ static void reverb()
     IDirectSoundBuffer_Release(right);
     IDirectSoundBuffer_Release(left);
     IDirectSoundBuffer_Release(send);
-    IDirectSoundBuffer_Release(b);
+}
 
+/* The room's part of a sound three units away. */
+static void room_distance(room_scene *scene)
+{
+    WAVEFORMATEX wave = pcm(1);
+    LPDIRECTSOUNDBUFFER b;
+    DSI3DL2BUFFER &e = scene->e;
+    s_sound_driver_reverb &room = scene->room;
     load_image();
     room.reflections_delay = 0;
     room.room_rolloff = 1;
@@ -358,6 +386,27 @@ static void reverb()
     b->Play(0, 0, 0);
     render("room_distance", 2);
     IDirectSoundBuffer_Release(b);
+}
+
+static void reverb()
+{
+    WAVEFORMATEX wave = pcm(1);
+    room_scene scene = {source(&wave, alternating, sizeof(alternating))};
+    route_to(scene.b, 10);
+    scene.e.lDirect = -6400;
+    scene.e.Obstruction.lHFLevel = -6400;
+    IDirectSoundBuffer_SetI3DL2Source(scene.b, &scene.e, DS3D_IMMEDIATE);
+    scene.room.decay_time = .2f;
+    scene.room.decay_hf_ratio = 1;
+    scene.room.reverb = -100;
+    scene.room.reflections_delay = .001f;
+    scene.room.hf_reference = 5000;
+    early_returns(&scene);
+    late_field(&scene);
+    room_off_and_on(&scene);
+    two_rooms(&scene);
+    IDirectSoundBuffer_Release(scene.b);
+    room_distance(&scene);
 }
 
 /* A sound the game leaves at its own pitch plays at its own rate, whichever of the three it has. */

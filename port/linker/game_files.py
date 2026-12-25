@@ -8,6 +8,7 @@ from .commands import port_c_note
 from .common import ROOT, run, say, stem_of
 from .compiler_errors import first_error
 from .compiles import Compiles, kept_or_built
+from .leftovers import delete_leftovers, game_names, port_names
 from .port_files import build_port_sources, scratch_lines
 from .reuse import (
     MADE_LINE, PROBE_LINE, REFUSED_LINE, command_key, headers_state, made_before, made_of, refused_before,
@@ -77,6 +78,8 @@ def compile_files(link):
     files take as long as many small game files. With nothing of an earlier link here the source's names are read in a process
     beside the compilers, begun before the first thread."""
     args, record = link.args, link.out / SOURCE_RECORD
+    delete_leftovers(link.out / "obj", game_names(link.files))
+    delete_leftovers(link.out / "obj" / "port", port_names())
     reading = None if args.reuse and SourceIndex.record_counts(record) else SourceIndex.scan_beside(record)
     keep, build = game_compile(link.out / "obj", link.syntax_cmd, link.compile_cmd, args.reuse)
     port = None

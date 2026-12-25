@@ -1,0 +1,292 @@
+"""Walks a player about in a level that the runner has no map of: over the ground its players know, or by trying."""
+import heapq
+import itertools
+import math
+import random
+import struct
+
+from measures.game import UNIT_PLACE, Level
+from measures.gamepad import AXIS_STEPS
+from measures.layout import AXES, MAP_NAME, PROFILE, PROFILE_SIZE
+from measures.profile import angle_between, read_profile, wanted_preferences
+from runner.facts import GAME_OPTIONS
+from runner.gamepads import BUTTONS
+from runner.memory import read_block, read_word
+from runner.session import PLAYER_SLOTS, SLOT_SIZE
+
+
+def feet(probe, pad=None):
+    """What each stick of a player's gamepad does (the probe's, or PAD), and what its profile asks for."""
+    slot = probe.at(PLAYER_SLOTS) + (probe.pad if pad is None else pad) * SLOT_SIZE
+    profile = read_profile(read_block(probe.mem, slot + PROFILE, PROFILE_SIZE))
+    wanted = wanted_preferences(profile)
+    names = AXES[wanted["sticks"]]
+    return dict((what, AXIS_STEPS[names.index(what)]) for what in names), wanted
+
+
+LEAP = 40            # ticks from a tap of the jump button until the player surely stands again
+
+
+def apart(a, b):
+    """How far two places are from each other for a walker: height counts three times."""
+    return math.dist((a[0], a[1], 3 * a[2]), (b[0], b[1], 3 * b[2]))
+
+
+class Ground:
+    """The ground of a run's map as its players have walked it: cells of CELL units, and from each the ones that
+    somebody came to from there. A stretch leads back as well unless that is too steep, as up a ledge."""
+
+    CELL, NOTED, BROKEN = 0.8, 0.4, 1.6
+
+    def __init__(self):
+        self.places, self.ways, self.last, self.leapt = {}, {}, {}, set()
+
+    def cell(self, place):
+        cell = tuple(math.floor(x / self.CELL) for x in place)
+        if cell not in self.places:
+            self.places[cell] = tuple(place)
+            for step in itertools.product((-1, 0, 1), repeat=3):    # (ground beside it, as good as level with it)
+                beside = tuple(c + s for c, s in zip(cell, step))
+                other = self.places.get(beside)
+                if other and beside != cell and abs(other[2] - place[2]) < 0.35 and math.dist(other, place) < 1.3:
+                    self.ways.setdefault(cell, set()).add(beside)
+                    self.ways.setdefault(beside, set()).add(cell)
+        return cell
+
+    def turned_round(self, home, there, reach=30.0):
+        """Takes what is known of the base at HOME for the one at THERE, turned by half a circle, as the bases of most
+        maps are. It is a guess: a stretch that is not there is given up as a closed one is."""
+        def over_there(cell):
+            place = self.places[cell]
+            return self.cell((home[0] + there[0] - place[0], home[1] + there[1] - place[1],
+                              place[2] + there[2] - home[2]))
+        for cell, others in [(c, set(o)) for c, o in self.ways.items()
+                             if math.dist(self.places[c][:2], home[:2]) < reach]:
+            here = over_there(cell)
+            self.ways.setdefault(here, set()).update(x for x in map(over_there, others) if x != here)
+
+    def note(self, who, place, leaps=False):
+        """WHO is at PLACE now, or in the air above it (LEAPS): that is no ground, but where it comes down is, and leads
+        on from where it leapt."""
+        if leaps:
+            self.leapt.add(who)
+            return
+        last, most = self.last.get(who), self.BROKEN * (2 if who in self.leapt else 1)
+        self.leapt.discard(who)
+        far = math.dist(last, place) if last else None
+        if far is not None and far < self.NOTED:
+            return
+        self.last[who] = tuple(place)
+        a, b = self.cell(last) if last else None, self.cell(place)
+        if far is None or far > most or a == b:      # (another life, or through a teleporter)
+            return
+        self.ways.setdefault(a, set()).add(b)
+        if last[2] - place[2] <= 0.3 + 0.8 * math.dist(last[:2], place[:2]):
+            self.ways.setdefault(b, set()).add(a)
+
+    def route(self, mine, there):
+        """The known way from MINE that ends nearest to THERE: a list of cells, or None where none leads much nearer."""
+        # (from any of the cells close by, but for those overhead: not all that lie side by side are known to lead to
+        # each other)
+        begins = dict((c, 2 * apart(self.places[c], mine)) for c in self.ways
+                      if apart(self.places[c], mine) < 3 and self.places[c][2] - mine[2] < 0.5)
+        if not begins:
+            return None
+        far, came, open_ways = dict(begins), {}, sorted((cost, c) for c, cost in begins.items())
+        while open_ways:
+            cost, cell = heapq.heappop(open_ways)
+            for other in self.ways.get(cell, ()) if cost <= far[cell] else ():
+                now = cost + math.dist(self.places[cell], self.places[other])
+                if now < far.get(other, math.inf):
+                    far[other], came[other] = now, cell
+                    heapq.heappush(open_ways, (now, other))
+        ends = min(far, key=lambda c: apart(self.places[c], there))
+        if apart(self.places[ends], there) > max(2.0, 0.6 * apart(mine, there)):
+            return None
+        out = [ends]
+        while out[-1] in came:
+            out.append(came[out[-1]])
+        return out[::-1] if len(out) > 1 else None
+
+
+def ground_of(probe):
+    """What the run's players have walked of the map that is loaded."""
+    options = read_word(probe.mem, probe.at(GAME_OPTIONS)) if probe.mem and probe.at(GAME_OPTIONS) else None
+    return probe.kept.setdefault("ground", {}).setdefault(
+        read_block(probe.mem, options + MAP_NAME, 0x40) if options else None, Ground())
+
+
+class Walker:
+    """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds,
+    some steps another way first; or over ground that is known (via)."""
+
+    def __init__(self, probe, pad):
+        self.probe, self.pad, self.chance = probe, pad, random.Random(pad)
+        self.axes, wanted = feet(probe, pad)
+        self.jump, self.up = BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1
+        self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
+        self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
+        self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
+        # (patient: who calls it knows better when it is held back)
+        self.round, self.here, self.leapt, self.stood, self.patient = False, None, -math.inf, None, False
+
+    def via(self, mine, there):
+        """Where to walk next from MINE to come to THERE: along what somebody walked before, where that leads much
+        nearer."""
+        tick, ground = self.probe.tick, self.ground
+        if (self.goal is None or math.dist(self.goal, there) > 2 or tick - self.planned > 300
+                or self.route is None and tick - self.planned > 30):
+            if self.goal is None or math.dist(self.goal, there) > 2:
+                self.nearest_yet = math.inf
+            self.goal, self.planned = there, tick
+            route = ground.route(mine, there) if apart(mine, there) > 2 else None
+            if route != self.route:
+                self.route, self.at, self.passed = route, 0, tick
+        aim = there
+        if self.route:
+            left = [ground.places[c] for c in self.route[self.at:]]
+            near = min(range(min(len(left), 8)), key=lambda i: apart(left[i], mine))
+            if near:
+                self.at, self.passed, left = self.at + near, tick, left[near:]
+            if len(left) == 1 and math.dist(left[0], mine) < 1.2:
+                self.route = None               # (as far as it leads; straight on from here)
+            elif tick - self.passed > 120 or apart(left[0], mine) > 5:
+                # (it does not lead on here any more: another way, if there is one)
+                ground.ways.get(self.route[self.at], set()).difference_update(self.route[self.at + 1:self.at + 2])
+                self.route, self.planned = None, -math.inf
+            else:
+                aim = next((p for p in left[1:] if math.dist(p, mine) > 1.2), left[-1])
+        if self.aim is None or math.dist(self.aim, aim) > 0.5:
+            self.aim, self.best, self.since = aim, math.inf, tick
+        return aim
+
+    def step(self, mine, there, near):
+        """One step from MINE to THERE, no nearer than NEAR; how far the view is off it, in degrees (None on another
+        way)."""
+        tick, far = self.probe.tick, math.dist(mine, there)
+        self.here = mine, there
+        self.ground.note(self.pad, mine, tick - self.leapt < LEAP)
+        if self.stood is None or math.dist(self.stood[1], mine) > 1.5 or self.turned or self.patient:
+            self.stood = tick, mine
+        elif far > near and tick - self.stood[0] > 90:      # (its aim may change meanwhile)
+            self.stood = None
+            self.astray()
+        if tick >= self.until and self.turned:
+            self.turned, self.best, self.since = 0.0, math.inf, tick
+        whole = far if self.goal is None else math.dist(mine, self.goal)
+        if whole < self.nearest_yet - 3:
+            self.nearest_yet, self.strays = whole, 0
+        if far < self.best - 0.5 or far <= near:
+            self.best, self.since = far, tick
+        elif not self.turned and tick - self.since > 60:
+            self.astray()
+        control = self.probe.control(self.pad)
+        if control is None or control[0] == -1:
+            return None
+        yaw = math.atan2(there[1] - mine[1], there[0] - mine[0])
+        if self.turned and self.round:      # (round what stands between: always so far off the straight way)
+            yaw += math.radians(self.turned)
+        elif self.turned:       # (another way: one heading, and another where it is blocked)
+            if self.heading is None:
+                self.heading, self.held = yaw + math.radians(self.turned), (tick, mine)
+            elif tick - self.held[0] > 20:
+                if math.dist(self.held[1], mine) < 0.5:
+                    self.heading += math.radians(self.chance.choice((-1, 1)) * self.chance.uniform(40, 140))
+                self.held = tick, mine
+            yaw = self.heading
+        pitch = (0.0 if self.turned
+                 else math.degrees(math.atan2(there[2] - mine[2], math.dist(there[:2], mine[:2]) + 0.01)))
+        off = angle_between(control[1], yaw)
+        # (a turn is as hard as the angle that is left, and no softer than the stick's dead zone lets through)
+        turn = self.push(-off / 45.0, 1.0, abs(off) > 4)
+        rise = pitch - angle_between(0.0, control[2])
+        tilt = self.push(rise / 30.0, 0.5, abs(rise) > 4) * self.up
+        walk = (far > near or self.turned) and abs(off) < 50
+        self.probe.pad_line("stick %s %.2f %.2f" % (self.axes["turn"][0], turn, tilt), self.pad)
+        self.probe.pad_line("stick %s 0 %d" % (self.axes["ahead"][0], walk), self.pad)
+        if walk and self.was and math.dist(self.was, mine) < 0.05:
+            self.probe.pad_line("tap %s" % self.jump, self.pad)
+            self.leapt = tick
+        self.was = mine
+        return None if self.turned else off
+
+    def astray(self):
+        """Some steps another way, then straight on again."""
+        ways = [self.chance.choice((-1, 1)) * self.chance.uniform(40, 140) for _ in range(6)]
+        self.turned = ways[0]
+        self.round = close = bool(self.here) and math.dist(self.here[0], self.goal or self.here[1]) < 10
+        # (to where nobody has walked yet, rather than round and round)
+        if self.goal is not None and self.here and not close:
+            mine, there = self.here
+            straight = math.atan2(there[1] - mine[1], there[0] - mine[0])
+
+            def news(turn):
+                ahead = (tuple(m + 4 * f(straight + math.radians(turn)) for m, f in zip(mine, (math.cos, math.sin))) +
+                         (mine[2],))
+                return min((apart(place, ahead) for place in self.ground.places.values()), default=0.0)
+            self.turned = max(ways, key=news)
+        # (longer each time it was of no use, but for a goal that is close: that one is found by many short tries)
+        self.until = (self.probe.tick +
+                      int(self.chance.randint(40, 110) * (1 if close else min(1 + 0.5 * self.strays, 5))))
+        self.heading = None
+        self.strays += 1
+
+    @staticmethod
+    def push(value, most, needed):
+        return math.copysign(max(0.4, min(most, abs(value))), value) if needed else 0.0
+
+    def stop(self):
+        for text in ("stick left 0 0", "stick right 0 0"):
+            self.probe.pad_line(text, self.pad)
+
+
+def explore(probe, done, most):
+    """The step's player walks through its level until DONE() or the second MOST: straight on by one heading, by another
+    where that brings it no further, and by another from the last save after a fall or a lost life. It turns away from
+    the places where it fell before."""
+    axes, wanted = feet(probe)
+    jump, up, chance = BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1, random.Random(probe.pad)
+    heading, last, edges, trail, side, ground, leapt = None, probe.tick, [], [], 1, ground_of(probe), -math.inf
+    while not done() and probe.now < most:
+        control, tick = probe.control(), probe.tick
+        unit = Level(probe).object(control[0]) if control and tick is not None else None
+        raw = read_block(probe.mem, unit + UNIT_PLACE, 12) if unit else None
+        if tick is None or raw is None or trail and tick < last:
+            if trail:               # (a life is lost, or the level is back at its save)
+                high = [place for _, place in trail if place[2] > trail[-1][1][2] + 2]
+                edges += high[-1:]
+                heading, trail = heading + math.radians(137.5), []
+        if tick is not None and raw is not None:
+            mine = struct.unpack("<3f", raw)
+            heading = control[1] if heading is None else heading
+            trail = (trail + [(tick, mine)])[-60:]
+            ground.note(probe.pad, mine, tick - leapt < LEAP)
+            for edge in edges:
+                aside = angle_between(heading, math.atan2(edge[1] - mine[1], edge[0] - mine[0]))
+                if math.dist(edge, mine) < 3 and abs(aside) < 60:
+                    heading -= math.radians(math.copysign(75, aside or side))
+            old = [place for at, place in trail if at <= tick - 75]
+            if old and math.dist(old[-1], mine) < 1:
+                side = chance.choice((-1, 1))
+                heading, trail = heading + side * math.radians(chance.uniform(40, 140)), []
+                probe.pad_line("tap %s" % jump)
+                leapt = tick
+            off, rise = angle_between(control[1], heading), -angle_between(0.0, control[2])
+            probe.pad_line("stick %s %.2f %.2f" % (axes["turn"][0], Walker.push(-off / 45.0, 1.0, abs(off) > 6),
+                                                   Walker.push(rise / 30.0, 0.5, abs(rise) > 6) * up))
+            probe.pad_line("stick %s 0 %d" % (axes["ahead"][0], abs(off) < 50))
+        last = tick if tick is not None else last
+        yield lambda at=probe.now: done() or probe.now > at + 0.15
+    for text in ("stick left 0 0", "stick right 0 0"):
+        probe.pad_line(text)
+
+
+def is_steady(probe, unit):
+    """(tick, what carried reads) of a unit, both of one moment: on a loaded PC the game goes on between a look's tick
+    and its place."""
+    for _ in range(20):
+        tick = probe.clock()
+        got = Level(probe).carried(unit)
+        if probe.clock() == tick:
+            break
+    return tick, got

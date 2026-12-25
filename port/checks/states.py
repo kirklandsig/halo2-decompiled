@@ -48,8 +48,9 @@ With --play PADS that many gamepads play in the level: what each holds on a
 tick is worked out from the tick alone (host/states.cpp), so every run has the
 same buttons on the same ticks. A gamepad script's own presses are read a
 frame earlier or later in every run, so a script is for the menus only: one of
-one player's or two players' campaign (host/two_players.txt), each press made
-as its screen comes.
+the campaign for as many players (host/menus.txt), each press made as its
+screen comes. Three and four play it by the port's experimental setting.
+--difficulty chooses another difficulty than normal for two and more.
 
 With --levels TICKS each level of the campaign is won after so many ticks, by
 the game's own function, and the next one begins, so one run goes through them
@@ -59,7 +60,7 @@ to the level of one map alone, and the levels before it 30 ticks each.
 
 With --split-screen four gamepads play games of several players on one screen
 in the campaign's place, one of each of the seven types, each on another map
-and over after --levels TICKS (host/split_screen.txt).
+and over after --levels TICKS.
 
 With --checked nothing is compared: the same is played once, on a build with
 both checkers of run.py, and their reports are sorted as run.py does. With
@@ -105,10 +106,11 @@ START = "port/link/start.cpp=port/checks/host/states.cpp"
 # the opening alone: nothing pressed in it, and the next level left as it begins
 PLAY = ["--script", "campaign", "--drive", "--drive-opt", "skip=0", "--drive-opt", "level2=0", "--no-trace",
         "--graphics", "software", "--difficulty", "normal"]
-# with gamepads that play: only the menus are pressed, by a script that waits for their screens
-TWO_PLAYERS = str(CHECKS / "host" / "two_players.txt")
-# --split-screen: the lobby, and for each of the seven types of game the row of the map it is played on, across the list
-SPLIT_SCREEN, SPLIT_SCREEN_GAME = CHECKS / "host" / "split_screen.txt", CHECKS / "host" / "split_screen_game.txt"
+# with several gamepads that play: only the menus are pressed, by a script made of this file's parts
+MENUS = CHECKS / "host" / "menus.txt"
+# --difficulty: the campaign's difficulties, as their screen lists them; the lobby has the second unless one is chosen
+DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
+# --split-screen: for each of the seven types of game the row of the map it is played on, across the list
 MAPS = (1, 2, 4, 6, 8, 10, 11)
 SECONDS = 300
 WHOLE = 5700
@@ -269,25 +271,38 @@ def fields(a, b, again=None, most=60):
 
 # ------------------------------------------------------------------- the runs
 
-def split_screen_script(args):
-    """The script of --split-screen, written into the runs' folder: the way to the lobby, then the presses of each game."""
-    path = checks.OUT / args.tag / "split_screen.txt"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    game = "".join(line for line in SPLIT_SCREEN_GAME.read_text().splitlines(True) if not line.startswith("#"))
-    games = [game.replace("MAP", str(row)).replace("TYPE", str(kind)) for kind, row in enumerate(MAPS, 1)]
-    path.write_text(SPLIT_SCREEN.read_text() + "".join(games))
-    return str(path)
+def menus_script(players, split_screen=False, difficulty=None):
+    """The presses that take so many players into the campaign, or through one game of each type on one screen."""
+    found = re.split(r"^== (.+)\n", MENUS.read_text(), flags=re.M)
+    parts = dict(zip(found[1::2], found[2::2]))
+    script = parts["start"] + parts["split screen" if split_screen else "campaign"]
+    script += "".join(parts["another player"].replace("PAD", str(pad)) for pad in range(2, players + 1)) + parts["lobby"]
+    if difficulty:
+        script += parts["difficulty"].replace("DIFFICULTY", str(DIFFICULTIES.index(difficulty) + 1))
+    if not split_screen:
+        return script + parts["level"]
+    return script + "".join(parts["game"].replace("MAP", str(row)).replace("TYPE", str(kind)) for kind, row in enumerate(MAPS, 1))
 
 
 def menus(args):
-    """The script of the menus' presses for a play by so many gamepads; what follows -- can name another."""
-    return split_screen_script(args) if args.split_screen else TWO_PLAYERS if args.play > 1 else "campaign"
+    """The script of the menus' presses for a play by so many gamepads, written into the runs' folder where there are
+    several; what follows -- can name another."""
+    if args.play < 2:
+        return "campaign"
+    path = checks.OUT / args.tag / "menus.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(menus_script(args.play, args.split_screen, args.difficulty))
+    return str(path)
 
 
 def play_settings(args):
-    """What host/states.cpp is told of the play: its settings that are set."""
+    """What the game is told of the play: the settings of host/states.cpp that are set, and how many a campaign takes where
+    that is more than the original's two."""
     named = {"PLAY": args.play, "LEVEL": args.levels, "MAP": args.map, "GAMES": len(MAPS) if args.split_screen else 0}
-    return {"HALO2_PORT_CHECKS_STATES_" + name: str(value) for name, value in named.items() if value}
+    told = {"HALO2_PORT_CHECKS_STATES_" + name: str(value) for name, value in named.items() if value}
+    if args.play > 2 and not args.split_screen:
+        told["HALO2_PORT_CAMPAIGN_PLAYERS"] = str(args.play)
+    return told
 
 
 def play_words(args, name, rest):
@@ -513,6 +528,7 @@ def main(argv=None):
                     "many ticks, by the game's own function, and the next begins (0: only as the play wins it)")
     ap.add_argument("--map", type=int, default=0, metavar="NUMBER", help="with --levels: only the level of this map (its "
                     "number in the summary's lines) has them, those before it are won after 30 ticks")
+    ap.add_argument("--difficulty", choices=DIFFICULTIES, help="with --play 2 to 4: the campaign's difficulty (normal)")
     ap.add_argument("--split-screen", action="store_true", help="games of four players on one screen in the campaign's "
                     "place: one of each of the seven types, each on another map and ended after --levels TICKS")
     ap.add_argument("--game-opt", choices=["0", "1", "2", "3", "s"], default=None,
@@ -546,6 +562,8 @@ def main(argv=None):
         ap.error("--map: --levels says how many ticks that level gets")
     if args.split_screen and (args.map or not args.levels):
         ap.error("--split-screen: --levels says how many ticks a game gets, and --map is for the campaign")
+    if args.difficulty and (args.split_screen or args.play < 2):
+        ap.error("--difficulty: for the campaign with --play 2 to 4")
     args.play = args.play or (4 if args.split_screen else 0)
     args.game_opt = args.game_opt or (PLAYERS if args.windows else "1" if args.rounded else "2")
     if args.fields:

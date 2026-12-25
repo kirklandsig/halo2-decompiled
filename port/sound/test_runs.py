@@ -21,7 +21,7 @@ HOLD_UPS_TOTAL_US = 1000000
 PACE_SPARE_US = 1
 # the stand-ins' word for a dry spell, and those of their other lines that tell no call
 DRY = {"alsa": "underrun", "pulse": "dry", "windows": "dry"}
-NO_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace")
+NO_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "least")
 
 
 def numbered(count):

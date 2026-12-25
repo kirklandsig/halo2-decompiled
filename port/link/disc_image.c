@@ -149,13 +149,104 @@ static int is_taken(const char *name, int is_folder)
 	return i < count;
 }
 
-/* one folder's entries, of the first folder only what is_taken names. 0, or
-   -1 when the image is damaged or cut there. */
+/* one entry of a folder's table */
+struct entry
+{
+	unsigned long branches[2]; /* the places of two more, in 4 bytes; 0: none */
+	unsigned long sector, size;
+	int is_folder;
+	const unsigned char *name;
+	size_t length;
+};
+
+/* 1; 0 for an entry that holds nothing; -1 where it reaches past the table */
+static int read_entry(const unsigned char *table, unsigned long size, size_t place, struct entry *entry)
+{
+	const unsigned char *bytes;
+	int i;
+	if (place + ENTRY > size)
+		return -1;
+	bytes = table + place;
+	for (i = 0; i < 2; i++)
+		entry->branches[i] = bytes[2 * i] | (unsigned long)bytes[2 * i + 1] << 8;
+	if (entry->branches[0] == 0xffff)
+		return 0;
+	entry->sector = word_at(bytes + 4);
+	entry->size = word_at(bytes + 8);
+	entry->is_folder = (bytes[12] & 0x10) != 0;
+	entry->length = bytes[13];
+	entry->name = bytes + ENTRY;
+	return place + ENTRY + entry->length > size ? -1 : 1;
+}
+
+static int add_file(struct port_disc *disc, const char *name, const struct entry *entry)
+{
+	struct port_disc_file *file;
+	if (disc->count == disc->room)
+	{
+		size_t room = disc->room ? disc->room * 2 : 64;
+		struct port_disc_file *files = room > FILES_MOST ? NULL : realloc(disc->files, room * sizeof(*files));
+		if (!files)
+			return -1;
+		disc->files = files;
+		disc->room = room;
+	}
+	file = &disc->files[disc->count++];
+	strcpy(file->name, name);
+	file->sector = entry->sector;
+	file->size = entry->size;
+	disc->bytes += file->size;
+	return 0;
+}
+
+static int read_folder(struct port_disc *disc, const char *folder, unsigned long sector, unsigned long size, int depth);
+
+/* What an entry names, at the disc's top only what is_taken names: what the
+   disc has beside these is not looked at. 0, or -1. */
+static int take_entry(struct port_disc *disc, const char *folder, const struct entry *entry, int depth)
+{
+	char name[PORT_DISC_NAME];
+	int fits = snprintf(name, sizeof(name), "%s%s%.*s", folder, *folder ? "/" : "", (int)entry->length,
+		(const char *)entry->name) < (int)sizeof(name);
+	if (depth == 0 && !(fits && is_taken(name, entry->is_folder)))
+		return 0;
+	if (!fits || !is_plain_name(entry->name, entry->length))
+		return -1;
+	return entry->is_folder ? read_folder(disc, name, entry->sector, entry->size, depth + 1) : add_file(disc, name, entry);
+}
+
+/* the entries of a folder's table, from the first on; seen and next are
+   zeros and room for the places still to be read */
+static int read_table(struct port_disc *disc, const char *folder, const unsigned char *table, unsigned long size,
+	unsigned char *seen, unsigned short *next, int depth)
+{
+	size_t waiting = 0;
+	next[waiting++] = 0;
+	while (waiting)
+	{
+		size_t place = (size_t)next[--waiting] * 4;
+		struct entry entry;
+		int is_one = read_entry(table, size, place, &entry), i;
+		/* (an entry that is named twice is a list in a circle) */
+		if (is_one < 0 || seen[place / 4]++)
+			return -1;
+		if (!is_one)
+			continue;
+		for (i = 0; i < 2; i++)
+			if (entry.branches[i] && entry.branches[i] != 0xffff)
+				next[waiting++] = (unsigned short)entry.branches[i];
+		if (take_entry(disc, folder, &entry, depth) != 0)
+			return -1;
+	}
+	return 0;
+}
+
+/* the files of one folder and of those in it: 0, or -1 when the image is
+   damaged or cut there */
 static int read_folder(struct port_disc *disc, const char *folder, unsigned long sector, unsigned long size, int depth)
 {
-	unsigned char *table = NULL, *seen = NULL;
-	unsigned short *next = NULL;
-	size_t waiting = 0;
+	unsigned char *table, *seen;
+	unsigned short *next;
 	int answer = -1;
 	if (size == 0)
 		return 0;
@@ -165,68 +256,8 @@ static int read_folder(struct port_disc *disc, const char *folder, unsigned long
 	seen = calloc(size / 4 + 1, 1);
 	/* each entry is taken once and names two more */
 	next = malloc((size / 2 + 4) * sizeof(*next));
-	if (!table || !seen || !next)
-		goto done;
-	if (read_at(disc->fd, disc->base + (long long)sector * SECTOR, table, size) != (long)size)
-		goto done;
-	next[waiting++] = 0;
-	while (waiting)
-	{
-		size_t place = (size_t)next[--waiting] * 4, length;
-		const unsigned char *entry = table + place;
-		unsigned long branches[2], from, bytes;
-		char name[PORT_DISC_NAME];
-		int is_folder, i;
-		if (place + ENTRY > size)
-			goto done;
-		if (seen[place / 4]++)
-			goto done;
-		branches[0] = entry[0] | (unsigned long)entry[1] << 8;
-		branches[1] = entry[2] | (unsigned long)entry[3] << 8;
-		if (branches[0] == 0xffff)
-			continue;
-		from = word_at(entry + 4);
-		bytes = word_at(entry + 8);
-		is_folder = (entry[12] & 0x10) != 0;
-		length = entry[13];
-		if (place + ENTRY + length > size)
-			goto done;
-		for (i = 0; i < 2; i++)
-			if (branches[i] && branches[i] != 0xffff)
-				next[waiting++] = (unsigned short)branches[i];
-		if (strlen(folder) + length + 2 > sizeof(name))
-			snprintf(name, sizeof(name), "?");
-		else
-			snprintf(name, sizeof(name), "%s%s%.*s", folder, *folder ? "/" : "", (int)length,
-				(const char *)entry + ENTRY);
-		/* what the disc has beside these is not looked at */
-		if (depth == 0 && !is_taken(name, is_folder))
-			continue;
-		if (name[0] == '?' || !is_plain_name(entry + ENTRY, length))
-			goto done;
-		if (is_folder)
-		{
-			if (read_folder(disc, name, from, bytes, depth + 1) != 0)
-				goto done;
-			continue;
-		}
-		if (disc->count == disc->room)
-		{
-			size_t room = disc->room ? disc->room * 2 : 64;
-			struct port_disc_file *files = room > FILES_MOST ? NULL : realloc(disc->files, room * sizeof(*files));
-			if (!files)
-				goto done;
-			disc->files = files;
-			disc->room = room;
-		}
-		strcpy(disc->files[disc->count].name, name);
-		disc->files[disc->count].sector = from;
-		disc->files[disc->count].size = bytes;
-		disc->count++;
-		disc->bytes += bytes;
-	}
-	answer = 0;
-done:
+	if (table && seen && next && read_at(disc->fd, disc->base + (long long)sector * SECTOR, table, size) == (long)size)
+		answer = read_table(disc, folder, table, size, seen, next, depth);
 	free(table);
 	free(seen);
 	free(next);
@@ -253,33 +284,22 @@ static const struct
 	{"MComprHD", 8, 2}
 };
 
-enum port_disc_kind port_disc_open(struct port_disc *disc, const char *path, char *why, size_t size)
+/* why a file does not open, or does not read */
+static void say_unread(const char *path, char *why, size_t size)
 {
-	const char *name = last_part(path);
-	unsigned char first[16] = {0}, sector[SECTOR];
-	struct stat status;
+	if (errno == ENOENT || errno == ENOTDIR)
+		snprintf(why, size, "There is no file %s.", path);
+	else if (errno == EACCES)
+		snprintf(why, size, "%s may not be opened: your account has no right to read it.", path);
+	else
+		snprintf(why, size, "%s cannot be read: %s.", path, strerror(errno));
+}
+
+/* whether the first bytes are those of a packed file or of an image made
+   smaller, and what to do then */
+static int is_packed(const unsigned char *first, const char *name, char *why, size_t size)
+{
 	size_t i;
-	long got;
-	memset(disc, 0, sizeof(*disc));
-	disc->fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-	if (disc->fd < 0 || fstat(disc->fd, &status) != 0 || (got = read_at(disc->fd, 0, first, sizeof(first))) < 0)
-	{
-		if (errno == ENOENT || errno == ENOTDIR)
-			snprintf(why, size, "There is no file %s.", path);
-		else if (errno == EACCES)
-			snprintf(why, size, "%s may not be opened: your account has no right to read it.", path);
-		else
-			snprintf(why, size, "%s cannot be read: %s.", path, strerror(errno));
-		port_disc_close(disc);
-		return PORT_DISC_BAD;
-	}
-	disc->length = status.st_size;
-	if (got == 0)
-	{
-		snprintf(why, size, "%s is empty. " MAKE_AGAIN, name);
-		port_disc_close(disc);
-		return PORT_DISC_BAD;
-	}
 	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++)
 		if (memcmp(first, others[i].bytes, others[i].length) == 0)
 		{
@@ -287,32 +307,47 @@ enum port_disc_kind port_disc_open(struct port_disc *disc, const char *path, cha
 				"%s is a packed file. Unpack it first, then choose the disc image or the default.xbe that was in it." :
 				"%s is a disc image that was made smaller, and this program reads only plain ones. Turn it back into a "
 				"plain one (.iso) with the program that made it.", name);
-			port_disc_close(disc);
-			return PORT_DISC_BAD;
+			return 1;
 		}
+	return 0;
+}
+
+/* the game's part of an image, and the list of its files; PORT_DISC_NOT
+   where no part begins as the game's does */
+static enum port_disc_kind read_game_part(struct port_disc *disc, const char *name, char *why, size_t size)
+{
+	unsigned char sector[SECTOR];
+	size_t i;
 	for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)
 	{
-		got = read_at(disc->fd, parts[i] + DESCRIPTOR, sector, sizeof(sector));
+		long got = read_at(disc->fd, parts[i] + DESCRIPTOR, sector, sizeof(sector));
 		if (got < MARK || memcmp(sector, mark, MARK) != 0)
 			continue;
 		disc->base = parts[i];
 		if (got < SECTOR)
+		{
 			snprintf(why, size, "%s is cut short: it ends after %.1f GB, before the game's files. " MAKE_AGAIN, name,
 				GB(disc->length));
-		else if (memcmp(sector + SECOND_MARK, mark, MARK) != 0 ||
-			read_folder(disc, "", word_at(sector + MARK), word_at(sector + MARK + 4), 0) != 0)
-			snprintf(why, size, "%s is cut short or damaged: the list of its files does not read. It has %.1f GB. "
-				MAKE_AGAIN, name, GB(disc->length));
-		else
+			return PORT_DISC_BAD;
+		}
+		if (memcmp(sector + SECOND_MARK, mark, MARK) == 0 &&
+			read_folder(disc, "", word_at(sector + MARK), word_at(sector + MARK + 4), 0) == 0)
 			return PORT_DISC_IS;
-		port_disc_close(disc);
+		snprintf(why, size, "%s is cut short or damaged: the list of its files does not read. It has %.1f GB. "
+			MAKE_AGAIN, name, GB(disc->length));
 		return PORT_DISC_BAD;
 	}
+	return PORT_DISC_NOT;
+}
+
+/* what a file is that has no part of the game's */
+static enum port_disc_kind say_other(const struct port_disc *disc, const unsigned char *first, const char *name, char *why,
+	size_t size)
+{
+	unsigned char sector[6];
 	/* what every other disc has in its 17th sector, and a whole image of
 	   this game's disc has too, beside the game's part */
-	got = read_at(disc->fd, 16 * SECTOR, sector, 6);
-	port_disc_close(disc);
-	if (got == 6 && memcmp(sector + 1, "CD001", 5) == 0)
+	if (read_at(disc->fd, 16 * SECTOR, sector, sizeof(sector)) == (long)sizeof(sector) && memcmp(sector + 1, "CD001", 5) == 0)
 	{
 		snprintf(why, size, "%s is the image of a disc, but the game is not in it. A PC's own drive reads only the small film "
 			"part of an Xbox disc: the image has to be made in a way that takes the whole disc. (Or it is cut short, or "
@@ -326,6 +361,31 @@ enum port_disc_kind port_disc_open(struct port_disc *disc, const char *path, cha
 	else
 		snprintf(why, size, "%s is no image of an Xbox disc.", name);
 	return PORT_DISC_NOT;
+}
+
+enum port_disc_kind port_disc_open(struct port_disc *disc, const char *path, char *why, size_t size)
+{
+	const char *name = last_part(path);
+	unsigned char first[16] = {0};
+	struct stat status;
+	enum port_disc_kind kind = PORT_DISC_BAD;
+	long got = -1;
+	memset(disc, 0, sizeof(*disc));
+	disc->fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	if (disc->fd < 0 || fstat(disc->fd, &status) != 0 || (got = read_at(disc->fd, 0, first, sizeof(first))) < 0)
+		say_unread(path, why, size);
+	else if (got == 0)
+		snprintf(why, size, "%s is empty. " MAKE_AGAIN, name);
+	else if (!is_packed(first, name, why, size))
+	{
+		disc->length = status.st_size;
+		kind = read_game_part(disc, name, why, size);
+		if (kind == PORT_DISC_NOT)
+			kind = say_other(disc, first, name, why, size);
+	}
+	if (kind != PORT_DISC_IS)
+		port_disc_close(disc);
+	return kind;
 }
 
 void port_disc_close(struct port_disc *disc)
@@ -354,14 +414,41 @@ static long long place_of(const struct port_disc *disc, const struct port_disc_f
 	return disc->base + (long long)file->sector * SECTOR;
 }
 
+/* a map file in the image, by its header and its end: 0, or -1 and why */
+static int check_map(const struct port_disc *disc, const struct port_disc_file *file, char *why, size_t size)
+{
+	unsigned char header[PORT_LINK_MAP_HEADER], end[END_BYTES];
+	char build[PORT_LINK_MAP_BUILD];
+	unsigned long length = 0, wanted = file->size < END_BYTES ? file->size : END_BYTES, i = 0;
+	int kind = -1, read = read_at(disc->fd, place_of(disc, file), header, sizeof(header)) == (long)sizeof(header);
+	if (read && file->size >= sizeof(header))
+		kind = port_link_map_header(header, &length, build);
+	if (kind > 0)
+	{
+		snprintf(why, size, "it is the disc of another build of the game (%s), whose maps this program cannot load.", build);
+		return -1;
+	}
+	if (kind == 0)
+	{
+		read = read_at(disc->fd, place_of(disc, file) + file->size - wanted, end, wanted) == (long)wanted;
+		while (read && i < wanted && end[i] == 0)
+			i++;
+	}
+	if (!read)
+		snprintf(why, size, "it cannot be read (%s in it): %s. " MAKE_AGAIN, file->name, strerror(errno));
+	else if (kind != 0 || length != file->size || i == wanted)
+		snprintf(why, size, "it is damaged: %s in it is not whole. " MAKE_AGAIN, file->name);
+	else
+		return 0;
+	return -1;
+}
+
 int port_disc_check(const struct port_disc *disc, char *why, size_t size)
 {
 	static const char *const needed[] = {"default.xbe", "maps/mainmenu.map", "maps/shared.map",
 		"maps/single_player_shared.map", "maps/fonts/font_table.txt"};
-	unsigned char header[PORT_LINK_MAP_HEADER], end[END_BYTES];
-	char build[PORT_LINK_MAP_BUILD];
 	long long reach = 0;
-	size_t i, j, levels = 0;
+	size_t i, levels = 0;
 	for (i = 0; i < disc->count; i++)
 	{
 		long long last = place_of(disc, &disc->files[i]) + (long long)disc->files[i].size;
@@ -387,36 +474,9 @@ int port_disc_check(const struct port_disc *disc, char *why, size_t size)
 		return -1;
 	}
 	for (i = 0; i < disc->count; i++)
-	{
-		const struct port_disc_file *file = &disc->files[i];
-		unsigned long length = 0, wanted;
-		int kind;
-		if (!is_map(file->name))
-			continue;
-		if (read_at(disc->fd, place_of(disc, file), header, sizeof(header)) != (long)sizeof(header))
-			goto unread;
-		kind = file->size < sizeof(header) ? -1 : port_link_map_header(header, &length, build);
-		if (kind > 0)
-		{
-			snprintf(why, size, "it is the disc of another build of the game (%s), whose maps this program cannot load.",
-				build);
+		if (is_map(disc->files[i].name) && check_map(disc, &disc->files[i], why, size) != 0)
 			return -1;
-		}
-		wanted = file->size < END_BYTES ? file->size : END_BYTES;
-		if (kind == 0 && read_at(disc->fd, place_of(disc, file) + file->size - wanted, end, wanted) != (long)wanted)
-			goto unread;
-		for (j = 0; kind == 0 && j < wanted && end[j] == 0; j++)
-			;
-		if (kind != 0 || length != file->size || j == wanted)
-		{
-			snprintf(why, size, "it is damaged: %s in it is not whole. " MAKE_AGAIN, file->name);
-			return -1;
-		}
-	}
 	return 0;
-unread:
-	snprintf(why, size, "it cannot be read (%s in it): %s. " MAKE_AGAIN, disc->files[i].name, strerror(errno));
-	return -1;
 }
 
 /* ---- the copy ---- */
@@ -483,23 +543,66 @@ int port_link_map_sum(const char *path, unsigned seconds)
 	return answer;
 }
 
+/* one copy of an image's files into a folder */
+struct copy
+{
+	const struct port_disc *disc;
+	const char *folder;
+	char *path, *part; /* a file's name there, and the one it has until it is whole: name bytes each */
+	size_t name;
+	unsigned char *block, *other; /* BLOCK bytes each */
+	port_disc_said said;
+	void *user;
+	long long done; /* the bytes of the files that are there */
+	char *why;      /* size bytes, for what is wrong */
+	size_t size;
+};
+
+/* what a step of a copy answers */
+enum
+{
+	COPY_FAILED = -1, /* and why says so */
+	COPY_GOES_ON = 0,
+	COPY_ENDED = 1 /* said ended it */
+};
+
+/* so many more bytes are there */
+static int say_done(struct copy *copy, unsigned long bytes)
+{
+	copy->done += bytes;
+	return copy->said && copy->said(copy->user, copy->done, copy->disc->bytes) ? COPY_ENDED : COPY_GOES_ON;
+}
+
+/* a write that failed: why, by errno */
+static int say_unwritten(const struct copy *copy)
+{
+	if (errno == ENOSPC)
+		snprintf(copy->why, copy->size, "The disk of %s is full. Make room on it and start again: what was copied stays.",
+			copy->folder);
+	else
+		snprintf(copy->why, copy->size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start "
+			"again: what was copied stays.", copy->folder, strerror(errno));
+	return COPY_FAILED;
+}
+
 /* whether a file of the folder is this one, whole: a map by its header and
    its contents' checksum, any other byte by byte */
-static int is_there(const struct port_disc *disc, const struct port_disc_file *file, const char *path,
-	unsigned char *block, unsigned char *other)
+static int is_there(const struct copy *copy, const struct port_disc_file *file)
 {
+	int image = copy->disc->fd, same = 1, fd;
+	long long place = place_of(copy->disc, file);
+	unsigned char *block = copy->block, *other = copy->other;
 	struct stat status;
 	unsigned long done = 0;
-	int same = 1, fd;
-	if (stat(path, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size != (long long)file->size)
+	if (stat(copy->path, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size != (long long)file->size)
 		return 0;
-	fd = open(path, O_RDONLY | O_CLOEXEC);
+	fd = open(copy->path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return 0;
 	if (is_map(file->name))
 	{
 		same = read_at(fd, 0, block, PORT_LINK_MAP_HEADER) == PORT_LINK_MAP_HEADER &&
-			read_at(disc->fd, place_of(disc, file), other, PORT_LINK_MAP_HEADER) == PORT_LINK_MAP_HEADER &&
+			read_at(image, place, other, PORT_LINK_MAP_HEADER) == PORT_LINK_MAP_HEADER &&
 			memcmp(block, other, PORT_LINK_MAP_HEADER) == 0 &&
 			contents_agree(fd, file->size, word_at(other + CHECKSUM_PLACE), block, 0) == 1;
 		done = file->size;
@@ -507,8 +610,8 @@ static int is_there(const struct port_disc *disc, const struct port_disc_file *f
 	while (same && done < file->size)
 	{
 		size_t part = file->size - done < BLOCK ? file->size - done : BLOCK;
-		same = read_at(fd, done, block, part) == (long)part &&
-			read_at(disc->fd, place_of(disc, file) + done, other, part) == (long)part && memcmp(block, other, part) == 0;
+		same = read_at(fd, done, block, part) == (long)part && read_at(image, place + done, other, part) == (long)part &&
+			memcmp(block, other, part) == 0;
 		done += part;
 	}
 	close(fd);
@@ -539,165 +642,153 @@ int port_disc_folders(char *path)
 	return make_folder(path);
 }
 
-/* why a write failed */
-static void say_unwritten(const char *folder, char *why, size_t size)
+/* 0, or -1 and errno */
+static int write_all(int fd, const unsigned char *bytes, size_t size)
 {
-	if (errno == ENOSPC)
-		snprintf(why, size, "The disk of %s is full. Make room on it and start again: what was copied stays.", folder);
-	else
-		snprintf(why, size, "%s cannot be written to: %s. Plug its disk in again if it was taken out, and start again: what was copied stays.", folder, strerror(errno));
+	size_t used = 0;
+	while (used < size)
+	{
+		long put = (long)write(fd, bytes + used, size - used);
+		if (put < 0 && errno == EINTR)
+			continue;
+		if (put == 0)
+			errno = ENOSPC;
+		if (put <= 0)
+			return -1;
+		used += (size_t)put;
+	}
+	return 0;
 }
 
-/* one file to PATH: 0; -1 and why; 1, said ended it */
-static int copy_file(const struct port_disc *disc, const struct port_disc_file *file, const char *folder,
-	const char *path, unsigned char *block, port_disc_said said, void *user, long long *done, char *why, size_t size)
+/* a file's bytes; a map's are held to the checksum in its header on the way */
+static int copy_bytes(struct copy *copy, const struct port_disc_file *file, int fd)
 {
-	size_t name = strlen(path) + sizeof(".part");
-	char *part = malloc(name);
 	unsigned long at = 0, sum = 0, wanted = 0;
-	int map = is_map(file->name), answer = -1, fd;
-	if (!part)
-	{
-		snprintf(why, size, "There is no memory for the copy.");
-		return -1;
-	}
-	snprintf(part, name, "%s.part", path);
-	fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	if (fd < 0)
-	{
-		say_unwritten(folder, why, size);
-		free(part);
-		return -1;
-	}
+	int map = is_map(file->name), answer;
 	while (at < file->size)
 	{
 		/* a map's header first, by itself: the checksum's blocks begin behind it */
-		size_t most = map && at == 0 ? PORT_LINK_MAP_HEADER : BLOCK, used = 0;
+		size_t most = map && at == 0 ? PORT_LINK_MAP_HEADER : BLOCK;
 		if (most > file->size - at)
 			most = file->size - at;
-		if (read_at(disc->fd, place_of(disc, file) + at, block, most) != (long)most)
+		if (read_at(copy->disc->fd, place_of(copy->disc, file) + at, copy->block, most) != (long)most)
 		{
-			snprintf(why, size, "The disc image cannot be read (%s in it). " MAKE_AGAIN, file->name);
-			goto failed;
+			snprintf(copy->why, copy->size, "The disc image cannot be read (%s in it). " MAKE_AGAIN, file->name);
+			return COPY_FAILED;
 		}
 		if (map && at == 0)
-			wanted = word_at(block + CHECKSUM_PLACE);
+			wanted = word_at(copy->block + CHECKSUM_PLACE);
 		else if (map)
-			sum = checksum(sum, block, most);
-		while (used < most)
-		{
-			long put = (long)write(fd, block + used, most - used);
-			if (put < 0 && errno == EINTR)
-				continue;
-			if (put <= 0)
-			{
-				if (put == 0)
-					errno = ENOSPC;
-				say_unwritten(folder, why, size);
-				goto failed;
-			}
-			used += (size_t)put;
-		}
+			sum = checksum(sum, copy->block, most);
+		if (write_all(fd, copy->block, most) != 0)
+			return say_unwritten(copy);
 		at += (unsigned long)most;
-		*done += (long long)most;
-		if (said && said(user, *done, disc->bytes))
-		{
-			answer = 1;
-			goto failed;
-		}
+		answer = say_done(copy, (unsigned long)most);
+		if (answer != COPY_GOES_ON)
+			return answer;
 	}
-	if (sum != wanted)
+	if (sum == wanted)
+		return COPY_GOES_ON;
+	snprintf(copy->why, copy->size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
+		MAKE_AGAIN, file->name);
+	return COPY_FAILED;
+}
+
+/* One file. It is on the disk before it has its name: a file of that name is
+   a whole one, also after the PC lost its power. */
+static int copy_file(struct copy *copy, const struct port_disc_file *file)
+{
+	int answer, fd = open(copy->part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	if (fd < 0)
+		return say_unwritten(copy);
+	answer = copy_bytes(copy, file, fd);
+	if (answer == COPY_GOES_ON && fsync(fd) != 0)
+		answer = say_unwritten(copy);
+	if (close(fd) != 0 && answer == COPY_GOES_ON)
+		answer = say_unwritten(copy);
+	if (answer == COPY_GOES_ON && rename(copy->part, copy->path) != 0)
+		answer = say_unwritten(copy);
+	if (answer != COPY_GOES_ON)
+		unlink(copy->part);
+	return answer;
+}
+
+static void name_file(struct copy *copy, const struct port_disc_file *file)
+{
+	snprintf(copy->path, copy->name, "%s/%s", copy->folder, file->name);
+	snprintf(copy->part, copy->name, "%s.part", copy->path);
+}
+
+/* which files are there already and whole (kept, a byte a file), and room on
+   the disk for the others */
+static int look_at_kept(struct copy *copy, char *kept)
+{
+	const struct port_disc *disc = copy->disc;
+	struct statvfs room;
+	long long left = 0;
+	size_t i;
+	for (i = 0; i < disc->count; i++)
 	{
-		snprintf(why, size, "The disc image is damaged: what is in %s does not agree with that file's own checksum. "
-			MAKE_AGAIN, file->name);
-		goto failed;
+		name_file(copy, &disc->files[i]);
+		kept[i] = (char)is_there(copy, &disc->files[i]);
+		if (!kept[i])
+			left += disc->files[i].size;
+		else if (say_done(copy, disc->files[i].size) != COPY_GOES_ON)
+			return COPY_ENDED;
 	}
-	/* on the disk before it has its name: a file of that name is a whole one,
-	   also after the PC lost its power */
-	if (fsync(fd) != 0)
+	if (!left || statvfs(copy->folder, &room) != 0 || (long long)(room.f_bavail * room.f_frsize) >= left)
+		return COPY_GOES_ON;
+	snprintf(copy->why, copy->size, "The disk of %s has too little room: the game's files need %.1f GB, and %.1f GB are free. "
+		"Make room on it.", copy->folder, GB(left), GB(room.f_bavail * room.f_frsize));
+	return COPY_FAILED;
+}
+
+static int copy_others(struct copy *copy, const char *kept)
+{
+	const struct port_disc *disc = copy->disc;
+	int answer = COPY_GOES_ON;
+	size_t i;
+	for (i = 0; i < disc->count && answer == COPY_GOES_ON; i++)
 	{
-		say_unwritten(folder, why, size);
-		goto failed;
+		char *last;
+		if (kept[i])
+			continue;
+		name_file(copy, &disc->files[i]);
+		last = strrchr(copy->path, '/');
+		*last = 0;
+		answer = port_disc_folders(copy->path) != 0 ? say_unwritten(copy) : COPY_GOES_ON;
+		*last = '/';
+		if (answer == COPY_GOES_ON)
+			answer = copy_file(copy, &disc->files[i]);
 	}
-	answer = close(fd);
-	fd = -1;
-	if (answer != 0 || rename(part, path) != 0)
-	{
-		say_unwritten(folder, why, size);
-		answer = -1;
-		goto failed;
-	}
-	free(part);
-	return 0;
-failed:
-	if (fd >= 0)
-		close(fd);
-	unlink(part);
-	free(part);
 	return answer;
 }
 
 int port_disc_copy(const struct port_disc *disc, const char *folder, port_disc_said said, void *user, char *why,
 	size_t size)
 {
-	size_t name = strlen(folder) + PORT_DISC_NAME + 2, i;
-	char *path = malloc(name), *kept = calloc(disc->count + 1, 1);
-	unsigned char *block = malloc(BLOCK), *other = malloc(BLOCK);
-	long long done = 0, left = 0;
-	struct statvfs room;
-	int answer = -1;
-	if (!path || !kept || !block || !other)
-	{
+	struct copy copy = {.disc = disc, .folder = folder, .said = said, .user = user, .why = why, .size = size};
+	char *kept = calloc(disc->count + 1, 1);
+	int answer = COPY_FAILED;
+	copy.name = strlen(folder) + PORT_DISC_NAME + sizeof("/.part");
+	copy.path = malloc(copy.name);
+	copy.part = malloc(copy.name);
+	copy.block = malloc(BLOCK);
+	copy.other = malloc(BLOCK);
+	if (!kept || !copy.path || !copy.part || !copy.block || !copy.other)
 		snprintf(why, size, "There is no memory for the copy.");
-		goto done;
-	}
-	strcpy(path, folder);
-	if (port_disc_folders(path) != 0)
+	else if (port_disc_folders(strcpy(copy.path, folder)) != 0)
+		say_unwritten(&copy);
+	else
 	{
-		say_unwritten(folder, why, size);
-		goto done;
+		answer = look_at_kept(&copy, kept);
+		if (answer == COPY_GOES_ON)
+			answer = copy_others(&copy, kept);
 	}
-	for (i = 0; i < disc->count; i++)
-	{
-		snprintf(path, name, "%s/%s", folder, disc->files[i].name);
-		kept[i] = (char)is_there(disc, &disc->files[i], path, block, other);
-		if (!kept[i])
-			left += disc->files[i].size;
-		else if ((done += disc->files[i].size) && said && said(user, done, disc->bytes))
-		{
-			answer = 1;
-			goto done;
-		}
-	}
-	if (left && statvfs(folder, &room) == 0 && (long long)(room.f_bavail * room.f_frsize) < left)
-	{
-		snprintf(why, size, "The disk of %s has too little room: the game's files need %.1f GB, and %.1f GB are free. Make room "
-			"on it.", folder, GB(left), GB(room.f_bavail * room.f_frsize));
-		goto done;
-	}
-	for (i = 0; i < disc->count; i++)
-	{
-		char *last;
-		if (kept[i])
-			continue;
-		snprintf(path, name, "%s/%s", folder, disc->files[i].name);
-		last = strrchr(path, '/');
-		*last = 0;
-		if (port_disc_folders(path) != 0)
-		{
-			say_unwritten(folder, why, size);
-			goto done;
-		}
-		*last = '/';
-		answer = copy_file(disc, &disc->files[i], folder, path, block, said, user, &done, why, size);
-		if (answer != 0)
-			goto done;
-	}
-	answer = 0;
-done:
-	free(path);
 	free(kept);
-	free(block);
-	free(other);
+	free(copy.path);
+	free(copy.part);
+	free(copy.block);
+	free(copy.other);
 	return answer;
 }

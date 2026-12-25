@@ -1,0 +1,25 @@
+// port/compat/console_results/body_step_sphere.cpp: the angle that a rigid body turned in a physics step, for a sphere
+// (src/havok_sphere_solver_results.cpp).
+
+#include "../../../src/havok_sphere_solver_results.cpp"
+#include "check.h"
+#include "body_step.h"
+
+static void port_turn(c_havok_sphere_motion *motion, unsigned long const *speed)
+{
+	memcpy(&motion->saved_angular, speed, 12);
+	motion->c_havok_sphere_motion::interpolate(1.0f, 1.0f / 30.0f);
+}
+
+/* this kind takes the angle by another way, so its lengths are others */
+static unsigned long const port_sphere_steps[][5] =
+{
+	{ 0xbd98ea60, 0xbed55260, 0x3e1578c8, 0x3f6caf8a, 0xbb271d2a },
+	{ 0x3ebd9fa4, 0xbe996e64, 0xbe912cfc, 0x3f161610, 0x3c110002 },
+	{ 0xbf7959dc, 0xbead4588, 0x3e3a0190, 0xbe7650f8, 0xbc71138d },
+	{ 0xbf177dee, 0x3eda9f90, 0x3eefe604, 0x3f35f158, 0xbc99e481 },
+	{ 0x3f2aaec4, 0x3d2609a0, 0x3f2aa66e, 0x3e911f20, 0x3c841599 },
+	{ 0xbe87a5c4, 0xbf63a5ce, 0xbda34ea0, 0xbe95b988, 0xbc07ef68 }
+};
+
+static void port_test(void) { port_check_steps(port_sphere_steps, port_turn); }

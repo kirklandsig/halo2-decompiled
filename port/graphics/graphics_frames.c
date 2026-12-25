@@ -32,7 +32,7 @@
 #include <string.h>
 #include <time.h>
 
-#include "graphics.h"
+#include "graphics_frames.h"
 
 int port_frame_left_out;
 int port_frames_fewer;

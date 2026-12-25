@@ -3,7 +3,7 @@
 library folder has whole must give way to it in a Linux link, where the
 game's objects come first.
 
-The block writer (0x2cb510) has a body in the game source that calls two
+The block writer (zlib_pack_buffer) has a body in the game source that calls two
 functions of the console's compression library; the port has no answer for
 those, and the game stopped at the first block it packed. msvc.h makes the
 game's definition a weak one. The test compiles the game's file as the port
@@ -14,14 +14,12 @@ for the library folder's function: the stand-in must be the one called.
 
 Needs clang with a 32-bit host C library; no game data."""
 
-import importlib.util
-import os
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+import game_tests
+
 WRITER = "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
 STAND_IN = r"""
 /* the library folder's writer, and the two calls only the game's body makes */
@@ -42,24 +40,13 @@ int main(void)
 """ % WRITER
 
 
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def main():
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(ROOT / "port"))
-    os.chdir(ROOT)
-    results = load("results", "port/compat/console_results_test.py")
-    probe = load("probe", "port/probe.py")
+    compiler = game_tests.Compiler()
     failed = 0
     with tempfile.TemporaryDirectory() as folder:
         game, stand, image = folder + "/game.o", folder + "/stand.o", folder + "/image"
         open(folder + "/stand.c", "w").write(STAND_IN)
-        steps = (results.game_command(probe, "src/zlib_deflate_block.cpp", folder) + ["-O2", "-c", "-o", game],
+        steps = (compiler.command("src/zlib_deflate_block.cpp", folder) + ["-O2", "-c", "-o", game],
                  ["clang", "--target=i686-linux-gnu", "-w", "-c", folder + "/stand.c", "-o", stand],
                  ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--allow-multiple-definition",
                   "-Wl,--unresolved-symbols=ignore-all", game, stand, "-o", image])

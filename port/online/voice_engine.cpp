@@ -127,10 +127,10 @@ const int port_voice_left_least = 60;
 const unsigned int port_voice_silence_milliseconds = 500;
 const int port_voice_sync_default = 32;
 /* a talker's frames are 20 ms apart, but a datagram holds about 46 of them
-   and each costs the host's decoder its time, so a talker gets no more
-   played than one for each 20 ms that went by, with this many saved up (a
-   little over 10 seconds: a long stop of the game loses nothing the
-   headset would still play) */
+   and each costs the host's decoder its time, as does each number given up
+   between them, so a talker gets no more played than one for each 20 ms
+   that went by, with this many saved up (a little over 10 seconds: a long
+   stop of the game loses nothing the headset would still play) */
 const unsigned int port_voice_burst = 512;
 
 /* the voice mail buffer: a RIFF file of PORT_VOICE_HEADSET_SIZE-byte
@@ -179,7 +179,7 @@ struct port_voice_remote
 	unsigned char next;
 	XUID xuid;
 	unsigned int last_frame;   /* the host's clock at its last frame */
-	port_allowance played;     /* of its frames (port_voice_burst) */
+	port_allowance played;     /* its frames and the numbers given up (port_voice_burst) */
 	int held;                  /* frames that wait for an earlier one */
 	bool waiting[port_voice_hold];   /* by number, modulo port_voice_hold */
 	unsigned char number[port_voice_hold];
@@ -212,10 +212,12 @@ static port_voice_remote *port_voice_find(const XUID *xuid)
 
 /* ---- the order of a remote talker's frames ---- */
 
-/* frame NULL: the number was given up */
+/* one frame goes out to be played, unless the talker has had its share
+   (port_voice_burst); frame NULL: the number was given up */
 static void port_voice_out(port_voice_remote *entry, const unsigned char *frame)
 {
-	port_voice_play((unsigned int)entry->xuid.qwUserID, frame);
+	if (port_allowed(&entry->played, port_voice_burst, PORT_VOICE_FRAME_MILLISECONDS))
+		port_voice_play((unsigned int)entry->xuid.qwUserID, frame);
 }
 
 /* the frames that wait from the next number on go out while they follow
@@ -589,8 +591,6 @@ HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DW
 		return E_FAIL;
 	unsigned int now = port_net_milliseconds();
 	const unsigned char *frame = (const unsigned char *)data;
-	if (!port_allowed(&entry->played, port_voice_burst, PORT_VOICE_FRAME_MILLISECONDS))
-		return S_OK;                       /* taken, and not played */
 	port_voice_wait_out(entry, now);
 	port_voice_take(entry, frame[0], frame + 1, now);
 	entry->heard = true;

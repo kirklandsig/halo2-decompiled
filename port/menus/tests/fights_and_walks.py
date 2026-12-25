@@ -1,0 +1,511 @@
+"""The steps in which a made-up player walks, fires, strikes and dies."""
+import math
+import os
+import re
+import types
+
+from measures.carrying import run_ahead
+from measures.fights import (
+    FightForHits, FightForLives, end_own_lives, fire_rounds, points_of_a_strike, strike_for_points)
+from measures.game import (
+    GOING, JUGGERNAUT, KING, OWN_AT, PLAYER_INSIDE, ROUNDS_AT, SCORES, SCORE_SIZE, SLAYER, THINGS, UNIT_PLACE,
+    read_game, trait_of)
+from measures.layout import (
+    HEADER_SIZE, MAP_NAME, OBJECTS, PLAYER_UNIT, PROBE_MOST, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
+from measures.probe import Probe
+from measures.variant import FIELDS, VARIANT_AT
+from measures.walking import Ground, Walker, explore, ground_of
+from measures.words import measurement_faults
+from runner import ROOT
+from runner.gamepads import BUTTONS
+from runner.screens import POOL_DATA
+from tests.common import check, read_file, replaced
+from tests.made_up import PlayedGame, walking_sticks
+
+
+@check
+def a_player_is_held_to_its_speed_and_rounds():
+    """{game runs N} and {game fires N} on a made-up game: a juggernaut's speed is measured against that of the player
+    before it, and its weapon is loaded again with nothing left over with setting 0x46, not without it."""
+
+    def said(verb, engine, variant, quick=1.0, spends=True, kept=None, free=False, late=0, old=0):
+        game = PlayedGame(engine, {0x46: 0, 0x60: 1} | variant)
+        headers, unit, weapon = 0x7c00, 0x7000, 0x7400
+        game.names.update({OBJECTS: 0x110})
+        game.put(0x110, "<I", 0x120)
+        game.put(0x120 + POOL_DATA, "<I", headers)
+        for number, at in ((0x10, unit), (0x12, weapon)):
+            game.put(headers + number * HEADER_SIZE + 8, "<I", at)
+        game.put(unit + UNIT_WEAPONS, "<4i", 0x12, -1, -1, -1)
+        game.put(game.ENGINE + OWN_AT, "<H", 1)
+        rounds, lines, place, down = [90, 20], [], 0.0, set()
+        probe = Probe(None, game.names.get, lambda mem: None)
+        probe.mem, probe.tick, probe.pad_line, probe.kept = game, 0, lines.append, {} if kept is None else kept
+        steps = {"runs": run_ahead, "fires": fire_rounds}[verb](probe, 8 if verb == "runs" else 20)
+        wait, gone = lambda: True, [0]
+        if late:        # (the game has gone on by some ticks when the place is read, more at one look than at another)
+            probe.clock = lambda: probe.tick + gone[0]
+        for tick in range(2000):
+            probe.tick = tick
+            down = {line.split()[0] for line in lines[-1:]} if verb == "runs" else set(lines[-1:])
+            game.put(weapon + ROUNDS_AT, "<2h", *rounds)
+            gone[0] = late * (tick // 10 % 2) - old * (tick == 40)      # (OLD: one place is some ticks old)
+            game.put(unit + UNIT_PLACE, "<3f", place + gone[0] * quick * 2.25 / 30, 0.0, 0.0)
+            if wait():
+                try:
+                    wait = next(steps)
+                except StopIteration:
+                    break
+            place += quick * 2.25 / 30
+            if any(line.startswith("down") for line in down) and tick % 3 == 0:
+                rounds[1] -= rounds[1] > 0
+                if not rounds[1] and (rounds[0] or free):
+                    rounds = [max(rounds[0] - 30 * spends, 0), 20]
+        assert probe.results and "stick left 0 0" in lines or verb == "fires" and lines[-1].startswith("up"), lines
+        return measurement_faults(probe.results)
+    with replaced(feet=walking_sticks, player_at=lambda probe: 0):
+        for variant, engine, spends, free, right in (
+                ({}, 3, True, False, True), ({}, 3, False, False, False), ({}, 7, True, False, True),
+                ({}, 7, False, False, False), ({0x46: 1}, 7, True, True, True), ({0x46: 1}, 7, True, False, False)):
+            wrong = said("fires", engine, variant, spends=spends, free=free)
+            assert (not wrong) == right, (variant, engine, spends, free, wrong)
+        kept = {}
+        assert not said("runs", 3, {}, kept=kept) and not said("runs", 7, {0x60: 2}, 1.5, kept=kept)
+        assert not said("runs", 7, {0x60: 0}, 0.75, kept=kept) and not said("runs", 7, {0x60: 1}, kept=kept)
+        assert said("runs", 7, {0x60: 2}, kept=kept) and said("runs", 7, {0x60: 0}, 1.5, kept=kept)
+        assert not said("runs", 3, {}, kept=kept, late=3) and not said("runs", 7, {0x60: 2}, 1.5, kept=kept, late=3)
+        assert not said("runs", 3, {}, kept=kept, old=2) and not said("runs", 7, {0x60: 2}, 1.5, kept=kept, old=2)
+
+        def shot(kept, takes, variant={}, carrier=None, wall=False):
+            """{game hits 6}: the other player comes from ahead, and each press of the trigger takes TAKES of its
+            shields; or each strike, when the CARRIER of a ball is the one that is asked (0). A WALL is between the two
+            until the player turns away once."""
+            game = PlayedGame(2 if carrier is None else 3, {0x68: 0, 0x69: 0, 0x2c: 1, 0x66: 0} | variant)
+            if carrier is not None:
+                game.put(game.ENGINE + THINGS, "<Iihxxii", 1, 0x12, -1, 0x10 + carrier, 0x710000 + carrier)
+            headers, units, shield, lines = 0x7c00, 0x7000, 3.0, []
+            game.names.update({OBJECTS: 0x110})
+            game.put(0x110, "<I", 0x120)
+            game.put(0x120 + POOL_DATA, "<I", headers)
+            for i in (0, 1):
+                game.put(headers + (0x10 + i) * HEADER_SIZE + 8, "<I", units + i * 0x400)
+                game.put(units + i * 0x400 + UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
+                game.put(units + i * 0x400 + UNIT_PLACE, "<3f", 5.0 * i, 0.0, 0.0)
+            probe = Probe(None, game.names.get, lambda mem: None)
+            probe.mem, probe.tick, probe.kept = game, 0, kept
+            walked = set()
+
+            def pad_line(text, pad=None):
+                lines.append(text)
+                if text.startswith("stick") and not text.endswith(" 0 0"):
+                    walked.add(pad)
+                if not pad and re.match(r"stick right -?(0\.[4-9]|1)", text):
+                    away.append(probe.tick)
+            away = []
+            probe.pad_line = pad_line
+            probe.control = lambda pad=None: (0x10, 0.0, 0.0, 0.0, 0.0, False)
+            steps, wait, fired = FightForHits(probe, 6).run(), lambda: True, 0
+            for tick in range(1500):
+                probe.tick, probe.now = tick, tick / 30.0
+                far = max(5.0 - tick / 60.0, 1.0 if carrier == 0 else 1.5)       # (the two come together)
+                game.put(units + 0x400 + UNIT_PLACE, "<3f", far, 0.0, 0.0)
+                presses = sum(line.startswith("down") if carrier != 0 else line == "tap %s" % BUTTONS[4]
+                              for line in lines)
+                assert carrier != 0 or not any(line.startswith("down") for line in lines), lines
+                assert not presses or far < 3, far
+                shield, fired = shield - (0 if wall and not away else takes) * (presses - fired), presses
+                game.put(units + 0x400 + UNIT_LIFE, "<ff", 1.0, shield)
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        break
+            assert (carrier == 0 or bool(away) == wall) and (1 in walked) == (carrier != 1), (away, walked)
+            return measurement_faults(probe.results)
+        kept = {}
+        # (a measurement in which nothing came through goes wrong itself, and is no measure for the next)
+        with replaced(PROBE_MOST=45.0):
+            assert shot(kept, 0.0, wall=True) and "a shot" not in kept, kept
+        assert (not shot(kept, 0.08) and not shot(kept, 0.08, wall=True) and not shot(kept, 0.12, {0x68: 1})
+                and not shot(kept, 0.04, {0x69: 1})), kept
+        assert not shot(kept, 0.06, {0x68: 1, 0x69: 1}) and shot(kept, 0.08, {0x68: 1}) and shot(kept, 0.08, {0x69: 1})
+        # a carrier takes half as much with its type's setting, and its strikes take 1.5 times as much with the harm at
+        # 0
+        assert not shot(kept, 0.04, {0x66: 1}, carrier=1) and shot(kept, 0.08, {0x66: 1}, carrier=1)
+        assert not shot(kept, 0.08, {0x2c: 0}, carrier=1) and shot(kept, 0.04, carrier=1)
+        assert (not shot(kept, 0.3, {0x2c: 0}, carrier=0) and not shot(kept, 0.2, carrier=0)
+                and shot(kept, 0.3, carrier=0))
+
+
+@check
+def a_strikes_points_go_by_the_settings():
+    """{game strikes N} and {game spites N}: the points of a strike in the first type, with setting 0x1c and without it,
+    for the life of the leader, of another and of who shares the lead; and of one among those who are no juggernaut."""
+    for on, points, killer, victim, wants in ((0, {0: 0, 1: 0}, 0, 1, (1, 1)), (1, {0: 0, 1: 0}, 0, 1, (2, 2)),
+                                              (1, {0: 2, 1: 0}, 1, 0, (3, 3)), (1, {0: 1, 1: 0}, 1, 0, (2, 3)),
+                                              (1, {0: 4, 1: 0, 2: 1}, 1, 2, (2, 2)), (0, {0: 4, 1: 0}, 1, 0, (1, 1))):
+        assert points_of_a_strike({0x1c: on}, SLAYER, points, [], killer, victim) == wants, (on, points)
+    for on, ones, wants in ((1, [2], (-1, -1)), (0, [2], (0, 0)), (1, [0], (1, 1)), (1, [1], (0, 0))):
+        assert points_of_a_strike({0x44: on}, JUGGERNAUT, {0: 0, 1: 0, 2: 0}, ones, 0, 1) == wants, (on, ones)
+    assert [FIELDS[n] for n in (0x1c, 0x44)] == [("bit", 0xf0, 0), ("bit", 0xf0, 3)]
+    code = read_file(os.path.join(ROOT, "src", "game_engine_defaults.cpp"))
+    code = code[code.index("void c_kill_scoring_engine::on_player_kill("):][:1200]
+    assert re.search(r"if \(options\(\)->engine_flags & 1\)\s*\{\s*long valid = 0;\s*"
+                     r"if \(award != NONE && award >= 0 && award <= 0xe\)\s*valid = 1;", code)
+    assert re.search(r"if \(r / 2 == 0\)\s*valid\+\+;", code)
+    assert re.search(
+            r"flags22c_bits\.bit3 && killer != NONE && [^{]*\{\s*game_engine_add_player_score\(NONE, killer\);",
+            read_file(os.path.join(ROOT, "src", "juggernaut.cpp")))
+
+
+@check
+def a_strike_is_judged_by_who_had_the_role():
+    """{game strikes N} and {game spites N} in a made-up game of three on one screen, whose rules are the source's or
+    give points they should not: the leader is the one a strike goes to; a juggernaut that the game draws only after the
+    step began is not the one who strikes, nor the one who is struck."""
+
+    def play(step, engine, variant, points, drawn, wrong=0):
+        """The step's verdicts: DRAWN is the tick at which player 1 becomes the juggernaut, WRONG what a life brings too
+        much."""
+        game = PlayedGame(engine, {0x0: 0, 0x11: 5}, players=3)
+        at, yaw = [[0.0, 0.0], [5.0, 0.0], [0.0, 6.0]], [0.0] * 3
+        raw = game.OPTIONS + VARIANT_AT
+        for setting, value in variant.items():
+            game.put(raw + FIELDS[setting][1], "<I", bool(value) << FIELDS[setting][2])
+        sticks, score, struck = [{"left": (0.0, 0.0), "right": (0.0, 0.0)} for _ in at], list(points), []
+        probe = Probe(None, game.names.get, lambda mem: None)
+
+        def line(text, pad=None):
+            words, pad = text.split(), probe.pad if pad is None else pad
+            if words[0] == "stick":
+                sticks[pad][words[1]] = (float(words[2]), float(words[3]))
+            elif words == ["tap", BUTTONS[4]]:
+                others = [i for i in range(3) if i != pad and i not in struck and math.dist(at[i], at[pad]) < 1.3]
+                if others:
+                    victim = min(others, key=lambda i: math.dist(at[i], at[pad]))
+                    ones = [0] if engine == JUGGERNAUT and probe.tick >= drawn else []
+                    score[pad] += (points_of_a_strike({**{0x1c: 0, 0x44: 0}, **variant}, engine, dict(enumerate(score)),
+                                                      ones, pad, victim)[0] +
+                                   wrong)
+                    struck.append(victim)
+        probe.mem, probe.pad_line, probe.control = game, line, lambda pad=None: (
+            1, yaw[probe.pad if pad is None else pad], 0.0)
+        level = types.SimpleNamespace(carried=lambda unit: (1.0, 0.0, [0, 0], [],
+                                                            (at[unit - 0x10][0], at[unit - 0x10][1], 0.0)),
+                                      harmed=lambda unit: False)
+        steps, wait = None, lambda: True
+        with replaced(Level=lambda probe: level, player_at=lambda probe, pad=None: probe.pad if pad is None else pad,
+                      feet=walking_sticks):
+            for tick in range(6000):
+                probe.tick, probe.now = tick, tick / 30.0
+                for i in range(3):
+                    yaw[i] -= math.radians(sticks[i]["right"][0] * 8)
+                    at[i] = [x + sticks[i]["left"][1] * 0.09 * f(yaw[i]) for x, f in zip(at[i], (math.cos, math.sin))]
+                    game.put(game.ENGINE + SCORES + i * SCORE_SIZE, "<h", score[i])
+                    game.put(game.player(i) + PLAYER_UNIT, "<i", -1 if i in struck else 0x10 + i)
+                game.put(game.ENGINE + OWN_AT, "<H", int(tick >= drawn))
+                steps = steps or step(probe, 1)
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        break
+        return struck, [w.split(",")[0] for w in measurement_faults(probe.results)], probe.results
+    spites = lambda probe, times: strike_for_points(probe, times, True)
+    for step, engine, variant, points, drawn, wrong, struck, wants in (
+            (strike_for_points, SLAYER, {0x1c: 1}, (0, 0, 0), 0, 0, None, []),
+            (strike_for_points, SLAYER, {0x1c: 1}, (0, 0, 3), 0, 0, [2], []),
+            (strike_for_points, SLAYER, {0x1c: 0}, (0, 3, 0), 0, 0, [1], []),
+            (strike_for_points, SLAYER, {0x1c: 0}, (0, 3, 0), 0, 1, [1], ["the points"]),
+            (spites, JUGGERNAUT, {0x44: 1}, (0, 0, 0), 60, 0, [2], []),
+            (spites, JUGGERNAUT, {0x44: 0}, (0, 0, 0), 60, 0, [2], []),
+            (spites, JUGGERNAUT, {0x44: 0}, (0, 0, 0), 60, 1, [2], ["the points"])):
+        took, found, results = play(step, engine, variant, points, drawn, wrong)
+        assert found == wants and len(took) == 1 and struck in (None, took), (
+                engine, variant, points, wrong, took, results)
+
+
+@check
+def a_walker_takes_the_way_another_found():
+    """A wall between two bases with one opening far to the side: a player who comes from the other end finds it at once
+    over the ground that somebody walked before; one that knows no ground needs far longer. A ledge that somebody fell
+    down leads nobody up, and a stretch that is closed by now is given up for another way."""
+    ground = Ground()
+    for i, place in enumerate([(0.0, 0.0, 3.0), (0.6, 0.0, 3.0), (1.1, 0.0, 2.0), (1.6, 0.0, 1.0), (2.2, 0.0, 0.0),
+                               (3.0, 0.0, 0.0), (3.9, 0.0, 0.4), (4.8, 0.0, 0.9)]):
+        ground.note(0, place)
+    assert ground.route((0.0, 0.0, 3.0), (4.8, 0.0, 0.9)) and ground.route((4.8, 0.0, 0.9), (0.0, 0.0, 3.0)) is None
+    assert ground.route((4.8, 0.0, 0.9), (2.2, 0.0, 0.0)) and ground.route((40.0, 0.0, 0.0), (0.0, 0.0, 3.0)) is None
+    ground.note(0, (90.0, 0.0, 0.0))
+    assert ground.route((4.0, 0.0, 0.4), (90.0, 0.0, 0.0)) is None        # (another life is no way)
+    # (what is under a player in the air is no ground; where it comes down is)
+    for place, leaps in (((90.0, 0.0, 0.5), True), ((90.4, 0.0, 1.3), True), ((91.2, 0.0, 1.6), True),
+                         ((92.0, 0.0, 1.0), False)):
+        ground.note(0, place, leaps)
+    assert (len(ground.route((90.0, 0.0, 0.0), (92.0, 0.0, 1.0))) == 2
+            and not any(0.4 < z < 0.9 or z > 1.2 for x, _, z in ground.places.values() if x > 80))
+    # what is known of one base is a guess at the other: a ramp that leads up here, away from the other base, does so
+    # there
+    ground = Ground()
+    for i in range(20):
+        ground.note(0, (100.0 + i * 0.5, 7.0, min(i * 0.25, 2.0)))
+    ground.turned_round((100.0, 7.0, 0.0), (-40.0, 1.0, 1.0))
+    way = [ground.places[c] for c in ground.route((-49.0, 1.0, 3.0), (-40.0, 1.0, 1.0))]
+    assert (math.dist(way[-1], (-40.0, 1.0, 1.0)) < 1 and all(-50 < x < -39 and 0.5 < y < 1.5 for x, y, _ in way)
+            and way[0][2] == 3.0), way
+    # (and a player who comes there over other ground finds the way in)
+    for i in range(10):
+        ground.note(0, (-60.0 + i * 0.5, 2.0, 3.0))
+    ground.last.clear()
+    for i in range(8):
+        ground.note(0, (-55.5 + i * 0.5, 2.6, 3.2))
+    way = [ground.places[c] for c in ground.route((-50.5, 2.6, 3.2), (-40.0, 1.0, 1.0))]
+    assert math.dist(way[-1], (-40.0, 1.0, 1.0)) < 1, way
+    # ground beside other ground leads there, but not up a ledge
+    ground = Ground()
+    for place in ((0.0, 0.0, 0.0), (0.7, 0.0, 0.0), (1.5, 0.0, 0.0)):
+        ground.note(0, place)
+    ground.note(1, (1.5, 1.0, 0.1))
+    ground.note(1, (1.5, 2.0, 0.1))
+    ground.note(2, (0.0, -0.9, 0.7))
+    assert (ground.route((0.0, 0.0, 0.0), (1.5, 2.0, 0.1))
+            and not any((0, -2, 0) in ways for ways in ground.ways.values()))
+    # (who stands under a floor that is known does not start on it)
+    ground = Ground()
+    for i in range(12):
+        ground.note(0, (i * 0.5, 0.0, 0.9)), ground.note(1, (i * 0.5, 0.3, 0.0))
+    assert (ground.route((3.0, 0.1, 0.0), (0.0, 0.0, 0.9)) is None
+            or all(ground.places[c][2] < 0.5 for c in ground.route((3.0, 0.1, 0.0), (0.0, 0.0, 0.9))[:1]))
+    # each map has ground of its own
+    game = PlayedGame(2, {})
+    probe = Probe(None, game.names.get, lambda mem: None)
+    probe.mem, one = game, []
+    for name in (b"a", b"b", b"a"):
+        game.put(game.OPTIONS + MAP_NAME, "8s", name)
+        one.append(ground_of(probe))
+    assert one[0] is one[2] is not one[1]
+    took = {}
+    for known in ("none", "one", "closed"):
+        probe = Probe(None, {}.get, lambda mem: None)
+        now, sticks = {"at": [18.0, 0.0], "yaw": math.pi}, {"left": (0.0, 0.0), "right": (0.0, 0.0)}
+        probe.pad_line = lambda text, pad=None: text.startswith("stick") and sticks.update(
+            {text.split()[1]: tuple(map(float, text.split()[2:]))})
+        probe.control = lambda pad=None: (1, now["yaw"], 0.0)
+        with replaced(feet=walking_sticks):
+            probe.tick = 0
+            first, gaps = Walker(probe, 0), {"none": (14.0,), "one": (14.0,), "closed": (-20.0,)}[known]
+            for gap in {"none": (), "one": (14.0,), "closed": (14.0, -20.0)}[known]:
+                for i in range(int(2 * abs(gap)) + 1):
+                    first.ground.note(0, (-3.0, math.copysign(i * 0.5, gap), 0.0))
+                for i in range(13):
+                    first.ground.note(0, (-3 + i * 0.5, gap, 0.0))
+                for i in range(int(2 * abs(gap)) + 1):
+                    first.ground.note(0, (3.0, gap - math.copysign(i * 0.5, gap), 0.0))
+                for i in range(30):
+                    first.ground.note(0, (3 + i * 0.5, 0.0, 0.0))
+                for i in range(30):
+                    first.ground.note(1, (-3 - i * 0.5, 0.0, 0.0))
+                first.ground.last.clear()
+            walker, there = Walker(probe, 1), (-18.0, 0.0, 0.0)
+            for tick in range(20000):
+                probe.tick, probe.now, mine = tick, tick / 30.0, (now["at"][0], now["at"][1], 0.0)
+                if math.dist(mine, there) < 1:
+                    break
+                if tick % 3 == 0:
+                    walker.step(mine, walker.via(mine, there), 0.2)
+                now["yaw"] -= math.radians(sticks["right"][0] * 8)
+                x, y = (now["at"][i] + sticks["left"][1] * 0.09 * f(now["yaw"])
+                        for i, f in enumerate((math.cos, math.sin)))
+                now["at"] = ([x, y] if (x > 0) == (now["at"][0] > 0) or any(abs(y - gap) < 1.5 for gap in gaps)
+                             else [now["at"][0], y])
+            took[known] = tick
+    assert took["one"] < 1200 and took["closed"] < 3000 and took["one"] * 2 < took["none"], took
+
+
+@check
+def a_shot_goes_by_who_fires_it_and_who_takes_it():
+    """{game hits N}: the settings that count for a shot are the hill's for who stands in it, the juggernaut's for a
+    juggernaut, and none for anybody else; each type's bits are those its own code asks for."""
+    for engine, inside, ones, wants in ((KING, 5, 0, (0x29, 0x2a)), (KING, 0, 1, (None, None)),
+                                        (JUGGERNAUT, 0, 1, (0x45, 0x6c)), (JUGGERNAUT, 5, 2, (None, None)),
+                                        (2, 5, 1, (None, None))):
+        game = PlayedGame(engine, {})
+        game.put(game.player(0) + PLAYER_INSIDE, "<h", inside)
+        game.put(game.ENGINE + OWN_AT, "<H", ones)
+        assert trait_of(read_game(game, game.names.get), 0) == wants, (engine, inside, ones)
+    for path, name, names in (("hill_and_territories.cpp", "bool c_hill_game_engine::player_has_bonus(",
+                               {2: "grants_combat_trait", 3: "bit3", 1: "bit4"}),
+                              ("juggernaut.cpp", "bool c_juggernaut_engine::player_has_bonus(",
+                               {1: "grants_combat_trait", 2: "bit4", 3: "juggernaut_resists_damage"})):
+        code = read_file(os.path.join(ROOT, "src", path))
+        code = code[code.index(name):][:800]
+        for kind, field in names.items():
+            assert re.search(r"== %d\)\s*result = g_current_game->flags22c_bits\.%s;" % (kind, field), code), (
+                    path, kind, field)
+    bits = re.search(
+        r"dword bit0 : 1;\s*dword bit1 : 1;\s*dword grants_combat_trait : 1;\s*dword bit3 : 1;\s*dword bit4 : 1;\s*"
+        r"dword bit5 : 1;\s*dword juggernaut_resists_damage : 1;",
+        read_file(os.path.join(ROOT, "include", "globals.h")))
+    assert bits and [FIELDS[n][2] for n in (0x29, 0x2a, 0x65, 0x45, 0x6c)] == [2, 3, 4, 4, 6]
+
+
+@check
+def a_kill_that_ends_its_round_is_counted():
+    """{game kills 1} where the kill gives the round to the player who made it: on a slow machine the round is over, and
+    the other alive again in the next, before a look sees the death. The round's score tells it, and the runner goes on
+    into no further round. A round that is over with no point more for the player is no kill."""
+    with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
+        for point, ends, right in ((1, 90, True), (0, 90, False), (1, None, False)):
+            game, lines = PlayedGame(2, {0x0: 4, 0x2: 1}), []
+            game.names.update({OBJECTS: 0x110})      # (a pool with no object in it: nobody is walked to or fired at)
+            game.put(0x110, "<I", 0x120)
+            game.put(0x120 + POOL_DATA, "<I", 0x7c00)
+            probe = Probe(None, game.names.get, lambda mem: None)
+            probe.mem, probe.pad_line = game, lambda text, pad=None: lines.append(text)
+            steps, wait, over = FightForLives(probe, 1).run(), lambda: True, None
+            for tick in range(int(PROBE_MOST * 31)):
+                probe.tick, probe.now = tick, tick / 30.0
+                if tick == ends:
+                    game.put(game.ENGINE + SCORES, "<h", point)
+                    game.put(game.ENGINE + GOING, "<i", 2)
+                if tick == (ends or 0) + 180 and ends:         # (the next round, with nobody's death seen)
+                    game.put(game.ENGINE + SCORES, "<h", 0)
+                    game.put(game.ENGINE + GOING, "<i", 1)
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        over = tick
+                        break
+            assert over is not None and (not measurement_faults(probe.results)) == right, (
+                    point, ends, over, probe.results)
+            assert not right or over < ends + 180, over
+
+
+@check
+def a_player_ends_its_own_life_only_straight_down():
+    """{game dies N} on a made-up player with two grenades a life: a grenade ends the life when it was thrown with the
+    view straight down, as far as it goes. A player whose grenades do nothing is given up as soon as they are gone, and
+    one look that finds none ends nothing."""
+
+    def dies(harm=True, turn=0.35, blinks=False):
+        game, view, state = PlayedGame(2, {}), [20.0], {"up": 0.0, "left": 2, "down": False, "back": 0, "thrown": 0}
+        headers, unit = 0x7c00, 0x7000
+        game.names.update({OBJECTS: 0x110})
+        game.put(0x110, "<I", 0x120)
+        game.put(0x120 + POOL_DATA, "<I", headers)
+        game.put(headers + 0x10 * HEADER_SIZE + 8, "<I", unit)
+        game.put(unit + UNIT_WEAPONS, "<4i", -1, -1, -1, -1)
+
+        def line(text, pad=None):
+            words = text.split()
+            if words[0] == "stick":
+                state["up"] = float(words[3])
+            elif words[0] == "down" and state["left"] and not state["back"]:
+                state["left"] -= 1
+                state["thrown"] += 1
+                if harm and view[0] < -84:
+                    state["back"] = probe.tick + 150
+        probe = Probe(None, game.names.get, lambda mem: None)
+        probe.mem, probe.tick, probe.now, probe.pad_line = game, 0, 0.0, line
+        probe.control = lambda pad=None: (-1 if state["back"] else 0x10, 0.0, math.radians(view[0]), 0.0, 0.0, False)
+        probe.rules = type("Rules", (), {"own": [], "suicide": lambda self, player, tick: self.own.append(player)})()
+        steps, wait = end_own_lives(probe, 2), lambda: True
+        for tick in range(6000):
+            probe.tick, probe.now = tick, tick / 30.0
+            view[0] = max(-85.0, view[0] + state["up"] * turn)
+            if state["back"] and tick >= state["back"]:
+                state["back"], state["left"], view[0] = 0, 2, 20.0
+            game.put(unit + UNIT_GRENADES, "<BB", 0 if blinks and tick % 4 else state["left"], 0)
+            game.put(game.player(0) + PLAYER_UNIT, "<i", -1 if state["back"] else 0x10)
+            if wait():
+                try:
+                    wait = next(steps)
+                except StopIteration:
+                    break
+        assert state["up"] == 0.0, "the look's stick is still held"
+        return not measurement_faults(probe.results), state["thrown"], len(probe.rules.own), tick
+    with replaced(feet=walking_sticks, player_at=lambda probe, pad=None: 0):
+        right, thrown, own, _ = dies()
+        assert right and thrown == 2 and own == 2, (right, thrown, own)
+        right, thrown, own, _ = dies(blinks=True)
+        assert right and thrown == 2 and own == 2, (right, thrown, own)
+        right, thrown, own, tick = dies(harm=False)
+        assert not right and thrown == 2 and not own and tick < 1500, (right, thrown, own, tick)
+
+
+@check
+def a_walker_finds_its_way_round_a_wall():
+    """A Walker brings a made-up player, whose view and feet follow the sticks, to a place behind a wall."""
+    with replaced(feet=walking_sticks):
+        for wide in (0.0, 3.0, 6.0):
+            sticks, at, yaw = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [0.0, 0.0], [0.0]
+
+            def line(text, pad=None):
+                words = text.split()
+                if words[0] == "stick":     # (a push of less than 0.3 does nothing)
+                    sticks[words[1]] = tuple(x if abs(x) >= 0.3 else 0.0 for x in map(float, words[2:4]))
+            probe = Probe(None, None, None)
+            probe.tick, probe.pad_line, probe.control = 0, line, lambda pad=None: (1, yaw[0], 0.0, 0.0, 0.0, False)
+            walker, there = Walker(probe, 0), (10.0, 0.0, 0.0)
+            while probe.tick < 9000 and math.dist(at, there[:2]) > 1:
+                walker.step((at[0], at[1], 0.0), there, 0.9)
+                for _ in range(4):
+                    probe.tick += 1
+                    yaw[0] -= math.radians(5) * sticks["right"][0]
+                    to = [at[0] + 0.07 * sticks["left"][1] * math.cos(yaw[0]),
+                          at[1] + 0.07 * sticks["left"][1] * math.sin(yaw[0])]
+                    if not (abs(to[1]) < wide and (at[0] < 5) != (to[0] < 5)):
+                        at = to
+            assert probe.tick < (400 if not wide else 9000), (wide, probe.tick, at)
+            # near enough to stand still, it still turns to the place
+            yaw[0], walker = math.radians(11), Walker(probe, 0)
+            for _ in range(5):
+                off = walker.step((9.0, 0.0, 0.0), there, 1.5)
+                yaw[0] -= math.radians(20) * sticks["right"][0]
+            assert abs(off) < 8 and sticks["left"] == (0.0, 0.0), (off, sticks)
+            walker.stop()
+            assert set(sticks.values()) == {(0.0, 0.0)}, sticks
+
+
+@check
+def a_walk_goes_on_past_edges_and_walls():
+    """explores() on a made-up piece of ground, 16 across: straight on the player falls off it, and is back in its
+    middle a second later with the level's ticks as they were; the way off it is over a bridge on another side."""
+    place = [0.0, 0.0, 0.0]
+    does, falls, dead = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [], 0
+    memory = PlayedGame(2, {})
+    probe = Probe(None, memory.names.get, lambda mem: None)
+    view = [0.0]
+
+    def pad_line(text):
+        words = text.split()
+        if words[0] == "stick":
+            does[words[1]] = float(words[2]), float(words[3])
+    probe.mem, probe.now, probe.tick, probe.pad_line = memory, 0.0, 1000, pad_line
+    probe.control = lambda pad=None: (-1 if dead else 7, view[0], 0.0, 0.0, 0.0, False)
+    level = type("Ground", (), {"object": staticmethod(lambda index: 0x7000 if index != -1 else None)})
+    with replaced(feet=walking_sticks, Level=lambda probe: level):
+        for wait in explore(probe, lambda: place[0] < -11, 220.0):
+            while not wait():
+                probe.now, probe.tick = probe.now + 0.1, probe.tick + 3
+                bridge = place[0] < 0 and abs(place[1]) < 3
+                if dead:
+                    dead -= 1
+                    if not dead:
+                        place[:], view[0], probe.tick = [0.0, 0.0, 0.0], 0.0, 1000
+                elif max(abs(place[0]), abs(place[1])) > 8 and not bridge:
+                    place[2] -= 1.5
+                    if place[2] < -12:
+                        falls.append(probe.now)
+                        dead = 10
+                else:
+                    view[0] -= does["right"][0] * 0.25
+                    ahead = does["left"][1] * 0.3
+                    if not (3 < place[1] < 5 and abs(place[0]) < 2):          # (a wall that holds it)
+                        place[0] += ahead * math.cos(view[0])
+                    place[1] += ahead * math.sin(view[0]) * (
+                        0 if 3 < place[1] < 3.5 and math.sin(view[0]) > 0 and abs(place[0]) < 2 else 1)
+                memory.put(0x7000 + UNIT_PLACE, "<3f", *place)
+    assert place[0] < -11 and falls and does == {"left": (0.0, 0.0), "right": (0.0, 0.0)}, (place, falls, does)
+    print("    over the bridge after %.0f s and %d falls" % (probe.now, len(falls)))

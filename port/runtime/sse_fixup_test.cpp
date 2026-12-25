@@ -26,7 +26,9 @@
    front again; a move on another thread; and how a fault the fix-up
    leaves ends a program with nothing else to handle it: on Linux a child
    process ends by SIGSEGV, as without the fix-up; on Windows (the "crash"
-   way, HALO2_PORT_TEST_MODE) the start-up's crash report ends it with 3.
+   way, HALO2_PORT_TEST_MODE) the start-up's crash report ends it with 3,
+   and so it does after a call to address 0 (the "nowhere" way), where the
+   fix-up has no instruction to look at.
    On Linux also the program's own interrupt (port_host_interrupt, the
    other call of host_faults.h; the start-up's test covers Windows's), in
    child processes: with the default action the child ends by the
@@ -181,7 +183,6 @@ extern "C" int __cdecl pthread_join(unsigned long thread, void **result);
 extern "C" int __cdecl mincore(void *address, unsigned long length, unsigned char *pages);
 #define TEST_SS_ONSTACK 1
 #define TEST_SS_DISABLE 2
-#define TEST_SA_ONSTACK 0x08000000
 #define TEST_INFORMATION_ADDRESS 12
 #define TEST_CONTEXT_ESP 48
 #define TEST_FAULT_STACK_LEAST 0x10000ul
@@ -972,8 +973,16 @@ static void test_count_lines()
 	TEST_CHECK("port_sse_fixup_moves", "1000 moves at one place, then 10000 at two, each counted", counted);
 }
 
-/* the Windows way out: an unfixable fault after the fix-up's moves */
-static int crash_left()
+/* a call through a pointer that holds nothing (volatile, so that the compiler makes nothing of it) */
+static void (__cdecl *volatile g_nowhere)(void);
+static __declspec(noinline) void call_nowhere(void)
+{
+	g_nowhere();
+	g_nowhere = NULL; /* so that the call is no jump */
+}
+
+/* the Windows ways out, after the fix-up's moves: a fault it cannot mend */
+static int crash_left(void (*fault)(void))
 {
 	unsigned char result[16];
 	load_base(test_source(0x103), result);
@@ -983,7 +992,7 @@ static int crash_left()
 #ifndef __ELF__
 	_flushall();
 #endif
-	fault_left();
+	fault();
 	TEST_CHECK("port_sse_fixup_install", "a fault the fix-up leaves ends the program", false);
 	return 1;
 }
@@ -1445,7 +1454,12 @@ int main()
 	test_in_place();
 	test_count_lines();
 	if (mode && test_same(mode, "crash"))
-		return crash_left();
+		return crash_left(fault_left);
+	if (mode && test_same(mode, "nowhere"))
+	{
+		printf("NOTE the call to nowhere is made in 0x%08lx\n", (unsigned long)call_nowhere);
+		return crash_left(call_nowhere);
+	}
 	test_loads();
 	test_registers();
 	test_stores();

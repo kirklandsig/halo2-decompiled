@@ -36,6 +36,7 @@ class WaySearch:
         self.near, self.every_side = near, bool(every_side)
         self.round = None if near is None else near + 0.5 * math.hypot(extents[0], extents[1])
         self.avoid = [tuple(c) for c in avoid]
+        self.cells = {}             # each cell asked about: whether it is one of the grid's
         self.visited = set()        # the places the unit has stood in
         self.cols = {}              # a cell: the floors it has stood on there
         self.shut = set()           # the steps that failed: (from place, to cell)
@@ -63,10 +64,12 @@ class WaySearch:
 
     def within(self, cell):
         """Whether CELL is one of the grid's."""
-        middle = self.middle_of(cell)
-        return abs(cell[0]) <= self.reach and abs(cell[1]) <= self.reach and \
-            not any(flat(middle, c) <= c[2] for c in self.avoid) and \
-            (self.round is None or flat(middle, self.middle) <= self.round)
+        if cell not in self.cells:          # (a plan asks thousands of times, and every step plans anew)
+            middle = self.middle_of(cell)
+            self.cells[cell] = abs(cell[0]) <= self.reach and abs(cell[1]) <= self.reach and \
+                not any(flat(middle, c) <= c[2] for c in self.avoid) and \
+                (self.round is None or flat(middle, self.middle) <= self.round)
+        return self.cells[cell]
 
     def goal_cells(self):
         """The cells whose middles are inside the box's footprint; the one of its own middle when the box is smaller than
@@ -159,22 +162,25 @@ class WaySearch:
 
     def steps_from(self, n):
         """The steps planned from place N: [(place, cost)]."""
-        got = []
+        got, floor, fails = [], n[2], self.fails
+        fresh = [(floor + dk, self.climb if dk else 0.0) for dk in (0, 1, -1) if self.span[0] <= floor + dk <= self.span[1]]
         for dx, dy in STEPS:
             c, across = (n[0] + dx, n[1] + dy), bool(dx and dy)
             if not self.within(c) or (n, c) in self.shut or \
-                    across and self.solid((c[0], n[1], n[2])) and self.solid((n[0], c[1], n[2])):
+                    across and fails and self.solid((c[0], n[1], floor)) and self.solid((n[0], c[1], floor)):
                 continue                # (no way between the corners of two solid cells)
-            stood = self.stood_in(c, n[2])
+            stood = self.stood_in(c, floor) if c in self.cols else None
             if (n, c) in self.known:
                 ends = [(self.known[(n, c)], 0.0)]
             elif stood:
-                ends = [(c + (min(stood, key=lambda k: abs(k - n[2])),), 0.0)]
+                ends = [(c + (min(stood, key=lambda k: abs(k - floor)),), 0.0)]
             else:
-                ends = [(c + (n[2] + dk,), self.climb if dk else 0.0) for dk in (0, 1, -1)
-                        if self.span[0] <= n[2] + dk <= self.span[1]]
-            got += [(place, (1.4142 if across else 1.0) + more + self.doubt(place, not across))
-                    for place, more in ends if not self.solid(place)]
+                ends = [(c + (k,), more) for k, more in fresh]
+            for place, more in ends:
+                if place not in fails:  # (nearly every place: none is solid or in doubt before a step into it has failed)
+                    got.append((place, (1.4142 if across else 1.0) + more))
+                elif not self.solid(place):
+                    got.append((place, (1.4142 if across else 1.0) + more + self.doubt(place, not across)))
         return got
 
     def plan(self, start):
@@ -186,9 +192,14 @@ class WaySearch:
         half = 0.5 * math.hypot(self.box[3][0], self.box[3][1])
         low, high = min(self.floors), max(self.floors)
 
+        away = {}                       # a cell: the steps from it to the box at the least
+
         def ahead(n):
             """No more than the way from the place N on costs."""
-            return max(max(0.0, flat(self.middle_of(n), self.middle) - half) / self.cell, low - n[2], n[2] - high)
+            cell = n[:2]
+            if cell not in away:
+                away[cell] = max(0.0, flat(self.middle_of(cell), self.middle) - half) / self.cell
+            return max(away[cell], low - n[2], n[2] - high)
         best, came, done = {start: 0.0}, {}, set()
         heap = [(ahead(start), 0.0, start)]
         while heap:

@@ -23,6 +23,11 @@ SHORT_HOLD_MS = 70
 SHORT_HOLD_FRAMES = 96000
 SHORT_HOLD = (["passes", SHORT_HOLD_FRAMES, "10"], {"SOUND_STAND_IN_HOLD": f"60:{SHORT_HOLD_MS}"})
 
+# The mixer's pieces while the pitch or the level of a sound swings: 32 frames, spread over most of the 10 ms. The host
+# gets whole periods all the same: Windows' keeps ten writes, however short they are.
+SMALL_PIECES_FRAMES = 480000
+SMALL_PIECES = (["pieces", "32", "passes", SMALL_PIECES_FRAMES, "10", "9"], {})
+
 # A pause of the mixer that is a second longer than the queue's lead of 2 s, and shorter ones behind it, each pass spread
 # over 200 ms as the mixer takes a while to render a long one. The host is dry once, for about that second: the queue has to
 # end its hold as soon as a lead's worth of frames is in. It is then as far behind as the pause was, so the shorter ones
@@ -126,6 +131,17 @@ def short_hold(run, kind):
         problems.append(f"dry spells (us, frames, since the write before, in hand): {early[:5]}")
     return (f"{kind}: the host held {SHORT_HOLD_MS} ms in a write through the default queue ({SHORT_HOLD_FRAMES} frames in "
             f"order, {hold_up_text(spells)})", problems)
+
+
+def small_pieces(run, kind):
+    """SMALL_PIECES: every write a whole period, but for the last"""
+    spells = run.spells(kind)
+    least = next((line.split()[1:] for line in run.calls if line.startswith("least ")), ["0", "0"])
+    problems = sent_in_order(run, SMALL_PIECES_FRAMES) + hold_up_problems(spells)
+    if int(least[1]) != HOST_WRITE_FRAMES:
+        problems.append(f"a write of {least[1]} frames")
+    return (f"{kind}: ten seconds in pieces of 32 frames reach the host in whole periods ({hold_up_text(spells)}, never less "
+            f"than {int(least[0]) // 1000} ms in hand)", problems)
 
 
 def long_pause(run, kind):
@@ -312,7 +328,8 @@ def minute_runs(kind, calls):
         return DRIFT, dict(settings, SOUND_STAND_IN_PPM=str(ppm)), partial(judge, ppm=ppm)
     runs = [(["passes", MINUTE_FRAMES, SLOW_PASSES_MS], {"HALO2_PORT_SOUND_QUEUE_MS": SLOW_QUEUE_MS},
              partial(slow_passes, calls=calls)),
-            (["passes", DEFAULT_QUEUE_FRAMES, SLOW_PASSES_MS], {}, default_queue), (*LONG_PAUSE, long_pause)]
+            (["passes", DEFAULT_QUEUE_FRAMES, SLOW_PASSES_MS], {}, default_queue), (*LONG_PAUSE, long_pause),
+            (*SMALL_PIECES, small_pieces)]
     wide = DRIFT_WINDOWS_QUEUE_MS if kind == "windows" else None
     runs += [drift(ppm, followed, wide) for ppm in (DRIFT_PPM, -DRIFT_PPM)]
     if kind == "alsa":
@@ -327,11 +344,11 @@ def minute_runs(kind, calls):
 # The following counted in samples (follow_test.c), on a clock that moves on only when the queue's thread has nothing to
 # do: an hour passes in seconds and gives the same counts on any machine. All of the drift is made up but for what the
 # level moves by before it is held, less than the lead. (parts in a million, seconds, "on" or "off", a change of devices as
-# "from:how many ms later it plays:until")
+# "from:how many ms later it plays:until", or "asleep:from": the PC sleeps for an hour in the middle of a write)
 FOLLOW_SECONDS = 3600
 FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
     (DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))) + (
-    (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
+    (0, 120, "on", "asleep:60"), (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
     (1000, 300, "on", "60:180:200"), (-1000, 300, "on", "60:180:200"),
     (DRIFT_PPM, 300, "on", "60:180:200"), (-DRIFT_PPM, 300, "on", "62:180:203"))
 FOLLOW_LEAD = QUEUE_DEFAULT_MS * 48 // 2
@@ -355,7 +372,9 @@ def follow_check(ppm, seconds, mode, change, text):
     good = good and brought == seconds * 48000 and \
         0 <= brought + repeated - left_out - dropped - taken <= 2 * FOLLOW_LEAD
     device = f"a device {abs(ppm)} parts in a million {'fast' if ppm > 0 else 'slow'}" if ppm else "a device on the clock"
-    if change:
+    if change and change.startswith("asleep:"):
+        device += f", the PC asleep for an hour from {change[7:]} s on"
+    elif change:
         start, ms, end = change.split(":")
         device += f", from {start} to {end} s one that plays {ms} ms later"
     if mode == "off":

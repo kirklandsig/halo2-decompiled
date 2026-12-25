@@ -17,7 +17,6 @@
 #include <cpuid.h>   /* which steps the processor has */
 #endif
 
-#include "graphics.h"
 #include "graphics_plan.h"
 
 /* ---- the draw's pixel program, compiled once a draw ----

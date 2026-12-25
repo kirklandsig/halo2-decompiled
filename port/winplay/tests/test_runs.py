@@ -1,10 +1,12 @@
 """port/winplay/tests/test_runs.py: whole runs against the stand-ins: how each ends, what its report says, and two of them
 compared."""
 
+import ast
+import glob
+import importlib.util
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -12,8 +14,28 @@ import time
 
 from winplay import faults, frame_compare, image, paths, report, title_times, wine
 from winplay.paths import ROOT
-from winplay.tests.support import HERE, Skip, capture, check, scratch
+from winplay.tests.support import HERE, Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
+
+
+@check
+def names_for_others():
+    """The modules here have every name that another folder's program imports from them."""
+    taken = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "port", "*", "*.py"))):
+        with open(path) as f:
+            text = f.read()
+        if os.path.dirname(path) == HERE or "from winplay" not in text:
+            continue
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "winplay":
+                taken += [(os.path.relpath(path, ROOT), node.module, a.name) for a in node.names]
+    for path, module, name in taken:
+        there = importlib.import_module(module)
+        assert hasattr(there, name) or importlib.util.find_spec("%s.%s" % (module, name)), "%s: no %s in %s" % (path, name, module)
+    if not taken:
+        raise Skip("no other folder imports from this one")
+    return "%d names in %d programs" % (len(taken), len(set(path for path, _, _ in taken)))
 
 
 @check
@@ -135,102 +157,107 @@ def dry_run():
 
 @check
 def whole_run_to_the_limit():
-    """A whole run against the stand-ins: the image built once and used again, the prefix made in the scratch folder, no
-    display, the frames kept, the gamepad's steps with their screens, the report and what is deleted."""
+    """A whole run against the stand-ins, up to the program's own time limit: what the link and Wine were given, no display
+    among it, how far the run came and where it stopped, the frames kept, the gamepad's steps, the drives' counts, and the
+    scratch folders gone. The report has no map file's name and no path of this checkout. --clean deletes the frames, and
+    keeps the reports and the prefix."""
+    play = paths.load_play()
+    script = play.find_script("title")
+    steps, problems = play.read_script(script)
+    assert steps and not problems
     with Stage() as stage:
-        play = paths.load_play()
-        script = play.find_script("title")
-        steps, problems = play.read_script(script)
-        assert steps and not problems
-        argv = stage.argv("--script", "title", "--data", stage.data, "--every", "0.5", "--frames", "5", "--png",
-                          "--stand-in", "g_484b38", "--name", "one", "--script-delay", "0")
-        status, out, err = capture(argv, stage.env(pad_line=steps[0]["line"]))
+        status, out, err = capture(stage.argv(
+            "--script", "title", "--data", stage.data, "--every", "0.5", "--frames", "5", "--png", "--stand-in", "g_484b38",
+            "--name", "one", "--script-delay", "0"), stage.env(pad_line=steps[0]["line"]))
         assert status == 0, err + out
-        written = stage.report("one")
-        text = stage.text("one")
-        with open(stage.calls) as f:
-            calls = f.read().splitlines()
+        written, text, run = stage.report("one"), stage.text("one"), os.path.join(stage.out, "one")
+        summary = written["summary"]
+        calls = stage.link_calls()
         assert len(calls) == 1 and "--windows" in calls[0] and "--stand-in g_484b38" in calls[0], calls
-        seen = stage.seen_runs()
-        assert [s["argv"][0] for s in seen] == ["cmd", os.path.join(stage.port_out, "winplay", "windows",
-                                                                    "image-msvcrt.exe")], seen
-        for s in seen:
-            assert "DISPLAY" not in s["env"] and "WAYLAND_DISPLAY" not in s["env"], "Wine was given a display"
-            assert s["env"]["WINEPREFIX"] == stage.prefix
-            assert "HALO2_PORT_WINDOW" not in s["env"] and "HALO2_PORT_SOUND_OUTPUT" not in s["env"]
-        env = seen[1]["env"]
-        assert env["HALO2_PORT_ROOT"] == "Z:" + os.path.join(stage.out, "one", "root")
-        assert env["HALO2_PORT_DRIVE_D"] == "Z:" + stage.data and env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + script
-        assert env["HALO2_PORT_FRAME_FILE"] == "Z:" + os.path.join(stage.out, "one", "live", "frame.bmp")
-        assert env["HALO2_PORT_WINDOWS_SECONDS"] == "2" and env["WINEDEBUG"] == "-all"
-        # what it reached and where it stopped
-        stop = written["summary"]["stop"]
+        check_wine_environment(stage, script)
+        stop = summary["stop"]
         assert stop["kind"] == "time limit" and stop["status"] == 5 and stop["started"], stop
-        assert written["summary"]["reached"]["frames"] == 9, written["summary"]["reached"]
-        assert "still going at the time limit of 2 s" in text
-        numbers = [f["number"] for f in written["frames"]]
-        assert 5 in numbers and numbers == sorted(numbers) and len(numbers) >= 2, numbers
-        five = next(f for f in written["frames"] if f["number"] == 5)
-        # each kept frame against the one before: the stand-in's pictures are one colour each
-        assert written["frames"][0]["changed"] is None, written["frames"][0]
-        for before, f in zip(written["frames"], written["frames"][1:]):
-            assert f["changed"] == (0 if f["crc"] == before["crc"] else 32), (before, f)
-        assert "pixels that differ from the kept frame before" in stage.text("one")
-        row, other = bytes([1, 2, 3, 255] * 4), bytes([1, 2, 3, 0, 9, 2, 3, 255, 1, 2, 3, 255, 1, 2, 4, 255])
-        assert frame_compare.pixels_changed([row, row], [row, row]) == 0
-        assert frame_compare.pixels_changed([row, row], [row, other]) == 2, "the fourth byte counted, or a pixel missed"
-        assert frame_compare.pixels_changed([row], [row, row]) is None and frame_compare.pixels_changed([row], [row[:8]]) is None
-        # colour values far apart: 16 levels or more always, 8 or fewer never, the fourth byte never
-        def one(blue, green, red, fourth=255):
-            return bytes([blue, green, red, fourth])
-        near, far = [one(10, 10, 10) + one(100, 100, 100)], [one(18, 2, 10, 0) + one(116, 84, 100)]
-        assert frame_compare.values_far(near, near) == 0 and frame_compare.values_far(near, far) == 2, frame_compare.values_far(near, far)
-        assert frame_compare.pixels_changed(near, far) == 2
-        assert frame_compare.values_far([one(0, 0, 0)], [one(255, 255, 255, 0)]) == 3
-        assert frame_compare.values_far([one(40, 40, 40)], [one(47, 33, 44)]) == 0
-        assert frame_compare.values_far([row], [row, row]) is None
-        for before, f in zip(written["frames"], written["frames"][1:]):
-            assert f["far"] == (0 if f["crc"] == before["crc"] else 32), (before, f)
-        assert written["frames"][0]["far"] is None
-        assert five["size"] == "8 x 4" and five["lit"] == 32 and five["colours"] == 1 and "frame 5 asked" in five["why"]
-        assert os.path.exists(os.path.join(ROOT, five["file"])) and os.path.exists(
-            os.path.join(ROOT, five["file"][:-4] + ".png"))
-        pad = [p for p in written["summary"]["gamepad"] if "line" in p]
+        assert summary["reached"]["frames"] == 9 and "still going at the time limit of 2 s" in text, summary["reached"]
+        check_kept_frames(written["frames"])
+        assert "pixels that differ from the kept frame before" in text
+        pad = [p for p in summary["gamepad"] if "line" in p]
         assert len(pad) == 2 and pad[0]["note"] == steps[0]["note"] and pad[0]["what"] == "start-button down", pad
-        assert pad[0]["run second"] <= pad[1]["run second"]
-        assert all(p["run second"] <= p["read second"] + 1e-6 for p in pad) and \
+        assert pad[0]["run second"] <= pad[1]["run second"] and all(p["run second"] <= p["read second"] + 1e-6 for p in pad) and \
             "by the runtime's clock; the harness read these notes" in text, pad
-        assert any("stand-in: g_example" in s["text"] for s in written["summary"]["said"])
-        # the drives' counts, then the scratch folders gone
-        drives = dict((d["drive"], d) for d in written["summary"]["drives"])
+        assert any("stand-in: g_example" in s["text"] for s in summary["said"])
+        drives = dict((d["drive"], d) for d in summary["drives"])
         assert drives["z"]["files"] == 1 and drives["z"]["bytes"] == 4096 and drives["n"]["bytes"] == 100, drives
-        for sub in ("root", "live", "work"):
-            assert not os.path.exists(os.path.join(stage.out, "one", sub)), "%s was left" % sub
-        assert written["summary"]["data"] == {"files": 1, "unchanged": True}
-        assert "the data folder: 1 files, not changed by the run" in text
-        # no map file's name, and no path of this checkout, in the report
+        assert not [sub for sub in ("root", "live", "work") if os.path.exists(os.path.join(run, sub))], os.listdir(run)
+        assert summary["data"] == {"files": 1, "unchanged": True} and "the data folder: 1 files, not changed by the run" in text
         whole = text + json.dumps(written)
-        assert "example_level" not in whole, "a map file's name is in the report"
-        assert "[map A]" in whole and "cache000.map" in whole
+        assert "example_level" not in whole and "[map A]" in whole and "cache000.map" in whole, "a map file's name"
         assert ROOT not in text, "a local path is in the report"
-        # a second run uses the image again; another setting builds anew
-        status, out, err = capture(stage.argv("--no-data", "--stand-in", "g_484b38", "--name", "two"), stage.env())
-        assert status == 0, err
-        with open(stage.calls) as f:
-            assert len(f.read().splitlines()) == 1, "the image was built again"
-        assert "built before with these settings" in stage.text("two")
-        assert stage.report("two")["summary"].get("data") is None and not stage.report("two")["frames"]
-        status, out, err = capture(stage.argv("--no-data", "--name", "three"), stage.env())
-        assert status == 0, err
-        with open(stage.calls) as f:
-            assert len(f.read().splitlines()) == 2, "other settings did not build anew"
-        # --clean deletes the kept frames and keeps the reports and the prefix
+
         status, out, err = capture(["--out", stage.out, "--clean"], stage.env())
-        assert status == 0 and not os.path.exists(os.path.join(stage.out, "one", "frames")), out + err
-        assert os.path.exists(os.path.join(stage.out, "one", "report.txt"))
-        assert os.path.isdir(os.path.join(stage.prefix, "drive_c"))
+        assert status == 0 and not os.path.exists(os.path.join(run, "frames")), out + err
+        assert os.path.exists(os.path.join(run, "report.txt")) and os.path.isdir(os.path.join(stage.prefix, "drive_c"))
         assert os.path.isfile(os.path.join(stage.prefix, wine.PREFIX_MARK)), "the new prefix has no mark"
-    return "3 runs, 1 clean"
+    return "%d frames kept" % len(written["frames"])
+
+
+def check_wine_environment(stage, script):
+    """Wine made its prefix and ran the image, with no display and the program's settings."""
+    seen = stage.seen_runs()
+    image_file = os.path.join(stage.port_out, "winplay", "windows", "image-msvcrt.exe")
+    assert [s["argv"][0] for s in seen] == ["cmd", image_file], seen
+    for s in seen:
+        assert "DISPLAY" not in s["env"] and "WAYLAND_DISPLAY" not in s["env"], "Wine was given a display"
+        assert s["env"]["WINEPREFIX"] == stage.prefix
+        assert "HALO2_PORT_WINDOW" not in s["env"] and "HALO2_PORT_SOUND_OUTPUT" not in s["env"]
+    run = os.path.join(stage.out, "one")
+    for name, value in (("HALO2_PORT_ROOT", "Z:" + os.path.join(run, "root")), ("HALO2_PORT_DRIVE_D", "Z:" + stage.data),
+                        ("HALO2_PORT_GAMEPAD_SCRIPT", "Z:" + script), ("HALO2_PORT_WINDOWS_SECONDS", "2"),
+                        ("HALO2_PORT_FRAME_FILE", "Z:" + os.path.join(run, "live", "frame.bmp")), ("WINEDEBUG", "-all")):
+        assert seen[1]["env"][name] == value, (name, seen[1]["env"][name])
+
+
+def check_kept_frames(frames):
+    """The frame asked for by its number is there with its picture, and each frame is held against the one before: the
+    stand-in's pictures are 8 x 4 of one colour each."""
+    numbers = [f["number"] for f in frames]
+    assert 5 in numbers and numbers == sorted(numbers) and len(numbers) >= 2, numbers
+    assert frames[0]["changed"] is None and frames[0]["far"] is None, frames[0]
+    for before, f in zip(frames, frames[1:]):
+        differ = 0 if f["crc"] == before["crc"] else 32
+        assert f["changed"] == differ and f["far"] == differ, (before, f)
+    five = frames[numbers.index(5)]
+    assert five["size"] == "8 x 4" and five["lit"] == 32 and five["colours"] == 1 and "frame 5 asked" in five["why"], five
+    assert os.path.exists(os.path.join(ROOT, five["file"])) and os.path.exists(os.path.join(ROOT, five["file"][:-4] + ".png"))
+
+
+@check
+def pictures_compared():
+    """Two pictures' counts: the pixels that differ at all, and the colour values that are far apart, 16 levels or more always,
+    8 or fewer never. The fourth byte of a pixel never counts, and pictures of two sizes have none."""
+    changed, far = frame_compare.pixels_changed, frame_compare.values_far
+    row, other = bytes([1, 2, 3, 255] * 4), bytes([1, 2, 3, 0, 9, 2, 3, 255, 1, 2, 3, 255, 1, 2, 4, 255])
+    assert changed([row, row], [row, row]) == 0 and changed([row, row], [row, other]) == 2
+    assert changed([row], [row, row]) is None and changed([row], [row[:8]]) is None and far([row], [row, row]) is None
+
+    def one(blue, green, red, fourth=255):
+        return bytes([blue, green, red, fourth])
+    a, b = [one(10, 10, 10) + one(100, 100, 100)], [one(18, 2, 10, 0) + one(116, 84, 100)]
+    assert far(a, a) == 0 and far(a, b) == 2 and changed(a, b) == 2, far(a, b)
+    assert far([one(0, 0, 0)], [one(255, 255, 255, 0)]) == 3 and far([one(40, 40, 40)], [one(47, 33, 44)]) == 0
+
+
+@check
+def image_used_again():
+    """A second run uses the image that is there; another setting builds anew."""
+    with Stage() as stage:
+        for name, options, built in (("one", ("--stand-in", "g_484b38"), 1), ("two", ("--stand-in", "g_484b38"), 1),
+                                     ("three", (), 2)):
+            status, _, err = capture(stage.argv("--no-data", *options, "--name", name), stage.env())
+            assert status == 0 and len(stage.link_calls()) == built, (name, stage.link_calls(), err)
+            assert ("built before with these settings" in stage.text(name)) == (name == "two"), stage.text(name)
+        two = stage.report("two")
+        assert two["summary"].get("data") is None and not two["frames"], two["summary"]
+    return "3 runs, 2 builds"
 
 
 @check
@@ -285,8 +312,7 @@ def both_libraries():
         kept = len(set(f["number"] for f in a["frames"]) & set(f["number"] for f in b["frames"]))
         assert kept >= 1 and "kept under the same number in both: %d, of them the same picture (size and checksum): %d" \
             % (kept, kept) in text, text
-        with open(stage.calls) as f:
-            assert len(f.read().splitlines()) == 1, "one build makes both images"
+        assert len(stage.link_calls()) == 1, "one build makes both images"
     return "2 runs and their comparison"
 
 
@@ -362,14 +388,11 @@ def comparison():
     assert report.stop_text(dict(limit, status=-9)) == [
         "stopped: still going at the time limit of 2 s (the runtime said so, then the process was ended by signal 9, "
         "not by its own exit)"], report.stop_text(dict(limit, status=-9))
-    d = scratch()
-    try:
+    with scratch_folder() as d:
         for name, written in (("w", windows), ("l", linux)):
             os.makedirs(os.path.join(d, name))
             with open(os.path.join(d, name, "report.json"), "w") as f:
                 json.dump(written, f)
         status, out, err = capture(["--out", d, "--compare", "w", os.path.join(d, "l", "report.json")])
         assert status == 0 and out == text, err + out
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
     return "2 reports, by name and by path"

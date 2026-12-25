@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
 #include "graphics_plan.h"
 
 /* A tile a band (port_wide_tile) compares each compressed block with the

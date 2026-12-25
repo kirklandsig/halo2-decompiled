@@ -22,6 +22,15 @@ typedef float port_vk_four __attribute__((vector_size(16)));
 static void *port_vulkan_library;
 static char port_vulkan_name[256];
 
+/* one thing destroyed, where it was made */
+#define PORT_VK_GO(destroy, handle) \
+	do \
+	{ \
+		if (handle) \
+			destroy(port_vk_device, handle, NULL); \
+		handle = VK_NULL_HANDLE; \
+	} while (0)
+
 static VkInstance port_vk_instance;
 /* HALO2_PORT_VULKAN_FIRST_LANE: unset or 1, the pixel stage's shaders read the
    triangle's flat numbers (its place in the corners' buffer among them) from

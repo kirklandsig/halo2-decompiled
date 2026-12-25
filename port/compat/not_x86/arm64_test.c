@@ -85,37 +85,34 @@ static void *thread(void *argument)
 	return NULL;
 }
 
-int main(void)
+static void memory_and_sizes(struct test_record *records)
 {
-	static const struct test_values sent = { -2.25, -0x123456789all, -5, 1 << 30, 0xfffffff0u, 0.1f, 0x89abcdefu,
-		{ 1, -100, 200, -30000, 60000 }, -77 };
-	struct test_values got[4];
-	struct test_record *records = calloc(1000, sizeof *records);
-	int i, called = 0, sorted = 1, numbers[4] = { 1, 20, 300, 4000 }, from_thread = 0;
-	uint32_t context = LOW(&called), values[8];
-	double real;
-	long long whole = 3;
-	struct test_three three = { 1, 2, 3 };
-	struct test_ten ten;
-	char odd[16];
-	pthread_t other;
-	uint32_t *object = game_object();
-	int (*get)(void *, int);
-	setvbuf(stdout, NULL, _IONBF, 0);
-
+	int here = 0;
 	check("the game passes only the low word of a length", !game_compare("ax", "ay", 0x100000001ull));
 	check("a pointer has 8 bytes here and 4 in the game's code, a record 12 on both sides",
 		sizeof(void *) == 8 && sizeof(struct test_record) == 12 && game_pointer_size() == 4 + 16 * 12);
 	check("memory, a variable on the stack and a function lie below 4 GB", (uintptr_t)records >> 32 == 0 &&
-		(uintptr_t)&called >> 32 == 0 && (uintptr_t)by_key >> 32 == 0 && records);
+		(uintptr_t)&here >> 32 == 0 && (uintptr_t)by_key >> 32 == 0 && records);
+}
 
+static void sorting(struct test_record *records)
+{
+	int i, called = 0, sorted = 1;
+	uint32_t context = LOW(&called);
 	for (i = 0; i < 1000; i++)
 		records[i].key = (i * 7919) % 1009, records[i].next = LOW(&records[i]);
 	array_quicksort(records, 1000, sizeof *records, by_key, &context);
 	for (i = 1; i < 1000; i++)
 		sorted = sorted && records[i - 1].key <= records[i].key;
 	check("a file of the game's own sorts 1000 records in low memory and calls a C function through a pointer", sorted && called > 1000);
+}
 
+static void values_one_by_one(void)
+{
+	static const struct test_values sent = { -2.25, -0x123456789all, -5, 1 << 30, 0xfffffff0u, 0.1f, 0x89abcdefu,
+		{ 1, -100, 200, -30000, 60000 }, -77 };
+	struct test_values got[4];
+	const int numbers[4] = { 1, 20, 300, 4000 };
 	memset(got, 0, sizeof got);
 	game_take(&got[0], 1, -100, 0.1f, 200, -30000, sent.whole8, 60000, sent.real8, -5, sent.count, HIGH(void, sent.address), 1 << 30, -77);
 	check("13 values of each kind from C to the game, in registers and on the stack", !memcmp(&got[0], &sent, sizeof sent));
@@ -128,7 +125,12 @@ int main(void)
 	check("the same through a pointer from the game", !memcmp(&got[3], &sent, sizeof sent));
 	check("a narrow result with other bits above it", game_narrow_results(0x300) == 1 + 2 && game_narrow_results(-2) == 1 + 2 + 4 * 254);
 	check("narrow values and an index with other bits above them", dirty_index(numbers, 2, 0) == 300 && dirty_index(numbers, 3, 1) == 8000);
+}
 
+static void lists(struct test_record *records)
+{
+	int from_thread = 0;
+	pthread_t other;
 	records[0].key = 5, records[0].next = LOW(&records[1]), records[0].text = LOW(strcpy(malloc(4), "A"));
 	records[1].key = 6, records[1].next = 0, records[1].text = LOW("B");
 	check("the game walks a list that C made", game_sum(&records[0]) == 5 + 6 + 'A' + 'B');
@@ -137,32 +139,64 @@ int main(void)
 	pthread_create(&other, NULL, thread, &from_thread);
 	pthread_join(other, NULL);
 	check("the same in another thread", from_thread == 30 + 3 + 'x' + 'y' + 'c');
+}
 
+static void records_by_value(void)
+{
+	struct test_three three = { 1, 2, 3 };
+	struct test_ten ten;
 	three = game_three(three, 2.5f);
 	check("a record of floats by value, there and back", three.x == 2.5f && three.y == 5 && three.z == 7.5f);
 	check("a record of whole numbers by value, as its words", game_two(1, 2, 3) == 123);
 	game_ten(&ten, 40);
 	check("a returned record, through a first pointer", ten.a[0] == 40 && ten.a[9] == 49);
+}
 
-	real = 2;
+static void any_number_of_values(void)
+{
+	uint32_t values[8];
+	double real = 2;
+	long long whole = 3;
+	char here;
 	values[0] = 1;
 	memcpy(&values[2], &real, 8);
 	memcpy(&values[4], &whole, 8);
 	values[6] = LOW("A");
 	check("any number of values from C, at one address", game_values("idlp", LOW(values)) == ((1 * 3 + 2) * 3 + 3) * 3 + 'A');
 	check("any number of values within the game", game_values_call() == ((((1 * 3 + 2) * 3 + 3) * 3 + 'A') * 3 + 5) * 3 + 6);
-	check("any number of values from the game to the C runtime", game_print("text", odd) > 20);
+	check("any number of values from the game to the C runtime", game_print("text", &here) > 20);
+}
 
-	get = (int (*)(void *, int))(uintptr_t)HIGH(uint32_t, object[0])[0];
+static void before_main(void)
+{
+	uint32_t *object = game_object();
+	int (*get)(void *, int) = (int (*)(void *, int))(uintptr_t)HIGH(uint32_t, object[0])[0];
 	check("an object made before main, its table of 4-byte addresses, a call through it", get(object, 5) == 48 && object[1] == 42);
 	check("a variable set before main", game_order() == 200);
+}
 
+static void as_on_a_pc(void)
+{
+	char odd[16];
 	check("shifts by more than 31, as on a PC", game_shift(0x40000001, 33) == (int)(0x80000002u ^ 0x20000000u) && game_shift(8, 32) == 0 &&
 		game_shift(-8, -1) == -1);
 	check("floats out of an integer's range, as on a PC", game_float_to_int(3e9f) == INT32_MIN && game_float_to_int(-3e9f) == INT32_MIN &&
 		game_float_to_unsigned(-1) == 0xffffffffu && game_float_to_unsigned(3e9f) == 3000000000u);
 	check("volatile values at odd addresses", game_odd_volatile(odd) == 0x12345678 + 0x55);
+}
 
+int main(void)
+{
+	struct test_record *records = calloc(1000, sizeof *records);
+	setvbuf(stdout, NULL, _IONBF, 0);
+	memory_and_sizes(records);
+	sorting(records);
+	values_one_by_one();
+	lists(records);
+	records_by_value();
+	any_number_of_values();
+	before_main();
+	as_on_a_pc();
 	printf("%d of %d checks pass\n", checks - failures, checks);
 	return failures != 0;
 }

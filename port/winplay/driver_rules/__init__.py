@@ -1,27 +1,42 @@
 """port/winplay/driver_rules: what port/play's driver does more than its own rules when it plays the Windows image.
 
-Each module has a class whose methods stand before the driver's own and hand on to them by super(). with_rules() makes a
-class of the driver's with those that fit it. A rule says by USES and NEEDS which methods of the driver and which names of
-its module it goes by; one that finds them missing, as in another version of the driver, is left out.
+Each module has a class, a Rule, whose methods stand before the driver's own and hand on to them by super(). with_rules()
+makes a class of the driver's with those that fit it.
 
 They are for the driver's later levels. s is the driver's own state there: "goal" the number of the goal it is at,
 "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, [(number, squad, team, place,
 sight, strength)], and "rounds" what is left in the weapon in hand and in the other one."""
 
+import functools
 
-def with_rules(driver, names, rules):
-    """The class DRIVER with those of RULES that fit it before it, the last of them first of all. NAMES: what its module has."""
+
+class Rule:
+    """What every rule says of itself. One whose USES or NEEDS the driver lacks, as in another version of it, is left out."""
+
+    USES = ()               # the driver's methods it stands before or calls
+    NEEDS = ()              # what it goes by of the driver's modules, such as "watches.POOL"
+    WATCHES = ()            # the places of the game's memory it has read besides the driver's own
+    parts = None            # the package of those modules (port/play/driver), as the copy of the driver that plays has them
+
+    @classmethod
+    def begin(cls, parts):
+        """Changes the driver's tables where the rule has to; False where it has no use there after all."""
+        return True
+
+
+def has_part(parts, name):
+    """Whether the driver's package has what NAME says."""
+    nothing = object()
+    return functools.reduce(lambda at, word: getattr(at, word, nothing), name.split("."), parts) is not nothing
+
+
+def with_rules(driver, parts, rules):
+    """The class DRIVER with those of RULES that fit it before it, the last of them first of all. PARTS: its package."""
     for rule in rules:
         if not issubclass(driver, rule) and all(hasattr(driver, n) for n in rule.USES) and \
-                all(n in names for n in rule.NEEDS) and rule.begin(names):
-            driver = type(driver.__name__, (rule, driver), {"module_names": names})
+                all(has_part(parts, n) for n in rule.NEEDS) and rule.begin(parts):
+            driver = type(driver.__name__, (rule, driver), {"parts": parts})
     return driver
-
-
-def insert_goals(later, level, goals):
-    """The GOALS of a level in the driver's table of the later levels, whose list of all goals follows."""
-    later.LEVELS[level]["goals"] = tuple(goals)
-    later.ALL_GOALS = tuple(g for one in later.LEVELS.values() for g in one["goals"])
 
 
 def step_at(driver, goal):

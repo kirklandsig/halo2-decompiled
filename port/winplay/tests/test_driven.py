@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+from unittest import mock
 
 from winplay import driven as d
 from winplay import drives, paths
@@ -12,10 +13,8 @@ from winplay.tests.support import Skip, check, scratch_folder
 
 @check
 def driven_pieces():
-    """port/play's driver has what the bridge uses of it, its script is cut as port/play's own runs cut it, the presses for
-    the screens of an online image and the rules of driver_rules/ reach the copy of the driver that plays (but for the two
-    of the last level's end, which leave a driver with a flight of its own as it is), and the view holds the newest reading
-    only."""
+    """port/play's driver has what the bridge uses of it, its script is cut as port/play's own runs cut it, every rule of
+    driver_rules/ reaches the copy of the driver that plays, and the view holds the newest reading only."""
     if not os.path.isfile(d.DRIVER):
         raise Skip("port/play/drive.py is not there")
     driver = load_script("winplay_driven_driver", d.DRIVER)
@@ -23,13 +22,17 @@ def driven_pieces():
     for name in ("begin", "sample", "end", "parse_opts", "WATCHES", "Beside"):
         assert hasattr(driver, name), "port/play/drive.py has no %s" % name
     script = os.path.join(os.path.dirname(d.DRIVER), "scripts", "tutorial.txt")
-    assert d.followed_text(play, driver, None, ["fight=0"], None)[1:] == ([], ["fight=0"])
-    first, lines, opts = d.followed_text(play, driver, script, [], "easy")
-    ours = "MENUS" in vars(driver)
-    assert lines and (not ours or opts == ["menus=new:easy"]), (len(lines), opts)
+    assert d.followed_text(play, None, ["fight=0"], None)[1:] == ([], ["fight=0"])
+    first, lines, opts = d.followed_text(play, script, [], "easy")
+    assert lines and opts == ["menus=new:easy"], (len(lines), opts)
     two = os.path.join(os.path.dirname(script), "split-campaign.txt")       # (a campaign for two: the lobby's own way, both gamepads)
-    if ours and os.path.isfile(two):
-        assert d.followed_text(play, driver, two, [], "easy")[1:] == ([], ["menus=shared:easy"]), d.followed_text(play, driver, two, [], "easy")[1:]
+    for kept, way in ((False, "shared"), (True, "shared-kept")):
+        got = d.followed_text(play, two, [], "easy", kept)[1:]
+        assert got == ([], ["menus=%s:easy" % way]), got
+    for players in ("2", "4"):                  # (the program is told of a third player and a fourth)
+        said = subprocess.run([sys.executable, d.__file__, "--dry-run", "--script", "split-campaign", "--opt", "players=" + players,
+                               "--data", "d", "--xbe", "x"], capture_output=True, text=True, check=True).stdout
+        assert ("HALO2_PORT_CAMPAIGN_PLAYERS=4" in said) == (players == "4") and "menus=shared" in said, said
     with scratch_folder() as folder:
         followed, log, held = (os.path.join(folder, n) for n in ("followed.txt", "drive.log", "held.txt"))
         for path, text in ((followed, first), (held, "\n".join(lines) + "\n")):
@@ -48,20 +51,19 @@ def driven_pieces():
 
         view = d.View(Sampler(), ["--script", followed, "--log", log, "--held", held] + [
             w for o in opts for w in ("--opt", o)], folder)
-        if ours:
-            d.with_our_rules(driver)
-            driver.begin(view)
-            made = driver.BESIDE[0].get()
-            without = {rule.__name__ for rule in d.RULES if not isinstance(made, rule)}
-            assert without == {"Flight", "LastFight"}, "a rule finds no hold: %s" % (without,)
-            assert type(driver.BESIDE[0].get()) is type(made), "the rules put in twice"
-            for rule in d.RULES:
-                hides = [n for n in vars(rule) if n[:2] != "__" and hasattr(driver.Driver, n) and n not in rule.USES]
-                assert not hides, "%s stands before what it does not name: %s" % (rule.__name__, hides)
-            table = type(made).menus.__globals__["MENUS"]
-            assert set(d.ONLINE_MENUS) <= set(table) and table is not driver.MENUS, "the press is not in the playing copy"
-            assert driver.WATCHES.count("g_tag_instances") == 1, "arms.py cannot find a weapon's definition"
-            driver.end(view)
+        d.with_our_rules(driver)
+        driver.begin(view)
+        made = driver.BESIDE[0].get()
+        assert all(isinstance(made, rule) for rule in d.RULES), "a rule finds no hold: %s" % (type(made).__mro__,)
+        assert driver.BESIDE[0].get() is made, "made anew with no file changed"
+        for rule in d.RULES:
+            hides = [n for n in vars(rule) if n[:2] != "__" and hasattr(driver.Driver, n) and n not in rule.USES]
+            assert not hides, "%s stands before what it does not name: %s" % (rule.__name__, hides)
+        assert made.parts.watches.WATCHES is type(made).sample.__globals__["watches"].WATCHES, "another copy's modules"
+        assert driver.WATCHES.count("g_tag_instances") == 1, "arms.py cannot find a weapon's definition"
+        driver.end(view)
+        with open(log) as f:
+            assert "the driver plays with LastFight, Arms, Boarding, Checkpoint\n" in f.read(), "the log does not name the rules"
         for i in range(50):
             view.take(None, i / 10.0, 7, ["a line"] if i == 49 else [])
         assert view.reads == {"a": 4.9, "b": None} and view.scripts == (147, []) and view.pid == 7, view.reads
@@ -73,9 +75,9 @@ def driven_pieces():
 def driven_record():
     """A row of what a program holds every so many seconds and one as the run ends, for a process that is there and one that
     is not."""
-    with scratch_folder() as folder:
+    with scratch_folder() as folder, mock.patch.object(d, "read_room", lambda pid: (1200, 1777)):
         path = os.path.join(folder, "held.tsv")
-        record = d.Record(path, 600, lambda pid: (1200, 1777))
+        record = d.Record(path, 600)
         for second in (0.0, 1.0, 599.9, 600.0, 900.0, 1200.5):
             record.poll(os.getpid(), second)
         record.poll(os.getpid(), 1300.0, True)

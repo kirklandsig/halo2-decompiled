@@ -85,6 +85,7 @@ struct object
 	uint32_t layout, format, width, height, levels, layers, usage;
 	int depth;
 	uint64_t size, memory;
+	uint64_t mapped_end;   /* a piece of memory: where its mapping ends */
 	uint32_t memory_kind;
 	void *own;   /* memory's bytes (WATCH_NODRAW) */
 	VkFlags copied_into;   /* memory: the uses of a buffer in it that copies go into */
@@ -134,6 +135,7 @@ enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_BLEND = 4, S_COMPARE = 8, S_WRITE = 16, 
 
 /* ---- vulkan_watch.c ---- */
 extern VkResult (*real_version)(uint32_t *);
+extern VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 extern void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
 extern void (*real_features2)(VkPhysicalDevice, port_vk_physical_device_features2 *);
 extern VkResult (*real_image_most)(VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, VkFlags,

@@ -425,21 +425,23 @@ static void see(VkDeviceMemory memory)
 /* a compute shader that does nothing, in groups of across by down, as the
    words of SPIR-V 1.0; wide: it names the capability of 64-bit integers;
    step: it adds two floats, or does so marked as a step of its own, or takes
-   a signed remainder */
-enum { NO_STEP, SUM, OWN_SUM, REMAINDER };
+   a signed remainder, or holds a float within bounds by the clamp that leaves
+   its answer for no number open, or by the one that does not */
+enum { NO_STEP, SUM, OWN_SUM, REMAINDER, OPEN_CLAMP, CLAMP };
 static VkShaderModule module_of(uint32_t across, uint32_t down, int wide, int step)
 {
-	uint32_t words[64], n = 0;
+	uint32_t words[96], n = 0;
 	VkShaderModuleCreateInfo info;
 	VkShaderModule module = 0;
 	words[n++] = 0x07230203;                    /* SPIR-V */
 	words[n++] = 0x00010000;                    /* 1.0 */
 	words[n++] = 0;
-	words[n++] = 11;                            /* the names end below 11 */
+	words[n++] = 13;                            /* the names end below 13 */
 	words[n++] = 0;
 	words[n++] = 2u << 16 | 17, words[n++] = 1;                 /* OpCapability Shader */
 	if (wide)
 		words[n++] = 2u << 16 | 17, words[n++] = 11;            /* OpCapability Int64 */
+	words[n++] = 6u << 16 | 11, words[n++] = 11, words[n++] = 0x4c534c47, words[n++] = 0x6474732e, words[n++] = 0x3035342e, words[n++] = 0;   /* %11 = OpExtInstImport "GLSL.std.450" */
 	words[n++] = 3u << 16 | 14, words[n++] = 0, words[n++] = 1; /* OpMemoryModel Logical GLSL450 */
 	words[n++] = 5u << 16 | 15, words[n++] = 5, words[n++] = 3, words[n++] = 0x6e69616d, words[n++] = 0;   /* OpEntryPoint GLCompute %3 "main" */
 	words[n++] = 6u << 16 | 16, words[n++] = 3, words[n++] = 17, words[n++] = across, words[n++] = down, words[n++] = 1;   /* OpExecutionMode %3 LocalSize */
@@ -455,6 +457,8 @@ static VkShaderModule module_of(uint32_t across, uint32_t down, int wide, int st
 	words[n++] = 2u << 16 | 248, words[n++] = 4;                /* %4 = OpLabel */
 	if (step == REMAINDER)
 		words[n++] = 5u << 16 | 139, words[n++] = 8, words[n++] = 10, words[n++] = 9, words[n++] = 9;   /* %10 = OpSMod %8 %9 %9 */
+	else if (step >= OPEN_CLAMP)
+		words[n++] = 8u << 16 | 12, words[n++] = 5, words[n++] = 12, words[n++] = 11, words[n++] = step == CLAMP ? 81 : 43, words[n++] = 6, words[n++] = 6, words[n++] = 6;   /* %12 = OpExtInst %5 %11 NClamp or FClamp %6 %6 %6 */
 	else if (step)
 		words[n++] = 5u << 16 | 129, words[n++] = 5, words[n++] = 7, words[n++] = 6, words[n++] = 6;   /* %7 = OpFAdd %5 %6 %6 */
 	words[n++] = 1u << 16 | 253;                                /* OpReturn */
@@ -1142,7 +1146,7 @@ static void rule_group(int variant)
 	module_of(16, 16, 0, NO_STEP);
 }
 
-/* a shader of one step: a sum a card may join with another, one it may not, a remainder whose answer it may choose */
+/* a sum a card may join with another; one it may not; a remainder and a clamp whose answers it may choose; the clamp it may not */
 static void rule_step(int step)
 {
 	vkDestroyShaderModule(device, module_of(1, 1, 0, step), NULL);
@@ -1200,19 +1204,20 @@ static void rule_corners(int variant)
 	printf("result %d\n", (int)vkCreateGraphicsPipelines(device, 0, 1, &info, NULL, &pipeline));
 }
 
-/* memory that is not coherent, flushed for a size no card's pieces fit */
-static void rule_stale_askew(int variant)
+/* memory that is not coherent, flushed for a size no card's pieces fit; TO_END: to its end, but mapped for that size
+   alone */
+static void rule_stale_askew(int to_end)
 {
 	VkDeviceMemory memory = 0;
 	void *at = NULL;
 	mapped_range range;
 	(void)whole_buffer(USE_FROM, SEEN, COHERENT, &memory);
-	if (vkMapMemory(device, memory, 0, BYTES, 0, &at) != VK_SUCCESS)
+	if (vkMapMemory(device, memory, 0, to_end ? 100 : BYTES, 0, &at) != VK_SUCCESS)
 		stop("the memory was not mapped");
 	memset(&range, 0, sizeof(range));
 	range.sType = 6;
 	range.memory = memory;
-	range.size = 100;
+	range.size = to_end ? VK_WHOLE_SIZE : 100;
 	printf("result %d\n", flush_ranges ? (int)flush_ranges(device, 1, &range) : 1);
 }
 
@@ -1355,6 +1360,8 @@ static struct
 	{ "joined", rule_step, SUM, GIVEN_BACK },
 	{ "own_step", rule_step, OWN_SUM, GIVEN_BACK },
 	{ "remainder", rule_step, REMAINDER, GIVEN_BACK },
+	{ "open_clamp", rule_step, OPEN_CLAMP, GIVEN_BACK },
+	{ "clamp", rule_step, CLAMP, GIVEN_BACK },
 	{ "sets", rule_layout, 0, GIVEN_BACK },
 	{ "pushed", rule_layout, 1, GIVEN_BACK },
 	{ "pool_sets", rule_pool_sets, 0, GIVEN_BACK },
@@ -1362,6 +1369,7 @@ static struct
 	{ "pool_kept", rule_pool_kept, 0, GIVEN_BACK },
 	{ "corners", rule_corners, 0, GIVEN_BACK },
 	{ "stale_askew", rule_stale_askew, 0, GIVEN_BACK },
+	{ "stale_part", rule_stale_askew, 1, GIVEN_BACK },
 	{ "empty_place", rule_empty_place, 0, GIVEN_BACK },
 	{ "unbound", rule_unbound, 0, GIVEN_BACK },
 	{ "pass_keeps_nothing", rule_pass, 0, GIVEN_BACK },

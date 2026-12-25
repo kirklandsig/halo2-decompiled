@@ -77,6 +77,33 @@ def data_offsets(objs, names):
     return best
 
 
+def sizes_in(compile_cmd, src, unit, names):
+    """{mangled: (bytes, how, game file)} of the names, [(mangled, qualified name)], that one game file's unit measures."""
+    head, forms, logs = GLOBAL_UNIT_HEAD % (src, str(ROOT / src)), dict((m, "whole") for m, _ in names), []
+    first, obj = head.count("\n") + 1, unit.with_suffix(".o")
+    for attempt in range(3):
+        live = [(m, "(::%s)" % q if forms[m] == "whole" else "((::%s)[0])" % q) for m, q in names if forms[m]]
+        if not live:
+            break
+        unit.write_text(head + "".join('extern "C" { char port_link_size_%d[sizeof(%s)]; }  // %s\n' % (k, expression, m)
+                                       for k, (m, expression) in enumerate(live)))
+        p = run(compile_cmd + ["-fno-access-control", "-c", "-o", from_root(obj), from_root(unit)])
+        # every attempt's errors: a later one may pass
+        logs.append("# attempt %d: %s\n%s" % (attempt + 1, "passed" if p.returncode == 0 else "failed", p.stderr))
+        unit.with_suffix(".log").write_text("\n".join(logs))
+        if p.returncode == 0:
+            measured = [(live[int(name[len("port_link_size_"):])][0], size) for name, _, size in read_symbols(obj)
+                        if name.startswith("port_link_size_") and size]
+            return dict((m, (size, forms[m], src)) for m, size in measured)
+        lines = set(int(e.group("line")) - first for e in ERROR_RE.finditer(p.stderr) if os.path.basename(e.group("file")) == unit.name)
+        refused = [live[k][0] for k in lines if 0 <= k < len(live)]
+        if not refused:
+            break                               # an error outside the generated lines
+        for m in refused:
+            forms[m] = "element" if forms[m] == "whole" else None
+    return {}
+
+
 def global_sizes(compile_cmd, out, items, jobs):
     """{mangled: (bytes, how, game file)} for [(mangled, qualified name, [game files that use it, best first])]: one unit a
     game file (globals/<file>.cpp, and .log with every attempt's errors), which declares a char array of sizeof each name,
@@ -86,48 +113,13 @@ def global_sizes(compile_cmd, out, items, jobs):
     if udir.exists():
         shutil.rmtree(udir)
     udir.mkdir(parents=True)
-    quals = dict((m, q) for m, q, srcs in items)
     cands = dict((m, list(srcs)[:GLOBAL_TRIES]) for m, q, srcs in items)
+    qualified = dict((m, q) for m, q, srcs in items)
 
     def one(job):
         src, names, k = job
-        stem = stem_of(src) + ("" if k == 0 else ".%d" % (k + 1))
-        unit = udir / (stem + ".cpp")
-        obj = udir / (stem + ".o")
-        forms = dict((m, "whole") for m in names)
-        logs = []                                   # every attempt's errors (a later one may pass)
-        for attempt in range(3):
-            lines, at = [], {}
-            head = GLOBAL_UNIT_HEAD % (src, str(ROOT / src))
-            base = head.count("\n") + 1
-            live = [m for m in names if forms[m]]
-            for k, m in enumerate(live):
-                expr = "(::%s)" % quals[m] if forms[m] == "whole" else "((::%s)[0])" % quals[m]
-                lines.append('extern "C" { char port_link_size_%d[sizeof(%s)]; }  // %s' % (k, expr, m))
-                at[base + k] = m
-            if not live:
-                break
-            unit.write_text(head + "\n".join(lines) + "\n")
-            p = run(compile_cmd + ["-fno-access-control", "-c", "-o", from_root(obj), from_root(unit)])
-            logs.append("# attempt %d: %s\n%s" % (attempt + 1, "passed" if p.returncode == 0 else "failed",
-                                                     p.stderr))
-            (udir / (stem + ".log")).write_text("\n".join(logs))
-            if p.returncode == 0:
-                sizes = {}
-                for name, t, size in read_symbols(obj):
-                    if name.startswith("port_link_size_") and size:
-                        m = live[int(name[len("port_link_size_"):])]
-                        sizes[m] = (size, forms[m], src)
-                return sizes
-            bad = set()
-            for e in ERROR_RE.finditer(p.stderr):
-                if os.path.basename(e.group("file")) == unit.name and int(e.group("line")) in at:
-                    bad.add(at[int(e.group("line"))])
-            if not bad:
-                break                               # an error outside the generated lines
-            for m in bad:
-                forms[m] = "element" if forms[m] == "whole" else None
-        return {}
+        unit = udir / (stem_of(src) + ("" if k == 0 else ".%d" % (k + 1)) + ".cpp")
+        return sizes_in(compile_cmd, src, unit, [(m, qualified[m]) for m in names])
 
     sizes = {}
     for k in range(GLOBAL_TRIES):

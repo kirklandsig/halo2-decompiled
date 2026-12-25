@@ -9,6 +9,8 @@ then pushes. The way (walking.py makes it) is a dictionary:
   stuck, tries      pushes in a row that did not move the unit, and all of them at this place
   note              its record for the report"""
 
+import collections
+
 from winplay.geometry import angles, bearing, flat, off, off_leg
 from winplay.player.common import (
     DASH_READS, LEVEL_FIGHT_RANGE, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LEVEL_TRACK_GAP, STUCK_DROP,
@@ -40,6 +42,28 @@ REST_FALL = 0.05                # unless it falls by so much more: somebody shoo
 CALM_FAR, CALM_OLD, CALM_WHOLE = 14.0, 3.0, 1.0     # nobody this near, by a read no older; and no less of the unit left
 HELD_AHEAD = 0.4                # what held the unit is taken to stand this far before it
 THINGS_TOLD = 4                 # the things on a leg that a row names
+
+# One push at a way's next place: the reads the stick is over, how far over, whether the unit jumps, and crouched, and after a
+# run of how many reads
+Stride = collections.namedtuple("Stride", "reads share jump crouched leap")
+
+
+def stride_steps(want, s):
+    """The pad's lines for the Stride S, WANT degrees off the view."""
+    steps, after = [("stick", ["left"] + toward(want, s.share))], s.reads
+    if s.jump:
+        steps.append(("press", ["a-button", "%dr" % WAY_JUMP], "+%dr" % (s.leap or 1)))
+        after -= s.leap or 1
+    if s.crouched:
+        steps.append(("press", ["left-thumb", "%dr" % CROUCH], "+%dr" % WAY_JUMP))
+        after -= WAY_JUMP
+    return steps + [("stick", ["left", "0", "0"], "+%dr" % after)]
+
+
+def stride_words(s):
+    """What a row says of the Stride S besides its reads."""
+    return ", with a crouched jump" if s.crouched else ", a run of %d and a jump" % s.leap if s.leap else \
+        ", with a jump" if s.jump else ""
 
 
 class WayWalk:
@@ -351,58 +375,53 @@ class WayWalk:
         """One push at the way's next place, with the jump its leg asks for, or over several places at once."""
         k, u = self.kept, r["unit centre"]
         places, at, note = k["places"], k["at"], k["note"]
-        goal, how, stuck = places[at], self.how(k, at), k.get("stuck", 0)
-        left, rate = flat(u, goal), self.pace()
-        reads = reads_for(left, rate, LEVEL_SEARCH_READS, 2)
-        if k.get("planned") and self.by_edges():
-            reads = min(reads, EDGE_READS)      # (such a way goes by edges as near as the unit is wide)
+        goal, left = places[at], flat(u, places[at])
         note["pushes"] += 1
         self.walks += 1
         k["tries"] = self.tries_here(k) + 1
-        share = 1.0
+        s = self.stride(k, u, left)
+        if s.jump:
+            note["jumps"] = note.get("jumps", 0) + 1
+        want = off(angles(r["direction"])[1], bearing(u, goal))
+        # near a fast vehicle, and on a "dash" way, the stick stays over from push to push
+        wary = self.wary(second) and bool(k["runs"][at])
+        dashed, most = wary or k["runs"][at] == "dash", WARY_READS if wary else DASH_READS
+        if wary and not s.jump:
+            s = s._replace(reads=min(s.reads, most))
+        if not s.jump and not k.get("stuck", 0) and not k["fails"] and self.rate_walks >= RATE_WALKS and \
+                self.door_ahead(u, goal) is None:
+            legs = self.legs_on(k, r, second, s.reads, most if dashed else None)
+            last = at + len(legs)
+            dash = dashed and last + 1 < len(places) and last not in (k.get("rests") or ()) and self.running()
+            if legs or dash:
+                self.push_over(view, pad, now, second, r, [(want, s.reads)] + legs, dash)
+                return
+        self._push(view, pad, now, second, r, "walk", stride_steps(want, s),
+                   "the level: the way to %s, place %d of %d (%d reads%s, %.2f to it)" % (
+                       way_name(k["volume"]), at + 1, len(places), s.reads, stride_words(s), left),
+                   reads=s.reads, kept=(k, at))
+
+    def stride(self, k, u, left):
+        """The push at the way's next place, LEFT away."""
+        at, how, stuck, rate = k["at"], self.how(k, k["at"]), k.get("stuck", 0), self.pace()
+        goal, far = k["places"][at], left > WAY_FAR
+        reads, share, leap = reads_for(left, rate, LEVEL_SEARCH_READS, 2), 1.0, 0
+        if k.get("planned") and self.by_edges():
+            reads = min(reads, EDGE_READS)      # (such a way goes by edges as near as the unit is wide)
         if how in WAY_HOPS:
             k["leapt"] = at
-        elif self.run_up_to(k, at) and left <= WAY_FAR:
+        elif self.run_up_to(k, at) and not far:
             k["aims"] = k.get("aims", 0) + 1
             share = max(RUN_UP_SHARE, min(1.0, left / (reads * rate)))
-        far = left > WAY_FAR
         jump = how == "crouched" or far and (
             stuck >= WAY_STUCK and (stuck - WAY_STUCK) % 2 == 0 and self.blind_jump(u, goal) or
             how == "jump" and k["tries"] % 2 == 1)
-        leap = 0
         if jump:
             reads = max(reads, CROUCH_REACH if how == "crouched" else 2 * WAY_JUMP + 1)
         if how == "leap" and far:               # (the stick held over from the run to the landing)
             leap = max(1, int(round(k.get("leap run", {}).get(at, WAY_LEAP_RUN) / rate)))
             reads, jump = max(leap + 2 * WAY_JUMP + 1, int(round(left / rate))), True
-        if jump:
-            note["jumps"] = note.get("jumps", 0) + 1
-        # near a fast vehicle, and on a "dash" way, the stick stays over from push to push
-        wary = self.wary(second) and bool(k["runs"][at])
-        dashed, most = wary or k["runs"][at] == "dash", WARY_READS if wary else DASH_READS
-        if wary and not jump:
-            reads = min(reads, most)
-        want = off(angles(r["direction"])[1], bearing(u, goal))
-        if not jump and not stuck and not k["fails"] and self.rate_walks >= RATE_WALKS and self.door_ahead(u, goal) is None:
-            legs = self.legs_on(k, r, second, reads, most if dashed else None)
-            last = at + len(legs)
-            dash = dashed and last + 1 < len(places) and last not in (k.get("rests") or ()) and self.running()
-            if legs or dash:
-                self.push_over(view, pad, now, second, r, [(want, reads)] + legs, dash)
-                return
-        steps, after = [("stick", ["left"] + toward(want, share))], reads
-        if jump:
-            steps.append(("press", ["a-button", "%dr" % WAY_JUMP], "+%dr" % (leap or 1)))
-            after -= leap or 1
-        if how == "crouched":
-            steps.append(("press", ["left-thumb", "%dr" % CROUCH], "+%dr" % WAY_JUMP))
-            after -= WAY_JUMP
-        steps.append(("stick", ["left", "0", "0"], "+%dr" % after))
-        self._push(view, pad, now, second, r, "walk", steps,
-                   "the level: the way to %s, place %d of %d (%d reads%s, %.2f to it)" % (
-                       way_name(k["volume"]), at + 1, len(places), reads, ", with a crouched jump" if how == "crouched" else
-                       ", a run of %d and a jump" % leap if leap else ", with a jump" if jump else "", left),
-                   reads=reads, kept=(k, at))
+        return Stride(reads, share, jump, how == "crouched", leap)
 
     def legs_on(self, k, r, second, reads, most):
         """The legs after the next place that go into the same push: [(degrees left of the view, reads)]. On a way that is

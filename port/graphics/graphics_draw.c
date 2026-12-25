@@ -8,6 +8,10 @@
 #include <string.h>
 
 #include "graphics_draw_internal.h"
+#include "graphics_target.h"
+#include "graphics_frames.h"
+#include "graphics_visibility.h"
+#include "graphics_time.h"
 
 /* the vertices of the primitive being given, after the vertex stage */
 struct port_vertex_out *port_draw_vertices;

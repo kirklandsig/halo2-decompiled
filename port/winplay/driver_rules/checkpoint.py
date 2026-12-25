@@ -8,16 +8,18 @@ such a room, or fights at its door, gets none, and each of its lives begins befo
 
 So the unit goes no further as long as the request is there: it stands where it is while nobody is in the way, and else goes
 back along the places it came by, to the one farthest from everybody that it can reach in time. Then it goes forward again.
+On a car that carries it the places it came by are in the air behind the car: they are forgotten, and it stops for nothing.
 """
 
 import math
 
-from winplay.driver_rules import goal_now, stand_still, step_at
+from winplay.driver_rules import Rule, goal_now, stand_still, step_at
+from winplay.geometry import flat
 
 STAGE = "g_checkpoint_sequence_globals"     # the watches: whether the game waits (1; 2 for one that waits as long as it takes),
 SINCE = "g_checkpoint_sequence_globals+0x8"     # the tick the request was made at,
 HOLDS = "g_checkpoint_sequence_globals+0x10"    # and the object that held it back at the game's last look, all bits set for none
-WATCHES, NOBODY = (STAGE, SINCE, HOLDS), 0xffffffff
+ASKED, NOBODY = (STAGE, SINCE, HOLDS), 0xffffffff
 WAITS = (1, 2)
 LASTS, COOL = 240, 300          # the ticks a request lasts, and those after a checkpoint in which none is made
 CLOSE, NEAR, AFTER = 4.3, 12.3, 15.3    # an enemy so near is in the way: whatever it does; that saw the unit lately; that sees it now
@@ -31,6 +33,7 @@ STEPS = (None, "stand", "wait")     # the steps of a level's list during which t
 BUSY = ("seat", "ride", "restored", "retreat")  # what of the driver's state says that it is at something else
 ARM = 1.6                       # one so near is fought first
 RISES, SINCE_LIFT = 0.05, 30    # a unit that rises or falls so much a tick is carried, by a lift or a fall, and for so many ticks after it
+RIDES, STRETCH = 0.085, 30      # and so is one that comes on so much a tick, over so many ticks: no unit walks as fast
 PATIENT = 40                    # so many ticks with somebody in the way at the end of the way back, and it goes on
 AGAIN = 300                     # ticks before the next request after one that came to nothing
 
@@ -77,26 +80,33 @@ def way_back(trail, pos, foes, most):
     return path[:best]
 
 
-class Checkpoint:
+class Checkpoint(Rule):
     """The stop. s["keeping"]: {"since": tick, "free": the last tick with nobody in the way, "back": the places forward
     again, "went": whether the unit went back}; s["kept_at"]: when a request came to nothing."""
 
     USES = ("enemy", "fight", "fight_end", "later_level", "later_sample", "log", "retreat_step", "sees", "send", "shield", "where")
-    NEEDS = ("WATCHES",)
-
-    @classmethod
-    def begin(cls, names):
-        names["WATCHES"] += [w for w in WATCHES if w not in names["WATCHES"]]
-        return True
+    WATCHES = ASKED
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
-        s, was = self.s, self.s.get("height")
-        s["asked"] = tuple(reads.get(w) for w in WATCHES)
+        self.s["asked"] = tuple(reads.get(w) for w in ASKED)
         if tick is not None and pos is not None:
-            if was and 0 < tick - was[0] < 60 and abs(pos[2] - was[1]) >= RISES * (tick - was[0]):
-                s["carried_at"] = tick
-            s["height"] = (tick, pos[2])
+            self.note_carried(tick, pos)
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
+
+    def note_carried(self, tick, pos):
+        """When something last carried the unit: a lift, a fall, or a car, whose ride ends every way back."""
+        s = self.s
+        was, mark = s.get("height"), s.get("ride_mark")
+        if was and 0 < tick - was[0] < 60 and abs(pos[2] - was[1]) >= RISES * (tick - was[0]):
+            s["carried_at"] = tick
+        s["height"] = (tick, pos[2])
+        since = tick - mark[0] if mark else -1
+        if STRETCH <= since < 2 * STRETCH and flat(pos, mark[1]) >= RIDES * since:
+            s["carried_at"] = tick
+            for k in ("trail", "trail_full"):
+                s.pop(k, None)
+        if not 0 <= since < STRETCH:
+            s["ride_mark"] = (tick, pos)
 
     def request_left(self, tick):
         """The ticks the game will still wait, or 0: none is asked for, or it is too soon after the last one."""
@@ -152,7 +162,7 @@ class Checkpoint:
             s.pop("pending", None)
             self.log("%.1f s t%d: the game waits to make a checkpoint, %d ticks more: %d in the way at %s" % (
                 seconds, tick, left, len(foes), self.where(pos)))
-        if held and not k["went"]:
+        if held and not k["went"] and goal_now(self) not in self.later_level().get("edges", ()):
             self.go_back(k, tick, pos, left)
         if not held or s.get("retreat_path"):
             k["free"] = tick

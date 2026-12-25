@@ -1,0 +1,542 @@
+"""What the runner reads of the menus: each offset against the source, each value out of a stand-in's memory."""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+from runner import ROOT
+from runner.facts import (
+    BUILTIN_COUNT, BUILTIN_DATA, BUILTIN_FILES, BUILTIN_MAX, BUILTIN_SIZE, EDITED_VARIANT, EDIT_SCREENS,
+    FINISH_FLAG, FINISH_TICKS, GAME_OPTIONS, OPTION_CATEGORY, OPTION_LIST, OPTION_LIST_COUNT, OPTION_LIST_REFS,
+    OPTION_REF_INDEX, OPTION_REF_SIZE, SAVED_CACHE, SESSION_VARIANT, SLOT_HANDICAP, SLOT_TEAM, TAGS, TAG_DATA,
+    TAG_SIZE, TIME_ACTIVE, TIME_GLOBALS, TIME_TICK, VARIANT_BITS, VARIANT_BIT_MASK, VARIANT_ENGINE, VARIANT_FLAGS,
+    builtins_words, facts_key, facts_words, finish_lines, read_builtins, read_facts)
+from runner.gamepads import (
+    ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves)
+from runner.linux_program import symbol_address
+from runner.screen_names import screen_names
+from runner.screens import (
+    DIALOG_ID, ITEM_DATUM, LIST_DATA, MANAGER, POOL_BITMAP, POOL_DATA, POOL_HIGH_WATER, POOL_MAXIMUM, POOL_SIZE,
+    SCREEN_ID, WIDGET_CHILD, WIDGET_NEXT, WIDGET_PARENT, WIDGET_TYPE, WINDOWS, WINDOW_FOCUS, read_focus)
+from runner.scripts import expected_screen
+from runner.session import (
+    MANAGER_INITIALIZED, MANAGER_SESSION, MANAGER_STATE, PLAYER_RECORD_ASKED, PLAYER_RECORD_COUNT,
+    PLAYER_RECORD_MEMBER, PLAYER_RECORD_SET, PLAYER_RECORD_SIZE, PLAYER_RECORD_SLOT, PLAYER_SLOTS,
+    PROPERTIES_HANDICAP, PROPERTIES_TEAM, SESSION_COUNTDOWN, SESSION_HOST_MEMBER, SESSION_LEADER_MEMBER,
+    SESSION_MANAGER, SESSION_MEMBERS, SESSION_OWN_MEMBER, SESSION_PLAYERS, SESSION_PLAYER_MASK,
+    SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
+    SLOT_SIZE, guard_words, session_players_words, session_start)
+from tests.common import (
+    PLAY, Skip, check, hold_places, not_built, read_file, scratch_root, scripts, variant_setting_fields, written)
+from tests.made_up import FakeMemory
+
+
+@check
+def screen_names_from_source():
+    names = screen_names()
+    want = {6: "c_main_menu_screen", 9: "c_press_start_screen", 0x13: "c_settings_screen",
+            0x1e: "c_4way_signin_screen", 7: "c_dialog_choice_screen", 8: "c_dialog_ok_screen",
+            0xa7: "c_virtual_keyboard_screen"}
+    # the profile settings screens on c_profile_setting_screen (a base that passes the id on), the emblem screens' ids
+    # from emblem_screen_id(mode), and the controller settings' pages
+    want.update({0x32: "c_player_color_screen", 0x34: "c_player_model_screen", 0x31: "c_player_emblem_screen",
+                 0xe9: "c_player_emblem_screen", 0x29: "c_thumbstick_settings_screen", 0x28: "c_button_settings_screen",
+                 0x2a: "c_look_sensitivity_settings_screen", 0x2b: "c_invert_look_settings_screen",
+                 0x2c: "c_auto_level_settings_screen", 0xb7: "c_vibration_settings_screen",
+                 0x19: "c_squad_privacy_screen", 0xce: "c_custom_game_maps_screen",
+                 0xcf: "c_variant_game_engine_type_screen",
+                 0xeb: "c_thumbstick_settings_screen", 0xea: "c_button_settings_screen"})
+    for sid, name in want.items():
+        assert name in names.get(sid, "").split("/"), "0x%x: %s" % (sid, names.get(sid))
+    # a mode passed where the screen id is not (the playlist and emblem screens' constructors take a mode fourth) names
+    # no screen
+    for sid in (0, 1, 2):
+        assert sid not in names, "0x%x: %s" % (sid, names[sid])
+    for path in scripts():
+        for s in PLAY.read_script(path)[0]:
+            e = expected_screen(s["note"])
+            if e not in (None, "any"):
+                assert e in names, "%s line %d names screen 0x%x, which no source file builds" % (
+                    os.path.basename(path), s["line"], e)
+
+
+MEMBERS = {"0": "window_0", "1.4": "windows_1[4]", "1.0": "windows_1[0]", "2": "window_2",
+           "3.4": "windows_3[4]", "3.0": "windows_3[0]", "4": "window_4", "5.4": "windows_5[4]",
+           "5.3": "windows_5[3]", "5.2": "windows_5[2]", "5.1": "windows_5[1]",
+           "5.0": "windows_5[0]", "other": "default_window"}
+
+
+@check
+def window_offsets_in_the_consoles_layout():
+    """Each window's place, a screen's and a dialog's number, the gamepads' states, and what the row in focus is read
+    from."""
+    hold_places(["window_channels.h", "dialog_screens.h", "input_gamepads.h", "data_array.h", "screen_widgets.h"],
+                [("offsetof(c_window_manager, %s) + offsetof(c_window_channel, current)" % MEMBERS[window], off)
+                 for window, off in WINDOWS] +
+                [("offsetof(c_ui_screen, screen_id)", SCREEN_ID), ("offsetof(c_dialog_screen, dialog_id)", DIALOG_ID),
+                 ("offsetof(s_input_globals, gamepad_states)", INPUT_STATES),
+                 ("sizeof(s_input_controller_sample)", INPUT_STATE_SIZE),
+                 ("offsetof(s_input_controller_sample, analog_button_frames_down)", ANALOG_FRAMES),
+                 ("offsetof(s_input_controller_sample, button_frames_down)", BUTTON_FRAMES),
+                 ("offsetof(c_window_channel, focus) - offsetof(c_window_channel, current)", WINDOW_FOCUS),
+                 ("offsetof(c_ui_widget, type)", WIDGET_TYPE), ("offsetof(c_ui_widget, parent)", WIDGET_PARENT),
+                 ("offsetof(c_ui_widget, child)", WIDGET_CHILD), ("offsetof(c_ui_widget, next)", WIDGET_NEXT),
+                 ("offsetof(c_ui_item_list, data)", LIST_DATA), ("offsetof(c_ui_list_entry, datum_index)", ITEM_DATUM),
+                 ("offsetof(s_record_pool, maximum_count)", POOL_MAXIMUM), ("offsetof(s_record_pool, size)", POOL_SIZE),
+                 ("offsetof(s_record_pool, high_water_index)", POOL_HIGH_WATER),
+                 ("offsetof(s_record_pool, data)", POOL_DATA), ("offsetof(s_record_pool, bitmap)", POOL_BITMAP)])
+
+
+@check
+def read_buttons_follow_the_games_order():
+    """The counts the runner reads are the ones input_read_gamepads keeps for
+    the buttons the scripts press: analog button j from the pad's analog
+    byte g_input_analog_button_index_table[j], digital button j from the mask g_input_digital_button_mask_table[j]; the
+    runtime's names put A, B, X, Y first among the analog buttons and the
+    d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
+    text = read_file(os.path.join(ROOT, "src", "input_gamepads.cpp"))
+    import re
+    analog = [int(x, 0) for x in re.search(r"g_input_analog_button_index_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
+        1).split(",")]
+    masks = [int(x, 0) for x in re.search(r"g_input_digital_button_mask_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
+        1).split(",")]
+    runtime = {"a-button": ("analog", 0), "b-button": ("analog", 1), "x-button": ("analog", 2),
+               "y-button": ("analog", 3), "black-button": ("analog", 4), "white-button": ("analog", 5),
+               "left-trigger": ("analog", 6), "right-trigger": ("analog", 7), "dpad-up": ("bits", 0x01),
+               "dpad-down": ("bits", 0x02), "dpad-left": ("bits", 0x04), "dpad-right": ("bits", 0x08),
+               "start-button": ("bits", 0x10), "back-button": ("bits", 0x20), "left-thumb": ("bits", 0x40),
+               "right-thumb": ("bits", 0x80)}
+    # (a button a script may press and the runner does not read would be "not read" in every run)
+    assert sorted(READ_BUTTONS) == sorted(PLAY.BUTTONS), READ_BUTTONS
+    for button, off in READ_BUTTONS.items():
+        kind, value = runtime[button]
+        if kind == "analog":
+            assert ANALOG_FRAMES <= off < BUTTON_FRAMES, button
+            assert analog[off - ANALOG_FRAMES] == value, button
+        else:
+            assert BUTTON_FRAMES <= off < BUTTON_FRAMES + 8, button
+            assert masks[off - BUTTON_FRAMES] == value, button
+    assert [dpad_moves(n) for n in range(6)] == [0, 1, 1, 2, 3, 4]
+
+
+@check
+def image_symbols_come_from_one_nm():
+    """The runner reads an image's symbols with one nm, whatever the number of names it looks up (eleven a run before,
+    which on a busy machine put the first reading seconds late), keeps two images' apart (--parallel reads several), and
+    reads an image linked again afresh."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        def link(name, pad):
+            source, image = os.path.join(d, name + ".c"), os.path.join(d, name + ".elf")
+            written(source, "char before[%d] = {1}; char %s[16] = {1}; char %s[16] = {1};\n"
+                    "int main(void) { return before[0]; }\n" % (pad, MANAGER, INPUT))
+            p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
+            if p.returncode:
+                not_built(clang, p)
+            return image
+
+        def direct(image, name):
+            out = subprocess.run(["nm", image], capture_output=True, text=True).stdout
+            return int([line.split()[0] for line in out.splitlines() if line.split()[-1] == name][0], 16)
+        images = [link("one", 64), link("two", 4096)]
+        want = dict((i, [direct(i, n) for n in (MANAGER, INPUT)]) for i in images)
+        assert want[images[0]] != want[images[1]], want
+        calls, real = [], subprocess.run
+
+        def counted(cmd, *args, **kw):
+            calls.append(cmd[0])
+            return real(cmd, *args, **kw)
+        subprocess.run = counted
+        try:
+            for _ in range(3):
+                for image in images:
+                    assert [symbol_address(image, n) for n in (MANAGER, INPUT)] == want[image]
+                    assert symbol_address(image, "no_such_global") is None
+            assert calls == ["nm", "nm"], calls
+        finally:
+            subprocess.run = real
+        link("one", 8192)
+        assert symbol_address(images[0], INPUT) == direct(images[0], INPUT) != want[images[0]][1]
+
+
+@check
+def session_start_words():
+    """The guard's session rule: a start is the countdown flag of a live session, or the manager past its pre-game
+    state; a lobby at rest is not."""
+    assert session_start(None) is None
+    assert session_start((None, None, None)) is None
+    assert session_start((1, 3, 0)) is None
+    assert session_start((1, None, None)) is None
+    assert session_start((1, 9, 1)) is None
+    assert "countdown" in session_start((1, 3, 1))
+    for state in (2, 3, 7, 8):
+        assert session_start((state, 3, 0)), state
+    for state in (0, 1, 4, 5, 6, 9):
+        assert session_start((state, 3, 0)) is None, state
+    old = {"second": 1.0, "screen": 0xda, "what": "campaign options"}
+    assert guard_words(old) == "campaign options (0xda) opened"
+
+
+@check
+def session_offsets_in_the_consoles_layout():
+    hold_places(["party_and_match_sessions.h", "network_session_records.h", "player_slots.h"], [
+        ("offsetof(s_session_states, initialized)", MANAGER_INITIALIZED),
+        ("offsetof(s_session_states, state)", MANAGER_STATE),
+        ("offsetof(s_session_states, session_a)", MANAGER_SESSION),
+        ("offsetof(c_network_game_session, state)", SESSION_STATE),
+        ("offsetof(c_network_game_session, is_countdown_active)", SESSION_COUNTDOWN),
+        ("offsetof(c_network_game_session, member_count)", SESSION_MEMBERS),
+        ("offsetof(c_network_game_session, player_count)", SESSION_PLAYERS), ("sizeof(s_player_slot_view)", SLOT_SIZE),
+        ("offsetof(s_player_slot_view, flags)", SLOT_FLAGS),
+        ("offsetof(s_player_slot_view, profile_index)", SLOT_PROFILE),
+        ("offsetof(s_player_slot_view, session_user_index)", SLOT_SESSION_USER),
+        ("offsetof(s_player_slot_sign_in_view, profile) + offsetof(s_player_slot_profile, player)", SLOT_OWNER),
+        ("sizeof(s_player_slot_sign_in_view)", SLOT_SIZE)])
+    # the signed-in bit: the flags' bit-fields before signed_in take 4 bits
+    header = read_file(os.path.join(ROOT, "include", "player_slots.h"))
+    view = header[header.index("struct s_player_slot_view\n"):]
+    fields = re.search(r"struct\s*\{(.*?)\}", view[view.index("dword flags;"):], re.S).group(1)
+    before = fields[:fields.index("signed_in")]
+    widths = [int(w) for w in re.findall(r":\s*(\d+)\s*;", before)]
+    assert SLOT_SIGNED_IN == 1 << sum(widths), (widths, SLOT_SIGNED_IN)
+    assert PLAYER_SLOTS in header, "player_slots.h does not name the slots' global"
+
+
+@check
+def team_offsets_in_the_consoles_layout():
+    """The offsets of the readings of teams and variants (read_facts, read_builtins,
+    read_option_rows) under the console's layout (clang): the session's
+    variant, the variant's engine and flags, the slots' team and handicap,
+    the finish countdown, the saved game cache's built-in files."""
+    hold_places(
+        ["party_and_match_sessions.h", "network_session_records.h", "player_slots.h", "game_variant_validation.h",
+         "globals.h", "saved_game_storage.h", "mp_pause_game.h"],
+        [("offsetof(c_network_game_session, multiplayer_rules)", SESSION_VARIANT),
+         ("offsetof(s_game_variant, engine_type)", VARIANT_ENGINE),
+         ("offsetof(s_game_variant, rule_flags)", VARIANT_FLAGS),
+         ("sizeof(s_mp_pause_session_view)", VARIANT_FLAGS + 4), ("offsetof(s_player_slot_view, team)", SLOT_TEAM),
+         ("offsetof(s_player_slot_view, unknown200)", SLOT_HANDICAP),
+         ("offsetof(s_current_game, finish_countdown_started)", FINISH_FLAG),
+         ("offsetof(s_current_game, finish_ticks_left)", FINISH_TICKS),
+         ("offsetof(s_saved_game_storage_cache, builtin_file_count)", BUILTIN_COUNT),
+         ("offsetof(s_saved_game_storage_cache, builtin_files)", BUILTIN_FILES),
+         ("sizeof(s_saved_game_builtin_file)", BUILTIN_SIZE),
+         ("offsetof(s_saved_game_builtin_file, data)", BUILTIN_DATA), ("k_saved_game_builtin_file_count", BUILTIN_MAX)])
+    for name in (GAME_OPTIONS, TAGS, SAVED_CACHE):
+        assert subprocess.run(["grep", "-rlq", name, os.path.join(ROOT, "include")]).returncode == 0, name
+
+
+@check
+def team_bits_from_the_source():
+    """The three team bits the runner names are the source's: the pause
+    list's view of the session's flags has teams_enabled, allows_no_team and allows_team_switching at bits
+    0, 5 and 6 and offers change teams on (the first or the second) and the third; the
+    variant settings' descriptors 0xd and 0x16 write bits 5 and 6 of +0x48;
+    the defaults clear bits 5 and 6; the finish countdown is 7 s."""
+    header = read_file(os.path.join(ROOT, "include", "mp_pause_game.h"))
+    view = header[header.index("struct s_mp_pause_session_view"):]
+    view = view[:view.index("};")]
+    bit, bits = 0, {}
+    for name, width in re.findall(r"dword\s+(\w+)\s*:\s*(\d+)\s*;", view):
+        bits[name] = bit
+        bit += int(width)
+    assert (bits["teams_enabled"], bits["allows_no_team"], bits["allows_team_switching"]) == (0, 5, 6), bits
+    assert sum(1 << b for b, _ in VARIANT_BITS) == VARIANT_BIT_MASK == 0x61
+    pause = read_file(os.path.join(ROOT, "src", "mp_pause_game.cpp"))
+    body = pause[pause.index("bool mp_pause_game_can_change_teams()"):]
+    body = body[:body.index("\n}")]
+    assert re.search(
+            r"\(TEST_FIELD_BIT\(session->teams_enabled\)\s*\|\|\s*TEST_FIELD_BIT\(session->allows_no_team\)\)\s*&&\s*"
+            r"TEST_FIELD_BIT\(session->allows_team_switching\)",
+            body), body
+    settings = variant_setting_fields()
+    for index, want in ((0x16, 6), (0xd, 5)):
+        assert settings[index] == ("bit", VARIANT_FLAGS, want), (index, settings[index])
+    defaults = read_file(os.path.join(ROOT, "include", "game_variant_validation.h"))
+    assert "result.rule_flags = (result.rule_flags & k_variant_default_keep_mask) | k_variant_default_rules;" in defaults
+    keep = int(re.search(r"#define k_variant_default_keep_mask (0x[0-9a-f]+)", defaults).group(1), 16)
+    rules = int(re.search(r"k_variant_default_rules = (0x[0-9a-f]+)", defaults).group(1), 16)
+    assert (keep, rules) == (0xffff8f9b, 0xf9a)
+    assert keep & 0x60 == 0 and rules & 0x60 == 0
+    assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f",
+                     read_file(os.path.join(ROOT, "include", "game_loop.h")))
+
+
+@check
+def session_player_records_in_the_consoles_layout():
+    """The reading of the session's player records
+    (read_session_players) under the console's layout (clang): the mask and
+    the records in the session, a record's member, slot and two property
+    blocks, the team and the handicap in a block, this copy's member and
+    the host's; and the source's writers: the player's own copy writes the
+    first block, the host the second, from the slot's team and handicap."""
+    hold_places(["party_and_match_sessions.h", "network_session_records.h", "window_channels.h"], [
+        ("offsetof(c_network_game_session, player_mask)", SESSION_PLAYER_MASK),
+        ("offsetof(c_network_game_session, players)", SESSION_PLAYER_RECORDS),
+        ("sizeof(s_network_session_player)", PLAYER_RECORD_SIZE),
+        ("sizeof(((c_network_game_session *)0)->players) / sizeof(s_network_session_player)", PLAYER_RECORD_COUNT),
+        ("offsetof(s_network_session_player, member_index)", PLAYER_RECORD_MEMBER),
+        ("offsetof(s_network_session_player, slot)", PLAYER_RECORD_SLOT),
+        ("offsetof(s_network_session_player, requested_properties)", PLAYER_RECORD_ASKED),
+        ("offsetof(s_network_session_player, assigned_properties)", PLAYER_RECORD_SET),
+        ("sizeof(s_player_properties) - sizeof(((s_network_session_player *)0)->requested_properties)", 0),
+        ("offsetof(s_player_properties, team)", PROPERTIES_TEAM),
+        ("offsetof(s_player_properties, handicap)", PROPERTIES_HANDICAP),
+        ("offsetof(c_network_game_session, host_member_index)", SESSION_HOST_MEMBER),
+        ("offsetof(c_network_game_session, local_member_index)", SESSION_OWN_MEMBER),
+        ("offsetof(c_network_game_session, leader_index)", SESSION_LEADER_MEMBER),
+        ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT),
+        ("offsetof(s_game_variant, rule_flags)", VARIANT_FLAGS)])
+    session = read_file(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp"))
+    # the leader: the pause list's end game asks whether this copy's member is the leader's, and removing the leader's
+    # member makes member 0 the leader
+    leader = read_file(os.path.join(ROOT, "src", "network_session_leader_query.cpp"))
+    end_game = leader[leader.index("network_session_is_led_locally("):]
+    assert "session->local_member_index == session->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "if (session->leader_index == member_index)\n\t\tsession->leader_index = 0;" in session
+    asked = session[session.index("bool network_session_player_set_properties("):]
+    asked = asked[:asked.index("\n}")]
+    assert "memcpy(player->requested_properties, properties" in asked and "assigned_properties" not in asked, asked
+    set_ = session[session.index("bool network_session_host_set_player_properties("):]
+    set_ = set_[:set_.index("\n}")]
+    assert "memcpy(session->players[player_index].assigned_properties, properties" in set_ and \
+        "requested_properties" not in set_, set_
+    # this copy's member and the host's (the field names read the other way
+    # round): a
+    # copy adds its own players on local_member_index, sends its leave to
+    # host_member_index, and a copy that takes the session over keeps
+    # host_member_index as the previous host and sets it to its own member
+    assert "network_session_add_local_player(session, session->local_member_index, slot, identity);" in session
+    assert ("network_session_send_to_member(session, session->host_member_index, 2, "
+            "_network_message_type_leave_session,") in session
+    took = session[session.index("void __stdcall network_session_become_host("):]
+    took = took[:took.index("\n}")]
+    assert "long previous_host = session->host_member_index;" in took and \
+        "session->host_member_index = session->local_member_index;" in took, took
+    # the slot's handicap and team go into the record the player's copy sends
+    record = read_file(os.path.join(ROOT, "src", "player_slot_state.cpp"))
+    body = record[record.index("void player_slot_get_session_record("):]
+    body = body[:body.index("\n}")]
+    assert "record->handicap = (char)controller->handicap;" in body and \
+        "team = controller->team;" in body, body
+    # the host's rule for the team it sets in a custom game
+    host = read_file(os.path.join(ROOT, "src", "session_local_users.cpp"))
+    body = host[host.index("void network_session_interface_update_player_properties("):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"if \(team == NONE\)\s*properties\.team = team;\s*else if \(parameters\[0x48\] & 1\)", body), body
+    assert "properties.team = (char)i;" in body and "team_value > 7" in body, body
+    # the rule that ends a team game: the teams with an active player are
+    # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends it
+    engine = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    body = engine[engine.index("void game_engine_count_teams_still_in_play("):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"if \(!\(field_c_2 & bit\)\)\s*\{\s*field_c_2 \|= bit;\s*active_counted\+\+;", body), body
+    body = engine[engine.index("bool game_engine_find_last_side_in_play("):]
+    body = body[:body.index("\n}")]
+    assert "result = active_count < 2;" in body, body
+
+
+@check
+def the_row_with_the_focus_from_a_stand_in_memory():
+    """read_focus gives the row and the rows from the list's own data: the datum the focused item shows, not the item's
+    place on the screen (a list longer than its screen moves its data under its items), with the pool's unused entries
+    left out; a button's place among the buttons; no row for an empty list or a screen without one; and nothing (no
+    reading) for a focus that is on another screen or a datum the pool no longer holds."""
+    mem = FakeMemory()
+    base, screen, lst, pool, data, bits, other = 0x1000, 0x4000, 0x5000, 0x7000, 0x8000, 0x9000, 0xb000
+    window, off = next(w for w in WINDOWS if w[0] == "5.4")
+    items = [0x6000 + i * 0x80 for i in range(3)]
+
+    def widget(at, kind, parent, child=0, following=0):
+        for place, value in ((WIDGET_TYPE, kind), (WIDGET_PARENT, parent), (WIDGET_CHILD, child),
+                             (WIDGET_NEXT, following)):
+            mem.put(at + place, value)
+
+    def focus(at):
+        mem.put(base + off + WINDOW_FOCUS, at)
+        return read_focus(mem, base)
+
+    assert read_focus(mem, base) is None, "a row with no screen open"
+    mem.put(base + off, screen)
+    widget(screen, 0, 0, lst)
+    mem.put(screen + SCREEN_ID, 0xce)
+    widget(lst, 1, screen, items[0])
+    mem.put(lst + LIST_DATA, pool)
+    for i, item in enumerate(items):
+        widget(item, 2, lst, 0, items[i + 1] if i < 2 else 0)
+    # (the profiles' list has room for 0x1001 rows, the variants' for 0x1066) entries of 8 bytes, of which 3, 4, 9, 33,
+    # 34 and 36 are used, below a high water index of 37 (the bit of 38 is no entry's)
+    used = [3, 4, 9, 33, 34, 36]
+    for place, value in ((POOL_MAXIMUM, 0x1066), (POOL_SIZE, 8), (POOL_HIGH_WATER, 37),
+                         (POOL_DATA, data), (POOL_BITMAP, bits)):
+        mem.put(pool + place, value)
+    word = sum(1 << i for i in used + [38])
+    mem.put(bits, word)
+    mem.put(bits + 4, word >> 32)
+    for i in used:
+        mem.put(data + 8 * i, 0x8100 + i, 2)
+    # the list scrolled to its end: the middle item shows its fifth row
+    for item, i in zip(items, (33, 34, 36)):
+        mem.put(item + ITEM_DATUM, (0x8100 + i) << 16 | i)
+    assert focus(items[1]) == [window, 0xce, 5, 6], focus(items[1])
+    # a widget inside the item (a pane's text) is that item's row too
+    widget(other, 6, items[2])
+    assert focus(other) == [window, 0xce, 6, 6], focus(other)
+    # the datum's entry used again by another datum: a list being rebuilt
+    mem.put(data + 8 * 34, 0x8200, 2)
+    assert focus(items[1]) is None, focus(items[1])
+    mem.put(items[1] + ITEM_DATUM, 0xffffffff)
+    assert focus(items[1]) == [window, 0xce, 0, 6], focus(items[1])
+    assert focus(lst) == focus(screen) == focus(0) == [window, 0xce, 0, None], (focus(lst), focus(screen), focus(0))
+    # buttons: the second of two, with a text between them
+    widget(items[0], 3, screen, 0, other)
+    widget(other, 6, screen, 0, items[2])
+    widget(items[2], 3, screen)
+    mem.put(screen + WIDGET_CHILD, items[0])
+    assert focus(items[2]) == [window, 0xce, 2, 2], focus(items[2])
+    # a focus left on a screen that is no longer the window's
+    widget(items[2], 3, 0xa000)
+    assert focus(items[2]) is None, focus(items[2])
+    # a window over it takes the reading
+    mem.put(base + dict(WINDOWS)["1.4"], 0xa000)
+    mem.put(0xa000 + SCREEN_ID, 7)
+    assert read_focus(mem, base) == ["1.4", 7, 0, None], read_focus(mem, base)
+
+
+@check
+def facts_from_a_stand_in_memory():
+    """read_facts, read_option_rows and read_builtins read a stand-in memory laid out as the game's: the session
+    variant's engine and team bits, a slot's team and handicap, the finish countdown, the tick, a game options screen's
+    rows and the built-in variants; the table's words and the finish countdown's lines follow."""
+    mem = FakeMemory()
+    addrs = {SESSION_MANAGER: 0x100, PLAYER_SLOTS: 0x1000, GAME_OPTIONS: 0x200,
+             TIME_GLOBALS: 0x210, MANAGER: 0x8000, TAGS: 0x220, SAVED_CACHE: 0x230}
+    assert read_facts(mem, addrs) == {"variant": None, "players": [None] * 4, "finish": None, "tick": None,
+                                            "options": None, "session players": None, "edited variant": None}
+    mem.put(0x100 + MANAGER_INITIALIZED, 1, 1)
+    mem.put(0x100 + MANAGER_SESSION, 0x20000)
+    mem.put(0x20000 + SESSION_STATE, 5)
+    mem.put(0x20000 + SESSION_VARIANT + VARIANT_ENGINE, 1)
+    mem.put(0x20000 + SESSION_VARIANT + VARIANT_FLAGS, 0xf9b)
+    mem.put(0x1000 + SLOT_SIZE + SLOT_FLAGS, SLOT_SIGNED_IN)
+    mem.put(0x1000 + SLOT_SIZE + SLOT_TEAM, 0xffffffff)
+    mem.put(0x1000 + SLOT_SIZE + SLOT_HANDICAP, 3)
+    mem.put(0x200, 0x40000)
+    mem.put(0x40000 + FINISH_FLAG, 1, 1)
+    mem.put(0x40000 + FINISH_TICKS, 205)
+    mem.put(0x210, 0x50000)
+    mem.put(0x50000 + TIME_ACTIVE, 1, 1)
+    mem.put(0x50000 + TIME_TICK, 1234)
+    window, off = WINDOWS[3]
+    mem.put(0x8000 + off, 0x60000)
+    mem.put(0x60000 + SCREEN_ID, 0xde)
+    mem.put(0x60000 + OPTION_CATEGORY, 0x16)
+    mem.put(0x60000 + OPTION_LIST, 0x70000)
+    mem.put(0x70000 + OPTION_LIST_COUNT, 3)
+    mem.put(0x70000 + OPTION_LIST_REFS, 0x71000)
+    mem.put(0x220, 0x80000)
+    for i, (index, setting) in enumerate([(0x10005, 0x2), (0x20007, 0x16), (0xffffffff, None)]):
+        mem.put(0x71000 + i * OPTION_REF_SIZE + OPTION_REF_INDEX, index)
+        if setting is not None:
+            mem.put(0x80000 + (index & 0xffff) * TAG_SIZE + TAG_DATA, 0x90000 + i * 0x100)
+            mem.put(0x90000 + i * 0x100, setting)
+    # the session's player records: records 0 and 2 in use, the first this copy's and the host's (team 1 asked and set,
+    # handicap 3), the other on member 1 (no team asked, team 0 set by the host)
+    mem.put(0x20000 + SESSION_OWN_MEMBER, 0)
+    mem.put(0x20000 + SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + SESSION_LEADER_MEMBER, 0)
+    mem.put(0x20000 + SESSION_PLAYER_MASK, 0b101)
+    for record, member, slot, asked, set_ in ((0, 0, 0, (1, 3), (1, 3)), (2, 1, 0, (0xff, 2), (0, 2))):
+        at = 0x20000 + SESSION_PLAYER_RECORDS + record * PLAYER_RECORD_SIZE
+        mem.put(at + PLAYER_RECORD_MEMBER, member)
+        mem.put(at + PLAYER_RECORD_SLOT, slot)
+        for block, (team, handicap) in ((PLAYER_RECORD_ASKED, asked), (PLAYER_RECORD_SET, set_)):
+            mem.put(at + block + PROPERTIES_TEAM, team, 1)
+            mem.put(at + block + PROPERTIES_HANDICAP, handicap, 1)
+    facts = read_facts(mem, addrs)
+    session_players = {"own": 0, "host": 0, "leader": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
+    assert facts == {"variant": [1, 1], "players": [None, [-1, 3], None, None], "finish": [1, 205], "tick": 1234,
+                     "options": [window, 0x16, [0x2, 0x16, None]], "session players": session_players,
+                     "edited variant": None}, facts
+    assert session_players_words(session_players) == "0 0.0 1/3 *hl | 2 1.0 none>0/2", \
+        session_players_words(session_players)
+    # a reading without a leader: no 'l'
+    old_reading = dict(session_players)
+    del old_reading["leader"]
+    assert session_players_words(old_reading) == "0 0.0 1/3 *h | 2 1.0 none>0/2", \
+        session_players_words(old_reading)
+    # on a guest's copy the two members differ: its own records are those on its own member, the host's those on the
+    # host's
+    mem.put(0x20000 + SESSION_OWN_MEMBER, 1)
+    guest = read_facts(mem, addrs)["session players"]
+    assert (guest["own"], guest["host"], guest["leader"]) == (1, 0, 0), guest
+    assert session_players_words(guest) == "0 0.0 1/3 hl | 2 1.0 none>0/2 *", session_players_words(guest)
+    # a take-over with two guests: the guest that took the session over (member 0 after the old host's leave) kept the
+    # lead and handed the host's part to the other guest (member 1), on whose copy this is read
+    mem.put(0x20000 + SESSION_HOST_MEMBER, 1)
+    split = read_facts(mem, addrs)["session players"]
+    assert (split["own"], split["host"], split["leader"]) == (1, 1, 0), split
+    assert session_players_words(split) == "0 0.0 1/3 l | 2 1.0 none>0/2 *h", session_players_words(split)
+    mem.put(0x20000 + SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + SESSION_OWN_MEMBER, 0)
+    # a record's change is a new reading
+    moved = dict(facts, **{"session players": dict(session_players, players=[[0, 0, 0, 1, 3, 1, 3],
+                                                                             [2, 1, 0, 1, 2, 1, 2]])})
+    assert facts_key(moved) != facts_key(facts)
+    assert "session players 0 0.0 1/3 *hl | 2 1.0 none>0/2" in facts_words((12.5, facts))
+    words = facts_words((12.5, facts))
+    for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",
+                 "finish countdown on, 205 ticks left", "tick 1234",
+                 "game options in window %s, category 0x16, rows' settings 0x2 0x16 -" % window):
+        assert part in words, (part, words)
+    # a session not live (state 2 or 9) has no variant for the menus
+    mem.put(0x20000 + SESSION_STATE, 9)
+    assert read_facts(mem, addrs)["variant"] is None
+    assert read_facts(mem, addrs)["session players"] is None
+    # the variant the settings edit: read from the window manager while an editing screen is on top of a window and no
+    # session is live (the stand-in's options screen is a lobby's, 0xde: not one)
+    mem.put(0x8000 + EDITED_VARIANT + VARIANT_ENGINE, 1)
+    mem.put(0x8000 + EDITED_VARIANT + VARIANT_FLAGS, 0xf9b)
+    assert read_facts(mem, addrs)["edited variant"] is None
+    for sid in EDIT_SCREENS:
+        mem.put(0x60000 + SCREEN_ID, sid)
+        assert read_facts(mem, addrs)["edited variant"] == [1, 1], sid
+    mem.put(0x8000 + EDITED_VARIANT + VARIANT_FLAGS, 0xf9b | 0x40)
+    edited = read_facts(mem, addrs)
+    assert edited["edited variant"] == [1, 0x41] and facts_key(edited) != facts_key(
+        dict(edited, **{"edited variant": [1, 1]}))
+    assert "variant under edit engine 1, teams + team changes" in facts_words((3.0, edited)), \
+        facts_words((3.0, edited))
+    mem.put(0x20000 + SESSION_STATE, 5)
+    assert read_facts(mem, addrs)["edited variant"] is None      # a live session: the lobby's own variant
+    mem.put(0x20000 + SESSION_STATE, 9)
+    mem.put(0x60000 + SCREEN_ID, 0xde)
+    # the key leaves the tick and the countdown's ticks out
+    a = dict(facts, tick=1, finish=[1, 100])
+    b = dict(facts, tick=2, finish=[1, 99])
+    assert facts_key(a) == facts_key(b) != facts_key(dict(b, finish=[1, 0]))
+    rows = [(1.0, dict(facts, finish=[0, 0], tick=10)), (2.0, dict(facts, finish=[1, 208], tick=1234)),
+            (9.0, dict(facts, finish=[1, 0], tick=1444)), (11.0, dict(facts, finish=[0, 0], tick=0))]
+    assert finish_lines(rows) == ["finish countdown: on at 2.0 s (tick 1234, 208 ticks left), ran out at "
+                                        "9.0 s (tick 1444): 7.0 s"], finish_lines(rows)
+    assert finish_lines(rows[:2]) == ["finish countdown: on at 2.0 s (tick 1234, 208 ticks left), still on "
+                                            "at the last reading"]
+    # the built-in variants: profiles (file type 0) left out
+    assert read_builtins(mem, addrs) is None
+    mem.put(0x230, 0xa0000)
+    mem.put(0xa0000 + BUILTIN_COUNT, 4)
+    for i, (kind, engine, flags) in enumerate([(0, 0, 0), (7, 1, 0xf9b | 0x40), (1, 2, 0xf9a), (7, 1, 0xf9b)]):
+        entry = 0xa0000 + BUILTIN_FILES + i * BUILTIN_SIZE
+        mem.put(entry, kind)
+        mem.put(entry + BUILTIN_DATA + VARIANT_ENGINE, engine)
+        mem.put(entry + BUILTIN_DATA + VARIANT_FLAGS, flags)
+    got = read_builtins(mem, addrs)
+    assert got == [[7, 1, 0x41], [1, 2, 0], [7, 1, 1]], got
+    assert builtins_words(got) == ("3 built-in variants; engine 1: 2 (teams 1,2; no-team entry none; team "
+                                         "changes 1); engine 2: 1 (teams none; no-team entry none; team changes "
+                                         "none)"), builtins_words(got)
+    mem.put(0xa0000 + BUILTIN_COUNT, BUILTIN_MAX + 1)
+    assert read_builtins(mem, addrs) is None

@@ -26,7 +26,15 @@ struct port_report_state
 #define PORT_REPORT_NOTHING 2 /* known, and nothing in it for the game */
 #define PORT_REPORT_NOBODY 3  /* a wireless adapter's, with no pad at its other end */
 
-/* the Switch Pro Controller's part of a pad's record (gamepad_nintendo.c).
+/* a gamepad, or one of the two halves that Nintendo's Joy-Con are */
+enum port_report_half
+{
+	PORT_REPORT_WHOLE,
+	PORT_REPORT_LEFT_HALF,
+	PORT_REPORT_RIGHT_HALF
+};
+
+/* the part of a pad's record that Nintendo's have (gamepad_nintendo.c).
    The sending side goes through the start-up's steps; the pad's thread says
    what the pad has answered, and has the measures to itself */
 struct port_switch_pad
@@ -36,6 +44,7 @@ struct port_switch_pad
 	int answered;      /* 1 more than the last step that was answered */
 	int speaks;        /* the pad reports by itself */
 	int full;          /* and did so in full before it was asked to */
+	int sits;          /* what sits in this side of the charging grip: 1 a left half, 2 a right one */
 	int lamps, lamps_shown; /* the port its lamps were set for, from 1 on, and the one it has answered for */
 	unsigned char turn; /* its reports are numbered */
 	unsigned char measures[2][22], measured[2]; /* what it told of its sticks: the maker's and the player's */
@@ -63,6 +72,12 @@ struct port_report_kind
 	long (*begin)(struct port_report_pad *pad, int port, long long now, unsigned char *report);
 	/* NULL, or the report that leaves the pad to other programs as it was found, or 0 */
 	unsigned long (*leave)(struct port_report_pad *pad, unsigned char *report);
+	/* NULL, or which half of a gamepad this one is. Asked once a report of it was read */
+	enum port_report_half (*half)(const struct port_report_pad *pad);
+	/* the numbers of the reports that come many times a second whether or not
+	   anything has changed, and NULL or what is to be done once they have stopped */
+	unsigned char steady[2];
+	void (*silent)(struct port_report_pad *pad);
 };
 
 struct port_report_pad
@@ -91,14 +106,22 @@ struct port_report_pad
 	unsigned long model;
 	void *file, *told;
 	unsigned long length;     /* the longest input report's, with its number */
+	unsigned heard;          /* when its last steady report came, in milliseconds, or 0 */
 	struct port_report_state last;
+	/* a half's: which one it is, once a report of it was read, its other half,
+	   and its own share of the state (gamepad_reports.c, "a gamepad in two halves") */
+	enum port_report_half half;
+	struct port_report_pad *other_half;
+	struct port_report_state share;
 	/* the sending side: the sending lock's, but for the length */
 	unsigned long out_length; /* the longest output report's */
 	void *out;                /* the pad opened for writing, or NULL */
 	unsigned sent;            /* the speeds last sent */
 	long long sent_at;
 	int stops;                /* a stop is to be sent so many times more */
-	int ended;                /* the program ends: it has had its last report */
+	int ended;                /* it has had its last report: the program ends, or the pad is gone */
+	int silent;               /* its steady reports have stopped, */
+	long long looked_at;      /* by the last look */
 	int waits;                /* the pad has not taken the last report yet, */
 	int waits_motors;         /* one for its motors, */
 	unsigned sent_before;     /* and before it the speeds were these */
@@ -107,7 +130,7 @@ struct port_report_pad
 	unsigned char report[PORT_REPORT_MOST]; /* the report, which has to stay until then */
 	int refused;              /* so many reports in a row, or that many at once where it does not open */
 	unsigned char turn;       /* a PlayStation 5 pad without a cable wants its reports numbered */
-	struct port_switch_pad begun; /* a Switch Pro Controller's start-up */
+	struct port_switch_pad begun; /* the start-up of one of Nintendo's */
 	char name[PORT_HOST_PAD_NAME]; /* kept when it goes: the same path again is the same pad in the same socket */
 };
 
@@ -115,6 +138,7 @@ struct port_report_pad
 
 extern const struct port_report_kind port_playstation_kind;
 extern const struct port_report_kind port_switch_kind;
+extern const struct port_report_kind port_joy_con_kind;
 
 /* one of the buttons that are down or up, by where it is on the pad: bits of
    a mask that a kind's file fills, turned into the state here */

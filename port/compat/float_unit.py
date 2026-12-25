@@ -33,6 +33,8 @@ form, between its optimiser and its code writer, and the game's source stays as 
   and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
 - a choice between two floats, and the truth of a comparison that is kept or is one part of a condition, are branches on the
   console, though clang folds them: a stretch ends there;
+- a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
+  one that becomes a signed number is SSE's;
 - a field that a value read through another pointer was added to (field += *step) is read back from memory, but for the step
   right behind the store; and so is, in each turn, a field that a loop adds up.
 
@@ -49,7 +51,10 @@ instruction on the console, rounded by itself. PORT_ROUNDED(x) in msvc.h rounds 
 console did store a value early.
 
 A function that returns a float returns the double instead. On an x86 both come back in the same register of the float
-unit, so callers that know nothing of this, the port's C files among them, read the right float.
+unit, so callers that know nothing of this, the port's C files among them, read the right float. But the console's linker
+lets a function hand its float back in a register of SSE where it was worked out there or lay in memory, and then it is
+rounded: for its callers it is a variable of SSE, and its returns are stores. A caller in another file cannot see which kind
+a function is of, so float_returns.txt names these.
 
 float_order.py puts sums of three products in the console's order, in files that the console builds with SSE. For that
 clang's first run is two: up to its optimiser, and the optimiser.
@@ -81,6 +86,8 @@ COMPARE = re.compile(r'^  (%s) = fcmp (%s)(\w+) float (%s), (%s)(.*)$' % (NAME, 
 NARROW = re.compile(r'^  (%s) = fptrunc (%s)double (%s) to float(.*)$' % (NAME, FLAG, VALUE))
 WIDEN = re.compile(r'^  (%s) = fpext (%s)float (%s) to double(.*)$' % (NAME, FLAG, VALUE))
 FROM_INTEGER = re.compile(r'^  (%s) = (sitofp|uitofp) ((?:nneg )?)(i\d+) (%s) to float(.*)$' % (NAME, VALUE))
+# a whole number of which only the low byte is used: made a byte, or masked
+LOW_BYTE = re.compile(r'^  %s = (?:trunc (?:nuw |nsw )*i32 %s to i8|and i32 %s, 255)(?:$|,| )' % (NAME, NAME, NAME))
 TO_INTEGER = re.compile(r'^  (%s) = (fptosi|fptoui) float (%s) to (i\d+)(.*)$' % (NAME, VALUE))
 CALL = re.compile(r'^  (%s) = ((?:tail |notail |musttail )?call) ([^@%%(]*?)\bfloat ((?:@(?:"[^"]*"|[-\w$.]+)|%s)\(.*)$' %
                   (NAME, NAME))
@@ -95,6 +102,10 @@ LEADS = re.compile(r'^  br label %("[^"]*"|[-\w$.]+)')
 FLOAT_RESULT = re.compile(r'^((?:define|declare) [^@]*?)\bfloat (@(?:"[^"]*"|[-\w$.]+)\()')
 ANY_CALL = re.compile(r'^  (?:%s = )?(?:tail |notail |musttail )?(?:call|invoke) ' % NAME)
 CALLEE = re.compile(r'@("[^"]*"|[-\w$.]+)\(')
+DECORATED = re.compile(r'(?:\\01)?\?(\w+)@(?:(\w+)@)?@')
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "float_returns.txt")) as names:
+    # the functions that hand their float back rounded, a class's as CLASS::FUNCTION
+    ROUNDED_RESULTS = {line.strip() for line in names if line.strip() and not line.startswith("#")}
 # these the console's compiler writes in place, or hands values over to on the float unit: nothing is stored for them
 MATHEMATICAL = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod")
 # (and by the names compat/math.h gives them, which clang writes as they are where it adds no underscore of its own)
@@ -103,11 +114,12 @@ IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_
 
 def written_in_place(lines):
     """The functions of a file whose call the console's compiler replaces by their lines, so that nothing is stored for it:
-    those defined in a class or marked inline that clang's first run left as calls, if they call no other themselves."""
+    those defined in a class or marked inline that clang's first run left as calls, if they call no other themselves, but for
+    those of float_returns.txt, which the console calls."""
     calls, name = {}, None
     for line in lines:
         if name is None:
-            m = DEFINE.match(line) and " linkonce_odr " in line and CALLEE.search(line)
+            m = DEFINE.match(line) and " linkonce_odr " in line and not gives_rounded(line) and CALLEE.search(line)
             if m:
                 name = m.group(1).strip('"')
                 calls[name] = set()
@@ -123,6 +135,13 @@ def written_in_place(lines):
         found |= now
         more = bool(now)
     return found
+
+
+def gives_rounded(line):
+    """Whether the function that a line calls or defines hands its float back rounded, in a register of SSE"""
+    callee = CALLEE.search(line)
+    name = DECORATED.match(callee.group(1).strip('"')) if callee else None
+    return bool(name) and "::".join(filter(None, (name.group(2), name.group(1)))) in ROUNDED_RESULTS
 
 
 def plain(name):
@@ -175,6 +194,9 @@ class Function:
                             break
                         self.steps[i] = (kind, m)
                         break
+        # by float_returns.txt: whether this function's own result is rounded, and the calls whose result comes back so
+        self.rounds_result = gives_rounded(head)
+        self.rounded = {i for i, (kind, m) in self.steps.items() if kind == "call" and gives_rounded(lines[i])}
         # A store that ends both arms of a branch clang moves behind the branch, and writes a phi for what each arm stores:
         # by the name it gives this one it is told from a variable of the source. It counts as a store in each arm.
         self.merged = {i for i, (kind, m) in self.steps.items() if kind == "phi" and MERGED.search(plain(m.group(1))) and
@@ -351,6 +373,12 @@ class Function:
             return "contract" in m.group(3)      # (a fabs without it is a sign bit the source clears in memory)
         return False
 
+    def cut_on_the_unit(self, i):
+        """Is line i a float made an unsigned number, or a number of which only the low byte is used"""
+        kind, m = self.steps[i]
+        return kind == "to" and (m.group(2) == "fptoui" or bool(self.reads(i)) and all(
+            LOW_BYTE.match(self.lines[u]) for u in self.reads(i)))
+
     def operands(self, i):
         kind, m = self.steps[i]
         if kind in ("binary", "compare"):
@@ -378,7 +406,7 @@ def held(function, whole):
             d = f.defined.get(m.group(3))
             if d is None or f.stretch[d] == f.stretch[i]:
                 sources.add(i)
-        elif kind == "call":
+        elif kind == "call" and i not in f.rounded:
             sources.add(i)
         elif kind == "from":
             unsigned = m.group(2) == "uitofp" and not m.group(3) and m.group(4) == "i32"
@@ -390,7 +418,8 @@ def held(function, whole):
             # (behind both arms' stores to one field the source reads the field)
             if kind not in ("phi", "choice") or "storemerge" not in plain(m.group(1)) or i in f.merged:
                 on.add(i)
-    return (on | sources, None) if whole else Beside(f, sources).held()
+    on, stored = (on | sources, None) if whole else Beside(f, sources).held()
+    return on | f.rounded, stored        # (a rounded result comes as a double too, and in_memory() has it stored at once)
 
 
 class Beside:
@@ -500,7 +529,7 @@ class Beside:
             return "sse"
         # (what the float unit made or what lay in memory another stretch reads from there, as it does a parameter, but for a
         # loop)
-        if (self.arithmetic(d) or d in self.sources or d in self.shared) and (
+        if (self.arithmetic(d) or d in self.sources or d in self.shared or d in f.rounded) and (
                 here or f.stretch[root] in f.loops(f.stretch[d], False)):
             return "sse"
         return None
@@ -524,6 +553,13 @@ class Beside:
             self.to_sse.update(d for k in lines for d in map(f.defined.get, f.operands(k))
                                if d in self.unit and d not in lines and f.stretch[d] == f.stretch[i])
 
+    def takes_from_the_unit(self, i):
+        """Is line i a return, a root, a sine or their like, or a number cut to an unsigned one"""
+        kind = self.f.steps[i][0]
+        if kind == "return":
+            return not self.f.rounds_result
+        return kind == "widen" or kind == "intrinsic" and i in self.sources or self.f.cut_on_the_unit(i)
+
     def settle_steps(self):
         """the expressions that end in a variable, a comparison, a conversion, a return or a root"""
         f = self.f
@@ -531,9 +567,8 @@ class Beside:
             kind = f.steps[i][0]
             if self.arithmetic(i) and not self.once(i):
                 self.settle(i, True)
-            elif kind in ("widen", "return") or i in self.sources and kind == "intrinsic":
-                # a function's result, and what a root or a sine is taken of, is worked out on the float unit in any case,
-                # but for a variable of SSE
+            elif self.takes_from_the_unit(i):
+                # what stands there is worked out on the float unit in any case, but for a variable of SSE
                 operand = f.operands(i)[0]
                 d = f.defined.get(operand)
                 if kind == "widen" and operand in f.asked and d in f.steps and self.arithmetic(d) and "sse" in self.expression(d)[1]:
@@ -597,7 +632,7 @@ def in_memory(function, on, stored, before):
     """The variables of the float unit that the console's compiler keeps in memory, so that they are rounded, and the uses
     that find the unrounded value all the same: {(line, line of the use)}. The unit is a stack: a value can wait there while
     nothing but the unit asks for it, no function is called, and what was put there before it is not wanted first."""
-    f, memory, direct = function, set(stored or ()), set()
+    f, memory, direct = function, set(stored or ()) | function.rounded, set()
     whole = stored is None
     first = {}
     for i, b in enumerate(f.place):
@@ -656,7 +691,7 @@ def in_memory(function, on, stored, before):
                 if any(q > k for q in others) and not with_top or any(q < k for q in others):
                     memory.add(i)
                     break
-    for i in on:
+    for i in on - f.rounded:
         reads = f.reads(i)
         if i not in memory:
             direct.update((i, u) for u in reads if lasts(i, u))
@@ -1276,7 +1311,8 @@ class Unrounded:
         if i == 0:
             return [FLOAT_RESULT.sub(r"\1double \2", line)]
         if kind == "return":
-            return ["  ret double %s%s" % (self.wide(m.group(1), i), m.group(2))]
+            stored = self.f.rounds_result and m.group(1).startswith("%")
+            return ["  ret double %s%s" % (self.widened(m.group(1)) if stored else self.wide(m.group(1), i), m.group(2))]
         if i in self.on:
             name = m.group(1)
             value = "  %s = %s" % (self.unrounded(name), self.value(i, kind, m))
@@ -1349,10 +1385,21 @@ def convert(text, whole=False):
     return text, count
 
 
+def as_calls(text):
+    """The functions of float_returns.txt stay calls until the roundings are settled, also those that the source marks inline:
+    the console's linker left them calls."""
+    def marked(m):
+        head = m.group(0)
+        return re.sub(r"( #\d+)(?= )", r"\1 noinline " + A_CALL, head, count=1) if gives_rounded(head) else head
+
+    return re.sub(r"^define [^\n]*\{$", marked, text, flags=re.M)
+
+
 def free_to_inline(text):
     """What the first run was told to leave a call, the second may take in. A function that is marked inline and not to be
     taken in is so in the source, and stays so: other files call the copy that lies here."""
-    kept = set(re.findall(r"^define linkonce_odr [^\n]*? #(\d+) ", text, re.M))
+    freed = set(re.findall(r"^attributes #(\d+) =.*" + A_CALL, text, re.M))
+    kept = set(re.findall(r"^define linkonce_odr [^\n]*? #(\d+) ", text, re.M)) - freed
     other = {n: str(100000 + int(n)) for n in kept}      # a list of attributes that both kinds have is written twice
 
     def group(m):
@@ -1372,6 +1419,7 @@ FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-fu
 # (clang makes the same of an absolute value and of a sign that the source clears in memory: the first stays a call)
 AS_CALLS = "-fno-builtin-fabs"
 PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"
+A_CALL = '"port-a-call"'         # what as_calls() marks a function with
 # (clang takes more words from this setting of its own, each with a + in front: port/checks/run.py asks for its checks so)
 OVERRIDES = os.environ.get("CCC_OVERRIDE_OPTIONS", "").split()
 CHECKED = re.compile(r"\+?-fsanitize=")
@@ -1444,7 +1492,7 @@ def compile_rounded(command, whole):
     try:
         done = subprocess.run(first + ([] if whole else ["-Xclang", "-disable-llvm-passes"]))
         if done.returncode == 0 and not whole:
-            rewritten(middle, float_order.before)
+            rewritten(middle, lambda text: as_calls(float_order.before(text)))
             done = subprocess.run([w for w in last if w != "-c"] + to_text + optimise + ["-x", "ir", middle, "-o", middle])
             if done.returncode == 0:
                 rewritten(middle, float_order.after)

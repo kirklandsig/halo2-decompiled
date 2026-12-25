@@ -1,21 +1,23 @@
 /* The queue's following of the device's own clock (host_output.c), for
    test.py, counted in samples on a clock of the test's own: "follow_test
-   PPM SECONDS [on|off [A:MS:B]]" builds the queue in, gives it a clock that only this
-   program moves on, and a device that plays PPM parts in a million fast
-   (or slow, below 0) of that clock through a buffer of the usual reserve,
-   and brings it 480 frames every 10 ms of the clock for SECONDS. The clock
-   moves on only when the queue's thread is asleep until a later time or
-   waits for frames, so nothing here depends on how busy the machine is:
-   the same run gives the same counts every time. With "off" the queue does
-   not follow. "on A:MS:B" has the player change devices: from second A to
-   second B the sound goes to a device that plays all of it MS later (a
-   wireless one), at the same pace. It prints FOLLOW: the frames brought,
-   taken by the device, left out, repeated and dropped, and the times the
-   device ran dry; and BEHIND: how far the queue's answer to "how far
-   behind the mixer does the host play" was from what the queue and the
-   device really held, at most, in frames, but for the first SETTLE_S
-   seconds and as many after each change of devices, and the least and the
-   most that was held in that time. */
+   PPM SECONDS [on|off [A:MS:B|asleep:A]]" builds the queue in, gives it a
+   clock that only this program moves on, and a device that plays PPM parts
+   in a million fast (or slow, below 0) of that clock through a buffer of
+   the usual reserve, and brings it 480 frames every 10 ms of the clock for
+   SECONDS. The clock moves on only when the queue's thread is asleep until
+   a later time or waits for frames, so nothing here depends on how busy the
+   machine is: the same run gives the same counts every time. With "off" the
+   queue does not follow. "on A:MS:B" has the player change devices: from
+   second A to second B the sound goes to a device that plays all of it MS
+   later (a wireless one), at the same pace. "on asleep:A" has the PC sleep
+   for an hour in the first write from second A on: the clock counts it, and
+   nothing plays meanwhile. It prints FOLLOW: the frames brought, taken by
+   the device, left out, repeated and dropped, and the times the device ran
+   dry; and BEHIND: how far the queue's answer to "how far behind the mixer
+   does the host play" was from what the queue and the device really held,
+   at most, in frames, but for the first SETTLE_S seconds and as many after
+   each change of devices, and the least and the most that was held in that
+   time. */
 #define _POSIX_C_SOURCE 200809L
 #include <math.h>
 #include <pthread.h>
@@ -74,6 +76,9 @@ static unsigned carried; /* the frames of a write that waits for room */
 /* The change of devices: from when to when, and how much later it plays. */
 static uint64_t away_from = ~(uint64_t)0, away_to;
 static unsigned later;
+/* When the PC sleeps, once (0: never). */
+static uint64_t sleeps_from;
+enum { sleep_s = 3600 };
 
 /* How long the queue's answer may take to be at a new delay. */
 enum { settle_s = 3 };
@@ -89,6 +94,13 @@ static int play(const int16_t *samples, unsigned frames)
     if (taken && play_end < now_us)
         ++dry;
     carried = frames;
+    if (sleeps_from && now_us >= sleeps_from) {
+        pthread_mutex_lock(&clock_lock);
+        now_us += sleep_s * 1000000ull;
+        play_end += sleep_s * 1e6;
+        sleeps_from = 0;
+        pthread_mutex_unlock(&clock_lock);
+    }
     while (unplayed() && unplayed() + frames > sound_host_reserve)
         sleep_until(now_us + 1 + (uint64_t)((unplayed() + frames - sound_host_reserve) * frame_us));
     play_end = (play_end > now_us ? play_end : now_us) + frames * frame_us;
@@ -123,13 +135,13 @@ static int settling(uint64_t since)
     return now_us >= since && now_us < since + settle_s * 1000000ull;
 }
 
-/* Until the queue's thread is asleep past now, or has taken every frame
-   and waits for more; the time it then wakes (0: at the next frames). */
+/* Until the queue's thread is asleep past now, or has taken every whole
+   period and waits for more; the time it then wakes (0: at the next frames). */
 static uint64_t settled(void)
 {
     for (;;) {
         pthread_mutex_lock(&lock);
-        int waits = starved && !count;
+        int waits = starved && count < sound_host_period;
         pthread_mutex_unlock(&lock);
         pthread_mutex_lock(&clock_lock);
         uint64_t when = wakes > now_us ? wakes : 0;
@@ -145,7 +157,7 @@ int main(int argc, char **argv)
     static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
     static const int16_t frames[2 * sound_host_period];
     if (argc < 3) {
-        printf("usage: follow_test PPM SECONDS [on|off [A:MS:B]]\n");
+        printf("usage: follow_test PPM SECONDS [on|off [A:MS:B|asleep:A]]\n");
         return 2;
     }
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));
@@ -156,7 +168,9 @@ int main(int argc, char **argv)
         printf("NO QUEUE\n");
         return 2;
     }
-    if (argc > 4) {
+    if (argc > 4 && !strncmp(argv[4], "asleep:", 7)) {
+        sleeps_from = now_us + strtoul(argv[4] + 7, NULL, 10) * 1000000ull;
+    } else if (argc > 4) {
         char *end;
         away_from = now_us + strtoul(argv[4], &end, 10) * 1000000ull;
         later = (unsigned)(*end ? strtoul(end + 1, &end, 10) : 0) * (sound_output_rate / 1000);

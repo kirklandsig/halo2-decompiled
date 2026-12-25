@@ -6,7 +6,7 @@
 # variant-kept-b.txt, which plays the variants. Each step's comment names the
 # screen the press is meant for and, in brackets, the screen id the game source
 # gives it, with the row in focus; {variant ...} is a reading of the variant
-# the runner makes before the step (settings.py; port/menus/README.md).
+# the runner makes before the step (measures/; port/menus/README.md).
 # menus: --seconds 6919 --saves-new variants-b
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

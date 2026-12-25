@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "graphics_shader_internal.h"
+#include "graphics_target.h"
 
 /* ---- one colour ---- */
 

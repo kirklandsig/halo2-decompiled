@@ -1,5 +1,5 @@
-/* port/graphics/graphics.h: every header of the graphics device, for host code alone (never for a
-   file of the game's). A file may include only those of its subject:
+/* port/graphics/graphics.h: every header of the graphics device, for the tests in C and other folders'
+   host code (never for a file of the game's). The device's own files include those they use:
 
    graphics_core.h        the device object, the video memory, the resources, the device's state
    graphics_test_calls.h  what the device counts, and what else its tests ask it (graphics_core.h includes it)

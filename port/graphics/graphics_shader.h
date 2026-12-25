@@ -175,7 +175,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
    colour (8), the four texture coordinates (12), the fog factor (28);
    for a triangle weighed through 1/w, one over the corner's w
    (29), as the software path works it out once a triangle
-   (graphics_raster.c); the corner's x and y in the window as the software
+   (graphics_planes.c); the corner's x and y in the window as the software
    rasteriser takes them (30 and 31: its place for a triangle with one w,
    its place in steps, port_raster_snap, for one weighed through 1/w). */
 #define PORT_PIXEL_CORNER_FLOATS 32
@@ -190,7 +190,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 /* the record, after the three corners: the triangle's level of detail on the four stages (0); its depth plane or its plane of
    1/w (4 to 8, port_triangle_depth_plane's five); the triangle's first float in the buffer (9) and 1 for a triangle weighed through
    1/w (10); for one weighed through 1/w, one over its area in steps as the software path takes it, with the area's sign (11: the
-   shader turns no edge), for one weighed by its planes one over their denominator, as graphics_raster.c takes it; its planes of
+   shader turns no edge), for one weighed by its planes one over their denominator, as graphics_planes.c takes it; its planes of
    each coordinate over w on the four stages (12 to 59, port_lod_planes's numbers in order); with the depth on z, the window z at
    the triangle's first corner (the depth offset in it) and its changes across a pixel in x and in y (60 to 62,
    port_triangle_z_plane's first three; the place less a half is the plane's at 7 and 8). The vertex shader passes all of it on

@@ -23,7 +23,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "graphics.h"
 #include "graphics_queue.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include "../runtime/monotonic.h"

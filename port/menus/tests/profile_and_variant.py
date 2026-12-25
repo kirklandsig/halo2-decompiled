@@ -1,0 +1,377 @@
+"""What a player's settings and a game's variant do in a made-up level."""
+import glob
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+from measures.gamepad import RUMBLE_AT, VIEWS_LEAST
+from measures.layout import (
+    AXES, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, LOOKS_AT, LOOKS_SIZE, MAP_GLOBALS,
+    OBJECTS, POOL_COUNT, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
+from measures.places import (
+    ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
+    STATE_SIZE, respawn_seconds, wait_right)
+from measures.probe import Probe, probe_name
+from measures.profile import (
+    BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
+    STICKS_AT, SUBTITLES_AT, keep_profiles)
+from measures.variant import EVERY, FIELDS, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
+from measures.words import is_finished, measurement_faults, measurement_lines
+from runner import MENUS, ROOT
+from runner.facts import EDITED_VARIANT, TAGS, VARIANT_ENGINE
+from runner.gamepads import PADS
+from runner.memory import write_memory
+from runner.screens import MANAGER, POOL_DATA
+from tests.common import (
+    check, field_places, hold_places, read_file, replaced, scratch_root, variant_setting_fields)
+from tests.made_up import PlayedLevel
+
+
+@check
+def the_settings_readings_are_where_the_source_keeps_them():
+    """The offsets of the measurements against the source's records (clang, the console's layout), its table of a
+    variant's settings against the source's own, and its speeds, layouts and actions against the code that makes the
+    gamepad preferences of a profile."""
+    def read(*parts):
+        return read_file(os.path.join(ROOT, *parts))
+    settings = variant_setting_fields()
+    for setting, field in FIELDS.items():
+        assert settings[setting] == field, "setting 0x%x is %s, not %s" % (setting, settings[setting], field)
+    offered = set(EVERY).union(*OFFERED.values())
+    assert len(offered) == 92 and offered <= set(FIELDS), len(offered)
+    text = read("src", "player_slot_state.cpp")
+    made = text[text.index("\nvoid player_slot_apply_gamepad_settings("):]
+    made = made[:made.index("\n}")]
+    for name, speeds in (("horizontal", SPEEDS_ACROSS), ("vertical", SPEEDS_UP)):
+        listed = re.search(r"look_sensitivity_%s = (g_\w+)\[" % name, made).group(1)
+        listed = re.search(r"%s\[\w*\] =\s*\{(.*?)\}" % listed, text, re.S).group(1)
+        assert tuple(float(x.strip().rstrip("f")) for x in listed.split(",") if x.strip()) == speeds, listed
+    cases = {}
+    for case, body in re.findall(r"case (\d):(.*?)break;", made, re.S):
+        cases[int(case)] = dict((int(a), int(b)) for a, b in re.findall(r"button_map\[(\d+)\] = (\d+);", body))
+    assert (cases[1], cases[2], cases[3]) == LAYOUTS[1:], cases
+    holds = [("offsetof(s_player_profile_settings, controller_flags)", FLAGS_AT),
+             ("offsetof(s_player_profile_settings, button_layout)", BUTTONS_AT),
+             ("offsetof(s_player_profile_settings, thumbstick_layout)", STICKS_AT),
+             ("offsetof(s_player_profile_settings, look_sensitivity)", SPEED_AT),
+             ("offsetof(s_player_profile_settings, colors)", LOOKS_AT),
+             ("offsetof(s_player_profile_settings, flag) + 1", LOOKS_AT + LOOKS_SIZE),
+             ("offsetof(s_player_profile_settings, voice_mask)", MASK_AT),
+             ("offsetof(s_player_profile_settings, voice_through_tv)", OUTPUT_AT),
+             ("offsetof(s_player_profile_settings, appear_offline)", OFFLINE_AT),
+             ("offsetof(s_player_profile_settings, subtitles)", SUBTITLES_AT),
+             ("sizeof(s_player_profile_settings)", PROFILE_SIZE),
+             ("offsetof(s_player_control_globals_view, entries)", CONTROL_FIRST),
+             ("sizeof(s_player_control_view)", CONTROL_SIZE),
+             ("offsetof(s_player_control_view, yaw)", CONTROL_ANGLES),
+             ("offsetof(s_input_globals, rumble)", RUMBLE_AT),
+             ("offsetof(s_record_pool, maximum_count)", POOL_COUNT), ("offsetof(s_record_pool, data)", POOL_DATA),
+             ("sizeof(s_object_header_view)", HEADER_SIZE),
+             ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT),
+             ("offsetof(s_game_variant, rule_flags)", FIELDS[0xb][1])]
+    hold_places(["base_definitions.h", "globals.h", "screen_widgets.h", "window_channels.h", "data_array.h",
+                 "slot_handler.h"],
+                holds)
+
+
+@check
+def a_level_shows_what_each_setting_does():
+    """The measurement on a made-up level: every setting is right on a game that does what the profile asks, whatever it
+    asks, and a setting that is kept and does nothing is named, and it alone."""
+    asked = [{}, {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True, "auto level": True, "vibration off": True},
+             {"sticks": 2, "buttons": 1, "speed": 1}, {"sticks": 3, "buttons": 3, "speed": 10, "inverted": True}]
+    for settings in asked:
+        results = PlayedLevel(**settings).measure()
+        assert len(results) == 1 and is_finished(results[0]), results
+        assert not measurement_faults(results), (settings, measurement_faults(results))
+        assert len(measurement_lines(results)) == 12, measurement_lines(results)
+    # (a slow frame's view turns far at once, and its ticks are two at most)
+    for frames in ((3,), (1, 2, 1, 7), (12, 1, 1)):
+        for settings in asked:
+            wrong = measurement_faults(PlayedLevel(**settings).measure(frames=frames))
+            assert not wrong, (frames, settings, wrong)
+    # (a machine that stalls for a while: a sweep that few views fell in is made again)
+    for stalled, sweep, few in ((40, "turn", 5), (52, "look", 3)):
+        for least, right in ((0, lambda views: views == few), (VIEWS_LEAST, lambda views: views >= VIEWS_LEAST)):
+            with replaced(VIEWS_LEAST=least):
+                results = PlayedLevel(speed=1).measure(frames=(20,) * stalled + (1,) * 7000)
+                views = results[0]["axes"][AXES[0].index(sweep)]["views"]
+                assert right(views) and not measurement_faults(results), (stalled, sweep, views,
+                                                                          measurement_faults(results))
+    # (a late look and the next one right after it: one sweep then shows twice the speed, the middle of three does not)
+    slow = {"frames": (4, 8, 8, 4, 5), "looks": (20, 8, 30, 20, 1, 20)}
+    assert not measurement_faults(PlayedLevel().measure(**slow)), measurement_faults(PlayedLevel().measure(**slow))
+    # (between two levels there is no tick: a wait that began in the first is not over there, and nothing breaks)
+    probe = Probe(None, None, None)
+    probe.steps, probe.name, probe.tick = iter([None]), "game holds 4b", 500
+    probe.wait = probe.ticks(20)
+    probe.look(None, None, 1.0)
+    assert probe.active and probe.wait is not None
+    probe.look(None, 3, 2.0)
+    assert probe.active and probe.wait is None
+    for fault, says in (("speed", "look speed"), ("inversion", "look inversion"), ("sticks", "stick layout"),
+                        ("auto level", "auto level"), ("vibration", "vibration"), ("looks", "looks")):
+        wrong = measurement_faults(PlayedLevel((fault,), **asked[1]).measure())
+        assert any(w.startswith(says + ", ") for w in wrong), (fault, wrong)
+        if fault != "sticks":       # (sticks that change places take the look's speeds with them)
+            assert len(wrong) == 1, (fault, wrong)
+
+
+@check
+def each_gamepad_at_one_screen_is_measured_alone():
+    """The measurement of each of four players at one screen: the settings read, the lines played and the looks compared
+    are that gamepad's, and a view that turns with another player's stick is named."""
+    asked = {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True}
+    for pad in range(PADS):
+        results = PlayedLevel(pad=pad, **asked).measure()
+        assert not measurement_faults(results), (pad, measurement_faults(results))
+        assert results[0]["pad"] == pad + 1 and results[0]["profile"]["speed"] == 8, results
+        assert results[0]["others"] == {"gamepads": [p + 1 for p in range(4) if p != pad], "stirred": []}, results
+        assert ("gamepad %d" % (pad + 1) in measurement_lines(results)[0]) == bool(pad), measurement_lines(results)[0]
+        wrong = measurement_faults(PlayedLevel(("others",), pad=pad, **asked).measure())
+        assert len(wrong) == 1 and wrong[0].startswith("the others, ") and "view" in wrong[0], (pad, wrong)
+        assert any(w.startswith("looks, ") for w in measurement_faults(PlayedLevel(("looks",), pad=pad).measure())), pad
+    # each gamepad's player is held to the profile that gamepad had before
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path = os.path.join(d, KEPT_FILE)
+        keep_profiles(path, [g for pad in (0, 2) for g in PlayedLevel(pad=pad, speed=pad + 4).measure()], True)
+        again = [g for pad in (0, 2) for g in PlayedLevel(pad=pad, speed=4).measure()]
+        keep_profiles(path, again, False)
+        words = measurement_faults(again)
+        assert len(words) == 1 and "speed 4, not 6" in words[0], words
+
+
+@check
+def a_variant_is_held_to_the_one_that_was_kept():
+    """A variant's readings: every setting its type offers must change as it is edited, and the running game must have
+    the kept one, in the same run and in a later one on the same saves (settings.keep)."""
+    def variant(engine, change=(), size=VARIANT_SIZE):
+        raw = bytearray(size)
+        struct.pack_into("<i", raw, VARIANT_ENGINE, engine)
+        for setting in change:
+            field = FIELDS[setting]
+            raw[field[1] + (field[2] // 8 if field[0] == "bit" else 0)] ^= 1 << (field[2] % 8) if field[0] == "bit" \
+                else 1
+        return bytes(raw)
+
+    def reading(what, raw):
+        return {"name": "variant %s x" % what, "tick": None, "what": what, "variant": "x",
+                "bytes": raw[VARIANT_ENGINE:].hex()}
+    for engine, own in OFFERED.items():
+        every = [s for s in EVERY + own if s in variant_values(variant(engine))]
+        # (settings of one word: each once, so that no two undo each other)
+        assert len(set(FIELDS[s] for s in every)) == len(every), engine
+        begins, kept = reading("begins", variant(engine)), reading("kept", variant(engine, every))
+        assert not measurement_faults([begins, kept, reading("plays", variant(engine, every))])
+        lost = measurement_faults([begins, reading("kept", variant(engine, every[:3] + every[4:]))])
+        assert len(lost) == 1 and "0x%x" % every[3] in lost[0], lost
+        own = [s for s in every if s not in SHARED]       # (the shared pages left alone: all of them or none)
+        assert not measurement_faults([begins, reading("kept", variant(engine, own))])
+        assert measurement_faults([begins, reading("kept", variant(engine, own[1:]))])
+        other = measurement_faults([begins, kept, reading("plays", variant(engine, every[1:]))])
+        assert len(other) == 1 and "0x%x" % every[0] in other[0], other
+    raw = variant(2, (0x2, 0x4b))
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path = os.path.join(d, KEPT_FILE)
+        level = PlayedLevel(speed=8).measure()
+        keep_profiles(path, level + [reading("kept", raw)], True)
+        again = PlayedLevel(speed=8).measure() + [reading("plays", raw)]
+        keep_profiles(path, again, False)
+        assert again[0]["kept"] == [] and not measurement_faults(again), measurement_faults(again)
+        lost = PlayedLevel(speed=3).measure() + [reading("plays", variant(2, (0x2,)))]
+        keep_profiles(path, lost, False)
+        words = measurement_faults(lost)
+        assert len(words) == 2 and "speed 3, not 8" in words[0] and "0x4b 0, not 1" in words[1], words
+        fresh = PlayedLevel(speed=3).measure()
+        keep_profiles(path, fresh, True)
+        assert "kept" not in fresh[0] and not measurement_faults(fresh)
+
+
+@check
+def a_value_no_menu_offers_is_put_into_the_variant():
+    """{variant puts SETTING-VALUE} writes that one setting of the variant under edit and nothing beside it, and says
+    what it holds then; a value that did not stay is wrong. The runner's own writing goes into a running program."""
+    for setting, value, stays in ((0x4b, 2, True), (0x10, 0x12345, True), (0x2c, 700, True), (0x4b, 2, False)):
+        level = PlayedLevel()
+        manager = level.names[MANAGER]
+        level.put(manager + EDITED_VARIANT, "<%dB" % VARIANT_SIZE, *[3] * VARIANT_SIZE)
+        put = []
+
+        def write(at, data):
+            put.append((at, data))
+            if stays:
+                level.put(at, "<%dB" % len(data), *data)
+        probe = Probe(level.line, level.names.get, lambda mem: level.session, put=write)
+        name = probe_name("variant editing [0xb2 5/6]: B saves it {variant puts %x-%x}" % (setting, value))
+        for now in range(9):
+            if probe.done(name):
+                break
+            probe.look(level, None, now / 60.0)
+        size = {"byte": 1, "word": 2, "long": 4}[FIELDS[setting][0]]
+        assert put == [(manager + EDITED_VARIANT + FIELDS[setting][1], value.to_bytes(size, "little"))], put
+        assert (probe.results[0]["puts"][0][:2] == [setting, value]
+                and bool(measurement_faults(probe.results)) is not stays)
+        assert "0x%x at %d, put there by the runner" % (setting, value) in "\n".join(measurement_lines(probe.results))
+    game = subprocess.Popen([sys.executable, "-c", "import ctypes, sys; b = ctypes.create_string_buffer(b'before'); "
+                             "print(ctypes.addressof(b), flush=True); sys.stdin.readline(); print(b.value.decode())"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    write_memory(game.pid, int(game.stdout.readline()), b"after!")
+    assert game.communicate("\n", timeout=30)[0].strip() == "after!"
+
+
+@check
+def every_value_put_into_a_variant_is_one_the_game_keeps():
+    """The game checks a variant as it saves and loads it (game_variant_validate_or_reset) and puts its own defaults in
+    place of one with a value out of range. So each {variant puts} in a script gives a setting its type has, and a value
+    in that range."""
+    text = read_file(os.path.join(ROOT, "src", "game_variant_validation.cpp"))
+    constants = text + "".join(read_file(os.path.join(ROOT, "include", header)) for header in (
+        "saved_game_variant_types.h", "game_variant_validation.h"))
+    bounds = dict(re.findall(r"\b(_match_engine_\w+|k_variant_\w+)\s*=\s*(0x[0-9a-f]+|\d+)\b", constants))
+    number = lambda word: int(bounds.get(word, word), 0)
+    body = text[text.index("\nbool game_variant_validate_or_reset("):]
+    body = body[:body.index("\n}")]
+    ranges, engines = {}, {"": None, "ball.": (3,), "territories.": (8,), "flag.": (9,)}
+    pinned = re.findall(r"(?:pin_value\(&|PIN\()variant->((\w+\.)?\w+), (\w+), (\w+)\)", body)
+    flags = text[text.index("void flag_settings_verify("):text.index("void king_settings_verify(")]
+    of_flag = re.findall(r"pin_value\(&settings->(\w+), (\w+), (\w+)\)", flags)
+    assert len(pinned) > 30 and len(of_flag) > 2, (pinned, of_flag)
+    places = field_places("game_variant_validation.h", "s_game_variant",
+                          [row[0] for row in pinned] + ["flag." + row[0] for row in of_flag])
+    for name, part, least, most in pinned:
+        for engine in engines[part] or tuple(OFFERED):
+            ranges[engine, places[name]] = number(least), number(most)
+    king_limits = re.findall(r"king_settings_verify\(&variant->king, (\w+), (\w+)\)", body)
+    assert [(number(mask), number(limit)) for mask, limit in king_limits] == [(0x1f, 0x7fff), (0x7f, 2)]
+    for engine, (_, limit) in zip((4, 7), king_limits):
+        ranges[engine, 0xf4] = 0, number(limit)
+    for name, least, most in of_flag:
+        for engine in (1, 9):
+            ranges[engine, places["flag." + name]] = number(least), number(most)
+    lost = [(engine, hex(i)) for engine, own in OFFERED.items() for i in EVERY + own
+            if FIELDS[i][0] != "bit" and (engine, FIELDS[i][1]) not in ranges]
+    assert not lost, lost
+
+    def faults(engine, puts):
+        for word in puts.split():
+            setting, value = (int(x, 16) for x in word.split("-"))
+            field = FIELDS[setting]
+            least, most = (0, 1) if field[0] == "bit" else ranges.get((engine, field[1]), (0, -1))
+            if setting not in EVERY + OFFERED[engine] or not least <= value <= most:
+                yield word
+    assert (list(faults(2, "57-3 57-4 2b-1 a-0 14-2")) == ["57-4", "2b-1", "14-2"]
+            and list(faults(8, "4a-0 4a-8")) == ["4a-0"])
+    seen = 0
+    for path in sorted(glob.glob(os.path.join(MENUS, "scripts", "*.txt"))):
+        engine = None
+        with open(path) as f:
+            for line in f:
+                row = re.search(r"\[0x3c (\d)/7\]: A on ", line)
+                if row:
+                    engine = (2, 4, 3, 7, 1, 9, 8)[int(row.group(1)) - 1]      # (the menus' order of the types)
+                for puts in re.findall(r"\{variant puts ([^}]+)\}", line.split("#", 1)[-1] if line[:1] != "#" else ""):
+                    seen += 1
+                    bad = list(faults(engine, puts))
+                    assert not bad, "%s: engine %s does not keep %s" % (os.path.basename(path), engine, " ".join(bad))
+    assert seen > 20, seen
+
+
+@check
+def every_place_holds_what_its_setting_asks():
+    """The look at a map's places for vehicles, on a made-up level: what stands at each and how long an empty one waits
+    are as the settings ask, whatever they ask; one other vehicle, one that should not be there and one wait of another
+    length are each named, and so is a thing that comes before its wait is over. A place another game type uses is left
+    out."""
+
+    def level(choices, respawn=0, faults=(), comes=None):
+        game = PlayedLevel()
+        at = dict((name, game.room(0x4000)) for name in ("scenario", "places", "engine", "tags", "rules", "data",
+                                                         "list", "pool", "headers", "things", "collection", "globals"))
+        for name, where in ((SCENARIO, "scenario"), (ENGINE, "engine"), (TAGS, "tags"), (MAP_GLOBALS, "globals"),
+                            (OBJECTS, "pool")):
+            game.put(game.names[name], "<I", at[where])
+        game.put(at["globals"] + RULES_TAG, "<I", 0xe0010005)
+        game.put(at["tags"] + 5 * 16 + 8, "<I", at["rules"])
+        game.put(at["tags"] + 6 * 16 + 8, "<I", at["collection"])
+        game.put(at["collection"] + 8, "<h", 12)
+        game.put(at["rules"] + RULES_DATA, "<I", at["data"])
+        game.put(at["data"] + RULES_OBJECTS, "<I", at["list"])
+        for i in range(12):
+            game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
+        game.put(at["pool"] + POOL_COUNT, "<I", 16)
+        game.put(at["pool"] + POOL_DATA, "<I", at["headers"])
+        game.put(game.options + VARIANT_AT + RESPAWN_AT, "<B7B", respawn, *choices)
+        game.put(at["scenario"] + PLACES, "<II", 9, at["places"])
+        game.places = []
+        # one more of the first kind, which another game type uses: empty, its wait as the level began it
+        place = at["places"] + 8 * PLACE_SIZE
+        game.put(place + PLACE_SECONDS, "<h", 20)
+        game.put(place + PLACE_KIND, "<b", 1)
+        game.put(at["engine"] + STATES_AT + 8 * STATE_SIZE, "<ih", -1, -1 if "used" in faults else 1)
+        for i in range(8):                      # a place of each kind, and the first (kind 0: not a vehicle's)
+            place = at["places"] + i * PLACE_SIZE
+            seconds = 20 if i % 2 else 0        # (its own, or its collection's)
+            game.put(place + PLACE_SECONDS, "<h", seconds)
+            game.put(place + PLACE_KIND, "<b", i)
+            game.put(place + PLACE_GROUP, "<4sI", b"chev", 0xe0000006)
+            asked = CHOICES[i].get(choices[i - 1]) if i else None
+            stands = (0x50 if asked is None else None if asked == NOTHING
+                      else 0x100 + (4 if asked == ANY and i == 4 else 2 if asked == ANY and i in (3, 5) else 7
+                                    if asked == ANY and i > 5 else 0 if asked == ANY else asked))
+            if "another" in faults and i == 1:
+                stands = 0x51
+            if "there" in faults and i == 2:
+                stands = 0x52
+            game.put(at["headers"] + i * HEADER_SIZE + 8, "<I", at["things"] + i * 0x100)
+            game.put(at["things"] + i * 0x100, "<I", 0xe0000000 | (stands or 0))
+            game.put(at["engine"] + STATES_AT + i * STATE_SIZE, "<i", -1 if stands is None else 0x30000 + i)
+            if stands is None:
+                wait = respawn_seconds(seconds or 12, respawn)
+                game.places.append((at["engine"] + STATES_AT + i * STATE_SIZE + 4,
+                                    wait * 2 if "wait" in faults and wait > 0 else wait))
+        probe = Probe(game.line, game.names.get, lambda mem: game.session)
+        name = "variant places here"
+        probe.done(name)
+        for now in range(4000):
+            for where, wait in game.places:     # (set and counted down in the same second, and begun again at its end)
+                turn = wait // 2 if "cut" in faults else wait       # (a wait that begins again before it is over)
+                game.put(where, "<h", wait if wait < 0 else wait - 1 - now // 10 % turn)
+                if comes and now >= comes * 10:             # (something stands there from this second on)
+                    game.put(where - 4, "<i", 0x30001)
+            probe.look(game, now * 3, now / 10.0)
+            if probe.done(name):
+                break
+        assert is_finished(probe.results[0]), probe.results
+        level.again = sorted(set(round(tick / TICKS) for _, tick in probe.results[0]["again"]))
+        return measurement_faults(probe.results)
+    for choices in ([0] * 7, [1] * 7, [2] * 7, [7, 7, 4, 4, 4, 6, 6], [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
+        for respawn in range(4):
+            assert not level(choices, respawn), (choices, respawn, level(choices, respawn))
+    wrong = level([1] * 7, 0, ("another",))
+    assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
+    wrong = level([7] * 2 + [4] * 3 + [6] * 2, 2, ("there",))
+    assert len(wrong) == 1 and wrong[0].startswith("places 2, "), wrong
+    # (the same place, were it the game's, would have to be as asked)
+    wrong = level([1] * 7, 1, ("used",))
+    assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
+    wrong = level([7] * 2 + [4] * 3 + [6] * 2, 3, ("wait",))
+    assert len(wrong) == 1 and wrong[0].startswith("respawn, "), wrong
+    # what comes back does so after its wait: half of the seconds (10 and 6), not all of them
+    nothing = [7] * 2 + [4] * 3 + [6] * 2
+    assert not level(nothing, 2, comes=8) and not level(nothing, 1)
+    for respawn, comes in ((2, 16), (0, 8), (1, 8)):
+        wrong = level(nothing, respawn, comes=comes)
+        assert len(wrong) == 1 and wrong[0].startswith("respawn, ") and " came, after %.1f" % comes in wrong[0], wrong
+    # and where nothing is placed, the wait begins again when it is over, and not sooner
+    for respawn, again in ((0, [12, 20]), (1, []), (2, [6, 10]), (3, [24, 40])):
+        assert not level(nothing, respawn) and level.again == again, (respawn, level.again)
+    wrong = level(nothing, 2, ("cut",))
+    assert len(wrong) == 1 and " began again, after 3.0, " in wrong[0] and " 5.0 s" in wrong[0], wrong
+    # a wait too long to be seen whole: what is left of the level's first one
+    for asks, seen, tick, right in ((250, 246, 160, True), (165, 158, 244, True), (100, 99, 204, True),
+                                    (500, 246, 160, False), (125, 246, 160, False), (30, 1, 160, False),
+                                    (-1, -1, 160, True), (-1, 120, 160, False)):
+        assert wait_right(asks, seen, tick) == right, (asks, seen, tick)

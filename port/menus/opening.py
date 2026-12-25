@@ -22,42 +22,47 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-import films  # noqa: E402  (port/menus/films.py)
-import windows  # noqa: E402  (port/menus/windows.py)
-from winplay.image import IMAGE_BASE, read_map, symbol_address  # noqa: E402
+import films  # noqa: E402
+from measures.idle import MUSIC  # noqa: E402
+from runner import ROOT  # noqa: E402
+from runner.facts import GAME_OPTIONS  # noqa: E402
+from runner.gamepads import INPUT  # noqa: E402
+from runner.linux_program import symbol_address  # noqa: E402
+from runner.memory import read_word  # noqa: E402
+from runner.processes import descendants  # noqa: E402
+from runner.screens import MANAGER  # noqa: E402
+from runner.windows_program import NETWORK_OFF, NETWORK_SETTINGS  # noqa: E402
+from winplay import image as winplay_image  # noqa: E402
 from winplay.memory import Watcher, mapped_bases  # noqa: E402
+from winplay.paths import wine_path  # noqa: E402
 from winplay.wine import default_prefix, wine_environment  # noqa: E402
 
 # the window manager (include/window_channels.h): the interface's own time, its
 # time as the map was opened, the shared window's screen, the music asked for
-MANAGER = "g_window_manager"
-TIME, OPENED, TITLE, MUSIC = 0x20, 0x28, 0x19c, 0x1248
-OPTIONS, RUNNING, STATE, MENU = "g_current_game", 0x1120, 8, 3     # the map that runs, and the menu's kind
-INPUT = "g_input_globals"                  # its first byte is 1 once the game reads its gamepads
+TIME, OPENED, TITLE = 0x20, 0x28, 0x19c
+RUNNING, STATE, MENU = 0x1120, 8, 3     # the map that runs, and the menu's kind
 BLACK, FADED = 3000, 4000           # window_manager_render: black so long from the map's opening, then a second's fade
 EVERY = 0.01                        # seconds between two looks
 AFTER, LONGEST = 1.0, 30.0          # how long the menu is watched past its fade; and past the film at the most
 PARENT_OF_ORPHANS = 36              # prctl's PR_SET_CHILD_SUBREAPER
-# what the program says on its standard error: that it started itself again (port/runtime/places_windows.c), that it has no
-# decoder for the films, and that one film cannot be shown (port/library/movie.c)
+# what the program says on its standard error: that it started itself again (port/runtime/places_windows.c), that it has
+# no decoder for the films, and that one film cannot be shown (port/library/movie.c)
 AGAIN = "a fixed place of the program was taken as it started"
 NO_DECODER, FILM_LINE, NO_FILE = "film: the game's films are skipped: ", "film: ", "the file is not there"
 
 
 def look(mem, at):
     """What the game shows and plays now, or None where it cannot be read."""
-    read = films.read
-    plays = read(mem, at[films.FILM], 1) and read(mem, at[films.FILM] + films.FILM_PLAYS, 4)
-    options, manager = read(mem, at[OPTIONS], 4), at[MANAGER]
+    plays = read_word(mem, at[films.FILM], 1) and read_word(mem, at[films.FILM] + films.FILM_PLAYS, 4)
+    options, manager = read_word(mem, at[GAME_OPTIONS], 4), at[MANAGER]
     if plays is None or options is None:
         return None
-    menu = bool(options and read(mem, options + RUNNING, 1) and read(mem, options + STATE, 4) == MENU)
-    now, opened = read(mem, manager + TIME, 4), read(mem, manager + OPENED, 4)
-    return {"film": bool(plays), "menu": menu, "title": bool(menu and read(mem, manager + TITLE, 4)),
-            "music": bool(menu and read(mem, manager + MUSIC, 4)),
+    menu = bool(options and read_word(mem, options + RUNNING, 1) and read_word(mem, options + STATE, 4) == MENU)
+    now, opened = read_word(mem, manager + TIME, 4), read_word(mem, manager + OPENED, 4)
+    return {"film": bool(plays), "menu": menu, "title": bool(menu and read_word(mem, manager + TITLE, 4)),
+            "music": bool(menu and read_word(mem, manager + MUSIC, 4)),
             "since": (now - opened) & 0xffffffff if menu and now is not None and opened is not None else 0}
 
 
@@ -92,8 +97,9 @@ def story(samples):
         return next(("%.2f s" % t for t, s in samples if want(s)), "never")
     shown = [t for t, s in samples if s["film"]]
     return "film %s; menu's map runs %s, title %s, music %s, fade begins %s, over %s" % (
-        "%.2f to %.2f s" % (shown[0], shown[-1]) if shown else "never", first(lambda s: s["menu"]), first(lambda s: s["title"]),
-        first(lambda s: s["music"]), first(lambda s: s["since"] > BLACK), first(lambda s: s["since"] > FADED))
+        "%.2f to %.2f s" % (shown[0], shown[-1]) if shown else "never", first(lambda s: s["menu"]),
+        first(lambda s: s["title"]), first(lambda s: s["music"]), first(lambda s: s["since"] > BLACK),
+        first(lambda s: s["since"] > FADED))
 
 
 class Missing(Exception):
@@ -108,8 +114,10 @@ def lacking(lines):
     for line in lines:
         if line.startswith(FILM_LINE):
             why = line.split(": ", 2)[-1]           # (after the film's name)
-            return "the data has no films: the folder `bink`, beside its `maps`, or the opening film in it is not there" \
-                if why == NO_FILE else "the opening film cannot be shown: " + why
+            if why == NO_FILE:
+                return ("the data has no films: the folder `bink`, beside its `maps`, or the opening film in it is "
+                        "not there")
+            return "the opening film cannot be shown: " + why
     return None
 
 
@@ -125,31 +133,12 @@ def verdict(samples, lines):
     return (1, "; ".join(faults)) if faults else (0, "as on the console")
 
 
-def descendants(pid):
-    """The processes that PID started, and those that these started. One that lost its parent on the way counts as this
-    script's own (see main), and only what comes from this script lets it read its memory."""
-    children = {}
-    for entry in filter(str.isdigit, os.listdir("/proc")):
-        try:
-            with open("/proc/%s/stat" % entry) as f:
-                stat = f.read()
-            children.setdefault(int(stat[stat.rindex(")") + 2:].split()[1]), []).append(int(entry))
-        except (OSError, ValueError, IndexError):
-            continue
-    found, ahead = [], [pid]
-    while ahead:
-        ahead = [n for one in ahead for n in children.get(one, [])]
-        found += ahead
-    return found
-
-
 class Linux:
     """The Linux program's process and its memory."""
 
     def __init__(self, image):
-        import run
         self.image, self.command = os.path.abspath(image), [os.path.abspath(image)]
-        self.at = {name: run.symbol_address(image, name) for name in (films.FILM, MANAGER, OPTIONS, INPUT)}
+        self.at = {name: symbol_address(image, name) for name in (films.FILM, MANAGER, GAME_OPTIONS, INPUT)}
         if None in self.at.values():
             raise Missing("%s is not there, or does not name the game's variables: give the program as port/link.py "
                           "linked it (image-run.elf)" % image)
@@ -169,9 +158,9 @@ class Linux:
 
 
 class Windows:
-    """The Windows program under Wine: the process that holds its image and in which the game has begun. Where the program
-    starts itself again, the first process holds the image too and only waits, and the second is one that Wine left
-    without a parent."""
+    """The Windows program under Wine: the process that holds its image and in which the game has begun. Where the
+    program starts itself again, the first process holds the image too and only waits, and the second is one that Wine
+    left without a parent."""
 
     def __init__(self, image):
         self.image, self.command = os.path.abspath(image), ["wine", os.path.abspath(image)]
@@ -179,29 +168,33 @@ class Windows:
         if not os.path.isfile(names):
             raise Missing("the program's map file, %s, is not beside it: port/link.py writes it there, and without it "
                           "nothing says where the game's variables are" % os.path.basename(names))
-        table = read_map(names)[0]
-        self.at = {name: symbol_address(table, name) for name in (films.FILM, MANAGER, OPTIONS, INPUT)}
+        table = winplay_image.read_map(names)[0]
+        self.at = {name: winplay_image.symbol_address(table, name) for name in (films.FILM, MANAGER, GAME_OPTIONS, INPUT)}
         if None in self.at.values():
-            raise Missing("%s does not name the game's variables: it is not this program's map file" % os.path.basename(names))
+            raise Missing("%s does not name the game's variables: it is not this program's map file" %
+                          os.path.basename(names))
         self.watcher = Watcher(self.image, names, [])
 
     def settings(self, env, paths, most):
         own = wine_environment(default_prefix())
-        own.update({name: value for name, value in env.items() if name.startswith(("HALO2_PORT_", windows.NETWORK_SETTINGS))},
+        own.update({name: value for name, value in env.items() if name.startswith(("HALO2_PORT_", NETWORK_SETTINGS))},
                    HALO2_PORT_WINDOWS_SECONDS=str(int(most) + 10))
-        own.update({name: windows.wine_path(value) for name, value in paths.items()})
+        own.update({name: wine_path(value) for name, value in paths.items()})
         return own
 
     def open(self, process):
+        # (one that lost its parent on the way is this script's own child: main; and only what comes from it lets it
+        # read its memory)
         for pid in descendants(os.getpid()):
-            for base in mapped_bases(pid, self.image) + [IMAGE_BASE]:
+            for base in mapped_bases(pid, self.image) + [winplay_image.IMAGE_BASE]:
                 try:
                     mem = open("/proc/%d/mem" % pid, "rb", buffering=0)
                 except OSError:
                     break
-                moved = base - IMAGE_BASE
-                if self.watcher._read(mem, base + self.watcher.header_at, len(self.watcher.header)) == self.watcher.header and \
-                        films.read(mem, self.at[INPUT] + moved, 1) == 1:
+                moved = base - winplay_image.IMAGE_BASE
+                header = self.watcher._read(mem, base + self.watcher.header_at, len(self.watcher.header))
+                # (once the program reads its gamepads the game has begun)
+                if header == self.watcher.header and read_word(mem, self.at[INPUT] + moved, 1) == 1:
                     return pid, mem, {name: place + moved for name, place in self.at.items()}
                 mem.close()
         return None
@@ -211,9 +204,11 @@ def start(program, folder, root, data, press, most):
     """One start, ended once the menu after its film has faded in: (its samples, the lines the program wrote)."""
     os.makedirs(folder, exist_ok=True)
     os.makedirs(root, exist_ok=True)
-    env = {name: value for name, value in os.environ.items() if name not in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_WINDOW")}
-    if not any(name.startswith(windows.NETWORK_SETTINGS) for name in env):      # (several go side by side, and none has a reason to send anything)
-        env.update([windows.NETWORK_OFF.split("=")])
+    env = {name: value for name, value in os.environ.items()
+                 if name not in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_WINDOW")}
+    # (several go side by side, and none has a reason to send anything)
+    if not any(name.startswith(NETWORK_SETTINGS) for name in env):
+        env.update([NETWORK_OFF.split("=")])
     paths = {"HALO2_PORT_ROOT": root}
     if data:
         paths["HALO2_PORT_DRIVE_D"] = os.path.abspath(data)
@@ -226,15 +221,17 @@ def start(program, folder, root, data, press, most):
     samples, opened, over, faded = [], None, None, None
     began = time.monotonic()
     with open(os.path.join(folder, "stderr.txt"), "w") as err:
-        process = subprocess.Popen(program.command, cwd=folder, env=program.settings(env, paths, most), stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
+        process = subprocess.Popen(program.command, cwd=folder, env=program.settings(env, paths, most),
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                   start_new_session=True)
     try:
         while process.poll() is None and time.monotonic() - began < most:
             time.sleep(EVERY)
             opened = opened or program.open(process)
             seen = look(opened[1], opened[2]) if opened else None
             if seen is None:
-                if opened:          # (the program has ended, or has put itself in its own place: Linux, port/runtime/memory.c)
+                # (the program has ended, or has put itself in its own place: Linux, port/runtime/memory.c)
+                if opened:
                     opened[1].close()
                     opened = None
                 continue
@@ -264,7 +261,8 @@ def main(argv=None):
     ap.add_argument("--windows", action="store_true", help="the Windows program, under Wine")
     ap.add_argument("--root", required=True, help="the folder for the game's drives; it is kept")
     ap.add_argument("--data", help="the folder with the game's maps and films (default: HALO2_PORT_DRIVE_D)")
-    ap.add_argument("--starts", type=int, default=2, help="how many starts, one after another (2: a first one and a later one)")
+    ap.add_argument("--starts", type=int, default=2,
+                    help="how many starts, one after another (2: a first one and a later one)")
     ap.add_argument("--press", type=float, metavar="SECOND", help="press a button at this second, to end the film")
     ap.add_argument("--most", type=float, default=60.0, help="the longest one start may take, in seconds (60)")
     args = ap.parse_args(argv)
@@ -278,7 +276,8 @@ def main(argv=None):
     ctypes.CDLL(None).prctl(PARENT_OF_ORPHANS, 1, 0, 0, 0)
     results = []
     for n in range(1, args.starts + 1):
-        folder = os.path.join(ROOT, "build", "menus", "opening", "%s-%d" % (os.path.basename(os.path.abspath(args.root)), n))
+        folder = os.path.join(ROOT, "build", "menus", "opening",
+                              "%s-%d" % (os.path.basename(os.path.abspath(args.root)), n))
         samples, lines = start(program, folder, os.path.abspath(args.root), data, args.press, args.most)
         result, words = verdict(samples, lines)
         results.append(result)

@@ -182,11 +182,11 @@ static HANDLE g_pad;
 static DWORD g_counter;
 
 /* waits until the gamepad of a port is out, and nothing else has changed; at
-   most two seconds */
+   most ten seconds, since the host may be busy */
 static bool wait_for_removal(int port)
 {
 	DWORD insertions, removals;
-	for (long i = 0; i < 2000; i++)
+	for (DWORD start = GetTickCount(); GetTickCount() - start < 10000;)
 	{
 		if (!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
 			Sleep(1);

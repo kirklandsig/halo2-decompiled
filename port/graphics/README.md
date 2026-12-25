@@ -40,8 +40,6 @@ neither says, the port makes a choice, listed below.
 6. `graphics_target.c`: the triangles go to one of the two paths, which are
    `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`.
 
-[A frame's way to the screen](#a-frames-way-to-the-screen) tells the same in words.
-
 **To test a change**: `python3 port/graphics/test.py`, from the root of the tree
 ([Building and testing](#building-and-testing)). A rule of drawing is in both
 paths, and the tests compare the two pixel for pixel.
@@ -67,11 +65,11 @@ paths, and the tests compare the two pixel for pixel.
 | `graphics_target.c` | colour targets and depth buffers, a draw's way to the path that draws it, keeping the backend's images and the memory in step, the frame file and its notes |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
-| `graphics_queue.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c` | the queue of draws, the threads that draw it, and the draws counted by kind |
+| `graphics_queue.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
 | `graphics_raster.c`, `graphics_raster_lanes.h` | the rasteriser: which pixels a triangle covers; its walk along a row, several pixels at once |
 | `graphics_pixel.c` | the pixel stage, a pixel at a time: texture formats, filters, the pixel programs, tests and blend |
-| `graphics_plan.c`, `graphics_pixel_lanes.h`, `graphics_combiners.c`, `graphics_kept.c` | the same for several pixels at once: a draw's state worked out once, its pixel program as code, textures kept unpacked |
-| `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
+| `graphics_plan.c`, `graphics_pixel_lanes.h`, `graphics_combiners.c`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixel program as code, textures kept unpacked |
+| `graphics_stages.h`, `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | what these files share, and the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
 | **The Vulkan backend** | |
 | `graphics_vulkan.c`, `vulkan/` | finding and opening a card; the rest by subject in `vulkan/` ([its parts](#the-backends-parts)) |
 | `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colours and coordinates at the pixel (`weigh`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); those of [the lighter way](#the-lighter-way) (`light`); the shaders no draw changes (`fixed`) |
@@ -84,23 +82,21 @@ paths, and the tests compare the two pixel for pixel.
 | `graphics_time.c`, `graphics_slow.c` | where a frame's time goes; the log's line for a slow frame |
 | `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | **Headers** | |
-| `graphics.h` | includes and lists the headers by subject; `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_queue.h`, `graphics_plan.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
+| `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
 | **Tests** | |
-| `test.py`, `*_test.cpp` | the tests written as the game calls the device ([Building and testing](#building-and-testing)) |
+| `test.py`, `*_tests.py`, `graphics_tools.py` | what builds and runs the tests, a file for each subject, and what those share ([Building and testing](#building-and-testing)) |
+| `*_test.cpp`, `pixel_test*.h` | the tests, written as the game calls the device; the parts of the longest one |
 | `test.h`, `test_drawing.h`, `levels_test.h` | what they share: the checks; a device, a vertex program, random numbers; made-up levels |
 | `host/` | the tests that call the port's own functions, and the stand-in for the Vulkan loader ([host/README.md](host/README.md)) |
-
-`port/speed` has the tests and notes on speed of the software path.
+| `port/speed` | the tests and notes on speed of the software path |
 
 ## How the parts meet
 
-**The game's objects.** The game calls the device through plain functions
-with the console's names and calling conventions. Each is defined here with
-the symbol a game object refers to (`PORT_GFX_EXPORT`),
-declared with the very types of the platform headers the game is compiled
-with (`port/platform`), so a definition that disagrees does not compile. The
-data the game reads and writes by name (the device pointer, the state tables,
-the dirty flags) are plain C data. There is no table of functions.
+**The game's objects.** The game calls the device through plain functions with the
+console's names and calling conventions. Each is defined here with the symbol a game
+object refers to (`PORT_GFX_EXPORT`), declared with the very types of the platform
+headers the game is compiled with (`port/platform`), so a definition that disagrees
+does not compile. The data the game reads and writes by name are plain C data.
 
 **The device object.** The device pointer names one block of 0x2000 bytes.
 The game reads and writes three words of it itself: the push pointer (+0), the
@@ -334,6 +330,11 @@ cannot be opened. A driver that draws on the processor itself (`llvmpipe`) is
 taken last. The source calls that case "where the processor draws", and several
 rules differ there, because such a driver takes its memory and its time from
 the game's own: a 32-bit program has 4 GB of addresses for both.
+
+**Layers** are libraries that other programs have the loader put between the game and
+the card's driver, such as an overlay. The log names them before the first call one
+could fail in. The port presents nothing through Vulkan (`port/window` shows the
+frames), so a player who has trouble with a layer loses nothing by turning it off.
 
 **What it asks of the card.** Vulkan 1.0 is enough, and of that nothing is taken
 for granted that the specification's tables do not promise. A call past them is
@@ -815,11 +816,10 @@ a difference on the standard error.
     python3 port/graphics/test.py --require-vulkan   # fail where there is no Vulkan device
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
 
-Run it from the root of the tree; it needs Python 3, clang and, for the
-backend, any Vulkan driver (`llvmpipe` is taken unless
-`HALO2_PORT_VULKAN_DEVICE` names another). It takes six to twelve minutes on a
-busy computer and exits 0 when everything passed. `build/port/graphics/summary.txt`
-has the lines it prints, `test.log` what was built.
+Run it from the root of the tree; it needs Python 3, clang and, for the backend, any
+Vulkan driver (`llvmpipe` is taken unless `HALO2_PORT_VULKAN_DEVICE` names another).
+It takes six to twelve minutes on a busy computer and exits 0 when everything passed.
+`build/port/graphics/summary.txt` has the lines it prints, `test.log` what was built.
 
 `test.py` builds the device as host code (`RUNTIME_CC`) and each test program the
 way a game object is built, so the calls go through the game's own declarations.
@@ -829,7 +829,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 
 | Step | What runs | What it shows |
 | --- | --- | --- |
-| names | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to |
+| names, settings | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to; the settings told here are those the files read |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
 | host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
@@ -844,7 +844,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows: nothing comes back from the card for it |
 | cards that are not here | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, thirty-six runs; three of the programs on a card maker's own driver open without its card, eighteen runs, where one is installed | made-up cards that answer as the three big makers' usual ones and three phones' do, one whose first memory the processor sees is not coherent, all dividing by a reciprocal, one with the specification's least limits, no feature and no extension, its queues in one family or two: the same pictures, and nothing asked past what each promises; the driver makes every shader and pipeline for each generation of its cards (no pixel is looked at) |
 | the lighter way | `pixel_test.cpp`, `draw_test.cpp`, `twosided_test.cpp`, `frame_test.cpp`, sixteen runs, on the software driver and as three phones; six more cards choose | every scene within 8 steps of the exact picture, but for 64 pixels at edges; who takes it unasked |
-| what a player is told | `draw_test.cpp` under the watch, eight runs | no loader, no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |
+| what a player is told | `draw_test.cpp` under the watch, eleven runs | no loader, one without a call, layers of other programs', no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |
 | what hangs on a quotient | `division_test.cpp`, seven runs | places on the lines between texels, levels half-way between two, a shadow at its own depth, blends, combiner programs of any kind, fourteen frames in all: the same pictures from a driver that divides exactly and from a card that multiplies by the reciprocal |
 | reads along a slant | `spread_test.cpp`, ten runs | 360 random slanted draws of two stages: the backend's pixels are the software path's, whichever way its settings are turned; in two runs each pixel is also the mean worked out in the test |
 | colour programs | `combine_test.cpp`, three runs | 192 random draws of one to four combiner stages, blends and alpha tests: the backend's bytes are the software path's |

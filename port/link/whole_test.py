@@ -16,7 +16,9 @@ Every source file here is made up by the test. The checks:
 - link: port/link.py itself on a made-up game of two files, for both systems: a whole one, one with a hole, the hole
   accepted, and the link told to go on; the network, which is in a program unless it is left out; and what the last line
   must name: a game that asks Linux for one function and Windows for another, or makes two calls the other way round, a
-  variable of the port's that the game has under another type, and a Windows program that could not be made.
+  variable of the port's that the game has under another type, and a Windows program that could not be made;
+- renamed: after a file of the game got another name and one of the port's became two, a link leaves nothing of the old ones
+  in its folder, and the ARM link, given the folder of before, says that it has to be linked again.
 
     python3 port/link/whole_test.py              # all, about a minute
     python3 port/link/whole_test.py --quick      # without the last one, seconds
@@ -472,6 +474,7 @@ def check_link(jobs):
     tree = made_tree("small")
     check_case(tree, WHOLE_CASE, windows, *link_made_game(tree, WHOLE_CASE, windows, jobs))
     check_whole_case(tree, windows)
+    check_renamed(tree, windows, jobs)
 
     def link_copy(numbered):
         number, case = numbered
@@ -493,8 +496,12 @@ def link_made_game(tree, case, windows, jobs):
     for path in made_programs(tree, True):
         if path.parent.is_dir():
             path.write_bytes(b"an earlier one")         # one an earlier link left must not stay when this one fails
+    return link_tree(tree, windows, jobs, case.flags)
+
+
+def link_tree(tree, windows, jobs, flags=()):
     q = subprocess.run([sys.executable, "-B", "port/link.py", "--tag", "small", "--compiler", "clang", "--reuse", "--jobs", str(jobs)] +
-                       ["--windows", "--windows-library", "msvcrt"] * windows + list(case.flags), cwd=str(tree), capture_output=True, text=True)
+                       ["--windows", "--windows-library", "msvcrt"] * windows + list(flags), cwd=str(tree), capture_output=True, text=True)
     return q.returncode, q.stdout, q.stderr
 
 
@@ -538,6 +545,35 @@ def check_whole_case(tree, windows):
     check("link: what the game never comes to is listed and fails nothing", lacks == {
         (system, name, "no") for system in ["Linux"] + ["Windows"] * windows
         for name in ("?made_unwritten@@YIJJ@Z", "?made_unwritten_too@@YIJJ@Z")}, lacks)
+
+
+INLINE_CASE = Made("a function written inline in another file", 0, "time: ", "extern long made_inline(long value);\n    size += made_inline(size);",
+                   "inline long made_inline(long value) { return value + 3; }")
+
+
+def check_renamed(whole_tree, windows, jobs):
+    """A game file that needs a unit of its own gets another name, and a port file becomes two (port/linker/leftovers.py)."""
+    tree = OUT / "tree-renamed"
+    shutil.rmtree(tree, ignore_errors=True)
+    shutil.copytree(whole_tree, tree)
+    port_file, folder = tree / "port" / "link" / "made_one.c", tree / "build" / "port" / "small"
+    port_file.write_text("int made_one(void);\nint made_one(void) { return 1; }\n")
+    check_case(tree, INLINE_CASE, windows, *link_made_game(tree, INLINE_CASE, windows, jobs))
+    names = lambda: set(path.relative_to(folder).as_posix() for path in folder.rglob("*") if "more." in path.name or "made_one." in path.name)
+    before = names()
+    check("renamed: the first link has their objects, and a unit", {"obj/more.o", "keep/more.cpp", "obj/port/port__link__made_one.o"} <=
+          before and (not windows or {"windows/obj/more.obj", "windows/keep/more.obj"} <= before), before)
+    (tree / "src" / "more.cpp").rename(tree / "src" / "later.cpp")
+    port_file.rename(port_file.with_name("made_first.c"))
+    port_file.with_name("made_second.c").write_text("int made_two(void);\nint made_two(void) { return 2; }\n")
+    arm = subprocess.run([sys.executable, "-B", "port/compat/not_x86/link_arm.py", "--pc", "small"], cwd=str(tree), capture_output=True, text=True)
+    check("renamed: the ARM link says that the PC's has to be made again, and why", arm.returncode == 1 and all(words in arm.stderr for words in (
+        "link small again first", "not in the tree any more: more, port/link/made_one", "not in that link: later, port/link/made_first, port/link/made_second")),
+          arm.returncode, arm.stdout[-500:], arm.stderr[-500:])
+    status, output, errors = link_tree(tree, windows, jobs)
+    check("renamed: the next link is whole, and nothing of the old names is left", status == 0 and not names() and
+          (folder / "keep" / "later.cpp").is_file(), status, names(), output[-500:], errors[-500:])
+    shutil.rmtree(tree)
 
 
 def main():

@@ -4,6 +4,8 @@
 
 /* From here on the host's clock and threads as they are. Before any film. */
 void film_clock_host(void);
+/* The clock is so much later at once, as after a PC that slept. */
+void film_clock_ahead(unsigned ms);
 /* A sleep by the host's clock, for what only the host does in its own time. */
 void film_host_sleep(unsigned ms);
 

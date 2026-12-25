@@ -41,12 +41,14 @@ class Structures:
         values = [v & 0xff if isinstance(v, int) else None for v in values]
         return all(v is not None and (v == wanted) == (how == "is") for v, (_, how, wanted) in zip(values, tests)), values
 
+    def program(self):
+        """What reads the going program's memory, or None while it cannot be read."""
+        return self.watcher if self.watcher is not None and self.watcher.mem is not None else None
+
     def watch_value(self, spec):
         """One value of the going game by a watch's spec; None when it cannot be read."""
-        if self.watcher is None or getattr(self.watcher, "mem", None) is None:
-            return None
         parsed = watch_specs([spec])[0]
-        return self.watcher.value(parsed[0]) if parsed else None
+        return self.program().value(parsed[0]) if parsed and self.program() else None
 
     def structure_now(self):
         """The index of the level's current structure, or None."""

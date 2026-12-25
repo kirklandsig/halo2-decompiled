@@ -22,15 +22,10 @@ class Skip(Exception):
     """A check that this checkout cannot make: a file it reads is not there."""
 
 
-def scratch():
-    os.makedirs(OUT, exist_ok=True)
-    return tempfile.mkdtemp(prefix="test-", dir=OUT)
-
-
 def scratch_folder(prefix="test-"):
     """A folder for one check, gone after it: under build/, never the system's temporary folder."""
     os.makedirs(OUT, exist_ok=True)
-    return tempfile.TemporaryDirectory(prefix=prefix, dir=OUT)
+    return tempfile.TemporaryDirectory(prefix=prefix, dir=OUT, ignore_cleanup_errors=True)
 
 
 def capture(argv, env=None):

@@ -85,7 +85,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
 #include "graphics_plan.h"
 
 struct port_pixel_counts port_pixel_counts;

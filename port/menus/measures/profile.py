@@ -1,0 +1,171 @@
+"""A player's profile: what its settings make of the gamepad, and whether a level showed that."""
+import json
+import math
+import os
+import struct
+
+from measures.layout import AXES, LOOKS_AT, LOOKS_SIZE, TRIED
+from measures.variant import values_of
+from runner.gamepads import BUTTONS, PADS
+
+KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
+FLAGS_AT, BUTTONS_AT, STICKS_AT, SPEED_AT = 0xfc, 0x100, 0x101, 0x102
+MASK_AT, OUTPUT_AT, OFFLINE_AT, SUBTITLES_AT = 0x148, 0x14c, 0x150, 0x151
+# player_slot_apply_gamepad_settings: the ten speeds, degrees a second
+SPEEDS_ACROSS = tuple(80.0 + 20.0 * i for i in range(10))
+SPEEDS_UP = tuple(40.0 + 10.0 * i for i in range(10))
+# input_preferences_set_defaults: the button each of the sixteen actions reads, and what the layouts change
+ACTIONS = (0, 4, 2, 3, 1, 5, 6, 7, 12, 13, 14, 15, 10, 11, 0, 1)
+LAYOUTS = ({}, {6: 7, 7: 6}, {4: 6, 6: 1}, {4: 15, 11: 1})
+
+
+def read_profile(raw):
+    """A profile's settings from its bytes (PROFILE_SIZE of them)."""
+    flags, = struct.unpack_from("<I", raw, FLAGS_AT)
+    mask, output = struct.unpack_from("<ii", raw, MASK_AT)
+    return {"inverted": bool(flags & 1), "vibration off": bool(flags & 2), "flight inverted": bool(flags & 4),
+            "auto level": bool(flags & 8), "buttons": raw[BUTTONS_AT], "sticks": raw[STICKS_AT],
+            "speed": raw[SPEED_AT], "looks": list(raw[LOOKS_AT:LOOKS_AT + LOOKS_SIZE]), "voice mask": mask,
+            "voice output": output, "appear offline": bool(raw[OFFLINE_AT]), "subtitles": raw[SUBTITLES_AT]}
+
+
+def wanted_preferences(profile):
+    """The gamepad preferences player_slot_apply_gamepad_settings makes of a profile."""
+    row = min(max(profile["speed"], 1), 10) - 1
+    actions = list(ACTIONS)
+    for action, button in LAYOUTS[profile["buttons"] if profile["buttons"] < 4 else 0].items():
+        actions[action] = button
+    return {"across": SPEEDS_ACROSS[row], "up": SPEEDS_UP[row], "actions": actions,
+            "sticks": min(profile["sticks"], 3), "inverted": profile["inverted"]}
+
+
+def read_preferences(raw):
+    across, up = struct.unpack_from("<ff", raw, 0)
+    sticks, inverted = struct.unpack_from("<hB", raw, 0x18)
+    return {"across": across, "up": up, "actions": list(raw[8:24]), "sticks": sticks, "inverted": bool(inverted)}
+
+
+def angle_between(before, after):
+    """The angle from BEFORE to AFTER in degrees, the short way round."""
+    return math.degrees((after - before + math.pi) % (2 * math.pi) - math.pi)
+
+
+def view_speed(path, which, likely):
+    """How fast one angle of PATH's samples (second, yaw, pitch), one for each new view, went at the end of its way, in
+    degrees a second: over the last half of the way it went, and not the last tenth, where the pitch comes to its limit.
+    The seconds are real ones: the game turns the view by a frame's real time, however few ticks it runs for it
+    (main_loop_run_frame's loop; two at most in a split screen game). A slow frame can turn it by half a circle or more:
+    of the angles that end there, the one nearest to the LIKELY speed counts (0: the angle never goes round), each way
+    round tried in turn."""
+    ways = []
+    for side in (1, -1):
+        way, off = [0.0], 0.0
+        for a, b in zip(path, path[1:]):
+            step, wanted = angle_between(a[which], b[which]), side * likely * (b[0] - a[0])
+            if likely and step:
+                step = min((step + 360 * k for k in range(-4, 5)), key=lambda angle: abs(angle - wanted))
+                off += abs(step - wanted)
+            way.append(way[-1] + step)
+        ways.append((off, way))
+    way = min(ways)[1]
+    whole = max(way, key=abs)
+    if abs(whole) < 3:
+        return 0.0
+    part = [(p[0], w) for p, w in zip(path, way) if 0.5 <= w / whole <= 0.9]
+    if len(part) < 2:
+        part = [(p[0], w) for p, w in zip(path, way)]
+    return (part[-1][1] - part[0][1]) / max(part[-1][0] - part[0][0], 0.01)
+
+
+def judge_profile(got):
+    """One measurement's verdicts: [(setting, what the profile asks, what the level showed, whether they agree)]."""
+    profile, wanted = got["profile"], wanted_preferences(got["profile"])
+    out = []
+
+    def say(what, asks, shows, right):
+        out.append((what, asks, shows, bool(right)))
+    if "kept" in got:
+        say("kept", "as the run before left it", "every setting" if not got["kept"] else ", ".join(
+            "%s %s, not %s" % (k, now, before) for k, before, now in got["kept"]), not got["kept"])
+    have = got["preferences"]
+    axes = got.get("axes") or []
+    drives = [axis_drives(a) for a in axes]
+    names = AXES[wanted["sticks"]]
+    turn = axes[names.index("turn")]["turn"] if len(axes) == 4 else 0.0
+    look = axes[names.index("look")]["look"] if len(axes) == 4 else 0.0
+    quickest = got.get("quickest") or [[1.0, 1.0], [1.0, 1.0]]
+    say("look speed", "%d of 10: %g and %g degrees a second" % (profile["speed"], wanted["across"], wanted["up"]),
+        "kept as %g and %g; the view turned %g across, %g up a second (%.2f and %.2f times)" % (
+            have["across"], have["up"], abs(turn), abs(look), abs(turn) / wanted["across"], abs(look) / wanted["up"]),
+        have["across"] == wanted["across"] and have["up"] == wanted["up"] and
+        speed_matches(abs(turn), wanted["across"], quickest[0]) and speed_matches(abs(look), wanted["up"], quickest[1]))
+    say("look inversion", "on" if profile["inverted"] else "off", "the stick up looks %s" % (
+        "up" if look > 0 else "down" if look < 0 else "nowhere"), look and (look < 0) == profile["inverted"])
+    say("stick layout", "%d: %s" % (wanted["sticks"], ", ".join(names)), ", ".join(drives), list(names) == drives)
+    want = dict((b, sorted(a for a in range(16) if wanted["actions"][a] == BUTTONS.index(b))) for b in TRIED)
+    other = [b for b in TRIED if want[b] != (got.get("buttons") or {}).get(b)]
+    say("button layout", str(profile["buttons"]), "every button its action" if not other else "other actions: %s" % (
+        ", ".join("%s %s for %s" % (b, (got.get("buttons") or {}).get(b), want[b]) for b in other)), not other)
+    walk = got.get("walk") or {"pitch before": 0, "pitch after": 0, "levelling seen": False}
+    went = abs(walk["pitch before"]) - abs(walk["pitch after"])
+    # (the view comes back faster or slower with the ground and the walls: the game's own flag says it began)
+    say("auto level", "on" if profile["auto level"] else "off", "the view's levelling %s in a walk that took it from "
+        "%g to %g degrees" % ("began" if walk["levelling seen"] else "never began", walk["pitch before"],
+                              walk["pitch after"]),
+        abs(walk["pitch before"]) > 5 and walk["levelling seen"] == profile["auto level"] and
+        (went > 0.2 if profile["auto level"] else abs(went) < 2))
+    say("vibration", "off" if profile["vibration off"] else "on", "motors at %d of 65535 as it fired" % got.get(
+        "motors", 0), (got.get("motors", 0) == 0) == profile["vibration off"])
+    say("looks", " ".join(map(str, profile["looks"])), " ".join(map(str, got.get("looks") or [])),
+        got.get("looks") == profile["looks"])
+    voice = got.get("voice") or {}
+    say("voice output", str(profile["voice output"]), "kept as %s" % voice.get("output") if voice.get("ready")
+        else "voice is not started", not voice.get("ready") or voice.get("output") == profile["voice output"])
+    say("subtitles", str(profile["subtitles"]), "shown" if got.get("subtitles") else "not shown", True)
+    beside = got.get("others") or {}
+    if beside.get("gamepads"):
+        say("the others", "gamepads %s still" % ", ".join(map(str, beside["gamepads"])), "still" if not
+            beside["stirred"] else "stirred: " + ", ".join(beside["stirred"]), not beside["stirred"])
+    if got.get("variant as the session's") is not None:
+        say("game variant", "the session's", "the same" if got["variant as the session's"] else "another",
+            got["variant as the session's"])
+    return out
+
+
+def speed_matches(value, wanted, quickest):
+    """Whether a measured speed is the WANTED one, between what a turn begins with and its QUICKEST, a tick of the ten
+    either way."""
+    return wanted * quickest[0] * 0.9 <= value <= wanted * quickest[1] * 1.1
+
+
+def axis_drives(axis):
+    """What one stick axis moved the most, in a word."""
+    parts = {"turn": abs(axis["turn"]) / 40.0, "look": abs(axis["look"]) / 40.0, "ahead": abs(axis["ahead"]) * 2,
+             "side": abs(axis["side"]) * 2}
+    name = max(parts, key=parts.get)
+    return name if parts[name] >= 0.5 else "nothing"
+
+
+def keep_profiles(path, results, new):
+    """Holds a run's first profile to the one the run before left in PATH (none for a NEW folder), then leaves its own
+    last one there."""
+    before = {}
+    if not new and os.path.isfile(path):
+        with open(path) as f:
+            before = json.load(f)
+    for pad in range(1, PADS + 1):
+        done = [g for g in results or [] if g.get("profile") and g.get("pad", 1) == pad]
+        name = "profile" if pad == 1 else "profile %d" % pad        # each gamepad's player has one of its own
+        if done and before.get(name):
+            done[0]["kept"] = [[k, v, done[0]["profile"].get(k)] for k, v in sorted(before[name].items())
+                               if done[0]["profile"].get(k) != v]
+        if done:
+            before[name] = done[-1]["profile"]
+    variants = before.setdefault("variants", {})
+    for g in results or []:
+        if g.get("what") == "plays" and g["variant"] in variants:
+            g["before"] = variants[g["variant"]]
+        elif g.get("what") == "kept":
+            variants[g["variant"]] = values_of(g["bytes"])
+    with open(path, "w") as f:
+        json.dump(before, f, sort_keys=True)

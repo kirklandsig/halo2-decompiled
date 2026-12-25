@@ -187,8 +187,8 @@ infinity) sets the sign on x86 and leaves it clear on ARM, and of two such opera
 processor hands on another. The game sees that only where it reads a float's sign as a
 bit: two of the physics library's box and triangle tests do.
 
-**The rest** was run by itself in all four programs. No fault of ARM's was found among
-them, though not each was followed to its line:
+**The rest** was run by itself in all four programs, and each was looked at in its first
+call that differs. None is a fault of ARM's:
 
 - Made-up counts and addresses lead a function over the test program's own variables, past
   the end of a table or past its own frame, where each program has something else. That is
@@ -197,10 +197,10 @@ them, though not each was followed to its line:
   ARM stops: its loads of several words want a multiple of 4. The real offsets are.
 - The two box and triangle tests with the sign of "not a number".
 - One function returns `memcmp`'s number, whose size each C library chooses.
-- A PC's sines are the processor's own instructions (`../math.h`), as on the console. An angle past 2^63 is left as it is
-  there, and ARM's C library works it out: some twelve functions that turn by a made-up angle differ for it. No game has
-  such angles.
+- A PC's sines are the processor's own instructions (`../math.h`), which leave an angle past
+  2^63 as it is; ARM's C library works it out. Some twelve functions differ for it.
 - A list keeps an address that the heap gave it.
+- A menu's list copies a number that is set only where the menus' definitions are loaded.
 
 A few functions change their row from one run to the next, by what a variable that nobody
 has set holds. What the comparison cannot see: what a function leaves in the game's

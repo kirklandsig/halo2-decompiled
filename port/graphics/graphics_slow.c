@@ -22,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_time.h"
 
 #define PORT_SLOW_MS 60                  /* a frame's milliseconds, unset */
 #define PORT_SLOW_LINES 24               /* lines at once */

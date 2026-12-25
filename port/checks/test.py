@@ -42,6 +42,7 @@ Prints a line for each check; the exit status is 0 when every one passes.
 Needs clang with the checkers' 32-bit libraries and a 32-bit host C library."""
 
 import argparse
+import concurrent.futures
 import importlib.util
 import os
 import re
@@ -54,6 +55,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CHECKS = ROOT / "port" / "checks"
 OUT = ROOT / "build" / "checks" / "test"
+SIDE_BY_SIDE = 6            # compilers and cases of the pools' program at once
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
@@ -224,41 +226,54 @@ def link_copy(obj, log):
     return copy
 
 
+def pools_program(found, probe, log, side_by_side):
+    """The program of the pool cases: the game's own files with checks.c in front of their functions."""
+    driver, link_words, game_words = checked_words(found)
+    game, host = game_command(probe) + driver + game_words, HOST_CC + driver
+    of_the_game = ("record_pool", "record_pool_dispose", "physical_memory", "physical_memory_candidates",
+                   "game_state_modules", "loop_allocator")
+    # the compiler layer's own functions too: the page manager's file asks for the stack probe
+    compiled = [(game, CHECKS / "pools_test.cpp"), (game, CHECKS / "pools_test_state.cpp")]
+    compiled += [(game, ROOT / "src" / (name + ".cpp")) for name in of_the_game]
+    compiled += [(host, CHECKS / "checks.c"), (host, CHECKS / "pools_test_host.c")]
+
+    def make(step):
+        command, source = step
+        obj = OUT / (source.stem + ".o")
+        must(command + ["-c", "-o", obj, source], log)
+        return link_copy(obj, log)
+    program = OUT / "pools_test"
+    must(HOST_LINK + driver + link_words + ["-o", program] + list(side_by_side.map(make, compiled)), log)
+    return program
+
+
+def check_pool_case(checks, case, p):
+    """What a run of the program said of one case, against what is due."""
+    name, due, what = case[:3]
+    got = [(f["kind"], f["function"]) for f in checks.findings(p.stdout + "\n" + p.stderr)]
+    went_on = ("case %s:" % name) in p.stdout
+    if due is None:
+        check(not got and went_on and p.returncode == 0, "pools: %s: no finding" % what,
+              "found %s, exit %d" % (got, p.returncode))
+    else:
+        check(due in got and (went_on or name in NO_RESULT), "pools: %s: %s in %s%s" % (
+            what, due[0], due[1], "" if name in NO_RESULT else ", and the program goes on"),
+            "found %s, exit %d" % (got, p.returncode))
+
+
 def test_pools(checks, probe, log):
     found = checks.settings(address=True, undefined=[w for w in checks.UNDEFINED_DEFAULT if w != "promises"])
-    driver, link_words, game_words = checked_words(found)
-    game = game_command(probe) + driver + game_words
-    objects = []
-    for source in (CHECKS / "pools_test.cpp", CHECKS / "pools_test_state.cpp", ROOT / "src" / "record_pool.cpp",
-                   ROOT / "src" / "record_pool_dispose.cpp", ROOT / "src" / "physical_memory.cpp",
-                   ROOT / "src" / "physical_memory_candidates.cpp", ROOT / "src" / "game_state_modules.cpp",
-                   ROOT / "src" / "loop_allocator.cpp"):
-        obj = OUT / (source.stem + ".o")
-        must(game + ["-c", "-o", obj, source], log)
-        objects.append(link_copy(obj, log))
-    # the compiler layer's own functions too: the page manager's file asks for the stack probe
-    for source in (CHECKS / "checks.c", CHECKS / "pools_test_host.c"):
-        obj = OUT / (source.stem + ".o")
-        must(HOST_CC + driver + ["-c", "-o", obj, source], log)
-        objects.append(link_copy(obj, log))
-    program = OUT / "pools_test"
-    must(HOST_LINK + driver + link_words + ["-o", program] + objects, log)
-    wraps = [w for w in link_words if w.startswith("-Wl,--wrap=")]
+    wraps = [w for w in checked_words(found)[1] if w.startswith("-Wl,--wrap=")]
     check(len(wraps) == len(checks.pool_names()) >= 32, "the link puts checks.c in front of %d of the game's functions"
           % len(wraps))
-    for case in POOL_CASES:
-        name, due, what = case[:3]
-        setting = case[3] if len(case) > 3 else {POOL_SETTING: "0"} if name == "off" else None
-        p = run([program, name], log, env=setting, timeout=120)
-        got = [(f["kind"], f["function"]) for f in checks.findings(p.stdout + "\n" + p.stderr)]
-        went_on = ("case %s:" % name) in p.stdout
-        if due is None:
-            check(not got and went_on and p.returncode == 0, "pools: %s: no finding" % what,
-                  "found %s, exit %d" % (got, p.returncode))
-        else:
-            check(due in got and (went_on or name in NO_RESULT), "pools: %s: %s in %s%s" % (
-                what, due[0], due[1], "" if name in NO_RESULT else ", and the program goes on"),
-                "found %s, exit %d" % (got, p.returncode))
+    with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as side_by_side:
+        program = pools_program(found, probe, log, side_by_side)
+
+        def play(case):
+            setting = case[3] if len(case) > 3 else {POOL_SETTING: "0"} if case[0] == "off" else None
+            return run([program, case[0]], log, env=setting, timeout=120)
+        for case, p in zip(POOL_CASES, side_by_side.map(play, POOL_CASES)):
+            check_pool_case(checks, case, p)
     # with no checker the file is nothing: no name of its own in a plain link
     plain = OUT / "checks_plain.o"
     must(HOST_CC + ["-c", "-o", plain, CHECKS / "checks.c"], log)
@@ -337,6 +352,23 @@ int __fastcall our_asked(int x) { return real_asked(x) + 100; }
 """
 
 
+def states_options(**given):
+    """What states.py's command line comes to, with these options given."""
+    options = dict(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0,
+                   difficulty=None, rounded=False, windows=False, split_screen=False, checked=False)
+    return argparse.Namespace(**dict(options, **given))
+
+
+def both_builds(states, **given):
+    """The commands that play the usual build and the other one, with these options given."""
+    return [states.run_command(states_options(**given), "first", other, [])[0] for other in (False, True)]
+
+
+def following(command, option):
+    """The word behind an option of a command."""
+    return command[command.index(option) + 1]
+
+
 def test_windows(states, log):
     """What --windows does to the Windows program's objects, on three small ones; and the run it asks for."""
     folder = OUT / "windows"
@@ -363,13 +395,13 @@ def test_windows(states, log):
     except ValueError as error:
         told = str(error)
     check(name in told, "states: a function that no object of the Windows program has is named, and nothing is linked", told)
-    args = argparse.Namespace(tag="states", jobs=6, data="DATA", xbe="XBE", game_opt="2", flag=[], play=2, levels=900, map=801, rounded=True,
-                              windows=True, split_screen=False, checked=False)
+    args = states_options(data="DATA", xbe="XBE", play=3, levels=900, map=801, rounded=True, windows=True)
     linux = states.run_command(args, "first", False, ["--seconds", "9"])[0]
     windows = states.windows_settings(args, "other", states.menus(args), 9, folder)
     settings = [{w for w in cmd if w.startswith("HALO2_PORT_") and "STATES=" not in w}
                 for cmd in (linux, ["%s=%s" % w for w in windows.items()])]
-    check(settings[0] and settings[0] <= settings[1] and windows["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + states.TWO_PLAYERS and
+    check("HALO2_PORT_CAMPAIGN_PLAYERS=3" in settings[0] and settings[0] <= settings[1] and
+          windows["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + following(linux, "--script") and
           windows["HALO2_PORT_CHECKS_STATES"].startswith("Z:/") and windows["HALO2_PORT_WINDOWS_SECONDS"] == "9" and
           windows["HALO2_PORT_DRIVE_Z"] != windows["HALO2_PORT_DRIVE_N"],
           "states: the Windows program plays with the settings of the Linux one, and ends itself", "%s %s" % tuple(settings))
@@ -679,9 +711,8 @@ def test_names(checks, states):
           ", ".join(gone))
 
 
-def test_states(states):
-    """states.py: where two runs part, and what is a run's own; and the names of a whole state's fields. Made-up
-    lines and a made-up state: no game."""
+def test_states_compared(states):
+    """states.py: where two runs part, and what is a run's own. Made-up lines: no game."""
     names = "tick\tseed\tplaces\tprops\n"
     files = {"first": "1\ta\tb\tc\n2\ta\tb\tc\n3\ta\tb\tc\n100001\ta\tb\tc\n100002\ta\tb",
              "again": "1\ta\tb\tc\n2\ta\tb\td\n3\ta\tb\td\n100001\ta\tb\tc\n",
@@ -704,15 +735,20 @@ def test_states(states):
     lines, own = states.compare(*lit)
     check(not own and "1 of what is only seen and heard differ" in lines[0] and "  seen   lights" in lines,
           "states: a table of what is only seen and heard is named and never the compiler's", "\n".join(lines))
-    # three levels of two ticks, the second set back to a checkpoint once: the other build parts in the second and the third
+
+
+def test_states_levels(states):
+    """states.py: the summary's lines for each level. Three levels of two ticks, the second set back to a checkpoint once:
+    the other build parts in the second and the third."""
     head = "tick\tmap\tseed\tplaces\n"
     rows = [(1, 301), (2, 301), (100001, 305), (100002, 305), (200002, 305), (300001, 401), (300002, 401)]
     parted = {(200002, "seed"), (100002, "places"), (300001, "places"), (300002, "places")}
     levels = {}
     for name in ("first", "other"):
-        paths[name].write_text(head + "".join("%d\t%d\t%s\t%s\n" % (
+        path = OUT / ("states-%s.tsv" % name)
+        path.write_text(head + "".join("%d\t%d\t%s\t%s\n" % (
             t, m, *("x" if name == "other" and (t, c) in parted else "a" for c in ("seed", "places"))) for t, m in rows))
-        levels[name] = states.read_states(paths[name])
+        levels[name] = states.read_states(path)
     check(states.by_level(levels["first"], levels["other"]) == [
         ("301", 2, None, None), ("305", 3, (3, 1), (2, 1)), ("401", 2, None, (1, 2))],
           "states: each level says how many ticks both runs have and at which of its own ticks they part",
@@ -722,7 +758,11 @@ def test_states(states):
           "level 305: 3 ticks in both builds' runs: the random seed from its tick 3, in 1 ticks; the objects' places "
           "from its tick 2, in 1 ticks" in text and
           "two runs part there" not in text, "states: the summary has a line for each level", text)
-    # a state with one table of four records of 16 bytes, 0x40 bytes into it, at an address of its own
+
+
+def test_states_fields(states):
+    """states.py: the names of a whole state's fields. A made-up state with one table of four records of 16 bytes, 0x40 bytes
+    into it, at an address of its own."""
     base, at, size = 0x82D47000, 0x40, 16
     whole = bytearray(0x200)
     whole[at:at + 5] = b"props"
@@ -744,11 +784,11 @@ def test_states(states):
           "states: a word that differs between two runs of one build is left out", "\n".join(lines))
     check(states.fields(bytes(whole), bytes(whole)) == ["fields: 0 of the state's 128 words differ, at 0 kinds of place"],
           "states: two equal states differ in no field")
-    # the command: the functions of states.cpp in front of the game's, and the level for the other build alone
-    args = argparse.Namespace(tag="states", jobs=6, data=None, xbe=None, game_opt="2", flag=[], play=0, levels=0, map=0, rounded=False, windows=False,
-                              split_screen=False, checked=False)
-    usual, env = states.run_command(args, "first", False, ["--seconds", "9"])
-    other, _ = states.run_command(args, "other", True, [])
+
+
+def test_states_wrapped(states):
+    """states.py: the functions of states.cpp in front of the game's, in the program compared and in the checked one."""
+    _, env = states.run_command(states_options(), "first", False, [])
     source = (CHECKS / "host" / "states.cpp").read_text()
     check(len(states.NAMES) > 15 and all(n.startswith("?") or n == "_GetTickCount@0" for n in states.NAMES) and
           source.count("STATES_OWN_SEED(") - 1 + source.count('"__wrap_?') + 1 == len(states.NAMES) and
@@ -757,32 +797,7 @@ def test_states(states):
     linked = sorted(f.name for f in CHECKS.iterdir() if f.suffix in (".c", ".cpp") and "_test" not in f.name)
     check(linked == ["checks.c", "promises.c", "undefined.c"] and states.START.endswith("=port/checks/host/states.cpp"),
           "states: states.cpp lies deeper than the files every program is linked from", " ".join(linked))
-    check(not any("STATES_PLAY" in w for w in usual), "states: nothing is pressed in a level unless --play asks for it")
-    played = [states.run_command(argparse.Namespace(**dict(vars(args), play=2)), "first", which, [])[0] for which in (False, True)]
-    check(all("HALO2_PORT_CHECKS_STATES_PLAY=2" in cmd for cmd in played), "states: --play gives both builds the same gamepads")
-    played = [states.run_command(argparse.Namespace(**dict(vars(args), play=2)), name, name == "other", [])[0] for name, _ in states.RUNS]
-    alone = states.run_command(argparse.Namespace(**dict(vars(args), play=1)), "first", False, [])[0]
-    script = Path(played[0][played[0].index("--script") + 1])
-    steps = [l.split("#")[0].split() for l in script.read_text().splitlines() if l.split("#")[0].strip()]
-    check("--drive" not in played[0] and alone[alone.index("--script") + 1] == "campaign" and "--drive" in usual and
-          len(steps) > 9 and all(re.match(r"(?:screen|maybe):0x[0-9a-f]+(?::\d+)?$|\+\d+$", w[0]) for w in steps),
-          "states: with --play the menus' presses wait for their screens, and no driver presses beside them", str(script))
-    check(len({cmd[cmd.index("--cache") + 1] for cmd in played}) == 3 and "--cache states" in " ".join(usual),
-          "states: with --play each play has a map cache of its own, which a script's timed presses need")
-    lengths = [states.run_command(argparse.Namespace(**dict(vars(args), levels=900)), "first", which, [])[0] for which in (False, True)]
-    check(all("HALO2_PORT_CHECKS_STATES_LEVEL=900" in cmd for cmd in lengths) and not any("STATES_LEVEL" in w for w in usual),
-          "states: --levels ends each level after the same ticks in both builds, and no level without it")
-    one = [states.run_command(argparse.Namespace(**dict(vars(args), levels=900, map=801)), "first", which, [])[0] for which in (False, True)]
-    check(all("HALO2_PORT_CHECKS_STATES_MAP=801" in cmd for cmd in one) and not any("STATES_MAP" in w for cmd in lengths for w in cmd),
-          "states: --map gives one level the ticks in both builds")
-    several = argparse.Namespace(**dict(vars(args), play=4, levels=900, split_screen=True))
-    cmd = states.run_command(several, "first", False, [])[0]
-    script = Path(cmd[cmd.index("--script") + 1]).read_text()
-    rows = [re.findall(r"^screen:%s:(\d+) +tap a-button" % screen, script, re.M) for screen in ("0xce", "0xcf")]
-    check([len(set(row)) for row in rows] == [7, 7] and len(re.findall(r"^level mark", script, re.M)) == 7 and
-          "HALO2_PORT_CHECKS_STATES_GAMES=7" in cmd and "HALO2_PORT_CHECKS_STATES_LEVEL=900" in cmd and
-          not any("STATES_GAMES" in w for cmd in lengths for w in cmd),
-          "states: --split-screen plays each type of game once, each on another map, and says how many there are", str(rows))
+    several = states_options(play=4, levels=900, split_screen=True)
     cmd, both = states.checked_command(several, [])
     found = states.checks.settings(address=True, undefined=states.checks.UNDEFINED_DEFAULT)
     wrapped = [w for w in both["CCC_OVERRIDE_OPTIONS"].split() if "--wrap=" in w]
@@ -791,20 +806,70 @@ def test_states(states):
           sum(a in ("--source", "--link-arg=--source") for a in cmd) == 2 and "HALO2_PORT_CHECKS_STATES_PLAY=4" in cmd and
           any(w.startswith("ASAN_OPTIONS=") and w.endswith("log_path=%s/log" % states.checked_folder(several)) for w in cmd),
           "states: --checked puts the state writer and both checkers into one program, no function of the game's twice")
+
+
+def test_states_menus(states):
+    """states.py: which presses take the gamepads from the title screen into the play."""
+    usual, alone, two = (both_builds(states, play=pads)[0] for pads in range(3))
+    steps = [l.split("#")[0].split() for l in Path(following(two, "--script")).read_text().splitlines() if l.split("#")[0].strip()]
+    check("--drive" not in two and following(alone, "--script") == "campaign" and "--drive" in usual and
+          len(steps) > 9 and all(re.match(r"(?:screen|maybe):0x[0-9a-f]+(?::\d+)?$|\+\d+$", w[0]) for w in steps),
+          "states: with --play the menus' presses wait for their screens, and no driver presses beside them")
+    ways = {players: states.menus_script(players) for players in (2, 3, 4)}
+    signed = {players: re.findall(r"^screen:0x26 +pad (\d) ", way, re.M) for players, way in ways.items()}
+    told = {players: [w for w in both_builds(states, play=players)[0] if "CAMPAIGN_PLAYERS" in w] for players in ways}
+    check(signed == {2: ["2"], 3: ["2", "3"], 4: ["2", "3", "4"]} and
+          told == {2: [], 3: ["HALO2_PORT_CAMPAIGN_PLAYERS=3"], 4: ["HALO2_PORT_CAMPAIGN_PLAYERS=4"]},
+          "states: as many players sign in for the campaign as --play says, and the game takes more than two of them only then",
+          "%s %s" % (signed, told))
+    hardest = Path(following(both_builds(states, play=2, difficulty="legendary")[0], "--script")).read_text()
+    chosen = re.findall(r"^screen:0xc(?::4)? +(?:focus 4|tap a-button)", hardest, re.M)
+    check(len(chosen) == 2 and "screen:0xc " not in ways[2], "states: --difficulty is chosen in the lobby, and nothing is without it",
+          str(chosen))
+    cmd = both_builds(states, play=4, levels=900, split_screen=True)[0]
+    script = Path(following(cmd, "--script")).read_text()
+    rows = [re.findall(r"^screen:%s:(\d+) +tap a-button" % screen, script, re.M) for screen in ("0xce", "0xcf")]
+    check([len(set(row)) for row in rows] == [7, 7] and len(re.findall(r"^level mark", script, re.M)) == 7 and
+          "HALO2_PORT_CHECKS_STATES_GAMES=7" in cmd and "HALO2_PORT_CHECKS_STATES_LEVEL=900" in cmd and
+          not any("STATES_GAMES" in w or "CAMPAIGN_PLAYERS" in w for w in two + [w for w in cmd if "GAMES=7" not in w]),
+          "states: --split-screen plays each type of game once, each on another map, and says how many there are", str(rows))
+    check(not re.search(r"\b(?:PAD|MAP|TYPE|DIFFICULTY)\b", re.sub("#.*", "", script + ways[4] + hardest)),
+          "states: every word in capitals of a menu's part has its number in the script")
+
+
+def test_states_play(states):
+    """states.py: what each play is told, whichever build it is played on."""
+    usual = both_builds(states)[0]
+    check(not any("STATES_PLAY" in w for w in usual), "states: nothing is pressed in a level unless --play asks for it")
+    check(all("HALO2_PORT_CHECKS_STATES_PLAY=2" in cmd for cmd in both_builds(states, play=2)),
+          "states: --play gives both builds the same gamepads")
+    played = [states.run_command(states_options(play=2), name, name == "other", [])[0] for name, _ in states.RUNS]
+    check(len({following(cmd, "--cache") for cmd in played}) == 3 and "--cache states" in " ".join(usual),
+          "states: with --play each play has a map cache of its own, which a script's timed presses need")
+    lengths = both_builds(states, levels=900)
+    check(all("HALO2_PORT_CHECKS_STATES_LEVEL=900" in cmd for cmd in lengths) and not any("STATES_LEVEL" in w for w in usual),
+          "states: --levels ends each level after the same ticks in both builds, and no level without it")
+    check(all("HALO2_PORT_CHECKS_STATES_MAP=801" in cmd for cmd in both_builds(states, levels=900, map=801)) and
+          not any("STATES_MAP" in w for cmd in lengths for w in cmd),
+          "states: --map gives one level the ticks in both builds")
+
+
+def test_states_builds(states):
+    """states.py: what the two builds are made with."""
+    usual, _ = states.run_command(states_options(), "first", False, ["--seconds", "9"])
+    other, _ = states.run_command(states_options(), "other", True, [])
     check("--link-arg=--game-opt" not in usual and "--link-arg=--game-opt" in other and
-          usual[usual.index("--tag") + 1] != other[other.index("--tag") + 1] and usual[-2:] == ["--seconds", "9"],
+          following(usual, "--tag") != following(other, "--tag") and usual[-2:] == ["--seconds", "9"],
           "states: the two builds have a folder each, and what is asked for the play comes last")
     check("--link-arg=--flag=-DPORT_PLAIN_FLOATS" in other and "--link-arg=--flag=-DPORT_PLAIN_FLOATS" not in usual and
           states.PLAIN_FLOATS == load("port_compat_float_unit", ROOT / "port" / "compat" / "float_unit.py").PLAIN_FLOATS,
           "states: an optimised build goes without the console's roundings, by the word that float_unit.py knows")
-    rounded = [states.run_command(argparse.Namespace(**dict(vars(args), game_opt="1", rounded=True)), "first", which, [])[0]
-               for which in (False, True)]
-    check([cmd[cmd.index("--link-arg=--game-opt") + 1] for cmd in rounded] == ["--link-arg=2", "--link-arg=1"] and
+    rounded = both_builds(states, game_opt="1", rounded=True)
+    check([following(cmd, "--link-arg=--game-opt") for cmd in rounded] == ["--link-arg=2", "--link-arg=1"] and
           not any("PLAIN_FLOATS" in w for cmd in rounded for w in cmd) and
-          len({cmd[cmd.index("--tag") + 1] for cmd in rounded + [usual, other]}) == 4,
+          len({following(cmd, "--tag") for cmd in rounded + [usual, other]}) == 4,
           "states: with --rounded both builds are optimised and keep the console's roundings, in folders of their own")
-    args = argparse.Namespace(**dict(vars(args), game_opt="0", flag=["-fsomething"]))
-    usual, other = (states.run_command(args, "first", which, [])[0] for which in (False, True))
+    usual, other = both_builds(states, game_opt="0", flag=["-fsomething"])
     check("--link-arg=--flag=-fsomething" in other and "--link-arg=--game-opt" not in other and
           "--link-arg=--flag=-fsomething" not in usual,
           "states: a compiler's option goes to the other build alone, which --game-opt 0 leaves at the usual level")
@@ -823,7 +888,9 @@ def main():
         try:
             test_command(checks)
             test_names(checks, states)
-            test_states(states)
+            for part in (test_states_compared, test_states_levels, test_states_fields, test_states_wrapped,
+                         test_states_menus, test_states_play, test_states_builds):
+                part(states)
             test_windows(states, log)
             test_thread(log)
             test_other_command(log)

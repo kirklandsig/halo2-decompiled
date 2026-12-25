@@ -136,7 +136,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	vkGetBufferMemoryRequirements(port_vk_device, image->staging, &requirements);
 	if (!port_vk_allocate_read(&requirements, 1, &image->staging_memory) ||
 		vkBindBufferMemory(port_vk_device, image->staging, image->staging_memory, 0) != VK_SUCCESS ||
-		vkMapMemory(port_vk_device, image->staging_memory, 0, buffer_info.size, 0, &mapped) != VK_SUCCESS || !mapped)
+		vkMapMemory(port_vk_device, image->staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped)
 		return 0;
 	image->staging_bytes = mapped;
 	if (port_vulkan_check)

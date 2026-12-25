@@ -33,7 +33,7 @@ X86_BODY void x87_fistp(unsigned long *result, double value) { *result = (unsign
 X86_BODY void x87_fistp(int *result, double value) { *result = (int)x87_rounded(value); }
 X86_BODY void x87_fistp(unsigned int *result, double value) { *result = (unsigned int)x87_rounded(value); }
 X86_BODY void x87_fistp(volatile long *result, double value) { *result = x87_rounded(value); }
-/* one block (0x2760a0) puts the integer in a float's place, bits and all */
+/* one block (ai_play_sound_and_wait) puts the integer in a float's place, bits and all */
 X86_BODY void x87_fistp(float *result, double value) { *result = x86_float((unsigned int)x87_rounded(value)); }
 
 /* cvttss2si: the fraction cut off; 0x80000000 for what does not fit */
@@ -277,7 +277,7 @@ X86_BODY void x86_rotation_product(float const *a, float const *b, float *result
 	result[3] = ((aw * bw + -(bi * ai)) + -(bj * aj)) - ak * bk;
 }
 
-/* a rotation, a place and a scale, eight numbers, as a matrix (0x1421f0). A
+/* a rotation, a place and a scale, eight numbers, as a matrix (matrix4x3_from_orientation). A
    rotation of almost no length gives the unit rows */
 X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, float one, float *matrix)
 {

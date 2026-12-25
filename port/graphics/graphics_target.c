@@ -57,7 +57,12 @@
 #include <string.h>
 #include <time.h>
 
-#include "graphics.h"
+#include "graphics_vulkan.h"
+#include "graphics_shapes.h"
+#include "graphics_frames.h"
+#include "graphics_visibility.h"
+#include "graphics_time.h"
+#include "graphics_passed.h"
 #include "../window/window.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
@@ -125,10 +130,8 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	format = (surface->Format >> 8) & 0xff;
 	if ((format != PORT_DEPTH_FORMAT && format != PORT_SHADOW_FORMAT) || !port_container_level(surface, 0, 0, &level))
 		return 0;
-	/* where a colour target may be (the game's own depth
-	   surface, entry 9, lies in its physical memory, as its colour
-	   targets do; a scratch print in the game found it at 0x02b1b000,
-	   below the device's window, which this test refused before) */
+	/* where a colour target may be: the game's own depth surface, entry 9, lies in its physical memory, below
+	   the device's window, as its colour targets do */
 	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
 		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
 		return 0;
@@ -2710,26 +2713,16 @@ static void *port_frame_writer_run(void *unused)
 	return NULL;
 }
 
-/* a wait up to a time of the steady clock, which a change of the
-   calendar's does not make longer or shorter. The Windows runtime does
-   not have the call in every build: the wait there is by the calendar */
-#ifdef _WIN32
-#define PORT_FRAME_CLOCK CLOCK_REALTIME
-#define port_frame_wait(until) pthread_cond_timedwait(&port_frame_turn, &port_frame_lock, until)
-#else
-#define PORT_FRAME_CLOCK CLOCK_MONOTONIC
-#define port_frame_wait(until) pthread_cond_clockwait(&port_frame_turn, &port_frame_lock, CLOCK_MONOTONIC, until)
-#endif
-
 /* at exit: the frame the writer has is finished first (a few seconds at
-   most), so no half-written temporary file is left behind */
+   most, by the steady clock, which setting the calendar does not move), so
+   no half-written temporary file is left behind */
 static void port_frame_writer_finish(void)
 {
 	struct timespec until;
-	clock_gettime(PORT_FRAME_CLOCK, &until);
+	clock_gettime(CLOCK_MONOTONIC, &until);
 	until.tv_sec += 5;
 	pthread_mutex_lock(&port_frame_lock);
-	while (port_frame_handed && port_frame_wait(&until) == 0)
+	while (port_frame_handed && pthread_cond_clockwait(&port_frame_turn, &port_frame_lock, CLOCK_MONOTONIC, &until) == 0)
 	{
 	}
 	pthread_mutex_unlock(&port_frame_lock);

@@ -48,7 +48,9 @@ LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had 
 WAIT_GONE = 3                   # new reads of the scripts in a row without the volume's test: the wait has passed
 BACK_SETTLE = 30.0              # so long after a set back a unit found out of the box was moved by it, not carried
 FRAME_WAIT = 10.0               # seconds waited for a settled read of the player's start before the first push
-PLAY_FROM = 150                 # a new level's clock back to this or less, no wait passed: its opening scene is over
+# A level's clock falls to this or less as the level begins, which the scripts can show later than its volumes, and again as its
+# opening scene ends. Such a fall is no set back until a walk has moved the unit so much a read: no stick moves it in a scene
+PLAY_FROM, WALKED = 150, 0.05
 # After a set back the unit stands until its shield is full, and longer after each one in a row to the same checkpoint: one
 # that walks on at once is soon lost again
 BACK_REST, BACK_REST_MOST = 6.0, 45.0
@@ -86,6 +88,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.time_high = None           # the highest game time they gave
         self.level_count, self.count_new = None, None   # the level's trigger volumes; another count as just read
         self.levels, self.backs = [], []    # each change of level and each set back, for the report
+        self.play_began = False         # whether a walk has moved the unit in this level
         self.back_at = None             # when the level was last set back
         self.back_times = []            # the game times of the set backs in a row to one checkpoint
         self.back_rest, self.back_rests = None, []      # the stand after one: {"until", "from", "of"}; each one's note
@@ -508,9 +511,11 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             return True
         else:
             self.count_new = count
-        if back and self.levels and "play began" not in self.levels[-1] and gt <= PLAY_FROM and not self.passed:
-            self.set_back(view, pad, now, second, gt, "the level's play begins, its opening scene over")
-            self.levels[-1]["play began"] = [round(second, 1), high, gt]
+        self.play_began = self.play_began or self.rate_best >= WALKED
+        if back and not self.play_began and gt <= PLAY_FROM and not self.passed:
+            self.set_back(view, pad, now, second, gt, "the level begins, or its opening scene is over")
+            if self.levels:
+                self.levels[-1]["play began"] = [round(second, 1), high, gt]
             self.time_high = gt
             return True
         if back:
@@ -529,7 +534,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         """What the parts kept of the level before is forgotten; WAS: its count of trigger volumes."""
         self.levels.append({"run second": round(second, 1), "game time": [self.time_high, gt],
                             "volumes": [was, self.level_count]})
-        self.resumed, self.went, self.endless = False, {}, {}
+        self.resumed, self.play_began, self.went, self.endless = False, False, {}, {}
         self.structures_left, self.backs_noted = {}, set()
         self.stuck_tries, self.stuck_to = 0, None
         self.volume_scripts, self.volume_seen, self.vital_recent = {}, {}, []

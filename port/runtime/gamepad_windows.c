@@ -72,10 +72,11 @@
    returns: Windows may leave a gamepad's motors running after the program
    that started them has ended.
 
-   The library presents some pads only. PlayStation pads and the Switch Pro
-   Controller are read by their own reports (gamepad_reports.c), which also
-   lets us compare their sticks with those of a possible copy. One that has a
-   line in the port's own settings goes to the joystick reader instead.
+   The library presents some pads only. PlayStation pads, the Switch Pro
+   Controller and the Joy-Con are read by their own reports
+   (gamepad_reports.c), which also lets us compare their sticks with those of
+   a possible copy. One that has a line in the port's own settings goes to the
+   joystick reader instead.
 
    Two kinds. Any other pad that Windows lists is read through the system's
    older joystick calls and a map of its buttons that the player gives
@@ -447,7 +448,7 @@ static void port_winpad_search(int lost_only)
    the library does not present */
 static void port_winpad_search_others(const unsigned long *models, int count)
 {
-	static unsigned long before[PORT_WINPAD_ALL];
+	static unsigned long before[PORT_HOST_PADS];
 	static int count_before;
 	void *library = port_winpad_named ? port_winpad_library : NULL;
 	unsigned id;
@@ -576,11 +577,11 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 static void port_winpad_others(void)
 {
 	void *library = port_winpad_named ? port_winpad_library : NULL;
-	struct port_host_pad pads[PORT_WINPAD_ALL];
-	unsigned long models[PORT_WINPAD_ALL];
-	int listed = port_host_other_gamepads(library, pads, PORT_WINPAD_ALL);
+	struct port_host_pad pads[PORT_HOST_PADS];
+	unsigned long models[PORT_HOST_PADS];
+	int listed = port_host_other_gamepads(library, pads, PORT_HOST_PADS);
 	int i, count = 0, playing = 0, reports = 0;
-	for (i = 0; i < listed && i < PORT_WINPAD_ALL; i++)
+	for (i = 0; i < listed && i < PORT_HOST_PADS; i++)
 	{
 		if (port_host_report_pad(pads[i].model) && !port_joypad_chosen(pads[i].model))
 			reports = 1;

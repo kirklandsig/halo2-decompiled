@@ -37,6 +37,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.append(str(ROOT / "port"))
+import probe          # noqa: E402  (port/probe.py)
 import test_settings  # noqa: E402  (port/test_settings.py)
 sys.dont_write_bytecode = True
 import campaign  # noqa: E402
@@ -134,21 +135,18 @@ def game_places(folder):
 
 def sound_places(folder):
     bad = 0
-    (folder / "string.h").write_text("#include <stddef.h>\nvoid *memcpy(void *, const void *, size_t);\n"
-                                     "void *memset(void *, int, size_t);\n")
     names = [("IDirectSound", "buffers", "buffers", 0), ("IDirectSound", "streams", "streams", 0),
              ("IDirectSoundBuffer", "playing", "playing", 0), ("IDirectSoundStream", "count", "packets", 0),
              ("IDirectSoundBuffer", "voice.gain", "gain", 0), ("IDirectSoundBuffer", "next", None, evening.BUFFER_NEXT),
              ("IDirectSoundStream", "next", None, evening.STREAM_NEXT)]
-    for host, target, places in (("Linux", "i686-linux-gnu", evening.SOUND_LINUX),
-                                 ("Windows", "i686-pc-windows-msvc", evening.SOUND_WINDOWS)):
+    linux = ["clang", "--target=i686-linux-gnu", "-std=c99", "-w", "-fms-extensions", "-D__int64=long long", "-Iport/platform"]
+    windows = probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS]
+    for host, compiler, places in (("Linux", linux, evening.SOUND_LINUX), ("Windows", windows, evening.SOUND_WINDOWS)):
         source = folder / "sound.c"
         source.write_text('#include "state.h"\n#include <stddef.h>\n' + "".join(
             "typedef char place_%d[offsetof(struct %s, %s) == %d ? 1 : -1];\n" % (i, a, b, places[c] if c else d)
             for i, (a, b, c, d) in enumerate(names)))
-        p = subprocess.run(["clang", "--target=" + target, "-m32", "-std=c99", "-ffreestanding", "-fms-extensions",
-                            "-D__int64=long long", "-w", "-fsyntax-only", "-Iport/platform", "-Iport/sound", "-I" + str(folder),
-                            str(source)], cwd=ROOT, capture_output=True, text=True)
+        p = subprocess.run(compiler + ["-fsyntax-only", "-Iport/sound", str(source)], cwd=ROOT, capture_output=True, text=True)
         bad += check(p.returncode == 0, "%d places in the sound device, %s" % (len(names), host), p.stderr[:300])
     return bad
 

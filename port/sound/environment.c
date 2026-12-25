@@ -66,6 +66,10 @@ void sound_room_shape(const struct source_settings *source, struct sound_split b
         out[1][i].left = high[1] * room[i].left + rest[1] * l;
         out[1][i].right = high[1] * room[i].right + rest[1] * r;
     }
+    sound_settle(&d0.low);
+    sound_settle(&d1.low);
+    sound_settle(&r0.low);
+    sound_settle(&r1.low);
     bands[0][0] = d0;
     bands[0][1] = d1;
     bands[1][0] = r0;

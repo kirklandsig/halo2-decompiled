@@ -15,6 +15,7 @@ int port_net_last_detail(void) { return 0; }
 int port_net_report_bind(void) { return 0; }
 int port_net_set_last(void) { return 0; }
 int port_net_reload(void) { return 0; }
+int port_net_base_anew(void) { return 0; }
 int port_net_keep(void) { return 0; }
 int port_net_report_heard(void) { return 0; }
 int port_net_report_other_version(void) { return 0; }

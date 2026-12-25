@@ -1,0 +1,68 @@
+// port/compat/console_results/object_in_no_cluster.cpp: an object in no cluster beside a group of actors
+// (src/ai_clumps.cpp). The console looks at it whatever the stack held.
+
+#include "../../../src/ai_clumps.cpp"
+#include "check.h"
+
+static s_record_pool port_clumps;
+static byte port_clump[0x50];
+static s_structure_bsp_tag port_map;
+static s_slot_object_view port_object;
+static s_record_pool port_objects;
+static byte port_headers[12];
+static int port_given, port_asked;
+s_record_pool *g_object_headers = &port_objects;
+s_object_masks_storage g_object_masks_storage;
+s_record_pool *g_clumps = &port_clumps;
+s_structure_bsp_tag *g_loaded_level_section = &port_map;
+
+/* the clump's list of props is empty: nothing to sort */
+extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void const *, void const *))
+{
+}
+
+/* one object, in no cluster (index -1) */
+s_object *object_advance_walk(s_object_table_cursor *iterator)
+{
+	if (port_given)
+		return NULL;
+	port_given = 1;
+	iterator->object_index = 0x10000;
+	return (s_object *)&port_object;
+}
+
+s_object *object_try_get(long, dword)
+{
+	port_asked++;
+	return NULL;
+}
+
+/* leaves the stack below it zero, or every bit set */
+static __declspec(noinline) void port_fill_stack(int value)
+{
+	byte volatile room[0xc00];
+	for (int i = 0; i < (int)sizeof(room); i++)
+		room[i] = (byte)value;
+}
+
+static void port_test(void)
+{
+	s_clump *clump = (s_clump *)port_clump;
+
+	port_clumps.data = port_clump;
+	port_objects.data = port_headers;
+	*(s_slot_object_view **)(port_headers + 8) = &port_object;
+	port_object.first_child_index = port_object.next_object_index = NONE;
+	*(short *)((byte *)&port_object + 0x2c) = NONE;
+	port_map.list_count = 64;
+	clump->first_prop = clump->first_actor_index = NONE;
+	clump->minimum_prop_priority = 1;
+	for (int value = 0; value < 2; value++)
+	{
+		port_given = port_asked = 0;
+		port_fill_stack(value ? 0xff : 0);
+		clump_update_prop_list(0);
+		printf("an object in no cluster is looked at %d times (the console once)\n", port_asked);
+		port_check(port_asked == 1, "an object in no cluster is looked at");
+	}
+}

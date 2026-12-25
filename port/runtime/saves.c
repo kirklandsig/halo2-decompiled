@@ -1,6 +1,6 @@
 /* Save files. The game writes the signature last. Write beside the old
    file, flush, then rename to .port-whole and finally to the target.
-   If the last rename fails, recovery can still install .port-whole.
+   If a rename fails, the next start can still install what is left there.
    On a full disk release the campaign reserve or gather the replacement
    in memory for one in-place write at close. console.c owns save folders. */
 
@@ -31,6 +31,8 @@
 #define PORT_SAVE_WHOLE ".port-whole"
 #define PORT_SAVE_PATIENCE_MS 1000
 #define PORT_SAVE_AGAIN_MS 20
+/* so many such waits for a new save that can be neither renamed nor copied */
+#define PORT_SAVE_TURNS 6
 /* Leave recent side files alone. Another process may still be writing. */
 #define PORT_SAVE_LEFT_SECONDS 30
 #define PORT_SAVE_CAMPAIGN_FILE "/auxilary.bin"
@@ -260,19 +262,53 @@ static void port_file_settle(const char *host_path, char *newest, size_t size)
 		snprintf(newest, size, "%s", host_path);
 }
 
+/* whether two whole files are one save: its signature, the last 20 bytes, is
+   the same */
+static int port_same_save(const char *a, const char *b)
+{
+	const char *const paths[2] = {a, b};
+	char marks[2][20];
+	int i, got = 0;
+	for (i = 0; i < 2; i++)
+	{
+		const int file = open(paths[i], O_RDONLY | O_CLOEXEC);
+		if (file < 0)
+			break;
+		got += lseek(file, -(off_t)sizeof(marks[i]), SEEK_END) >= 0 && read(file, marks[i], sizeof(marks[i])) == sizeof(marks[i]);
+		close(file);
+	}
+	return got == 2 && memcmp(marks[0], marks[1], sizeof(marks[0])) == 0;
+}
+
+/* whether the side file SIDE holds a later save than the game's file, which is
+   missing, not whole or older. Every side file begins as a copy of the save
+   there is: one that still is the same save may be another program's, which
+   has just begun to write it */
+static int port_side_is_last(const char *side, const char *host_path)
+{
+	struct stat made, there;
+	if (stat(side, &made) != 0 || !port_save_file_whole(side))
+		return 0;
+	if (lstat(host_path, &there) != 0)
+		return errno == ENOENT;
+	if (!S_ISREG(there.st_mode))
+		return 0;
+	if (!port_save_file_whole(host_path))
+		return 1;
+	return (made.st_mtim.tv_sec > there.st_mtim.tv_sec ||
+		(made.st_mtim.tv_sec == there.st_mtim.tv_sec && made.st_mtim.tv_nsec > there.st_mtim.tv_nsec)) &&
+		!port_same_save(side, host_path);
+}
+
 /* A side file that never got its second name, as another program held it, is
-   written over the game's file from where it is. Where that was cut off the
-   side file is the one whole save there is. PATH: the side file, whose name
-   goes on at SIDE. A game's file that is empty, or not there, was never
-   saved: its side file stays one that is being made. */
+   put in the game's place once the program that wrote it has ended. PATH: the
+   side file, whose name goes on at SIDE */
 static void port_side_settle(const char *path, const char *side)
 {
 	char host_path[PORT_SAVE_PATH_SIZE], own[PORT_SAVE_PATH_SIZE];
-	struct stat status;
 	snprintf(host_path, sizeof(host_path), "%.*s", (int)(side - path), path);
 	port_side_name(host_path, own, sizeof(own));
-	if (strcmp(path, own) != 0 && lstat(host_path, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 &&
-		!port_save_file_whole(host_path) && port_save_file_whole(path))
+	if (strcmp(path, own) != 0 && port_side_is_last(path, host_path))
 		port_whole_in_place(path, host_path, 0);
 }
 
@@ -535,14 +571,21 @@ void port_side_forget(struct port_file *file)
 }
 
 /* the side file, closed and on the disk, in the place of the game's: 0, or
-   errno's number */
+   errno's number. A virus scanner looks at a new file first, and may let
+   nobody else rename or read it for seconds. Until it has its second name or
+   is copied the game does not have the new save, so it is tried for longer. */
 static int port_side_commit(const char *side, const char *host_path)
 {
 	char whole[PORT_SAVE_PATH_SIZE];
-	const int64_t until = port_monotonic_ms() + PORT_SAVE_PATIENCE_MS;
+	int e, named, turn = 0;
 	snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
-	/* (a new file is what a virus scanner looks at first) */
-	return port_whole_in_place(port_rename_until(side, whole, until) == 0 ? whole : side, host_path, until);
+	do
+	{
+		const int64_t until = port_monotonic_ms() + PORT_SAVE_PATIENCE_MS;
+		named = port_rename_until(side, whole, until) == 0;
+		e = port_whole_in_place(named ? whole : side, host_path, until);
+	} while (e && !named && ++turn < PORT_SAVE_TURNS);
+	return e;
 }
 
 /* a save's file was closed, E its error: what follows */
@@ -591,13 +634,15 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 }
 
 /* Remove a waiting replacement too, or the deleted save would return. */
-void port_save_remove_whole(const char *host_path)
+void port_save_remove_waiting(const char *host_path)
 {
 	if (port_file_of_save(host_path))
 	{
-		char whole[PORT_SAVE_PATH_SIZE];
-		snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
-		unlink(whole);
+		char waiting[PORT_SAVE_PATH_SIZE];
+		snprintf(waiting, sizeof(waiting), "%s" PORT_SAVE_WHOLE, host_path);
+		unlink(waiting);
+		port_side_name(host_path, waiting, sizeof(waiting));
+		unlink(waiting);
 	}
 }
 

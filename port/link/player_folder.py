@@ -41,7 +41,8 @@ the game says in a log beside it (LOGGED).
                        port/library/film_decoder_build.sh left it in DIR (a
                        Linux PC has its own)
     --jobs N           compiles at once (all processors without it)
-    --built DIR        takes the programs of build/port/DIR as they are
+    --built DIR        takes the programs of build/port/DIR as they are, where
+                       nothing they are made of has changed since
     -- OPTION ...      more options for port/link.py
 """
 
@@ -324,8 +325,9 @@ wide picture, 16:9, which shows more of a level at the sides:
     HALO2_PORT_WIDESCREEN = 1
 
 Two can play the campaign on one screen, as in the original game. Three or four can
-as an experiment, for the first cooperative levels: friends played by the computer
-mostly overlook players three and four, and the later levels were not tried. For
+as an experiment. The levels are made for two: the computer's friends mostly
+overlook players three and four, the seventh level's flight has machines for the
+last two alone, and no later level was played to its end by more than two. For
 four players, a gamepad each or the keyboard for one of them:
 
     HALO2_PORT_CAMPAIGN_PLAYERS = 4
@@ -510,6 +512,20 @@ class Commit:
         changes = [line[3:] for line in git("status", "--porcelain", "--untracked-files=all", "--", *BUILT_OF, "LICENSE",
                                               "recomplauncher.json").splitlines()]
         self.changes = sorted(name for name in changes if not NOT_BUILT.search(name))
+
+
+def changed_since(program):
+    """a file the programs are made of that is newer than this one, or None: the folder names the commit the tree is at, so a
+    program that was linked before the source changed is no part of it"""
+    linked = program.stat().st_mtime_ns
+    for top in BUILT_OF:
+        for folder, _, names in os.walk(ROOT / top):
+            for name in names:
+                file = os.path.join(folder, name)
+                rel = os.path.relpath(file, ROOT)
+                if not NOT_BUILT.search(rel) and os.stat(file).st_mtime_ns > linked:
+                    return rel
+    return None
 
 
 def built_from(commit, command, programs):
@@ -779,8 +795,8 @@ def settings_of(words):
     return settings
 
 
-def main():
-    words = sys.argv[1:]
+def read_options(words):
+    """(the options, those after "--" for port/link.py, [(system, its folder)])"""
     more = words[words.index("--") + 1:] if "--" in words else []
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="-- OPTION ...: more options for port/link.py")
     ap.add_argument("--windows", metavar="DIR", help="the folder for a Windows PC; DIR.zip is the same as one file")
@@ -801,56 +817,79 @@ def main():
     if args.built and more:
         ap.error("--built takes the programs as they are, so it goes with no option for port/link.py")
     try:
-        build = build_name_of(args.build_name)
+        build_name_of(args.build_name)
     except Refused as e:
         ap.error(str(e))
-    systems = [system for system, _ in asked]
-    out = ROOT / "build" / "port" / (args.built or TAG)
+    return args, more, asked
+
+
+def command_again(args, more, systems, settings):
+    """The command that makes the same folder, for built-from.txt: without the folder's place on this machine."""
+    return " ".join(["python3 port/link/player_folder.py"] +
+                    ["--%s FOLDER%s" % (system, "-" + system if len(systems) > 1 else "") for system in systems] +
+                    ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +
+                    ["--build-name '%s'" % args.build_name] * bool(args.build_name) + (["--"] + more if more else []))
+
+
+def link_programs(args, more, systems):
+    """Has port/link.py make the programs, or with --dry-run says how it would."""
     link = [sys.executable, "port/link.py", "--tag", TAG, "--jobs", str(args.jobs)] + LINK + \
-        (WINDOWS_LINK if "windows" in systems else []) + (["--define", 'PORT_BUILD_NAME="%s"' % build] if build else []) + more
+        (WINDOWS_LINK if "windows" in systems else []) + \
+        (["--define", 'PORT_BUILD_NAME="%s"' % args.build_name] if args.build_name else []) + more
+    print("  command: " + " ".join(link))
+    sys.stdout.flush()
+    status = 0 if args.dry_run else subprocess.run(link, cwd=str(ROOT)).returncode
+    if status:
+        raise Refused("The build ended with status %d (its lines above say why), so no folder was made." % status)
+
+
+def folder_files(system, args, settings, commit, command, films):
+    """The files of one system's folder, {name: (bytes, whether it is a program)}."""
+    out = ROOT / "build" / "port" / (args.built or TAG)
+    program = out / "windows" / WINDOWS_IMAGE if system == "windows" else out / "image-run.elf"
     try:
-        settings = settings_of(args.set)
-        commit = Commit()
-        # the same command again: without the folder's place on this machine
-        command = " ".join(["python3 port/link/player_folder.py"] + ["--%s FOLDER%s" % (s, "-" + s if len(asked) > 1 else "")
-                                                                      for s in systems] +
-                           ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +
-                           ["--build-name '%s'" % build] * bool(build) + (["--"] + more if more else []))
-        demo = demo_module()
-        windows_start(build), linux_start(settings, build)  # a changed start file is said before the build
-        films = films_of(demo, args.film_decoder)
+        changed = changed_since(program) if args.built else None
+        if changed:
+            raise Refused("%s was linked before %s changed, so it is not of the commit the folder would name. Link it again, or "
+                          "leave --built out." % (os.path.relpath(program, ROOT), changed))
+        if system == "linux":
+            return linux_files(program.read_bytes(), settings, commit, command, args.build_name)
+        return windows_files(with_settings(program.read_bytes(), settings), *pc_check(out / "pc-check"), commit, command, films,
+                             args.build_name, report_files(out / "pc-check"))
+    except FileNotFoundError as e:
+        raise Refused("The build has not made %s, so no folder was made." % e.filename)
+
+
+def make_folder(system, folder, files, commit):
+    """The folder and the one file to hand on, unless a name of this machine is in them."""
+    # (the folder's own name is in every name of the file to hand on)
+    found = machine_in(dict(files, **{folder.name: (b"",)}), *machine_names())
+    if found:
+        raise Refused("A folder for a player names neither this machine nor its user, so none was made: %s." % "; ".join(
+            "%s has %s in it" % row for row in found))
+    archive = write(folder, files, system, commit.time)
+    print("player folder: %s is ready: %s" % (folder, ", ".join(sorted(files))))
+    others = sorted(set(os.listdir(folder)) - set(files))
+    if others:
+        print("  (also there, from before, and not in %s: %s)" % (archive.name, ", ".join(others)))
+    print("  hand on %s (%.1f MB)" % (archive, archive.stat().st_size / 1e6))
+
+
+def main():
+    args, more, asked = read_options(sys.argv[1:])
+    systems = [system for system, _ in asked]
+    try:
+        settings, commit = settings_of(args.set), Commit()
+        command = command_again(args, more, systems, settings)
+        windows_start(args.build_name), linux_start(settings, args.build_name)      # a changed start file is said before the build
+        films = films_of(demo_module(), args.film_decoder)
         for system, folder in asked:
             print("player folder: for %s, %s and %s" % (system.capitalize(), folder, archive_name(folder, system).name))
         if not args.built:
-            print("  command: " + " ".join(link))
-        if args.dry_run:
-            return 0
-        sys.stdout.flush()
-        if not args.built:
-            status = subprocess.run(link, cwd=str(ROOT)).returncode
-            if status:
-                raise Refused("The build ended with status %d (its lines above say why), so no folder was made." % status)
-        for system, folder in asked:
-            try:
-                if system == "windows":
-                    files = windows_files(with_settings((out / "windows" / WINDOWS_IMAGE).read_bytes(), settings), *pc_check(out / "pc-check"),
-                                          commit, command, films, build, report_files(out / "pc-check"))
-                else:
-                    files = linux_files((out / "image-run.elf").read_bytes(), settings, commit, command, build)
-            except FileNotFoundError as e:
-                raise Refused("The build has not made %s, so no folder was made." % e.filename)
-            # (the folder's own name is in every name of the file to hand on)
-            found = machine_in(dict(files, **{folder.name: (b"",)}), *machine_names())
-            if found:
-                raise Refused("A folder for a player names neither this machine nor its user, so none was made: %s." % "; ".join(
-                    "%s has %s in it" % row for row in found))
-            archive = write(folder, files, system, commit.time)
-            print("player folder: %s is ready: %s" % (folder, ", ".join(sorted(files))))
-            others = sorted(set(os.listdir(folder)) - set(files))
-            if others:
-                print("  (also there, from before, and not in %s: %s)" % (archive.name, ", ".join(others)))
-            print("  hand on %s (%.1f MB)" % (archive, archive.stat().st_size / 1e6))
-        if commit.changes:
+            link_programs(args, more, systems)
+        for system, folder in asked if not args.dry_run else ():
+            make_folder(system, folder, folder_files(system, args, settings, commit, command, films), commit)
+        if commit.changes and not args.dry_run:
             print("  built from commit %s with %d changed files, which built-from.txt lists: a build to try. Commit them "
                   "before you hand one on" % (commit.name[:12], len(commit.changes)))
     except (Refused, OSError) as e:

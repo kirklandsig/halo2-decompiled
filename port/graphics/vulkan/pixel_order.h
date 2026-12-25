@@ -18,7 +18,7 @@ static int port_vk_swizzled_carriable(struct port_vulkan_image const *image)
 	return image->swizzled && !image->depth && !image->shadow && image->pitch == image->width * 4 &&
 		!(image->width & (image->width - 1)) && !(image->height & (image->height - 1)) &&
 		image->width <= 1u << PORT_SHADER_SIDE_BITS && image->height <= 1u << PORT_SHADER_SIDE_BITS &&
-		!(pixels % PORT_SHADER_WORDS_GROUP) &&
+		!(pixels % PORT_SHADER_WORDS_GROUP) && pixels / PORT_SHADER_WORDS_GROUP <= PORT_VK_WORDS_GROUPS_MOST &&
 		image->physical < PORT_VULKAN_CARRY_BYTES &&
 		(uint64_t)image->pitch * image->height <= PORT_VULKAN_CARRY_BYTES - image->physical;
 }

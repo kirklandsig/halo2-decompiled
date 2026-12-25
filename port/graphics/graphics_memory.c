@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_core.h"
 #include "../runtime/host_memory.h"
 
 #ifdef _WIN32

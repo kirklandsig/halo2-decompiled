@@ -15,8 +15,8 @@
    SOUND_STAND_IN_APPEND=1      each device opened adds to those files
    SOUND_STAND_IN_SLOW=N        plays N times slower
    SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
-   SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six only a
-       format of more than two channels
+   SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and
+       wave) only a format of more than two channels
    SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; all: every
        write
    SOUND_STAND_IN_HOLD=N:MS     the write after the first N is held up so long
@@ -89,6 +89,11 @@ static uint64_t last_write;
 enum { in_hand_writes = 10 };
 static unsigned long in_hand[in_hand_writes];
 static unsigned in_hand_next;
+/* Listed at the close ("least"), once the device has taken a second of
+   sound: the least it had left to play as a write came, in microseconds (how
+   near it was to running dry), and the smallest write before the last. */
+static unsigned long least_left;
+static unsigned least_written, last_written;
 /* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
 static unsigned long hold_after, hold_ms, writes_seen;
 
@@ -142,6 +147,8 @@ static void setup(void)
     last_write = 0;
     memset(in_hand, 0, sizeof(in_hand));
     in_hand_next = 0;
+    least_left = ~0ul;
+    least_written = last_written = ~0u;
     hold_after = hold_ms = writes_seen = 0;
     if (hold && *hold) {
         char *end;
@@ -231,6 +238,10 @@ static void finish(const char *what)
     char line[96];
     if (paced_frames) {
         snprintf(line, sizeof(line), "pace %lu %.0f", paced_frames, paced_us);
+        note(line);
+    }
+    if (least_left != ~0ul) {
+        snprintf(line, sizeof(line), "least %lu %u", least_left, least_written);
         note(line);
     }
     snprintf(line, sizeof(line), "%s %lu", what, taken);
@@ -367,7 +378,13 @@ static void take(const void *data, unsigned frames, unsigned long room)
     while (room && (unplayed = ahead()) != 0 && unplayed + frames > room)
         sleep_frames(unplayed + frames - room);
     uint64_t now = paused ? paused_at : port_monotonic_us();
-    play_end = (play_end > now ? play_end : now) + play_us(frames);
+    uint64_t left = play_end > now ? play_end - now : 0;
+    if (taken >= rate && !paused && left < least_left)
+        least_left = (unsigned long)left;
+    if (last_written < least_written)
+        least_written = last_written;
+    last_written = frames;
+    play_end = now + left + play_us(frames);
     started = 1;
     taken += frames;
     /* a paused device holds all it took; a playing one what is still to play */

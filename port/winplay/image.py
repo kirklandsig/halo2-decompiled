@@ -18,6 +18,8 @@ from winplay.paths import LINK, ROOT
 
 LIBRARIES = ("msvcrt", "ucrtbase")  # the C library DLLs, the older system library first
 DEFAULT_TAG, DEFAULT_GRAPHICS, DEFAULT_PORT_OPT = "winplay", "vulkan", "3"
+# what every link of the harness has: the options that a player's program is built with (port/link/player_folder.py)
+AS_PLAYERS_GET_IT = ("--compiler", "clang", "--reuse", "--game-opt", "2", "--no-loops")
 IMAGE_BASE = 0x400000               # where the linker puts a 32-bit program: the map's addresses
 # the link's files beside an image: its port files and how each was built, and the names no object defines
 PORT_FILES_NAME, NAMES_MISSING_NAME, SETTINGS_NAME = "port-files.tsv", "undefined.tsv", "winplay-build.json"
@@ -74,8 +76,8 @@ def image_ready(args, tag, library):
 
 def link_command(args, tag):
     """port/link.py's link for the Windows images."""
-    cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs), "--reuse", "--port-opt",
-           args.port_opt, "--windows"]
+    cmd = [sys.executable, args.link, *AS_PLAYERS_GET_IT, "--tag", tag, "--jobs", str(args.jobs), "--port-opt", args.port_opt,
+           "--windows"]
     cmd += [word for s in args.stand_in for word in ("--stand-in", s)] + [word for d in args.define for word in ("--define", d)]
     cmd += [flag for name, flag in (("allow_left_out", LEFT_OUT_FLAG), ("allow_missing", MISSING_FLAG))
             if getattr(args, name, False)]

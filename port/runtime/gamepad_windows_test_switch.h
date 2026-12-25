@@ -1,6 +1,7 @@
 /* port/runtime/gamepad_windows_test_switch.h: part of the Windows gamepad test
    (gamepad_windows_test.cpp): Switch Pro Controllers, read by their own reports
-   (gamepad_reports.c, gamepad_nintendo.c). The stand-in has two. */
+   (gamepad_reports.c, gamepad_nintendo.c). The stand-in has two, and behind
+   them the halves of gamepad_windows_test_halves.h, which begin alike. */
 
 static fake_switch_pad *g_switch_pads;
 
@@ -30,6 +31,12 @@ static void put_measures(volatile unsigned char *left, volatile unsigned char *r
 	put_measure(right, ends[2][1], ends[3][1], ends[2][1] - ends[2][0], ends[3][1] - ends[3][0], ends[2][2] - ends[2][1], ends[3][2] - ends[3][1]);
 }
 
+/* a pad's bit in the stand-in's list */
+static long switch_listed(int pad)
+{
+	return pad < FAKE_HALF_LEFT ? (long)FAKE_LIST_SWITCH_1 << pad : (long)FAKE_LIST_HALF_1 << (pad - FAKE_HALF_LEFT);
+}
+
 static void switch_pad_in(int pad)
 {
 	fake_switch_pad &one = g_switch_pads[pad];
@@ -39,12 +46,12 @@ static void switch_pad_in(int pad)
 	for (int i = 0; i < 3; i++)
 		one.keys[i] = 0;
 	one.here = 1;
-	__atomic_or_fetch(g_listed, pad ? FAKE_LIST_SWITCH_2 : FAKE_LIST_SWITCH_1, __ATOMIC_SEQ_CST);
+	__atomic_or_fetch(g_listed, switch_listed(pad), __ATOMIC_SEQ_CST);
 }
 
 static void switch_pad_out(int pad)
 {
-	__atomic_and_fetch(g_listed, pad ? ~FAKE_LIST_SWITCH_2 : ~FAKE_LIST_SWITCH_1, __ATOMIC_SEQ_CST);
+	__atomic_and_fetch(g_listed, ~switch_listed(pad), __ATOMIC_SEQ_CST);
 	g_switch_pads[pad].here = 0;
 }
 
@@ -84,22 +91,29 @@ static int switch_place(int value, const int ends[3])
 	return far >= 1 ? 32767 : far <= -1 ? -32767 : (int)(far * 32767 + (far < 0 ? -1e-7 : 1e-7));
 }
 
+/* keys by the bits of a full report's three bytes, and what the game reads: its
+   digital bits and its analog button. The last six are directions that face
+   each other, or none */
+static const struct { unsigned key; unsigned short digital; int analog; } switch_game_keys[] = {
+	{0x000001, 0, 2}, {0x000002, 0, 3}, {0x000004, 0, 0}, {0x000008, 0, 1}, {0x000040, 0, 4}, {0x000080, 0, 7},
+	{0x000100, 0x20, -1}, {0x000200, 0x10, -1}, {0x000400, 0x80, -1}, {0x000800, 0x40, -1}, {0x001000, 0, -1}, {0x002000, 0, -1},
+	{0x010000, 2, -1}, {0x020000, 1, -1}, {0x040000, 8, -1}, {0x080000, 4, -1}, {0x050000, 10, -1}, {0x060000, 9, -1},
+	{0x090000, 6, -1}, {0x0a0000, 5, -1}, {0x400000, 0, 5}, {0x800000, 0, 6}, {0x000030, 0, -1}, {0x300000, 0, -1},
+	{0x030000, 0, -1}, {0x0c0000, 0, -1}, {0x070000, 8, -1}, {0x0f0000, 0, -1},
+};
+enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
+
 /* every key and direction of a pad as the game reads it. SHORTER: the short
    reports, which know no two directions that face each other */
 static bool switch_buttons(HANDLE pad, int number, bool shorter)
 {
-	static const struct { unsigned key; unsigned short digital; int analog; } keys[] = {{0x000001, 0, 2}, {0x000002, 0, 3}, {0x000004, 0, 0},
-		{0x000008, 0, 1}, {0x000040, 0, 4}, {0x000080, 0, 7}, {0x000100, 0x20, -1}, {0x000200, 0x10, -1}, {0x000400, 0x80, -1},
-		{0x000800, 0x40, -1}, {0x001000, 0, -1}, {0x002000, 0, -1}, {0x010000, 2, -1}, {0x020000, 1, -1}, {0x040000, 8, -1},
-		{0x080000, 4, -1}, {0x050000, 10, -1}, {0x060000, 9, -1}, {0x090000, 6, -1}, {0x0a0000, 5, -1}, {0x400000, 0, 5}, {0x800000, 0, 6},
-		{0x000030, 0, -1}, {0x300000, 0, -1}, {0x030000, 0, -1}, {0x0c0000, 0, -1}, {0x070000, 8, -1}, {0x0f0000, 0, -1}};
 	bool good = true;
-	for (unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]) - (shorter ? 6 : 0); i++)
+	for (int i = 0; i < SWITCH_KEYS - (shorter ? 6 : 0); i++)
 	{
-		switch_keys(number, keys[i].key);
-		if (read_state(pad) && buttons_are(keys[i].digital, keys[i].analog, 0xff))
+		switch_keys(number, switch_game_keys[i].key);
+		if (read_state(pad) && buttons_are(switch_game_keys[i].digital, switch_game_keys[i].analog, 0xff))
 			continue;
-		printf("NOTE wrong for the keys %06x: digital %04x\n", keys[i].key, g_state.Gamepad.wButtons);
+		printf("NOTE wrong for the keys %06x: digital %04x\n", switch_game_keys[i].key, g_state.Gamepad.wButtons);
 		good = false;
 	}
 	switch_keys(number, 0);

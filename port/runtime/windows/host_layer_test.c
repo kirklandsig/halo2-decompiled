@@ -1214,11 +1214,11 @@ static const char *wide_form(const char *path)
 static void test_wide_names(void)
 {
 	static const struct { const char *path, *form; } forms[] = {
-		/* nothing special: as it is */
-		{"C:/games/drives/d/maps", "C:/games/drives/d/maps"}, {"C:\\a b\\..\\c.txt", "C:\\a b\\..\\c.txt"},
-		{"//server/share/a", "//server/share/a"}, {"\\\\server\\share\\a&b (1) 5%\\maps", "\\\\server\\share\\a&b (1) 5%\\maps"},
-		{"C:/", "C:/"}, {"C:", "C:"}, {"", ""},
-		{"C:/console/com10/com/auxiliary/nul_", "C:/console/com10/com/auxiliary/nul_"}, {"C:/a/./../b", "C:/a/./../b"},
+		/* nothing special: as it is, with the system's own separator */
+		{"C:/games/drives/d/maps", "C:\\games\\drives\\d\\maps"}, {"C:\\a b\\..\\c.txt", "C:\\a b\\..\\c.txt"},
+		{"//server/share/a", "\\\\server\\share\\a"}, {"\\\\server\\share\\a&b (1) 5%\\maps", "\\\\server\\share\\a&b (1) 5%\\maps"},
+		{"C:/", "C:\\"}, {"C:", "C:"}, {"", ""},
+		{"C:/console/com10/com/auxiliary/nul_", "C:\\console\\com10\\com\\auxiliary\\nul_"}, {"C:/a/./../b", "C:\\a\\.\\..\\b"},
 		/* a name alone may be the device itself */
 		{"NUL", "NUL"}, {"nul", "nul"},
 		/* a special name: the longer form, put in order */
@@ -1226,8 +1226,9 @@ static void test_wide_names(void)
 		{"C:/../../con", "\\\\?\\C:\\con"}, {"C:/lpt9 .x", "\\\\?\\C:\\lpt9 .x"}, {"C:/dot./x/", "\\\\?\\C:\\dot.\\x"},
 		{"C:/aux/..", "\\\\?\\C:\\"}, {"C:/end /x", "\\\\?\\C:\\end \\x"}, {"C:/ConOut$", "\\\\?\\C:\\ConOut$"},
 		{"//server/share/a/../../../com1", "\\\\?\\UNC\\server\\share\\com1"},
-		/* the longer form given already */
-		{"\\\\?\\C:\\aux\\x", "\\\\?\\C:\\aux\\x"}};
+		/* the longer form given already, by a program that starts this one */
+		{"\\\\?\\C:\\aux\\x", "\\\\?\\C:\\aux\\x"}, {"\\\\?\\C:/games/drives/d/maps", "\\\\?\\C:\\games\\drives\\d\\maps"},
+		{"//?/C:/games/maps", "\\\\?\\C:\\games\\maps"}};
 	static char path[1200], want[1200];
 	unsigned int (__stdcall *code_page)(void);
 	size_t i, right = 0;
@@ -1238,11 +1239,11 @@ static void test_wide_names(void)
 		else
 			printf("NOTE port_host_wide_name(%s) gave %s, not %s\n", forms[i].path, wide_form(forms[i].path), forms[i].form);
 	}
-	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (21 paths)",
-		right == sizeof(forms) / sizeof(forms[0]) && right == 21);
+	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (23 paths)",
+		right == sizeof(forms) / sizeof(forms[0]) && right == 23);
 	/* the length: 239 characters go plain, 240 do not */
 	memset(path, 'p', sizeof(path));
-	memcpy(path, "C:/", 3);
+	memcpy(path, "C:\\", 3);
 	path[239] = 0;
 	right = strcmp(wide_form(path), path) == 0;
 	path[239] = 'p';

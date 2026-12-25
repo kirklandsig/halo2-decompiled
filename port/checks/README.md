@@ -40,7 +40,7 @@ executable). The exit status is 0 when every finding is in the list of known one
 | `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: a level's own data stays unmarked |
 | `HALO2_PORT_CHECKS_REPORTS` | read by a checked Windows program: the file its findings go to (unset: the standard error) |
 | `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ("Two builds compared"): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` behind it. Unset: neither is written |
-| `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 0 to 4 (unset: none) |
+| `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 1 to 4 (unset: none) |
 | `HALO2_PORT_CHECKS_STATES_LEVEL` | read by the same game, set by `states.py --levels TICKS`: after so many ticks of a campaign level it is won and the next begins, and after the last one the program ends; a game of several players is over after as many (unset: never) |
 | `HALO2_PORT_CHECKS_STATES_MAP` | read by the same game, set by `states.py --map NUMBER`: only the level of that map has those ticks, the levels before it are won after 30 (unset: every level) |
 | `HALO2_PORT_CHECKS_STATES_GAMES` | read by the same game, set by `states.py --split-screen`: the program ends in the last of so many games of several players (unset: it goes on) |
@@ -122,7 +122,7 @@ and copies it whole. The port's unoptimised build tests the lowest bit, and wher
 bit alone; an optimised build copies the byte whole. So 255 that is only tested is the same on both, 2 that is
 tested is not, and 3 that is copied arrives as 1. Such a byte is mended by its declaration: in the game build it is
 a byte, as the kind of a damage (`src/damage.cpp`), of a melee hit (`include/unit_hit.h`) and a unit's aiming mode
-(`src/bipeds.cpp`) are; `port/compat/game_build_blocks_test.py` puts every value through each.
+(`src/bipeds.cpp`) are; `port/compat/console_results_test.py` puts every value through each.
 
 ## Values at odd addresses
 
@@ -213,16 +213,16 @@ states part. What the language leaves open, a compiler may answer another way wh
 
 The first plays the campaign's opening with nothing pressed, up to the second map. In the second two gamepads play, and
 each level of the campaign is won after 3,000 ticks by the game's own function, so that one run goes through them all.
-The menus' presses are a script's, each made as its screen comes: `port/play`'s for one player, `host/two_players.txt`
-for two, or the one named behind the `--`.
+The menus' presses are a script's, each made as its screen comes: `port/play`'s for one player, one put together from the
+parts in `host/menus.txt` for several, or the one named behind the `--`. `--play 3` or `4` is the port's experiment with
+as many players in a campaign; `--difficulty legendary` chooses another difficulty than normal for two and more.
 
 With `--split-screen` four gamepads play games of several players on one screen instead: one of each of the seven types,
-each on another map and over after its ticks (`host/split_screen.txt`, and `host/split_screen_game.txt` once a game).
+each on another map and over after its ticks.
 
 `--checked` compares nothing. It plays the same levels or games once on a build with both checkers, and sorts the
-reports as `run.py` does. No driver and no person is needed, so after a change this is the quick way to have the checkers
-see every level and every type of game. `--checked --windows` does it on the Windows program ("The Windows program
-checked").
+reports as `run.py` does: after a change the quick way to have the checkers see every level and every type of game.
+`--checked --windows` does it on the Windows program ("The Windows program checked").
 
 The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the map's number,
 the random seed, for each table of the game's state the number of its records and a sum of their bytes, a sum of the
@@ -260,6 +260,8 @@ otherwise:
 | the unoptimised build and `-O2`, each float rounded as clang does it | all 13 levels, 7,799 ticks | the same |
 | the player's Linux program and the player's Windows program under Wine | all 13 levels, 39,000 ticks | the same |
 | the same two programs with one player | all 15 levels, 29,156 ticks | the same |
+| the same two programs, on the hardest difficulty | all 13 levels, 11,700 ticks | the same |
+| the same two programs, the campaign for four | all 13 levels, 15,600 ticks | the same, every whole object and the cameras too |
 | the same two programs, four players on one screen | one game of each of the seven types, each on another map, 22,260 ticks | the same, and so is every table but those of what is only seen and heard |
 | the unoptimised build and `-O2`, as in the first row, four players on one screen | the same games, 7,560 ticks | the same, and so is every table but those |
 | `-O1` and `-O2`, both with the console's roundings | the third to the fifth level | apart within 64 to 315 ticks |
@@ -314,10 +316,10 @@ with the checkers in each of its compiler calls, and the reports of all its prog
     python3 port/checks/run.py --address --undefined --command -- python3 port/online/online_host_test.py
 
 The exit status says whether a finding is new. The test's own answer counts without the checkers only: the address
-checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that a
-test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions of its
-own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker, and with the other alone
-it takes more than a quarter of an hour. The parts of `library/` and `sound/` that are built from a game file do not link.
+checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
+a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
+of its own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker; with the other
+it takes 24 minutes and has no finding. The parts of `library/` and `sound/` made from a game file do not link.
 
 ## Tests
 
@@ -332,6 +334,22 @@ the list (each row must name a function that is in its file), the names of the g
 `host/states.cpp` stand in front of (after a renaming the linker would leave such a function alone and say nothing) and
 each fault that was mended, from the game's own file. It needs no game data.
 
+## What has been played under the checkers
+
+Under both, unless a row says otherwise. Every finding is in the list.
+
+| Played | How far |
+| --- | --- |
+| The menus and the films | the menus up to the games below; the three films, each to its end |
+| The campaign alone, each level | its start, a checkpoint and the change to the next, with the unit put from trigger volume to trigger volume by a test's hand; a saved game loaded and saved again |
+| The campaign alone, from the third level on | stretches of each level along its own way, driven by `play/`'s driver with a unit that nothing harms, so that scripts, fights, lifts, doors and checkpoints run as in play; five of the levels with one that can be killed, four of them on the hardest difficulty |
+| The campaign for two on one screen | the third level, the first that two can choose, to its end by its own way, on the hardest difficulty too, where one death sends both back; stretches of the twelve behind it, by the tick on the hardest difficulty too. The players are killed one at a time and together, come back beside each other or at the last checkpoint, and go on in a later sitting from the level they had come to |
+| The campaign for four on one screen, an experiment of the port's | stretches of all 13 levels, by the tick; each player's pause screen, and the way back to the last save |
+| Games of four on one screen | one of each of the seven types, each on another map; on the Vulkan renderer with the wide picture under the undefined-behaviour checker alone |
+| System link, two and three copies | twelve maps, the seven types: both weapons, grenades and blows on foot; a player who joins a game in progress; a host that vanishes, and one that leaves by its pause list; games that end by score, by time and by the host, the results and a second game |
+| Vehicles, on one screen and over system link | a driver with a gunner, with a passenger and with both: driven, fired from, blown up with all aboard, and taken over by another player, who may be thrown out in turn |
+| A stranger on the network | damaged and made-up packets by the ten thousand, sent at a host and at a client |
+
 ## Not done, or never tried
 
 - Not marked: one tag of a level's data from the next (the tags lie side by side, and what ends one is not in the
@@ -344,27 +362,9 @@ each fault that was mended, from the game's own file. It needs no game data.
   and run again.
 - The Windows program under the address checker: the compiler has no library of it for one. With the other it has played
   the campaign for two and the games of four, by the tick, and nothing was found that Linux had not found.
-- The menus draw 5 to 8 frames a second in a run, where a d-pad press held a second or more is several moves of a
-  menu's focus: a script for these runs makes each move a tap, and begins on a cache no run has used (on a used
-  one the main menu was seen to open on another entry than the first).
-- Played under both checkers: the menus; the game's three films, each to its end; the campaign from its first map's
-  opening to its last map, each map's start, a checkpoint, and the change to the next, with the player's unit put from
-  trigger volume to trigger volume by a test's hand; stretches of the third to the fifteenth level along their own
-  way, walked, driven and fought by the driver of `play/` with a unit that nothing harms, so that their scripts,
-  fights, lifts, doors and checkpoints run as in play, and of five of them with one that can be killed, four on the
-  hardest difficulty; the campaign with two players on one screen, the third level, the first that two can choose, to
-  its end by its own way and stretches of the twelve behind it, with players who are killed one at a time and together
-  and come back beside each other or at the last checkpoint, and who go on from the level they had come to in a later
-  sitting, the third level on the hardest difficulty too, where one death sends both back; a saved game loaded and
-  saved again; games of four on one screen in the seven types, each on another map, with the Vulkan renderer and the
-  wide picture under the undefined-behaviour checker alone; system link games of two and three copies on twelve
-  multiplayer maps in the seven kinds of game: fire on foot with both weapons, grenades and blows, a third player who
-  joins a game in progress, a host that vanishes and one that leaves by its pause list, a game that ends by its score,
-  by its time limit and by its host, the results, and a second game after it, and a stranger's packets, damaged and
-  made up, sent at a host and at a client by the ten thousand; and vehicles in split screen and over system link: a
-  driver with a gunner, with a passenger and with both, driven, fired from and blown up with all aboard, and a vehicle
-  whose driver, gunner or passenger is thrown out by another player, who may be thrown out in turn. Never played: the
-  parts of the levels between those stretches, where only the places a test's hand put the unit have run.
-- Checked copies on a loaded machine can be too slow for one check of the online part's test, that a client has the
-  players where the host has them: it fails in some runs and passes when the same game is played again. The checkers
-  found nothing in either.
+- The menus draw 5 to 8 frames a second in a run, where a d-pad press held a second is several moves: a script for these
+  runs makes each move a tap, and begins on a cache no run has used (on a used one the main menu can open on another entry).
+- Never played: the parts of the levels between the stretches in the table above, but for the places a test's hand put
+  the unit.
+- On a loaded machine one check of the online part's test, that a client has the players where the host has them, fails
+  in some checked runs and passes in the next. The checkers found nothing in either.

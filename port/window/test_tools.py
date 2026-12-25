@@ -1,0 +1,364 @@
+"""port/window/test_tools.py: what the window's tests share: where they build, the runs asked for by name, a program's run and
+its settings, and the words that both systems' runs are given and are read by."""
+
+import ast
+import importlib.util
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+WINDOW = ROOT / "port" / "window"
+OUT = ROOT / "build" / "port" / "window"
+# the library's video drivers that put nothing on a display
+SAFE_DRIVERS = ("offscreen", "dummy")
+# a library file that is not there
+ABSENT_LIBRARY = "libport-window-absent.so.0"
+# what the runtime's gamepad backend reads its maps and pads from, and the
+# window's own settings: out of every run's environment
+CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER",
+           "SDL_GAMECONTROLLERCONFIG", "SDL_GAMECONTROLLERCONFIG_FILE", "SDL_GAMECONTROLLER_IGNORE_DEVICES",
+           "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "HALO2_PORT_GAMEPAD_MAP", "HALO2_PORT_GAMEPAD_MAP_FILE",
+           "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SWAP_XY", "HALO2_PORT_GAMEPADS",
+           "SDL_VIDEO_ALLOW_SCREENSAVER", "SDL_RENDER_VSYNC")
+# the watch on the program's addresses (window_room.c)
+# with a made-up game: a program a case, each with its setting
+TEST_ROOM = "window_test_room.c"
+ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
+              ("menu", ""), ("refused", ""), ("driver", ""), ("driver-room", ""), ("driver-gone", ""), ("sleep", ""),
+              # the player's close: in a campaign level it waits for the save
+              ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
+              ("close-off", "0"), ("close-hung", ""), ("close-hung-long", ""),
+              # and with other machines in the session until they are told
+              ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""),
+              # and the level's time, which taps wait for
+              ("ticks", ""))
+# the map of keys alone (window_map.c), on both systems
+TEST_MAP = "window_test_map.c"
+# the changes mode: a line as a player writes it, with one slip
+CHANGES = "lefttrigger:f, White : V, rightstick:mouseright, blak:b"
+
+
+def changes_check(lines, where):
+    """the log's lines of the changes mode"""
+    slips = [line for line in lines if ' is left out: ' in line]
+    ok = len(slips) == 1 and slips[0].startswith('port window: map: "blak:b" is left out: ') and "a, b, x, y, black" in slips[0] and \
+        any('map "default, changed" (33 bindings)' in line for line in lines)
+    return ("PASS" if ok else "FAIL", where, "changes: the log names the part that cannot be used and the buttons there are, and "
+            "the opening line says that the map was changed")
+
+
+# the script modes' gamepad script: start held for 60 of the game's reads, from
+# the 30th on (by reads and not by the clock, so a busy PC changes nothing)
+SCRIPT_LINES = "# the window test's gamepad script\n30r   press start-button 60r\n"
+
+
+# the walk key (README.md "Your own keys"): what a held key of the
+# left stick gives with the walk key down, for a part of the stick's travel
+# as the game sees it: past the game's dead zone (9000 of 32767 on each
+# axis, input_gamepads.cpp), cut to a whole number as window_player.c cuts it; at
+# 1 the end, as without the key
+def walk_value(part):
+    return 32767 if part >= 1 else int(9000 + part * (32767 - 9000))
+
+
+# the default half as the gamepad script's stick number (-1 to 1 of 32767,
+# which that script rounds to the nearest whole number)
+WALK_STICK = "%.6f" % (walk_value(0.5) / 32767.0)
+# the keys mode (README.md "A scripted keyboard and mouse"): the
+# same steps for the runtime's scripted gamepad (port 0) and for the
+# window's scripted keyboard and mouse (port 1), timed on the game's reads:
+# (time, the gamepad script's action, the key script's). The key script's
+# words are the default map's keys for the gamepad's: every button, both
+# ends of every stick axis (each move one key down or up), two at once.
+KEYS_TWINS = (
+    ("4r", "press start-button 3r", "press escape 3r"),
+    ("+5r", "press a-button 4r", "press space 4r"),
+    ("+6r", "tap dpad-down", "tap down"),
+    ("+2r", "tap dpad-down", "tap down"),
+    ("+3r", "tap dpad-up", "tap up"),
+    ("+3r", "tap dpad-left", "tap left"),
+    ("+3r", "tap dpad-right", "tap right"),
+    ("+3r", "press b-button 2r", "press q 2r"),
+    ("+4r", "press x-button 2r", "press e 2r"),
+    ("+4r", "press y-button 2r", "press 1 2r"),
+    ("+4r", "press black-button 2r", "press g 2r"),
+    ("+4r", "press white-button 2r", "press f 2r"),
+    ("+4r", "press left-trigger 2r", "press mouseright 2r"),
+    ("+4r", "press right-trigger 2r", "press mouseleft 2r"),
+    ("+4r", "press back-button 2r", "press tab 2r"),
+    ("+4r", "press left-thumb 2r", "press lctrl 2r"),
+    ("+4r", "press right-thumb 2r", "press mousemiddle 2r"),
+    ("+4r", "stick left 0 1", "down w"),
+    ("+2r", "stick left -1 1", "down a"),
+    ("+2r", "stick left -1 0", "up w"),
+    ("+2r", "stick left -1 -1", "down s"),
+    ("+2r", "stick left 0 -1", "up a"),
+    ("+2r", "stick left 1 -1", "down d"),
+    ("+2r", "stick left 1 0", "up s"),
+    ("+2r", "stick left 0 0", "up d"),
+    ("+2r", "stick right 0 1", "down i"),
+    ("+2r", "stick right 1 1", "down l"),
+    ("+2r", "stick right 1 0", "up i"),
+    ("+2r", "stick right 1 -1", "down k"),
+    ("+2r", "stick right 0 -1", "up l"),
+    ("+2r", "stick right -1 -1", "down j"),
+    ("+2r", "stick right -1 0", "up k"),
+    ("+2r", "stick right 0 0", "up j"),
+    ("+2r", "down right-trigger", "down mouseleft"),
+    ("+1r", "down left-trigger", "down mouseright"),
+    ("+2r", "up right-trigger", "up mouseleft"),
+    ("+1r", "up left-trigger", "up mouseright"),
+    ("+2r", "press a-button 3r", "press space 3r"),
+    ("+1r", "stick left 0 1", "down w"),
+    ("+3r", "stick left 0 0", "up w"),
+) + tuple((t, pad.replace("H", WALK_STICK), keys) for t, pad, keys in (
+    # the walk key (README.md "Your own keys"; left shift in the
+    # default map): while it is down the left stick's keys push it half the
+    # travel the game sees, which the gamepad script gives as the stick's
+    # own number H (WALK_STICK); the key alone moves nothing, and let go
+    # with D down the stick is at its end again
+    ("+2r", "stick left 0 0", "down lshift"),
+    ("+1r", "stick left 0 H", "down w"),
+    ("+2r", "stick left -H H", "down a"),
+    ("+2r", "stick left -H 0", "up w"),
+    ("+2r", "stick left -H -H", "down s"),
+    ("+2r", "stick left 0 -H", "up a"),
+    ("+2r", "stick left H -H", "down d"),
+    ("+2r", "stick left H 0", "up s"),
+    ("+2r", "stick left 1 0", "up lshift"),
+    ("+2r", "stick left H 0", "down lshift"),
+    ("+2r", "stick left 0 0", "up d"),
+    ("+1r", "stick left 0 0", "up lshift"),
+)) + (
+    ("+2r", "down x-button", "down e"),
+    ("+2r", "release", "release"),
+)
+# the key script's steps with no twin: the mouse's motion (pixels a second,
+# right and down), the wheel, the map's second keys, a press in seconds
+KEYS_ALONE = (
+    "+6r mouse 500 0", "+10r mouse 0 0", "+4r mouse 0 -250", "+10r mouse 0 0", "+4r wheel up", "+6r wheel down",
+    "+6r press enter 2r", "+4r press backspace 2r", "+4r press r 2r", "+4r press c 2r", "+4r press z 2r   # a comment",
+    "+0.3 press q 0.2",
+)
+# and eight lines it cannot read, each left out with a line that says why
+KEYS_REFUSED = ("12 jump space", "soon press space", "5 press nokey", "5 mouse 3", "5 press space 0", "2.5r tap up",
+                "5 wheel sideways", "7")
+
+
+def keys_scripts():
+    """the keys mode's two scripts: (the gamepad script's text, the key
+    script's)"""
+    return ("# the keys mode's gamepad script (port 0)\n" + "".join("%s %s\n" % (t, pad) for t, pad, _ in KEYS_TWINS),
+            "# the keys mode's key script (the window's port)\n\n" +
+            "".join("%s %s\n" % (t, keys) for t, _, keys in KEYS_TWINS) +
+            "".join(line + "\n" for line in KEYS_ALONE + KEYS_REFUSED))
+
+
+# a read's state as the keys mode writes it (both test programs): its
+# number, the digital buttons, the eight analog buttons, the four stick axes
+STATE_RE = re.compile(r"^STATE (\d+) ([0-9a-f]{4}) ([0-9a-f]{16}) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$", re.M)
+
+
+def key_states(text):
+    """the reads' states of a keys run, in order, up to the last read with
+    the right stick pressed (bit 0x80: the last step timed on the game's
+    reads; the press after it is timed in seconds), and those after it"""
+    states = [(m.group(2), m.group(3)) + tuple(int(m.group(i)) for i in (4, 5, 6, 7)) for m in STATE_RE.finditer(text)]
+    last = max([i for i, state in enumerate(states) if int(state[0], 16) & 0x80], default=-1)
+    return states[:last + 1], states[last + 1:]
+
+
+def key_states_differ(ours, theirs):
+    """the first read at which two runs of the same key script differ, or
+    None: the buttons and the left stick the same at each read. The right
+    stick is the mouse's measured speed, the same too, but it may begin or
+    end one read earlier or later: a program with a thread of its own for
+    the window, on a busy host, has the motion ready before the read it was
+    scripted for (6 of 45 such runs, load 90)"""
+    if len(ours) != len(theirs):
+        return "%d reads against %d" % (len(ours), len(theirs))
+    for number, (a, b) in enumerate(zip(ours, theirs), 1):
+        if a[:2] != b[:2]:
+            return "read %d: buttons %s %s against %s %s" % (number, a[0], a[1], b[0], b[1])
+        # (a stick all the way over is a key's, which comes at its read)
+        near = ours[max(number - 2, 0):number + 1] if max(map(abs, a[4:] + b[4:])) < 32767 else [a]
+        if a[2:4] != b[2:4] or b[4:] not in [state[4:] for state in near]:
+            return "read %d: sticks %s against %s" % (number, a[2:], b[2:])
+    return None
+
+
+# --only NAME: the runs asked for alone. A name takes the run of that name
+# and those whose names go on after it with "-" or "+" (keys: keys-dummy,
+# keys-offscreen, keys, keys+own); the parts with no run of a name of their
+# own go by the names below
+ONLY = []
+ONLY_USED = set()
+PARTS = ("demo", "made-up", "play", "windows-room", "windows-map", "screen")
+# a run another run is held against
+ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy"}
+
+
+def asked_for(name, whole=False):
+    """whether the run NAME was asked for; whole: a part of several runs,
+    wanted too when one of its runs was named"""
+    if not ONLY:
+        return True
+    used = [only for only in ONLY if name == only or name.startswith((only + "-", only + "+")) or
+            whole and only.startswith(name + "-")]
+    ONLY_USED.update(used)
+    return bool(used) or any(need == name for only, need in ONLY_NEEDS.items() if only in ONLY)
+
+
+def run(cmd, log, **kw):
+    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", **kw)
+    log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
+    return p
+
+
+def literal(path, name):
+    """a literal list assigned at a Python file's top level (read, not run)"""
+    tree = ast.parse(path.read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    return None
+
+
+def nm_tool():
+    for tool in ("llvm-nm", "llvm-nm-18", "nm"):
+        if shutil.which(tool):
+            return tool
+    sys.exit("test.py: no nm tool found")
+
+
+def symbols(obj, undefined, weak=True):
+    """the names an object needs, or those it defines; weak=False leaves out
+    the ones it defines only for a program that has none (window_room.c)"""
+    p = subprocess.run([nm_tool(), "-u" if undefined else "--defined-only", "-g", obj], capture_output=True, text=True)
+    lines = [line.split() for line in p.stdout.splitlines() if line.strip()]
+    return [words[-1] for words in lines if weak or words[-2] not in ("W", "V")]
+
+
+def windows_cc(probe):
+    """port/link.py's Windows command for the port's other C files, with the warnings as errors"""
+    return [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + ["-I" + probe.WINDOWS_HOST_HEADERS, "-Wall", "-Wextra",
+                                                              "-Wno-unused-parameter", "-Werror"]
+
+
+def demo_module():
+    """demo.py's own functions and names"""
+    spec = importlib.util.spec_from_file_location("port_window_demo", WINDOW / "demo.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    return demo
+
+
+# the words of the game's log the start file looks for: (demo.py's name for
+# them, the file that writes them, a file that came with them: a tree without
+# it does not write them yet)
+PLAY_LOG_WORDS = [("DRIVES_LINE", "port/runtime/drives.c", "port/runtime/drives.c"),
+                  ("CANNOT_RUN", "port/runtime/memory.c", "port/runtime/places_windows.c"),
+                  ("CRASH_LINE", "port/runtime/windows/start.c", "port/runtime/finish_test.cpp"),
+                  ("MUSIC_LINE", "port/sound/music.c", "port/sound/music.c")]
+
+
+def environment(mode, extra):
+    root = OUT / "root" / mode
+    if root.exists():
+        shutil.rmtree(root)
+    (root / "input").mkdir(parents=True)
+    (root / "runtime").mkdir(mode=0o700)
+    env = dict(os.environ)
+    for name in list(env):
+        if name in CLEARED or name.startswith("HALO2_PORT_WINDOW"):
+            env.pop(name)
+    env.update(HALO2_PORT_ROOT=str(root), HALO2_PORT_INPUT_DIR=str(root / "input"), XDG_RUNTIME_DIR=str(root / "runtime"),
+               HALO2_PORT_GAMEPADS="0", LC_ALL="C")
+    env.update(extra)
+    driver = env.get("HALO2_PORT_WINDOW_DRIVER")
+    if env.get("HALO2_PORT_WINDOW") == "1" and env.get("HALO2_PORT_WINDOW_LIBRARY") != ABSENT_LIBRARY:
+        # the guard of this test: a window only on a driver that shows
+        # nothing, or the X11 driver with no display to reach
+        assert driver in SAFE_DRIVERS or (driver == "x11" and "DISPLAY" not in env), driver
+        assert env.get("SDL_VIDEODRIVER") == driver
+    for name in [n for n, v in env.items() if v is None]:
+        env.pop(name)
+    return env
+
+
+# the window's state at the first frame, in the file
+# HALO2_PORT_WINDOW_STATE_FILE names (window.c, port_window_state_write;
+# demo.py reads it while the run goes)
+STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
+NO_WINDOW_RE = re.compile(r"^port window: no window \((.*)\); the run goes on without one$")
+
+
+def state_said(path, lines, kind):
+    """whether the state file holds exactly the state the window's own
+    lines give (kind "none": "none: " and the words of the no-window line;
+    "open": "open: " and the opening line's words), one line and nothing
+    else: (ok, the file's text or "no file")"""
+    if not path.exists():
+        return False, "no file"
+    text = path.read_text(errors="replace").replace("\r", "")
+    if kind == "none":
+        said = [m.group(1) for m in map(NO_WINDOW_RE.match, lines) if m]
+        return len(said) == 1 and text == "none: %s\n" % said[0], text
+    opening = [line for line in lines if "keyboard and mouse map" in line]
+    return len(opening) == 1 and text == "open: %s\n" % opening[0][len("port window: "):], text
+
+
+# the line of the events by part that follows each line of
+# counts: the takings at the frames and the frames left to the next read,
+# then the parts there and at the reads
+EVENTS_RE = re.compile(r"^port window: the events by part since the last line: at the frames \((\d+) takings, (\d+) left to "
+                       r"the next read\) the queue "
+                       r"asked [\d.]+, found empty [\d.]+, messages handled [\d.]+, the window kept [\d.]+, the "
+                       r"gamepad state [\d.]+, the title [\d.]+ ms a frame \(messages \d+ input, \d+ window, \d+ "
+                       r"other\); at the reads \((\d+) takings\) ")
+# the frame rate in the window's lines of counts ("N frames shown (R a
+# second over the last K)") and the rate mode's own account of the same
+# frames (window_test.cpp, mode_rate)
+RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
+# the frame's line in the counts ("frame N, T s after the window opened:
+# W x H, L of P pixels not black, checksum C") and the summary mode's own
+# account of each frame (window_test.cpp, mode_summary)
+FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
+                      r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
+
+
+def frame_summary(width, height, colours):
+    """a frame's summary as the window's line gives it, worked out here:
+    the pixels whose three colour bytes are not all zero, and the 32-bit
+    FNV-1a sum of every pixel's blue, green and red in the order of the
+    rows (it starts at 2166136261; each byte is xor-ed in and the sum then
+    multiplied by 16777619). colours(x, y) gives a pixel's three bytes"""
+    lit, total = 0, 2166136261
+    for y in range(height):
+        for x in range(width):
+            pixel = colours(x, y)
+            lit += 1 if any(pixel) else 0
+            for byte in pixel:
+                total = ((total ^ byte) * 16777619) & 0xffffffff
+    return lit, total
+
+
+def frame_lines(lines):
+    """the frame's lines among a run's: [(frame, seconds, width, height,
+    pixels not black, pixels, checksum)]"""
+    return [(int(m.group(1)), float(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)), int(m.group(6)),
+             int(m.group(7), 16)) for m in map(FRAME_RE.match, lines) if m]
+
+
+# a window asked for
+ON = {"HALO2_PORT_WINDOW": "1"}
+
+
+def driver(name):
+    """the settings of a run that shows nothing, by the library's driver of this name. Every mode but renderer reads the
+    picture from the window's surface, so it draws there (renderer: each way)"""
+    return dict(ON, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")

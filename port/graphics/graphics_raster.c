@@ -63,7 +63,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
 #include "graphics_stages.h"
 
 /* ---- a pixel's steps after its colour ---- */

@@ -15,8 +15,10 @@ static double now(void)
 	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-/* the server's times, from the first time it was asked for, in seconds */
+/* the server's times, from the first time it was asked for, in seconds; and
+   how long it takes over its first answers */
 static const double comes = 1, goes = 4, comes_back = 5;
+enum { first_answer_us = 600000 };
 static double begun;
 int stand_in_blocks[2][2];           /* [play, record][before it went, after it came back] */
 int stand_in_open, stand_in_asked;
@@ -35,7 +37,12 @@ struct pa_simple *pa_simple_new(const char *a, const char *b, int direction, con
 	__sync_fetch_and_add(&stand_in_asked, 1);
 	if (!begun)
 		begun = now();
-	if (now() - begun < comes || (now() - begun > goes && now() - begun < comes_back))
+	if (now() - begun < comes)
+	{
+		usleep(first_answer_us);
+		return NULL;
+	}
+	if (now() - begun > goes && now() - begun < comes_back)
 		return NULL;
 	s = malloc(sizeof(*s));
 	s->record = direction == 2;

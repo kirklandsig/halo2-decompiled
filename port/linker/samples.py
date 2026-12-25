@@ -1,6 +1,7 @@
 """--sample: a running program looked at every few seconds."""
 
 import bisect
+import contextlib
 import importlib.machinery
 import importlib.util
 import os
@@ -82,6 +83,16 @@ def load_sample_module(text):
     return mod, path, words[1:]
 
 
+def stopped_to_be_read(pid):
+    """Stops a run, so that a sample reads it at one moment; whether it was there to be stopped."""
+    try:
+        os.kill(pid, signal.SIGSTOP)
+        stand_still(pid)
+    except OSError:
+        return False
+    return True
+
+
 class Sampler(WatchList):
     """Takes --sample's samples of a run. samples has a row each: (seconds, [(thread id, is the main thread, system call number
     or None, stack pointer, instruction pointer, its callers)], (game time, script threads) or None, the frame file's
@@ -114,6 +125,25 @@ class Sampler(WatchList):
     def take(self, pid, seconds, may_stop):
         self.last = time.monotonic() if self.now is None else self.now
         self.look_for_watches(seconds)
+        stack_bytes = self.stack_copy(pid)
+        began = time.monotonic()
+        stopped = may_stop and stopped_to_be_read(pid)
+        try:
+            threads, scripts = thread_snapshot(pid, stack_bytes), self.read_memory(pid, seconds)
+        finally:
+            if stopped:
+                self.stops += 1
+                try:
+                    os.kill(pid, signal.SIGCONT)
+                except OSError:
+                    pass
+                self.held.append(time.monotonic() - began)
+        self.samples.append((seconds, self.chain_rows(threads, self.chains), scripts, self.picture()))
+        if self.module:
+            self.run_module("sample", pid, seconds)
+
+    def stack_copy(self, pid):
+        """What thread_snapshot asks for each thread: how many bytes of its stack a sample copies."""
         chains = self.chains
         ends = self.mapping_ends(pid) if chains != "none" else []
 
@@ -124,59 +154,42 @@ class Sampler(WatchList):
             # further up
             i = bisect.bisect_right(ends, sp)
             return min(ends[i] - sp, SAMPLE_STACK_COPY) if i < len(ends) else SAMPLE_STACK_BYTES
-        stopped, t_stop = False, time.monotonic()
-        if may_stop:
-            try:
-                os.kill(pid, signal.SIGSTOP)
-                stopped = True
-                stand_still(pid)
-            except OSError:
-                stopped = False
-        try:
-            try:
-                mem = open("/proc/%d/mem" % pid, "rb")
-            except OSError:
-                mem = None
+        return stack_bytes
 
-            def read_mem(addr, n):
-                if mem is None or addr <= 0 or n <= 0:
-                    return None
-                try:
-                    mem.seek(addr)
-                    return mem.read(n)
-                except (OSError, ValueError, OverflowError):
-                    return None
-            threads = thread_snapshot(pid, stack_bytes)
-            scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
-            if self.bodies is not None:
-                self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
-            if self.watches:
-                vals = watched_row(read_mem, self.watches)
-                if vals is not None:
-                    self.watched.append((seconds, vals))
-            if mem is not None:
-                mem.close()
-        finally:
-            if stopped:
-                self.stops += 1
-                try:
-                    os.kill(pid, signal.SIGCONT)
-                except OSError:
-                    pass
-                self.held.append(time.monotonic() - t_stop)
-        rows = self.chain_rows(threads, chains)
-        picture = None
-        if self.frame_file is not None:
+    def read_memory(self, pid, seconds):
+        """The script threads, or None, with the scripts' bodies and the watched values read beside them."""
+        try:
+            memory = open("/proc/%d/mem" % pid, "rb")
+        except OSError:
+            memory = contextlib.nullcontext()
+
+        def read(address, size):
+            if mem is None or address <= 0 or size <= 0:
+                return None
             try:
-                raw = Path(self.frame_file).read_bytes()
-                fn = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
-                if fn:
-                    picture = ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), fn[2], fn[3])
-            except OSError:
-                pass
-        self.samples.append((seconds, rows, scripts, picture))
-        if self.module:
-            self.run_module("sample", pid, seconds)
+                mem.seek(address)
+                return mem.read(size)
+            except (OSError, ValueError, OverflowError):
+                return None
+        with memory as mem:
+            scripts = read_scripts(read, self.script_addrs) if self.script_addrs else None
+            if self.bodies is not None:
+                self.bodies.take(read, self.script_addrs, seconds, scripts[0] if scripts else None)
+            values = watched_row(read, self.watches) if self.watches else None
+            if values is not None:
+                self.watched.append((seconds, values))
+        return scripts
+
+    def picture(self):
+        """The newest frame as (a sum of its bytes, its pixels that are not black, its colours), or None without one."""
+        if self.frame_file is None:
+            return None
+        try:
+            raw = Path(self.frame_file).read_bytes()
+            numbers = frame_numbers(self.frame_file) if raw[:2] == b"BM" else None
+        except OSError:
+            return None
+        return ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), numbers[2], numbers[3]) if numbers else None
 
     def mapping_ends(self, pid):
         """Where the run's mappings end, in order, read before a sample stops it and only when its threads have changed: a

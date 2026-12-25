@@ -62,7 +62,7 @@ static int answered;       /* it has */
 static int thread_abandoned;
 /* The game went on before the call came back: its queue is there and waits for a host. */
 static int open_pending;
-static int starved; /* the thread waits for frames: the next write wakes it */
+static int starved; /* the thread waits for frames: the write that makes a period whole wakes it */
 /* How far the host plays behind the mixer (sound_host_behind), in frames. The
    thread looks after each write a host takes; the mean moves a part of the
    way to each look, so one write that came late does not show in it, and is
@@ -167,10 +167,16 @@ void sound_host_underrun(void)
 
 /* After a write, with what the host then held (under the lock): the frame
    that is heard now was the mixer's newest as long ago as it takes to play
-   what is queued and what the host holds, and as the newest frame is old. */
+   what is queued and what the host holds, and as the newest frame is old. A
+   newest frame older than the whole queue is long tells of a program that was
+   stopped, or of a PC that slept (Windows's clock counts the sleep), and
+   nothing of the host. */
 static void look_behind(unsigned host_has)
 {
-    double age = (port_monotonic_us() - newest_us) * (sound_output_rate / 1e6);
+    uint64_t age_us = port_monotonic_us() - newest_us;
+    if (age_us > frames_us(capacity))
+        return;
+    double age = age_us * (sound_output_rate / 1e6);
     behind += (count + host_has + age - behind) / behind_parts;
 }
 
@@ -277,13 +283,16 @@ static int reopen_served(struct serving *now)
     return open;
 }
 
-/* Wait for the mixer's next frames. 0 when the close came and nothing is left
-   to play. A host that has played all it held meanwhile is dry: where it does
-   not tell so itself, the queue counts the underrun. */
+/* Wait for a whole period of the mixer's frames. While the pitch or the level
+   of a sound swings, the mixer brings 32 frames at a time (modulation.c), and
+   the wave output keeps ten writes, however short they are: whole ones leave
+   it the most to play. At the close the rest goes as it is. 0 when nothing is
+   left to play then. A host that has played all it held meanwhile is dry:
+   where it does not tell so itself, the queue counts the underrun. */
 static int wait_for_frames(struct serving *now)
 {
-    uint64_t idle = count ? 0 : port_monotonic_us();
-    while (!count && !closing) {
+    uint64_t idle = count >= sound_host_period ? 0 : port_monotonic_us();
+    while (count < sound_host_period && !closing) {
         starved = 1;
         pthread_cond_wait(&wake, &lock);
         starved = 0;
@@ -468,7 +477,10 @@ int sound_host_call(void (*function)(const char *), const char *name, unsigned c
         call_name = name;
         answered = 0;
         pthread_cond_signal(&wake);
-        came = wait_for(&answered, call_patience_ms * 1000ul);
+        wait_for(&answered, call_patience_ms * 1000ul);
+        while (host && !answered) /* it has just started an output: the answer is on its way */
+            rest(1000);
+        came = answered;
         if (!came) {
             open_pending = make_queue(channels);
             thread_abandoned = !open_pending;
@@ -503,7 +515,7 @@ static int queue_write(const int16_t *samples, unsigned frames)
         memcpy(ring, samples + width * part, (frames - part) * width * sizeof(*ring));
         count += frames;
         newest_us = port_monotonic_us();
-        if (starved)
+        if (starved && count >= sound_host_period)
             pthread_cond_signal(&wake);
     }
     pthread_mutex_unlock(&lock);

@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from winplay import fault_places, fault_record, faults, files_opened, report
-from winplay.tests.support import capture, check, scratch
+from winplay.tests.support import Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
@@ -20,8 +20,7 @@ def files_trace():
     say OpenFile; the reader takes any name): opens by drive (Z: the host's root, another drive by the prefix's link), an
     open and its answer with another thread's lines between, failed opens and opens for writing; the system's own files only
     counted."""
-    d = scratch()
-    try:
+    with scratch_folder() as d:
         root, data, prefix = os.path.join(d, "root"), os.path.join(d, "data"), os.path.join(d, "prefix")
         os.makedirs(os.path.join(root, "z"))
         os.makedirs(os.path.join(data, "maps"))
@@ -81,8 +80,6 @@ def files_trace():
         assert files_opened.host_path("C:\\\\windows\\\\system.ini", prefix) == os.path.join(
             os.path.realpath(prefix), "drive_c", "windows", "system.ini")
         assert files_opened.host_path("\\\\\\\\.\\\\pipe\\\\example", prefix) is None
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
     return "4 paths in 2 drives, 2 others"
 
 
@@ -187,50 +184,70 @@ class FaultMap:
         return {"text": "function_at_0x%x" % (address & ~0xfff)}
 
 
-@check
-def fault_records():
-    """--fault-record: the host's record of a fault that ends the process by a signal is read as counts and places and holds
-    none of the process's memory: where the faulting thread's instruction, the address at fault and the stack pointer lie (a
-    place of the image, a mapped file by its own name, memory no file backs, no mapped range), a file of the data or of the
-    run's folders never named; a record with some of the process's memory in it deleted unread; the record let on only for a
-    process whose folder is inside the run's; and the stop's wording. A place in a host library is named by the library's own
-    table of names (a made-up library file here), the faulting thread's place among the threads by their ids, its segment
-    registers beside the other threads' (one that no other thread has is said), and where each general register points, a
-    register that is no address and no small number not kept."""
-    d = scratch()
-    child = None
-    try:
-        image = os.path.join(d, "image.exe")
-        with open(image, "wb") as f:
+class FaultStage:
+    """A folder with an image, a data file, and what most records here have: the image, code made at run time, the data file
+    mapped, a thread's stack, a host library and the host's own pages."""
+
+    def __init__(self):
+        self.folder = scratch_folder()
+        d = self.dir = self.folder.name
+        self.image, self.core = os.path.join(d, "image.exe"), os.path.join(d, "core")
+        with open(self.image, "wb") as f:
             head = bytearray(0x400)
             head[:2] = b"MZ"
             struct.pack_into("<I", head, 0x3c, 0x80)
             head[0x80:0x84] = b"PE\0\0"
             struct.pack_into("<I", head, 0x80 + 24 + 56, 0x300000)      # the image's extent once loaded
             f.write(bytes(head))
-        data = os.path.join(d, "data")
-        os.makedirs(os.path.join(data, "maps"))
-        level = os.path.join(data, "maps", "example_level.map")
-        library = "/usr/lib/made-up/libhostdraw.so.1"
-        ranges = [(0x400000, 0x401000, 4, 0), (0x401000, 0x700000, 5, 0),           # the image
-                  (0x20000000, 0x20010000, 7, 0),                                   # code made at run time
-                  (0x30000000, 0x30100000, 4, 0),                                   # a data file, mapped
-                  (0x7f000000, 0x7f100000, 6, 0),                                   # a thread's stack
-                  (0xf0000000, 0xf0200000, 5, 0),                                   # a host library
-                  (0xf7efc000, 0xf7f00000, 4, 0x4000), (0xf7f00000, 0xf7f02000, 5, 0x2000)]  # the host's own pages
-        files = [(0x400000, 0x401000, 0, image), (0x401000, 0x700000, 0x1000, image),
-                 (0x30000000, 0x30100000, 0, level), (0xf0000000, 0xf0200000, 0, library)]
-        core = os.path.join(d, "core")
-        # 1. a fault in a host library's code on a thread whose stack ran out
-        fault_file(core, [(0xf0012345, 0x7effffe0), (0x402000, 0x7f080000), (0x20000100, 0x7f090000),
-                          (0xf0000010, 0x7f0a0000)], 1, 0x7effffdc, ranges, files)
-        record = fault_record.read_fault_file(core)
+        self.data = os.path.join(d, "data")
+        os.makedirs(os.path.join(self.data, "maps"))
+        level = os.path.join(self.data, "maps", "example_level.map")
+        self.ranges = [(0x400000, 0x401000, 4, 0), (0x401000, 0x700000, 5, 0),      # the image
+                       (0x20000000, 0x20010000, 7, 0),                              # code made at run time
+                       (0x30000000, 0x30100000, 4, 0),                              # a data file, mapped
+                       (0x7f000000, 0x7f100000, 6, 0),                              # a thread's stack
+                       (0xf0000000, 0xf0200000, 5, 0),                              # a host library
+                       (0xf7efc000, 0xf7f00000, 4, 0x4000), (0xf7f00000, 0xf7f02000, 5, 0x2000)]    # the host's own pages
+        self.files = [(0x400000, 0x401000, 0, self.image), (0x401000, 0x700000, 0x1000, self.image),
+                      (0x30000000, 0x30100000, 0, level), (0xf0000000, 0xf0200000, 0, "/usr/lib/made-up/libhostdraw.so.1")]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *what):
+        self.folder.cleanup()
+
+    def words(self, threads, code, address, ranges=None, files=None, places=None, base=None, seen=None):
+        """What is said of a record with these threads: (the words, their lines as one text)."""
+        fault_file(self.core, threads, code, address, ranges or self.ranges, files or self.files)
+        got = fault_record.fault_words(fault_record.read_fault_file(self.core), self.image, places or FaultMap(), base,
+                                       (self.data,), *([seen] if seen else []))
+        return got, "\n".join(got["lines"])
+
+    def made_library(self):
+        """A host library with a table of names: (its path, the record's files with it in the other one's place)."""
+        made = os.path.join(self.dir, "libmadeup.so.3")
+        host_library(made, (("made_up_first", 0x1100, 0x40), ("made_up_key_read", 0x1200, 0x30), ("made_up_last", 0x1300, 0)))
+        return made, self.files[:3] + [(0xf0000000, 0xf0001000, 0, made), (0xf0001000, 0xf0003000, 0x1000, made)]
+
+
+# three threads, the faulting one in the made library with no selector in its gs register
+IN_LIBRARY = [(0xf000061a, 0x7f0ff000, dict(gs=0, eax=0x10, ebx=0xf0001000, esi=0x523456, edi=0x7f0ff040, ebp=0x41424344,
+                                            ecx=0xf0000650)), (0x402000, 0x7f080000), (0x20000100, 0x7f090000)]
+
+
+@check
+def fault_in_host_library():
+    """The host's record of a fault that ends the process by a signal is read as counts and places and holds none of the
+    process's memory: where the faulting thread's instruction, the address at fault and the stack pointer lie (here in a host
+    library's code, on a thread whose stack ran out), and which of the threads it was."""
+    with FaultStage() as s:
+        got, text = s.words([(0xf0012345, 0x7effffe0), (0x402000, 0x7f080000), (0x20000100, 0x7f090000), (0xf0000010, 0x7f0a0000)],
+                            1, 0x7effffdc)
+        record = fault_record.read_fault_file(s.core)
         assert record["signal"] == 11 and record["code"] == 1 and record["address"] == 0x7effffdc and \
             len(record["threads"]) == 4 and len(record["ranges"]) == 8 and len(record["files"]) == 4 and \
             record["memory kept"] == 0 and record["host pages kept"] == 0x6000, record
-        places = FaultMap()
-        got = fault_record.fault_words(record, image, places, None, (data,))
-        text = "\n".join(got["lines"])
         assert "4 threads, 8 mapped ranges, 3 mapped files; none of the process's memory in it, 24576 bytes of the " \
             "host's own pages): signal 11 (a bad memory access), code 1" in text, text
         assert "the faulting thread's instruction 0xf0012345: in the file libhostdraw.so.1, 0x12345 above where its " \
@@ -240,23 +257,25 @@ def fault_records():
         assert "its stack pointer 0x7effffe0: in no mapped range" in text, text
         assert "the other 3 threads' instructions: 1 in memory no file backs, 1 in the file libhostdraw.so.1, " \
             "1 in the image" in text, text
-        assert "made-up/" not in text and "example_level" not in text and d not in text, text
+        assert "made-up/" not in text and "example_level" not in text and s.dir not in text, text
         assert "the faulting thread is number 4 of the process's 4 threads by the host's thread ids" in text and \
             "its segment registers: cs 0x23, ss 0x2b, ds 0x2b, es 0x2b, fs 0x3b, gs 0x63" in text and \
             "the other 3 threads' gs: 0x63 in 3" in text and "the other 3 threads' fs: 0x43 in 1, 0x4b in 1, 0x53 " \
             "in 1" in text and "the faulting thread's" not in text.split("its segment registers")[1], text
         assert got["thread"] == [4, 4] and got["segments"]["gs"] == "0x63" and "odd segments" not in got
-        # 1b. the same fault on a thread whose gs register holds no selector, in a function of a host library that has a
-        # table of names; its registers point into the library, the image, a stack and nowhere
-        made = os.path.join(d, "libmadeup.so.3")
-        host_library(made, (("made_up_first", 0x1100, 0x40), ("made_up_key_read", 0x1200, 0x30),
-                            ("made_up_last", 0x1300, 0)))
-        files_b = files[:3] + [(0xf0000000, 0xf0001000, 0, made), (0xf0001000, 0xf0003000, 0x1000, made)]
-        fault_file(core, [(0xf000061a, 0x7f0ff000, dict(gs=0, eax=0x10, ebx=0xf0001000, esi=0x523456,
-                                                         edi=0x7f0ff040, ebp=0x41424344, ecx=0xf0000650)),
-                          (0x402000, 0x7f080000), (0x20000100, 0x7f090000)], 128, 0, ranges, files_b)
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,))
-        text = "\n".join(got["lines"])
+
+
+@check
+def fault_registers():
+    """A place in a host library is named by the library's own table of names. A segment register that no other thread has so is
+    said; and where each general register points, one that is no address and no small number not kept."""
+    with FaultStage() as s:
+        made, files = s.made_library()
+        names = fault_places.HostNames()
+        assert names.name(made, 0x500) == "made_up_first+0x0 by the names it gives other files" and \
+            names.name(made, 0x4ff) is None and names.name(made, 0x10) is None and \
+            names.name(s.image, 0x500) is None and names.name(os.path.join(s.dir, "none"), 0) is None
+        got, text = s.words(IN_LIBRARY, 128, 0, files=files)
         assert "the faulting thread's instruction 0xf000061a: in the file libmadeup.so.3, 0x61a above where its " \
             "first mapped range begins: made_up_key_read+0x1a by the names it gives other files" in text, text
         assert "its segment registers: cs 0x23, ss 0x2b, ds 0x2b, es 0x2b, fs 0x3b, gs 0x0" in text and \
@@ -271,142 +290,163 @@ def fault_records():
             "esi 0x523456 (in the image, function_at_0x523000)" in general and \
             "edi 0x7f0ff040 (in memory no file backs" in general and \
             "ebp no address of the process (not kept)" in general and "41424344" not in text, general
-        # whose thread it was: with the threads' names and blocked signals as read while the process ran, a faulting thread
-        # that blocks Wine's own signal is one a host library made, and its fault with the segment registers gone is a second
-        # fault; a thread that leaves that signal open is one Wine made
+
+
+@check
+def fault_thread():
+    """Whose thread it was, by the threads' names and blocked signals as read while the process ran: a faulting thread that
+    blocks Wine's own signal is one a host library made, and its fault with the segment registers gone is a second fault; one
+    that leaves that signal open is one Wine made."""
+    with FaultStage() as s:
+        _, files = s.made_library()
+        got, text = s.words(IN_LIBRARY, 128, 0, files=files)
         assert "the host's name of that thread" not in text and "second fault" not in text and \
             "thread name" not in got, text
         blocks = 0xffffffff3ffbfaff     # every signal but 9, 11, 19, 31 and 32, as the driver's threads do
         seen = {5003: ("pool-0", blocks), 5001: ("image.exe", 0), 5002: ("pool-1", blocks)}
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,), seen)
-        text = "\n".join(got["lines"])
+        got, text = s.words(IN_LIBRARY, 128, 0, files=files, seen=seen)
         assert "the host's name of that thread: pool-0; it blocks the signal Wine stops its own threads with: a " \
             "thread a host library made for itself, as 2 of the 3 threads are" in text and \
             "so this is the record of a second fault: a first fault came on a thread Wine did not make" in text and \
             got["thread name"] == "pool-0" and got["thread host-made"] is True and got["second fault"] is True, text
         seen[5003] = ("image.exe", 0)
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,), seen)
-        text = "\n".join(got["lines"])
+        got, text = s.words(IN_LIBRARY, 128, 0, files=files, seen=seen)
         assert "the host's name of that thread: image.exe; it leaves Wine's own signals open, as a thread Wine " \
             "made does" in text and "second fault" not in text and got["thread host-made"] is False, text
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,), {7: ("other", 0)})
-        assert "the host's name of that thread" not in "\n".join(got["lines"])
-        names = fault_places.HostNames()
-        assert names.name(made, 0x500) == "made_up_first+0x0 by the names it gives other files" and \
-            names.name(made, 0x4ff) is None and names.name(made, 0x10) is None and \
-            names.name(image, 0x500) is None and names.name(os.path.join(d, "none"), 0) is None
-        # a library under a hidden folder is neither named nor read
-        hidden = os.path.join(data, "libmadeup.so.3")
+        _, text = s.words(IN_LIBRARY, 128, 0, files=files, seen={7: ("other", 0)})
+        assert "the host's name of that thread" not in text
+
+
+@check
+def fault_hidden_files():
+    """A library under a hidden folder is neither named nor read."""
+    with FaultStage() as s:
+        made, _ = s.made_library()
+        hidden = os.path.join(s.data, "libmadeup.so.3")
         shutil.copy(made, hidden)
-        fault_file(core, [(0xf000061a, 0x7f0ff000)], 1, 8, ranges, files[:3] + [(0xf0000000, 0xf0003000, 0, hidden)])
-        text = "\n".join(fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,))["lines"])
+        _, text = s.words([(0xf000061a, 0x7f0ff000)], 1, 8, files=s.files[:3] + [(0xf0000000, 0xf0003000, 0, hidden)])
         assert "made_up" not in text and "libmadeup" not in text, text
-        os.remove(hidden)
-        # 2. a fault in the image's own code, reading a mapped data file: the place by the map, the file not named
-        fault_file(core, [(0x523456, 0x7f0ff000)], 2, 0x30000040, ranges, files)
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, places, None, (data,))
-        text = "\n".join(got["lines"])
+
+
+@check
+def fault_in_image():
+    """A fault in the image's own code, reading a mapped data file: the place by the map, the file not named."""
+    with FaultStage() as s:
+        places = FaultMap()
+        _, text = s.words([(0x523456, 0x7f0ff000)], 2, 0x30000040, places=places)
         assert "the faulting thread's instruction 0x523456: in the image, function_at_0x523000" in text and \
             places.learnt == [0x523456], (text, places.learnt)
         assert "the address at fault 0x30000040: in a file of the run's own folders or the user's data (not named)" \
             ", 0x40 above" in text and "example_level" not in text, text
         assert "its stack pointer 0x7f0ff000: in memory no file backs (a range of 0x100000 bytes, rw-, 0xff000 into " \
             "it)" in text and "other" not in text, text
-        # an image Wine copied into memory at another base: no file names it
-        fault_file(core, [(0x10123456, 0x7f0ff000)], 1, 0, [(0x10000000, 0x10300000, 7, 0)] + ranges[2:], files[2:])
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), 0x10000000, (data,))
-        assert "0x10123456: in the image, function_at_0x523000" in "\n".join(got["lines"]) and \
-            "the address at fault 0x0: in no mapped range (0x10000000 under the start of the range above it)" in \
-            "\n".join(got["lines"]), got["lines"]
-        # a signal a process sent has no address at fault
-        fault_file(core, [(0x402000, 0x7f0ff000)], 0, 0x3e8, ranges, files)
-        got = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,))
-        assert "the signal was sent by a process" in "\n".join(got["lines"]) and "address at fault" not in \
-            "\n".join(got["lines"]), got["lines"]
-        # not a record: a text file, and a program that is no record
-        with open(os.path.join(d, "core.txt"), "w") as f:
+        # (an image Wine copied into memory at another base: no file names it)
+        _, text = s.words([(0x10123456, 0x7f0ff000)], 1, 0, [(0x10000000, 0x10300000, 7, 0)] + s.ranges[2:], s.files[2:], base=0x10000000)
+        assert "0x10123456: in the image, function_at_0x523000" in text and \
+            "the address at fault 0x0: in no mapped range (0x10000000 under the start of the range above it)" in text, text
+        # (a signal a process sent has no address at fault)
+        _, text = s.words([(0x402000, 0x7f0ff000)], 0, 0x3e8)
+        assert "the signal was sent by a process" in text and "address at fault" not in text, text
+
+
+@check
+def fault_record_deleted():
+    """A file that is no record is told. The record in a run's folder is read, then deleted; one with some of the process's
+    memory in it is deleted unread."""
+    with FaultStage() as s:
+        with open(os.path.join(s.dir, "core.txt"), "w") as f:
             f.write("not a record\n")
-        assert fault_record.read_fault_file(os.path.join(d, "core.txt")) is None and fault_record.read_fault_file(image) is None
-        # 3. the record in a run's folder: read, then deleted; one with some of the process's memory in it deleted unread
-        run_dir = os.path.join(d, "run")
+        assert fault_record.read_fault_file(os.path.join(s.dir, "core.txt")) is None and fault_record.read_fault_file(s.image) is None
+        run_dir = os.path.join(s.dir, "run")
         work = os.path.join(run_dir, "work")
         os.makedirs(work)
         fr = fault_record.FaultRecord(run_dir)
         fr.folder = work
-        fault_file(os.path.join(work, "core"), [(0xf0012345, 0x7f0ff000)], 1, 8, ranges, files)
-        got = fr.read(image, FaultMap(), None, (data,))
+        fault_file(os.path.join(work, "core"), [(0xf0012345, 0x7f0ff000)], 1, 8, s.ranges, s.files)
+        got = fr.read(s.image, FaultMap(), None, (s.data,))
         assert got and got["threads"] == 1 and got["address"] == "0x8" and os.listdir(work) == [], \
             (got, os.listdir(work))
         fault_file(os.path.join(work, "core.77"), [(0xf0012345, 0x7f0ff000)], 1, 8,
-                   ranges[:2] + [(0x20000000, 0x20010000, 7, 0x3000)] + ranges[3:], files)
+                   s.ranges[:2] + [(0x20000000, 0x20010000, 7, 0x3000)] + s.ranges[3:], s.files)
         fr.problem = None
-        got = fr.read(image, FaultMap(), None, (data,))
+        got = fr.read(s.image, FaultMap(), None, (s.data,))
         assert got is None and os.listdir(work) == [] and "12288 bytes of the process's memory: deleted unread" in \
             fr.problem, (got, fr.problem)
-        # 4. a real process of the host's: the record let on only when its folder is inside the run's
-        fr = fault_record.FaultRecord(run_dir)
-        host_note = "the host writes no record into a process's folder here"
-        if fr.problem is None:
-            outside = subprocess.Popen(["sleep", "30"], cwd=d)
-            child = outside
-            time.sleep(0.2)
-            fr.poll(outside.pid, time.time())
-            assert fr.pid is None and "outside the run's folder" in fr.problem, fr.problem
-            outside.kill()
-            outside.wait()
-            assert not [n for n in os.listdir(d) if n.startswith("core") and n not in ("core", "core.txt")]
-            fr = fault_record.FaultRecord(run_dir)
-            child = subprocess.Popen(["sleep", "30"], cwd=work)
-            time.sleep(0.2)
-            fr.poll(child.pid, time.time())
-            if fr.problem is None:
-                assert fr.where() == {"on": True, "problem": None} and fr.folder == os.path.realpath(work)
-                with open("/proc/%d/coredump_filter" % child.pid) as f:
-                    assert int(f.read().strip(), 16) == 0
-                child.send_signal(signal.SIGSEGV)
-                assert child.wait() == -signal.SIGSEGV
-                got = fr.read(image, FaultMap(), None, (data,))
-                assert got and got["signal"] == 11 and got["threads"] == 1 and got["memory kept"] == 0 and \
-                    os.listdir(work) == [], (got, os.listdir(work))
-                # its thread's name and blocked signals were read while it ran
-                assert fr.names.get(child.pid) == ("sleep", 0) and got.get("thread name") == "sleep" and \
-                    got.get("thread host-made") is False, (fr.names, got.get("thread name"))
-                assert "none of the process's memory in it" in got["lines"][0] and \
-                    "the signal was sent by a process" in got["lines"][1], got["lines"]
-                host_note = "a real process's record read (%d mapped ranges, %d bytes of the host's own pages) " \
-                    "and deleted" % (got["ranges"], got["host pages kept"])
-            else:
-                host_note = "no real record here (%s)" % fr.problem
-                child.kill()
-                child.wait()
-            child = None
-        # 5. the stop's wording, and the option
-        stop = faults.find_stop(-11, "", "port windows: the game's main begins\n", FaultMap(), 100.0)
-        assert stop["kind"] == "exit" and stop["by signal"] == 11, stop
-        lines = report.stop_text(stop)
-        assert "the host ended the program by signal 11 (a bad memory access), exit status -11; no crash line came " \
-            "from the start-up" in lines[0] and lines[1] == \
-            "  no record of the fault from the host: --fault-record was not given", lines
-        lines = report.stop_text(dict(stop, **{"fault record": {"on": True, "problem": None}}))
-        assert lines[1] == "  no record of the fault from the host: the host wrote none into the process's folder"
-        fault_file(core, [(0xf0012345, 0x7effffe0)], 1, 0x7effffdc, ranges, files)
-        rec = fault_record.fault_words(fault_record.read_fault_file(core), image, FaultMap(), None, (data,))
-        stop = faults.find_stop(-11, "", "", FaultMap(), 100.0, None, None, rec)
-        lines = report.stop_text(stop)
-        assert len(lines) == 8 and lines[1].startswith("  the host's record of the fault (1 threads") and \
-            lines[3].startswith("  the faulting thread's instruction 0xf0012345") and \
-            lines[5].startswith("  the faulting thread is number 1 of the process's 1 threads") and \
-            lines[6].startswith("  its segment registers: cs 0x23") and \
-            lines[7].startswith("  its general registers, by where each points: eax 0x0;"), lines
-        assert "by signal" not in faults.find_stop(3, "", "", FaultMap(), 100.0), "an exit status of the program's own"
-        with Stage() as stage:
-            status, o, err = capture(stage.argv("--dry-run", "--no-data", "--fault-record"), stage.env())
-            assert status == 0 and '"fault_record": true' in o and "fault record: on" in o, err + o
-            status, o, err = capture(stage.argv("--dry-run", "--no-data"), stage.env())
-            assert status == 0 and '"fault_record": false' in o and "fault record: on" not in o, err + o
-        return "6 made-up records, one in a made-up host library with a table of names; %s" % host_note
+
+
+def real_fault(folder, inside):
+    """A process of the host's in FOLDER that a signal ends, if its record is let on for a run whose folder is INSIDE: (the
+    record's keeper, which has the problem where it is not; the process's number)."""
+    keeper = fault_record.FaultRecord(inside)
+    if keeper.problem is not None:
+        raise Skip("the host writes no record into a process's folder here")
+    child = subprocess.Popen(["sleep", "30"], cwd=folder)
+    try:
+        time.sleep(0.2)
+        keeper.poll(child.pid, time.time())
+        if keeper.problem is None:
+            with open("/proc/%d/coredump_filter" % child.pid) as f:
+                assert int(f.read().strip(), 16) == 0
+            child.send_signal(signal.SIGSEGV)
+            assert child.wait() == -signal.SIGSEGV
     finally:
-        if child is not None and child.poll() is None:
+        if child.poll() is None:
             child.kill()
             child.wait()
-        shutil.rmtree(d, ignore_errors=True)
+    return keeper, child.pid
+
+
+@check
+def fault_record_real():
+    """A real process of the host's: the record is let on only when its folder is inside the run's, read and then deleted."""
+    with FaultStage() as s:
+        work = os.path.join(s.dir, "run", "work")
+        os.makedirs(work)
+        outside, _ = real_fault(s.dir, os.path.dirname(work))
+        assert outside.pid is None and "outside the run's folder" in outside.problem and not os.path.exists(s.core), outside.problem
+        keeper, pid = real_fault(work, os.path.dirname(work))
+        if keeper.problem is not None:
+            raise Skip("no real record here (%s)" % keeper.problem)
+        assert keeper.where() == {"on": True, "problem": None} and keeper.folder == os.path.realpath(work)
+        got = keeper.read(s.image, FaultMap(), None, (s.data,))
+        assert got and got["signal"] == 11 and got["threads"] == 1 and got["memory kept"] == 0 and \
+            os.listdir(work) == [], (got, os.listdir(work))
+        # (its thread's name and blocked signals were read while it ran)
+        assert keeper.names.get(pid) == ("sleep", 0) and got.get("thread name") == "sleep" and \
+            got.get("thread host-made") is False, (keeper.names, got.get("thread name"))
+        assert "none of the process's memory in it" in got["lines"][0] and \
+            "the signal was sent by a process" in got["lines"][1], got["lines"]
+        return "%d mapped ranges, %d bytes of the host's own pages" % (got["ranges"], got["host pages kept"])
+
+
+@check
+def fault_stop_text():
+    """The stop's wording: with no record asked for, with none written, and with one."""
+    stop = faults.find_stop(-11, "", "port windows: the game's main begins\n", FaultMap(), 100.0)
+    assert stop["kind"] == "exit" and stop["by signal"] == 11, stop
+    lines = report.stop_text(stop)
+    assert "the host ended the program by signal 11 (a bad memory access), exit status -11; no crash line came " \
+        "from the start-up" in lines[0] and lines[1] == \
+        "  no record of the fault from the host: --fault-record was not given", lines
+    lines = report.stop_text(dict(stop, **{"fault record": {"on": True, "problem": None}}))
+    assert lines[1] == "  no record of the fault from the host: the host wrote none into the process's folder"
+    with FaultStage() as s:
+        rec, _ = s.words([(0xf0012345, 0x7effffe0)], 1, 0x7effffdc)
+    stop = faults.find_stop(-11, "", "", FaultMap(), 100.0, None, None, rec)
+    lines = report.stop_text(stop)
+    assert len(lines) == 8 and lines[1].startswith("  the host's record of the fault (1 threads") and \
+        lines[3].startswith("  the faulting thread's instruction 0xf0012345") and \
+        lines[5].startswith("  the faulting thread is number 1 of the process's 1 threads") and \
+        lines[6].startswith("  its segment registers: cs 0x23") and \
+        lines[7].startswith("  its general registers, by where each points: eax 0x0;"), lines
+    assert "by signal" not in faults.find_stop(3, "", "", FaultMap(), 100.0), "an exit status of the program's own"
+
+
+@check
+def fault_option():
+    """--fault-record is kept in the settings."""
+    with Stage() as stage:
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--fault-record"), stage.env())
+        assert status == 0 and '"fault_record": true' in o and "fault record: on" in o, err + o
+        status, o, err = capture(stage.argv("--dry-run", "--no-data"), stage.env())
+        assert status == 0 and '"fault_record": false' in o and "fault record: on" not in o, err + o

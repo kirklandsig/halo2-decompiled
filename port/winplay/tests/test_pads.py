@@ -3,11 +3,10 @@ the program goes on reading."""
 
 import json
 import os
-import shutil
 import struct
 
 from winplay import follow_pad, live_pad, pad_library, pad_scripts, paths, watched
-from winplay.tests.support import Skip, capture, check, scratch
+from winplay.tests.support import Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
@@ -54,8 +53,7 @@ def live_pad_pieces():
         raise AssertionError("a record with no buttons was taken")
     except ValueError as e:
         assert "buttons" in str(e), e
-    d = scratch()
-    try:
+    with scratch_folder() as d:
         table = os.path.join(d, "table.py")
         with open(table, "w") as f:
             f.write("X = 1\nWINDOWS_TEST_LIBRARIES = {\"other_test.cpp\": (\"o.dll\", \"-DO\", {})}\n")
@@ -93,8 +91,6 @@ def live_pad_pieces():
         got = live_pad.pe_exports(read, 0x10000)
         assert got == {"port_fake_gamepads": 0x10400, "port_fake_motor_hook": 0x10500}, got
         assert live_pad.pe_exports(read, 0) == {} and live_pad.pe_exports(read, 0x10400) == {}
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
     return "the record of %d bytes; %d steps in the runtime's order; the records at 0x10400" % (
         layout["size"], len(events))
 
@@ -164,8 +160,7 @@ def followed_pieces():
     the script's clock with its heading, its comments in the first round only and its +TIME lines kept; the pad adds the view
     answer's steps as lines made at once and gives their lines back; it is ready once the runtime says it reads the copy, and
     says so when the runtime does not follow it."""
-    d = scratch()
-    try:
+    with scratch_folder() as d:
         source = os.path.join(d, "gamepad_script.c")
         with open(source, "w") as f:
             f.write("/* reads HALO2_PORT_GAMEPAD_SCRIPT */\n")
@@ -210,97 +205,97 @@ def followed_pieces():
                                            "the first port")], [])
         assert other.attach(None, 2.0, 1.0) and other.followed is False and "does not say it follows" in \
             other.problem, other.where()
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
     return "2 rounds on the script's clock, 2 answer lines added, a reader that does not follow it named"
+
+
+def follow_stage(stage):
+    """For a run with --pad follow in STAGE: (a script source that follows its file, a first script of one press)."""
+    source, script = os.path.join(stage.dir, "gamepad_script.c"), os.path.join(stage.dir, "first.txt")
+    for path, text in ((source, '/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING),
+                       (script, "0.5 press start-button 0.5 # title screen: start\n")):
+        with open(path, "w") as f:
+            f.write(text)
+    return source, script
+
+
+def followed_run(stage, name, level_at, *options):
+    """A run NAME of the stand-in game that follows the copy, its level from LEVEL_AT seconds on: (its report, its text, the
+    copy's text, what the game saw)."""
+    source, script = follow_stage(stage)
+    seen = os.path.join(stage.dir, name + "-seen.json")
+    status, o, err = capture(stage.argv("--no-data", "--pad", "follow", "--script-source", source, "--script", script,
+                                        "--script-delay", "0", "--name", name, *options),
+                             dict(stage.env("follow"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT=level_at))
+    assert status == 0, err + o
+    with open(seen) as f, open(os.path.join(stage.out, name, "gamepad-script.txt")) as g:
+        return stage.report(name), stage.text(name), g.read(), json.load(f)
 
 
 @check
 def follow_run():
-    """Whole runs with --pad follow against a stand-in Wine whose script reader follows the run's copy: the first script's
-    press read from the copy, then the three look tests answered by lines added to it and the walk (the same level as
-    live_run's); and a repeated second script added a round at a time, each once the round before was made. --pad follow is
-    refused when port/runtime's reader does not follow its file."""
+    """A whole run with --pad follow against a stand-in Wine whose script reader follows the run's copy: the first script's
+    press read from the copy, then the three look tests answered by lines added to it, and the walk (the same level as
+    live_run's)."""
     with Stage() as stage:
-        plain = os.path.join(stage.dir, "plain.c")
-        with open(plain, "w") as f:
-            f.write("/* no following */\n")
-        source = os.path.join(stage.dir, "gamepad_script.c")
-        with open(source, "w") as f:
-            f.write('/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING)
-        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--script-source", plain),
-                                 stage.env())
-        assert status != 0 and "does not follow its file" in err, err
-        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--script-source", source),
-                                 stage.env())
-        assert status == 0 and "follows the run's copy" in o, o + err
-        script = os.path.join(stage.dir, "first.txt")
-        with open(script, "w") as f:
-            f.write("0.5 press start-button 0.5 # title screen: start\n")
-        seen = os.path.join(stage.dir, "follow-seen.json")
         # (a slower pace than live_run's: the gaps then outlast the level's still second after each test by more on a busy
         # machine)
-        status, o, err = capture(stage.argv("--no-data", "--pad", "follow", "--script-source", source,
-                                            "--answer-view", "--answer-pace", "0.3", "--watch-every", "0.1",
-                                            "--script", script, "--script-delay", "0", "--seconds", "18",
-                                            "--name", "follow"),
-                                 dict(stage.env("follow"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="3"))
-        assert status == 0, err + o
-        run_env = stage.seen_runs()[-1]["env"]
-        copy = os.path.join(stage.out, "follow", "gamepad-script.txt")
-        assert run_env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy and run_env[follow_pad.FOLLOW_SETTING] == "1" and \
-            "HALO2_PORT_GAMEPAD_LIBRARY" not in run_env, run_env
-        with open(seen) as f:
-            game = json.load(f)
-        report, text = stage.report("follow"), stage.text("follow")
-        fp, a = report["summary"]["followed script"], report["summary"]["answer"]
-        assert fp["followed"] and fp["lines added"] >= 6 and fp["steps made"] >= 8, fp
-        # (on a busy machine a walk try can come out short: one more look push then comes between two tries, and is answered
-        # too)
-        assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
-        # (--look-by counts is the default with --pad follow; the stand-in's map has no script globals, so the camera judges)
-        assert report["settings"]["look_by"] == "counts" and a["look by"] == "camera", (report["settings"], a)
-        looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
-        assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
-        assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
-        pad_files = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
-        assert pad_files[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], \
-            pad_files[:3]
-        assert "look test 1: the view down" in [p[1] for p in pad_files], pad_files
-        with open(copy) as f:
-            added = f.read().splitlines()[1:]
-        assert added[0].startswith("+0 stick right 0 -1") and "# look test 1: the view down" in added[0], added[:2]
-        assert "which it follows" in text and "and said it follows it" in text and "The view answer" in text, text
-        # the menus' presses are the first script's: the lines the answer adds (after the copy's first line here) are not
-        # counted there
-        assert report["settings"]["script_lines"] == 1, report["settings"].get("script_lines")
-        # the second script, a round at a time
+        report, text, copy, game = followed_run(stage, "follow", "3", "--answer-view", "--answer-pace", "0.3",
+                                                "--watch-every", "0.1", "--seconds", "18")
+        env = stage.seen_runs()[-1]["env"]
+        path = os.path.join(stage.out, "follow", "gamepad-script.txt")
+    assert env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + path and env[follow_pad.FOLLOW_SETTING] == "1" and \
+        "HALO2_PORT_GAMEPAD_LIBRARY" not in env, env
+    fp, a, settings = report["summary"]["followed script"], report["summary"]["answer"], report["settings"]
+    assert fp["followed"] and fp["lines added"] >= 6 and fp["steps made"] >= 8, fp
+    # (on a busy machine a walk try can come out short: one more look push then comes between two tries, and is answered too)
+    assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
+    # (--look-by counts is the default with --pad follow; the stand-in's map has no script globals, so the camera judges)
+    assert settings["look_by"] == "counts" and a["look by"] == "camera", (settings, a)
+    looks = [r["what"] for r in a["rows"] if r["phase"] == "look" and r["answered"]]
+    assert looks[:3] == ["the view down", "the view up", "the view down"], looks
+    assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
+    pad = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
+    assert pad[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], pad[:3]
+    assert "look test 1: the view down" in [note for _, note in pad], pad
+    added = copy.splitlines()[1:]
+    assert added[0].startswith("+0 stick right 0 -1") and "# look test 1: the view down" in added[0], added[:2]
+    assert "which it follows" in text and "and said it follows it" in text and "The view answer" in text, text
+    # (the menus' presses are the first script's one line: those that the answer adds are not counted there)
+    assert settings["script_lines"] == 1, settings.get("script_lines")
+    return "the answer by %d lines added (%d look pushes, walking from %.1f s)" % (
+        len(added), a["look pushes"], a["walks from run second"])
+
+
+@check
+def follow_rounds():
+    """A repeated second script is added to the copy a round at a time, each once the round before was made, on the runtime's
+    clock: the rounds do not drift, however late one was added."""
+    with Stage() as stage:
         second = os.path.join(stage.dir, "second.txt")
         with open(second, "w") as f:
             f.write("# a step forward\n0 stick left 0 1 # forward\n1 stick left 0 0 # stop\n")
-        seen = os.path.join(stage.dir, "rounds-seen.json")
-        status, o, err = capture(stage.argv("--no-data", "--pad", "follow", "--script-source", source,
-                                            "--script", script, "--script-delay", "0", "--then", second,
-                                            "--then-at", "2", "--then-repeat", "--seconds", "9", "--name", "rounds"),
-                                 dict(stage.env("follow"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="100"))
-        assert status == 0, err + o
-        report, text = stage.report("rounds"), stage.text("rounds")
-        fp, then = report["summary"]["followed script"], report["settings"]["then"]
-        with open(seen) as f:
-            game = json.load(f)
-        firsts = [m[0] for m in game["made"] if m[2] == "left stick 0.00 1.00"]
-        assert fp["rounds added"] >= 3 and then["rounds added"] == fp["rounds added"] and then["later_line"], (fp, then)
-        assert len(firsts) >= 3 and all(0.8 <= b - a <= 1.6 for a, b in zip(firsts, firsts[1:])), firsts
-        # on the runtime's clock: the rounds do not drift (each a script length after the one before, however late a round
-        # was added)
-        assert all(abs(f - firsts[0] - k) <= 0.6 for k, f in enumerate(firsts)), firsts
-        # the first round at --then-at: 1 s after the first script's press came up
-        assert 1.8 <= firsts[0] <= 2.8, firsts
-        with open(os.path.join(stage.out, "rounds", "gamepad-script.txt")) as f:
-            copy_text = f.read()
-        assert copy_text.count("# the second script, round ") == fp["rounds added"] and \
-            copy_text.count("# a step forward") == 1, copy_text
-        steps = report["summary"]["watch"]["second script steps"] if report["summary"].get("watch") else None
-        assert steps is None and "a round at a time" in text, text
-    return "the answer by %d lines added (%d look pushes, walking from %.1f s); %d rounds a round at a time" % (
-        len(added), a["look pushes"], a["walks from run second"], fp["rounds added"])
+        report, text, copy, game = followed_run(stage, "rounds", "100", "--then", second, "--then-at", "2", "--then-repeat",
+                                                "--seconds", "9")
+    rounds, then = report["summary"]["followed script"]["rounds added"], report["settings"]["then"]
+    firsts = [m[0] for m in game["made"] if m[2] == "left stick 0.00 1.00"]
+    assert rounds >= 3 and then["rounds added"] == rounds and then["later_line"], (rounds, then)
+    assert len(firsts) >= 3 and all(0.8 <= b - a <= 1.6 for a, b in zip(firsts, firsts[1:])), firsts
+    assert all(abs(f - firsts[0] - k) <= 0.6 for k, f in enumerate(firsts)), firsts
+    assert 1.8 <= firsts[0] <= 2.8, firsts          # (--then-at: 1 s after the first script's press came up)
+    assert copy.count("# the second script, round ") == rounds and copy.count("# a step forward") == 1, copy
+    assert not report["summary"].get("watch") and "a round at a time" in text, text
+    return "%d rounds a round at a time" % rounds
+
+
+@check
+def follow_source():
+    """--pad follow is refused when port/runtime's reader does not follow its file."""
+    with Stage() as stage:
+        source, plain = follow_stage(stage)[0], os.path.join(stage.dir, "plain.c")
+        with open(plain, "w") as f:
+            f.write("/* no following */\n")
+        dry = ("--dry-run", "--no-data", "--pad", "follow", "--script-source")
+        status, _, err = capture(stage.argv(*dry, plain), stage.env())
+        assert status != 0 and "does not follow its file" in err, err
+        status, o, err = capture(stage.argv(*dry, source), stage.env())
+        assert status == 0 and "follows the run's copy" in o, o + err

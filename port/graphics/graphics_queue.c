@@ -37,7 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_visibility.h"
 #include "graphics_queue.h"
 
 struct port_raster_queued port_raster_queue[PORT_RASTER_QUEUE_DRAWS];

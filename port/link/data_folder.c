@@ -217,6 +217,14 @@ static void put_line(char *said)
 		} \
 	} while (0)
 
+/* the same where so many files have a line already that no more get one */
+#define SAY_IF(say, ...) \
+	do \
+	{ \
+		if (say) \
+			SAY(__VA_ARGS__); \
+	} while (0)
+
 static unsigned long word_at(const unsigned char *p)
 {
 	return p[0] | (unsigned long)p[1] << 8 | (unsigned long)p[2] << 16 | (unsigned long)p[3] << 24;
@@ -370,80 +378,74 @@ enum map_state
 	MAP_OTHER_BUILD
 };
 
+/* the header of a map file: whether it is one of this game */
+static enum map_state look_at_header(const unsigned char *header, const char *name, int say, char *build)
+{
+	if (memcmp(header, "daeh", 4) != 0 || memcmp(header + FOOTER_PLACE, "toof", 4) != 0)
+	{
+		SAY_IF(say, "%s is no map file of this game (its header does not read). Copy it again.\n", name);
+		return MAP_FAULTY;
+	}
+	if (is_other_build(header))
+	{
+		snprintf(build, BUILD_BYTES, "%.31s", (const char *)header + BUILD_PLACE);
+		return MAP_OTHER_BUILD;
+	}
+	if (header_reads(header))
+		return MAP_WHOLE;
+	SAY_IF(say, "%s is no map file of this game, or a damaged one (its header does not read). Copy it again.\n", name);
+	return MAP_FAULTY;
+}
+
+/* the end of a map file, by the length its header names: a copy that broke
+   off is short, or empty there */
+static enum map_state look_at_end(int fd, unsigned long long bytes, unsigned long length, const char *name, int say)
+{
+	unsigned char end[END_BYTES];
+	unsigned long wanted = length - HEADER_BYTES < END_BYTES ? length - HEADER_BYTES : END_BYTES, i;
+	long got;
+	if (bytes < length)
+	{
+		SAY_IF(say, "%s is cut short: %lu of its %lu bytes are there. Copy it again.\n", name, (unsigned long)bytes, length);
+		return MAP_FAULTY;
+	}
+	got = read_at(fd, length - wanted, end, wanted);
+	for (i = 0; got > 0 && i < (unsigned long)got && end[i] == 0; i++)
+		;
+	if (got == (long)wanted && (i < wanted || wanted == 0))
+		return MAP_WHOLE;
+	if (got < 0)
+		SAY_IF(say, "%s cannot be read to its end: %s. Copy it again.\n", name, strerror(errno));
+	else
+		SAY_IF(say, "%s is not whole: it has its length, but its end is empty, as when a copy breaks off. Copy it again.\n",
+			name);
+	return MAP_FAULTY;
+}
+
 /* One map file: a faulty one gets a line (say 0: none); of one of another
    build the build is kept (BUILD_BYTES), and the caller has the line. */
 static enum map_state look_at_map(const char *folder, const char *name, int say, char *build)
 {
-	unsigned char header[HEADER_BYTES], end[END_BYTES];
+	unsigned char header[HEADER_BYTES];
 	struct stat status;
-	unsigned long length, i;
-	long used = -1, got = -1;
-	int fd = -1, error = 0, regular = 1;
 	enum map_state state = MAP_FAULTY;
 	char *path = joined(folder, name);
+	long used = -1;
+	int fd = -1, there;
 	if (!path)
 		return MAP_WHOLE;
-	if (stat(path, &status) != 0)
-		error = errno;
-	else if (!S_ISREG(status.st_mode))
-		regular = 0;
-	else if ((fd = open(path, O_RDONLY | O_CLOEXEC)) < 0 || (used = read_at(fd, 0, header, sizeof(header))) < 0)
-		error = errno;
-	free(path);
-	if (!regular)
-	{
-		if (say)
-			SAY("%s is no file. Copy it again.\n", name);
-	}
-	else if (error)
-	{
-		if (say)
-			SAY("%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", name,
-				strerror(error));
-	}
+	there = stat(path, &status) == 0;
+	if (there && !S_ISREG(status.st_mode))
+		SAY_IF(say, "%s is no file. Copy it again.\n", name);
+	else if (!there || (fd = open(path, O_RDONLY | O_CLOEXEC)) < 0 || (used = read_at(fd, 0, header, sizeof(header))) < 0)
+		SAY_IF(say, "%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", name, strerror(errno));
 	else if (used < HEADER_BYTES)
-	{
-		if (say)
-			SAY("%s is cut short: it has only %ld bytes. Copy it again.\n", name, used);
-	}
-	else if (memcmp(header, "daeh", 4) != 0 || memcmp(header + FOOTER_PLACE, "toof", 4) != 0)
-	{
-		if (say)
-			SAY("%s is no map file of this game (its header does not read). Copy it again.\n", name);
-	}
-	else if (is_other_build(header))
-	{
-		snprintf(build, BUILD_BYTES, "%.31s", (const char *)header + BUILD_PLACE);
-		state = MAP_OTHER_BUILD;
-	}
-	else if (!header_reads(header))
-	{
-		if (say)
-			SAY("%s is no map file of this game, or a damaged one (its header does not read). Copy it again.\n",
-				name);
-	}
-	else if ((unsigned long long)status.st_size < (length = word_at(header + 8)))
-	{
-		if (say)
-			SAY("%s is cut short: %lu of its %lu bytes are there. Copy it again.\n", name,
-				(unsigned long)status.st_size, length);
-	}
-	else
-	{
-		unsigned long wanted = length - HEADER_BYTES < END_BYTES ? length - HEADER_BYTES : END_BYTES;
-		got = read_at(fd, length - wanted, end, wanted);
-		for (i = 0; got > 0 && i < (unsigned long)got && end[i] == 0; i++)
-			;
-		if (got == (long)wanted && (i < wanted || wanted == 0))
-			state = MAP_WHOLE;
-		else if (say && got < 0)
-			SAY("%s cannot be read to its end: %s. Copy it again.\n", name, strerror(errno));
-		else if (say)
-			SAY("%s is not whole: it has its length, but its end is empty, as when a copy breaks off. Copy it "
-				"again.\n", name);
-	}
+		SAY_IF(say, "%s is cut short: it has only %ld bytes. Copy it again.\n", name, used);
+	else if ((state = look_at_header(header, name, say, build)) == MAP_WHOLE)
+		state = look_at_end(fd, (unsigned long long)status.st_size, word_at(header + 8), name, say);
 	if (fd >= 0)
 		close(fd);
+	free(path);
 	return state;
 }
 
@@ -479,89 +481,103 @@ static int look_at_font(const char *fonts, const char *name, const char *table, 
 	return 1;
 }
 
+/* the fonts looked at so far: the tables name most of them more than once */
+struct fonts_seen
+{
+	char names[TABLE_FONTS * 4][FONT_NAME];
+	int count, wrong;
+};
+
+static int is_table_name(const char *name)
+{
+	return (strncmp(name, "font_table", 10) == 0 || strcasecmp(name, "font_table.txt") == 0) && ends_with(name, ".txt");
+}
+
+/* the next name in a font table's text, and the place behind it; 0 at the
+   text's end */
+static int next_font(char **place, char *font)
+{
+	size_t length = 0;
+	while (**place && strchr(" \t\r\n", **place))
+		(*place)++;
+	while ((*place)[length] && !strchr(" \t\r\n", (*place)[length]))
+		length++;
+	snprintf(font, FONT_NAME, "%.*s", (int)length, *place);
+	*place += length;
+	return length != 0;
+}
+
+/* the fonts that a table names, each looked at once; how many it names */
+static int look_at_table(const char *fonts, const char *table, struct fonts_seen *seen)
+{
+	char text[TABLE_BYTES], font[FONT_NAME], *place = text, *path = joined(fonts, table);
+	int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1, count, i;
+	long used = fd >= 0 ? read_at(fd, 0, (unsigned char *)text, sizeof(text) - 1) : 0;
+	if (fd >= 0)
+		close(fd);
+	free(path);
+	text[used > 0 ? used : 0] = 0;
+	for (count = 0; count < TABLE_FONTS && next_font(&place, font); count++)
+	{
+		for (i = 0; i < seen->count && strcasecmp(seen->names[i], font) != 0; i++)
+			;
+		if (i < seen->count)
+			continue;
+		if (seen->count < (int)(sizeof(seen->names) / sizeof(seen->names[0])))
+			strcpy(seen->names[seen->count++], font);
+		seen->wrong += look_at_font(fonts, font, table, seen->wrong < NAMED_FILES);
+	}
+	return count;
+}
+
+/* a fonts folder that opens; how many things are wrong */
+static int look_into_fonts(const char *fonts)
+{
+	struct fonts_seen seen = {.count = 0};
+	int files = 0, main_table = 0;
+	DIR *directory = opendir(fonts);
+	struct dirent *entry;
+	while (directory && (entry = readdir(directory)) != NULL)
+	{
+		int named;
+		if (entry->d_name[0] == '.')
+			continue;
+		files++;
+		if (!is_table_name(entry->d_name))
+			continue;
+		named = look_at_table(fonts, entry->d_name, &seen);
+		if (strcasecmp(entry->d_name, "font_table.txt") == 0)
+			main_table = named > 0 ? 1 : -1;
+	}
+	if (directory)
+		closedir(directory);
+	if (seen.wrong > NAMED_FILES)
+		SAY("and %d more fonts like these.\n", seen.wrong - NAMED_FILES);
+	if (main_table > 0)
+		return seen.wrong;
+	if (!files)
+		SAY("%s is empty: the game has no text without its fonts. Copy the whole fonts folder there.\n", fonts);
+	else
+		SAY("font_table.txt %s %s: the game has no text without it. Copy the whole fonts folder there.\n",
+			main_table ? "names no font in" : "is missing from", fonts);
+	return seen.wrong + 1;
+}
+
 /* the fonts folder, as the maps folder names it; returns how many things
    are wrong */
 static int look_at_fonts(const char *maps, const char *name)
 {
-	/* the fonts looked at: the tables name most of them more than once */
-	char seen[TABLE_FONTS * 4][FONT_NAME];
-	int seen_count = 0, files = 0, main_table = 0, wrong = 0;
-	DIR *directory;
-	struct dirent *entry;
 	char *fonts = joined(maps, name);
-	int error = fonts ? why_closed(fonts) : 0;
+	int error = fonts ? why_closed(fonts) : 0, wrong = 1;
 	if (!fonts)
 		return 0;
-	if (error)
-	{
-		if (is_other(fonts))
-			SAY("%s is a file, not the folder of the game's fonts: the game has no text without them. Copy the "
-				"whole fonts folder there.\n", fonts);
-		else
-			say_closed(fonts, error);
-		free(fonts);
-		return 1;
-	}
-	directory = opendir(fonts);
-	while (directory && (entry = readdir(directory)) != NULL)
-	{
-		char text[TABLE_BYTES], *place = text;
-		char *path;
-		long used = -1;
-		int fd, count = 0;
-		if (entry->d_name[0] == '.')
-			continue;
-		files++;
-		if (strncmp(entry->d_name, "font_table", 10) != 0 && strcasecmp(entry->d_name, "font_table.txt") != 0)
-			continue;
-		if (!ends_with(entry->d_name, ".txt") || (path = joined(fonts, entry->d_name)) == NULL)
-			continue;
-		fd = open(path, O_RDONLY | O_CLOEXEC);
-		if (fd >= 0)
-		{
-			used = read_at(fd, 0, (unsigned char *)text, sizeof(text) - 1);
-			close(fd);
-		}
-		free(path);
-		text[used > 0 ? used : 0] = 0;
-		while (count < TABLE_FONTS)
-		{
-			char font[FONT_NAME];
-			size_t length = 0;
-			int i;
-			while (*place && strchr(" \t\r\n", *place))
-				place++;
-			while (place[length] && !strchr(" \t\r\n", place[length]))
-				length++;
-			if (!length)
-				break;
-			snprintf(font, sizeof(font), "%.*s", (int)length, place);
-			place += length;
-			count++;
-			for (i = 0; i < seen_count && strcasecmp(seen[i], font) != 0; i++)
-				;
-			if (i < seen_count)
-				continue;
-			if (seen_count < (int)(sizeof(seen) / sizeof(seen[0])))
-				strcpy(seen[seen_count++], font);
-			wrong += look_at_font(fonts, font, entry->d_name, wrong < NAMED_FILES);
-		}
-		if (strcasecmp(entry->d_name, "font_table.txt") == 0)
-			main_table = count > 0 ? 1 : -1;
-	}
-	if (directory)
-		closedir(directory);
-	if (wrong > NAMED_FILES)
-		SAY("and %d more fonts like these.\n", wrong - NAMED_FILES);
-	if (main_table <= 0)
-	{
-		if (!files)
-			SAY("%s is empty: the game has no text without its fonts. Copy the whole fonts folder there.\n", fonts);
-		else
-			SAY("font_table.txt %s %s: the game has no text without it. Copy the whole fonts folder there.\n",
-				main_table ? "names no font in" : "is missing from", fonts);
-		wrong++;
-	}
+	if (!error)
+		wrong = look_into_fonts(fonts);
+	else if (is_other(fonts))
+		SAY("%s is a file, not the folder of the game's fonts: the game has no text without them. Copy the "
+			"whole fonts folder there.\n", fonts);
+	else
+		say_closed(fonts, error);
 	free(fonts);
 	return wrong;
 }
@@ -572,98 +588,144 @@ static unsigned long seconds_now(void)
 	return clock_gettime(CLOCK_MONOTONIC, &now) == 0 ? (unsigned long)now.tv_sec : 0;
 }
 
+/* what a maps folder holds, and what was found in it */
+struct maps_seen
+{
+	int files, levels;            /* the map files; those of levels among them */
+	unsigned char have[NEEDED];   /* which of the files that the menus need */
+	char fonts[FONT_NAME];        /* the fonts folder's name as it is written there, or "" */
+	int looked, faulty, others;   /* the files looked at; faulty ones; ones of another build, and the first of those: */
+	char other_name[256], other_build[BUILD_BYTES];
+	unsigned long began, took;    /* the look's seconds */
+	int slow;                     /* it ended before the last file */
+};
+
+/* the place of a map file among those that the menus need, or NEEDED */
+static size_t needed_place(const char *name)
+{
+	size_t i;
+	for (i = 0; i < NEEDED && strcasecmp(name, needed[i].name) != 0; i++)
+		;
+	return i;
+}
+
+/* what is there, by the names alone; -1 when the folder does not open */
+static int list_maps(const char *maps, struct maps_seen *seen)
+{
+	DIR *directory = opendir(maps);
+	struct dirent *entry;
+	if (!directory)
+		return -1;
+	while ((entry = readdir(directory)) != NULL)
+	{
+		size_t place = needed_place(entry->d_name);
+		if (strcasecmp(entry->d_name, "fonts") == 0)
+			snprintf(seen->fonts, sizeof(seen->fonts), "%.63s", entry->d_name);
+		if (!is_map_name(entry->d_name))
+			continue;
+		seen->files++;
+		if (place < NEEDED)
+			seen->have[place] = 1;
+		else
+			seen->levels++;
+	}
+	closedir(directory);
+	return 0;
+}
+
+/* looks at the files that the menus need, or at the others, until it takes too
+   long; -1 when the folder does not open */
+static int look_through(const char *maps, int menus, struct maps_seen *seen)
+{
+	DIR *directory = opendir(maps);
+	struct dirent *entry;
+	if (!directory)
+		return -1;
+	while (!seen->slow && (entry = readdir(directory)) != NULL)
+	{
+		enum map_state state;
+		char build[BUILD_BYTES];
+		if (!is_map_name(entry->d_name) || menus != (needed_place(entry->d_name) < NEEDED))
+			continue;
+		state = look_at_map(maps, entry->d_name, seen->faulty < NAMED_FILES, build);
+		seen->looked++;
+		seen->faulty += state == MAP_FAULTY;
+		if (state == MAP_OTHER_BUILD && seen->others++ == 0)
+		{
+			snprintf(seen->other_name, sizeof(seen->other_name), "%.255s", entry->d_name);
+			strcpy(seen->other_build, build);
+		}
+		seen->took = seconds_now() - seen->began;
+		seen->slow = seen->took > LOOK_SECONDS && seen->looked < seen->files;
+	}
+	closedir(directory);
+	return 0;
+}
+
+/* the lines on the files looked at, beside each faulty one's own */
+static void say_looked(const struct maps_seen *seen)
+{
+	if (seen->faulty > NAMED_FILES)
+		SAY("and %d more map files like these.\n", seen->faulty - NAMED_FILES);
+	if (seen->others == 1)
+		SAY("%s is of another build of the game (%s): this program loads only the maps of build %s, the Xbox "
+			"disc's. Use the one of your own copy of that disc.\n", seen->other_name, seen->other_build, game_build);
+	else if (seen->others)
+		SAY("%d of the %d map files (%s and others) are of another build of the game (%s): this program loads only "
+			"the maps of build %s, the Xbox disc's. Use the maps folder of your own copy of that disc.\n", seen->others,
+			seen->files, seen->other_name, seen->other_build, game_build);
+	if (seen->slow)
+		SAY("only %d of the %d map files were looked at: they come slowly (%lu s so far). The game reads them all "
+			"the time, so have the whole folder kept on this PC (a synced folder may fetch a file only as it is "
+			"read).\n", seen->looked, seen->files, seen->took);
+}
+
+/* the lines on what is not there; how many */
+static int say_missing(const char *maps, const struct maps_seen *seen)
+{
+	size_t i;
+	int missing = 0;
+	if (!seen->files)
+	{
+		SAY("there is no map file in %s. Copy the whole maps folder of your own copy of the game there.\n", maps);
+		missing++;
+	}
+	for (i = 0; seen->files && i < NEEDED; i++)
+		if (!seen->have[i])
+		{
+			SAY("%s is missing from %s: %s. Copy it there.\n", needed[i].name, maps, needed[i].why);
+			missing++;
+		}
+	if (seen->files && !seen->levels)
+	{
+		SAY("there is no level's map in %s: the menus work without one, and no game can start. Copy the whole maps "
+			"folder there.\n", maps);
+		missing++;
+	}
+	if (!seen->fonts[0])
+	{
+		SAY("the fonts folder is missing from %s: the game has no text without it. Copy it there.\n", maps);
+		missing++;
+	}
+	return missing;
+}
+
 /* the maps folder's files, each line above; returns how many things are
    wrong */
 static int look_at_maps(const char *maps)
 {
-	struct dirent *entry;
-	int wrong = 0, faulty = 0, others = 0, files = 0, looked = 0, slow = 0, pass;
-	char fonts[FONT_NAME] = "", other_name[256] = "", other_build[BUILD_BYTES] = "";
-	unsigned char have[NEEDED] = {0};
-	unsigned long began = seconds_now(), took = 0;
-	size_t i, levels = 0;
-	/* first what is there, then the files the menus need, then the rest */
-	for (pass = 0; pass < 3 && !slow; pass++)
+	struct maps_seen seen = {.began = seconds_now()};
+	int wrong;
+	if (list_maps(maps, &seen) != 0 || look_through(maps, 1, &seen) != 0 || look_through(maps, 0, &seen) != 0)
 	{
-		DIR *directory = opendir(maps);
-		if (!directory)
-		{
-			say_closed(maps, errno);
-			return wrong + 1;
-		}
-		while (!slow && (entry = readdir(directory)) != NULL)
-		{
-			enum map_state state;
-			char build[BUILD_BYTES];
-			if (pass == 0 && strcasecmp(entry->d_name, "fonts") == 0)
-				snprintf(fonts, sizeof(fonts), "%.63s", entry->d_name);
-			if (!is_map_name(entry->d_name))
-				continue;
-			for (i = 0; i < NEEDED && strcasecmp(entry->d_name, needed[i].name) != 0; i++)
-				;
-			if (pass == 0)
-			{
-				files++;
-				if (i < NEEDED)
-					have[i] = 1;
-				else
-					levels++;
-				continue;
-			}
-			if ((pass == 1) != (i < NEEDED))
-				continue;
-			state = look_at_map(maps, entry->d_name, faulty < NAMED_FILES, build);
-			looked++;
-			if (state == MAP_FAULTY)
-				faulty++;
-			if (state == MAP_OTHER_BUILD && others++ == 0)
-			{
-				snprintf(other_name, sizeof(other_name), "%.255s", entry->d_name);
-				strcpy(other_build, build);
-			}
-			took = seconds_now() - began;
-			slow = took > LOOK_SECONDS && looked < files;
-		}
-		closedir(directory);
+		say_closed(maps, errno);
+		return 1;
 	}
-	if (faulty > NAMED_FILES)
-		SAY("and %d more map files like these.\n", faulty - NAMED_FILES);
-	if (others == 1)
-		SAY("%s is of another build of the game (%s): this program loads only the maps of build %s, the Xbox "
-			"disc's. Use the one of your own copy of that disc.\n", other_name, other_build, game_build);
-	else if (others)
-		SAY("%d of the %d map files (%s and others) are of another build of the game (%s): this program loads only "
-			"the maps of build %s, the Xbox disc's. Use the maps folder of your own copy of that disc.\n", others,
-			files, other_name, other_build, game_build);
-	if (slow)
-		SAY("only %d of the %d map files were looked at: they come slowly (%lu s so far). The game reads them all "
-			"the time, so have the whole folder kept on this PC (a synced folder may fetch a file only as it is "
-			"read).\n", looked, files, took);
-	if (!files)
-	{
-		SAY("there is no map file in %s. Copy the whole maps folder of your own copy of the game there.\n", maps);
-		wrong++;
-	}
-	for (i = 0; files && i < NEEDED; i++)
-		if (!have[i])
-		{
-			SAY("%s is missing from %s: %s. Copy it there.\n", needed[i].name, maps, needed[i].why);
-			wrong++;
-		}
-	if (files && !levels)
-	{
-		SAY("there is no level's map in %s: the menus work without one, and no game can start. Copy the whole maps "
-			"folder there.\n", maps);
-		wrong++;
-	}
-	if (!fonts[0])
-	{
-		SAY("the fonts folder is missing from %s: the game has no text without it. Copy it there.\n", maps);
-		wrong++;
-	}
-	else if (!slow)
-		wrong += look_at_fonts(maps, fonts);
-	return wrong + faulty + (others != 0) + slow;
+	say_looked(&seen);
+	wrong = say_missing(maps, &seen) + seen.faulty + (seen.others != 0) + seen.slow;
+	if (seen.fonts[0] && !seen.slow)
+		wrong += look_at_fonts(maps, seen.fonts);
+	return wrong;
 }
 
 /* The name without the quotation marks and spaces at its ends (a setting

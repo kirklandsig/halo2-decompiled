@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_target.h"
 
 /* ---- the headers the device creates ---- */
 

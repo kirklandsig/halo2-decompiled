@@ -8,7 +8,7 @@ import tempfile
 
 from winplay import wine
 from winplay.paths import ROOT
-from winplay.tests.support import scratch
+from winplay.tests.support import scratch_folder
 
 
 # a stand-in for port/link.py --windows: it empties the tag's windows
@@ -432,7 +432,8 @@ class Stage:
     what a harness run needs to be pointed at them."""
 
     def __init__(self):
-        self.dir = scratch()
+        self.folder = scratch_folder()
+        self.dir = self.folder.name
         self.out = os.path.join(self.dir, "winplay")
         self.port_out = os.path.join(self.dir, "port")
         self.link = os.path.join(self.dir, "fake_link.py")
@@ -467,6 +468,11 @@ class Stage:
                 "--prefix", self.prefix, "--letters", os.path.join(self.dir, "letters.tsv"),
                 "--seconds", "2", "--grace", "30"] + list(more)
 
+    def link_calls(self):
+        """The options of each call of the stand-in link."""
+        with open(self.calls) as f:
+            return f.read().splitlines()
+
     def seen_runs(self):
         with open(self.seen) as f:
             return [json.loads(line) for line in f if line.strip()]
@@ -486,5 +492,5 @@ class Stage:
         self.close()
 
     def close(self):
-        shutil.rmtree(self.dir, ignore_errors=True)
+        self.folder.cleanup()
         shutil.rmtree(self.prefix_home, ignore_errors=True)

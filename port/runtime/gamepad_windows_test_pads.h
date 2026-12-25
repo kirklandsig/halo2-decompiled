@@ -24,7 +24,9 @@ enum
 	FAKE_LIST_SWITCH_1 = 256,
 	FAKE_LIST_SWITCH_2 = 512,
 	/* two pads of other makers and a wheel, for the joystick calls */
-	FAKE_LIST_OTHER_MAKERS = 1024
+	FAKE_LIST_OTHER_MAKERS = 1024,
+	/* the first of the halves in port_fake_switch_pads, the others' bits behind it */
+	FAKE_LIST_HALF_1 = 2048
 };
 
 /* the axes and the direction pad a joystick has, as the joystick calls say it
@@ -69,7 +71,14 @@ struct fake_report_pad
 	volatile long taken_back;
 };
 
-/* a Switch Pro Controller of the stand-in's */
+/* the pads of port_fake_switch_pads: two Switch Pro Controllers, two left and
+   two right halves of a gamepad, and the two sides of the charging grip */
+enum
+{
+	FAKE_HALF_LEFT = 2, FAKE_HALF_RIGHT, FAKE_HALF_LEFT_2, FAKE_HALF_RIGHT_2, FAKE_GRIP_SIDE, FAKE_GRIP_SIDE_2,
+	FAKE_SWITCH_PADS
+};
+
 struct fake_switch_pad
 {
 	/* set by the test */
@@ -77,6 +86,8 @@ struct fake_switch_pad
 	volatile long wireless;        /* it has no cable: short reports at first, each for a change */
 	volatile long mute;            /* it answers nothing */
 	volatile long out_kept;        /* another program lets nobody write to it */
+	volatile long quiet;           /* it is out of reach: nothing comes from it, and nobody has said that it is gone */
+	volatile long sits;            /* 1: it is a left half, 2: a right one, more: something else in the grip; 0: a whole pad */
 	volatile unsigned char keys[3]; /* the bytes of its full report */
 	volatile unsigned short place[4]; /* the sticks: 12 bits each, right and up positive */
 	volatile unsigned char makers[18], players[22]; /* what it was measured to be */

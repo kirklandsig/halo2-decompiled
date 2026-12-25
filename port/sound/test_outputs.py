@@ -128,6 +128,7 @@ def linux_outputs(bench, check):
     for kind in bench.outputs:
         mixer_through(bench, check, kind)
         short_runs(runs, kind)
+    six_on_two_speakers(runs, "alsa")
     auto_takes(runs, "pulse")
     auto_takes(runs, "alsa", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY)
     auto_takes(runs, "alsa", SOUND_STAND_IN_REFUSE="pulse")
@@ -138,6 +139,9 @@ def linux_outputs(bench, check):
     run = runs.run("nowhere", "burst", "480")
     check("an output that does not exist", [] if run.stderr == [
         "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"]
+          else ["said " + " | ".join(run.stderr)])
+    run = runs.run("off", "burst", "480")
+    check("the setting \"off\": silence, and nothing to say", [] if not run.stderr and run.value("ACTIVE") == ["0"]
           else ["said " + " | ".join(run.stderr)])
     for text, ms in QUEUE_SETTINGS:
         check(*queue_setting(runs.run("alsa", "burst", SETTING_FRAMES, HALO2_PORT_SOUND_QUEUE_MS=text,
@@ -203,7 +207,7 @@ def windows_outputs(bench, check):
             problems.append(f"calls {run.plain_calls()}")
         check(f"windows: the mixer's {name} {'at its own pace' if pace else 'at once'} ({len(wanted) // 4} frames)", problems)
     short_runs(runs, "windows")
-    six_on_two_speakers(runs)
+    six_on_two_speakers(runs, "windows")
     auto_takes(runs, "windows")
     auto_takes(runs, "silence", HALO2_PORT_SOUND_WINDOWS_LIBRARY=NO_LIBRARY)
     # the library's own thread is still in its code after the close: the output keeps the library loaded
@@ -219,21 +223,20 @@ def windows_outputs(bench, check):
     return rest
 
 
-def six_on_two_speakers(runs):
-    """Six speakers asked for on a device of two: the front pair, with the centre and the rear on their sides"""
-    run = runs.run("windows", "six", "9600", SOUND_STAND_IN_REFUSE="six", SOUND_STAND_IN_APPEND="1",
-                   HALO2_PORT_SOUND_CHANNELS="6")
+def six_on_two_speakers(runs, kind):
+    """Six speakers asked for on a device of two: the front pair, with the others as loud as in the stereo mix"""
+    run = runs.run(kind, "six", "9600", SOUND_STAND_IN_REFUSE="six", SOUND_STAND_IN_APPEND="1", HALO2_PORT_SOUND_CHANNELS="6")
 
     def folded(i):
         front = (i % 7000 if i % 100 else 20000, -(i % 5000))
         rear = 5 * i % 3000 - 1500 if i % 100 else 32000
-        added = (3 * i % 4000 + rear) * 181
-        added = abs(added) // 256 * (1 if added >= 0 else -1)
-        return [max(-32768, min(32767, side + added)) for side in front]
+        others = int(((3 * i % 4000 + rear) * 181 + 12345 * 128) / 256)
+        return [max(-32768, min(32767, side + others)) for side in front]
     wanted = struct.pack("<19200h", *(value for i in range(9600) for value in folded(i)))
-    runs.check("windows: six channels refused: played as two, the centre and the rear on their sides",
-               [] if run.data == wanted and "sound: windows output: the device takes no six channels, playing them as two" in
-               run.stderr else [f"{len(run.data) // 4} frames, said " + " | ".join(run.stderr)])
+    said = f"sound: {kind} output: the device takes no six channels, playing them as two"
+    runs.check(f"{kind}: six channels refused: played as two, with the centre, the rear and the low frequency",
+               [] if run.data == wanted and said in run.stderr else
+               [f"{len(run.data) // 4} frames, said " + " | ".join(run.stderr)])
 
 
 def wine_devices(runs):

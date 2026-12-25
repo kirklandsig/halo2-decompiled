@@ -229,7 +229,7 @@ class SharedScreens:
             reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if on else watches.MENU_STATE}
             if not on:
                 reads.update({watches.MENU_READS[8]: self.screen, watches.MENU_READS[9]: focus})
-            self.d.menus(self.sec, 300 + int(self.sec * 30), reads)
+            self.d.press_menus(self.sec, 300 + int(self.sec * 30), reads)
         return self
 
     def through(self):

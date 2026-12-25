@@ -1,8 +1,5 @@
-/* port/graphics/faults_test.cpp: the eleven faults a review of the software
-   drawing's three files found, a part for each, one for coordinates that are no numbers (the
-   black floor of the campaign's fourth level) and one for memory changed
-   while queued draws still use it. The program's one word names the part; test.py runs the
-   parts side by side, most on the drawing backend too.
+/* port/graphics/faults_test.cpp: places in the drawing where a rule is easily broken and hardly seen, a part for
+   each. The program's one word names the part; test.py runs the parts side by side, most on the drawing backend too.
 
    filter   a filter of 3 weighs four texels where a texture is magnified
    kill     alpha kill leaves a pixel whose texel has an alpha of 0

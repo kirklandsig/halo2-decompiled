@@ -130,6 +130,15 @@ static void pass(struct sound_filter *f, const struct sound_pair *samples, unsig
     }
 }
 
+static void settle(struct sound_filter *f)
+{
+    for (unsigned ch = 0; ch < 2; ++ch)
+        for (unsigned stage = 0; stage < f->stages; ++stage) {
+            sound_settle(&f->section[ch][stage].y1);
+            sound_settle(&f->section[ch][stage].y2);
+        }
+}
+
 static void run(struct sound_filter *f, struct sound_pair *samples, unsigned frames)
 {
     for (unsigned stage = 0; stage < f->stages; ++stage) {
@@ -138,6 +147,7 @@ static void run(struct sound_filter *f, struct sound_pair *samples, unsigned fra
             samples[i].right = evaluate(&f->section[1][stage], samples[i].right);
         }
     }
+    settle(f);
 }
 
 void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels,
@@ -180,6 +190,8 @@ void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *sec
             b[i].right = evaluate(sr, b[i].right);
         }
     }
+    settle(first);
+    settle(second);
 }
 
 int sound_filter_tail(const struct sound_filter *filter)

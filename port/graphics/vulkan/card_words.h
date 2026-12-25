@@ -8,6 +8,7 @@
 
 /* the groups a number of pixels takes */
 #define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + PORT_SHADER_WORDS_GROUP - 1) / PORT_SHADER_WORDS_GROUP)
+#define PORT_VK_WORDS_GROUPS_MOST 65535u   /* what every card runs at once: an image of more goes through the memory */
 
 /* the pipeline, its layout and set, and the buffer, made the first time
    (1 ready, -1 none: the way through the memory is kept) */
@@ -227,6 +228,6 @@ static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 /* the shader, and the buffer's room for a depth image */
 static int port_vk_depth_words_ready(struct port_vulkan_image const *held)
 {
-	return port_vk_words_ready() &&
-		port_vk_words_room((VkDeviceSize)PORT_VK_WORDS_GROUPS(held->width * held->height) * 144 * 4);
+	uint32_t const groups = PORT_VK_WORDS_GROUPS(held->width * held->height);
+	return groups <= PORT_VK_WORDS_GROUPS_MOST && port_vk_words_ready() && port_vk_words_room((VkDeviceSize)groups * 144 * 4);
 }

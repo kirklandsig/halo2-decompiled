@@ -16,8 +16,9 @@
    CLOCK_THREAD (on Linux, the device's clock thread's processor
    time in microseconds and its wakes, or "none"), CPU_US and WALL_US (the
    process's processor time, on Linux, and the run's length), then DONE.
-   "rooms" (Linux) gives the device's two rooms (reverb.c), programmed as
-   the game programs its two listener environments, 2 s of sound and then
+   "rooms HIGHS RATIO" (Linux) gives the device's two rooms (reverb.c),
+   programmed as the game programs its two listener environments, with that
+   level of the highs and that ratio of their decay, 2 s of sound and then
    30 s of none, block by block as the mixer does, and prints ROOMS: the
    processor time a frame (ns) while sound goes in and over the last 10 s,
    the frames of the last 10 s that are not exactly zero, and the length
@@ -281,7 +282,7 @@ static uint64_t thread_ns(void)
     return (uint64_t)now.tv_sec * 1000000000u + (unsigned long)now.tv_nsec;
 }
 
-static int rooms(void)
+static int rooms(LONG room_highs, float decay_highs)
 {
     struct sound_image *image = calloc(1, sizeof(*image));
     if (!image)
@@ -292,9 +293,9 @@ static int rooms(void)
         port_dsi3dl2reverb *r = &d->I3DL2Reverb;
         d->effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
         r->lRoom = -1000;
-        r->lRoomHF = -300;
+        r->lRoomHF = room_highs;
         r->flDecayTime = effect == 9 ? 1.0f : 0.8f;
-        r->flDecayHFRatio = 0.83f;
+        r->flDecayHFRatio = decay_highs;
         r->lReflections = -2602;
         r->flReflectionsDelay = 0.007f;
         r->lReverb = 200;
@@ -351,8 +352,8 @@ int main(int argc, char **argv)
         if (code)
             return code;
 #ifdef __linux__
-    } else if (argc == 2 && !strcmp(argv[1], "rooms")) {
-        int code = rooms();
+    } else if (argc == 4 && !strcmp(argv[1], "rooms")) {
+        int code = rooms(strtol(argv[2], NULL, 10), (float)atof(argv[3]));
         if (code)
             return code;
     } else if (argc == 2 && !strcmp(argv[1], "jump")) {

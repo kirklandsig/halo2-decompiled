@@ -1,0 +1,203 @@
+"""The pictures two programs drew of one screen, and what the frames of a press were spent on."""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+import pictures
+from runner import MENUS, ROOT
+from runner.linux_program import image_data_symbols
+from runner.press_times import (
+    FrameWatcher, frame_lines, linux_counter, press_frames, read_parts, read_samples, timed_presses,
+    windows_counter, write_samples)
+from runner.screens import WINDOWS
+from tests.common import check, not_built, scratch_root, written
+
+
+def draw_picture(path, lines, shift=0, width=160, height=120):
+    """A 32-bit picture as the graphics device writes one (its rows bottom up): a backdrop that slopes, moved by SHIFT,
+    and at each (row, column, marks) of LINES a line of writing, a bright stroke for each '#'."""
+    rows = [bytearray((40 + (x + shift) % 64 // 2,) * 3 + (0,)) for y in range(height) for x in range(width)]
+    for y, x, marks in lines:
+        for i, c in enumerate(marks):
+            if c == "#":
+                for down in range(6):
+                    rows[(y + down) * width + x + i] = bytearray((230, 220, 210, 0))
+    data = b"".join(b"".join(bytes(p) for p in rows[y * width:(y + 1) * width]) for y in reversed(range(height)))
+    with open(path, "wb") as f:
+        f.write(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(data), 0, 54, 40, width, height, 1, 32, 0, len(data),
+                                    0, 0, 0, 0) + data)
+
+
+@check
+def pictures_of_the_same_screen_are_compared_by_their_writing():
+    """Two pictures of a screen whose backdrop has moved are the same; one with a row of its writing gone, or cut off,
+    is different, and so is one whose row has moved, each on the side it should be; a screen only one run has is named;
+    and the pairs go side by side on the sheets."""
+    text = [(10, 20, "#      " * 8), (30, 20, "#       " * 9), (90, 60, "#        " * 7)]
+    # (thin dashes that run across the backdrop are no writing)
+    dark, dashes = [0] * 160, [200 * (x // 4 % 3 == 0) for x in range(160)]
+    marks = pictures.writing([dark] * 5 + [dashes] * 2 + [dark] * 5 + [[200 * (x % 9 == 4) for x in range(160)]] * 7)
+    assert not any(marks[:12]) and all(marks[12:]), marks
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        a, b, sheets = (os.path.join(d, n) for n in ("a", "b", "sheets"))
+        os.makedirs(a)
+        os.makedirs(b)
+        for name, lines in (("p-one-010-0x6", text), ("p-one-012-0x13", text[:2]), ("p-one-014-0xe", text),
+                            ("p-one-016-0xd", text), ("p-one-018-0x9", text)):
+            draw_picture(os.path.join(a, name + ".bmp"), lines)
+        for name, lines in (("p-one-010-0x6", text), ("p-one-012-0x13", text), ("p-one-014-0xe", text[:2]),
+                            ("p-one-016-0xd", text[:1] + [(38, 20, text[1][2])] + text[2:]), ("p-one-020-0x7", text)):
+            draw_picture(os.path.join(b, name + ".bmp"), lines, shift=9)
+        p = subprocess.run([sys.executable, os.path.join(MENUS, "pictures.py"), a, b, "--sheets", sheets], cwd=ROOT,
+                           capture_output=True, text=True, timeout=60)
+        assert p.returncode == 1, p.stdout + p.stderr
+        rows = dict((line.split()[0], line) for line in p.stdout.splitlines() if line.startswith("0x"))
+        got = dict((k, (float(v.split()[3]), float(v.split()[4]), v.endswith("DIFFERENT"))) for k, v in rows.items())
+        assert got["0x6"] == (0.0, 0.0, False), got
+        assert got["0x13"][0] == 0 and got["0x13"][1] == 1 and got["0x13"][2], got
+        assert got["0xe"][0] == 1 and got["0xe"][1] == 0 and got["0xe"][2], got
+        assert got["0xd"][0] > 0.5 and got["0xd"][1] > 0.5 and got["0xd"][2], got
+        assert "only the first run has a picture of: 0x9" in p.stdout, p.stdout
+        assert "only the second run has a picture of: 0x7" in p.stdout, p.stdout
+        assert "4 screens compared, 4 pairs of pictures, 3 of them different" in p.stdout, p.stdout
+        assert "different in every pair: 0xd (1 of 1), 0xe (1 of 1), 0x13 (1 of 1)" in p.stdout, p.stdout
+        assert os.listdir(sheets) == ["sheet-001.png"], os.listdir(sheets)
+        # no more than three pairs a screen, from different paths first
+        for path in ("q", "r", "s"):
+            for folder in (a, b):
+                for line in (1, 2):
+                    shutil.copy(os.path.join(a, "p-one-010-0x6.bmp"), os.path.join(folder, "%s-%03d-0x6.bmp" % (path,
+                                                                                                             line)))
+        chosen = pictures.pairs_by_screen(a, b)[0]
+        assert [name for name, _, _ in chosen[6]] == ["p-one line 10", "q line 1", "r line 1"], chosen[6]
+
+
+def made_up_frames(places, frame=0.05, cpu=0.2):
+    """A Watcher's samples of a menu at a frame each FRAME seconds from second 0 and frame 100 on: PLACES gives for each
+    frame (topmost screen, moves, opening ms, going ms)."""
+    return [(round(i * frame, 4), 100 + i, int(1000 * i * frame), i * cpu, i * 0.01, i * 0.002, i * 4096, 0,
+             top, int(opens + goes > 0), opens, goes) for i, (top, opens, goes) in enumerate(places)]
+
+
+@check
+def the_frames_of_a_press_are_counted_to_its_finished_screen():
+    """Frames with a known answer: a screen that goes for four frames while the next one opens for six, a move of the
+    focus on a screen that stays, a screen that comes and goes by itself before the one the next press finds, and
+    presses with nothing to count."""
+    still, new, between = (0x6, 0, 0), (0x13, 0, 0), (0xb6, 0, 0)
+    opening = [(0x13, 320, 250)] * 4 + [(0x13, 320, 0)] * 2
+    samples = made_up_frames([still] * 10 + opening + [new] * 10)
+    parts = dict((n, {"us": 0.05, "game": 0.004, "wait": 0.04, "vertex": 0.001, "pace": 0.005, "draws": 9.0})
+                 for n in range(101, 130))
+    # pressed in frame 107, read in frame 109, moving from 110 to 115: finished with frame 117
+    got = press_frames(samples, parts, 0.36, 0.46, 0.51, 0x13, 1.2)
+    assert (got["frames"], got["to read"], got["moves"], got["opens"], got["goes"]) == (10, 2, 6, 320, 250), got
+    assert abs(got["seconds"] - 0.49) < 0.001 and abs(got["cpu"] - 2.0) < 0.001 and abs(got["run"] - 0.1) < 0.001, got
+    drawing = got["drawing"]
+    assert abs(drawing["wait"] - 0.4) < 0.001 and "draws" not in drawing and "us" not in drawing, got
+    assert abs(got["game"] - 0.04) < 0.001 and abs(got["pace"] - 0.05) < 0.001 and got["bytes"] == 40960, got
+    # the focus moves on a screen that stays: the runner's own look says when
+    got = press_frames(made_up_frames([still] * 20), {}, 0.36, 0.41, 0.41, 0x6, 0.9)
+    assert (got["frames"], got["to read"], got["moves"], got["drawing"]) == (2, 1, 0, {}), got
+    # a screen of its own in between: the one the next press finds is the finished one
+    twice = made_up_frames([still] * 5 + [(0xb6, 250, 0)] * 3 + [between] * 4 + [(0x13, 0, 250)] * 3 + [new] * 5)
+    got = press_frames(twice, {}, 0.16, 0.21, 0.26, 0x13, 0.99)
+    assert (got["frames"], got["moves"], got["opens"], got["goes"]) == (13, 6, 250, 250), got
+    # never at rest before the next press; and a press from before the first sample
+    assert press_frames(samples, {}, 0.36, 0.46, 0.51, 0x13, 0.7) is None
+    assert press_frames(samples, {}, -1.0, 0.46, 0.51, 0x13, 1.2) is None
+    # into the rows, and in words; a press that changed nothing has none
+    rows = [{"line": 1, "note": "one", "run second": 0.36, "read": {"second": 0.46, "before": 0.45, "on": 0x6}},
+            {"line": 2, "note": "two", "run second": 1.2, "read": {"second": 1.21, "before": 1.2, "on": 0x13},
+             "top after": 0x13}, {"line": 3, "note": "three", "run second": 1.22, "read": None}]
+    timed_presses(rows, [0.51], samples, parts)
+    assert rows[0]["frames"]["frames"] == 10 and rows[1]["frames"] is None and rows[2]["frames"] is None, rows
+    text = "\n".join(frame_lines(rows))
+    assert "1 presses, median 10 frames" in text and "line 1, one" in text and "80%" in text, text
+    assert frame_lines(rows[1:]) == []
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "x.tsv")
+        write_samples(path, samples)
+        assert read_samples(path) == samples
+        written(path, "frame\tus\tgame\twait\tdraws\n1\t50000\t4000\t40000\t9\n2\t500")
+        assert read_parts(path) == {1: {"us": 0.05, "game": 0.004, "wait": 0.04, "draws": 9 / 1e6}}
+        assert read_parts(path + "-none") == {} and read_samples(path + "-none") == []
+
+
+FRAMES_STAND_IN = """
+/* a program whose memory is laid out as the window manager's: a screen that
+   opens for ten frames, then stands still, one frame each 20 ms */
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+static unsigned char manager[0x700], screen[0x80], old[0x80];
+static unsigned int frames;
+static void put(unsigned char *at, unsigned int value) { memcpy(at, &value, 4); }
+int main(void)
+{
+	struct timespec frame = {0, 20000000};
+	int i;
+	put(manager + 0x40c, (unsigned int)(size_t)screen);
+	put(screen + 0x70, 0x13); put(screen + 0x34, 0); put(screen + 0x54, 320);
+	put(manager + 0x40c + 0x28, (unsigned int)(size_t)old);
+	put(old + 0x70, 0x6); put(old + 0x34, 3); put(old + 0x54, 250);
+	printf("%u %u\\n", (unsigned int)(size_t)manager, (unsigned int)(size_t)&frames);
+	fflush(stdout);
+	for (i = 0; i < 60; i++)
+	{
+		if (i == 10) { put(screen + 0x34, 4); put(manager + 0x40c + 0x28, 0); }
+		put(manager + 0x20, i * 20);
+		nanosleep(&frame, 0);
+		frames++;
+	}
+	return 0;
+}
+"""
+
+
+@check
+def the_frames_are_read_from_a_running_program():
+    """The Watcher on a small 32-bit program: a sample for each frame, the opening and the going screen for as long as
+    they move, and an end by itself when the program ends. Its places in the channels are the source's (clang)."""
+    with tempfile.TemporaryDirectory() as d:
+        src, image = os.path.join(d, "frames.c"), os.path.join(d, "frames")
+        written(src, FRAMES_STAND_IN)
+        p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            not_built("clang", p)
+        game = subprocess.Popen([image], stdout=subprocess.PIPE, text=True)
+        manager, frames = [int(x) for x in game.stdout.readline().split()]
+        watcher = FrameWatcher(game.pid, lambda: {"manager": manager, "frames": (frames, "<I"), "jobs": None},
+                               WINDOWS, time.time(), every=0.002)
+        watcher.start()
+        game.wait(60)
+        watcher.join(10)
+        assert not watcher.is_alive(), "the watcher outlives its program"
+        got = watcher.samples
+        assert len(set(s[1] for s in got)) >= 50 and got[-1][8] == 0x13, got[-3:]
+        moving = [s for s in got if s[9]]
+        assert moving and all(s[8:] == (0x13, 1, 320, 250) for s in moving) and moving[-1][1] in (9, 10), moving[-2:]
+        assert all(b[3] >= a[3] and b[4] >= a[4] for a, b in zip(got, got[1:])), "a processor time that goes back"
+
+
+@check
+def the_devices_count_of_frames_is_found_in_both_programs():
+    """--times reads the graphics device's count of frames where port/linker/ finds it: here in a small Linux program,
+    and in a Windows program's map, that have the device's record under its own name."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        image = os.path.join(d, "device")
+        source = written(image + ".c", "char port_graphics[0x10000];\nint main(void) { return port_graphics[1]; }\n")
+        p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
+        if p.returncode:
+            not_built("clang", p)
+        starts = dict((name, at) for at, name in image_data_symbols(image))["port_graphics"]
+        at, kind = linux_counter(image, d)
+        assert 0 <= at - starts < 0x10000 and kind in ("<I", "<Q"), (at, starts, kind)
+        row = " 0003:00000000       _port_graphics      00500000     device.obj\n"
+        at, kind = windows_counter(written(os.path.join(d, "device.map"), row), d)
+        assert 0 <= at - 0x500000 < 0x10000 and kind in ("<I", "<Q"), (at, kind)

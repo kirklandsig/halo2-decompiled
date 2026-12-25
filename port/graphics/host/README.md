@@ -73,10 +73,9 @@ Each is the public specification's, and each is reported once a kind:
 Three rules are the port's own:
 
 - a shader's sum, product or quotient of floats must be marked as a step of its own, or a driver may
-  join it with the next and the pixels are no longer the software path's (not so in a shader with marks
-  of half precision, the lighter way's, which leaves that to the driver);
-- a shader takes no signed remainder: the specification leaves its answer open where either number is
-  below 0, and phones' drivers give another one than PCs' do;
+  join it with the next (a shader of the lighter way, with marks of half precision, leaves that to it);
+- a shader takes no signed remainder and no plain bound of a float (`FMin`, `FMax`, `FClamp`): their
+  answers below 0 and for no number are left open, and phones' drivers give others than PCs' do;
 - every texture's place in a set bound for drawing holds one, as an older driver looks at them all.
 
 ## Its settings
@@ -98,6 +97,7 @@ Environment variables, set by `test.py` for the runs that want them.
 | **Which cards there are** | |
 | `WATCH_CARDS=a,b` | devices of these kinds, one after another: `other`, `integrated`, `discrete`, `virtual`, `software`; `renamed` is the discrete one under another name, `second` one of another make |
 | `WATCH_CARDS_LOST=a,b`, `WATCH_CARDS_BACK=ms:a,b` | those there once one was lost, and those there so long after |
+| `WATCH_ADDED=a,b` | the layers the loader lists (unset: the host's own) |
 | `WATCH_BROKEN=name` | a card of `WATCH_CARDS` that cannot be opened |
 | **What a card has** | |
 | `WATCH_CARD=name` | a made-up card, as publicly listed of their drivers: `green`, `red`, `blue` answer as the three big makers' usual ones, `power`, `adreno`, `mali` as three phones' (`vulkan_watch_card.c`). A feature asked of one that has it not fails as a driver's does. The host's own device draws behind it |

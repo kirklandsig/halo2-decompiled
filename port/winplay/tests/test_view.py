@@ -135,7 +135,7 @@ def look_world_run(limit=300.0, skip=False, **world):
 def look_by_counts():
     """--look-by counts: the four look tests answered by taps of a few reads, each judged by the level's globals 17 and 18,
     never held on into the next test; the normal path, then walk tries with a turn between two that did not walk; the render
-    view's second view dropped; the counts' watches added, and refused with --pad live."""
+    view's second view dropped."""
     notes = []
     for case in ({}, {"pitch": 20.0, "gap": 1}, {"pitch": 1.5}, {"pitch_at": 40.0}, {"tests_from": 60.0},
                  {"second_view": True}, {"wall": True}, {"pitch": -4.0}, {"scene_until": 40.0, "tests_from": 42.0},
@@ -168,59 +168,55 @@ def look_by_counts():
             # a scene's camera tilting on its own as the taps come does not turn the stick's way over
             assert not a.inverted and not any("the stick's way" in (r.get("way") or "") for r in a.rows), a.rows[:8]
         if case.get("skip"):
-            # --skip-scenes: an A press ends a long scene soon after it can,
-            # and the presses stop once a tap moves the view
+            # --skip-scenes: an A press ends a long scene soon after it can, and the presses stop once a tap moves the view
             assert w.skipped_at is not None and w.skipped_at <= 26.0 and w.passes[0][0] < 60.0, (w.skipped_at, w.passes)
-            assert s["skip presses"] >= 4 and a.control_seen and \
+            assert 4 <= s["skip presses"] <= 2 + int(w.passes[0][0] / look_counts.SKIP_EVERY) and a.control_seen and \
                 not [line for line in w.made_lines if line in w.a_lines], s["skip presses"]
-            assert s["skip presses"] <= 2 + int(w.passes[0][0] / look_counts.SKIP_EVERY), s["skip presses"]
         notes.append("%s: %d taps" % (",".join("%s=%s" % kv for kv in sorted(case.items())) or "plain", len(taps)))
-    # the slots' other bits: the count is the low 16 bits, signed
-    assert memory.short16(-0x10000 + 2) == 2 and memory.short16(0x40400003) == 3 and memory.short16(0xffff) == -1 and \
-        memory.short16(None) is None
-    # a count set back and counted again is one pass
+    return "; ".join(notes)
+
+
+@check
+def look_reads():
+    """What the look tests are judged by: a script global's slot has other bits above the count, which is its low 16, signed;
+    a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree."""
+    for slot, count in ((-0x10000 + 2, 2), (0x40400003, 3), (0xffff, -1), (None, None)):
+        assert memory.short16(slot) == count, (slot, memory.short16(slot))
     a = view.ViewAnswer(0.0, camera=(0, 1), counts=(0, 1))
     for g17, g18 in ((0, 0), (1, 0), (2, 0), (0, 1), (1, 0)):
         a.note_counts([(1.0, [g17, g18])])
     assert [p["way"] for p in a.passes] == ["normal", "normal", "inverted", "normal"], a.passes
-    # the keeper: a cut to a new place is kept once four reads agree on it
-    k = view.ViewKeeper((0, 1))
-    seq = [[1.0, 1.0, 1.0]] * 3 + [[58.0, 1.0, 1.0], [1.1, 1.0, 1.0]] + [[200.0, 1.0, 1.0]] * 5
-    k.update([(i, [p, [0.0, 1.0, 0.0]]) for i, p in enumerate(seq)])
-    assert k.kept == [True] * 3 + [False, True] + [True] * 5 and k.dropped == 1, k.kept
-    # the watches added with --pad follow; refused with --pad live
+    keeper = view.ViewKeeper((0, 1))
+    points = [[1.0, 1.0, 1.0]] * 3 + [[58.0, 1.0, 1.0], [1.1, 1.0, 1.0]] + [[200.0, 1.0, 1.0]] * 5
+    keeper.update([(i, [p, [0.0, 1.0, 0.0]]) for i, p in enumerate(points)])
+    assert keeper.kept == [True] * 3 + [False, True] + [True] * 5 and keeper.dropped == 1, keeper.kept
+
+
+@check
+def look_options():
+    """The counts' watches come with --pad follow and not with --look-by camera; what is refused with --pad live and by the
+    camera; and --device-near, how near the flag the spiral hands over: 6 unless it is given, 0.5 at the least."""
     with Stage() as stage:
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view"),
-                                   stage.env())
-        assert status == 0 and "the look tests by the level's counts" in out, out + err
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
-        assert all(spec in settings["watch"] for spec in look_counts.LOOK_COUNTS) and settings["look_by"] == "counts", \
-            settings
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view",
-                                              "--look-by", "counts"), stage.env())
-        assert status != 0 and "--look-by counts needs --pad follow" in err, err
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
-                                              "--look-by", "camera", "--skip-scenes"), stage.env())
-        assert status != 0 and "--skip-scenes needs --look-by counts" in err, err
-        # --device-near: how near the flag the spiral hands over, kept in
-        # the settings; a distance under 0.5 refused
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
-                                              "--answer-device", "--device-near", "6"), stage.env())
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
-        assert status == 0 and settings["answer_device"]["near"] == 6.0, settings["answer_device"]
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
-                                              "--answer-device", "--device-near", "0.1"), stage.env())
-        assert status != 0 and "--device-near is a distance" in err, err
-        # (6 is the default: the device answer takes over as the walk begins)
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
-                                              "--answer-device"), stage.env())
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
-        assert status == 0 and settings["answer_device"]["near"] == 6.0 == device.DEVICE_NEAR, settings["answer_device"]
-        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
-                                              "--look-by", "camera"), stage.env())
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
-        assert status == 0 and not any(spec in settings["watch"] for spec in look_counts.LOOK_COUNTS), settings
-    return "; ".join(notes)
+        def dry(*options, pad="follow"):
+            return capture(stage.argv("--dry-run", "--no-data", "--pad", pad, "--answer-view", *options), stage.env())
+
+        def settings(*options):
+            status, out, err = dry(*options)
+            assert status == 0, err
+            return json.loads(out.split("settings: ", 1)[1].splitlines()[0]), out
+        for options, by, watched in (((), "counts", True), (("--look-by", "camera"), "camera", False)):
+            got, out = settings(*options)
+            assert got["look_by"] == by and all((spec in got["watch"]) == watched for spec in look_counts.LOOK_COUNTS), got
+            assert ("the look tests by the level's counts" in out) == watched, out
+        for options, near in (((), device.DEVICE_NEAR), (("--device-near", "7"), 7.0)):
+            got, _ = settings("--answer-device", *options)
+            assert got["answer_device"]["near"] == near, got["answer_device"]
+        assert device.DEVICE_NEAR == 6.0
+        for options, pad, why in ((("--look-by", "counts"), "live", "--look-by counts needs --pad follow"),
+                                  (("--look-by", "camera", "--skip-scenes"), "follow", "--skip-scenes needs --look-by counts"),
+                                  (("--answer-device", "--device-near", "0.1"), "follow", "--device-near is a distance")):
+            status, _, err = dry(*options, pad=pad)
+            assert status != 0 and why in err, (options, err)
 
 
 class RevertWorld(LookWorld):
@@ -233,14 +229,14 @@ class RevertWorld(LookWorld):
         LookWorld.__init__(self, start, **world)
         self.start_eye = list(start)
         self.revert_at, self.level_start, self.hold, self.other = revert_at, level_start, hold, other
-        self.ticks, self.count, self.held_reads, self.reverted_at = 500, 7, 0, None
+        self.ticks, self.count, self.held_reads = 500, 7, 0
 
     def read(self):
         LookWorld.read(self)
         if self.level_start is not None and self.t >= self.level_start:
             self.level_start, self.ticks = None, 0
         if self.revert_at is not None and self.t >= self.revert_at:
-            self.revert_at, self.reverted_at, self.ticks, self.held_reads = None, self.t, 7, self.hold
+            self.revert_at, self.ticks, self.held_reads = None, 7, self.hold
             self.eye, self.pitch, self.yaw = list(self.start_eye), 0.0, 0.0
             if self.other:
                 self.count = 52

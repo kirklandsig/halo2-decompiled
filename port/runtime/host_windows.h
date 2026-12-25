@@ -589,7 +589,6 @@ static inline int fesetenv(const fenv_t *environment)
      pointer type dlsym's result is given must then say __stdcall, where
      the Linux library's are plain C calls. ---- */
 
-#define RTLD_LAZY 1
 #define RTLD_NOW 2
 #define RTLD_LOCAL 0
 #define RTLD_GLOBAL 0x100
@@ -612,6 +611,7 @@ unsigned long port_host_last_error(void);
    library leaves out, and gives the first MOST of them. LIBRARY: where the
    list's two calls are looked for first, for a test's stand-in; NULL: only
    in the system. */
+#define PORT_HOST_PADS 16 /* room for four players' gamepads in two halves, and as many others */
 #define PORT_HOST_PAD_NAME 512
 struct port_host_pad
 {
@@ -623,6 +623,11 @@ int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most
    by its own reports (gamepad_reports.c); 0: none of them */
 #define PORT_HOST_PAD_PLAYSTATION 1 /* a PlayStation 4 or 5 one, or the wireless adapter for the first */
 #define PORT_HOST_PAD_SWITCH 2      /* a Switch Pro Controller */
+#define PORT_HOST_PAD_JOY_CON 3     /* half a gamepad, or a side of the charging grip for two of them */
+#define PORT_HOST_PAD_KINDS 4
+#define PORT_HOST_JOY_CON_LEFT 0x057e2006ul /* the last kind's three models */
+#define PORT_HOST_JOY_CON_RIGHT 0x057e2007ul
+#define PORT_HOST_JOY_CON_GRIP 0x057e200eul
 int port_host_report_pad(unsigned long model);
 
 /* ---- math (math.h's names) ---- */
@@ -681,7 +686,6 @@ static inline double port_host_log2(double x) { return log(x) * 1.44269504088896
 static inline float port_host_log2f(float x) { return (float)(log(x) * 1.44269504088896340736); }
 static inline double port_host_fmin(double x, double y) { return x != x ? y : y != y ? x : x < y ? x : y; }
 static inline double port_host_fmax(double x, double y) { return x != x ? y : y != y ? x : x > y ? x : y; }
-static inline float port_host_fminf(float x, float y) { return x != x ? y : y != y ? x : x < y ? x : y; }
 static inline float port_host_fmaxf(float x, float y) { return x != x ? y : y != y ? x : x > y ? x : y; }
 long port_host_lrint(double x);
 long port_host_lrintf(float x);
@@ -702,7 +706,6 @@ long port_host_lrintf(float x);
 #define log2f port_host_log2f
 #define fmin port_host_fmin
 #define fmax port_host_fmax
-#define fminf port_host_fminf
 #define fmaxf port_host_fmaxf
 #define lrint port_host_lrint
 #define lrintf port_host_lrintf

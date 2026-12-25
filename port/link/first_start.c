@@ -704,10 +704,49 @@ static void find_saves(const char *folder, int depth, char *found, size_t size, 
 		closedir(directory);
 }
 
+/* the file the runtime keeps among the saves for a full disk (port/runtime/saves.c) */
+#define KEPT_ROOM "port~saves.room"
+
+/* whether a folder has more in it than the runtime makes at a start without
+   saves; one that cannot be looked at may have */
+static int has_saves(const char *folder)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	int more = 0;
+	if (!directory)
+		return 1;
+	while (!more && (entry = readdir(directory)) != NULL)
+		more = strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0 && strcmp(entry->d_name, KEPT_ROOM) != 0;
+	closedir(directory);
+	return more;
+}
+
+/* The copied saves get their folder's name: 0, or -1. Windows renames no
+   folder while another program has one of its files open, and a virus scanner
+   opens new files. So it is tried for some seconds. */
+static int put_in_place(const char *part, const char *to)
+{
+	const struct timespec moment = {0, 50000000};
+	char room[NAME + 48];
+	int tries;
+	snprintf(room, sizeof(room), "%s/" KEPT_ROOM, to);
+	unlink(room);
+	rmdir(to);
+	for (tries = 0; rename(part, to) != 0; tries++)
+	{
+		if ((errno != EACCES && errno != EBUSY) || tries == 40)
+			return -1;
+		nanosleep(&moment, NULL);
+	}
+	return 0;
+}
+
 /* An older version's saves, for a player who has none here yet. The drive u
-   has the saves and is copied last, under another name until it is whole: a
-   copy that breaks off is made again at the next start. z, the copies of
-   the maps, is made again by the game. */
+   has the saves. It is copied last, under another name until it is whole: with
+   that name there, a copy that failed is made again at the next start, unless
+   the player has made a save of their own since. z, the copies of the maps, is
+   made again by the game. */
 static void bring_saves(void)
 {
 	char near[NAME], found[NAME] = "", from[NAME + 8], to[NAME + 16], part[NAME + 16], text[2 * NAME + 256];
@@ -718,7 +757,10 @@ static void bring_saves(void)
 	if (setting && *setting)
 		return;
 	snprintf(to, sizeof(to), "%s/u", root);
-	if (is_folder(to) || port_host_program_folder(near, sizeof(near)) != 0)
+	snprintf(part, sizeof(part), "%s/u.part", root);
+	if (is_folder(to) && (!is_folder(part) || has_saves(to)))
+		return;
+	if (port_host_program_folder(near, sizeof(near)) != 0)
 		return;
 	/* unpacked beside the old one, or each in a folder of its own */
 	for (level = 0; level < 2 && newest < 0; level++)
@@ -730,7 +772,7 @@ static void bring_saves(void)
 	}
 	if (newest < 0)
 		return;
-	port_disc_folders(root);
+	port_disc_folders(part);
 	for (letter = 'a'; letter <= 'y' && !failed; letter++)
 	{
 		snprintf(from, sizeof(from), "%s/%c", found, letter);
@@ -740,12 +782,12 @@ static void bring_saves(void)
 		failed = copy_tree(from, to) != 0;
 	}
 	snprintf(from, sizeof(from), "%s/u", found);
-	snprintf(part, sizeof(part), "%s/u.part", root);
 	snprintf(to, sizeof(to), "%s/u", root);
-	failed = failed || copy_tree(from, part) != 0 || rename(part, to) != 0;
+	failed = failed || copy_tree(from, part) != 0 || put_in_place(part, to) != 0;
 	if (failed)
 		snprintf(text, sizeof(text), "the saved games of the older version in %s could not be copied to %s. The game starts without them; "
-			"they are still where they were.", found, root);
+			"they are still where they were. To have them copied after all, end the game before you make a new profile, and start it again.",
+			found, root);
 	else
 		snprintf(text, sizeof(text), "the saved games of the older version in %s are copied to %s, where every newer version finds them. "
 			"The old folder is not needed any more.", found, root);
@@ -778,24 +820,18 @@ static void no_copy(const char *text)
 	"- the file default.xbe, in the folder that holds your disc's files: the folder maps, and the folder bink with the films. That folder is " \
 	"then used as it is."
 
-static void __attribute__((constructor(150))) first_start(void)
+/* the copy's folder, and that of last time; why there is no copy yet, for the
+   player; room for a longer text */
+static char folder[NAME], last[NAME], why[NAME + PORT_DISC_WHY], text[TEXT];
+
+/* root and disc_folder; 0 when there is a place for the saves */
+static int find_places(void)
 {
-	static char given[NAME], folder[NAME], last[NAME], why[NAME + PORT_DISC_WHY], text[TEXT];
-	const char *setting = getenv(DATA_SETTING);
-	int saved = errno, asks, answer;
 #ifdef _WIN32
 	char *mark;
 #endif
-	if (!setting || !*setting)
-		return;
-	asks = strncmp(setting, ASK, sizeof(ASK) - 1) == 0 && (setting[sizeof(ASK) - 1] == 0 || setting[sizeof(ASK) - 1] == ':');
-	if (!asks && !is_file(setting))
-	{
-		errno = saved;
-		return;
-	}
 	if (port_root_folder(root, sizeof(root)) != 0)
-		return;
+		return -1;
 #ifdef _WIN32
 	/* the player reads this name, and may copy it into the file manager's address line */
 	for (mark = root; (mark = strchr(mark, '/')) != NULL;)
@@ -804,41 +840,35 @@ static void __attribute__((constructor(150))) first_start(void)
 #else
 	snprintf(disc_folder, sizeof(disc_folder), "%s/d", root);
 #endif
-	if (asks)
-		bring_saves();
-	snprintf(given, sizeof(given), "%s", !asks ? setting : setting[sizeof(ASK) - 1] ? setting + sizeof(ASK) : "");
-	/* a start file's name is exact; one typed by hand may have marks around it */
-	if (asks && !is_folder(given) && !is_file(given))
-		bare_name(given);
-	if (*given)
-	{
-		answer = take(given, folder, sizeof(folder), why, sizeof(why));
-		if (answer && !asks)
-		{
-			/* a file that is no image: the look at the folder says so */
-			struct port_disc disc;
-			if (port_disc_open(&disc, given, text, sizeof(text)) == PORT_DISC_NOT)
-				return;
-			port_disc_close(&disc);
-			no_copy(why);
-		}
-	}
-	else if (remembered(last, sizeof(last)))
-	{
-		snprintf(folder, sizeof(folder), "%s", last);
-		answer = is_copy(folder) ? 0 : -1;
-		snprintf(why, sizeof(why), "Your copy of the game is not where it was last time: there is no maps folder in %s now. If it is on a disk "
-			"that is not connected, end the game, connect the disk and start again.", last);
-	}
+	return 0;
+}
+
+/* the folder of last time, as take() answers for a name */
+static int take_remembered(void)
+{
+	snprintf(folder, sizeof(folder), "%s", last);
+	if (is_copy(folder))
+		return 0;
+	snprintf(why, sizeof(why), "Your copy of the game is not where it was last time: there is no maps folder in %s now. If it is on a disk "
+		"that is not connected, end the game, connect the disk and start again.", last);
+	return -1;
+}
+
+/* why the player is asked at a first start */
+static void say_first(void)
+{
+	if (has_folder(disc_folder, "maps"))
+		snprintf(why, sizeof(why), "In %s are files of a copy that was begun earlier. Choose the same disc image again, and what "
+			"is there and whole is kept.", disc_folder);
 	else
-	{
-		answer = -1;
-		if (has_folder(disc_folder, "maps"))
-			snprintf(why, sizeof(why), "In %s are files of a copy that was begun earlier. Choose the same disc image again, and what "
-				"is there and whole is kept.", disc_folder);
-		else
-			strcpy(why, NEEDS);
-	}
+		strcpy(why, NEEDS);
+}
+
+/* asks until the player gives a copy that can be used, or ends the program */
+static void ask_for_copy(void)
+{
+	static char given[NAME];
+	int answer = -1;
 	while (answer != 0)
 	{
 		snprintf(text, sizeof(text), "%s\n\n" CHOOSE, why, disc_folder);
@@ -856,7 +886,12 @@ static void __attribute__((constructor(150))) first_start(void)
 			no_copy(text);
 		}
 	}
-	/* a name typed in a terminal may start from its folder: the next start may not */
+}
+
+/* A name typed in a terminal may start from the folder the player is in: the
+   next start may be from another. */
+static void make_whole(void)
+{
 #ifdef _WIN32
 	if (_fullpath(why, folder, sizeof(why)) && strlen(why) < sizeof(folder))
 		strcpy(folder, why);
@@ -867,8 +902,64 @@ static void __attribute__((constructor(150))) first_start(void)
 		snprintf(folder, sizeof(folder), "%s", why);
 	}
 #endif
+}
+
+/* the plain name of a file: an image's files are taken, and the look at the
+   folder (data_folder.c) says what is wrong with another file */
+static void start_with_file(const char *name)
+{
+	struct port_disc disc;
+	if (find_places() != 0)
+		return;
+	if (take(name, folder, sizeof(folder), why, sizeof(why)) != 0)
+	{
+		if (port_disc_open(&disc, name, text, sizeof(text)) == PORT_DISC_NOT)
+			return;
+		port_disc_close(&disc);
+		no_copy(why);
+	}
+	make_whole();
 	use(folder);
-	if (asks && strcmp(folder, last) != 0)
+}
+
+/* "ask", with a name behind it or "" */
+static void start_with_question(const char *name)
+{
+	static char given[NAME];
+	int answer = -1;
+	if (find_places() != 0)
+		return;
+	bring_saves();
+	snprintf(given, sizeof(given), "%s", name);
+	/* a start file's name is exact; one typed by hand may have marks around it */
+	if (!is_folder(given) && !is_file(given))
+		bare_name(given);
+	if (*given)
+		answer = take(given, folder, sizeof(folder), why, sizeof(why));
+	else if (remembered(last, sizeof(last)))
+		answer = take_remembered();
+	else
+		say_first();
+	if (answer != 0)
+		ask_for_copy();
+	make_whole();
+	use(folder);
+	if (strcmp(folder, last) != 0)
 		remember(folder);
+}
+
+static void __attribute__((constructor(150))) first_start(void)
+{
+	static const char ask_first[] = ASK ":";
+	const char *setting = getenv(DATA_SETTING);
+	int saved = errno;
+	if (!setting)
+		return;
+	if (strcmp(setting, ASK) == 0)
+		start_with_question("");
+	else if (strncmp(setting, ask_first, sizeof(ask_first) - 1) == 0)
+		start_with_question(setting + sizeof(ask_first) - 1);
+	else if (is_file(setting))
+		start_with_file(setting);
 	errno = saved;
 }

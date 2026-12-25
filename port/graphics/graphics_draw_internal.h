@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_vertex.h"
 
 /* the vertices of the primitive being given, after the vertex stage, and how many there is room for */
 extern struct port_vertex_out *port_draw_vertices;

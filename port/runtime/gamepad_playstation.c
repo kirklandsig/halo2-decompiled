@@ -200,6 +200,7 @@ const struct port_report_kind port_playstation_kind = {
 	.motors = port_pspad_motors,
 	.held_ms = 2000,
 	.stops = 0,
+	.steady = {0x31, 0x11},
 };
 
 #endif

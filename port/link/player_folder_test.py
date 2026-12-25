@@ -45,6 +45,7 @@ import argparse
 import collections
 import concurrent.futures
 import importlib.util
+import io
 import json
 import os
 import pty
@@ -115,8 +116,8 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
     return bytes(head) + body + table
 
 
-def check_folders(check):
-    base = OUT / "folders"
+def written_folders(base):
+    """{system: [(the folder, the one file beside it, {name: bytes}), the same made once more]}"""
     made = {}
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's
@@ -127,6 +128,28 @@ def check_folders(check):
             folder = base / str(turn) / ("halo2 " + system)
             archive = maker.write(folder, files[system], system, COMMIT.time)
             made.setdefault(system, []).append((folder, archive.read_bytes(), first.listing(folder)))
+    return made
+
+
+def check_folders(check):
+    base = OUT / "folders"
+    made = written_folders(base)
+    check_what_is_in(check, made)
+    check_windows_folder(check, *made["windows"][0])
+    check_linux_folder(check, *made["linux"][0])
+    check_films(check, base / "decoder", *[made[system][0][2] for system in ("windows", "linux")])
+    check_names(check, made["linux"][0][2])
+    check("no program for Linux", refused(lambda: maker.linux_files(b"MZ" + bytes(99), {}, COMMIT, ""), "no 32-bit program"))
+    check("no program for Windows", refused(lambda: maker.stamped(linux_program(), 1), "is none"))
+    check("a file in the folder's place", refused(lambda: maker.write(base / "1" / "halo2 linux.tar.gz", {}, "linux", 1), "not a folder"))
+    check("settings", maker.settings_of(["PORT_ONLINE_ADDRESS=off", "HALO2_PORT_WINDOW_SCALE=2", "HALO2_PORT_A=50% (b)=c"]) ==
+          {"PORT_ONLINE_ADDRESS": "off", "HALO2_PORT_WINDOW_SCALE": "2", "HALO2_PORT_A": "50% (b)=c"} and
+          all(refused(lambda word=word: maker.settings_of([word]), "--set takes") for word in
+              ("PATH=x", "HALO2_PORT_A", "HALO2_PORT_A=", "HALO2_PORT_A=\"b", "HALO2_PORT_A=$(x)", "HALO2_PORT_A='b", "HALO2_PORT_A=a\nb")))
+
+
+def check_what_is_in(check, made):
+    """The files of either folder, and the ones that both have."""
     for system, names in (("windows", WINDOWS_FILES), ("linux", LINUX_FILES)):
         (folder, packed, listing), (_, packed_again, listing_again) = made[system]
         check("%s: its files" % system, set(listing) == names, sorted(listing))
@@ -142,36 +165,44 @@ def check_folders(check):
         text = listing["READ ME FIRST.txt"].decode("ascii")
         check("%s: the page" % system, "@" not in text and "default.xbe" in text and "HALO2_PORT_ROOT" in text and
               "LICENSE.txt" in text and all(len(x) < 120 for x in text.splitlines()), text[:300])
+
+
+def check_windows_folder(check, folder, packed, files):
     texts = [n for n in WINDOWS_FILES if not n.endswith((".exe", ".json"))]
-    windows = made["windows"][0]
-    check("windows: line ends", all(windows[2][n].count(b"\n") == windows[2][n].count(b"\r\n") > 0 for n in texts))
+    check("windows: line ends", all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
     # the launcher starts the start file with the copy's folder and the saves' given, and nobody at a keyboard
-    launcher = json.loads(windows[2]["recomplauncher.json"])["start"]
-    start = windows[2]["play.cmd"].decode("ascii").split("\r\n")
+    launcher = json.loads(files["recomplauncher.json"])["start"]
+    start = files["play.cmd"].decode("ascii").split("\r\n")
     pauses = [line for line in start if "pause" in line.split() and not line.startswith("rem")]
     check("windows: what the launcher starts", launcher["program"] == ["play.cmd"] and set(launcher["env"]) == {
         "HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT"} and all(line.startswith("if not defined RECOMPLAUNCHER ") for line in pauses) and pauses, launcher, pauses)
-    with zipfile.ZipFile(maker.archive_name(windows[0], "windows")) as z:
+    with zipfile.ZipFile(io.BytesIO(packed)) as z:
         check("windows: the ZIP file", z.testzip() is None and {n: z.read(n) for n in z.namelist()} ==
-              {"halo2 windows/" + n: data for n, data in windows[2].items()}, z.namelist())
-    linux = made["linux"][0]
-    number = linux[2]["halo2-port"].split(b"GNU\0")[1][:20]
-    check("linux: the program's build number is its own", len(set(number)) > 5 and linux[2]["halo2-port"].count(b"code") == 1 and
-          number == maker.hashlib.sha256(linux[2]["halo2-port"].replace(number, bytes(20))).digest()[:20], number)
-    with tarfile.open(maker.archive_name(linux[0], "linux")) as t:
+              {folder.name + "/" + n: data for n, data in files.items()}, z.namelist())
+
+
+def check_linux_folder(check, folder, packed, files):
+    program = files["halo2-port"]
+    number = program.split(b"GNU\0")[1][:20]
+    check("linux: the program's build number is its own", len(set(number)) > 5 and program.count(b"code") == 1 and
+          number == maker.hashlib.sha256(program.replace(number, bytes(20))).digest()[:20], number)
+    with tarfile.open(fileobj=io.BytesIO(packed)) as t:
         members = {m.name: m for m in t}
         check("linux: the file to hand on", {n: t.extractfile(m).read() for n, m in members.items() if m.isfile()} ==
-              {"halo2 linux/" + n: data for n, data in linux[2].items()} and members["halo2 linux/play.sh"].mode == 0o755 and
-              members["halo2 linux/LICENSE.txt"].mode == 0o644 and all(m.uid == 0 and not m.uname for m in members.values()),
+              {folder.name + "/" + n: data for n, data in files.items()} and members[folder.name + "/play.sh"].mode == 0o755 and
+              members[folder.name + "/LICENSE.txt"].mode == 0o644 and all(m.uid == 0 and not m.uname for m in members.values()),
               sorted(members))
-    decoder = base / "decoder"
+
+
+def check_films(check, decoder, windows, linux):
+    """The films' decoder in a Windows folder, and what each page says of the films. windows, linux: the folders' files"""
     names = {"avcodec-1.dll", "avutil-1.dll", "film-decoder-licence.txt", "film-decoder.txt"}
     first.make_folder(decoder, {name: name.encode() for name in names})
     films = maker.films_of(maker.demo_module(), str(decoder))
     whole = maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", films)
     check("windows: the films' decoder", {name: (name.encode(), False) for name in names} == films and names <= set(whole) and
           not maker.films_of(None, None))
-    pages = [" ".join(text.decode().split()) for text in (whole[maker.PAGE][0], windows[2][maker.PAGE], made["linux"][0][2][maker.PAGE])]
+    pages = [" ".join(text.decode().split()) for text in (whole[maker.PAGE][0], windows[maker.PAGE], linux[maker.PAGE])]
     says = ["The films play with the decoder beside the game" in text for text in pages], ["so the game passes them over" in text for text in pages]
     check("the pages say what becomes of the films", says == ([True, False, False], [False, True, False]) and
           "The music and the films need" in pages[2] and all("the folder bink" in " ".join(text.split()) for text in pages), says)
@@ -179,24 +210,21 @@ def check_folders(check):
         words in text for text in pages for words in ("begins with a film", "Don't Sign In", "the line that leaves is the first")))
     (decoder / "film-decoder.txt").unlink()
     check("windows: half a decoder", refused(lambda: maker.films_of(maker.demo_module(), str(decoder)), "film-decoder.txt"))
+
+
+def check_names(check, unnamed):
+    """The name of a build, and the names of what changed since the commit. unnamed: the files of a Linux folder without one"""
     text = lambda files, name: files[name][0].decode().replace("\r\n", "\n")
     build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
              maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]
     start = text(build[0], maker.WINDOWS_START)
     check("a build's name", all("\n\nThis is test build 7 (a).\n\n" in text(files, name) for files in build for name in (maker.PAGE, maker.BUILT_FROM)) and
-          '=port build: test build 7 (a)"' in start and not any(b"This is test build" in data for data in made["linux"][0][2].values()) and "@" not in start.replace("@echo", ""), start[:300])
+          '=port build: test build 7 (a)"' in start and not any(b"This is test build" in data for data in unnamed.values()) and "@" not in start.replace("@echo", ""), start[:300])
     changed = maker.built_from(types.SimpleNamespace(**dict(vars(COMMIT), changes=["port/a.c", "src/b.cpp"])), "x", [])
     check("what makes a build another one", [bool(maker.NOT_BUILT.search(n)) for n in (
         "port/link/README.md", "port/link/x_test.py", "port/link/x_test.cpp", "port/library/test.py", "port/a/__pycache__/b.pyc", "port/link/x.c",
         "port/test_settings.py", "src/unknown_1.cpp")] == [True] * 5 + [False] * 3)
     check("a tree with changes", "in no commit" in changed and "    port/a.c\n    src/b.cpp\n" in changed, changed)
-    check("no program for Linux", refused(lambda: maker.linux_files(b"MZ" + bytes(99), {}, COMMIT, ""), "no 32-bit program"))
-    check("no program for Windows", refused(lambda: maker.stamped(linux_program(), 1), "is none"))
-    check("a file in the folder's place", refused(lambda: maker.write(base / "1" / "halo2 linux.tar.gz", {}, "linux", 1), "not a folder"))
-    check("settings", maker.settings_of(["PORT_ONLINE_ADDRESS=off", "HALO2_PORT_WINDOW_SCALE=2", "HALO2_PORT_A=50% (b)=c"]) ==
-          {"PORT_ONLINE_ADDRESS": "off", "HALO2_PORT_WINDOW_SCALE": "2", "HALO2_PORT_A": "50% (b)=c"} and
-          all(refused(lambda word=word: maker.settings_of([word]), "--set takes") for word in
-              ("PATH=x", "HALO2_PORT_A", "HALO2_PORT_A=", "HALO2_PORT_A=\"b", "HALO2_PORT_A=$(x)", "HALO2_PORT_A='b", "HALO2_PORT_A=a\nb")))
 
 
 def check_machine(check):
@@ -229,7 +257,10 @@ def check_machine(check):
     check("the machine: words that only look like its names", got == [], got)
     check("the machine: a file's own name", maker.machine_in({"zyxquux.txt": (b"",)}, places, names, known) == [("zyxquux.txt", "the user's name")])
     check("the machine: a word of the source", maker.in_the_source("runtime") and not maker.in_the_source("nobodys" + "word"))
-    # the command itself, with programs that lie there already
+
+
+def check_command(check):
+    """The command itself, with programs that lie there already."""
     built = OUT / "built"
     tag = built.relative_to(ROOT / "build" / "port").as_posix()
     built.mkdir(parents=True, exist_ok=True)
@@ -243,6 +274,13 @@ def check_machine(check):
                            cwd=str(ROOT), capture_output=True, text=True)
         there = folder.exists(), maker.archive_name(folder, "linux").exists()
         check("the command: %s" % case, q.returncode == status and words in q.stdout + q.stderr and there == (not status,) * 2, q, there)
+    # one that was linked before the source changed: the folder would name a commit it is not of
+    os.utime(built / "image-run.elf", (1, 1))
+    folder = OUT / "command" / "older"
+    q = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link" / "player_folder.py"), "--built", tag, "--linux", str(folder)],
+                       cwd=str(ROOT), capture_output=True, text=True)
+    check("the command: a program older than the source", q.returncode == 1 and not folder.exists() and
+          "image-run.elf was linked before " in q.stderr and "Link it again" in q.stderr, q)
 
 
 SYSTEMS = {
@@ -718,7 +756,13 @@ class Start:
 
 
 def check_shell(check, shell):
+    """play.sh in one shell. The steps share one folder: each begins with what the one before it left."""
     s, said = Start(shell), "%s: " % shell
+    for step in (check_first_starts, check_settings, check_log, check_second_game, check_beside):
+        step(check, s, said)
+
+
+def check_first_starts(check, s, said):
     s.game("exit 7")
     p = s.play(str(s.copy))
     check(said + "the lines go to who reads them and into the log beside play.sh, the status comes back",
@@ -729,8 +773,11 @@ def check_shell(check, shell):
     p = s.play(PORT_TEST_GAME="two")
     check(said + "the next start, and the log before is kept", p.returncode == 0 and s.settings["HALO2_PORT_DRIVE_D"] == "ask" and
           s.log() == "line of two\n" and s.log("log-before.txt") == "line of one\n", p, s.log(), s.log("log-before.txt"))
-    # the player's settings file goes before what this file chose, for each setting it made; the program knows them by their
-    # names in one more setting
+
+
+def check_settings(check, s, said):
+    """The player's settings file goes before what play.sh chose, for each setting it made; the program knows them by their
+    names in one more setting."""
     chosen = set(s.settings) - {FIRST}
     check(said + "every setting it chooses is named for the settings file", set(s.settings.get(FIRST, "").split()) == chosen >= {
         "HALO2_PORT_DRIVE_D", "HALO2_PORT_WINDOW", "HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_SCALE"} and
@@ -741,6 +788,9 @@ def check_shell(check, shell):
           set(s.settings.get(FIRST, "").split()) == set(s.settings) - set(mine) - {FIRST} and s.settings["HALO2_PORT_WINDOW"] == "1", s.settings)
     p = s.play(env={"HOME": str(s.home)})
     check(said + "it starts with an environment that has a home alone", p.returncode == 0 and s.settings["HALO2_PORT_WINDOW_SCALE"] == "auto", p)
+
+
+def check_log(check, s, said):
     p = s.play(errors=subprocess.DEVNULL)
     check(said + "with nobody to read the lines the program keeps its own log, and nothing is put before it",
           p.returncode == 0 and "line of" in s.log() and s.log("log-before.txt") is not None, p, s.log())
@@ -757,9 +807,12 @@ def check_shell(check, shell):
     check(said + "a game that writes 40 MB: who reads its lines gets them all, the log ends at 32 MB or less, the status comes back",
           p.returncode == 5 and read > 40000000 and 8 << 20 <= kept <= 32 << 20, p.returncode, read, kept)
     (s.base / "read.txt").unlink()
+
+
+def check_second_game(check, s, said):
+    """A second game while the first one runs, and Ctrl+C."""
     shutil.rmtree(s.saves)
     s.play()
-    # a second game while the first one runs, and Ctrl+C
     script(s.folder / "halo2-port", "trap 'echo it ends in its own time >&2; sleep 0.3; echo its last line >&2; exit 130' INT\n"
            "echo line of $PORT_TEST_GAME >&2\n[ $PORT_TEST_GAME = second ] && exit 2\n: > '%s'\nwhile :; do sleep 0.1; done\n" % (s.base / "runs"))
     child, terminal = pty.fork()
@@ -776,7 +829,10 @@ def check_shell(check, shell):
     status, seen = read_terminal(child, terminal)
     check(said + "Ctrl+C in a terminal ends the game in its own time: its last lines are seen and in the log, its status comes back",
           status == 130 and b"its last line" in seen and s.log().endswith("its last line\n"), status, seen, s.log())
-    # the maps folder and a folder drives beside play.sh; a folder that cannot be written to
+
+
+def check_beside(check, s, said):
+    """The maps folder and a folder drives beside play.sh; a folder that cannot be written to."""
     s.game("exit 0")
     shutil.rmtree(s.saves)
     for name in ("log.txt", "log-before.txt"):
@@ -1184,6 +1240,8 @@ def main():
     if set(parts) - set(PARTS) - {"folders", "game"} or args.only and len(",".join(only)) != len(args.only) or \
             "game" in parts and not (args.program and args.data):
         ap.error("the parts are folders, %s and game; game goes with --program and --data, and --only with its names" % ", ".join(PARTS))
+    # a script that starts this in the background hands on the interrupt signal as ignored, and Ctrl+C would end no game
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     first.test_settings.own(OUT.parent / "player-folder-root", rootless=("halo2-port.exe", "halo2-port", "play.cmd"))
     base, wrong = OUT, 0
     for part in parts:
@@ -1194,7 +1252,7 @@ def main():
         (OUT / "host.c").write_text(first.HOST)
         check, began = first.Checks(), time.time()
         if part == "folders":
-            for one in (check_folders, check_machine, check_needs, check_starts):
+            for one in (check_folders, check_machine, check_command, check_needs, check_starts):
                 one(check)
             more = None
         elif part == "game":

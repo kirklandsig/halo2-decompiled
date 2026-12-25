@@ -6,7 +6,7 @@ import os
 import re
 
 from winplay import faults, image
-from winplay.paths import ROOT
+from winplay.paths import ROOT, load_script
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
 
@@ -15,11 +15,10 @@ from winplay.tests.stage import Stage
 def link_patterns():
     """The crash and missing-function patterns are port/link.py's own, and the options the harness passes are ones the link
     has."""
-    folder, text = os.path.join(ROOT, "port", "linker"), ""      # port/link.py's modules
-    for name in sorted(os.listdir(folder)):
-        if name.endswith(".py"):
-            with open(os.path.join(folder, name)) as f:
-                text += f.read()
+    folder, text = os.path.join(ROOT, "port", "linker"), ""     # (port/link.py's modules)
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".py")):
+        with open(os.path.join(folder, name)) as f:
+            text += f.read()
 
     def literal(name):
         m = re.search(r"^%s = re\.compile\(((?:\s*r\"(?:[^\"\\]|\\.)*\"\s*)+)\)" % name, text, re.M)
@@ -32,8 +31,10 @@ def link_patterns():
         assert m and int(m.group(1), 0) == value, "port/link.py's %s is not %s" % (name, value)
     for option in ("--windows", "--stand-in", "--define", "--port-opt", "--reuse", "--tag", "--jobs", "--compiler"):
         assert '"%s"' % option in text, "port/link.py has no %s" % option
-    for library in image.LIBRARIES:
-        assert "image-%s.exe" in text or library in text
+    folder = load_script("winplay_player_folder", os.path.join(ROOT, "port", "link", "player_folder.py"))
+    assert set(image.AS_PLAYERS_GET_IT) <= set(folder.LINK), "a player's program is built otherwise: %s" % (folder.LINK,)
+    probe = load_script("winplay_probe", os.path.join(ROOT, "port", "probe.py"))
+    assert image.LIBRARIES == probe.WINDOWS_C_LIBRARIES, "the link makes a program for each of %s" % (probe.WINDOWS_C_LIBRARIES,)
     return "2 patterns, 2 numbers and 8 options"
 
 
@@ -42,8 +43,8 @@ def left_out_images():
     """A port file that does not compile for Windows: a link that refuses the image without --allow-left-out stops the
     harness with the link's own line and the flag named, before Wine runs; with the flag the link is asked for the image, the
     build's note keeps it (an image built without it is built anew), and the report calls the image a scratch one and names
-    the file, not a file left out by rule; an older link that knows no such flag is not given it; an image with no list says
-    nothing of it."""
+    the file, not a file left out by rule; an image with no list says nothing of it. A link that made no image for another
+    reason is told of in its own words, with no option that would let it go on."""
     with Stage() as stage:
         env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")
         status, o, err = capture(stage.argv("--no-data", "--name", "refused"), env)
@@ -52,8 +53,7 @@ def left_out_images():
         assert not os.path.exists(stage.seen), "Wine ran without an image"
         status, o, err = capture(stage.argv("--no-data", "--allow-left-out", "--name", "allowed"), env)
         assert status == 0, err + o
-        with open(stage.calls) as f:
-            calls = f.read().splitlines()
+        calls = stage.link_calls()
         assert "--allow-left-out" not in calls[0].split() and "--allow-left-out" in calls[1].split(), calls
         report, text = stage.report("allowed"), stage.text("allowed")
         assert report["settings"]["left_out"] == [{"file": "port/library/example.c", "why": "left out: does not "
@@ -65,8 +65,7 @@ def left_out_images():
             assert json.load(f).get("allow_left_out") is True
         status, o, err = capture(stage.argv("--no-data", "--name", "plain"), stage.env())
         assert status == 0, err + o
-        with open(stage.calls) as f:
-            assert len(f.read().splitlines()) == 3, "an image built with --allow-left-out was used without it"
+        assert len(stage.link_calls()) == 3, "an image built with --allow-left-out was used without it"
         report, text = stage.report("plain"), stage.text("plain")
         assert report["settings"]["left_out"] == [] and "a scratch image" not in text, text
         # a scratch form built in a file's place counts too; a list's absence says nothing
@@ -87,8 +86,7 @@ def left_out_images():
             "this image lacks 1 name: example_gone (platform)" in err, err
         status, o, err = capture(stage.argv("--no-data", "--tag", "gone", "--allow-missing", "--name", "gone2"), env)
         assert status == 0, err + o
-        with open(stage.calls) as f:
-            assert "--allow-missing" in f.read().splitlines()[-1].split()
+        assert "--allow-missing" in stage.link_calls()[-1].split()
         log = os.path.join(stage.dir, "link.log")
         with open(log, "w") as f:
             f.write("windows link: failed, not linked: 1 port file\n")
@@ -101,7 +99,7 @@ def left_out_images():
         with open(log, "w") as f:
             f.write("failed: no Windows program: image-msvcrt.exe: a_name is defined by a.obj and by b.obj; link.py exits with 7\n")
         assert image.refusal_flag(image.link_refusal(log)) is None
-    return "two refusals (a file left out, names missing), 5 links, 1 older link"
+    return "two refusals (a file left out, names missing), 5 links"
 
 
 @check

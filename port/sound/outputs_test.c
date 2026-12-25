@@ -31,13 +31,15 @@
                           close is printed with how long it took (ms), each
                           open and sleep with the channels the device has
    A numbered frame i holds i's low 15 bits on the left, the rest on the right.
-   Before the mode, "silent" writes zeros in place of every sample (the runs
-   through a real host library, so nothing can be heard even if it plays),
-   "wait MS" waits that long after the close before the program ends (so a
-   thread a library left behind runs while the program still does), and
-   "limit SECONDS" ends the program with status 5 after that long, from a
-   thread that is running before anything else starts: under Wine a program
-   that ends while a thread of its own is still starting can fault. */
+   Before the mode, "pieces N" writes numbered frames N at a time, as the
+   mixer does while a sound's pitch or level swings (modulation.c), "silent"
+   writes zeros in place of every sample (the runs through a real host
+   library, so nothing can be heard even if it plays), "wait MS" waits that
+   long after the close before the program ends (so a thread a library left
+   behind runs while the program still does), and "limit SECONDS" ends the
+   program with status 5 after that long, from a thread that is running
+   before anything else starts: under Wine a program that ends while a thread
+   of its own is still starting can fault. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include <pthread.h>
@@ -51,6 +53,7 @@ enum { block = 256, long_write_us = 20000 };
 /* The writes, the longest in microseconds, and those over 20 ms. */
 static unsigned long writes, longest_us, long_writes;
 static int stopped, silent;
+static unsigned piece = block; /* the numbered frames of one write, at most */
 
 #ifdef __linux__
 /* The program is linked so that its own reads of a clock come to the wrapper
@@ -172,7 +175,7 @@ static void numbered(unsigned long first, unsigned long count)
 {
     int16_t stereo[2 * block];
     while (count) {
-        unsigned frames = count < block ? (unsigned)count : block;
+        unsigned frames = count < piece ? (unsigned)count : piece;
         for (unsigned i = 0; i < frames; ++i) {
             stereo[2 * i] = (int16_t)((first + i) & 0x7fff);
             stereo[2 * i + 1] = (int16_t)((first + i) >> 15);
@@ -238,10 +241,10 @@ static int replay(const char *path, int paced)
 static void spread_numbered(unsigned long first, unsigned long count, unsigned long spread_us)
 {
     uint64_t start = now_us();
-    unsigned long blocks = (count + block - 1) / block, done = 0;
+    unsigned long blocks = (count + piece - 1) / piece, done = 0;
     unsigned long share_us = blocks ? spread_us / blocks : 0;
     while (count) {
-        unsigned frames = count < block ? (unsigned)count : block;
+        unsigned frames = count < piece ? (unsigned)count : piece;
         numbered(first, frames);
         first += frames;
         count -= frames;
@@ -369,6 +372,11 @@ int main(int argc, char **argv)
             silent = 1;
             --argc;
             ++argv;
+        } else if (argc > 2 && !strcmp(argv[1], "pieces")) {
+            piece = (unsigned)strtoul(argv[2], NULL, 10);
+            piece = piece && piece < block ? piece : block;
+            argc -= 2;
+            argv += 2;
         } else if (argc > 2 && !strcmp(argv[1], "wait")) {
             wait_ms = strtoul(argv[2], NULL, 10);
             argc -= 2;
@@ -385,7 +393,7 @@ int main(int argc, char **argv)
         }
     }
     if (argc < 2) {
-        printf("usage: outputs_test [silent] [wait MS] [limit SECONDS] replay FILE [paced] | burst FRAMES | gap | "
+        printf("usage: outputs_test [silent] [pieces N] [wait MS] [limit SECONDS] replay FILE [paced] | burst FRAMES | gap | "
                "passes FRAMES MS,... | six FRAMES | steps STEP...\n");
         return 2;
     }

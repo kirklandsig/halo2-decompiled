@@ -384,8 +384,8 @@ resized and in full screen, by each way to draw. Full screen on a display of 16:
 | four | a quarter each | the same |
 | the menus, the letters, the display over a level, the films | as they were drawn | the same dots, a third wider |
 
-The last row is the console's too: the game has no wide form of them. So is a gap of 4 or 5 dots
-beside a sea at a far horizon, less than a television cuts off (`port/compat/README.md`).
+The last row is the console's too: the game has no wide form of them. The sea alone is a little
+wider than the console's, which ended a few dots short of the sides (`port/compat/README.md`).
 
 ## Sharp or smooth pixels
 
@@ -545,19 +545,19 @@ system's calls, and no player has reported yet on most of the cases below.
   or the program ends. Escape with control held opens the system's menu, and the game gets start
   with it, so it pauses. The system's own key and Alt+Tab do what they always do.
 - *The mouse.* One that reports places and not motion (a remote desktop, a virtual machine)
-  turns the view by the way between them. The parts of a notch from a fine wheel add up. A
-  button let go outside the window is not lost.
+  turns the view by the way between them. A button let go outside the window is not lost.
 - *The pointer.* When another program takes its hold off, or taking it failed, it is taken
-  again within about a second. A window made active by its title bar leaves the pointer to the
-  player until the button is up; a window with no inside leaves it free.
-- *The program's text window.* On a busy PC it can come up after the game's and take the front,
-  and then no key or gamepad reaches the game. In its first 30 seconds, and until a key or button
-  is pressed in it, the game's window takes the front back from that one, three times at most.
-- *Answering.* The queue is asked at least once a second even when it says it is empty, and
-  the system is asked to put no "not responding" picture over the window. The input method
-  editor is off for the window's thread.
+  again within about a second. A window made active by its title bar leaves it to the player
+  until the button is up.
+- *The program's text window* can come up after the game's on a busy PC and take the front, and
+  with it the keys and gamepads. In its first 30 seconds, and until a key or button is pressed in
+  it, the game's window takes the front back from that one, three times at most.
+- *Answering.* The queue is asked at least once a second even when it says it is empty, and the
+  system puts no "not responding" picture over the window. The input method editor is off.
 - *The end of the session* closes the window as the player does, and the answer to the system
   waits up to 4 s for the program's exit-time functions.
+- *Another program's hook* may hold the window's thread for good. No call of the game's waits for
+  that thread longer than 2 s, so the game still comes to its end.
 
 ## Held by its title bar
 
@@ -730,7 +730,8 @@ still runs on the kept drives and refuses a new run on them until it has ended.
 | `mouse_look.cpp` | aiming with the mouse itself, the half that knows the game; built as a game file is |
 | `demo.py` | the one command, and the folder for a Windows PC |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
-| `test.py`, `window_test.cpp`, `window_test_windows.c` | the tests: the script, the Linux program, the Windows one |
+| `test.py`, `wine_test.py`, `test_tools.py`, `demo_test.py`, `demo_run_test.py`, `demo_log_test.py` | the tests' scripts: the command and the Linux runs, the Windows program under Wine, what all share; the checks of `demo.py`: what it sets, what it does around a run, what it reads out of a log |
+| `window_test.cpp`, `window_test_windows.c` | the two test programs, for Linux and for Windows |
 | `window_test_library.c`, `window_test_system.c`, `window_test_room.c`, `window_test_lost.c`, `window_test_vulkan.c` | made-up surroundings: the library and the clock; Windows; the game and its addresses; a renderer that fails; a Vulkan loader |
 | `window_test_walk.c`, `window_test_library_walk.c` | random walks over the two backends |
 | `window_test_map.c`, `window_test_aim.cpp` | a player's lines under `window_map.c` alone; one player's made-up records under `mouse_look.cpp` |
@@ -832,7 +833,7 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 | `wide` | the wide picture in the window, in a size of the player's and in full screen |
 | `fullscreen-display`, `display-fail`, `display-none`, `cut` | "Full screen and the display's size": each reading made to fail, a size cut to nothing |
 | `pc`, `pc-old`, `pc-refused`, `session-end`, `text-window-front` and its three others | "What a real Windows PC does", on today's Windows, one without the newer calls and one whose calls refuse; the program's text window in front |
-| `held`, `held-pc`, `held-old`, `close-held` | "Held by its title bar", in the system's real loops and in a PC's |
+| `held`, `held-pc`, `held-old`, `close-held`, `close-stuck` | "Held by its title bar", in the system's real loops and in a PC's; its thread held for good: the game ends all the same |
 | `windows-room` | the watch and the closes in a Windows program |
 
 Most run twice, with the window's thread (`+own`) and without. While a program starts, Wine cuts
@@ -842,9 +843,8 @@ disturb each other (the display reads no size while a program starts), so give e
 own that needs no update. A mode that failed while its log shows such a moment is run again, three
 times at most. Nothing of Wine is ever stopped; the programs end themselves.
 
-**Not reached by any test:** a real display, and so the pointer's hold, tearing, the hand-over's time
-and a drag by hand; a graphics card; a Windows PC. `port/longrun/README.md` has the runs of the whole game with the window closed
-on every screen, the PC put to sleep and the sound card pulled out.
+**Not reached by any test:** a real display, a graphics card, a drag by hand, a Windows PC. The runs of the
+whole game, closed on every screen, put to sleep, its sound card pulled out, are in `port/longrun/README.md`.
 
 ## Ten minutes at a real PC
 

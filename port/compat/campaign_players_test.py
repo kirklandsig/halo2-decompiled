@@ -13,14 +13,14 @@ The game's own session, spawn, relocation and script functions run on a made-up 
 
 Needs clang with a 32-bit host C library; no game data."""
 
-import importlib.util
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+import game_tests
+
 SOURCES = ("src/session_options.cpp", "src/player_relocation.cpp", "src/record_pool.cpp", "src/hs_game_evaluators.cpp",
            "src/player_lifecycle.cpp")
 TEST = r"""
@@ -330,18 +330,8 @@ int main_test()
 START = "extern int run(void) __asm__(\"?main_test@@YIHXZ\");\nint main(void) { return run(); }\n"
 
 
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def main():
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(ROOT / "port"))
-    os.chdir(ROOT)
-    results, probe = load("results", "port/compat/console_results_test.py"), load("probe", "port/probe.py")
+    compiler = game_tests.Compiler()
     with tempfile.TemporaryDirectory() as folder:
         test, start, image = (os.path.join(folder, name) for name in ("test.cpp", "start.c", "image"))
         Path(test).write_text(TEST)
@@ -350,7 +340,7 @@ def main():
         steps = []
         for source in SOURCES + (test,):
             objects.append(os.path.join(folder, "%d.o" % len(objects)))
-            steps.append(results.game_command(probe, source, folder) + ["-O1", "-c", "-o", objects[-1]])
+            steps.append(compiler.command(source, folder) + ["-O1", "-c", "-o", objects[-1]])
         steps.append(["clang", "--target=i686-linux-gnu", "-w", "-no-pie", "-Wl,--unresolved-symbols=ignore-all",
                       "-Wl,--allow-multiple-definition", start, objects[-1]] + objects[:-1] + ["-lm", "-o", image])
         for step in steps:

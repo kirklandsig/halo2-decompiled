@@ -37,6 +37,46 @@ static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS;
 }
 
+/* Layers: libraries that the loader puts between the game and the card's
+   driver, most of them another program's: an overlay, a recorder, a change of
+   the picture. One that fails takes the game with it, at the first calls
+   below, and the fault says nothing of where it came from. So the log names
+   those the loader lists, before the first of these calls. The drivers' own
+   and the interface's makers' are left out: they come with a PC, not by its
+   owner's hand */
+static void port_vk_layers_say(void)
+{
+	static char const *const makers[] = { "VK_LAYER_MESA_", "VK_LAYER_NV_", "VK_LAYER_AMD_", "VK_LAYER_INTEL_",
+		"VK_LAYER_KHRONOS_" };
+	static int said;
+	VkResult (PORT_VKAPI *layers_of)(uint32_t *, VkLayerProperties *) =
+		(VkResult (PORT_VKAPI *)(uint32_t *, VkLayerProperties *))dlsym(port_vulkan_library,
+			"vkEnumerateInstanceLayerProperties");
+	VkLayerProperties *layers;
+	char names[1024];
+	size_t used = 0, k;
+	uint32_t count = 0, i;
+	if (said++ || !layers_of || layers_of(&count, NULL) != VK_SUCCESS || !count)
+		return;
+	layers = calloc(count, sizeof(*layers));
+	/* (a list that has grown meanwhile is cut short, which is no error) */
+	if (!layers || layers_of(&count, layers) < 0)
+		count = 0;
+	for (i = 0; i < count; i++)
+	{
+		layers[i].layerName[sizeof(layers[i].layerName) - 1] = 0;
+		for (k = 0; k < sizeof(makers) / sizeof(makers[0]); k++)
+			if (!strncmp(layers[i].layerName, makers[k], strlen(makers[k])))
+				break;
+		if (k == sizeof(makers) / sizeof(makers[0]) && used < sizeof(names))
+			used += (size_t)snprintf(names + used, sizeof(names) - used, "%s%s", used ? ", " : "", layers[i].layerName);
+	}
+	free(layers);
+	if (used)
+		fprintf(stderr, "graphics: other programs' layers for Vulkan on this PC: %s (one that is on works between the game "
+			"and the graphics card: if the game ends at its start, turn it off first)\n", names);
+}
+
 /* the instance, of Vulkan 1.1 where the loader has it, for what a card is
    asked beyond 1.0 (port_vk_ordered_ask, port_vulkan_pick) */
 static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
@@ -355,6 +395,7 @@ static int port_vulkan_start_one(void)
 	VkResult made;
 	if (!port_vulkan_load())
 		return 0;
+	port_vk_layers_say();
 	made = port_vk_instance_make(&port_vk_instance, &port_vk_instance_11);
 	if (made != VK_SUCCESS)
 		return port_vulkan_fail(port_vk_refused("no Vulkan instance", made));

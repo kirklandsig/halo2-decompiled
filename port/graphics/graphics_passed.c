@@ -63,7 +63,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
+#include "graphics_pixel.h"
+#include "graphics_shapes.h"
+#include "graphics_passed.h"
 
 /* -1 until the setting is read, then 0 or 1 */
 int port_passed_on = -1;

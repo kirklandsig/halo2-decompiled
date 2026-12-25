@@ -50,6 +50,13 @@ void film_clock_host(void)
     host_clock = 1;
 }
 
+void film_clock_ahead(unsigned ms)
+{
+    pthread_mutex_lock(&lock);
+    now_ns += ms * 1000000ull;
+    pthread_mutex_unlock(&lock);
+}
+
 void film_host_sleep(unsigned ms)
 {
     struct timespec time = {ms / 1000, (long)(ms % 1000) * 1000000};

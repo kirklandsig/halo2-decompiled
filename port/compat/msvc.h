@@ -109,11 +109,11 @@ extern "C" void __cdecl port_checks_promise(const char *file, int line, const ch
 #include "x86_in_c.h"
 #endif
 
-/* Keep rdtsc so clang sees EDX and EAX change. The following call
-   scales that pair to the console rate and preserves other registers. */
+/* Keep rdtsc so clang sees EDX and EAX change. The following call puts
+   the console's count into that pair and preserves other registers. */
 #if defined(__cplusplus) && defined(__clang__) && defined(__i386__)
-extern "C" void __cdecl port_time_stamp_scale(void) PORT_C_LABEL("port_time_stamp_scale");
-#define rdtsc rdtsc __asm call port_time_stamp_scale
+extern "C" void __cdecl port_time_stamp_in_place(void) PORT_C_LABEL("port_time_stamp_in_place");
+#define rdtsc rdtsc __asm call port_time_stamp_in_place
 #endif
 
 /* ARM needs a hardware barrier as well as a compiler barrier. */

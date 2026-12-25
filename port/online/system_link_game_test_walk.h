@@ -408,12 +408,12 @@ static void compare_with_host(long player_index, long *common, long *near, real 
    (g_current_game, 2/3 a synchronous client/host, 4/5 a distributed
    client/host), the world's state (simulation_world_initialize 0x68c00 maps the
    modes to 3, 2, 5, 4) and step (4 when it runs, simulation_is_running 0x68250),
-   the next block's number (unknown28, simulation_distribute_tick_update
-   0x684e0), the blocks a client has queued from the host
-   (simulation_world_update_queue_push 0x6ab90), the number of the last one it
-   queued (unknown1210) and how many it has taken (unknown120c,
-   simulation_world_update_queue_pop 0x6ac30), and each view's type, state and
-   whether it is established */
+   the next block's number (expected_tick_sequence,
+   simulation_distribute_tick_update 0x684e0), the blocks a client has queued
+   from the host (simulation_world_update_queue_push 0x6ab90), the number of the
+   last one it queued (last_queued_update) and how many it has taken
+   (first_queued_update, simulation_world_update_queue_pop 0x6ac30), and each
+   view's type, state and whether it is established */
 static void world_status(const char *label)
 {
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;

@@ -232,6 +232,14 @@ def split_args(text):
     return out
 
 
+class Function:
+    """What is known of one function as it is read: its variables, {name: (what it is, bytes)}; the pointers its values are,
+    {name: ((base, offset), ...)}; the bytes it touches, and its calls."""
+
+    def __init__(self, variables, values):
+        self.variables, self.values, self.accesses, self.calls = variables, values, [], []
+
+
 class File:
     """What one file's text form says: its variables, and each function's
     accesses at fixed offsets and its calls with pointers to them."""
@@ -316,77 +324,78 @@ class File:
         return tuple((b, o + off) for b, o in base) if off is not None else ()
 
     def function(self, head, body):
-        name = unquote(head.group(2))
         internal = bool(re.search(r"\b(internal|private)\b", head.group(1)))
-        values, variables, accesses, calls = {}, {}, [], []
-        for i, a in enumerate(split_args(head.group(3))):
-            m = re.match(r"ptr\b(.*) %%(%s)$" % NAME, a)
-            if not m:
-                continue
-            by_value = re.search(r"\bbyval\((.*?)\)(?: |$)", m.group(1))
-            if by_value:
-                size = self.types.size(by_value.group(1))
-                if size is not None:
-                    variables[m.group(2)] = ("parameter", size)
-                    values[m.group(2)] = ((("a", m.group(2)), 0),)
-            else:
-                values[m.group(2)] = ((("p", i), 0),)
-
-        def touch(operand, size, kind, l):
-            if size:
-                for base, off in self.pointer(operand, values):
-                    accesses.append((base, off, off + size, kind, self.where(l)))
-
+        now = Function(*self.parameters(split_args(head.group(3))))
         for l in body:
             m = RESULT.match(l)
             result, op = (m.group(1), m.group(2)) if m else (None, l.strip())
             if op.startswith("alloca "):
-                t = op[7:]
-                if t.startswith("inalloca "):
-                    t = t[9:]
-                end = self.types.cut(t)
-                size = self.types.size(t[:end])
-                n = re.match(r", i32 (\S+?)(?:,|$)", t[end:])
-                if n:
-                    size = size * int(n.group(1)) if size is not None and n.group(1).isdigit() else None
-                if size is not None:
-                    variables[result] = ("local", size)
-                    values[result] = ((("a", result), 0),)
+                self.local(op[len("alloca "):], result, now)
+            else:
+                self.instruction(re.sub(r", !.*$", "", op), result, l, now)
+        self.functions[unquote(head.group(2))] = (internal, now.variables, now.accesses, now.calls)
+
+    def parameters(self, args):
+        """(variables, values) as a function begins: the pointers it is given, and the structures passed by value."""
+        variables, values = {}, {}
+        for i, a in enumerate(args):
+            m = re.match(r"ptr\b(.*) %%(%s)$" % NAME, a)
+            if not m:
                 continue
-            op = re.sub(r", !.*$", "", op)
-            read = READ_POINTER.match(op)
-            if read:
-                values[result] = ((("s", unquote(read.group(1))), 0),)
-            elif "@" in op and not READ_GLOBAL.match(op):
-                self.loose.update(unquote(n) for n in NAMED.findall(op))
-            if op.startswith("getelementptr "):
-                parts = split_args(re.sub(r"^getelementptr (?:inbounds )?", "", op))
-                values[result] = self.step(parts, values)
-            elif op.startswith("phi ptr "):
-                found = set()
-                for v in re.findall(r"\[ (.*?), %%%s \]" % NAME, op):
-                    found.update(self.pointer(v, values))
-                values[result] = tuple(found) if len(found) <= MAX_POINTERS else ()
-            elif op.startswith("select "):
-                parts = split_args(op)
-                if len(parts) == 3 and parts[1].startswith("ptr "):
-                    found = set(self.pointer(parts[1][4:], values)) | set(self.pointer(parts[2][4:], values))
-                    values[result] = tuple(found) if len(found) <= MAX_POINTERS else ()
-            elif op.startswith("load "):
-                t = re.sub(r"^load (?:atomic )?(?:volatile )?", "", op)
-                end = self.types.cut(t)
-                p = split_args(t[end + 1:])[0]
-                touch(p.split(" ", 1)[1], self.bytes_of(t[:end]), "read", l)
-            elif op.startswith("store "):
-                t = re.sub(r"^store (?:atomic )?(?:volatile )?", "", op)
-                end = self.types.cut(t)
-                p = split_args(t[end:])[1]
-                touch(p.split(" ", 1)[1], self.bytes_of(t[:end]), "write", l)
-            elif "call " in op or op.startswith("invoke "):
-                m = CALL.match(op)
-                if m:
-                    self.call(unquote(m.group(2)), split_args(m.group(3)), values, touch, calls, l)
-        self.functions[name] = (internal, variables, accesses, calls)
+            by_value = re.search(r"\bbyval\((.*?)\)(?: |$)", m.group(1))
+            if not by_value:
+                values[m.group(2)] = ((("p", i), 0),)
+                continue
+            size = self.types.size(by_value.group(1))
+            if size is not None:
+                variables[m.group(2)] = ("parameter", size)
+                values[m.group(2)] = ((("a", m.group(2)), 0),)
+        return variables, values
+
+    def local(self, text, result, now):
+        """An alloca: a variable of the function's own."""
+        text = text[len("inalloca "):] if text.startswith("inalloca ") else text
+        end = self.types.cut(text)
+        size, count = self.types.size(text[:end]), re.match(r", i32 (\S+?)(?:,|$)", text[end:])
+        if count and size is not None:
+            size = size * int(count.group(1)) if count.group(1).isdigit() else None
+        if size is not None:
+            now.variables[result] = ("local", size)
+            now.values[result] = ((("a", result), 0),)
+
+    def instruction(self, op, result, line, now):
+        read = READ_POINTER.match(op)
+        if read:
+            now.values[result] = ((("s", unquote(read.group(1))), 0),)
+        elif "@" in op and not READ_GLOBAL.match(op):
+            self.loose.update(unquote(n) for n in NAMED.findall(op))
+
+        def touch(operand, size, kind, l):
+            if size:
+                for base, off in self.pointer(operand, now.values):
+                    now.accesses.append((base, off, off + size, kind, self.where(l)))
+        if op.startswith("getelementptr "):
+            now.values[result] = self.step(split_args(re.sub(r"^getelementptr (?:inbounds )?", "", op)), now.values)
+        elif op.startswith("phi ptr "):
+            now.values[result] = self.any_of(re.findall(r"\[ (.*?), %%%s \]" % NAME, op), now.values)
+        elif op.startswith("select "):
+            parts = split_args(op)
+            if len(parts) == 3 and parts[1].startswith("ptr "):
+                now.values[result] = self.any_of([parts[1][4:], parts[2][4:]], now.values)
+        elif op.startswith(("load ", "store ")):
+            kind, text = re.match(r"(load|store) (?:atomic )?(?:volatile )?(.*)$", op).groups()
+            end = self.types.cut(text)
+            place = split_args(text[end + 1:])[0] if kind == "load" else split_args(text[end:])[1]
+            touch(place.split(" ", 1)[1], self.bytes_of(text[:end]), "read" if kind == "load" else "write", line)
+        elif "call " in op or op.startswith("invoke "):
+            m = CALL.match(op)
+            if m:
+                self.call(unquote(m.group(2)), split_args(m.group(3)), now.values, touch, now.calls, line)
+
+    def any_of(self, operands, values):
+        """The pointers a value may be that is one of these."""
+        found = set().union(*[self.pointer(operand, values) for operand in operands])
+        return tuple(found) if len(found) <= MAX_POINTERS else ()
 
     def bytes_of(self, t):
         """What a load or store of a type touches (an x87 long double is 10

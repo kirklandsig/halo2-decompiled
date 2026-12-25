@@ -11,7 +11,7 @@
 # screen the press is meant for and, in brackets, the screen id the game
 # source gives it, with the row in focus; {probe NAME} is a measurement the
 # runner makes before the step, on that step's gamepad, while the others'
-# views, walks and buttons must stay still (settings.py;
+# views, walks and buttons must stay still (measures/;
 # port/menus/README.md). Needs the player's executable for the physics
 # library's start-up values.
 # menus: --seconds 1900 --game-start --cache menus-game --saves four --preferences reset

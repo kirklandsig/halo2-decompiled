@@ -224,7 +224,8 @@ CRASH_WORDS = {
     **{mode: ("it wrote to memory it does not have, at 0x00000010", "the program itself")
        for mode in ("crash", "crash-thread", "crash-threads", "crash-words", "crash-locked", "crash-timed",
                     "timed-crash", "crash-deep", "library-crash")},
-    "crash-data": ("it ran memory that holds no code, at 0x[0-9a-f]{8}", "the program itself"),
+    "crash-data": ("it ran memory that holds no code, at 0x[0-9a-f]{8}, called from 0x[0-9a-f]{8} in the program itself",
+                   "the program itself"),
     "crash-library": ("it wrote to memory it does not have, at 0x000000[0-9a-f]{2}", "LIBRARY"),
     "crash-divide": ("it divided a number by zero", "the program itself"),
     "overflow": ("a thread's stack was full", "the program itself"),

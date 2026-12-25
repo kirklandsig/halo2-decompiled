@@ -4,7 +4,7 @@
 # variant must be the kept one, setting for setting. Each step's comment names
 # the screen the press is meant for and, in brackets, the screen id the game
 # source gives it, with the row in focus; {variant ...} is a reading of the
-# variant the runner makes before the step (settings.py; port/menus/README.md).
+# variant the runner makes before the step (measures/; port/menus/README.md).
 # Needs the player's executable for the physics library's start-up values.
 # menus: --seconds 2400 --game-start --cache menus-game --saves variants-a
 60    press start-button 8    # title screen [0x9 1/1]: start

@@ -38,7 +38,9 @@
    - after: starts on a disk that power_cut.py made of such a record, says
      what it finds, and makes the next save;
    - broken: what an end, a disk or a player's own copying can leave in the
-     folder of the saves, and that a new profile can still be made there.
+     folder of the saves, and that a new profile can still be made there;
+   - scanner: a new file that another program holds against every use, for some
+     seconds or until this program has ended.
 
    The number of the last save begun and of the last one the game was told is
    done are kept in a file of their own (z:\told.bin). */
@@ -147,6 +149,7 @@ static int g_calls, g_last_call;          /* counted, and the one the program en
 static int g_renames, g_flushes, g_writes_not_flushed, g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* renames to refuse: so many, or -1 for all */
 static bool g_refused, g_refuse_open;     /* no open of the save there for writing */
+static double g_scanned_until;            /* till then no second file can be read or renamed */
 static bool g_fail_flush, g_server;       /* no flush works; the folder is a server's */
 static long g_room;                       /* bytes the disk still has for second files, -1 for enough */
 static int g_fill_at;                     /* the call from which on the disk is full (0: none) */
@@ -233,6 +236,14 @@ static void watch()
 	unwatch();
 	g_calls = g_renames = g_flushes = g_writes_not_flushed = g_renamed_not_flushed = 0;
 	g_watch = true;
+}
+
+static double seconds_now();
+
+/* whether another program holds a second file against every use just now */
+static bool is_scanned(const char *path)
+{
+	return strstr(path, ".port-new") != NULL && seconds_now() < g_scanned_until;
 }
 
 /* a watched call, by its name; true at the one the program ends at (it ends
@@ -392,6 +403,11 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 int __cdecl HOST_RENAME(__real_)(const char *from, const char *to);
 int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 {
+	if (is_scanned(from))
+	{
+		host_error(HOST_REFUSED);
+		return -1;
+	}
 	if (in_save(to))
 	{
 		int *refuse = ends_so(to, ".port-whole") ? &g_refuse_whole : &g_refuse_name;
@@ -490,6 +506,11 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 {
 	const bool save = in_save(path), second = save && strstr(path, ".port-new") != NULL;
 	int file;
+	if ((flags & 3) == HOST_READ_ONLY && is_scanned(path))
+	{
+		host_error(HOST_REFUSED);
+		return -1;
+	}
 	if (save && (flags & 3) != HOST_READ_ONLY)
 	{
 		counted("open");
@@ -1289,6 +1310,71 @@ static void steps()
 	deleted_save();
 }
 
+/* the new file of a save, left by this program, as one that a program which
+   has ended left: with that one's number in its name */
+static bool leave_new_file()
+{
+	WIN32_FIND_DATA data;
+	char pattern[300], from[1200];
+	test_copy(pattern, g_campaign);
+	test_copy(pattern + test_length(pattern), ".port-new-*");
+	HANDLE find = FindFirstFileA(pattern, &data);
+	if (find == INVALID_HANDLE_VALUE)
+		return false;
+	CloseHandle(find);
+	test_copy(from, g_campaign_host);
+	test_copy(from + test_length(from) - test_length("auxilary.bin"), data.cFileName);
+	return HOST_RENAME(__real_)(from, beside(g_campaign_host, ".port-new-00000abc")) == 0;
+}
+
+/* a save whose new file is held until this program has ended */
+static bool save_held_for_good(DWORD number)
+{
+	g_scanned_until = seconds_now() + 3600;
+	const bool good = save_campaign(number);
+	g_scanned_until = 0;
+	return good && leave_new_file();
+}
+
+/* a virus scanner looks at the new file as soon as it is closed, and may let
+   nobody else have it meanwhile */
+static void scanner()
+{
+	DWORD number = 1;
+	bool good = save_campaign(number);
+	g_scanned_until = seconds_now() + 3;
+	good = save_campaign(++number) && good;
+	TEST_CHECK("CloseHandle", "the new file held for three seconds: the save is there", good && campaign_is(number) && !left_over());
+
+	good = save_held_for_good(++number) && campaign_is(number - 1);
+	TEST_CHECK("CloseHandle", "held for good: the save before is there, and the new one beside it", good);
+	TEST_CHECK("XFindFirstSaveGame", "at the next start the new one takes its place", list() == 1 && campaign_is(number) && !left_over());
+
+	good = save_held_for_good(++number);
+	host_age(beside(g_campaign_host, ".port-new-00000abc"), 1000000000);
+	TEST_CHECK("XFindFirstSaveGame", "one older than the save there does not", good && list() == 1 && campaign_is(number - 1));
+	HOST_UNLINK(__real_)(beside(g_campaign_host, ".port-new-00000abc"));
+
+	/* a PC without power in the middle of the copy leaves the file with
+	   nothing in it */
+	good = save_held_for_good(++number);
+	make_file(g_campaign_host, "", 0);
+	TEST_CHECK("XFindFirstSaveGame", "the save there cut to nothing: the new one takes its place", good && list() == 1 &&
+		campaign_is(number) && !left_over());
+
+	DeleteFileA(g_campaign);
+	good = save_held_for_good(++number) && !host_there(g_campaign_host);
+	TEST_CHECK("XFindFirstSaveGame", "a campaign's first save held for good is there at the next start", good && list() == 1 &&
+		campaign_is(number) && !left_over());
+
+	g_scanned_until = seconds_now() + 3600;
+	good = save_campaign(++number);
+	g_scanned_until = 0;
+	DeleteFileA(g_campaign);
+	TEST_CHECK("DeleteFileA", "a save that is deleted goes with its new file", good && !left_over() && list() == 1 &&
+		!host_there(g_campaign_host));
+}
+
 /* what may lie in the folder of the saves: the game lists the saves, makes a
    profile, and deletes it, whatever is there */
 static const wchar_t g_second_name[] = L"Second";
@@ -1370,9 +1456,10 @@ static void half_made_saves()
 	static const struct { const char *what; int size; long long made; int saves; const char *picture; } half[] = {
 		{"a save that was being made when the program ended is none", 0, 1000000000ll, 0, ""},
 		{"the same with its picture still to be put in its place is none", 0, 1000000000ll, 0, ".port-whole"},
+		{"the same in a folder whose time is ahead of the PC's clock is none", 0, 4000000000ll, 0, ""},
 		{"the same with its file written is one", 5, 1000000000ll, 1, ""},
 		{"a save another program is making now is one", 0, 0, 1, ""}};
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < 5; i++)
 	{
 		CreateDirectoryA("u:\\00000001", NULL);
 		port_host_path("u:\\00000001\\savename.port", host, sizeof(host));
@@ -1616,14 +1703,14 @@ static int done(bool good)
 	return good ? 0 : 1;
 }
 
-/* every step of a save, over one save made here */
-static int steps_mode()
+/* steps or scanner, over one save made here */
+static int over_a_save(void (*checks)())
 {
 	HANDLE file;
 	if (!open_save(CREATE_NEW) || (file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL)) == INVALID_HANDLE_VALUE)
 		return 2;
 	CloseHandle(file);
-	steps();
+	checks();
 	return done(!test_failures);
 }
 
@@ -1734,7 +1821,9 @@ int main()
 		return done(!test_failures);
 	}
 	if (test_same(mode, "steps"))
-		return steps_mode();
+		return over_a_save(steps);
+	if (test_same(mode, "scanner"))
+		return over_a_save(scanner);
 	if (test_same(mode, "rename"))
 		return new_name(host, number);
 	if (test_same(mode, "record"))

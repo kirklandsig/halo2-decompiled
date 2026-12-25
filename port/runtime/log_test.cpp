@@ -136,12 +136,19 @@ static bool short_again()
 	return length_now() <= most;
 }
 
-static volatile long g_ended;
+/* one of two threads that write at once. On a busy PC one may be done long
+   before the other: they write their last lines together, or the first one's
+   would be among those that are taken out */
+static volatile long g_near_end, g_ended;
 
-static DWORD WINAPI second_thread(void *)
+static DWORD WINAPI one_of_two(void *who)
 {
-	lines('b', 1, 30000);
-	g_ended = 1;
+	lines(*(const char *)who, 1, 29900);
+	_InterlockedIncrement(&g_near_end);
+	while (g_near_end < 2)
+		Sleep(1);
+	lines(*(const char *)who, 29901, 30000);
+	_InterlockedIncrement(&g_ended);
 	return 0;
 }
 
@@ -161,9 +168,9 @@ int main()
 	}
 	else if (mode_is("two"))
 	{
-		CreateThread(NULL, 0, second_thread, NULL, 0, NULL);
-		lines('a', 1, 30000);
-		while (!g_ended)
+		CreateThread(NULL, 0, one_of_two, (void *)"b", 0, NULL);
+		one_of_two((void *)"a");
+		while (g_ended < 2)
 			Sleep(10);
 		TEST_CHECK("port_log_watch", "with two threads that write the log is short again within seconds", short_again());
 	}

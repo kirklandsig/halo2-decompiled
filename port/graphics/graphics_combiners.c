@@ -15,7 +15,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics.h"
 #include "graphics_plan.h"
 
 /* ---- the plan's combiners as machine code ----

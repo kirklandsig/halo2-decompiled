@@ -84,7 +84,9 @@ int port_gamepad_down(char *text, unsigned size)
 /* It takes a stream's packets and finishes them at SPEED times the
    stream's rate by the clock (below 0: at once), stepping only when
    it is called, and keeps what it has played in a file when one is asked
-   for. Every call of the player's is counted. */
+   for. Of more than two seconds between two steps it plays nothing, as the
+   game's device (port/sound/mixer.c). Every call of the player's is
+   counted. */
 enum { most_packets = 512 };
 #define METHOD __attribute__((thiscall))
 struct stream_calls {
@@ -141,7 +143,8 @@ static void step(LPDIRECTSOUNDSTREAM s)
 {
     double now = seconds();
     if (!s->paused && device.speed != 0) {
-        s->position += device.speed < 0 ? 1e12 : (now - s->stepped) * device.speed * s->rate;
+        double past = now - s->stepped > 2 ? 0 : now - s->stepped;
+        s->position += device.speed < 0 ? 1e12 : past * device.speed * s->rate;
         while (s->count) {
             double frames = s->queue[s->first].dwMaxSize / (2 * s->channels);
             if (s->position < frames)
@@ -386,7 +389,7 @@ static struct {
     const char *path, *played;
     double speed, pass_ms, close_after;
     int with_device, game_memory, surround, samples, loop, quiet;
-    unsigned refuse_at, skip_at, repeat, fade_at, away_at, away_ms;
+    unsigned refuse_at, skip_at, repeat, fade_at, away_at, away_ms, asleep_at, asleep_ms;
     long pitch, x, y, surface_rows;
 } options = {.speed = 1.0, .with_device = 1, .repeat = 1, .close_after = -1};
 
@@ -495,6 +498,8 @@ static int play(void)
             show(r, ++shown, r->last_number, passed, began, copied);
             if (options.away_at && shown == options.away_at)
                 device.behind = options.away_ms * 48;
+            if (options.asleep_at && shown == options.asleep_at)
+                film_clock_ahead(options.asleep_ms);
             if (options.fade_at && shown >= options.fade_at && shown < options.fade_at + 8) {
                 long level[2];
                 level[0] = level[1] = 0x8000 - (long)(shown - options.fade_at + 1) * 0x1000;
@@ -572,6 +577,8 @@ int main(int argc, char **argv)
             options.fade_at = (unsigned)atoi(v + 1);
         else if (!strncmp(a, "behind=", 7)) /* in ms; behind=100:20:300 has it be 300 from the 20th picture shown */
             sscanf(v + 1, "%u:%u:%u", &device.behind, &options.away_at, &options.away_ms), device.behind *= 48;
+        else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000: ten minutes behind the 20th picture shown */
+            sscanf(v + 1, "%u:%u", &options.asleep_at, &options.asleep_ms);
         else if (!strcmp(a, "clock=host"))
             film_clock_host();
         else if (!strncmp(a, "quiet=", 6))

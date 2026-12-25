@@ -38,11 +38,11 @@ others are parts of these, each with a first line that says what it is for.
 
 It reads other folders of the port and never changes them: `port/link.py` builds the image and reads its running
 program; `port/play` has the gamepad scripts for the menus, the script reader, the frame keeper, the copying of saves,
-the letters maps are called by and the driver of `driven.py`; `port/online/menu_fight.py` has the classes that read a
-level's mesh and the players of `games.py`, `port/online/menu_run.py` its walk through the menus, and
-`port/menus/run.py` the readers of the lists. Maps are named by letters everywhere, in the reports too: map A is the
-menus' map, map B the common resources, map C the first campaign level, map D the campaign's common resources. The key
-to the letters stays under `build/`.
+the letters maps are called by, the game's rule for the look stick and the driver of `driven.py`;
+`port/online/menu_fight.py` has the classes that read a level's mesh and the players of `games.py`,
+`port/online/menu_run.py` its walk through the menus, and `port/menus/run.py` the readers of the lists. Maps are named
+by letters everywhere, in the reports too: map A is the menus' map, map B the common resources, map C the first
+campaign level, map D the campaign's common resources. The key to the letters stays under `build/`.
 
 ## How a person runs it
 
@@ -66,8 +66,8 @@ root:
     # the commands and settings, with no run
     python3 port/winplay/run.py --script campaign --dry-run
 
-`DATA` is the folder with `maps` in it. `FILE` is the player's own copy of the game's executable; the port takes the
-physics library's start-up values from it, and no level loads without them. Both are only read.
+`DATA` is the folder with `maps` in it, `FILE` the player's own copy of the game's executable, without which no level
+loads. Both are only read.
 
 The campaign is played from start-up by all the answers together. This is the longest form:
 
@@ -97,16 +97,16 @@ Afterwards:
 
 ### Games of two people
 
-    python3 port/link.py --compiler clang --tag T --game-opt 2 --port-opt 3 --no-loops --windows --online-native
+    python3 port/link.py --compiler clang --tag T --game-opt 2 --port-opt 3 --no-loops --windows
     python3 port/winplay/games.py --tag T --players split --library both --data DATA --xbe FILE --name split
     python3 port/winplay/games.py --tag T --players network --library msvcrt --data DATA --xbe FILE --name network
 
-`games.py` needs an image with the online play in it (`--online-native`). It goes through the menus to a lobby with two
-players, sets the score to win and the time limit in the lobby's own game options, starts the game, plays both players until
-the game is over, waits for the results, goes back to the lobby and starts the next one, once for each of `--ends`. The
-account, `build/winplay/NAME/games.txt`, has the second each game began, its results came and the lobby was back, how it ended,
-and WHOLE only when every program did all of that and none crashed. The first run of a data folder copies the maps, about a
-minute; `--keep` keeps the drives with those copies and `--drives-from RUN/COPY` starts the next run with them.
+`games.py` goes through the menus to a lobby with two players, sets the score to win and the time limit in the lobby's own
+game options, starts the game, plays both players until it is over, waits for the results, goes back to the lobby and starts
+the next one, once for each of `--ends`. The account, `build/winplay/NAME/games.txt`, has the second each game began, its
+results came and the lobby was back, how it ended, and WHOLE only when every program did all of that and none crashed. The
+first run copies the maps, about a minute; `--keep` keeps the drives with those copies and `--drives-from RUN/COPY` starts
+the next run with them.
 
 ### The campaign by port/play's driver
 
@@ -119,14 +119,12 @@ minute; `--keep` keeps the drives with those copies and `--drives-from RUN/COPY`
 
 `port/play/drive.py` knows its own ways and waits through the campaign and plays them on the Linux program from inside
 `port/link.py`. `driven.py` hands it the same readings of the Windows program, so what it finds on one holds on the other. Its
-options (`--opt`, port/play's README) and its log are the same. An image with the online play in it asks one more question in
-the menus, whether to sign in; `driven.py` answers it with no.
-The last of the three is the campaign for two on one split screen: the driver makes the presses of both gamepads through the
-split screen lobby, plays the first player as in the campaign for one, and walks the second one after it.
+options (`--opt`, port/play's README) and its log are the same. The last of the three is the campaign for two on one split screen: the driver makes the presses of both gamepads through the
+split screen lobby, plays the first player as in the campaign for one, and walks the second one after it. `--opt players=3` or
+`4` adds the others, which the program allows as an experiment; `--opt resume=GOAL` begins with the level that has the goal.
 
-**What it adds to the driver.** The files of `driver_rules/` have the rules that the driver gets on the later levels. A rule is
-left out where the driver lacks what it goes by. `flight.py` and `last_fight.py` leave a driver that has a flight of its own as
-it is, and port/play's has one now.
+**What it adds to the driver.** The files of `driver_rules/` have rules for the later levels, each a class whose methods stand
+before the driver's own. One is left out where the driver lacks what it goes by; the driver's log names those that play.
 
 - `arms.py`, **the weapon in hand**: the game's own definition of a weapon says whether it fires as long as the trigger is
   held or once for each pull, how soon it can fire again, and whether it has rounds, a charge or neither. The trigger is
@@ -140,24 +138,21 @@ it is, and port/play's has one now.
   farther than from others, fires, and throws a grenade every 60 ticks from 3 to 8 away; with nothing in hand it runs on past.
 - `arms.py`, **on what moves**: where a level holds the unit still, on a ship or a lift, it fires as far as 14 and never goes
   back along its own trail. An enemy there is where its body is, and not where the game last noted it.
-- `flight.py`: the last level's volumes that lie over water give way to one goal. The unit goes to a flying vehicle that
-  nobody sits in, takes the seat, flies along six places with the view held a little ahead, and gets out over the landing.
-- `last_fight.py`: the last level's hall, whose far door opens once its guards are beaten; the jump from its ledge to the round
-  floor; and the last opponent, who can be hurt only while one of the level's numbers counts down, two to three seconds in
-  every seven or so. Between these times the unit walks round the floor's outer ring, away from the opponent, whose blows it
-  does not survive.
+- `last_fight.py`: the last opponent can be hurt only while one of the level's numbers counts down, two to three seconds in
+  every seven or so. Between these times the unit walks round the floor's outer ring, away from blows it does not survive.
+  And the way out of the spaces under the walkway of the hall before, which the planner does not know.
 - `boarding.py`: the ninth level's last fight, which is won on the opponent's car. The level's script looks for 150 ticks
   after a player has boarded it; if the opponent has any strength left by then, the player is thrown off and the next one comes
-  whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but strike. The same file has
+  whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but strike. The file also has
   the places before which the unit beats everybody near it, and the stretches that it runs.
 - `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe three times
   in a row. While it waits the unit stands still, or goes back by the places it came by, out of the sight of whoever is in the
-  way. A unit that walks on begins each of its lives before that room.
+  way. A unit that walks on begins each of its lives before that room. On a lift or a car it stops for nothing.
 
 `held.tsv` gets a row every ten minutes (`--record`): the program's memory, resident and its own; the addresses taken below
 4 GB and the largest free piece; the host's open files, threads and mapped pieces; and the open files of Wine's server, which
-keeps the program's own handles for it. The server is shared by every program in the same prefix. A long sitting is best
-given a prefix of its own (`HALO2_PORT_WINPLAY_PREFIX`), so that the count is its alone.
+keeps the program's own handles for it. All programs in one prefix share that server, so a long sitting is best given a
+prefix of its own (`HALO2_PORT_WINPLAY_PREFIX`).
 
 Two copies of the port on one computer need a network port base each. The harness gives every run a base of its own that
 nobody else holds when it starts; `--env PORT_ONLINE_PORT_BASE=N` (with `--env PORT_ONLINE_LINK_BASES=...`, as
@@ -170,18 +165,16 @@ and every answer that steers the gamepad work on a Linux host only.
 
 The image it runs is the player's, and needs nothing of this folder. A person on Windows gets the program in a folder
 with its `play.cmd`: `port/link.py --windows-folder` makes the folder, `port/link/README.md` says how, and
-`port/README.md` has the list of things to try on a real Windows PC. The program takes the same settings there as here,
-as environment variables: the data folder, the folder for saves, the gamepad script. **This folder's runs are all under
-Wine. None has been made on a real Windows PC.**
+`port/README.md` has the list of things to try on a real Windows PC. **This folder's runs are all under Wine. None has
+been made on a real Windows PC.**
 
 ## What a run is
 
-**The image.** `run.py` calls `port/link.py --compiler clang --reuse --port-opt 3 --windows` with the tag `--tag` names.
-One build makes an image for each C library: `msvcrt`, the older system library, and `ucrtbase`, today's. `--library`
-says which one runs. The harness keeps a note of the build's settings beside the images and builds again only when
-others are asked for, or with `--rebuild`. `--image FILE` runs an image from elsewhere, with its map beside it. When
-the link refuses (a port file that does not compile for Windows, a name the image lacks), the harness stops before
-Wine starts and says which option of the link lets it go on.
+**The image.** `run.py` calls `port/link.py --windows` with the options a player's program is built with and the tag that
+`--tag` names. One build makes an image for each C library: `msvcrt`, the older system library, and `ucrtbase`, today's.
+`--library` says which one runs. The harness builds again only when other settings are asked for, or with `--rebuild`.
+`--image FILE` runs an image from elsewhere, with its map beside it. When the link refuses, the harness stops before Wine
+starts and says which option of the link lets it go on, or gives the link's own words where none does.
 
 **Wine.** No window can open: `DISPLAY` and `WAYLAND_DISPLAY` are taken out of the environment of every Wine command,
 so Wine has no display driver. Wine runs in a prefix of the harness's own, made at the first run, in
@@ -292,7 +285,7 @@ as they run, and with them the volume each one tests.
 - **A wait that can never pass** (a block that always ends in false) is left alone and named in the report.
 - **A set back.** When the game's clock falls, the level went back to a checkpoint. All waits are read anew, and the unit
   stands until its shield is whole before it walks on, unless it is hit there. When the count of trigger volumes changes
-  too, it is another level.
+  too, it is another level. The fall at the end of a level's opening scene is no set back.
 - **Nothing to go for.** On a level with goals, when no script has asked for one for 6 s, the unit joins a way on that
   begins at once (`onward V W 0`) and passes near it, each once after a set back. It goes back for its shield there too.
 
@@ -333,7 +326,8 @@ that a group keeps shut, for 900 s at one door. Three times in a row from one ch
   does not stop for a fight unless it is blocked.
 - **The aim** is by the game's own rule for the look stick (dead zone, curve, speed, the help near an enemy), read from
   the running game and worked backward ten times a second, with the enemy's own movement led. The view comes from the
-  player's control record.
+  player's control record. A push lasts three frames at the least: the game holds the stick for the whole of one, and on a
+  busy machine shorter pushes would swing the view to and fro.
 - **Fire**: the trigger is held while the view is on the enemy, for a weapon that fires on while it is held. One that gives a
   shot a pull is pulled every 8 of the game's ticks, one that gives a few a pull every 13. The weapon's own definition says
   which it is; where that cannot be read, a magazine of 40 or fewer means pulls. A weapon that heats is let go at 0.6 of its
@@ -441,7 +435,7 @@ name in the game's source, then steps, then a kind.
 | `%N` | the device group whose index is there |
 | `!N` | the tag whose index is there, N into its data |
 
-Kinds: `u8`, `u16`, `u32`, `u64`, `i16`, `i32`, `f32`, `f32x2`, `f32x3`, and `unit`, an object's centre by its handle.
+Kinds: `u8`, `u16`, `u32`, `u64`, `i16`, `i32`, `f32`, `f32x2`, `f32x3`, `f32x4`, and `unit`, an object's centre by its handle.
 `camera` and `player` are ready-made specs. `sound-work` counts the game's calls for sound work.
 
 `--scripts` reads the script threads with port/link.py's own reader, and `--script-bodies` every script's body once a
@@ -457,7 +451,7 @@ level. Neither stops the process.
 | `--image FILE` | | run this image, build nothing |
 | `--rebuild` | | build anew |
 | `--port-opt N` | 3 | the link's own option of that name |
-| `--stand-in`, `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=2` for the optimised game) |
+| `--stand-in`, `--define`, `--link-arg` | | passed on to the link (`--link-arg=--game-opt --link-arg=1` for a game that is optimised less) |
 | `--allow-left-out`, `--allow-missing` | | an image for a scratch run although files or names are lacking |
 | `--jobs N` | | compilers at once |
 | `--data FOLDER` | `$HALO2_PORT_DRIVE_D` | the folder that holds `maps` |
@@ -515,9 +509,9 @@ The harness reads three settings from the environment: `HALO2_PORT_DRIVE_D`, `HA
 
 With the software renderer, one frame in 11 drawn, on easy, on a machine of 32 to 56 processors that other work kept at a
 load of 25 to 220. The player is `run.py`'s own, with its rules and way files, but where the table says "the driver": that is
-port/play's, by `driven.py`. For the levels from the seventh on it was a copy a little ahead of the `port/play` beside this
-folder, given with `--driver`; the one here knows the way through all of them too. Those levels were played on an image
-linked for trials that can start at a chosen level, and is otherwise the same. "With help" is a trial in which nothing harms
+port/play's, by `driven.py`. For most of the levels from the seventh on it was a copy a little ahead of the `port/play` beside
+this folder, given with `--driver`; the one here knows the way through all of them too, and won the last level. Those levels
+were played on an image linked for trials that can start at a chosen level, and is otherwise the same. "With help" is a trial in which nothing harms
 the unit and its enemies fall at once: it shows what the program does, not that the level can be won. Seconds are a run's
 own. **Both C libraries play alike:** no difference between the two images has been seen in any run, and none of these runs
 ended in a crash or a hang.
@@ -533,12 +527,12 @@ ended in a crash or a hang.
 | Seventh level (130) | by saved games: its start to the core's top; by the driver: its start to volume 21, in one piece | by the driver, from a save at volume 21: the core's fight, the machine at its top cut down, the flight, the last building and the last fight, to its end |
 | Eighth level (121) | whole, by the driver, from the level's own start in 51 minutes, seven lives lost; the ninth began by itself | by the driver, after the seventh's end: its start to volume 53 |
 | Ninth level (112) | by the driver: from the level's own start to its last hall, 42 lives lost; the last hall and the last fight, by a unit helped to the ramp before them; the tenth began by itself | whole, by the driver, from the level's own start in 72 minutes, eight lives lost; the tenth began by itself |
-| Tenth level (107) | only begun, after the ninth's end | whole, by the driver, from the level's own start in 77 minutes, twelve lives lost; the eleventh began by itself |
+| Tenth level (107) | by the driver, from the level's own start to the far end of its long ride on a car, in 14 minutes; the fight there not won in three lives | whole, by the driver, from the level's own start in 77 minutes, twelve lives lost; the eleventh began by itself |
 | Eleventh level (79) | whole, by the driver, from the level's own start in 64 minutes, thirteen lives lost; the twelfth began by itself | by the driver, after the tenth's end: its start to volume 6, on the way to 29 |
 | Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all; from saves before its last hall, once into its last fight, not won | by the driver, helped to volume 14: from there into its last fight without help, one life lost on the way, the fight not won; with help through its last hall, to its end; the thirteenth began by itself |
 | Thirteenth level (75) | by the driver, from the level's own start: to volume 33 in 22 minutes with no life lost; 23 lives lost on the slope behind it; helped up that slope, from volume 34 to its end without help, one life lost; the fourteenth began by itself | whole, with help; the fourteenth began by itself. By the driver, from the level's own start: into the yard before volume 33, seventeen lives lost |
 | Fourteenth level (74) | by the driver, from the level's own start: through its first door and to the second control on the ring behind it, after ten minutes; six lives lost there | whole, by the driver, from the level's own start in 43 minutes, eight lives lost; the last level began by itself |
-| Last level (81) | whole, by the driver, from the level's own start in 114 minutes; the title screen came back by itself | by saved games: its start to volume 38, and the ledge over the shore held; by the driver, from a save in the hall of guards and with help through that hall: the last fight and the end, with the film, the scene behind it and the title |
+| Last level (81) | whole, by the driver, from the level's own start in 114 minutes; the title screen came back by itself | whole, by the driver, from the level's own start in 64 minutes, eight lives lost; its last scenes and then the title came by themselves, and in another run the film between them too |
 
 **One sitting from start-up**, one harness from beginning to end. With `msvcrt`'s image, 9,000 s: the third level's end at
 4,070 s, the fourth's at 7,781 s, and the fifth as far as volume 17, where the time limit ended it in play; six lives lost on
@@ -555,9 +549,15 @@ begun and played as far as its lift. The second player only walks after the firs
 comes back beside the first one while no enemy is near. That is also how the first one comes back, and what ends such a
 sitting: it fell with enemies round the second, who does nothing about them.
 
-What the program held in either, written down every ten minutes, did not grow: 189 open files of the host's, 39 threads, 343
-open files of Wine's server and 1,777 MB as the largest free piece, all the same from the first ten minutes to the last, and
-between 373 and 492 MB of memory, up and down with the level that is loaded.
+**Three and four on one screen**, by the driver with `--opt players=3` or `4`: through the lobby with as many gamepads into the
+third level, four with `ucrtbase`'s image to its volume 34 in 45 minutes, three with `msvcrt`'s to its volume 17 in 20, both in
+play when their time limit came. Every view is drawn, with its own rounds and shield. The first of the four lost no life, the
+first of the three one; the others walk after it as the second one does for two.
+
+What the program held in the sittings for one and for two, written down every ten minutes, did not grow: 189 open files of the
+host's, 39 threads, 343 open files of Wine's server and 1,777 MB as the largest free piece, all the same from the first ten
+minutes to the last, and between 373 and 492 MB of memory, up and down with the level that is loaded. With four it was the
+same: 200 files, 40 threads, 1,777 MB and 361 to 401 MB.
 
 **Where lives go.** In the third level's last fight and before volume 26, on the fourth level's open ground past volume 53,
 on the fifth level's walk in the open from 70 to 0 and in its last fight, which was won in three of the eight lives fought to
@@ -575,9 +575,9 @@ by its score, one by its time limit and one from the pause screen, in one sittin
 with a row for each player, in both programs in the same second, then the lobby, and from it the next game. A time limit of
 300 s ends a game at the game's step 9,001. No run ended in a crash or a hang.
 
-**What a run costs.** The game runs at 30 steps a second on a quiet machine and at 15 to 25 under a load of 60 to 140. The
-harness's reads get no faster with it, so a fight is easier under load. The largest free piece of the program's 4 GB of
-addresses was never under 1,777 MB, after 9,000 s either.
+**What a run costs.** The game runs at 30 steps a second on a quiet machine, at 15 to 25 under a load of 60 to 140, and at
+12 under one of 170. The largest free piece of the program's 4 GB of addresses was never under 1,777 MB, after 9,000 s
+either.
 
 **The Vulkan renderer** (`--graphics vulkan`, on a software Vulkan driver): the fourth level whole, by the driver, with
 `ucrtbase`'s image in 61 minutes with one life lost, and the fifth begun by itself; the pictures are right. It holds far more
@@ -628,7 +628,7 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
    three crews in its way are beaten, which takes a boarding, and a grenade planted from on top. The driver does all that
    and what comes after it.
 9. **The last level's hall of guards, for the driver.** Seven guards behind a shut door, and rounds for half of them. The
-   unit wins there by blows and by what the beaten ones drop, about one life in eight.
+   unit wins there by blows and by what the beaten ones drop, about one life in eight; once it did so with its first.
 10. **The ninth level's worst places.** The first ship before it leaves, where three of eight lives went, the pairs with
    blades on the way to the last hall, and the hall itself: one unit won the fight there with its first life in it, another
    needed some twenty lives for the last stretch.
@@ -656,7 +656,7 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
 - A Vulkan driver of a real card. On this one a run can end by a signal in a thread of the host's graphics driver, which Wine
   cannot report; the software renderer makes no such thread. The driver's own setting for no drawing threads, given with
   `--env`, puts such a fault on the game's thread, where the crash report catches it.
-- More than two players, and two programs on two computers.
+- More than two players over a network, and two programs on two computers.
 
 ## Tests
 
@@ -664,17 +664,17 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
 
 One check, or a few, by a part of the name: `test.py -k level_door`. No game data, no Windows image, no Wine and no network is
 needed; every `HALO2_PORT_` setting of the caller's is cleared first, and a check whose file of another folder is not there is
-skipped with a word about it. There are 125 checks. They keep real time, since the harness does, so one after the other they
-take about seven minutes; each is a function of its own, and processes that share them out are through in two.
+skipped with a word about it. There are 290 checks. They keep real time, since the harness does, so one after the other they
+take about eight minutes; each is a function of its own, and twenty processes that share them out are through in one.
 
-`tests/` has a file for each part of the harness: whole runs, the image, Wine, faults, memory, script threads, the gamepad, the
-first two levels, and for the later ones waits, ways, searches, doors, things to use, hunts, weapons, fights and saves; the
-planner, the games of two people, the join to port/play's driver and each of the rules it gets. What the checks share is in
-`support.py`. `stage.py` stands in for the link and for Wine, so that a whole run can be made against it, with its report,
-frames and clean-up. `worlds.py`, `level_worlds.py` and `fight_worlds.py` have the small levels the player is let loose in, some
-seventy with those that a check makes for itself, each with the thing its rule is about: a stair, a gap, a floor that moves, a
-shut door, a squad behind a wall, an enemy in its own fire. Most checks play the same world once with the rule and once without
-it, and the second has to fail.
+`tests/` has a file for each part of the harness: whole runs, the image, Wine, faults, memory, script threads, the gamepad,
+the first two levels, and for the later ones waits, ways, searches, doors, things to use, hunts, weapons, fights, the fight
+on board of a ship and saves; the planner, the games of two people, the join to port/play's driver and each of the rules it
+gets. What the checks share is in `support.py`. `stage.py` stands in for the link and for Wine, so that a whole run can be
+made against it, with its report, frames and clean-up. `worlds.py`, `level_worlds.py` and `fight_worlds.py` have the small
+levels the player is let loose in, some seventy with those that a check makes for itself, each with the thing its rule is
+about: a stair, a gap, a floor that moves, a shut door, a squad behind a wall, an enemy in its own fire. Most checks play the
+same world once with the rule and once without it, and the second has to fail.
 
 What the checks cannot show: that a way file's places are right in the real level, that a real enemy does what a stand-in
 does, and anything about Wine itself. Those come from the runs.

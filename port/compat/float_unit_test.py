@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """port/compat/float_unit_test.py: float_unit.py's tests.
 
-    python3 port/compat/float_unit_test.py              # both parts
+    python3 port/compat/float_unit_test.py              # all three parts
     python3 port/compat/float_unit_test.py --results    # the table EXPECTED as this build gives it
 
 1. The patterns of float_unit_test.cpp, compiled as port/link.py compiles a game file, once as a file with SSE and once as
    one without. The results of 20,000 inputs have to be those of the console's compiler's own code, bit for bit: EXPECTED
    has a checksum of them for each pattern.
 2. What the program must leave alone: an object without optimisation, a file that is not the game's, and the vector calls.
+3. float_returns.txt: each name in it is a function of the game that returns a float. What it is for has a test with the
+   game's own code, port/compat/console_results/first_shot_delay.cpp.
 
 Needs clang for 32-bit Linux; no game data. The exit status is 0 when everything agrees."""
 
@@ -274,6 +276,25 @@ def left_alone(folder):
     return out
 
 
+def not_of_the_game():
+    """The names of float_returns.txt that no function of the game's source has which returns a float"""
+    wanted = {line for line in (HERE / "float_returns.txt").read_text().splitlines() if line and not line.startswith("#")}
+    returned = re.compile(r"^[\w ]*\b(?:real|float) (?:__\w+ )?(?:(\w+)::)?(\w+)\(")
+    in_class = re.compile(r"^(?:class|struct) (\w+)")
+    found = set()
+    for path in [*ROOT.glob("src/*.cpp"), *ROOT.glob("include/*.h")]:
+        inside = None
+        for line in path.read_text(errors="replace").splitlines():
+            name = in_class.match(line)
+            if name or line.startswith("}"):
+                inside = name.group(1) if name and not re.search("[;}]", line) else None
+            m = returned.match(line.strip())
+            if m:
+                owner = m.group(1) or inside
+                found.add("%s::%s" % (owner, m.group(2)) if owner else m.group(2))
+    return sorted(wanted - found)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--results", action="store_true", help="print the table EXPECTED as this build gives it")
@@ -295,6 +316,9 @@ def main():
         for what, same in left_alone(folder):
             bad += not same
             print("%s: %s" % (what, "left alone" if same else "CHANGED"))
+    gone = not_of_the_game()
+    bad += len(gone)
+    print("float_returns.txt: %s" % ("not of the game: " + ", ".join(gone) if gone else "each name returns a float in the game's source"))
     print("float unit: %s" % ("everything passes" if not bad else "%d FAIL" % bad))
     return 1 if bad else 0
 

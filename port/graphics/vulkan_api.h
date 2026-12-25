@@ -1012,6 +1012,15 @@ typedef struct VkExtensionProperties
 	uint32_t specVersion;
 } VkExtensionProperties;
 
+/* a library that the loader puts between a program and the driver */
+typedef struct VkLayerProperties
+{
+	char layerName[256];
+	uint32_t specVersion;
+	uint32_t implementationVersion;
+	char description[256];
+} VkLayerProperties;
+
 typedef struct VkSamplerCreateInfo
 {
 	uint32_t sType;
