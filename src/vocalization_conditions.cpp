@@ -55,9 +55,6 @@ enum
 {
 	k_turret_vehicle_type = 6,
 	k_dialogue_voice_flag = 1,
-	_clump_postcombat = 1,
-	_clump_light_losses = 1,
-	_clump_heavy_losses = 2,
 	k_dialogue_actor_team_6 = 6,
 	k_projectile_report_21 = 0x15,
 	k_projectile_report_22 = 0x16

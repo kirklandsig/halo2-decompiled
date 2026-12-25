@@ -79,9 +79,10 @@ def the_games_readings_are_where_the_source_keeps_them():
                "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", TERRITORIES_AT),
                                         ("offsetof(s_territories_state, territory_count)", TERRITORIES_AT + 4)],
                "new_hud_state_and_layouts": [("sizeof(s_hud_player_status)", HUD_SIZE)],
-               "game_engine_team_lookup": [("offsetof(s_team_globals, object_count)", THINGS),
-                                           ("offsetof(s_team_globals, objects)", THINGS + 4),
-                                           ("sizeof(s_game_engine_object_entry)", THING_SIZE)],
+               "game_engine_team_lookup": [("offsetof(s_game_engine_globals, object_count)", THINGS),
+                                           ("offsetof(s_game_engine_globals, objects)", THINGS + 4),
+                                           ("sizeof(s_game_engine_object_entry)", THING_SIZE),
+                                           ("sizeof(((s_game_engine_globals *)0)->objects)", 8 * THING_SIZE)],
                "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", LINE_AT),
                                   ("offsetof(s_draw_string_globals, color)", 16),
                                   ("offsetof(s_draw_string_globals, justification)", 12),
@@ -555,7 +556,10 @@ def who_may_come_back_and_when_is_held_to_the_variant():
     code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_respawn_rules.cpp")).split())
     assert ("0x%x" % (VARIANT_AT + FIELDS[0x5a][1]) == "0x1b4"
             and "g_current_game->living_player_limit > living_count" in code)
-    assert ">> %d) & 1)" % FIELDS[0x6f][2] in code and "if (minimum <= 2) minimum = 2;" in code
+    assert "_balance_teams_bit = %d," % FIELDS[0x6f][2] in code
+    assert "g_current_game->rule_flags >> _balance_teams_bit) & 1)" in code
+    assert "k_minimum_team_places = 2 " in code
+    assert "if (minimum <= k_minimum_team_places) minimum = k_minimum_team_places;" in code
 
     def together(way, does=None):
         game = PlayedGame(2, {0x5b: 1, 0x19: way, 0x11: 15, 0x12: 0, 0xa: 300}, 4, teams=(0, 0, 0, 1), wrong=does)

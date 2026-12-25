@@ -2,22 +2,8 @@
 /* Questions about the teams of the multiplayer match (g_multiplayer_match_state): the objective item of a
    team, whether a team has players, and which team with players comes next. */
 
-#include "base_definitions.h"
-#include "globals.h"
+#include "game_engine_shared_rules.h"
 #include "game_engine_team_lookup.h"
-
-
-/* The part of the match state that these functions read. playing_teams has a bit for each team with a player
-   who has not left. */
-struct s_team_globals
-{
-	byte unknown00[0xc];
-	word playing_teams;
-	byte unknown0e[0xc14 - 0xe];
-	long engine_index;
-	long object_count;
-	s_game_engine_object_entry objects[1];
-};
 
 /* A copy of game_engine_is_team_game (game_engine_state_queries.cpp), to match the original's code. */
 static inline bool game_has_teams()
@@ -30,20 +16,20 @@ static inline bool game_has_teams()
 	return result;
 }
 
-// Finds the first objective item of a objective_slot, or returns null if it has none. Team 8 is the neutral one.
+// Finds the first item in this objective slot. Slot 8 holds neutral items.
 // @retail 0x15e410
 s_game_engine_object_entry *game_engine_find_objective_entry(short objective_slot)
 {
-	s_team_globals *g = (s_team_globals *)g_multiplayer_match_state;
+	s_game_engine_globals *match = game_engine_multiplayer_state();
 	s_game_engine_object_entry *result = 0;
 
-	if (g_game_engine_table[g->engine_index])
+	if (g_game_engine_table[match->engine_index])
 	{
-		for (long i = 0; i < g->object_count; i++)
+		for (long i = 0; i < match->object_count; i++)
 		{
-			if (g->objects[i].objective_slot == objective_slot)
+			if (match->objects[i].objective_slot == objective_slot)
 			{
-				result = &g->objects[i];
+				result = &match->objects[i];
 				break;
 			}
 		}
@@ -58,8 +44,8 @@ bool game_engine_team_has_players(long team)
 {
 	bool result = false;
 
-	if (game_has_teams() && team >= 0 && team < 8)
-		result = (((s_team_globals *)g_multiplayer_match_state)->playing_teams & (1 << team)) != 0;
+	if (game_has_teams() && team >= 0 && team < k_variant_team_limit)
+		result = (game_engine_multiplayer_state()->playing_teams & (1 << team)) != 0;
 
 	return result;
 }
@@ -71,12 +57,12 @@ long game_engine_next_playing_team(long team)
 {
 	long result = NONE;
 
-	for (long i = 0; i < 7; i++)
+	for (long i = 0; i < k_variant_team_limit - 1; i++)
 	{
 		team++;
-		if (team == 8)
+		if (team == k_variant_team_limit)
 			team = 0;
-		if (((s_team_globals *)g_multiplayer_match_state)->playing_teams & (1 << team))
+		if (game_engine_multiplayer_state()->playing_teams & (1 << team))
 		{
 			result = team;
 			break;

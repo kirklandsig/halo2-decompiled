@@ -2,51 +2,17 @@
 /* A dead player may be out of lives or have to wait for a place under the living player limit.
    Team balancing can impose a second limit based on the smallest team. */
 
-#include "base_definitions.h"
-#include "globals.h"
-#include <string.h>
-#include "game_engine_interface.h"
 #include "game_engine_respawn_rules.h"
-#include "player_queries.h"
+#include "game_engine_shared_rules.h"
 #include "game_engine_team_lookup.h"
+#include "player_queries.h"
+#include <string.h>
 
-/* A player, as the respawn checks see it. last_death_time is the time of the last death, in ticks since the
-   start of the round. */
-struct s_respawn_player
+enum
 {
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0xc0 - 0x30];
-	char team;
-	byte unknownc1[0x1ac - 0xc1];
-	short remaining_life_count;
-	byte unknown1ae[0x1b4 - 0x1ae];
-	long last_death_time;
-	byte unknown1b8[0x21c - 0x1b8];
+	_balance_teams_bit = 14,
+	k_minimum_team_places = 2
 };
-
-/* the iterator of player_iterator_next */
-struct s_respawn_player_iterator
-{
-	s_respawn_player *player;
-	s_record_pool *data;
-	long datum_index;
-	long index;
-};
-
-static inline s_respawn_player *respawn_player_get(long player_index)
-{
-	return (s_respawn_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_respawn_player));
-}
-
-static inline bool game_engine_is_team_variant()
-{
-	bool result = false;
-
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
-	return result;
-}
 
 // Returns whether a player is dead with no lives left, in a game with limited lives.
 // @retail 0x15db30
@@ -56,7 +22,7 @@ bool player_is_out_of_lives(long player_index)
 
 	if (g_current_game->lives_per_round > 0)
 	{
-		s_respawn_player *player = respawn_player_get(player_index);
+		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 
 		if (player->unit_index == NONE && player->remaining_life_count == 0)
 			result = true;
@@ -72,22 +38,23 @@ bool player_respawn_is_queued(long player_index)
 {
 	s_record_pool *players = g_player_records;
 	long absolute_index = player_index & 0xffff;
-	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
+	s_player_datum *player = (s_player_datum *)(players->data + (player_index & 0xffff) * sizeof(s_player_datum));
 	bool result = false;
 
 	if (g_current_game->living_player_limit > 0 && player->unit_index == NONE)
 	{
-		s_respawn_player_iterator iterator;
+		s_player_iterator iterator;
 		long living_count = 0;
 
 		result = true;
 
+		// Living players already occupy places under the limit.
 		iterator.data = players;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
-			s_respawn_player *other = iterator.player;
+			s_player_datum *other = iterator.player;
 
 			if ((!game_engine_is_team_variant() || player->team == other->team) &&
 				other->unit_index != NONE && other != player)
@@ -98,39 +65,34 @@ bool player_respawn_is_queued(long player_index)
 
 		if (g_current_game->living_player_limit > living_count)
 		{
-			long needed_count = g_current_game->living_player_limit - living_count;
-			long waiting_count = 0;
+			long open_places = g_current_game->living_player_limit - living_count;
+			long ahead_in_queue = 0;
 
+			// Only players with lives left can be ahead of us in the queue.
 			iterator.data = g_player_records;
 			iterator.index = NONE;
 			iterator.datum_index = NONE;
 			while (player_iterator_next((long *)&iterator))
 			{
-				s_respawn_player *other = iterator.player;
+				s_player_datum *other = iterator.player;
 
 				if ((!game_engine_is_team_variant() || player->team == other->team) &&
 					other->unit_index == NONE && other != player &&
 					!player_is_out_of_lives(iterator.datum_index) &&
-					other->last_death_time <= player->last_death_time &&
-					(other->last_death_time != player->last_death_time || absolute_index >= (iterator.datum_index & 0xffff)))
+					other->death_round_ticks <= player->death_round_ticks &&
+					(other->death_round_ticks != player->death_round_ticks ||
+						absolute_index >= (iterator.datum_index & 0xffff)))
 				{
-					waiting_count++;
+					ahead_in_queue++;
 				}
 			}
 
-			if (waiting_count < needed_count)
+			if (ahead_in_queue < open_places)
 				result = false;
 		}
 	}
 	return result;
 }
-
-/* the game options; bit 14 of flags asks for even teams */
-struct s_respawn_options
-{
-	byte unknown00[0x184];
-	dword flags;
-};
 
 // With team balancing on, count living players and those able to respawn under living_player_limit.
 // The smallest count among teams with players sets the cap, with a minimum of two. On larger teams,
@@ -139,60 +101,68 @@ struct s_respawn_options
 bool player_respawn_is_balance_limited(long player_index)
 {
 	s_record_pool *players = g_player_records;
-	long index = player_index & 0xffff;
-	s_respawn_player *player = (s_respawn_player *)(players->data + (player_index & 0xffff) * sizeof(s_respawn_player));
+	long absolute_index = player_index & 0xffff;
+	s_player_datum *player = (s_player_datum *)(players->data + (player_index & 0xffff) * sizeof(s_player_datum));
 	bool result = false;
-	if ((bool)((((s_respawn_options *)g_current_game)->flags >> 14) & 1))
+	if ((bool)((g_current_game->rule_flags >> _balance_teams_bit) & 1))
 	{
 		if (game_engine_is_team_variant())
 		{
 			if (player->unit_index == NONE)
 			{
 				result = true;
-				char counts[8];
-				memset(counts, 0, sizeof(counts));
-				s_respawn_player_iterator iterator;
+
+				// Count each team's living players and those allowed through its respawn queue.
+				char eligible_players[k_variant_team_limit];
+				memset(eligible_players, 0, sizeof(eligible_players));
+				s_player_iterator iterator;
 				iterator.data = players;
 				iterator.index = NONE;
 				iterator.datum_index = NONE;
 				while (player_iterator_next((long *)&iterator))
 				{
-					s_respawn_player *other = iterator.player;
+					s_player_datum *other = iterator.player;
 					if (other->team != NONE && (other->unit_index != NONE ||
 						!player_is_out_of_lives(iterator.datum_index) && !player_respawn_is_queued(iterator.datum_index)))
-						counts[other->team]++;
+						eligible_players[other->team]++;
 				}
-				long minimum = 16;
-				for (long team = 0; team < 8; team++)
+
+				// Ignore empty teams. Even a one-player team leaves room for two opponents.
+				long minimum = k_variant_player_limit;
+				for (long team = 0; team < k_variant_team_limit; team++)
 				{
-					if (game_engine_team_has_players(team) && minimum > counts[team])
-						minimum = counts[team];
+					if (game_engine_team_has_players(team) && minimum > eligible_players[team])
+						minimum = eligible_players[team];
 				}
-				if (minimum <= 2)
-					minimum = 2;
-				if (minimum < counts[player->team])
+				if (minimum <= k_minimum_team_places)
+					minimum = k_minimum_team_places;
+
+				// Decide who gets the available places in death order, breaking ties by player slot.
+				if (minimum < eligible_players[player->team])
 				{
 					long living_count = 0;
-					long waiting_count = 0;
+					long ahead_in_queue = 0;
 					iterator.data = g_player_records;
 					iterator.index = NONE;
 					iterator.datum_index = NONE;
 					while (player_iterator_next((long *)&iterator))
 					{
-						s_respawn_player *other = iterator.player;
+						s_player_datum *other = iterator.player;
 						if (player->team == other->team && other != player)
 						{
 							if (other->unit_index == NONE && player_is_out_of_lives(iterator.datum_index))
 								continue;
 							if (other->unit_index != NONE)
 								living_count++;
-							else if (other->last_death_time <= player->last_death_time &&
-								(other->last_death_time != player->last_death_time || index >= (iterator.datum_index & 0xffff)))
-								waiting_count++;
+							else if (other->death_round_ticks <= player->death_round_ticks &&
+								(other->death_round_ticks != player->death_round_ticks ||
+									absolute_index >= (iterator.datum_index & 0xffff)))
+								ahead_in_queue++;
 						}
 					}
-					long needed = minimum - living_count;
-					if (needed > 0 && waiting_count < needed)
+
+					long open_places = minimum - living_count;
+					if (open_places > 0 && ahead_in_queue < open_places)
 						result = false;
 				}
 				else

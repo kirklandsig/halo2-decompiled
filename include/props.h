@@ -14,6 +14,64 @@
 #include "actor_props.h"
 #include "layout_checks.h"
 
+enum
+{
+	_facing_directly = 0,
+	_facing_closely,
+	_facing_toward,
+	_facing_sideways,
+	_facing_away
+};
+
+enum
+{
+	_detection_none = 0,
+	_detection_faint,
+	_detection_clear,
+	_detection_high,
+	k_detection_level_count
+};
+
+enum
+{
+	_prop_speed_still = 0,
+	_prop_speed_slow,
+	_prop_speed_moderate,
+	_prop_speed_fast
+};
+
+enum
+{
+	_prop_distance_immediate = 0,
+	_prop_distance_close,
+	_prop_distance_medium,
+	_prop_distance_far,
+	_prop_distance_distant
+};
+
+enum
+{
+	_perception_full = 0,
+	_perception_limited = 1,
+	_perception_blocked = 4,
+	_activity_low = 1,
+	k_clump_prop_limit = 50,
+	k_actor_tracked_prop_limit = 8
+};
+
+// Types with shared observations can be noticed immediately or when the first member sees them.
+enum
+{
+	_prop_share_immediately = 0,
+	_prop_share_on_notice = 1,
+	_prop_shared_observation = 0,
+	_prop_observation_each_tick = 1,
+	_prop_track_by_priority = 2,
+	k_prop_no_priority = 0,
+	k_prop_default_priority = 1,
+	k_prop_high_priority = 3
+};
+
 // Indices in g_ai_prop_types_table.
 enum
 {
@@ -80,6 +138,8 @@ CHECK_OFFSET(s_actor_object_observation, leaf_index, 0x28);
 CHECK_OFFSET(s_actor_object_observation, cluster_and_bsp, 0x2c);
 CHECK_OFFSET(s_actor_object_observation, location.cluster_index, 0x2c);
 CHECK_OFFSET(s_actor_object_observation, sight_point, 0x30);
+CHECK_OFFSET(s_actor_object_observation, vehicle_index, 0x3c);
+CHECK_OFFSET(s_actor_object_observation, has_target_priority_bonus, 0x67);
 CHECK_OFFSET(s_actor_object_observation, depleted_body_ticks, 0x5c);
 CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 
@@ -102,10 +162,10 @@ struct s_prop_tracking_view
 	bool is_recent_attacker;
 	byte unknown2b;
 	vector3f direction_to_object;
-	char unknown38;
+	char distance_category;
 	char facing_category;
-	char unknown3a;
-	byte unknown3b;
+	char speed_category;
+	byte approach_category;
 	real target_score;
 	real interest;
 	byte unknown44[0x4c - 0x44];
@@ -141,7 +201,6 @@ struct s_prop_tracking_view
 	point3f remembered_position;
 	long contact_lost_time;
 };
-CHECK_OFFSET(s_prop_tracking_view, target_score, 0x3c);
 CHECK_SIZE(s_prop_tracking_view, 0xb4);
 CHECK_OFFSET(s_prop_tracking_view, threat_level, 0x0);
 CHECK_OFFSET(s_prop_tracking_view, object_priority, 0x2);
@@ -150,8 +209,9 @@ CHECK_OFFSET(s_prop_tracking_view, visible_ticks, 0x8);
 CHECK_OFFSET(s_prop_tracking_view, last_detection_time, 0xc);
 CHECK_OFFSET(s_prop_tracking_view, attacker_age_ticks, 0x28);
 CHECK_OFFSET(s_prop_tracking_view, direction_to_object, 0x2c);
-CHECK_OFFSET(s_prop_tracking_view, unknown38, 0x38);
-CHECK_OFFSET(s_prop_tracking_view, unknown3a, 0x3a);
+CHECK_OFFSET(s_prop_tracking_view, distance_category, 0x38);
+CHECK_OFFSET(s_prop_tracking_view, speed_category, 0x3a);
+CHECK_OFFSET(s_prop_tracking_view, approach_category, 0x3b);
 CHECK_OFFSET(s_prop_tracking_view, target_score, 0x3c);
 CHECK_OFFSET(s_prop_tracking_view, interest, 0x40);
 CHECK_OFFSET(s_prop_tracking_view, enemy_attention, 0x54);
@@ -181,7 +241,7 @@ struct s_ai_prop
 	real damage_taken;
 	real damage_dealt;
 	byte unknown30;
-	byte unknown31;
+	byte was_gaze_acknowledged;
 	bool was_search_start_announced;
 	bool was_report_announced;
 	bool was_search_outcome_announced;
@@ -209,7 +269,7 @@ CHECK_OFFSET(s_ai_prop, is_ignored, 0x26);
 CHECK_OFFSET(s_ai_prop, ignored_flag, 0x26);
 CHECK_OFFSET(s_ai_prop, damage_taken, 0x28);
 CHECK_OFFSET(s_ai_prop, damage_dealt, 0x2c);
-CHECK_OFFSET(s_ai_prop, unknown31, 0x31);
+CHECK_OFFSET(s_ai_prop, was_gaze_acknowledged, 0x31);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
 /* A prop_ref. Its state is 0 while the actor has not noticed the prop, 1 while it perceives it, 2 for a
@@ -299,7 +359,7 @@ struct s_actor_prop_view
 	short sight_check_threshold;
 	byte unknown052[0x58 - 0x52];
 	long first_prop_ref_index;
-	long tracked_prop_indices[8];
+	long tracked_prop_indices[k_actor_tracked_prop_limit];
 	long clump_index;
 	byte unknown080[0x338 - 0x80];
 	long prop_ref_index;

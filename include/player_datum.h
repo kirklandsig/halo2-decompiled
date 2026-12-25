@@ -149,10 +149,12 @@ struct s_player_datum
 	char alive_ticks;
 	byte unknown1a9;
 	short name_opacity;     // 0 to 256
-	byte unknown1ac[4];
+	short remaining_life_count;
+	byte unknown1ae[2];
 	long betrayer_player_index;
-	byte unknown1b4[0x1c4 - 0x1b4];
-	short unknown1c4;
+	long death_round_ticks;
+	byte unknown1b8[0x1c4 - 0x1b8];
+	short uncredited_kills;
 	byte unknown1c6[0x218 - 0x1c6];
 	short spawn_count;
 	byte unknown21a[2];
@@ -210,8 +212,10 @@ CHECK_OFFSET(s_player_datum, name_opacity, 0x1aa);
 CHECK_OFFSET(s_player_datum, unknown1a4, 0x1a4);
 CHECK_OFFSET(s_player_datum, unknown1a7, 0x1a7);
 CHECK_OFFSET(s_player_datum, alive_ticks, 0x1a8);
+CHECK_OFFSET(s_player_datum, remaining_life_count, 0x1ac);
 CHECK_OFFSET(s_player_datum, betrayer_player_index, 0x1b0);
-CHECK_OFFSET(s_player_datum, unknown1c4, 0x1c4);
+CHECK_OFFSET(s_player_datum, death_round_ticks, 0x1b4);
+CHECK_OFFSET(s_player_datum, uncredited_kills, 0x1c4);
 CHECK_OFFSET(s_player_datum, spawn_count, 0x218);
 
 CHECK_OFFSET(s_player_datum, effect_timers, 0x198);

@@ -202,7 +202,6 @@ enum
 	k_warning_5_minutes = 300,
 	k_warning_15_minutes = 900,
 	k_warning_30_minutes = 1800,
-	k_statistic_limit = 30000,
 	k_last_round_index = 31,
 	k_round_clock_changed = 0x10,
 	k_shot_fired_stat = 4,
@@ -215,8 +214,6 @@ enum
 	k_team_change_respawn_seconds = 2,
 	k_respawn_first_notice_seconds = 3,
 	k_respawn_second_notice_seconds = 2,
-	k_rounds_won_field = offsetof(s_statborg_player, rounds_won) / sizeof(short),
-	k_round_score_field = offsetof(s_statborg_player, round_score) / sizeof(short),
 	k_rounds_won_counter = 6
 };
 

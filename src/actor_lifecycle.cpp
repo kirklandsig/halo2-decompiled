@@ -100,8 +100,7 @@ enum
 {
 	k_sight_checks_per_tick = 5,
 	k_unlimited_jump_class = 7,
-	_behavior_combat_group = 14,
-	_behavior_flee_projectile = 12
+	_behavior_combat_group = 14
 };
 
 // Start each tick facing, aiming and looking as before, with no movement or firing.
@@ -660,15 +659,11 @@ void actor_refresh_movement_state(long actor_index)
 
 enum
 {
-	k_track_on_damage_mode = 2,
-	k_attacker_tracking_priority = 3,
 	k_damage_callout = 3,
 	k_dialogue_animation_channel = 12,
 	k_damage_animation_seconds = 2,
 	k_check_attached_projectiles_damage_type = 11,
 	k_default_projectile_limit = 50,
-	k_flee_request_ticks = 1,
-	k_flee_request_priority = 3,
 	k_attached_projectile_observation = 4,
 	k_trade_for_stronger_weapon = 0xbc,
 	k_trade_for_weaker_weapon = 0xbd,
@@ -690,8 +685,8 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 		if (prop_ref_index != NONE)
 		{
 			s_prop_datum *reference = prop_ref_get(prop_ref_index);
-			if (reference->tracking_index == NONE && g_ai_prop_types_table[reference->type].tracking_mode == k_track_on_damage_mode)
-				prop_tracking_ensure(actor_index, prop_ref_index, k_attacker_tracking_priority);
+			if (reference->tracking_index == NONE && g_ai_prop_types_table[reference->type].tracking_mode == _prop_track_by_priority)
+				prop_tracking_ensure(actor_index, prop_ref_index, k_prop_high_priority);
 			actor_force_prop_update(actor_index, prop_ref_index);
 			s_prop_tracking_view *view = NULL;
 			if (reference->tracking_index != NONE)

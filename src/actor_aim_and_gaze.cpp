@@ -300,22 +300,31 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	real scale = state->vehicle_index == NONE ? 1.f : 1.5f;
 	if (view)
 	{
-		switch (view->unknown3a)
+		switch (view->speed_category)
 		{
-		case 1: interest += scale * 0.5f; break;
-		case 2: interest += scale; break;
-		case 3: interest += scale * 2.f; break;
+		case _prop_speed_slow:
+			interest += scale * 0.5f;
+			break;
+		case _prop_speed_moderate:
+			interest += scale;
+			break;
+		case _prop_speed_fast:
+			interest += scale * 2.f;
+			break;
 		}
 	}
 	if (state->has_fired_recently)
 		interest += scale * 2.f;
 	if (view)
 	{
-		switch (view->unknown38)
+		switch (view->distance_category)
 		{
-		case 1: return interest * 0.6f;
-		case 3: return interest * 0.4f;
-		case 4: break;
+		case _prop_distance_close:
+			return interest * 0.6f;
+		case _prop_distance_far:
+			return interest * 0.4f;
+		case _prop_distance_distant:
+			break;
 		default: return interest;
 		}
 	}

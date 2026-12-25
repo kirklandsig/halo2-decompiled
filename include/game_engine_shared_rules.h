@@ -7,6 +7,26 @@
 #include "globals.h"
 #include "game_engine_interface.h"
 
+// Scores are addressed by short column. Only the columns shared with teams travel in updates.
+enum
+{
+	k_round_score_field = offsetof(s_statborg_player, round_score) / sizeof(short),
+	k_total_score_field = offsetof(s_statborg_player, total_score) / sizeof(short),
+	k_kills_field = offsetof(s_statborg_player, kills) / sizeof(short),
+	k_deaths_field = offsetof(s_statborg_player, deaths) / sizeof(short),
+	k_suicides_field = offsetof(s_statborg_player, suicides) / sizeof(short),
+	k_betrayals_field = offsetof(s_statborg_player, betrayals) / sizeof(short),
+	k_assists_field = offsetof(s_statborg_player, assists) / sizeof(short),
+	k_rounds_won_field = offsetof(s_statborg_player, rounds_won) / sizeof(short),
+	k_betrayal_assists_field = offsetof(s_statborg_player, betrayal_assists) / sizeof(short),
+	k_kill_streak_field = offsetof(s_statborg_player, kill_streak) / sizeof(short),
+	k_kill_chain_field = offsetof(s_statborg_player, kill_chain) / sizeof(short),
+	k_last_kill_time_field = offsetof(s_statborg_player, last_kill_time) / sizeof(short),
+	k_replicated_score_columns = sizeof(s_statborg_team) / sizeof(short),
+	k_player_score_columns = sizeof(s_statborg_player) / sizeof(short),
+	k_statistic_limit = 30000
+};
+
 enum e_match_round_state
 {
 	_match_round_active = 1,

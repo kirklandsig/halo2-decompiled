@@ -16569,6 +16569,7 @@ field	s_actor_view.unknown354	reduces_target_bonus
 field	s_actor_view.unknown358	hazard_type
 field	s_actor_view.unknown35e	is_hazard_attached
 field	s_actor_view.unknown360	hazard_object_index
+field	s_actor_view.hazard_region_index	hazard_ticks
 field	s_actor_view.unknown368	hazard_prop_index
 field	s_actor_view.unknown36c	hazard_radius
 field	s_actor_view.unknown370	hazard_position
@@ -16802,6 +16803,7 @@ field	s_ai_prop.unknown23	is_hostile
 field	s_ai_prop.unknown24	has_been_friendly
 field	s_ai_prop.unknown25	is_player_controlled
 field	s_ai_prop.unknown26	is_ignored
+field	s_ai_prop.unknown31	was_gaze_acknowledged
 field	s_ai_prop.unknown32	was_search_start_announced
 field	s_ai_prop.unknown33	was_report_announced
 field	s_ai_prop.unknown34	was_search_outcome_announced
@@ -21767,7 +21769,10 @@ field	s_prop_tracking_view.unknown14	first_seen_time
 field	s_prop_tracking_view.unknown18	last_seen_position
 field	s_prop_tracking_view.unknown2a	is_recent_attacker
 field	s_prop_tracking_view.unknown2b	direction_to_object
+field	s_prop_tracking_view.unknown38	distance_category
 field	s_prop_tracking_view.unknown39	facing_category
+field	s_prop_tracking_view.unknown3a	speed_category
+field	s_prop_tracking_view.unknown3b	approach_category
 field	s_prop_tracking_view.unknown3c	target_score
 field	s_prop_tracking_view.unknown4c	has_search_failed
 field	s_prop_tracking_view.unknown50	unreachable_time
@@ -28340,3 +28345,7 @@ field	s_projectile_definition.unknownd4	minimum_fuse_time
 field	s_projectile.object_flags.unknown0	hidden
 field	s_projectile.projectile.unknown16c	speed_scale
 field	s_projectile_definition.unknowndc	minimum_speed
+field	s_statborg_player.unknown10	betrayal_assists
+field	s_statborg_team.unknown10	betrayal_assists
+field	s_player_datum.unknown1c4	uncredited_kills
+field	s_hud_globals_definition.hint_color	hint_shader_index

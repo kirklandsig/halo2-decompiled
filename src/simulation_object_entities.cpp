@@ -60,13 +60,8 @@ enum
 	k_impact_position_bits = 12,
 	k_device_fraction_bits = 14,
 	k_device_fraction_maximum = 16383,
-	k_seven_bit_fraction_bits = 7,
-	k_seven_bit_fraction_maximum = 126,
 	k_weapon_multiplayer_state_bits = 4,
 	k_objective_slot_bits = 5,
-	k_objective_slot_count = 9,
-	k_loaded_round_bits = 8,
-	k_reserve_round_bits = 11,
 	k_weapon_multiplayer_shift = 8,
 	k_weapon_status_bit_9 = 0x200,
 	k_weapon_status_bit_10 = 0x400,
@@ -78,9 +73,7 @@ enum
 };
 
 #define k_fixed_creation_relevance -1.0f
-#define k_seven_bit_fraction_scale 126.0f
 #define k_device_fraction_scale 16383.0f
-#define k_battery_fraction_step 0.007936508394777775f
 #define k_device_fraction_step 6.103888154029846e-05f
 
 // The device's position follows the value of its group. A received position also stops its motion.

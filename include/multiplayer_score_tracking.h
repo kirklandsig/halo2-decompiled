@@ -14,7 +14,7 @@ real __fastcall game_get_campaign_modifier(short row);
 /* The statistic stays between -30000 and 30000. A counter of NONE skips the game results. Team variants
    can apply the same change to the player's team. */
 void __fastcall game_engine_add_player_statistic(
-	long player_index, long counter, s_statborg *statistics, long field, long delta, bool by_team);
+	long player_index, long counter, s_statborg *statistics, long column, long delta, bool by_team);
 
 /* Clearing one field marks the entire row for replication. */
 void __fastcall game_engine_clear_player_statistic(long player_index, long column, s_statborg_columns *table);
@@ -28,11 +28,11 @@ void __fastcall game_engine_accumulate_round_scores(s_statborg_columns *table);
 
 /* Bits 0 through 15 select players and bits 16 through 23 select teams. On return the mask identifies only
    the rows that changed in the packet. */
-void __stdcall game_engine_build_statistics_update(void *state, long mask_address, void *data);
+void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data);
 
 /* When a local player's betrayal or betrayal assist count rises, the game reports each incident
    separately, even if several arrive in one update. */
-bool __stdcall game_engine_apply_statistics_update(void *state, long mask, void *data);
+bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long mask, void *packet_data);
 
 /* The override callback takes precedence. Disabling callbacks still ends the pending stage. */
 void __fastcall loading_progress_end();
@@ -43,16 +43,16 @@ void __stdcall loading_progress_begin(const char *text);
 
 /* Swapping two players marks both rows for replication. A distributed client in mode 4 leaves the swap to
    the host. */
-void __fastcall game_engine_swap_player_statistics(long first, s_statborg_columns *table, long second);
+void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_columns *table, long second_slot);
 
 /* Friendly teams in the campaign use their alternate row at the selected difficulty. Without an alternate
    they use the original row at Normal difficulty. */
-real __fastcall game_get_allegiance_modifier(short kind, short team);
+real __fastcall game_get_allegiance_modifier(short row, short team);
 
 /* Team statistics use the same limits as player statistics. The optional results counter receives the
    team's new total after the limit is applied. */
 void __fastcall game_engine_add_team_statistic(
-	long team, s_statborg *statistics, long field, long counter, short volatile delta);
+	long team, s_statborg *statistics, long column, long counter, short volatile delta);
 
 /* The center of the player's view holds one message. A betrayal prompt takes priority over a scripted
    message, which in turn takes priority over the active hint. */
