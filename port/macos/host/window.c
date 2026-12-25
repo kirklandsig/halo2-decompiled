@@ -160,8 +160,155 @@ struct block { uint64_t size; struct block *next; };
 static struct block *unused;
 static pthread_mutex_t heap = PTHREAD_MUTEX_INITIALIZER;
 
+/* The heap. A block knows the size of the one before it, a freed block joins its free neighbours, and free blocks lie
+   in lists by size: 16 bytes apart up to 1 KB, then four lists to each power of two. So an allocation's time does not
+   grow with the run. A block's first 8 bytes are its size, header included (port_mac_realloc reads it). Under `heap`.
+   HALO2_PORT_MACOS_HEAP=0: the one before it, further down, which looks along every free block and joins none: after
+   half an hour of play one frame's new textures could take it 30 ms. */
+#define HEAP_USED 0x75736564u
+#define HEAP_FREE 0x66726565u
+#define HEAP_EXACT 64
+#define HEAP_BINS (HEAP_EXACT + 22 * 4)
+struct head { uint64_t size; uint32_t before, state; };
+struct loose { struct head head; struct loose *next, *back; };
+static struct loose *bins[HEAP_BINS];
+static uint64_t bin_bits[(HEAP_BINS + 63) / 64];
+
+static unsigned bin_of(uint64_t size)
+{
+    if (size < HEAP_EXACT * 16)
+        return (unsigned)(size >> 4);
+    unsigned power = 63 - __builtin_clzll(size);
+    return HEAP_EXACT + (power - 10) * 4 + (unsigned)(size >> (power - 2) & 3);
+}
+
+static struct head *after(struct head *b) { return (struct head *)((char *)b + b->size); }
+
+static void bin_put(struct head *b)
+{
+    unsigned i = bin_of(b->size);
+    struct loose *l = (struct loose *)b;
+    b->state = HEAP_FREE;
+    l->back = NULL;
+    l->next = bins[i];
+    if (l->next)
+        l->next->back = l;
+    bins[i] = l;
+    bin_bits[i / 64] |= 1ULL << (i % 64);
+}
+
+static void bin_take(struct head *b)
+{
+    unsigned i = bin_of(b->size);
+    struct loose *l = (struct loose *)b;
+    if (l->next)
+        l->next->back = l->back;
+    if (l->back)
+        l->back->next = l->next;
+    else if (!(bins[i] = l->next))
+        bin_bits[i / 64] &= ~(1ULL << (i % 64));
+}
+
+/* a free block of at least NEED bytes, out of its list; NULL for none */
+static struct head *bin_find(uint64_t need)
+{
+    unsigned own = bin_of(need), i = own + 1;
+    struct loose *l = bins[own];
+    /* a list of one size: its first fits. A list of several: a few are tried, and else a larger list's first */
+    for (int tried = 0; l && tried < 16; l = l->next, ++tried)
+        if (l->head.size >= need)
+            goto found;
+    for (; i < HEAP_BINS; i = (i / 64 + 1) * 64) {
+        uint64_t bits = bin_bits[i / 64] >> (i % 64);
+        if (bits) {
+            l = bins[i + __builtin_ctzll(bits)];
+            goto found;
+        }
+    }
+    for (; l; l = l->next) /* before the heap grows: the rest of its own list */
+        if (l->head.size >= need)
+            goto found;
+    return NULL;
+found:
+    bin_take(&l->head);
+    return &l->head;
+}
+
+static void *heap_alloc(size_t size, int zero)
+{
+    uint64_t need = ((size ? size : 1) + 15 & ~15ULL) + 16;
+    pthread_mutex_lock(&heap);
+    struct head *b = bin_find(need);
+    if (!b) {
+        /* a new run of pages, closed by a head no block joins past */
+        uint64_t grow = need + 16 < 0x400000 ? 0x400000 : need + 16 + PAGE - 1 & ~(PAGE - 1);
+        b = window_pages(grow, 0);
+        if (b) {
+            b->size = grow - 16;
+            b->before = 0;
+            *after(b) = (struct head){0, (uint32_t)b->size, HEAP_USED};
+        }
+    }
+    if (b) {
+        if (b->size - need >= 64) {
+            struct head *rest = (struct head *)((char *)b + need);
+            rest->size = b->size - need;
+            rest->before = (uint32_t)need;
+            b->size = need;
+            after(rest)->before = (uint32_t)rest->size;
+            bin_put(rest);
+        }
+        b->state = HEAP_USED;
+    }
+    pthread_mutex_unlock(&heap);
+    if (!b)
+        return NULL;
+    if (zero)
+        memset((char *)b + 16, 0, b->size - 16);
+    return (char *)b + 16;
+}
+
+static void heap_free(struct head *b)
+{
+    pthread_mutex_lock(&heap);
+    if (b->state == HEAP_USED && b->size) { /* a block freed twice stays as it is */
+        struct head *next = after(b);
+        b->state = HEAP_FREE;
+        if (next->state == HEAP_FREE) {
+            bin_take(next);
+            b->size += next->size;
+        }
+        if (b->before) {
+            struct head *last = (struct head *)((char *)b - b->before);
+            if (last->state == HEAP_FREE) {
+                bin_take(last);
+                last->size += b->size;
+                b = last;
+            }
+        }
+        after(b)->before = (uint32_t)b->size;
+        bin_put(b);
+    }
+    pthread_mutex_unlock(&heap);
+}
+
+/* which heap: the environment's word at the first allocation, for the whole run */
+static int binned(void)
+{
+    static int chosen = -1;
+    int now = __atomic_load_n(&chosen, __ATOMIC_RELAXED);
+    if (now < 0) {
+        const char *asked = getenv("HALO2_PORT_MACOS_HEAP");
+        now = !asked || strcmp(asked, "0");
+        __atomic_store_n(&chosen, now, __ATOMIC_RELAXED);
+    }
+    return now;
+}
+
 void *window_alloc(size_t size, int zero)
 {
+    if (binned())
+        return heap_alloc(size, zero);
     uint64_t need = ((size ? size : 1) + 15 & ~15ULL) + 16;
     pthread_mutex_lock(&heap);
     struct block **link = &unused, *b = NULL;
@@ -202,6 +349,10 @@ void window_free(void *address)
     if (!address)
         return;
     struct block *b = (struct block *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - 16);
+    if (binned()) {
+        heap_free((struct head *)b);
+        return;
+    }
     pthread_mutex_lock(&heap);
     b->next = unused; /* neighbours are not joined yet */
     unused = b;

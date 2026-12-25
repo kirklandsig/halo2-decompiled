@@ -79,6 +79,7 @@ The build's own settings, beside those of [port/README.md](../README.md#settings
 
 | Setting | What it does |
 | --- | --- |
+| `HALO2_PORT_MACOS_HEAP` | `0`: the older heap, which grows slower as the game runs. Unset: free lists by size, neighbours joined (`host/window.c`) |
 | `HALO2_PORT_MACOS_LIBRARIES` | the folder with FFmpeg's libraries (the application's own; else Homebrew's) |
 | `HALO2_PORT_MACOS_VULKAN` | another MoltenVK library than Homebrew's |
 | `HALO2_PORT_MACOS_INLINE_SUMS` | `0`: the shaders' sums and products stay calls in MoltenVK's Metal source; unset, they are inlined (`host/metal_source.c`) |
