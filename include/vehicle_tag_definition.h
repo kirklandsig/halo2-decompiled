@@ -4,6 +4,11 @@
 #include "object_tag_definitions.h"
 #include "layout_checks.h"
 
+enum
+{
+	k_vehicle_type_without_driver_controls = 6
+};
+
 struct s_vehicle_gear;
 struct s_hover_point_definition;
 struct s_friction_point_definition;
@@ -121,7 +126,7 @@ struct s_vehicle_tag_definition : s_unit_definition
 	byte unknown224[8];
 	s_vehicle_rates slide;
 	real_bounds flip_rate;
-	short unknown244;
+	short ai_hazard_rank;  /* Zero also selects a different seat when boarding a transport. */
 	byte unknown246[6];
 	real unmanned_pitch;
 	real maximum_steering_angle;
@@ -184,7 +189,7 @@ CHECK_OFFSET(s_vehicle_tag_definition, slide.maximum, 0x22c);
 CHECK_OFFSET(s_vehicle_tag_definition, slide.minimum, 0x230);
 CHECK_OFFSET(s_vehicle_tag_definition, flip_rate.lo, 0x23c);
 CHECK_OFFSET(s_vehicle_tag_definition, flip_rate.hi, 0x240);
-CHECK_OFFSET(s_vehicle_tag_definition, unknown244, 0x244);
+CHECK_OFFSET(s_vehicle_tag_definition, ai_hazard_rank, 0x244);
 CHECK_OFFSET(s_vehicle_tag_definition, unmanned_pitch, 0x24c);
 CHECK_OFFSET(s_vehicle_tag_definition, maximum_steering_angle, 0x250);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_exponent, 0x254);

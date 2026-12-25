@@ -23,7 +23,10 @@ enum
 	_simulation_distributed_client = 4,
 	k_last_network_simulation_mode = 5,
 	_game_difficulty_easy = 0,
+	_game_difficulty_normal = 1,
+	_game_difficulty_heroic = 2,
 	_game_difficulty_legendary = 3,
+	k_game_difficulty_count = 4,
 	_campaign_modifier_no_cooperative_respawn = 11
 };
 

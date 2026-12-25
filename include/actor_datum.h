@@ -10,6 +10,7 @@
 enum
 {
 	k_actor_behavior_depth = 4,
+	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
 	k_dynamic_firing_position_flag = 0x8000,
 	k_character_default_team_count = 20,
@@ -517,11 +518,11 @@ struct s_actor_view
 	byte unknown6b2[2];
 	long idle_looking_object_index;
 	byte unknown6b8[8];
-	byte can_play_idle_animation;
+	union { byte can_play_idle_animation; bool idle_animation_allowed; };
 	byte unknown6c1[3];
 	long idle_animation_timer;
-	long unknown6c8;
-	union { bool unknown6cc; byte flag6cc; };
+	long pending_animation;
+	union { bool requires_facing_alignment; byte requires_facing_alignment_byte; };
 	byte unknown6cd;
 	short dialogue_animation_ticks;
 	byte is_weapon_lowered;
@@ -777,6 +778,8 @@ CHECK_OFFSET(s_actor_view, horizontal_jump_speed, 0x470);
 CHECK_OFFSET(s_actor_view, vertical_jump_speed, 0x474);
 CHECK_OFFSET(s_actor_view, ignores_obstacles, 0x478);
 CHECK_OFFSET(s_actor_view, turn_scale, 0x47c);
+CHECK_OFFSET(s_actor_view, allows_idle_animation, 0x484);
+CHECK_OFFSET(s_actor_view, allows_moving_idle_animation, 0x485);
 CHECK_OFFSET(s_actor_view, goal_object_index, 0x4b8);
 CHECK_OFFSET(s_actor_view, goal_object_salt, 0x4ba);
 CHECK_OFFSET(s_actor_view, has_facing_override, 0x4d5);
@@ -793,6 +796,7 @@ CHECK_OFFSET(s_actor_view, moving_flag, 0x5d0);
 CHECK_OFFSET(s_actor_view, movement_aiming_valid, 0x5d1);
 CHECK_OFFSET(s_actor_view, movement_aiming_flag, 0x5d1);
 CHECK_OFFSET(s_actor_view, has_reached_waypoint, 0x5d2);
+CHECK_OFFSET(s_actor_view, is_crouching, 0x5d4);
 CHECK_OFFSET(s_actor_view, movement_axis, 0x5d6);
 CHECK_OFFSET(s_actor_view, stuck_flag, 0x5d8);
 CHECK_OFFSET(s_actor_view, stuck_ticks, 0x5da);
@@ -833,11 +837,12 @@ CHECK_OFFSET(s_actor_view, idle_aiming_direction_type, 0x6a0);
 CHECK_OFFSET(s_actor_view, idle_aiming_object_index, 0x6a4);
 CHECK_OFFSET(s_actor_view, idle_looking_direction_type, 0x6b0);
 CHECK_OFFSET(s_actor_view, idle_looking_object_index, 0x6b4);
+CHECK_OFFSET(s_actor_view, idle_animation_allowed, 0x6c0);
 CHECK_OFFSET(s_actor_view, can_play_idle_animation, 0x6c0);
 CHECK_OFFSET(s_actor_view, idle_animation_timer, 0x6c4);
-CHECK_OFFSET(s_actor_view, unknown6c8, 0x6c8);
-CHECK_OFFSET(s_actor_view, flag6cc, 0x6cc);
-CHECK_OFFSET(s_actor_view, unknown6cc, 0x6cc);
+CHECK_OFFSET(s_actor_view, pending_animation, 0x6c8);
+CHECK_OFFSET(s_actor_view, requires_facing_alignment_byte, 0x6cc);
+CHECK_OFFSET(s_actor_view, requires_facing_alignment, 0x6cc);
 CHECK_OFFSET(s_actor_view, dialogue_animation_ticks, 0x6ce);
 CHECK_OFFSET(s_actor_view, is_weapon_lowered, 0x6d0);
 CHECK_OFFSET(s_actor_view, can_look_freely, 0x6d1);

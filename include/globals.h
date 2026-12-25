@@ -783,7 +783,8 @@ struct s_tag_header_globals
 	s_view_path_tag *camera_tracks;
 	byte unknownf0[0xf4 - 0xf0];
 	union { byte *player_control; s_player_control_settings *player_control_settings; };
-	byte unknownf8[0x100 - 0xf8];
+	void *difficulty_table_present;
+	real *difficulty_modifiers;
 	union { void *grenade_types_present; long grenade_type_count; };
 	union { byte *grenade_types; s_unit_action_grenade *action_grenades; };
 	long render_globals_count;
@@ -817,6 +818,8 @@ CHECK_OFFSET(s_tag_header_globals, damage_table, 0xd4);
 CHECK_OFFSET(s_tag_header_globals, camera_tracks, 0xec);
 CHECK_OFFSET(s_tag_header_globals, player_control, 0xf4);
 CHECK_OFFSET(s_tag_header_globals, player_control_settings, 0xf4);
+CHECK_OFFSET(s_tag_header_globals, difficulty_table_present, 0xf8);
+CHECK_OFFSET(s_tag_header_globals, difficulty_modifiers, 0xfc);
 CHECK_OFFSET(s_tag_header_globals, grenade_types_present, 0x100);
 CHECK_OFFSET(s_tag_header_globals, grenade_types, 0x104);
 CHECK_OFFSET(s_tag_header_globals, render_globals_count, 0x108);
@@ -1554,8 +1557,14 @@ struct s_ai_player
 	short reserved_seat_index;
 	short seat_reservation_ticks;
 	long last_shot_time;
-	byte unknown10[0x1c - 0x10];
+	byte unknown10[0x18 - 0x10];
+	byte previous_airborne_ticks;
+	byte overturn_line_requested;
+	byte unknown1a[2];
 };
+CHECK_OFFSET(s_ai_player, previous_airborne_ticks, 0x18);
+CHECK_OFFSET(s_ai_player, overturn_line_requested, 0x19);
+CHECK_SIZE(s_ai_player, 0x1c);
 
 #if GAME_BUILD
 #include "campaign_players.h"

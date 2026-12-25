@@ -11,6 +11,13 @@
 #include "path_point_positions.h"
 #include "path.h"
 
+enum
+{
+	k_route_following = 1,
+	k_route_failed = 3,
+	k_route_incomplete = 4
+};
+
 /* The path holds up to four points spaced 0x1c bytes apart. */
 struct s_actor_path_point
 {

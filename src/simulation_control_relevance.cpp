@@ -5,35 +5,37 @@
 #include "base_definitions.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "real_math_types.h"
-#include "marker_search.h"
 #include "network_configuration_records.h"
 #include "simulation_relevance.h"
 #include "simulation_entity_create.h"
 
-__declspec(noinline) void __stdcall simulation_object_get_update_interval(long object_index, s_relevance_observers const *observers, real *relevance, long *value);
+__declspec(noinline) void __stdcall simulation_object_get_update_interval(long object_index,
+	s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);
 
 // Relevance ranges from 0 to 1. The update interval falls linearly between the two thresholds
 // in the network configuration, by default from 1000 milliseconds at 0.6 to zero at 1.
 // @retail 0x82a40
-void __stdcall simulation_object_get_update_interval(long object_index, s_relevance_observers const *observers, real *relevance, long *value)
+void __stdcall simulation_object_get_update_interval(long object_index,
+	s_relevance_observers const *observers, real *relevance, long *interval_milliseconds)
 {
 	point3f position;
 	object_get_world_position(object_index, &position);
-	real result = simulation_position_get_relevance(observers, &position, g_network_configuration.control_relevance_distance);
-	*relevance = result;
-	real upper = g_network_configuration.fast_update_relevance;
-	long near_value = g_network_configuration.maximum_control_update_time;
-	long far_value = g_network_configuration.minimum_control_update_time;
-	real lower = g_network_configuration.slow_update_relevance;
-	if (result >= upper)
+	real unit_relevance = simulation_position_get_relevance(observers, &position, g_network_configuration.control_relevance_distance);
+	*relevance = unit_relevance;
+	real fast_threshold = g_network_configuration.fast_update_relevance;
+	long maximum_interval = g_network_configuration.maximum_control_update_time;
+	long minimum_interval = g_network_configuration.minimum_control_update_time;
+	real slow_threshold = g_network_configuration.slow_update_relevance;
+	if (unit_relevance >= fast_threshold)
 	{
-		*value = far_value;
+		*interval_milliseconds = minimum_interval;
 		return;
 	}
-	long scaled;
-	if (result <= lower)
-		scaled = near_value;
+	long interval;
+	if (unit_relevance <= slow_threshold)
+		interval = maximum_interval;
 	else
-		scaled = (long)((real)near_value - (result - lower) / (upper - lower) * (real)(near_value - far_value));
-	*value = scaled;
+		interval = (long)((real)maximum_interval - (unit_relevance - slow_threshold) / (fast_threshold - slow_threshold) *
+			(real)(maximum_interval - minimum_interval));
+	*interval_milliseconds = interval;
 }

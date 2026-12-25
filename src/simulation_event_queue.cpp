@@ -228,13 +228,6 @@ bool replication_node_set_data(s_replication_event_node *node, long size, const 
 	return result;
 }
 
-/* A walk over the views of the world. mask has a bit for each type of view to visit. */
-struct s_view_iterator
-{
-	dword mask;
-	long index;
-};
-
 /* The event dispatcher, with the world, the queue, the definitions and the entities it works with. */
 struct s_event_distribution
 {
@@ -246,7 +239,7 @@ struct s_event_distribution
 };
 
 // Queues an event about up to two entities for the established views of the machines in the mask. If its
-// type says so (v4), the entities are not deleted on the other machines while the event is in the queue.
+// type permits delivery during deletion, the entities are not deleted on the other machines while the event is in the queue.
 // @retail 0x8b4d0
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
 	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
@@ -282,7 +275,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 				data_copied = replication_node_set_data(node, size, payload);
 			if (data_copied)
 			{
-				if (definition->v4())
+				if (definition->allows_pending_deletion())
 				{
 					for (long i = 0; i < entity_count; i++)
 					{
@@ -371,16 +364,6 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 	}
 }
 
-struct s_player_object_motion
-{
-	long object_index;
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f linear;
-	vector3f angular;
-};
-
 // Modes 1 and 2 store the original action and queue its controls if an authority view exists.
 // Mode 1 also queues the unit's motion when available. Other modes encode and decode the action
 // locally so it has the same precision as an action received over the network.
@@ -433,7 +416,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 			memcpy(&destination->controls[index], &packet, sizeof(packet));
 			destination->active_mask |= 1 << index;
 			if (controller->control_mode == _control_local_client && valid)
-				destination->set_pending_motion(index, (const s_dword40 *)&motion);
+				destination->set_pending_motion(index, &motion);
 		}
 	}
 }

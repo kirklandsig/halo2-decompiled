@@ -4,10 +4,19 @@
 #define SIMULATION_WORLD_AND_UPDATES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_player_connection_statistics;
 class c_simulation_world_state;
-struct s_view_iterator;
+// Each bit selects a view type. NONE visits all views.
+struct s_view_iterator
+{
+	dword mask;
+	long index;
+};
+CHECK_SIZE(s_view_iterator, 8);
+
+enum { _world_connection_gave_up = 1 };
 class c_simulation_view;
 struct s_machine_address;
 struct s_simulation_block_data;

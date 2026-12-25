@@ -9,7 +9,6 @@
 #include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
-#include "normalize3d.h"
 #include "path_point_positions.h"
 #include "actor_path_movement.h"
 #include "slot_handler.h"
@@ -23,6 +22,17 @@
 #include "unit_animation_control.h"
 #include "game_time_conversion.h"
 #include "x87_round.h"
+#include "unit_requests.h"
+#include <string.h>
+
+#define k_vehicle_pass_through_margin 0.5f
+#define k_idle_return_blend_seconds 0.2f
+
+enum
+{
+	k_idle_alert_cutoff = 6,
+	_impulse_blend_long = 2
+};
 
 /* This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
@@ -64,15 +74,14 @@ void actor_path_update_direction(long actor_index)
 	}
 }
 
-/* Goes on to the next path point; false at the end of the path. There the actor has arrived if the path is
-   complete; otherwise it stops with route status 4. */
+// Advance one point. Only the end of a complete path counts as arrival.
 // @retail 0x1f3100
 bool actor_path_advance(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 
-	if (actor->route_status == 1 && actor->has_valid_path)
+	if (actor->route_status == k_route_following && actor->has_valid_path)
 	{
 		if (actor->path_index < actor->path_count - 1)
 		{
@@ -87,7 +96,7 @@ bool actor_path_advance(long actor_index)
 		}
 		else
 		{
-			actor->route_status = 4;
+			actor->route_status = k_route_incomplete;
 			actor->is_moving = false;
 		}
 	}
@@ -105,12 +114,12 @@ void actor_update_path_following(long actor_index)
 
 	if (active && !actor->has_attempted_path_search)
 	{
-		if (actor_is_following_path(actor_index) || actor->route_status == 3)
+		if (actor_is_following_path(actor_index) || actor->route_status == k_route_failed)
 			actor_plan_path(actor_index, 0);
 	}
 
 	actor_path_finish_on_arrival(actor_index);
-	if (actor_moving_get(actor_index)->has_valid_path && actor_moving_get(actor_index)->route_status == 1)
+	if (actor_moving_get(actor_index)->has_valid_path && actor_moving_get(actor_index)->route_status == k_route_following)
 	{
 		actor_path_update_direction(actor_index);
 	}
@@ -170,7 +179,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	}
 	else if (actor->can_pass_through)
 	{
-		radius += 0.5f;
+		radius += k_vehicle_pass_through_margin;
 		if (radius * radius > distance_squared)
 		{
 			s_moving_object *unit = moving_object_get(actor->unit_index);
@@ -192,7 +201,7 @@ bool actor_path_finish_on_arrival(long actor_index)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 
-	if (actor->has_valid_path && actor_moving_get(actor_index)->route_status == 1)
+	if (actor->has_valid_path && actor_moving_get(actor_index)->route_status == k_route_following)
 	{
 		if (actor->path_index >= actor->path_count)
 		{
@@ -259,12 +268,12 @@ bool actor_get_movement_override(long actor_index, vector3f *normal)
 
 // Keeps the actor from moving for at least the requested number of ticks.
 // @retail 0x1f3610
-bool actor_extend_movement_pause(long actor_index, short value)
+bool actor_extend_movement_pause(long actor_index, short ticks)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
-	if (actor->movement_pause_ticks < value)
-		actor->movement_pause_ticks = value;
+	if (actor->movement_pause_ticks < ticks)
+		actor->movement_pause_ticks = ticks;
 	return true;
 }
 
@@ -273,16 +282,17 @@ bool actor_extend_movement_pause(long actor_index, short value)
 // @retail 0x1f3e40
 void __stdcall actor_transform_movement_input(long object_index, vector3f const *forward, vector3f *vector)
 {
-	vector3f unused0;
+	// Keep the original forward vectors for the projection, even when the basis normalizes them.
+	vector3f normalized_forward;
 	vector3f left;
 	vector3f up;
-	axes_from_forward_and_up(forward, g_real_math_up3d, &unused0, &left, &up);
+	axes_from_forward_and_up(forward, g_real_math_up3d, &normalized_forward, &left, &up);
 	vector3f object_forward;
 	object_get_forward(object_index, &object_forward);
-	vector3f unused1;
+	vector3f normalized_object_forward;
 	vector3f object_left;
 	vector3f object_up;
-	axes_from_forward_and_up(&object_forward, g_real_math_up3d, &unused1, &object_left, &object_up);
+	axes_from_forward_and_up(&object_forward, g_real_math_up3d, &normalized_object_forward, &object_left, &object_up);
 	vector3f world;
 	real input_i = vector->i;
 	world.i = g_real_math_zero_vector3d->i + object_forward.i * input_i;
@@ -303,81 +313,97 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 	*vector = result;
 }
 
-#include "unit_requests.h"
-#include <string.h>
+// Each entry in character style block 9 gives the interval between idle requests.
+struct s_character_idle_animation_settings
+{
+	byte unknown00[4];
+	real minimum_delay;
+	real maximum_delay;
+};
+CHECK_SIZE(s_character_idle_animation_settings, 0xc);
+CHECK_OFFSET(s_character_idle_animation_settings, minimum_delay, 4);
+CHECK_OFFSET(s_character_idle_animation_settings, maximum_delay, 8);
 
-// Requests idle animation 0x600005f outside vehicles at random intervals set in seconds.
-// Starting requires no command script, alert below 6 and permission to idle at rest or in motion.
-// Permission at rest can also keep an active idle playing while the actor moves.
+// An idle already playing can continue into movement with permission to idle at rest.
 // @retail 0x1f3640
 void actor_update_idle_animation(long actor_index)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    bool result = false;
-    bool active = false;
-    byte *entry = (byte *)actor_get_idle_animation_settings(actor_index);
-    if (!actor->is_swarm && entry)
-    {
-        if (*((bool *)actor + 0x6c0))
-        {
-            long first, second;
-            if (unit_animation_get_current_names(actor->unit_index, &first, &second))
-                active = second == 0x600005f;
-        }
-        if (actor->first_command_script_index != NONE)
-            result = false;
-        else if ((actor->animation_mode == _animation_mode_default && (byte)unit_animation_is_weapon_raised(actor->unit_index)) || actor->alert_state >= 6)
-            result = false;
-        else
-        {
-            bool blocked = false;
-            if (!active)
-            {
-                long unit_index = actor->unit_index;
-                blocked = unit_animation_blocks_new_action(unit_index);
-            }
-            if (blocked)
-                result = false;
-            else if (actor->unknown6c8)
-                result = false;
-            else if (!active && actor->override_ticks > 0)
-                result = false;
-            else
-            {
-                result = (actor->is_moving && *((bool *)actor + 0x485)) ||
-                    ((!actor->is_moving || active) && *((bool *)actor + 0x484));
-            }
-        }
-        if (active && !result)
-        {
-            unit_animation_base_change(actor->unit_index, _string_id_current, _string_id_current, _string_id_current, _animation_idle, 0.2f, false, 0);
-        }
-        else
-        {
-            if (!*((bool *)actor + 0x6c0) && result)
-            {
-                real seconds = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
-                real time = (real)g_game_time_globals->ticks_per_second * seconds;
-                long ticks;
-                ticks = real_to_long(time);
-                actor->idle_animation_timer = ticks;
-            }
-            if (result && !active && --actor->idle_animation_timer <= 0)
-            {
-                real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0, *(real *)(entry + 4), *(real *)(entry + 8));
-                s_actor_view *current = actor_get(actor_index);
-                if (current->vehicle_index == NONE)
-                {
-                    s_unit_request request;
-                    memset(&request, 0, sizeof(request));
-                    request.type = _unit_request_play_impulse;
-                    request.animation_impulse.animation = 0x600005f;
-                    request.animation_impulse.mode = 2;
-                    unit_request_dispatch(current->unit_index, &request);
-                }
-                actor->idle_animation_timer = game_time_seconds_to_ticks(delay);
-            }
-        }
-    }
-    *((bool *)actor + 0x6c0) = result;
+	s_actor_view *actor = actor_get(actor_index);
+	bool allowed = false;
+	bool playing = false;
+	s_character_idle_animation_settings const *settings =
+		(s_character_idle_animation_settings const *)actor_get_idle_animation_settings(actor_index);
+	if (!actor->is_swarm && settings)
+	{
+		if (actor->idle_animation_allowed)
+		{
+			long mode, action;
+			if (unit_animation_get_current_names(actor->unit_index, &mode, &action))
+				playing = action == _animation_random_idle;
+		}
+
+		// Scripted actions, high alertness and pending gestures take precedence.
+		if (actor->first_command_script_index != NONE)
+			allowed = false;
+		else if ((actor->animation_mode == _animation_mode_default && (byte)unit_animation_is_weapon_raised(actor->unit_index)) ||
+			actor->alert_state >= k_idle_alert_cutoff)
+			allowed = false;
+		else
+		{
+			bool blocked = false;
+			if (!playing)
+			{
+				long unit_index = actor->unit_index;
+				blocked = unit_animation_blocks_new_action(unit_index);
+			}
+			if (blocked)
+				allowed = false;
+			else if (actor->pending_animation)
+				allowed = false;
+			else if (!playing && actor->override_ticks > 0)
+				allowed = false;
+			else
+			{
+				allowed = (actor->is_moving && actor->allows_moving_idle_animation) ||
+					((!actor->is_moving || playing) && actor->allows_idle_animation);
+			}
+		}
+
+		// Return to the base idle if the current action can no longer play.
+		if (playing && !allowed)
+		{
+			unit_animation_base_change(actor->unit_index, _string_id_current, _string_id_current, _string_id_current,
+				_animation_idle, k_idle_return_blend_seconds, false, 0);
+		}
+		else
+		{
+			// Start the timer when permission first changes, then draw a new delay at each expiry.
+			if (!actor->idle_animation_allowed && allowed)
+			{
+				real seconds = random_real_between(&g_random_seeds->deterministic_seed, 0, 0,
+					settings->minimum_delay, settings->maximum_delay);
+				real time = (real)g_game_time_globals->ticks_per_second * seconds;
+				long ticks;
+				ticks = real_to_long(time);
+				actor->idle_animation_timer = ticks;
+			}
+			if (allowed && !playing && --actor->idle_animation_timer <= 0)
+			{
+				real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0,
+					settings->minimum_delay, settings->maximum_delay);
+				s_actor_view *current = actor_get(actor_index);
+				if (current->vehicle_index == NONE)
+				{
+					s_unit_request request;
+					memset(&request, 0, sizeof(request));
+					request.type = _unit_request_play_impulse;
+					request.animation_impulse.animation = _animation_random_idle;
+					request.animation_impulse.mode = _impulse_blend_long;
+					unit_request_dispatch(current->unit_index, &request);
+				}
+				actor->idle_animation_timer = game_time_seconds_to_ticks(delay);
+			}
+		}
+	}
+	actor->idle_animation_allowed = allowed;
 }

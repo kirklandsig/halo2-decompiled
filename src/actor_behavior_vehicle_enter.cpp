@@ -65,7 +65,6 @@ enum
 	k_seat_reservation_bits = 32,
 	_vehicle_fixed_gun = 6,
 	k_ignore_gun_yaw_flag = 1,
-	k_actor_crouch_request_flag = 1,
 	k_drive_alertness = 3,
 	k_vehicle_discount_below_alertness = 6,
 	k_vehicle_penalty_alertness = 8,

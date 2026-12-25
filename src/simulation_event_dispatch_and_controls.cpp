@@ -22,16 +22,28 @@
 #include "simulation_world_and_updates.h"
 #include "simulation_control_packets.h"
 
+enum
+{
+	_replication_read_success = 0,
+	_replication_allocation_failed = 2,
+	_replication_invalid_data = 3,
+	k_control_index_bits = 5,
+	k_control_header_bits = 7,
+	k_control_header_and_input_bits = 0x39,
+	k_motion_estimate_bits = 0x71,
+	k_channel_terminator_bits = 1,
+	_control_input_item = 0,
+	_control_motion_item = 1,
+	k_control_item_count = 2
+};
+
 // @retail 0x81590
 c_replication_view_storage::c_replication_view_storage()
 {
 }
 
-struct s_z_input_packet;
-
-// Writes the control and the motion that wait to be sent for one index: a set bit, the index in 5 bits, and
-// each part behind a bit that tells whether it is there. node holds the index. If fewer than reserved_bits
-// would be left, nothing is written.
+// The candidate stores a control index in the event node slot. Roll back both parts
+// if the packet would have too little space for the remaining channels.
 // @retail 0x8b9e0
 void c_control_replicator::v3(s_replication_event_node *node, long entity_operation, long observers, long key,
 	s_bitstream *stream, long reserved_bits)
@@ -39,13 +51,13 @@ void c_control_replicator::v3(s_replication_event_node *node, long entity_operat
 	long index = (long)node;
 	stream_save_position(stream);
 	stream_write_bit(stream, true);
-	stream_write_checked(stream, index, 5);
+	stream_write_checked(stream, index, k_control_index_bits);
 	stream_write_bit(stream, (active_mask & (1 << index)) != 0);
 	if (active_mask & (1 << index))
-		simulation_write_player_control(stream, (const s_z_input_packet *)&controls[index]);
+		simulation_write_player_control(stream, &controls[index]);
 	stream_write_bit(stream, (pending_motion_mask & (1 << index)) != 0);
 	if (pending_motion_mask & (1 << index))
-		simulation_write_player_motion(stream, (const s_player_motion_state *)&motion_states[index]);
+		simulation_write_player_motion(stream, &motion_states[index]);
 	if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits)
 		stream->bitstream_pop_saved_position(true);
 	else
@@ -90,43 +102,45 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_ta
 // Decodes the event into a new payload item. Events without data need no item.
 // Returns 0 on success, 2 if allocation fails or 3 if the type or data is invalid.
 // @retail 0x8b110
-long c_simulation_event_dispatcher::v0(long index, long entity_references, long maximum_count, long *count, s_replication_payload_item *items, void *stream)
+long c_simulation_event_dispatcher::decode_event(long event_type, long entity_references, long maximum_count,
+	long *count, s_replication_payload_item *items, void *stream)
 {
-	long result = 0;
-	if (index >= 0 && index < handlers->count)
+	long result = _replication_read_success;
+	if (event_type >= 0 && event_type < handlers->count)
 	{
-		c_simulation_event_definition *handler = handlers->handlers[index];
-		long size = handler->v2();
+		c_simulation_event_definition *handler = handlers->handlers[event_type];
+		long size = handler->payload_size();
 		if (size > 0)
 		{
 			void *block = network_heap_allocate(size);
-			long error = 0;
+			long error = _replication_read_success;
 			s_replication_payload_item *item;
 			if (block)
 			{
-				if (handler->v10(size, block, stream))
+				if (handler->decode(size, block, stream))
 				{
 					item = &items[(*count)++];
 					item->data = block;
 					item->size = (short)size;
 				}
 				else
-					error = 3;
+					error = _replication_invalid_data;
 			}
 			else
-				error = 2;
-			if (error == 0)
+				error = _replication_allocation_failed;
+			if (error == _replication_read_success)
 			{
-				item->type = 0xe;
+				item->type = _payload_event;
 			}
 			else
 			{
 				result = error;
 				if (block)
 				{
-					s_allocator_globals * globals;
-					unsigned long info;
-					g_network_heap.allocator->allocator->get_info(block, &info);
+					// Keep the size query before release even though the size is unused.
+					s_allocator_globals *globals;
+					unsigned long allocation_size;
+					g_network_heap.allocator->allocator->get_info(block, &allocation_size);
 					globals = g_network_heap.allocator;
 					globals->allocator->release(block, NONE);
 					globals->count--;
@@ -135,94 +149,97 @@ long c_simulation_event_dispatcher::v0(long index, long entity_references, long 
 		}
 	}
 	else
-		result = 3;
+		result = _replication_invalid_data;
 	return result;
 }
 
 // Applies a received event and frees its data. The definition gets no entities if its type has none.
 // @retail 0x8b1e0
-void c_simulation_event_dispatcher::v1(long index, long entity_references, long item_count, s_replication_payload_item *item)
+void c_simulation_event_dispatcher::apply_event(long event_type, long entity_references, long item_count,
+	s_replication_payload_item *item)
 {
-	c_simulation_event_definition *handler = handlers->handlers[index];
-	long count = handler->v3();
-	long value = count > 0 ? entity_references : 0;
+	c_simulation_event_definition *handler = handlers->handlers[event_type];
+	long entity_count = handler->entity_count();
+	long entities = entity_count > 0 ? entity_references : 0;
 	long size;
-	void *data;
-	if (handler->v2() > 0)
+	void *payload;
+	if (handler->payload_size() > 0)
 	{
-		data = item->data;
+		// Take ownership so the packet cleanup skips this payload.
+		payload = item->data;
 		size = item->size;
 		item->data = 0;
 	}
 	else
 	{
 		size = 0;
-		data = 0;
+		payload = 0;
 	}
-	handler->v11(count, value, size, data);
-	if (data != 0)
+	handler->apply(entity_count, entities, size, payload);
+	if (payload != 0)
 	{
-		long result;
-		g_network_heap.allocator->allocator->get_info(data, &result);
+		long allocation_size;
+		g_network_heap.allocator->allocator->get_info(payload, &allocation_size);
 		s_allocator_globals *globals = g_network_heap.allocator;
-		globals->allocator->release(data, NONE);
+		globals->allocator->release(payload, NONE);
 		globals->count--;
 	}
 }
 
-// Writes the data of an event.
 // @retail 0x8b270
-void c_simulation_event_dispatcher::v2(long index, long data_size, long data, long stream)
+void c_simulation_event_dispatcher::encode_event(long event_type, long data_size, long payload, long stream)
 {
-	handlers->handlers[index]->v9(data_size, data, stream);
+	handlers->handlers[event_type]->encode(data_size, payload, stream);
 }
 
 // Returns zero priority and size if the event does not apply to this machine or any entity handle is stale.
-// Locally created entities must be in state 3 and clear of deletion, unless the event definition allows
-// a pending deletion. Eligible events use a fixed priority or one scaled by relevance.
+// A local entity must be known to the recipient unless the event permits pending deletion.
 // @retail 0x8b2a0
-void c_simulation_event_dispatcher::v4(s_simulation_event_header *event, s_simulation_event_context *context, real *priority, long *size)
+void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_simulation_event_context *context,
+	real *priority, long *size)
 {
 	c_simulation_event_definition *handler = handlers->handlers[event->type];
-	long count = handler->v3();
+	long count = handler->entity_count();
 	for (long i = 0; i < count; i++)
 	{
 		long handle = event->handles[i];
 		if (handle != NONE)
 		{
+			// The relevance source points to the recipient's view.
 			s_replication_entity_channel_view *table = &context->world->a->block->table;
-			long index = handle & 0x3ff;
-			if (index >= 0 && (dword)index < 0x400 && table->slots[index].handle == handle)
+			long index = handle & k_entity_index_mask;
+			if (index >= 0 && (dword)index < k_entity_slot_count && table->slots[index].handle == handle)
 			{
 				byte flags = table->flags->entries[index].flags;
-				if (!(flags & 4))
+				if (!(flags & k_entity_locally_owned_flag))
 					continue;
-				if (table->slots[index].state == 3 && !(flags & 2))
+				if (table->slots[index].state == _replication_entity_known && !(flags & k_entity_pending_deletion_flag))
 					continue;
 			}
-			if (!handler->v4() || !replication_entity_is_being_deleted(context->world, handle))
+			if (!handler->allows_pending_deletion() || !replication_entity_is_being_deleted(context->world, handle))
 				goto fail;
 		}
 	}
 
-	if (handler->v5(event, context))
+	// Only eligible events need a size estimate or a relevance test.
+	if (handler->applies_to_recipient(event, context))
 	{
-		handler->v6(event, context, size);
+		handler->estimate_bits(event, context, size);
 		s_simulation_event_configuration *definition = &g_network_configuration.event_definitions[event->type];
-		real value;
+		real event_priority;
 		if (definition->fixed_priority > 0.0f)
 		{
-			value = definition->fixed_priority;
+			event_priority = definition->fixed_priority;
 		}
 		else
 		{
 			real difference = definition->maximum_priority - definition->minimum_priority;
 			real fraction = 0.0f;
 			if (difference > 0.0f)
-				fraction = handler->v7(event, context, definition->maximum_distance);
-			value = fraction * difference + definition->minimum_priority;
+				fraction = handler->relevance(event, context, definition->maximum_distance);
+			event_priority = fraction * difference + definition->minimum_priority;
 		}
-		*priority = value;
+		*priority = event_priority;
 		return;
 	}
 
@@ -234,9 +251,9 @@ fail:
 // When the event leaves the queue, releases its hold on each entity. Deletion can proceed once the last
 // event that needs the entity releases it.
 // @retail 0x8b450
-void c_simulation_event_dispatcher::v3(s_simulation_event_header *event)
+void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_header *event)
 {
-	if (handlers->handlers[event->type]->v4())
+	if (handlers->handlers[event->type]->allows_pending_deletion())
 	{
 		long handle = event->handles[0];
 		if (handle != NONE)
@@ -257,14 +274,14 @@ void c_simulation_event_dispatcher::v3(s_simulation_event_header *event)
 
 // Formats the event description using the maximum distance configured for its type.
 // @retail 0x8b410
-void c_simulation_event_dispatcher::v5(s_simulation_event_header *event, long context, long buffer_size, long buffer)
+void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *event, long context, long buffer_size, long buffer)
 {
 	c_simulation_event_definition *handler = handlers->handlers[event->type];
-	long index = handler->v0();
-	handler->v8(event, context, g_network_configuration.event_definitions[index].maximum_distance, buffer_size, buffer);
+	long event_type = handler->event_type();
+	handler->describe(event, context, g_network_configuration.event_definitions[event_type].maximum_distance, buffer_size, buffer);
 }
 
-// Tells whether any control or motion waits to be sent.
+// Report work for this channel even if only motion has changed.
 // @retail 0x8b870
 bool c_control_replicator::v0()
 {
@@ -278,48 +295,49 @@ bool c_control_replicator::v0()
 long c_control_replicator::v1(long observers, long max_count, void *entries)
 {
 	long count = 0;
-	s_replication_update_candidate *entry_pointer = (s_replication_update_candidate *)entries;
+	s_replication_update_candidate *next_entry = (s_replication_update_candidate *)entries;
 	long i;
-	dword *time_pointer;
-	for (i = 0, time_pointer = times; i < 32; i++, time_pointer++)
+	dword *send_time;
+	for (i = 0, send_time = times; i < k_control_count; i++, send_time++)
 	{
 		if (count >= max_count)
 			break;
 
-		bool flag_a = (active_mask & (1 << i)) != 0;
-		bool flag_b = (pending_motion_mask & (1 << i)) != 0;
-		if (flag_a || flag_b)
+		bool has_control = (active_mask & (1 << i)) != 0;
+		bool has_motion = (pending_motion_mask & (1 << i)) != 0;
+		if (has_control || has_motion)
 		{
-			s_replication_update_candidate *entry = entry_pointer;
+			s_replication_update_candidate *entry = next_entry;
 
 			count++;
-			entry_pointer++;
+			next_entry++;
 
-			long size = 7;
-			if (flag_a)
-				size = 0x39;
-			size++;
-			if (flag_b)
-				size += 0x71;
+			long estimated_bits = k_control_header_bits;
+			if (has_control)
+				estimated_bits = k_control_header_and_input_bits;
+			// The motion presence bit follows the optional control.
+			estimated_bits++;
+			if (has_motion)
+				estimated_bits += (long)k_motion_estimate_bits;
 
 			entry->channel_index = child_index;
-			real value = g_network_configuration.motion_only_priority;
-			if (flag_a)
+			real priority = g_network_configuration.motion_only_priority;
+			if (has_control)
 			{
-				real x;
-				long y;
-				source->v1(i, observers, &x, &y);
-				long start = *time_pointer;
-				long elapsed = time_now() - start;
+				real relevance;
+				long interval_milliseconds;
+				source->get_update_interval(i, observers, &relevance, &interval_milliseconds);
+				long last_sent = *send_time;
+				long elapsed = time_now() - last_sent;
 				if (elapsed >= g_network_configuration.control_staleness_time)
-					value = g_network_configuration.stale_control_priority;
-				else if (elapsed >= y)
-					value = g_network_configuration.due_control_scale * x + g_network_configuration.due_control_base;
+					priority = g_network_configuration.stale_control_priority;
+				else if (elapsed >= interval_milliseconds)
+					priority = g_network_configuration.due_control_scale * relevance + g_network_configuration.due_control_base;
 				else
-					value = g_network_configuration.early_control_scale * x + g_network_configuration.early_control_base;
+					priority = g_network_configuration.early_control_scale * relevance + g_network_configuration.early_control_base;
 			}
-			entry->size = size;
-			entry->priority = value;
+			entry->size = estimated_bits;
+			entry->priority = priority;
 			entry->index = i;
 			entry->entity_operation = NONE;
 		}
@@ -332,14 +350,14 @@ long c_control_replicator::v1(long observers, long max_count, void *entries)
 void c_control_replicator::v6(s_replication_receive_block *block)
 {
 	long index = block->index;
-	if (block->data[1] != 0)
+	if (block->items[_control_input_item].data != 0)
 	{
-		controls[index] = *(s_dword34 *)block->data[1];
+		controls[index] = *(s_simulation_control_packet *)block->items[_control_input_item].data;
 		received_control_mask |= 1 << index;
 	}
-	if (block->data[3] != 0)
+	if (block->items[_control_motion_item].data != 0)
 	{
-		motion_states[index] = *(s_dword40 *)block->data[3];
+		motion_states[index] = *(s_player_object_motion *)block->items[_control_motion_item].data;
 		received_motion_mask |= 1 << index;
 	}
 }
@@ -348,14 +366,14 @@ void c_control_replicator::v6(s_replication_receive_block *block)
 // @retail 0x9c7c0
 long c_view_replicator::v2()
 {
-	return 1;
+	return k_channel_terminator_bits;
 }
 
 // Ends the part of a packet with a 0 bit. The buffer is cleared, so moving on by one bit is enough.
 // @retail 0x8bbc0
 void c_view_replicator::v4(long key, s_replication_stream_cursor *stream)
 {
-	stream->count++;
+	stream->bit_position++;
 }
 
 // Makes the channel ready for use, with nothing to send and nothing received.
@@ -368,19 +386,19 @@ void c_control_replicator::reset(c_control_relevance_source *new_source)
 	received_control_mask = 0;
 	pending_motion_mask = 0;
 	received_motion_mask = 0;
-	for (long i = 0; i < 32; i++)
+	for (long i = 0; i < k_control_count; i++)
 		times[i] = 0;
 }
 
 // Takes the control received last for an index. False if none has come since the last time.
 // @retail 0x8b7f0
-bool c_control_replicator::take_received_control(long index, s_dword34 *data)
+bool c_control_replicator::take_received_control(long index, s_simulation_control_packet *packet)
 {
 	bool result = false;
 	dword bit = 1 << index;
 	if (received_control_mask & bit)
 	{
-		*data = controls[index];
+		*packet = controls[index];
 		received_control_mask &= ~bit;
 		result = true;
 	}
@@ -389,19 +407,20 @@ bool c_control_replicator::take_received_control(long index, s_dword34 *data)
 
 // Stores the motion of an index to be sent.
 // @retail 0x8b830
-void c_control_replicator::set_pending_motion(long index, s_dword40 const *data)
+void c_control_replicator::set_pending_motion(long index, s_player_object_motion const *motion)
 {
-	motion_states[index] = *data;
+	motion_states[index] = *motion;
 	pending_motion_mask |= 1 << index;
 }
 
+// A failed block never reaches packet cleanup. Keep the allocator query even though its result is unused.
 static __forceinline void release_input_block(void *block, long *size)
 {
- if (!g_network_heap.allocator->allocator->get_info(block, size))
-  *size = NONE;
- s_allocator_globals *globals = g_network_heap.allocator;
- globals->allocator->release(block, NONE);
- globals->count--;
+	if (!g_network_heap.allocator->allocator->get_info(block, size))
+		*size = NONE;
+	s_allocator_globals *globals = g_network_heap.allocator;
+	globals->allocator->release(block, NONE);
+	globals->count--;
 }
 
 // Reads one block per index until a zero bit or an error. Earlier blocks still count on error.
@@ -410,72 +429,87 @@ static __forceinline void release_input_block(void *block, long *size)
 // @retail 0x8bbd0
 long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
 {
- long result = 0;
- long used = 0;
- while (stream_read_bit(stream))
- {
-  long index = bitstream_read_number(stream, 5);
-  if (index < 0 || index >= 32)
-  {
-   result = 3;
-   break;
-  }
-  if (used >= max_blocks)
-  {
-   result = 3;
-   break;
-  }
-  s_z_input_packet *input = 0;
-  s_player_motion_state *transform = 0;
-  bool has_input = stream_read_bit(stream);
-  if (has_input)
-  {
-   input = (s_z_input_packet *)handle_allocate(0x34);
-   if (input)
-   {
-    if (!simulation_read_player_control(stream, input)) result = 3;
-   }
-   else result = 2;
-  }
-  bool has_transform = stream_read_bit(stream);
-  if (has_transform)
-  {
-   transform = (s_player_motion_state *)handle_allocate(0x40);
-   if (transform)
-   {
-    if (!simulation_read_player_motion(stream, transform)) result = 3;
-   }
-   else result = 2;
-  }
-  if (!result && !has_input && !has_transform)
-   result = 3;
-  if (!result)
-  {
-   s_replication_receive_block *block = &blocks[used++];
-   block->index = index;
-   ((s_replication_payload_item *)block->data)[0].size = input ? 0x34 : 0;
-   ((s_replication_payload_item *)block->data)[0].data = input;
-   block->definition_index = NONE;
-   block->count = 2;
-   ((s_replication_payload_item *)block->data)[0].type = 9;
-   ((s_replication_payload_item *)block->data)[1].type = 10;
-   ((s_replication_payload_item *)block->data)[1].size = transform ? 0x40 : 0;
-   ((s_replication_payload_item *)block->data)[1].data = transform;
-  }
-  else
-  {
-   if (input) { long size; release_input_block(input, &size); }
-   if (transform) { long size; release_input_block(transform, &size); }
-  }
-  if (result)
-   break;
- }
- *count = used;
- return result;
+	long result = _replication_read_success;
+	long block_count = 0;
+	while (stream_read_bit(stream))
+	{
+		long index = bitstream_read_number(stream, k_control_index_bits);
+		if (index < 0 || index >= k_control_count)
+		{
+			result = _replication_invalid_data;
+			break;
+		}
+		if (block_count >= max_blocks)
+		{
+			result = _replication_invalid_data;
+			break;
+		}
+
+		// Read both presence bits even if the control failed to decode.
+		s_simulation_control_packet *input = 0;
+		s_player_object_motion *motion = 0;
+		bool has_input = stream_read_bit(stream);
+		if (has_input)
+		{
+			input = (s_simulation_control_packet *)handle_allocate((long)sizeof(*input));
+			if (input)
+			{
+				if (!simulation_read_player_control(stream, input))
+					result = _replication_invalid_data;
+			}
+			else
+				result = _replication_allocation_failed;
+		}
+		bool has_motion = stream_read_bit(stream);
+		if (has_motion)
+		{
+			motion = (s_player_object_motion *)handle_allocate((long)sizeof(*motion));
+			if (motion)
+			{
+				if (!simulation_read_player_motion(stream, motion))
+					result = _replication_invalid_data;
+			}
+			else
+				result = _replication_allocation_failed;
+		}
+
+		// A valid block owns both item slots, even if one has no payload.
+		if (!result && !has_input && !has_motion)
+			result = _replication_invalid_data;
+		if (!result)
+		{
+			s_replication_receive_block *block = &blocks[block_count++];
+			block->index = index;
+			block->items[_control_input_item].size = input ? (long)sizeof(*input) : 0;
+			block->items[_control_input_item].data = input;
+			block->definition_index = NONE;
+			block->count = k_control_item_count;
+			block->items[_control_input_item].type = _payload_control;
+			block->items[_control_motion_item].type = _payload_motion;
+			block->items[_control_motion_item].size = motion ? (long)sizeof(*motion) : 0;
+			block->items[_control_motion_item].data = motion;
+		}
+		else
+		{
+			if (input)
+			{
+				long size;
+				release_input_block(input, &size);
+			}
+			if (motion)
+			{
+				long size;
+				release_input_block(motion, &size);
+			}
+		}
+		if (result)
+			break;
+	}
+	*count = block_count;
+	return result;
 }
 
-// The console requires a positive aim weight. The port also sends a target with both weights
-// zero so a weapon can track it without helping the player aim.
+// The console requires a positive aim weight. On PC, recover the tracking flag from two zero weights.
 // @retail 0x82b30
 void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result)
 {
@@ -505,18 +539,12 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 	}
 }
 
-struct s_view_iterator
-{
- dword mask;
- long index;
-};
-
-// Takes any new control from the authority and caches it for the actor's unit. Returns false if no
-// control has arrived or its age in seconds reaches g_network_configuration.control_expiry_time.
+// Cache fresh controls from the authority. The previous controls remain usable until they expire.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {
 	bool result = false;
+	// Keep the actor argument on the stack across the view lookup.
 	s_simulation_world_actor *const *actor_reference = &actor;
 	c_simulation_view *view = 0;
 	s_view_iterator iterator = { k_authority_view_mask, 0 };
@@ -530,10 +558,11 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
 			dword bit = 1 << index;
 			if (source->received_control_mask & bit)
 			{
-				s_dword34 packet = source->controls[index];
+				s_simulation_control_packet packet = source->controls[index];
 				source->received_control_mask &= ~bit;
+				// Copy the complete unit input as words, including its unused bytes.
 				dword state[sizeof(s_unit_control_input) / sizeof(dword)];
-				simulation_control_to_actor_state((const s_simulation_control_packet *)&packet, (s_unit_control_input *)state);
+				simulation_control_to_actor_state(&packet, (s_unit_control_input *)state);
 				memcpy(actor->state, state, sizeof(state));
 				actor->time = g_game_time_globals->game_time;
 			}

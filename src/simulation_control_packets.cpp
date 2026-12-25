@@ -115,20 +115,8 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 	}
 }
 
-// object_index is an entity identifier until the receiver maps it back to an object.
-struct s_player_object_motion
-{
-	long object_index;
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f linear;
-	vector3f angular;
-};
-CHECK_SIZE(s_player_object_motion, 0x40);
-
 // Drivers send their vehicle's motion. Other riders send none.
-// On success object_index holds the simulation entity for the unit or vehicle.
+// The packet carries the simulation entity for the unit or vehicle.
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
@@ -151,10 +139,10 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 			if (entity_index != NONE)
 			{
 				memset(result, 0, sizeof(*result));
-				result->object_index = entity_index;
+				result->entity_identifier = entity_index;
 				object_get_world_position(unit_index, &result->position);
 				object_get_facing_in_world(unit_index, &result->forward, &result->up);
-				object_root_read_velocities(unit_index, &result->linear, &result->angular);
+				object_root_read_velocities(unit_index, &result->linear_velocity, &result->angular_velocity);
 				valid = true;
 			}
 		}
@@ -412,7 +400,7 @@ void simulation_control_to_actor_state(const s_simulation_control_packet *input,
 // @retail 0x82980
 void simulation_player_apply_motion(long player_index, s_player_object_motion *motion)
 {
-	long object_index = simulation_entity_get_object(motion->object_index);
+	long object_index = simulation_entity_get_object(motion->entity_identifier);
 	if (object_index != NONE)
 	{
 		s_unit_record *object = control_unit_get(object_index);
@@ -424,8 +412,8 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
 			{
 				// The order of the axes and the volatile reads match the original's code.
 				const vector3f *axes[2] = { &motion->up, &motion->forward };
-				const vector3f *angular = &motion->angular;
-				const vector3f *linear = &motion->linear;
+				const vector3f *angular = &motion->angular_velocity;
+				const vector3f *linear = &motion->linear_velocity;
 				const point3f *position = &motion->position;
 				long selection = simulation_object_choose_correction(object_index, _motion_from_controlling_player, position);
 				simulation_object_correct_motion(selection, object_index, linear, _motion_from_controlling_player,

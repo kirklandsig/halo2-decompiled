@@ -530,45 +530,46 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
  return result;
 }
 
-struct s_view_iterator
-{
- dword mask;
- long index;
-};
+CHECK_SIZE(s_network_session_member_state, 0x14);
+CHECK_OFFSET(c_network_game_session, member_states, 0x72dc);
+CHECK_OFFSET(s_network_session_member_state, has_channel, 1);
+CHECK_OFFSET(s_network_session_member_state, channel_index, 4);
 
-// A client disconnects if the host view is missing or has failed. Mask 10 selects view types 1 and 3.
-// Connection state 1 returns false. Otherwise the watcher tries to open a missing view and returns
-// true even if the channel is not ready.
+// A missing or failed authority view disconnects the client. Unless recovery has given up,
+// try to open a new view even if the host has no channel yet.
 // @retail 0x84560
 bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 {
- c_simulation_view *view = 0;
- s_view_iterator iterator = { 10, 0 };
- world_next_view(watcher->world, &iterator, &view);
- if (!view || view->failure_reason)
-  simulation_world_disconnect(watcher->world);
- if (watcher->world->connection_state != 1)
- {
- view = 0;
- iterator.mask = 10;
- iterator.index = 0;
- world_next_view(watcher->world, &iterator, &view);
- if (!view)
- {
-  c_network_game_session *session = watcher->session;
-  long member = session->host_member_index;
-  long channel = NONE;
-  if (member >= 0 && member < session->member_count)
-  {
-   byte *entry = (byte *)session + 0x72dc + member * 20;
-   if (entry[1])
-    channel = *(long *)(entry + 4);
-  }
-  simulation_watcher_create_view(channel, watcher, member, (const XNADDR *)&session->members[member]);
- }
- return true;
- }
- return false;
+	c_simulation_view *view = 0;
+	s_view_iterator iterator = { k_authority_view_mask, 0 };
+	world_next_view(watcher->world, &iterator, &view);
+	if (!view || view->failure_reason)
+		simulation_world_disconnect(watcher->world);
+
+	if (watcher->world->connection_state != _world_connection_gave_up)
+	{
+		view = 0;
+		iterator.mask = k_authority_view_mask;
+		iterator.index = 0;
+		world_next_view(watcher->world, &iterator, &view);
+		if (!view)
+		{
+			c_network_game_session *session = watcher->session;
+			long member = session->host_member_index;
+			long channel = NONE;
+			if (member >= 0 && member < session->member_count)
+			{
+				// Keep byte addressing so the compiler preserves the host lookup.
+				byte *entry = (byte *)session + (long)offsetof(c_network_game_session, member_states) +
+					member * (long)sizeof(s_network_session_member_state);
+				if (entry[offsetof(s_network_session_member_state, has_channel)])
+					channel = *(long *)(entry + (long)offsetof(s_network_session_member_state, channel_index));
+			}
+			simulation_watcher_create_view(channel, watcher, member, (const XNADDR *)&session->members[member]);
+		}
+		return true;
+	}
+	return false;
 }
 
 /* Fills a player update of the given type: 0 and 2 carry the key of a player of the watcher, 3 and 4 the key
@@ -752,60 +753,65 @@ inline c_replication_event_channel::~c_replication_event_channel() {}
 inline c_replication_entity_channel::~c_replication_entity_channel() {}
 inline c_replication_packet_client::~c_replication_packet_client() {}
 
-// The host releases failed views and tries to open missing views for other members. Only connection
-// state 1 returns false. The current view pointer reuses the space for the unused current_member
+// The host releases failed views and tries to open missing views for other members.
+// The current view pointer reuses the space for the unused current_member
 // argument to match the original's code.
 // @retail 0x843f0
 bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *watcher, long current_member)
 {
- c_simulation_view **view_address = (c_simulation_view **)&current_member;
- dword present = 0;
- s_view_iterator iterator;
- iterator.mask = NONE;
- iterator.index = 0;
- while (world_next_view(watcher->world, &iterator, view_address))
- {
-  c_simulation_view *view = *view_address;
-  if (view->failure_reason)
-  {
-   if (view->type)
-   {
-    if (view->channel_index != NONE) simulation_view_close_channel(view);
-    if (view->world) view->detach();
-    view->type = 0;
-   }
-   c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
-   long index = view->datum_index;
-   record_pool_release((s_record_pool *)g_simulation_views, index);
-   if (storage)
-   {
-    storage->~c_replication_view_storage();
-    record_pool_release((s_record_pool *)g_simulation_distributed_views, index);
-   }
-  }
-  else present |= 1 << view->machine_index;
- }
- if (watcher->world->connection_state != 1)
- {
- c_network_game_session *session = watcher->session;
- long local = session->local_member_index;
- for (long i = 0; i < session->member_count; i++)
- {
-  if (i != local && !(present & (1 << i)))
-  {
-   long channel = NONE;
-   c_network_game_session *current = watcher->session;
-   if (i >= 0 && i < current->member_count)
-   {
-    byte *entry = (byte *)current + 0x72dc + i * 20;
-    if (entry[1]) channel = *(long *)(entry + 4);
-   }
-   simulation_watcher_create_view(channel, watcher, i, (const XNADDR *)&session->members[i]);
-  }
- }
- return true;
- }
- return false;
+	c_simulation_view **view_address = (c_simulation_view **)&current_member;
+	dword present = 0;
+	s_view_iterator iterator;
+	iterator.mask = NONE;
+	iterator.index = 0;
+	while (world_next_view(watcher->world, &iterator, view_address))
+	{
+		c_simulation_view *view = *view_address;
+		if (view->failure_reason)
+		{
+			if (view->type)
+			{
+				if (view->channel_index != NONE)
+					simulation_view_close_channel(view);
+				if (view->world)
+					view->detach();
+				view->type = 0;
+			}
+			c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
+			long index = view->datum_index;
+			record_pool_release((s_record_pool *)g_simulation_views, index);
+			if (storage)
+			{
+				storage->~c_replication_view_storage();
+				record_pool_release((s_record_pool *)g_simulation_distributed_views, index);
+			}
+		}
+		else
+			present |= 1 << view->machine_index;
+	}
+
+	if (watcher->world->connection_state != _world_connection_gave_up)
+	{
+		c_network_game_session *session = watcher->session;
+		long local = session->local_member_index;
+		for (long i = 0; i < session->member_count; i++)
+		{
+			if (i != local && !(present & (1 << i)))
+			{
+				long channel = NONE;
+				c_network_game_session *current = watcher->session;
+				if (i >= 0 && i < current->member_count)
+				{
+					s_network_session_member_state *entry = &current->member_states[i];
+					if (*(byte *)&entry->has_channel)
+						channel = entry->channel_index;
+				}
+				simulation_watcher_create_view(channel, watcher, i, (const XNADDR *)&session->members[i]);
+			}
+		}
+		return true;
+	}
+	return false;
 }
 
 static __forceinline long watcher_find_current_machine(dword mask, const s_machine_address *machines, s_machine_address address)

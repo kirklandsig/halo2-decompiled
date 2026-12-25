@@ -281,15 +281,6 @@ c_simulation_world_state::c_simulation_world_state()
 	world->state = 0;
 }
 
-/* An iteration over the views of the world whose type bit is set in mask. Types 1 and 3 are the views a
-   client has of the authority (mask 0xa), types 2 and 4 the views the authority has of its clients (0x14); 1
-   and 2 belong to a synchronous game, 3 and 4 to a distributed one. The mask -1 takes every view. */
-struct s_view_iterator
-{
-	dword mask;
-	long index;
-};
-
 // Gets the next view of the iteration; false when there is none left.
 // @retail 0x69470
 bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **out)
@@ -298,7 +289,7 @@ bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator,
 
 	while (iterator->index >= 0)
 	{
-		if (iterator->index >= 15)
+		if (iterator->index >= (long)(sizeof(world->views) / sizeof(world->views[0])))
 			break;
 		c_simulation_view *view = world->views[iterator->index++];
 		if (view && (iterator->mask & (1 << view->type)))
@@ -1150,10 +1141,10 @@ void simulation_world_client_start_joining(c_simulation_world_state *world)
 void simulation_world_client_check_give_up(c_simulation_world_state *world)
 {
 	long elapsed = world_time_since(world->recovery_start_time);
-	if ((world->failed_join_count >= g_network_configuration.maximum_failed_join_count || elapsed >= g_network_configuration.client_recovery_time) && world->connection_state != 1)
+	if ((world->failed_join_count >= g_network_configuration.maximum_failed_join_count || elapsed >= g_network_configuration.client_recovery_time) && world->connection_state != _world_connection_gave_up)
 	{
 		simulation_world_disconnect(world);
-		world_set_substate(world, 1);
+		world_set_substate(world, _world_connection_gave_up);
 	}
 }
 
@@ -1278,10 +1269,10 @@ long simulation_get_available_ticks(bool *buffered)
 
 static inline void world_reset_to_substate_1(c_simulation_world_state *world)
 {
-	if (world->connection_state != 1)
+	if (world->connection_state != _world_connection_gave_up)
 	{
 		simulation_world_disconnect(world);
-		world_set_substate(world, 1);
+		world_set_substate(world, _world_connection_gave_up);
 	}
 }
 
@@ -1626,7 +1617,7 @@ void simulation_world_submit_local_actions(c_simulation_world_state *world, s_pl
  else
  {
   c_simulation_view *view = 0;
-  s_view_iterator iterator = { 0xa, 0 };
+  s_view_iterator iterator = { k_authority_view_mask, 0 };
   world_next_view(world, &iterator, &view);
   view->send_player_update(mask, (const s_simulation_player_state *)actions);
  }
@@ -1841,7 +1832,7 @@ void simulation_world_update(c_simulation_world_state *world)
   if (!(state >= 4 && state <= 6) && state != 3 && state != 1)
    simulation_world_client_start_joining(world);
   if (world->connection_state == 3) simulation_world_client_update_joining(world);
-  if (world->connection_state != 4 && world->connection_state != 1) simulation_world_client_check_give_up(world);
+  if (world->connection_state != 4 && world->connection_state != _world_connection_gave_up) simulation_world_client_check_give_up(world);
   state = world->connection_state;
   if ((state >= 4 && state <= 6) || state == 3) simulation_world_client_check_connection(world);
   simulation_world_send_player_acknowledge(world, false);
@@ -2123,15 +2114,8 @@ void simulation_begin_map(void)
  }
 }
 
-struct s_player_object_motion
-{
- long object_index;
- point3f position;
- vector3f forward;
- vector3f up;
- vector3f linear;
- vector3f angular;
-};
+CHECK_OFFSET(s_simulation_world_player, control_mode, 8);
+
 struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(const s_player_motion_state *state);
 
@@ -2141,49 +2125,56 @@ __declspec(noinline) bool motion_state_is_valid(const s_player_motion_state *sta
 // @retail 0x69110
 void __stdcall simulation_world_collect_controls(c_simulation_world_state *world, s_simulation_tick_controls *input)
 {
- input->player_mask = 0;
- input->actor_mask = 0;
- s_simulation_world_player *player = world->players;
- for (long i = 0; i < 16; i++, player++)
- {
-  if (player->player_index != NONE &&
-   simulation_controller_get_action((s_simulation_controller *)player, &input->actions[i]))
-   input->player_mask |= 1 << i;
- }
- const long *state_cursor = &world->players[0].control_mode;
- for (long j = 0; j < 16; j++, state_cursor = (const long *)((const byte *)state_cursor + sizeof(s_simulation_world_player)))
- {
-  s_simulation_world_player *player = (s_simulation_world_player *)((byte *)state_cursor - 8);
-  if (player->player_index != NONE && *state_cursor == 4)
-  {
-   c_simulation_view *view = simulation_world_find_view_by_address((c_simulation_world_state *)player->world,
-    (const s_machine_address *)player->machine);
-   if (view)
-   {
-    c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
-    if (source)
-    {
-     dword bit = 1 << player->player_index;
-     if (source->received_motion_mask & bit)
-     {
-      s_player_object_motion motion;
-      memcpy(&motion, &source->motion_states[player->player_index], sizeof(motion));
-      source->received_motion_mask &= ~bit;
-      if (motion_state_is_valid((const s_player_motion_state *)&motion))
-       simulation_player_apply_motion(player->datum_index, &motion);
-     }
-    }
-   }
-  }
- }
- long k = 0;
- s_simulation_world_actor *actor = world->actors;
- for (; k < 16; k++, actor++)
- {
-  if (actor->actor_index != NONE &&
-   simulation_world_actor_get_control(actor, &input->actor_indices[k], (s_unit_control_input *)input->actor_states[k]))
-   input->actor_mask |= 1 << k;
- }
+	input->player_mask = 0;
+	input->actor_mask = 0;
+	s_simulation_world_player *player = world->players;
+	for (long i = 0; i < k_player_control_count; i++, player++)
+	{
+		if (player->player_index != NONE &&
+			simulation_controller_get_action((s_simulation_controller *)player, &input->actions[i]))
+			input->player_mask |= 1 << i;
+	}
+
+	// The host consumes each remote motion once, even when validation fails.
+	const long *state_cursor = &world->players[0].control_mode;
+	for (long j = 0; j < k_player_control_count; j++,
+		state_cursor = (const long *)((const byte *)state_cursor + sizeof(s_simulation_world_player)))
+	{
+		s_simulation_world_player *player =
+			(s_simulation_world_player *)((byte *)state_cursor - (long)offsetof(s_simulation_world_player, control_mode));
+		if (player->player_index != NONE && *state_cursor == _control_remote_on_host)
+		{
+			c_simulation_view *view = simulation_world_find_view_by_address((c_simulation_world_state *)player->world,
+				(const s_machine_address *)player->machine);
+			if (view)
+			{
+				c_control_replicator *source =
+					(c_control_replicator *)((byte *)view->data + (long)offsetof(c_replication_view_storage, updates));
+				if (source)
+				{
+					dword bit = 1 << player->player_index;
+					if (source->received_motion_mask & bit)
+					{
+						s_player_object_motion motion;
+						memcpy(&motion, &source->motion_states[player->player_index], sizeof(motion));
+						source->received_motion_mask &= ~bit;
+						if (motion_state_is_valid((const s_player_motion_state *)&motion))
+							simulation_player_apply_motion(player->datum_index, &motion);
+					}
+				}
+			}
+		}
+	}
+
+	// Actors can reuse their last controls until the cache expires.
+	long k = 0;
+	s_simulation_world_actor *actor = world->actors;
+	for (; k < k_actor_control_count; k++, actor++)
+	{
+		if (actor->actor_index != NONE &&
+			simulation_world_actor_get_control(actor, &input->actor_indices[k], (s_unit_control_input *)input->actor_states[k]))
+			input->actor_mask |= 1 << k;
+	}
 }
 
 // Fills in the update of the next tick from the game, or on a synchronous client takes it from the queue.

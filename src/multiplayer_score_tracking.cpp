@@ -55,7 +55,6 @@
 
 enum
 {
-	_game_difficulty_normal = 1,
 	k_difficulty_modifier_count = 35,
 	k_first_friendly_modifier = 4
 };
