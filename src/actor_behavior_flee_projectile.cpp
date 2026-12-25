@@ -160,7 +160,7 @@ done:
 // @retail 0x255520
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
-	dword *flags = &handler_object_get(actor_get(actor_index)->unit_index)->creature_controller_type;
+	dword *flags = &handler_object_get(actor_get(actor_index)->unit_index)->unit_flags;
 	*flags &= ~0x200000;
 }
 
@@ -339,7 +339,7 @@ bool actor_has_friend_near_point(long actor_index, point3f const *point, real en
 			s_actor_view *member;
 			member_iterator.next_index = clump->first_actor_index;
 			member_iterator.index = NONE;
-			while ((member = element_502420_member_next(&member_iterator)) != NULL)
+			while ((member = clump_next_member(&member_iterator)) != NULL)
 			{
 				if (member->unit_index != NONE)
 				{
@@ -413,14 +413,14 @@ struct s_actor_grenade_plan_view
 	bool tracks_target;
 	byte field_7cd[3];
 	s_path_node_position planned_destination;
-	long prop_index;
+	long prop_ref_index;
 };
 
 // Requires a clump and a throw animation. A point directly to either side is allowed, but one behind
 // the actor or at the same horizontal position is not. Checks range, target validity and nearby friends
 // before preparing the throw.
 // @retail 0x255b10
-bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *target_point, long prop_index, bool tracks_target)
+bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -440,7 +440,7 @@ bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *targ
 	}
 	c_animation_in_graph throw_animation = ((s_graph_tag *)g_tag_instances[animation_names->graph_tag_index & 0xffff].bytes)->overlay_get(
 		animation_mode, animation_names->weapon_class, animation_names->weapon_type, 0xd000021, NULL, NULL, NULL);
-	if ((throw_animation.index != NONE || unit_animation_has_action(thrower_unit, 0x7000101, 0xd000021)) && actor->clump_object_index != NONE)
+	if ((throw_animation.index != NONE || unit_animation_has_action(thrower_unit, 0x7000101, 0xd000021)) && actor->clump_index != NONE)
 	{
 		point2f direction;
 		direction.x = world_point.x - actor->position.x;
@@ -449,11 +449,11 @@ bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *targ
 			actor->forward.i * direction.x + actor->forward.j * direction.y >= 0.f)
 		{
 			byte *grenade_settings = (byte *)actor_get_current_grenade_settings(actor_index);
-			if (grenade_settings && actor_is_grenade_target_valid(actor_index, prop_index, &world_point, &target_vehicle))
+			if (grenade_settings && actor_is_grenade_target_valid(actor_index, prop_ref_index, &world_point, &target_vehicle))
 			{
 				short enemy_count;
 				if (!actor_has_friend_near_point(actor_index, &world_point, *(real *)(grenade_settings + 0xc), *(real *)(grenade_settings + 0x20), &enemy_count) &&
-					actor_prepare_grenade_throw(target_point, actor_index, prop_index, target_vehicle, tracks_target))
+					actor_prepare_grenade_throw(target_point, actor_index, prop_ref_index, target_vehicle, tracks_target))
 				{
 					result = true;
 				}
@@ -473,7 +473,7 @@ bool actor_refresh_grenade_throw(long actor_index)
 	if (!unit_animation_blocks_new_action(actor->unit_index) && unit->recent_body_damage == 0.f)
 	{
 		s_actor_grenade_plan_view *plan = (s_actor_grenade_plan_view *)actor;
-		result = actor_plan_grenade_throw(actor_index, &plan->planned_destination, plan->prop_index, plan->tracks_target);
+		result = actor_plan_grenade_throw(actor_index, &plan->planned_destination, plan->prop_ref_index, plan->tracks_target);
 	}
 	return result;
 }

@@ -236,10 +236,10 @@ bool actor_can_activate(long actor_index)
 	}
 	else
 	{
-		long perception_index = actor->perception_index;
-		if (perception_index != NONE)
+		long swarm_index = actor->swarm_index;
+		if (swarm_index != NONE)
 		{
-			long object_index = perception_get(perception_index)->object_index;
+			long object_index = swarm_get(swarm_index)->first_creature_index;
 			while (!result && object_index != NONE)
 			{
 				s_actor_object_query *object = actor_query_object(object_index);
@@ -261,23 +261,23 @@ bool actor_change_activation(long actor_index, bool active)
 {
  s_actor_view *actor = actor_get(actor_index);
  bool result = true;
- if (actor->receives_updates != active)
+ if (actor->is_awake != active)
  {
   if (active)
   {
    if (actor_can_activate(actor_index))
    {
-    long clump_index = actor->clump_object_index;
+    long clump_index = actor->clump_index;
     if (clump_index != NONE && !*(bool *)(g_clumps->data + (clump_index & 0xffff) * 0x50 + 0x1c))
      clump_wake(clump_index);
-    actor->receives_updates = true;
+    actor->is_awake = true;
     ++*(short *)((byte *)g_ai_shared_state + 0x36a);
    }
    else result = false;
   }
   else
   {
-   actor->receives_updates = false;
+   actor->is_awake = false;
    actor->deactivation_time = g_game_time_globals->game_time;
    --*(short *)((byte *)g_ai_shared_state + 0x36a);
   }
@@ -296,10 +296,10 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
  {
   if (actor->is_swarm)
   {
-   long perception_index = actor->perception_index;
-   if (perception_index != NONE)
+   long swarm_index = actor->swarm_index;
+   if (swarm_index != NONE)
    {
-    long object_index = perception_get(perception_index)->object_index;
+    long object_index = swarm_get(swarm_index)->first_creature_index;
     while (object_index != NONE)
     {
      s_actor_object_query *object = actor_query_object(object_index);

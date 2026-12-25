@@ -4,9 +4,21 @@
 #define AI_PROJECTILE_CLEARANCE_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 
-union point3f;
-union vector3f;
+/* A shot blocker extends vertically from its center, with extra clearance around the biped. */
+struct s_ai_capsule_view
+{
+	byte is_sphere;
+	byte unknown01[3];
+	point3f center;
+	real axis_x;
+	real axis_y;
+	real height;
+	long prop_ref_index;
+	long object_index;
+	real radius;
+};
 
 /* Tests the first 90 percent of flight time in steps of up to 0.2 seconds. */
 bool __fastcall ai_projectile_path_is_clear(

@@ -55,7 +55,7 @@ short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 	struct { point3f origin; point3f point; } geometry;
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
-	if (actor->prop_index != NONE && actor->sight_blocker_index != NONE)
+	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		if (object_get(actor->unit_index)->type == 0)
 		{
@@ -92,7 +92,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	s_slot_20 *state = (s_slot_20 *)slot_state_get(slot);
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_index != NONE && state->blocker_index != NONE &&
+	if (actor->prop_ref_index != NONE && state->blocker_index != NONE &&
 		(actor->sight_blocker_index == state->blocker_index || state->was_airborne))
 	{
 		vector3f const *velocity = &object_get(state->blocker_index)->velocity;
@@ -103,7 +103,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 			if (unit->type == 0 && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
 				((s_biped_record *)unit)->landing_kind == NONE)
 			{
-				point3f const *point = &prop_state_get_by_index(actor->prop_index)->position;
+				point3f const *point = &prop_state_get_by_index(actor->prop_ref_index)->position;
 				point2f direction;
 				direction.x = point->x - actor->position.x;
 				direction.y = point->y - actor->position.y;
@@ -144,7 +144,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && actor->sight_blocker_index != NONE)
+	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		s_slot_20 *state = (s_slot_20 *)slot;
 
@@ -210,7 +210,7 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 	{
 		0x20, 2, 0, -2, 0,
 		actor_behavior_blocker_leap_priority, actor_behavior_blocker_leap_evaluate, actor_behavior_blocker_leap_start, actor_behavior_blocker_leap_stop, NONE, {0},
-		0, 0, actor_behavior_release_object, actor_behavior_blocker_leap_reset, 0, 0, 0
+		0, 0, actor_behavior_clear_matching_slot_index, actor_behavior_blocker_leap_reset, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };

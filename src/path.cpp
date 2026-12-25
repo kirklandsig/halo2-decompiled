@@ -105,13 +105,12 @@ struct s_path_location_entry_view
 	long node_index;
 };
 
-/* Bit i of flags excludes entry i for the first count bits (up to three). The next bit lets
-   avoidance retry by ignoring destructible obstacles in the blocking group. A failed search
-   or avoidance attempt changes flags for the next try. */
+/* Each set bit excludes its saved link. The bit after the last link lets avoidance retry
+   without destructible obstacles in the blocking group. */
 struct s_path_location_view
 {
-	short flags;
-	short count;
+	short exclusion_mask;
+	short entry_count;
 	s_path_location_entry_view entries[3];
 };
 
@@ -254,10 +253,10 @@ PRIVATE bool path_location_has_blocked_edge(long node_index, s_path_location con
 {
 	s_path_location_view const *view = (s_path_location_view const *)location;
 	bool result = false;
-	for (short i = 0; i < view->count; i++)
+	for (short i = 0; i < view->entry_count; i++)
 	{
 		if (view->entries[i].link_type == NONE &&
-			view->entries[i].node_index == node_index && (view->flags & (1 << i)))
+			view->entries[i].node_index == node_index && (view->exclusion_mask & (1 << i)))
 		{
 			result = true;
 			break;
@@ -607,8 +606,8 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			{
 				long object_index = NONE, type = NONE;
 				bool avoid = state->forces_obstacle_avoidance;
-				if (!avoid && result->location.flags > 0)
-					avoid = (result->location.flags / (1 << (byte)result->location.count)) % 2 == 1;
+				if (!avoid && result->location.exclusion_mask > 0)
+					avoid = (result->location.exclusion_mask / (1 << (byte)result->location.entry_count)) % 2 == 1;
 				success = avoidance_build_path_steps(actor_index, state, smoothed_count, simplified_route, avoid,
 					&final_count, final_steps, &complete, &object_index, &type, &result->is_goal_obstructed);
 				if (success)
@@ -632,7 +631,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			}
 			// With no exclusions yet, save the first, last and middle links among the eligible
 			// links collected in reverse order (up to ten).
-			if (result->location.flags == 0)
+			if (result->location.exclusion_mask == 0)
 			{
 				s_path_location_view *location = &result->location;
 				if (link_count > 0)
@@ -641,7 +640,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					location->entries[1] = links[link_count - 1];
 				if (link_count > 2)
 					location->entries[2] = links[link_count / 2];
-				location->count = link_count < 0 ? 0 : link_count > 3 ? 3 : link_count;
+				location->entry_count = link_count < 0 ? 0 : link_count > 3 ? 3 : link_count;
 			}
 			if (success)
 			{
@@ -667,8 +666,8 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					return result->valid;
 				}
 			}
-			else if (++result->location.flags > 32)
-				result->location.flags = 0;
+			else if (++result->location.exclusion_mask > 32)
+				result->location.exclusion_mask = 0;
 		}
 	}
 	return result->valid;
@@ -912,9 +911,9 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			bool blocked = false;
 			if (state->location.exclusion_mask > 0)
 			{
-				for (short j = 0; j < location->count; ++j)
+				for (short j = 0; j < location->entry_count; ++j)
 				{
-					if ((location->flags & (1 << j)) &&
+					if ((location->exclusion_mask & (1 << j)) &&
 						link->target.type == location->entries[j].link_type &&
 						link->target.index == location->entries[j].node_index)
 					{

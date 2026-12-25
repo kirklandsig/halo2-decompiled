@@ -60,7 +60,7 @@ struct s_actor_looking_view
 	byte unknown000[0x18];
 	long unit_index;
 	byte unknown01c[0x40 - 0x1c];
-	bool attention_enabled;
+	bool can_update_path;
 	byte unknown041[0x54 - 0x41];
 	long character_definition_index;
 	byte unknown058[0x84 - 0x58];
@@ -71,26 +71,26 @@ struct s_actor_looking_view
 	byte unknown22a[2];
 	point3f position;
 	byte unknown238[0x264 - 0x238];
-	bool direction_locked;
+	bool is_airborne;
 	byte unknown265;
-	bool using_object;
-	bool seated;
+	bool is_driver;
+	bool is_passenger;
 	byte unknown268[4];
-	long object_index;
-	short look_range_state;
+	long vehicle_index;
+	short steering_mode;
 	byte unknown272[0x27c - 0x272];
 	s_location_view location;
 	vector3f forward;
 	byte unknown29c[0x328 - 0x29c];
 	short threat_level;
 	byte unknown32a[0x338 - 0x32a];
-	long prop_index;
+	long prop_ref_index;
 	long target_marker;
 	bool target_marker_valid;
 	byte unknown341[0x358 - 0x341];
-	short attention_state;
+	short hazard_type;
 	byte unknown35a[0x370 - 0x35a];
-	point3f attention_point;
+	point3f hazard_position;
 	byte unknown37c[0x41c - 0x37c];
 	short aiming_mode;
 	byte unknown41e[2];
@@ -140,7 +140,7 @@ struct s_actor_looking_view
 	byte unknown6b2[2];
 	vector3f idle_looking_direction;
 	byte unknown6c0[0x6ce - 0x6c0];
-	short animation_timer;
+	short dialogue_animation_ticks;
 	byte unknown6d0;
 	bool unrestricted_looking;
 	bool attention_selected;
@@ -177,7 +177,7 @@ bool actor_is_aiming_at_target(long actor_index)
 	if (actor->aiming && actor->aiming_mode >= 2)
 	{
 		if (actor->aiming_direction_type == 2 ||
-			(actor->aiming_direction_type == 1 && actor->aiming_prop_index == actor->prop_index))
+			(actor->aiming_direction_type == 1 && actor->aiming_prop_index == actor->prop_ref_index))
 			result = true;
 	}
 	return result;
@@ -198,7 +198,7 @@ bool actor_is_looking_at_target(long actor_index)
 	else if (actor->looking_mode == 2)
 	{
 		if (actor->looking_direction_type == 2 ||
-			(actor->looking_direction_type == 1 && actor->looking_prop_index == actor->prop_index))
+			(actor->looking_direction_type == 1 && actor->looking_prop_index == actor->prop_ref_index))
 			result = true;
 	}
 	return result;
@@ -291,7 +291,7 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	}
 	else if (prop_get(reference->prop_index)->is_hostile && reference->state >= 3)
 		interest = 1.5f;
-	if (reference->object_index == actor->object_index || state->vehicle_index == actor->object_index)
+	if (reference->object_index == actor->vehicle_index || state->vehicle_index == actor->vehicle_index)
 		interest = 0.f;
 	real scale = state->vehicle_index == NONE ? 1.f : 1.5f;
 	if (view)
@@ -394,14 +394,14 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 	{
 		*aiming_cosine = properties->aiming_cosine;
 		result = true;
-		if (actor->using_object)
+		if (actor->is_driver)
 		{
-			s_actor_looking_object *object = actor_looking_object_get(actor->object_index);
+			s_actor_looking_object *object = actor_looking_object_get(actor->vehicle_index);
 			s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object->definition_index);
 			if (element)
 				*aiming_cosine = (real)cos(*(real *)((byte *)element + 0x70));
 		}
-		else if (actor->seated)
+		else if (actor->is_passenger)
 		{
 			s_actor_looking_object *unit = actor_looking_object_get(actor->unit_index);
 			if (unit->seat_index != NONE)
@@ -490,7 +490,7 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
 	bool result = true;
-	if (actor->direction_locked)
+	if (actor->is_airborne)
 		result = false;
 	else
 	{
@@ -616,7 +616,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 			goto done;
 		*direction = actor->waypoint_delta;
 		/* On foot in activity state 4, aim along the next leg within one unit of the waypoint. */
-		if (actor_is_following_path(actor_index) && actor->object_index == NONE &&
+		if (actor_is_following_path(actor_index) && actor->vehicle_index == NONE &&
 			actor->activity_state == 4 && actor->route.index < actor->route.count - 1 &&
 			magnitude3d(&actor->waypoint_delta) < 1.f)
 		{
@@ -628,9 +628,9 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	}
 
 	case 2:
-		if (actor->prop_index == NONE)
+		if (actor->prop_ref_index == NONE)
 			goto done;
-		reference = prop_ref_get(actor->prop_index);
+		reference = prop_ref_get(actor->prop_ref_index);
 		state = prop_state_get_from_ref(reference);
 		point_valid = true;
 		if (reference->state >= 1 && reference->state <= 2)
@@ -709,9 +709,9 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		goto normalize_direction;
 
 	case 5:
-		if (actor->attention_state <= 0)
+		if (actor->hazard_type <= 0)
 			goto done;
-		point = actor->attention_point;
+		point = actor->hazard_position;
 		point_valid = true;
 		goto aim_at_point;
 
@@ -839,7 +839,7 @@ static bool const initialize_actor_look_limits =
 	 g_actor_idle_look_yaw_range = 0.17453292f,
 	 g_actor_idle_look_pitch_range = 0.08726646f, true);
 
-// Samples around the facing, current aim or idle aim. A look_range_state above 1 scales the character
+// Samples around the facing, current aim or idle aim. A steering_mode above 1 scales the character
 // limits and the bounds around the idle aim to 60 percent. The range around the current aim is unchanged.
 // A partly clear ray can suffice. On failure the actor faces forward and the function returns false.
 // @retail 0x297660
@@ -854,7 +854,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	if (properties)
 	{
 		vector3f base;
-		if (actor->look_range_state > 1)
+		if (actor->steering_mode > 1)
 			scale = 0.6f;
 		if (use_character_bounds)
 		{
@@ -957,7 +957,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 	s_pathfinding_data *pathfinding = NULL;
 	if (structure->pathfinding_count > 0)
 		pathfinding = structure->pathfinding;
-	if (actor->object_index == NONE && !actor->is_flying && !actor->direction_locked)
+	if (actor->vehicle_index == NONE && !actor->is_flying && !actor->is_airborne)
 	{
 		actor_update_path_location(actor_index);
 		if (actor->location.sector_index != NONE)
@@ -1027,7 +1027,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool use_character_bounds, vector3f *direction)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	if (use_character_bounds && actor->unrestricted_looking && actor->attention_enabled &&
+	if (use_character_bounds && actor->unrestricted_looking && actor->can_update_path &&
 		actor_find_open_direction(actor_index, ((s_actor_direction_specification *)&actor->idle_aiming_direction_type)))
 	{
 		actor->idle_aiming_timer = actor_choose_idle_look_duration(actor_index, use_character_bounds, true);
@@ -1308,7 +1308,7 @@ void actor_update_looking(long actor_index)
 		}
 	}
 turn_done:
-	if (actor->animation_timer > 0 && --actor->animation_timer <= 0)
+	if (actor->dialogue_animation_ticks > 0 && --actor->dialogue_animation_ticks <= 0)
 		unit_animation_channel_blend_set(actor->unit_index, NONE, 1.f, 2.5f);
 
 	actor->output_reference = actor->reference_vector;

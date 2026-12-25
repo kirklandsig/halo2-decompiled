@@ -28,27 +28,9 @@
 #include "fullscreen_passes.h"
 #include "layout_checks.h"
 
-/* The constructor in squad_management.cpp supplies the defaults for the creature's starting position. */
-struct s_actor_position_state
-{
-	s_actor_position_state();
-	long flags;
-	point3f position;
-	short output_index;
-	byte unknown12[2];
-	real facing;
-	real pitch;
-	long spawn_flags;
-	byte unknown20[0xe];
-	short creature_count;
-	byte unknown30[0x64 - 0x30];
-};
-CHECK_SIZE(s_actor_position_state, 0x64);
-CHECK_OFFSET(s_actor_position_state, facing, 0x14);
-CHECK_OFFSET(s_actor_position_state, creature_count, 0x2e);
 struct s_swarm_placement;
 struct s_squad_starting_location;
-extern short g_actor_behavior_group_assault_done, g_actor_behavior_group_assault_continue;
+extern short g_actor_assault_and_release_done, g_actor_assault_and_release_continue;
 
 // Steps to the next swarm and returns its entry, or null at the end or while the AI is inactive.
 static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
@@ -61,7 +43,7 @@ static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator
 		s_data_datum_iterator *records = (s_data_datum_iterator *)*reference;
 		if (data_datum_iterator_next(records))
 			entry = records->datum;
-		iterator->object_index = records->datum_index;
+		iterator->swarm_index = records->datum_index;
 	}
 	return entry;
 }
@@ -80,7 +62,7 @@ struct s_creature_release_flags
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = g_actor_behavior_group_assault_continue;
+	short result = g_actor_assault_and_release_continue;
 	short *timer = (short *)slot->local_variables;
 	--*timer;
 	if (*timer <= 0)
@@ -99,11 +81,11 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 			if (vector3f_normalize_get_length(&direction) == g_math_real_zero)
 				direction = *g_real_math_forward3d;
 		}
-		s_actor_position_state placement;
+		s_actor_spawn_placement placement;
 		placement.position = position;
 		placement.output_index = NONE;
 		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
-		placement.facing = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
+		placement.yaw = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
 		placement.pitch = 0.0f;
 		placement.spawn_flags = 4;
 		placement.creature_count = 1;
@@ -132,7 +114,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 						if (minimum > distance)
 						{
 							minimum = distance;
-							selected = iterator.object_index;
+							selected = iterator.swarm_index;
 						}
 					}
 					if (selected != NONE)
@@ -146,9 +128,9 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 						byte *other = g_actors->data + (spawned & 0xffff) * 0x888;
 						if (actor->squad_index == NONE)
 							actor_change_activation(spawned, true);
-						long perception = *(long *)(other + 0x1c);
-						if (perception != NONE)
-							object_index = *(long *)(g_swarms->data + (perception & 0xffff) * 0x34 + 0x18);
+						long swarm_index = *(long *)(other + 0x1c);
+						if (swarm_index != NONE)
+							object_index = *(long *)(g_swarms->data + (swarm_index & 0xffff) * 0x34 + 0x18);
 					}
 				}
 				if (object_index != NONE)
@@ -164,9 +146,9 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		actor = actor_get(actor_index);
 		if (((byte *)actor)[7])
 		{
-			long perception = actor->perception_index;
-			if (perception != NONE)
-				swarm_creatures_set_object_flag(perception, true);
+			long swarm_index = actor->swarm_index;
+			if (swarm_index != NONE)
+				swarm_creatures_set_object_flag(swarm_index, true);
 		}
 		else
 		{
@@ -175,7 +157,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 			flags->should_die_without_reaction = true;
 			object_wake_with_parents(actor->unit_index);
 		}
-		return g_actor_behavior_group_assault_done;
+		return g_actor_assault_and_release_done;
 	}
 	return result;
 }

@@ -40,7 +40,7 @@ bool swarm_add_creature(long swarm_index, long object_index)
 	s_swarm_chain_view *swarm = (s_swarm_chain_view *)(swarm_data + swarm_offset);
 	s_handler_object_view *object = handler_object_get(object_index);
 	s_swarm_creature_links_view *links;
-	if (!object->creature_controller_type && (links = (s_swarm_creature_links_view *)((byte *)object + object->ai_offset)) != NULL && links->swarm_handle == NONE)
+	if (!object->unit_flags && (links = (s_swarm_creature_links_view *)((byte *)object + object->ai_offset)) != NULL && links->swarm_handle == NONE)
 	{
 		links->next_creature_index = swarm->first_creature_index;
 		swarm->first_creature_index = object_index;

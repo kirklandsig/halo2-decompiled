@@ -3,15 +3,15 @@
 #ifndef AI_CLUMP_ITERATORS_H
 #define AI_CLUMP_ITERATORS_H
 
-struct s_clump_object_view;
+struct s_clump_actor_links;
 struct s_iterator;
 struct s_node_view;
 
 /* Returns the next actor of the clump and keeps its index in the iterator, or returns null at the end. */
-s_clump_object_view *__fastcall clump_advance_member_walk(s_iterator *iterator);
+s_clump_actor_links *__fastcall clump_advance_member_walk(s_iterator *iterator);
 
-/* Starts a walk over the prop references of an actor. The index is the actor's, not a clump's. */
-void __fastcall actor_prop_iterator_begin(long clump_index, s_iterator *iterator);
+/* Starts a walk over the prop references of an actor. */
+void __fastcall actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 
 /* Returns the actor's next prop reference and keeps its index in the iterator, or returns null at the end. */
 s_node_view *__fastcall actor_advance_contact_walk(s_iterator *iterator);

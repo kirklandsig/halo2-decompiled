@@ -5403,7 +5403,7 @@ inline void command_script_set_style(long style)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->style_index = style;
+		script->style_tag_index = style;
 		script->has_style_override = true;
 	}
 }
@@ -10151,7 +10151,7 @@ void __stdcall hs_hud_has_shown_message(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(bool *)&result = function_2ac270_get(arguments[0]);
+		*(bool *)&result = campaign_modifier_is_active(arguments[0]);
 		hs_thread_return_value(thread_index, result);
 	}
 }

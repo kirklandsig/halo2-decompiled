@@ -42,7 +42,7 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 			swarm->creature_count = 0;
 			swarm->initial_creature_count = 0;
 			swarm->position = *g_real_math_origin3d;
-			swarm->event_count = 0;
+			swarm->recent_death_count = 0;
 			swarm->gather_position = *g_real_math_origin3d;
 			swarm->gather_position_valid = false;
 			swarm->spawn_slot_reference = true;

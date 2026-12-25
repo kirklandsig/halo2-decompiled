@@ -113,9 +113,9 @@ short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot 
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
-		long other_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		long other_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		s_actor_view *other;
 		do
 		{
@@ -196,7 +196,7 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 		if (*approaching)
 		{
 			actor_reset_movement_goal(actor_index);
-			if (!actor_set_prop_goal(actor_index, actor->prop_index, distance, 1))
+			if (!actor_set_prop_goal(actor_index, actor->prop_ref_index, distance, 1))
 			{
 				*stopped = true;
 				*approaching = false;
@@ -211,7 +211,7 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 // Marks an out-of-range target unreachable if forced or if no valid route gets close enough.
 // Otherwise clears the mark. Swarms skip this check.
 // @retail 0x1a9e00
-void actor_melee_update_target_score(long actor_index, real distance, bool force)
+void actor_melee_update_target_reachability(long actor_index, real distance, bool force)
 {
 	if (actor_can_fire(actor_index))
 	{
@@ -219,22 +219,22 @@ void actor_melee_update_target_score(long actor_index, real distance, bool force
 
 		if (!actor->is_swarm && actor->can_update_path)
 		{
-			long prop_index = actor->prop_index;
+			long prop_ref_index = actor->prop_ref_index;
 
-			if (prop_index != NONE)
+			if (prop_ref_index != NONE)
 			{
-				short *view = (short *)prop_view_get_by_index(prop_index);
+				short *view = (short *)prop_view_get_by_index(prop_ref_index);
 
 				if (view && *view >= 6)
 				{
-					bool close = false;
+					bool is_unreachable = false;
 
-					if (prop_node_get(prop_index)->distance > distance &&
+					if (prop_node_get(prop_ref_index)->distance > distance &&
 						(force || !actor_has_valid_route(actor_index) || actor->path_destination_gap > distance))
 					{
-						close = true;
+						is_unreachable = true;
 					}
-					prop_mark_unreachable(prop_index, actor_index, close);
+					prop_mark_unreachable(prop_ref_index, actor_index, is_unreachable);
 				}
 			}
 		}
@@ -294,14 +294,14 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 	s_actor_tag_entry *entry = (s_actor_tag_entry *)actor_get_character_melee_settings(actor_index);
 	short result = 0;
 
-	if (!(unit->attack_restrictions & 1) && entry && actor->prop_index != NONE &&
+	if (!(unit->attack_restrictions & 1) && entry && actor->prop_ref_index != NONE &&
 		entry->leap_probability >= g_math_real_zero && !actor->is_flying &&
 		(actor->times[4] == NONE || (real)(g_game_time_globals->game_time - actor->times[4]) * g_game_time_globals->rate > entry->leap_cooldown_time))
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index))
 		{
-			s_prop_datum_view *prop = (s_prop_datum_view *)prop_node_get(actor->prop_index);
+			s_prop_datum_view *prop = (s_prop_datum_view *)prop_node_get(actor->prop_ref_index);
 			s_prop_state_64 *state = (s_prop_state_64 *)prop_state_get_from_ref((s_prop_datum *)prop);
 			if (prop->visibility_level >= 1)
 			{
@@ -497,11 +497,11 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 	{
 		s_actor_melee_state *state = (s_actor_melee_state *)slot->local_variables;
 		s_prop_node_view *target_prop = NULL;
-		if (actor->prop_index != NONE)
+		if (actor->prop_ref_index != NONE)
 		{
 			real current_time = (real)g_game_time_globals->game_time;
 			real maximum_distance = 3.402823466e+38f;
-			target_prop = prop_node_get(actor->prop_index);
+			target_prop = prop_node_get(actor->prop_ref_index);
 			if (!state->has_started_strike)
 			{
 				/* The pursuit distance is set only for an actor that cannot fire but tested only for one that
@@ -632,7 +632,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 		else
 			actor_melee_update_approach(actor_index, settings->strike_distance, &state->is_approaching, &state->approach_failed);
 		if (!state->has_started_strike)
-			actor_melee_update_target_score(actor_index, settings->strike_distance, state->approach_failed);
+			actor_melee_update_target_reachability(actor_index, settings->strike_distance, state->approach_failed);
 		if (!state->should_abort && !state->has_recovered && !state->approach_failed)
 		{
 			return true;
@@ -674,9 +674,9 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			s_prop_node_view *target_prop = NULL;
 			if (settings)
 			{
-				if (actor->prop_index != NONE)
+				if (actor->prop_ref_index != NONE)
 				{
-					target_prop = prop_node_get(actor->prop_index);
+					target_prop = prop_node_get(actor->prop_ref_index);
 					real maximum_distance = 3.402823466e+38f;
 					bool is_before_leap = true;
 					if (!data->has_started_strike && !data->has_leaped && !data->is_leap_pending)
@@ -740,7 +740,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					}
 					if (!data->has_leaped)
 					{
-						if (settings->minimum_leap_distance > target_distance && !prop_is_marked_unreachable(actor->prop_index) && !((s_prop_state_64 *)target_motion)->is_flying)
+						if (settings->minimum_leap_distance > target_distance && !prop_is_marked_unreachable(actor->prop_ref_index) && !((s_prop_state_64 *)target_motion)->is_flying)
 						{
 							data->should_abort = true;
 						}
@@ -845,7 +845,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			else
 				actor_hold_position(actor_index);
 			if (!data->has_leaped && !data->is_leap_pending && !data->has_started_strike)
-				actor_melee_update_target_score(actor_index, data->strike_reach, data->approach_failed);
+				actor_melee_update_target_reachability(actor_index, data->strike_reach, data->approach_failed);
 		}
 	}
 	return result;
@@ -861,7 +861,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_tag_entry *settings = (s_actor_tag_entry *)actor_get_character_melee_settings(actor_index);
 	long result = 0;
-	if (settings && actor->prop_index != NONE && !prop_is_marked_unreachable(actor->prop_index))
+	if (settings && actor->prop_ref_index != NONE && !prop_is_marked_unreachable(actor->prop_ref_index))
 	{
 		long unit_index = actor->unit_index;
 		if (!unit_animation_blocks_new_action(unit_index))
@@ -869,7 +869,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 			s_ai_object *unit = ai_object_get(actor->unit_index);
 			if (!(unit->attack_restrictions & 1) || (!(unit->attack_restrictions & 2) && (settings->flags & 1)))
 			{
-				s_prop_node_view *target_prop = prop_node_get(actor->prop_index);
+				s_prop_node_view *target_prop = prop_node_get(actor->prop_ref_index);
 				s_prop_state_view *target_state = (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)target_prop);
 				s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)target_prop);
 				vector3f const *facing = &actor->forward;
@@ -958,8 +958,8 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 			else
 				state->strike_delay_ticks = 0;
 			state->strike_type = 0;
-			if (actor->prop_index != NONE)
-				ai_dialogue_request_actor_line(0x1f, actor_index, NULL, prop_node_get(actor->prop_index)->object_index, NONE);
+			if (actor->prop_ref_index != NONE)
+				ai_dialogue_request_actor_line(0x1f, actor_index, NULL, prop_node_get(actor->prop_ref_index)->object_index, NONE);
 			if (!flag)
 			{
 				s_melee_character_radius *movement_settings = (s_melee_character_radius *)character_movement_settings_get(actor->character_index);

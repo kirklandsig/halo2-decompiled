@@ -852,12 +852,12 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 
 		if (entry->type != NONE)
 		{
-			if (!(g_actor_behavior_requested_groups[entry->group_index >> 5] & (1 << (entry->group_index & 0x1f))))
+			if (!(g_actor_behavior_requested_groups[entry->group_type >> 5] & (1 << (entry->group_type & 0x1f))))
 			{
-				g_actor_behavior_requested_groups[entry->group_index >> 5] |= 1 << (entry->group_index & 0x1f);
-				g_actor_behavior_request_counts[entry->group_index] = 0;
+				g_actor_behavior_requested_groups[entry->group_type >> 5] |= 1 << (entry->group_type & 0x1f);
+				g_actor_behavior_request_counts[entry->group_type] = 0;
 			}
-			s_candidate_entry *candidate = &g_actor_behavior_requests[g_actor_behavior_request_counts[entry->group_index]].entries[entry->group_index];
+			s_candidate_entry *candidate = &g_actor_behavior_requests[g_actor_behavior_request_counts[entry->group_type]].entries[entry->group_type];
 			candidate->kind = entry->insertion_mode;
 			candidate->key = entry->reference_behavior_type;
 			candidate->node.key = entry->type;
@@ -865,7 +865,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			candidate->node.timer_index = NONE;
 			candidate->node.delay_seconds = 0.0f;
 			candidate->node.next = NULL;
-			g_actor_behavior_request_counts[entry->group_index]++;
+			g_actor_behavior_request_counts[entry->group_type]++;
 		}
 	}
 	if (owner->is_retreat_blocked)
@@ -1306,9 +1306,8 @@ bool aim_target_get_marker(s_object_marker_target const *target, long *object_in
 	return result;
 }
 
-/* An aiming candidate. alternate is set for one that is not hostile. The scores are its strengths: for the
-   first weapon, for the second, and for turning the view. Bits 0 and 1 of flags say that a weapon can track
-   it in tracking mode 1 and in mode 2. */
+/* The scores measure assistance for each weapon and for turning the view.
+   Bits 0 and 1 indicate whether a weapon can track the candidate in mode 1 or 2. */
 struct s_sort_candidate_view
 {
 	long object_index;
@@ -1317,7 +1316,7 @@ struct s_sort_candidate_view
 	real radius;
 	vector3f facing;
 	real maximum_facing_angle;
-	bool alternate;
+	bool is_nonhostile;
 	byte unknown29[3];
 	vector3f offset;
 	vector3f direction;
@@ -1330,23 +1329,21 @@ struct s_sort_candidate_view
 	real maximum_distance;
 };
 
-/* The aim limits of a unit's weapons. The fields named angle hold ranges, and so does maximum_distance; the
-   other fields named distance hold angles. flags: 8 and 0x10 for a weapon that tracks in mode 1 and in mode
-   2, 0x20 for one of mode 1 that is ready to track. */
-struct s_sort_weight_view
+/* Flags 8 and 0x10 mark tracking modes 1 and 2, and 0x20 marks a weapon ready to track in mode 1. */
+struct s_aim_assist_weapon_limits
 {
-	real distance;
-	real angle;
-	real scaled_distance;
+	real primary_angle;
+	real primary_range;
 	real scaled_angle;
-	real outer_distance;
+	real scaled_range;
+	real outer_angle;
 	dword flags;
-	real secondary_distance;
 	real secondary_angle;
+	real secondary_range;
 	real maximum_distance;
 };
 
-struct s_weight_unit_view
+struct s_aim_assist_unit_weapons
 {
 	byte unknown00[0x212];
 	char primary_slot;
@@ -1355,16 +1352,16 @@ struct s_weight_unit_view
 	long weapons[4];
 };
 
-struct s_weight_weapon_definition
+struct s_aim_assist_weapon_definition
 {
 	byte unknown00[0x12c];
 	dword flags;
 	byte unknown130[0x208 - 0x130];
-	real distance;
-	real angle;
-	real scaled_distance;
+	real primary_angle;
+	real primary_range;
 	real scaled_angle;
-	real outer_distance;
+	real scaled_range;
+	real outer_angle;
 	byte unknown21c[0x294 - 0x21c];
 	short mode;
 };
@@ -1378,29 +1375,29 @@ struct s_weight_weapon_definition
 // second weapon's unzoomed limits. Returns false without a primary weapon or when that weapon requires
 // zoom for assistance and the player has not zoomed in.
 // @retail 0x1a50a0
-bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_view *weights)
+bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_aim_assist_weapon_limits *weights)
 {
 	bool result = false;
 	if (unit_index != NONE)
 	{
-		s_weight_unit_view *unit = (s_weight_unit_view *)WEIGHT_OBJECT_HEADER(unit_index)->object;
+		s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
 		short primary_slot = unit->primary_slot;
 		if (primary_slot != NONE)
 		{
 			long weapon_index = unit->weapons[primary_slot];
 			if (weapon_index != NONE)
 			{
-				s_weight_weapon_definition *definition = (s_weight_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
+				s_aim_assist_weapon_definition *definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
 				if (zoom != NONE || !(bool)((definition->flags >> 5) & 1))
 				{
 					real scale = weapon_zoom_level_to_scale(weapon_index, zoom);
 					real inverse = 1.0f / scale;
-					weights->distance = definition->distance * inverse;
-					weights->angle = definition->angle * scale;
-					weights->scaled_distance = definition->scaled_distance * inverse;
-					weights->scaled_angle = definition->scaled_angle * scale;
-					real outer_distance = WEIGHT_MAX(definition->outer_distance, definition->distance) * inverse;
-					weights->outer_distance = outer_distance;
+					weights->primary_angle = definition->primary_angle * inverse;
+					weights->primary_range = definition->primary_range * scale;
+					weights->scaled_angle = definition->scaled_angle * inverse;
+					weights->scaled_range = definition->scaled_range * scale;
+					real outer_angle = WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse;
+					weights->outer_angle = outer_angle;
 					weights->flags = 0;
 					weights->maximum_distance = 0.0f;
 					if (weapon_is_ready_to_track(weapon_index))
@@ -1408,7 +1405,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_vie
 						if (definition->mode == 1)
 						{
 							weights->flags = 0x20;
-							weights->maximum_distance = weights->angle;
+							weights->maximum_distance = weights->primary_range;
 						}
 					}
 					else if (weapon_is_tracking_target(weapon_index))
@@ -1416,32 +1413,32 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_vie
 						if (definition->mode == 1)
 						{
 							weights->flags = 8;
-							weights->maximum_distance = weights->angle;
+							weights->maximum_distance = weights->primary_range;
 						}
 						else if (definition->mode == 2)
 						{
 							weights->flags = 0x10;
-							weights->maximum_distance = weights->angle;
+							weights->maximum_distance = weights->primary_range;
 						}
 					}
-					unit = (s_weight_unit_view *)WEIGHT_OBJECT_HEADER(unit_index)->object;
+					unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
 					short secondary_slot = unit->secondary_slot;
 					if (secondary_slot != NONE && unit->weapons[secondary_slot] != NONE)
 					{
 						long secondary_index = unit->weapons[secondary_slot];
-						definition = (s_weight_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
+						definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
 						scale = weapon_zoom_level_to_scale(secondary_index, zoom);
 						inverse = 1.0f / scale;
-						weights->secondary_distance = definition->distance;
-						weights->secondary_angle = definition->angle;
-						weights->scaled_distance = WEIGHT_MAX(weights->scaled_distance, definition->scaled_distance * inverse);
-						weights->scaled_angle = WEIGHT_MAX(weights->scaled_angle, definition->scaled_angle * scale);
-						weights->outer_distance = WEIGHT_MAX(outer_distance, WEIGHT_MAX(definition->outer_distance, definition->distance) * inverse);
+						weights->secondary_angle = definition->primary_angle;
+						weights->secondary_range = definition->primary_range;
+						weights->scaled_angle = WEIGHT_MAX(weights->scaled_angle, definition->scaled_angle * inverse);
+						weights->scaled_range = WEIGHT_MAX(weights->scaled_range, definition->scaled_range * scale);
+						weights->outer_angle = WEIGHT_MAX(outer_angle, WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse);
 					}
 					else
 					{
-						weights->secondary_distance = 0.0f;
 						weights->secondary_angle = 0.0f;
+						weights->secondary_range = 0.0f;
 					}
 					result = true;
 				}
@@ -1494,7 +1491,7 @@ struct s_target_link_view
 	byte field_18[0xaa - 0x18];
 	byte object_type;
 	byte field_ab[0x10a - 0xab];
-	struct { word : 2; word body_depleted : 1; word : 13; } vitality_bits;
+	struct { word : 2; word is_body_depleted : 1; word : 13; } vitality_bits;
 	byte field_10c[0x138 - 0x10c];
 	short team;
 };
@@ -1507,17 +1504,16 @@ struct s_target_link_definition
 	dword vehicle_flags;
 };
 
-bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile);
-bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile);
+bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile);
+bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile);
 
 // Rejects the excluded object and units with depleted bodies or unit_flags bit 21 set. A vehicle without
-// a team must pass aim_assist_vehicle_is_valid. Despite its name, has_hostile marks a unit treated as
-// nonhostile to the team.
+// a team must pass aim_assist_vehicle_is_valid.
 // @retail 0x1a5910
-bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
+bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile)
 {
 	bool result;
-	*has_hostile = false;
+	*is_nonhostile = false;
 	if (object_index != excluded_index)
 		result = true;
 	else
@@ -1533,13 +1529,13 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 			/* Written this way to match the original's code. */
 			*definition_reference = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			short object_team = object->team;
-			result = !(bool)object->vitality_bits.body_depleted && !(bool)((definition->unit_flags >> 21) & 1);
+			result = !(bool)object->vitality_bits.is_body_depleted && !(bool)((definition->unit_flags >> 21) & 1);
 			if (result)
 			{
 				if (((1 << object->object_type) & 2) && object_team == NONE)
-					result = aim_assist_vehicle_is_valid(object_index, excluded_index, team, has_hostile);
+					result = aim_assist_vehicle_is_valid(object_index, excluded_index, team, is_nonhostile);
 				else
-					*has_hostile = !game_is_team_hostile(team, object_team);
+					*is_nonhostile = !game_is_team_hostile(team, object_team);
 			}
 		}
 	}
@@ -1549,20 +1545,20 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 // Tells whether a vehicle without a team is a target: by its definition, by the parent it is a part of, or by
 // the riders on it and on its parts. Bit 26 of object_flags marks an object that is a part of its parent.
 // @retail 0x1a59f0
-bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
+bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
 	s_target_link_definition *definition = (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	*has_hostile = false;
+	*is_nonhostile = false;
 	if ((bool)((definition->vehicle_flags >> 21) & 1))
 		return true;
 	if (object->parent_index != NONE && (bool)((object->object_flags >> 26) & 1))
 	{
 		long parent_index = object->parent_index;
 		if ((1 << OBJECT_HEADER(parent_index)->type) & 3)
-			return aim_assist_target_is_valid(parent_index, excluded_index, team, has_hostile);
+			return aim_assist_target_is_valid(parent_index, excluded_index, team, is_nonhostile);
 	}
-	if (vehicle_check_riders_allegiance(object_index, team, has_hostile))
+	if (vehicle_check_riders_allegiance(object_index, team, is_nonhostile))
 		return true;
 	long child_index = object->first_child_index;
 	while (child_index != NONE)
@@ -1570,7 +1566,7 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 		object = (s_target_link_view *)OBJECT_HEADER(child_index)->object;
 		if ((bool)((object->object_flags >> 26) & 1) && ((1 << object->object_type) & 3))
 		{
-			if (vehicle_check_riders_allegiance(child_index, team, has_hostile))
+			if (vehicle_check_riders_allegiance(child_index, team, is_nonhostile))
 				return true;
 		}
 		child_index = object->next_sibling_index;
@@ -1588,16 +1584,15 @@ PRIVATE __forceinline s_object_header *object_table_get_entry(long object_index)
 }
 #pragma optimize("", on)
 
-// Tells whether anyone rides the object; has_hostile is set when one of the riders is not hostile to the
-// team. Such a rider in a seat with flag bit 11 is passed over.
+// Checks riders for allegiance, skipping nonhostile riders in seats with flag bit 11.
 // @retail 0x1a5b00
-bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile)
+bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile)
 {
 	long object_offset = (object_index & 0xffff) * sizeof(s_object_header);
 	s_target_seats_definition *definition = (s_target_seats_definition *)g_tag_instances[object_table_get_entry(object_index)->object->definition_index & 0xffff].bytes;
 	bool result = false;
 	s_unit_child_iterator iterator;
-	*has_hostile = false;
+	*is_nonhostile = false;
 	iterator.object_index = object_index;
 	iterator.unit_index = NONE;
 	iterator.seat_index = NONE;
@@ -1612,7 +1607,7 @@ bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_ho
 				if (!(bool)((definition->seats[iterator.seat_index].flags >> 11) & 1))
 				{
 					result = true;
-					*has_hostile = result;
+					*is_nonhostile = result;
 					goto done;
 				}
 			}
@@ -1644,7 +1639,7 @@ struct s_candidate_unit_definition
 // The point can lie inside the sphere at first or the capsule from first to second. Without a marker,
 // only a biped qualifies, using its aim capsule.
 // @retail 0x1a5e40
-bool aim_assist_candidate_build(long object_index, bool alternate, long marker_index, s_target_marker const *marker,
+bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long marker_index, s_target_marker const *marker,
 	transform4x3f const *first, transform4x3f const *second,
 	point3f const *origin, vector3f const *direction, s_sort_candidate_view *candidate)
 {
@@ -1703,7 +1698,7 @@ bool aim_assist_candidate_build(long object_index, bool alternate, long marker_i
 		vector3d_from_points3d(origin, &candidate->point, &candidate->offset);
 		candidate->direction = candidate->offset;
 		candidate->distance = vector3f_normalize_get_length(&candidate->direction);
-		candidate->alternate = alternate;
+		candidate->is_nonhostile = is_nonhostile;
 		real cosine = dot3f(&candidate->direction, direction);
 		candidate->angle = arccosine_clamped(-1.0f > cosine ? -1.0f : cosine > 1.0f ? 1.0f : cosine);
 	}
@@ -1715,7 +1710,7 @@ done:
 // when it is out of reach or its marker faces too far away. One that is not hostile keeps strengths of 0 and
 // counts only where the first strength would be full.
 // @retail 0x1a60f0
-bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_sort_weight_view const *weights, real scale)
+bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_weapon_limits const *weights, real scale)
 {
 	bool result = true;
 	if (candidate->maximum_facing_angle > 0.0f)
@@ -1744,17 +1739,17 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_sort_weight_
 				candidate->flags &= ~2;
 			if (result)
 			{
-				if (!candidate->alternate)
+				if (!candidate->is_nonhostile)
 				{
-					candidate->score = aim_assist_get_falloff(candidate->angle, weights->distance, candidate->distance, weights->angle);
-					candidate->secondary_score = aim_assist_get_falloff(candidate->angle, weights->secondary_distance, candidate->distance, weights->secondary_angle);
-					candidate->scaled_score = scale * aim_assist_get_falloff(candidate->angle, weights->scaled_distance, candidate->distance, weights->scaled_angle);
+					candidate->score = aim_assist_get_falloff(candidate->angle, weights->primary_angle, candidate->distance, weights->primary_range);
+					candidate->secondary_score = aim_assist_get_falloff(candidate->angle, weights->secondary_angle, candidate->distance, weights->secondary_range);
+					candidate->scaled_score = scale * aim_assist_get_falloff(candidate->angle, weights->scaled_angle, candidate->distance, weights->scaled_range);
 					if (candidate->score == 0.0f && candidate->secondary_score == 0.0f && candidate->scaled_score == 0.0f)
 						result = false;
 				}
 				else
 				{
-					real score = aim_assist_get_falloff(candidate->angle, weights->distance, candidate->distance, weights->angle);
+					real score = aim_assist_get_falloff(candidate->angle, weights->primary_angle, candidate->distance, weights->primary_range);
 					candidate->score = 0.0f;
 					candidate->secondary_score = 0.0f;
 					candidate->scaled_score = 0.0f;
@@ -1790,7 +1785,7 @@ PRIVATE __forceinline s_target_link_definition *object_get_targeting_definition(
 // Tests the biped's aim capsule and any target markers, keeping up to 64 candidates that pass scoring.
 // For units with unit_flags bit 19 set, the player control settings supply the aim assist scale.
 // @retail 0x1a5c00
-long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long object_index, bool alternate,
+long aim_assist_add_object_candidates(s_aim_assist_weapon_limits const *weights, long object_index, bool is_nonhostile,
 	point3f const *origin, vector3f const *direction, long count, s_sort_candidate_view *candidates)
 {
 	s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
@@ -1802,7 +1797,7 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 	if (count < 64)
 	{
 		s_sort_candidate_view *first_candidate = &candidates[count];
-		if (aim_assist_candidate_build(object_index, alternate, NONE, NULL, NULL, NULL,
+		if (aim_assist_candidate_build(object_index, is_nonhostile, NONE, NULL, NULL, NULL,
 			origin, direction, first_candidate) && aim_assist_candidate_score(first_candidate, weights, scale))
 			count++;
 	}
@@ -1819,7 +1814,7 @@ long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long ob
 			if (marker_count != 0)
 			{
 				s_object_marker *second = marker_count == 2 ? &markers[1] : NULL;
-				if (count < 64 && aim_assist_candidate_build(object_index, alternate, marker_index, marker,
+				if (count < 64 && aim_assist_candidate_build(object_index, is_nonhostile, marker_index, marker,
 					&markers[0].matrix, second ? &second->matrix : NULL,
 					origin, direction, &candidates[count]) &&
 					aim_assist_candidate_score(&candidates[count], weights, marker->score_scale * scale))
@@ -1852,14 +1847,14 @@ PRIVATE inline real local_0(vector3f const *delta)
 // far as distance; spread and cosine are the sine and cosine of its angle. An object's children are looked at
 // only when it counts as a target itself.
 // @retail 0x1a56c0
-long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, long object_index,
+long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *weights, long object_index,
 	point3f const *origin, vector3f const *direction, real distance, real spread,
 	real cosine, long excluded_index, short team, long count, s_sort_candidate_view *candidates)
 {
 	do
 	{
 		s_target_link_view *object = (s_target_link_view *)OBJECT_HEADER(object_index)->object;
-		bool has_hostile = false;
+		bool is_nonhostile = false;
 		if (aim_assist_object_can_be_target(object_index))
 		{
 			s_object_center_and_radius *bounds = (s_object_center_and_radius *)OBJECT_HEADER(object_index)->object;
@@ -1872,9 +1867,9 @@ long __stdcall aim_assist_add_object_tree(s_sort_weight_view const *weights, lon
 			if (projection >= 0.0f - radius && projection <= radius + distance &&
 				(radius * spread * 2.0f + projection) * projection + radius * radius >=
 				local_0(&delta) * cosine * cosine &&
-				aim_assist_target_is_valid(object_index, excluded_index, team, &has_hostile))
+				aim_assist_target_is_valid(object_index, excluded_index, team, &is_nonhostile))
 			{
-				count = aim_assist_add_object_candidates(weights, object_index, has_hostile, origin, direction, count, candidates);
+				count = aim_assist_add_object_candidates(weights, object_index, is_nonhostile, origin, direction, count, candidates);
 				if (count >= 64)
 					break;
 				if (object->first_child_index != NONE)
@@ -1897,14 +1892,14 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 // Searches clusters reached by the cone from the origin's cluster (cluster_index). Also searches each
 // player's unit or its topmost parent. The marks prevent adding the same root to the list twice.
 // @retail 0x1a54a0
-long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *weights, short cluster_index,
+long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *weights, short cluster_index,
 	point3f const *origin, vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *candidates)
 {
 	long candidate_count = 0;
 	short clusters[0x200];
 	long object_indices[0x800];
-	real maximum_range = weights->angle > (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ? weights->angle : (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
-	real cone_angle = weights->distance > (weights->secondary_distance > weights->scaled_distance ? weights->secondary_distance : weights->scaled_distance) ? weights->distance : (weights->secondary_distance > weights->scaled_distance ? weights->secondary_distance : weights->scaled_distance);
+	real maximum_range = weights->primary_range > (weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range) ? weights->primary_range : (weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range);
+	real cone_angle = weights->primary_angle > (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ? weights->primary_angle : (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
 	if (!(maximum_range > 0.0f && cone_angle > 0.0f))
 		goto done;
 	{
@@ -2002,7 +1997,7 @@ struct s_structure_leaf_table
 
 // Finds the best aiming candidate that nothing hides from the origin; false when there is none.
 // @retail 0x1a5370
-bool __stdcall aim_assist_find_best_target(s_sort_weight_view const *weights, point3f const *origin,
+bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *weights, point3f const *origin,
 	vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *best_candidate)
 {
 	bool found = false;
@@ -2052,17 +2047,17 @@ bool aim_assist_evaluate_target(s_object_marker_target const *target, point3f co
 
 		if (aim_target_get_marker(target, &object_index, &marker_index, &definition, &first, &second, &has_second))
 		{
-			bool has_hostile = false;
+			bool is_nonhostile = false;
 
-			if (aim_assist_target_is_valid(object_index, excluded_index, team, &has_hostile) && aim_assist_object_can_be_target(object_index))
+			if (aim_assist_target_is_valid(object_index, excluded_index, team, &is_nonhostile) && aim_assist_object_can_be_target(object_index))
 			{
-				if (aim_assist_candidate_build(object_index, has_hostile, marker_index,
+				if (aim_assist_candidate_build(object_index, is_nonhostile, marker_index,
 					marker_index != NONE ? definition : NULL,
 					marker_index != NONE ? &first : NULL,
 					marker_index != NONE && has_second ? &second : NULL,
 					origin, direction, candidate))
 				{
-					if (!has_hostile)
+					if (!is_nonhostile)
 					{
 						candidate->score = target->primary_score;
 						candidate->secondary_score = target->secondary_score;
@@ -2129,7 +2124,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 		if (user_index != NONE)
 			zoom_level = g_player_control_globals->entries[user_index].index;
 
-		s_sort_weight_view weights;
+		s_aim_assist_weapon_limits weights;
 
 		if (aim_assist_get_weapon_limits(aiming_object_index, zoom_level, &weights))
 		{
@@ -2195,7 +2190,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 					turn_rates->i = 0.0f;
 					turn_rates->j = 0.0f;
 				}
-				if (aim_target->primary_score > 0.0f || aim_target->secondary_score > 0.0f || candidate.alternate)
+				if (aim_target->primary_score > 0.0f || aim_target->secondary_score > 0.0f || candidate.is_nonhostile)
 				{
 					aim_target->object_index = candidate.object_index;
 					aim_target->marker_index = candidate.marker_index;
@@ -2261,7 +2256,7 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 
 	{
 		real distance;
-		s_sort_weight_view weights;
+		s_aim_assist_weapon_limits weights;
 
 		short selection = ((s_unit_zoom_view *)OBJECT_HEADER(unit_index)->object)->magnification_step;
 		if (!aim_assist_get_weapon_limits(unit_index, selection, &weights))
@@ -2286,7 +2281,7 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 			/* the shot goes where the player aims */
 			if (!port_mouse_aims(player_index))
 #endif
-			if (aim_assist_evaluate_target(target, &position, &forward, player->unit_index, player->team, &candidate) && !candidate.alternate)
+			if (aim_assist_evaluate_target(target, &position, &forward, player->unit_index, player->team, &candidate) && !candidate.is_nonhostile)
 			{
 				vector3d_from_points3d(point, &candidate.point, &target_direction);
 				if (vector3f_normalize_get_length(&target_direction) == 0.0f)
@@ -2345,7 +2340,7 @@ bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool pr
 			}
 			if (player_is_seated(player_index))
 			{
-				accepted = !vector3f_limit_to_cone(&result_direction, direction, direction, (real)sin(weights.outer_distance), (real)cos(weights.outer_distance));
+				accepted = !vector3f_limit_to_cone(&result_direction, direction, direction, (real)sin(weights.outer_angle), (real)cos(weights.outer_angle));
 			}
 			else
 			{

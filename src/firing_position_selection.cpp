@@ -130,8 +130,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		if (request->uses_target_attractor && request->has_point)
 		{
 			long object_index = NONE;
-			if (request->prop_index != NONE)
-				object_index = prop_node_get(request->prop_index)->object_index;
+			if (request->prop_ref_index != NONE)
+				object_index = prop_node_get(request->prop_ref_index)->object_index;
 			path_source_configure_influence(&source, &request->point, request->attractor_radius, object_index, request->pull_weight, !request->allows_traversing_attractor);
 		}
 		else if (actor->hazard_type > 0)
@@ -204,7 +204,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		s_reference_entry *history = actor_again->firing_position_history;
 		for (short i = 0; i < 4; i++, history++)
 			history->reference = g_firing_position_none;
-		if (!firing_position_evaluate_fallback(actor_index, (s_prop_search *)request, (s_firing_position_candidate_view *)&entries[best_index]))
+		if (!firing_position_evaluate_fallback(actor_index, (s_firing_position_search *)request, (s_firing_position_candidate_view *)&entries[best_index]))
 			best_index = NONE;
 	}
 	else

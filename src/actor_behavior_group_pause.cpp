@@ -54,13 +54,13 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 	s_actor_view *actor = actor_get_unchecked(actor_index);
 	short result = 0;
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
 		short count = 0;
 		short ready_count = 0;
 		s_clump_readiness_iterator iterator;
 		s_actor_view *member;
-		iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+		iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 		iterator.index = NONE;
 		while ((member = actor_group_pause_next_member(&iterator)) != 0)
 		{
@@ -103,13 +103,13 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 	s_slot_70_state *state = (s_slot_70_state *)slot;
 	bool result = false;
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
 	state->timer = 0;
 
 	s_clump_readiness_iterator iterator;
 	s_actor_view *member;
-	iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+	iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 	iterator.index = NONE;
 	while ((member = actor_group_pause_next_member(&iterator)) != 0)
 	{

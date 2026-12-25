@@ -18,11 +18,11 @@
 #include "simulation_entity_create.h"
 #include "swarm_body_attachment.h"
 
-// The actor that drives a swarm: its swarm (group_index) and what it wants the creatures to do.
+// The actor that drives a swarm: its swarm (swarm_index) and what it wants the creatures to do.
 struct s_swarm_actor_orders
 {
 	byte field_0[0x1c];
-	long group_index;
+	long swarm_index;
 	byte field_20[0x4a4 - 0x20];
 	char steering_order;
 	char target_type;
@@ -128,7 +128,7 @@ void __stdcall swarm_creature_update_steering(long actor_index, long object_inde
 		s_swarm_creature_motion *creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
 		if (creature && settings)
 		{
-			s_swarm_gather_state *swarm = (s_swarm_gather_state *)perception_get(actor->group_index);
+			s_swarm_gather_state *swarm = (s_swarm_gather_state *)swarm_get(actor->swarm_index);
 			swarm_creature_update_countdown(object_index, (s_object_ai_data *)creature);
 			short order = actor->steering_order;
 			short order_target_type = actor->target_type;

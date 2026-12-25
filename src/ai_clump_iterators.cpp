@@ -10,17 +10,17 @@
 struct s_clump_view
 {
 	byte unknown0[0x18];
-	long first_object;
+	long first_actor_index;
 	byte unknown1c[0x34];
 };
 
 /* Each actor in g_actors links to its first prop reference and the next actor in its clump. */
-struct s_clump_object_view
+struct s_clump_actor_links
 {
 	byte unknown0[0x58];
-	long first_prop_index;
+	long first_prop_ref_index;
 	byte unknown5c[0x24];
-	long next;
+	long next_index;
 	byte unknown84[0x804];
 };
 
@@ -75,32 +75,32 @@ struct s_game_object_header
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator)
 {
 	s_clump_view *clump = (s_clump_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump_view));
-	iterator->next = clump->first_object;
+	iterator->next = clump->first_actor_index;
 }
 
 // Returns the next actor of the clump and keeps its index in the iterator, or returns null at the end.
 // @retail 0x26bdd0
-s_clump_object_view *clump_advance_member_walk(s_iterator *iterator)
+s_clump_actor_links *clump_advance_member_walk(s_iterator *iterator)
 {
-	s_clump_object_view *object = 0;
+	s_clump_actor_links *actor = 0;
 	long index = iterator->next;
 
 	if (index != NONE)
 	{
-		object = (s_clump_object_view *)(g_actors->data + (index & 0xffff) * sizeof(s_clump_object_view));
+		actor = (s_clump_actor_links *)(g_actors->data + (index & 0xffff) * sizeof(s_clump_actor_links));
 		iterator->index = index;
-		iterator->next = object->next;
+		iterator->next = actor->next_index;
 	}
 
-	return object;
+	return actor;
 }
 
-// Starts a walk over the prop references of an actor. The index is the actor's, not a clump's.
+// Starts a walk over the prop references of an actor.
 // @retail 0x26be00
-void actor_prop_iterator_begin(long clump_index, s_iterator *iterator)
+void actor_prop_iterator_begin(long actor_index, s_iterator *iterator)
 {
-	s_clump_object_view *object = (s_clump_object_view *)(g_actors->data + (clump_index & 0xffff) * sizeof(s_clump_object_view));
-	iterator->next = object->first_prop_index;
+	s_clump_actor_links *actor = (s_clump_actor_links *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_clump_actor_links));
+	iterator->next = actor->first_prop_ref_index;
 }
 
 // Returns the actor's next prop reference and keeps its index in the iterator, or returns null at the end.

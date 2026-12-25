@@ -114,9 +114,9 @@ void ai_reassign_squads_and_flocks()
     }
    }
    actor = actor_get(unassigned_actor);
-   if (actor->receives_updates)
+   if (actor->is_awake)
    {
-    actor->receives_updates = false;
+    actor->is_awake = false;
     *(long *)((byte *)actor + 0x10) = g_game_time_globals->game_time;
     --*(short *)((byte *)g_ai_shared_state + 0x36a);
    }

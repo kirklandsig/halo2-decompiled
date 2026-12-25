@@ -54,32 +54,19 @@
 
 s_ai_player *g_ai_player_records;
 
-/* a body that a shot must not hit; active marks one without height, which is tested as a sphere */
-struct s_ai_capsule_view
-{
-	byte active;
-	byte unknown01[3];
-	point3f center;
-	real axis_x;
-	real value14;
-	real height;
-	long prop_ref_index;
-	long object_index;
-	real radius;
-};
+#include "ai_projectile_clearance.h"
 
-// Makes a shot blocker from the biped's collision capsule, with 0.15 added to its radius. value is the prop
-// reference of the biped, or -1.
+// Adds 0.15 units to the biped's collision radius and records its prop reference, or NONE.
 // @retail 0x1c8940
-inline void ai_build_biped_capsule(long value, long object_index, s_ai_capsule_view *capsule)
+inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_capsule_view *capsule)
 {
 	real height;
 	real radius;
 	biped_get_collision_capsule(object_index, &capsule->center, &height, &radius);
-	capsule->active = height == 0.0f ? 1 : 0;
+	capsule->is_sphere = height == 0.0f ? 1 : 0;
 	vector3f_assign((vector3f *)&capsule->axis_x, 0.0f, 0.0f, height);
 	capsule->radius = radius + 0.15f;
-	capsule->prop_ref_index = value;
+	capsule->prop_ref_index = prop_ref_index;
 	capsule->object_index = object_index;
 }
 
@@ -886,7 +873,7 @@ struct s_ai_prop_target
 };
 
 /* the actor as ai_find_actor_threatening_player reads it */
-struct s_ai_conversation_actor
+struct s_ai_threat_actor
 {
 	byte unknown000[7];
 	bool is_swarm;
@@ -897,20 +884,20 @@ struct s_ai_conversation_actor
 	byte unknown01c[0x238 - 0x1c];
 	point3f position;
 	byte unknown244[0x338 - 0x244];
-	long prop_index;
+	long prop_ref_index;
 	byte unknown33c[0x6fe - 0x33c];
 	short firing_state;
 	byte unknown700[0x888 - 0x700];
 };
 
-struct s_ai_conversation_object
+struct s_ai_threat_object
 {
 	long definition_index;
 	byte unknown004[0x13c - 0x4];
 	long player_index;
 };
 
-struct s_ai_conversation_unit_definition
+struct s_ai_threat_unit_definition
 {
 	byte unknown00[0xbc];
 	dword unknownbc_0 : 19;
@@ -920,7 +907,7 @@ struct s_ai_conversation_unit_definition
 
 /* What prop_view_get_from_node returns, as ai_find_actor_threatening_player reads it. time is when the
    actor last saw the prop. */
-struct s_ai_conversation_view
+struct s_ai_threat_tracking_view
 {
 	byte unknown00[0x10];
 	long time;
@@ -943,9 +930,9 @@ static inline long ai_seconds_to_ticks(real seconds)
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-static inline s_ai_conversation_object *ai_conversation_object_get(long object_index)
+static inline s_ai_threat_object *ai_threat_object_get(long object_index)
 {
-	return (s_ai_conversation_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_ai_threat_object *)((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* Forwards an effect's request to spawn creatures if the AI is active and tag_index defines a swarm. */
@@ -984,7 +971,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 // Returns the first awake actor that threatens a player, or -1. The initial filters use the stored
 // prop distance. The threat tests then use the player's current world position.
 // @retail 0x1ca2d0
-long ai_find_actor_threatening_player(bool unknown)
+long ai_find_actor_threatening_player(bool is_respawn_check)
 {
 	long game_time = g_game_time_globals->game_time;
 	s_data_datum_iterator iterator;
@@ -997,36 +984,36 @@ long ai_find_actor_threatening_player(bool unknown)
 		s_prop_node_view *node = (s_prop_node_view *)iterator.datum;
 		s_ai_prop_target *target;
 		long actor_index;
-		s_ai_conversation_actor *actor;
+		s_ai_threat_actor *actor;
 		bool ignore;
-		s_ai_conversation_view *view;
+		s_ai_threat_tracking_view *view;
 		point3f position;
 		real distance;
 		real range;
 
 		target = &((s_ai_prop_target *)g_props->data)[node->prop_index & 0xffff];
 		if (!target->is_player_controlled || !target->is_hostile ||
-			ai_conversation_object_get(target->object_index)->player_index == NONE)
+			ai_threat_object_get(target->object_index)->player_index == NONE)
 		{
 			continue;
 		}
 		actor_index = node->actor_index;
-		actor = &((s_ai_conversation_actor *)g_actors->data)[actor_index & 0xffff];
+		actor = &((s_ai_threat_actor *)g_actors->data)[actor_index & 0xffff];
 		ignore = false;
 		if (!actor->is_awake)
 		{
 			ignore = true;
 		}
 		// A unit with is_close_range_threat counts only at a stored distance of 4 or less.
-		// For respawn checks (unknown set), beyond 15 the actor must target this player
+		// For respawn checks, beyond 15 the actor must target this player
 		// and have a nonzero firing_state.
 		if (!actor->is_swarm &&
-			TEST_FIELD_BIT(((s_ai_conversation_unit_definition *)g_tag_instances[ai_conversation_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
+			TEST_FIELD_BIT(((s_ai_threat_unit_definition *)g_tag_instances[ai_threat_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
 			node->distance > 4.0f)
 		{
 			ignore = true;
 		}
-		if (unknown && node->distance > 15.0f && (actor->firing_state == 0 || actor->prop_index != iterator.datum_index))
+		if (is_respawn_check && node->distance > 15.0f && (actor->firing_state == 0 || actor->prop_ref_index != iterator.datum_index))
 		{
 			continue;
 		}
@@ -1034,7 +1021,7 @@ long ai_find_actor_threatening_player(bool unknown)
 		{
 			continue;
 		}
-		view = (s_ai_conversation_view *)prop_view_get_from_node((s_prop_node *)node);
+		view = (s_ai_threat_tracking_view *)prop_view_get_from_node((s_prop_node *)node);
 		object_get_world_position(node->object_index, &position);
 		distance = (real)sqrt((position.z - actor->position.z) * (position.z - actor->position.z) +
 			(position.y - actor->position.y) * (position.y - actor->position.y) +
@@ -1050,7 +1037,7 @@ long ai_find_actor_threatening_player(bool unknown)
 		{
 			return actor_index;
 		}
-		if (actor->prop_index != iterator.datum_index)
+		if (actor->prop_ref_index != iterator.datum_index)
 		{
 			continue;
 		}
@@ -1062,7 +1049,7 @@ long ai_find_actor_threatening_player(bool unknown)
 
 			if (weapon_index != NONE)
 			{
-				s_ai_weapon_properties *properties = (s_ai_weapon_properties *)actor_get_character_weapon_settings(actor_index, ai_conversation_object_get(weapon_index)->definition_index);
+				s_ai_weapon_properties *properties = (s_ai_weapon_properties *)actor_get_character_weapon_settings(actor_index, ai_threat_object_get(weapon_index)->definition_index);
 
 				if (properties && (properties->flags & 4))
 				{
@@ -1081,7 +1068,7 @@ long ai_find_actor_threatening_player(bool unknown)
 		}
 		if (node->state >= 3)
 		{
-			view = (s_ai_conversation_view *)prop_view_get_from_node((s_prop_node *)node);
+			view = (s_ai_threat_tracking_view *)prop_view_get_from_node((s_prop_node *)node);
 			if (view && 12.0f > distance && game_time - view->time < ai_seconds_to_ticks(5.0f))
 			{
 				return actor_index;
@@ -1099,7 +1086,7 @@ bool ai_has_checkpoint_threat(long *unit_index)
 
 	if (actor_index != NONE)
 	{
-		*unit_index = ((s_ai_conversation_actor *)g_actors->data)[actor_index & 0xffff].unit_index;
+		*unit_index = ((s_ai_threat_actor *)g_actors->data)[actor_index & 0xffff].unit_index;
 		return true;
 	}
 	return false;
@@ -1201,13 +1188,13 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 {
  s_actor_view *actor = actor_get(actor_index);
  long count = 0;
- if (actor->clump_object_index != NONE)
+ if (actor->clump_index != NONE)
  {
   s_clump_member_iterator iterator;
   s_actor_view *other;
-  iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+  iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
   iterator.index = NONE;
-  while ((other = element_502420_member_next(&iterator)) != NULL)
+  while ((other = clump_next_member(&iterator)) != NULL)
   {
    if (iterator.index != actor_index && (short)count < maximum_count && other->unit_index != NONE && other->vehicle_index == NONE)
    {
@@ -1219,7 +1206,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
  }
  s_actor_prop_iterator prop_iterator;
  s_prop_node_view *node;
- prop_iterator.next = actor_get(actor_index)->first_prop_index;
+ prop_iterator.next = actor_get(actor_index)->first_prop_ref_index;
  while ((node = actor_next_prop(&prop_iterator)) != NULL)
  {
   s_prop_state_view *state = prop_node_state(node);
@@ -1259,8 +1246,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
     if (parent == actor->vehicle_index)
      continue;
    }
-   long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
-   ai_build_biped_capsule(prop_index, player->unit_index, &capsules[(short)count]);
+   long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
+   ai_build_biped_capsule(prop_ref_index, player->unit_index, &capsules[(short)count]);
    ++count;
   }
  }
@@ -1304,7 +1291,7 @@ long __stdcall actor_create(long definition_index)
 			actor->is_swarm = (bool)is_swarm;
 			actor->behavior_class = definition->type;
 			actor->unit_index = NONE;
-			actor->perception_index = NONE;
+			actor->swarm_index = NONE;
 			actor->squad_index = NONE;
 			actor->reassignment_squad_index = NONE;
 			actor->previous_squad_index = NONE;
@@ -1314,17 +1301,17 @@ long __stdcall actor_create(long definition_index)
 			actor->last_active_cluster_time = NONE;
 			actor->unassigned_flag = 0;
 			actor->awaiting_squad_flag = 0;
-			actor->active_flag = 0;
+			actor->awake_flag = 0;
 			actor->cleanup_flag = 0;
 			actor->unknown4c = g_game_time_globals->game_time;
 			actor->unknown42 = 0;
 			actor->unknown46 = 0;
-			actor->first_prop_index = NONE;
+			actor->first_prop_ref_index = NONE;
 			for (long i = 0; i < 16; ++i)
 				((short *)((s_actor_view *)actor)->tracked_prop_indices)[i] = NONE;
 			actor->bsp_index = g_scenario_loaded_structure;
-			actor->clump_object_index = NONE;
-			actor->highest_threat_prop_index = NONE;
+			actor->clump_index = NONE;
+			actor->highest_threat_prop_ref_index = NONE;
 			actor->claimed_firing_position = g_firing_position_none;
 			actor->search_areas_flag = 0;
 			actor->location_record_index = NONE;
@@ -1425,7 +1412,7 @@ long __stdcall actor_create(long definition_index)
 			actor->target_prop_ref_index = NONE;
 			actor->grenade_attempt_ticks = 0;
 			actor->last_throw_time = NONE;
-			actor->grenade_target_prop_index = NONE;
+			actor->grenade_target_prop_ref_index = NONE;
 			actor->tracks_target_flag = 0;
 			actor->projectile_speed = 0.0f;
 			actor->firing_pattern_blend_fraction = 1.0f;
@@ -1449,11 +1436,11 @@ long __stdcall actor_create(long definition_index)
 			actor->unknown7f8 = NONE;
 			actor->isolated_search_count = 0;
 			actor->flag604 = 0;
-			actor->prop_index = NONE;
+			actor->prop_ref_index = NONE;
 			actor->target_marker = 0;
 			actor->target_marker_flag = 0;
 			actor->unknown350 = NONE;
-			actor->threat_prop_index = NONE;
+			actor->threat_prop_ref_index = NONE;
 			actor->sight_blocker_index = NONE;
 			actor->reduce_target_bonus_flag = 0;
 			actor->last_vehicle_index = NONE;
@@ -1518,7 +1505,7 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
         if (capsules[i].object_index == excluded_object)
             continue;
         char intersects;
-        if (capsules[i].active)
+        if (capsules[i].is_sphere)
             intersects = segment_intersects_sphere(origin, direction, &capsules[i].center, capsules[i].radius);
         else
             intersects = (char)segments_are_within_radius(origin, direction,
@@ -1547,7 +1534,7 @@ void ai_refresh_prop_teams(void)
     {
         s_actor_prop_iterator prop_iterator;
         s_prop_node_view *node;
-        prop_iterator.next = actor_get(iterator.actor_index)->first_prop_index;
+        prop_iterator.next = actor_get(iterator.actor_index)->first_prop_ref_index;
         while ((node = actor_next_prop(&prop_iterator)) != NULL)
         {
             s_unit_record *object = (s_unit_record *)((s_ai_object_header *)g_object_headers->data)[node->object_index & 0xffff].object;

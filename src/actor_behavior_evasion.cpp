@@ -146,7 +146,7 @@ short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 	short result = 0;
 
 	if (actor->hazard_type != 0 &&
-		prop_node_get(actor->hazard_prop_index)->state >= 1 &&
+		prop_node_get(actor->hazard_prop_ref_index)->state >= 1 &&
 		!actor->is_hazard_attached)
 	{
 		real range = actor->hazard_bounds_radius + 3.0f;
@@ -191,15 +191,15 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 	if (actor->can_update_path && actor->hazard_type)
 	{
 		byte *buffer = ai_scratch_buffer_get();
-		s_prop_search search;
+		s_firing_position_search search;
 		long a;
 		bool b;
 		s_reference reference;
 
 		memset(&search, 0, sizeof(search));
 		search.type = 6;
-		search.allows_fallback_candidates = true;
-		search.allows_both_area_types = true;
+		search.allows_flagged_positions = true;
+		search.allows_perches = true;
 		reference = firing_position_search_with_fallback(&search, actor_index, NULL, &a, buffer, &b);
 		actor_adopt_firing_position(actor_index, reference, a, buffer, b, true);
 		ai_scratch_buffer_release(buffer);
@@ -215,9 +215,9 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 {
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		short *view = (short *)prop_view_get_by_index(actor->prop_index);
+		short *view = (short *)prop_view_get_by_index(actor->prop_ref_index);
 		if (view && *view >= 6)
 		{
 			actor->wants_to_fire = true;
@@ -249,7 +249,7 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 
 	if (actor->steering_mode == 3 &&
 		actor->hazard_type != 0 &&
-		prop_node_get(actor->hazard_prop_index)->state >= 1 &&
+		prop_node_get(actor->hazard_prop_ref_index)->state >= 1 &&
 		!actor->is_hazard_attached)
 	{
 		real range = actor->hazard_bounds_radius + 3.0f;
@@ -397,11 +397,11 @@ bool actor_try_evade_sideways(long actor_index)
         goto done;
     if (actor_has_uninterruptible_animation(actor_index))
         goto done;
-    if (actor->prop_index == NONE || actor->is_airborne || actor->unit_index == NONE)
+    if (actor->prop_ref_index == NONE || actor->is_airborne || actor->unit_index == NONE)
         goto done;
     {
         s_unit_evade_definition *unit_definition = (s_unit_evade_definition *)g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
-        s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
+        s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
         if (!view || !(unit_definition->sideways_distance > g_math_real_zero))
             goto done;
         point2f heading;
@@ -462,7 +462,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
     s_character_evade_settings *settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
     if (settings)
     {
-        long target_index = actor->prop_index;
+        long target_index = actor->prop_ref_index;
         s_prop_node_view *target = prop_node_get(target_index);
         real pressure_threshold = settings->minimum_pressure;
         if (target_index != NONE && target->visibility >= 1 &&

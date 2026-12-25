@@ -43,9 +43,8 @@ void __fastcall joint_remove_participant(s_joint_behavior_state *behavior);
 /* Counts the actors that have not answered their invitation yet. */
 long __fastcall joint_count_invited_participants(joint_state const *joint);
 
-/* Clears an object from the sets of dynamic firing points that belong to it. Despite the names here,
-   joint_index is the index of an object that is being deleted. */
-void __fastcall joint_clear_references(long joint_index);
+/* Clears the deleted object from the sets of dynamic firing points it owned. */
+void __fastcall dynamic_firing_points_on_object_deleted(long object_index);
 
 /* An invitation stops counting on its expiration tick. joint_choose_invitation_slot treats it as expired
    only on the following tick. */

@@ -439,41 +439,39 @@ struct s_actor_limit_view
 	byte unknown722[0x888 - 0x722];
 };
 
-/* The dialogue animation of an actor: object_index is its unit, and channel the ticks that the animation goes
-   on for. */
-struct s_actor_channel_view
+/* The unit and its remaining dialogue animation time. */
+struct s_actor_dialogue_animation_view
 {
 	byte unknown000[0x18];
-	long object_index;
+	long unit_index;
 	byte unknown01c[0x6ce - 0x1c];
-	short channel;
+	short dialogue_animation_ticks;
 	byte unknown6d0[0x888 - 0x6d0];
 };
 
-// Blends the actor's unit into one of the 13 animation channels for dialogue over half a second. value is the
-// time in ticks that the animation goes on for.
+// Blends the unit into one of 13 dialogue channels over half a second.
 // @retail 0x20d870
-void actor_blend_dialogue_animation(long actor_index, short channel, short value)
+void actor_blend_dialogue_animation(long actor_index, short channel, short duration_ticks)
 {
-	s_actor_channel_view *actor = &((s_actor_channel_view *)g_actors->data)[actor_index & 0xffff];
+	s_actor_dialogue_animation_view *actor = &((s_actor_dialogue_animation_view *)g_actors->data)[actor_index & 0xffff];
 	if (channel >= 0 && channel < 13)
 	{
-		unit_animation_channel_blend_set(actor->object_index, channel, 1.0f, 0.5f);
-		actor->channel = value;
+		unit_animation_channel_blend_set(actor->unit_index, channel, 1.0f, 0.5f);
+		actor->dialogue_animation_ticks = duration_ticks;
 	}
 }
 
-/* definition_index names the squad's current order in the scenario, or NONE. */
-struct s_squad_definition_view
+/* order_index names the squad's current order in the scenario, or NONE. */
+struct s_squad_order_view
 {
 	byte unknown00[0x2a];
-	short definition_index;
+	short order_index;
 };
 
 /* An order of the scenario. Its flags are at +0x24: 1 keeps it when the group gets another order, 2 keeps the
    squad awake, 0x10 makes a player's unit the target, and 0x20 uses the areas of the squad at +0x4e. The
    areas are at +0x54, with a second list at +0x5c that the squad can switch to. */
-struct s_squad_definition_entry
+struct s_scenario_order
 {
 	byte data[0x7c];
 };
@@ -491,7 +489,7 @@ struct s_squad_iterator
 	bool flag_b;
 	bool ignores_vehicle_filter;
 	byte unknown0d[3];
-	s_squad_definition_entry *definition;
+	s_scenario_order *definition;
 };
 
 /* An area that an order names: its list (palette_index) and its index there. type is matched with the flags
@@ -511,7 +509,7 @@ struct s_squad_selection
 void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode)
 {
 	s_squad_datum *squad;
-	s_squad_definition_entry *definition;
+	s_scenario_order *definition;
 	for (;;)
 	{
 		if (squad_index == NONE)
@@ -520,7 +518,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 			return;
 		}
 		squad = squad_get((word)squad_index);
-		definition = squad_get_order_definition((s_squad_definition_view const *)squad);
+		definition = squad_get_order_definition((s_squad_order_view const *)squad);
 		if (!definition || !(definition->data[0x24] & 0x20) || *(short *)(definition->data + 0x4e) == NONE)
 			break;
 		squad_index = *(short *)(definition->data + 0x4e);
@@ -580,12 +578,12 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 		iterator->uses_vehicle_areas = true;
 }
 
-/* A destroyed vehicle has its blocked bit set. */
+/* A destroyed vehicle cannot release an actor. */
 struct s_squad_object_state
 {
 	byte unknown000[0x10a];
 	word unknown_bits : 2;
-	word blocked : 1;
+	word is_body_depleted : 1;
 	word unused_bits : 13;
 	byte unknown10c[0x346 - 0x10c];
 	short state_offset;
@@ -720,7 +718,7 @@ bool squad_can_spawn_from_vehicle(long object_index)
 {
 	bool result = true;
 	s_squad_object_state *object = ((s_squad_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	if (TEST_FIELD_BIT(object->blocked) || TEST_FIELD_BIT(((s_squad_object_extra *)((byte *)object + object->state_offset))->blocked))
+	if (TEST_FIELD_BIT(object->is_body_depleted) || TEST_FIELD_BIT(((s_squad_object_extra *)((byte *)object + object->state_offset))->blocked))
 		result = false;
 	return result;
 }
@@ -880,7 +878,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 		}
 		else
 		{
-			s_squad_definition_entry *definition = iterator->definition;
+			s_scenario_order *definition = iterator->definition;
 			if (definition)
 			{
 				long *count_slot;
@@ -1052,10 +1050,10 @@ bool squad_is_fully_mounted(long squad_index)
 
 // Returns the squad's order in the scenario, or NULL without one.
 // @retail 0x203330
-s_squad_definition_entry *squad_get_order_definition(s_squad_definition_view const *squad)
+s_scenario_order *squad_get_order_definition(s_squad_order_view const *squad)
 {
-	if (squad->definition_index != NONE)
-		return &g_scenario->orders[squad->definition_index];
+	if (squad->order_index != NONE)
+		return &g_scenario->orders[squad->order_index];
 	return NULL;
 }
 
@@ -1283,12 +1281,12 @@ PRIVATE __forceinline s_squad_datum *next_squad_record(s_squad_record_iterator *
 	return result;
 }
 
-// Clears the target of every squad whose target is the deleted object. The object is group_index, in spite of
-// the name. The reference to it is there to match the original's code.
+// Clears the target of each squad targeting the deleted object.
+// The reference matches the original's code.
 // @retail 0x205320
-void __stdcall squad_on_object_deleted(long group_index)
+void __stdcall squad_on_object_deleted(long object_index)
 {
-	long const *group_reference = &group_index;
+	long const *object_reference = &object_index;
 	s_squad_record_iterator iterator;
 	if (g_ai_shared_state->active)
 	{
@@ -1298,7 +1296,7 @@ void __stdcall squad_on_object_deleted(long group_index)
 	s_squad_datum *squad;
 	while ((squad = next_squad_record(&iterator)) != NULL)
 	{
-		if (*(long *)((byte *)squad + 0x80) == *group_reference)
+		if (*(long *)((byte *)squad + 0x80) == *object_reference)
 			squad->target_object_index = NONE;
 	}
 }
@@ -1323,58 +1321,30 @@ void squad_assign_vehicle(long squad_index, long object_index)
 	}
 }
 
-/* What an actor is created from. yaw and pitch are the way it faces, and NONE leaves a choice to the squad or
-   the character. */
-struct s_actor_position_state
-{
-	s_actor_position_state();
-	volatile long flags;
-	point3f position;
-	short output_index;
-	byte unknown12[2];
-	real yaw;
-	real pitch;
-	long spawn_flags;
-	short character_index;
-	short main_armament_index;
-	short backup_armament_index;
-	byte unknown26[2];
-	short vehicle_type_index;
-	short seat_mode;
-	short grenade_type;
-	short creature_count;
-	long unit_variant;
-	long vehicle_variant;
-	real initial_move_distance;
-	short placement_index;
-	short initial_action;
-	byte command_script_name;
-	byte unknown41[0x60 - 0x41];
-	short command_script_index;
-};
+#include "actor_lifecycle.h"
 
-PRIVATE __forceinline void reset_actor_position(s_actor_position_state *state)
+PRIVATE __forceinline void reset_actor_position(s_actor_spawn_placement *state)
 {
-	state->flags = 0;
+	state->location_name = 0;
 	state->position = *g_real_math_origin3d;
 }
 
-// Starts with an empty placement at the origin. The second pointer to the placement and the volatile flags
+// Starts with an empty placement at the origin. The second pointer to the placement and the volatile location_name
 // match the original's code.
 // @retail 0x200e60
-s_actor_position_state::s_actor_position_state() : flags(0)
+s_actor_spawn_placement::s_actor_spawn_placement() : location_name(0)
 {
-	s_actor_position_state *state = this;
+	s_actor_spawn_placement *state = this;
 	reset_actor_position(state);
 	state->output_index = NONE;
 	state->yaw = 0.0f;
 	state->pitch = 0.0f;
 	state->spawn_flags = 0;
-	state->character_index = NONE;
+	state->character_type_index = NONE;
 	state->main_armament_index = NONE;
 	state->backup_armament_index = NONE;
 	state->vehicle_type_index = NONE;
-	state->seat_mode = NONE;
+	state->vehicle_seat_mode = NONE;
 	state->grenade_type = NONE;
 	state->creature_count = 0;
 	state->unit_variant = 0;
@@ -1742,10 +1712,10 @@ void squad_board_transport_vehicles(long squad_index, long other_squad_index)
    reach (+0x50). If none qualify, uses the nearest center. Actors give up firing positions outside
    the selected areas (+0x30). */
 // @retail 0x204450
-void squad_select_target_areas(long definition_index, long squad_index)
+void squad_select_target_areas(long order_index, long squad_index)
 {
     s_squad_datum *squad = squad_get(squad_index);
-    byte *definition = g_scenario->order_data + definition_index * 0x7c;
+    byte *definition = g_scenario->order_data + order_index * 0x7c;
     point3f point;
     if (definition[0x24] & 0x10)
     {
@@ -1943,11 +1913,11 @@ void squad_update_statistics(long squad_index)
             health = object_get(actor->unit_index)->body_vitality;
             count = 1;
         }
-        else if (actor->perception_index != NONE)
+        else if (actor->swarm_index != NONE)
         {
-            byte *perception = g_swarms->data + (actor->perception_index & 0xffff) * 0x34;
-            health = (real)*(short *)(perception + 0x14) / (real)*(short *)(perception + 0x16);
-            count = *(word *)(perception + 0x14);
+            byte *swarm = g_swarms->data + (actor->swarm_index & 0xffff) * 0x34;
+            health = (real)*(short *)(swarm + 0x14) / (real)*(short *)(swarm + 0x16);
+            count = *(word *)(swarm + 0x14);
         }
         squad->unit_count += count;
         squad->swarm_creature_count += actor->swarm * count;
@@ -1956,10 +1926,10 @@ void squad_update_statistics(long squad_index)
 #pragma inline_depth(0)
         squad->combatant_count += actor_is_engaged_in_combat(iterator.actor_index) * count;
 #pragma inline_depth()
-        long tracking_index = ((s_actor_view *)actor)->prop_index;
-        if (tracking_index != NONE)
+        long prop_ref_index = ((s_actor_view *)actor)->prop_ref_index;
+        if (prop_ref_index != NONE)
         {
-            s_prop_node_view *node = prop_node_get(tracking_index);
+            s_prop_node_view *node = prop_node_get(prop_ref_index);
             if (!game_has_team_alliance(((s_actor_view *)actor)->team, prop_get(node->prop_index)->team))
                 hostile = true;
             /* The original discards this result. */
@@ -1993,15 +1963,15 @@ void squad_update_statistics(long squad_index)
     position->x *= scale;
     position->y *= scale;
     position->z *= scale;
-    short definition_index = ((s_squad_definition_view *)squad)->definition_index;
-    if (definition_index != NONE)
+    short order_index = ((s_squad_order_view *)squad)->order_index;
+    if (order_index != NONE)
     {
-        byte *definition = g_scenario->order_data + definition_index * 0x7c;
+        byte *definition = g_scenario->order_data + order_index * 0x7c;
         if ((*(dword *)(definition + 0x24) & 0x10) || ((*(dword *)(definition + 0x24) & 0x20) && *(short *)(definition + 0x4e) != NONE))
         {
             long last_update = *(long *)((byte *)squad + 0x5c);
             if (last_update == NONE || (g_game_time_globals->game_time - last_update) * g_game_time_globals->rate > 2.0f)
-                squad_select_target_areas(definition_index, squad_index);
+                squad_select_target_areas(order_index, squad_index);
         }
     }
 }
@@ -2034,7 +2004,7 @@ void squad_add_actor(long actor_index, short squad_index, bool keep_team)
                 }
                 *(short *)((byte *)squad_get((word)squad_index) + 0x7e) = g_scenario_loaded_structure;
             }
-            if (actor->active && !(((byte *)squad)[2] & 0x80))
+            if (actor->is_awake && !(((byte *)squad)[2] & 0x80))
                 squad_wake_members(squad_index);
         }
         actor->previous_squad_index = NONE;
@@ -2111,10 +2081,10 @@ void squad_update_activation(void)
                 wake |= squad_has_actor_in_clusters(squad_index, clusters, 0x200);
             if (!wake)
             {
-                short definition_index = squad->order_index;
-                if (definition_index != NONE)
+                short order_index = squad->order_index;
+                if (order_index != NONE)
                 {
-                    byte *definition = g_scenario->order_data + definition_index * 0x7c;
+                    byte *definition = g_scenario->order_data + order_index * 0x7c;
                     if (definition)
                         wake = (bool)((*(dword *)(definition + 0x24) >> 1) & 1);
                 }
@@ -2300,14 +2270,14 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
                 s_actor_datum *clump_member;
                 while ((clump_member = squad_actors_next(&iterator)) != NULL)
                 {
-                    long clump_index = clump_member->clump_object_index;
+                    long clump_index = clump_member->clump_index;
                     if (clump_index != NONE && clump_index != last_clump_index)
                     {
                         byte *clump = g_clumps->data + (clump_index & 0xffff) * 0x50;
                         *(short *)(clump + 0x26) = 0;
                         *(long *)(clump + 0x28) = 0;
-                        clump_evaluate_alertness(clump_member->clump_object_index);
-                        last_clump_index = clump_member->clump_object_index;
+                        clump_evaluate_alertness(clump_member->clump_index);
+                        last_clump_index = clump_member->clump_index;
                     }
                 }
             }
@@ -2782,13 +2752,13 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                 long location = *(short *)((byte *)placement_entry + 0x28);
                 if (location == NONE)
                     location = *(short *)((byte *)row + 0x34);
-                long actor = NONE;
+                long vehicle_index = NONE;
                 short seat = NONE;
                 if (location != NONE && placement_entry->vehicle_seat_mode != 7)
                 {
-                    // Here actor is a vehicle index. Try vehicles created in this call before making another.
-                    actor = squad_choose_vehicle_for_seat(head, (short)location, placement_entry->vehicle_seat_mode, &seat);
-                    if (actor == NONE)
+                    // Try vehicles created in this call before making another.
+                    vehicle_index = squad_choose_vehicle_for_seat(head, (short)location, placement_entry->vehicle_seat_mode, &seat);
+                    if (vehicle_index == NONE)
                     {
                         byte creation[0xc4];
                         object_placement_set_defaults(creation, *(long *)(*(byte **)(((byte *)g_scenario) + 0x7c) + location * 0x28 + 4), NONE, NULL);
@@ -2801,14 +2771,14 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                             *(long *)(creation + 0xc) = field;
                         seat = NONE;
 
-                        actor = object_new_from_placement(creation);
-                        if (actor != NONE)
+                        vehicle_index = object_new_from_placement(creation);
+                        if (vehicle_index != NONE)
                         {
-                            s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(actor);
+                            s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(vehicle_index);
                             vehicle->squad_index = squad_index;
                             vehicle->next_squad_vehicle_index = head;
                             vehicle->starting_location_name = *(long *)placement_entry;
-                            head = actor;
+                            head = vehicle_index;
                             if (!((byte *)squad)[0x76])
                             {
                                 s_unit_definition *definition = (s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
@@ -2817,19 +2787,19 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                             }
                             else
                                 vehicle->team = (signed char)squad->team_byte;
-                            simulation_object_create_entities(actor);
+                            simulation_object_create_entities(vehicle_index);
                             if (placement_entry->vehicle_seat_mode != 6)
                             {
                                 long replaced = NONE;
-                                seat = squad_find_available_seat(actor, placement_entry->vehicle_seat_mode, &replaced, NULL);
+                                seat = squad_find_available_seat(vehicle_index, placement_entry->vehicle_seat_mode, &replaced, NULL);
                                 if (seat != NONE)
-                                    actor = replaced;
+                                    vehicle_index = replaced;
                             }
                         }
                     }
-                    if (actor != NONE && (*(dword *)((byte *)row + 0x20) & 0x2000))
+                    if (vehicle_index != NONE && (*(dword *)((byte *)row + 0x20) & 0x2000))
                     {
-                        s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(actor);
+                        s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(vehicle_index);
                         dword *flags = &vehicle->state_flags;
                         *flags |= 0x1000;
                     }
@@ -2842,18 +2812,18 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                         ++*(short *)((byte *)squad + 0x24);
                         if (options)
                             actor_apply_squad_orders(spawned, (s_actor_options const *)options);
-                        if (actor != NONE && seat != NONE)
+                        if (vehicle_index != NONE && seat != NONE)
                         {
                             s_actor_view *actor_view = actor_get(spawned);
                             s_unit_request request;
                             request.type = 0x1c;
-                            request.vehicle_entry.object_index = actor;
+                            request.vehicle_entry.object_index = vehicle_index;
                             request.vehicle_entry.seat_index = seat;
                             request.vehicle_entry.skips_entry_animation = true;
                             request.vehicle_entry.forces_seat_entry = false;
                             if (unit_request_dispatch(actor_view->unit_index, &request))
                             {
-                                s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(actor);
+                                s_vehicle_record *vehicle = (s_vehicle_record *)squad_transfer_object(vehicle_index);
                                 vehicle->team = actor_view->team;
                             }
                         }

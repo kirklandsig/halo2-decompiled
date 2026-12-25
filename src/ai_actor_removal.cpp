@@ -13,7 +13,7 @@
 class c_actor_removal
 {
 public:
- void actor_remove_with_objects(bool preserve);
+ void actor_remove_with_objects(bool free_immediately);
 };
 
 /* Returns the next squad member, or NULL at the end or while the AI is off. */
@@ -29,10 +29,10 @@ PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterat
  return actor;
 }
 
-// Removes a squad's actors, or all actors when squad_index is -1. With preserve set, units are
+// Removes a squad's actors, or all actors when squad_index is -1. With free_immediately set, units are
 // freed immediately. Otherwise they are marked for deletion. Swarms are deleted in either case.
 // @retail 0x1c84a0
-void ai_remove_squad_actors(long squad_index, bool preserve)
+void ai_remove_squad_actors(long squad_index, bool free_immediately)
 {
  if (g_ai_shared_state->active)
  {
@@ -41,14 +41,14 @@ void ai_remove_squad_actors(long squad_index, bool preserve)
    s_squad_actor_iterator squad_walk;
    squad_begin_member_walk(&squad_walk, squad_index);
    while (ai_squad_actor_next(&squad_walk) != NULL)
-    ((c_actor_removal *)squad_walk.actor_index)->actor_remove_with_objects(preserve);
+    ((c_actor_removal *)squad_walk.actor_index)->actor_remove_with_objects(free_immediately);
   }
   else
   {
    s_actor_iterator actor_walk;
    actor_iterator_initialize(&actor_walk, false);
    while (actor_iterator_advance(&actor_walk))
-    ((c_actor_removal *)actor_walk.actor_index)->actor_remove_with_objects(preserve);
+    ((c_actor_removal *)actor_walk.actor_index)->actor_remove_with_objects(free_immediately);
   }
  }
 }

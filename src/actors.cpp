@@ -53,7 +53,7 @@ void *actor_iterator_advance(s_actor_iterator *iterator)
 		{
 			s_actor_datum *actor = (s_actor_datum *)iterator->actor;
 
-			if (!iterator->active_only || actor->active)
+			if (!iterator->active_only || actor->is_awake)
 			{
 				result = actor;
 				break;

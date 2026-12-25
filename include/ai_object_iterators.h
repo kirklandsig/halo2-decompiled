@@ -1,27 +1,41 @@
-/* What the ai needs to walk over the creatures of a swarm: the swarm's record, its creatures as objects, and
-   the iterator. The names call a swarm a perception. */
+/* The AI walks the creatures of a swarm through their object links. */
 
 #ifndef AI_OBJECT_ITERATORS_H
 #define AI_OBJECT_ITERATORS_H
 
 #include "base_definitions.h"
 #include "slot_handler.h"
+#include "layout_checks.h"
 
-/* The swarms (elements of 0x34 bytes, s_swarm in swarm.h). An actor that drives a swarm holds its index at
-   +0x1c. object_index below is the first creature of the swarm. */
+/* A swarm controller keeps its swarm index at +0x1c. */
 extern s_record_pool *g_swarms;
 
-struct s_perception_datum
+/* The swarm position is the average of its creatures' positions. The first creature to gather saves
+   that position in gather_position. Any creature following a different order invalidates it. */
+struct s_swarm
 {
-	byte unknown00[0x18];
-	long object_index;
-	short recent_loss_count;
-	byte unknown1e[0x34 - 0x1e];
+	byte unknown00[4];
+	long actor_index;                 /* the actor that drives the swarm */
+	point3f position;
+	short creature_count;
+	short initial_creature_count;
+	long first_creature_index;        /* the chain runs through s_object_ai_data::next_creature_index */
+	/* The death count resets when scattering ends or more than 2 seconds pass without a death. */
+	short recent_death_count;
+	byte unknown1e[2];
+	long last_death_time;             /* game time of the last death, in ticks */
+	point3f gather_position;
+	bool gather_position_valid;
+	bool spawn_slot_reference;        /* a spawn slot may still name this swarm */
+	byte unknown32[2];
 };
+CHECK_SIZE(s_swarm, 0x34);
+CHECK_OFFSET(s_swarm, first_creature_index, 0x18);
+CHECK_OFFSET(s_swarm, spawn_slot_reference, 0x31);
 
-inline s_perception_datum *perception_get(long index)
+inline s_swarm *swarm_get(long index)
 {
-	return (s_perception_datum *)(g_swarms->data + (index & 0xffff) * sizeof(s_perception_datum));
+	return (s_swarm *)(g_swarms->data + (index & 0xffff) * sizeof(s_swarm));
 }
 
 /* The object links lead to siblings and children. The swarm link is in the object's AI data. */
@@ -35,7 +49,7 @@ struct s_handler_object_view
 	byte unknown01a[0xaa - 0x1a];
 	byte type;
 	byte unknownab[0x134 - 0xab];
-	dword creature_controller_type;
+	dword unit_flags;
 	byte unknown138[0x13a - 0x138];
 	short ai_offset;
 };
@@ -45,17 +59,17 @@ inline s_handler_object_view *handler_object_get(long object_index)
 	return (s_handler_object_view *)object_get(object_index);
 }
 
-/* For a swarm controller, perception_index selects the swarm in g_swarms. */
+/* For a swarm controller, swarm_index selects the swarm in g_swarms. */
 struct s_handler_actor_view
 {
 	byte unknown000[0x1c];
-	long perception_index;
+	long swarm_index;
 	byte unknown020[0x888 - 0x20];
 };
 
-inline long actor_perception_index(long actor_index)
+inline long actor_swarm_index(long actor_index)
 {
-	return ((s_handler_actor_view *)actor_get(actor_index))->perception_index;
+	return ((s_handler_actor_view *)actor_get(actor_index))->swarm_index;
 }
 
 /* Start next_index at the first creature. Each successful call to swarm_creature_iterator_next leaves

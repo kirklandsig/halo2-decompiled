@@ -58,7 +58,7 @@ struct s_actor_combat_view
 	byte unknown01c[0x24 - 0x1c];
 	short team;
 	byte unknown026[0x7c - 0x26];
-	long clump_object_index;
+	long clump_index;
 	byte unknown080[0x86 - 0x80];
 	short alert_state;
 	byte unknown088[0x223 - 0x88];
@@ -75,7 +75,7 @@ struct s_actor_combat_view
 	byte unknown268[0x26c - 0x268];
 	long vehicle_index;
 	byte unknown270[0x338 - 0x270];
-	long prop_index;
+	long prop_ref_index;
 	byte unknown33c[0x488 - 0x33c];
 	bool wants_to_fire;
 	bool allows_scatter_fire;
@@ -101,7 +101,7 @@ struct s_actor_combat_view
 	word weapon_status_flags;
 	short state;
 	short timer;
-	short fire_delay_ticks;
+	short firing_delay_ticks;
 	short shot_delay;
 	short blocked_ticks;
 	short special_cooldown;
@@ -119,7 +119,7 @@ struct s_actor_combat_view
 	short target_type;
 	union
 	{
-		long prop_reference;
+		long target_prop_ref_index;
 		s_path_node_position point;
 	} target;
 	long target_ticks;
@@ -325,8 +325,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (actor->timer > 0)
 		actor->timer--;
-	if (actor->fire_delay_ticks > 0)
-		actor->fire_delay_ticks--;
+	if (actor->firing_delay_ticks > 0)
+		actor->firing_delay_ticks--;
 	if (actor->shot_delay > 0)
 		actor->shot_delay--;
 	if (actor->special_cooldown > 0)
@@ -352,20 +352,20 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			if (actor->has_point_target)
 				target_type = 2;
-			else if (actor->prop_index != NONE)
+			else if (actor->prop_ref_index != NONE)
 				target_type = 1;
 		}
 		if (target_type != actor->target_type)
 			target_changed = true;
 		else if (target_type == 1)
-			target_changed = actor->prop_index != actor->target.prop_reference;
+			target_changed = actor->prop_ref_index != actor->target.target_prop_ref_index;
 		else if (target_type == 2)
 			target_changed = path_point_distance_squared(&actor->target.point, &actor->requested_target_point) > 0.25f;
 		if (target_changed)
 			actor->target_ticks = 0;
 		actor->target_type = target_type;
 		if (target_type == 1)
-			actor->target.prop_reference = actor->prop_index;
+			actor->target.target_prop_ref_index = actor->prop_ref_index;
 		else if (target_type == 2)
 			actor->target.point = actor->requested_target_point;
 	}
@@ -382,7 +382,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			if (actor_request_grenade_throw(actor_index))
 			{
 				ai_dialogue_request_actor_line(0x1c, actor_index, NULL, NONE, NONE);
-				clump_record_grenade_throw(actor->clump_object_index);
+				clump_record_grenade_throw(actor->clump_index);
 				actor->grenade_attempt_ticks = 0;
 				fire = false;
 			}
@@ -453,13 +453,13 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 				if (actor->target_type == 1)
 				{
-					long prop_index = actor->target.prop_reference;
-					s_prop_datum *prop = prop_ref_get(prop_index);
+					long prop_ref_index = actor->target.target_prop_ref_index;
+					s_prop_datum *prop = prop_ref_get(prop_ref_index);
 					s_actor_object_observation *target_state = prop_state_get_from_ref(prop);
 					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
 
 					actor->target_distance = prop->distance;
-					actor_get_prop_aim_point(actor_index, prop_index, &aim_position, &actor->aim_position);
+					actor_get_prop_aim_point(actor_index, prop_ref_index, &aim_position, &actor->aim_position);
 					tracked = true;
 					if (target_view)
 						actor->visibility = target_view->visibility;
@@ -491,7 +491,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->target_type = 0;
 				}
 			}
-			if (actor->target_type != 0 && !actor->is_target_cluster_inactive && (actor->is_fire_forced || actor->fire_delay_ticks <= 0) &&
+			if (actor->target_type != 0 && !actor->is_target_cluster_inactive && (actor->is_fire_forced || actor->firing_delay_ticks <= 0) &&
 				!actor_has_uninterruptible_animation(actor_index) && (actor->is_fire_forced || !actor->is_airborne || actor->is_flying) &&
 				!actor->is_target_submerged && !actor->is_submerged && actor->aiming &&
 				(actor->has_point_target || (actor_is_aiming_at_target(actor_index) && actor_is_looking_at_target(actor_index))))
@@ -656,7 +656,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == 1)
 			{
-				s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref_get(actor->target.prop_reference));
+				s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref_get(actor->target.target_prop_ref_index));
 
 				excluded_object = target_state->excluded_object_index;
 				real tracking = game_get_campaign_modifier(0xf) + values.tracking_fraction;
@@ -668,7 +668,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					vector3f change;
 
 					path_point_get_world_position(&actor->aim_base, &base);
-					actor_get_prop_aim_point(actor_index, actor->target.prop_reference, &position, NULL);
+					actor_get_prop_aim_point(actor_index, actor->target.target_prop_ref_index, &position, NULL);
 					vector3d_from_points3d(&base, &position, &change);
 					point_offset_along_vector(&actor->aim_point_base, &change, values.tracking_fraction, &actor->aim_point_base);
 				}

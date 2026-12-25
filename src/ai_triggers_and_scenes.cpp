@@ -251,7 +251,7 @@ struct s_ai_order_transition_list
 struct s_scenario_ai_order_table
 {
 	byte unknown00[0x244];
-	s_ai_order_transition_list *definitions;
+	s_ai_order_transition_list *orders;
 };
 
 // The last matching transition supplies the order and delay in ticks. Its dialogue value becomes
@@ -260,7 +260,7 @@ struct s_scenario_ai_order_table
 // @retail 0x290cd0
 short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
 {
-	s_ai_order_transition_list *definition = &((s_scenario_ai_order_table *)g_scenario)->definitions[index];
+	s_ai_order_transition_list *definition = &((s_scenario_ai_order_table *)g_scenario)->orders[index];
 	long result = NONE;
 	for (short i = 0; i < definition->count; i++)
 	{

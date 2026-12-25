@@ -18,8 +18,8 @@ struct s_ai_assault_state_view
 	bool was_target_seen;
 };
 
-short g_actor_behavior_group_assault_done = -1;
-short g_actor_behavior_group_assault_continue = -2;
+short g_actor_assault_and_release_done = -1;
+short g_actor_assault_and_release_continue = -2;
 
 short __stdcall actor_behavior_group_assault_priority(long actor_index);
 short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool active);
@@ -49,7 +49,7 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 {
 	short result = 0;
 
-	if (((s_ai_assault_state_view *)g_ai_assault_state)->phase == 1 && actor_get(actor_index)->prop_index != NONE)
+	if (((s_ai_assault_state_view *)g_ai_assault_state)->phase == 1 && actor_get(actor_index)->prop_ref_index != NONE)
 	{
 		result = 3;
 	}
@@ -60,11 +60,11 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 // @retail 0x2570b0
 short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	short result = g_actor_behavior_group_assault_done;
+	short result = g_actor_assault_and_release_done;
 
-	if (((s_ai_assault_state_view *)g_ai_assault_state)->phase == 1 && actor_get(actor_index)->prop_index != NONE)
+	if (((s_ai_assault_state_view *)g_ai_assault_state)->phase == 1 && actor_get(actor_index)->prop_ref_index != NONE)
 	{
-		result = g_actor_behavior_group_assault_continue;
+		result = g_actor_assault_and_release_continue;
 	}
 	return result;
 }
@@ -76,9 +76,9 @@ short __stdcall actor_behavior_group_assault_choose(long actor_index, short leve
 	s_actor_view *actor = actor_get(actor_index);
 	short result = actor_behavior_choose_prioritized(actor_index, level, active);
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_datum *prop = prop_ref_get(actor->prop_index);
+		s_prop_datum *prop = prop_ref_get(actor->prop_ref_index);
 		if (prop->state >= 1 && prop->state <= 2)
 		{
 			((s_ai_assault_state_view *)g_ai_assault_state)->was_target_seen = true;

@@ -5,9 +5,9 @@
 
 struct s_path_node_position;
 
-/* The throw starts at the actor's eye position. */
+/* The throw starts at the actor's head. */
 bool __stdcall actor_prepare_grenade_throw(
-	s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle,
+	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle,
 	bool tracks_target);
 
 #endif

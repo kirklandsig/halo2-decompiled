@@ -1,5 +1,5 @@
-#ifndef PARTICLE_DIRECTION_CELLS_H
-#define PARTICLE_DIRECTION_CELLS_H
+#ifndef LEVEL_WIND_H
+#define LEVEL_WIND_H
 // The state of the wind in a level: one cell for each wind source of the level, whose direction and strength
 // wander a little with each update, and the noise that is added when the wind is sampled at a position.
 
@@ -10,7 +10,7 @@
 /* One wind source. strength_fraction goes from 0 to 1 and the two variations from -1 to 1; each takes a
    small random step at each update. interpolation is the strength between the minimum and maximum of the
    source's tag. The direction vector includes both this strength and the source's scale. */
-struct s_cell
+struct s_wind_cell
 {
 	byte active;
 	byte unknown01[3];
@@ -23,29 +23,29 @@ struct s_cell
 
 /* The noise table holds three bands of eight rows with eight samples each. tick counts the updates and moves
    the place in the table that is read. */
-struct s_cell_field_globals
+struct s_wind_field
 {
 	vector3f noise[24][8];
 	short cell_count;
-	s_cell cells[32];
+	s_wind_cell cells[32];
 	long tick;
 };
 
-CHECK_SIZE(s_cell_field_globals, 0xd08);
+CHECK_SIZE(s_wind_field, 0xd08);
 
-/* particle_direction_cells_initialize_for_new_map clears all of it at once. */
-struct s_particle_direction_cell_state
+/* level_wind_start_map clears all of it at once. */
+struct s_level_wind_state
 {
 	bool initialized;
-	s_cell_field_globals cell_field;
+	s_wind_field cell_field;
 };
 
-CHECK_OFFSET(s_cell_field_globals, cell_count, 0x900);
-CHECK_OFFSET(s_cell_field_globals, cells, 0x904);
-CHECK_OFFSET(s_cell_field_globals, tick, 0xd04);
-CHECK_OFFSET(s_particle_direction_cell_state, cell_field, 4);
-CHECK_SIZE(s_particle_direction_cell_state, 0xd0c);
+CHECK_OFFSET(s_wind_field, cell_count, 0x900);
+CHECK_OFFSET(s_wind_field, cells, 0x904);
+CHECK_OFFSET(s_wind_field, tick, 0xd04);
+CHECK_OFFSET(s_level_wind_state, cell_field, 4);
+CHECK_SIZE(s_level_wind_state, 0xd0c);
 
-extern s_particle_direction_cell_state g_particle_direction_cells;
+extern s_level_wind_state g_level_wind;
 
 #endif

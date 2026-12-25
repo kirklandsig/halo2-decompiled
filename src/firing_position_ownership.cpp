@@ -39,11 +39,11 @@ struct s_scenario_firing_zones
 	s_firing_position_zone *blocks;
 };
 
-// Stops the supplied owner before claiming the position. With unknown3 the actor drops the claim if it
+// Stops the supplied owner before claiming the position. With set_movement_goal the actor drops the claim if it
 // cannot set a goal of type 6 for a perch, 4 for standing or 5 for flight. Passing g_firing_position_none
 // makes the actor hold its place and release its claim without recording it in the history.
 // @retail 0x2626b0
-s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool unknown2, bool unknown3)
+s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool has_valid_search_path, bool set_movement_goal)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
@@ -66,11 +66,11 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	if (!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 	{
 		actor_claim_firing_position(actor_index, reference);
-		actor->can_reuse_firing_position = !unknown2;
+		actor->can_reuse_firing_position = !has_valid_search_path;
 		actor->has_evaded = false;
 	}
 
-	if (unknown3)
+	if (set_movement_goal)
 	{
 		s_firing_position_definition_view *result = firing_position_resolve_reference(reference);
 		bool started;
@@ -78,11 +78,11 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		if (result)
 		{
 			if (result->flags & 0x20)
-				started = actor_set_firing_position_goal(actor_index, 6, reference, unknown2 ? scratch : NULL, false);
+				started = actor_set_firing_position_goal(actor_index, 6, reference, has_valid_search_path ? scratch : NULL, false);
 			else if (!(result->flags & 0x40))
-				started = actor_set_firing_position_goal(actor_index, 5, reference, unknown2 ? scratch : NULL, true);
+				started = actor_set_firing_position_goal(actor_index, 5, reference, has_valid_search_path ? scratch : NULL, true);
 			else
-				started = actor_set_firing_position_goal(actor_index, 4, reference, unknown2 ? scratch : NULL, false);
+				started = actor_set_firing_position_goal(actor_index, 4, reference, has_valid_search_path ? scratch : NULL, false);
 
 			if (started)
 				return actor->claimed_firing_position;
@@ -94,10 +94,9 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	return actor->claimed_firing_position;
 }
 
-// Puts a position in place of the oldest of the four that the actor remembers. unknown is kept as the mark of
-// the entry. For a position that is there already, false clears the mark and true changes nothing.
+// Replaces the oldest of four entries. An existing mark can be cleared, but never set again in place.
 // @retail 0x262800
-void actor_remember_firing_position(long actor_index, s_reference reference, bool unknown)
+void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {
 	if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
@@ -111,8 +110,8 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 			if (REFERENCE_EQUAL(reference, entries[i].reference))
 			{
 				not_found = false;
-				if (!unknown)
-					entries[i].is_marked = unknown;
+				if (!is_marked)
+					entries[i].is_marked = is_marked;
 			}
 			i++;
 		}
@@ -121,7 +120,7 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 		if (not_found)
 		{
 			actor->position_history_index = (actor->position_history_index + 1) % 4;
-			entries[actor->position_history_index].is_marked = unknown;
+			entries[actor->position_history_index].is_marked = is_marked;
 			entries[actor->position_history_index].reference = reference;
 		}
 	}

@@ -544,7 +544,7 @@ struct s_actor_joint_target
 	long partner_or_object_index;
 	union
 	{
-		long prop_index;
+		long prop_ref_index;
 		point3f point;
 	};
 	short sighting_type;
@@ -561,26 +561,15 @@ struct s_actor_joint_state
 	byte unknown98[0xbc - 0x98];
 };
 
-/* a clump of actors (an element of g_clumps), linked through next_index in s_actor_view */
-struct s_actor_clump
-{
-	byte unknown00[0x10];
-	short member_count;
-	byte unknown12[0x18 - 0x12];
-	long first_actor_index;
-	byte unknown1c[0xa];
-	short state;
-	byte unknown28[0x50 - 0x28];
-};
-
-inline s_actor_joint_state *element_502424_get(long index)
+#include "ai_clumps.h"
+inline s_actor_joint_state *joint_state_get(long index)
 {
 	return (s_actor_joint_state *)(g_joint_states->data + (index & 0xffff) * sizeof(s_actor_joint_state));
 }
 
-inline s_actor_clump *element_502420_get(long index)
+inline s_clump *clump_get_by_index(long index)
 {
-	return (s_actor_clump *)(g_clumps->data + (index & 0xffff) * sizeof(s_actor_clump));
+	return (s_clump *)(g_clumps->data + (index & 0xffff) * sizeof(s_clump));
 }
 
 inline s_prop_node_view *prop_node_get(long index)
@@ -610,14 +599,14 @@ inline s_actor_view *actor_get(long actor_index)
 }
 
 /* walks the actors of a clump: next_index starts as the clump's first_actor_index, and index is the actor
-   that element_502420_member_next returned last */
+   that clump_next_member returned last */
 struct s_clump_member_iterator
 {
 	long index;
 	long next_index;
 };
 
-inline s_actor_view *element_502420_member_next(s_clump_member_iterator *iterator)
+inline s_actor_view *clump_next_member(s_clump_member_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -646,6 +635,6 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = 0;
 }
 
-bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real distance, bool unknown);
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through);
 
 #endif

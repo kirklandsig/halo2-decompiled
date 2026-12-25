@@ -72,7 +72,7 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		if (swarm_actor_index != NONE)
 		{
 			s_actor_view *actor = actor_get(swarm_actor_index);
-			if (actor->receives_updates || actor->deactivation_time == NONE)
+			if (actor->is_awake || actor->deactivation_time == NONE)
 				continue;
 		}
 		deleted_creature_count += swarm->creature_count;

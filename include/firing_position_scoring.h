@@ -95,8 +95,8 @@ struct s_firing_position_candidate
    The scoring rules use one bit per search type. Types 0 to 3 are combat, retreat, cover and inspection.
    Type 4 seeks a position in the squad's area, 5 searches or follows a leader, 6 avoids a hazard,
    7 repositions the actor and 8 finds a position after a search.
-   range08 and range18 set the minimum and upper distances for travel scoring. The actual travel limit
-   defaults to range18. range0c and range10 set the minimum and preferred distances to the target.
+   minimum_travel_distance and travel_score_range set the minimum and upper distances for travel scoring. The actual travel limit
+   defaults to travel_score_range. minimum_target_distance and preferred_target_distance set the minimum and preferred distances to the target.
    These fields share storage with the search settings.
    spheres are places to keep away from.
    firing_line_count counts lines of fire from other actors in the group (type 0) and nonhostile players
@@ -113,7 +113,7 @@ struct s_firing_position_search_context
 		{
 			bool checks_visited_areas;
 			byte unknown05[3];
-			long search_prop_index;
+			long search_prop_ref_index;
 			byte unknown0c[4];
 			bool allows_visible_points;
 			bool is_following_leader;
@@ -125,24 +125,23 @@ struct s_firing_position_search_context
 		struct
 		{
 			byte unknown04_[4];
-			real range08;
-			real range0c;
-			real range10;
+			real minimum_travel_distance;
+			real minimum_target_distance;
+			real preferred_target_distance;
 			byte unknown14_[4];
-			real range18;
 		};
 	};
 	byte unknown1c[0x51 - 0x1c];
-	bool checks_hazards;
+	bool checks_hazard_clearance;
 	byte unknown52[2];
-	bool uses_target_path_direction;
-	bool uses_direct_target_direction;
+	bool needs_target_path_direction;
+	bool needs_direct_target_direction;
 	bool uses_flight_paths;
 	byte requires_perch;
-	bool flies_to_nonlanding_points;
+	bool can_fly_without_landing;
 	byte allows_perches;
-	bool flies_to_perches;
-	bool favors_forward_movement;
+	bool checks_perch_flight;
+	bool prefers_forward_positions;
 	bool requires_forward_approach;
 	byte unknown5d[3];
 	real forward_score_weight;
@@ -178,7 +177,7 @@ struct s_firing_position_search_context
 	bool has_preferred_direction;
 	byte unknown669[3];
 	vector3f preferred_direction;
-	real minimum_target_distance;
+	real character_minimum_range;
 	bool can_stop;
 	byte unknown67d[3];
 	real remaining_score_bonus;
@@ -191,7 +190,7 @@ struct s_firing_position_search_context
 	bool has_preferred_position;
 	byte unknown693;
 	long preferred_reference;
-	bool scores_position_flags;
+	bool uses_flag_bonus;
 	byte unknown699;
 	short preferred_flags;
 	byte unknown69c[0x6a0 - 0x69c];
@@ -205,15 +204,13 @@ long __stdcall firing_position_hash_owner_key(long key);
 
 bool __stdcall firing_position_is_same_key(long a, long b);
 
-/* Applies the first table of rules. a is the actor, b the number of candidates and position the first of
-   them. */
+/* Applies the first table of rules to the candidate array. */
 void __fastcall firing_position_score_candidates(
-	long a, short b, s_firing_position_search_context *context, s_firing_position_candidate *position);
+	long actor_index, short candidate_count, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
-/* Applies the second table of rules to one candidate, up to the first rule that rejects it. a is the
-   actor. */
+/* Applies the second table to one candidate until a rule rejects it. */
 bool __fastcall firing_position_finalize_candidate(
-	long a, s_firing_position_search_context *context, s_firing_position_candidate *position);
+	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
 /* The order for sorting: true when candidate a comes after b. Valid ones come first, then those without a
    flag, then those with the higher score. a and b are indices in g_firing_position_candidate_table. */

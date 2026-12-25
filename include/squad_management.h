@@ -8,8 +8,8 @@
 #include "base_definitions.h"
 
 struct s_squad_iterator;
-struct s_squad_definition_entry;
-struct s_squad_definition_view;
+struct s_scenario_order;
+struct s_squad_order_view;
 
 /* Empties both pools, creates the squads and groups that the scenario defines and links them into their
    hierarchy. */
@@ -22,9 +22,8 @@ void __fastcall squad_storage_initialize(void);
    firing distance (+0x71c) unless the hit object shares the target's root. */
 void __fastcall actor_on_projectile_impact(long object_index, long target_index);
 
-/* Blends the actor's unit into one of the 13 animation channels for dialogue over half a second. value is
-   the time in ticks that the animation goes on for. */
-void __fastcall actor_blend_dialogue_animation(long actor_index, short channel, short value);
+/* Blends the unit into one of 13 dialogue channels over half a second. */
+void __fastcall actor_blend_dialogue_animation(long actor_index, short channel, short duration_ticks);
 
 /* Searches the order's areas or, without an order, the squad's scenario areas. */
 void __fastcall squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode);
@@ -53,7 +52,7 @@ bool __fastcall squad_is_in_position(long squad_index);
 bool __fastcall squad_is_fully_mounted(long squad_index);
 
 /* Returns the squad's order in the scenario, or NULL without one. */
-s_squad_definition_entry *__fastcall squad_get_order_definition(s_squad_definition_view const *squad);
+s_scenario_order *__fastcall squad_get_order_definition(s_squad_order_view const *squad);
 
 /* Takes the actor out of its squad and marks the squad for new statistics. keep_count leaves the squad's
    count of actors as it is. */
@@ -66,7 +65,7 @@ void __fastcall actor_add_to_unassigned_list(long actor_index);
 void __fastcall actor_remove_from_unassigned_list(long actor_index);
 
 bool __fastcall squad_is_in_group(long squad_index, long group_index);
-void __stdcall squad_on_object_deleted(long group_index);
+void __stdcall squad_on_object_deleted(long object_index);
 
 /* Moves a vehicle from the list of its squad to that of another, or of none for NONE. An index without its
    high word gets it from the squad's record. */

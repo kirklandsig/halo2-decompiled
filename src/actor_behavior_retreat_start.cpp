@@ -38,9 +38,9 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->threat_prop_index != NONE)
+	if (actor->threat_prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop = prop_node_get(actor->threat_prop_index);
+		s_prop_node_view *prop = prop_node_get(actor->threat_prop_ref_index);
 		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visibility > 0)
 			result = 3;
 	}
@@ -58,13 +58,13 @@ bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 	bool result = false;
 
 	actor->uses_search_areas = false;
-	if (actor->threat_prop_index != NONE || state->actor_index != NONE)
+	if (actor->threat_prop_ref_index != NONE || state->actor_index != NONE)
 	{
 		result = true;
 		state->reference = g_firing_position_none;
 		if (!state->is_initialized)
 		{
-			state->actor_index = ((s_retreat_threat_prop *)g_props->data)[prop_node_get(actor->threat_prop_index)->prop_index & 0xffff].actor_index;
+			state->actor_index = ((s_retreat_threat_prop *)g_props->data)[prop_node_get(actor->threat_prop_ref_index)->prop_index & 0xffff].actor_index;
 			state->minimum_retreat_ticks = 0;
 			state->is_initialized = true;
 		}

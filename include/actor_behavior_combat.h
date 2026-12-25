@@ -11,7 +11,7 @@ struct s_slot_handler_2;
 /* Returns 0 for a clear line and 4 for a blocked one, except that a hit in the first unit of a line at
    least one unit long scores 2. */
 short __fastcall actor_rate_line_of_fire(
-	long actor_index, long prop_index, point3f const *firing_position, long aim_mode);
+	long actor_index, long prop_ref_index, point3f const *firing_position, long aim_mode);
 
 extern s_slot_handler_1 g_actor_behavior_combat;
 extern s_slot_handler_2 g_actor_behavior_ranged_attack;

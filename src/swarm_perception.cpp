@@ -27,7 +27,7 @@ struct s_swarm_observer_context
 __forceinline s_swarm_perception_member *swarm_get_perception_member(s_handler_object_view *object)
 {
 	s_swarm_perception_member *member;
-	if (!object->creature_controller_type)
+	if (!object->unit_flags)
 		member = (s_swarm_perception_member *)((byte *)object + object->ai_offset);
 	else
 		member = NULL;
@@ -43,7 +43,7 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
 		s_swarm_perception_member *member;
-		if (!object->creature_controller_type && (member = (s_swarm_perception_member *)((byte *)object + object->ai_offset)) != NULL)
+		if (!object->unit_flags && (member = (s_swarm_perception_member *)((byte *)object + object->ai_offset)) != NULL)
 			iterator->next_index = member->next_creature_index;
 		else
 			iterator->next_index = NONE;
@@ -57,10 +57,10 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_actor_object_sample *sample)
 {
 	s_ai_object_iterator iterator;
-	s_perception_datum *volatile swarm = perception_get(swarm_handle);
+	s_swarm *volatile swarm = swarm_get(swarm_handle);
 	real nearest_distance_squared = 3.4028234663852886e+38f;
 	bool result = false;
-	iterator.next_index = perception_get(swarm_handle)->object_index;
+	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	dword nearest_index = NONE;
 	s_handler_object_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
@@ -103,7 +103,7 @@ long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context c
 {
 	long chosen_index = NONE;
 	s_ai_object_iterator iterator;
-	iterator.next_index = perception_get(swarm_handle)->object_index;
+	iterator.next_index = swarm_get(swarm_handle)->first_creature_index;
 	real chosen_distance_squared = 3.4028234663852886e+38f;
 	s_handler_object_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)

@@ -15,7 +15,7 @@
 #include "object_iterator.h"
 #include "matrix_products.h"
 #include "path_point_positions.h"
-#include "particle_direction_cells.h"
+#include "level_wind.h"
 #include "game_time_delay.h"
 #include "vector_magnitudes.h"
 #include "vector_angles.h"
@@ -45,7 +45,7 @@
 #include "actor_behavior_x87.h"
 #include "aim_assist_and_behavior_choice.h"
 #include "unit_spoken_lines.h"
-#include "actor_character_variants.h"
+#include "actor_styles.h"
 #include "game_allegiances.h"
 #include "actor_behavior_vehicle_enter.h"
 #include "actor_leader_types.h"
@@ -141,7 +141,7 @@ struct s_audio_object_state
 {
 	byte unknown000[0x10a];
 	byte unused0 : 2;
-	byte blocked : 1;
+	byte is_body_depleted : 1;
 	byte unused1 : 5;
 };
 
@@ -150,7 +150,7 @@ struct s_vocalization_unit_flags
 {
 	byte unknown000[0x10a];
 	word unused0 : 2;
-	word blocked : 1;
+	word is_body_depleted : 1;
 	word unused1 : 13;
 };
 
@@ -176,7 +176,7 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 		{
 			s_unit_record *object = UNIT_RECORD_AT(*(long *)(record + 4));
 			result = true;
-			if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)object)->blocked))
+			if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)object)->is_body_depleted))
 			{
 				result = false;
 			}
@@ -207,7 +207,7 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 							case 198:
 								{
 									s_vocalization_unit_flags *target = (s_vocalization_unit_flags *)object_try_get(*(long *)(record + 0x28), NONE);
-									if (!target || TEST_FIELD_BIT(target->blocked))
+									if (!target || TEST_FIELD_BIT(target->is_body_depleted))
 										result = false;
 								}
 								break;
@@ -999,7 +999,7 @@ void machine_portals_assign_references(void)
 }
 
 /* A level wind source is inactive when tag_index is NONE. */
-struct s_cell_source
+struct s_wind_source
 {
 	byte unknown00[0x50];
 	long tag_index;
@@ -1008,8 +1008,8 @@ struct s_cell_source
 	byte unknown64[0x88 - 0x64];
 };
 
-/* The part of the wind tag that particle_direction_cells_update reads. The angles are in radians. */
-struct s_cell_tag
+/* The part of the wind tag that level_wind_update reads. The angles are in radians. */
+struct s_wind_strength_settings
 {
 	real minimum_strength;
 	real maximum_strength;
@@ -1017,17 +1017,17 @@ struct s_cell_tag
 	real vertical_angle_span;
 };
 
-struct s_cell_globals
+struct s_level_wind_sources
 {
 	byte unknown00[0x84];
 	long count;
-	s_cell_source *sources;
+	s_wind_source *sources;
 };
 
-void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time);
+void level_wind_sample_noise(vector3f *out, real const *position, real scale, real time);
 
 /* These fields of the wind tag control noise and damping. */
-struct s_cell_effect_tag
+struct s_wind_noise_settings
 {
 	real unknown00[4];
 	real noise_scale;
@@ -1038,22 +1038,22 @@ struct s_cell_effect_tag
 // Gets the wind of a source at a position: its direction mixed with noise. Bit 0 of flags keeps the direction
 // at full strength under the noise, bit 1 applies the tag's damping. A source that is not active gives zero.
 // @retail 0x211b70
-void particle_direction_sample_cell(short index, real const *position, byte flags, vector3f *out)
+void level_wind_sample_cell(short index, real const *position, byte flags, vector3f *out)
 {
 	byte const *flags_reference = &flags;
 	byte mode = *flags_reference;
-	if (index >= 0 && index < g_particle_direction_cells.cell_field.cell_count)
+	if (index >= 0 && index < g_level_wind.cell_field.cell_count)
 	{
-		s_cell *cell = &g_particle_direction_cells.cell_field.cells[index];
+		s_wind_cell *cell = &g_level_wind.cell_field.cells[index];
 		if (cell->active)
 		{
-			s_cell_globals *globals = (s_cell_globals *)g_loaded_level_section;
-			s_cell_effect_tag *tag = (s_cell_effect_tag *)g_tag_instances[globals->sources[index].tag_index & 0xffff].bytes;
+			s_level_wind_sources *globals = (s_level_wind_sources *)g_loaded_level_section;
+			s_wind_noise_settings *tag = (s_wind_noise_settings *)g_tag_instances[globals->sources[index].tag_index & 0xffff].bytes;
 			real noise_scale = 0.0f;
 			if (!(mode & 1))
 				noise_scale = tag->noise_scale;
 			vector3f noise;
-			particle_direction_sample_noise(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_period);
+			level_wind_sample_noise(&noise, position, tag->noise_scale * cell->interpolation, tag->noise_period);
 			out->i = cell->direction.i * (1.0f - noise_scale) + noise.i;
 			out->j = cell->direction.j * (1.0f - noise_scale) + noise.j;
 			out->k = cell->direction.k * (1.0f - noise_scale) + noise.k;
@@ -1074,7 +1074,7 @@ void particle_direction_sample_cell(short index, real const *position, byte flag
 // Gets the wind at a position from the source that belongs to the cluster of its location. The result is
 // always false.
 // @retail 0x211b30
-bool particle_direction_sample_location(byte const *location, real const *position, byte flags, vector3f *out)
+bool level_wind_sample_location(byte const *location, real const *position, byte flags, vector3f *out)
 {
 	short index = NONE;
 	short cluster = *(short const *)(location + 4);
@@ -1083,7 +1083,7 @@ bool particle_direction_sample_location(byte const *location, real const *positi
 		byte *clusters = *(byte **)((byte *)g_loaded_level_section + 0xa0);
 		index = (word)*(short *)(clusters + cluster * 0xb0 + 0x76);
 	}
-	particle_direction_sample_cell((short)index, position, flags, out);
+	level_wind_sample_cell((short)index, position, flags, out);
 	return false;
 }
 
@@ -1100,21 +1100,21 @@ static inline real pin_real(real x, real lower, real upper)
 // Advances the wind by one update: moves the noise on and lets the strength, yaw and pitch of each source
 // wander by a small random step within the limits of its tag.
 // @retail 0x2118c0
-void particle_direction_cells_update(void)
+void level_wind_update(void)
 {
-	s_cell_globals *globals = (s_cell_globals *)g_loaded_level_section;
+	s_level_wind_sources *globals = (s_level_wind_sources *)g_loaded_level_section;
 	short i;
 
-	g_particle_direction_cells.cell_field.tick++;
+	g_level_wind.cell_field.tick++;
 
 	for (i = 0; i < globals->count; i++)
 	{
-		s_cell_source *source = &globals->sources[i];
-		s_cell *cell = &g_particle_direction_cells.cell_field.cells[i];
+		s_wind_source *source = &globals->sources[i];
+		s_wind_cell *cell = &g_level_wind.cell_field.cells[i];
 
 		if (source->tag_index != NONE)
 		{
-			s_cell_tag *tag = (s_cell_tag *)g_tag_instances[source->tag_index & 0xffff].bytes;
+			s_wind_strength_settings *tag = (s_wind_strength_settings *)g_tag_instances[source->tag_index & 0xffff].bytes;
 			vector3f const &direction = source->direction;
 			vector2f angles;
 			real scale;
@@ -1148,14 +1148,14 @@ void particle_direction_cells_update(void)
 		}
 	}
 
-	g_particle_direction_cells.cell_field.cell_count = (short)globals->count;
+	g_level_wind.cell_field.cell_count = (short)globals->count;
 }
 
 /* Each of three noise bands has eight rows of eight samples. Sample 0 is a random direction. Samples 1 to 7
    follow a cubic curve through the first samples of the previous, current and next two rows, wrapping
    within the band. */
 // @retail 0x211cc0
-void particle_direction_initialize_noise(void)
+void level_wind_initialize_noise(void)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
 	short k = 0;
@@ -1169,7 +1169,7 @@ void particle_direction_initialize_noise(void)
 		do
 		{
 			*seed = *seed * 0x19660d + 0x3c6ef35f;
-			g_particle_direction_cells.cell_field.noise[b * 8 + k][0] = g_random_unit_vector_table[(short)(((*seed >> 16) * 0x402) >> 16)];
+			g_level_wind.cell_field.noise[b * 8 + k][0] = g_random_unit_vector_table[(short)(((*seed >> 16) * 0x402) >> 16)];
 			b++;
 		}
 		while (b < 3);
@@ -1211,11 +1211,11 @@ void particle_direction_initialize_noise(void)
 				knot_row = w0;
 				knot_row += row;
 
-				vector3f *p3 = g_particle_direction_cells.cell_field.noise[row3];
-				vector3f *p2 = g_particle_direction_cells.cell_field.noise[row2];
-				vector3f *p1 = &g_particle_direction_cells.cell_field.noise[b * 8 + k][0];
-				vector3f *p0 = g_particle_direction_cells.cell_field.noise[knot_row];
-				vector3f *out = &g_particle_direction_cells.cell_field.noise[b * 8 + k][m];
+				vector3f *p3 = g_level_wind.cell_field.noise[row3];
+				vector3f *p2 = g_level_wind.cell_field.noise[row2];
+				vector3f *p1 = &g_level_wind.cell_field.noise[b * 8 + k][0];
+				vector3f *p0 = g_level_wind.cell_field.noise[knot_row];
+				vector3f *out = &g_level_wind.cell_field.noise[b * 8 + k][m];
 				real ta = t - (previous + 2.0f);
 				real tb = t - (previous + 1.0f);
 				real tc = t - previous;
@@ -1255,7 +1255,7 @@ void particle_direction_initialize_noise(void)
    band's frequency, time and one coordinate of the position choose the vector. Adding 2 to the power of 23
    to the absolute value puts the low six bits of the rounded sample number in the index for that band. */
 // @retail 0x211fd0
-void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time)
+void level_wind_sample_noise(vector3f *out, real const *position, real scale, real time)
 {
 	real frequencies[3] = { 0.1f, 0.2f, 0.07f };
 	short i;
@@ -1265,16 +1265,16 @@ void particle_direction_sample_noise(vector3f *out, real const *position, real s
 
 	for (i = 0; i < 3; i++)
 	{
-		real value = ((real)g_particle_direction_cells.cell_field.tick * frequencies[i] * time + position[i]) * 8.0f;
+		real value = ((real)g_level_wind.cell_field.tick * frequencies[i] * time + position[i]) * 8.0f;
 		short index;
 
 		*(dword *)&value &= 0x7fffffff;
 		value += 8388608.0f;
 		index = *(dword *)&value & 0x3f;
 
-		out->i += g_particle_direction_cells.cell_field.noise[i * 8][index].i;
-		out->j += g_particle_direction_cells.cell_field.noise[i * 8][index].j;
-		out->k += g_particle_direction_cells.cell_field.noise[i * 8][index].k;
+		out->i += g_level_wind.cell_field.noise[i * 8][index].i;
+		out->j += g_level_wind.cell_field.noise[i * 8][index].j;
+		out->k += g_level_wind.cell_field.noise[i * 8][index].k;
 	}
 
 	out->i *= scale;
@@ -1789,7 +1789,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
             }
             if (record && actor)
             {
-                actor->fire_delay_ticks = *(short *)(record + 0x1c) / 2;
+                actor->fire_inhibit_ticks = *(short *)(record + 0x1c) / 2;
                 short channel = *(short *)(definition + 0x40);
                 if (channel > 0)
                     actor_blend_dialogue_animation(object->actor_index, channel - 1,
@@ -1822,7 +1822,7 @@ PRIVATE __forceinline bool audio_target_is_current(s_actor_view *actor, long obj
 {
     if (object_index != NONE)
     {
-        long index = actor->prop_index;
+        long index = actor->prop_ref_index;
         if (index != NONE)
             return prop_node_get(index)->object_index == object_index;
     }
@@ -1917,8 +1917,8 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                     bool friendly = false;
                     if (!team_is_enemy(object->team, 1))
                         friendly = true;
-                    else if (actor && actor->clump_object_index != NONE &&
-                        element_502420_get(actor->clump_object_index)->member_count > 1)
+                    else if (actor && actor->clump_index != NONE &&
+                        clump_get_by_index(actor->clump_index)->member_count > 1)
                         friendly = true;
                     if (friendly_required)
                     {
@@ -1982,9 +1982,9 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                     if (actor && actor->squad_index != NONE)
                     {
                         byte *squad = g_squads->data + (actor->squad_index & 0xffff) * 0x98;
-                        byte *squad_entry = (byte *)squad_get_order_definition((s_squad_definition_view const *)squad);
-                        if (squad_entry)
-                            eligible = (bool)((*(dword *)(squad_entry + 0x24) >> 4) & 1);
+                        byte *order = (byte *)squad_get_order_definition((s_squad_order_view const *)squad);
+                        if (order)
+                            eligible = (bool)((*(dword *)(order + 0x24) >> 4) & 1);
                     }
                     else
                         eligible = false;
@@ -2013,7 +2013,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             if (eligible)
             {
-                // The minimum threat at +0x18 assumes an actor exists. The variant at +0x1a can be optional.
+                // The minimum threat at +0x18 assumes an actor exists. The style setting at +0x1a can be optional.
                 if (*(short const *)(request + 0x18) > 0 &&
                     ai_get_threat_threshold(*(short const *)(request + 0x18)) > actor->smoothed_threat)
                 {
@@ -2022,7 +2022,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                 }
                 else if (actor)
                 {
-                    short current = actor_get_default_variant_index(object->actor_index);
+                    short current = actor_get_style_default_index(object->actor_index);
                     short required = *(short const *)(request + 0x1a);
                     if (required != current)
                     {
@@ -2222,7 +2222,7 @@ long vocalization_choose_enemy_speaker(long ai_index, s_audio_priority_table *ta
     real chosen_distance = 0.0f;
     struct
     {
-        s_actor_iterator motion_sample;
+        s_actor_iterator actor_iterator;
         s_ai_actor_iterator group_iterator;
     } iterators;
     ai_actor_iterator_new(ai_index, &iterators.group_iterator);
@@ -2230,10 +2230,10 @@ long vocalization_choose_enemy_speaker(long ai_index, s_audio_priority_table *ta
     if (first)
     {
         
-        actor_iterator_initialize(&iterators.motion_sample, true);
+        actor_iterator_initialize(&iterators.actor_iterator, true);
         short team = *(short *)((byte *)first + 0x24);
         s_actor_datum *actor;
-        while ((actor = (s_actor_datum *)actor_iterator_advance(&iterators.motion_sample)) != NULL)
+        while ((actor = (s_actor_datum *)actor_iterator_advance(&iterators.actor_iterator)) != NULL)
         {
             short candidate_team = ((s_actor_view *)actor)->team;
             if (team == candidate_team || !game_is_team_hostile(team, candidate_team))
@@ -2290,13 +2290,13 @@ long vocalization_choose_vehicle_speaker(s_audio_priority_table *table, byte con
         g_object_headers->data[(parent & 0xffff) * 12 + 3] == 1)
     {
         s_object_seat seats[64];
-        union { long motion_sample; real refusal_message; } count_or_weight;
-        count_or_weight.motion_sample = 0;
-        unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&count_or_weight.motion_sample, 64);
-        if ((short)count_or_weight.motion_sample > 0)
+        union { long seat_count; real candidate_weight; } count_or_weight;
+        count_or_weight.seat_count = 0;
+        unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&count_or_weight.seat_count, 64);
+        if ((short)count_or_weight.seat_count > 0)
         {
             s_object_seat *seat = seats;
-            long remaining = (word)count_or_weight.motion_sample;
+            long remaining = (word)count_or_weight.seat_count;
             do
             {
                 long candidate_index = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
@@ -2309,15 +2309,15 @@ long vocalization_choose_vehicle_speaker(s_audio_priority_table *table, byte con
                         long tag;
                         
                         short candidate = vocalization_evaluate_speaker(source_index, table, request, candidate_index,
-                            target_index, previous_index, &tag, &count_or_weight.refusal_message);
-                        if ((short)candidate != NONE && count_or_weight.refusal_message > 0.0f)
+                            target_index, previous_index, &tag, &count_or_weight.candidate_weight);
+                        if ((short)candidate != NONE && count_or_weight.candidate_weight > 0.0f)
                         {
                             real distance = vocalization_get_player_weight(candidate_index);
-                            real score = distance * count_or_weight.refusal_message;
+                            real score = distance * count_or_weight.candidate_weight;
                             if (score > best)
                             {
                                 best = score;
-                                chosen_weight = count_or_weight.refusal_message;
+                                chosen_weight = count_or_weight.candidate_weight;
                                 chosen_distance = distance;
                                 chosen_type = candidate;
                                 chosen_tag = tag;
@@ -2375,7 +2375,7 @@ long vocalization_choose_joint_speaker(long target_index, s_audio_priority_table
             if (slot != NONE)
             {
                 long action_index = *(long *)((byte *)&owner->slots[slot] + 0x10);
-                byte *element = (byte *)element_502424_get(action_index);
+                byte *element = (byte *)joint_state_get(action_index);
                 for (long i = 0; i < 10; i++)
                 {
                     byte *entry = element + 4 + i * 0xc;
@@ -2883,7 +2883,7 @@ void vocalization_queues_update(void)
                         byte *speaker = *(byte **)(g_object_headers->data + (*(long *)(record + 4) & 0xffff) * 12 + 8);
                         byte *dialogue_state = speaker + *(short *)(speaker + 0x342);
                         short line_priority = *(short *)(record + 0x22);
-                        if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)speaker)->blocked) && line_priority != 15)
+                        if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)speaker)->is_body_depleted) && line_priority != 15)
                             goto next_record;
                         short current_priority = *(short *)(dialogue_state + 0xc);
                         if (current_priority)

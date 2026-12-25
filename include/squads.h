@@ -157,15 +157,15 @@ CHECK_OFFSET(s_squad_datum, enabled_types, 0x84);
 struct s_actor_datum
 {
 	byte unknown000[7];
-	bool swarm;                    /* For a swarm, perception_index selects a record in g_swarms. */
+	bool swarm;                    /* For a swarm, swarm_index selects a record in g_swarms. */
 	byte unknown008;
-	bool active;
+	bool is_awake;
 	bool is_unassigned;
 	bool flag00b;
 	bool is_cleanup_eligible;
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
-	long perception_index;
+	long swarm_index;
 	long next_actor_index;
 	byte unknown024[0x30 - 0x24];
 	long squad_index;
@@ -176,7 +176,7 @@ struct s_actor_datum
 	byte unknown040[0x54 - 0x40];
 	long character_index;           /* This index selects the character tag. */
 	byte unknown058[0x7c - 0x58];
-	long clump_object_index;
+	long clump_index;
 	byte unknown080[0x86 - 0x80];
 	short alert_state;
 	byte unknown088[0x223 - 0x88];
@@ -203,13 +203,13 @@ struct s_actor_datum
 	byte unknown270[0x306 - 0x270];
 	short state_ticks;             /* actor_is_engaged_in_combat allows up to 20 seconds in ticks. */
 	byte unknown308[0x328 - 0x308];
-	short state_level;
+	short threat_level;
 	byte unknown32a[0x3f4 - 0x32a];
 	long location_record_index;    /* See src/dynamic_firing_points.cpp. */
 	long location_record_owner_index;
 	short location_record_update_count;
 	byte unknown3fe[0x620 - 0x3fe];
-	short fire_delay_ticks;
+	short fire_inhibit_ticks;
 	byte unknown622[0x858 - 0x622];
 	long command_script_index;
 	long active_command_script_index;
@@ -220,11 +220,11 @@ CHECK_SIZE(s_squad_group_datum, 0x38);
 CHECK_SIZE(s_actor_datum, 0x888);
 CHECK_OFFSET(s_actor_datum, bsp_index, 0x3e);
 CHECK_OFFSET(s_actor_datum, location, 0x250);
-CHECK_OFFSET(s_actor_datum, state_level, 0x328);
+CHECK_OFFSET(s_actor_datum, threat_level, 0x328);
 CHECK_OFFSET(s_actor_datum, location_record_index, 0x3f4);
 CHECK_OFFSET(s_actor_datum, is_aggressive_pursuit, 0x225);
 CHECK_OFFSET(s_actor_datum, character_index, 0x54);
-CHECK_OFFSET(s_actor_datum, fire_delay_ticks, 0x620);
+CHECK_OFFSET(s_actor_datum, fire_inhibit_ticks, 0x620);
 
 extern s_record_pool *g_squad_groups;
 

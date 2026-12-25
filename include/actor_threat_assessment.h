@@ -20,7 +20,7 @@ void __fastcall prop_sample_object_motion(long object_index, s_object_motion_vie
 
 /* Scores noticed, hostile props of type 1 or 6 by distance, weapon range, awareness and strength
    advantage. */
-real __stdcall actor_score_target(long actor_index, long prop_index);
+real __stdcall actor_score_target(long actor_index, long prop_ref_index);
 
 /* Returns 0 for an inaudible sound, 3 for an audible type of 3 or higher and 2 for other audible sounds. */
 short __fastcall actor_rate_audibility(
@@ -33,10 +33,10 @@ short __fastcall actor_rate_visual_detection(
 	short mode, bool use_facing, bool *out_of_range);
 
 /* Notes that the actor failed to reach the prop, or clears that note, and recalculates the target score. */
-void __fastcall prop_mark_unreachable(long prop_index, long actor_index, bool active);
+void __fastcall prop_mark_unreachable(long prop_ref_index, long actor_index, bool active);
 
 /* Changes or clears the current target and recalculates the scores of both the old and new targets. */
-void __fastcall actor_change_combat_focus(long prop_index, long actor_index);
+void __fastcall actor_change_combat_focus(long prop_ref_index, long actor_index);
 
 /* Clears the recent attacker flag and its timer for every prop the actor tracks. */
 void __fastcall actor_clear_recent_attacker_flags(long actor_index);
@@ -52,7 +52,7 @@ short __fastcall ai_rate_firing_line_proximity(
 	vector3f *unknown);
 
 /* Gives the direction in which the unit behind a prop fires, and whether it does or may do so soon. */
-bool __fastcall prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction);
+bool __fastcall prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction);
 
 /* Checks whether the base strength of the character meets the global actor threshold. */
 bool __fastcall actor_has_high_base_strength(long actor_index);

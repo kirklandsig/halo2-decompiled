@@ -4255,7 +4255,7 @@ struct s_collision_test_result
 	byte unknown26[0x5c - 0x26];
 };
 
-void actor_behavior_record_deployed_weapon(long actor_index, long value);
+void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapon_index);
 
 /* Drops the carried weapon and creates its deployed form (definition offset +0x2f4). A probe from 0.2 above
    the marker to 0.8 below finds the ground. Without a hit or marker, placement uses the unit's height. Only

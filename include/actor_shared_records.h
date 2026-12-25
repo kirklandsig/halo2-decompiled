@@ -1,5 +1,5 @@
 /* Records and functions that several files of the actors' behavior share: melee settings, collision
-   results, the scenario's firing positions, and path and position searches. A function declared __stdcall
+   results, scenario script points, and path and position searches. A function declared __stdcall
    takes all its arguments on the stack, as in the original. */
 
 #ifndef ACTOR_SHARED_RECORDS_H
@@ -41,75 +41,38 @@ struct s_collision_test_result
 	byte unknown26[0x5c - 0x26];
 };
 
-/* the scenario's firing positions: g_scenario holds a block (+0x1d8) whose
-   first element holds the zones; a position reference is the zone index in
-   the high word and the position index in the low word */
-struct s_firing_position
+inline s_scenario_script_point *scenario_script_point_get(long reference)
 {
-	byte unknown00[0x20];
-	s_actor_point_target target;
-	long sector_index;
-	real facing;
-	byte unknown38[4];
-};
+	s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
 
-struct s_firing_zone
-{
-	byte unknown00[0x20];
-	long position_count;
-	s_firing_position *positions;
-	short bsp_index;
-	byte unknown2a[2];
-	byte flags;
-	byte unknown2d[3];
-};
-
-struct s_firing_zone_set
-{
-	long zone_count;
-	s_firing_zone *zones;
-};
-
-struct s_scenario_firing_view
-{
-	byte unknown000[0x1d8];
-	long zone_set_count;
-	s_firing_zone_set *zone_sets;
-};
-
-inline s_firing_position *firing_position_get(long reference)
-{
-	s_scenario_firing_view *scenario = (s_scenario_firing_view *)g_scenario;
-
-	return &scenario->zone_sets->zones[(reference >> 16) & 0xffff].positions[reference & 0xffff];
+	return &scenario->scripting_data->point_sets[(reference >> 16) & 0xffff].points[reference & 0xffff];
 }
 
-/* A search for a firing position (0x758 bytes), as firing_position_search_with_fallback and
-   actor_find_firing_position take it. The points are places that influence the search by their weight. */
-struct s_prop_search_point
+/* The firing position search penalizes candidates inside these spheres. */
+struct s_firing_position_exclusion_sphere
 {
-	real weight;
-	point3f position;
+	real radius;
+	point3f center;
 };
 
-struct s_prop_search
+struct s_firing_position_search
 {
 	short type;
 	byte unknown02[0x14 - 0x2];
-	bool allows_fallback_candidates;
+	bool allows_flagged_positions;
 	byte unknown15[0x19 - 0x15];
 	bool unknown19;
 	byte unknown1a[0x59 - 0x1a];
-	bool allows_both_area_types;
+	bool allows_perches;
 	byte unknown5a[0x70 - 0x5a];
-	long point_count;
-	s_prop_search_point points[32];
+	long sphere_count;
+	s_firing_position_exclusion_sphere spheres[32];
 	byte unknown274[0x758 - 0x274];
 };
 
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
-s_reference firing_position_search_with_fallback(s_prop_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c);
+s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c);
 void actor_refresh_target_scores(long actor_index);
 
 short path_find_search_node(s_path_search_state *state, long node_index);

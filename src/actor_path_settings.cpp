@@ -5,7 +5,7 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "command_scripts.h"
-#include "actor_character_variants.h"
+#include "actor_styles.h"
 #include "actor_path_settings.h"
 #include "character_tag_accessors.h"
 
@@ -36,15 +36,9 @@ struct s_path_movement_properties
 	long marker_flags;
 };
 
-/* Each squad in g_squads refers to a scenario definition with masks like those of a style. */
-struct s_path_squad_view
-{
-	byte unknown00[0x2a];
-	short definition_index;
-	byte unknown2c[0x98 - 0x2c];
-};
+/* A squad's order can supply path masks directly or through its style. */
 
-struct s_path_squad_definition
+struct s_scenario_order_path_masks
 {
 	byte unknown00[0x6c];
 	long mask_count;
@@ -55,17 +49,17 @@ struct s_path_squad_definition
 struct s_path_scenario_view
 {
 	byte unknown000[0x240];
-	long squad_definition_count;
-	s_path_squad_definition *squad_definitions;
+	long order_count;
+	s_scenario_order_path_masks *orders;
 };
 
-inline s_path_squad_definition *path_squad_definition_get(short index)
+inline s_scenario_order_path_masks *scenario_order_get_path_masks(short order_index)
 {
-	s_path_squad_definition *result = NULL;
+	s_scenario_order_path_masks *result = NULL;
 
-	if (index != NONE)
+	if (order_index != NONE)
 	{
-		result = &((s_path_scenario_view *)g_scenario)->squad_definitions[index];
+		result = &((s_path_scenario_view *)g_scenario)->orders[order_index];
 	}
 	else
 	{
@@ -75,7 +69,7 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 }
 
 // The character style selects path surfaces (0xff without a style). A command script override
-// narrows the selection, otherwise the squad or its variant can do so. Surface 0 is always allowed.
+// narrows the selection, otherwise the squad's order or its style can do so. Surface 0 is always allowed.
 // Drivers use jump mask 1 and only take the ignore priority from the vehicle entry.
 // @retail 0x1f9240
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
@@ -108,33 +102,33 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	}
 
 	if (actor->first_command_script_index != NONE && (script = command_script_get(actor->first_command_script_index))->has_style_override &&
-		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_index & 0xffff].bytes)->mask_count > 0)
+		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_tag_index & 0xffff].bytes)->mask_count > 0)
 	{
 		settings->flags &= script_style->masks[0] << 1;
 	}
 	else if (actor->squad_index != NONE)
 	{
-		s_path_squad_view *squad = &((s_path_squad_view *)g_squads->data)[actor->squad_index & 0xffff];
+		s_squad_style_view *squad = &((s_squad_style_view *)g_squads->data)[actor->squad_index & 0xffff];
 		/* The volatile read matches the original's code. */
-		s_path_squad_definition *definition = path_squad_definition_get(*(short const volatile *)&squad->definition_index);
+		s_scenario_order_path_masks *order = scenario_order_get_path_masks(*(short const volatile *)&squad->order_index);
 
-		if (definition)
+		if (order)
 		{
 			long *masks;
 
-			if (definition->mask_count > 0)
+			if (order->mask_count > 0)
 			{
-				masks = definition->masks;
+				masks = order->masks;
 			}
 			else
 			{
-				s_path_mask_tag *variant = (s_path_mask_tag *)scenario_starting_location_get_variant((s_scenario_starting_location_variant *)definition);
+				s_path_mask_tag *order_style = (s_path_mask_tag *)scenario_order_get_style((s_scenario_order_style *)order);
 
-				if (!variant || variant->mask_count <= 0)
+				if (!order_style || order_style->mask_count <= 0)
 				{
 					goto done;
 				}
-				masks = variant->masks;
+				masks = order_style->masks;
 			}
 			if (masks)
 			{

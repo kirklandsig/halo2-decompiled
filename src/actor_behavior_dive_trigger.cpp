@@ -30,7 +30,7 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
     volatile short result = g_actor_behavior_result_none;
     s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
     if (actor->hazard_type == 0 ||
-        ((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_index & 0xffff].state < 1 || actor->is_hazard_attached)
+        ((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_ref_index & 0xffff].state < 1 || actor->is_hazard_attached)
         return (short)result;
     real reaction_range = actor->hazard_bounds_radius + 3.0f;
     if (actor->hazard_midpoint_distance_squared > reaction_range * reaction_range || actor_has_uninterruptible_animation(actor_index) || actor->unit_index == NONE)

@@ -125,11 +125,10 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long
 }
 
 // Collects the lines that fit the event type, chooses one at random by weight and submits it for its speaker.
-// unknown is the squad or group that may speak when no unit is given, and unknown2 a detail that the rules
-// can ask for, such as the damage type of a death. Nothing is said while dialogue is off or silenced.
+// A squad or group may supply the speaker when no unit is given. Event rules may test details such as damage type.
 // The copy of type and the volatile result are written this way to match the original's code.
 // @retail 0x20ba60
-bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data)
+bool __stdcall vocalization_request(short type, long unit_index, long target_index, long ai_index, short event_detail, s_ai_event_payload const *data)
 {
     volatile bool result = false;
     if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
@@ -141,7 +140,7 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
         {
             short const volatile *type_address = &type;
             short selection_type = *type_address;
-            vocalization_collect_event_candidates(selection_type, table, unit_index, target_index, NONE, unknown, unknown2,
+            vocalization_collect_event_candidates(selection_type, table, unit_index, target_index, NONE, ai_index, event_detail,
                 selections, 100, (short *)&count);
             short selected = vocalization_choose_weighted_candidate((s_audio_weighted_entry *)selections, (short)count);
             if (selected != NONE)

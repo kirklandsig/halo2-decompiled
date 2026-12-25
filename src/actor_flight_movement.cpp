@@ -186,10 +186,9 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			real turn_urgency;
 			if (!(definition->minimum_forward_distance > planar_distance) && can_turn && !actor->has_facing_override && !actor->movement_aiming_valid)
 			{
-				/* Here turn_scale tells whether there is room to continue forward. */
-				bool turn_scale = actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, true);
+				bool can_continue_forward = actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, true);
 				actor->is_stopped = false;
-				if (!turn_scale)
+				if (!can_continue_forward)
 				{
 					steering_mode = 3;
 					actor->is_hovering = true;
@@ -199,19 +198,17 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					steering_mode = 2;
 					if (!actor->can_pass_through && definition->approach_radius > planar_distance)
 					{
-						/* Over the outer half of the approach radius, desired_facing levels the
-						   requested heading as vertical throttle takes over. */
-						real desired_facing = 1.0f - MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
-						facing.k *= desired_facing;
+						/* Level the heading as vertical throttle takes over. */
+						real pitch_scale = 1.0f - MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
+						facing.k *= pitch_scale;
 					}
 					if (vector3f_normalize_get_length(&facing) > 0.0f && fabs((double)facing.k) > g_actor_flight_max_pitch_sine)
 					{
-						/* Here desired_facing is the cosine of the steepest pitch. */
-						real desired_facing = (real)sqrt(1.0f - g_actor_flight_max_pitch_sine * g_actor_flight_max_pitch_sine);
+						real maximum_pitch_cosine = (real)sqrt(1.0f - g_actor_flight_max_pitch_sine * g_actor_flight_max_pitch_sine);
 						if (normalize2d((point2f *)&facing) > 0.0f)
 						{
-							facing.i *= desired_facing;
-							facing.j *= desired_facing;
+							facing.i *= maximum_pitch_cosine;
+							facing.j *= maximum_pitch_cosine;
 							facing.k = actor_flight_clamp(facing.k, -g_actor_flight_max_pitch_sine, g_actor_flight_max_pitch_sine);
 						}
 					}
@@ -236,15 +233,14 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					turn_scale = actor->turn_scale;
 				else
 				{
-					/* Here desired_facing holds squared distance and planar_heading weights the turn
-					   by inverse squared distance. The heading cosine in speed_scale stops at zero. */
-					real desired_facing = MAX(planar_distance * planar_distance, 0.001f);
-					real planar_heading = definition->approach_radius * 0.5f;
-					planar_heading = (planar_heading * planar_heading) / desired_facing * 0.5f;
+					/* Weight the turn by inverse squared distance. */
+					real planar_distance_squared = MAX(planar_distance * planar_distance, 0.001f);
+					real turn_weight = definition->approach_radius * 0.5f;
+					turn_weight = (turn_weight * turn_weight) / planar_distance_squared * 0.5f;
 					real dot = dot_product2d_stepwise(&planar_forward, &planar_direction);
 					real speed_scale = dot > 0.0f ? dot : 0.0f;
 					turn_scale = (1.0f - speed_scale) * 0.5f;
-					turn_scale *= planar_heading;
+					turn_scale *= turn_weight;
 					turn_scale *= 4.0f;
 				}
 				turn_scale = actor_flight_clamp(turn_scale, 0.05f, 1.0f);

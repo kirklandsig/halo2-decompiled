@@ -434,7 +434,7 @@ unit_script_functions.cpp
 unit_rider_list.cpp
 device_control.cpp
 scenario_light_fixtures.cpp
-particle_direction_cells_lifecycle.cpp
+level_wind_lifecycle.cpp
 structure_location.cpp
 structure_cluster_lookup.cpp
 location_queries.cpp
@@ -1038,7 +1038,7 @@ dynamic_firing_points.cpp
 ai_joint_behaviors.cpp
 actor_behavior_slot_search.cpp
 path_search_heap.cpp
-actor_character_variants.cpp
+actor_styles.cpp
 structure_point_cluster.cpp
 ai_script_commands.cpp
 ai_squad_relocation.cpp

@@ -190,10 +190,10 @@ struct s_actor_point_group
 {
 	long field_0;
 	point3f point;
-	short field_10;
+	short member_count;
 	short team;
 	byte field_14[4];
-	long first_actor;
+	long first_actor_index;
 	byte field_1c[0x50 - 0x1c];
 };
 
@@ -253,7 +253,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 					if (sqrt(length_sq3f(&delta)) < request->radius + 6.0)
 					{
 						request->index = request->group_index;
-						request->actors.next_index = ((s_actor_point_group *)g_clumps->data)[request->index & 0xffff].first_actor;
+						request->actors.next_index = ((s_actor_point_group *)g_clumps->data)[request->index & 0xffff].first_actor_index;
 						break;
 					}
 				}
@@ -264,7 +264,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 			actor = NULL;
 			break;
 		}
-		while ((actor = element_502420_member_next(&request->actors)) != NULL)
+		while ((actor = clump_next_member(&request->actors)) != NULL)
 		{
 			vector3f delta;
 			vector3d_from_points3d(&actor->position, &request->point, &delta);
@@ -388,9 +388,9 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 	const long *index_reference = &actor_index;
 	s_actor_moving *actor = (s_actor_moving *)(g_actors->data + (*index_reference & 0xffff) * sizeof(s_actor_moving));
 	bool result = false;
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_index);
+		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
 		if (view && view->threat_level > 6 && actor_behavior_find_level(*index_reference, 14) != NONE && actor->target_type > 0)
 		{
 			*direction = ((s_actor_view *)actor)->combat_direction;
@@ -618,7 +618,7 @@ void actor_refresh_movement_state(long actor_index)
 	s_actor_view *motion = (s_actor_view *)actor;
 	if (actor->is_swarm)
 	{
-		swarm_refresh_actor_motion(motion->perception_index);
+		swarm_refresh_actor_motion(motion->swarm_index);
 	}
 	else
 	{
@@ -848,7 +848,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 			actor = actor_get(actor_index);
 			short ticks = g_game_time_globals->ticks_per_second * 2;
 			unit_animation_channel_blend_set(actor->unit_index, 12, 1.0f, 0.5f);
-			actor->animation_timer = ticks;
+			actor->dialogue_animation_ticks = ticks;
 		}
 	}
 	if (type == 11)
@@ -931,7 +931,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 	long actor_index = NONE;
 	{
 		byte *definition = g_tag_instances[character_index & 0xffff].bytes;
-		long unit_index = NONE, perception_index = NONE;
+		long unit_index = NONE, swarm_index = NONE;
 		byte *flags = (byte *)character_general_settings_get(character_index);
 		byte *squad = squad_index == NONE ? NULL : g_scenario->squad_data + (squad_index & 0xffff) * 0x74;
 		if (substitute && squad && squad_index != NONE)
@@ -959,7 +959,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			byte const *data = (byte const *)placement;
 			if (*flags & 1)
 			{
-				perception_index = swarm_create_from_placement(character_index, (s_swarm_placement const *)placement);
+				swarm_index = swarm_create_from_placement(character_index, (s_swarm_placement const *)placement);
 			}
 			else
 			{
@@ -991,8 +991,8 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					actor_index = actor_initialize_unit_controller(character_index, squad_index, unit_index, flag);
 				}
 			}
-			if (perception_index != NONE)
-				actor_index = actor_create_with_swarm_support(character_index, squad_index, NONE, perception_index, flag);
+			if (swarm_index != NONE)
+				actor_index = actor_create_with_swarm_support(character_index, squad_index, NONE, swarm_index, flag);
 			if (actor_index != NONE)
 			{
 				s_actor_view *actor = actor_get(actor_index);
@@ -1058,7 +1058,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			else
 			{
 				if (unit_index != NONE) object_request_deletion(unit_index);
-				else if (perception_index != NONE) swarm_delete(perception_index);
+				else if (swarm_index != NONE) swarm_delete(swarm_index);
 			}
 		}
 	}
@@ -1176,12 +1176,12 @@ void actor_run_behavior_tick(long actor_index)
 		*(short *)(current + 0x454) = NONE;
 		command_script_update_queue(actor_index);
 		actor_behavior_run_decision_step(actor_index);
-		actor_behavior_current_update44(actor_index);
+		actor_behavior_current_tick(actor_index);
 		actor_reset_unit_controls(actor_index);
-		actor_behavior_current_update48(actor_index);
+		actor_behavior_current_update_controls(actor_index);
 		if (((byte *)actor)[7])
 		{
-			if (actor->perception_index) swarm_update(actor_index);
+			if (actor->swarm_index) swarm_update(actor_index);
 		}
 		else
 		{
@@ -1282,44 +1282,23 @@ void actor_update_all()
 		if (((s_actor_view *)actor)->activity_mode > 0) actor_run_behavior_tick(iterator.actor_index);
 }
 
-/* actor_create_from_placement reads this as a squad starting location. */
-struct s_actor_position_state
-{
-	s_actor_position_state();
-	long flags;
-	point3f position;
-	short output_index;
-	byte unknown12[2];
-	real yaw, pitch;
-	long spawn_flags;
-	short field20, field22, field24;
-	byte unknown26[2];
-	short field28, field2a, field2c, creature_count;
-	long field30, field34;
-	real field38;
-	short field3c, field3e;
-	byte field40;
-	byte unknown41[0x60 - 0x41];
-	short field60;
-};
-
 // Spawns an actor at the given point in the dead unit's squad and activates it immediately if unsquadded.
-// For swarms, mode requests a creature count (default 3 for nonpositive values). If the dead biped
+// For swarms, a nonpositive count defaults to three creatures. If the dead biped
 // had stable support, the swarm gets the platform velocity as an impulse when available.
 // @retail 0x1e0fe0
-long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short mode)
+long actor_spawn_on_unit_death(point3f const *point, long unit_index, long character_index, short creature_count)
 {
 	s_unit_record *object = UNIT_RECORD_AT(unit_index);
-	short const *mode_reference = &mode;
+	short const *creature_count_reference = &creature_count;
 	long squad_index = NONE;
 	byte cleanup = false;
-	s_actor_position_state placement;
+	s_actor_spawn_placement placement;
 	placement.position = *point;
 	placement.output_index = NONE;
 	placement.yaw = 0.0f;
 	placement.pitch = 0.0f;
 	placement.spawn_flags = 2;
-	short requested_spawn_count = *mode_reference;
+	short requested_spawn_count = *creature_count_reference;
 	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : 3;
 	long previous = object->actor_index;
 	if (previous != NONE)
@@ -1339,7 +1318,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 			actor_change_activation(result, true);
 		}
 		actor[0xc] = cleanup;
-		if (actor[7] && ((s_actor_view *)actor)->perception_index != NONE)
+		if (actor[7] && ((s_actor_view *)actor)->swarm_index != NONE)
 		{
 			dword mask = 1;
 			byte *type_object = (byte *)object;
@@ -1348,7 +1327,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 			{
 				vector3f velocity;
 				if (object_get_platform_velocity(unit_index, &velocity, true))
-					swarm_apply_impulse(((s_actor_view *)actor)->perception_index, &velocity);
+					swarm_apply_impulse(((s_actor_view *)actor)->swarm_index, &velocity);
 			}
 		}
 	}
@@ -1374,7 +1353,7 @@ bool actor_can_update(long actor_index)
 	bool actor_active = actor_get(actor_index)->is_swarm;
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
-	if (actor_active && actor->perception_index == NONE)
+	if (actor_active && actor->swarm_index == NONE)
 	{
 		long object_index = actor->unit_index;
 		/* Written this way to match the original's code. */
@@ -1399,9 +1378,9 @@ bool actor_can_update(long actor_index)
 		squad_remove_actor(actor_index, false);
 		actor_add_to_unassigned_list(actor_index);
 		s_actor_view *current = actor_get(actor_index);
-		if (current->receives_updates)
+		if (current->is_awake)
 		{
-			current->receives_updates = false;
+			current->is_awake = false;
 			*(long *)((byte *)current + 0x10) = g_game_time_globals->game_time;
 			--*(short *)((byte *)g_ai_shared_state + 0x36a);
 		}
@@ -1414,22 +1393,22 @@ bool actor_can_update(long actor_index)
 class c_actor_removal
 {
 public:
-	__declspec(noinline) void actor_remove_with_objects(bool preserve);
+	__declspec(noinline) void actor_remove_with_objects(bool free_immediately);
 };
 
-// Removes the actor and deletes its swarm or its unit. With preserve set the unit is freed at once,
+// Removes the actor and deletes its swarm or its unit. With free_immediately set the unit is freed at once,
 // otherwise it is only marked for deletion. The this pointer is the index of the actor: it is a member
 // function to match the original's calling convention.
 // @retail 0x1e2990
-void c_actor_removal::actor_remove_with_objects(bool preserve)
+void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 {
 	s_actor_view *actor = actor_get((long)this);
 	long object_index = actor->unit_index;
-	long other_index = actor->perception_index;
+	long swarm_index = actor->swarm_index;
 	actor_remove_and_adjust_drops((long)this);
 	if (object_index != NONE)
 	{
-		if (preserve)
+		if (free_immediately)
 		{
 			object_prepare_for_freeing(object_index, true);
 			object_free_with_children(object_index, true);
@@ -1437,8 +1416,8 @@ void c_actor_removal::actor_remove_with_objects(bool preserve)
 		else
 			object_request_deletion(object_index);
 	}
-	else if (other_index != NONE)
-		swarm_delete(other_index);
+	else if (swarm_index != NONE)
+		swarm_delete(swarm_index);
 }
 
 #include "actor_shared_records.h"
@@ -1510,7 +1489,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 			weapons[s] = weapon;
 		}
 		/* Campaign modifier 9 preserves grenades even when grenades are disabled. */
-		if (!function_2ac270_get(9) &&
+		if (!campaign_modifier_is_active(9) &&
 			(!g_ai_shared_state->grenades_enabled || (grenade_options &&
 			*(real *)(grenade_options + 0x38) > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
@@ -1545,9 +1524,9 @@ void actor_remove_and_adjust_drops(long actor_index)
 			}
 		}
 	}
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
-		s_clump *clump = (s_clump *)element_502420_get(actor->clump_object_index);
+		s_clump *clump = (s_clump *)clump_get_by_index(actor->clump_index);
 		clump->casualty_count++;
 	}
 	actor_release_and_unlink(actor_index, 1);

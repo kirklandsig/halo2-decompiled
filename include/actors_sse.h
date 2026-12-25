@@ -6,7 +6,7 @@
 /* Releases firing positions and returns whether the actor can activate in g_scenario_loaded_structure. */
 bool __fastcall actor_update_bsp_locations(long actor_index);
 
-/* Whether the actor is active and in combat: its state_level is 3 or more, at most 20 seconds of
+/* Whether the actor is active and in combat: its threat_level is 3 or more, at most 20 seconds of
    state_ticks have passed, and it does not run the retreat group (behavior type 0x38). */
 bool __fastcall actor_is_engaged_in_combat(long actor_index);
 

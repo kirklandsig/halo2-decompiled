@@ -118,9 +118,9 @@ short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (!actor->is_flying && actor->prop_index != NONE)
+	if (!actor->is_flying && actor->prop_ref_index != NONE)
 	{
-		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_index);
+		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_ref_index);
 		if (prop->perception_state >= 1 && prop->perception_state <= 2)
 		{
 			s_prop_state_53 *state = (s_prop_state_53 *)prop_state_get_from_ref((s_prop_datum *)prop);
@@ -155,9 +155,9 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (!actor->is_flying && actor->prop_index != NONE)
+	if (!actor->is_flying && actor->prop_ref_index != NONE)
 	{
-		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_index);
+		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_ref_index);
 		if (prop->perception_state >= 1 && prop->perception_state <= 2)
 		{
 			s_prop_state_53 *state = (s_prop_state_53 *)prop_state_get_from_ref((s_prop_datum *)prop);
@@ -200,7 +200,7 @@ short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *sl
 
 	if (state->timer == NONE)
 	{
-		if (actor->prop_index != NONE && state->ticks > 0)
+		if (actor->prop_ref_index != NONE && state->ticks > 0)
 			return result;
 
 		s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
@@ -265,7 +265,7 @@ bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slo
 		if (entry && entry->special_type == 3 && actor->remaining_charge_count > 0)
 			actor->remaining_charge_count--;
 	}
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 		result = true;
 	return result;
 }
@@ -285,11 +285,11 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = true;
 
-	if (actor->prop_index == NONE)
+	if (actor->prop_ref_index == NONE)
 	{
 		result = false;
 	}
-	else if (actor->can_update_path && !actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 1))
+	else if (actor->can_update_path && !actor_set_prop_goal(actor_index, actor->prop_ref_index, 0.0f, 1))
 	{
 		actor_hold_position(actor_index);
 		actor_get(actor_index)->can_update_path = false;
@@ -317,22 +317,21 @@ void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index
 	}
 }
 
-// Subtracts the estimated closing distance (value) before testing range. Inside the alignment range
-// (default 15), the target must be within 60 degrees of forward. The strict flag relaxes both tests
-// by scaling the range and required cosine by 0.8. A missing tracking view always fails.
+// Subtracts the closing distance before testing range. The relaxed test scales the alignment
+// range and the required cosine by 0.8. A missing tracking view always fails.
 // @retail 0x1ab950
-bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_element_52 *element, real value, bool strict)
+bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag_element_52 *element, real closing_distance, bool is_relaxed)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *prop = prop_node_get(prop_index);
+	s_prop_node_view *prop = prop_node_get(prop_ref_index);
 	s_prop_view_fields *view = prop_node_view(prop);
 
 	if (view)
 	{
-		real distance = prop->distance - value;
-		real range_scale = strict ? 0.8f : 1.0f;
-		real facing_scale = strict ? 0.8f : 1.0f;
+		real distance = prop->distance - closing_distance;
+		real range_scale = is_relaxed ? 0.8f : 1.0f;
+		real facing_scale = is_relaxed ? 0.8f : 1.0f;
 		real range = 15.0f;
 
 		if (element->alignment_range > 0.0f)
@@ -349,36 +348,36 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_ele
 
 // Tells whether a gap is left between the vehicle and the target after both radii and the distance gained
 // at the closing speed are taken off. That distance is the closing speed times closing_speed_scale (1 when
-// the settings give none); out receives it and may be NULL.
+// the settings give none); closing_distance_out receives it and may be NULL.
 // @retail 0x1aba50
-bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out)
+bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real *closing_distance_out)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *unit = object_get(actor->vehicle_index);
 	bool result = false;
 	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, unit->tag_index);
-	s_prop_node_view *prop = prop_node_get(prop_index);
+	s_prop_node_view *prop = prop_node_get(prop_ref_index);
 	s_prop_state_53 *state = (s_prop_state_53 *)prop_node_state(prop);
 	s_prop_view_fields *view = prop_node_view(prop);
 
 	if (view)
 	{
 		real scale = 1.0f;
-		real height = unit->bounds_radius;
-		real value;
+		real combined_radius = unit->bounds_radius;
+		real closing_distance;
 
 		if (state->object_index != NONE)
-			height = object_get(state->object_index)->bounds_radius + height;
+			combined_radius = object_get(state->object_index)->bounds_radius + combined_radius;
 		real prop_speed = dot3f(&state->velocity, &view->direction_to_prop);
 		real unit_speed = dot3f(&unit->velocity, &view->direction_to_prop);
 
 		if (element->closing_speed_scale > 0.0f)
 			scale = element->closing_speed_scale;
-		value = unit_speed - prop_speed;
-		value *= scale;
-		result = prop->distance - height - value > 0.0f;
-		if (out)
-			*out = value;
+		closing_distance = unit_speed - prop_speed;
+		closing_distance *= scale;
+		result = prop->distance - combined_radius - closing_distance > 0.0f;
+		if (closing_distance_out)
+			*closing_distance_out = closing_distance;
 	}
 	return result;
 }
@@ -389,23 +388,23 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {
 	long result = 0;
-	real value;
+	real closing_distance;
 	s_actor_view *actor = actor_get(actor_index);
 	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 
 	if (element)
 	{
-		long prop_index = actor->prop_index;
+		long prop_ref_index = actor->prop_ref_index;
 
-		if (prop_index != NONE && !prop_is_marked_unreachable(prop_index))
+		if (prop_ref_index != NONE && !prop_is_marked_unreachable(prop_ref_index))
 		{
-			s_prop_node_view *prop = prop_node_get(prop_index);
+			s_prop_node_view *prop = prop_node_get(prop_ref_index);
 
 			if ((actor->is_flying || !((s_prop_state_53 *)prop_node_state(prop))->is_flying) &&
 				(element->charge_start_range == g_math_real_zero || element->charge_start_range > prop->distance) &&
 				prop->visibility >= 2 &&
-				actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value) &&
-				actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, false))
+				actor_vehicle_has_closing_room(actor_index, actor->prop_ref_index, &closing_distance) &&
+				actor_vehicle_has_charge_angle(actor_index, actor->prop_ref_index, element, closing_distance, false))
 			{
 				long time = actor->last_vehicle_charge_time;
 
@@ -427,24 +426,24 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	s_actor_view *actor = actor_get(actor_index);
 	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
 
-	if (element && actor->prop_index != NONE)
+	if (element && actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_index);
+		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(prop);
 
 		if (view && actor->vehicle_index != NONE &&
 			(element->charge_continuation_range == g_math_real_zero || element->charge_continuation_range > prop->distance) &&
 			view->threat_level >= 5)
 		{
-			real value;
+			real closing_distance;
 			real random;
-			bool close = actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value);
+			bool has_closing_room = actor_vehicle_has_closing_room(actor_index, actor->prop_ref_index, &closing_distance);
 
 			if (element->radius * 2.0f > prop->distance)
-				close = false;
-			if (actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, true))
+				has_closing_room = false;
+			if (actor_vehicle_has_charge_angle(actor_index, actor->prop_ref_index, element, closing_distance, true))
 			{
-				if (close)
+				if (has_closing_room)
 				{
 					result = g_actor_behavior_result_continue;
 				}

@@ -16,37 +16,37 @@
 #include "actor_state_and_controls.h"
 #include "swarm_spawn_velocity.h"
 
-struct s_actor_position_state;
+struct s_actor_spawn_placement;
 struct s_squad_starting_location;
 
-/* swarm_build_spawn_placement fills this 0x64-byte record as an s_actor_position_state.
+/* swarm_build_spawn_placement fills this 0x64-byte record as an s_actor_spawn_placement.
    With spawn_flags set to 2, swarm_spawn_creature throws each creature in a random direction.
    With 4, the creature faces the direction given by the placement. */
 struct s_swarm_effect_placement
 {
-	long flags;
+	long location_name;
 	point3f position;
-	short field10;
+	short output_index;
 	byte unknown12[2];
-	real field14;
-	real field18;
+	real yaw;
+	real pitch;
 	long spawn_flags;
-	short field20;
-	short field22;
-	short field24;
+	short character_type_index;
+	short main_armament_index;
+	short backup_armament_index;
 	byte unknown26[2];
-	short field28;
-	short field2a;
-	short field2c;
+	short vehicle_type_index;
+	short vehicle_seat_mode;
+	short grenade_type;
 	short creature_count;
-	long field30;
-	long field34;
-	real field38;
-	short field3c;
-	short field3e;
-	byte field40;
+	long unit_variant;
+	long vehicle_variant;
+	real initial_move_distance;
+	short placement_index;
+	short initial_action;
+	byte command_script_name;
 	byte unknown41[0x60 - 0x41];
-	short field60;
+	short command_script_index;
 	byte unknown62[2];
 };
 
@@ -106,7 +106,7 @@ void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_tick
 {
 	s_swarm_effect_placement placement;
 	s_swarm_effect_spawn_slot *slot = &((s_swarm_effect_spawn_slot *)g_swarm_spawn_slots)[slot_index];
-	bool placed = swarm_build_spawn_placement(source_object_index, (short)node_index, matrix, (s_actor_position_state *)&placement);
+	bool placed = swarm_build_spawn_placement(source_object_index, (short)node_index, matrix, (s_actor_spawn_placement *)&placement);
 	if ((short)delay_ticks <= 1)
 	{
 		placement.spawn_flags = 2;

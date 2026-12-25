@@ -11,11 +11,10 @@
 #include "ai_projectile_clearance.h"
 #include "vocalization_selection.h"
 
-// The throw starts at the actor's eye position. The collision test covers the first 90 percent of
-// The throw starts at the actor's look position. The collision test covers the first 90 percent of
+// The throw starts at the actor's head and the collision test covers the first 90 percent of flight.
 // On success the actor keeps the target, launch direction and speed for the attempt.
 // @retail 0x1ffa30
-bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_index, long target_vehicle, bool tracks_target)
+bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle, bool tracks_target)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
@@ -42,7 +41,7 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
         {
             actor->grenade_attempt_ticks = g_game_time_globals->ticks_per_second;
             actor->planned_destination = *target_point;
-            actor->grenade_target_prop_index = prop_index;
+            actor->grenade_target_prop_ref_index = prop_ref_index;
             actor->grenade_target_vehicle_index = target_vehicle;
             actor->throw_direction = direction;
             actor->throw_speed = speed;

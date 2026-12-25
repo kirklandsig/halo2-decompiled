@@ -54,7 +54,7 @@ bool swarm_creature_get_script_movement(long object_index, vector3f *forward, ve
 	volatile bool result = false;
 	s_handler_object_view *object = handler_object_get(object_index);
 	byte *creature;
-	if (!object->creature_controller_type)
+	if (!object->unit_flags)
 		creature = (byte *)object + object->ai_offset;
 	else
 		creature = NULL;
@@ -205,7 +205,7 @@ PRIVATE __forceinline void swarm_clamp_movement_input(vector3f *movement_input)
 void swarm_creature_apply_wander(long actor_index, long object_index)
 {
 	s_handler_object_view *object = handler_object_get(object_index);
-	if (!object->creature_controller_type)
+	if (!object->unit_flags)
 	{
 		s_swarm_creature_motion *creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
 		if (creature)
@@ -278,7 +278,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm_center_view *swarm)
 	{
 		s_handler_object_view *object = handler_object_get(object_index);
 		s_swarm_creature_motion *creature;
-		if (!object->creature_controller_type)
+		if (!object->unit_flags)
 			creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
 		else
 			creature = NULL;
@@ -299,7 +299,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm_center_view *swarm)
 // @retail 0x28f8d0
 void swarm_refresh_actor_motion(long swarm_handle)
 {
-	s_swarm_center_view *swarm = (s_swarm_center_view *)perception_get(swarm_handle);
+	s_swarm_center_view *swarm = (s_swarm_center_view *)swarm_get(swarm_handle);
 	if (swarm->actor_index != NONE)
 	{
 		s_actor_view *actor = actor_get(swarm->actor_index);

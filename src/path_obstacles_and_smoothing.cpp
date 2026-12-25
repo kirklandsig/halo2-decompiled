@@ -151,7 +151,7 @@ void tangent_directions(point2f const *direction, point2f *left, point2f *right,
 /* The original rounds neither the sum of the squares nor the root before testing it, and the PC version does
    the same. kept_y is the second part as the original still holds it: the difference of the two points before
    rounding, or the vector's own part where it has been stored first. */
-static inline real normalize_local2d_2c(point2f *v, double kept_y)
+static inline real path_normalize_planar_direction(point2f *v, double kept_y)
 {
 	double root = sqrt(kept_y * v->y + (double)v->x * v->x);
 	real magnitude = (real)root;
@@ -159,7 +159,7 @@ static inline real normalize_local2d_2c(point2f *v, double kept_y)
 	if (fabs(root) < 0.0001f)
 	{
 #else
-static inline real normalize_local2d_2c(point2f *v)
+static inline real path_normalize_planar_direction(point2f *v)
 {
 	real magnitude = (real)sqrt(length_sq2f(v));
 
@@ -190,9 +190,9 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 
 	vector2d_from_points2d(point, &obstacle->center, &direction);
 #if GAME_BUILD
-	distance = normalize_local2d_2c(&direction, (double)obstacle->center.y - point->y);
+	distance = path_normalize_planar_direction(&direction, (double)obstacle->center.y - point->y);
 #else
-	distance = normalize_local2d_2c(&direction);
+	distance = path_normalize_planar_direction(&direction);
 #endif
 	if (distance > 0.0f)
 	{
@@ -792,29 +792,29 @@ void obstacle_list_group(s_obstacle_list *list, real radius)
 
 point2f const *g_real_math_unit_j2d = (point2f const *)&g_matrix4x3_identity_transform.left;
 
-PRIVATE __forceinline void scale_offset_direction_2c(real scale, point2f const *v, point2f *out)
+PRIVATE __forceinline void path_scale_offset_direction(real scale, point2f const *v, point2f *out)
 {
     out->x = scale * v->x;
     out->y = v->y * scale;
 }
 
-/* This uses the same length threshold and PC rounding as normalize_local2d_2c. */
+/* This uses the same length threshold and PC rounding as path_normalize_planar_direction. */
 #if GAME_BUILD
-PRIVATE __forceinline real normalize_offset_direction_2c(point2f *v, double kept_y)
+PRIVATE __forceinline real path_normalize_offset_direction(point2f *v, double kept_y)
 {
     double root = sqrt(kept_y * v->y + (double)v->x * v->x);
     real magnitude = (real)root;
     if (fabs(root) < 0.0001f)
         magnitude = 0.0f;
 #else
-PRIVATE __forceinline real normalize_offset_direction_2c(point2f *v)
+PRIVATE __forceinline real path_normalize_offset_direction(point2f *v)
 {
     real magnitude = (real)sqrt(length_sq2f(v));
     if (fabs(magnitude) < 0.0001f)
         magnitude = 0.0f;
 #endif
     else
-        scale_offset_direction_2c(1.0f / magnitude, v, v);
+        path_scale_offset_direction(1.0f / magnitude, v, v);
     return magnitude;
 }
 
@@ -853,7 +853,7 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
     point2f normal;
     vector2d_from_points2d(previous, points, &direction);
 #if GAME_BUILD
-    /* As in normalize_local2d_2c, the PC version keeps the unrounded y difference for one factor. */
+    /* As in path_normalize_planar_direction, the PC version keeps the unrounded y difference for one factor. */
     double root = sqrt(((double)points->y - previous->y) * direction.y + (double)direction.x * direction.x);
     real magnitude = (real)root;
     if (fabs(root) < 0.0001f)
@@ -864,7 +864,7 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
         magnitude = 0.0f;
 #endif
     else
-        scale_offset_direction_2c(1.0f / magnitude, &direction, &normal);
+        path_scale_offset_direction(1.0f / magnitude, &direction, &normal);
     if (magnitude == 0.0f)
         normal = *g_real_math_unit_j2d;
     result->x = points[0].x + normal.x * radius;
@@ -911,7 +911,7 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
             magnitude = 0.0f;
 #endif
         else
-            scale_offset_direction_2c(1.0f / magnitude, &offset, &candidates[0]);
+            path_scale_offset_direction(1.0f / magnitude, &offset, &candidates[0]);
         if (magnitude == 0.0f)
             candidates[0] = *g_real_math_unit_j2d;
         result->x = center->x + candidates[0].x * radius;
@@ -922,7 +922,7 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
 #include "pathfinding_surfaces.h"
 
 /* A walkable sector needs bit 0. Only sectors with bit 1 set are checked for broken surfaces. */
-PRIVATE __forceinline bool path_node_open_2c(s_pathfinding_data const *data, long index)
+PRIVATE __forceinline bool path_sector_is_open(s_pathfinding_data const *data, long index)
 {
     if (index == NONE || index == 0xffff)
         return false;
@@ -930,7 +930,7 @@ PRIVATE __forceinline bool path_node_open_2c(s_pathfinding_data const *data, lon
 }
 
 /* Applies the same walkability test to the sector on one side of an edge. */
-PRIVATE __forceinline bool edge_node_open_2c(s_pathfinding_data const *data, s_pathfinding_edge const *edge,
+PRIVATE __forceinline bool path_edge_sector_is_open(s_pathfinding_data const *data, s_pathfinding_edge const *edge,
     long side)
 {
     word index = edge->nodes[side];
@@ -953,9 +953,9 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
     for (;;)
     {
         s_pathfinding_edge const *edge = &data->edges[current_edge];
-        bool first_open = edge_node_open_2c(data, edge, 0);
+        bool first_open = path_edge_sector_is_open(data, edge, 0);
         long node_index = edge->nodes[!first_open];
-        if (!path_node_open_2c(data, node_index))
+        if (!path_sector_is_open(data, node_index))
             return false;
         s_pathfinding_node const *node = &data->nodes[node_index];
         if (previous_vertex != NONE)
@@ -965,7 +965,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
             {
                 s_pathfinding_edge const *portal = &data->edges[data->surfaces[surface_index].index];
                 long opposite = portal->nodes[portal->surface != node_index];
-                if (path_node_open_2c(data, opposite))
+                if (path_sector_is_open(data, opposite))
                 {
                     *result = *(point2f const *)&data->vertices[previous_vertex];
                     return true;
@@ -990,9 +990,9 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
         vector2d_from_points2d(start, end, &direction);
         point2f normal = { direction.y, 0.0f - direction.x };
 #if GAME_BUILD
-        normalize_offset_direction_2c(&normal, normal.y);
+        path_normalize_offset_direction(&normal, normal.y);
 #else
-        normalize_offset_direction_2c(&normal);
+        path_normalize_offset_direction(&normal);
 #endif
         point2f offset, other_offset;
         offset.x = origin->x + normal.x * radius;
@@ -1043,7 +1043,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
                     if (((long const *)portal->portal_edge_indices)[!side] != current_edge)
                         continue;
                     s_pathfinding_edge const *target = &data->edges[portal->object_index];
-                    if (edge_node_open_2c(data, target, 0) || edge_node_open_2c(data, target, 1))
+                    if (path_edge_sector_is_open(data, target, 0) || path_edge_sector_is_open(data, target, 1))
                     {
                         current_edge = portal->object_index;
                         if (side)
@@ -1062,7 +1062,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unrea
             for (;;)
             {
                 bool forward = vertex == edge->vertices[1];
-                if (path_node_open_2c(data, edge->nodes[!forward]) == side)
+                if (path_sector_is_open(data, edge->nodes[!forward]) == side)
                     break;
                 current_edge = edge->next_edges[!forward];
                 if (current_edge == 0xffff)
@@ -1090,9 +1090,9 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
     vector2d_from_points2d(origin, endpoint, &direction);
     bool result;
 #if GAME_BUILD
-    if (normalize_offset_direction_2c(&direction, direction.y) <= 0.0f)
+    if (path_normalize_offset_direction(&direction, direction.y) <= 0.0f)
 #else
-    if (normalize_offset_direction_2c(&direction) <= 0.0f)
+    if (path_normalize_offset_direction(&direction) <= 0.0f)
 #endif
         result = true;
     else
@@ -1101,13 +1101,13 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
         point2f first_direction, second_direction;
         vector2d_from_points2d(first, origin, &first_direction);
 #if GAME_BUILD
-        normalize_offset_direction_2c(&first_direction, (double)origin->y - first->y);
+        path_normalize_offset_direction(&first_direction, (double)origin->y - first->y);
         vector2d_from_points2d(second, origin, &second_direction);
-        normalize_offset_direction_2c(&second_direction, (double)origin->y - second->y);
+        path_normalize_offset_direction(&second_direction, (double)origin->y - second->y);
 #else
-        normalize_offset_direction_2c(&first_direction);
+        path_normalize_offset_direction(&first_direction);
         vector2d_from_points2d(second, origin, &second_direction);
-        normalize_offset_direction_2c(&second_direction);
+        path_normalize_offset_direction(&second_direction);
 #endif
         real second_side = dot_product2d(&second_direction, &normal);
         real first_side = dot_product2d(&first_direction, &normal);
@@ -1248,10 +1248,10 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
                         point2f direction;
                         vector2d_from_points2d(&origin, (point2f *)&points[candidate].point.point, &direction);
 #if GAME_BUILD
-                        real distance = normalize_local2d_2c(&direction,
+                        real distance = path_normalize_planar_direction(&direction,
                             (double)((point2f *)&points[candidate].point.point)->y - origin.y);
 #else
-                        real distance = normalize_local2d_2c(&direction);
+                        real distance = path_normalize_planar_direction(&direction);
 #endif
                         if (!(distance > 0.0f))
                             break;

@@ -1722,8 +1722,8 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 	s_cs_order const *command = &cs->command;
 	bool success = false;
 	bool allowed = true;
-	long perception_index = ((s_handler_actor_view *)actor)->perception_index;
-	if (perception_index != NONE)
+	long swarm_index = ((s_handler_actor_view *)actor)->swarm_index;
+	if (swarm_index != NONE)
 	{
 		switch (command->type)
 		{
@@ -2012,7 +2012,7 @@ __forceinline s_handler_object_view *cs_creature_iterator_next(s_ai_object_itera
 
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		if (!object->creature_controller_type)
+		if (!object->unit_flags)
 		{
 			creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		}
@@ -2044,8 +2044,8 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 
 	if (actor->is_swarm)
 	{
-		long perception_index = ((s_handler_actor_view *)actor)->perception_index;
-		if (perception_index != NONE)
+		long swarm_index = ((s_handler_actor_view *)actor)->swarm_index;
+		if (swarm_index != NONE)
 		{
 			short succeeded = 0;
 			short failed = 0;
@@ -2053,11 +2053,11 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 			s_ai_object_iterator iterator;
 			s_handler_object_view *object;
 
-			iterator.next_index = perception_get(perception_index)->object_index;
+			iterator.next_index = swarm_get(swarm_index)->first_creature_index;
 			while ((object = cs_creature_iterator_next(&iterator)) != NULL)
 			{
 				byte *data;
-				if (!object->creature_controller_type)
+				if (!object->unit_flags)
 				{
 					data = (byte *)object + object->ai_offset;
 				}
@@ -2162,7 +2162,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	switch (cs->type)
 	{
 	case 1:
-		if (actor->perception_index != NONE)
+		if (actor->swarm_index != NONE)
 		{
 			point3f position;
 

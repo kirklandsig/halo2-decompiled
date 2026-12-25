@@ -17,7 +17,7 @@
 #include "object_queries.h"
 #include "sound_cluster_audibility.h"
 #include "units.h"
-#include "actor_character_variants.h"
+#include "actor_styles.h"
 #include "data_array.h"
 #include "prop_tracking_samples.h"
 #include "vector_products.h"
@@ -96,7 +96,7 @@ void actor_call_out_attacker(long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_actor_view *actor = actor_get(actor_index);
-	long index = actor->prop_index;
+	long index = actor->prop_ref_index;
 	if (index != NONE)
 	{
 		long object_index = actor->unit_index;
@@ -124,12 +124,12 @@ void actor_call_out_attacker(long actor_index)
 // Ignored props, type 15 objects and props dead for at least five seconds score zero. Priority, current
 // focus and a friendly player rider's facing can add bonuses.
 // @retail 0x265d30
-real __stdcall actor_score_target(long actor_index, long prop_index)
+real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 {
 	long const *actor_reference = &actor_index;
-	long const *prop_reference = &prop_index;
+	long const *prop_reference = &prop_ref_index;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_datum *node = prop_ref_get(prop_index);
+	s_prop_datum *node = prop_ref_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(node->prop_index);
 	s_actor_object_observation *state = prop_state_get_from_ref(node);
 	s_prop_tracking_view *view = NULL;
@@ -176,10 +176,10 @@ real __stdcall actor_score_target(long actor_index, long prop_index)
 		else if (settings)
 		{
 			real minimum = *(real *)(settings + 0x18);
-			s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
-			if (variant)
+			s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
+			if (style)
 			{
-				switch (character_variant_weapon_range_index(variant))
+				switch (ai_style_weapon_range_index(style))
 				{
 				case 1: minimum = *(real *)(settings + 0x28); break;
 				case 2: minimum = *(real *)(settings + 0x30); break;
@@ -200,7 +200,7 @@ real __stdcall actor_score_target(long actor_index, long prop_index)
 			state_score = !view || view->is_last_position_checked ? 1 : 2;
 		else state_score = 3;
 	}
-	if (*prop_reference == actor->prop_index && actor->alert_state >= 5 && !state->has_depleted_body)
+	if (*prop_reference == actor->prop_ref_index && actor->alert_state >= 5 && !state->has_depleted_body)
 		current_bonus = actor->reduces_target_bonus ? 0.2f : 2.0f;
 	if (state->has_target_priority_bonus) special_score = 10;
 	if (view)
@@ -291,84 +291,82 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 	return result;
 }
 
-/* The sight part of the character's situation settings. distance_limit is the range of sight straight ahead
-   and far_rate the one at the angle far_distance. near_distance, far_distance and maximum_distance are
-   angles from straight ahead, in radians. */
-struct s_distance_rates_view
+/* Sight range falls from the forward range at near_angle to the peripheral range at far_angle. */
+struct s_sight_range_settings
 {
 	byte flags;
 	byte unknown01[3];
-	real distance_limit;
-	real near_distance;
-	real far_distance;
-	real maximum_distance;
-	real far_rate;
+	real forward_range;
+	real near_angle;
+	real far_angle;
+	real maximum_angle;
+	real peripheral_range;
 };
 
 // Gives the two ranges of sight at an angle from straight ahead: primary, within which the actor sees
 // something at all, and the shorter secondary, within which it sees well. Both are zero beyond the field of
-// view. distance is the angle in radians, rate the range straight ahead and scale a factor for both.
+// view. Angles are in radians.
 // @retail 0x263d70
-void actor_interpolate_sight_ranges(long actor_index, real distance, real rate, real scale, real *secondary, real *primary)
+void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_range, real scale, real *secondary, real *primary)
 {
-	s_distance_rates_view *settings = (s_distance_rates_view *)actor_get_character_situation_entry(actor_index);
-	real a = 0.0f;
-	real b = 0.0f;
+	s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_situation_entry(actor_index);
+	real primary_range = 0.0f;
+	real secondary_range = 0.0f;
 	if (settings)
 	{
-		if (distance > settings->maximum_distance)
+		if (angle > settings->maximum_angle)
 		{
-			a = 0.0f;
-			b = 0.0f;
+			primary_range = 0.0f;
+			secondary_range = 0.0f;
 		}
 		else
 		{
-			real near_rate = rate * scale;
-			real far_rate = settings->far_rate * scale;
-			real near_secondary = near_rate * 0.7f;
-			real far_secondary = far_rate * 0.7f;
+			real near_range = forward_range * scale;
+			real far_range = settings->peripheral_range * scale;
+			real near_secondary = near_range * 0.7f;
+			real far_secondary = far_range * 0.7f;
 			if (far_secondary > 3.5f)
 				far_secondary = 3.5f;
-			if (distance > settings->far_distance)
+			if (angle > settings->far_angle)
 			{
-				a = far_rate;
-				b = far_secondary;
+				primary_range = far_range;
+				secondary_range = far_secondary;
 			}
 			else
 			{
-				real near_distance = settings->near_distance;
-				real secondary_distance = near_distance * 0.8f;
-				if (distance < near_distance)
-					a = near_rate;
+				real near_angle = settings->near_angle;
+				real secondary_angle = near_angle * 0.8f;
+				if (angle < near_angle)
+					primary_range = near_range;
 				else
 				{
-					real range = settings->far_distance - near_distance;
-					if (range <= 0.0f)
-						a = far_rate;
+					real angle_span = settings->far_angle - near_angle;
+					if (angle_span <= 0.0f)
+						primary_range = far_range;
 					else
 					{
-						real fraction = (distance - near_distance) / range;
-						a = (1.0f - fraction) * near_rate + fraction * far_rate;
+						real fraction = (angle - near_angle) / angle_span;
+						primary_range = (1.0f - fraction) * near_range + fraction * far_range;
 					}
 				}
-				if (distance < secondary_distance)
-					b = near_secondary;
+				if (angle < secondary_angle)
+					secondary_range = near_secondary;
 				else
 				{
-					real range = settings->far_distance - secondary_distance;
-					if (range <= 0.0f)
-						b = far_secondary;
+					real angle_span = settings->far_angle - secondary_angle;
+					if (angle_span <= 0.0f)
+						secondary_range = far_secondary;
 					else
 					{
-						real fraction = (distance - secondary_distance) / range;
-						b = (1.0f - fraction) * near_secondary + fraction * far_secondary;
+						real fraction = (angle - secondary_angle) / angle_span;
+						secondary_range = (1.0f - fraction) * near_secondary + fraction * far_secondary;
 					}
 				}
 			}
 		}
 	}
-	*primary = a;
-	*secondary = b;
+	*primary = primary_range;
+	*secondary = secondary_range;
 }
 
 PRIVATE inline real basis_dot3f(vector3f const *a, vector3f const *b)
@@ -380,7 +378,7 @@ PRIVATE inline real basis_dot3f(vector3f const *a, vector3f const *b)
 // zero for more than 30 degrees up or 45 degrees down.
 // @retail 0x263740
 void actor_get_directional_sight_ranges(long actor_index, vector3f const *direction, vector3f const *axis_a,
-	vector3f const *axis_b, vector3f const *axis_c, real rate, real scale, real *secondary, real *primary)
+	vector3f const *axis_b, vector3f const *axis_c, real forward_range, real scale, real *secondary, real *primary)
 {
 	vector3f components;
 	components.i = basis_dot3f(axis_a, direction);
@@ -393,7 +391,7 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 		*primary = 0.0f;
 	}
 	else
-		actor_interpolate_sight_ranges(actor_index, (real)fabs(atan2(components.j, components.i)), rate, scale, secondary, primary);
+		actor_interpolate_sight_ranges(actor_index, (real)fabs(atan2(components.j, components.i)), forward_range, scale, secondary, primary);
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
@@ -408,10 +406,10 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 	if (mode == 0 || mode == 1)
 	{
 		s_actor_view *actor = actor_get(actor_index);
-		s_distance_rates_view *settings = (s_distance_rates_view *)actor_get_character_situation_entry(actor_index);
+		s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_situation_entry(actor_index);
 		if (settings)
 		{
-			real range = settings->distance_limit;
+			real range = settings->forward_range;
 			vector3f delta;
 			delta.i = point->x - origin->x;
 			delta.j = point->y - origin->y;
@@ -526,13 +524,13 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 short const g_actor_threat_alert_table[13] = { 1, 1, 2, 3, 4, 6, 7, 8, 8, 9, 9, 9, 9 };
 /* The clump state sets a lower bound on alertness. */
 short g_actor_clump_minimum_alertness_table[4] = { 0, 0, 2, 3 };
-/* The variant can keep alertness from dropping below this level once reached. */
-short g_actor_variant_minimum_alertness_table[3] = { 1, 2, 3 };
+/* The style can keep alertness from dropping below this level once reached. */
+short g_actor_style_minimum_alertness_table[3] = { 1, 2, 3 };
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 // A command script can fix alertness. Otherwise the greatest threat, clump and hazards set the minimum.
-// Below 3, a squad order can raise it. If the order does not, the variant can preserve a level already
+// Below 3, a squad order can raise it. If the order does not, the style can preserve a level already
 // reached. A jump from below 2 to at least 3 requests behavior 7 and changes alertness immediately.
 // @retail 0x2662f0
 void actor_update_alert_state(long actor_index)
@@ -555,9 +553,9 @@ void actor_update_alert_state(long actor_index)
 	{
 		short clump_minimum = 1;
 		short recent_minimum = 0;
-		if (actor->clump_object_index != NONE)
+		if (actor->clump_index != NONE)
 		{
-			s_clump *group = (s_clump *)(g_clumps->data + (actor->clump_object_index & 0xffff) * 0x50);
+			s_clump *group = (s_clump *)(g_clumps->data + (actor->clump_index & 0xffff) * 0x50);
 			clump_minimum = g_actor_clump_minimum_alertness_table[group->state];
 		}
 		if (actor->vehicle_index == NONE && desired == 1 && actor->alert_state == 0)
@@ -585,10 +583,10 @@ void actor_update_alert_state(long actor_index)
 				desired = *(short *)(definition + 0x28) - 1;
 			else
 			{
-				byte *variant = (byte *)actor_get_character_variant(*actor_reference);
-				if (variant)
+				byte *style = (byte *)actor_get_style(*actor_reference);
+				if (style)
 				{
-					short level = g_actor_variant_minimum_alertness_table[*(short *)(variant + 0x20)];
+					short level = g_actor_style_minimum_alertness_table[*(short *)(style + 0x20)];
 					if (actor->alert_state >= level && desired < level)
 						desired = level;
 				}
@@ -645,9 +643,9 @@ long actor_get_detection_tier(long actor_index)
 	return result;
 }
 
-PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_index)
+PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_ref_index)
 {
-	s_prop_node_view *node = prop_node_get(prop_index);
+	s_prop_node_view *node = prop_node_get(prop_ref_index);
 	s_prop_tracking_view *result = NULL;
 	if (node->view_index != NONE)
 	{
@@ -660,36 +658,36 @@ PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_in
 
 // Notes that the actor failed to reach the prop, or clears that note, and recalculates the target score.
 // @retail 0x265c30
-void prop_mark_unreachable(long prop_index, long actor_index, bool active)
+void prop_mark_unreachable(long prop_ref_index, long actor_index, bool active)
 {
-	s_prop_tracking_view *view = actor_tracked_prop_view(prop_index);
+	s_prop_tracking_view *view = actor_tracked_prop_view(prop_ref_index);
 	if (view)
 	{
 		if (active)
 			view->unreachable_time = g_game_time_globals->game_time;
 		else
 			view->unreachable_time = NONE;
-		view->target_score = actor_score_target(actor_index, prop_index);
+		view->target_score = actor_score_target(actor_index, prop_ref_index);
 	}
 }
 
 // Changes or clears the current target and recalculates the scores of both the old and new targets.
 // @retail 0x267770
-void actor_change_combat_focus(long prop_index, long actor_index)
+void actor_change_combat_focus(long prop_ref_index, long actor_index)
 {
 	long const *actor_reference = &actor_index;
 	s_actor_view *actor = actor_get(actor_index);
-	long previous = actor->prop_index;
-	actor->prop_index = prop_index;
+	long previous = actor->prop_ref_index;
+	actor->prop_ref_index = prop_ref_index;
 	if (previous != NONE)
 	{
 		s_prop_tracking_view *view = actor_tracked_prop_view(previous);
 		if (view) view->target_score = actor_score_target(*actor_reference, previous);
 	}
-	if (prop_index != NONE)
+	if (prop_ref_index != NONE)
 	{
-		s_prop_tracking_view *view = actor_tracked_prop_view(prop_index);
-		if (view) view->target_score = actor_score_target(*actor_reference, actor->prop_index);
+		s_prop_tracking_view *view = actor_tracked_prop_view(prop_ref_index);
+		if (view) view->target_score = actor_score_target(*actor_reference, actor->prop_ref_index);
 	}
 }
 
@@ -783,7 +781,7 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 void actor_refresh_target_scores(long actor_index)
 {
 	s_actor_prop_iterator iterator;
-	iterator.next = actor_get(actor_index)->first_prop_index;
+	iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	s_prop_node_view *node;
 	while ((node = actor_next_prop(&iterator)) != NULL)
 	{
@@ -798,7 +796,7 @@ void actor_refresh_target_scores(long actor_index)
 void actor_clear_recent_attacker_flags(long actor_index)
 {
 	s_actor_prop_iterator iterator;
-	iterator.next = actor_get(actor_index)->first_prop_index;
+	iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	s_prop_node_view *node;
 	while ((node = actor_next_prop(&iterator)) != NULL)
 	{
@@ -831,7 +829,7 @@ struct s_object_activity_flags
 	byte unknown00[0x10a];
 	word flag0 : 1;
 	word flag1 : 1;
-	word blocked : 1;
+	word is_body_depleted : 1;
 	word unused : 13;
 };
 
@@ -848,7 +846,7 @@ real unit_get_combat_strength(long object_index)
 		byte *settings = NULL;
 		if (((s_prop_threshold_table *)g_globals_tag)->count > 0)
 			settings = (byte *)((s_prop_threshold_table *)g_globals_tag)->entries;
-		if (!((bool)((s_object_activity_flags *)object)->blocked) && ((1 << object->type) & 3))
+		if (!((bool)((s_object_activity_flags *)object)->is_body_depleted) && ((1 << object->type) & 3))
 		{
 			s_actor_view *actor = NULL;
 			long actor_index = object->actor_index;
@@ -977,10 +975,10 @@ done:
 // player does after a shot in the last 2.5 seconds or while aiming within 60 degrees of an enemy that the
 // actor perceives or remembers. Swarms never do.
 // @retail 0x267840
-bool prop_get_firing_direction(long actor_index, long prop_index, vector3f *direction)
+bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_datum *node = prop_ref_get(prop_index);
+	s_prop_datum *node = prop_ref_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(node->prop_index);
 	s_actor_object_observation *state = prop_state_get_from_ref(node);
 	bool result = false;
@@ -1081,9 +1079,9 @@ bool unit_weapon_is_high_threat(long object_index)
 // @retail 0x2684f0
 short actor_get_target_threat_level(s_actor_view *actor)
 {
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_view_fields_get(actor->prop_index);
+		s_prop_view_fields *view = prop_view_fields_get(actor->prop_ref_index);
 		if (view)
 			return view->threat_level;
 	}
@@ -1145,7 +1143,7 @@ void actor_assess_friendly_fire_risk(long actor_index)
 		vector3f target_direction;
 		if (check_target)
 		{
-			s_prop_tracking_view *view = prop_view_get_by_index(data->prop_index);
+			s_prop_tracking_view *view = prop_view_get_by_index(data->prop_ref_index);
 			if (view) target_direction = view->direction_to_object;
 		}
 		// Flags record a player's line of fire (+0x3dc), movement into it (+0x3dd), any friendly
@@ -1379,7 +1377,7 @@ struct s_prop_object_links_view
 {
 	byte unknown00[0x10a];
 	word unknown10a_0 : 2;
-	word has_links : 1;
+	word is_body_depleted : 1;
 	word unknown10a_3 : 13;
 	byte unknown10c[0x120 - 0x10c];
 	short size;
@@ -1409,7 +1407,7 @@ bool object_has_pending_region_damage(long object_index, short *output_index)
 	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	bool result = false;
 	short index = NONE;
-	if (TEST_FIELD_BIT(object->has_links))
+	if (TEST_FIELD_BIT(object->is_body_depleted))
 	{
 		long count = (dword)(long)object->size >> 3;
 		s_prop_object_link *links = (s_prop_object_link *)((byte *)object + object->offset);
@@ -1542,7 +1540,7 @@ real actor_get_prop_notice_increment(long actor_index, long node_index, short ty
 
 static __forceinline long target_object(s_actor_view const *actor)
 {
-	return prop_ref_get(actor->prop_index)->object_index;
+	return prop_ref_get(actor->prop_ref_index)->object_index;
 }
 
 static inline void count_prop(char *count, bool test)
@@ -1651,7 +1649,7 @@ void actor_assess_combat_situation(long actor_index)
 					bool very_close = false;
 					if (node->distance < 8.0f) close = true;
 					else if (state->has_combat_behavior && other &&
-						actor->prop_index != NONE && other->prop_index != NONE &&
+						actor->prop_ref_index != NONE && other->prop_ref_index != NONE &&
 						target_object(actor) == target_object(other))
 						close = true;
 					if (view->visibility == 0 || view->visibility == 1)
@@ -1668,8 +1666,8 @@ void actor_assess_combat_situation(long actor_index)
 		}
 	}
 	actor->threat_level = best_level;
-	actor->highest_threat_prop_index = best_node;
-	if (strongest_node != actor->prop_index) actor_change_combat_focus(strongest_node, actor_index);
+	actor->highest_threat_prop_ref_index = best_node;
+	if (strongest_node != actor->prop_ref_index) actor_change_combat_focus(strongest_node, actor_index);
 	actor_call_out_attacker(actor_index);
 	actor->target_marker_valid = false;
 	actor_update_alert_state(actor_index);
@@ -1820,8 +1818,8 @@ void actor_assess_combat_situation(long actor_index)
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {
     s_actor_view *actor = actor_get(actor_index);
-    if (*((byte *)actor + 7) && actor->perception_index != NONE)
-        return swarm_sample_nearest_creature(actor->perception_index, point, (s_actor_object_sample *)sample);
+    if (*((byte *)actor + 7) && actor->swarm_index != NONE)
+        return swarm_sample_nearest_creature(actor->swarm_index, point, (s_actor_object_sample *)sample);
     memcpy(sample, (byte *)actor + 0x22c, sizeof(*sample));
     return true;
 }

@@ -19,7 +19,7 @@ struct s_slot_38
 	s_slot_header header;
 	bool has_retreat_request;
 	byte unknown0d[3];
-	long threat_prop_index;
+	long threat_prop_ref_index;
 	short callout_type;
 	byte unknown16[0x40 - 0x16];
 };
@@ -33,12 +33,12 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->threat_prop_index == NONE)
+	if (actor->threat_prop_ref_index == NONE)
 	{
 		s_slot_38 *state = (s_slot_38 *)slot;
 
-		if (state->threat_prop_index != NONE)
-			actor->threat_prop_index = state->threat_prop_index;
+		if (state->threat_prop_ref_index != NONE)
+			actor->threat_prop_ref_index = state->threat_prop_ref_index;
 		else
 			result = g_actor_behavior_result_none;
 	}
@@ -56,19 +56,19 @@ bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot
 
 	if (state->has_retreat_request)
 	{
-		actor->threat_prop_index = state->threat_prop_index;
+		actor->threat_prop_ref_index = state->threat_prop_ref_index;
 		type = state->callout_type;
 	}
 	else
 	{
-		actor->threat_prop_index = actor->prop_index;
-		state->threat_prop_index = actor->prop_index;
+		actor->threat_prop_ref_index = actor->prop_ref_index;
+		state->threat_prop_ref_index = actor->prop_ref_index;
 		type = 0x3d;
 	}
 	if (type == NONE)
 		type = 0x3d;
-	if (actor->threat_prop_index != NONE)
-		ai_dialogue_request_actor_line(type, actor_index, NULL, prop_node_get(actor->threat_prop_index)->object_index, NONE);
+	if (actor->threat_prop_ref_index != NONE)
+		ai_dialogue_request_actor_line(type, actor_index, NULL, prop_node_get(actor->threat_prop_ref_index)->object_index, NONE);
 	return true;
 }
 
@@ -76,7 +76,7 @@ bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot
 // @retail 0x1b5790
 void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 {
-	actor_get(actor_index)->threat_prop_index = NONE;
+	actor_get(actor_index)->threat_prop_ref_index = NONE;
 }
 
 // Keeps the actor in activity mode 5 during the retreat and chooses the child with the highest priority.
@@ -115,9 +115,9 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && actor->clump_object_index != NONE)
+	if (actor->prop_ref_index != NONE && actor->clump_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && view->search_mode == 0)
@@ -127,14 +127,14 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 			s_actor_support_iterator iterator;
 			s_actor_view *other;
 
-			iterator.next_index = element_502420_get(actor->clump_object_index)->first_actor_index;
+			iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 			while ((other = actor_support_next_clump_member(&iterator)) != 0)
 			{
 				long other_index = iterator.index;
 
-				if (other != actor && other->prop_index != NONE)
+				if (other != actor && other->prop_ref_index != NONE)
 				{
-					s_prop_node_view *other_node = prop_node_get(other->prop_index);
+					s_prop_node_view *other_node = prop_node_get(other->prop_ref_index);
 
 					if (other_node->prop_index == node->prop_index &&
 						(actor_behavior_find_level(other_index, 0x22) != NONE || actor_behavior_find_level(other_index, 0x1b) != NONE))
@@ -195,7 +195,7 @@ s_slot_handler_1 g_actor_behavior_retreat_group =
 	{
 		0x38, 1, 0, -2, 0,
 		actor_behavior_priority_zero, actor_behavior_retreat_group_evaluate, actor_behavior_retreat_group_start, actor_behavior_retreat_group_stop, 1, {0},
-		0, actor_behavior_release_object, 0, 0, 0, 0, 0
+		0, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0
 	},
 	actor_behavior_retreat_group_choose, 4, g_actor_behavior_retreat_group_child_table
 };

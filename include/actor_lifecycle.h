@@ -12,6 +12,44 @@ union point3f;
 union vector3f;
 struct s_squad_starting_location;
 
+#include "vector_magnitudes.h"
+#include "layout_checks.h"
+
+/* Constructed placements use the same offsets as squad starting locations. */
+struct s_actor_spawn_placement
+{
+	s_actor_spawn_placement();
+	volatile long location_name;
+	point3f position;
+	short output_index;
+	byte unknown12[2];
+	union
+	{
+		struct { real yaw, pitch; };
+		vector2f facing_angles;
+	};
+	long spawn_flags;
+	short character_type_index;
+	short main_armament_index;
+	short backup_armament_index;
+	byte unknown26[2];
+	short vehicle_type_index;
+	short vehicle_seat_mode;
+	short grenade_type;
+	short creature_count;
+	long unit_variant;
+	long vehicle_variant;
+	real initial_move_distance;
+	short placement_index;
+	short initial_action;
+	byte command_script_name;
+	byte unknown41[0x60 - 0x41];
+	short command_script_index;
+};
+CHECK_SIZE(s_actor_spawn_placement, 0x64);
+CHECK_OFFSET(s_actor_spawn_placement, yaw, 0x14);
+CHECK_OFFSET(s_actor_spawn_placement, creature_count, 0x2e);
+
 /* Returns the next actor within the radius and records its index and squared distance, or returns NULL
    when there is none left. The search skips clumps at least 6 units beyond the radius. */
 s_actor_moving *__fastcall actor_find_next_nearby(s_actor_point_request *request);
@@ -58,7 +96,7 @@ void __fastcall actor_update_all();
 
 /* Spawns an actor at the given point in the dead unit's squad and activates it immediately if unsquadded. */
 long __fastcall actor_spawn_on_unit_death(
-	point3f const *point, long unit_index, long character_index, short mode);
+	point3f const *point, long unit_index, long character_index, short creature_count);
 
 /* Adds an attached projectile to the props known to the actor if its configured radius is positive. */
 void __stdcall actor_on_projectile_attached(long object_index, long actor_index);

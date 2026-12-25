@@ -402,8 +402,8 @@ static void port_test(void)
 	port_object.first_child_index = port_object.next_object_index = NONE;
 	*(short *)((byte *)&port_object + 0x2c) = NONE;
 	port_map.list_count = 64;
-	clump->first_prop = clump->first_actor = NONE;
-	clump->update_state = 1;
+	clump->first_prop = clump->first_actor_index = NONE;
+	clump->minimum_prop_priority = 1;
 	for (int value = 0; value < 2; value++)
 	{
 		port_given = port_asked = 0;
@@ -1028,21 +1028,21 @@ bool path_node_point_to_world(short, point3f const *, point3f *) { return false;
 
 static void port_test(void)
 {
-	/* the first squad's place is far ahead of the actor, the second's near
+	/* the first area's center is far ahead of the actor, the second's near
 	   it and a little aside: the console measures the turn to each by a
 	   direction of unit length, so the near one wins */
 	static real const places[2][3] = { { 5.0f, 0.0f, 0.0f }, { 1.0f, 0.2f, 0.0f } };
-	static byte squads[2 * 0x88], encounter[0x38], scenario[0x200], pool[sizeof(*g_actors)];
+	static byte areas[2 * 0x88], zone[0x38], scenario[0x200], pool[sizeof(*g_actors)];
 	static s_actor_view actor;
-	byte *at = squads;
-	s_squad_choice choice = { 0, NONE, NONE };
+	byte *at = areas;
+	s_patrol_area_choice choice = { 0, NONE, NONE };
 
-	memcpy(encounter + 0x34, &at, 4);
-	at = encounter;
+	memcpy(zone + 0x34, &at, 4);
+	at = zone;
 	memcpy(scenario + 0x16c, &at, 4);
 	for (int i = 0; i < 2; i++)
 	{
-		s_path_node_position *target = (s_path_node_position *)(squads + i * 0x88 + 0x24);
+		s_path_node_position *target = (s_path_node_position *)(areas + i * 0x88 + 0x24);
 		memcpy(&target->point, places[i], 12);
 		target->output_index = NONE;
 	}
@@ -1052,8 +1052,8 @@ static void port_test(void)
 	memcpy(&g_actors->data, &at, 4);
 	actor.forward.i = 1.0f;
 	bool found = actor_patrol_select_destination(0, &choice);
-	printf("the actor chooses squad %d (the console 1)\n", choice.area_index);
-	port_check(found && choice.area_index == 1 && choice.tried == 2, "the squad an actor goes to");
+	printf("the actor chooses area %d (the console 1)\n", choice.area_index);
+	port_check(found && choice.area_index == 1 && choice.tried == 2, "the area an actor goes to");
 }
 
 #elif PORT_RESULT_TEST == 30

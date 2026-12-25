@@ -45,8 +45,8 @@
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_index);
-bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_index);
+bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_index);
+bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index);
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 
 /* The fields of an actor's hazard, from +0x358: the type (1 a unit, 2 a projectile, 3 a moving vehicle, 4 a
@@ -94,7 +94,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	vector3d_from_points3d(&actor->hazard_midpoint, &position, &offset);
 	actor->hazard_bounds_radius = (real)sqrt(length_sq3f(&offset)) + actor->hazard_radius;
 	s_record_pool *references = g_prop_references;
-	byte *reference = record_pool_lookup(references, actor->hazard_prop_index);
+	byte *reference = record_pool_lookup(references, actor->hazard_prop_ref_index);
 	if (!reference) { actor->hazard_type = 0; return; }
 	s_projectile *projectile = (s_projectile *)object;
 	bool related = false;
@@ -161,7 +161,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 		}
 		// Refresh knowledge of friendly, self-fired or attached hazards even without direct perception.
 		if (actor->hazard_allegiance != 0 || attached)
-			actor_update_object_knowledge(actor_index, actor->hazard_object_index, 0, actor->hazard_prop_index, NONE, NONE);
+			actor_update_object_knowledge(actor_index, actor->hazard_object_index, 0, actor->hazard_prop_ref_index, NONE, NONE);
 	}
 finished:
 	((byte *)actor)[0x35e] = attached;
@@ -197,7 +197,7 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 			actor->hazard_object_index = reference->object_index;
 			actor->hazard_radius = definition->hazard_radius;
 			actor->hazard_allegiance = 0;
-			actor->hazard_prop_index = prop_ref_index;
+			actor->hazard_prop_ref_index = prop_ref_index;
 			if (object->owner_object_index != NONE)
 			{
 				s_unit_record *parent = (s_unit_record *)object_try_get(object->owner_object_index, NONE);
@@ -466,12 +466,12 @@ void actor_refresh_sight_and_memory(long actor_index)
 			else
 			{
 				node->sight_check_priority += g_ai_prop_types_table[node->type].sight_priority_increment;
-				if (iterator.index == actor->prop_index)
+				if (iterator.index == actor->prop_ref_index)
 					node->sight_check_priority += 25;
 			}
 			if (node->sight_check_priority > maximum)
 				maximum = node->sight_check_priority;
-			if (iterator.index == actor->prop_index)
+			if (iterator.index == actor->prop_ref_index)
 			{
 				node->tracking_priority = 3;
 				sampled = true;
@@ -606,7 +606,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 					{
 						// Once the search ends, the target starts fading from memory and other
 						// props fade faster.
-						view->memory_remaining_ticks -= iterator.index == actor->prop_index ? (view->is_search_complete ? 2 : 0) : (view->is_search_complete ? 3 : 1);
+						view->memory_remaining_ticks -= iterator.index == actor->prop_ref_index ? (view->is_search_complete ? 2 : 0) : (view->is_search_complete ? 3 : 1);
 						if (view->memory_remaining_ticks < 0)
 						{
 							actor_on_prop_removed(actor_index, iterator.index);
@@ -777,7 +777,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, s_actor_perception_origin *sample, s_prop_motion_sample *motion)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (!actor->active_flag)
+	if (!actor->awake_flag)
 		return;
 	byte *squad;
 	if (actor->squad_index == NONE)
@@ -797,7 +797,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 	long time = g_game_time_globals->game_time;
 	s_object_common_datum *unit = NULL;
 	bool suppressed = (squad && (squad[2] & 1)) || actor->activity_mode == 1 || actor->perception_suppressed_flag;
-	bool current = actor->prop_index == prop_ref_index;
+	bool current = actor->prop_ref_index == prop_ref_index;
 	if (object[0xaa] == 0)
 		unit = (s_object_common_datum *)object;
 	if (actor->behavior_class == 15 && actor->vehicle_index != NONE)
@@ -861,9 +861,9 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index, 
 		short sight = ai_rate_line_of_sight(*(short *)((byte *)sample + 0x28), (point3f const *)sample,
 			&motion->sight_point, *(short *)((byte *)motion + 0x28), root, prop->is_player_controlled && prop->is_hostile ? 2 : 0, false, actor->vehicle_index != NONE, !current,
 			current ? (long *)((byte *)actor + 0x348) : NULL);
-		if (actor->clump_object_index != NONE && prop->is_player_controlled && 25.0f > reference->distance &&
+		if (actor->clump_index != NONE && prop->is_player_controlled && 25.0f > reference->distance &&
 			(sight == 0 || sight == 1))
-			clump_record_player_contact(actor->clump_object_index);
+			clump_record_player_contact(actor->clump_index);
 		if (view)
 			view->visibility = (short)sight;
 		// Ignored props, blind squads, activity mode 1 and suppressed perception give zero detection here.
@@ -994,7 +994,7 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
     actor->hazard_object_index = reference->object_index;
     actor->hazard_radius = 3.5f;
     actor->hazard_allegiance = 0;
-    actor->hazard_prop_index = prop_ref_index;
+    actor->hazard_prop_ref_index = prop_ref_index;
     actor->hazard_owner_index = NONE;
     actor_set_dive_eligibility(actor_index, prop_ref_index);
     goto done;
@@ -1030,7 +1030,7 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
     actor->hazard_owner_index = object->driver_index;
     actor->hazard_radius_bits = range;
     actor->hazard_allegiance = 0;
-    actor->hazard_prop_index = prop_ref_index;
+    actor->hazard_prop_ref_index = prop_ref_index;
     long owner = actor->hazard_owner_index;
     if (owner != NONE)
     {

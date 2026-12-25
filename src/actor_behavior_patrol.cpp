@@ -46,7 +46,7 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 
 /* Each bit in tried marks one of the first 32 areas returned by the search. The actor marks an area
    when it chooses it, before it arrives. */
-struct s_squad_choice
+struct s_patrol_area_choice
 {
 	dword tried;
 	short zone_index;
@@ -56,17 +56,17 @@ struct s_squad_choice
 struct s_slot_6d
 {
 	s_slot_header header;
-	s_squad_choice choice;
+	s_patrol_area_choice choice;
 	byte unknown14[0x40 - 0x14];
 };
 
-bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice *choice);
+bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_choice *choice);
 
 // Clears the visited areas and tries to choose the first patrol destination.
 // @retail 0x1b3360
 bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot)
 {
-	s_squad_choice *choice = &((s_slot_6d *)slot)->choice;
+	s_patrol_area_choice *choice = &((s_slot_6d *)slot)->choice;
 
 	choice->tried = 0;
 	return actor_patrol_select_destination(actor_index, choice);
@@ -97,7 +97,7 @@ s_slot_handler_2 g_actor_behavior_patrol =
 /* An area's score: the cosine between the direction to its point and the actor's facing, less a tenth of its
    distance. The distance is a parameter because the call that gives it, normalize3d, also makes the direction
    a unit vector and so has to run first. */
-static __forceinline real squad_score(real distance, vector3f const *direction, vector3f const *facing)
+static __forceinline real actor_patrol_score_area(real distance, vector3f const *direction, vector3f const *facing)
 {
 #if GAME_BUILD
 	/* The PC version uses double precision here, because the console rounds neither the products nor their
@@ -112,25 +112,25 @@ static __forceinline real squad_score(real distance, vector3f const *direction, 
 // Picks the unvisited area with the best score. After the last one it marks only the current area as visited,
 // empties the history of firing positions and picks again. Fails if the squad has fewer than two areas.
 // @retail 0x1b3070
-bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice *choice)
+bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_choice *choice)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short current;
 	real best_score;
 	short best;
-	short best_encounter;
-	short best_squad;
+	short best_zone_index;
+	short best_area_index;
 	short previous;
 	previous = NONE;
 	current = 0;
-	best_squad = NONE;
-	best_encounter = NONE;
+	best_area_index = NONE;
+	best_zone_index = NONE;
 	best = NONE;
 	best_score = -3.402823466e38f;
 	s_squad_iterator iterator;
 	squad_begin_area_search(&iterator, (short)actor->squad_index, 5, actor->vehicle_index != NONE);
-	short squad = squad_find_next_area(&iterator);
-	if (squad == NONE)
+	short area_index = squad_find_next_area(&iterator);
+	if (area_index == NONE)
 		return false;
 	do
 	{
@@ -138,10 +138,10 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 			break;
 		if (!(choice->tried & (1 << current)))
 		{
-			word encounter = *(word *)(iterator.area_search + 6);
-			byte *encounters = g_scenario->zones;
-			byte *squads = *(byte **)(encounters + encounter * 0x38 + 0x34);
-			s_path_node_position *target = (s_path_node_position *)(squads + squad * 0x88 + 0x24);
+			word zone_index = *(word *)(iterator.area_search + 6);
+			byte *zones = g_scenario->zones;
+			byte *areas = *(byte **)(zones + zone_index * 0x38 + 0x34);
+			s_path_node_position *target = (s_path_node_position *)(areas + area_index * 0x88 + 0x24);
 			point3f point;
 			vector3f direction;
 			if (target->output_index == NONE)
@@ -152,26 +152,26 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_squad_choice 
 					point = target->point;
 				vector3d_from_points3d(&actor->position, &point, &direction);
 			}
-			real score = squad_score(normalize3d(&direction), &direction, &actor->forward);
+			real score = actor_patrol_score_area(normalize3d(&direction), &direction, &actor->forward);
 			if (score > best_score)
 			{
 				best = current;
-				best_squad = *(short *)(iterator.area_search + 2);
-				best_encounter = *(short *)(iterator.area_search + 6);
+				best_area_index = *(short *)(iterator.area_search + 2);
+				best_zone_index = *(short *)(iterator.area_search + 6);
 				best_score = score;
 			}
 		}
-		else if (squad == choice->area_index && *(short *)(iterator.area_search + 6) == choice->zone_index)
+		else if (area_index == choice->area_index && *(short *)(iterator.area_search + 6) == choice->zone_index)
 			previous = current;
 		current++;
-		squad = squad_find_next_area(&iterator);
-	} while (squad != NONE);
+		area_index = squad_find_next_area(&iterator);
+	} while (area_index != NONE);
 	if (current < 2)
 		return false;
 	if (best != NONE)
 	{
-		choice->zone_index = best_encounter;
-		choice->area_index = best_squad;
+		choice->zone_index = best_zone_index;
+		choice->area_index = best_area_index;
 		choice->tried |= 1 << best;
 		return true;
 	}

@@ -1714,8 +1714,8 @@ address,name,description
 00470be8,g_actor_behavior_swarm_done,Holds the -1 return status ending swarm behavior evaluations and triggers.
 00470bec,g_actor_behavior_swarm_continue,Holds the -2 return status keeping active swarm behaviors running.
 00470bf0,g_actor_behavior_group_assault_children_table,Lists the four child behaviors evaluated under the group assault behavior.
-00470c40,g_actor_behavior_group_assault_done,Holds the -1 return status ending the group assault and creature release behaviors.
-00470c44,g_actor_behavior_group_assault_continue,Holds the -2 return status keeping the group assault and creature release behaviors active.
+00470c40,g_actor_assault_and_release_done,Holds the -1 return status ending the group assault and creature release behaviors.
+00470c44,g_actor_assault_and_release_continue,Holds the -2 return status keeping the group assault and creature release behaviors active.
 00470c48,g_actor_behavior_taunt_done,Holds the -1 return status ending the actor taunt behavior when its timer expires.
 00470c4c,g_actor_behavior_taunt_continue,Holds the -2 return status keeping the actor taunt behavior active.
 00470c50,g_actor_behavior_choose_weapon_done,Holds the -1 return status returned by the choose weapon behavior trigger.
@@ -1750,7 +1750,7 @@ address,name,description
 00470fa4,g_actor_clump_minimum_alertness_table,Maps each AI clump alertness state to the minimum alertness level required for its member actors.
 00470fac,g_ai_clump_states_table,Maps each AI clump state to its entry condition test and per-tick state update callback.
 00470fdc,g_ai_joint_behavior_done,Holds the -1 return status returned when joint behavior participation cannot continue.
-00470fe0,g_actor_variant_minimum_alertness_table,Maps a character variant alertness setting index to the minimum alertness level retained by the actor.
+00470fe0,g_actor_style_minimum_alertness_table,Maps an actor style alertness setting index to the minimum alertness level retained by the actor.
 00471004,g_ai_area_reference_none,Represents an empty or unassigned AI zone and area reference with both indices set to NONE.
 00471008,g_actor_type_brute,Defines the brute actor type name and its leader type index.
 00471010,g_ai_archetype_flood_carrier,Defines the flood carrier actor type name and metadata.
@@ -2446,7 +2446,7 @@ address,name,description
 004f93a4,g_machine_portal_open_bits,Points to one bit for each portal that tells whether it is open.
 004f93ac,g_physics_water_unit_mass,"Holds the scaled density of the denser medium, added to the mass of a point moving in it."
 004f93b0,g_physics_air_unit_mass,"Holds the scaled density of the thinner medium, added to the mass of a point moving in it."
-004f93b8,g_particle_direction_cells,"Holds whether the particle direction cells are in use, and the cells with their noise."
+004f93b8,g_level_wind,"Holds the level wind cells, noise table and initialization state."
 004fa0c8,g_async_scratch_buffer,"Holds the scratch buffer of the async thread, its size and the task that last claimed it."
 005020d8,g_game_state_cache_allocated,Tells whether the memory of the game state has been allocated.
 005020dc,g_game_state_cache,

@@ -10,10 +10,10 @@
 struct s_clump
 {
 	byte unknown0[0x10];
-	short divisor;
+	short member_count;
 	short team;
 	long first_prop;
-	long first_object;
+	long first_actor_index;
 	byte unknown1c[0x0a];
 	short state;
 	long state_time;
@@ -24,11 +24,11 @@ struct s_clump
 	byte unknown40[0x10];
 };
 
-/* In this view of g_props, type holds the object index and first_node starts the list of actor references. */
+/* The shared prop links the references held by individual actors. */
 struct s_clump_prop
 {
 	byte unknown0[8];
-	long type;
+	long object_index;
 	byte unknownc[8];
 	long next;
 	long first_node;
@@ -59,19 +59,19 @@ struct s_iterator
 	long next;
 };
 
-long clump_find_object_prop(long clump_index, long prop_index);
+long clump_find_object_prop(long clump_index, long object_index);
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
-/* In this view of g_actors, count is the actor's threat level and node_index is its target reference. */
-struct s_clump_object
+/* The clump tallies each actor's threat level. */
+struct s_clump_actor_view
 {
 	byte unknown0[0x80];
-	long next;
+	long next_index;
 	byte unknown84[0x2a4];
-	short count;
+	short threat_level;
 	byte unknown32a[0x338 - 0x32a];
-	long node_index;
+	long prop_ref_index;
 	byte unknown33c[0x888 - 0x33c];
 };
 

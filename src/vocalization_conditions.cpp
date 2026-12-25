@@ -186,7 +186,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 14: // its clump has just been in a fight (state 1)
             if (actor)
             {
-                long clump = actor->clump_object_index;
+                long clump = actor->clump_index;
                 if (clump != NONE)
                     result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1;
             }
@@ -194,7 +194,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 15: // the same, with few losses on its side
             if (actor)
             {
-                long clump = actor->clump_object_index;
+                long clump = actor->clump_index;
                 if (clump != NONE)
                     result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 1;
             }
@@ -202,7 +202,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
         case 16: // the same, with heavy losses on its side
             if (actor)
             {
-                long clump = actor->clump_object_index;
+                long clump = actor->clump_index;
                 if (clump != NONE)
                     result = *(short *)(g_clumps->data + (clump & 0xffff) * 0x50 + 0x26) == 1 && (short)clump_classify_side_losses(clump) == 2;
             }

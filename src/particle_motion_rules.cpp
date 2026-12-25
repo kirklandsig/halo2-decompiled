@@ -276,7 +276,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, void *system,
             if (cluster != NONE)
                 wind_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0xa0) + cluster * 0xb0 + 0x76);
             vector3f wind;
-            particle_direction_sample_cell(wind_index, particle->position.n, 8, &wind);
+            level_wind_sample_cell(wind_index, particle->position.n, 8, &wind);
             real time = (real)game_time_clock_tick_count() * device_tick_length();
             real phase = curve_evaluate_periodic(10, time + properties_values[1] * scale);
             real amount = (phase - 0.5f) * scale;

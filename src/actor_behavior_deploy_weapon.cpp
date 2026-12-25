@@ -16,7 +16,7 @@
 #include "unit_animation_control.h"
 #include "command_scripts.h"
 
-__forceinline s_firing_position *firing_position_get(long reference);
+__forceinline s_scenario_script_point *scenario_script_point_get(long reference);
 
 struct s_slot_82
 {
@@ -89,29 +89,29 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// Searches the first zone set for reachable positions in zones with flag 2 in the loaded structure.
+// Searches reachable script points in sets with flag 2 in the loaded structure.
 // The target must be in front of the position. The cost is the sum of path length and target distance
-// multiplied by two minus the cosine of the facing angle. The output unknown receives the sector index.
+// multiplied by two minus the cosine of the facing angle.
 // @retail 0x1c0b80
 bool actor_choose_deployment_position(long actor_index, long const *excluded, short excluded_count,
-	s_actor_point_target *target, long *unknown, long *reference)
+	s_actor_point_target *target, long *sector_index_out, long *reference)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_scenario_firing_view *scenario = (s_scenario_firing_view *)g_scenario;
-		point3f *prop_position = &((s_prop_state_point *)prop_node_state(prop_node_get(actor->prop_index)))->position;
+		s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
+		point3f *prop_position = &((s_prop_state_point *)prop_node_state(prop_node_get(actor->prop_ref_index)))->position;
 
-		if (scenario->zone_set_count > 0)
+		if (scenario->scripting_data_count > 0)
 		{
-			s_firing_zone_set *zone_set = scenario->zone_sets;
+			s_scenario_scripting_data *scripting_data = scenario->scripting_data;
 			real best_cost = 3.4028235e38f;
 			s_path_source source;
 			s_path_settings settings;
 			byte *buffer;
-			short zone_index;
+			short point_set_index;
 
 			actor_initialize_path_source(actor_index, &source);
 			source.distance_limit_valid = true;
@@ -120,18 +120,18 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 			buffer = ai_scratch_buffer_get();
 			path_search_initialize((s_path_search_state *)buffer, NULL, &settings, &source, 0);
 			path_search_run(buffer);
-			for (zone_index = 0; zone_index < zone_set->zone_count; zone_index++)
+			for (point_set_index = 0; point_set_index < scripting_data->point_set_count; point_set_index++)
 			{
-				s_firing_zone *zone = &zone_set->zones[zone_index];
+				s_scenario_point_set *point_set = &scripting_data->point_sets[point_set_index];
 
-				if ((zone->flags & 2) && zone->bsp_index == g_scenario_loaded_structure)
+				if ((point_set->flags & 2) && point_set->bsp_index == g_scenario_loaded_structure)
 				{
-					short position_index;
+					short point_index;
 
-					for (position_index = 0; position_index < zone->position_count; position_index++)
+					for (point_index = 0; point_index < point_set->point_count; point_index++)
 					{
-						long position_reference = (zone_index << 16) | (word)position_index;
-						s_firing_position *position;
+						long position_reference = (point_set_index << 16) | (word)point_index;
+						s_scenario_script_point *script_point;
 						s_actor_point_target const *position_target;
 						point3f point;
 						vector3f vector;
@@ -145,8 +145,8 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 								goto next_position;
 							}
 						}
-						position = &zone->positions[position_index];
-						position_target = &position->target;
+						script_point = &point_set->points[point_index];
+						position_target = &script_point->position;
 						real range_squared;
 						if (position_target->output_index == NONE)
 						{
@@ -163,7 +163,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 						{
 							continue;
 						}
-						path_estimate_distance(buffer, position->sector_index, position_target, &path_distance, 0, 0);
+						path_estimate_distance(buffer, script_point->sector_index, position_target, &path_distance, 0, 0);
 						if (3.4028235e38f > path_distance)
 						{
 							real distance;
@@ -196,8 +196,8 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 								vector3f facing;
 								real alignment;
 
-								facing.i = (real)cos(position->facing);
-								facing.j = (real)sin(position->facing);
+								facing.i = (real)cos(script_point->facing);
+								facing.j = (real)sin(script_point->facing);
 								facing.k = 0.0f;
 								alignment = -dot3f(&direction, &facing);
 								if (alignment > 0.0f)
@@ -215,8 +215,8 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded, sh
 							}
 							if (best_cost > cost)
 							{
-								*target = position->target;
-								*unknown = position->sector_index;
+								*target = script_point->position;
+								*sector_index_out = script_point->sector_index;
 								best_cost = cost;
 								*reference = position_reference;
 								result = true;
@@ -250,7 +250,7 @@ short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	short result = 0;
 
-	if (actor->has_deployable_weapon && !actor->is_close_approach_enabled && actor->prop_index != NONE)
+	if (actor->has_deployable_weapon && !actor->is_close_approach_enabled && actor->prop_ref_index != NONE)
 	{
 		result = 3;
 	}
@@ -371,33 +371,33 @@ bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 	{
 		s_slot_82_data *state = (s_slot_82_data *)slot->local_variables;
 		s_actor_point_target target;
-		long target_index = NONE;
+		long sector_index = NONE;
 		long position_reference = NONE;
 
 		if (state->has_script_point)
 		{
-			s_firing_position *position;
+			s_scenario_script_point *script_point;
 
 			position_reference = state->script_point_reference;
-			position = firing_position_get(position_reference);
-			target = position->target;
-			target_index = position->sector_index;
+			script_point = scenario_script_point_get(position_reference);
+			target = script_point->position;
+			sector_index = script_point->sector_index;
 		}
 		else
 		{
-			actor_choose_deployment_position(actor_index, state->excluded_positions, state->excluded_count, &target, &target_index, &position_reference);
+			actor_choose_deployment_position(actor_index, state->excluded_positions, state->excluded_count, &target, &sector_index, &position_reference);
 		}
 		if (position_reference == NONE)
 		{
 			result = false;
 			goto done;
 		}
-		if (actor_set_point_goal(actor_index, &target, target_index, NONE, false))
+		if (actor_set_point_goal(actor_index, &target, sector_index, NONE, false))
 		{
-			s_firing_position *position = firing_position_get(position_reference);
+			s_scenario_script_point *script_point = scenario_script_point_get(position_reference);
 
-			state->facing.x = (real)cos(position->facing);
-			state->facing.y = (real)sin(position->facing);
+			state->facing.x = (real)cos(script_point->facing);
+			state->facing.y = (real)sin(script_point->facing);
 			state->facing.z = 0.0f;
 			state->has_facing = true;
 			result = true;
@@ -432,10 +432,9 @@ void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *sl
 	}
 }
 
-// Clears the deployed weapon when that object goes away. The support of an ally (0xb) uses the same function:
-// it keeps the ally's index at the same place in its state.
+// Clears a matching index at slot +0x10, such as a deployed weapon or an ally to collect.
 // @retail 0x1c1520
-void __stdcall actor_behavior_release_object(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_clear_matching_slot_index(long actor_index, s_slot *slot, long index)
 {
 	s_slot_82 *state = (s_slot_82 *)slot;
 
@@ -450,7 +449,7 @@ s_slot_handler_2 g_actor_behavior_deploy_weapon =
 	{
 		0x82, 2, 0x1ff8, -2, 0,
 		actor_behavior_deploy_weapon_priority, actor_behavior_deploy_weapon_evaluate, actor_behavior_deploy_weapon_start, 0, NONE, {0},
-		0, 0, actor_behavior_release_object, 0, 0, 0, 0
+		0, 0, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_deploy_weapon_move, slot_proc_nothing, actor_behavior_deploy_weapon_control
 };

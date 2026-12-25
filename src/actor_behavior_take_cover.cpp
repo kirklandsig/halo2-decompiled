@@ -35,8 +35,7 @@
 #include "actor_movement_goals.h"
 #include "firing_position_search.h"
 
-/* Cover and peek share a slot layout. A peek carries the slot back into cover only if the unit
-   accepts the cover request after a hit. The timer counts ticks left in the current behavior. */
+/* Take cover (0x2b) and peek (0x2c) copy this slot on transitions to keep the cover pose and timers. */
 struct s_slot_2c
 {
 	s_slot_header header;
@@ -165,28 +164,28 @@ struct s_actor_cover_state
     byte unknown3c[0x40 - 0x3c];
 };
 
-// Adds a time to a timer, rounded to whole ticks. The parameter seconds is already in ticks.
-PRIVATE __forceinline void local_0(real seconds, short *timer)
+// Adds the nearest whole number of ticks to the timer.
+PRIVATE __forceinline void actor_cover_add_rounded_ticks(real ticks, short *timer)
 {
-	long ticks;
+	long rounded_ticks;
 	__asm
 	{
-		fld seconds
-		fistp ticks
+		fld ticks
+		fistp rounded_ticks
 	}
-	*timer += (short)ticks;
+	*timer += (short)rounded_ticks;
 }
 
-// Sets a timer to a time, rounded to whole ticks. The parameter seconds is already in ticks.
-PRIVATE __forceinline void local_1(real seconds, short *timer)
+// Sets the timer to the nearest whole number of ticks.
+PRIVATE __forceinline void actor_cover_set_rounded_ticks(real ticks, short *timer)
 {
-	long ticks;
+	long rounded_ticks;
 	__asm
 	{
-		fld seconds
-		fistp ticks
+		fld ticks
+		fistp rounded_ticks
 	}
-	*timer = (short)ticks;
+	*timer = (short)rounded_ticks;
 }
 
 /* ---- leaning out of cover (type 0x2c) ---- */
@@ -197,7 +196,7 @@ bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 {
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 
-	local_1(g_game_time_globals->ticks_per_second * ((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * 2.0f), &state->ticks);
+	actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second * ((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * 2.0f), &state->ticks);
 	state->should_keep_pose = false;
 	return true;
 }
@@ -216,10 +215,10 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	if (mode != 0 && actor->recent_shield_damage + actor->recent_body_damage > g_math_real_zero)
 	{
 		short delay = 2 + random_index(&g_random_seeds->deterministic_seed, 3);
-		local_0((real)delay * g_game_time_globals->ticks_per_second, &state->ticks);
+		actor_cover_add_rounded_ticks((real)delay * g_game_time_globals->ticks_per_second, &state->ticks);
 		state->is_ready_to_leave = false;
-		local_1(g_game_time_globals->ticks_per_second * 0.5f, &state->exposure_grace_ticks);
-		if (actor->prop_index != NONE)
+		actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second * 0.5f, &state->exposure_grace_ticks);
+		if (actor->prop_ref_index != NONE)
 			actor_clear_recent_attacker_flags(actor_index);
 		if (unit_request_by_type(actor->unit_index, 0x24))
 		{
@@ -309,7 +308,7 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_index != NONE && !actor->is_swarm)
+	if (actor->prop_ref_index != NONE && !actor->is_swarm)
 		result = 3;
 	return result;
 }
@@ -394,13 +393,13 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 	s_character_2b *character = (s_character_2b *)actor_get_character_cover_settings(actor_index);
 	s_slot_2c *state = (s_slot_2c *)slot_state_get(slot);
 
-	if (actor->prop_index == NONE)
+	if (actor->prop_ref_index == NONE)
 	{
 		state->is_ready_to_leave = true;
 	}
 	else
 	{
-		s_prop_node_view *prop = prop_node_get(actor->prop_index);
+		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
 		if (state->exposure_grace_ticks > 0)
 			state->exposure_grace_ticks--;
@@ -416,7 +415,7 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 			{
 				short remaining = --state->ticks;
 
-				if (prop_is_marked_unreachable(actor->prop_index))
+				if (prop_is_marked_unreachable(actor->prop_ref_index))
 					state->is_ready_to_leave = false;
 				else
 					state->is_ready_to_leave = actor->is_pursuing_aggressively || actor->shield_vitality >= character->exit_shield_threshold && remaining <= 0;
@@ -474,9 +473,9 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 		else
 			actor->should_crouch_at_rest = true;
 	}
-	if (actor->prop_index != NONE)
+	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(actor->prop_index);
+		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 		actor->wants_weapon_raised = true;
 		if (view)
@@ -580,7 +579,7 @@ void __stdcall actor_behavior_cover_forget_pose(long actor_index, s_slot *slot)
 // Tells whether the target is beyond the range that the character prefers in this vehicle, 20 units by
 // default. Without settings for the vehicle it never is.
 // @retail 0x1ad4c0
-bool actor_vehicle_target_is_distant(long actor_index, long prop_index)
+bool actor_vehicle_target_is_distant(long actor_index, long prop_ref_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -588,7 +587,7 @@ bool actor_vehicle_target_is_distant(long actor_index, long prop_index)
 
 	if (element)
 	{
-		s_prop_datum_54 *prop = (s_prop_datum_54 *)prop_node_get(prop_index);
+		s_prop_datum_54 *prop = (s_prop_datum_54 *)prop_node_get(prop_ref_index);
 		real range = element->preferred_range > g_math_real_zero ? element->preferred_range : 20.0f;
 		result = prop->distance > range;
 	}
@@ -601,7 +600,7 @@ short __stdcall actor_behavior_target_priority(long actor_index)
 {
 	short result = 0;
 
-	if (actor_get(actor_index)->prop_index != NONE)
+	if (actor_get(actor_index)->prop_ref_index != NONE)
 		result = 3;
 	return result;
 }
@@ -628,10 +627,10 @@ short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_s
 	{
 		s_slot_54_data *state = (s_slot_54_data *)slot->local_variables;
 		s_tag_element_54 *element = (s_tag_element_54 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->vehicle_index)->definition_index);
-		if (actor->prop_index != NONE && element)
+		if (actor->prop_ref_index != NONE && element)
 		{
 			result = g_actor_behavior_result_continue;
-			if (actor_vehicle_target_is_distant(actor_index, actor->prop_index))
+			if (actor_vehicle_target_is_distant(actor_index, actor->prop_ref_index))
 				state->ticks++;
 			else
 				state->ticks = 0;
@@ -762,9 +761,9 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 			}
 			else
 			{
-				if (!slot_state->has_destination && actor->steering_mode == 4 && actor->prop_index != NONE)
+				if (!slot_state->has_destination && actor->steering_mode == 4 && actor->prop_ref_index != NONE)
 				{
-					s_prop_node_view *target = prop_node_get(actor->prop_index);
+					s_prop_node_view *target = prop_node_get(actor->prop_ref_index);
 					s_prop_state_view *target_state = prop_node_state(target);
 					if (target->state >= 1 && target->state <= 2 && *(bool *)((byte *)target_state + 0x64))
 					{
@@ -1042,7 +1041,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(actor->prop_index));
+	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop_node_get(actor->prop_ref_index));
 	bool has_object_markers = false;
 	*(bool *)((byte *)state + 4) = false;
 	((s_actor_cover_destination *)state)->has_pose = false;
@@ -1109,8 +1108,8 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
         return result;
     }
     s_prop_node_view *node = NULL;
-    if (actor->prop_index != NONE)
-        node = prop_node_get(actor->prop_index);
+    if (actor->prop_ref_index != NONE)
+        node = prop_node_get(actor->prop_ref_index);
     if (state->exposure_grace_ticks > 0 || !state->needs_position && actor_has_arrived(actor_index) && !state->is_in_cover)
         actor_clear_recent_attacker_flags(actor_index);
     long unit_index;
@@ -1123,8 +1122,8 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
     }
     if (!state->needs_position)
     {
-        bool active = actor_get(actor_index)->route_status == 2;
-        if (active)
+        bool has_arrived = actor_get(actor_index)->route_status == 2;
+        if (has_arrived)
         {
             if (!state->is_in_cover &&
                 (!state->has_pose || state->was_pose_accepted && (unit_index = actor->unit_index, !unit_animation_blocks_new_action(unit_index))))
@@ -1140,7 +1139,7 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
             }
         }
         else
-            state->is_in_cover = active;
+            state->is_in_cover = has_arrived;
     }
     if (actor->can_update_path)
     {
@@ -1160,7 +1159,7 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
             request.attractor_radius = 3.0f;
             request.allows_random_fallback = true;
             request.allows_perches = 1;
-            if (!firing_position_is_suitable(actor_index, actor->claimed_firing_position, (s_prop_search *)&request))
+            if (!firing_position_is_suitable(actor_index, actor->claimed_firing_position, (s_firing_position_search *)&request))
                 state->needs_position = true;
         }
     }

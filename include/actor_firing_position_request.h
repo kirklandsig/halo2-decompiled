@@ -16,7 +16,7 @@ struct s_firing_position_candidate_view
 	byte unknown34[0x78 - 0x34];
 };
 
-/* What the actor looks for. s_prop_search is another view of the same bytes. */
+/* What the actor looks for. s_firing_position_search is another view of the same bytes. */
 struct s_firing_position_request
 {
 	short type;
@@ -24,7 +24,7 @@ struct s_firing_position_request
 	real minimum_travel_distance;
 	real minimum_target_distance;
 	real preferred_target_distance;
-	byte allows_flagged_candidates;
+	byte allows_flagged_positions;
 	bool allows_random_fallback;
 	byte unknown016[0x18 - 0x16];
 	union
@@ -62,7 +62,7 @@ struct s_firing_position_request
 	long node_index;
 	byte location[0x660 - 0x650];
 	byte target_cluster_index[0x664 - 0x660];
-	long prop_index;
+	long prop_ref_index;
 	byte unknown668[0x698 - 0x668];
 	bool uses_flag_bonus;
 	byte unknown699;

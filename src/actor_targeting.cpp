@@ -64,11 +64,11 @@ struct s_projectile_aim_view
 
 /* Requires character weapon settings. For falling shots, the time scale is one minus the fraction
    interpolated by distance. Otherwise actors on foot aim from their position at the origin's height.
-   flag requests a high arc. unknown0 through unknown3 receive time, distance, speed and the linear flag. */
+   The high arc uses the longer flight time. */
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
-	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
-	void *unknown0, void *unknown1, void *unknown2, void *unknown3)
+	point3f const *origin, point3f const *target, bool high_arc, vector3f *direction,
+	void *flight_time_out, void *distance_out, void *speed_out, void *is_linear_out)
 {
 	long definition_index = moving_object_get(weapon_index)->tag_index;
 	s_weapon_aim_ranges *ranges = (s_weapon_aim_ranges *)actor_get_character_weapon_settings(actor_index, definition_index);
@@ -102,11 +102,11 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 			{
 				point3f adjusted_origin = actor->position;
 				adjusted_origin.z = origin->z;
-				return weapon_barrel_aim(weapon_index, barrel_index, &adjusted_origin, target, NULL, flag,
-					direction, (real *)unknown0, (real *)unknown1, (real *)unknown2, (bool *)unknown3);
+				return weapon_barrel_aim(weapon_index, barrel_index, &adjusted_origin, target, NULL, high_arc,
+					direction, (real *)flight_time_out, (real *)distance_out, (real *)speed_out, (bool *)is_linear_out);
 			}
-			result = weapon_barrel_aim(weapon_index, barrel_index, origin, target, use_fraction ? &fraction : NULL, flag,
-				direction, (real *)unknown0, (real *)unknown1, (real *)unknown2, (bool *)unknown3);
+			result = weapon_barrel_aim(weapon_index, barrel_index, origin, target, use_fraction ? &fraction : NULL, high_arc,
+				direction, (real *)flight_time_out, (real *)distance_out, (real *)speed_out, (bool *)is_linear_out);
 		}
 	}
 	return result;
@@ -182,7 +182,7 @@ bool actor_solve_grenade_trajectory(short type, point3f const *origin, real spee
 }
 
 /* the throwing distances in the character's grenade settings */
-struct s_character_variant_ranges
+struct s_character_grenade_ranges
 {
 	byte unknown00[0x18];
 	real minimum_distance;
@@ -210,7 +210,7 @@ struct s_grenade_target_prop
    to be a living enemy that the actor perceives or whose last known position it has not checked; target
    then receives the vehicle the enemy is in. */
 // @retail 0x1ff6c0
-bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f const *point, long *target)
+bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3f const *point, long *target)
 {
 	/* The order of the sum matches the original's code. */
 	struct c_grenade_target_distance
@@ -235,7 +235,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f co
 	};
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
-	s_character_variant_ranges *ranges = (s_character_variant_ranges *)actor_get_current_grenade_settings(actor_index);
+	s_character_grenade_ranges *ranges = (s_character_grenade_ranges *)actor_get_current_grenade_settings(actor_index);
 
 	if (ranges)
 	{
@@ -243,9 +243,9 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_index, point3f co
 
 		if (distance > ranges->minimum_distance && ranges->maximum_distance > distance)
 		{
-			if (prop_index != NONE)
+			if (prop_ref_index != NONE)
 			{
-				s_prop_node_view *node = prop_node_get(prop_index);
+				s_prop_node_view *node = prop_node_get(prop_ref_index);
 				s_grenade_target_state *state = (s_grenade_target_state *)prop_state_get_from_ref((s_prop_datum *)node);
 				s_grenade_target_prop *element = (s_grenade_target_prop *)(g_props->data + (node->prop_index & 0xffff) * sizeof(s_grenade_target_prop));
 
@@ -308,9 +308,9 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 		{
 			if (enemy_squared > request.squared_distance)
 			{
-				long perception_index = other->perception_index;
-				if (perception_index != NONE)
-					count += *(short *)((byte *)perception_get(perception_index) + 0x14);
+				long swarm_index = other->swarm_index;
+				if (swarm_index != NONE)
+					count += *(short *)((byte *)swarm_get(swarm_index) + 0x14);
 				else
 					count++;
 			}
@@ -482,10 +482,10 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
             &direction, &speed, &flight_time, NULL, &is_linear))
         {
             point2f planar_direction = *(point2f *)&direction;
-            point2f *local_13_ptr = &planar_direction;
-            vector3f *unknown290_ptr = &actor->forward;
+            point2f *planar_direction_pointer = &planar_direction;
+            vector3f *actor_forward_pointer = &actor->forward;
             if (normalize2d(&planar_direction) > 0.0f &&
-                local_13_ptr->x * unknown290_ptr->i + unknown290_ptr->j * local_13_ptr->y > 0.8660253882408142f)
+                planar_direction_pointer->x * actor_forward_pointer->i + actor_forward_pointer->j * planar_direction_pointer->y > 0.8660253882408142f)
             {
                 vector3f velocity;
                 velocity.i = direction.i * speed;
@@ -519,31 +519,31 @@ done:
 /* The cosine of a quarter turn. It is a named constant to match the original's code. */
 static real const k_quarter_turn_cosine = 0.0f;
 
-/* target is the release point. Returns the noticed object's index or NONE and writes launch velocity.
+/* Returns the noticed object's index or NONE and writes launch velocity.
    A tracking throw tries to aim 0.2 units above the prop's path point. On foot, a backward throw turns
    sideways without losing horizontal speed. Normalization cancels the rotation's 0.5 scale factor. */
 // @retail 0x1ff360
-long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity)
+long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_origin, vector3f *velocity)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long object_index = NONE;
-	long prop_index = actor->grenade_target_prop_index;
-	if (prop_index != NONE)
+	long prop_ref_index = actor->grenade_target_prop_ref_index;
+	if (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(prop_index);
+		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		short count = node->state;
 		if (count >= 1)
 			object_index = node->object_index;
 		if (count > 0 && actor->tracks_target)
 		{
 			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
-			prop_update_path_location(prop_index);
+			prop_update_path_location(prop_ref_index);
 			s_path_node_position point = *(s_path_node_position const *)&state->path_point;
 			point.point.z += 0.2f;
 			actor_try_set_grenade_target(&point, actor_index);
 		}
 	}
-	actor_adjust_throw_at_release(actor_index, target);
+	actor_adjust_throw_at_release(actor_index, release_origin);
 	vector3f direction = actor->throw_direction;
 	if (actor->vehicle_index == NONE)
 	{

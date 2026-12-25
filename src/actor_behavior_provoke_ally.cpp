@@ -37,7 +37,7 @@ struct s_clump_7f_view
 	long time;
 };
 
-/* The first byte of the joint target's prop_index records whether the gesture request succeeded. */
+/* The first byte of the joint target's prop_ref_index records whether the gesture request succeeded. */
 struct s_joint_7f_view
 {
 	byte unknown00[0x88];
@@ -91,7 +91,7 @@ PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long actor_index)
 
 PRIVATE __forceinline s_clump_7f_view *clump_get_joint_view(long clump_index)
 {
-	return (s_clump_7f_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_actor_clump));
+	return (s_clump_7f_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 }
 
 // Class 2 gets priority 3 if the clump has no recorded start or end time or more than 30 seconds
@@ -102,9 +102,9 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 	short result = 0;
 	s_actor_view *actor = actor_record_get_inlined(actor_index);
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
-		s_clump_7f_view *clump = clump_get_joint_view(actor->clump_object_index);
+		s_clump_7f_view *clump = clump_get_joint_view(actor->clump_index);
 
 		if (actor->behavior_class == 2)
 		{
@@ -129,7 +129,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 	short result = g_actor_behavior_provoke_ally_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_7f_state *state = (s_slot_7f_state *)slot;
-	s_actor_joint_state *joint = element_502424_get(state->joint_index);
+	s_actor_joint_state *joint = joint_state_get(state->joint_index);
 	long leader_index = joint->target.object_or_leader_index;
 
 	if (leader_index == NONE)
@@ -207,9 +207,9 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 
 	if (actor->behavior_class == 2)
 	{
-		if (actor->clump_object_index != NONE)
+		if (actor->clump_index != NONE)
 		{
-			s_actor_clump *clump = element_502420_get(actor->clump_object_index);
+			s_clump *clump = clump_get_by_index(actor->clump_index);
 			real best_distance = 3.4028235e38f;
 			long best_index = NONE;
 			s_joint_partner_iterator iterator;
@@ -244,7 +244,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 
 					state->following = true;
 					state->joint_index = joint_index;
-					joint = element_502424_get(joint_index);
+					joint = joint_state_get(joint_index);
 					joint->target.partner_or_object_index = best_index;
 					joint->target.object_or_leader_index = actor_index;
 					((s_clump_7f_view *)clump)->time = g_game_time_globals->game_time;
@@ -278,9 +278,9 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_object_index != NONE)
+	if (actor->clump_index != NONE)
 	{
-		((s_clump_7f_view *)element_502420_get(actor->clump_object_index))->time = g_game_time_globals->game_time;
+		((s_clump_7f_view *)clump_get_by_index(actor->clump_index))->time = g_game_time_globals->game_time;
 	}
 }
 
@@ -352,7 +352,7 @@ void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot
 // @retail 0x257c60
 short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot, long unknown)
 {
-	s_actor_joint_state *joint = element_502424_get(joint_index);
+	s_actor_joint_state *joint = joint_state_get(joint_index);
 	short result = 0;
 
 	if (joint_add_candidate(joint_index, joint->target.partner_or_object_index, 3, 1.0f))
@@ -367,7 +367,7 @@ short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, lon
 void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot *slot, long index)
 {
 	s_slot_7f_state *state = (s_slot_7f_state *)slot;
-	s_actor_joint_state *joint = element_502424_get(state->joint_index);
+	s_actor_joint_state *joint = joint_state_get(state->joint_index);
 
 	if (joint->target.object_or_leader_index == index || joint->target.partner_or_object_index == index)
 	{

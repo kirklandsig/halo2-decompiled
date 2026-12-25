@@ -310,10 +310,10 @@ long __stdcall ai_build_object_list(long ai_index)
 			{
 				if (actor->unit_index != NONE)
 					object_list_prepend(list_index, actor->unit_index);
-				if (actor->perception_index != NONE)
+				if (actor->swarm_index != NONE)
 				{
 					s_ai_object_iterator object_iterator;
-					object_iterator.next_index = perception_get(actor->perception_index)->object_index;
+					object_iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 					object_iterator.index = NONE;
 					while (swarm_creature_iterator_next(&object_iterator))
 						ai_script_object_list_add(list_index, object_iterator.index);
@@ -410,11 +410,11 @@ void ai_set_death_prevention(long ai_index, bool flag)
 		{
 			ai_script_object_set_flag10a_14(actor->unit_index, flag);
 		}
-		else if (actor->perception_index != NONE)
+		else if (actor->swarm_index != NONE)
 		{
 			s_ai_object_iterator object_iterator;
 
-			object_iterator.next_index = perception_get(actor->perception_index)->object_index;
+			object_iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 			object_iterator.index = NONE;
 			while (swarm_creature_iterator_next(&object_iterator))
 				ai_script_object_set_flag10a_14(object_iterator.index, flag);
@@ -439,11 +439,11 @@ bool ai_is_at_vitality_floor(long ai_index)
 		{
 			result = object_is_at_vitality_floor(actor->unit_index);
 		}
-		else if (actor->perception_index != NONE)
+		else if (actor->swarm_index != NONE)
 		{
 			s_ai_object_iterator object_iterator;
 
-			object_iterator.next_index = perception_get(actor->perception_index)->object_index;
+			object_iterator.next_index = swarm_get(actor->swarm_index)->first_creature_index;
 			object_iterator.index = NONE;
 			while (swarm_creature_iterator_next(&object_iterator))
 			{
@@ -522,8 +522,8 @@ void ai_set_cleanup_eligibility(long ai_index, bool flag)
 		while (actor)
 		{
 			actor->is_cleanup_eligible = flag;
-			if (flag && actor->clump_object_index != NONE)
-				((s_ai_script_clump_object *)g_clumps->data)[actor->clump_object_index & 0xffff].needs_cleanup = true;
+			if (flag && actor->clump_index != NONE)
+				((s_ai_script_clump_object *)g_clumps->data)[actor->clump_index & 0xffff].needs_cleanup = true;
 			actor = ai_actor_iterator_next(&iterator);
 		}
 	}
@@ -683,7 +683,7 @@ void ai_reveal_object_to_squad(long ai_index, long object_index)
 		squad_begin_member_walk(&iterator, squad_index);
 		while ((actor = squad_actor_iterator_next_inlined(&iterator)) != NULL)
 		{
-			long clump_index = actor->clump_object_index;
+			long clump_index = actor->clump_index;
 			if (clump_index == NONE)
 				continue;
 			if (bit_vector_test(clump_bits, clump_index & 0xffff))
@@ -940,7 +940,7 @@ struct s_actor_control_reset_view
 	bool needs_reactivation;
 	byte unknown009[0x18 - 9];
 	long unit_index;
-	long perception_index;
+	long swarm_index;
 	byte unknown020[0x84 - 0x20];
 	short activity_mode;
 };
@@ -948,8 +948,8 @@ struct s_actor_control_reset_view
 inline void actor_reset_movement_controls(long actor_index)
 {
 	s_actor_control_reset_view *actor = (s_actor_control_reset_view *)actor_datum_get(actor_index);
-	if (actor->is_swarm && actor->perception_index != NONE)
-		swarm_reset_orientations(actor->perception_index);
+	if (actor->is_swarm && actor->swarm_index != NONE)
+		swarm_reset_orientations(actor->swarm_index);
 	else
 		actor_neutralize_unit_controls(actor->unit_index);
 	actor->needs_reactivation = true;
@@ -1020,7 +1020,7 @@ void ai_set_list_braindead(long list_index, bool flag)
 struct s_scenario_order_count_view
 {
 	byte unknown000[0x240];
-	long count;
+	long order_count;
 };
 
 // Gives an order of the scenario to a squad or squad group. An ai index of any type but squad is taken as a
@@ -1036,7 +1036,7 @@ void ai_assign_orders(long ai_index, short index)
 	else
 		squad_group_index = ai_index & 0xffff;
 
-	if (index >= 0 && index < ((s_scenario_order_count_view *)g_scenario)->count)
+	if (index >= 0 && index < ((s_scenario_order_count_view *)g_scenario)->order_count)
 	{
 		if (squad_index != NONE)
 			squad_set_orders(squad_index, index, true);
@@ -1136,7 +1136,7 @@ struct s_ai_actor_team_view
 	bool is_swarm;
 	byte unknown008[0x18 - 8];
 	long unit_index;
-	long perception_index;
+	long swarm_index;
 	long next_actor_index;
 	short team;
 };
@@ -1171,7 +1171,7 @@ void ai_set_squad_team(long ai_index, short team)
 				actor_view->team = team;
 				if (actor_view->is_swarm)
 				{
-					swarm_set_team(actor_view->perception_index, team);
+					swarm_set_team(actor_view->swarm_index, team);
 				}
 				else if (actor_view->unit_index != NONE)
 				{
@@ -1865,8 +1865,8 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long name, long
 	{
 		s_actor_datum *actor = actor_datum_get(actor_index);
 		long ticks = *(long *)&duration;
-		if (actor->fire_delay_ticks < (short)ticks)
-			actor->fire_delay_ticks = (short)ticks;
+		if (actor->fire_inhibit_ticks < (short)ticks)
+			actor->fire_inhibit_ticks = (short)ticks;
 	}
 	return seconds;
 }
@@ -1893,7 +1893,7 @@ short ai_play_vocalization(long ai_index, long line_name)
 }
 
 /* An actor's references to the props it knows (g_prop_references, 0x3c bytes each), chained from its
-   first_prop_index, and the props (g_props, 0xc4 bytes each). */
+   first_prop_ref_index, and the props (g_props, 0xc4 bytes each). */
 struct s_actor_gaze_candidate
 {
 	byte unknown00[8];
@@ -1917,7 +1917,7 @@ struct s_ai_player_prop_view
 struct s_ai_actor_gaze_view
 {
 	byte unknown000[0x58];
-	long first_prop_index;
+	long first_prop_ref_index;
 	byte unknown05c[0x22c - 0x5c];
 	point3f head_position;
 	byte unknown238[0x684 - 0x238];
@@ -1939,7 +1939,7 @@ struct s_ai_actor_prop_iterator
 static inline void actor_prop_iterator_new(long actor_index, s_ai_actor_prop_iterator *iterator)
 {
 	s_ai_actor_gaze_view *actor = &((s_ai_actor_gaze_view *)g_actors->data)[actor_index & 0xffff];
-	iterator->next = actor->first_prop_index;
+	iterator->next = actor->first_prop_ref_index;
 }
 
 static inline s_actor_gaze_candidate *actor_prop_iterator_next(s_ai_actor_prop_iterator *iterator)
@@ -2474,35 +2474,6 @@ void command_script_move_to_point(long point_reference)
 	}
 }
 
-/* the scenario's point sets for scripts */
-struct s_scenario_point
-{
-	byte unknown00[0x20];
-	s_path_node_position position;
-	byte unknown2e[0x3c - 0x30];
-};
-
-struct s_scenario_point_set
-{
-	byte unknown00[0x20];
-	long point_count;
-	s_scenario_point *points;
-	byte unknown28[0x30 - 0x28];
-};
-
-struct s_scenario_scripting_data
-{
-	long point_set_count;
-	s_scenario_point_set *point_sets;
-};
-
-struct s_scenario_scripting_view
-{
-	byte unknown000[0x1d8];
-	long scripting_data_count;
-	s_scenario_scripting_data *scripting_data;
-};
-
 /* Sends the actor of the current command script to the nearest point of the set in the reference. The point
    in the reference does not matter. */
 // @retail 0x2769d0
@@ -2590,7 +2561,7 @@ struct s_command_script_teleport_pose
 	vector3f forward;
 	union
 	{
-		point3f unit_index;
+		point3f facing_point;
 		vector3f up;
 	} facing_point_or_up;
 	point3f destination;
@@ -2621,8 +2592,8 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 		{
 			s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
 			s_path_node_position *facing = &scenario->scripting_data->point_sets[(facing_point_reference >> 16) & 0xffff].points[facing_point_reference & 0xffff].position;
-			path_point_get_world_position(facing, &pose.facing_point_or_up.unit_index);
-			vector3d_from_points3d(&pose.destination, &pose.facing_point_or_up.unit_index, &pose.forward);
+			path_point_get_world_position(facing, &pose.facing_point_or_up.facing_point);
+			vector3d_from_points3d(&pose.destination, &pose.facing_point_or_up.facing_point, &pose.forward);
 			if (actor->flying)
 			{
 				if (vector3f_normalize_get_length(&pose.forward) == g_math_real_zero)
@@ -2735,10 +2706,10 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 	ai_actor_iterator_new(ai_index, &iterator);
 	while ((actor = ai_actor_iterator_next(&iterator)) != NULL)
 	{
-		long clump_object_index = actor->clump_object_index;
-		if (clump_object_index == NONE)
+		long actor_clump_index = actor->clump_index;
+		if (actor_clump_index == NONE)
 			continue;
-		long clump_index = clump_object_index;
+		long clump_index = actor_clump_index;
 		if (bit_vector_test(clump_bits, clump_index & 0xffff))
 			continue;
 		bit_vector_set(clump_bits, clump_index & 0xffff, true);
@@ -2832,7 +2803,7 @@ void __stdcall ai_erase_selection(long ai_index)
 			{
 				s_actor_datum *erased_actor = actor_datum_get(actor_cursor.actor_index);
 				long erased_unit_index = erased_actor->unit_index;
-				long erased_swarm_index = erased_actor->perception_index;
+				long erased_swarm_index = erased_actor->swarm_index;
 				actor_remove_and_adjust_drops(actor_cursor.actor_index);
 				if (erased_unit_index != NONE)
 					object_request_deletion(erased_unit_index);

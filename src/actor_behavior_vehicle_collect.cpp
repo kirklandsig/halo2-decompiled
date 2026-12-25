@@ -27,7 +27,7 @@ struct s_slot_4c_request
 {
 	s_slot_header header;
 	byte unknown0c[4];
-	long element_index;
+	long joint_index;
 	byte unknown14[0x1c - 0x14];
 	long object_index;
 	short seat_index;

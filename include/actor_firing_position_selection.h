@@ -6,17 +6,17 @@
 #include "ai_actor.h"
 #include "firing_position_ownership.h"
 
-/* The state of the ranged attack (behavior 0xf) in its slot, after the header. actor_behavior_combat.cpp
-   reads the same bytes as s_slot_0f. */
+/* Ranged attack payload after the slot header. The first short overlays two bytes
+   used separately when handing off to hold position. */
 struct s_actor_firing_position_state
 {
     short position_change_ticks;
-    short field_2;
+    short dialogue_delay_ticks;
     short movement_delay_ticks;
     bool has_failed_search;
     bool needs_new_position;
     bool is_inside_minimum_range;
-    bool is_fire_line_blocked;
+    bool suppresses_crouch;
     bool has_cover_goal;
     bool was_pose_requested;
     s_path_node_position point;

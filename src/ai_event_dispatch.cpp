@@ -63,7 +63,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 
-	if (actor_index != source_index && actor->receives_updates && (actor->object_location.cluster_index) != NONE &&
+	if (actor_index != source_index && actor->is_awake && (actor->object_location.cluster_index) != NONE &&
 		actor->bsp_index == g_scenario_loaded_structure)
 	{
 		if (!clusters || (clusters[(actor->object_location.cluster_index) >> 5] & (1 << ((actor->object_location.cluster_index) & 31))))
@@ -127,10 +127,10 @@ bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_r
 // @retail 0x1fc210
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 {
-	long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
-	if (prop_index != NONE)
+	long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
+	if (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(prop_index);
+		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(node);
 		short *counter = (short *)((byte *)node + 0x1c);
 		if (*counter == NONE || *counter <= 0)
@@ -138,11 +138,11 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 			*counter = 0;
 			*(short *)((byte *)node + 0x1e) = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
-		actor_update_object_knowledge(actor_index, object_index, 4, prop_index, NONE, NONE);
+		actor_update_object_knowledge(actor_index, object_index, 4, prop_ref_index, NONE, NONE);
 		s_prop_view_fields *view = prop_node_view(node);
 		if (view)
 			*(short *)((byte *)view + 4) = 3;
-		actor_look_at_contact(actor_index, prop_index);
+		actor_look_at_contact(actor_index, prop_ref_index);
 		node->perception_priority = 3;
 		node->visibility = 3;
 		state->has_perception_update = true;
@@ -158,13 +158,13 @@ struct s_event_squad
 };
 
 // Has an actor react to an event, unless its squad is deaf or it is in another part of the level.
-// prop_index is its reference to the object that made the event, or NONE. Projectile impacts (kind 2) have
+// prop_ref_index is its reference to the object that made the event, or NONE. Projectile impacts (kind 2) have
 // no effect here.
 // @retail 0x1fbff0
-void ai_event_deliver_to_actor(long actor_index, long source_index, long object_index, long prop_index,
+void ai_event_deliver_to_actor(long actor_index, long source_index, long object_index, long prop_ref_index,
 	s_ai_unit_event const *event)
 {
-	long const *prop_reference = &prop_index;
+	long const *prop_reference = &prop_ref_index;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = NULL;
 
@@ -177,7 +177,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 			(actor->squad_index & 0xffff) * sizeof(s_event_squad));
 		blocked = (bool)(((dword)squad->flags >> 1) & 1);
 	}
-	if (actor->receives_updates && !blocked && actor->bsp_index == g_scenario_loaded_structure)
+	if (actor->is_awake && !blocked && actor->bsp_index == g_scenario_loaded_structure)
 	{
 		switch (event->stimulus_kind)
 		{
@@ -224,7 +224,7 @@ long object_get_root(long object_index);
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
 	bool filter, dword const *clusters, s_ai_unit_event const *event)
 {
-	s_actor_clump *clump = element_502420_get(clump_index);
+	s_clump *clump = clump_get_by_index(clump_index);
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
 	s_slot_object_view *object = (s_slot_object_view *)headers[object_index & 0xffff].object;
 	if (event->stimulus_kind == 0 && (event->data.message_type - 1) == 0)
@@ -253,7 +253,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 			{
 				s_clump_node *node = (s_clump_node *)prop_node_get(node_index);
 				long actor_index = node->actor_index;
-				if (actor_get(actor_index)->receives_updates &&
+				if (actor_get(actor_index)->is_awake &&
 					(!filter || ai_event_actor_can_hear(actor_index, source_index, location, event, clusters, &position)))
 					ai_event_deliver_to_actor(node->actor_index, source_index, object_index, node_index, event);
 				node_index = node->next;
@@ -280,7 +280,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 		s_actor_view *actor;
 		while ((actor = actor_step::next(&next_index, &current_index)) != NULL)
 		{
-			if (actor->receives_updates &&
+			if (actor->is_awake &&
 				(!filter || ai_event_actor_can_hear(current_index, source_index, location, event, clusters, &position)))
 				ai_event_deliver_to_actor(current_index, source_index, object_index, NONE, event);
 		}
@@ -308,14 +308,14 @@ static inline void clump_walk_begin(s_clump_walk *iterator)
 	}
 }
 
-static inline s_actor_clump *clump_walk_step(s_clump_walk *iterator)
+static inline s_clump *clump_walk_step(s_clump_walk *iterator)
 {
-	s_actor_clump *clump = NULL;
+	s_clump *clump = NULL;
 
 	if (g_ai_shared_state->active)
 	{
 		if (data_datum_iterator_next(&iterator->iterator))
-			clump = (s_actor_clump *)iterator->iterator.datum;
+			clump = (s_clump *)iterator->iterator.datum;
 		iterator->clump_index = iterator->iterator.datum_index;
 	}
 	return clump;
@@ -365,7 +365,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 
 	if (mode == 0)
 	{
-		s_slot_target_list *joint = (s_slot_target_list *)element_502424_get(event->data.joint_index);
+		s_slot_target_list *joint = (s_slot_target_list *)joint_state_get(event->data.joint_index);
 		for (long i = 0; i < 10; i++)
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
@@ -378,13 +378,13 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	else if (mode == 1)
 	{
 		/* The clump is read a second time to match the original's code. */
-		if (actor && actor->clump_object_index != NONE)
-			ai_event_notify_clump(*(long volatile *)&actor->clump_object_index, actor_index, unit_index, filter, clusters, event);
+		if (actor && actor->clump_index != NONE)
+			ai_event_notify_clump(*(long volatile *)&actor->clump_index, actor_index, unit_index, filter, clusters, event);
 	}
 	else if (mode >= 2)
 	{
 		s_clump_walk iterator;
-		s_actor_clump *clump;
+		s_clump *clump;
 
 		clump_walk_begin(&iterator);
 		while ((clump = clump_walk_step(&iterator)) != NULL)

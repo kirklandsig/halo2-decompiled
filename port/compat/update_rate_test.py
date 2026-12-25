@@ -51,7 +51,7 @@ int main(void) { for (int i = 0; i < 601; i++) pass(); return !changed; }
 
 # the functions that port/compat/README.md's second table calls "counted", by the side it gives them
 BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_frame_ticks player_control_submit_local_actions player_control_build_action player_control_read_gamepad player_control_apply_look_delta
-    simulation_controller_set_action simulation_world_submit_local_actions fade_list_rank_and_fade object_render_state_update_lighting cloths_update antennas_chains_advance_all particle_direction_cells_update exposure_update
+    simulation_controller_set_action simulation_world_submit_local_actions fade_list_rank_and_fade object_render_state_update_lighting cloths_update antennas_chains_advance_all level_wind_update exposure_update
     hud_draw_player_messages window_manager_update visibility_slots_begin_frame visibility_slots_read_results visibility_slots_draw render_draw_game_views geometry_cache_update
     texture_cache_advance_frame font_cache_update camera_modes_update camera_observer_update_all game_loop_frame_update effects_advance_frame particle_systems_advance_roots
     contrails_advance_frame camera_tumbling_axes_update weather_fade_update liquids_update scenario_ramps_update rumble_advance_gamepad_effects sound_system_update

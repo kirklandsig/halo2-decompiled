@@ -80,7 +80,7 @@ bool __fastcall actor_try_jump_to_point(
    it is on. */
 void __stdcall actor_update_vertical_movement(
 	long actor_index, vector3f const *input, vector3f *facing_out, short *type_out, vector3f *movement_out,
-	bool *blocked);
+	bool *has_reached_waypoint);
 
 /* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach and
    following. ignore_facing skips both facing and velocity adjustments. */
