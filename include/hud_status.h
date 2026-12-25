@@ -292,6 +292,12 @@ CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
 CHECK_OFFSET(s_interface_pulse, is_fading, 0x1);
 CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
+/* Before the HUD has shown a shield, and while no lost part of one fades out. */
+#define k_no_shown_shield -1.0f
+#define k_no_shield_fade -1.0f
+
+/* The HUD's state for one local player. A lost part of the shield stays in sight as shown_shield and fades out;
+   shield_fade_time is how long it has done so, in seconds. */
 struct s_new_hud_user
 {
 	real shown_shield;
@@ -316,7 +322,7 @@ CHECK_OFFSET(s_new_hud_user, pulses, 0x2c);
 CHECK_OFFSET(s_new_hud_user, warning_sound_indices, 0x50);
 CHECK_OFFSET(s_new_hud_user, active_sound_mask, 0x68);
 
-/* The HUD's part of the game state (g_new_hud_state). A shown shield of -1 means none yet. The opacity
+/* The HUD's part of the game state (g_new_hud_state). The opacity
    belongs to the whole HUD and moves towards its target by opacity_step each tick. */
 struct s_new_hud_globals
 {

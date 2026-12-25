@@ -242,8 +242,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 		if (game_engine_is_active())
 		{
 			byte const *multiplayer_globals = *(byte **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + k_multiplayer_globals_match_block_offset);
-			/* _hud_game_mode_free_for_all or _hud_game_mode_teams */
-			status->game_mode = 2 + (game_engine_is_team_game() ? 1 : 0);
+			/* _hud_game_mode_teams follows _hud_game_mode_free_for_all. */
+			status->game_mode = (long)_hud_game_mode_free_for_all + (game_engine_is_team_game() ? 1 : 0);
 			s_player_score_display display;
 			if (game_engine_build_score_display(local_player_index, &display))
 			{

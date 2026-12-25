@@ -2,13 +2,13 @@
 /* Puts a weapon like the player's own on an object, so that an object in a cutscene can carry the weapon that
    the player had. A script command calls it (hs_object_attach_player_weapon). */
 
+#include <limits.h>
 #include "object_kinds.h"
+#include "object_tag_definitions.h"
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "weapon_definition.h"
 #include "object_datum.h"
-#include "object_tag_definitions.h"
-#include "object_placement_data.h"
 #include "globals.h"
 #include "unit_weapon_views.h"
 #include "object_transforms.h"
@@ -17,12 +17,6 @@
 #include "unit_object_type.h"
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
-
-enum
-{
-	k_candidate_weapon_capacity = 4,
-	k_weapon_rank_none = 0x7fffffff
-};
 
 struct s_object_pool_entry_view
 {
@@ -58,11 +52,34 @@ __forceinline bool object_flag_bits_is_dead(s_object_flag_bits_view const *objec
 	return TEST_FIELD_BIT(object->body_depleted);
 }
 
+/* The two weapons of a starting profile of the scenario (s_unit_starting_profile in unit_object_type.cpp). */
+struct s_starting_profile_weapons_view
+{
+	byte unknown00[0x28];
+	struct
+	{
+		byte unknown00[4];
+		long tag_index;
+		byte rounds[4];
+	} weapons[2];
+};
+
+/* The kinds of weapon (s_weapon_definition::animation_weapon_class) by the rank in which they are chosen. One of the
+   best kind is taken at once. */
+enum
+{
+	_weapon_class_best = 0x5000720,
+	_weapon_class_rank_1 = 0x6000721,
+	_weapon_class_rank_2 = 0x5000722, /* _animation_melee has this rank too */
+	_weapon_class_rank_3 = 0x700071e,
+	_weapon_class_rank_3_too = 0x700071f
+};
+
 /* The weapon tags to choose from. There is room for four, and nothing checks that limit. */
 struct s_tag_candidates
 {
 	long count;
-	long tags[k_candidate_weapon_capacity];
+	long tags[4];
 };
 
 /* Attaches a new weapon by its marker. The first active local player with a living unit supplies
@@ -72,10 +89,10 @@ struct s_tag_candidates
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name)
 {
 	s_tag_candidates candidates;
-	byte placement[sizeof(s_object_placement_data)];
+	byte placement[0xc4];
 	if (object_index != NONE)
 	{
-		// Gather carried weapons from the first active local player with a living unit.
+		/* the weapons of the first local player with a living unit */
 		candidates.count = 0;
 		long local_player_index = players_first_active_local_player();
 		for (; local_player_index != NONE; local_player_index = local_player_next_inline(local_player_index))
@@ -91,103 +108,105 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 					long unused_weapon = unit_find_unused_weapon(player_unit);
 					if (current_weapon != NONE)
 					{
-						long slot_index = candidates.count++;
-						candidates.tags[slot_index] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, current_weapon))->definition_index;
+						long position = candidates.count++;
+						candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, current_weapon))->definition_index;
 					}
 					if (next_weapon != NONE)
 					{
-						long slot_index = candidates.count++;
-						candidates.tags[slot_index] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, next_weapon))->definition_index;
+						long position = candidates.count++;
+						candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, next_weapon))->definition_index;
 					}
 					if (unused_weapon != NONE)
 					{
-						long slot_index = candidates.count++;
-						candidates.tags[slot_index] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, unused_weapon))->definition_index;
+						long position = candidates.count++;
+						candidates.tags[position] = ((s_object_common_datum *)object_pool_get_object(g_object_headers, unused_weapon))->definition_index;
 					}
 					break;
 				}
 			}
 		}
+
+		/* or those that the level starts a player with */
 		if (candidates.count == 0)
 		{
-			// Fall back to the weapons of the scenario's first starting profile.
 			s_loaded_scenario *scenario = g_scenario;
 			if (scenario->starting_profile_count > 0)
 			{
 				byte *starting_profile = scenario->starting_profiles;
-				long profile_weapon_tag = *(long *)(starting_profile + 0x2c);
+				long profile_weapon_tag = *(long *)(starting_profile + (long)offsetof(s_starting_profile_weapons_view, weapons[0].tag_index));
 				if (profile_weapon_tag != NONE)
 				{
-					long slot_index = candidates.count++;
-					candidates.tags[slot_index] = profile_weapon_tag;
+					long position = candidates.count++;
+					candidates.tags[position] = profile_weapon_tag;
 				}
-				profile_weapon_tag = *(long *)(starting_profile + 0x38);
+				profile_weapon_tag = *(long *)(starting_profile + (long)offsetof(s_starting_profile_weapons_view, weapons[1].tag_index));
 				if (profile_weapon_tag != NONE)
 				{
-					long slot_index = candidates.count++;
-					candidates.tags[slot_index] = profile_weapon_tag;
+					long position = candidates.count++;
+					candidates.tags[position] = profile_weapon_tag;
 				}
 			}
-			// If still empty, fall back to the biped definition's own weapons.
+
+			/* or those that a character like the object carries */
 			if (candidates.count == 0)
 			{
-				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
-				if (header->type == _object_kind_biped)
+				s_object_pool_entry_view *header = &((s_object_pool_entry_view *)g_object_headers->data)[object_index & 0xffff];
+				if (header->object_type == _object_kind_biped)
 				{
-					s_unit_definition *definition = (s_unit_definition *)g_tag_instances[header->object->definition_index & 0xffff].bytes;
-					long weapon_count = definition->unit.weapons.count;
+					byte *definition = (byte *)g_tag_instances[*(long *)header->instance & 0xffff].bytes;
+					long weapon_count = *(long *)(definition + (long)offsetof(s_unit_definition, unit.weapons.count));
 					for (long entry_index = 0; entry_index < weapon_count; entry_index++)
 					{
-						long definition_weapon_tag = ((s_tag_reference *)definition->unit.weapons.address)[entry_index].tag_index;
+						long definition_weapon_tag = *(long *)(*(byte **)(definition + (long)offsetof(s_unit_definition, unit.weapons.address)) + entry_index * (long)sizeof(s_tag_reference) + (long)offsetof(s_tag_reference, tag_index));
 						if (definition_weapon_tag != NONE)
 						{
-							long slot_index = candidates.count++;
-							candidates.tags[slot_index] = definition_weapon_tag;
+							long position = candidates.count++;
+							candidates.tags[position] = definition_weapon_tag;
 						}
 					}
 				}
 			}
 		}
-		/* Rank candidates by animation_weapon_class: 0x5000720 wins at once, else the first with the lowest rank. */
+
+		/* Take the weapon whose class ranks first, or the first of several. */
 		long chosen_tag = NONE;
-		long best_tag = NONE;
-		long best_rank = k_weapon_rank_none;
-		for (long candidate_index = 0; candidate_index < candidates.count; candidate_index++)
+		long best = NONE;
+		long best_rank = LONG_MAX;
+		for (long index = 0; index < candidates.count; index++)
 		{
-			long candidate_tag = candidates.tags[candidate_index];
+			long candidate_tag = candidates.tags[index];
 			long rank;
 			switch (((s_weapon_definition const *)g_tag_instances[candidate_tag & 0xffff].bytes)->animation_weapon_class)
 			{
 			case _animation_melee:
-			case 0x5000722:
+			case _weapon_class_rank_2:
 				rank = 2;
 				break;
-			case 0x6000721:
+			case _weapon_class_rank_1:
 				rank = 1;
 				break;
-			case 0x700071e:
-			case 0x700071f:
+			case _weapon_class_rank_3:
+			case _weapon_class_rank_3_too:
 				rank = 3;
 				break;
-			case 0x5000720:
+			case _weapon_class_best:
 				chosen_tag = candidate_tag;
 				goto choice_made;
 			default:
 				rank = 4;
 				break;
 			}
-			if (best_tag == NONE || rank < best_rank)
+			if (best == NONE || rank < best_rank)
 			{
 				best_rank = rank;
-				best_tag = candidate_tag;
+				best = candidate_tag;
 			}
 		}
 choice_made:
+
+		/* Make the weapon and put it on the object. */
 		if (chosen_tag == NONE)
-		{
-			chosen_tag = best_tag;
-		}
-		// Spawn the chosen weapon and attach it to the target object.
+			chosen_tag = best;
 		if (chosen_tag != NONE)
 		{
 			object_placement_set_defaults(placement, chosen_tag, object_index, 0);

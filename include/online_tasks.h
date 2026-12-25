@@ -8,6 +8,21 @@
 #include "base_definitions.h"
 #include "data_array.h"
 
+/* What online_task_get_logon_status tells about signing in to the online service. */
+enum e_online_logon_status
+{
+	_online_logon_in_progress = 0,
+	_online_logon_connected,
+	_online_logon_account_needs_attention,
+	_online_logon_update_required,
+	_online_logon_service_unreachable,
+	_online_logon_connection_lost,
+	_online_logon_invalid_user,
+	_online_logon_signed_in_elsewhere,
+	_online_logon_servers_busy,
+	_online_logon_failed = 10
+};
+
 /* a machine's network address */
 struct s_online_address
 {
@@ -17,6 +32,14 @@ struct s_online_address
 /* Bits 0, 1, 2 and 5 mark a started task, available results (connected for logon), completion and failure.
    On completion, bit 3 becomes bit 4 so the next update closes the task.
    Logon tasks store their status in result for online_task_get_logon_status. */
+/* two of the kinds in s_online_operation_record::type, and a mask for its flags */
+enum
+{
+	_online_task_first_sign_in = 0,
+	_online_task_change_users = 1,
+	k_online_task_is_finished_flag = 1 << 2
+};
+
 struct s_online_operation_record
 {
 	short salt;
@@ -72,6 +95,17 @@ static inline s_online_operation_record *online_task_get_unchecked(long task_ind
 }
 
 void online_tasks_initialize(void);
+/* what online_task_poll returns */
+enum e_online_task_status
+{
+	_online_task_started = 0,
+	_online_task_has_first_results,
+	_online_task_finished,
+	_online_task_failed,
+	_online_task_not_started,
+	_online_task_gone
+};
+
 long online_task_poll(long task_index);
 inline long online_task_new(void);
 long online_task_get_type(long task_index);

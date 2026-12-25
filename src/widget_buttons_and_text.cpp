@@ -1,5 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-/* The push button of the menus (widget type 3): how it is drawn, takes the focus and reacts to a press. Also
+/* The push button of the menus: how it is drawn, takes the focus and reacts to a press. Also
    the functions that set up text and button widgets from the definition of their screen. */
 
 #include "base_definitions.h"
@@ -33,10 +33,10 @@ struct s_button_bitmap_group
 };
 
 // @retail 0x253c8b
-c_menu_push_button::c_menu_push_button(short valuef8, word user_flags) :
+c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 	c_ui_widget(_ui_widget_button, user_flags),
 	navigation_block_flags(0),
-	button_index(valuef8)
+	button_index(button_index)
 {
 }
 
@@ -70,8 +70,8 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 	}
 }
 
-/* Applies the screen's text and layout settings. Bit 3 starts the typewriter effect at the first
-   character with font 1. The scale comes from typewriter_text_scale when the UI globals are available. */
+/* Sets a text up as its definition describes it. A text that is typed out starts at its first character, in font 1 and
+   with the scale typewriter_text_scale of the user interface globals. */
 // @retail 0x253765
 void widget_text_apply_definition(c_label_widget_base *widget, short index, s_text_block const *definition)
 {
@@ -87,56 +87,56 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	widget->definition_index = index;
 	widget->animation_delay_time = definition->intro_delay;
 	buffer.text[0] = 0;
-	long value14 = 0;
+	long text_flags = 0;
 	dword flags = definition->flags;
 
-	if (flags & 1)
+	if (flags & k_text_block_align_left_flag)
 	{
-		justification = 0;
+		justification = _text_justification_left;
 	}
 	else
 	{
-		justification = ((byte)flags & 2) ? 1 : 2;
+		justification = ((byte)flags & k_text_block_align_right_flag) ? _text_justification_right : _text_justification_center;
 	}
-	if (flags & 4)
+	if (flags & k_text_block_pulses_flag)
 	{
-		value14 = 1;
+		text_flags = k_text_pulses_flag;
 	}
 	widget->animation_index = definition->animation_index - 1;
 	widget->layer = definition->layer;
-	font = (definition->flags & 8) ? 1 : definition->font;
+	font = (definition->flags & k_text_block_typed_out_flag) ? 1 : definition->font;
 	color3f color = definition->color;
 	buffer.load((c_widget *)screen, definition->string_handle);
 	widget->bounds = definition->bounds;
-	widget->widget_get_text_buffer()->setup(buffer.text, font, &color, (short)value14, NONE, justification, NONE);
-	if (definition->flags & 8)
+	widget->widget_get_text_buffer()->setup(buffer.text, font, &color, (short)text_flags, NONE, justification, NONE);
+	if (definition->flags & k_text_block_typed_out_flag)
 	{
 		s_ui_globals_definition *globals = ui_definition_get();
-		short text_flags = widget->widget_get_text_buffer()->flags;
+		short typed_flags = widget->widget_get_text_buffer()->flags;
 
-		text_flags |= 4;
-		widget->widget_get_text_buffer()->flags = text_flags;
+		typed_flags |= k_text_no_shadow_flag;
+		widget->widget_get_text_buffer()->flags = typed_flags;
 		if (globals)
 		{
-			real value = globals->typewriter_text_scale;
+			real scale = globals->typewriter_text_scale;
 
-			widget->widget_get_text_buffer()->scale = value;
+			widget->widget_get_text_buffer()->scale = scale;
 		}
 		widget->widget_get_text_buffer()->cursor = 0;
 	}
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* Sets the look and the bounds of a text widget, without a string. value04 is the animation index. The layer
+/* Sets the look and the bounds of a text widget, without a string. The layer
    is left uninitialized and copied to the widget, as in the original. */
 // @retail 0x2538a6
-void widget_text_set_style(c_label_widget_base *widget, short value04, short font, short flags, color4f const *color, s_widget_bounds const *bounds)
+void widget_text_set_style(c_label_widget_base *widget, short animation_index, short font, short flags, color4f const *color, s_widget_bounds const *bounds)
 {
 	s_text_block definition;
 
 	definition.intro_delay = 0;
 	definition.flags = flags;
-	definition.animation_index = value04;
+	definition.animation_index = animation_index;
 	*(color4f *)&definition.alpha = *color;
 	definition.string_handle = NONE;
 	definition.font = font;
@@ -177,72 +177,73 @@ s_button_block *widget_button_get_definition(c_menu_push_button *button)
 }
 
 /* Draws the button: the sprite of its definition, offset from its bounds, and then its text. While
-   debug_display_flags[2] of g_window_manager is set, its index inside an outline takes the text's place. */
+   the display of widget numbers is on (e_debug_display), its index inside an outline takes the text's place. */
 // @retail 0x253ea8
 void c_menu_push_button::render(long screen_rect_address)
 {
-    short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
-    s_button_block *definition = widget_button_get_definition(this);
-    real alpha = animation.scale;
-    real depth = get_depth();
-    byte debug = g_window_manager.debug_display_flags[2];
-    short x, y;
-    ui_get_split_screen_offset(screen, &x, &y);
-    short_rectangle2d rectangle;
-    get_bounds((s_widget_bounds *)&rectangle);
-    rectangle.left += x;
-    rectangle.right += x;
-    rectangle.top += y;
-    rectangle.bottom += y;
-    if (definition && definition->bitmap_tag_index != NONE)
-    {
-        short frame = (short)v17();
-        byte *tag = g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
-        s_sprite_element *element = (s_sprite_element *)&((s_bitmap_tag *)tag)->bitmaps[frame];
-        long opacity = real_to_long(alpha * 255.0f);
-        s_float_rect from, to;
-        real offset_x, offset_y;
-        from.x0 = from.y0 = 0.0f;
-        from.x1 = (real)element->width;
-        from.y1 = (real)element->height;
-        get_real_bounds((box2f *)&to);
-        to.x0 += definition->bitmap_offset_x;
-        to.y0 -= definition->bitmap_offset_y;
-        to.y1 = to.y0 - element->height;
-        to.x1 = to.x0 + element->width;
-        offset_y = (real)y;
-        offset_x = (real)x;
-        to.x0 += offset_x;
-        to.y0 += offset_y;
-        to.x1 += offset_x;
-        to.y1 += offset_y;
-        ui_project_rectangle(&to, depth, screen);
-        ui_draw_sprite(element, &from, &to, ((dword)opacity << 24) | 0xffffff, 1, 0);
-    }
-    if (debug)
-    {
-        c_user_interface_text_buffer_32 label;
-        word buffer[16];
-        unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
-        c_ui_text_base *label_text = &label;
-        label_text->setup(buffer, 0, g_color_rgb_blue, 0, NONE, 0, NONE);
-        widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
-        ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_blue);
-    }
-    else
-        widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
+	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
+	s_button_block *definition = widget_button_get_definition(this);
+	real alpha = animation.scale;
+	real depth = get_depth();
+	byte debug = g_window_manager.debug_display_flags[_debug_display_widget_numbers];
+	short x, y;
+	ui_get_split_screen_offset(screen, &x, &y);
+	short_rectangle2d rectangle;
+	get_bounds((s_widget_bounds *)&rectangle);
+	rectangle.left += x;
+	rectangle.right += x;
+	rectangle.top += y;
+	rectangle.bottom += y;
+	if (definition && definition->bitmap_tag_index != NONE)
+	{
+		short frame = (short)get_image_frame();
+		byte *tag = g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
+		s_sprite_element *element = (s_sprite_element *)&((s_bitmap_tag *)tag)->bitmaps[frame];
+		long opacity = real_to_long(alpha * 255.0f);
+		s_float_rect from, to;
+		real offset_x, offset_y;
+		from.x0 = from.y0 = 0.0f;
+		from.x1 = (real)element->width;
+		from.y1 = (real)element->height;
+		get_real_bounds((box2f *)&to);
+		to.x0 += definition->bitmap_offset_x;
+		to.y0 -= definition->bitmap_offset_y;
+		to.y1 = to.y0 - element->height;
+		to.x1 = to.x0 + element->width;
+		offset_y = (real)y;
+		offset_x = (real)x;
+		to.x0 += offset_x;
+		to.y0 += offset_y;
+		to.x1 += offset_x;
+		to.y1 += offset_y;
+		ui_project_rectangle(&to, depth, screen);
+		ui_draw_sprite(element, &from, &to, ((dword)opacity << 24) | 0xffffff, 1, 0);
+	}
+	if (debug)
+	{
+		c_user_interface_text_buffer_32 label;
+		word buffer[16];
+		unicode_string_snprintf(buffer, 16, (word const *)L"%d", definition_index);
+		c_ui_text_base *label_text = &label;
+		label_text->setup(buffer, 0, g_color_rgb_blue, 0, NONE, _text_justification_left, NONE);
+		widget_text_draw(label_text, &rectangle, &rectangle, depth, alpha, screen);
+		ui_draw_rectangle_outline(&rectangle, depth, screen, g_color_argb_blue);
+	}
+	else
+	{
+		widget_text_draw(widget_get_text_buffer(), &rectangle, &rectangle, depth, alpha, screen);
+	}
 }
 
-/* Sets the button up as its definition describes it, or with an empty white text if it has none. Bits 0 and 1
-   of text_flags each keep one pair of directions from moving the focus off the button. */
+/* Sets the button up as its definition describes it, or with an empty white text if it has none. */
 // @retail 0x253cff
 void widget_button_apply_definition(c_menu_push_button *button)
 {
 	s_button_block *definition = widget_button_get_definition(button);
 	color3f color;
-	long value14 = 0;
+	long text_flags = 0;
 	word buffer[0x100];
-	long justification = 2;
+	long justification = _text_justification_center;
 	long font = 1;
 
 	buffer[0] = 0;
@@ -256,33 +257,33 @@ void widget_button_apply_definition(c_menu_push_button *button)
 
 		dword flags = definition->flags;
 
-		if (flags & 1)
+		if (flags & k_text_block_align_left_flag)
 		{
-			justification = 0;
+			justification = _text_justification_left;
 		}
 		else
 		{
-			justification = ((byte)flags & 2) ? 1 : 2;
+			justification = ((byte)flags & k_text_block_align_right_flag) ? _text_justification_right : _text_justification_center;
 		}
-		if (definition->flags & 4)
+		if (definition->flags & k_text_block_pulses_flag)
 		{
-			value14 = 1;
+			text_flags = k_text_pulses_flag;
 		}
-		if (definition->text_flags & 1)
+		if (definition->navigation_block_flags & k_button_blocks_up_and_down_flag)
 		{
-			button->navigation_block_flags |= 1;
-		}
-		else
-		{
-			button->navigation_block_flags &= ~1;
-		}
-		if (definition->text_flags & 2)
-		{
-			button->navigation_block_flags |= 2;
+			button->navigation_block_flags |= k_button_blocks_up_and_down_flag;
 		}
 		else
 		{
-			button->navigation_block_flags &= ~2;
+			button->navigation_block_flags &= ~k_button_blocks_up_and_down_flag;
+		}
+		if (definition->navigation_block_flags & k_button_blocks_left_and_right_flag)
+		{
+			button->navigation_block_flags |= k_button_blocks_left_and_right_flag;
+		}
+		else
+		{
+			button->navigation_block_flags &= ~k_button_blocks_left_and_right_flag;
 		}
 		button->bounds = definition->bounds;
 		button->animation_index = definition->animation_index - 1;
@@ -296,7 +297,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 			button->definition_index = button->button_index;
 		}
 	}
-	button->text.setup(buffer, font, &color, (short)value14, NONE, justification, NONE);
+	button->text.setup(buffer, font, &color, (short)text_flags, NONE, justification, NONE);
 }
 
 /* Returns the intro delay, or zero if the button has no definition. */
@@ -349,9 +350,8 @@ void c_menu_push_button::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// Button 0 or 12 activates the button. Directions 1 and 2 move focus to the previous eligible sibling
-// and 3 and 4 to the next, wrapping at either end. Bit 0 of navigation_block_flags blocks 1 and 3,
-// and bit 1 blocks 2 and 4. Blocked directions and other unhandled events go to the parent.
+// A or Start presses the button. Up and left move the focus to the previous sibling that can take it, down and right to
+// the next, round either end. Blocked directions and other events go to the parent.
 // @retail 0x2540e8
 bool c_menu_push_button::handle_event(s_widget_event *event)
 {
@@ -360,43 +360,43 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
 		delegate_broadcast_widget_activation(&handlers, (s_widget_event **)&event, (long *)&button_index);
-		sound = 1;
+		sound = _ui_sound_choose;
 	}
 	else if (event->type == _widget_event_down)
 	{
-		if (navigation_block_flags & 1)
+		if (navigation_block_flags & k_button_blocks_up_and_down_flag)
 		{
 			goto not_handled;
 		}
 		focus_next_sibling();
-		sound = 0;
+		sound = _ui_sound_move_focus;
 	}
 	else if (event->type == _widget_event_up)
 	{
-		if (navigation_block_flags & 1)
+		if (navigation_block_flags & k_button_blocks_up_and_down_flag)
 		{
 			goto not_handled;
 		}
 		focus_previous_sibling();
-		sound = 0;
+		sound = _ui_sound_move_focus;
 	}
 	else if (event->type == _widget_event_right)
 	{
-		if (navigation_block_flags & 2)
+		if (navigation_block_flags & k_button_blocks_left_and_right_flag)
 		{
 			goto not_handled;
 		}
 		focus_next_sibling();
-		sound = 0;
+		sound = _ui_sound_move_focus;
 	}
 	else if (event->type == _widget_event_left)
 	{
-		if (navigation_block_flags & 2)
+		if (navigation_block_flags & k_button_blocks_left_and_right_flag)
 		{
 			goto not_handled;
 		}
 		focus_previous_sibling();
-		ui_play_sound(0);
+		ui_play_sound(_ui_sound_move_focus);
 		return true;
 	}
 	else
@@ -410,7 +410,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 
 // Focus on the button or a child selects the second bitmap if available. The default is the first.
 // @retail 0x254173
-long c_menu_push_button::v17()
+long c_menu_push_button::get_image_frame()
 {
 	s_button_block *definition = widget_button_get_definition(this);
 
@@ -456,7 +456,7 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 	return result;
 }
 
-/* Each value in the block is a handle into the screen's string list. */
+/* Shows the text whose handle is a value of the screen's definition. */
 // @retail 0x253c3a
 void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget)
 {

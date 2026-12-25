@@ -21,6 +21,8 @@
 #include "bitmap_tag_lookups.h"
 #include "level_catalog.h"
 #include "record_pool.h"
+#include "settings_menu_rows.h"
+#include "game_loop.h"
 
 void global_preferences_get_lobby_difficulty(long *value);
 
@@ -37,23 +39,96 @@ struct s_map_definition_view
 	long bitmap_tag_index;
 };
 
-struct s_variant_definition_view
+struct s_campaign_level_view
 {
 	byte unknown00[0xc];
 	long bitmap_tag_index;
 };
 
+/* The settings of the list. The last four change what the squad plays. */
+enum e_squad_setting
+{
+	_squad_setting_map = 0,
+	_squad_setting_game_type,
+	_squad_setting_level,
+	_squad_setting_difficulty,
+	_squad_setting_variant_rules,
+	_squad_setting_switch_to_campaign = 6,
+	_squad_setting_switch_to_custom_game,
+	_squad_setting_switch_to_matchmaking,
+	_squad_setting_playlist
+};
 
+/* The texts of the list. Those of the last four are also descriptions below. */
+enum
+{
+	_text_squad_setting_map = 0xa0005d3,
+	_text_squad_setting_game_type = 0xe0005d4,
+	_text_squad_setting_level = 0xc0005d5,
+	_text_squad_setting_difficulty = 0x110005d6,
+	_text_squad_setting_playlist = 0xd0005d8,
+	_text_squad_setting_campaign = 0xe0005db,
+	_text_squad_setting_matchmaking = 0x130005dc,
+	_text_squad_setting_custom_game = 0x120005dd,
+	_text_squad_setting_variant_rules = 0xd00042a
+};
 
-/* The list of settings. Its items are 0 the map, 1 the kind of game, 2 the campaign level, 3 the difficulty,
-   4 the rules of the variant, 6 a switch to the campaign, 7 a switch to a custom game, 8 matchmaking and 9
-   another playlist. */
+/* What the screen tells of the setting in focus: its name, a description and a line below it. */
+enum
+{
+	_text_squad_name_variant_rules = 0x120005df,
+	_text_squad_name_map = 0xf0005e0,
+	_text_squad_name_game_type = 0x130005e1,
+	_text_squad_name_level = 0x110005e2,
+	_text_squad_name_difficulty = 0x160005e3,
+	_text_squad_name_playlist = 0x120005e5,
+	_text_squad_name_custom_game = 0x1a0005e7,
+	_text_squad_name_campaign = 0x130005e8,
+	_text_squad_name_matchmaking = 0x180005e9,
+
+	_text_squad_description_map = 0xb0005ec,
+	_text_squad_description_variant = 0xf0005ed,
+	_text_squad_description_level = 0xd0005ee,
+	_text_squad_description_difficulty = 0x120005ef,
+	_text_squad_description_playlist = 0xe0005f1,
+
+	_text_squad_line_variant = 0x700055d,
+	_text_squad_line_map = 0x30005f4,
+	_text_squad_line_level = 0x50005f5,
+	_text_squad_line_difficulty = 0xa0005f6,
+	_text_squad_line_playlist = 0x60005f7,
+
+	_text_squad_buttons_online = 0xa0005f8,	/* X opens the privacy setting */
+	_text_squad_buttons_offline = 0xb0005f9
+};
+
+/* The bitmaps of the screen that hold the pictures of difficulties and game types, and the frames of the picture
+   widget's own bitmap for the settings that have only one picture. */
+enum
+{
+	_squad_bitmap_difficulties = 0,
+	_squad_bitmap_game_types,
+
+	_squad_picture_matchmaking = 0,
+	_squad_picture_variant_rules = 2,
+	_squad_picture_playlist = 4,
+	_squad_picture_custom_game = 6,
+	_squad_picture_campaign = 7
+};
+
+enum
+{
+	k_squad_setting_count = 9,
+	k_visible_squad_setting_count = 7
+};
+
+/* The list of settings, an e_squad_setting each. */
 class c_squad_setting_list : public c_ui_item_list
 {
 public:
 	c_squad_setting_list(word user_flags);
 
-	/* An event of type 6 opens the matchmaking playlists. */
+	/* The continue event opens the matchmaking playlists. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -61,7 +136,7 @@ public:
 
 	void handle_item(s_controller_reference **controller, long *item);
 
-	c_ui_list_entry items[7];
+	c_ui_list_entry items[k_visible_squad_setting_count];
 	c_list_item_handler handler;
 };
 
@@ -72,7 +147,7 @@ public:
 
 	/* Shows the name, description, value and picture of the setting in focus. */
 	virtual void update_tree();
-	/* A press of X (button 2) opens the privacy setting unless the lobby is offline. */
+	/* A press of X opens the privacy setting unless the lobby is offline. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -103,7 +178,7 @@ c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot,
 // @retail 0x2bbb3a deleting c_squad_settings_screen
 // @retail 0x2bbb58 destructor c_squad_settings_screen
 
-/* Builds the screen around its list. Text 1 depends on whether the lobby is offline. The unused
+/* Builds the screen around its list. The text about the buttons depends on whether the lobby is offline. The unused
    definition_index is there to match the original's code. */
 // @retail 0x2bbb6d
 void c_squad_settings_screen::load(void *parameters)
@@ -127,11 +202,11 @@ void c_squad_settings_screen::load(void *parameters)
 	{
 		if (session_lobby_is_offline())
 		{
-			text->widget_text_set_from_screen(0xb0005f9);
+			text->widget_text_set_from_screen(_text_squad_buttons_offline);
 		}
 		else
 		{
-			text->widget_text_set_from_screen(0xa0005f8);
+			text->widget_text_set_from_screen(_text_squad_buttons_online);
 		}
 	}
 }
@@ -142,34 +217,37 @@ screen_load_proc c_squad_settings_screen::get_load_proc()
 	return squad_settings_screen_load;
 }
 
-/* The map or level definition supplies its picture and the screen bitmaps supply the other frames. */
+/* Shows the setting in focus. The definition of a map or level has its picture. The other pictures are frames of
+   bitmaps that belong to the screen. */
 // @retail 0x2bbbf6
 void c_squad_settings_screen::update_tree()
 {
 	long setting = squad_settings_get_focused_item(&list);
 	c_label_widget_base *name_text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	c_label_widget_base *description_text = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
-	c_label_widget_base *value_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
+	c_label_widget_base *line_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 	s_picture_widget_view *bitmap = (s_picture_widget_view *)find_child(_ui_widget_image, 4, false);
 	long name;
 	long description;
-	long value;
+	long line;
 	long bitmap_index = 0;
 	long campaign_id;
 	long map_id;
-	bool valid = session_lobby_get_map(&campaign_id, &map_id);
+	bool has_map = session_lobby_get_map(&campaign_id, &map_id);
 
 	if (bitmap)
 	{
 		bitmap_widget_set_bitmap(bitmap, 0);
 	}
+
+	/* The texts and the picture of the setting. */
 	switch (setting)
 	{
-	case 0:
-		name = 0xf0005e0;
-		description = 0xb0005ec;
-		value = 0x30005f4;
-		if (valid && bitmap)
+	case _squad_setting_map:
+		name = _text_squad_name_map;
+		description = _text_squad_description_map;
+		line = _text_squad_line_map;
+		if (has_map && bitmap)
 		{
 			s_map_definition_view *map = (s_map_definition_view *)level_find_multiplayer_map(map_id);
 
@@ -179,13 +257,13 @@ void c_squad_settings_screen::update_tree()
 			}
 		}
 		break;
-	case 1:
+	case _squad_setting_game_type:
 	{
 		s_game_variant *variant;
 
-		name = 0x130005e1;
-		description = 0xf0005ed;
-		value = 0x700055d;
+		name = _text_squad_name_game_type;
+		description = _text_squad_description_variant;
+		line = _text_squad_line_variant;
 		variant = (s_game_variant *)network_session_interface_get_game_variant();
 		if (bitmap && variant && variant->engine_type)
 		{
@@ -194,40 +272,40 @@ void c_squad_settings_screen::update_tree()
 			switch (variant->engine_type)
 			{
 			case _match_engine_capture_the_flag:
-				index = 6;
+				index = _game_type_row_capture_the_flag;
 				break;
 			case _match_engine_slayer:
-				index = 0;
+				index = _game_type_row_slayer;
 				break;
 			case _match_engine_oddball:
-				index = 3;
+				index = _game_type_row_oddball;
 				break;
 			case _match_engine_king_of_the_hill:
-				index = 1;
+				index = _game_type_row_king_of_the_hill;
 				break;
 			case _match_engine_juggernaut:
-				index = 4;
+				index = _game_type_row_juggernaut;
 				break;
 			case _match_engine_territories:
-				index = 8;
+				index = _game_type_row_territories;
 				break;
 			case _match_engine_assault:
-				index = 7;
+				index = _game_type_row_assault;
 				break;
 			default:
 				goto done;
 			}
-			bitmap_widget_set_screen_bitmap(1, bitmap, index);
+			bitmap_widget_set_screen_bitmap(_squad_bitmap_game_types, bitmap, index);
 		}
 		break;
 	}
-	case 2:
-		name = 0x110005e2;
-		description = 0xd0005ee;
-		value = 0x50005f5;
-		if (valid && bitmap)
+	case _squad_setting_level:
+		name = _text_squad_name_level;
+		description = _text_squad_description_level;
+		line = _text_squad_line_level;
+		if (has_map && bitmap)
 		{
-			s_variant_definition_view *definition = (s_variant_definition_view *)level_find_campaign_definition(map_id);
+			s_campaign_level_view *definition = (s_campaign_level_view *)level_find_campaign_definition(map_id);
 
 			if (definition)
 			{
@@ -235,13 +313,13 @@ void c_squad_settings_screen::update_tree()
 			}
 		}
 		goto done;
-	case 3:
+	case _squad_setting_difficulty:
 	{
 		short difficulty;
 
-		name = 0x160005e3;
-		description = 0x120005ef;
-		value = 0xa0005f6;
+		name = _text_squad_name_difficulty;
+		description = _text_squad_description_difficulty;
+		line = _text_squad_line_difficulty;
 		difficulty = network_session_interface_get_campaign_difficulty();
 		if (bitmap)
 		{
@@ -249,62 +327,64 @@ void c_squad_settings_screen::update_tree()
 
 			switch (difficulty)
 			{
-			case 0:
-				index = 0;
+			case _game_difficulty_easy:
+				index = _game_difficulty_easy;
 				break;
-			case 1:
-				index = 1;
+			case _game_difficulty_normal:
+				index = _game_difficulty_normal;
 				break;
-			case 2:
-				index = 2;
+			case _game_difficulty_heroic:
+				index = _game_difficulty_heroic;
 				break;
-			case 3:
-				index = 3;
+			case _game_difficulty_legendary:
+				index = _game_difficulty_legendary;
 				break;
 			default:
 				goto done;
 			}
-			bitmap_widget_set_screen_bitmap(0, bitmap, index);
+			bitmap_widget_set_screen_bitmap(_squad_bitmap_difficulties, bitmap, index);
 		}
 		goto done;
 	}
-	case 4:
-		name = 0x120005df;
-		description = 0xf0005ed;
-		value = 0x700055d;
-		bitmap_index = 2;
+	case _squad_setting_variant_rules:
+		name = _text_squad_name_variant_rules;
+		description = _text_squad_description_variant;
+		line = _text_squad_line_variant;
+		bitmap_index = _squad_picture_variant_rules;
 		break;
-	case 6:
-		name = 0x130005e8;
-		description = 0xe0005db;
-		bitmap_index = 7;
-		value = 0;
+	case _squad_setting_switch_to_campaign:
+		name = _text_squad_name_campaign;
+		description = _text_squad_setting_campaign;
+		bitmap_index = _squad_picture_campaign;
+		line = 0;
 		break;
-	case 7:
-		name = 0x1a0005e7;
-		description = 0x120005dd;
-		bitmap_index = 6;
-		value = 0;
+	case _squad_setting_switch_to_custom_game:
+		name = _text_squad_name_custom_game;
+		description = _text_squad_setting_custom_game;
+		bitmap_index = _squad_picture_custom_game;
+		line = 0;
 		break;
-	case 8:
-		name = 0x180005e9;
-		description = 0x130005dc;
-		bitmap_index = 0;
-		value = 0;
+	case _squad_setting_switch_to_matchmaking:
+		name = _text_squad_name_matchmaking;
+		description = _text_squad_setting_matchmaking;
+		bitmap_index = _squad_picture_matchmaking;
+		line = 0;
 		break;
-	case 9:
-		name = 0x120005e5;
-		description = 0xe0005f1;
-		value = 0x60005f7;
-		bitmap_index = 4;
+	case _squad_setting_playlist:
+		name = _text_squad_name_playlist;
+		description = _text_squad_description_playlist;
+		line = _text_squad_line_playlist;
+		bitmap_index = _squad_picture_playlist;
 		break;
 	default:
 		name = 0;
 		description = 0;
 		bitmap_index = 0;
-		value = 0;
+		line = 0;
 		break;
 	}
+
+	/* Show them. A setting without a line of its own clears that text. */
 done:
 	if (name_text)
 	{
@@ -314,9 +394,9 @@ done:
 	{
 		description_text->widget_text_set_from_screen(description);
 	}
-	if (value_text)
+	if (line_text)
 	{
-		value_text->widget_text_set_from_screen(value);
+		line_text->widget_text_set_from_screen(line);
 	}
 	if (bitmap)
 	{
@@ -336,7 +416,7 @@ bool c_squad_settings_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-/* Returns the setting (see c_squad_setting_list) that is in focus in the list, or NONE. */
+/* Returns the e_squad_setting that is in focus in the list, or NONE. */
 // @retail 0x2bbaad
 long squad_settings_get_focused_item(c_squad_setting_list *list)
 {
@@ -349,49 +429,48 @@ long squad_settings_get_focused_item(c_squad_setting_list *list)
 	return NONE;
 }
 
-/* Fills the list for the mode of the lobby: the campaign on one machine (0), by system link (2) or online
-   (4), a custom game in the same three ways (1, 3 and 5), or matchmaking (6). */
+/* Fills the list for the mode of the lobby. */
 // @retail 0x2bb4d2
 c_squad_setting_list::c_squad_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_squad_setting_list::handle_item)
 {
-	long state = session_lobby_get_mode();
+	long mode = session_lobby_get_mode();
 
-	data = user_interface_data_new("squad setting list", 10, 4);
+	data = user_interface_data_new("squad setting list", 10, sizeof(s_list_item_datum));
 	record_pool_activate(data);
-	switch (state)
+	switch (mode)
 	{
-	case 0:
-	case 2:
-		list_item_add(this, 2);
-		list_item_add(this, 3);
-		list_item_add(this, 7);
+	case _lobby_mode_local_campaign:
+	case _lobby_mode_system_link_campaign:
+		list_item_add(this, _squad_setting_level);
+		list_item_add(this, _squad_setting_difficulty);
+		list_item_add(this, _squad_setting_switch_to_custom_game);
 		break;
-	case 1:
-	case 3:
-		list_item_add(this, 0);
-		list_item_add(this, 1);
-		list_item_add(this, 4);
-		list_item_add(this, 6);
+	case _lobby_mode_local_custom_game:
+	case _lobby_mode_system_link_custom_game:
+		list_item_add(this, _squad_setting_map);
+		list_item_add(this, _squad_setting_game_type);
+		list_item_add(this, _squad_setting_variant_rules);
+		list_item_add(this, _squad_setting_switch_to_campaign);
 		break;
-	case 4:
-		list_item_add(this, 2);
-		list_item_add(this, 3);
-		list_item_add(this, 7);
-		list_item_add(this, 8);
+	case _lobby_mode_online_campaign:
+		list_item_add(this, _squad_setting_level);
+		list_item_add(this, _squad_setting_difficulty);
+		list_item_add(this, _squad_setting_switch_to_custom_game);
+		list_item_add(this, _squad_setting_switch_to_matchmaking);
 		break;
-	case 5:
-		list_item_add(this, 0);
-		list_item_add(this, 1);
-		list_item_add(this, 4);
-		list_item_add(this, 6);
-		list_item_add(this, 8);
+	case _lobby_mode_online_custom_game:
+		list_item_add(this, _squad_setting_map);
+		list_item_add(this, _squad_setting_game_type);
+		list_item_add(this, _squad_setting_variant_rules);
+		list_item_add(this, _squad_setting_switch_to_campaign);
+		list_item_add(this, _squad_setting_switch_to_matchmaking);
 		break;
-	case 6:
-		list_item_add(this, 9);
-		list_item_add(this, 6);
-		list_item_add(this, 7);
+	case _lobby_mode_matchmaking:
+		list_item_add(this, _squad_setting_playlist);
+		list_item_add(this, _squad_setting_switch_to_campaign);
+		list_item_add(this, _squad_setting_switch_to_custom_game);
 		break;
 	}
 	delegate_register(&item_handlers, &handler);
@@ -400,34 +479,34 @@ c_squad_setting_list::c_squad_setting_list(word user_flags) :
 // @retail 0x2bb295
 long c_squad_setting_list::get_item_count()
 {
-	return 7;
+	return k_visible_squad_setting_count;
 }
 
 /* Sets the text of an entry of the list. */
 // @retail 0x2bb74f
 void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 {
-	s_list_item_text table[9];
+	s_list_item_text table[k_squad_setting_count];
 
-	table[0].item = 0;
-	table[0].string_handle = 0xa0005d3;
-	table[1].item = 1;
-	table[1].string_handle = 0xe0005d4;
-	table[2].item = 2;
-	table[2].string_handle = 0xc0005d5;
-	table[3].item = 3;
-	table[3].string_handle = 0x110005d6;
-	table[4].item = 4;
-	table[4].string_handle = 0xd00042a;
-	table[5].item = 6;
-	table[5].string_handle = 0xe0005db;
-	table[6].item = 7;
-	table[6].string_handle = 0x120005dd;
-	table[7].item = 8;
-	table[7].string_handle = 0x130005dc;
-	table[8].item = 9;
-	table[8].string_handle = 0xd0005d8;
-	list_item_set_table_text(this, item, table, 0, 9);
+	table[0].item = _squad_setting_map;
+	table[0].string_handle = _text_squad_setting_map;
+	table[1].item = _squad_setting_game_type;
+	table[1].string_handle = _text_squad_setting_game_type;
+	table[2].item = _squad_setting_level;
+	table[2].string_handle = _text_squad_setting_level;
+	table[3].item = _squad_setting_difficulty;
+	table[3].string_handle = _text_squad_setting_difficulty;
+	table[4].item = _squad_setting_variant_rules;
+	table[4].string_handle = _text_squad_setting_variant_rules;
+	table[5].item = _squad_setting_switch_to_campaign;
+	table[5].string_handle = _text_squad_setting_campaign;
+	table[6].item = _squad_setting_switch_to_custom_game;
+	table[6].string_handle = _text_squad_setting_custom_game;
+	table[7].item = _squad_setting_switch_to_matchmaking;
+	table[7].string_handle = _text_squad_setting_matchmaking;
+	table[8].item = _squad_setting_playlist;
+	table[8].string_handle = _text_squad_setting_playlist;
+	list_item_set_table_text(this, item, table, 0, k_squad_setting_count);
 }
 
 /* Opens the rules that belong to the kind of game of the session's variant. */
@@ -435,35 +514,35 @@ void c_squad_setting_list::bind_item_row(c_ui_widget *item, long unused)
 void squad_settings_open_variant_rules(s_controller_reference **controller)
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
-	long type;
+	long page;
 
 	switch (variant->engine_type)
 	{
 	case _match_engine_capture_the_flag:
-		type = 0x16;
+		page = k_first_variant_lobby_page + _variant_page_type_capture_the_flag;
 		break;
 	case _match_engine_slayer:
-		type = 0x17;
+		page = k_first_variant_lobby_page + _variant_page_type_slayer;
 		break;
 	case _match_engine_oddball:
-		type = 0x18;
+		page = k_first_variant_lobby_page + _variant_page_type_oddball;
 		break;
 	case _match_engine_king_of_the_hill:
-		type = 0x19;
+		page = k_first_variant_lobby_page + _variant_page_type_king_of_the_hill;
 		break;
 	case _match_engine_juggernaut:
-		type = 0x1c;
+		page = k_first_variant_lobby_page + _variant_page_type_juggernaut;
 		break;
 	case _match_engine_territories:
-		type = 0x1d;
+		page = k_first_variant_lobby_page + _variant_page_type_territories;
 		break;
 	case _match_engine_assault:
-		type = 0x1e;
+		page = k_first_variant_lobby_page + _variant_page_type_assault;
 		break;
 	default:
 		return;
 	}
-	variant_category_screen_open(type, 3, 4, 1 << (*controller)->controller_index);
+	variant_category_screen_open(page, _window_channel_3, k_window_channel_shared_window, 1 << (*controller)->controller_index);
 }
 
 /* Switches the lobby to the campaign, with the difficulty from the preferences, and closes the screen. While
@@ -473,19 +552,19 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_c
 {
 	if (g_window_manager.requires_online_play)
 	{
-		dialog_ok_show(1, 0x32, 4, 1 << (*controller)->controller_index, 0, 0);
+		dialog_ok_show(_window_channel_dialog, _dialog_online_play_required, k_window_channel_shared_window, 1 << (*controller)->controller_index, 0, 0);
 	}
 	else
 	{
-		long value;
+		long difficulty;
 
 		session_lobby_reset_settings();
-		session_lobby_initialize_game(0);
-		global_preferences_get_lobby_difficulty(&value);
-		window_manager_set_campaign_difficulty(value);
+		session_lobby_initialize_game(_lobby_game_campaign);
+		global_preferences_get_lobby_difficulty(&difficulty);
+		window_manager_set_campaign_difficulty(difficulty);
 		g_window_manager.is_campaign_resume_requested = false;
-		session_lobby_set_difficulty((short)value);
-		list->get_screen()->start_animation(3);
+		session_lobby_set_difficulty((short)difficulty);
+		list->get_screen()->start_animation(_widget_animation_close);
 	}
 }
 
@@ -495,9 +574,9 @@ void __stdcall squad_settings_switch_to_campaign(c_squad_setting_list *list, s_c
 void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 {
 	session_lobby_reset_settings();
-	session_lobby_initialize_game(2);
+	session_lobby_initialize_game(_lobby_game_custom);
 	session_lobby_restore_custom_game();
-	list->get_screen()->start_animation(3);
+	list->get_screen()->start_animation(_widget_animation_close);
 }
 
 // Opens the matchmaking playlists and closes the screen.
@@ -505,27 +584,27 @@ void __stdcall squad_settings_select_custom_game(c_squad_setting_list *list)
 void __stdcall squad_settings_open_matchmaking(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
-	list->get_screen()->start_animation(3);
+	list->get_screen()->start_animation(_widget_animation_close);
 }
 
-/* The original uses squad_settings_open_matchmaking for both playlist choices. */
+/* Does the same as squad_settings_open_matchmaking. The original has one function for both rows. */
 void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_controller_reference **controller)
 {
 	playlist_listing_screen_open((*controller)->controller_index, true);
-	list->get_screen()->start_animation(3);
+	list->get_screen()->start_animation(_widget_animation_close);
 }
 
 // @retail 0x2bb7dd
 bool c_squad_setting_list::handle_event(s_widget_event *event)
 {
-	if (event->type == 6)
+	if (event->type == _widget_event_continue)
 	{
 		squad_settings_open_matchmaking(this, (s_controller_reference **)&event);
 	}
 	return ((c_widget *)this)->c_widget::handle_event((s_widget_event *)event);
 }
 
-/* The low 16 bits of the selection identify a list record. Its item number selects the setting or mode. */
+/* Opens the screen of the chosen setting, or changes what the squad plays. */
 // @retail 0x2bb801
 void c_squad_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -535,31 +614,31 @@ void c_squad_setting_list::handle_item(s_controller_reference **controller, long
 
 		switch (datum->item)
 		{
-		case 0:
+		case _squad_setting_map:
 			squad_settings_open_maps(controller);
 			break;
-		case 1:
+		case _squad_setting_game_type:
 			squad_settings_open_game_types(controller);
 			break;
-		case 2:
+		case _squad_setting_level:
 			squad_settings_open_levels(controller);
 			break;
-		case 3:
+		case _squad_setting_difficulty:
 			squad_settings_open_difficulty(controller);
 			break;
-		case 4:
+		case _squad_setting_variant_rules:
 			squad_settings_open_variant_rules(controller);
 			break;
-		case 6:
+		case _squad_setting_switch_to_campaign:
 			squad_settings_switch_to_campaign(this, controller);
 			break;
-		case 7:
+		case _squad_setting_switch_to_custom_game:
 			squad_settings_select_custom_game(this);
 			break;
-		case 8:
+		case _squad_setting_switch_to_matchmaking:
 			squad_settings_open_matchmaking(this, controller);
 			break;
-		case 9:
+		case _squad_setting_playlist:
 			squad_settings_change_playlist(this, controller);
 			break;
 		default:

@@ -414,19 +414,19 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		char path[256];
 		path[0] = 0;
 		strncpy(path, location->name, sizeof(path));
-		path[255] = 0;
+		path[sizeof(path) - 1] = 0;
 		string_append_suffix(path, "SaveImage.xbx");
 		s_file_location file;
 		memset(&file, 0, sizeof(file));
 		file.signature = FILE_REFERENCE_SIGNATURE;
 		file.location = NONE;
-		if (file.flags & 1)
+		if (file.flags & _file_reference_flag_is_file)
 			file_path_string_cut_last_part(file.path);
 		file_path_append_name(file.path, path);
-		file.flags |= 1;
+		file.flags |= _file_reference_flag_is_file;
 		dword error;
 		if (file_ref_create_on_disk(&file) &&
-			file_ref_open(&file, 2, &error) &&
+			file_ref_open(&file, _file_open_flag_write, &error) &&
 			file_ref_write(&file, sizeof(g_saved_game_image), g_saved_game_image))
 		{
 			if (file_ref_close(&file))
@@ -458,7 +458,7 @@ wchar_t const *saved_game_type_get_profile_name(long language)
 		return L"\xd504\xb85c\xd544";
 	case _language_chinese:
 		return L"\x8a2d\x5b9a\x6a94";
-	case 8:
+	case k_language_other:
 		return L"Profile";
 	default:
 		return L"Profile";
@@ -484,7 +484,7 @@ wchar_t const *saved_game_type_get_slayer_name(long language)
 		return L"Slayer";
 	case _language_korean:
 		return L"Slayer";
-	case 8:
+	case k_language_other:
 		return L"Slayer";
 	default:
 		return L"Slayer";
@@ -510,7 +510,7 @@ wchar_t const *saved_game_type_get_king_of_the_hill_name(long language)
 		return L"King of the Hill";
 	case _language_korean:
 		return L"King of the Hill";
-	case 8:
+	case k_language_other:
 		return L"King of the Hill";
 	default:
 		return L"King of the Hill";
@@ -536,7 +536,7 @@ wchar_t const *saved_game_type_get_race_name(long language)
 		return L"Race";
 	case _language_korean:
 		return L"Race";
-	case 8:
+	case k_language_other:
 		return L"Race";
 	default:
 		return L"Race";
@@ -562,7 +562,7 @@ wchar_t const *saved_game_type_get_oddball_name(long language)
 		return L"Oddball";
 	case _language_korean:
 		return L"Oddball";
-	case 8:
+	case k_language_other:
 		return L"Oddball";
 	default:
 		return L"Oddball";
@@ -588,7 +588,7 @@ wchar_t const *saved_game_type_get_juggernaut_name(long language)
 		return L"Juggernaut";
 	case _language_korean:
 		return L"Juggernaut";
-	case 8:
+	case k_language_other:
 		return L"Juggernaut";
 	default:
 		return L"Juggernaut";
@@ -614,7 +614,7 @@ wchar_t const *saved_game_type_get_headhunter_name(long language)
 		return L"Headhunter";
 	case _language_korean:
 		return L"Headhunter";
-	case 8:
+	case k_language_other:
 		return L"Headhunter";
 	default:
 		return L"Headhunter";
@@ -640,7 +640,7 @@ wchar_t const *saved_game_type_get_capture_the_flag_name(long language)
 		return L"Capture the Flag";
 	case _language_korean:
 		return L"Capture the Flag";
-	case 8:
+	case k_language_other:
 		return L"Capture the Flag";
 	default:
 		return L"Capture the Flag";
@@ -666,7 +666,7 @@ wchar_t const *saved_game_type_get_assault_name(long language)
 		return L"Assault";
 	case _language_korean:
 		return L"Assault";
-	case 8:
+	case k_language_other:
 		return L"Assault";
 	default:
 		return L"Assault";
@@ -692,7 +692,7 @@ wchar_t const *saved_game_type_get_territories_name(long language)
 		return L"Territories";
 	case _language_korean:
 		return L"Territories";
-	case 8:
+	case k_language_other:
 		return L"Territories";
 	default:
 		return L"Territories";
@@ -718,7 +718,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language)
 		return L"\xac8c\xc784 \xbaa9\xb85d";
 	case _language_chinese:
 		return L"\x904a\x6232\x6e05\x55ae";
-	case 8:
+	case k_language_other:
 		return L"Playlist";
 	default:
 		return L"Playlist";
@@ -738,7 +738,7 @@ wchar_t const *saved_game_storage_get_default_profile_name(long language)
 	case _language_italian: return L"Predefinito";
 	case _language_chinese: return L"\x9810\x8a2d";
 	case _language_korean: return L"Default";
-	case 8: return L"Default";
+	case k_language_other: return L"Default";
 	default: return L"Default";
 	}
 }

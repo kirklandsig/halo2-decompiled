@@ -57,10 +57,10 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	bounds.y0 = 0.0f;
 	bounds.y1 = 0.5f;
 	point2f points[4];
-	for (long corner = 0; corner < 4; ++corner)
+	for (long corner = 0; corner < k_quad_corner_count; ++corner)
 	{
-		bool upper = corner < 2;
-		bool right_side = corner == 1 || corner == 2;
+		bool upper = corner < _quad_bottom_right;
+		bool right_side = corner == _quad_top_right || corner == _quad_bottom_right;
 		real x = right_side ? rect.x1 : rect.x0;
 		real y = upper ? rect.y0 : rect.y1;
 		real outer_y = upper ? -k_marker_border_thickness : k_marker_border_thickness;

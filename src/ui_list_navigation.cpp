@@ -164,9 +164,8 @@ void c_ui_widget::focus_previous_sibling()
 	}
 }
 
-/* Checks for windows that block activation. Channels 5 and 6 check the same set of windows.
-   Channels 1 and 3 are checked at the screen's index. Channel 4 counts only at shared index 4.
-   Channels 0 and 2 are shared, but channel 1 checks channel 0 only at index 4. */
+/* Tells whether a window in front of the widget's own has a screen or one coming, so that the widget may not act. The
+   channels with a window for each controller count at the screen's index. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
 {
@@ -176,27 +175,27 @@ bool c_widget::widget_has_overlying_window()
 
 	switch (screen->get_channel())
 	{
-	case 3:
+	case _window_channel_3:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
 			window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
 		break;
-	case 5:
-	case 6:
+	case _window_channel_menu:
+	case _window_channel_background:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
 			window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
 			window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
 		break;
-	case 4:
+	case _window_channel_online_menu:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next ||
 			window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_2, k_window_channel_shared_window);
 		break;
-	case 2:
+	case _window_channel_2:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) || g_window_manager.window_0.current || g_window_manager.window_0.next;
 		break;
-	case 1:
+	case _window_channel_dialog:
 		result = window_manager_channel_window_in_use(_window_channel_priority_dialog, index);
 		break;
-	case 0:
+	case _window_channel_priority_dialog:
 		result = false;
 		break;
 	default:
@@ -254,8 +253,7 @@ long c_ui_widget::get_screen_channel()
 	return get_screen()->get_channel();
 }
 
-/* The index of that window in its channel; without a screen it is 4, the window that all controllers
-   share. */
+/* The index of that window in its channel; without a screen it is the window that all controllers share. */
 // @retail 0x22ec9e
 long c_ui_widget::get_screen_window_slot()
 {
@@ -264,7 +262,7 @@ long c_ui_widget::get_screen_window_slot()
 	{
 		return screen->get_window_slot();
 	}
-	return 4;
+	return k_window_channel_shared_window;
 }
 
 /* A list that gets the focus passes it on to its first item and tells its focus handlers. */
@@ -303,17 +301,20 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
 	ui_draw_sprite(element, &from, &to, (alpha << 24) | 0xffffff, 0, 0);
 }
 
+/* A scroll arrow is this strong until the selection moves its way. */
+#define k_idle_arrow_opacity 0.5f
+
 /* Draws the skin's scroll arrows when more records lie above or below, except during a transition.
    Each arrow is half transparent unless its flash timer is nonzero. Then it is opaque.
    The argument is the address of the window's rectangle. */
 // @retail 0x24bda2
-void c_ui_item_list::render(long a)
+void c_ui_item_list::render(long screen_rect_address)
 {
 	short x;
 	short y;
 	s_widget_bounds bounds;
 
-	ui_get_split_screen_offset((short_rectangle2d const *)a, &x, &y);
+	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
 	if (widget_is_transitioning((c_widget *)(void *)this))
 	{
 		return;
@@ -336,13 +337,13 @@ void c_ui_item_list::render(long a)
 		real opacity = 1.0f;
 		if (up_arrow_flash_ticks == 0)
 		{
-			opacity = 0.5f;
+			opacity = k_idle_arrow_opacity;
 		}
 		s_sprite_element *element = &tag->sprite->main;
 		if (tag->sprite)
 		{
 			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom, x, y, scale, opacity,
-				(short_rectangle2d const *)a);
+				(short_rectangle2d const *)screen_rect_address);
 		}
 	}
 	if (list_has_items_below((c_widget *)(void *)this))
@@ -350,7 +351,7 @@ void c_ui_item_list::render(long a)
 		real opacity = 1.0f;
 		if (down_arrow_flash_ticks == 0)
 		{
-			opacity = 0.5f;
+			opacity = k_idle_arrow_opacity;
 		}
 		/* The original tests the address of the image here, not the tag's pointer, so the test always
 		   passes. */
@@ -358,7 +359,7 @@ void c_ui_item_list::render(long a)
 		if (element)
 		{
 			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left, placement->second_y + bounds.bottom, x, y, scale, opacity,
-				(short_rectangle2d const *)a);
+				(short_rectangle2d const *)screen_rect_address);
 		}
 	}
 }

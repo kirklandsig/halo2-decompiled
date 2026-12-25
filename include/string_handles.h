@@ -25,6 +25,7 @@ enum string_handle
 	_animation_mode_default = 0x6000086,
 	_animation_mode_after_script = 0x6000085,
 	_animation_mode_crouched = 0x6000087,
+	_animation_mode_menu_preview = 0x20001b3,
 	_animation_default_weapon_class = 0x7000083,
 	_animation_dual_weapon_class = 0x400054b,
 	_animation_turn_left = 0x900000e,
@@ -180,6 +181,7 @@ enum string_handle
 	_hud_function_appearance_bit_2_sign = 0x1d0005fe,
 
 	/* Save prefixes, default variant names and game types shown in the menus. */
+	_saved_game_label_default_profile = 0x1b0006e8,
 	_saved_game_label_profile = 0x1b0006e9,
 	_saved_game_label_slayer = 0x130006ea,
 	_saved_game_label_king_of_the_hill = 0x110006eb,

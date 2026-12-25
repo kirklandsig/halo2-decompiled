@@ -17,13 +17,15 @@ struct s_subtitle_string
 	long string_handle;
 };
 
-/* Copies subtitle types 0 through 22 into a buffer of 256 UTF-16 code units. Other types, missing UI
+enum { k_ui_subtitle_count = 23 };
+
+/* Copies the text of a subtitle type into a buffer of 256 UTF-16 code units. Type 0 has none. Other types, missing UI
    globals, a missing string list or an unloaded language table leave the buffer unchanged. */
 // @retail 0x1496f6
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 {
 	s_ui_globals_definition *ui_definition = ui_definition_get();
-	s_subtitle_string strings[23] =
+	s_subtitle_string strings[k_ui_subtitle_count] =
 	{
 		{ 0, 0 },
 		{ 1, 0xf0006ce },
@@ -50,7 +52,7 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 		{ 22, 0x40006e3 }
 	};
 
-	if (subtitle_type >= 0 && subtitle_type < 23 && ui_definition && ui_definition->subtitle_string_list_index != NONE)
+	if (subtitle_type >= 0 && subtitle_type < k_ui_subtitle_count && ui_definition && ui_definition->subtitle_string_list_index != NONE)
 	{
 		localized_text_copy(ui_definition->subtitle_string_list_index, strings[subtitle_type].string_handle, buffer);
 	}

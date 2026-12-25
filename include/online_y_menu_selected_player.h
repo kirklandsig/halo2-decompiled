@@ -17,6 +17,32 @@ enum e_selected_player_source
 	_selected_player_postgame
 };
 
+/* The actions of the list, in the order of their texts. The list holds only those that fit the player. */
+enum e_selected_player_action
+{
+	_player_action_show_message = 0,
+	_player_action_accept_friend_request,
+	_player_action_decline_friend_request,
+	_player_action_send_message,
+	_player_action_join_game,
+	_player_action_join_game_of_other_title,
+	_player_action_make_leader,
+	_player_action_send_feedback,
+	_player_action_invite_to_squad,
+	_player_action_send_game_invite,
+	_player_action_send_friend_request,
+	_player_action_cancel_friend_request,
+	_player_action_invite_to_clan,
+	_player_action_change_clan_rank,
+	_player_action_mute,
+	_player_action_unmute,
+	_player_action_boot,
+	_player_action_remove_friend,
+	_player_action_remove_from_clan,
+	_player_action_cancel_clan_invite,
+	k_player_action_count
+};
+
 /* The list of actions. mode is an e_selected_player_source. */
 class c_y_menu_player_selected_list : public c_ui_item_list
 {

@@ -42,7 +42,7 @@ public:
 	virtual void clear();
 	virtual void reset();
 	/* prepares the window for a new map */
-	virtual void v2() {}
+	virtual void prepare_for_map() {}
 	/* frees the screens */
 	virtual void dispose();
 	virtual void update();
@@ -50,13 +50,13 @@ public:
 	virtual void render(long window);
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
 	/* Starts closing the current screen unless it is already closing. */
-	virtual void v7();
+	virtual void go_back();
 	/* takes a screen out of the window and frees it */
 	virtual void remove(c_ui_screen *screen);
 	/* frees the screens but keeps a request for the current one */
-	virtual void v9();
-	/* loads the screen again that v9 kept a request for */
-	virtual void v10();
+	virtual void unload_screens();
+	/* loads the screen again that unload_screens kept a request for */
+	virtual void reload_screen();
 
 	/* whether the focused widget takes a user's input; the second does not count widgets for all users */
 	bool window_channel_has_user(long user_index);
@@ -82,15 +82,15 @@ public:
 	c_menu_background_channel();
 
 	virtual void clear();
-	virtual void v2();
+	virtual void prepare_for_map();
 	virtual void dispose();
 	virtual void update();
 #if GAME_BUILD
 	/* The original's background channel only frees its screens here. Without this override the PC version
-	   would run c_window_channel::v9, which also keeps a request to load the current screen again. */
-	virtual void v9() { dispose(); }
+	   would run c_window_channel::unload_screens, which also keeps a request to load the current screen again. */
+	virtual void unload_screens() { dispose(); }
 #endif
-	virtual void v10();
+	virtual void reload_screen();
 
 	void *get_transition(short index, long *value, short *count, short *frames);
 
@@ -123,12 +123,12 @@ public:
 	virtual void clear();
 	virtual void dispose();
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
-	virtual void v7();
-	virtual void v9();
+	virtual void go_back();
+	virtual void unload_screens();
 	/* goes back this many screens */
-	virtual void v11(short count);
+	virtual void go_back_by(short count);
 	/* goes back to the screen with this ID; returns how many screens back it was, or 0 if it is not there */
-	virtual short v12(long screen_id);
+	virtual short go_back_to_screen(long screen_id);
 
 	s_queued_request *queue;
 	bool closes_when_history_empty;
@@ -245,41 +245,60 @@ CHECK_OFFSET(s_target_player_selection, friend_record.szGamertag, 0x10);
 CHECK_OFFSET(s_target_player_selection, join_pending, 0x74);
 
 /* the clan of that player */
-struct s_window_manager_754
+struct s_target_clan_words
 {
 	word data[0x6a2 / 2];
 };
 
 /* that player's membership of the clan */
-struct s_window_manager_df6
+struct s_target_clan_member_words
 {
 	word data[0x92 / 2];
 };
 
 /* the player record of the user who opened the online menu */
-struct s_window_manager_e94
+struct s_menu_user_words
 {
 	dword data[0x1c];
 };
 
 /* the main menu's music; main_menu_music.h describes these fields as s_main_menu_music */
-struct s_window_manager_1248
+struct s_window_manager_music
 {
-	s_window_manager_1248()
+	s_window_manager_music()
 	{
-		m10 = NONE;
+		sound_index = NONE;
 		playing = 0;
 		wanted = 0;
-		mc = 0;
+		time = 0;
 		enabled = 0;
 	}
 
 	long playing;
 	long wanted;
 	long enabled;
-	long mc;
-	long m10;
+	long time;
+	long sound_index;
 };
+
+/* How a user follows a friend into a game, kept while the user's own game ends (online_friend_join_game). */
+enum e_pending_join
+{
+	_pending_join_none = 0,
+	_pending_join_alone,
+	_pending_join_leave_squad,
+	_pending_join_bring_squad
+};
+
+/* What can be drawn over the menus to check them. */
+enum e_debug_display
+{
+	_debug_display_safe_frame = 0,	/* a frame around the part that every television shows */
+	_debug_display_widget_numbers = 2,	/* each widget's number in its definition */
+	k_debug_display_count
+};
+
+enum { k_removed_screen_limit = 0x23 };
 
 /* The window manager (g_window_manager, window_manager.cpp). Channels 1, 3 and 5 have five windows each, one
    for each controller and a fifth, index 4, that all controllers share. Channels 0, 2 and 4 have only the
@@ -294,12 +313,12 @@ public:
 	/* the index of the windows being drawn, read as a long, or NONE */
 	byte render_window_index[4];
 	bool active;
-	/* the first draws a frame inside the screen's edges, the third numbers the widgets */
-	byte debug_display_flags[0x08 - 0x05];
+	/* an e_debug_display gives the index */
+	byte debug_display_flags[k_debug_display_count];
 	/* the game variant screens leave out two engines while this is set */
 	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
-	/* the kind of join that window_manager_send_pending_join starts for the first signed in user, or 0 */
+	/* an e_pending_join, which window_manager_send_pending_join starts for the first signed in user */
 	long pending_join_type;
 	/* an e_shell_mode, or NONE while no map is loaded */
 	char shell_mode;
@@ -312,24 +331,24 @@ public:
 	dword last_input_time;
 	long opening_fade_start_time;
 	c_menu_background_channel default_window;
-	c_menu_window_channel windows_5[5];
-	c_window_channel windows_3[5];
-	c_dialog_window_channel windows_1[5];
+	c_menu_window_channel windows_5[k_windows_per_channel];
+	c_window_channel windows_3[k_windows_per_channel];
+	c_dialog_window_channel windows_1[k_windows_per_channel];
 	c_priority_dialog_channel window_0;
 	byte unknown444[4];
 	c_online_notification_channel window_4;
 	byte unknown60c[4];
 	c_window_channel window_2;
 	/* the screens that the next update frees */
-	c_ui_screen *screens[0x23];
+	c_ui_screen *removed_screens[k_removed_screen_limit];
 	s_target_player_selection target_player;
 	/* the online tasks that look up the selected player's clans (window_manager_set_target_player) */
 	long team_task;
 	long team_members_task;
-	s_window_manager_754 team_details;
-	s_window_manager_df6 team_member_details;
+	s_target_clan_words team_details;
+	s_target_clan_member_words team_member_details;
 	byte clan_invite_sender[0xe94 - 0xe88];
-	s_window_manager_e94 online_menu_user;
+	s_menu_user_words online_menu_user;
 	/* Identifies the saved variant file being edited, copied or deleted */
 	long edited_variant_file_index;
 	union
@@ -355,7 +374,7 @@ public:
 	byte was_campaign_chosen;
 	byte message_local_time[0x10];
 	byte unknown1246[0x1248 - 0x1246];
-	s_window_manager_1248 main_menu_music;
+	s_window_manager_music main_menu_music;
 	byte music_and_content_status[0x1264 - 0x125c];
 	/* when the main menu last had the focus */
 	dword last_menu_focus_time;
@@ -455,7 +474,10 @@ struct s_ui_globals_definition
 	byte unknown140[0x144 - 0x140];
 	/* the string list with the screens' subtitles */
 	long subtitle_string_list_index;
-	byte unknown148[0x158 - 0x148];
+	byte unknown148[4];
+	/* the string list with the names of the game types */
+	long game_type_string_list_index;
+	byte unknown150[0x158 - 0x150];
 	/* the ranges of player levels; a range's index picks its icon */
 	long range_count;
 	struct s_user_interface_globals_range
@@ -477,6 +499,7 @@ struct s_ui_globals_definition
 	long main_menu_music_silence_time;
 };
 CHECK_OFFSET(s_ui_globals_definition, progress_bar_color, 0x50);
+CHECK_OFFSET(s_ui_globals_definition, game_type_string_list_index, 0x14c);
 
 /* the screen rectangle that the screens are drawn in; only its address is passed down */
 class c_render_window

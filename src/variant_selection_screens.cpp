@@ -24,6 +24,11 @@
 #include "list_widget_navigation.h"
 #include "widget_buttons_and_text.h"
 #include "ui_widgets.h"
+#include "dialog_screens.h"
+#include "unicode_characters.h"
+#include "settings_menu_rows.h"
+#include "game_variant_validation.h"
+#include <string.h>
 
 /* Pairs the current list item with its position in the record pool. */
 struct s_list_item_iterator
@@ -40,6 +45,30 @@ long __stdcall global_preferences_get_game_variant(byte *buffer);
 /* The confirmation dialog uses this file index to delete an unreadable variant. */
 long g_saved_variant_delete_index;
 
+/* The texts of the screen. The titles and help texts have those of race and headhunter between them, which no screen
+   shows. */
+enum
+{
+	_text_new_variant = 0x120001db,
+	_text_new_variant_description = 0x1b000289,
+
+	_text_variants_title_slayer = 0x170001c7,
+	_text_variants_title_king_of_the_hill = 0x210001c8,
+	_text_variants_title_oddball = 0x180001ca,
+	_text_variants_title_juggernaut = 0x1b0001cb,
+	_text_variants_title_capture_the_flag = 0x210001cd,
+	_text_variants_title_assault = 0x180001ce,
+	_text_variants_title_territories = 0x1c0001cf,
+
+	_text_variants_help_slayer = 0x100001d1,
+	_text_variants_help_king_of_the_hill = 0x1a0001d2,
+	_text_variants_help_oddball = 0x110001d4,
+	_text_variants_help_juggernaut = 0x140001d5,
+	_text_variants_help_capture_the_flag = 0x1a0001d7,
+	_text_variants_help_assault = 0x110001d8,
+	_text_variants_help_territories = 0x150001d9
+};
+
 /* An item of the list's data. variant is a file index, or NONE for the item that makes a new variant.
    string_handle is the text that describes the variant. */
 struct s_variant_item
@@ -50,24 +79,26 @@ struct s_variant_item
 	long string_handle;
 };
 
-#include "dialog_screens.h"
-#include "unicode_characters.h"
-
 bool __stdcall variant_list_on_delete_confirmed(long controller_index);
 c_ui_screen *__stdcall actions_screen_load_game_variant(s_screen_parameters *parameters);
 c_ui_screen *__stdcall custom_game_maps_screen_load_coop(s_screen_parameters *parameters);
 
 /* Opens the actions screen, opens map selection or sets the lobby variant. An unreadable selection
-   prompts for deletion. In edit mode, the new item and built-in variants (file index bit 21) create
+   prompts for deletion. In edit mode, the new item and built-in variants create
    a file and ask for a name, starting from the game type defaults or a copy of the built-in variant. */
 // @retail 0x2ca284
 void c_saved_variant_menu::handle_item(s_controller_reference **controller, long *item)
 {
-	if (*item == NONE) return;
+	if (*item == NONE)
+	{
+		return;
+	}
 
 	s_variant_item *entry = &((s_variant_item *)data->data)[*item & 0xffff];
 	byte name[0x100];
 	long selected = entry->variant;
+
+	/* a saved variant, or any variant outside edit mode */
 	if (selected != NONE && !(is_edit_mode && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant)))
 	{
 		if (entry->load_status != NONE)
@@ -82,30 +113,35 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 					g_window_manager.edited_variant = variant;
 					parameters.field_c = 0;
 					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
-						3, 4, (long)actions_screen_load_game_variant);
+						_window_channel_3, k_window_channel_shared_window, (long)actions_screen_load_game_variant);
 					parameters.load(&parameters);
 				}
 				else if (opens_map_selection)
 				{
 					parameters.field_c = 0;
 					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
-						5, 4, (long)custom_game_maps_screen_load_coop);
+						_window_channel_menu, k_window_channel_shared_window, (long)custom_game_maps_screen_load_coop);
 					parameters.load(&parameters);
 				}
 				else
 				{
 					session_lobby_set_variant(&variant);
-					get_screen()->start_animation(3);
+					get_screen()->start_animation(_widget_animation_close);
 				}
 				return;
 			}
 			refreshes_after_deletion = true;
 			g_saved_variant_delete_index = entry->variant;
 		}
-		else g_saved_variant_delete_index = selected;
-		dialog_choice_show(1, 0x79, 4, 1 << (*controller)->controller_index, variant_list_on_delete_confirmed, 0, 0);
+		else
+		{
+			g_saved_variant_delete_index = selected;
+		}
+		dialog_choice_show(_window_channel_dialog, _dialog_unreadable_variant, k_window_channel_shared_window, 1 << (*controller)->controller_index, variant_list_on_delete_confirmed, 0, 0);
 		return;
 	}
+
+	/* a new variant: a file with a free name, then the keyboard to change that name */
 	g_saved_game_storage_globals.last_error = 0;
 	if (saved_game_find_free_name(game_type, name))
 	{
@@ -121,9 +157,9 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 					g_window_manager.edited_variant_file_index = saved;
 					g_window_manager.edited_variant = variant;
 					ui_game_variant_build_default(&g_window_manager.edited_variant, game_type);
-					long maximum_count = 0x20;
+					long maximum_count = k_variant_name_capacity;
 					unicode_string_copy(g_window_manager.edited_variant.name, variant.name, maximum_count);
-					virtual_keyboard_open_for_variant((*controller)->controller_index, 5,
+					virtual_keyboard_open_for_variant((*controller)->controller_index, _virtual_keyboard_new_variant_name,
 						saved_game_file_type_from_variant(&g_window_manager.edited_variant), g_window_manager.edited_variant.name, maximum_count);
 					return;
 				}
@@ -132,9 +168,9 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 			{
 				g_window_manager.edited_variant_file_index = saved;
 				g_window_manager.edited_variant = variant;
-				g_window_manager.edited_variant.flags &= ~1;
-				virtual_keyboard_open_for_variant((*controller)->controller_index, 7,
-					saved_game_file_type_from_variant(&g_window_manager.edited_variant), g_window_manager.edited_variant.name, 0x20);
+				g_window_manager.edited_variant.flags &= ~k_variant_header_flag_mask;
+				virtual_keyboard_open_for_variant((*controller)->controller_index, _virtual_keyboard_copied_variant_name,
+					saved_game_file_type_from_variant(&g_window_manager.edited_variant), g_window_manager.edited_variant.name, k_variant_name_capacity);
 				return;
 			}
 		}
@@ -142,9 +178,8 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 	dialog_show_variant_storage_error(g_saved_game_storage_globals.last_error, user_flags);
 }
 
-/* The screen with the list and the name and description of the focused variant. game_type is a type of
-   e_saved_game_type: 1 slayer, 2 king of the hill, 4 oddball, 5 juggernaut, 7 capture the flag, 8 assault,
-   9 territories. With both flags off the choice goes to the lobby. */
+/* The screen with the list and the name and description of the focused variant. game_type is an e_saved_game_type.
+   With both flags off the choice goes to the lobby. */
 class c_custom_game_profile_screen : public c_screen_with_menu
 {
 public:
@@ -185,7 +220,7 @@ void c_custom_game_profile_screen::before_load()
 // @retail 0x2c9f55 deleting c_saved_variant_menu
 // @retail 0x2c9e69 destructor c_saved_variant_menu
 
-// The list's data has room for 0x1065 variants and the item that makes a new one.
+// The list's data has room for all variants and the item that makes a new one.
 // @retail 0x2c9eb4
 c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -197,7 +232,7 @@ c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	refreshes_after_deletion(false),
 	handler(this, (list_item_method)&c_saved_variant_menu::handle_item)
 {
-	data = user_interface_data_new("custom game profile list", 0x1066, sizeof(s_variant_item));
+	data = user_interface_data_new("custom game profile list", k_listed_variant_limit + 1, sizeof(s_variant_item));
 	record_pool_activate(data);
 	delegate_register(&item_handlers, &handler);
 }
@@ -220,7 +255,7 @@ void c_saved_variant_menu::initialize()
 // @retail 0x2c9fa2
 void c_saved_variant_menu::select_last_variant()
 {
-	byte buffer[0x130];
+	byte buffer[sizeof(s_game_variant)];
 	long variant = global_preferences_get_game_variant(buffer);
 
 	if (variant != NONE)
@@ -258,7 +293,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 		{
 			if (text)
 			{
-				text->widget_text_set_from_screen(0x120001db);
+				text->widget_text_set_from_screen(_text_new_variant);
 			}
 			if (icon)
 			{
@@ -269,7 +304,7 @@ void c_saved_variant_menu::bind_item_row(c_ui_widget *item, long unused)
 		{
 			if (text)
 			{
-				word name[0x80];
+				word name[k_saved_game_title_capacity];
 
 				saved_game_copy_file_title(entry->variant, name);
 				text->widget_get_text_buffer()->set_text(name);
@@ -320,53 +355,114 @@ void c_saved_variant_menu::fill_and_keep_focus()
 	select_datum(index_to_datum_index(data, index));
 }
 
-// Returns the function that creates this screen for its game type and mode. Race (3) and headhunter (6)
+// Returns the function that creates this screen for its game type and mode. Race and headhunter
 // have no screens of their own and get those of oddball and capture the flag.
 // @retail 0x2cac1a
 screen_load_proc c_custom_game_profile_screen::get_load_proc()
 {
-    if (game_type != _saved_game_type_slayer) {
-        if (game_type != _saved_game_type_king_of_the_hill) {
-            if (game_type > _saved_game_type_oddball) {
-                if (game_type != _saved_game_type_juggernaut) {
-                    if (game_type > _saved_game_type_capture_the_flag) {
-                        if (game_type != _saved_game_type_assault) {
-                            if (is_edit_mode) return variant_territories_screen_load_edit;
-                            if (opens_map_selection) return variant_territories_screen_load_maps;
-                            return variant_territories_screen_load_squad;
-                        } else {
-                            if (is_edit_mode) return variant_assault_screen_load_edit;
-                            if (opens_map_selection) return variant_assault_screen_load_maps;
-                            return variant_assault_screen_load_squad;
-                        }
-                    } else {
-                        if (is_edit_mode) return variant_ctf_screen_load_edit;
-                        if (opens_map_selection) return variant_ctf_screen_load_maps;
-                        return variant_ctf_screen_load_squad;
-                    }
-                } else {
-                    if (is_edit_mode) return variant_juggernaut_screen_load_edit;
-                    if (opens_map_selection) return variant_juggernaut_screen_load_maps;
-                    return variant_juggernaut_screen_load_squad;
-                }
-            } else {
-                if (is_edit_mode) return variant_oddball_screen_load_edit;
-                if (opens_map_selection) return variant_oddball_screen_load_maps;
-                return variant_oddball_screen_load_squad;
-            }
-        } else {
-            if (is_edit_mode) return variant_hill_screen_load_edit;
-            if (opens_map_selection) return variant_hill_screen_load_maps;
-            return variant_hill_screen_load_squad;
-        }
-    } else {
-        if (is_edit_mode) return variant_slayer_screen_load_edit;
-        if (opens_map_selection) return variant_slayer_screen_load_maps;
-        return variant_slayer_screen_load_squad;
-    }
+	if (game_type != _saved_game_type_slayer)
+	{
+		if (game_type != _saved_game_type_king_of_the_hill)
+		{
+			if (game_type > _saved_game_type_oddball)
+			{
+				if (game_type != _saved_game_type_juggernaut)
+				{
+					if (game_type > _saved_game_type_capture_the_flag)
+					{
+						if (game_type != _saved_game_type_assault)
+						{
+							if (is_edit_mode)
+							{
+								return variant_territories_screen_load_edit;
+							}
+							if (opens_map_selection)
+							{
+								return variant_territories_screen_load_maps;
+							}
+							return variant_territories_screen_load_squad;
+						}
+						else
+						{
+							if (is_edit_mode)
+							{
+								return variant_assault_screen_load_edit;
+							}
+							if (opens_map_selection)
+							{
+								return variant_assault_screen_load_maps;
+							}
+							return variant_assault_screen_load_squad;
+						}
+					}
+					else
+					{
+						if (is_edit_mode)
+						{
+							return variant_ctf_screen_load_edit;
+						}
+						if (opens_map_selection)
+						{
+							return variant_ctf_screen_load_maps;
+						}
+						return variant_ctf_screen_load_squad;
+					}
+				}
+				else
+				{
+					if (is_edit_mode)
+					{
+						return variant_juggernaut_screen_load_edit;
+					}
+					if (opens_map_selection)
+					{
+						return variant_juggernaut_screen_load_maps;
+					}
+					return variant_juggernaut_screen_load_squad;
+				}
+			}
+			else
+			{
+				if (is_edit_mode)
+				{
+					return variant_oddball_screen_load_edit;
+				}
+				if (opens_map_selection)
+				{
+					return variant_oddball_screen_load_maps;
+				}
+				return variant_oddball_screen_load_squad;
+			}
+		}
+		else
+		{
+			if (is_edit_mode)
+			{
+				return variant_hill_screen_load_edit;
+			}
+			if (opens_map_selection)
+			{
+				return variant_hill_screen_load_maps;
+			}
+			return variant_hill_screen_load_squad;
+		}
+	}
+	else
+	{
+		if (is_edit_mode)
+		{
+			return variant_slayer_screen_load_edit;
+		}
+		if (opens_map_selection)
+		{
+			return variant_slayer_screen_load_maps;
+		}
+		return variant_slayer_screen_load_squad;
+	}
 }
 
-/* Lobby selection uses screen definition 0xd0. Editing and map selection use 0xf. */
+/* The functions that create the screen, three for each game type: to edit variants, to choose one for the lobby, and to
+   choose one and go on to the maps. The choice for the lobby has the screen 0xd0 and the other two have 0xf. */
 
 // Creates the screen for editing or creating Slayer variants.
 // @retail 0x2ca4cd
@@ -662,59 +758,61 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	return screen;
 }
 
-#include <string.h>
-#include "game_variant_validation.h"
-
-// Edit mode puts the new variant item first. A built-in variant that loads successfully uses its
-// preset_text_index to select a description if the index is in 0 to 100. All other variants share one text.
+// Edit mode puts the item for a new variant first. A built-in variant that loads and whose preset_text_index is from 0
+// to 100 has the text of that number as its description. All other variants share one text.
 // @retail 0x2ca0d9
 void c_saved_variant_menu::fill()
 {
-    long indices[0x1065];
-    word count = 0x1065;
-    saved_game_list_by_type(get_controller_index(), game_type, &count, indices, true);
-    record_pool_release_all(data);
-    memset(variants, 0xff, sizeof(variants));
-    if (is_edit_mode)
-    {
-        long index = record_pool_allocate(data);
-        s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];
-        item->variant = NONE;
-        item->load_status = 0;
-        item->string_handle = 0x1b000289;
-    }
-    long i = 0;
-    long limit = count < 0x1065 ? count : 0x1065;
-    for (; i < limit; ++i)
-    {
-        long index = record_pool_allocate(data);
-        s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];
-        long file_index = indices[i];
-        item->load_status = 0;
-        item->variant = file_index;
-        item->string_handle = 0x0400021c;
-        s_game_variant variant;
-        if (game_variant_load(indices[i], &variant) && SAVED_GAME_INDEX_IS_BUILTIN(indices[i]))
-        {
-            char value = *((char *)&variant + 3);
-            long clamped = value < 0 ? 0 : (value > 100 ? 100 : value);
-            if (clamped == value)
-                item->string_handle = string_get_text_handle(value);
-        }
-        variants[i] = index;
-    }
-    list_assign_initial_records((c_widget *)this);
+	long indices[k_listed_variant_limit];
+	word count = k_listed_variant_limit;
+
+	saved_game_list_by_type(get_controller_index(), game_type, &count, indices, true);
+	record_pool_release_all(data);
+	memset(variants, 0xff, sizeof(variants));
+	if (is_edit_mode)
+	{
+		long index = record_pool_allocate(data);
+		s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];
+		item->variant = NONE;
+		item->load_status = 0;
+		item->string_handle = _text_new_variant_description;
+	}
+
+	long i = 0;
+	long limit = count < k_listed_variant_limit ? count : k_listed_variant_limit;
+	for (; i < limit; ++i)
+	{
+		long index = record_pool_allocate(data);
+		s_variant_item *item = &((s_variant_item *)data->data)[index & 0xffff];
+		long file_index = indices[i];
+		item->load_status = 0;
+		item->variant = file_index;
+		item->string_handle = _text_none;
+
+		s_game_variant variant;
+		if (game_variant_load(indices[i], &variant) && SAVED_GAME_INDEX_IS_BUILTIN(indices[i]))
+		{
+			char value = variant.preset_text_index;
+			long clamped = value < 0 ? 0 : (value > 100 ? 100 : value);
+			if (clamped == value)
+			{
+				item->string_handle = string_get_text_handle(value);
+			}
+		}
+		variants[i] = index;
+	}
+	list_assign_initial_records((c_widget *)this);
 }
 
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
-    /* Written this way to match the original's code. */
-    long const *unused_reference = &unused;
-    (void)unused_reference;
-    saved_game_delete_and_reindex(g_saved_variant_delete_index);
-    g_saved_variant_delete_index = NONE;
-    return true;
+	/* Written this way to match the original's code. */
+	long const *unused_reference = &unused;
+	(void)unused_reference;
+	saved_game_delete_and_reindex(g_saved_variant_delete_index);
+	g_saved_variant_delete_index = NONE;
+	return true;
 }
 
 struct s_picture_widget_view;
@@ -724,89 +822,178 @@ void bitmap_widget_set_frame(s_picture_widget_view *widget, short frame);
 // @retail 0x2caf0f
 void c_custom_game_profile_screen::update_variant_info()
 {
-    long selected = list.get_focused_datum();
-    s_record_pool *data = list.data;
-    if (selected != NONE && data)
-    {
-        s_variant_item *entry = &((s_variant_item *)data->data)[selected & 0xffff];
-        if (entry)
-        {
-            c_ui_widget *builtin_widget = find_child(_ui_widget_label, 6, false);
-            c_ui_widget *bitmap = find_child(_ui_widget_image, 2, false);
-            c_ui_widget *name = find_child(_ui_widget_label, 3, false);
-            c_ui_widget *description = find_child(_ui_widget_label, 4, false);
-            bool is_builtin = false;
-            if (entry->variant != NONE && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant))
-                is_builtin = true;
-            if (builtin_widget) builtin_widget->is_visible = is_builtin;
-            if (bitmap) bitmap->is_visible = false;
-            if (name)
-            {
-                if (entry->variant == NONE)
-                    widget_text_set_if_ready(name, 0x120001db);
-                else
-                {
-                    word text[128];
-                    saved_game_copy_file_title(entry->variant, text);
-                    widget_text_set_cached_string(name, text);
-                }
-            }
-            if (description) widget_text_set_if_ready(description, entry->string_handle);
-        }
-    }
+	long selected = list.get_focused_datum();
+	s_record_pool *data = list.data;
+	if (selected != NONE && data)
+	{
+		s_variant_item *entry = &((s_variant_item *)data->data)[selected & 0xffff];
+		if (entry)
+		{
+			c_ui_widget *builtin_widget = find_child(_ui_widget_label, 6, false);
+			c_ui_widget *bitmap = find_child(_ui_widget_image, 2, false);
+			c_ui_widget *name = find_child(_ui_widget_label, 3, false);
+			c_ui_widget *description = find_child(_ui_widget_label, 4, false);
+			bool is_builtin = false;
+			if (entry->variant != NONE && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant))
+			{
+				is_builtin = true;
+			}
+			if (builtin_widget)
+			{
+				builtin_widget->is_visible = is_builtin;
+			}
+			if (bitmap)
+			{
+				bitmap->is_visible = false;
+			}
+			if (name)
+			{
+				if (entry->variant == NONE)
+				{
+					widget_text_set_if_ready(name, _text_new_variant);
+				}
+				else
+				{
+					word text[k_saved_game_title_capacity];
+					saved_game_copy_file_title(entry->variant, text);
+					widget_text_set_cached_string(name, text);
+				}
+			}
+			if (description)
+			{
+				widget_text_set_if_ready(description, entry->string_handle);
+			}
+		}
+	}
 }
 
 // Updates the screen: the title, the help text and the picture of the game type, and the focused variant.
-// Race (3) and headhunter (6) show those of juggernaut.
+// Race and headhunter show those of juggernaut.
 // @retail 0x2cad45
 void c_custom_game_profile_screen::update_tree()
 {
-    c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
-    c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
-    c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
-    if (title) title->is_visible = true;
-    if (help) help->is_visible = true;
-    if (bitmap) bitmap->is_visible = true;
-    switch (game_type)
-    {
-    case _saved_game_type_assault:
-        if (title) title->widget_text_set_from_screen(0x180001ce);
-        if (help) help->widget_text_set_from_screen(0x110001d8);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 7);
-        break;
-    case _saved_game_type_capture_the_flag:
-        if (title) title->widget_text_set_from_screen(0x210001cd);
-        if (help) help->widget_text_set_from_screen(0x1a0001d7);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 6);
-        break;
-    case _saved_game_type_slayer:
-        if (title) title->widget_text_set_from_screen(0x170001c7);
-        if (help) help->widget_text_set_from_screen(0x100001d1);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 0);
-        break;
-    case _saved_game_type_oddball:
-        if (title) title->widget_text_set_from_screen(0x180001ca);
-        if (help) help->widget_text_set_from_screen(0x110001d4);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 3);
-        break;
-    case _saved_game_type_king_of_the_hill:
-        if (title) title->widget_text_set_from_screen(0x210001c8);
-        if (help) help->widget_text_set_from_screen(0x1a0001d2);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 1);
-        break;
-    case _saved_game_type_race:
-    case _saved_game_type_juggernaut:
-    case _saved_game_type_headhunter:
-        if (title) title->widget_text_set_from_screen(0x1b0001cb);
-        if (help) help->widget_text_set_from_screen(0x140001d5);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 4);
-        break;
-    case _saved_game_type_territories:
-        if (title) title->widget_text_set_from_screen(0x1c0001cf);
-        if (help) help->widget_text_set_from_screen(0x150001d9);
-        if (bitmap) bitmap_widget_set_frame((s_picture_widget_view *)bitmap, 8);
-        break;
-    }
-    update_variant_info();
-    c_ui_widget::update_tree();
+	c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
+	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
+	if (title)
+	{
+		title->is_visible = true;
+	}
+	if (help)
+	{
+		help->is_visible = true;
+	}
+	if (bitmap)
+	{
+		bitmap->is_visible = true;
+	}
+
+	// the game type
+	switch (game_type)
+	{
+	case _saved_game_type_assault:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_assault);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_assault);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_assault);
+		}
+		break;
+	case _saved_game_type_capture_the_flag:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_capture_the_flag);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_capture_the_flag);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_capture_the_flag);
+		}
+		break;
+	case _saved_game_type_slayer:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_slayer);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_slayer);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_slayer);
+		}
+		break;
+	case _saved_game_type_oddball:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_oddball);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_oddball);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_oddball);
+		}
+		break;
+	case _saved_game_type_king_of_the_hill:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_king_of_the_hill);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_king_of_the_hill);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_king_of_the_hill);
+		}
+		break;
+	case _saved_game_type_race:
+	case _saved_game_type_juggernaut:
+	case _saved_game_type_headhunter:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_juggernaut);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_juggernaut);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_juggernaut);
+		}
+		break;
+	case _saved_game_type_territories:
+		if (title)
+		{
+			title->widget_text_set_from_screen(_text_variants_title_territories);
+		}
+		if (help)
+		{
+			help->widget_text_set_from_screen(_text_variants_help_territories);
+		}
+		if (bitmap)
+		{
+			bitmap_widget_set_frame((s_picture_widget_view *)bitmap, _game_type_row_territories);
+		}
+		break;
+	}
+
+	// the variant with the focus
+	update_variant_info();
+	c_ui_widget::update_tree();
 }

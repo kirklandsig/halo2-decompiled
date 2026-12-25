@@ -870,12 +870,12 @@ void player_request_shield_overcharge_flash(long player_index)
 			request.duration = duration;
 			request.curve = curve;
 			request.amount = amount;
-			request.shake.scale = scale;
-			request.shake.vector.i = vector_i;
-			request.shake.vector.j = vector_j;
+			request.color.alpha = scale;
+			request.color.rgb.i = vector_i;
+			request.color.rgb.j = vector_j;
 			request.type = type;
 			request.priority = 2;
-			request.shake.vector.k = vector_k;
+			request.color.rgb.k = vector_k;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}
@@ -904,12 +904,12 @@ void player_request_camouflage_flash(long player_index)
 			request.duration = duration;
 			request.curve = curve;
 			request.amount = amount;
-			request.shake.scale = scale;
-			request.shake.vector.i = vector_i;
-			request.shake.vector.j = vector_j;
+			request.color.alpha = scale;
+			request.color.rgb.i = vector_i;
+			request.color.rgb.j = vector_j;
 			request.type = type;
 			request.priority = 2;
-			request.shake.vector.k = vector_k;
+			request.color.rgb.k = vector_k;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}
@@ -930,12 +930,12 @@ void player_request_healing_flash(long player_index)
 			request.duration = 2.0f;
 			request.curve = 1;
 			request.amount = 0.5f;
-			request.shake.scale = 1.0f;
+			request.color.alpha = 1.0f;
 			request.type = 6;
 			request.priority = 2;
-			request.shake.vector.i = 0.9176470041275024f;
-			request.shake.vector.j = 0.9176470041275024f;
-			request.shake.vector.k = 0.9176470041275024f;
+			request.color.rgb.i = 0.9176470041275024f;
+			request.color.rgb.j = 0.9176470041275024f;
+			request.color.rgb.k = 0.9176470041275024f;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}

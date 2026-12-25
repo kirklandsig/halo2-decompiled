@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "online_message_entries.h"
+#include "online_messages.h"
 #include "menu_screens.h"
 #include "layout_checks.h"
 
@@ -227,8 +228,8 @@ public:
 	c_y_menu_clan_screen clan;
 	c_y_menu_recent_players_screen recent_players;
 	byte unknown3664[4];
-	/* the user's pending online messages, 125 at most */
-	s_online_message_entry messages[0x7d];
+	/* the user's pending online messages */
+	s_online_message_entry messages[k_maximum_messages];
 	long message_count;
 	bool strangers_messages_deleted;
 };

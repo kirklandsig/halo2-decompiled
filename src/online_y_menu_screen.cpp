@@ -42,14 +42,6 @@ static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 	widget->user_flags = user_flags;
 }
 
-/* The part of a player slot that tells that the user's messages have changed. */
-struct s_player_slot_messages_view
-{
-	byte unknown000[0x46d];
-	bool messages_changed;
-};
-CHECK_OFFSET(s_player_slot_messages_view, messages_changed, 0x46d);
-
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern char g_window_manager_shell_mode;
 #endif
@@ -72,6 +64,14 @@ enum
 	_tab_voice_frame_on = 4,
 	_tab_voice_frame_speakers = 5,
 	_tab_online_frame = 0
+};
+
+/* The frames of the icon in the tab bar. */
+enum
+{
+	_tab_bar_frame_friends = 0,
+	_tab_bar_frame_clan,
+	_tab_bar_frame_recent_players
 };
 
 /* s_y_menu_profile_view::voice_state */
@@ -236,7 +236,7 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
 // @retail 0x2318bc destructor c_y_menu_friends_screen
 // @retail 0x2316d0 destructor c_y_menu_friends_list
 
-/* X (button 2) opens the friends options, which fill the entries of the list; B (1), Y (3) and back (0xd)
+/* X opens the friends options, which fill the entries of the list; B, Y and back
    close the menu. */
 // @retail 0x231703
 bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
@@ -320,7 +320,7 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 			}
 			else
 			{
-				ui_play_sound(2);
+				ui_play_sound(_ui_sound_error);
 			}
 			return true;
 		}
@@ -341,7 +341,7 @@ c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long channel, lon
 // @retail 0x231826 destructor c_y_menu_recent_players_screen
 // @retail 0x2317f0 destructor c_y_menu_recent_players_list
 
-/* B (button 1), Y (3) and back (0xd) close the menu. */
+/* B, Y and back close the menu. */
 // @retail 0x23183b
 bool c_y_menu_recent_players_screen::handle_event(s_widget_event *event)
 {
@@ -422,7 +422,7 @@ void c_online_y_menu_screen::before_load()
 	tab->before_load();
 }
 
-/* Deletes the plain messages (flag 0x10000) from players who are neither friends nor members of the user's
+/* Deletes the plain messages from players who are neither friends nor members of the user's
    clan. */
 // @retail 0x231ca0
 void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, long count, c_online_y_menu_screen *screen)
@@ -433,23 +433,22 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 		if (messages)
 			xuid = (XUID const *)&messages->sender_xuid_low;
 
-		if ((messages->flags & 0x10000) && !friends_list_contains(xuid) && !clan_members_list_contains(xuid))
+		if ((messages->flags & k_online_message_is_plain_flag) && !friends_list_contains(xuid) && !clan_members_list_contains(xuid))
 		{
 			online_message_delete(screen->controller_index, messages->message_id, false);
 		}
 	}
 }
 
-/* Refreshes the lists and messages. The tab icon uses frame 0 for friends, 1 for clan members and
-   2 for recent clan. Once both lists are ready, the menu makes one pass to delete plain messages
-   from strangers. A user without a clan needs only the friends list. */
+/* Refreshes the lists and messages. The icon of the tab bar shows which tab is open. Once both lists are ready, the
+   menu makes one pass to delete plain messages from strangers. A user without a clan needs only the friends list. */
 // @retail 0x231cea
 void c_online_y_menu_screen::update_tree()
 {
 	c_ui_widget *current = tab_bar.focused;
 
 	friends_lists_update();
-	message_count = 0x7d;
+	message_count = k_maximum_messages;
 	online_messages_enumerate(controller_index, messages, &message_count);
 	if (!strangers_messages_deleted && friends_list_is_ready() && clan_members_list_is_ready())
 	{
@@ -466,15 +465,15 @@ void c_online_y_menu_screen::update_tree()
 
 			if (tab_is_current(&friends))
 			{
-				index = 0;
+				index = _tab_bar_frame_friends;
 			}
 			else if (tab_is_current(&clan))
 			{
-				index = 1;
+				index = _tab_bar_frame_clan;
 			}
 			else if (tab_is_current(&recent_players))
 			{
-				index = 2;
+				index = _tab_bar_frame_recent_players;
 			}
 			else
 			{
@@ -562,14 +561,14 @@ void c_online_y_menu_screen::load(void *parameters)
 		build(&layout);
 	}
 	{
-		s_window_manager_e94 user;
+		s_menu_user_words user;
 
 		player_slot_get_online_user(controller_index, user.data);
 		window_manager_set_menu_user(&user);
 	}
-	message_count = 0x7d;
+	message_count = k_maximum_messages;
 	online_messages_enumerate(controller_index, messages, &message_count);
-	((s_player_slot_messages_view *)&g_player_slots[controller_index])->messages_changed = false;
+	((s_player_slot_view *)&g_player_slots[controller_index])->has_new_messages = false;
 	c_ui_widget::initialize();
 	friends.focus_first_child((c_ui_widget *)parameters);
 }

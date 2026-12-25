@@ -1,4 +1,5 @@
-/* The campaign, Xbox Live and settings menus queue screens on channel a in window b. */
+/* The screens of the campaign, Xbox Live, settings and pause menus. Each function creates one and puts it into the
+   window that the parameters name. */
 
 #ifndef MENU_SCREENS_H
 #define MENU_SCREENS_H
@@ -44,12 +45,12 @@ c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request);
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
 
 /* The screen's load procedures: one for each type, and for types 1 and 2 another one for a typed name. */
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request(s_screen_parameters *parameters);
 
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type1_to_gamertag(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type2_to_gamertag(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type3(s_screen_parameters *parameters);
-c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_friend_request_to_gamertag(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_clan_invite_to_gamertag(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_game_invite(s_screen_parameters *parameters);
+c_ui_screen *__stdcall xbox_live_message_send_screen_load_message(s_screen_parameters *parameters);
 
 #endif

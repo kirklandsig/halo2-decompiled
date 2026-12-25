@@ -23,6 +23,32 @@ enum e_friend_flag_bit
 	_friend_flag_sent_clan_invite_bit
 };
 
+/* The same bits as masks: the requests and the clan invitations that nobody has answered yet. */
+enum
+{
+	k_friend_is_online_flag = 1 << _friend_flag_online_bit,
+	k_friend_is_joinable_flag = 1 << _friend_flag_joinable_bit,
+	k_friend_sent_game_invite_flag = 1 << _friend_flag_sent_game_invite_bit,
+	k_friend_received_request_flag = 1 << _friend_flag_received_friend_request_bit,
+	k_friend_sent_request_flag = 1 << _friend_flag_sent_friend_request_bit,
+	k_friend_open_request_flags = k_friend_received_request_flag | k_friend_sent_request_flag,
+	k_friend_received_game_invite_flags = (1 << _friend_flag_received_game_invite_in_this_title_bit) | (1 << _friend_flag_received_game_invite_bit),
+	k_friend_received_clan_invite_flag = 1 << _friend_flag_received_clan_invite_bit,
+	k_friend_sent_clan_invite_flag = 1 << _friend_flag_sent_clan_invite_bit,
+	k_friend_open_clan_invite_flags = k_friend_received_clan_invite_flag | k_friend_sent_clan_invite_flag,
+	/* online, voice, playing and joinable: what a user shows only to friends and clan members */
+	k_friend_presence_flags = 0xf
+};
+
+/* The rank of a clan's member. Each rank may do what the ranks below it may. */
+enum e_clan_rank
+{
+	_clan_rank_lowest = 0,
+	_clan_rank_may_invite,
+	_clan_rank_may_change_members,
+	_clan_rank_leader
+};
+
 /* s_friend_presence_status::state */
 enum
 {

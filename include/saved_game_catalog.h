@@ -53,7 +53,14 @@ bool __fastcall saved_game_has_name_change(long file_index, word const *name);
 /* Decreases the slot and refreshes the generation when an earlier file on the same device was removed. */
 long __fastcall saved_game_reindex_after_removal(long file_index, long removed_index);
 
-/* Copies the display name of a built-in or stored file, leaving an empty string if unavailable. */
+enum
+{
+	k_saved_game_title_capacity = 0x80,
+	k_saved_game_title_length = k_saved_game_title_capacity - 1
+};
+
+/* Copies the display name of a built-in or stored file, leaving an empty string if unavailable. name has room for
+   k_saved_game_title_capacity characters. */
 word *__fastcall saved_game_copy_file_title(long file_index, word *name);
 
 /* Appends a default player profile with its localized name to the built-in file list. */

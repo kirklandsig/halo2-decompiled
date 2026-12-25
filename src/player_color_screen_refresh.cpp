@@ -49,7 +49,7 @@ public:
 // @retail 0x2cb350
 void c_player_color_screen::update_tree()
 {
-	if (!ANIMATION_FLAG(animation, 1))
+	if (!ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		short color = (short)list.get_focused_datum();
 		long index = this->index;

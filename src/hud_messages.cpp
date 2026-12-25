@@ -13,11 +13,25 @@
 /* The flash of a new message: how long the white takes to fade, in ticks. */
 enum { k_hud_message_flash_ticks = 20 };
 
-/* The last modifier has no text but still triggers the flash and any configured sound. */
+/* The text of each e_campaign_modifier in the HUD's string list. The last one has none but still triggers the flash
+   and any configured sound. */
 long const g_hud_message_string_ids[k_campaign_modifier_message_count] =
 {
-	0x100006f6, 0x100006f7, 0x100006f8, 0x100006f9, 0x100006fa, 0x100006fb, 0x100006fc, 0x100006fd,
-	0x100006fe, 0x110006ff, 0x11000700, 0x11000701, 0x11000702, 0x11000703, 0
+	0x100006f6, /* camouflage for players */
+	0x100006f7, /* grenade on a lethal hit */
+	0x100006f8, /* hidden enemies */
+	0x100006f9, /* force substitution */
+	0x100006fa, /* half ammunition */
+	0x100006fb, /* rare sounds */
+	0x100006fc, /* no HUD */
+	0x100006fd, /* no hard reactions */
+	0x100006fe, /* shields by melee */
+	0x110006ff, /* grenades without pause */
+	0x11000700, /* triple impulse */
+	0x11000701, /* no cooperative respawn */
+	0x11000702, /* double vitality */
+	0x11000703, /* double enemy fire rate */
+	0
 };
 
 /* The globals tag supplies a single sound for all the messages. */

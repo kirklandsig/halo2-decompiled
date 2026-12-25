@@ -6,8 +6,6 @@
 #include "object_kinds.h"
 #include "projection_storage.h"
 #include "object_tag_definitions.h"
-#include "model_tag.h"
-#include "render_model_tag.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
@@ -27,6 +25,7 @@
 #include "camera_scripting_view.h"
 #include "view_projection_and_weather.h"
 #include "camera_modes.h"
+#include "camera_command.h"
 #include "resource_requests.h"
 #include "x87_round.h"
 #include "camera_observer_motion.h"
@@ -39,20 +38,6 @@
 #include "cutscene_state.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-
-/* Camera animations run at 30 frames per second, and script camera times are given in thirtieths of a second. */
-#define k_camera_animation_frame_seconds (1.0f / 30.0f)
-#define k_camera_script_tick_seconds (1.0f / 30.0f)
-#define k_camera_immediate_update_seconds 0.0001f
-
-/* Bits of s_observer_command::flags and s_observer_command::fov_channel_flags. */
-#define k_camera_command_sets_view_flag 1
-#define k_camera_command_replaces_blend_flag 8
-#define k_camera_command_ignores_walls_flag 0x10
-#define k_camera_command_pauses_blend_flag 0x20
-#define k_camera_command_relative_to_object_flag 0x40
-#define k_camera_channel_has_own_timer_flag 1
-#define k_camera_channel_replaces_blend_flag 2
 
 /* The speed of a camera pan over its time: it changes evenly from the start rate to the peak, holds that,
    and changes evenly to the end rate. A rate is the part of the way covered in one tick. acceleration and
@@ -69,29 +54,17 @@ struct s_camera_velocity_profile
 	bool valid;
 };
 
-enum
+/* How a camera goes with the object it was placed by (s_camera_point_state::type). */
+enum e_camera_point_type
 {
-	_camera_scripting_mode_none = 0,
-	_camera_scripting_mode_point,
-	_camera_scripting_mode_pan,
-	_camera_scripting_mode_animation,
-	_camera_scripting_mode_first_person
+	_camera_point_moves_and_turns = 0,
+	_camera_point_moves, /* it is turned with the object once, then only moves with it */
+	_camera_point_moves_sideways, /* turned once, then it follows only on the line through offset along right */
+	_camera_point_stays /* it is placed by the object once and then stays there */
 };
 
-/* How a cutscene camera point follows an attached object (s_camera_point_state::type). */
-enum
-{
-	_camera_point_type_follow_object = 0,
-	_camera_point_type_follow_position,
-	_camera_point_type_follow_sideways,
-	_camera_point_type_fixed
-};
-
-/* The state of the point mode. type tells how the camera goes with the object it was placed by:
-   follow_object moves and turns with it; follow_position turns with it once, then only moves with it;
-   follow_sideways turns with it once, then slides along the line through offset along right; fixed places
-   the camera from the object once and stays there. offset is where the object was at the start. right is
-   forward crossed with up; only the line it lies on matters. */
+/* The state of the point mode. type is an e_camera_point_type. offset is where the object was at the start. right is
+   forward crossed with up, only the line it lies on matters. */
 struct s_camera_point_state
 {
 	short point_index;
@@ -261,9 +234,7 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 		long acceleration_ticks;
 		long hold_ticks;
 		long deceleration_ticks;
-		real acceleration_span;
-		real hold_span;
-		real deceleration_span;
+		real a, b, c;
 
 		rates.i = profile->start_rate;
 		rates.j = profile->peak_rate;
@@ -273,16 +244,16 @@ real camera_velocity_profile_evaluate(s_camera_velocity_profile const *profile, 
 		accelerations.k = profile->deceleration;
 
 		acceleration_ticks = PIN(ticks, 0, profile->acceleration_ticks);
-		acceleration_span = (real)acceleration_ticks;
+		a = (real)acceleration_ticks;
 		hold_ticks = PIN(ticks - profile->acceleration_ticks, 0,
 			profile->total_ticks - profile->deceleration_ticks - profile->acceleration_ticks);
-		hold_span = (real)hold_ticks;
+		b = (real)hold_ticks;
 		deceleration_ticks = PIN(ticks - (profile->total_ticks - profile->deceleration_ticks), 0,
 			profile->deceleration_ticks);
-		deceleration_span = (real)deceleration_ticks;
+		c = (real)deceleration_ticks;
 		{
-			vector3f times = { acceleration_span, hold_span, deceleration_span };
-			vector3f squares = { acceleration_span * acceleration_span, hold_span * hold_span, deceleration_span * deceleration_span };
+			vector3f times = { a, b, c };
+			vector3f squares = { a * a, b * b, c * c };
 			result = dot3f(&squares, &accelerations) + dot3f(&times, &rates);
 		}
 		if (0.0f > result)
@@ -309,10 +280,10 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 		s_animation_state state;
 
 		state.initialize(animation_graph_index, NONE, true);
-		c_animation_in_graph animation_id = graph_tag_get(state.graph_tag_index)->animation_by_name(animation_name);
-		if (animation_id.index != NONE)
+		c_animation_in_graph id = graph_tag_get(state.graph_tag_index)->animation_by_name(animation_name);
+		if (id.index != NONE)
 		{
-			s_animation *animation = animation_graph_resolve_and_request(graph_tag_get(state.graph_tag_index), animation_id);
+			s_animation *animation = animation_graph_resolve_and_request(graph_tag_get(state.graph_tag_index), id);
 
 			if (animation)
 			{
@@ -325,7 +296,7 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 				camera->animation.graph_tag_index = animation_graph_index;
 				camera->animation.animation_name = animation_name;
 				camera->animation.start_time = g_game_time_globals->game_time;
-				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * k_camera_animation_frame_seconds);
+				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / 30.0f));
 				if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
 				{
 					camera->object_index = unit_index;
@@ -373,7 +344,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 
 		camera->mode = _camera_scripting_mode_point;
 		camera->active = true;
-		seconds = (real)ticks * k_camera_script_tick_seconds;
+		seconds = (real)ticks * (1.0f / 30.0f);
 		long point_type = point->type;
 		s_camera_point_state *state = &camera->point;
 		camera->point.type = (short)point_type;
@@ -388,39 +359,39 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 			point_type = camera->point.type;
 			switch (point_type)
 			{
-			case _camera_point_type_follow_object:
+			case _camera_point_moves_and_turns:
 				break;
-			case _camera_point_type_follow_position:
+			case _camera_point_moves:
 				object_get_root_matrix(object_index, &matrix);
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->forward, &camera->forward);
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
 				break;
-			case _camera_point_type_fixed:
+			case _camera_point_stays:
 				object_get_root_matrix(object_index, &matrix);
 				transform4x3f_apply_point(&matrix, &camera->position, &camera->position);
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->forward, &camera->forward);
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				object_index = NONE;
 				break;
-			case _camera_point_type_follow_sideways:
+			case _camera_point_moves_sideways:
 				object_get_root_matrix(object_index, &matrix);
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->forward, &camera->forward);
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
-				{
-					/* right directly follows offset in s_camera_point_state. Written this way to match the
-					   original's code. */
-					vector3f *offset = &camera->point.offset;
-					vector3f *right;
+			{
+				/* right directly follows offset in s_camera_point_state. Written this way to match the
+				   original's code. */
+				vector3f *offset = &camera->point.offset;
+				vector3f *right;
 
-					*offset = *(vector3f *)&matrix.position;
-					right = offset + 1;
-					vector3f const *up = &camera->up;
-					vector3f const *forward = &camera->forward;
-					camera_cross3f(forward, up, right);
-					vector3f_normalize_get_length(right);
-				}
+				*offset = *(vector3f *)&matrix.position;
+				right = offset + 1;
+				vector3f const *up = &camera->up;
+				vector3f const *forward = &camera->forward;
+				camera_cross3f(forward, up, right);
+				vector3f_normalize_get_length(right);
+			}
 				break;
 			default:
 				__assume(0);
@@ -428,7 +399,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 		}
 		camera->object_index = object_index;
 		camera_modes_update(0);
-		camera_observer_update_all(k_camera_immediate_update_seconds);
+		camera_observer_update_all(0.0001f);
 	}
 }
 
@@ -455,7 +426,7 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 		rotation.left = matrix.left;
 		quaternion_from_matrix3x3(&rotation, &pan->rotation);
 		pan->start_time = g_game_time_globals->game_time;
-		camera_velocity_profile_new(&pan->profile, (real)ticks * k_camera_script_tick_seconds, 0.0f, 0.0f, 1.0f, 1.0f);
+		camera_velocity_profile_new(&pan->profile, (real)ticks * (1.0f / 30.0f), 0.0f, 0.0f, 1.0f, 1.0f);
 	}
 	else
 	{
@@ -477,8 +448,8 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	/* Written this way to match the original's code. */
 	*(volatile short *)&camera->mode = _camera_scripting_mode_pan;
 	*(volatile bool *)&camera->active = true;
-	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * k_camera_script_tick_seconds,
-		(real)acceleration_ticks * k_camera_script_tick_seconds, (real)deceleration_ticks * k_camera_script_tick_seconds, start_rate, end_rate))
+	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * (1.0f / 30.0f),
+		(real)acceleration_ticks * (1.0f / 30.0f), (real)deceleration_ticks * (1.0f / 30.0f), start_rate, end_rate))
 	{
 		s_cutscene_camera_point *point = &camera_scenario->camera_points[target_point_index];
 		transform4x3f matrix;
@@ -537,17 +508,17 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 			/* Read through a pointer to match the original's code. */
 			long const *object_index_reference = &object_index;
 
-			state.animation_matrix_get(animation_id, (real)frame * k_camera_animation_frame_seconds, 0, &matrix);
+			state.animation_matrix_get(animation_id, (real)frame * (1.0f / 30.0f), 0, &matrix);
 			if (*object_index_reference != NONE)
 			{
 				s_camera_object *object = ((s_camera_object_header *)g_object_headers->data)[*object_index_reference & 0xffff].object;
 				s_object_definition *object_definition = (s_object_definition *)camera_tag_get(object->definition_index);
-				s_model_tag_view *model = (s_model_tag_view *)camera_tag_get(object_definition->model_tag_index);
-				s_render_model_tag_view *render_model = (s_render_model_tag_view *)camera_tag_get(model->render_model_index);
-				s_render_model_node *nodes = render_model->nodes;
+				byte *model = (byte *)camera_tag_get(object_definition->model_tag_index);
+				byte *render_model = (byte *)camera_tag_get(*(long *)(model + 0x4));
+				byte *nodes = *(byte **)(render_model + 0x4c);
 
 				matrix4x3_concatenate((transform4x3f *)((byte *)object + object->node_matrices_offset),
-					&nodes->inverse, &transform);
+					(transform4x3f *)(nodes + 0x28), &transform);
 				matrix4x3_concatenate(&transform, &matrix, &matrix);
 			}
 			if (cutscene_flag_index != NONE)
@@ -598,7 +569,7 @@ static inline real camera_unit_animation_seconds(s_camera_unit_animation const *
 
 	if (unit_animation->graph_tag_index != NONE && unit_animation->animation_index != NONE)
 	{
-		result = unit_animation->frame * k_camera_animation_frame_seconds;
+		result = unit_animation->frame * (1.0f / 30.0f);
 	}
 	return result;
 }
@@ -736,32 +707,6 @@ long camera_scripting_cluster_get(void)
 	return result;
 }
 
-/* What a camera asks of the camera observer. flags uses k_camera_command_*_flag: sets_view sets a view,
-   replaces_blend replaces blends that would take longer, ignores_walls stops walls from shortening the
-   distance, pauses_blend holds the blend still, and relative_to_object gives position and axes relative
-   to object_matrix. timer is the blend time in seconds. fov_channel_flags uses k_camera_channel_*_flag:
-   has_own_timer gives the field of view its own timer, fov_timer, and replaces_blend replaces a longer
-   blend. */
-struct s_observer_command
-{
-	dword flags;
-	point3f position;
-	vector3f offset;
-	byte unknown1c[0x24 - 0x1c];
-	real distance;
-	real field_of_view;
-	vector3f forward;
-	vector3f up;
-	byte unknown44[0x50 - 0x44];
-	transform4x3f object_matrix;
-	long object_index;
-	real timer;
-	byte unknown8c[4];
-	byte fov_channel_flags;
-	byte unknown91[0xa4 - 0x91];
-	real fov_timer;
-};
-
 PRIVATE inline real game_ticks_to_seconds(long ticks)
 {
 	real seconds = (real)ticks * g_game_time_globals->seconds_per_tick;
@@ -779,16 +724,18 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 	s_camera_scripting_state *camera;
 	real field_of_view;
 
-	command->flags = k_camera_command_replaces_blend_flag;
+	/* The view changes at once, and stands still during a pause. */
+	command->flags = k_camera_command_cuts_flag;
 	if (g_game_time_globals->active && g_game_time_globals->is_paused)
 	{
-		command->flags = k_camera_command_replaces_blend_flag | k_camera_command_pauses_blend_flag;
+		command->flags = k_camera_command_cuts_flag | k_camera_command_holds_blend_flag;
 	}
 	else
 	{
-		command->flags = k_camera_command_replaces_blend_flag;
+		command->flags = k_camera_command_cuts_flag;
 	}
 
+	/* The view, by the mode. */
 	camera = camera_scripting_state;
 	switch (camera->mode)
 	{
@@ -805,7 +752,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 				object_get_root_matrix(object_index, &command->object_matrix);
 				switch (camera->point.type)
 				{
-				case _camera_point_type_follow_sideways:
+				case _camera_point_moves_sideways:
 					{
 						plane3f plane;
 						real length_squared;
@@ -828,13 +775,13 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 						vector3f_add_scaled(&camera->point.offset, &camera->point.right, t, (vector3f *)&command->object_matrix.position);
 					}
 					break;
-				case _camera_point_type_follow_position:
+				case _camera_point_moves:
 					command->object_matrix.forward = *g_real_math_forward3d;
 					command->object_matrix.up = *g_real_math_up3d;
 					command->object_matrix.left = *g_real_math_left3d;
 					break;
 				}
-				command->flags |= k_camera_command_relative_to_object_flag;
+				command->flags |= k_camera_command_uses_object_matrix_flag;
 			}
 			command->timer = time_scale != 0.0f ? game_ticks_to_seconds(camera->ticks) / time_scale : 0.0f;
 			command->forward = camera->forward;
@@ -876,7 +823,6 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 		break;
 	case _camera_scripting_mode_pan:
 		{
-			// Blend orientation and position between the starting point and the pan target.
 			real t = camera_velocity_profile_evaluate(&camera->pan.profile, g_game_time_globals->game_time - camera->pan.start_time);
 			quaternionf rotation;
 
@@ -905,7 +851,6 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 		break;
 	case _camera_scripting_mode_animation:
 		{
-			// Sample the camera animation and cut to it without wall collision.
 			transform4x3f matrix;
 			real seconds;
 
@@ -916,7 +861,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 				command->position = matrix.position;
 				command->distance = 0.0f;
 				command->timer = 0.0f;
-				command->flags |= k_camera_command_sets_view_flag | k_camera_command_replaces_blend_flag | k_camera_command_ignores_walls_flag;
+				command->flags |= k_camera_command_sets_view_flag | k_camera_command_cuts_flag | k_camera_command_ignores_walls_flag;
 				command->object_index = NONE;
 			}
 		}
@@ -933,7 +878,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 		break;
 	}
 
-	// Interpolate the cutscene field of view and finalize the command.
+	/* The field of view: that of the script while a cutscene plays, on its way from one value to the next. */
 	camera = camera_scripting_state;
 	field_of_view = g_camera_default_fov;
 	camera->active = false;
@@ -954,7 +899,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 		}
 	}
 	command->field_of_view = field_of_view;
-	command->fov_channel_flags = k_camera_channel_has_own_timer_flag | k_camera_channel_replaces_blend_flag;
-	command->fov_timer = 0.0f;
+	command->channel_flags[_camera_channel_field_of_view] = k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
+	command->channel_timers[_camera_channel_field_of_view] = 0.0f;
 	camera_command_make_valid(command);
 }

@@ -9,6 +9,9 @@
 struct s_online_message_entry;
 struct s_state_block;
 
+/* the most messages that a user has */
+#define k_maximum_messages 125
+
 /* Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
    The count that comes in is not looked at; it comes back as the number of messages, 0 without a logon. */
 void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
@@ -40,8 +43,11 @@ long __fastcall online_message_download_attachment(
 /* Sets the text of a message being written, cut to 255 characters. */
 void __fastcall online_message_block_set_text(s_state_block *block, const wchar_t *text);
 
+/* the most bytes of voice that a message can carry */
+enum { k_voice_mail_capacity = 0x499a };
+
 /* Attaches a voice recording: value210 is its size in bytes, value214 its address and value20c its
-   duration in milliseconds. Recordings of 0x499a bytes or more are ignored. */
+   duration in milliseconds. Recordings of k_voice_mail_capacity bytes or more are ignored. */
 void __fastcall online_message_block_set_voice(
 	s_state_block *block, long voice_size, long voice_recording, long voice_duration);
 

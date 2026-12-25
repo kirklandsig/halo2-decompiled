@@ -164,20 +164,24 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 // @retail 0x2b37fd
 void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 {
-    if ((byte)y_menu_friends_list_is_current((s_y_menu_friends_screen_view *)parent->parent->parent))
-    {
-        long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
-        s_friend *entry = data ? (s_friend *)record_pool_lookup(data, index) : 0;
-        if (entry)
-        {
-            bool empty = true;
-            if (((s_friend_list_entry *)entry)->xuid != 0)
-                empty = false;
-            y_menu_fill_player_row(this, true, empty, item, entry);
-        }
-        else
-            widget_populate_item_groups(0, item, 0);
-    }
+	if ((byte)y_menu_friends_list_is_current((s_y_menu_friends_screen_view *)parent->parent->parent))
+	{
+		long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
+		s_friend *entry = data ? (s_friend *)record_pool_lookup(data, index) : 0;
+		if (entry)
+		{
+			bool empty = true;
+			if (((s_friend_list_entry *)entry)->xuid != 0)
+			{
+				empty = false;
+			}
+			y_menu_fill_player_row(this, true, empty, item, entry);
+		}
+		else
+		{
+			widget_populate_item_groups(0, item, 0);
+		}
+	}
 }
 
 /* Returns a pointer to the player or friend ID, or null for other request types. */

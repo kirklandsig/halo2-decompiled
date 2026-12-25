@@ -26,8 +26,7 @@ enum
 	_game_difficulty_normal = 1,
 	_game_difficulty_heroic = 2,
 	_game_difficulty_legendary = 3,
-	k_game_difficulty_count = 4,
-	_campaign_modifier_no_cooperative_respawn = 11
+	k_game_difficulty_count = 4
 };
 
 /* Outside the campaign, queries return the lowest difficulty. */

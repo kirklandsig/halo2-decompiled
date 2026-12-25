@@ -19,13 +19,14 @@
 #include "ui_widgets.h"
 #include "ui_definition.h"
 
-// Bit 4 selects a buffer of 32 characters. The usual capacity is 256. Both counts include the terminator.
+// Adds a text of the pane to the screen. A flag of the definition gives it room for 32 characters in place of 256, with
+// the terminator.
 // @retail 0x22f9bf
 c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_text_block *definition)
 {
 	c_label_widget_base *text;
 
-	if (definition->flags & 0x10)
+	if (definition->flags & k_text_block_short_buffer_flag)
 	{
 		text = new c_text_widget_32(screen->user_flags);
 	}
@@ -86,8 +87,8 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widge
 	return widget;
 }
 
-/* A pane change leaves the buttons, lists, title and subtitle in place. The screen detaches the other
-   children of type 6 or higher, including images and models from the shared widget set.
+/* A pane change leaves the buttons, lists, title and subtitle in place. The screen detaches its other
+   children, including images and models from the shared widget set.
    It frees only those allocated on the heap. */
 // @retail 0x22fba9
 void screen_remove_pane_widgets(c_ui_screen *screen)
@@ -99,7 +100,7 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 		c_ui_widget *next_widget = widget->next;
 
 		/* The two lower bounds on the widget type match the original's code. */
-		if (widget->type > 1 && widget->type > 5 &&
+		if (widget->type > _ui_widget_list && widget->type > _ui_widget_tab_bar &&
 			(widget->type != _ui_widget_label || widget != &screen->title && widget != &screen->subtitle))
 		{
 			screen->remove_child(widget);
@@ -196,14 +197,16 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 	}
 }
 
-/* A screen can use sets 0 through 31 from the interface globals. Bitmaps in a set take indices
-   0, -1, -2 and so on, while bitmaps in a pane count up from zero. */
+enum { k_maximum_widget_sets = 32 };
+
+/* Adds the models and bitmaps of a set that several screens share, from the interface globals. Bitmaps in a set take
+   indices 0, -1, -2 and so on, while bitmaps in a pane count up from zero. */
 // @retail 0x22facd
 void screen_add_widget_set(c_ui_screen *screen, short set_index)
 {
 	bool animating = widget_is_transitioning((c_widget *)screen);
 
-	if (set_index >= 0 && set_index < 0x20)
+	if (set_index >= 0 && set_index < k_maximum_widget_sets)
 	{
 		s_ui_globals_definition *globals = ui_definition_get();
 
@@ -308,8 +311,10 @@ configure_list:
 	}
 }
 
-/* The title comes from the screen's string list unless bit 2 hides it. Bits 0, 3 and 4, in that
-   order of precedence, select the title font and the bounds of both labels from the interface globals. */
+/* The title and the subtitle are drawn in front of everything else. */
+enum { k_front_layer = 0x7fff };
+
+/* The title comes from the screen's string list, unless the definition says that there is none. */
 // @retail 0x22fda6
 void __stdcall screen_initialize_title(c_ui_screen *screen)
 {
@@ -340,17 +345,17 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 			color = globals->title_color;
 			if (definition)
 			{
-				if (definition->flags & 1)
+				if (definition->flags & k_screen_title_set_3_flag)
 				{
 					font = globals->title_fonts[3];
 					bounds = globals->title_bounds[3].title;
 				}
-				else if (definition->flags & 8)
+				else if (definition->flags & k_screen_title_set_2_flag)
 				{
 					font = globals->title_fonts[2];
 					bounds = globals->title_bounds[2].title;
 				}
-				else if (definition->flags & 0x10)
+				else if (definition->flags & k_screen_title_set_1_flag)
 				{
 					font = globals->title_fonts[1];
 					bounds = globals->title_bounds[1].title;
@@ -365,13 +370,13 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 			}
 		}
 		/* Both labels restore their saved text because setting the style clears it. */
-		widget_text_set_style(&screen->title, pane_value, (short)font, 1, &color, &bounds);
+		widget_text_set_style(&screen->title, pane_value, (short)font, k_text_block_align_left_flag, &color, &bounds);
 		c_ui_text_base *text = screen->title.widget_get_text_buffer();
 		/* The extra pointer matches the original's code. */
 		c_ui_text_base *const *text_reference = &text;
-		(*text_reference)->flags |= 2;
+		(*text_reference)->flags |= k_text_upper_case_flag;
 		screen->title.widget_get_text_buffer()->set_text(name);
-		screen->title.layer = 0x7fff;
+		screen->title.layer = k_front_layer;
 	}
 }
 
@@ -406,15 +411,15 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 		{
 			long subtitle_type = definition->subtitle_type;
 			color = definition->subtitle_color;
-			if (definition->flags & 1)
+			if (definition->flags & k_screen_title_set_3_flag)
 			{
 				bounds = globals->title_bounds[3].subtitle;
 			}
-			else if (definition->flags & 8)
+			else if (definition->flags & k_screen_title_set_2_flag)
 			{
 				bounds = globals->title_bounds[2].subtitle;
 			}
-			else if (definition->flags & 0x10)
+			else if (definition->flags & k_screen_title_set_1_flag)
 			{
 				bounds = globals->title_bounds[1].subtitle;
 			}
@@ -426,9 +431,9 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 			name_buffer_set((s_name_buffer *)name, (const wchar_t *)screen->subtitle.widget_get_text_buffer()->widget_get_text_buffer());
 		}
 	}
-	widget_text_set_style(&screen->subtitle, pane_value, 1, 2, &color, &bounds);
+	widget_text_set_style(&screen->subtitle, pane_value, 1, k_text_block_align_right_flag, &color, &bounds);
 	screen->subtitle.widget_get_text_buffer()->set_text(name);
-	screen->subtitle.layer = 0x7fff;
+	screen->subtitle.layer = k_front_layer;
 }
 
 /* For multiple panes, the layout's container supplies a child screen for each pane in order.

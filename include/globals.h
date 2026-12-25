@@ -1643,13 +1643,14 @@ struct s_network_session_state_view;
 
 /* The effects that change what a player sees and feels: the fade of the screen, the flash of color, the
    kick and the shake of the camera, and the rumble (camera_effects.cpp, gamepad_rumble.cpp). */
+/* red, green and blue are the i, j and k of rgb */
 struct s_screen_flash_color
 {
-	real scale;
-	vector3f vector;
+	real alpha;
+	vector3f rgb;
 };
 
-/* a flash of the screen; shake is its color, with alpha in scale and red, green and blue in vector */
+/* A flash of the screen. curve is that of its fade (curve_evaluate_transition). */
 struct s_screen_flash_request
 {
 	short type;
@@ -1658,41 +1659,73 @@ struct s_screen_flash_request
 	short curve;
 	byte unknown0a[2];
 	real amount;
-	s_screen_flash_color shake;
+	s_screen_flash_color color;
 };
 
-/* A kick of the camera. The parameters are the curve of its fade, its angle, and its distance along the
-   direction of the kick; lower and upper are the bounds of the random offset to the side. */
+/* A kick of the camera. */
 struct s_camera_kick_settings
 {
-	real duration;
-	real kick_parameters[3];
-	real lower;
-	real upper;
+	real duration;	/* in seconds, in ticks while the kick runs */
+	short fade_curve;
+	byte unknown06[2];
+	real angle;
+	real distance;	/* along the direction of the kick */
+	/* the bounds of the random offset to the side */
+	real smallest_offset;
+	real largest_offset;
 };
+CHECK_SIZE(s_camera_kick_settings, 0x18);
 
-/* A shake of the camera: its duration in seconds, the curve of its fade, its distance, its angle, the curve
-   of its wave, the period of the wave in seconds, and the share of the wave in the strength. */
+/* A shake of the camera. */
 struct s_camera_shake_settings
 {
-	real value[7];
+	union
+	{
+		real values[7];
+		struct
+		{
+			real duration;	/* in seconds */
+			short fade_curve;
+			byte unknown06[2];
+			real distance;
+			real angle;
+			short wave_curve;
+			byte unknown12[2];
+			real wave_period;	/* in seconds */
+			real wave_share;	/* how much of the strength follows the wave, 0 to 1 */
+		};
+	};
+};
+CHECK_SIZE(s_camera_shake_settings, 0x1c);
+
+/* the lights of the HUD that show from where damage came */
+enum e_damage_indicator
+{
+	_damage_indicator_above = 0,
+	_damage_indicator_left,
+	_damage_indicator_below,
+	_damage_indicator_right,
+	k_damage_indicator_count
 };
 
-/* The effects of one local player. decay is the strength of the damage indicators above, left, below and
-   right, which go dark in a quarter of a second. */
+/* The effects of one local player. The damage indicators go dark in a quarter of a second. */
 struct s_player_camera_effects
 {
-	vector3f forward;
-	vector3f vector;
-	s_screen_flash_request request;
-	s_camera_kick_settings bounds;
-	s_camera_shake_settings shake_settings;
-	real rumble_and_shake[4];
+	vector3f kick_direction;
+	vector3f kick_side_offset;
+	s_screen_flash_request flash;
+	s_camera_kick_settings kick;
+	s_camera_shake_settings shake;
+	/* A shake that goes out with its rumble, over shake_fade_ticks. Nothing starts one. */
+	real fading_left_motor;
+	real fading_right_motor;
+	real fading_distance;
+	real fading_angle;
 	short shake_fade_ticks;
 	short flash_ticks;
 	short kick_ticks;
 	short shake_ticks;
-	byte decay[4];
+	byte damage_indicators[k_damage_indicator_count];
 	union
 	{
 		byte flags;
@@ -1704,7 +1737,11 @@ struct s_player_camera_effects
 		};
 	};
 	byte damage_direction_intensity;
-	byte unknown8a[0x98 - 0x8a];
+	byte unknown8a[2];
+	/* where the last damage came from, in the space of the player's view */
+	real damage_direction_side;
+	real damage_direction_up;
+	real damage_direction_forward;
 	real shake_priority;
 	real kick_priority;
 };
@@ -1717,8 +1754,10 @@ struct s_camera_effects_globals
 	short duration;
 	bool reverse;
 	byte unknown07;
-	point3f point;
-	real angles[3];
+	/* the shake that scripts start: how far it moves and turns the camera (yaw, pitch and roll), and its strength,
+	   which is a real */
+	point3f shake_distance;
+	real shake_angles[3];
 	long shake_strength;
 	short remaining_fade_ticks;
 	short fade_duration_ticks;

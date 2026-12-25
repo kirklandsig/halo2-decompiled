@@ -91,7 +91,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.living_player_limit = k_variant_player_limit;
 		result.starting_lives = _variant_unlimited_lives;
 		result.respawn_time = k_variant_default_respawn_seconds;
-		result.suicide_penalty_time = 5;
+		result.suicide_penalty_time = k_variant_default_respawn_seconds;
 		result.shield_mode = _variant_normal_shields;
 		result.team_scoring = _variant_add_team_points;
 		result.team_respawn_mode = _variant_individual_respawn;

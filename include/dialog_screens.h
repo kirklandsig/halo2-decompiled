@@ -7,6 +7,133 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 
+/* The screens that are dialogs. The definition of a dialog in the user interface globals can ask for the wide form of
+   the choice dialog. */
+enum
+{
+	k_choice_dialog_screen_id = 7,
+	k_ok_dialog_screen_id = 8,
+	k_choice_dialog_other_screen_id = 0xf0
+};
+
+/* The dialogs, by the number that finds their texts in the user interface globals. A name tells when the game
+   opens the dialog. */
+enum e_dialog
+{
+	/* leaving or quitting a game */
+	_dialog_quit_one_of_several_accounts = 0x07,
+	_dialog_leave_game_to_join = 0x09,
+	_dialog_quit_network_game_as_member = 0x37,
+	_dialog_leave_lobby = 0x8b,
+	_dialog_leave_matchmaking = 0x8c,
+	_dialog_leave_matchmaking_alone = 0x8d,
+	_dialog_leave_match_results = 0x98,
+	_dialog_quit_network_game_as_leader = 0xa1,
+	_dialog_quit_campaign = 0xa8,
+	_dialog_restart_level = 0xaa,
+	_dialog_end_game = 0xaf,
+	_dialog_quit_network_game_alone = 0xb0,
+	_dialog_quit_limited_hopper_as_leader = 0xb1,
+	_dialog_quit_limited_hopper_as_member = 0xb2,
+	_dialog_quit_online_game_as_leader = 0xb3,
+	_dialog_quit_online_game_alone = 0xb4,
+	_dialog_quit_online_game_as_member = 0xb5,
+	_dialog_quit_campaign_of_several = 0xb7,
+	_dialog_connection_lost_in_campaign = 0xb8,
+	_dialog_quit_as_guest = 0xba,
+	_dialog_quit_limited_hopper_alone = 0xbb,
+	_dialog_quit_open_hopper_alone = 0xbc,
+	_dialog_quit_open_hopper_as_leader = 0xbd,
+	_dialog_quit_open_hopper_as_member = 0xbe,
+
+	/* saved games, profiles and variants */
+	_dialog_delete_variant = 0x0b,
+	_dialog_profile_not_saved = 0x0c,
+	_dialog_variant_not_saved = 0x0d,
+	_dialog_no_space_to_play = 0x20,
+	_dialog_too_many_profiles = 0x4a,
+	_dialog_too_many_variants = 0x4b,
+	_dialog_no_space_for_profile = 0x4e,
+	_dialog_no_space_for_variant = 0x4f,
+	_dialog_profile_is_builtin = 0x53,
+	_dialog_profile_is_in_use = 0x57,
+	_dialog_delete_profile = 0x70,
+	_dialog_unreadable_profile = 0x77,
+	_dialog_unreadable_variant = 0x79,
+	_dialog_unreadable_playlist = 0x7b,
+	_dialog_no_space_for_campaign = 0x80,
+	_dialog_unreadable_campaign = 0x81,
+
+	/* the keyboard */
+	_dialog_profile_name_taken = 0x46,
+	_dialog_variant_name_taken = 0x47,
+	_dialog_name_taken_kind_8 = 0x48,
+	_dialog_name_taken_kind_10 = 0x49,
+	_dialog_bad_profile_name = 0x58,
+	_dialog_bad_variant_name = 0x59,
+	_dialog_bad_name_kind_8 = 0x5a,
+	_dialog_bad_name_kind_10 = 0x5b,
+	_dialog_bad_message_text = 0x8e,
+	_dialog_bad_gamertag = 0xa7,
+
+	/* signing in */
+	_dialog_connection_unavailable = 0x23,
+	_dialog_online_update_required = 0x24,
+	_dialog_online_servers_busy = 0x25,
+	_dialog_signed_in_elsewhere = 0x26,
+	_dialog_account_needs_attention = 0x27,
+	_dialog_sign_out = 0x30,
+	_dialog_online_play_required = 0x32,
+	_dialog_create_account = 0x35,
+	_dialog_online_connection_lost = 0x38,
+	_dialog_system_link_unavailable = 0x3b,
+	_dialog_wrong_passcode = 0x3c,
+	_dialog_leave_online_service = 0x78,
+	_dialog_invite_needs_online_play = 0x7c,
+	_dialog_join_accepted_invite = 0x7d,
+	_dialog_nobody_signed_in = 0x7e,
+	_dialog_guests_still_signed_in = 0x88,
+	_dialog_invalid_online_account = 0x9a,
+
+	/* joining a game (c_session_join_status_screen::update_tree) */
+	_dialog_network_session_lost = 0x3a,
+	_dialog_join_cancelled = 0x3d,
+	_dialog_join_host_not_found = 0x3e,
+	_dialog_join_host_unreachable = 0x3f,
+	_dialog_join_bad_reply = 0x40,
+	_dialog_join_game_full = 0x41,
+	_dialog_join_not_allowed = 0x42,
+	_dialog_join_other_version = 0x43,
+	_dialog_join_failed = 0x44,
+	_dialog_join_host_busy = 0x45,
+
+	/* other players: friends, the clan and the squad */
+	_dialog_remove_clan_member = 0x2f,
+	_dialog_remove_friend = 0x74,
+	_dialog_transfer_clan_leadership = 0x75,
+	_dialog_leave_clan = 0x7a,
+	_dialog_friend_plays_other_title = 0x7f,
+	_dialog_squad_is_closed = 0x83,
+	_dialog_no_online_squad = 0x84,
+	_dialog_squad_is_full = 0x85,
+	_dialog_squad_is_in_match = 0x86,
+	_dialog_last_clan_leader = 0x96,
+	_dialog_boot_player = 0x97,
+	_dialog_block_sender = 0xa4,
+	_dialog_send_complaint = 0xa5,
+	_dialog_change_clan_rank = 0xa6,
+	_dialog_clan_rank_too_low = 0x5d,
+
+	/* the rest */
+	_dialog_campaign_load_failed = 0x22,
+	_dialog_content_search_failed = 0x2c,
+	_dialog_open_download_page = 0xa3,
+	_dialog_matchmaking_failed = 0xab,
+	_dialog_matchmaking_status_5 = 0xac,
+	_dialog_matchmaking_cancelled = 0xad,
+	_dialog_matchmaking_status_6 = 0xae
+};
+
 /* A dialog's definition, as ui_definition_get_dialog reads it (0x20 bytes): the string list and the ids of
    its strings, and its screen. default_choice sets the initial focus: 1 the first, 2 the
    second. */
@@ -57,13 +184,13 @@ public:
 	dialog_closed_callback closed;
 };
 
-/* Opens the "ok" dialog. a and b are the window channel and the window, and user_flags has a bit for each
-   controller that can answer. Without a choice callback, pressing OK closes the dialog. */
-void dialog_ok_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
+/* Opens the "ok" dialog with the texts of an e_dialog. user_flags has a bit for each controller that can answer.
+   Without a choice callback, pressing OK closes the dialog. */
+void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback chosen, dialog_closed_callback closed);
 
 /* opens the ok/cancel dialog; the second function gives it a callback for the first choice only */
-void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
-void dialog_choice_show_default(long a, long b, short user_flags, dialog_choice_callback first_chosen, long dialog_id);
+void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags, dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_closed_callback closed);
+void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen, long dialog_id);
 
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id);
 

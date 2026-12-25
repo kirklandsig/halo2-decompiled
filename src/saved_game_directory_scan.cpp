@@ -30,8 +30,8 @@ char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity
 // @retail 0x216d70
 bool saved_game_compose_file_path(const char *directory, char *path, long type)
 {
-	strncpy(path, directory, 0x100);
-	path[0xff] = 0;
+	strncpy(path, directory, k_saved_game_path_capacity);
+	path[k_saved_game_path_capacity - 1] = 0;
 	string_append_suffix(path, saved_game_type_get_storage_name(type));
 	return true;
 }
@@ -41,7 +41,7 @@ struct s_storage_file_reference
 	dword signature;
 	word flags;
 	short location;
-	char path[0x100];
+	char path[k_saved_game_path_capacity];
 	__int64 state;
 };
 

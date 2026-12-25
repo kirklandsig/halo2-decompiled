@@ -37,6 +37,19 @@ struct s_bitmap_group_view
 	s_bitmap_element *bitmaps;
 };
 
+/* What a widget of a group shows of the item: the string id of a bitmap's role or of a text. */
+enum e_widget_role
+{
+	_widget_role_item_text = 0x0b000698,
+	_widget_role_placeholder = 0x0e00069b,	/* shows only while the item stands for a new or empty entry */
+	_widget_role_color_icon = 0x1400069a,
+	_widget_role_range_icon = 0x0900069c	/* such as the icon of a player's level */
+};
+
+/* A text without a color of its own takes the hue of the item's first color, as pale and bright as this. */
+#define k_item_text_saturation 0.20833333f
+#define k_item_text_brightness 0.7916667f
+
 // A progress bar starts with zero width and uses the definition's height directly as its bottom edge.
 // A bitmap uses the first image's size even if another image is selected. Its bottom is below its top
 // by the image height because y increases upward. The jumps, small structs and volatile match the original.
@@ -120,7 +133,7 @@ c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 // @retail 0x2b1111
 c_emblem_widget::c_emblem_widget(s_emblem_block *definition) :
 	c_ui_widget(_ui_widget_emblem, 0),
-	value84(NONE)
+	team_index(NONE)
 {
 	this->definition = definition;
 	memset(appearance, 0, sizeof(appearance));
@@ -199,13 +212,14 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 	}
 }
 
-/* Adds an empty text to a group, for the parent's controller. Flag 0x10 gives it room for 32 characters. */
+/* Adds an empty text to a group, for the parent's controller. A flag of the definition gives it room for 32
+   characters only. */
 // @retail 0x2baeb1
 c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_text_block *definition)
 {
 	c_label_widget_base *text;
 
-	if (definition->flags & 0x10)
+	if (definition->flags & k_text_block_short_buffer_flag)
 	{
 		text = new c_text_widget_32(parent->get_controller_index());
 	}
@@ -237,9 +251,8 @@ c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_emblem_block *definiti
 	return widget;
 }
 
-/* The item's appearance supplies the emblem. String IDs select the roles of bitmaps and text.
-   The color icon uses 0x1400069a, the range icon uses 0x0900069c and the item's text uses 0x0b000698.
-   For both text and bitmaps, 0x0e00069b makes visibility follow widget_item_shows_placeholder. */
+/* Fills the widgets of a group from an item. The item's appearance supplies the emblem. The other bitmaps and the texts
+   have an e_widget_role. */
 // @retail 0x2afeae
 void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 {
@@ -252,11 +265,12 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		s_player_appearance const *appearance = TEST_FIELD_BIT(item->has_appearance) ? (s_player_appearance const *)item->appearance : NULL;
 		long text_id = widget_item_get_text_id(item);
 		word *text = TEST_FIELD_BIT(item->has_inline_text) ? (word *)item->inline_text : NULL;
-		byte shown = widget_item_shows_placeholder(item);
-		long bitmap_index = widget_item_get_range(item);
-		long frame_count = widget_item_get_color_icon_frame(item);
-		color3f colors[4];
+		byte shows_placeholder = widget_item_shows_placeholder(item);
+		long range_index = widget_item_get_range(item);
+		long color_icon_frame = widget_item_get_color_icon_frame(item);
+		color3f colors[k_appearance_color_count];
 
+		/* the colors: the player's, or white, with the team's first where there is one */
 		if (appearance)
 		{
 			player_get_appearance_colors((short)team_index, widget_item_uses_default_colors(item), appearance, colors);
@@ -264,12 +278,13 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		else
 		{
 			color3f *color = colors;
-			long count = 4;
+			long count = k_appearance_color_count;
 			do
 			{
 				*color = *(color3f const *)g_color_rgb_white;
 				color++;
-			} while (--count);
+			}
+			while (--count);
 			if ((short)team_index != NONE)
 			{
 				colors[0] = team_get_color((short)team_index);
@@ -280,89 +295,107 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 		{
 			switch (widget->type)
 			{
-			case 9:
+			case _ui_widget_emblem:
 				if (appearance)
-					emblem_widget_set_appearance((s_picture_widget_view *)widget, (short)team_index, (short)bitmap_index, appearance);
+				{
+					emblem_widget_set_appearance((s_picture_widget_view *)widget, (short)team_index, (short)range_index, appearance);
+				}
 				else
+				{
 					widget->is_visible = false;
+				}
 				break;
 
-			case 8:
+			case _ui_widget_image:
 				if (widget->definition_index != NONE)
 				{
-					long id = *(long *)definition->bitmaps[widget->definition_index].role_string_id;
-					switch (id)
+					long role = *(long *)definition->bitmaps[widget->definition_index].role_string_id;
+					switch (role)
 					{
-					case 0x1400069a:
+					case _widget_role_color_icon:
 						if (appearance || (short)team_index != NONE)
 						{
 							long frame = 0;
-							if (frame_count > 1)
-								frame = frame_count - 1;
+							if (color_icon_frame > 1)
+							{
+								frame = color_icon_frame - 1;
+							}
 							widget->color = colors[0];
 							widget->is_visible = true;
 							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)frame);
 						}
 						else
-							widget->is_visible = false;
-						break;
-					case 0x0900069c:
-						if ((short)bitmap_index != NONE)
 						{
-							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)bitmap_index);
+							widget->is_visible = false;
+						}
+						break;
+					case _widget_role_range_icon:
+						if ((short)range_index != NONE)
+						{
+							bitmap_widget_set_frame((s_picture_widget_view *)widget, (short)range_index);
 							widget->is_visible = true;
 						}
 						else
+						{
 							widget->is_visible = false;
+						}
 						break;
-					case 0x0e00069b:
-						widget->is_visible = shown != 0;
+					case _widget_role_placeholder:
+						widget->is_visible = shows_placeholder != 0;
 						break;
 					}
 				}
 				break;
 
-			case 6:
+			case _ui_widget_label:
 				if (widget->definition_index != NONE)
 				{
-					long id = definition->texts[widget->definition_index].string_handle;
-					switch (id)
+					long role = definition->texts[widget->definition_index].string_handle;
+					switch (role)
 					{
-					case 0x0e00069b:
-						widget->is_visible = shown != 0;
+					case _widget_role_placeholder:
+						widget->is_visible = shows_placeholder != 0;
 						break;
-					case 0x0b000698:
-					{
-						if (text_id == NONE && !text && !text_address)
+					case _widget_role_item_text:
 						{
-							widget->is_visible = false;
+							if (text_id == NONE && !text && !text_address)
+							{
+								widget->is_visible = false;
+								break;
+							}
+							/* Try the screen string first, then inline text, then the stored pointer. */
+							if (text_id != NONE)
+							{
+								((c_label_widget_base *)widget)->widget_text_set_from_screen(text_id);
+							}
+							else if (text)
+							{
+								widget->widget_get_text_buffer()->set_text(text);
+							}
+							else
+							{
+								widget->widget_get_text_buffer()->set_text((word *)text_address);
+							}
+
+							/* Without an explicit text color, only the hue comes from the first color. */
+							color3f color;
+							if (TEST_FIELD_BIT(item->has_color))
+							{
+								color = item->color;
+							}
+							else
+							{
+								hsv3f hsv;
+								color = colors[0];
+								red_green_blue_to_hue(&color, &hsv);
+								hsv.saturation = k_item_text_saturation;
+								hsv.value = k_item_text_brightness;
+								hue_to_red_green_blue(&hsv, &color);
+							}
+							widget->color = color;
+							widget->is_visible = true;
 							break;
 						}
-						/* Try the screen string first, then inline text, then the stored pointer. */
-						if (text_id != NONE)
-							((c_label_widget_base *)widget)->widget_text_set_from_screen(text_id);
-						else if (text)
-							widget->widget_get_text_buffer()->set_text(text);
-						else
-							widget->widget_get_text_buffer()->set_text((word *)text_address);
-
-						/* Without an explicit text color, only the hue comes from the first color. */
-						color3f color;
-						if (TEST_FIELD_BIT(item->has_color))
-							color = item->color;
-						else
-						{
-							hsv3f hsv;
-							color = colors[0];
-							red_green_blue_to_hue(&color, &hsv);
-							hsv.saturation = 0.20833333f;
-							hsv.value = 0.7916667f;
-							hue_to_red_green_blue(&hsv, &color);
-						}
-						widget->color = color;
-						widget->is_visible = true;
-						break;
-					}
 					}
 				}
 				break;
@@ -379,6 +412,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 {
 	long i;
 
+	/* the bitmaps */
 	for (i = 0; i < group->bitmap_count; i++)
 	{
 		c_ui_widget *bitmap = widget_add_bitmap(widget, &group->bitmaps[i]);
@@ -388,7 +422,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			short height;
 
 			s_widget_bounds bounds;
-   bitmap->get_bounds(&bounds);
+			bitmap->get_bounds(&bounds);
 			height = (short)(bounds.bottom - bounds.top >= 0 ? bounds.bottom - bounds.top : bounds.top - bounds.bottom);
 			bounds.top += height;
 			bounds.bottom += height;
@@ -400,6 +434,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			bitmap->definition_index = (short)i;
 		}
 	}
+	/* the emblems */
 	for (i = 0; i < group->emblem_count; i++)
 	{
 		c_ui_widget *child = widget_add_emblem(widget, &group->emblems[i]);
@@ -409,7 +444,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			short height;
 
 			s_widget_bounds bounds;
-   child->get_bounds(&bounds);
+			child->get_bounds(&bounds);
 			height = (short)(bounds.bottom - bounds.top >= 0 ? bounds.bottom - bounds.top : bounds.top - bounds.bottom);
 			bounds.top += height;
 			bounds.bottom += height;
@@ -421,6 +456,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			child->definition_index = (short)i;
 		}
 	}
+	/* the groups in a grid */
 	for (i = 0; i < group->widget_grid_count; i++)
 	{
 		s_widget_grid_block *block = &group->widget_grids[i];
@@ -443,6 +479,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			}
 		}
 	}
+	/* the texts */
 	for (i = 0; i < group->text_count; i++)
 	{
 		c_label_widget_base *text = widget_group_add_text(widget, i, &group->texts[i]);
@@ -450,7 +487,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 		if (text)
 		{
 			s_widget_bounds bounds;
-   text->get_bounds(&bounds);
+			text->get_bounds(&bounds);
 			bounds.top += point->y;
 			bounds.left += point->x;
 			bounds.right += point->x;
@@ -461,7 +498,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 }
 
 /* Builds the group's widgets in its cell of the grid and takes the bounds around them. The index counts the
-   cells row by row (order 0) or column by column (order 1); an index past the grid builds nothing. A row or
+   cells row by row or column by column; an index past the grid builds nothing. A row or
    column count below 1 counts as 1. */
 // @retail 0x2afdbc
 void c_widget_group::place(s_widget_point *origin)
@@ -473,23 +510,31 @@ void c_widget_group::place(s_widget_point *origin)
 		long rows;
 
 		if (definition->rows > 1)
+		{
 			rows = definition->rows;
+		}
 		else
+		{
 			rows = 1;
+		}
 		if (definition->columns > 1)
+		{
 			columns = definition->columns;
+		}
 		else
+		{
 			columns = 1;
+		}
 		long column;
 		long row;
 
 		switch (definition->order)
 		{
-		case 0:
+		case _widget_grid_by_rows:
 			row = index / columns;
 			column = index % columns;
 			break;
-		case 1:
+		case _widget_grid_by_columns:
 			column = index / rows;
 			row = index % rows;
 			break;
@@ -501,7 +546,7 @@ void c_widget_group::place(s_widget_point *origin)
 			s_widget_point point;
 			s_widget_bounds group_bounds;
 
-			point = *(s_widget_point *)((byte *)definition + 0xc);
+			point = *(s_widget_point *)&definition->x;
 			point.x += definition->x_step * (short)column + origin->x;
 			point.y += definition->y_step * (short)row + origin->y;
 			widget_group_build_children(this, group, &point);

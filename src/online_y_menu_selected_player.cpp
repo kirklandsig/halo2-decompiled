@@ -50,6 +50,14 @@ enum
 	k_player_scroll_milliseconds = 1000
 };
 
+/* The bandwidth that the probe of a session's host may use, and the characters of a gamertag or a clan's name with
+   the 0 that ends them. */
+enum
+{
+	k_session_probe_bits_per_second = 0x10000,
+	k_gamertag_capacity = 16
+};
+
 /* s_session_description::state, the state of the session manager on the friend's machine. */
 enum
 {
@@ -159,7 +167,7 @@ c_y_menu_player_selected_screen::c_y_menu_player_selected_screen(long channel, l
 	in_session(false),
 	mode(_selected_player_any)
 {
-	s_window_manager_e94 user;
+	s_menu_user_words user;
 
 	player_slot_get_online_user(get_controller_index(), user.data);
 	window_manager_set_menu_user(&user);
@@ -505,7 +513,7 @@ void c_y_menu_player_selected_screen::update_tree()
 	c_y_menu_player_selected_screen *screen = this;
 	word formatted[k_screen_text_length];
 	s_ui_string_buffer format;
-	word name[16], group_name[16];
+	word name[k_gamertag_capacity], group_name[k_gamertag_capacity];
 
 	/* The selected player, and the title of the screen: the name and the clan. */
 	formatted[0] = 0;
@@ -515,27 +523,27 @@ void c_y_menu_player_selected_screen::update_tree()
 	s_target_player_selection selection;
 	window_manager_get_target_player((s_target_player_selection *)&selection);
 	XUID *user = selection_get_xuid(&selection);
-	ascii_string_to_unicode(window_manager_get_target_gamertag((s_target_player_selection *)&selection), name, 16);
+	ascii_string_to_unicode(window_manager_get_target_gamertag((s_target_player_selection *)&selection), name, k_gamertag_capacity);
 	XUID group;
 	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (unsigned __int64 *)user, group_name, &group.qwUserID) && group.qwUserID)
 	{
 		format.load(_player_text_name_and_clan);
 		unicode_string_format(formatted, format.text, name, group_name);
-		((c_ui_widget *)((byte *)screen + 0x80))->widget_get_text_buffer()->set_text(formatted);
+		((c_ui_widget *)&screen->title)->widget_get_text_buffer()->set_text(formatted);
 	}
 	else
-		((c_ui_widget *)((byte *)screen + 0x80))->widget_get_text_buffer()->set_text(name);
+		((c_ui_widget *)&screen->title)->widget_get_text_buffer()->set_text(name);
 
 	/* The search for the friend's session, and then the probe of its host. */
 	if (screen->task_index != NONE)
 	{
 		switch (online_task_poll(screen->task_index))
 		{
-		case 0:
+		case _online_task_started:
 			break;
-		case 1:
+		case _online_task_has_first_results:
 			break;
-		case 2:
+		case _online_task_finished:
 		{
 			/* The search is done: probe the host of the session it found. */
 			s_online_match_session_info result;
@@ -545,7 +553,7 @@ void c_y_menu_player_selected_screen::update_tree()
 				target.kid = result.session_id;
 				target.key = result.key;
 				target.xna = result.address;
-				screen->qos_handle = qos_lookup(1, 1, 0x10000, &target);
+				screen->qos_handle = qos_lookup(1, 1, k_session_probe_bits_per_second, &target);
 			}
 		}
 			/* Fall through to close the completed task. */
@@ -617,6 +625,8 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	s_friend_text message, suffix;
 	bool joinable = (bool)((online_friend_get_flags(friend_) >> _friend_flag_joinable_bit) & 1);
 	y_menu_show_friend_title(friend_, (c_widget *)this);
+
+	/* What the friend does, and whether the user can join. */
 	if (session->state == _friend_presence_in_menus)
 	{
 		if (session->lobby_privacy)
@@ -707,6 +717,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	{
 		message.load((c_widget *)this, _player_text_no_activity);
 	}
+
 	if (status)
 	{
 		status->is_visible = true;
@@ -790,7 +801,8 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 		{
 			short state = friend_game_details.state;
 			bool campaign = friend_game_details.map != NONE && friend_game_details.map_variant != NONE;
-			/* The names of the engine types. Types 5 and 6 have names here but no game uses them. */
+			/* The names of the engine types. Types 5 and 6 have names here but no game uses them, and the first and the
+			   last type have the name for a game that is not known. */
 			long game_names[k_match_engine_table_size] = {0x7000180, _match_engine_label_ctf_short, _match_engine_label_slayer, _match_engine_label_oddball, _match_engine_label_king_short,
 				0x4000112, 0xa000114, _match_engine_label_juggernaut, _match_engine_label_territories, _match_engine_label_assault, 0x7000180};
 			/* When the players do not fit into the rows left over, their names move on by one each second. */

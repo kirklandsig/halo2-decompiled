@@ -9,9 +9,9 @@
 class c_window_channel;
 struct s_target_player_selection;
 class c_ui_screen;
-struct s_window_manager_754;
-struct s_window_manager_df6;
-struct s_window_manager_e94;
+struct s_target_clan_words;
+struct s_target_clan_member_words;
+struct s_menu_user_words;
 struct s_campaign_path_entry;
 struct s_controller_event;
 struct s_short_rectangle_edges;
@@ -68,10 +68,10 @@ void __fastcall window_manager_close_screen(long channel, long index, long scree
 const char *__fastcall window_manager_get_target_gamertag(s_target_player_selection *selection);
 
 /* Copies the cached clan and membership details for the selected player. */
-void __fastcall window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
+void __fastcall window_manager_get_target_clan(s_target_clan_words *a, s_target_clan_member_words *b);
 
 /* Stores or clears the player record of the user controlling the online menu. */
-void __fastcall window_manager_set_menu_user(s_window_manager_e94 *value);
+void __fastcall window_manager_set_menu_user(s_menu_user_words *value);
 
 /* Saves the edited variant, then clears its index and working copy. Bit 21 of a file index marks a
    built-in file, which is never written. */
@@ -173,7 +173,19 @@ bool __fastcall session_user_has_ui_focus(long controller_id);
    handles it. What is left, or all input while a movie plays, goes to the handler of the game mode. */
 void __fastcall window_manager_dispatch_controller_event(s_controller_event *event);
 
-/* Reasons 2, 4, 5 and 6 show statistics, 3 tries to host a lobby, and 7 or higher signs everyone out. */
+/* Why the menus open. It decides which screen comes first. */
+enum e_menu_open_reason
+{
+	_menu_open_reason_none = 0,
+	_menu_open_reason_back_to_main_menu,	/* a lone player gets the main menu even while on Xbox Live */
+	_menu_open_reason_statistics,
+	_menu_open_reason_campaign_lobby,
+	_menu_open_reason_match_over = 6,
+	_menu_open_reason_campaign_completed
+};
+
+/* Opens the first screen of the menus for an e_menu_open_reason. Reasons 2, 4, 5 and 6 show statistics, 3 tries to
+   host a lobby, and 7 or higher signs everyone out. */
 void __stdcall window_manager_open_initial_screen(long reason);
 
 /* Clears the windows, assigns their controller indices and initializes the player slots and menu

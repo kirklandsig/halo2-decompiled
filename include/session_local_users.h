@@ -122,6 +122,14 @@ bool __fastcall network_session_interface_boot_player_machine(long player_index)
    success without changing the selection. */
 bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *string);
 
+/* What the party gathers for: a game that its leader sets up, or the matchmaking. */
+enum e_party_purpose
+{
+	_party_purpose_none = 0,
+	_party_purpose_own_game,
+	_party_purpose_matchmaking
+};
+
 bool __fastcall network_session_interface_set_lobby_mode(long value);
 
 /* A successful map selection by the lobby leader cancels the countdown. */

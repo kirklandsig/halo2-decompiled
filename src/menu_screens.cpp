@@ -1,7 +1,8 @@
 // @flags /O1 /Gr
-/* The campaign, Xbox Live and settings menus queue screens on channel a in window b.
-   The window manager saves the loader from slot 26 of each screen's virtual table so it can
-   reopen that screen when the player goes back. */
+/* The screens of the menus that are little more than a list: campaign options, settings, Xbox Live, clan and friend
+   options, the pause menu and what it leads to, and the editors of profiles and variants. Each has a function that
+   creates it and puts it into the window that the caller names. The window manager keeps what get_load_proc returns,
+   so that it can open the screen again when the player goes back. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -25,12 +26,15 @@
 #include "sound_playback.h"
 #include "player_slots.h"
 #include "mission_objectives.h"
+#include "pause_game.h"
 #include "localized_string_tables.h"
 #include "unicode_strings.h"
 #include "online_tasks.h"
 #include "widget_buttons_and_text.h"
 #include "online_daily_message.h"
 #include "name_buffer.h"
+#include "settings_menu_rows.h"
+#include "saved_preferences.h"
 
 #pragma intrinsic(memcpy)
 #include "screen_widgets.h"
@@ -40,6 +44,31 @@
 #include "dialog_screens.h"
 #include "settings_and_options_screens.h"
 #include "player_slot_sign_in.h"
+
+/* The rows of the Xbox Live menu. */
+enum e_xbox_live_menu_row
+{
+	_xbox_live_menu_row_last_playlist = 0,
+	_xbox_live_menu_row_choose_playlist,
+	_xbox_live_menu_row_custom_game,
+	_xbox_live_menu_row_downloads,
+	k_xbox_live_menu_row_count,
+
+	_text_last_playlist = 0xa00041f,
+	_text_choose_playlist = 0x9000420,
+	_text_custom_game = 0xb000421,
+	_text_downloads = 0x10000445
+};
+
+/* The texts of the pause menu (the rows are in pause_game.h). */
+enum
+{
+	_text_resume = 0x8000144,
+	_text_revert_to_checkpoint = 0x130002ea,
+	_text_restart_level = 0xd0002eb,
+	_text_quit_level = 0xd0002ec,
+	_text_quit_level_of_several = 0x40002ed
+};
 
 class c_settings_screen : public c_screen_with_menu
 {
@@ -212,7 +241,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x232671 destructor c_profile_variant_menu
 // @retail 0x14750b destructor c_ui_list_entry
 
-// B or Back from a signed-in controller returns to the four-player sign-in screen.
+// B or Back from a signed-in controller returns to the four-player sign-in screen (0x1e).
 // If that screen is no longer in the window history, the menu opens it in Xbox Live mode.
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
@@ -223,7 +252,7 @@ bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			if (!window_manager_return_to_screen(5, 4, 0x1e))
+			if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 0x1e))
 			{
 				s_screen_parameters parameters;
 
@@ -248,7 +277,7 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_xbox_live_menu_list::handle_item)
 {
-	data = user_interface_data_new("xbox live menu list", 4, 4);
+	data = user_interface_data_new("xbox live menu list", 4, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -272,17 +301,17 @@ void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 
 			switch (datum & 0xffff)
 			{
-			case 0:
-				string_handle = 0xa00041f;
+			case _xbox_live_menu_row_last_playlist:
+				string_handle = _text_last_playlist;
 				break;
-			case 1:
-				string_handle = 0x9000420;
+			case _xbox_live_menu_row_choose_playlist:
+				string_handle = _text_choose_playlist;
 				break;
-			case 2:
-				string_handle = 0xb000421;
+			case _xbox_live_menu_row_custom_game:
+				string_handle = _text_custom_game;
 				break;
-			case 3:
-				string_handle = 0x10000445;
+			case _xbox_live_menu_row_downloads:
+				string_handle = _text_downloads;
 				break;
 			default:
 				string_handle = 0;
@@ -318,14 +347,12 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot,
 // @retail 0x23115b destructor c_xbox_live_menu_screen
 // @retail 0x2325c5 destructor c_xbox_live_menu_list
 
-
-/* The PC build keeps the last Xbox Live menu choice and the flag to save it in the shared preferences. */
-#include "saved_preferences.h"
+/* Set by the choice of the last playlist: the lobby starts its countdown as soon as it opens. */
 bool g_session_lobby_countdown_requested;
 
 struct s_matchmaking_hopper_map_block
 {
-	byte data[0x15cb8];
+	byte data[k_matchmaking_hopper_map_block_size];
 };
 
 // Confirming the download exits the game and starts the content downloader.
@@ -347,14 +374,14 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 	{
 		long index = *item & 0xffff;
 
-		if (index != 3)
+		if (index != _xbox_live_menu_row_downloads)
 		{
 			global_preferences_globals.current.last_xbox_live_menu_item = index;
 			global_preferences_globals.dirty = true;
 		}
 		switch (index)
 		{
-		case 0:
+		case _xbox_live_menu_row_last_playlist:
 			if (matchmaking_is_available())
 			{
 				long hopper_index = player_slot_get_last_playlist((*controller)->controller_index);
@@ -363,11 +390,11 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 				if (matchmaking_hopper_read_map_block(hopper_index, &block))
 				{
 					session_lobby_leave_both(true);
-					if (network_session_manager_host_session(2, NULL, NULL))
+					if (network_session_manager_host_session(_session_network_online, NULL, NULL))
 					{
 						session_lobby_reset_settings();
-						session_lobby_initialize_game(3);
-						network_session_interface_set_lobby_mode(2);
+						session_lobby_initialize_game(_lobby_game_matchmaking);
+						network_session_interface_set_lobby_mode(_party_purpose_matchmaking);
 						window_manager_set_hopper_index(hopper_index);
 						session_lobby_set_hopper(hopper_index);
 						g_session_lobby_countdown_requested = true;
@@ -379,7 +406,7 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 				matchmaking_hopper_file_is_downloading(NULL);
 			}
 			break;
-		case 1:
+		case _xbox_live_menu_row_choose_playlist:
 			if (matchmaking_is_available())
 			{
 				window_manager_open_channel_5_screen(1 << (*controller)->controller_index, (long)playlist_listing_screen_load_matchmaking);
@@ -389,15 +416,15 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 				matchmaking_hopper_file_is_downloading(NULL);
 			}
 			break;
-		case 2:
+		case _xbox_live_menu_row_custom_game:
 			session_lobby_leave_both(true);
-			if (network_session_manager_host_session(2, NULL, NULL))
+			if (network_session_manager_host_session(_session_network_online, NULL, NULL))
 			{
-				session_lobby_initialize_game(2);
+				session_lobby_initialize_game(_lobby_game_custom);
 			}
 			break;
-		case 3:
-			dialog_choice_show(1, 0xa3, 4, 1 << (*controller)->controller_index, xbox_live_menu_download_confirmed, 0, 0);
+		case _xbox_live_menu_row_downloads:
+			dialog_choice_show(_window_channel_dialog, _dialog_open_download_page, k_window_channel_shared_window, 1 << (*controller)->controller_index, xbox_live_menu_download_confirmed, 0, 0);
 			break;
 		}
 	}
@@ -411,7 +438,7 @@ void c_xbox_live_menu_screen::on_loaded()
 	g_window_manager.has_selected_hopper = false;
 	set_user_flags(player_slots_signed_in_mask());
 	c_ui_screen::on_loaded();
-	if (global_preferences_globals.current.last_xbox_live_menu_item >= 0 && global_preferences_globals.current.last_xbox_live_menu_item < 4)
+	if (global_preferences_globals.current.last_xbox_live_menu_item >= 0 && global_preferences_globals.current.last_xbox_live_menu_item < k_xbox_live_menu_row_count)
 	{
 		list.select_item((short)global_preferences_globals.current.last_xbox_live_menu_item);
 	}
@@ -488,7 +515,7 @@ bool c_pause_game_list_item::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button && event->param == _gamepad_button_start)
 	{
-		get_screen()->start_animation(3);
+		get_screen()->start_animation(_widget_animation_close);
 		return true;
 	}
 	return c_ui_list_entry::handle_event(event);
@@ -499,7 +526,7 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_pause_game_list::handle_item)
 {
-	data = user_interface_data_new("pause game list", 5, 4);
+	data = user_interface_data_new("pause game list", 5, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -567,7 +594,9 @@ bool c_mp_controller_settings_screen::handle_event(s_widget_event *event)
 		case _gamepad_button_b:
 		case _gamepad_button_back:
 			if (g_window_manager.profile_edit.profile_index != NONE)
+			{
 				profile_edit_end();
+			}
 			break;
 		}
 	}
@@ -611,7 +640,9 @@ bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
 		case _gamepad_button_b:
 		case _gamepad_button_back:
 			if (g_window_manager.profile_edit.profile_index != NONE)
+			{
 				profile_edit_end();
+			}
 			break;
 		}
 	}
@@ -814,20 +845,20 @@ void c_pause_game_list::bind_item_row(c_ui_widget *widget, long index)
 
 		switch ((short)widget_item(widget)->datum_index)
 		{
-		case 0:
-			string_handle = 0x8000144;
+		case _pause_game_item_resume:
+			string_handle = _text_resume;
 			break;
-		case 1:
-			string_handle = 0x130002ea;
+		case _pause_game_item_revert:
+			string_handle = _text_revert_to_checkpoint;
 			break;
-		case 2:
-			string_handle = 0xd0002eb;
+		case _pause_game_item_restart_level:
+			string_handle = _text_restart_level;
 			break;
-		case 3:
-			string_handle = 0x130002ef;
+		case _pause_game_item_settings:
+			string_handle = _text_controller_settings;
 			break;
-		case 4:
-			string_handle = player_slot_count_active() > 1 ? 0x40002ed : 0xd0002ec;
+		case _pause_game_item_quit:
+			string_handle = player_slot_count_active() > 1 ? _text_quit_level_of_several : _text_quit_level;
 			break;
 		default:
 			string_handle = NONE;
@@ -837,29 +868,24 @@ void c_pause_game_list::bind_item_row(c_ui_widget *widget, long index)
 	}
 }
 
-struct s_player_slot_new_messages_view
+/* The text of each objective begins at the same place, right of its box: 30 pixels from the left edge. */
+struct s_objective_tab_stops
 {
-	byte unknown000[0x46d];
-	bool messages_changed;
-	byte unknown46e[0xc70 - 0x46e];
+	byte x_low;
+	byte x_high;
 };
 
-/* One two-byte tab stop aligns the objective text after each checkbox. */
-struct s_text_tab_stop
+static s_objective_tab_stops const g_pause_game_objectives_tab_stop = { 30, 0 };
+
+/* the characters before an objective */
+enum
 {
-	byte value0;
-	byte value1;
+	k_empty_box_character = 0x2610,
+	k_checked_box_character = 0x2611,
+	k_tab_character = 9
 };
 
-static s_text_tab_stop const g_pause_game_objectives_tab_stop = { 0x1e, 0 };
-
-struct s_text_object_view
-{
-	byte unknown00[0x28];
-	s_text_tab_stop layout;
-	byte unknown2a[0x38 - 0x2a];
-	long tab_stop_count;
-};
+enum { k_objectives_text_length = 0x100 };
 
 struct s_objectives_scenario_view
 {
@@ -867,19 +893,19 @@ struct s_objectives_scenario_view
 	long objectives_string_list_index;
 };
 
-/* The five objective slots share one 256-character buffer. Hidden objectives take no space.
-   Each visible objective gets an empty box while active and a check mark when complete. */
+/* Writes the objectives of the level into the text of the pause screen, one a line. Hidden ones are left out. The
+   others have an empty box until they are completed and a checked one from then on. */
 // @retail 0x23223d
 void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 {
 	c_ui_widget *text = screen->find_child(_ui_widget_label, 2, false);
+	c_ui_text_base *text_object;
 
-	s_text_object_view *text_object;
-
-	if (text && (text_object = (s_text_object_view *)text->widget_get_text_buffer()) != NULL)
+	if (text && (text_object = text->widget_get_text_buffer()) != NULL)
 	{
-		long size = sizeof(text_object->layout);
-		memcpy(&text_object->layout, &g_pause_game_objectives_tab_stop, size);
+		long size = sizeof(g_pause_game_objectives_tab_stop);
+
+		memcpy(text_object->tab_stops, &g_pause_game_objectives_tab_stop, size);
 
 		word *buffer = screen->text.text;
 
@@ -887,35 +913,36 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 		buffer[0] = 0;
 
 		long string_list_index = ((s_objectives_scenario_view *)g_scenario)->objectives_string_list_index;
+
 		if (string_list_index != NONE)
 		{
-			for (long i = 0; i < 5; i++)
+			for (long i = 0; i < k_mission_objective_count; i++)
 			{
 				long state = mission_objectives_state(i);
 
-				if (state)
+				if (state != _mission_objective_state_hidden)
 				{
-					word objective[0x100];
+					word objective[k_objectives_text_length];
 
 					objective[0] = 0;
-					if (state == 1)
+					if (state == _mission_objective_state_shown)
 					{
-						word box[] = { 0x2610, 9, 0 };
+						word box[] = { k_empty_box_character, k_tab_character, 0 };
 
-						unicode_string_append(buffer, box, 0x100);
+						unicode_string_append(buffer, box, k_objectives_text_length);
 					}
 					else
 					{
-						word checked_box[] = { 0x2611, 9, 0 };
+						word checked_box[] = { k_checked_box_character, k_tab_character, 0 };
 
-						unicode_string_append(buffer, checked_box, 0x100);
+						unicode_string_append(buffer, checked_box, k_objectives_text_length);
 					}
-					buffer[0xff] = 0;
+					buffer[k_objectives_text_length - 1] = 0;
 					localized_text_copy(string_list_index, mission_objectives_text_id(i), objective);
-					unicode_string_append(buffer, objective, 0x100);
-					buffer[0xff] = 0;
-					unicode_string_append(buffer, (word const *)L"\r\n", 0x100);
-					buffer[0xff] = 0;
+					unicode_string_append(buffer, objective, k_objectives_text_length);
+					buffer[k_objectives_text_length - 1] = 0;
+					unicode_string_append(buffer, (word const *)L"\r\n", k_objectives_text_length);
+					buffer[k_objectives_text_length - 1] = 0;
 				}
 			}
 		}
@@ -935,7 +962,7 @@ void c_pause_game_screen::update_tree()
 
 		if (controller_index != NONE)
 		{
-			bitmap->is_visible = ((s_player_slot_new_messages_view *)g_player_slots)[controller_index].messages_changed;
+			bitmap->is_visible = ((s_player_slot_view *)g_player_slots)[controller_index].has_new_messages;
 		}
 	}
 	c_ui_widget::update_tree();
@@ -950,7 +977,7 @@ bool c_pause_game_screen::handle_event(s_widget_event *event)
 
 	if (event->type == _widget_event_button && (event->param == _gamepad_button_back || event->param == _gamepad_button_b))
 	{
-		start_animation(3);
+		start_animation(_widget_animation_close);
 		result = true;
 	}
 	else
@@ -959,13 +986,6 @@ bool c_pause_game_screen::handle_event(s_widget_event *event)
 	}
 	return result;
 }
-
-struct s_handicap_player_slot_view
-{
-	byte unknown000[0x200];
-	long handicap;
-	byte unknown204[0xc70 - 0x204];
-};
 
 /* The list opens at the controller's current handicap, or at the first item without a controller. */
 // @retail 0x232439
@@ -976,13 +996,13 @@ void c_handicap_settings_screen::on_loaded()
 
 	if (controller != NONE)
 	{
-		handicap = ((s_handicap_player_slot_view *)g_player_slots)[controller].handicap;
+		handicap = ((s_player_slot_view *)g_player_slots)[controller].handicap;
 	}
 	list.select_item((short)handicap);
 	c_ui_screen::on_loaded();
 }
 
-/* Both pause screens use subtitle 14 for non-guests while Xbox Live is connected. */
+/* Both pause screens show another text for players who are on Xbox Live and are not guests. */
 // @retail 0x232928
 void c_pause_game_screen::load(void *parameters)
 {
@@ -991,7 +1011,7 @@ void c_pause_game_screen::load(void *parameters)
 	c_long_label_widget *text = (c_long_label_widget *)find_child(_ui_widget_label, 1, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
-		widget_text_set_subtitle(text, 14);
+		widget_text_set_subtitle(text, _ui_subtitle_pause_while_online);
 	}
 }
 
@@ -1000,20 +1020,25 @@ void c_pause_game_screen::load(void *parameters)
 // @retail 0x231227
 void c_xbox_live_menu_screen::update_tree()
 {
-    word buffer[256];
-    c_ui_widget *widget = find_child(_ui_widget_label, 5, false);
-    if (!has_checked_daily_message)
-    {
-        buffer[0] = 0;
-        message_of_the_day.text[0] = 0;
-        if (message_of_the_day_available())
-        {
-            if (message_of_the_day_read(0, (s_name_buffer *)buffer))
-                name_buffer_set((s_name_buffer *)message_of_the_day.text, (wchar_t *)buffer);
-            has_checked_daily_message = true;
-        }
-    }
-    if (widget)
-        widget->widget_get_text_buffer()->set_text(message_of_the_day.text);
-    c_ui_widget::update_tree();
+	word buffer[256];
+	c_ui_widget *widget = find_child(_ui_widget_label, 5, false);
+
+	if (!has_checked_daily_message)
+	{
+		buffer[0] = 0;
+		message_of_the_day.text[0] = 0;
+		if (message_of_the_day_available())
+		{
+			if (message_of_the_day_read(0, (s_name_buffer *)buffer))
+			{
+				name_buffer_set((s_name_buffer *)message_of_the_day.text, (wchar_t *)buffer);
+			}
+			has_checked_daily_message = true;
+		}
+	}
+	if (widget)
+	{
+		widget->widget_get_text_buffer()->set_text(message_of_the_day.text);
+	}
+	c_ui_widget::update_tree();
 }

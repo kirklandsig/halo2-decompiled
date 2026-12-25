@@ -272,7 +272,15 @@ void __fastcall network_session_manager_join(const void *target, long count, con
 void __fastcall network_session_manager_join_description(
 	const s_session_description *description, long count, const void *entries);
 
-/* Hosts a new party session if there is none. Mode 0 is offline, 1 is System Link and 2 is online.
+/* The network that a session runs on. */
+enum e_network_of_session
+{
+	_session_network_none = 0,
+	_session_network_system_link,
+	_session_network_online
+};
+
+/* Hosts a new party session if there is none, on the network of an e_network_of_session.
    Networked sessions reuse the supplied ID and key when both are present and create new ones otherwise. */
 bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key);
 

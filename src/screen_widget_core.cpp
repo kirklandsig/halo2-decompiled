@@ -66,14 +66,13 @@ struct s_screen_group_view
 	c_ui_screen *current;
 };
 
-/* Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed.
-   A group (type 5) shows only its current screen. */
+/* In a tab bar only the screen of the current tab is drawn. */
 // @retail 0x22f6ab
 bool c_ui_screen::can_render()
 {
 	bool result = c_ui_widget::can_render();
 
-	if (result && parent && parent->type == 5)
+	if (result && parent && parent->type == _ui_widget_tab_bar)
 	{
 		result = this == ((s_screen_group_view *)parent)->current;
 	}
@@ -85,7 +84,9 @@ bool c_ui_screen::can_render()
 void c_ui_screen::on_loaded()
 {
 	is_loaded = true;
+
 	s_screen_definition *definition = screen_get_definition(this);
+
 	if (definition)
 	{
 		for (long i = 0; i < definition->bitmap_count; i++)
@@ -99,7 +100,7 @@ void c_ui_screen::on_loaded()
 	}
 }
 
-/* Bit 5 of the screen definition tells screen_has_underlying_window to ignore other windows. */
+/* A flag of the screen definition tells screen_has_underlying_window to ignore other windows. */
 // @retail 0x1473c9
 bool c_ui_screen::skips_underlying_windows()
 {
@@ -189,7 +190,7 @@ void c_ui_screen::save_focus(s_screen_focus *focus)
 	{
 		switch (widget->type)
 		{
-		case 1:
+		case _ui_widget_list:
 			datum = ((c_ui_item_list *)widget)->get_focused_datum();
 			break;
 		}
@@ -225,7 +226,7 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 	}
 }
 
-/* B (button 1) and Back (button 13) close the screen on channels 2 and 3. On channel 5 they
+/* B and Back close the screen on channels 2 and 3. On the menus' channel they
    return to the previous screen if one is saved. With no history, the window closes the screen
    only if closes_when_history_empty is set. */
 // @retail 0x2300ea
@@ -293,23 +294,23 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 	{
 		switch (channel)
 		{
-		case 0:
+		case _window_channel_priority_dialog:
 			result = window_manager_channel_window_in_use(_window_channel_dialog, index) || window_manager_channel_window_in_use(_window_channel_3, index) ||
 				window_manager_channel_window_in_use(_window_channel_2, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
 				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
-		case 1:
+		case _window_channel_dialog:
 			result = window_manager_channel_window_in_use(_window_channel_3, index) || window_manager_channel_window_in_use(_window_channel_2, index) ||
 				window_manager_channel_window_in_use(_window_channel_online_menu, index) || window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
-		case 3:
+		case _window_channel_3:
 			result = window_manager_channel_window_in_use(_window_channel_2, index) || window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
 				window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
-		case 2:
+		case _window_channel_2:
 			result = window_manager_channel_window_in_use(_window_channel_online_menu, index) || window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
-		case 4:
+		case _window_channel_online_menu:
 			result = window_manager_channel_window_in_use(_window_channel_menu, index);
 			break;
 		default:
@@ -320,8 +321,8 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 	return result;
 }
 
-/* The background tint and blur vary from 0 to 1 over one animation cycle. Opening (bit 0) uses
-   the elapsed fraction of the cycle and closing (bit 1) uses the fraction left. Both the elapsed
+/* The background tint and blur vary from 0 to 1 over one animation cycle. Opening uses
+   the elapsed fraction of the cycle and closing uses the fraction left. Both the elapsed
    time and cycle length are in milliseconds. */
 // @retail 0x230374
 real screen_get_fade(c_ui_screen *screen)
@@ -341,7 +342,7 @@ real screen_get_fade(c_ui_screen *screen)
 			result = 0.0f;
 		}
 	}
-	else if (ANIMATION_FLAG(screen->animation, 1))
+	else if (ANIMATION_FLAG(screen->animation, _animation_closing_bit))
 	{
 		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
 		dword duration = screen->animation.cycle_time;

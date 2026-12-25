@@ -60,7 +60,7 @@ void c_profile_selection_list_base::update_tree()
 			is_delete_pending = false;
 		}
 		previous_edit_index = g_window_manager.profile_edit.profile_index;
-		v24();
+		refresh_cached_records();
 	}
 	((c_widget *)this)->c_widget::update_tree();
 }

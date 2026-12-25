@@ -17,6 +17,8 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
+enum { k_notification_name_length = 16 };
+
 /* The window channel calls window_channel_show_notification to show the sender's name and an
    icon for the message type. The screen's virtual table is at 0x45bd40. */
 class c_notification_screen : public c_ui_screen
@@ -34,7 +36,7 @@ public:
 	void set_text(const char *string);
 	void set_bitmap(short index);
 
-	word text[0x10];
+	word text[k_notification_name_length];
 };
 
 /* The menu starts a background read with game_state_profile_begin_header_read. The progress
@@ -116,8 +118,8 @@ bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
 /* The new profile entry uses this flag to show an extra bitmap and label. */
 bool __fastcall widget_item_shows_placeholder(s_widget_item *item);
 
-/* Bit 6 makes the range icon visible. A range of -1 hides it. */
-void __fastcall widget_item_set_range(s_widget_item *item, short value);
+/* A range of -1 hides the range icon. */
+void __fastcall widget_item_set_range(s_widget_item *item, short range);
 
 long __fastcall widget_item_get_range(s_widget_item *item);
 
@@ -125,13 +127,13 @@ long __fastcall widget_item_get_range(s_widget_item *item);
 long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
 
 /* An invalid frame leaves the current image in place. */
-void __fastcall bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
+void __fastcall bitmap_widget_set_frame(s_picture_widget_view *widget, short frame_index);
 
-/* The parent skips this image when measuring its children if bit 0 is set. */
+/* The parent skips such an image when it measures its children. */
 bool __fastcall bitmap_widget_is_outside_bounds(s_picture_widget_view *widget);
 
-/* Bit 1 selects frames by list position. Frame 0 marks the focused item, 1 an item before it and 2 an item
-   after it. */
+/* Such an image shows by its frame where its row is in the list: 0 has the focus, 1 is before the row with the
+   focus and 2 after it. */
 bool __fastcall bitmap_widget_has_focus_frames(s_picture_widget_view *widget);
 
 long __fastcall bitmap_widget_is_progress_bar(s_picture_widget_view *widget);
@@ -142,11 +144,11 @@ void __fastcall bitmap_widget_set_bitmap(s_picture_widget_view *widget, s_bitmap
 /* The first index picks a bitmap tag from the screen. The second picks an image in that tag. */
 void __fastcall bitmap_widget_set_screen_bitmap(long index, s_picture_widget_view *widget, long bitmap_index);
 
-/* Bit 0 excludes the emblem when its parent measures its children. */
+/* The parent skips such an emblem when it measures its children. */
 bool __fastcall emblem_widget_is_outside_bounds(s_picture_widget_view *widget);
 
-/* The bounds argument holds the player's appearance. The team is b and the bitmap index is a. Bit 1 of the
-   definition hides the emblem when the index is missing. */
+/* Shows the emblem of a player's appearance, in the colors of a team if there is one. Some emblem widgets show
+   nothing without a bitmap index. */
 void __fastcall emblem_widget_set_appearance(
 	s_picture_widget_view *widget, short team_index, short bitmap_index, void const *appearance);
 

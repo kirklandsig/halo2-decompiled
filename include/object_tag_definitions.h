@@ -12,6 +12,9 @@
 #include "layout_checks.h"
 #include "units.h"
 
+/* s_object_definition::runtime_flags: the object's own colors are worked out and drawn */
+enum { k_object_shows_change_colors_flag = 1 << 0 };
+
 /* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
 {

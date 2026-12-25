@@ -476,13 +476,23 @@ void camera_command_make_valid(s_observer_command *command)
 	}
 }
 
-/* A table of 512 lists of numbers below 256: a bit for each list that is in use, the first value of each list
-   and the value that follows each value. The visibility search keeps the windows of each cluster in one. */
+/* The room that the search for visible clusters has: for the clusters or the portals of a level, for the windows
+   through which cameras see them, for the points of all the windows, and for those of one. */
+enum
+{
+	k_visibility_cluster_limit = 512,
+	k_visibility_window_limit = 256,
+	k_visibility_point_limit = 5120,
+	k_portal_maximum_point_count = 64
+};
+
+/* The windows of each cluster as a list: a bit for each list that is in use, the first window of each list and the
+   window that follows each window. */
 struct s_visibility_window_lists
 {
-	dword valid[16];
-	short heads[512];
-	short next[256];
+	dword valid[k_visibility_cluster_limit / 32];
+	short heads[k_visibility_cluster_limit];
+	short next[k_visibility_window_limit];
 };
 
 PRIVATE __forceinline bool visibility_list_is_used(dword const *valid, long index)
@@ -518,7 +528,7 @@ struct s_ring_buffer
 {
 	long head; /* the next value to take out */
 	long index; /* where the next value goes */
-	short values[256];
+	short values[k_visibility_window_limit];
 };
 
 // Appends a window index to the ring of windows still to be spread.
@@ -527,7 +537,7 @@ void visibility_window_queue_push(s_ring_buffer *buffer, short value)
 {
 	long index = buffer->index++;
 
-	if (buffer->index == 256)
+	if (buffer->index == k_visibility_window_limit)
 		buffer->index = 0;
 	buffer->values[index] = value;
 }
@@ -603,7 +613,7 @@ struct s_visibility_window_outline
 long visibility_window_clip(s_visibility_window_outline const *polygon, s_visibility_window_outline const *clip, s_visibility_window_outline *output)
 {
 	output->count = polygon2d_clip_to_polygon(polygon->count, polygon->points, clip->count,
-		clip->points, 64, output->points, 0.0001f);
+		clip->points, k_portal_maximum_point_count, output->points, 0.0001f);
 	if (output->count == NONE)
 	{
 		output->count = clip->count;
@@ -633,9 +643,9 @@ struct s_pool_entry
 struct s_pool
 {
 	long count;
-	s_pool_entry entries[256];
+	s_pool_entry entries[k_visibility_window_limit];
 	long data_used;
-	real data[10240];
+	real data[2 * k_visibility_point_limit];
 };
 
 /* the screen of a camera, inside its view volume data: bounds and corners */
@@ -749,9 +759,6 @@ enum
 	k_structure_portal_size = 0x24,
 	k_structure_portal_plane_offset = 4
 };
-
-/* The points that the projection of a portal can have. */
-enum { k_portal_maximum_point_count = 64 };
 
 /* the result of the search: the cameras, the clusters they see and the view volumes */
 struct s_visible_cluster_collection
@@ -1016,14 +1023,38 @@ void camera_view_build_from_axes(s_view_setup *view, point3f const *position, ve
 	camera_view_update_projection(view);
 }
 
+/* A portal of the loaded level: an opening between the clusters behind and in front of its plane. */
 struct s_portal_polygon_view
 {
-	long field_0;
+	short back_cluster_index;
+	short front_cluster_index;
 	long plane_index;
-	byte unknown08[0x14];
+	byte unknown08[0x10];
+	long flags;
 	long count;
 	point3f const *points;
 };
+CHECK_OFFSET(s_portal_polygon_view, flags, 0x18);
+CHECK_SIZE(s_portal_polygon_view, k_structure_portal_size);
+
+/* s_portal_polygon_view::flags: nothing is seen through the portal from this side. */
+enum
+{
+	k_portal_blocks_view_from_behind_flag = 1 << 1,
+	k_portal_blocks_view_from_front_flag = 1 << 4
+};
+
+/* From where a view sees a portal (s_portal_projection::state). At the plane of a portal both sides count. */
+enum e_portal_view_side
+{
+	_portal_not_seen = 0,
+	_portal_seen_from_behind,
+	_portal_seen_from_front,
+	_portal_seen_from_both_sides
+};
+
+/* A view this close to a portal's plane is at the portal, in world units. */
+#define k_portal_touch_distance 0.015625
 
 struct s_portal_view_context
 {
@@ -1068,48 +1099,48 @@ bool portal_contains_view_origin(s_portal_view_context const *context, s_portal_
 	return polygon2d_is_point_inside(points, (short)polygon->count, &point, 0.0001f) != false;
 }
 
-/* With at least three clipped points (state), returns 1 behind the plane or 2 in front. One or two
-   points or a distance of at most 1/64 give 3. With no points, returns 0 unless *inside is true,
-   meaning the origin is within 1/64 of the plane and projects inside the portal. */
+/* Finds the e_portal_view_side of a portal from the number of points that are left of it in the view. One or two
+   points, or a view at the plane, count as both sides. Without a point the portal is not seen, unless *inside
+   comes back true: the view is at the plane and inside the portal. */
 // @retail 0x173890
-long portal_get_view_side(s_portal_view_context const *context, s_portal_polygon_view const *polygon, long state, bool *inside)
+long portal_get_view_side(s_portal_view_context const *context, s_portal_polygon_view const *polygon, long point_count, bool *inside)
 {
 	plane3f const *plane = &context->geometry->planes[polygon->plane_index];
 	s_portal_view_context::s_origin const *origin = context->origin;
 	real distance = plane_distance_to_point(plane, &origin->position);
 	long result;
-	if (fabs(distance) > 0.015625)
+	if (fabs(distance) > k_portal_touch_distance)
 	{
 		*inside = false;
-		if (state <= 0)
+		if (point_count <= 0)
 		{
-			result = 0;
+			result = _portal_not_seen;
 		}
-		else if (state >= 3)
+		else if (point_count >= 3)
 		{
-			result = distance < 0.0f ? 1 : 2;
+			result = distance < 0.0f ? _portal_seen_from_behind : _portal_seen_from_front;
 		}
 		else
 		{
-			result = 3;
+			result = _portal_seen_from_both_sides;
 		}
 	}
 	else
 	{
 		*inside = portal_contains_view_origin(context, polygon);
-		if (!*inside && state <= 0)
+		if (!*inside && point_count <= 0)
 		{
-			result = 0;
+			result = _portal_not_seen;
 		}
 		else
 		{
-			result = 3;
+			result = _portal_seen_from_both_sides;
 		}
 	}
 	return result;
 }
 
-/* a portal as a camera sees it; state is the result of portal_get_view_side */
+/* a portal as a camera sees it; state is an e_portal_view_side */
 struct s_portal_projection
 {
 	long flags;
@@ -1135,10 +1166,10 @@ struct s_portal_projection_cache
 	s_portal_view_context::s_planes *planes;
 	byte *view;
 	plane3f camera_plane;
-	dword visited[16];
-	s_portal_projection polygons[512];
+	dword visited[k_visibility_cluster_limit / 32];
+	s_portal_projection polygons[k_visibility_cluster_limit];
 	long point_count;
-	point2f points[5120];
+	point2f points[k_visibility_point_limit];
 };
 
 /* The empty bounds: readers of g_real_math_empty_bounds2d take the first four values, readers of
@@ -1172,44 +1203,55 @@ static c_empty_bounds_initializer initialize_empty_bounds;
 struct s_portal_point_pool
 {
 	long count;
-	point2f points[5120];
+	point2f points[k_visibility_point_limit];
 };
 
-// Caches each portal projection per view. Returns null if fewer than 64 point slots remain for a new
-// projection. In state 3 the portal covers the screen if the origin is inside, or uses its bounds
-// expanded by 1/256 on each side. A depth limit can hide the portal by setting state 0.
+/* What a portal seen from both sides gains around its bounds on the view plane. */
+#define k_portal_bounds_margin 0.00390625f
+
+/* The points of a portal are clipped at this distance in front of the camera. */
+#define k_portal_clip_distance 0.0078125f
+
+// Gets a portal as the camera sees it, worked out once for each camera. Returns NULL when there is no more room for
+// points. A portal seen from both sides covers the screen if the camera is inside it, or else its bounds with a
+// margin. One beyond the distance to which the camera sees is not seen.
 // @retail 0x173520
 s_portal_projection *portal_get_projection(long polygon_index, s_portal_projection_cache *cache)
 {
-	point3f transformed[64];
-	point3f clipped[64];
+	point3f transformed[k_portal_maximum_point_count];
+	point3f clipped[k_portal_maximum_point_count];
 	s_portal_projection *result = &cache->polygons[polygon_index];
 	dword bit = 1 << (polygon_index & 31);
 	long word_index = polygon_index >> 5;
 	if (!(cache->visited[word_index] & bit))
 	{
-		if (5120 - cache->point_count >= 64)
+		if (k_visibility_point_limit - cache->point_count >= k_portal_maximum_point_count)
 		{
+			/* clip the portal and see from which side it shows */
 			s_portal_polygon_view const *polygon = &cache->geometry->polygons[polygon_index];
 			matrix4x3_apply_to_point_array((transform4x3f const *)(cache->view + 4), polygon->count, polygon->points, transformed);
-			long count = polygon_clip_to_plane(&cache->camera_plane, true, 0.0078125f, polygon->count, transformed, 64, clipped);
+			long count = polygon_clip_to_plane(&cache->camera_plane, true, k_portal_clip_distance, polygon->count, transformed, k_portal_maximum_point_count, clipped);
 			bool inside;
 			result->state = (byte)portal_get_view_side((s_portal_view_context const *)cache, polygon, count, &inside);
+			/* back_cluster_index, front_cluster_index and flags are read by their offsets to keep the code of the port. */
 			result->back_cluster_index = ((short const *)polygon)[0];
 			result->front_cluster_index = ((short const *)polygon)[1];
 			result->distance = FLT_MAX;
 			box2f &bounds = result->bounds;
 			bounds = *g_real_math_empty_bounds2d;
+
+			/* take room for as many points as a portal can have; what is left over goes back below */
 			s_portal_point_pool *pool = (s_portal_point_pool *)&cache->point_count;
 			point2f *allocated = &pool->points[pool->count];
 			pool->count += k_portal_maximum_point_count;
 			result->points = allocated;
 			result->count = (short)count;
-			result->flags = *(long const *)((byte const *)polygon + 0x18);
+			result->flags = *(long const *)((byte const *)polygon + (long)offsetof(s_portal_polygon_view, flags));
 			if (result->state)
 			{
-				long index = result->state == 1 ? count - 1 : 0;
-				long step = result->state == 1 ? -1 : 1;
+				/* project the points, in the opposite order for a view from behind */
+				long index = result->state == _portal_seen_from_behind ? count - 1 : 0;
+				long step = result->state == _portal_seen_from_behind ? -1 : 1;
 				long vertex_index = 0;
 				long remaining = count;
 				if (remaining > 0)
@@ -1233,22 +1275,23 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 					++vertex_index;
 					index += step;
 				}
-				if (result->state == 3)
+
+				if (result->state == _portal_seen_from_both_sides)
 				{
 					if (inside)
 					{
 						real const &distance = result->distance;
-						result->distance = (real)(distance > 0.015625 ? 0.015625 : result->distance);
+						result->distance = (real)(distance > k_portal_touch_distance ? k_portal_touch_distance : result->distance);
 						result->bounds = *(box2f *)(cache->view + k_camera_view_screen_bounds_offset);
 						result->count = *(short *)(cache->view + k_camera_view_point_count_offset);
 						memcpy(result->points, cache->view + k_camera_view_points_offset, *(long *)(cache->view + k_camera_view_point_count_offset) * sizeof(point2f));
 					}
 					else
 					{
-						bounds.x0 -= 0.00390625f;
-						bounds.x1 += 0.00390625f;
-						bounds.y0 -= 0.00390625f;
-						bounds.y1 += 0.00390625f;
+						bounds.x0 -= k_portal_bounds_margin;
+						bounds.x1 += k_portal_bounds_margin;
+						bounds.y0 -= k_portal_bounds_margin;
+						bounds.y1 += k_portal_bounds_margin;
 						box2f const &inflated = result->bounds;
 						point2f *corners = result->points;
 						corners[0].x = inflated.x0;
@@ -1263,7 +1306,7 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 					}
 				}
 				if (cache->view[k_camera_view_has_far_limit_offset] && result->distance > *(real *)(cache->view + k_camera_view_far_limit_offset))
-					result->state = 0;
+					result->state = _portal_not_seen;
 				long const &used = result->count;
 				pool->count = (result->points - pool->points) + used;
 			}
@@ -1287,21 +1330,21 @@ struct s_cluster_portal_list_view
 struct s_window_point_storage
 {
 	long used;
-	point2f points[5120];
+	point2f points[k_visibility_point_limit];
 };
 
 struct s_visibility_window_pool_view
 {
 	long count;
-	s_pool_entry entries[256];
+	s_pool_entry entries[k_visibility_window_limit];
 	s_window_point_storage storage;
 };
 
 #define VISIBILITY_WINDOW_POINT_STORAGE(pool) (&((s_visibility_window_pool_view *)(pool))->storage)
 
-// Extends each window through open portals at most once per portal along each path. Bits 1 and 4
-// block views from behind (state 1) and in front (state 2) respectively. State 3 allows either side.
-// If storage runs out, the search continues with the remaining windows and returns false.
+// Follows each window in the queue through the open portals of its cluster: each portal that shows in the window
+// gives a new window into the cluster behind it. A path goes through a portal only once. If the room for windows,
+// points or the queue runs out, the search goes on with what is left and returns false.
 // @retail 0x172840
 bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_visibility_window_lists *lists,
 	s_ring_buffer *queue, s_portal_projection_cache *cache)
@@ -1314,7 +1357,7 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_visibi
 	while (queue->head != queue->index)
 	{
 		long head = queue->head++;
-		if (queue->head == 256)
+		if (queue->head == k_visibility_window_limit)
 			queue->head = 0;
 		long index = queue->values[head];
 		s_pool_entry *entry = &pool->entries[(short)index];
@@ -1327,26 +1370,29 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_visibi
 			s_portal_projection *polygon = portal_get_projection(portal_index, cache);
 			if (polygon)
 			{
+				/* the portal must be new to the path, open, clear from this side and in the window */
 				dword bit = 1 << (portal_index & 31);
 				long word_index = portal_index >> 5;
 				if (((dword *)entry->visited_portal_bits)[word_index] & bit)
 					continue;
 				if (!(((dword *)g_machine_portal_open_bits)[word_index] & bit))
 					continue;
-				if ((polygon->state == 1 && (polygon->flags & 2)) ||
-					(polygon->state == 2 && (polygon->flags & 0x10)))
+				if ((polygon->state == _portal_seen_from_behind && (polygon->flags & k_portal_blocks_view_from_behind_flag)) ||
+					(polygon->state == _portal_seen_from_front && (polygon->flags & k_portal_blocks_view_from_front_flag)))
 					continue;
-				if (!((polygon->state == 1 && polygon->back_cluster_index == (short)cluster_index) ||
-					(polygon->state == 2 && polygon->front_cluster_index == (short)cluster_index) ||
-					(polygon->state == 3 && visibility_window_find_portal(pool, (short)index, (short)portal_index) == NONE)))
+				if (!((polygon->state == _portal_seen_from_behind && polygon->back_cluster_index == (short)cluster_index) ||
+					(polygon->state == _portal_seen_from_front && polygon->front_cluster_index == (short)cluster_index) ||
+					(polygon->state == _portal_seen_from_both_sides && visibility_window_find_portal(pool, (short)index, (short)portal_index) == NONE)))
 					continue;
 				box2f const *polygon_bounds = &polygon->bounds;
 				s_rect4 const *entry_rect = &entry->rect;
 				if (!(polygon_bounds->x1 >= entry_rect->x0 && entry_rect->x1 >= polygon_bounds->x0 &&
 					polygon_bounds->y1 >= entry_rect->y0 && entry_rect->y1 >= polygon_bounds->y0))
 					continue;
+
+				/* the new window: the part of the portal that shows in the old one */
 				long new_index = pool->count;
-				if (new_index == 256 || 5120 - storage->used < 64)
+				if (new_index == k_visibility_window_limit || k_visibility_point_limit - storage->used < k_portal_maximum_point_count)
 				{
 					pool_full = true;
 					continue;
@@ -1354,7 +1400,7 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_visibi
 				++pool->count;
 				s_pool_entry *next = &pool->entries[(short)new_index];
 				point2f *allocated = &storage->points[storage->used];
-				storage->used += 64;
+				storage->used += k_portal_maximum_point_count;
 				next->data = (real *)allocated;
 				if ((byte)visibility_window_clip((s_visibility_window_outline *)&polygon->bounds,
 					(s_visibility_window_outline *)&entry->rect, (s_visibility_window_outline *)&next->rect))
@@ -1375,7 +1421,7 @@ bool __stdcall visibility_flood_through_portals(long key, s_pool *pool, s_visibi
 					storage->used = ((point2f *)next->data - storage->points) + count;
 					box2f_include_points((box2f *)&next->rect, (point2f *)next->data, next->count);
 					short_list_table_push(lists, (short)other_cluster, (short)new_index);
-					if ((queue->index + 1) % 256 != queue->head)
+					if ((queue->index + 1) % k_visibility_window_limit != queue->head)
 						visibility_window_queue_push(queue, (short)new_index);
 					else
 						queue_full = true;
@@ -1464,22 +1510,25 @@ struct s_segment_collision
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow)
 {
-    s_segment_collision collision;
-    collision.material = NONE;
-    unsigned long flags = k_collision_camera_obstruction_with_fog_mask;
-    bool result = false;
-    if (narrow) flags = k_collision_camera_obstruction_mask;
-    vector3f direction;
-    direction.i = end->x - start->x;
-    direction.j = end->y - start->y;
-    direction.k = end->z - start->z;
-    if (collision_trace_line(flags, start, &direction, NONE, NONE,
-        (s_collision_test_result *)&collision))
-    {
-        *fraction = collision.fraction;
-        result = true;
-    }
-    return result;
+	s_segment_collision collision;
+	collision.material = NONE;
+	unsigned long flags = k_collision_camera_obstruction_with_fog_mask;
+	bool result = false;
+	if (narrow)
+	{
+		flags = k_collision_camera_obstruction_mask;
+	}
+	vector3f direction;
+	direction.i = end->x - start->x;
+	direction.j = end->y - start->y;
+	direction.k = end->z - start->z;
+	if (collision_trace_line(flags, start, &direction, NONE, NONE,
+		(s_collision_test_result *)&collision))
+	{
+		*fraction = collision.fraction;
+		result = true;
+	}
+	return result;
 }
 
 struct s_camera_cluster_fog_view
@@ -1497,13 +1546,24 @@ struct s_camera_fog_plane_view
 	byte field_14[4];
 };
 
-/* Shortens the follow distance using traces to the centre and four points 0.174 times the distance
-   from it. The offset extends the traces without increasing the follow distance.
-   The order of the parameters and the extra parentheses match the original's code. */
+/* The four places around the camera that camera_shorten_distance_for_walls looks at stand this part of the distance
+   away from it, about the sine of ten degrees. The edge of what is in the way is found by this many halvings. */
+#define k_wall_probe_fraction 0.174f
+enum
+{
+	k_wall_probe_count = 4,
+	k_wall_edge_halvings = 10
+};
+
+/* Shortens the follow distance using traces to the centre and to four places around it. The offset extends the traces
+   without increasing the follow distance. The order of the parameters and the extra parentheses match the original's
+   code. */
 // @retail 0x171830
 void camera_shorten_distance_for_walls(point3f const *point, real *distance, vector3f const *forward, vector3f const *up, real offset)
 {
 	real center_fraction = 1.0f;
+
+	/* In fog, the view meets the fog itself: leave it out of the traces. */
 	s_location location;
 	location_find_for_position(&location, point);
 	bool narrow = false;
@@ -1522,10 +1582,14 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 				{
 					real plane_distance = (plane_distance_to_point(&entry->plane, point));
 					if (plane_distance < 0.0f)
+					{
 						narrow = true;
+					}
 				}
 				else
+				{
 					narrow = true;
+				}
 			}
 		}
 	}
@@ -1543,7 +1607,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	vector3f const *best_offset = NULL;
 	real best_sign;
 	real best_fraction = center_fraction;
-	real radius = *distance * 0.174f;
+	real radius = *distance * k_wall_probe_fraction;
 	vector3f offsets[2];
 	offsets[0] = *up;
 	vector3f side;
@@ -1556,7 +1620,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	offsets[1].i = side.i * radius;
 	offsets[1].j = side.j * radius;
 	offsets[1].k = side.k * radius;
-	for (short sample = 0; sample < 4; ++sample)
+	for (short sample = 0; sample < k_wall_probe_count; ++sample)
 	{
 		s_segment_collision collision;
 		collision.material = NONE;
@@ -1567,7 +1631,10 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		target.y = displacement->j * sign + center.y;
 		target.z = displacement->k * sign + center.z;
 		long flags = k_collision_camera_obstruction_with_fog_mask;
-		if (narrow) flags = k_collision_camera_obstruction_mask;
+		if (narrow)
+		{
+			flags = k_collision_camera_obstruction_mask;
+		}
 		vector3f direction;
 		vector3d_from_points3d(point, &target, &direction);
 		if (collision_trace_line(flags, point, &direction, NONE, NONE,
@@ -1587,7 +1654,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		real upper = best_sign;
 		real lower_fraction = center_fraction;
 		real upper_fraction = best_fraction;
-		for (long remaining = 10; remaining; --remaining)
+		for (long remaining = k_wall_edge_halvings; remaining; --remaining)
 		{
 			real middle = (upper + lower) * 0.5f;
 			point3f target;
@@ -1610,14 +1677,22 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		}
 		real direction;
 		if (upper_fraction > lower_fraction)
+		{
 			direction = lower;
+		}
 		else
+		{
 			direction = (real)(upper >= 0.0f);
+		}
 		real blend;
 		if (direction != 0.0f)
+		{
 			blend = upper_fraction > lower_fraction ? lower : upper;
+		}
 		else
+		{
 			blend = 0.0f - (upper_fraction > lower_fraction ? lower : upper);
+		}
 		fraction = (1.0f - blend) * best_fraction + blend * center_fraction;
 	}
 	else

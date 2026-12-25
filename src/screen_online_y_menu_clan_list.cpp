@@ -133,7 +133,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 					}
 					else
 					{
-						dialog_ok_show(1, 0x5d, 4, 1 << controller_index, 0, 0);
+						dialog_ok_show(_window_channel_dialog, _dialog_clan_rank_too_low, k_window_channel_shared_window, 1 << controller_index, 0, 0);
 					}
 				}
 				else if (!player_slot_live_tasks_pending(controller_index))
@@ -154,12 +154,12 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 			return;
 		}
 	}
-	ui_play_sound(2);
+	ui_play_sound(_ui_sound_error);
 }
 
 // @retail 0x2b41bc
 c_y_menu_tab_bar::c_y_menu_tab_bar(word user_flags) :
-	c_ui_widget(5, user_flags),
+	c_ui_widget(_ui_widget_tab_bar, user_flags),
 	focused(0)
 {
 }
@@ -181,7 +181,7 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 
 	switch (event->type)
 	{
-	case 4:
+	case _widget_event_right:
 		if (focused)
 		{
 			c_ui_widget *tab = focused;
@@ -206,10 +206,10 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 				focused = tab;
 			}
 		}
-		ui_play_sound(9);
+		ui_play_sound(_ui_sound_change_tab);
 		result = true;
 		break;
-	case 2:
+	case _widget_event_left:
 		if (focused)
 		{
 			c_ui_widget *tab = focused;
@@ -234,7 +234,7 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 				focused = tab;
 			}
 		}
-		ui_play_sound(9);
+		ui_play_sound(_ui_sound_change_tab);
 		result = true;
 		break;
 	}
@@ -256,24 +256,30 @@ void *c_y_menu_clan_list::get_items(long *count)
 // @retail 0x2b3fca
 void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {
-    if ((byte)y_menu_clan_list_is_current((s_y_menu_clan_screen_view *)parent->parent->parent))
-    {
-        long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
-        s_friend *entry = 0;
-        if (data && g_online_player_data.clan_member_reference_data)
-        {
-            s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_online_player_data.clan_member_reference_data, index);
-            if (reference)
-                entry = (s_friend *)record_pool_lookup(data, reference->player_index);
-        }
-        if (entry)
-        {
-            bool empty = true;
-            if (((s_friend_view *)entry)->xuid != 0)
-                empty = false;
-            y_menu_fill_player_row(this, false, empty, item, entry);
-        }
-        else
-            widget_populate_item_groups(0, item, 0);
-    }
+	if ((byte)y_menu_clan_list_is_current((s_y_menu_clan_screen_view *)parent->parent->parent))
+	{
+		long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
+		s_friend *entry = 0;
+		if (data && g_online_player_data.clan_member_reference_data)
+		{
+			s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_online_player_data.clan_member_reference_data, index);
+			if (reference)
+			{
+				entry = (s_friend *)record_pool_lookup(data, reference->player_index);
+			}
+		}
+		if (entry)
+		{
+			bool empty = true;
+			if (((s_friend_view *)entry)->xuid != 0)
+			{
+				empty = false;
+			}
+			y_menu_fill_player_row(this, false, empty, item, entry);
+		}
+		else
+		{
+			widget_populate_item_groups(0, item, 0);
+		}
+	}
 }

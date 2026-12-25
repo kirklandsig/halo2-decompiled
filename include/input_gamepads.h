@@ -106,6 +106,14 @@ void __fastcall input_update_device_changes(void);
 /* Suppression lasts until the next update. Each update adds at most 100 ms to button hold times. */
 void __fastcall input_update_all(void);
 
+/* What input_get_gamepad_type gives for a pad. */
+enum e_gamepad_type
+{
+	_gamepad_type_none = 0,
+	_gamepad_type_standard,
+	_gamepad_type_alternate
+};
+
 /* A standard gamepad returns 1, the alternate model returns 2 and an absent or unknown one returns 0. */
 long __fastcall input_get_gamepad_type(short gamepad_index);
 

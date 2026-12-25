@@ -11,6 +11,9 @@ struct s_campaign_path_entry
 	char map_path[0x100];
 };
 
+/* The game's own campaign, the only one that the menus ask for. */
+enum { k_main_campaign_id = 1 };
+
 s_campaign_path_entry *level_find_campaign_scenario(long campaign_id, long map_id);
 s_campaign_path_entry *level_find_campaign_by_filename(const char *name);
 long level_next_campaign_map(long campaign_id, long map_id);

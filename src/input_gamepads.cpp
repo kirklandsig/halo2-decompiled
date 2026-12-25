@@ -34,14 +34,6 @@ enum
 	k_analog_button_maximum = 0xff
 };
 
-/* What input_get_gamepad_type gives for a pad. */
-enum
-{
-	_gamepad_type_none = 0,
-	_gamepad_type_standard,
-	_gamepad_type_alternate
-};
-
 /* The devices that came or went, as input_on_gamepad_change takes them: a bit for each port. */
 enum
 {

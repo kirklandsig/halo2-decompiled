@@ -18,7 +18,7 @@ void *c_profile_mode_list::get_item_data()
 // @retail 0x18f3c1
 void *c_profile_mode_list::get_items(long *count)
 {
-	*count = 4;
+	*count = k_profile_mode_row_count;
 	return profiles;
 }
 
@@ -49,9 +49,9 @@ c_profile_mode_list::c_profile_mode_list(word user_flags) : c_profile_selection_
 
 // @retail 0x18f4bb
 c_profile_mode_screen::c_profile_mode_screen(long channel, long window_slot, word user_flags) :
- c_screen_with_menu(0xa, channel, window_slot, user_flags, &menu),
- menu(user_flags),
- sign_in_online(false)
+	c_screen_with_menu(0xa, channel, window_slot, user_flags, &menu),
+	menu(user_flags),
+	sign_in_online(false)
 {
 }
 
@@ -62,9 +62,9 @@ c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 	c_profile_mode_screen *screen;
 	void *memory = user_interface_memory_allocate(sizeof(c_profile_mode_screen));
 	if (memory)
-	    screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+		screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 	else
-	    screen = 0;
+		screen = 0;
 	screen->is_heap_allocated = true;
 	screen->sign_in_online = false;
 	((c_ui_screen *)screen)->screen_queue_in_window(parameters);
@@ -78,9 +78,9 @@ c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *para
 	c_profile_mode_screen *screen;
 	void *memory = user_interface_memory_allocate(sizeof(c_profile_mode_screen));
 	if (memory)
-	    screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+		screen = ::new (memory) c_profile_mode_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 	else
-	    screen = 0;
+		screen = 0;
 	screen->is_heap_allocated = true;
 	screen->sign_in_online = true;
 	((c_ui_screen *)screen)->screen_queue_in_window(parameters);

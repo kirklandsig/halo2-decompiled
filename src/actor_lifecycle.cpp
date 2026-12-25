@@ -835,9 +835,6 @@ enum
 	k_shield_vitality = offsetof(s_character_vitality_settings, shield_vitality) / sizeof(real),
 	k_high_difficulty_body_vitality = offsetof(s_character_vitality_settings, high_difficulty_body_vitality) / sizeof(real),
 	k_high_difficulty_shield_vitality = offsetof(s_character_vitality_settings, high_difficulty_shield_vitality) / sizeof(real),
-	_campaign_modifier_double_vitality = 12,
-	_campaign_modifier_keep_grenades = 9,
-	_campaign_modifier_half_ammunition = 4,
 	k_draw_best_weapon = 1,
 	k_give_offhand_weapon = 5
 };
@@ -1475,7 +1472,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 			weapons[hand] = weapon;
 		}
 		// The campaign modifier can preserve grenades even when the AI has them disabled.
-		if (!campaign_modifier_is_active(_campaign_modifier_keep_grenades) &&
+		if (!campaign_modifier_is_active(_campaign_modifier_grenades_without_pause) &&
 			(!g_ai_shared_state->grenades_enabled || (grenade_options &&
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;

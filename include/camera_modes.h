@@ -4,6 +4,7 @@
 #define CAMERA_MODES_H
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "local_players.h"
 
 /* Parts of s_camera_mode_state that lie inside the update routine's own state or behind it. While the first is
    set the player's look input has no effect, and while the second is set player_control_build_action drops all
@@ -26,6 +27,16 @@ enum e_camera_control_mode
 	_camera_control_first_person  /* first person view, on a reset only */
 };
 
+/* What a player's unit does in a seat (s_camera_mode_state::seat_phase). Getting in and out count only for seats with a
+   camera of their own for it. */
+enum e_camera_seat_phase
+{
+	_camera_seat_phase_none = 0,
+	_camera_seat_phase_getting_in,
+	_camera_seat_phase_seated,
+	_camera_seat_phase_getting_out
+};
+
 /* mode_state_data is the first field of the update routine's own state, which each routine lays out in its
    way. */
 struct s_camera_mode_state
@@ -39,6 +50,7 @@ struct s_camera_mode_state
 	byte unknown18[0x58 - 0x18];
 	word seat_phase;
 	byte unknown5a[0x108 - 0x5a];
+	/* set with each new routine; nothing reads them */
 	byte flag108;
 	byte unknown109[3];
 	real value10c;
@@ -47,18 +59,18 @@ struct s_camera_mode_state
 
 struct s_camera_mode_globals
 {
-    union
-    {
-        dword data[0x143];
-        struct
-        {
-            real elapsed_seconds;
-            long mode;
-            bool reset_pending;
-            byte unknown9[3];
-            s_camera_mode_state entries[4];
-        };
-    };
+	union
+	{
+		dword data[0x143];
+		struct
+		{
+			real elapsed_seconds;
+			long mode;	/* an e_camera_control_mode */
+			bool reset_pending;
+			byte unknown9[3];
+			s_camera_mode_state entries[k_local_player_limit];
+		};
+	};
 };
 extern s_camera_mode_globals g_camera_modes;
 CHECK_SIZE(s_camera_mode_state, 0x140);
@@ -98,8 +110,8 @@ void __fastcall camera_start_fall_observer(long unit_index);
 void camera_modes_reset(void);
 
 /* Submits a command for each assigned local player. Only the first assigned slot sees a pending reset or
-   runs the scripted callback directly. A camera that sets no view leaves the last command with bit 0
-   cleared. */
+   runs the scripted callback directly. A camera that sets no view leaves the last command
+   without its flag for a view. */
 void __fastcall camera_modes_update(real elapsed);
 
 /* Gets where the camera of a unit is and which way it looks, for the view that suits the unit. Returns

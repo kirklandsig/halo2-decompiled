@@ -34,21 +34,23 @@ enum e_text_justification
 	_text_justification_center
 };
 
-/* Sets the whole style of the text that follows. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
-   shadow. */
+/* the flags of text_set_style: lines go on below at the edge of the bounds */
+enum { k_text_wraps_flag = 1 << 0 };
+
+/* Sets the whole style of the text that follows. Without a shadow color there is no shadow. */
 void __fastcall text_set_style(
 	long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color);
 
-/* Checks the first 0x7ff decoded characters with text_characters_are_ready. */
+/* Asks for the characters of the text that the font cache lacks, and returns whether it has them all. */
 bool __fastcall text_string_is_ready(word const *string, long font);
 
 /* Does the same as text_string_is_ready with the font of the text style. */
 bool __fastcall text_string_is_ready_as_styled(word const *string);
 
-/* Measures a string laid out in a rectangle, as text_measure_characters does: a gets the ink bounds and b
-   the place where the text ends. Only the first 0x7ff characters count. */
+/* Measures a string laid out in a rectangle: the rectangle around its characters, and one a pixel wide and as high as
+   the font at the place where the text ends. Only the first characters of a very long text count. */
 void __fastcall text_measure_string(
-	word const *text, short_rectangle2d const *bounds, short_rectangle2d *a, short_rectangle2d *b,
+	word const *text, short_rectangle2d const *bounds, short_rectangle2d *ink_bounds, short_rectangle2d *line_bounds,
 	real scale);
 
 #endif
