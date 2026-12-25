@@ -47,7 +47,7 @@
 #include "collision_queries.h"
 #include "scenery.h"
 #include "game_engine_shared_rules.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "object_base_type.h"
 #include "object_value_fades.h"
 #include "matrix_products.h"
@@ -176,7 +176,7 @@ void object_unlink_from_parent(long object_index)
 	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
 	s_object_view *object = header->object;
 	s_object_view *parent = OBJECT_GET(object->parent_index);
-	object_list_unlink((long *)((byte *)parent + 0x10), object_index);
+	object_sibling_list_unlink((long *)((byte *)parent + 0x10), object_index);
 	header->flags &= 0x7f;
 	object->parent_index = NONE;
 	*((char *)object + 0x18) = NONE;
@@ -427,7 +427,7 @@ struct s_object_list_view
 	short count;
 };
 
-struct s_object_list;
+struct s_object_globals;
 
 /* Makes an object without a parent active, so that it is updated, if it is in a cluster of the map. */
 // @retail 0xb7290
@@ -1008,7 +1008,7 @@ void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f 
 #include "object_iterator.h"
 #include "object_queries.h"
 #include <string.h>
-struct s_object_list;
+struct s_object_globals;
 
 // Makes all objects inactive and takes them out of the clusters before the structure is unloaded.
 // @retail 0xb6c50
@@ -1239,7 +1239,7 @@ void object_move_by_marker(long object_index, s_object_marker const *old_parent,
 #include "animation_state.h"
 #include "effects.h"
 // The last output receives the animation tag index when both tags exist.
-bool object_get_lightmap_models(long index, long *render_model, long *arg_0e6cbc_2);
+bool object_get_lightmap_models(long index, long *render_model, long *animation_index);
 void object_set_variant(long index, string_handle name);
 
 struct s_entity_info
@@ -1255,15 +1255,14 @@ struct s_entity_info
 	union
 	{
 		long identifier;
-		byte vehicle_data[0x20];
+		byte subtype_data[0x20];
 	};
 };
 #include "object_markers.h"
 struct s_scenario_object_placement;
 struct s_scenario_block;
 struct s_object_placement_data;
-struct s_effect_object_placement;
-bool simulation_object_can_create_here(s_effect_object_placement *data);
+bool simulation_object_can_create_here(s_object_placement_data *data);
 void __stdcall simulation_object_create_entities(long index);
 void simulation_object_delete_keep_entity(long index);
 
@@ -1280,7 +1279,7 @@ long object_create_from_scenario(s_scenario_object_placement const *datum, long 
     name = *(short *)(fields + 2);
     if (name != NONE && name >= 0 && name < 0x280 && g_object_indices_by_name[name] != NONE) goto done;
     if (!object_placement_build_from_scenario(palette, type, index, datum, enabled, (s_object_placement_data *)creation)) goto done;
-    if (test_placement && !simulation_object_can_create_here((s_effect_object_placement *)creation)) goto done;
+    if (test_placement && !simulation_object_can_create_here((s_object_placement_data *)creation)) goto done;
     result = object_new_from_placement(creation);
     if (result != NONE)
     {
@@ -1573,9 +1572,9 @@ void __stdcall object_create_variant_objects(long index)
         long child = object_new_from_placement(creation);
         if (child != NONE)
         {
-            byte *local_f86fb0_2 = (byte *)OBJECT_GET(child);
+            byte *child_object = (byte *)OBJECT_GET(child);
             object_attach_by_markers(index, *(long *)attachment, child, *(long *)(attachment + 4));
-            *(dword *)(local_f86fb0_2 + 4) |= 0x4000000;
+            *(dword *)(child_object + 4) |= 0x4000000;
         }
     }
 }

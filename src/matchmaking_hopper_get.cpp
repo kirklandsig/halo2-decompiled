@@ -5,9 +5,9 @@
 #include "matchmaking_hopper.h"
 
 // @retail 0x192e60
-s_surface_description *matchmaking_hopper_get(long index)
+s_matchmaking_hopper *matchmaking_hopper_get(long index)
 {
-	s_surface_description *result = NULL;
+	s_matchmaking_hopper *result = NULL;
 
 	if (matchmaking_hopper_valid(index))
 	{

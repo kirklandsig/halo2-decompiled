@@ -29,7 +29,7 @@
    session manager updates (simulation_update 0x680f0, network_session_manager_update
    0x59940), and the gateway's send (network_send_frame_updates 0x8dfc0).
 
-   The host hosts with network_session_manager_host_online 0x591f0 (a
+   The host hosts with network_session_manager_host_system_link 0x591f0 (a
    networked session, type 1), which the game calls to host a system link
    game; its summary is what network_session_build_browser_summary 0x64d70 makes of the session.
    The client starts the system link list as the system link screen does
@@ -39,7 +39,7 @@
    game's own code sends the query to 255.255.255.255:1001
    (system_link_search_update), the host's handler answers it by broadcast with its
    summary (network_message_handler_answer_search 0x93fa0), and the client's handler keeps the
-   answer (network_message_handler_handle_session_query 0x940b0,
+   answer (network_message_handler_handle_search_reply 0x940b0,
    system_link_search_store_reply 0xb2fc0).
 
    With "join" both copies go on: the client joins the session it found
@@ -55,7 +55,7 @@
    eight do-nothing slots for each connection's own client, when the game
    source gave its class, c_link_connection_own_client, the eight slots of retail's table
    at 0x450d40; and one for the streams' message types, when the game
-   source's network_stream_allocate 0x82150 began storing the address of
+   source's network_message_stream_allocate 0x82150 began storing the address of
    g_network_runtime_objects.collection, where it stored retail's own address of that
    object, 0x528588; join mode now checks each stream it hands out names
    the object):
@@ -115,7 +115,7 @@ void network_update_services(void);
 void simulation_update(void);
 void network_session_manager_update(void);
 void network_send_frame_updates(void);
-bool network_session_manager_host_online(void);
+bool network_session_manager_host_system_link(void);
 bool network_session_manager_get_hosted_session(c_network_game_session **session);
 bool __stdcall network_session_build_browser_summary(s_session_browser_summary *output);
 void __stdcall user_interface_memory_pool_create(long stage);
@@ -215,7 +215,7 @@ static void stand_in_memory_stage(void)
 		who, g_link_connection_capacity);
 }
 
-/* the streams' message types: network_stream_allocate 0x82150 stores the
+/* the streams' message types: network_message_stream_allocate 0x82150 stores the
    address of g_network_runtime_objects.collection in each stream it hands out (active).
    Each frame of join mode looks at the active streams; the most active at
    once and the frames that found one naming anything else (the first is
@@ -228,7 +228,7 @@ static void look_at_streams(void)
 	long active = 0, other = 0;
 	for (long i = 0; i < g_link_connection_capacity; i++)
 	{
-		s_network_stream_header *stream = network_stream_get(i);
+		s_network_stream_header *stream = network_message_stream_get(i);
 		if (!stream->active)
 			continue;
 		active++;
@@ -251,7 +251,7 @@ static void check_streams(void)
 	printf("%sthe join's streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
 		streams_active_most, streams_other_frames);
 	check(streams_active_most > 0 && streams_other_frames == 0,
-		"each stream network_stream_allocate 0x82150 hands out in the join names the message types g_network_runtime_objects.collection by its address");
+		"each stream network_message_stream_allocate 0x82150 hands out in the join names the message types g_network_runtime_objects.collection by its address");
 }
 
 static void start_up(void)
@@ -310,7 +310,7 @@ static int host(const char *directory)
 	who = join_mode ? "(host, join) " : "(host) ";
 	start_up();
 	frames(100);
-	check(network_session_manager_host_online(), "network_session_manager_host_online 0x591f0 hosts a session");
+	check(network_session_manager_host_system_link(), "network_session_manager_host_system_link 0x591f0 hosts a session");
 	bool ready = false;
 	for (int i = 0; i < 120 && !ready; i++)
 	{
@@ -444,7 +444,7 @@ static void join(long index, const test_summary *hosted, const char *directory)
 	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
 	check(session->state == 3 && memcmp(&session->session_id_low, &hosted->id, sizeof(hosted->id)) == 0,
 		"the client's session is the host's (its id) and live (state 3)");
-	check(session->member_count == 2 && session->current_member == 1, "with two members, the client the second");
+	check(session->member_count == 2 && session->local_member_index == 1, "with two members, the client the second");
 	frames(2000);
 	check(session->state == 3 && session->member_count == 2, "and it stays so for 2 s (the link connection holds)");
 	check_streams();

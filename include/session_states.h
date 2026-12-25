@@ -10,6 +10,8 @@
 
 /* Each state points to its owner at offset 8. The owner keeps the party in session_a,
    the match in session_b and the session being joined in session_c. */
+/* Session state tracks the link (3 peer, 5 host), session_mode tracks play (1 lobby, 4 game,
+   6 to 13 matchmaking, 15 to 18 joining) and owner mode selects manager state 0 through 9. */
 struct s_session_owner
 {
 	void session_owner_initialize(long out_of_band_sender, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b, void *unknown3c);
@@ -20,9 +22,9 @@ struct s_session_owner
 	c_network_game_session *session_b;
 	class c_session_client *client;
 	byte unknown40[0x4a - 0x40];
-	byte failed;       /* A state change is pending. */
+	byte state_change_pending;
 	byte unknown4b;
-	long error_code;   /* This is the requested state index. */
+	long requested_state;
 	long data_size;
 	long data[1];      /* The new state receives data_size bytes on entry. */
 };
@@ -71,16 +73,6 @@ public:
 	long request_count;
 };
 
-/* After a match the party host combines the details from network_session_get_key with the
-   match host's address. It updates the party only when the stored copy differs or is missing. */
-struct s_session_snapshot
-{
-	long uses_lan_transport;
-	byte session_id[8];
-	byte session_key[0x10];
-	dword words[9];
-	long network_mode;
-};
 
 /* The virtual tables start at 0x450990. Slots 0 through 3 update, enter, leave and name the state.
    When update returns true, session_owner_update runs another step immediately. */
@@ -308,8 +300,8 @@ static inline bool session_state_is_live(c_network_game_session *s)
 }
 
 /* The host's roster is available only in a live session with a summary. Otherwise this returns null.
-   matchmaking_update_gathering calls c_network_game_session::get_data_4a00 for the same lookup. */
-static inline byte *session_get_data_4a00(c_network_game_session *s)
+   matchmaking_update_gathering calls c_network_game_session::get_roster_summary for the same lookup. */
+static inline byte *session_get_roster_summary(c_network_game_session *s)
 {
 	byte *result = 0;
 

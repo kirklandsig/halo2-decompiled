@@ -8,18 +8,18 @@
 #include "texture_cache_memory_source.h"
 #include "texture_cache_bitmaps.h"
 
-c_resource_lock g_texture_cache_memory_source;
+c_texture_cache_memory_source g_texture_cache_memory_source;
 
-// Borrows handle bytes and returns the address or 0. Only after 30 cache updates does a failed attempt
+// Returns the address of the borrowed block or zero. Only after 30 cache updates does a failed attempt
 // check whether 0.1 seconds have passed since the first attempt.
 // @retail 0x18f260
-long c_resource_lock::method0(long handle)
+long c_texture_cache_memory_source::allocate(long size)
 {
-	return texture_cache_borrow_with_timeout(handle, 0, this->key.a, this->key.b, 30, 0.1f);
+	return texture_cache_borrow_with_timeout(size, 0, this->callbacks.update, this->callbacks.release, 30, 0.1f);
 }
 
 // @retail 0x18f350
-void c_resource_lock::method1(long block)
+void c_texture_cache_memory_source::deallocate(long address)
 {
-	texture_cache_take_back_block(block);
+	texture_cache_take_back_block(address);
 }

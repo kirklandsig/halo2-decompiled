@@ -124,11 +124,11 @@ static inline void view_send_message(c_simulation_view *view, long message_type,
 // Tells whether the game results must wait. Against its name it is true when the view has no channel or the
 // connection has too little room for the message.
 // @retail 0x859b0
-bool c_simulation_view::channel_ready(void)
+bool c_simulation_view::channel_is_backed_up(void)
 {
 	bool result;
 	if (channel_index != NONE)
-		result = network_observer_channel_ready(observer, 3, channel_index, 0x2b);
+		result = network_observer_channel_must_wait(observer, 3, channel_index, 0x2b);
 	else
 		result = true;
 	return result;
@@ -432,7 +432,7 @@ bool c_simulation_view::handle_establishment(long new_state, long new_id)
 
 // Notes whether the client of this view holds up the game. One that does so for 2 seconds fails.
 // @retail 0x86140
-void c_simulation_view::set_unknown88(bool value)
+void c_simulation_view::set_stalling(bool value)
 {
 	if (value && !is_stalling)
 		stall_start_time = view_time_get();
@@ -445,11 +445,11 @@ void c_simulation_view::set_unknown88(bool value)
 // tick b may repeat but cannot go backwards, and b must precede the world's next tick.
 // Valid input is accepted but discarded outside connection state 4.
 // @retail 0x85f50
-bool c_simulation_view::handle_player_update(bool failed, long a, long b, dword controller_mask, const s_simulation_player_state *states)
+bool c_simulation_view::handle_player_update(bool is_out_of_sync, long a, long b, dword controller_mask, const s_simulation_player_state *states)
 {
 	bool result = false;
 
-	if (failed)
+	if (is_out_of_sync)
 	{
 		fail(2);
 		result = true;
@@ -476,7 +476,7 @@ bool c_simulation_view::has_pending_entity(void)
 
 	if (data->can_send_entities)
 	{
-		s_simulation_entity_database *database = &world->distribution->replicated_entries;
+		c_simulation_entity_database *database = &world->distribution->replicated_entries;
 		long handle = NONE;
 
 		do
@@ -484,8 +484,8 @@ bool c_simulation_view::has_pending_entity(void)
 			handle = replication_entity_next_uncreated(handle, (c_replication_entity_channel *)data->handles);
 			if (handle == NONE)
 				break;
-			s_simulation_entity *entity = &database->entities[handle & 0x3ff];
-			if (database->definitions->definitions[entity->type]->v6(entity))
+			s_simulation_entity *entity = &database->entries[handle & 0x3ff];
+			if (database->handlers->handlers[entity->handler_index]->v6(entity))
 				result = true;
 		} while (!result);
 	}
@@ -512,26 +512,26 @@ check_entities:
 }
 
 /* the game results message (type 0x2b): what changed since the last one, with a running number */
-struct s_simulation_input_update_message
+struct s_simulation_results_update_message
 {
 	long id;
 	long sequence;
-	s_input_update update;
+	s_game_results_update update;
 };
 
 /* the game results (game_results_record_and_updates.cpp) */
-void game_results_take_snapshot(s_input_record *record);
+void game_results_take_snapshot(s_game_results_snapshot *record);
 
 // Sends the game results that have changed since the last message and remembers what was sent. After the
 // final results nothing more is sent.
 // @retail 0x86c50
 void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 {
-	s_input_record record;
+	s_game_results_snapshot record;
 	game_results_take_snapshot(&record);
 	if (memcmp(&record, &baseline->state, sizeof(record)) != 0 && !baseline->state.is_final)
 	{
-		s_simulation_input_update_message message;
+		s_simulation_results_update_message message;
 		memset(&message, 0, sizeof(message));
 		message.id = baseline->view->state_id;
 		message.sequence = baseline->sequence;
@@ -553,7 +553,7 @@ void simulation_view_baseline_update(s_simulation_view_baseline *baseline)
 		if (baseline->time == NONE || !baseline->state.is_final && g_game_results.final || network_clock_elapsed(baseline->time) > g_network_configuration.results_update_time)
 		{
 			c_simulation_view *view = baseline->view;
-			if (!view->channel_ready())
+			if (!view->channel_is_backed_up())
 			{
 				simulation_view_baseline_send(baseline);
 			}
@@ -586,13 +586,12 @@ void c_simulation_view::update_baseline(void)
 	}
 }
 
-/* the message with the input of a client's players (type 0x28); buffering tells that the client is out of
-   step */
+/* Message 0x28 carries player input and the client world synchronization status. */
 struct s_simulation_player_update_message
 {
 	long sequence;
 	long last_update_number;
-	bool buffering;
+	bool is_out_of_sync;
 	byte unknown09[3];
 	dword controller_mask;
 	s_simulation_player_state states[4];
@@ -609,10 +608,10 @@ void c_simulation_view::send_player_update(dword controller_mask, const s_simula
 		memset(&message, 0, sizeof(message));
 		message.sequence = next_action_sequence++;
 		message.last_update_number = world->expected_tick_sequence - 1;
-		bool buffering = false;
+		bool is_out_of_sync = false;
 		if (world->state == 3 || world->state == 5)
-			buffering = world->is_out_of_sync;
-		message.buffering = buffering;
+			is_out_of_sync = world->is_out_of_sync;
+		message.is_out_of_sync = is_out_of_sync;
 		message.controller_mask = controller_mask;
 		for (long i = 0; i < 4; i++)
 		{
@@ -696,13 +695,13 @@ bool c_simulation_view::join_data_receive(long offset, const void *data, long si
 }
 
 /* the game results (game_results_record_and_updates.cpp) */
-void game_results_apply_update(s_input_record *record, s_input_update *update);
+void game_results_apply_update(s_game_results_snapshot *record, s_game_results_update *update);
 
 /* Ignores older view ids successfully and rejects newer ones. While receiving results for this view,
    sequence zero always starts a new sequence. Any other unexpected number marks the results stale
    and causes the view to fail on its next baseline check. */
 // @retail 0x85e70
-bool c_simulation_view::baseline_update(long id, long sequence, const s_input_update *update)
+bool c_simulation_view::baseline_update(long id, long sequence, const s_game_results_update *update)
 {
 	bool result = false;
 	if (id == state_id)
@@ -716,7 +715,7 @@ bool c_simulation_view::baseline_update(long id, long sequence, const s_input_up
 			}
 			else
 			{
-				game_results_apply_update(&baseline->state, (s_input_update *)update);
+				game_results_apply_update(&baseline->state, (s_game_results_update *)update);
 				game_results_load_snapshot(&baseline->state);
 				baseline->sequence = sequence + 1;
 				result = true;
@@ -782,7 +781,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
   ((c_replication_view_storage *)view->data)->source.world = (s_replication_relevance_view *)view;
   ((c_replication_view_storage *)view->data)->aggregate.source = &((c_replication_view_storage *)view->data)->source;
   c_replication_event_channel *sender = &((c_replication_view_storage *)view->data)->sender;
-  sender->player = view->world_index;
+  sender->view_index = view->world_index;
   sender->requests = 0;
   sender->request_count = 0;
   sender->is_initialized = 1;
@@ -1018,7 +1017,7 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
  {
   s_link_connection *connection = link_connection_get(view->connection_index);
   if (connection->state != 5 || !(connection->flags & 0x10)) break;
-  s_network_stream_header *stream = network_stream_get(connection->stream_index);
+  s_network_stream_header *stream = network_message_stream_get(connection->message_stream_index);
   long occupied = stream->window.next - stream->window.end;
   if ((512 - occupied) * 32 < 0x600) break;
   view_buffer_read(view, sizeof(header), &header);

@@ -23,12 +23,10 @@
 
 // @flags /O2 /Ob1 /Gr
 
-class c_location_record
+class c_location_record : public s_saved_game_file_location
 {
 public:
 	c_location_record();
-	char path[0x14];
-	word name[0x16];
 };
 
 struct s_location_record_table
@@ -40,8 +38,8 @@ struct s_location_record_table
 // @retail 0x215b40
 c_location_record::c_location_record()
 {
-	path[0] = 0;
 	name[0] = 0;
+	display_name[0] = 0;
 }
 
 // Checks whether a nonempty proposed name differs from the stored display name.
@@ -49,16 +47,12 @@ c_location_record::c_location_record()
 bool saved_game_has_name_change(long file_index, word const *name)
 {
 	bool result = false;
-	struct
-	{
-		char path[0x14];
-		word name[0x16];
-	} location;
-	location.path[0] = 0;
+	s_saved_game_file_location location;
 	location.name[0] = 0;
+	location.display_name[0] = 0;
 	if (saved_game_file_get_location(file_index, &location) && name && name[0])
 	{
-		if (wcsncmp(location.name, name, 0x80))
+		if (wcsncmp(location.display_name, name, 0x80))
 			result = true;
 	}
 	return result;
@@ -183,16 +177,12 @@ word *saved_game_copy_file_title(long file_index, word *name)
 	}
 	else
 	{
-		struct
-		{
-			char path[0x14];
-			word name[0x16];
-		} location;
-		location.path[0] = 0;
+		s_saved_game_file_location location;
 		location.name[0] = 0;
+		location.display_name[0] = 0;
 		if (saved_game_file_get_location(file_index, &location))
 		{
-			return copy_location_name(result, location.name);
+			return copy_location_name(result, location.display_name);
 		}
 	}
 	return result;
@@ -517,17 +507,13 @@ bool saved_game_get_directory(long file_index, char *path)
     bool result = false;
     if (!((bool)(((dword)file_index >> 21) & 1)))
     {
-        struct
-        {
-            char path[0x14];
-            word name[0x16];
-        } location;
-        location.path[0] = 0;
+        s_saved_game_file_location location;
         location.name[0] = 0;
+        location.display_name[0] = 0;
         async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
         if (saved_game_file_get_location(file_index, &location))
         {
-            strncpy(path, location.path, 0x100);
+            strncpy(path, location.name, 0x100);
             path[0xff] = 0;
             result = true;
         }
@@ -693,12 +679,11 @@ bool game_variant_store(s_game_variant *variant, long file_index)
         // The union is written this way to match the original's code.
         union
         {
-            s_game_variant motion_sample;
+            s_game_variant variant;
             unsigned __int64 field_8[0x130 / 8];
         } copy;
-        copy.motion_sample = *variant;
-        // Despite its name, saved_game_file_read_synchronous waits for a write.
-        success = saved_game_file_read_synchronous(*selected_file, &copy.motion_sample, sizeof(copy), variant->name);
+        copy.variant = *variant;
+        success = saved_game_file_write_synchronous(*selected_file, &copy.variant, sizeof(copy), variant->name);
     }
     return success;
 }

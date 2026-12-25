@@ -840,7 +840,7 @@ Callers: `0xbf380`.
   reached its `+0x20`; at level 2 only when it is active (header flag `0x01`);
   and at any level but 0 only when `0xbba80` is false. `0xbba80` is the caller
   of the first part's `0xb8a80` and `object_cluster_walk_advance`. The deletion is
-  `object_list_update(object, false, NONE)`, `0xb83b0(object, true)` and
+  `object_garbage_update(object, false, NONE)`, `0xb83b0(object, true)` and
   `0xb8460(object, true)`. It returns whether it deleted, and sets `again`
   while indices remain.
 - `0xbf360` calls `loop_compact` on `g_object_memory` and returns 0.

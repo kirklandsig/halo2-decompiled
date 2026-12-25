@@ -365,12 +365,12 @@ def scripts_never_choose_the_campaign():
                 assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
     # the focus itself: the menu's five entries wrap, a choice
     # is kept in the current preferences by c_main_menu_list::handle_item and
-    # the menu selects it when it shows again (c_main_menu_screen::v19), so
+    # the menu selects it when it shows again (c_main_menu_screen::on_loaded), so
     # after B back from the settings the focus is on the settings, not on
     # the campaign: no A or start may come with the focus on entry 0
     with open(os.path.join(ROOT, "src", "main_menu.cpp")) as f:
         source = f.read()
-    again = source[source.index("void c_main_menu_screen::v19()"):]
+    again = source[source.index("void c_main_menu_screen::on_loaded()"):]
     again = again[:again.index("\n}")]
     last_item = "global_preferences_globals.current.last_main_menu_item"
     assert f"list.select_item((short){last_item});" in again, again
@@ -398,7 +398,7 @@ def lobby_problems(steps, game_start=False):
     (line, why). A lobby (screen 0xe) opens with its first entry, the
     game's start, focused. Its two entries are buttons side by side
     (c_session_lobby_screen::handle_lobby_choice: entry 0 starts the
-    countdown, entry 1 opens the squad settings; c_menu_push_button::v10 moves
+    countdown, entry 1 opens the squad settings; c_menu_push_button::handle_event moves
     the focus with up and down only when the definition allows it, and
     here a down does not move), so A or
     start there comes only right after one d-pad right on the freshly
@@ -408,7 +408,7 @@ def lobby_problems(steps, game_start=False):
     or a game type's variant picked closed them (the same),
     and never after B closed them (focus not read). X on the lobby is
     refused wherever its focus is: it sets the session's countdown
-    (c_session_lobby_screen::v10, session_lobby_interrupt_countdown:
+    (c_session_lobby_screen::handle_event, session_lobby_interrupt_countdown:
     network_session_interface_start_countdown; for the host with its start
     word false, which stops a running one), which no script
     needs. The squad settings (0x17) list a custom
@@ -419,7 +419,7 @@ def lobby_problems(steps, game_start=False):
     (lists may wrap round).
 
     Another gamepad: the lobby takes the A of a controller that
-    is not signed in as its sign-in (c_session_lobby_screen::v10 opens its
+    is not signed in as its sign-in (c_session_lobby_screen::handle_event opens its
     profile choice, player_slot_open_profile_screen; the lobby's list starts nothing for a
     controller not signed in, handle_lobby_choice), so a second pad's A or
     start there is allowed while that pad is signed out and changes nothing
@@ -497,7 +497,7 @@ def lobby_problems(steps, game_start=False):
                 lobby = "not known"
         elif screen == 0xde and button == "b-button" and squad_downs is not None:
             # B on the lobby's game options opens the squad settings afresh
-            # (c_variant_category_options_screen::v10: squad_settings_screen_load), focus on the first
+            # (c_variant_category_options_screen::handle_event: squad_settings_screen_load), focus on the first
             squad_downs = 0
         elif screen == 0xce and button == "a-button" and squad_downs is not None:
             # a map picked closes the maps and the squad settings back to
@@ -1021,7 +1021,7 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
     with open(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp")) as f:
         source = f.read()
     m = re.search(r"\nbool __stdcall network_session_handle_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and "member_index == session->leader_index && member_index != session->current_member" in m.group(1), \
+    assert m and "member_index == session->leader_index && member_index != session->local_member_index" in m.group(1), \
         "the host does not take the hand-over request from the leader alone"
     m = re.search(r"\nbool __stdcall network_session_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
     assert m and m.group(1).find("session->leader_index = member_index;") < m.group(1).find(
@@ -1183,8 +1183,8 @@ def second_games_from_one_lobby():
     with open(os.path.join(ROOT, "src", "postgame_statistics.cpp")) as f:
         source = f.read()
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and "bool leaving = network_session_manager_is_leader();" in m.group(1) and re.search(
-        r"else if \(leaving\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*else\s*\{\s*dialog_choice_show\(3, 0x98,", m.group(1)), \
+    assert m and "bool is_leader = network_session_manager_is_leader();" in m.group(1) and re.search(
+        r"else if \(is_leader\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*else\s*\{\s*dialog_choice_show\(3, 0x98,", m.group(1)), \
         "the post-game statistics' B is not the leader's way back alone"
     with open(os.path.join(ROOT, "src", "session_lobby.cpp")) as f:
         source = f.read()
@@ -3178,8 +3178,8 @@ def session_player_records_in_the_consoles_layout():
              "typedef char r9[(offsetof(s_player_properties, team) == 0x%x) ? 1 : -1];" % menus.PROPERTIES_TEAM,
              "typedef char ra[(offsetof(s_player_properties, handicap) == 0x%x) ? 1 : -1];" %
              menus.PROPERTIES_HANDICAP,
-             "typedef char rb[(offsetof(c_network_game_session, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
-             "typedef char rc[(offsetof(c_network_game_session, current_member) == 0x%x) ? 1 : -1];" %
+             "typedef char rb[(offsetof(c_network_game_session, host_member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
+             "typedef char rc[(offsetof(c_network_game_session, local_member_index) == 0x%x) ? 1 : -1];" %
              menus.SESSION_OWN_MEMBER,
              "typedef char rf[(offsetof(c_network_game_session, leader_index) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
              # the variant the settings edit, in the window manager
@@ -3205,7 +3205,7 @@ def session_player_records_in_the_consoles_layout():
     with open(os.path.join(ROOT, "src", "network_session_leader_query.cpp")) as f:
         leader = f.read()
     end_game = leader[leader.index("network_session_is_led_locally("):]
-    assert "session->current_member == session->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "session->local_member_index == session->leader_index" in end_game[:end_game.index("\n}")], end_game[:400]
     assert "if (session->leader_index == member_index)\n\t\tsession->leader_index = 0;" in session
     asked = session[session.index("bool network_session_player_set_properties("):]
     asked = asked[:asked.index("\n}")]
@@ -3216,16 +3216,16 @@ def session_player_records_in_the_consoles_layout():
         "requested_properties" not in set_, set_
     # this copy's member and the host's (the field names read the other way
     # round): a
-    # copy adds its own players on current_member, sends its leave to
-    # member_index, and a copy that takes the session over keeps
-    # member_index as the previous host and sets it to its own member
-    assert "network_session_add_local_player(session, session->current_member, slot, identity);" in session
-    assert ("network_session_send_to_member(session, session->member_index, 2, "
+    # copy adds its own players on local_member_index, sends its leave to
+    # host_member_index, and a copy that takes the session over keeps
+    # host_member_index as the previous host and sets it to its own member
+    assert "network_session_add_local_player(session, session->local_member_index, slot, identity);" in session
+    assert ("network_session_send_to_member(session, session->host_member_index, 2, "
             "_network_message_type_leave_session,") in session
     took = session[session.index("void __stdcall network_session_become_host("):]
     took = took[:took.index("\n}")]
-    assert "long previous_host = session->member_index;" in took and \
-        "session->member_index = session->current_member;" in took, took
+    assert "long previous_host = session->host_member_index;" in took and \
+        "session->host_member_index = session->local_member_index;" in took, took
     # the slot's handicap and team go into the record the player's copy sends
     with open(os.path.join(ROOT, "src", "player_slot_state.cpp")) as f:
         record = f.read()
@@ -6477,9 +6477,9 @@ def the_games_readings_are_where_the_source_keeps_them():
         "hill_and_territories": [("offsetof(s_territories_state, neutralization_ticks)", g.TERRITORIES_AT), ("offsetof(s_territories_state, territory_count)", g.TERRITORIES_AT + 4)],
         "game_engine_shared_rules": [("offsetof(s_multiplayer_globals_data, paired_pickups)", g.EXTRAS[0]),
                            ("offsetof(s_multiplayer_globals_data, individual_pickup_references)", g.EXTRAS[1])],
-        "new_hud_state_and_layouts": [("sizeof(s_new_hud_drawn_status)", g.HUD_SIZE)],
-        "game_engine_team_lookup": [("offsetof(s_team_globals, team_count)", g.THINGS), ("offsetof(s_team_globals, teams)", g.THINGS + 4),
-                           ("sizeof(s_team_entry)", g.THING_SIZE)],
+        "new_hud_state_and_layouts": [("sizeof(s_hud_player_status)", g.HUD_SIZE)],
+        "game_engine_team_lookup": [("offsetof(s_team_globals, object_count)", g.THINGS), ("offsetof(s_team_globals, objects)", g.THINGS + 4),
+                           ("sizeof(s_game_engine_object_entry)", g.THING_SIZE)],
         "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", g.LINE_AT), ("offsetof(s_draw_string_globals, color)", 16),
                            ("offsetof(s_draw_string_globals, justification)", 12), ("offsetof(s_draw_string_globals, shadow)", g.TEXT_SIZE)],
         "weapons": [("offsetof(s_weapon, magazines) + 6", g.ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
@@ -7266,7 +7266,7 @@ def the_vehicle_steps_judge_a_made_up_level():
     assert [w.split(",")[0] for w in m.wrongs(results)] == ["the driver's seat"] and "0 tries" in str(results), (ticks, results)
     with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         code = f.read()
-    code = code[code.index("static inline bool game_engine_respawn_flag()"):][:500]
+    code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]
     assert code.index("mode == 1 || mode == 9") < code.index("!g_current_game_options->flags22c_bits.bit4") < code.index("mode == 3") < \
         code.index("!g_current_game_options->flags22c_bits.bit0")
     assert [m.FIELDS[g.RIDES[e]][2] for e in (g.CTF, g.ASSAULT, g.ODDBALL)] == [4, 4, 0]
@@ -7282,8 +7282,8 @@ def a_shot_goes_by_who_fires_it_and_who_takes_it():
         game = PlayedGame(engine, {})
         game.put(game.player(0) + g.PLAYER_INSIDE, "<h", inside), game.put(game.ENGINE + g.OWN_AT, "<H", ones)
         assert g.trait_of(g.read(game, game.names.get), 0) == wants, (engine, inside, ones)
-    for path, name, names in (("hill_and_territories.cpp", "bool c_hill_game_engine::v5(", {2: "grants_combat_trait", 3: "bit3", 1: "bit4"}),
-                              ("juggernaut.cpp", "bool c_juggernaut_engine::v5(", {1: "grants_combat_trait", 2: "bit4", 3: "juggernaut_resists_damage"})):
+    for path, name, names in (("hill_and_territories.cpp", "bool c_hill_game_engine::player_has_bonus(", {2: "grants_combat_trait", 3: "bit3", 1: "bit4"}),
+                              ("juggernaut.cpp", "bool c_juggernaut_engine::player_has_bonus(", {1: "grants_combat_trait", 2: "bit4", 3: "juggernaut_resists_damage"})):
         with open(os.path.join(ROOT, "src", path)) as f:
             code = f.read()
         code = code[code.index(name):][:800]
@@ -7437,7 +7437,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
     with open(os.path.join(ROOT, "include", "globals.h")) as f:
-        assert "CHECK_OFFSET(s_mp_globals, scores, 0x%x);" % g.SCORE_TABLE in f.read()
+        assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % g.SCORE_TABLE in f.read()
     assert (g.SCORES - g.SCORE_TABLE, g.SCORES + g.WINS - g.SCORE_TABLE) == (2 * 2, 9 * 2)      # (the criteria's words 2 and 9)
     even, dead = [0] * g.SCORE_WORDS, [0] * g.SCORE_WORDS
     dead[5] = 1
@@ -7577,13 +7577,13 @@ def a_program_that_stops_ends_its_path():
 
 @check
 def who_carries_a_thing_is_held_to_the_types_settings():
-    """The carriers' settings against the source (the speeds of the two types' v41, what the two v5 answer to), and
+    """The carriers' settings against the source (get_player_speed_multiplier and player_has_bonus), and
     {game takes N} on a made-up level: the player goes to the ball, picks it up and keeps it."""
     g, m = playing, measuring
     bits = {}
     for engines, name, own in (((g.CTF, g.ASSAULT), "ctf_assault", "c_game_engine_markers"), ((g.ODDBALL,), "team_ball_scoring", "c_ball_possession_engine")):
         with open(os.path.join(ROOT, "src", name + ".cpp")) as f:
-            body = f.read().split("bool %s::v5(" % own)[1].split("\n}")[0]
+            body = f.read().split("bool %s::player_has_bonus(" % own)[1].split("\n}")[0]
         asks = dict((int(kind), what) for kind, what in re.findall(r"type == (\d)\)\s*result = ([^;]*);", body))
         declared = "src/ctf_assault.cpp" if name == "ctf_assault" else "include/globals.h"
         bits.update((e, tuple(bit_place(declared, re.search(r"(\w+)$", asks[kind]).group(1)) for kind in (1, 3))) for e in engines)
@@ -7591,7 +7591,7 @@ def who_carries_a_thing_is_held_to_the_types_settings():
     for engine, (speed, hides, harm, takes) in g.CARRIERS.items():
         assert (m.FIELDS[hides], m.FIELDS[takes]) == (("bit", 0xf0, bits[engine][0]), ("bit", 0xf0, bits[engine][1])), engine
         assert {speed, hides, harm, takes} <= set(m.OFFERED[engine]), engine
-    for name, way in (("game_engine_defaults", "c_ball_possession_engine::v41("), ("ctf_assault", "c_game_engine_markers::v41(")):
+    for name, way in (("game_engine_defaults", "c_ball_possession_engine::get_player_speed_multiplier("), ("ctf_assault", "c_game_engine_markers::get_player_speed_multiplier(")):
         with open(os.path.join(ROOT, "src", name + ".cpp")) as f:
             body = f.read().split(way)[1].split("\n}")[0]
         assert [float(x) for x in re.findall(r"result = ([\d.]+)f;", body)] == [1.0] + [g.CARRIER_SPEEDS[n] for n in (1, 2, 0)], way

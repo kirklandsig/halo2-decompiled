@@ -32,7 +32,7 @@ void __fastcall network_session_disconnect(c_network_game_session *session, long
 void __fastcall network_session_clear_peer(c_network_game_session *session, long peer_index);
 
 /* A change of connection clears local player refusals and lets the next clock request go out at once. */
-void __fastcall network_session_reset_7620(c_network_game_session *session);
+void __fastcall network_session_reset_refusals_and_clock(c_network_game_session *session);
 
 /* The first proposal names this machine as host and puts it in slot zero of its own map. The local_member
    field identifies the previous host so peers can recognize the same election. */

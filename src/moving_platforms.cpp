@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "matrix_products.h"
 #include "vector_products.h"
 #include "normalize3d.h"

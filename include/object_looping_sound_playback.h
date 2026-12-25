@@ -13,11 +13,11 @@ long __fastcall sound_impulse_slot_acquire(long tag_index);
 long __fastcall sound_impulse_permutation_time_left(long tag_index);
 
 /* Returns the game ticks left of an interval that began when the sound was started, or 0 when it is over.
-   The interval is given in thirtieths of a second, despite the parameter's name. */
-long __fastcall sound_impulse_get_remaining_ticks(long datum_index, long seconds);
+   The interval is given in thirtieths of a second. */
+long __fastcall sound_impulse_get_remaining_ticks(long tag_index, long duration_in_thirtieths);
 
 /* Fades out the sound with this tag that a slot plays, and frees the slot. */
-void __fastcall sound_impulse_slot_fade_and_release(long datum_index);
+void __fastcall sound_impulse_slot_fade_and_release(long tag_index);
 
 /* Requests a stop for an explicitly controlled loop and returns a pointer to its flags. */
 word *__fastcall object_looping_sound_request_stop(long datum_index);

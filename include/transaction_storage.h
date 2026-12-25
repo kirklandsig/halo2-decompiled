@@ -11,7 +11,7 @@ struct s_upload_file_ab;
    http_upload_build_headers builds the text around the data. http_upload_read_next copies the header,
    part, data and ending in order. position counts bytes requested so far, even on a failed file read.
    path is the path on the server and extra_headers supplies additional header lines. */
-struct s_upload_ab
+struct s_http_upload
 {
     long kind;
     char path[0x80];
@@ -32,13 +32,13 @@ struct s_upload_ab
 
 struct s_transaction_storage
 {
-    s_upload_ab state;
+    s_http_upload state;
 };
 
 /* The upload of game results in progress. It lies inside the upload connection, from offset 0x30 on:
    online_result_upload_start fills it in there and the connection sends it from there. */
-struct s_http_connection_ab;
-extern s_http_connection_ab g_online_result_upload_connection;
+struct s_http_connection;
+extern s_http_connection g_online_result_upload_connection;
 CHECK_OFFSET(s_transaction_storage, state.kind, 0x0);
 CHECK_OFFSET(s_transaction_storage, state.content_type, 0x610);
 CHECK_OFFSET(s_transaction_storage, state.memory, 0x934);

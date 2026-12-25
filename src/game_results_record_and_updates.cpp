@@ -1,12 +1,11 @@
 // @flags /O2 /Ob1 /Gr
 /* The results of a multiplayer game: starting them, keeping them up to date and closing them, and the
-   updates in which the host sends the changes to the other machines. In the types used here a device is the
-   record of a player, an entry that of a team, and a group holds the counters of a player. */
+   updates in which the host sends the changes to the other machines. */
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "bitstream.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 #include <string.h>
 #include <time.h>
 #include "game_results_record_and_updates.h"
@@ -126,12 +125,12 @@ void game_results_add_statistic(long a, long c, long b, long delta)
 		long maximum = g_game_results_statistic_table[b].maximum;
 		if (a != NONE)
 		{
-			s_input_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
+			s_game_results_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
 			counter->value = PIN(counter->value + delta, minimum, maximum);
 		}
 		if (c != NONE)
 		{
-			s_input_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
+			s_game_results_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
 			counter->value = PIN(counter->value + delta, minimum, maximum);
 		}
 	}
@@ -148,12 +147,12 @@ void game_results_set_statistic(long a, long c, long b, long value)
 		long maximum = g_game_results_statistic_table[b].maximum;
 		if (a != NONE)
 		{
-			s_input_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
+			s_game_results_counter *counter = &g_game_results.counters.all[a * 0x1b5 + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 		if (c != NONE)
 		{
-			s_input_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
+			s_game_results_counter *counter = &g_game_results.counters.counters[0][c * 0x2d + b];
 			counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 		}
 	}
@@ -174,7 +173,7 @@ long game_results_peek_statistic(long a, long b, long c)
 
 // Copies the times, players, teams, statistics and machines of the results into a record to compare and send.
 // @retail 0x00197360
-void game_results_take_snapshot(s_input_record *record)
+void game_results_take_snapshot(s_game_results_snapshot *record)
 {
 	memset(record, 0, sizeof(*record));
 	record->has_start_time = g_game_results_began_at.flag;
@@ -185,7 +184,7 @@ void game_results_take_snapshot(s_input_record *record)
 	if (flag8)
 		record->end_time = ((s_flagged_value *)(g_game_results_player_records.match_header + 0x28))->value;
 	record->is_final = g_game_results.final;
-	memcpy(record->devices, input_device(0), sizeof(record->devices));
+	memcpy(record->players, game_results_get_player_view(0), sizeof(record->players));
 	memcpy(record->groups, &g_game_results.counters, sizeof(g_game_results.counters));
 	memcpy(record->entries, g_game_results.teams, sizeof(record->entries));
 	memcpy(record->addresses, g_game_results.addresses, sizeof(record->addresses));
@@ -193,7 +192,7 @@ void game_results_take_snapshot(s_input_record *record)
 
 // Writes a list of counters: a bit for each, and the value of those that changed in its own number of bits.
 // @retail 0x00197480
-void game_results_counters_encode(s_bitstream *stream, s_input_counter *counters, long count, s_counter_bits *ranges)
+void game_results_counters_encode(s_bitstream *stream, s_game_results_counter *counters, long count, s_counter_bits *ranges)
 {
 	long i;
 	for (i = 0; i < count; i++)
@@ -209,7 +208,7 @@ void game_results_counters_encode(s_bitstream *stream, s_input_counter *counters
 
 // Reads a list of changed counters; false if a value is above the maximum of its statistic.
 // @retail 0x00197590
-bool game_results_counters_decode(s_bitstream *stream, s_input_counter *counters, long count, s_counter_bits *ranges)
+bool game_results_counters_decode(s_bitstream *stream, s_game_results_counter *counters, long count, s_counter_bits *ranges)
 {
 	bool result = true;
 	long i;
@@ -231,7 +230,7 @@ bool game_results_counters_decode(s_bitstream *stream, s_input_counter *counters
 // @retail 0x197680
 void game_results_update_encode(s_bitstream *stream, void *results)
 {
-	s_input_update *update = (s_input_update *)results;
+	s_game_results_update *update = (s_game_results_update *)results;
 	long i;
 	long j;
 
@@ -244,20 +243,20 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 
 	for (i = 0; i < 16; i++)
 	{
-		s_device_update *device = &update->devices[0][i];
+		s_game_results_player_update *player_update = &update->players[0][i];
 
-		stream_write_bit(stream, device->changed);
-		if (device->changed)
+		stream_write_bit(stream, player_update->changed);
+		if (player_update->changed)
 		{
-			stream_write_bit(stream, device->full);
-			if (device->full)
+			stream_write_bit(stream, player_update->full);
+			if (player_update->full)
 			{
-				bitstream_write_buffer(stream, &device->view, sizeof(device->view) * 8);
+				bitstream_write_buffer(stream, &player_update->view, sizeof(player_update->view) * 8);
 			}
 			else
 			{
-				stream_write_bit(stream, device->view.active);
-				stream_write_checked(stream, device->view.button + 1, 5);
+				stream_write_bit(stream, player_update->view.active);
+				stream_write_checked(stream, player_update->view.standing + 1, 5);
 			}
 		}
 	}
@@ -354,7 +353,7 @@ static inline short stream_read_short(s_bitstream *stream)
 // @retail 0x197d80
 byte game_results_update_decode(s_bitstream *stream, void *results)
 {
-	s_input_update *update = (s_input_update *)results;
+	s_game_results_update *update = (s_game_results_update *)results;
 	bool success = true;
 	long i;
 	long j;
@@ -369,20 +368,20 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 
 	for (i = 0; i < 16; i++)
 	{
-		s_device_update *device = &update->devices[0][i];
+		s_game_results_player_update *player_update = &update->players[0][i];
 
-		device->changed = stream_read_bit(stream);
-		if (device->changed)
+		player_update->changed = stream_read_bit(stream);
+		if (player_update->changed)
 		{
-			device->full = stream_read_bit(stream);
-			if (device->full)
+			player_update->full = stream_read_bit(stream);
+			if (player_update->full)
 			{
-				bitstream_read_buffer(stream, &device->view, sizeof(device->view) * 8);
+				bitstream_read_buffer(stream, &player_update->view, sizeof(player_update->view) * 8);
 			}
 			else
 			{
-				device->view.active = stream_read_bit(stream);
-				device->view.button = (char)bitstream_read_number(stream, 5) - 1;
+				player_update->view.active = stream_read_bit(stream);
+				player_update->view.standing = (char)bitstream_read_number(stream, 5) - 1;
 			}
 		}
 	}
@@ -468,7 +467,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 
 // Marks and copies the counters that differ from the previous ones; true if any does.
 // @retail 0x001984e0
-bool game_results_counters_find_changes(s_input_counter *current, long count, s_input_counter *previous, s_input_counter *out)
+bool game_results_counters_find_changes(s_game_results_counter *current, long count, s_game_results_counter *previous, s_game_results_counter *out)
 {
 	bool changed = false;
 	long i;
@@ -492,7 +491,7 @@ bool game_results_counters_find_changes(s_input_counter *current, long count, s_
    A partial player update carries the active flag and standing. A partial team update also carries
    the score. Any other change to a player or team sends its whole record. */
 // @retail 0x198540
-void __stdcall game_results_build_update(s_input_record const *previous, s_input_record const *current, s_input_update *update)
+void __stdcall game_results_build_update(s_game_results_snapshot const *previous, s_game_results_snapshot const *current, s_game_results_update *update)
 {
 	long i;
 	long j;
@@ -507,41 +506,41 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 
 	for (i = 0; i < 16; i++)
 	{
-		s_device_update *device_delta = &update->devices[0][i];
-		s_input_device_view const *device = &current->devices[0][i];
-		s_input_device_view const *previous_device = &previous->devices[0][i];
+		s_game_results_player_update *player_update = &update->players[0][i];
+		s_game_results_player_view const *current_player = &current->players[0][i];
+		s_game_results_player_view const *previous_player = &previous->players[0][i];
 
-		if (memcmp(device, previous_device, sizeof(*device)) != 0)
+		if (memcmp(current_player, previous_player, sizeof(*current_player)) != 0)
 		{
-			s_input_device_view view;
+			s_game_results_player_view view;
 
-			device_delta->changed = true;
-			device_delta->view.active = device->active;
-			device_delta->view.button = device->button;
-			view = *previous_device;
-			view.active = device->active;
-			view.button = device->button;
-			if (memcmp(&view, device, sizeof(view)) != 0)
+			player_update->changed = true;
+			player_update->view.active = current_player->active;
+			player_update->view.standing = current_player->standing;
+			view = *previous_player;
+			view.active = current_player->active;
+			view.standing = current_player->standing;
+			if (memcmp(&view, current_player, sizeof(view)) != 0)
 			{
-				device_delta->view = *device;
-				device_delta->full = true;
+				player_update->view = *current_player;
+				player_update->full = true;
 			}
 		}
 		else
 		{
-			device_delta->changed = false;
+			player_update->changed = false;
 		}
 	}
 
 	for (i = 0; i < 16; i++)
 	{
-		s_input_entry const *entry = &current->entries[0][i];
-		s_input_entry const *baseline_entry = &previous->entries[0][i];
+		s_game_results_team_entry const *entry = &current->entries[0][i];
+		s_game_results_team_entry const *baseline_entry = &previous->entries[0][i];
 		s_entry_update *entry_update = &update->entries[0][i];
 
 		if (memcmp(entry, baseline_entry, sizeof(*entry)) != 0)
 		{
-			s_input_entry value;
+			s_game_results_team_entry value;
 
 			entry_update->changed = true;
 			entry_update->entry.active = entry->active;
@@ -565,11 +564,11 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 
 	for (i = 0; i < 16; i++)
 	{
-		update->groups[i].has_statistic_changes = game_results_counters_find_changes((s_input_counter *)current->groups[i], 45, (s_input_counter *)previous->groups[i], update->groups[i].first);
-		update->groups[i].has_medal_changes = game_results_counters_find_changes((s_input_counter *)&current->groups[i][45], 32, (s_input_counter *)&previous->groups[i][45], update->groups[i].second);
+		update->groups[i].has_statistic_changes = game_results_counters_find_changes((s_game_results_counter *)current->groups[i], 45, (s_game_results_counter *)previous->groups[i], update->groups[i].first);
+		update->groups[i].has_medal_changes = game_results_counters_find_changes((s_game_results_counter *)&current->groups[i][45], 32, (s_game_results_counter *)&previous->groups[i][45], update->groups[i].second);
 		for (j = 0; j < 45; j++)
 		{
-			update->groups[i].entries[j].flag = game_results_counters_find_changes((s_input_counter *)&current->groups[i][78 + j * 8], 7, (s_input_counter *)&previous->groups[i][78 + j * 8], update->groups[i].entries[j].counters);
+			update->groups[i].entries[j].flag = game_results_counters_find_changes((s_game_results_counter *)&current->groups[i][78 + j * 8], 7, (s_game_results_counter *)&previous->groups[i][78 + j * 8], update->groups[i].entries[j].counters);
 		}
 	}
 
@@ -577,18 +576,18 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 	{
 		for (j = 0; j < 16; j++)
 		{
-			update->pairs[i][j].flag = game_results_counters_find_changes((s_input_counter *)current->pairs[i][j], 2, (s_input_counter *)previous->pairs[i][j], update->pairs[i][j].counters);
+			update->pairs[i][j].flag = game_results_counters_find_changes((s_game_results_counter *)current->pairs[i][j], 2, (s_game_results_counter *)previous->pairs[i][j], update->pairs[i][j].counters);
 		}
 	}
 
 	for (i = 0; i < 16; i++)
 	{
-		update->counters[i].flag = game_results_counters_find_changes((s_input_counter *)current->counters[i], 45, (s_input_counter *)previous->counters[i], update->counters[i].counters);
+		update->counters[i].flag = game_results_counters_find_changes((s_game_results_counter *)current->counters[i], 45, (s_game_results_counter *)previous->counters[i], update->counters[i].counters);
 	}
 
 	for (i = 0; i < 16; i++)
 	{
-		s_input_address const *address = &current->addresses[0][i];
+		s_game_results_machine const *address = &current->addresses[0][i];
 		s_address_update *address_update = &update->addresses[0][i];
 
 		if (memcmp(address, &previous->addresses[0][i], sizeof(*address)) != 0)
@@ -604,7 +603,7 @@ void __stdcall game_results_build_update(s_input_record const *previous, s_input
 }
 
 /* copies the counters an update flags into the record's counters */
-static inline void game_results_counters_apply_changes(s_input_counter *counters, long count, s_input_counter const *update)
+static inline void game_results_counters_apply_changes(s_game_results_counter *counters, long count, s_game_results_counter const *update)
 {
 	long i;
 
@@ -619,7 +618,7 @@ static inline void game_results_counters_apply_changes(s_input_counter *counters
    counters of a pair of players are copied twice, and every loop declares its own index, to match the
    original's code. */
 // @retail 0x001988e0
-void game_results_apply_update(s_input_record *record, s_input_update *update)
+void game_results_apply_update(s_game_results_snapshot *record, s_game_results_update *update)
 {
 	record->has_start_time = update->has_start_time;
 	if (record->has_start_time)
@@ -630,14 +629,14 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 
 	for (long i = 0; i < 16; i++)
 	{
-		s_device_update *device = &update->devices[0][i];
-		if (device->changed)
+		s_game_results_player_update *player_update = &update->players[0][i];
+		if (player_update->changed)
 		{
-			s_input_device_view *d = &record->devices[0][i];
-			d->active = device->view.active;
-			d->button = device->view.button;
-			if (device->full)
-				*d = device->view;
+			s_game_results_player_view *d = &record->players[0][i];
+			d->active = player_update->view.active;
+			d->standing = player_update->view.standing;
+			if (player_update->full)
+				*d = player_update->view;
 		}
 	}
 
@@ -646,7 +645,7 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 		s_entry_update *entry = &update->entries[0][i];
 		if (entry->changed)
 		{
-			s_input_entry *e = &record->entries[0][i];
+			s_game_results_team_entry *e = &record->entries[0][i];
 			e->active = entry->entry.active;
 			e->standing = entry->entry.standing;
 			e->value = entry->entry.value;
@@ -695,7 +694,7 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 	for (long i = 0; i < 16; i++)
 	{
 		s_address_update *address = &update->addresses[0][i];
-		s_input_address *d = &record->addresses[0][i];
+		s_game_results_machine *d = &record->addresses[0][i];
 		if (address->flag)
 			*d = address->address;
 	}
@@ -705,9 +704,9 @@ void game_results_apply_update(s_input_record *record, s_input_update *update)
 // @retail 0x00199010
 bool __stdcall game_results_player_is_ranked_below(long a, long b, const void *context)
 {
-	long result = input_device(a)->button - input_device(b)->button;
+	long result = game_results_get_player_view(a)->standing - game_results_get_player_view(b)->standing;
 	if (result == 0)
-		result = input_device(b)->axis - input_device(a)->axis;
+		result = game_results_get_player_view(b)->score - game_results_get_player_view(a)->score;
 	return result > 0;
 }
 
@@ -726,40 +725,40 @@ bool __stdcall game_results_team_is_ranked_below(long a, long b, const void *con
 /* Lists the players and the teams that took part, each best first. Both lists are empty until the results are
    final. */
 // @retail 0x1990b0
-void game_results_list_players_and_teams(long *devices, long *device_count, long *entry_count, long *entries)
+void game_results_list_players_and_teams(long *player_indices, long *player_count, long *team_count, long *team_indices)
 {
 	if (g_game_results.valid && g_game_results.final)
 	{
 		long i;
 
-		*device_count = 0;
+		*player_count = 0;
 		for (i = 0; i < 16; i++)
 		{
-			if (input_device(i)->active)
-				devices[(*device_count)++] = i;
+			if (game_results_get_player_view(i)->active)
+				player_indices[(*player_count)++] = i;
 		}
 		{
 			c_array_sorter sorter;
 
-			sorter.sort_4byte(devices, *device_count, game_results_player_is_ranked_below, 0);
+			sorter.sort_4byte(player_indices, *player_count, game_results_player_is_ranked_below, 0);
 		}
 
-		*entry_count = 0;
+		*team_count = 0;
 		for (i = 0; i < 16; i++)
 		{
 			if (g_game_results.teams[i].active)
-				entries[(*entry_count)++] = i;
+				team_indices[(*team_count)++] = i;
 		}
 		{
 			c_array_sorter sorter;
 
-			sorter.sort_4byte(entries, *entry_count, game_results_team_is_ranked_below, 0);
+			sorter.sort_4byte(team_indices, *team_count, game_results_team_is_ranked_below, 0);
 		}
 	}
 	else
 	{
-		*device_count = 0;
-		*entry_count = 0;
+		*player_count = 0;
+		*team_count = 0;
 	}
 }
 
@@ -829,7 +828,7 @@ long game_results_get_statistic(long a, long c, long b)
 struct s_results_globals_view
 {
 	byte unknown0000[0xdc24];
-	s_input_address addresses[16];
+	s_game_results_machine addresses[16];
 };
 
 // Finds the machine in the results that is marked as the host of the game, or -1.
@@ -994,7 +993,7 @@ static __forceinline bool game_results_team_is_in_game(long team)
 
 	if (game_engine_is_team_variant() && team >= 0 && team < 8)
 	{
-		result = (game_engine_multiplayer_state()->team_mask & (1 << team)) != 0;
+		result = (game_engine_multiplayer_state()->participating_teams & (1 << team)) != 0;
 	}
 	return result;
 }
@@ -1005,7 +1004,7 @@ static __forceinline long game_results_read_running_team_score(long team)
 
 	if (game_engine_statborg_inline() && game_engine_is_team_variant() && game_results_team_is_in_game(team))
 	{
-		result = game_engine_statborg_inline()->teams[team].score;
+		result = game_engine_statborg_inline()->teams[team].round_score;
 	}
 	return result;
 }
@@ -1044,7 +1043,7 @@ void game_results_update(void)
 
 			if (player)
 			{
-				s_game_results_player *record = (s_game_results_player *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + index);
+				s_game_results_player *record = (s_game_results_player *)((s_game_results_player_view *)((byte *)g_game_results.player_records.entries + 4) + index);
 
 				memcpy(&record->configuration, (byte *)player + 0x44, sizeof(record->configuration));
 				record->address_index = 0xff;
@@ -1054,7 +1053,7 @@ void game_results_update(void)
 
 					if (team != NONE)
 					{
-						s_input_entry *entry = &g_game_results.teams[team];
+						s_game_results_team_entry *entry = &g_game_results.teams[team];
 
 						if (!entry->active)
 						{
@@ -1077,20 +1076,20 @@ void game_results_update(void)
 			for (rank = 0; rank < ranking.team_count; rank++)
 			{
 				short team = ranking.teams[rank];
-				s_input_entry *entry = &g_game_results.teams[team];
+				s_game_results_team_entry *entry = &g_game_results.teams[team];
 
 				entry->standing = ranking.team_ranks[rank] / 2;
 				entry->value = (short)(game_results_read_running_team_score(team) < 0 ? 0 : (game_results_read_running_team_score(team) > 0x7fff ? 0x7fff : statborg_get_team_score(team)));
 			}
 			for (rank = 0; rank < ranking.player_count; rank++)
 			{
-				((s_game_results_player *)((s_input_device_view *)((byte *)g_game_results.input.entries + 4) + (ranking.players[rank] & 0xffff)))->rank = ranking.player_ranks[rank] / 2;
+				((s_game_results_player *)((s_game_results_player_view *)((byte *)g_game_results.player_records.entries + 4) + (ranking.players[rank] & 0xffff)))->rank = ranking.player_ranks[rank] / 2;
 			}
 		}
 		game_results_update_player_machines(&g_game_results.valid);
 		for (long index = 0; index < 16; index++)
 		{
-			s_input_address *address = &g_game_results.addresses[index];
+			s_game_results_machine *address = &g_game_results.addresses[index];
 
 			/* The bytes are explained at s_results_globals_view. */
 			if (address->data[6])
@@ -1184,7 +1183,7 @@ void game_results_finish_incomplete(void)
 /* Takes over a record received from the host as the results of this machine, and closes them once the
    host's are final. Final results are not changed any more. */
 // @retail 0x1973f0
-void game_results_load_snapshot(s_input_record *record)
+void game_results_load_snapshot(s_game_results_snapshot *record)
 {
 	if (!g_game_results.final)
 	{
@@ -1192,7 +1191,7 @@ void game_results_load_snapshot(s_input_record *record)
 		g_game_results_began_at.value = record->start_time;
 		((s_flagged_value *)(g_game_results_player_records.match_header + 0x28))->flag = record->has_end_time;
 		((s_flagged_value *)(g_game_results_player_records.match_header + 0x28))->value = record->end_time;
-		memcpy(input_device(0), record->devices, sizeof(record->devices));
+		memcpy(game_results_get_player_view(0), record->players, sizeof(record->players));
 		memcpy(&g_game_results.counters, record->groups, sizeof(g_game_results.counters));
 		memcpy(g_game_results.teams, record->entries, sizeof(record->entries));
 		memcpy(g_game_results.addresses, record->addresses, sizeof(record->addresses));
@@ -1258,7 +1257,7 @@ struct s_record_player
 };
 
 /* a player's record in the results, as it is filled from the player's identifier and settings */
-struct s_record_device
+struct s_result_player_identity
 {
 	bool active;
 	char address_index;
@@ -1272,7 +1271,7 @@ struct s_record_device
 /* the two counters of a pair of players */
 struct s_counter_pair
 {
-	s_input_counter counters[2];
+	s_game_results_counter counters[2];
 };
 
 /* an event of the results as plain words */
@@ -1320,12 +1319,12 @@ void game_results_rearrange_players(void)
 		long player_slots[16];
 		long slot_players[16];
 		s_counter_pair pairs[16][16];
-		s_record_device devices[16];
-		s_input_counter groups[16][0x1b5];
-		s_record_device *current_devices = (s_record_device *)input_device(0);
+		s_result_player_identity previous_players[16];
+		s_game_results_counter groups[16][0x1b5];
+		s_result_player_identity *current_players = (s_result_player_identity *)game_results_get_player_view(0);
 		s_counter_pair (*current_pairs)[16] = (s_counter_pair (*)[16])g_game_results.counters.pairs;
 		s_record_sample *sample = (s_record_sample *)(*(s_game_results_event_words (*)[1000])g_game_results.samples);
-		s_record_device *device;
+		s_result_player_identity *player_record;
 		long player_index;
 		long slot;
 		long i;
@@ -1344,7 +1343,7 @@ void game_results_rearrange_players(void)
 			{
 				for (slot = 0; slot < 16; slot++)
 				{
-					if (input_device(slot)->active && record_identifier_equal(player->identifier, input_device(slot)->participant_identity))
+					if (game_results_get_player_view(slot)->active && record_identifier_equal(player->identifier, game_results_get_player_view(slot)->participant_identity))
 					{
 						if (slot_players[slot] == NONE)
 						{
@@ -1357,7 +1356,7 @@ void game_results_rearrange_players(void)
 			}
 		}
 
-		memcpy(devices, current_devices, sizeof(devices));
+		memcpy(previous_players, current_players, sizeof(previous_players));
 		player_index = 0;
 		do
 		{
@@ -1365,19 +1364,19 @@ void game_results_rearrange_players(void)
 
 			if (player)
 			{
-				device = &current_devices[player_index];
+				player_record = &current_players[player_index];
 
 				if (player_slots[player_index] == NONE)
 				{
-					device->active = true;
-					memcpy(device->identifier, player->identifier, sizeof(device->identifier));
-					memcpy(device->settings, player->settings, sizeof(device->settings));
-					device->rank = NONE;
-					device->address_index = NONE;
+					player_record->active = true;
+					memcpy(player_record->identifier, player->identifier, sizeof(player_record->identifier));
+					memcpy(player_record->settings, player->settings, sizeof(player_record->settings));
+					player_record->rank = NONE;
+					player_record->address_index = NONE;
 				}
 				else
 				{
-					*device = devices[player_slots[player_index]];
+					*player_record = previous_players[player_slots[player_index]];
 				}
 			}
 			player_index++;
@@ -1387,7 +1386,7 @@ void game_results_rearrange_players(void)
 		memcpy(groups, g_game_results.counters.groups, sizeof(groups));
 		for (player_index = 0; player_index < 16; player_index++)
 		{
-			s_input_counter *group = g_game_results.counters.groups[player_index];
+			s_game_results_counter *group = g_game_results.counters.groups[player_index];
 
 			if (player_slots[player_index] == NONE)
 				memset(group, 0, sizeof(g_game_results.counters.groups[player_index]));
@@ -1543,7 +1542,7 @@ void game_results_start(void)
 		g_game_results.variant_index = options->variant_index;
 		if (g_game_results.variant_index != NONE)
 		{
-			s_surface_description *variant = matchmaking_hopper_get(options->variant_index);
+			s_matchmaking_hopper *variant = matchmaking_hopper_get(options->variant_index);
 
 			if (variant)
 			{
@@ -1590,7 +1589,7 @@ void game_results_start(void)
 
 					if (team != NONE && !g_game_results.teams[team].active)
 					{
-						s_input_entry *entry = &g_game_results.teams[team];
+						s_game_results_team_entry *entry = &g_game_results.teams[team];
 
 						entry->active = true;
 						entry->standing = 0xff;
@@ -1614,7 +1613,7 @@ void game_results_start(void)
 		bool local_host = results_machine_is_host(g_transport_and_bandwidth_globals.hardware_address);
 		for (dword i = 0; i < 16; i++)
 		{
-			s_input_address *address = &g_game_results.addresses[i];
+			s_game_results_machine *address = &g_game_results.addresses[i];
 
 			if (address->data[6])
 			{

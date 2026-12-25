@@ -5,50 +5,50 @@
 #include "object_dispatch.h"
 #include "crc.h"
 #include "game_state_memory.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include <string.h>
 #include "object_attachment.h"
 #include "simulation_entity_create.h"
 #include "bipeds.h"
 
-s_object_list_state *g_object_carrier_list;
+s_object_carrier_list_state *g_object_carrier_list;
 
 /* Takes the list's memory from the game state and adds its size to the checksum of the allocation sizes. */
 // @retail 0x109300
-void object_list_initialize(void)
+void object_carrier_list_initialize(void)
 {
-	long size = sizeof(s_object_list_state);
-	s_object_list_state *state = (s_object_list_state *)(game_state_globals.base_address + game_state_globals.cpu_allocation_size);
+	long size = sizeof(s_object_carrier_list_state);
+	s_object_carrier_list_state *state = (s_object_carrier_list_state *)(game_state_globals.base_address + game_state_globals.cpu_allocation_size);
 
 	game_state_globals.cpu_allocation_size += size;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
-	memset(state, 0, sizeof(s_object_list_state));
+	memset(state, 0, sizeof(s_object_carrier_list_state));
 	g_object_carrier_list = state;
 }
 
 // @retail 0x109350
-void object_list_dispose(void)
+void object_carrier_list_dispose(void)
 {
 	g_object_carrier_list = 0;
 }
 
 /* Empties the list for a new map. */
 // @retail 0x109360
-void object_list_initialize_for_new_map(void)
+void object_carrier_list_initialize_for_new_map(void)
 {
-	memset(g_object_carrier_list, 0, sizeof(s_object_list_state));
+	memset(g_object_carrier_list, 0, sizeof(s_object_carrier_list_state));
 	g_object_carrier_list->locked = true;
 }
 
 // @retail 0x109380
-void object_list_dispose_from_old_map(void)
+void object_carrier_list_dispose_from_old_map(void)
 {
 	g_object_carrier_list->locked = false;
 }
 
 /* Adds an object to the list if its definition says that it carries others and there is room. */
 // @retail 0x109390
-void object_list_insert(long object_index)
+void object_carrier_list_insert(long object_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
@@ -56,7 +56,7 @@ void object_list_insert(long object_index)
 	{
 		if (g_object_carrier_list->object_count < 32)
 		{
-			object->in_object_list = true;
+			object->in_carrier_list = true;
 			g_object_carrier_list->object_indices[g_object_carrier_list->object_count] = object_index;
 			g_object_carrier_list->object_count++;
 		}
@@ -66,17 +66,17 @@ void object_list_insert(long object_index)
 /* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage
    and bipeds it carries or carried last tick, except those marked for deletion. */
 // @retail 0x109400
-void __stdcall object_list_erase(long object_index)
+void __stdcall object_carrier_list_erase(long object_index)
 {
     s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
     if (TEST_FIELD_BIT(((s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->carries_objects))
     {
-        s_object_list_state *state = g_object_carrier_list;
+        s_object_carrier_list_state *state = g_object_carrier_list;
         for (long i = 0; i < state->object_count; ++i)
         {
             if (state->object_indices[i] == object_index)
             {
-                object->in_object_list = false;
+                object->in_carrier_list = false;
                 state->object_indices[i] = state->object_indices[state->object_count - 1];
                 --state->object_count;
                 s_record_pool_iterator iterator;

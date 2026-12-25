@@ -4,6 +4,7 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
+#include "effect_owner.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "data_array.h"
@@ -18,14 +19,6 @@ struct s_effect_marker
 	point3f position;
 	vector3f forward;
 	dword name;
-};
-
-/* who caused an effect */
-struct s_effect_owner
-{
-	long player_index;
-	long object_index;
-	short team;
 };
 
 /* The source supplies the collision position and cluster index for the distance and visibility tests. */

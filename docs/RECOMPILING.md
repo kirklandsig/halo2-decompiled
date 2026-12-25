@@ -360,7 +360,7 @@ after #1983):
 - **No virtual table with slots that differ any more.** `g_juggernaut_engine` (the
   juggernaut engine) matches retail's table slot for slot, all 51 slots,
   since #1985 put slots 7 and 34 in retail's order. The table at
-  `g_session_searches + 0x4` does since #1986, and `g_simulation_event_game_engine` (the game engine event)
+  `g_session_listings + 0x4` does since #1986, and `g_simulation_event_game_engine` (the game engine event)
   since #1983.
 - **None point at objects with no retail address any more.** `g_damage_owner_none`,
   `g_virtual_memory_allocator` and `g_null_memory_allocator` (a constant table in `src/animation_cache.cpp`),
@@ -591,7 +591,7 @@ pointers are right (see
     in every configuration with retail's signature, and the link walk enters
     its call cycle there.
   - @Scarlet-Noble: retail's virtual tables for the game engine event
-    (#1983), `c_helper_b` (#1986) and the juggernaut engine (#1985), the
+    (#1983), `c_match_listing` (#1986) and the juggernaut engine (#1985), the
     actor behaviour handler objects at retail's addresses (#1988), the
     postgame results object at `0x510cb0` as one object in both builds
     (#2018), the render-state cache at `0x4b81fc` with its 20 entries in its
@@ -644,7 +644,7 @@ Roughly in order of how much of the game each item brings into the image:
    six pointers to the animation table,
    the sound emitter type definition, the network configuration and a
    constant table (#1990), the behaviour handler objects (#1988), the table
-   at `g_session_searches + 0x4` (#1986), `g_simulation_event_game_engine`, the game engine event's virtual
+   at `g_session_listings + 0x4` (#1986), `g_simulation_event_game_engine`, the game engine event's virtual
    table (#1983), the 45 behaviour slot handler masks (#1929, #1932),
    their seven `+0x4c` fields, which turned out to be padding (#1936), and
    `g_object_widget_dispose_table`, `g_actor_behavior_root` and `g_sound_driver_default_reverb`, which hold retail's tables (#1924).

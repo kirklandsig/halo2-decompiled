@@ -52,10 +52,10 @@ void saved_game_storage_update(void)
     }
 }
 
-/* Despite its name, this function queues a write and keeps sound running while it waits.
+/* Queues a write and keeps sound running while it waits.
    If the task finishes unsuccessfully, g_saved_game_storage_globals.last_error receives its state. */
 // @retail 0x216240
-bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
+bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
     bool succeeded = false;
     s_saved_game_file_task task;

@@ -6,13 +6,6 @@
 #include "globals.h"
 #include "game_engine_team_lookup.h"
 
-/* An objective item that the engine keeps track of, a flag or bomb for example. l0 is its object index. */
-struct s_team_entry
-{
-	long l0;
-	short team;
-	byte unknown06[0x10 - 0x06];
-};
 
 /* The part of the match state that these functions read. playing_teams has a bit for each team with a player
    who has not left. */
@@ -22,8 +15,8 @@ struct s_team_globals
 	word playing_teams;
 	byte unknown0e[0xc14 - 0xe];
 	long engine_index;
-	long team_count;
-	s_team_entry teams[1];
+	long object_count;
+	s_game_engine_object_entry objects[1];
 };
 
 /* A copy of game_engine_is_team_game (game_engine_state_queries.cpp), to match the original's code. */
@@ -37,20 +30,20 @@ static inline bool game_has_teams()
 	return result;
 }
 
-// Finds the first objective item of a team, or returns null if it has none. Team 8 is the neutral one.
+// Finds the first objective item of a objective_slot, or returns null if it has none. Team 8 is the neutral one.
 // @retail 0x15e410
-s_team_entry *game_engine_find_team_entry(short team)
+s_game_engine_object_entry *game_engine_find_objective_entry(short objective_slot)
 {
 	s_team_globals *g = (s_team_globals *)g_multiplayer_match_state;
-	s_team_entry *result = 0;
+	s_game_engine_object_entry *result = 0;
 
 	if (g_game_engine_table[g->engine_index])
 	{
-		for (long i = 0; i < g->team_count; i++)
+		for (long i = 0; i < g->object_count; i++)
 		{
-			if (g->teams[i].team == team)
+			if (g->objects[i].objective_slot == objective_slot)
 			{
-				result = &g->teams[i];
+				result = &g->objects[i];
 				break;
 			}
 		}

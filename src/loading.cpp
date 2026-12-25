@@ -58,7 +58,7 @@ struct s_network_session_state_view
 class c_network_game_session
 {
 public:
-	bool get_values_4d08(long *a, long *b, byte **c);
+	bool get_map_selection(long *a, long *b, byte **c);
 };
 
 char const *g_map_shared_path = g_map_shared_path_literal;
@@ -95,7 +95,7 @@ bool map_load_request_get(s_map_load_request *request)
 		long b;
 		byte *c;
 
-		if (((c_network_game_session *)session)->get_values_4d08(&a, &b, &c))
+		if (((c_network_game_session *)session)->get_map_selection(&a, &b, &c))
 		{
 			should_cache_intro = false;
 		}

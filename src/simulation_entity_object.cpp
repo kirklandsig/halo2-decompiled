@@ -9,11 +9,11 @@
 
 /* Returns null if the slot holds a different identifier, even if only the salt differs.
    This is simulation_entity_try_get, repeated here to match the original's code. */
-static __forceinline s_simulation_entity *entity_try_get(s_simulation_entity_table *table, long entity_index)
+static __forceinline s_simulation_entity *entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
-	if (table->entities[entity_index & 0x3ff].identifier == entity_index)
-		result = &table->entities[entity_index & 0x3ff];
+	if (table->entries[entity_index & 0x3ff].identifier == entity_index)
+		result = &table->entries[entity_index & 0x3ff];
 	return result;
 }
 
@@ -29,10 +29,10 @@ long simulation_entity_get_object(long entity_index)
 		s_simulation_entity *entity = entity_try_get(&world->database->table, entity_index);
 		if (entity)
 		{
-			long type = entity->type;
+			long type = entity->handler_index;
 			s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
 			c_object_type_definition *definition = definitions->definitions[type];
-			if (definition->v7((s_entity *)entity) && entity->object_index != NONE)
+			if (definition->v7((s_simulation_entity *)entity) && entity->object_index != NONE)
 				object_index = entity->object_index;
 		}
 	}

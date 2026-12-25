@@ -32,7 +32,7 @@ struct s_object_render_header_view
 	byte *object;
 };
 
-struct s_object_list;
+struct s_object_globals;
 
 struct s_effect_color_query
 {

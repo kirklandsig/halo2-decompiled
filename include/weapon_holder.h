@@ -24,9 +24,9 @@ long __fastcall weapon_get_inventory_slot(long object_index);
 long __fastcall weapon_find_operating_unit(long object_index);
 
 /* Tests whether the barrel can fire again. */
-bool __fastcall weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a, bool *out_b);
+bool __fastcall weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst, bool *must_end_burst);
 
 /* Gets how far a trigger is charged, from 0 to 1. */
-real __fastcall weapon_trigger_get_charge_fraction(long object_index, short slot_index);
+real __fastcall weapon_trigger_get_charge_fraction(long object_index, short trigger_index);
 
 #endif

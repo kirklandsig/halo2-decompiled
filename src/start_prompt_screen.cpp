@@ -64,14 +64,6 @@ bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
 extern dword g_window_manager_time_ms;
 #endif
 
-/* What window_manager_set_target_player takes to select a player: type 2 is a friend. */
-struct s_name_request
-{
-	long type;
-	XONLINE_FRIEND target_friend;
-	byte unknown[0x78 - 4 - sizeof(XONLINE_FRIEND)];
-};
-
 /* Bit 4 of the player slot records whether the player is signed in. */
 struct s_player_slot_signed_in_view
 {
@@ -106,11 +98,11 @@ public:
 class c_press_start_screen : public c_ui_screen
 {
 public:
-	c_press_start_screen(long a, long b, word user_flags);
+	c_press_start_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	void handle_start(s_controller_reference **controller, long *item);
@@ -132,7 +124,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 	c_press_start_screen *screen;
 
 	parameters->type_bit2 = true;
-	screen = new c_press_start_screen(parameters->a, parameters->b, parameters->user_flags);
+	screen = new c_press_start_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
@@ -140,8 +132,8 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 
 /* The handler ties a press of the button to handle_start. */
 // @retail 0x22f15d
-c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
-	c_ui_screen(9, a, b, user_flags),
+c_press_start_screen::c_press_start_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(9, channel, window_slot, user_flags),
 	button(0, user_flags),
 	handler(this, &c_press_start_screen::handle_start)
 {
@@ -151,16 +143,16 @@ c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
 // @retail 0x22f1ce destructor c_press_start_screen
 
 // @retail 0x22f4c8
-bool c_press_start_screen::v10(s_widget_event *event)
+bool c_press_start_screen::handle_event(s_widget_event *event)
 {
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 /* Builds the screen around its button. It then ends the online logon, signs all players out, restarts the
    wait for the attract mode and resets the windows of all channels but 1 and 5. The volatile variable matches
    the original's code. */
 // @retail 0x22f1f7
-void c_press_start_screen::v18(void *parameters)
+void c_press_start_screen::load(void *parameters)
 {
 	c_ui_widget *volatile widget = (c_ui_widget *)ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -175,10 +167,10 @@ void c_press_start_screen::v18(void *parameters)
 	widget = &button;
 	build(&layout);
 	delegate_register(&button.handlers, &handler);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	if (button.parent == this)
 	{
-		v7(&button);
+		focus_first_child(&button);
 	}
 	online_logon_end();
 	player_slots_sign_out_all();
@@ -190,7 +182,7 @@ void c_press_start_screen::v18(void *parameters)
    window 4 of channel 3 has no current or pending screen. Every update requests the screen's bitmap
    textures to keep them loaded. */
 // @retail 0x22f28c
-void c_press_start_screen::v3()
+void c_press_start_screen::update_tree()
 {
 	s_screen_definition *definition;
 	long bitmap_index;
@@ -206,7 +198,7 @@ void c_press_start_screen::v3()
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << user_index, 5, 4, (long)main_menu_open);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user_index, 5, 4, (long)main_menu_open);
 				parameters.load(&parameters);
 				ui_play_sound(5);
 				break;
@@ -221,7 +213,7 @@ void c_press_start_screen::v3()
 
 		bitmap_tag_load(bitmap->tag_index);
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 /* The first choice of the invitation dialog: opens the sign in screen that goes on to join the game, for the
@@ -232,7 +224,7 @@ bool __stdcall press_start_join_invite_confirmed(void *data)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_join_invite);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_join_invite);
 	parameters.load(&parameters);
 	return true;
 }
@@ -262,11 +254,11 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 		unsigned __int64 accepted = *(unsigned __int64 *)&invite.InviteAcceptTime;
 		if (now > accepted && now - accepted < (unsigned __int64)XONLINE_ACCEPTED_GAMEINVITE_EXPIRATION_INTERVAL * 10000000)
 		{
-			s_name_request request;
+			s_target_player_selection request;
 
 			request.type = 2;
-			request.target_friend = invite.InvitingFriend;
-			request.target_friend.gameinviteTime = invite.InviteAcceptTime;
+			request.friend_record = invite.InvitingFriend;
+			request.friend_record.gameinviteTime = invite.InviteAcceptTime;
 			window_manager_set_target_player(&request, 1);
 			dialog_choice_show(3, 0x7d, 4, 1 << (*controller)->controller_index, (dialog_choice_callback)press_start_join_invite_confirmed, 0, 0);
 			return;

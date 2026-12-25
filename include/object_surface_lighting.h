@@ -31,11 +31,11 @@ void __fastcall unit_set_aim_and_look(long object_index, vector3f *vector);
 /* Clears the last parent, seat, player and actor slot received in unit updates. */
 void __stdcall unit_clear_replicated_assignments(long object_index);
 
-/* Sets weapon heat directly. */
+/* Sets the fraction of battery used directly. */
 void __fastcall unit_update_weapon_ammunition(long object_index, long a, long b, real value, long slot);
 
 /* Clears the sound of the unit's animation state if it is the one given. Called when that sound stops. */
-void __fastcall unit_animation_clear_sound_trigger(long object_index, long value);
+void __fastcall unit_animation_clear_sound_trigger(long object_index, long sound_tag_index);
 
 /* Boost strength rises from 0 to 1 over the rise time. */
 real __fastcall unit_get_boost_fraction(long object_index);

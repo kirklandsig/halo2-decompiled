@@ -3,6 +3,8 @@
    Player and team scores carry across rounds, and other machines receive changes by row.
    This file also handles difficulty modifiers, loading progress and on-screen hints. */
 
+#include "hud_status.h"
+#include "bitmap_sequences.h"
 #include "view_context_storage.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -16,7 +18,7 @@
 #include <float.h>
 #include <xmmintrin.h>
 #include "slot_handler.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 #include "game_engine_shared_rules.h"
 #include "player_queries.h"
 #include "game_engine_events.h"
@@ -38,7 +40,7 @@
 #include "render_queue.h"
 #include "interface_bitmap_quad.h"
 #include "hs_game_evaluators.h"
-#include "player_request_state.h"
+#include "player_hint_state.h"
 #include "shader_external_vector.h"
 #include "new_hud_state_and_layouts.h"
 #include "localized_string_tables.h"
@@ -61,7 +63,8 @@ real game_get_campaign_modifier(short row)
 /* The first nine player fields hold the round score, total score, kills, deaths, suicides,
    betrayals, assists, rounds won and betrayal assists. The rest include both streaks and
    the time of the last kill. */
-struct s_object_values
+
+struct s_statborg_columns
 {
 	long field_0;
 	short values[16][14];
@@ -69,7 +72,7 @@ struct s_object_values
 };
 
 // The second argument identifies the betrayer shown in the victim's prompt.
-void game_engine_record_betrayer(long player_index, long arg_1f407d_2);
+void game_engine_record_betrayer(long player_index, long betrayer_player_index);
 
 // The game records the cause of death and ends both of the victim's streaks.
 // A suicide takes precedence over a betrayal when both flags are set.
@@ -135,7 +138,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long thr
 			long maximum = g_game_results_statistic_table[12].maximum;
 			if (index != NONE)
 			{
-				s_input_counter *counter = &g_game_results.counters.groups[index][12];
+				s_game_results_counter *counter = &g_game_results.counters.groups[index][12];
 				counter->value = value < minimum ? minimum : (value > maximum ? maximum : value);
 			}
 		}
@@ -163,7 +166,7 @@ void game_results_record_kill(long player_index, long arg_1f407d_2, byte code);
 
 // The third argument is the other player's slot. Counter 0 counts kills and counter 1 counts deaths.
 void game_results_add_versus_statistic(long player_index, long counter, long arg_1f407d_2, long delta);
-void game_engine_record_betrayal_assist(long first_player, long player_index, s_object_values *table);
+void game_engine_record_betrayal_assist(long first_player, long player_index, s_statborg_columns *table);
 
 /* unit_remember_attacker adds damage to an existing source and replaces its time with
    the latest hit. This view of s_unit_damage_source compares the time as an unsigned tick count. */
@@ -236,7 +239,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 		}
 	}
 	if (selected == NONE) selected = reported_slot;
-	bool hostile = false;
+	bool is_friendly_or_self = false;
 	real assist_threshold = 0.0f;
 	long assist_count = 0, other_count = 0;
 	if (selected != NONE)
@@ -265,7 +268,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 			game_results_record_kill(killer, victim, damage_code);
 			game_engine_record_kill(killer, statistics, cutoff, damage_code);
 		}
-		else { ++((s_player_datum *)player)->unknown1c4; hostile = true; }
+		else { ++((s_player_datum *)player)->unknown1c4; is_friendly_or_self = true; }
 	}
 	long assists[5], other_assists[5];
 	// Assists use all four records without another time check. A player other than the killer
@@ -314,9 +317,9 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	}
 	if (victim != NONE)
 	{
-		// Here hostile means the killer is not an enemy. The game checks the victim's streak
+		// The game checks the victim's streak
 		// before resetting it so it can announce the end of a killing spree.
-		game_engine_player_death(killer, victim, hostile, damage_code);
+		game_engine_player_death(killer, victim, is_friendly_or_self, damage_code);
 		if (killer != NONE)
 		{
 			long killer_absolute = killer & 0xffff;
@@ -336,7 +339,7 @@ void __stdcall game_engine_score_unit_death(void *engine_globals, long object_in
 	for (long i = 0; i < other_count; ++i)
 	{
 		if (!player_list_contains(other_assists, i, other_assists[i]))
-			game_engine_record_betrayal_assist(victim, other_assists[i], (s_object_values *)statistics);
+			game_engine_record_betrayal_assist(victim, other_assists[i], (s_statborg_columns *)statistics);
 	}
 	if (victim != NONE)
 	{
@@ -356,10 +359,10 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 	long field, long delta, bool by_team)
 {
 	long index = player_index & 0xffff;
-	((s_object_values *)statistics)->values[index][field] = (short)CLAMP_TO_RANGE(((s_object_values *)statistics)->values[index][field] + (short)delta, -30000, 30000);
+	((s_statborg_columns *)statistics)->values[index][field] = (short)CLAMP_TO_RANGE(((s_statborg_columns *)statistics)->values[index][field] + (short)delta, -30000, 30000);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
-	if (counter != NONE) game_results_set_statistic(index, NONE, counter, ((s_object_values *)statistics)->values[index][field]);
+	if (counter != NONE) game_results_set_statistic(index, NONE, counter, ((s_statborg_columns *)statistics)->values[index][field]);
 	if (by_team && game_engine_is_team_variant())
 	{
 		byte *player = datum_get_absolute_inlined(g_player_records, index);
@@ -368,12 +371,12 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 	}
 }
 
-// Here object_index identifies a player. Clearing one field marks the entire row for replication.
+// Clearing one field marks the entire row for replication.
 // @retail 0x1e9c90
-void game_engine_clear_player_statistic(long object_index, long column, s_object_values *table)
+void game_engine_clear_player_statistic(long player_index, long column, s_statborg_columns *table)
 {
-	s_object_values *const *table_reference = &table;
-	long index = object_index & 0xffff;
+	s_statborg_columns *const *table_reference = &table;
+	long index = player_index & 0xffff;
 	(*table_reference)->values[index][column] = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
@@ -381,10 +384,10 @@ void game_engine_clear_player_statistic(long object_index, long column, s_object
 
 // A full reset also clears the streaks and last kill time outside the replicated part of the row.
 // @retail 0x1e9f40
-void game_engine_reset_player_statistics(long object_index, s_object_values *table)
+void game_engine_reset_player_statistics(long player_index, s_statborg_columns *table)
 {
-	s_object_values *const *table_reference = &table;
-	long index = object_index & 0xffff;
+	s_statborg_columns *const *table_reference = &table;
+	long index = player_index & 0xffff;
 	memset((*table_reference)->values[index], 0, sizeof(table->values[index]));
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
@@ -393,9 +396,9 @@ void game_engine_reset_player_statistics(long object_index, s_object_values *tab
 // Round scores carry into the totals and player streaks start over. During the finish
 // countdown the last round's scores stay in the table.
 // @retail 0x1e97b0
-void game_engine_accumulate_round_scores(s_object_values *table)
+void game_engine_accumulate_round_scores(s_statborg_columns *table)
 {
-	s_object_values *const *table_reference = &table;
+	s_statborg_columns *const *table_reference = &table;
 	for (long i = 0; i < 16; i++)
 	{
 		short *row = (*table_reference)->values[i];
@@ -479,7 +482,7 @@ void __stdcall game_engine_build_statistics_update(void *state, long mask_addres
 	void *const *state_reference = &state;
 	const long *mask_reference = &mask_address;
 	void *const *data_reference = &data;
-	s_object_values *table = (s_object_values *)*state_reference;
+	s_statborg_columns *table = (s_statborg_columns *)*state_reference;
 	s_object_values_packet *packet = (s_object_values_packet *)*data_reference;
 	dword *mask = (dword *)*mask_reference;
 	dword changed = 0;
@@ -522,7 +525,7 @@ void __stdcall game_engine_build_statistics_update(void *state, long mask_addres
 // @retail 0x1e9ad0
 bool __stdcall game_engine_apply_statistics_update(void *state, long mask, void *data)
 {
-	s_object_values *table = (s_object_values *)state;
+	s_statborg_columns *table = (s_statborg_columns *)state;
 	s_object_values_packet *packet = (s_object_values_packet *)data;
 	for (long i = 0; i < 16; i++)
 	{
@@ -640,7 +643,7 @@ void __stdcall loading_progress_begin(const char *text)
 // Swapping two players marks both rows for replication. A distributed client in mode 4
 // leaves the swap to the host.
 // @retail 0x1e9e80
-void game_engine_swap_player_statistics(long first, s_object_values *table, long second)
+void game_engine_swap_player_statistics(long first, s_statborg_columns *table, long second)
 {
 	long const *second_reference = &second;
 	short temporary[14];
@@ -701,9 +704,9 @@ struct s_counted_player
 // The victim's prompt names the first teammate recorded. An assist can fill that slot
 // because the game processes assists before it records the death.
 // @retail 0x1ea880
-void game_engine_record_betrayal_assist(long victim_index, long player_index, s_object_values *table)
+void game_engine_record_betrayal_assist(long victim_index, long player_index, s_statborg_columns *table)
 {
-	s_object_values *const *table_reference = &table;
+	s_statborg_columns *const *table_reference = &table;
 	if (player_index != NONE && victim_index != player_index)
 	{
 		long index = player_index & 0xffff;
@@ -722,12 +725,7 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 	}
 }
 
-struct s_request_screen_bounds
-{
-	short top, left, bottom, right;
-};
-
-void player_hint_build_quad(s_request_screen_bounds const *bounds, point2f *points, long first);
+void player_hint_build_quad(s_hint_screen_bounds const *bounds, point2f *points, long first);
 
 struct s_bitmap_data;
 struct D3DTexture;
@@ -736,10 +734,11 @@ struct s_widget_quad;
 // The local player's HUD style selects the panel textures. An unset color or bitmap allows
 // text alone. If a configured texture is unavailable, the caller skips the text too.
 // @retail 0x1e9140
-bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds)
+bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 {
-	byte *definition = (byte *)g_hud_tag_settings;
-	long color = *(long *)(definition + 0x444);
+	s_hud_globals_definition *definition = g_hud_tag_settings;
+	long color = definition->hint_color;
+	byte *bitmaps = (byte *)definition;
 	bool result = true;
 	long diagonal, corner, edge, center;
 	bool alternate = false;
@@ -754,24 +753,24 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 	}
 	if (alternate)
 	{
-		corner = *(long *)(definition + 0x47c);
-		diagonal = *(long *)(definition + 0x46c);
-		edge = *(long *)(definition + 0x474);
-		center = *(long *)(definition + 0x484);
+		corner = *(long *)(bitmaps + 0x47c);
+		diagonal = *(long *)(bitmaps + 0x46c);
+		edge = *(long *)(bitmaps + 0x474);
+		center = *(long *)(bitmaps + 0x484);
 	}
 	else
 	{
-		corner = *(long *)(definition + 0x45c);
-		diagonal = *(long *)(definition + 0x44c);
-		edge = *(long *)(definition + 0x454);
-		center = *(long *)(definition + 0x464);
+		corner = *(long *)(bitmaps + 0x45c);
+		diagonal = *(long *)(bitmaps + 0x44c);
+		edge = *(long *)(bitmaps + 0x454);
+		center = *(long *)(bitmaps + 0x464);
 	}
 	if (color != NONE && corner != NONE && diagonal != NONE && edge != NONE && center != NONE)
 	{
-		s_bitmap_data *corner_bitmap = *(s_bitmap_data **)(g_tag_instances[corner & 0xffff].bytes + 0x48);
-		s_bitmap_data *diagonal_bitmap = *(s_bitmap_data **)(g_tag_instances[diagonal & 0xffff].bytes + 0x48);
-		s_bitmap_data *edge_bitmap = *(s_bitmap_data **)(g_tag_instances[edge & 0xffff].bytes + 0x48);
-		s_bitmap_data *center_bitmap = *(s_bitmap_data **)(g_tag_instances[center & 0xffff].bytes + 0x48);
+		s_bitmap_data *corner_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[corner & 0xffff].bytes)->bitmaps;
+		s_bitmap_data *diagonal_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[diagonal & 0xffff].bytes)->bitmaps;
+		s_bitmap_data *edge_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[edge & 0xffff].bytes)->bitmaps;
+		s_bitmap_data *center_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[center & 0xffff].bytes)->bitmaps;
 		if (!bitmap_predict_texture(corner_bitmap))
 			result = false;
 		if (!bitmap_predict_texture(diagonal_bitmap))
@@ -782,7 +781,7 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 			result = false;
 		if (result)
 		{
-			s_request_screen_bounds inner;
+			s_hint_screen_bounds inner;
 			inner.left = bounds->left + 8;
 			inner.top = bounds->top + 8;
 			inner.right = bounds->right - 8;
@@ -791,7 +790,7 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 			inner.right += g_render_view_storage.camera.left;
 			inner.bottom += g_render_view_storage.camera.top;
 			inner.top += g_render_view_storage.camera.top;
-			s_request_screen_bounds piece = inner;
+			s_hint_screen_bounds piece = inner;
 			real coordinates[4];
 			coordinates[0] = 0.0f;
 			coordinates[1] = 1.0f;
@@ -862,7 +861,7 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long field, long counter, short volatile delta)
 {
- short *entry = &((s_object_values *)statistics)->team_values[team][field];
+ short *entry = &((s_statborg_columns *)statistics)->team_values[team][field];
  long value = *entry + delta;
  if (value < -30000)
   value = -30000;
@@ -897,30 +896,13 @@ PRIVATE inline real player_hint_get_view_alpha(long index)
  return result;
 }
 
-struct s_player_hint_transition
-{
- short state;
- short ticks;
-};
-
-/* Each local player has a 0x1b0-byte block in g_player_request_globals. The current hint's
-   elapsed time counts game ticks. */
-struct s_player_hint_display_state
-{
- s_player_hint_transition transitions[32];
- long current;
- long time;
- byte unknown088[0x1b0 - 0x88];
-};
-CHECK_SIZE(s_player_hint_display_state, 0x1b0);
-
 // The center of the player's view holds one message. A betrayal prompt takes priority over
 // a scripted message, which in turn takes priority over the active hint.
 // @retail 0x1e6fe0
 void player_hint_draw(long local_player_index)
 {
- byte *globals = (byte *)g_player_request_globals;
- if (!globals[0x6c5])
+ s_player_hint_globals *globals = g_player_hint_globals;
+ if (!globals->hints_enabled)
   return;
  word text[256];
  word temporary[256];
@@ -929,46 +911,47 @@ void player_hint_draw(long local_player_index)
  if (local_player_index != NONE)
  {
   long player_index = g_local_player_assignments->entries[local_player_index];
-  long spectated_player;
-  if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &spectated_player))
+  long betrayer_player_index;
+  if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
   {
-   *(long *)((byte *)g_new_hud_state + 0x1b8) = spectated_player;
+   // The prompt uses this HUD slot for the betrayer's name until text substitution finishes.
+   ((s_new_hud_globals *)g_new_hud_state)->spectated_player = betrayer_player_index;
    temporary[0] = 0;
    if (player_can_boot_betrayer(player_index))
-    hud_get_message_text(*(long *)((byte *)g_hud_tag_settings + 0x438), temporary);
+    hud_get_message_text(g_hud_tag_settings->boot_betrayer_prompt, temporary);
    else
-    hud_get_message_text(*(long *)((byte *)g_hud_tag_settings + 0x43c), temporary);
+    hud_get_message_text(g_hud_tag_settings->betrayal_message, temporary);
    wcsncpy((wchar_t *)text, (wchar_t const *)temporary, 255);
    text[255] = 0;
    parse_text_substitutions(text, 256);
-   *(long *)((byte *)g_new_hud_state + 0x1b8) = NONE;
+   ((s_new_hud_globals *)g_new_hud_state)->spectated_player = NONE;
    spectating = true;
   }
  }
  if (!spectating)
  {
   long string_handle;
-  if (globals[0x6c4] && *(long *)(globals + 0x6c0) != 0 && *(long *)(globals + 0x6c0) != NONE)
-   string_handle = *(long *)(globals + 0x6c0);
+  if (globals->is_hint_overridden && globals->scripted_hint_string_id != 0 && globals->scripted_hint_string_id != NONE)
+   string_handle = globals->scripted_hint_string_id;
   else
   {
-   s_player_hint_display_state *players = (s_player_hint_display_state *)globals;
-   long index = players[local_player_index].current;
-   s_player_hint_display_state *state = &players[local_player_index];
+   s_player_hint_state *players = globals->signed_in_players;
+   long index = players[local_player_index].current_hint_index;
+   s_player_hint_state *state = &players[local_player_index];
    if (index == NONE)
     return;
    s_player_hint_transition *transition = &players[local_player_index].transitions[index];
    // A hint stays visible while active (2) and during its grace period (3).
    if (transition->state != 2 && transition->state != 3)
     return;
-   byte *entry = (byte *)player_hint_get_definition(index);
+   s_player_hint_definition *entry = player_hint_get_definition(index);
    if (!entry)
     return;
    // The display limit is in seconds. Zero leaves the hint visible for its entire active period.
-   word delay = *(word *)(entry + 4);
-   if (delay && g_game_time_globals->ticks_per_second * delay <= state->time)
+   word delay = entry->display_limit_seconds;
+   if (delay && g_game_time_globals->ticks_per_second * delay <= state->elapsed_ticks)
     return;
-   string_handle = player_hint_get_string_id(state->current);
+   string_handle = player_hint_get_string_id(state->current_hint_index);
   }
   temporary[0] = 0;
   if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
@@ -1011,14 +994,14 @@ void player_hint_draw(long local_player_index)
  limits.top = (short)(center_y - half_height);
  limits.right = (short)(center_x + half_width);
  limits.bottom = (short)(center_y + half_height);
- if (player_hint_draw_background((s_request_screen_bounds const *)&limits))
+ if (player_hint_draw_background((s_hint_screen_bounds const *)&limits))
   text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
 /* The starting corner rotates the same texture to fit different sides of the hint panel.
    The point pointers match the original's code. */
 // @retail 0x1e90b0
-void player_hint_build_quad(const s_request_screen_bounds *bounds, point2f *points, long first)
+void player_hint_build_quad(const s_hint_screen_bounds *bounds, point2f *points, long first)
 {
 	real left = (real)bounds->left;
 	real right = (real)bounds->right;

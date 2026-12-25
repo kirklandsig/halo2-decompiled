@@ -12,10 +12,10 @@
 long game_engine_get_player_score(dword player_index)
 {
 	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	s_game_engine_scores *scores = 0;
+	s_statborg_score_view *scores = 0;
 	if (engine)
 	{
-		scores = &g_multiplayer_match_state->scores;
+		scores = &g_multiplayer_match_state->score_view;
 	}
 	long score = 0;
 
@@ -32,12 +32,12 @@ long game_engine_get_player_score(dword player_index)
 			char team_index = player->team_index;
 			if (team_index != -1)
 			{
-				score = scores->teams[team_index].score;
+				score = scores->teams[team_index].round_score;
 			}
 		}
 		else
 		{
-			score = scores->players[player_index & 0xffff].score;
+			score = scores->players[player_index & 0xffff].round_score;
 		}
 	}
 

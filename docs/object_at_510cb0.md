@@ -1,5 +1,11 @@
 # One 0xdcd8-byte object at 0x510cb0, in many repo pieces
 
+This note describes the split bindings at the time of the investigation. The current
+[results object](../include/game_results_object.h) includes the 0x10 bytes before
+the block and checks the layout of the whole 0xdce8 bytes. The player accessor
+still accounts for the four-byte displacement described below. The older global
+names and line numbers here document the evidence for that layout.
+
 Retail data covered: `0x510cb0`–`0x51e987`, 0xdcd8 bytes of `.data`. This
 document is about data, not one function. It is offered to lane H
 (`0x190000`–`0x19ffff`, issue #9), two of whose drafts are disabled because of
@@ -91,10 +97,10 @@ defined global or `#define` at that address; every row also has an
 | `+0x180` | `0x510e30` | 4 | (in that copy) the options' `variant_flags` | `0x195bda` | `g_game_results_variant_flags` (`src/globals.cpp:42`) |
 | `+0x268` | `0x510f18` | 4 | The options' `position_b` (`+0x20`) | `0x195b4d` | — |
 | `+0x26c` | `0x510f1c` | 0x104 | A copy of the options' `+0x24`–`+0x127` (`name[0x100]` and 4 bytes) | `rep movsd`, `ecx` = 0x41, `0x195b53`–`0x195b60` | inside `g_game_results_player_records` from `0x511000` (see [Findings](#findings)) |
-| `+0x370` | `0x511020` | 8 | A flag (byte) and a dword | 4 and 6 functions | `g_game_results_began_at` (`include/input_record.h:136`) |
-| `+0x378` | `0x511028` | 8 | A flag (byte) and a dword | 3 functions | `g_game_results_ended_at` (`include/input_record.h:137`) |
+| `+0x370` | `0x511020` | 8 | A flag (byte) and a dword | 4 and 6 functions | `g_game_results_began_at` (`include/game_results_snapshot.h:136`) |
+| `+0x378` | `0x511028` | 8 | A flag (byte) and a dword | 3 functions | `g_game_results_ended_at` (`include/game_results_snapshot.h:137`) |
 | `+0x380` | `0x511030` | 4 | Bytes `+0x380`–`+0x382`, read only through a pointer, by the matched `0x1c59a0` (`0x1c5a9f`, `0x1c5aab`, `0x1c5ab7`) | — | inside `g_game_results_player_records.entries[0]` |
-| `+0x384` | `0x511034` | 16 × 0xa4 | Player records: `+0` active, `+1` address index, `+0x8c` team, `+0xa0` a byte | `mov ebp, 0x511035` with `[ebp - 1]` (`0x195b62`, `0x195b7a`); `mov esi, 0x511034` (`0x1965bd`, `0x1973a6`); the team at `0x195c0b` | `g_game_results_player_records.entries` (4 bytes early), `input_device()` |
+| `+0x384` | `0x511034` | 16 × 0xa4 | Player records: `+0` active, `+1` address index, `+0x8c` team, `+0xa0` a byte | `mov ebp, 0x511035` with `[ebp - 1]` (`0x195b62`, `0x195b7a`); `mov esi, 0x511034` (`0x1965bd`, `0x1973a6`); the team at `0x195c0b` | `g_game_results_player_records.entries` (4 bytes early), `game_results_get_player_view()` |
 | `+0xdc4` | `0x511a74` | 16 × 0x18 | Team entries: `+0` active, `+1`, `+2` short, `+4` short, `+8` dword, `+0xc` 12 bytes | `[eax*8 + 0x511a74]` … `+0x511a80` (`0x195c1b`–`0x195caa`), with `eax` = team × 3 (`lea eax, [ecx + ecx*2]` at `0x195c18`) | `g_game_results_teams[16]` (`src/game_results_queries.cpp:16`) |
 | `+0xf44` | `0x511bf4` | 0x4040 | Two-byte counters: 16 × 0x1b5 per player, then 16 × 16 × 2, then 16 × 45 | `mov esi, 0x511bf4` (`0x196674`); `add esi, 0x511bf4` (`0x157dab`, `0x157fc7`) | `g_game_results_counters` (`src/globals.cpp:43`) |
 | `+0x45e4` | `0x515294` | 0x400 | (in the counters) the 16 × 16 × 2 block | `mov esi, 0x515294` (`0x1966cd`) | `g_game_results_versus_counters` (`include/globals.h:754`) |
@@ -115,7 +121,7 @@ Notes on the table:
   (`mov al, byte ptr [0x510e30]` at `0x195bda`, `and al, 1` at `0x195bdf`,
   stored at `0x195be1`); `game_results_queries.cpp:62` reads `+0x17c` as the
   game type.
-- **The counters' parts** are at the offsets `s_input_counters` gives them
+- **The counters' parts** are at the offsets `s_game_results_counters` gives them
   (`include/globals.h:737`–`754`): `0x511bf4 + 16 × 0x1b5 × 2 = 0x515294`, and
   `0x515294 + 0x400 = 0x515694`. `0x515694 + 16 × 45 × 2 = 0x515c34`, where the
   samples begin.
@@ -143,14 +149,14 @@ Notes on the table:
 | `g_game_results_round_id_low`, `g_game_results_round_id_high` | `long` | `src/game_results_record_and_updates.cpp:836`–`837` | `+0x130`, `+0x134` |
 | `g_game_results_has_teams` | `byte` | `src/game_results_record_and_updates.cpp:850` | `+0x12b` |
 | `g_game_results_game_type`, `g_game_results_variant_flags` | `dword` | `src/globals.cpp:41`–`42` | `+0x17c`, `+0x180` |
-| `g_game_results_player_records` | `s_input_device_globals` (0xa74 bytes) | `src/globals.cpp:44` | `+0x350`–`+0xdc3` |
-| `g_game_results_teams` | `s_input_entry[16]` | `src/game_results_queries.cpp:16` | `+0xdc4`–`+0xf43` |
-| `g_game_results_counters` | `s_input_counters` (0x4040 bytes) | `src/globals.cpp:43` | `+0xf44`–`+0x4f83` |
+| `g_game_results_player_records` | `s_game_results_player_records` (0xa74 bytes) | `src/globals.cpp:44` | `+0x350`–`+0xdc3` |
+| `g_game_results_teams` | `s_game_results_team_entry[16]` | `src/game_results_queries.cpp:16` | `+0xdc4`–`+0xf43` |
+| `g_game_results_counters` | `s_game_results_counters` (0x4040 bytes) | `src/globals.cpp:43` | `+0xf44`–`+0x4f83` |
 | `g_game_results_events` | `s_game_results_event_words[1000]` | `src/game_results_recording.cpp:21` | `+0x4f84`–`+0xdc23` |
-| `g_game_results_machines` | `s_input_address[16]` | `src/game_results_record_and_updates.cpp:14` | `+0xdc24`–`+0xdcd3` |
+| `g_game_results_machines` | `s_game_results_machine[16]` | `src/game_results_record_and_updates.cpp:14` | `+0xdc24`–`+0xdcd3` |
 
 **`#define`d names into them:** `g_game_results_began_at` and `g_game_results_ended_at` into `g_game_results_player_records`
-(`include/input_record.h:136`–`137`), and `g_game_results_medal_counters`, `g_game_results_category_counters` and
+(`include/game_results_snapshot.h:136`–`137`), and `g_game_results_medal_counters`, `g_game_results_category_counters` and
 `g_game_results_versus_counters` into `g_game_results_counters` (`include/globals.h:752`–`754`).
 
 **Views of the object through a pointer:**
@@ -166,22 +172,22 @@ Notes on the table:
 | raw `byte *results` offsets | `online_round_report_results` (`src/online_session_and_ratings.cpp:1779`) and the disabled `game_results_start` | — | `results + 4`, `+ 0x130`, `+ 0x134`, `results[2]`, … |
 | `s_results_update_storage` | `src/game_results_record_and_updates.cpp:1401` (in the disabled block) | the disabled `refresh_results_195ed0` | The whole object, to `+0xdcd4` |
 
-**Views of one record:** `s_input_device_view` (`include/globals.h:715`,
-through `input_device()`, `:765`) and `s_game_results_player`
+**Views of one record:** `s_game_results_player_view` (`include/globals.h:715`,
+through [`game_results_get_player_view()`](../include/game_results_object.h)) and `s_game_results_player`
 (`src/game_results_record_and_updates.cpp:875`), both 0xa4 bytes from `+0x384`.
-`s_input_record` (`include/input_record.h:40`) is not a view of this object
+`s_game_results_snapshot` (`include/game_results_snapshot.h:40`) is not a view of this object
 but a 0x4cc0-byte record that mirrors four of its sections (16 records, 16
 team entries, the 0x4040 bytes of counters, 16 addresses).
 
 ## Findings
 
-- **`s_input_device_globals` (`g_game_results_player_records`) does not match retail's layout.**
+- **`s_game_results_player_records` (`g_game_results_player_records`) does not match retail's layout.**
   Retail references nothing in `0x511000`–`0x51101f`: those 0x20 bytes are the
   end of the 0x104-byte copy at `+0x26c`, which runs to `0x51101f`
   (`0x195b53`–`0x195b60`). Its `entries[16]` (0xa4 bytes from `+0x30`,
   `include/globals.h:755`–`761`) start at `0x511030`, 4 bytes before retail's
   first record at `0x511034`, so its `unknowna70[4]` is the last 4 bytes of
-  record 15. `input_device()` adds the 4 back (`include/globals.h:765`–`768`);
+  record 15. `game_results_get_player_view()` adds the 4 back in `include/game_results_object.h`.
   `s_grs_source`, `s_match_player_rating_collection` and
   `s_results_players_view` put the records at their true offset.
 - **`g_game_results_valid` is a `byte` used as the whole object.** Nine call sites pass
@@ -196,18 +202,13 @@ team entries, the 0x4040 bytes of counters, 16 addresses).
   `playlist_slot` and `results + 4` (which `online_round_report_results` passes to
   `matchmaking_hopper_get`; `0x195a40` stores that value at `+4`, `0x195aa2`, and
   passes the same value from the options, `0x195aa9`); the records are `players[16]`,
-  `players`, `g_game_results_player_records.entries` (shifted) and `input_device()`; the team
+  `players`, `g_game_results_player_records.entries` (shifted) and `game_results_get_player_view()`; the team
   entries are `teams[16]`, `entries[16]`, `teams` and `g_game_results_teams`; the
   addresses are `s_address_table::entries`, `addresses[16]`, `machines` and
   `g_game_results_machines`.
-- **Three namings of the object** coexist: the `s_input_*` names
-  (`include/globals.h:686`, `include/input_record.h:1`) call it input-device
-  state; `src/game_results_queries.cpp:7`–`13` and the `s_results_*` views call
-  it the game results that the postgame carnage report reads; and
-  `s_grs_source` is what `online_result_upload_game_results` packs and sends as
-  `"application/x-halo2pcr"` (`src/online_storage.cpp:477`–`478`). The retail facts above (a copy of the game
-  options and variant, per-player and per-team entries, counters and machine
-  addresses, cleared at once by `0x195a40`) fit the second and third.
+- **Game results.** The postgame report reads the player records and counters
+  through the results queries, and `online_result_upload_game_results` packs
+  the same results through `s_grs_source` for upload as `application/x-halo2pcr`.
 - **The 4-byte tail.** `s_grs_source` and `s_results_update_storage` end at
   `+0xdcd4`; retail clears to `+0xdcd8`, and nothing references
   `+0xdcd4`–`+0xdcd7`. Either a trailing field reached only through a pointer,
@@ -244,7 +245,7 @@ team entries, the 0x4040 bytes of counters, 16 addresses).
 
 Unverified: it has not been compiled, and changing a matched function's
 global into a field can change its code. The repo already uses `#define`d
-names into a larger global (`include/input_record.h:136`–`137`,
+names into a larger global (`include/game_results_snapshot.h:136`–`137`,
 `include/globals.h:752`–`754`), and the checker verifies a global by its
 `g_<address>` name (`docs/DECOMPILING.md`, "What a match means"), so the
 object would be `g_game_results_valid`:
@@ -259,15 +260,15 @@ object would be `g_game_results_valid`:
    `statistics`, `g_game_results_events` → `events`, `g_game_results_machines` → `machines`;
    `g_game_results_began_at` and `g_game_results_ended_at` → `has_start_time` and `has_end_time`.
 3. Retire `g_game_results_player_records`: its users reach the records through `players` (or
-   `input_device()` rebased on it).
+   `game_results_get_player_view()` rebased on it).
 4. The dozen or so uses of `g_game_results_valid` as the valid byte (for example
    `src/game_results_queries.cpp:24`) become the `+0` field.
 
 The types would need reconciling first:
 
-- Same sizes, different element types: `s_input_entry` and
-  `s_grs_entry_source` (0x18 bytes), `s_input_address` and `s_grs_mac_source`
-  (11), `s_input_counters` and `s_sta_source` (0x4040), and
+- Same sizes, different element types: `s_game_results_team_entry` and
+  `s_grs_entry_source` (0x18 bytes), `s_game_results_machine` and `s_grs_mac_source`
+  (11), `s_game_results_counters` and `s_sta_source` (0x4040), and
   `s_game_results_event_words[1000]` and `s_block8ca0` (0x8ca0, `dword[0x2328]`).
 - `g_game_results_began_at` and `g_game_results_ended_at` are `s_flagged_value`s (8 bytes, used as `.flag`
   and `.value`, for example `src/game_results_record_and_updates.cpp:921`), but `s_grs_source`
@@ -297,9 +298,9 @@ The types would need reconciling first:
 - `0x1c59a0` (`packed_grs_write`, matched) reads the source at `+0x380`–`+0x382`
   (`0x1c5a9f`, `0x1c5aab`, `0x1c5ab7`), `+0x384` (`0x1c5ac3`), `+0xf44`
   (`0x1c5b61`) and `+0x4f84` (`0x1c5b6d`).
-- Repo sizes: `s_input_device_globals` is asserted 0xa74 bytes
-  (`include/globals.h:761`); `s_input_counters` is `s_input_counter all[0x2020]`
+- Repo sizes: `s_game_results_player_records` is asserted 0xa74 bytes
+  (`include/globals.h:761`); `s_game_results_counters` is `s_game_results_counter all[0x2020]`
   (0x4040 bytes, `include/globals.h:741`); `s_game_results_event_words` is 9 dwords
-  (`src/game_results_recording.cpp:11`–`14`); `s_input_address` is 11 bytes
-  (`include/input_record.h:34`–`37`).
+  (`src/game_results_recording.cpp:11`–`14`); `s_game_results_machine` is 11 bytes
+  (`include/game_results_snapshot.h:34`–`37`).
 - Line numbers are at `7364a06c`.

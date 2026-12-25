@@ -4,6 +4,7 @@
 #ifndef HAVOK_COMPONENTS_H
 #define HAVOK_COMPONENTS_H
 
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <xmmintrin.h>
@@ -271,6 +272,9 @@ struct s_havok_component_rigid_body
 	long node_count;
 	byte unknown50[0x60 - 0x50];
 };
+CHECK_SIZE(s_havok_component_rigid_body, 0x60);
+CHECK_OFFSET(s_havok_component_rigid_body, conveyor_motion, 0x30);
+CHECK_OFFSET(s_havok_component_rigid_body, surface_velocity_mode, 0x44);
 
 /* The constraint identifies the two bodies it joins. */
 struct s_havok_contact_entities
@@ -310,9 +314,17 @@ struct s_havok_component_element48
 	byte unknown3c[0x44 - 0x3c];
 	byte surface_flags;
 	char rigid_body_index_a;
-	char rigid_body_index_b;
+	union { char rigid_body_index_b; signed char signed_rigid_body_index_b; };
 	byte unknown47;
 };
+CHECK_SIZE(s_havok_component_element48, 0x48);
+CHECK_OFFSET(s_havok_component_element48, component_b, 0x14);
+CHECK_OFFSET(s_havok_component_element48, object_index_b, 0x18);
+CHECK_OFFSET(s_havok_component_element48, position, 0x1c);
+CHECK_OFFSET(s_havok_component_element48, normal, 0x28);
+CHECK_OFFSET(s_havok_component_element48, impulse, 0x38);
+CHECK_OFFSET(s_havok_component_element48, surface_flags, 0x44);
+CHECK_OFFSET(s_havok_component_element48, signed_rigid_body_index_b, 0x46);
 
 struct s_havok_component_element08
 {
@@ -337,6 +349,8 @@ struct s_havok_array60
 		}
 	}
 };
+CHECK_SIZE(s_havok_array60, 0xc);
+CHECK_OFFSET(s_havok_array60, data, 0x0);
 
 struct s_havok_array0c
 {
@@ -367,6 +381,9 @@ struct s_havok_array48
 		}
 	}
 };
+CHECK_SIZE(s_havok_array48, 0xc);
+CHECK_OFFSET(s_havok_array48, data, 0x0);
+CHECK_OFFSET(s_havok_array48, size, 0x4);
 
 /* Each entry pairs a phantom volume with an overlapping object. Removal from the world clears
    the count but keeps this array allocated. */
@@ -435,7 +452,7 @@ struct s_havok_component
 	long last_impact_time;
 	real recent_impact_speed;
 	char main_rigid_body_index;
-	char main_body_node_index;
+	union { char main_body_node_index; signed char signed_main_body_node_index; };
 	bool phantom_activity;
 	bool phantom_speed_ratio;
 	signed char maximum_body_level;
@@ -474,6 +491,12 @@ struct s_havok_component
 		vector3f const *offset, struct s_location *location, real minimum_radius, real radius, bool allow_downward,
 		point3f const *root_point, long root_object_index);
 };
+CHECK_SIZE(s_havok_component, 0xa0);
+CHECK_OFFSET(s_havok_component, flags, 0x4);
+CHECK_OFFSET(s_havok_component, object_index, 0x8);
+CHECK_OFFSET(s_havok_component, signed_main_body_node_index, 0x19);
+CHECK_OFFSET(s_havok_component, rigid_bodies, 0x70);
+CHECK_OFFSET(s_havok_component, contacts, 0x88);
 
 inline s_havok_component *havok_component_get(long component_index)
 {

@@ -2,6 +2,7 @@
 /* The event queue tracks which machines still need each event in a distributed game. The controller
    stores player actions and the host distributes player and actor controls to clients. */
 
+#include "simulation_control.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "data_array.h"
@@ -50,15 +51,14 @@ static __forceinline void simulation_controller_clear_action(s_player_action *ac
 }
 #pragma inline_depth(8)
 
-// Sets up the world's record of a player. field_00 is the player's slot, field_04 the full index of the
-// player and field_08 the control mode. A client counts its players as confirmed from the start.
+// A client counts its players as confirmed from the start.
 // @retail 0x84750
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
-	long field_00, long field_04, long field_08, const t_player_key *key, const s_machine_address *machine)
+	long player_index, long game_player_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
 {
-	controller->player_index = field_00;
-	controller->game_player_index = field_04;
-	controller->control_mode = field_08;
+	controller->player_index = player_index;
+	controller->game_player_index = game_player_index;
+	controller->control_mode = control_mode;
 	memcpy(controller->key, *key, sizeof(controller->key));
 	controller->machine = *machine;
 	controller->has_left_game = false;
@@ -101,7 +101,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 			c_replication_event_channel *sender = ((s_replication_sender_view *)owner)->senders[i];
 			if (sender)
 			{
-				node->active_mask |= 1 << sender->player;
+				node->active_mask |= 1 << sender->view_index;
 				sender->pending++;
 				sent = true;
 			}
@@ -271,7 +271,7 @@ struct s_event_distribution
 	c_simulation_world_state *world;
 	s_replication_event_queue *owner;
 	s_simulation_event_definitions *definitions;
-	s_simulation_event_entity_table *entities;
+	c_simulation_entity_database *entities;
 };
 
 // Queues an event about up to two entities for the established views of the machines in the mask. If its
@@ -315,8 +315,8 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 					{
 						if (entities[i] != NONE)
 						{
-							s_simulation_event_entity *datum = &distribution->entities->data[entities[i] & 0x3ff];
-							datum->counter++;
+							s_simulation_entity *datum = &distribution->entities->entries[entities[i] & 0x3ff];
+							datum->pending_event_count++;
 						}
 					}
 				}
@@ -329,27 +329,6 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 		}
 	}
 }
-
-struct s_object_relevance_result
-{
- real first;
- real second;
- long object_index;
- long identifier;
-};
-
-/* This 0x34-byte control describes a player's or actor's input. active marks charging or fully charged
-   triggers and held fire requests for barrels that fire locally without an event. relevance holds the
-   aim target and consumed records dry fire for each hand. */
-struct s_weapon_activity_result
-{
- byte unknown00[0x18];
- bool active[2][2];
- bool update_relevance;
- byte unknown1d[3];
- s_object_relevance_result relevance;
- bool consumed[2];
-};
 
 // Hands the controls of the actors in the mask to the views of all clients of a distributed game. input has
 // a control state of 0x7c bytes for each actor. In a view, the actors come after the 16 players.
@@ -479,7 +458,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
    memcpy(&destination->controls[index], &action, sizeof(action));
    destination->active_mask |= 1 << index;
    if (controller->control_mode == 1 && valid)
-    destination->set_data720(index, (const s_dword40 *)&motion);
+    destination->set_pending_motion(index, (const s_dword40 *)&motion);
   }
  }
 }

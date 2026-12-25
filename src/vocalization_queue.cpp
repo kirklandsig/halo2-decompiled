@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The queues in which the lines that units are about to say wait for their time. There are two, one for the
    side of the player and one for all other teams (ai_team_get_side), and they share one pool of records. */
+#include "vocalization_records.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <string.h>
@@ -9,30 +10,6 @@
 #include "vocalization_queue.h"
 #include "vocalization_selection.h"
 #include "record_pool.h"
-
-/* The record of a line. object_index is the speaker, parent the record of the line that it replies to, and
-   release marks the record for vocalization_queue_release_marked. */
-struct s_audio_queue_node
-{
-	byte unknown00[4];
-	long object_index;
-	byte unknown08[0x44 - 8];
-	long parent;
-	bool release;
-	byte unknown49[7];
-	long next;
-};
-
-/* A queue, in the order of the start times. It begins with the end times of the cooldowns, one for each line
-   type. If filter_object_index is not NONE, only lines by this object or meant for it are let in. */
-struct s_audio_queue
-{
-	byte unknown000[0x7d0];
-	long first;
-	short count;
-	byte unknown7d6[2];
-	long filter_object_index;
-};
 
 /* a unit, with the offset of its dialogue state */
 struct s_audio_linked_object
@@ -47,13 +24,6 @@ struct s_audio_linked_header
 {
 	byte unknown00[8];
 	s_audio_linked_object *object;
-};
-
-/* the dialogue state of a unit, which names the record of the line that the unit is saying */
-struct s_audio_object_link
-{
-	byte unknown00[0x1c];
-	long node_index;
 };
 
 long __declspec(noinline) ai_team_get_side(short team);
@@ -127,9 +97,9 @@ void vocalization_record_release(long node_index)
 	if (object_index != NONE)
 	{
 		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
-		s_audio_object_link *link = (s_audio_object_link *)((byte *)object + object->link_offset);
-		if (link->node_index == node_index)
-			link->node_index = NONE;
+		s_unit_dialogue_state *link = (s_unit_dialogue_state *)((byte *)object + object->link_offset);
+		if (link->request.record_index == node_index)
+			link->request.record_index = NONE;
 	}
 	record_pool_release(pool, node_index);
 }
@@ -144,7 +114,7 @@ void vocalization_queue_clear(short queue_index)
 		node->release = true;
 		index = node->next;
 	}
-	vocalization_queue_release_marked((s_node_owner *)queue);
+	vocalization_queue_release_marked(queue);
 }
 
 // Removes the record of a line from the queue of its speaker's side and frees it.
@@ -202,9 +172,9 @@ PRIVATE __forceinline void release_audio_queue_node(long node_index)
 	if (object_index != NONE)
 	{
 		s_audio_linked_object *object = ((s_audio_linked_header *)g_object_headers->data)[object_index & 0xffff].object;
-		s_audio_object_link *link = (s_audio_object_link *)((byte *)object + object->link_offset);
-		if (link->node_index == node_index)
-			link->node_index = NONE;
+		s_unit_dialogue_state *link = (s_unit_dialogue_state *)((byte *)object + object->link_offset);
+		if (link->request.record_index == node_index)
+			link->request.record_index = NONE;
 	}
 	record_pool_release(pool, node_index);
 }
@@ -246,7 +216,7 @@ void vocalization_on_object_deleted(long object_index)
 			{
 				s_audio_queue_node *node = audio_queue_node(index);
 				long next = node->next;
-				if ((node->object_index == *object_reference || *(long *)((byte *)node + 0x28) == *object_reference) &&
+				if ((node->object_index == *object_reference || node->context.target_index == *object_reference) &&
 					vocalization_queue_unlink(queue, index))
 					release_audio_queue_node(index);
 				index = next;

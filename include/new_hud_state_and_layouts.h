@@ -7,12 +7,11 @@
 
 #include "base_definitions.h"
 
-struct s_hud_target_status_view;
 struct s_player_appearance;
 struct s_name_buffer;
 struct s_interface_pulse;
 struct s_hud_weapon_record;
-struct s_new_hud_drawn_status;
+struct s_hud_player_status;
 
 void __fastcall new_hud_set_opacity(long user_index, real value);
 
@@ -25,7 +24,7 @@ void __fastcall new_hud_clear_drawn_status(long index);
 /* Bit 1 marks a nonhostile unit. At an aim value of at least 1, marker bits 4 and 8 set 0x10 and 4
    respectively. At that same threshold, bit 8 marks a trackable target if either weapon with a HUD
    layout is charging. */
-void __fastcall new_hud_status_set_target_flags(long object_index, s_hud_target_status_view *status);
+void __fastcall new_hud_status_set_target_flags(long object_index, s_hud_player_status *status);
 
 /* Resets the HUD for a new map: fully opaque, with no warning sounds and no shield level shown yet. */
 void __fastcall new_hud_initialize_for_new_map(void);
@@ -52,9 +51,10 @@ bool __fastcall new_hud_is_shown();
    screen too. */
 long __fastcall new_hud_get_layout_size(long mode);
 
-/* With no fade timer both values are 1. During the 0.66-second fade, opacity (rising false) drops from 1
-   to 0 in the first half. The space in the row (rising true) closes in the second half. */
-real __fastcall new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool rising);
+/* With no fade timer both values are 1. During the 0.66-second fade, opacity (for_row_scale false) drops from 1
+   to 0 in the first half. The space in the row (for_row_scale true) closes in the second half.
+   Multiplying the seconds left by 1.5151515 gives the fraction of the 0.66-second fade remaining. */
+real __fastcall new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool for_row_scale);
 
 /* When enabled, the icon's space shrinks in the second half of its fade. Otherwise it stays full. */
 real __fastcall new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled);
@@ -63,18 +63,18 @@ real __fastcall new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool en
 void __fastcall hud_get_message_text(long string_handle, word *buffer);
 
 /* Copies the first magazine, trigger and lock state into the HUD and returns the layout tag through
-   definition_out. In this record, heat holds the fraction of battery used and value holds weapon heat. */
+   definition_out. */
 void __fastcall new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record);
 
 /* Tells whether everything that the layouts of a HUD status show is loaded, and requests the rest. */
-bool __fastcall new_hud_status_is_loaded(long user_index, byte *status);
+bool __fastcall new_hud_status_is_loaded(long user_index, byte *status_data);
 
 /* Draws all layouts of a HUD status: the weapons, the score display, the unit and its seat. */
-void __fastcall new_hud_status_draw(long user_index, byte *status);
+void __fastcall new_hud_status_draw(long user_index, byte *status_data);
 
 /* Updates the shared fade and each active HUD, then clears warning flags and stops loops for unused slots. */
 void __fastcall new_hud_update(void);
 
-extern s_new_hud_drawn_status g_new_hud_drawn_statuses[4];
+extern s_hud_player_status g_new_hud_drawn_statuses[4];
 
 #endif

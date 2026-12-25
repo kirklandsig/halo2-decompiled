@@ -149,14 +149,14 @@ c_network_game_session *network_session_manager_find_session(s_network_session_l
 }
 
 /* In a ping and its reply, sequence carries the sender's timestamp. */
-struct s_connect_request
+struct s_ping_request
 {
 	word identifier;
 	byte unknown02[2];
 	long sequence;
 };
 
-struct s_network_message_connect_reply
+struct s_pong_reply
 {
 	word identifier;
 	byte unknown02[2];
@@ -166,9 +166,9 @@ struct s_network_message_connect_reply
 
 // Message type 0 is a ping. The pong echoes the ID and timestamp and reports state 2.
 // @retail 0x93f60
-void network_message_handler_refuse_connect(const s_connect_request *request, c_session_message_dispatcher *handler, long address)
+void network_message_handler_handle_ping(const s_ping_request *request, c_session_message_dispatcher *handler, long address)
 {
-	s_network_message_connect_reply reply;
+	s_pong_reply reply;
 	reply.identifier = request->identifier;
 	reply.sequence = request->sequence;
 	reply.reason = 2;
@@ -177,7 +177,7 @@ void network_message_handler_refuse_connect(const s_connect_request *request, c_
 
 // The echoed search ID lets the browser discard replies to earlier searches.
 // @retail 0x940b0
-void __stdcall network_message_handler_handle_session_query(const s_network_message_session_query *message, const s_network_address_and_port *address)
+void __stdcall network_message_handler_handle_search_reply(const s_network_message_session_query *message, const s_network_address_and_port *address)
 {
 	// The extra reference to the address matches the original's code.
 	const s_network_address_and_port *const *address_reference = &address;
@@ -268,14 +268,14 @@ PRIVATE __forceinline void network_message_abort_reply_fill(s_join_abort_reply *
 /* A cancelled join gets reason 8 if the member leaves or the address is unknown or local.
    Reason 9 means the host could not remove the member. */
 // @retail 0x94150
-void network_message_handler_handle_leave_request(c_session_message_dispatcher *handler, long address, const s_session_id *message)
+void network_message_handler_handle_join_abort(c_session_message_dispatcher *handler, long address, const s_session_id *message)
 {
 	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
 	if (session && network_session_is_established(session) && session->is_session_host())
 	{
 		long member_index = network_session_find_member_by_address(session, (const s_network_address_and_port *)address);
 		bool success = true;
-		if (member_index != NONE && member_index != session->current_member)
+		if (member_index != NONE && member_index != session->local_member_index)
 			success = network_session_member_leave(session, member_index);
 		long reason;
 		if (success)
@@ -316,7 +316,7 @@ void c_session_message_dispatcher::remove_leaving_member(const s_session_id *mes
 	if (session && session->is_session_host())
 	{
 		long member_index = network_session_find_member_by_address(session, address);
-		if (member_index != NONE && member_index != session->current_member)
+		if (member_index != NONE && member_index != session->local_member_index)
 			network_session_member_leave(session, member_index);
 	}
 }
@@ -327,7 +327,7 @@ void __stdcall network_message_handler_handle_leave_acknowledge(c_session_messag
 {
 	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
 	if (session && network_session_has_begun_leaving(session) && session->state == 4 &&
-		network_session_find_member_by_address(session, address) == session->member_index)
+		network_session_find_member_by_address(session, address) == session->host_member_index)
 	{
 		network_session_close(session);
 	}
@@ -354,8 +354,8 @@ void c_session_message_dispatcher::handle_host_handoff_acknowledge(const byte *m
 void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long remote_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (session && network_session_channel_is_host(session, remote_index) && session->pending_host_index == session->current_member)
-		network_session_become_host(session, session->type == 4);
+	if (session && network_session_channel_is_host(session, remote_index) && session->pending_host_index == session->local_member_index)
+		network_session_become_host(session, session->session_mode == 4);
 }
 
 // @retail 0x94420
@@ -399,7 +399,7 @@ void c_session_message_dispatcher::handle_peer_establish(const s_session_id *mes
 		s_peer_decline_message reply;
 		memset(&reply, 0, sizeof(reply));
 		reply.session_id = *message;
-		unreliable_stream_queue_message(network_stream_get(link_connection_get(remote_index)->stream_index), 0x13, sizeof(reply), &reply);
+		message_stream_queue_message(network_message_stream_get(link_connection_get(remote_index)->message_stream_index), 0x13, sizeof(reply), &reply);
 	}
 }
 
@@ -561,7 +561,7 @@ void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_messa
 
 /* Each simulation channel has a view of the remote machine. Types 1 and 3 face the host and
    types 2 and 4 face a client. Types 1 and 2 exchange updates for every simulation tick. */
-c_simulation_view *simulation_world_find_view_by_channel(c_simulation_world_state *world, long value);
+c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_state *world, long value);
 
 
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
@@ -583,7 +583,7 @@ struct s_network_message_player_update
 {
 	long a;
 	long b;
-	bool failed;
+	bool is_out_of_sync;
 	byte unknown09[3];
 	dword controller_mask;
 	s_simulation_player_state states[4];
@@ -612,7 +612,7 @@ static inline c_simulation_view *simulation_get_view_by_channel(long channel_ind
 {
 	c_simulation_view *view = 0;
 	if (g_simulation_initialized && SIMULATION_WORLD->state)
-		view = simulation_world_find_view_by_channel(SIMULATION_WORLD, channel_index);
+		view = simulation_world_find_view_by_connection(SIMULATION_WORLD, channel_index);
 	return view;
 }
 
@@ -649,7 +649,7 @@ void c_session_message_dispatcher::handle_player_update(const s_network_message_
 {
 	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
 	if (view && view->type == 2)
-		view->handle_player_update(message->failed, message->a, message->b, message->controller_mask, message->states);
+		view->handle_player_update(message->is_out_of_sync, message->a, message->b, message->controller_mask, message->states);
 }
 
 // @retail 0x94a10
@@ -674,7 +674,7 @@ void c_session_message_dispatcher::handle_baseline_update(const s_network_messag
 {
 	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
 	if (view && view->type == 3)
-		view->baseline_update(message->id, message->sequence, (const s_input_update *)message->data);
+		view->baseline_update(message->id, message->sequence, (const s_game_results_update *)message->data);
 }
 
 /* A refusal or close notice applies only to the connection with the matching local sequence number. */
@@ -691,29 +691,8 @@ struct s_connection_end_notice
 
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
 
-/* Refusal reasons 3, 4 and 7 leave the connection open. The others close it with reason 5. */
-static __forceinline void connect_refusal_close_connection(s_connection_refusal const *refusal, s_link_connection *connection)
-{
-	switch (refusal->reason)
-	{
-	case 0:
-	case 1:
-	case 2:
-	case 5:
-	case 6:
-		link_connection_close(connection, 5);
-		break;
-	case 3:
-	case 4:
-	case 7:
-		break;
-	default:
-		__assume(0);
-	}
-}
-
 // Reasons 3, 4 and 7 let the handshake continue. The other refusals close the connection with reason 5.
-static __forceinline void link_connection_close_when_refused(s_link_connection *connection, long reason)
+static __forceinline void link_connection_close_refused(s_link_connection *connection, long reason)
 {
 	switch (reason)
 	{
@@ -745,7 +724,7 @@ void network_message_handle_connect_refuse(long connection_index, const s_connec
 		if (state == message->identifier)
 		{
 			state = message->reason;
-			link_connection_close_when_refused(connection, state);
+			link_connection_close_refused(connection, state);
 		}
 	}
 }
@@ -928,13 +907,13 @@ void c_session_message_dispatcher::dispatch_message_from_address(const s_network
 	switch (message_type)
 	{
 	case 0:
-		network_message_handler_refuse_connect((const s_connect_request *)message, this, (long)address);
+		network_message_handler_handle_ping((const s_ping_request *)message, this, (long)address);
 		return;
 	case 2:
 		network_message_handler_answer_search(this, message);
 		return;
 	case 3:
-		network_message_handler_handle_session_query((const s_network_message_session_query *)message, address);
+		network_message_handler_handle_search_reply((const s_network_message_session_query *)message, address);
 		return;
 	case 4:
 		network_observer_answer_connect_request(observer, address, message);
@@ -943,7 +922,7 @@ void c_session_message_dispatcher::dispatch_message_from_address(const s_network
 		receive_session_join_request((const s_network_message_session_query *)message, address);
 		return;
 	case 9:
-		network_message_handler_handle_leave_request(this, (long)address, (const s_session_id *)message);
+		network_message_handler_handle_join_abort(this, (long)address, (const s_session_id *)message);
 		return;
 	case 10:
 		network_message_handler_handle_join_refuse(this, address, (const s_session_id *)message);

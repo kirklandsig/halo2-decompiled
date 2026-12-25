@@ -7,9 +7,9 @@
 
 #include "base_definitions.h"
 
-struct s_speed_result;
-struct s_speed_request;
-struct s_speed_slot;
+struct s_screen_fade_result;
+struct s_screen_flash_request;
+struct s_player_camera_effects;
 struct transform4x3f;
 
 /* Runs the effects for one tick. */
@@ -35,11 +35,11 @@ void __fastcall screen_fade_from_color(real x, short seconds, real y, real z);
 
 /* Gets the color over the screen of a local player and its strength. The fade of the whole screen goes
    before the flash of the player. */
-void __fastcall screen_fade_evaluate(long index, s_speed_result *result);
+void __fastcall screen_fade_evaluate(long index, s_screen_fade_result *result);
 
 /* Starts a screen flash for a local player, with its strength multiplied by scale. It does nothing for
    type 0, or while a flash of higher priority has more time left than the new one lasts. */
-void __fastcall camera_effects_request_flash(s_speed_request *request, s_speed_slot *slot, real scale);
+void __fastcall camera_effects_request_flash(s_screen_flash_request *request, s_player_camera_effects *slot, real scale);
 
 /* The first response matching the shields supplies rumble and sound. */
 void __stdcall camera_effects_on_damage(

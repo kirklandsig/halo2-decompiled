@@ -109,7 +109,7 @@ struct s_swarm_object
 	vector3f velocity;
 	byte unknown03c[0x10a - 0x3c];
 	word : 2;
-	word convertible : 1;             /* a unit's body is depleted, so a creature on it can take it over */
+	word body_depleted : 1;           /* A creature can take over a dead unit. */
 	word : 2;
 	word is_kill_pending : 1;
 	word is_silent_kill_pending : 1;

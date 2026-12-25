@@ -36,8 +36,8 @@ struct s_player_creation_record
 {
 	bool active;
 	bool field_2_2; /* set for a player who has left: it gets a slot but does not take part */
-	short controller_index;
-	long gamepad_index;
+	short user_index;
+	long controller_index;
 	s_machine_address machine;
 	dword key[3];
 	byte unknown1a[2];
@@ -95,8 +95,8 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 			s_player_creation_record record;
 			memset(&record, 0, sizeof(record));
 			record.machine = *(s_machine_address *)(player + 0x14);
-			record.controller_index = *(short *)(player + 0x1c);
-			record.gamepad_index = *(long *)(player + 0x20);
+			record.user_index = *(short *)(player + 0x1c);
+			record.controller_index = *(long *)(player + 0x20);
 			memcpy(record.key, player + 4, sizeof(record.key));
 			record.active = true;
 			memcpy(record.configuration, player + 0xd4, sizeof(record.configuration));

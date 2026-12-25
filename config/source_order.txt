@@ -101,7 +101,7 @@ network_voice_mail.cpp
 object_attachments.cpp
 object_dispatch.cpp
 object_dispatch_sse.cpp
-object_list.cpp
+object_carrier_list.cpp
 online_feedback.cpp
 online_friends.cpp
 online_match_attributes.cpp
@@ -126,7 +126,7 @@ player_appearance_names.cpp
 player_model_names.cpp
 player_profile_storage.cpp
 player_queries.cpp
-player_request_state.cpp
+player_hint_state.cpp
 player_slot_get.cpp
 player_slot_iterator.cpp
 player_slots.cpp
@@ -143,7 +143,7 @@ scenario_fog_clusters.cpp
 scenario_ramps.cpp
 scenery.cpp
 scenery_animation.cpp
-screen_online_y_menu_players_list.cpp
+screen_online_y_menu_clan_list.cpp
 screen_parameters.cpp
 screen_widget_core.cpp
 script_object_list.cpp
@@ -261,7 +261,7 @@ matchmaking_gather.cpp
 matchmaking_join.cpp
 matchmaking_player_levels.cpp
 game_engine_defaults.cpp
-session_searches.cpp
+session_listings.cpp
 online_session_and_ratings.cpp
 session_listing_description.cpp
 session_message_dispatch.cpp
@@ -1833,6 +1833,6 @@ view_limits.cpp
 visual_effects_particle_interfaces.cpp
 weapons.cpp
 window_manager_events.cpp
-window_manager_game_variant.cpp
+window_manager_hopper.cpp
 xbox_live_message_send_screen.cpp
 xbox_texture_cache_update.cpp

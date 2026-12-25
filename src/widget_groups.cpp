@@ -3,6 +3,7 @@
    and groups of widgets laid out on a grid. Also builds the children of a group and fills them from an item,
    such as a player's name, colors, emblem and level icon. */
 
+#include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include <string.h>
 #include <stdlib.h>
@@ -17,7 +18,7 @@
 #include "record_pool.h"
 #include "color_conversion.h"
 
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition);
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_grid_block *definition);
 
 /* tests of the bitmap and emblem widgets (settings_and_options_screens.cpp) */
 struct s_picture_widget_view;
@@ -27,15 +28,6 @@ extern dword g_window_manager_time_ms;
 #endif
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
-
-/* the part of one image of a bitmap tag read here */
-struct s_bitmap_element
-{
-	byte unknown00[4];
-	short width;
-	short height;
-	byte unknown08[0x74 - 8];
-};
 
 /* the part of a bitmap tag read here */
 struct s_bitmap_group_view
@@ -126,7 +118,7 @@ c_ui_model_view::c_ui_model_view(s_model_block *definition) :
 
 // Makes a widget that shows a player's emblem. The appearance is empty until emblem_widget_set_appearance.
 // @retail 0x2b1111
-c_emblem_widget::c_emblem_widget(s_widget_block_24 *definition) :
+c_emblem_widget::c_emblem_widget(s_emblem_block *definition) :
 	c_ui_widget(9, 0),
 	value84(NONE)
 {
@@ -143,7 +135,7 @@ c_emblem_widget::c_emblem_widget(s_widget_block_24 *definition) :
 
 // Makes the group for one cell of a grid. It has no children until place builds them.
 // @retail 0x2afd97
-c_widget_group::c_widget_group(long index, s_widget_block_18 *definition) :
+c_widget_group::c_widget_group(long index, s_widget_grid_block *definition) :
 	c_container_widget(10, 0),
 	index(index),
 	definition(definition)
@@ -233,7 +225,7 @@ c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_te
 
 // Creates an emblem widget from its definition and adds it to the parent.
 // @retail 0x2baf38
-c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition)
+c_emblem_widget *widget_add_emblem(c_ui_widget *parent, s_emblem_block *definition)
 {
 	c_emblem_widget *widget = new c_emblem_widget(definition);
 
@@ -408,9 +400,9 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			bitmap->definition_index = (short)i;
 		}
 	}
-	for (i = 0; i < group->block_24_count; i++)
+	for (i = 0; i < group->emblem_count; i++)
 	{
-		c_ui_widget *child = widget_add_emblem(widget, &group->blocks_24[i]);
+		c_ui_widget *child = widget_add_emblem(widget, &group->emblems[i]);
 
 		if (child)
 		{
@@ -429,9 +421,9 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
 			child->definition_index = (short)i;
 		}
 	}
-	for (i = 0; i < group->block_18_count; i++)
+	for (i = 0; i < group->widget_grid_count; i++)
 	{
-		s_widget_block_18 *block = &group->blocks_18[i];
+		s_widget_grid_block *block = &group->widget_grids[i];
 		long j;
 
 		for (j = 0; j < block->count; j++)
@@ -521,7 +513,7 @@ void c_widget_group::place(s_widget_point *origin)
 
 // Creates the group for one cell of a grid, adds it to the parent and builds its widgets.
 // @retail 0x2baf5d
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_block_18 *definition)
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index, s_widget_grid_block *definition)
 {
 	c_widget_group *widget = new c_widget_group(index, definition);
 

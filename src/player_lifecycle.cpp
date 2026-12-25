@@ -3,6 +3,8 @@
    users and controllers, their units and respawning, their settings, and what happens to them in each tick,
    from checking and applying their input to timers, boundaries and pickups. */
 
+#include "object_placement_data.h"
+#include "player_action.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -168,20 +170,20 @@ void players_deactivate_on_map_unload(void)
 
 #define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-/* Each scenario starting location occupies 0x34 bytes. The starting_profiles pointer below refers
-   to the same locations as starting_locations in s_scenario_spawn_view. */
-struct s_scenario_starting_profile_view
+/* Each scenario starting location occupies 0x34 bytes. s_scenario_spawn_view reads the same
+   starting_locations array. */
+struct s_scenario_starting_location_view
 {
 	byte unknown00[0x2c];
 	short representation_index;
 	byte unknown2e[0x34 - 0x2e];
 };
 
-struct s_scenario_starting_profiles_view
+struct s_scenario_starting_locations_view
 {
 	byte unknown000[0x100];
-	long starting_profile_count;
-	s_scenario_starting_profile_view *starting_profiles;
+	long starting_location_count;
+	s_scenario_starting_location_view *starting_locations;
 };
 
 /* A player model of the globals tag (0xbc bytes): the tag of its unit and the variant the unit is made
@@ -205,8 +207,8 @@ struct s_player_appearance
 {
 	byte unknown00[4];
 	char representation_index;
-	byte primary_change;
-	byte secondary_change;
+	byte emblem_foreground;
+	byte emblem_background;
 	byte flags;
 };
 
@@ -291,20 +293,20 @@ static inline bool game_has_teams()
 // @retail 0x14bc80
 void player_configuration_verify(s_player_settings_block *configuration)
 {
-	s_scenario_starting_profiles_view *scenario = (s_scenario_starting_profiles_view *)g_scenario;
+	s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
 	s_globals_representations_view *globals = (s_globals_representations_view *)g_globals_tag;
 
 	if (g_current_game_options->state == 1)
 	{
 		long representation_index = 0;
 
-		for (long i = 0; i < scenario->starting_profile_count; i++)
+		for (long i = 0; i < scenario->starting_location_count; i++)
 		{
-			s_scenario_starting_profile_view *profile = &scenario->starting_profiles[i];
+			s_scenario_starting_location_view *starting_location = &scenario->starting_locations[i];
 
-			if (profile->representation_index != NONE)
+			if (starting_location->representation_index != NONE)
 			{
-				representation_index = profile->representation_index;
+				representation_index = starting_location->representation_index;
 				break;
 			}
 		}
@@ -346,7 +348,7 @@ void player_configuration_verify(s_player_settings_block *configuration)
 		configuration->playlist_access_level = 0;
 	}
 
-	if (game_has_teams() && configuration->team_index != NONE && !(g_multiplayer_match_state->wa & (1 << configuration->team_index)))
+	if (game_has_teams() && configuration->team_index != NONE && !(g_multiplayer_match_state->selectable_teams & (1 << configuration->team_index)))
 	{
 		configuration->team_index = NONE;
 	}
@@ -385,10 +387,10 @@ PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance
 		result = 1.0f;
 		break;
 	case 0x170005fa:
-		result = (real)appearance->primary_change * 0.015625f;
+		result = (real)appearance->emblem_foreground * 0.015625f;
 		break;
 	case 0x170005fb:
-		result = (real)appearance->secondary_change * 0.03125f;
+		result = (real)appearance->emblem_background * 0.03125f;
 		break;
 	case 0x180005fc:
 		if (!(appearance->flags & 1))
@@ -435,100 +437,6 @@ void players_start_countdown(void)
 	}
 }
 
-/* What a player's input aims at (8 bytes). Type 0 is no target; the valid types are 0 to 8. */
-struct s_player_action_target_reference
-{
-	long type;
-	long index;
-};
-
-struct s_player_action_target
-{
-	s_player_action_target_reference reference;
-	long melee_target_index;
-};
-
-/* The targeting weights of a player's input (0xc bytes at +0x4c). Both scores are from 0 to 1. */
-struct s_player_action_unknown4c
-{
-	word flags;
-	byte unknown02[2];
-	real primary_score;
-	real secondary_score;
-};
-
-/* The buttons of a player's input as bits. */
-struct s_player_action_buttons
-{
-	dword crouch_requested : 1;
-	dword unknown1 : 3;
-	dword equipment_requested : 1;
-	dword melee_requested : 1;
-	dword unknown6 : 10;
-	dword primary_fire_held : 1;
-	dword secondary_fire_held : 1;
-	dword unknown18 : 8;
-	dword grenade_requested : 1;
-	dword unknown27 : 1;
-	dword reload_requested : 1;
-	dword unknown29 : 3;
-};
-
-/* The weapons a unit is to hold: an identifier of the choice and the slots of its two weapons. */
-struct s_unit_weapon_set
-{
-	short identifier;
-	char primary_index;
-	char secondary_index;
-};
-
-/* The input of a player for one tick (0x5c bytes). In flags, bits 0, 2 and 3 tell that the action input is
-   down, pressed or released in this tick, and bit 1 asks to use the target. Bits 4, 6 and 7 are the same
-   three for the second weapon. Bit 5 requests a weapon pickup and bit 8 is the confirm button. */
-struct s_player_action
-{
-	union
-	{
-		dword buttons;
-		s_player_action_buttons button_bits;
-	};
-	real facing_yaw;
-	real facing_pitch;
-	real throttle_i;
-	real throttle_j;
-	real main_weapon_pressure;
-	real offhand_weapon_pressure;
-	union
-	{
-		struct
-		{
-			byte unknown1c;
-			byte confirm_flags;
-		};
-		word flags;
-	};
-	union
-	{
-		struct
-		{
-			short weapon_set_identifier;
-			char weapon_index;
-			char grenade_index;
-		};
-		s_unit_weapon_set desired_weapons;
-	};
-	short next_grenade_index;
-	short desired_zoom_level;
-	byte unknown26[2];
-	s_player_action_target target;
-	long target_object_index;
-	long target_marker_index;
-	long aimed_player_index;
-	byte unknown40[0x4c - 0x40];
-	s_player_action_unknown4c targeting_weights;
-	byte unknown58[4];
-};
-
 static inline void player_action_target_reference_clear(s_player_action_target_reference *reference)
 {
 	memset(reference, 0, sizeof(s_player_action_target_reference));
@@ -554,7 +462,7 @@ void player_action_initialize(s_player_action *action)
 	memset(action, 0, sizeof(s_player_action));
 	action->weapon_set_identifier = NONE;
 	action->weapon_index = NONE;
-	action->grenade_index = NONE;
+	action->secondary_weapon_index = NONE;
 	action->next_grenade_index = NONE;
 	action->desired_zoom_level = NONE;
 	player_action_unknown4c_clear(&action->targeting_weights);
@@ -623,11 +531,11 @@ bool player_action_input_has_valid_values(s_player_action const *action)
 	{
 		return false;
 	}
-	if (action->grenade_index != NONE && (action->grenade_index < 0 || action->grenade_index >= 4))
+	if (action->secondary_weapon_index != NONE && (action->secondary_weapon_index < 0 || action->secondary_weapon_index >= 4))
 	{
 		return false;
 	}
-	if (action->weapon_index != NONE && action->weapon_index == action->grenade_index)
+	if (action->weapon_index != NONE && action->weapon_index == action->secondary_weapon_index)
 	{
 		return false;
 	}
@@ -715,7 +623,7 @@ void players_update_connections(void)
 					c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 					if (engine)
 					{
-						engine->p6(iterator.datum_index);
+						engine->on_player_ready(iterator.datum_index);
 					}
 				}
 				player_connection_changed(iterator.datum_index);
@@ -951,7 +859,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 	return false;
 }
 
-static inline void player_speed_request(short user_index, s_speed_request *request)
+static inline void player_request_screen_flash(short user_index, s_screen_flash_request *request)
 {
 	long index = user_index;
 
@@ -979,7 +887,7 @@ void player_request_shield_overcharge_flash(long player_index)
 			static real vector_i = 0.8f;
 			static real vector_j;
 			static real vector_k = 0.8f;
-			s_speed_request request = { 0 };
+			s_screen_flash_request request = { 0 };
 
 			request.duration = duration;
 			request.curve = curve;
@@ -990,7 +898,7 @@ void player_request_shield_overcharge_flash(long player_index)
 			request.type = type;
 			request.priority = 2;
 			request.shake.vector.k = vector_k;
-			player_speed_request(player->user_index, &request);
+			player_request_screen_flash(player->user_index, &request);
 		}
 	}
 }
@@ -1013,7 +921,7 @@ void player_request_camouflage_flash(long player_index)
 			static real vector_i = 0.35f;
 			static real vector_j = 0.35f;
 			static real vector_k;
-			s_speed_request request = { 0 };
+			s_screen_flash_request request = { 0 };
 
 			request.duration = duration;
 			request.curve = curve;
@@ -1024,7 +932,7 @@ void player_request_camouflage_flash(long player_index)
 			request.type = type;
 			request.priority = 2;
 			request.shake.vector.k = vector_k;
-			player_speed_request(player->user_index, &request);
+			player_request_screen_flash(player->user_index, &request);
 		}
 	}
 }
@@ -1039,7 +947,7 @@ void player_request_healing_flash(long player_index)
 
 		if (player->user_index != NONE)
 		{
-			s_speed_request request = { 0 };
+			s_screen_flash_request request = { 0 };
 
 			request.duration = 2.0f;
 			request.curve = 1;
@@ -1050,12 +958,12 @@ void player_request_healing_flash(long player_index)
 			request.shake.vector.i = 0.9176470041275024f;
 			request.shake.vector.j = 0.9176470041275024f;
 			request.shake.vector.k = 0.9176470041275024f;
-			player_speed_request(player->user_index, &request);
+			player_request_screen_flash(player->user_index, &request);
 		}
 	}
 }
 
-struct s_unit_speed_view
+struct s_unit_visibility_view
 {
 	byte unknown000[0x264];
 	real flashlight_brightness;
@@ -1063,9 +971,9 @@ struct s_unit_speed_view
 	real camouflage_strength;
 };
 
-static inline s_unit_speed_view *player_unit_get(long unit_index)
+static inline s_unit_visibility_view *player_unit_get(long unit_index)
 {
-	return (s_unit_speed_view *)((s_object_header_entry *)g_object_headers->data)[unit_index & 0xffff].object;
+	return (s_unit_visibility_view *)((s_object_header_entry *)g_object_headers->data)[unit_index & 0xffff].object;
 }
 
 // Returns whether any player unit has reached full camouflage.
@@ -1267,25 +1175,6 @@ struct s_player_spawn_view
 };
 
 /* The creation data of a new object (0xc4 bytes), first filled in by object_placement_set_defaults. */
-struct s_player_unit_placement
-{
-	byte unknown00[0xc];
-	long third_person_variant;
-	byte unknown10[0x1c - 0x10];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	byte unknown40[0x5c - 0x40];
-	long player_index;
-	byte unknown60[0x64 - 0x60];
-	long team_index;
-	byte unknown68[0x74 - 0x68];
-	dword change_color_mask;
-	color3f colors[4];
-	dword emblem_settings;
-	byte unknownac[0xc4 - 0xac];
-};
-
 /* The starting profiles and starting locations of the scenario. */
 struct s_scenario_spawn_view
 {
@@ -1295,7 +1184,7 @@ struct s_scenario_spawn_view
 	long starting_profile_count;
 	void *starting_profiles;
 	long starting_location_count;
-	s_scenario_starting_profile_view *starting_locations;
+	s_scenario_starting_location_view *starting_locations;
 };
 
 static inline s_players_globals *players_get_globals()
@@ -1384,24 +1273,24 @@ bool __stdcall player_spawn_unit(long player_index)
 				{
 					s_scenario_spawn_view *scenario = (s_scenario_spawn_view *)g_scenario;
 					s_marker_position_angle const *location = (s_marker_position_angle const *)&scenario->starting_locations[location_index];
-					s_player_unit_placement creation;
+					s_object_placement_data creation;
 					real facing;
 					color3f colors[4];
 
 					object_placement_set_defaults(&creation, tag_index, NONE, NULL);
-					creation.third_person_variant = third_person;
+					creation.model_variant_override = third_person;
 					marker_record_get_position_and_angle(location, &creation.position, &facing);
 					creation.forward.i = (real)cos(facing);
 					creation.forward.j = (real)sin(facing);
 					creation.forward.k = 0.0f;
 					creation.up = *g_real_math_up3d;
 					creation.player_index = player_index;
-					creation.team_index = player->team_index;
-					creation.emblem_settings = ((s_player_datum *)player)->emblem.bits;
+					creation.team = player->team_index;
+					creation.emblem_bits = ((s_player_datum *)player)->emblem.bits;
 					if (game_engine_get_player_colors(&player->appearance, player->team_index, colors))
 					{
 						creation.change_color_mask |= 0xf;
-						memcpy(creation.colors, colors, sizeof(colors));
+						memcpy(creation.tint_colors, colors, sizeof(colors));
 					}
 					unit_index = object_new_from_placement(&creation);
 				}
@@ -1781,7 +1670,7 @@ void players_swap_slots(long first, long second)
         player->salt = (short)(second_new >> 16);
     }
     if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-        game_engine_swap_player_statistics(*first_reference, (s_object_values *)((byte *)g_multiplayer_match_state + 0x304), *second_reference);
+        game_engine_swap_player_statistics(*first_reference, (s_statborg_columns *)((byte *)g_multiplayer_match_state + 0x304), *second_reference);
     if (first_old != NONE)
     {
         game_engine_on_player_index_changed(first_old, first_new);
@@ -1931,18 +1820,18 @@ struct s_spawn_influence_list
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
     s_player *player = player_get(player_index);
-    s_scenario_starting_profiles_view *scenario = (s_scenario_starting_profiles_view *)g_scenario;
+    s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
     s_game_options_view *options = g_current_game_options;
     short result = NONE;
     real best = -1000.0f;
     dword seed = ((1 << (player_index & 0xffff)) ^ options->id_b ^ options->id_a) + player->spawn_count;
     s_spawn_influence_list influences;
     spawn_influences_collect(player_index, &influences);
-    for (short index = 0; index < scenario->starting_profile_count; ++index)
+    for (short index = 0; index < scenario->starting_location_count; ++index)
     {
-        s_scenario_starting_profile_view *profile = &scenario->starting_profiles[index];
-        real score = spawn_point_score((point3f const *)profile, player_index, deterministic, &influences, &seed);
-        if (score > best && spawn_point_has_room(tag_index, (point3f const *)profile))
+        s_scenario_starting_location_view *starting_location = &scenario->starting_locations[index];
+        real score = spawn_point_score((point3f const *)starting_location, player_index, deterministic, &influences, &seed);
+        if (score > best && spawn_point_has_room(tag_index, (point3f const *)starting_location))
         {
             result = index;
             best = score;
@@ -1969,12 +1858,12 @@ void player_predict_spawn_resources(long player_index)
         {
             long tag_index = NONE;
             player_get_representation(player_index, &tag_index, 0);
-            long profile_index = player_choose_spawn_location(player_index, tag_index, false, true);
-            if (profile_index != NONE)
+            long starting_location_index = player_choose_spawn_location(player_index, tag_index, false, true);
+            if (starting_location_index != NONE)
             {
-                s_scenario_starting_profiles_view *scenario = (s_scenario_starting_profiles_view *)g_scenario;
+                s_scenario_starting_locations_view *scenario = (s_scenario_starting_locations_view *)g_scenario;
                 s_location location;
-                location_find_for_position(&location, (point3f const *)&scenario->starting_profiles[profile_index]);
+                location_find_for_position(&location, (point3f const *)&scenario->starting_locations[starting_location_index]);
                 if (location.cluster_index != NONE)
                     cluster_predict_adjacent_resources(location.cluster_index);
             }
@@ -1988,8 +1877,8 @@ struct s_player_creation_record
 {
     bool active;
     bool has_left;
-    short controller_index;
-    long gamepad_index;
+    short user_index;
+    long controller_index;
     s_machine_address machine;
     dword key[3];
     byte unknown1a[2];
@@ -2029,15 +1918,15 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     memcpy((byte *)player + 4, record->key, sizeof(record->key));
     player->machine_index = (short)machine_index;
     memcpy(&player->machine_address, &record->machine, sizeof(record->machine));
-    player->machine_user_index = record->controller_index;
-    player->machine_controller_index = record->gamepad_index;
+    player->machine_user_index = record->user_index;
+    player->machine_controller_index = record->controller_index;
     player->outside_world_ticks = 0;
     player->sprint_rest_ticks = 0;
     player->sprint_ticks = 0;
     player->spawn_protection_ticks = 0;
     player->latched_ticks = 0;
     player->unknown1a7 = 0;
-    player->unknown190 = 0;
+    player->betrayal_prompt_start_time = 0;
     player->user_index = NONE;
     player->controller_index = NONE;
     player->unit_index = NONE;
@@ -2050,7 +1939,7 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     player->speed_scale = 1.0f;
     player->unknown1a4 = NONE;
     player->unknown1a0 = NONE;
-    player->last_betrayer_index = NONE;
+    player->betrayer_player_index = NONE;
     player->alive_ticks = NONE;
     short *mark = (short *)((byte *)player + 0x1d8);
     long count = 8;
@@ -2063,8 +1952,8 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     if (player->machine_index != NONE &&
         player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
     {
-        player_set_local_user(index, record->controller_index);
-        long controller = record->gamepad_index;
+        player_set_local_user(index, record->user_index);
+        long controller = record->controller_index;
         byte *current = (byte *)player_get(index);
         long old_controller = *(long *)(current + 0x24);
         if (old_controller != controller)
@@ -2137,12 +2026,12 @@ struct s_acting_unit
 	short seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
 	char current_weapon_index;
-	char next_weapon_index;
+	char secondary_weapon_index;
 	s_unit_weapon_set wanted_weapons;
 	byte unknown218[0x238 - 0x218];
 	long equipment_index;
 	byte unknown23c[0x240 - 0x23c];
-	char grenade_type;
+	char current_zoom_level;
 };
 
 /* The sprint settings of the globals tag. The angle is in degrees. */
@@ -2240,7 +2129,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	}
 	if ((action->flags & 4) &&
 		(unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) != NONE ||
-		 unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->next_weapon_index) != NONE))
+		 unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index) != NONE))
 	{
 		action->buttons |= 0x10000000;
 		simulation_event_send_weapon_reload(unit_index);
@@ -2359,7 +2248,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	s_object_header_entry *headers = (s_object_header_entry *)g_object_headers->data;
 	s_acting_unit *held = (s_acting_unit *)headers[unit_index & 0xffff].object;
 
-	if (held->current_weapon_index != NONE && held->next_weapon_index != NONE)
+	if (held->current_weapon_index != NONE && held->secondary_weapon_index != NONE)
 	{
 		action->desired_weapons = unit->wanted_weapons;
 	}
@@ -2411,8 +2300,8 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			player->sprint_ticks = (short)(rest_ticks + ready_ticks);
 		}
 
-		bool active = unit_animation_control_channel_playing(unit_index) |
-			(action->desired_zoom_level != unit->grenade_type) |
+		bool active = unit_is_playing_hit_reaction(unit_index) |
+			(action->desired_zoom_level != unit->current_zoom_level) |
 			TEST_FIELD_BIT(action->button_bits.reload_requested) | TEST_FIELD_BIT(action->button_bits.crouch_requested);
 		bool busy = unit_is_playing_hard_flinch(unit_index) |
 			TEST_FIELD_BIT(action->button_bits.grenade_requested) | TEST_FIELD_BIT(action->button_bits.secondary_fire_held) | TEST_FIELD_BIT(action->button_bits.primary_fire_held) |
@@ -2444,7 +2333,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	}
 
 	long primary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
-	long secondary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->next_weapon_index);
+	long secondary_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index);
 
 	if ((primary_index != NONE && weapon_is_tracking_target(primary_index)) || (secondary_index != NONE && weapon_is_tracking_target(secondary_index)))
 	{
@@ -2733,7 +2622,7 @@ void players_late_update(void)
             long user = player_get(index)->user_index;
             if (user != NONE)
             {
-                s_speed_table_entry *entry = g_rumble_state->entries + user;
+                s_player_rumble_state *entry = g_rumble_state->entries + user;
                 entry->base_left_motor = 0.0f;
                 entry->base_right_motor = 0.0f;
             }
@@ -2893,7 +2782,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
                     *(dword *)&current.facing_yaw = yaw; *(dword *)&current.facing_pitch = pitch;
                 }
                 player_action_update_latches(index, &current);
-                player_hint_record_action(index, (s_request_source *)&current);
+                player_hint_record_action(index, &current);
                 player_apply_unit_action(index, *(long *)(player + 0x2c), &current);
                 player_apply_action_to_unit(index, *(long *)(player + 0x2c), (byte const *)&current);
             }

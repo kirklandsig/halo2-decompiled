@@ -24,7 +24,7 @@ struct s_unit_eye_object
 	byte unknowna4[0xaa - 0xa4];
 	byte type;
 	byte unknownab[0xb4 - 0xab];
-	long attachment_index;
+	long havok_component_index;
 	byte unknownb8[0x10a - 0xb8];
 	word flags10a_0 : 1;
 	word flags10a_1 : 1;
@@ -104,7 +104,7 @@ struct s_unit_eye_attachment
 
 // Tests for a fast melee lunge (physics mode 6) that has crouched the biped.
 // @retail 0xe0dc0
-bool biped_is_grabbing(long unit_index)
+bool biped_is_lunge_crouched(long unit_index)
 {
 	s_unit_eye_object *unit = EYE_OBJECT(unit_index);
 	bool result = false;
@@ -144,14 +144,14 @@ static __forceinline long object_find_root_index(long object_index)
 point3f *object_get_center_of_mass(long object_index, point3f *result)
 {
 	long root_index = object_find_root_index(object_index);
-	long attachment_index;
+	long havok_component_index;
 
 	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
 	s_unit_eye_object *const *root_reference = &root_object;
-	attachment_index = (*root_reference)->attachment_index;
-	if (attachment_index != NONE)
+	havok_component_index = (*root_reference)->havok_component_index;
+	if (havok_component_index != NONE)
 	{
-		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_havok_components->data)[attachment_index & 0xffff];
+		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_havok_components->data)[havok_component_index & 0xffff];
 		long element_index = havok_component_primary_body_index(attachment);
 
 		if (element_index != NONE)
@@ -188,7 +188,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 
 		/* A fast lunge that crouches the biped keeps the camera at standing height. */
 		object_get_world_position(unit_index, position);
-		crouch = biped_is_grabbing(unit_index) ? 0.0f : unit->crouch;
+		crouch = biped_is_lunge_crouched(unit_index) ? 0.0f : unit->crouch;
 		real standing_height = (1.0f - crouch) * unit_tag->standing_height;
 		real crouching_height = unit_tag->crouching_height * crouch;
 		position->z += (standing_height + crouching_height) * unit->scale;

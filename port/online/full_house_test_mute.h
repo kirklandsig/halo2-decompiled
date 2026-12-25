@@ -36,7 +36,7 @@ static bool mute_speakers_play(long talker)
 	{
 		if (!(here >> i & 1))
 			continue;
-		if (voice_test_mute_mask(i, talker))
+		if (voice_player_is_muted(i, talker))
 			return false;
 		plays = plays || (i != house_own_talker && !muted_pair(i, talker));
 	}

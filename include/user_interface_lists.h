@@ -8,8 +8,8 @@
 #include "screen_widgets.h"
 
 /* Every list keeps its entries in a data pool and shows them in its item widgets (items). get_item_count is
-   the number of these widgets, so a list can have more or fewer entries than that. A list can override v1
-   to focus the current setting or the last choice when it opens. v3 runs at each update, v20 fills
+   the number of these widgets, so a list can have more or fewer entries than that. A list can override initialize
+   to focus the current setting or the last choice when it opens. update_tree runs at each update, bind_item_row fills
    in one widget, and handle_item acts on the chosen entry.
    In the comments the name in quotes is the one that a list gives to its data pool, and the address is the
    place of the virtual table in the original. The original has one copy of the methods that are equal in
@@ -24,7 +24,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -41,10 +41,10 @@ public:
 	c_squad_privacy_setting_list(word user_flags);
 
 	/* focuses the squad's privacy setting */
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -59,10 +59,10 @@ class c_xbox_live_menu_list : public c_ui_item_list
 public:
 	c_xbox_live_menu_list(word user_flags);
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -79,7 +79,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 5; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -96,7 +96,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -113,7 +113,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 6; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -130,7 +130,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 6; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -147,7 +147,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 6; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -165,7 +165,7 @@ public:
 class c_friends_options_screen : public c_screen_with_menu
 {
 public:
-	c_friends_options_screen(long a, long b, word user_flags);
+	c_friends_options_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -178,7 +178,7 @@ class c_pause_game_list_item : public c_ui_list_entry
 public:
 	c_pause_game_list_item();
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 };
 
 /* "pause game list" (vtable 0x459018; menu_screens.cpp): resume, revert, restart the level, settings and
@@ -190,7 +190,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 5; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -207,7 +207,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -224,7 +224,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -241,7 +241,7 @@ public:
 class c_clan_options_screen : public c_screen_with_menu
 {
 public:
-	c_clan_options_screen(long a, long b, word user_flags);
+	c_clan_options_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -257,7 +257,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 5; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -272,11 +272,11 @@ class c_saved_variant_menu : public c_ui_item_list
 public:
 	c_saved_variant_menu(word user_flags);
 
-	virtual void v1();
-	virtual void v3();
+	virtual void initialize();
+	virtual void update_tree();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 15; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	/* builds the entries again from the variants of the game type */
@@ -297,7 +297,7 @@ public:
 	   Otherwise it sets the squad's variant. */
 	bool is_edit_mode;
 	bool opens_map_selection;
-	/* If loading fails on selection, v3 refreshes the list when the deletion prompt clears. */
+	/* If loading fails on selection, update_tree refreshes the list when the deletion prompt clears. */
 	bool refreshes_after_deletion;
 	c_list_item_handler handler;
 };
@@ -308,10 +308,10 @@ class c_voice_mask_list : public c_ui_item_list
 public:
 	c_voice_mask_list(word user_flags);
 
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -330,10 +330,10 @@ class c_voice_through_tv_list : public c_ui_item_list
 public:
 	c_voice_through_tv_list(word user_flags);
 
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -352,7 +352,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -371,7 +371,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -390,7 +390,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -409,7 +409,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -428,7 +428,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -447,7 +447,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -464,10 +464,10 @@ class c_subtitle_setting_list : public c_ui_item_list
 public:
 	c_subtitle_setting_list(word user_flags);
 
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 3; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -483,7 +483,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -498,10 +498,10 @@ class c_xbox_live_appear_offline_list : public c_ui_item_list
 public:
 	c_xbox_live_appear_offline_list(word user_flags);
 
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -518,7 +518,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 6; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -535,7 +535,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 7; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -552,7 +552,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -571,7 +571,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -588,7 +588,7 @@ public:
 
 	virtual void *get_item_data();
 	virtual long get_item_count() { return 2; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -605,7 +605,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -619,7 +619,7 @@ class c_mp_pause_game_list_item : public c_ui_list_entry
 public:
 	c_mp_pause_game_list_item();
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 };
 
 /* "mp pause game list" (vtable 0x459298; mp_pause_game.cpp): the pause menu of a multiplayer game. Some
@@ -631,7 +631,7 @@ public:
 
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 5; }
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -645,11 +645,11 @@ class c_difficulty_list : public c_ui_item_list
 public:
 	c_difficulty_list(word user_flags);
 
-	virtual void v1();
-	virtual bool v10(s_widget_event *event) { return c_ui_item_list::v10(event); }
+	virtual void initialize();
+	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -667,10 +667,10 @@ class c_custom_game_maps_list : public c_ui_item_list
 public:
 	c_custom_game_maps_list(word user_flags);
 
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 14; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void select_last_map();
@@ -690,11 +690,11 @@ public:
 	c_campaign_level_handles_list(word user_flags, bool alternate);
 
 	/* Focuses the last level chosen if it appears in the list. */
-	virtual void v1();
-	virtual bool v10(s_widget_event *event) { return c_ui_item_list::v10(event); }
+	virtual void initialize();
+	virtual bool handle_event(s_widget_event *event) { return c_ui_item_list::handle_event(event); }
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -717,10 +717,10 @@ public:
 	c_game_engine_variant_category_list(word user_flags);
 
 	/* with no flag set, focuses the game type of the variant that was chosen last */
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void select_variant_engine();
@@ -733,13 +733,13 @@ public:
 };
 
 /* The game type screen (vtable 0x45aff0, settings_and_options_screens.cpp) copies its flags
-   to the list in v17. */
+   to the list in attach_items. */
 class c_variant_game_engine_type_screen : public c_screen_with_menu
 {
 public:
-	c_variant_game_engine_type_screen(long a, long b, word user_flags, long screen_id, bool edit_settings, bool create, bool edit_alternate);
+	c_variant_game_engine_type_screen(long channel, long window_slot, word user_flags, long screen_id, bool edit_settings, bool create, bool edit_alternate);
 
-	virtual void v17();
+	virtual void before_load();
 	virtual screen_load_proc get_load_proc();
 
 	c_game_engine_variant_category_list list;
@@ -757,10 +757,10 @@ public:
 	virtual ~c_clan_member_privileges_list();
 
 	/* focuses the member's present rank */
-	virtual void v1();
+	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void select_current_privilege();
@@ -775,7 +775,7 @@ public:
 class c_clan_member_privileges_screen : public c_screen_with_menu
 {
 public:
-	c_clan_member_privileges_screen(long a, long b, word user_flags);
+	c_clan_member_privileges_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -791,10 +791,10 @@ public:
 	~c_xbox_live_message_list();
 
 	/* B (button 1) makes the screen go back, and X (2) plays the voice mail again */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *item, long unused);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	/* sets the message and lists what can be done with it */
@@ -811,11 +811,11 @@ public:
 class c_level_select_screen : public c_screen_with_menu
 {
 public:
-	c_level_select_screen(long a, long b, word user_flags, bool alternate);
- __forceinline c_level_select_screen(long a, long b, word user_flags);
+	c_level_select_screen(long channel, long window_slot, word user_flags, bool alternate);
+ __forceinline c_level_select_screen(long channel, long window_slot, word user_flags);
 
 	/* shows the focused level's picture and description */
-	virtual void v3();
+	virtual void update_tree();
 	virtual screen_load_proc get_load_proc();
 
 	c_campaign_level_handles_list list;
@@ -826,11 +826,11 @@ public:
 class c_campaign_options_screen : public c_ui_screen
 {
 public:
-	c_campaign_options_screen(long a, long b, word user_flags);
+	c_campaign_options_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v2();
-	virtual void v3();
-	virtual void v18(void *parameters);
+	virtual void dispose();
+	virtual void update_tree();
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	/* the screen only copies and starts the map in mode 0 */

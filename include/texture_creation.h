@@ -14,7 +14,7 @@ void __fastcall small_render_targets_dispose(void);
 void __fastcall placeholder_textures_dispose(void);
 
 bool __fastcall texture_create_2d(
-	short b, byte a, long width, long height, long levels, long usage_index, D3DTexture **out);
+	short format, byte is_linear, long width, long height, long levels, long usage_index, D3DTexture **out);
 
 /* Puts the default palette on the four texture stages and prepares the palettes of the loaded structure
    bsp's lightmap, 32 at most. They keep using the colors in the tag. */

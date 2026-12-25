@@ -92,7 +92,7 @@ void campaign_advance_to_next_map(void)
                     snapshot.options.initial_entropy = entropy;
                     game_options_store_players((s_player_settings_snapshot *)&snapshot.options);
                     players_save_loadouts((s_tail_transfer_options *)&snapshot.options);
-                    if (!network_session_interface_set_value4d08(snapshot.options.campaign_id, next_map_id, next_map_path))
+                    if (!network_session_interface_set_map_selection(snapshot.options.campaign_id, next_map_id, next_map_path))
                         main_request_map_change((s_game_options const *)&snapshot.options);
                     return;
                 }

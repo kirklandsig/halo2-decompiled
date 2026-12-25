@@ -5,8 +5,8 @@
 #include "record_pool.h"
 
 // @retail 0x2afea0
-void c_widget_group::v1()
+void c_widget_group::initialize()
 {
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	is_visible = false;
 }

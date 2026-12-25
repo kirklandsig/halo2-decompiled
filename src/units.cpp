@@ -30,7 +30,7 @@ struct s_unit_object
 	byte type;
 	byte unknownab[0x10a - 0xab];
 	word unknown10a_0 : 2;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unknown10a_3 : 13;
 	byte unknown10c[0x128 - 0x10c];
 	s_object_header_block_reference animation_state;
@@ -109,7 +109,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 
 	if (*count < maximum_count)
 	{
-		if (((1 << header->type) & 3) && !TEST_FIELD_BIT(object->is_body_depleted))
+		if (((1 << header->type) & 3) && !TEST_FIELD_BIT(object->body_depleted))
 		{
 			s_unit_definition *definition = UNIT_DEFINITION(object);
 			long seat_index;
@@ -188,7 +188,7 @@ void __stdcall unit_set_active(long unit_index, bool active)
 
 	if (unit->actor_index != NONE || unit->actor_slot_index != NONE || unit->player_index != NONE)
 		active = true;
-	if (TEST_FIELD_BIT(unit->is_body_depleted))
+	if (TEST_FIELD_BIT(unit->body_depleted))
 		active = false;
 
 	unit_flags_set(&unit->flags, 1, active);

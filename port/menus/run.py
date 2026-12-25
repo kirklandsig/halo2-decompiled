@@ -115,7 +115,7 @@ SRC = os.path.join(ROOT, "src")
 # In a game each player's pause screen opens in channel 5, in that
 # player's own window (window_manager_handle_multiplayer_event: index 0 to
 # 3, controller_get_window_index), and its dialogs and pages in the same window
-# (dialog_choice_show_default(screen->v20(), screen->v21(), ...)), so the
+# (dialog_choice_show_default(screen->get_channel(), screen->get_window_slot(), ...)), so the
 # runner reads channel 5's windows 1 to 3 as well.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc),
            ("4", 0x450), ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c),
@@ -263,7 +263,7 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<r
 # The row that has the focus, read with the screens: each window
 # keeps the widget its input goes to (c_window_channel::focus, 0x2c past its
 # current screen), and a widget is in the focus when that widget or one of its
-# parents is it (c_ui_widget::is_in_window). A menu's rows are the used
+# parents is it (c_ui_widget::has_focus_in_subtree). A menu's rows are the used
 # entries of its list's data (c_ui_item_list::data, a record pool: the bits
 # of its bitmap below its high water index), and a list item (widget type 2)
 # holds the datum it shows (c_ui_list_entry::datum_index), so the focused item's
@@ -369,7 +369,7 @@ SAVES_EVERY = 1.0
 # What the game holds about a game's teams, read with the
 # screens and kept at each change (read_facts):
 # - the session's game variant (c_network_game_session::multiplayer_rules, an s_game_variant
-#   of include/game_variant_validation.h, which network_session_interface_get_data_4db0
+#   of include/game_variant_validation.h, which network_session_interface_get_game_variant
 #   hands the menus): its game engine (+0x44, 1 to 9) and three bits of its
 #   flags at +0x48: bit 0 teams on, bit 5 the "no team" entry of the change
 #   teams list, bit 6 team changes allowed. The pause list offers change
@@ -389,7 +389,7 @@ SAVES_EVERY = 1.0
 #   players are left in a game more than one began (game_engine_find_last_side_in_play);
 # - the game options' rows: a lobby's game options (0xde) and a variant's
 #   option categories (0xdd) list one row per setting of their category's
-#   option list (c_variant_category_options_list::v17: the list at +0x614 of the screen, so its
+#   option list (c_variant_category_options_list::attach_items: the list at +0x614 of the screen, so its
 #   category at +0xc9c and the option list's pointer at +0xca0; the list's
 #   count at +8 and its references at +0xc, 8 bytes each, the tag index at
 #   +4; the setting's descriptor is that tag's data (g_tag_instances, 16 bytes a tag,
@@ -442,9 +442,9 @@ BUILTINS_EVERY = 5.0
 # teams, NONE kept, the record's index when it has none; the handicap as
 # asked), which every copy gets with the membership and the game's voice
 # reads the teams from. With them, the member this copy is
-# (c_network_game_session::current_member, +0x72d8: a copy adds its own players on
+# (c_network_game_session::local_member_index, +0x72d8: a copy adds its own players on
 # that member, network_session_add_local_player's caller in
-# src/network_session_host_and_peers.cpp) and the host's (::member_index, +0x40: a leaving
+# src/network_session_host_and_peers.cpp) and the host's (::host_member_index, +0x40: a leaving
 # copy sends its leave there, and network_session_become_host keeps it as the previous
 # host before a copy that takes the session over sets it to its own
 # member), so a table can say which records are its own players' and which
@@ -455,8 +455,8 @@ SESSION_OWN_MEMBER = 0x72d8
 SESSION_HOST_MEMBER = 0x40
 # The session's leader: the member whose copy may end the game
 # (the pause list's end game, network_session_manager_is_leader in src/network_session_leader_query.cpp:
-# current_member == leader_index), takes the post-game statistics' B back to its
-# lobby and may boot a player (network_session_interface_kick_player in
+# local_member_index == leader_index), takes the post-game statistics' B back to its
+# lobby and may boot a player (network_session_interface_delegate_leader in
 # src/session_local_users.cpp) (c_network_game_session::leader_index, +0x50; removing the
 # leader's member makes member 0 the leader, src/network_session_host_and_peers.cpp). It is
 # not always the host's member: when a host quits with two guests in, the
@@ -1797,12 +1797,12 @@ SCREEN_CTOR_RE = re.compile(r"\b(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,(
 # parameters: the id only when that constructor's fourth parameter is the
 # screen id (the maps and game types screens'; the playlist and emblem
 # screens take a mode there)
-SCREEN_NEW_RE = re.compile(r"new\s+(\w+)\s*\(\s*parameters->a\s*,\s*parameters->b\s*,\s*parameters->user_flags\s*,"
+SCREEN_NEW_RE = re.compile(r"new\s+(\w+)\s*\(\s*parameters->channel\s*,\s*parameters->window_slot\s*,\s*parameters->user_flags\s*,"
                            r"\s*(0x[0-9a-fA-F]+|\d+)\s*[,)]")
 # a load procedure that passes the id first (the custom game profile
-# screen's: new c_custom_game_profile_screen(0xf, parameters->a, ...))
-SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*parameters->a\s*,"
-                                 r"\s*parameters->b\s*,")
+# screen's: new c_custom_game_profile_screen(0xf, parameters->channel, ...))
+SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*parameters->channel\s*,"
+                                 r"\s*parameters->window_slot\s*,")
 # a load procedure that sets the id after the constructor (the variant
 # category options screen's: new c_variant_category_options_screen(...), then
 # screen->screen_id = 0xde), in the same procedure
@@ -1863,7 +1863,7 @@ def screen_names(src=SRC):
     # the plain words first: most files have none, and the patterns are slow
     # over the whole source
     for text in texts:
-        if "parameters->a" in text:
+        if "parameters->channel" in text:
             for m in SCREEN_NEW_RE.finditer(text):
                 if m.group(1) in id_fourth:
                     add(m.group(2), m.group(1))

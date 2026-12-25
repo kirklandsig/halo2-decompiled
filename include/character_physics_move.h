@@ -5,10 +5,10 @@
 #define CHARACTER_PHYSICS_MOVE_H
 
 struct s_biped_physics_move;
-struct s_biped_physics_output;
+struct s_biped_movement_input;
 
 /* Reads the movement input from output. */
 void __stdcall character_physics_compute_move(
-	s_biped_physics_move *move, void *physics, s_biped_physics_output *output);
+	s_biped_physics_move *move, void *physics, s_biped_movement_input *movement_input);
 
 #endif

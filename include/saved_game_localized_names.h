@@ -8,6 +8,6 @@
 dword __fastcall unicode_string_length_bounded(word const *text);
 
 /* Copies the localized default profile name or save type label, leaving an empty string for an unknown ID. */
-void __fastcall saved_game_get_localized_name(long string_handle_2, long language, word *buffer);
+void __fastcall saved_game_get_localized_name(long string_handle, long language, word *buffer);
 
 #endif

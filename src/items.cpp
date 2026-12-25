@@ -283,17 +283,16 @@ void item_update_spin(long item_index)
 	}
 }
 
-/* In this view of the line trace, surface_index identifies the geometry instance and
-   material_index identifies the surface within it. */
+/* This trace view reads the low half of each instance and surface index. */
 struct s_collision_test_result
 {
 	long type;
 	byte unknown04[0x24 - 4];
 	short surface_type_index;
 	byte unknown26[0x3c - 0x26];
-	short surface_index;
+	short instance_index;
 	byte unknown3e[0x50 - 0x3e];
-	short material_index;
+	short surface_index;
 	byte unknown52[0x58 - 0x52];
 	byte surface_flags;
 	byte support_bit_index;
@@ -320,8 +319,8 @@ void __stdcall item_on_structure_loaded(long item_index)
 			(collision.type == 1 || collision.type == 3))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
-			item->item.rest.surface.instance_index = collision.surface_index;
-			item->item.rest.surface.surface_index = collision.material_index;
+			item->item.rest.surface.instance_index = collision.instance_index;
+			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
 			item->item.rest.surface.plane_index = collision.support_bit_index;
 		}
@@ -523,7 +522,7 @@ void item_start_detonation(long item_index)
 }
 
 struct s_predicted_resource_block;
-struct s_object_list;
+struct s_object_globals;
 
 // Taking out a stowed item requests its resources and restores its links to clusters and lights.
 // @retail 0x10cdf0
@@ -844,7 +843,7 @@ void item_set_owner_unit(long object_index, long owner_index)
             object_refresh_cluster_record(object_index);
         }
         item->item.is_stowed = false;
-        object_list_update(object_index, false, NONE);
+        object_garbage_update(object_index, false, NONE);
         item->item.rests_on_structure = false;
         item->item.rests_on_object = false;
         item->item.does_not_accelerate = false;
@@ -874,7 +873,7 @@ void item_set_owner_unit(long object_index, long owner_index)
             if (TEST_FIELD_BIT(item->item.is_held_by_player) && header[3] == 2 && weapon_has_ammunition(object_index) &&
                 !(((byte *)item)[0x12d] & 1))
                 add = false;
-            object_list_update(object_index, add, real_to_long((real)g_game_time_globals->ticks_per_second * 30.0f));
+            object_garbage_update(object_index, add, real_to_long((real)g_game_time_globals->ticks_per_second * 30.0f));
         }
         data = objects->data;
         s_item *current = *(s_item **)(data + (object_index & 0xffff) * 12 + 8);
@@ -893,10 +892,10 @@ void item_set_owner_unit(long object_index, long owner_index)
 #include <math.h>
 
 // Only an unattached, uncarried item with a ground marker moves or writes to position.
-// Align the marker's up axis with facing and move it to origin, or leave it in place if origin is null.
+// Align the marker's up axis with the surface normal and move it to origin, or leave it in place if origin is null.
 // When supplied, position receives the item's new world position after alignment.
 // @retail 0x10d710
-void item_align_to_surface(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
+void item_align_to_surface(long object_index, vector3f const *surface_normal, point3f const *origin, point3f *position)
 {
     s_item *item = ITEM_GET(object_index);
     if (item->object.parent_index == NONE && !(item->item.flag_byte & 1))
@@ -906,29 +905,29 @@ void item_align_to_surface(long object_index, vector3f const *facing, point3f co
         {
             if (!origin) origin = &marker.matrix.position;
             if (!position) position = &marker.matrix.position;
-            vector3f up;
-            real dot = dot3f(facing, &marker.matrix.up);
+            vector3f forward;
+            real dot = dot3f(surface_normal, &marker.matrix.up);
             real square = (dot + 1.0f) * 2.0f;
             if (square > 0.0001f)
             {
                 real root = (real)sqrt(square);
                 quaternionf rotation;
                 vector3f axis;
-                cross3f(&marker.matrix.up, facing, &axis);
+                cross3f(&marker.matrix.up, surface_normal, &axis);
                 vector3f_scale(&axis, 1.0f / root, &rotation.vector);
                 rotation.scalar = root * 0.5f;
-                quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&up);
+                quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&forward);
             }
             else
             {
                 // Opposite normals give no unique turn axis. Project the old heading onto the surface.
                 vector3f side;
-                cross3f(facing, &marker.matrix.forward, &side);
-                cross3f(&side, facing, &up);
+                cross3f(surface_normal, &marker.matrix.forward, &side);
+                cross3f(&side, surface_normal, &forward);
             }
-            vector3f_normalize_get_length(&up);
+            vector3f_normalize_get_length(&forward);
             transform4x3f transform;
-            matrix4x3_from_position_and_axes(&transform, origin, &up, facing);
+            matrix4x3_from_position_and_axes(&transform, origin, &forward, surface_normal);
             transform.scale = *(real *)((byte *)item + 0xa0);
             object_move_by_marker(object_index, &marker, &transform);
             *position = item->object.position;
@@ -997,8 +996,8 @@ void __stdcall item_update_motion(long object_index)
 	s_item *item = ITEM_GET(object_index);
 	s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
 
-	bool in_motion = bit_vector_test(&item->object.flags, 8);
-	if (in_motion)
+	bool is_in_clusters = bit_vector_test(&item->object.flags, 8);
+	if (is_in_clusters)
 	{
 		bool orientations_valid = bit_vector_test(&ITEM_GET(object_index)->object.flags, 29);
 		if (!orientations_valid)
@@ -1167,7 +1166,7 @@ void __stdcall item_update_motion(long object_index)
 			// A moving item on the cleanup list gets at least another 15 seconds.
 			bool keeps_active = bit_vector_test(&item->object.flags, 14);
 			if (keeps_active)
-				object_list_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * 15.0f));
+				object_garbage_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * 15.0f));
 		}
 		if (TEST_FIELD_BIT(item->item.is_spinning))
 		{

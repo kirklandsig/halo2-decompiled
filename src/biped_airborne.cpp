@@ -82,6 +82,6 @@ bool game_engine_is_opposing_team(short a, short b)
 	c_engine_peer *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 
 	if (engine)
-		result = engine->p27(a, b);
+		result = engine->teams_are_hostile(a, b);
 	return result;
 }

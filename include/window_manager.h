@@ -7,14 +7,12 @@
 #include "base_definitions.h"
 
 class c_window_channel;
-struct s_window_manager_target_player;
+struct s_target_player_selection;
 class c_ui_screen;
-struct s_window_manager_text;
 struct s_window_manager_754;
 struct s_window_manager_df6;
 struct s_window_manager_e94;
 struct s_entry_a;
-struct s_name_request;
 struct s_controller_event;
 struct s_short_rectangle_edges;
 class c_render_window;
@@ -41,7 +39,7 @@ void __fastcall window_manager_online_menu_close();
 void __fastcall dialog_show_online_logon_error(long error, bool keep);
 
 /* Copies the selected online player record to the caller if a destination is supplied. */
-void __fastcall window_manager_get_target_player(s_window_manager_target_player *settings);
+void __fastcall window_manager_get_target_player(s_target_player_selection *selection);
 
 /* Returns the window's focus, which can be null. Channels 0, 2 and 4 require index 4. */
 c_ui_screen *__fastcall window_manager_get_focused_widget(long channel, long index);
@@ -50,9 +48,9 @@ c_ui_screen *__fastcall window_manager_get_focused_widget(long channel, long ind
    others close their screen. */
 void __fastcall window_manager_go_back(long channel, long index);
 
-/* Goes back in channel 5 to the screen whose ID is value, if the window's history holds it; only then the
+/* Goes back in channel 5 to the screen with the requested ID, if the window's history holds it; only then the
    result is true. In channels 2 and 3 it closes the current screen. */
-bool __fastcall window_manager_return_to_screen(long channel, long index, long value);
+bool __fastcall window_manager_return_to_screen(long channel, long index, long screen_id);
 
 /* Tells whether the current interface has a definition for a screen ID. */
 bool __fastcall ui_definition_has_screen(long screen_id);
@@ -67,7 +65,7 @@ long __fastcall window_manager_is_current_screen(long channel, long index, long 
 void __fastcall window_manager_close_screen(long channel, long index, long screen_id);
 
 /* Returns the gamertag from a user, friend or typed name selection, or an empty string. */
-const char *__fastcall window_manager_get_target_gamertag(s_window_manager_text *text);
+const char *__fastcall window_manager_get_target_gamertag(s_target_player_selection *selection);
 
 /* Copies the cached clan and membership details for the selected player. */
 void __fastcall window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
@@ -101,7 +99,7 @@ void __fastcall game_variant_remove_custom();
 void __fastcall profile_edit_delete();
 
 /* Stores the index of the chosen matchmaking hopper and updates the playlist preference unless it is -1. */
-void __fastcall window_manager_set_variant_index(long value);
+void __fastcall window_manager_set_hopper_index(long hopper_index);
 
 /* Clamps the selected campaign difficulty to the range from zero to three and stores it. */
 void __fastcall window_manager_set_campaign_difficulty(long value);
@@ -124,7 +122,7 @@ void __fastcall online_task_screen_open(
 
 /* Mode 2 keeps the previous clan details and lookups. Modes 1 and 0 clear them. Mode 0 also starts a
    lookup for a non-guest player with a valid ID if a signed-in controller is available. */
-void __stdcall window_manager_set_target_player(s_name_request *request, long mode);
+void __stdcall window_manager_set_target_player(s_target_player_selection *request, long mode);
 
 void window_manager_dispose(void);
 

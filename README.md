@@ -537,7 +537,7 @@ maintainers' lanes.
   with Apple Silicon, from the compiler passes that give the game's four-byte
   addresses a place there to an app that a player double-clicks (#2357, #2358,
   #2375). Before that, notes on what still differs in 0x185be0, and for the whole-game build retail's virtual tables
-  for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
+  for the game engine event (#1983), `c_match_listing` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
   addresses (#1988); the postgame results object as one object in both
   builds (#2018); and in the game build the render-state cache's 20 entries

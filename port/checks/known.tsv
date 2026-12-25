@@ -19,8 +19,8 @@ undefined	bounds	src/network_messages_membership.cpp	message_membership_update_e
 undefined	bounds	src/network_messages_membership.cpp	message_membership_update_decode	console	the same table of a player read from the message as one row of 16
 undefined	bounds	src/network_messages_membership.cpp	message_peer_properties_encode	console	the same table of 4 rows of 4 values in a peer's own message, written as one row of 16
 undefined	bounds	src/network_messages_membership.cpp	message_peer_properties_decode	console	the same table of a peer's own message, read as one row of 16
-undefined	bounds	src/multiplayer_player_replication.cpp	c_game_engine::v18	console	the multiplayer globals' table of one record for each of 16 players (0x18 bytes each, +0x558 to +0x6d8) is declared by its first record with the rest as unnamed bytes; the second player's record is inside it
-undefined	bounds	src/game_engine_defaults.cpp	c_game_engine::v19	console	the same table of the players' records, written for the player an update names
+undefined	bounds	src/multiplayer_player_replication.cpp	c_game_engine::build_player_update	console	the multiplayer globals' table of one record for each of 16 players (0x18 bytes each, +0x558 to +0x6d8) is declared by its first record with the rest as unnamed bytes; the second player's record is inside it
+undefined	bounds	src/game_engine_defaults.cpp	c_game_engine::apply_player_update	console	the same table of the players' records, written for the player an update names
 undefined	bounds	src/game_results_record_and_updates.cpp	game_results_build_update	console	three tables of 4 rows of 4 (devices, entries, addresses) are walked as one row of 16 to make an update of what changed between two records, inside each table
 undefined	bounds	src/game_results_record_and_updates.cpp	game_results_update_encode	console	the same three tables of an update walked as one row of 16 when it is written to a message
 undefined	bounds	src/game_results_record_and_updates.cpp	game_results_update_decode	console	the same three tables of an update walked as one row of 16 when it is read from a message

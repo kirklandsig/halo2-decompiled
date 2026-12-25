@@ -400,7 +400,7 @@ real game_get_campaign_modifier(short)
 {
 	return 0.5f;
 }
-void character_physics_initialize_movement_input(s_biped_physics_output *, void *, void *, real speed_scale, long, long, void const *, long, bool, bool, bool,
+void character_physics_initialize_movement_input(s_biped_movement_input *, void *, void *, real speed_scale, long, long, void const *, long, bool, bool, bool,
 	bool, bool, bool, bool, bool, real, real, vector3f const *, point3f const *, vector3f const *, vector3f const *,
 	vector3f const *, vector3f const *, vector3f const *, long)
 {
@@ -438,7 +438,7 @@ static void port_test(void)
 	{
 		*((byte *)biped + 0x1bc) = (byte)mode;
 		port_speed = 0.0f;
-		biped_build_movement_input(index, (s_biped_physics_output *)world);
+		biped_build_movement_input(index, (s_biped_movement_input *)world);
 		spread += port_speed != 1.0f;
 		if ((port_speed != 1.0f) != (mode == 0))
 		{

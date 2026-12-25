@@ -326,13 +326,13 @@ real player_control_zoomed_view_angle(long player_index)
 
 	if (entry->unit_index != NONE)
 	{
-		short field_240 = entry->desired_zoom_level;
+		short zoom_level = entry->desired_zoom_level;
 		s_player_control_unit *unit = PLAYER_CONTROL_UNIT(entry->unit_index);
 		view_angles.base_angle = ((s_player_control_fov_definition *)g_tag_instances[unit->definition_index & 0xffff].data)->field_of_view;
 		real magnification;
 
 		view_angles.effective_angle = view_angles.base_angle;
-		magnification = unit_zoom_level_scale(entry->unit_index, field_240);
+		magnification = unit_zoom_level_scale(entry->unit_index, zoom_level);
 		if (magnification != 1.0f)
 		{
 			real zoomed = view_angles.base_angle / magnification;
@@ -477,18 +477,16 @@ struct s_player_action_flags20
 	word unknown : 12;
 };
 
-/* The input of a local player for a frame, as player_control_read_gamepad fills it. Here pitch is the turn to
-   the left or right, yaw the turn up or down, and zoom the vertical look stick without the player's inversion
-   setting. */
-struct s_player_action
+/* Script restrictions apply to the first part of the gamepad sample. */
+struct s_player_input_sample_view
 {
-	real throttle_i;
-	real throttle_j;
-	real trigger;
+	real movement;
+	real move_left;
+	real main_fire_pressure;
 	byte unknown0c[4];
-	real pitch;
-	real yaw;
-	dword unit_commands;
+	real yaw_delta;
+	real pitch_delta;
+	dword action_buttons;
 	union
 	{
 		dword request_flags;
@@ -500,15 +498,14 @@ struct s_player_action
 		s_player_action_flags20 interaction_bits;
 	};
 	byte unknown22[2];
-	real zoom;
+	real uninverted_pitch;
 };
 
-/* the frames the start (left) and back (right) buttons have been down */
-struct s_player_action_triggers
+struct s_player_menu_buttons
 {
 	byte unknown00[8];
-	byte left;
-	byte right;
+	byte start_frames_down;
+	byte back_frames_down;
 };
 
 #define FLAG(bit) (1 << (bit))
@@ -518,25 +515,25 @@ struct s_player_action_triggers
 // clears when its tested bit is off (interaction press, confirm down or cancel down). Scripts can
 // reverse vertical input to force its sign and block turns in any of the four directions.
 // @retail 0x187b30
-void player_control_update_action_flags(s_player_action *action, s_player_action_triggers const *triggers)
+void player_control_update_action_flags(s_player_input_sample_view *action, s_player_menu_buttons const *triggers)
 {
 	if (action->interaction_flags & FLAG(2))
 	{
 		g_player_control_globals->action_mask |= FLAG(0);
 	}
-	if (action->unit_commands & FLAG(1))
+	if (action->action_buttons & FLAG(1))
 	{
 		g_player_control_globals->action_mask |= FLAG(1);
 	}
-	if (action->unit_commands & FLAG(26))
+	if (action->action_buttons & FLAG(26))
 	{
 		g_player_control_globals->action_mask |= FLAG(5);
 	}
-	if (action->unit_commands & FLAG(2))
+	if (action->action_buttons & FLAG(2))
 	{
 		g_player_control_globals->action_mask |= FLAG(20);
 	}
-	if (action->unit_commands & FLAG(5))
+	if (action->action_buttons & FLAG(5))
 	{
 		g_player_control_globals->action_mask |= FLAG(6);
 	}
@@ -560,55 +557,55 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 	{
 		g_player_control_globals->action_mask |= FLAG(8);
 	}
-	if (action->trigger > 0.0f)
+	if (action->main_fire_pressure > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(4);
 	}
-	if (triggers->left > 0)
+	if (triggers->start_frames_down > 0)
 	{
 		g_player_control_globals->action_mask |= FLAG(18);
 	}
-	if (triggers->right > 0)
+	if (triggers->back_frames_down > 0)
 	{
 		g_player_control_globals->action_mask |= FLAG(19);
 	}
-	if (action->yaw > 0.0f)
+	if (action->pitch_delta > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(10);
 	}
-	else if (action->yaw < 0.0f)
+	else if (action->pitch_delta < 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(11);
 	}
-	if (action->pitch > 0.0f)
+	if (action->yaw_delta > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(12);
 	}
-	else if (action->pitch < 0.0f)
+	else if (action->yaw_delta < 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(13);
 	}
-	if (action->throttle_i > 0.0f)
+	if (action->movement > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(14);
 	}
-	else if (action->throttle_i < 0.0f)
+	else if (action->movement < 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(15);
 	}
-	if (action->throttle_j > 0.0f)
+	if (action->move_left > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(16);
 	}
-	else if (action->throttle_j < 0.0f)
+	else if (action->move_left < 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(17);
 	}
-	if (action->zoom > 0.0f)
+	if (action->uninverted_pitch > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(23);
 	}
-	else if (action->zoom < 0.0f)
+	else if (action->uninverted_pitch < 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG(24);
 	}
@@ -647,28 +644,28 @@ void player_control_update_action_flags(s_player_action *action, s_player_action
 	s_player_control_flags bits = globals->action_flags;
 	if (TEST_FIELD_BIT(bits.forces_upward_look))
 	{
-		action->yaw = (real)fabs(action->yaw);
+		action->pitch_delta = (real)fabs(action->pitch_delta);
 	}
 	else if (TEST_FIELD_BIT(bits.forces_downward_look))
 	{
-		action->yaw = -(real)fabs(action->yaw);
+		action->pitch_delta = -(real)fabs(action->pitch_delta);
 	}
 
 	if (TEST_FIELD_BIT(globals->bitsc.has_turned_left))
 	{
-		action->pitch = action->pitch > 0.0f ? 0.0f : action->pitch;
+		action->yaw_delta = action->yaw_delta > 0.0f ? 0.0f : action->yaw_delta;
 	}
 	if (TEST_FIELD_BIT(globals->bitsc.has_turned_right))
 	{
-		action->pitch = action->pitch > 0.0f ? action->pitch : 0.0f;
+		action->yaw_delta = action->yaw_delta > 0.0f ? action->yaw_delta : 0.0f;
 	}
 	if (TEST_FIELD_BIT(globals->bitsc.has_looked_up))
 	{
-		action->yaw = action->yaw > 0.0f ? 0.0f : action->yaw;
+		action->pitch_delta = action->pitch_delta > 0.0f ? 0.0f : action->pitch_delta;
 	}
 	if (TEST_FIELD_BIT(globals->bitsc.has_looked_down))
 	{
-		action->yaw = action->yaw > 0.0f ? action->yaw : 0.0f;
+		action->pitch_delta = action->pitch_delta > 0.0f ? action->pitch_delta : 0.0f;
 	}
 }
 

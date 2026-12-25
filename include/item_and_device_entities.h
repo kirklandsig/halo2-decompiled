@@ -1,9 +1,9 @@
-#ifndef OBJECT_TYPES_21_2_H
-#define OBJECT_TYPES_21_2_H
+#ifndef ITEM_AND_DEVICE_ENTITIES_H
+#define ITEM_AND_DEVICE_ENTITIES_H
 
 /* How items, projectiles, weapons and devices are kept the same on all machines of a network game: one
    definition class for each. The base class is in simulation_objects.h; the events sent beside these
-   entities are in event_definitions.h. What the numbered methods do is explained in object_types_21_1.h. */
+   entities are in event_definitions.h. What the numbered methods do is explained in unit_player_and_surface_entities.h. */
 
 #include "base_definitions.h"
 #include "simulation_objects.h"
@@ -59,14 +59,14 @@ public:
 	virtual const char *v1();
 	virtual long v3();
 	virtual void v9(long a, long b, long *size);
-	virtual void v21(s_entity *entity);
+	virtual void v21(s_simulation_entity *entity);
 	virtual void v26(long index, long b, s_entity_state *state);
 	virtual bool v30(long index);
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
     virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
 };
 
-/* A weapon adds multiplayer flags, an objective slot, ammunition counts and heat to the item state
+/* A weapon adds multiplayer flags, an objective slot, ammunition counts and battery use to the item state
    (entries 36 to 71 of the original's table at 0x4524d8). */
 class c_weapon_type : public c_item_type
 {

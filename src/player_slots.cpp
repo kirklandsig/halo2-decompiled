@@ -266,18 +266,18 @@ bool player_slot_live_tasks_pending(long index)
 
 /* Copies the clan record. A zero clan ID clears the output and returns false. */
 // @retail 0x18ff88
-bool player_slot_get_identity(long index, s_player_identity *identity)
+bool player_slot_get_clan(long index, s_local_clan_info *clan)
 {
 	s_player_slot_view *slot = &player_slots()[index];
-	bool valid = slot->identity.xuid != 0;
+	bool valid = slot->clan.clan_id != 0;
 
 	if (valid)
 	{
-		*identity = slot->identity;
+		*clan = slot->clan;
 	}
 	else
 	{
-		memset(identity, 0, sizeof(*identity));
+		memset(clan, 0, sizeof(*clan));
 	}
 	return valid;
 }
@@ -285,14 +285,14 @@ bool player_slot_get_identity(long index, s_player_identity *identity)
 /* Copies the user's membership record if the clan ID is set, even while the member lookup is pending.
    A zero clan ID clears the output and returns false. */
 // @retail 0x18ffc3
-bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block)
+bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *block)
 {
 	s_player_slot_view *slot = &player_slots()[index];
-	bool valid = slot->identity.xuid != 0;
+	bool valid = slot->clan.clan_id != 0;
 
 	if (valid)
 	{
-		*block = slot->online_status;
+		*block = slot->clan_roster_entry;
 	}
 	else
 	{

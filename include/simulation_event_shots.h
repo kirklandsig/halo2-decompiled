@@ -4,10 +4,35 @@
 #ifndef SIMULATION_EVENT_SHOTS_H
 #define SIMULATION_EVENT_SHOTS_H
 
-#include "base_definitions.h"
+#include "simulation_aim_target.h"
 
-union point3f;
-union vector3f;
+/* slot is one of four inventory slots or NONE for the weapon itself. barrel selects 0 or 1.
+   A relative aim point is measured from a node of the second entity. The unit's aim target
+   and the weapon's lock on a target entity and marker are sent independently. */
+struct s_weapon_fire_event_data
+{
+    long slot;
+    long definition_index;
+    long barrel;
+    bool has_relative_aim_point;
+    byte unknown0d;
+    short node;
+    union { point3f point; real position[3]; };
+    vector3f direction;
+    s_aim_target_result relevance;
+    bool has_lock_target;
+    byte unknown39[3];
+    long target_entity_index;
+    long target_marker_index;
+};
+CHECK_SIZE(s_weapon_fire_event_data, 0x44);
+CHECK_OFFSET(s_weapon_fire_event_data, has_relative_aim_point, 0xc);
+CHECK_OFFSET(s_weapon_fire_event_data, point, 0x10);
+CHECK_OFFSET(s_weapon_fire_event_data, relevance, 0x28);
+CHECK_OFFSET(s_weapon_fire_event_data, has_lock_target, 0x38);
+CHECK_OFFSET(s_weapon_fire_event_data, target_entity_index, 0x3c);
+CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
+
 struct s_collision_test_result;
 
 /* The host or the firing player's client reports a shot. index identifies the weapon and group the barrel. */

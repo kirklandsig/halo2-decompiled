@@ -1258,7 +1258,7 @@ REACH_KNOWN_FILE = "port/link/reach_known.tsv"
 def bare_name(text):
     """A demangled function's or variable's name alone, without its type,
     calling convention or parameters ('void __fastcall unit_begin_wandering(long)'
-    -> 'unit_begin_wandering', 'unsigned char *g_online_presence_name_cache' -> 'g_online_presence_name_cache', a member
+    -> 'unit_begin_wandering', 'unsigned char *g_online_clan_name_cache' -> 'g_online_clan_name_cache', a member
     with its class); the text itself when no name can be told."""
     t = text.strip()
     for tail in (" const", " volatile"):

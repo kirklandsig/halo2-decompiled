@@ -16,7 +16,7 @@ void __fastcall object_widgets_on_map_load(void);
 /* Deactivates the widget types and marks the widget pool invalid when a map ends. */
 void __fastcall object_widgets_on_map_unload(void);
 
-void __stdcall object_widgets_update_frame(long object_index);
+void __stdcall object_widgets_update_frame(long elapsed_seconds_bits);
 
 /* Creates the widgets that a new object's definition asks for and links them to the object. A widget is
    left out when its type fails to create it. */

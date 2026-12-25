@@ -10,7 +10,7 @@
 #include "player_queries.h"
 #include "game_engine_team_lookup.h"
 
-/* A player, as the respawn checks see it. respawn_time is the time of the last death, in ticks since the
+/* A player, as the respawn checks see it. last_death_time is the time of the last death, in ticks since the
    start of the round. */
 struct s_respawn_player
 {
@@ -21,7 +21,7 @@ struct s_respawn_player
 	byte unknownc1[0x1ac - 0xc1];
 	short remaining_life_count;
 	byte unknown1ae[0x1b4 - 0x1ae];
-	long respawn_time;
+	long last_death_time;
 	byte unknown1b8[0x21c - 0x1b8];
 };
 
@@ -111,8 +111,8 @@ bool player_respawn_is_queued(long player_index)
 				if ((!game_engine_is_team_variant() || player->team == other->team) &&
 					other->unit_index == NONE && other != player &&
 					!player_is_out_of_lives(iterator.datum_index) &&
-					other->respawn_time <= player->respawn_time &&
-					(other->respawn_time != player->respawn_time || absolute_index >= (iterator.datum_index & 0xffff)))
+					other->last_death_time <= player->last_death_time &&
+					(other->last_death_time != player->last_death_time || absolute_index >= (iterator.datum_index & 0xffff)))
 				{
 					waiting_count++;
 				}
@@ -186,8 +186,8 @@ bool player_respawn_is_balance_limited(long player_index)
 								continue;
 							if (other->unit_index != NONE)
 								living_count++;
-							else if (other->respawn_time <= player->respawn_time &&
-								(other->respawn_time != player->respawn_time || index >= (iterator.datum_index & 0xffff)))
+							else if (other->last_death_time <= player->last_death_time &&
+								(other->last_death_time != player->last_death_time || index >= (iterator.datum_index & 0xffff)))
 								waiting_count++;
 						}
 					}

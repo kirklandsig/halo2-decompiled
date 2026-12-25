@@ -9,7 +9,7 @@
    controllers (1 to 4) with a profile each, the first before it looks for
    the session and the others in the lobby, as their players press START
    there (the game's main menu takes one signed-in player and no more,
-   c_main_menu_screen::v19 0x230b32); every one of them has a gamepad that walks, jumps, shoots and throws grenades, so players die
+   c_main_menu_screen::on_loaded 0x230b32); every one of them has a gamepad that walks, jumps, shoots and throws grenades, so players die
    and come back; and somebody leaves, by the call the pause menu's quit
    (mp_pause_game_quit_confirmed 0x232c9e) and the lobby's (session_lobby_begin_leave
    0x199e3c) make, as PORT_TEST_SCENE says:
@@ -1059,7 +1059,7 @@ static bool choose_the_map(long map_id, const char *map_path)
 			map_path = level_get_scenario_path(NONE, ++map_id);
 	}
 	check(map_path != NULL, "the map has a path");
-	return map_path && network_session_interface_set_value4d08(NONE, map_id, map_path);
+	return map_path && network_session_interface_set_map_selection(NONE, map_id, map_path);
 }
 
 /* the leader's map, variant and countdown, as the lobby sets them */
@@ -1247,7 +1247,7 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 	choose_the_variant();
 	if (hosting)
 	{
-		check(network_session_manager_host_online(), "a session is hosted (network_session_manager_host_online 0x591f0)");
+		check(network_session_manager_host_system_link(), "a session is hosted (network_session_manager_host_system_link 0x591f0)");
 		frames(1000, NULL);
 		byte key[16];
 		long key_index, local;

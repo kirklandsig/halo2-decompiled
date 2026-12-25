@@ -147,7 +147,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long k
 		break;
 	case 0:
 		/* A depleted biped has its own layer. The repeated lookup matches the original's code. */
-		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->is_body_depleted) ? 11 : 9;
+		result = TEST_FIELD_BIT(((s_object_view *)havok_object_get(component->object_index))->body_depleted) ? 11 : 9;
 		break;
 	case 7:
 		if (kind == 6)

@@ -37,7 +37,7 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
    finishes charging, the carrier must wait until the next tick to plant it. In multi-flag games,
    bit 3 blocks scoring and warns the carrier if the team's own flag is missing or away. */
 // @retail 0x2403b0
-void c_game_engine_markers::v37(long player_index)
+void c_game_engine_markers::update_player(long player_index)
 {
 	s_event event;
 	point3f position;
@@ -59,7 +59,7 @@ void c_game_engine_markers::v37(long player_index)
 	if (slot == NONE)
 		return;
 	/* Without the carrier bonus, active camouflage strength is capped at 0.5. */
-	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->p35(player_index, 1) && !game_is_distributed_client())
+	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->player_has_bonus(player_index, 1) && !game_is_distributed_client())
 		player_weaken_camouflage(player_index);
 	if (g_current_game_options->engine_index == 9 && !(g_ctf_objective_table->flags[slot] & 8))
 	{
@@ -101,7 +101,7 @@ void c_game_engine_markers::v37(long player_index)
 	if ((g_current_game_options->engine_flags & 8) && *(long *)((byte *)g_current_game_options + 0x240) != 1 && *(long *)((byte *)g_current_game_options + 0x240) != 2 && g_current_game_options->engine_index != 9)
 	{
 		signed char team = player->signed_team;
-		allowed = game_engine_find_team_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
+		allowed = game_engine_find_objective_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
 	}
 	if (allowed)
 	{

@@ -26,8 +26,8 @@ s_link_connection::s_link_connection()
 	link = 0;
 	handler = 0;
 	handler_count = 0;
-	reliable_stream_index = NONE;
-	stream_index = NONE;
+	acknowledgement_stream_index = NONE;
+	message_stream_index = NONE;
 	memset(handlers, 0, sizeof(handlers));
 	local_sequence = NONE;
 	remote_sequence = NONE;
@@ -64,14 +64,14 @@ static inline long network_stream_window_space(s_network_stream_header *stream)
 	return (window->end - stream->window.next + 0x200) << 5;
 }
 
-static inline c_network_reliable_stream *link_connection_reliable_stream(s_link_connection *connection)
+static inline c_network_acknowledgement_stream *link_connection_acknowledgement_stream(s_link_connection *connection)
 {
-	return (c_network_reliable_stream *)network_reliable_stream_get(connection->reliable_stream_index);
+	return (c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 }
 
 /* Both stream allocators return the first free slot, or NONE if the pool is full or inactive. */
 // @retail 0x820f0
-long network_reliable_stream_allocate(long owner)
+long network_acknowledgement_stream_allocate(long owner)
 {
 	long result = NONE;
 
@@ -79,10 +79,10 @@ long network_reliable_stream_allocate(long owner)
 	{
 		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
-			if (!network_reliable_stream_get(i)->active)
+			if (!network_acknowledgement_stream_get(i)->active)
 			{
-				s_network_stream_header *stream = network_reliable_stream_get(i);
-				reliable_stream_reset(stream);
+				s_network_stream_header *stream = network_acknowledgement_stream_get(i);
+				acknowledgement_stream_reset(stream);
 				stream->owner = owner;
 				stream->active = true;
 				result = i;
@@ -93,9 +93,9 @@ long network_reliable_stream_allocate(long owner)
 	return result;
 }
 
-/* The unreliable stream uses the shared message table to encode and decode session messages. */
+/* The message stream uses the shared message table to encode and decode session messages. */
 // @retail 0x82150
-long network_stream_allocate(long owner)
+long network_message_stream_allocate(long owner)
 {
 	long result = NONE;
 
@@ -103,10 +103,10 @@ long network_stream_allocate(long owner)
 	{
 		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
-			if (!network_stream_get(i)->active)
+			if (!network_message_stream_get(i)->active)
 			{
-				s_network_stream_header *stream = network_stream_get(i);
-				unreliable_stream_reset(stream);
+				s_network_stream_header *stream = network_message_stream_get(i);
+				message_stream_reset(stream);
 				stream->owner = owner;
 				stream->active = true;
 				stream->codec_table = &g_network_runtime_objects.collection;
@@ -118,7 +118,7 @@ long network_stream_allocate(long owner)
 	return result;
 }
 
-/* The unreliable stream needs the reliable stream's delivery reports. The connection's
+/* The message stream needs the acknowledgement stream's delivery reports. The connection's
    own client needs both streams. Only one end of a loopback pair can be selected at a time. */
 // @retail 0x880b0
 bool link_connection_flags_valid(dword flags)
@@ -169,20 +169,20 @@ void link_connection_dispose(s_link_connection *connection)
 	if (connection->state > _link_connection_state_closed)
 		link_connection_close(connection, 3);
 	connection->owner = 0;
-	if (connection->stream_index != NONE)
+	if (connection->message_stream_index != NONE)
 	{
-		s_network_stream_header *stream = network_stream_get(connection->stream_index);
-		unreliable_stream_reset(stream);
+		s_network_stream_header *stream = network_message_stream_get(connection->message_stream_index);
+		message_stream_reset(stream);
 		stream->active = false;
 		stream->owner = 0;
-		connection->stream_index = NONE;
+		connection->message_stream_index = NONE;
 	}
-	if (connection->reliable_stream_index != NONE)
+	if (connection->acknowledgement_stream_index != NONE)
 	{
-		s_network_stream_header *stream = network_reliable_stream_get(connection->reliable_stream_index);
+		s_network_stream_header *stream = network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 		stream->active = false;
 		stream->owner = 0;
-		connection->reliable_stream_index = NONE;
+		connection->acknowledgement_stream_index = NONE;
 	}
 	connection->state = _link_connection_state_free;
 }
@@ -205,14 +205,14 @@ void link_connection_reset_timer(s_link_connection *connection, long index)
 }
 
 /* The observer uses the bytes still outstanding to limit bursts. A packet leaves this total
-   when the reliable stream reports its outcome in send order. */
+   when the acknowledgement stream reports its outcome in send order. */
 // @retail 0x88fd0
 long link_connection_get_reliable_bytes(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_reliable_stream_flag))
-		result = link_connection_reliable_stream(connection)->m_bytes;
+	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
+		result = link_connection_acknowledgement_stream(connection)->m_bytes;
 	return result;
 }
 
@@ -222,9 +222,9 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_reliable_stream_flag))
+	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
-		c_network_reliable_stream *stream = link_connection_reliable_stream(connection);
+		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
 		result = stream->m_message_window.newest - stream->m_next_sequence;
 	}
 	return result;
@@ -237,23 +237,23 @@ long link_connection_get_reliable_window(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_reliable_stream_flag))
+	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
 	{
-		c_network_reliable_stream *stream = link_connection_reliable_stream(connection);
+		c_network_acknowledgement_stream *stream = link_connection_acknowledgement_stream(connection);
 		result = stream->m_last_sequence - stream->m_message_window.newest + 0x80;
 	}
 	return result;
 }
 
-/* Each free slot in the unreliable stream's 512-slot window contributes 32 bytes of capacity. */
+/* Each free slot in the message stream's 512-slot window contributes 32 bytes of capacity. */
 // @retail 0x89070
 long link_connection_send_capacity(s_link_connection *connection)
 {
 	long result = 0;
 
-	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_unreliable_stream_flag))
+	if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_message_stream_flag))
 	{
-		s_network_stream_window *window = &network_stream_get(connection->stream_index)->window;
+		s_network_stream_window *window = &network_message_stream_get(connection->message_stream_index)->window;
 		result = (window->end - window->next + 0x200) << 5;
 	}
 	return result;
@@ -284,7 +284,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 	}
 }
 
-/* A connection with an unreliable stream queues the reply only on the first handshake.
+/* A connection with a message stream queues the reply only on the first handshake.
    Without that stream, it answers every request out of band. */
 // @retail 0x89180
 void link_connection_send_acknowledge(s_link_connection *connection, bool reliable)
@@ -297,10 +297,10 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 
 	message.local_sequence = connection->local_sequence;
 	message.remote_sequence = connection->remote_sequence;
-	if (connection->flags & _link_connection_unreliable_stream_flag)
+	if (connection->flags & _link_connection_message_stream_flag)
 	{
 		if (reliable)
-			unreliable_stream_queue_message(network_stream_get(connection->stream_index), 6, sizeof(message), &message);
+			message_stream_queue_message(network_message_stream_get(connection->message_stream_index), 6, sizeof(message), &message);
 	}
 	else
 	{
@@ -308,7 +308,7 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 	}
 }
 
-/* After receiving the peer's sequence number, a connection with an unreliable stream waits for
+/* After receiving the peer's sequence number, a connection with a message stream waits for
    a packet acknowledgement before becoming established. Other connections are ready immediately. */
 // @retail 0x88360
 void link_connection_establish(s_link_connection *connection, long remote_sequence)
@@ -322,7 +322,7 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 		connection->remote_sequence = remote_sequence;
 		established = true;
 		link_connection_reset_timers(connection);
-		if (!(connection->flags & _link_connection_unreliable_stream_flag))
+		if (!(connection->flags & _link_connection_message_stream_flag))
 			connection->state = _link_connection_state_established;
 	}
 	link_connection_send_acknowledge(connection, established);
@@ -332,7 +332,7 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 #include "network_configuration_records.h"
 
 /* Each client reserves space before any client writes. The receiver visits the clients
-   in the same order, with the reliable stream supplying the sequence number to later clients. */
+   in the same order, with the acknowledgement stream supplying the sequence number to later clients. */
 class c_connection_client
 {
 public:
@@ -486,15 +486,15 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 /* Delivery in order (event 1) and early delivery (event 4) both confirm the connection.
    A packet reported early produces event 2 when its turn comes. Event 3 means loss. */
 // @retail 0x88db0
-void link_connection_update_reliable_stream(s_link_connection *connection)
+void link_connection_update_acknowledgement_stream(s_link_connection *connection)
 {
-	if (connection->flags & _link_connection_reliable_stream_flag)
+	if (connection->flags & _link_connection_acknowledgement_stream_flag)
 	{
-		c_network_reliable_stream *stream = (c_network_reliable_stream *)network_reliable_stream_get(connection->reliable_stream_index);
+		c_network_acknowledgement_stream *stream = (c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
 		{
 			long type;
 			long sequence;
-			while (reliable_stream_retire_oldest(stream, false, &type, &sequence))
+			while (acknowledgement_stream_retire_oldest(stream, false, &type, &sequence))
 				;
 		}
 		long message_sequence;
@@ -554,7 +554,7 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 }
 
 /* Clients read the packet first. Only accepted in-band packets reset the receive timer
-   and pass complete messages from the unreliable stream to the session. */
+   and pass complete messages from the message stream to the session. */
 // @retail 0x88750
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band)
 {
@@ -619,13 +619,13 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		if (!out_of_band)
 		{
 			link_connection_reset_timer(connection, _link_connection_timer_packet_received);
-			link_connection_update_reliable_stream(connection);
-			if (connection->flags & _link_connection_reliable_stream_flag)
-				((c_network_reliable_stream *)network_reliable_stream_get(connection->reliable_stream_index))->mark_received(sequence);
-			if (connection->flags & _link_connection_unreliable_stream_flag)
+			link_connection_update_acknowledgement_stream(connection);
+			if (connection->flags & _link_connection_acknowledgement_stream_flag)
+				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index))->mark_received(sequence);
+			if (connection->flags & _link_connection_message_stream_flag)
 			{
-				s_network_stream_header *unreliable = network_stream_get(connection->stream_index);
-				while (unreliable_stream_read_message(unreliable, &message_type, &message_size, message))
+				s_network_stream_header *message_stream = network_message_stream_get(connection->message_stream_index);
+				while (message_stream_read_message(message_stream, &message_type, &message_size, message))
 					connection->handler->dispatch_connection_message(connection->id, message_type, message_size, message);
 			}
 		}
@@ -679,10 +679,10 @@ void link_connection_connect(s_network_address_and_port const *address, s_link_c
 			link_connection_update_handshake(connection);
 		}
 		link_connection_reset_timers(connection);
-		if (connection->reliable_stream_index != NONE)
-			reliable_stream_reset(network_reliable_stream_get(connection->reliable_stream_index));
-		if (connection->stream_index != NONE)
-			unreliable_stream_reset(network_stream_get(connection->stream_index));
+		if (connection->acknowledgement_stream_index != NONE)
+			acknowledgement_stream_reset(network_acknowledgement_stream_get(connection->acknowledgement_stream_index));
+		if (connection->message_stream_index != NONE)
+			message_stream_reset(network_message_stream_get(connection->message_stream_index));
 	}
 	else
 	{
@@ -720,21 +720,21 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 	connection->callback = 0;
 	connection->owner = 0;
 	result = true;
-	if (connection->flags & _link_connection_reliable_stream_flag)
+	if (connection->flags & _link_connection_acknowledgement_stream_flag)
 	{
-		connection->reliable_stream_index = network_reliable_stream_allocate(0);
-		if (connection->reliable_stream_index == NONE)
+		connection->acknowledgement_stream_index = network_acknowledgement_stream_allocate(0);
+		if (connection->acknowledgement_stream_index == NONE)
 			result = false;
 		else
-			connection_add_handler(connection, _connection_client_packets_flag | _connection_client_can_close_flag | _connection_client_priority_flag, (c_connection_client *)network_reliable_stream_get(connection->reliable_stream_index));
+			connection_add_handler(connection, _connection_client_packets_flag | _connection_client_can_close_flag | _connection_client_priority_flag, (c_connection_client *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index));
 	}
-	if (result && (connection->flags & _link_connection_unreliable_stream_flag))
+	if (result && (connection->flags & _link_connection_message_stream_flag))
 	{
-		connection->stream_index = network_stream_allocate(0);
-		if (connection->stream_index == NONE)
+		connection->message_stream_index = network_message_stream_allocate(0);
+		if (connection->message_stream_index == NONE)
 			result = false;
 		else
-			connection_add_handler(connection, _connection_client_packets_flag | _connection_client_lost_flag | _connection_client_can_close_flag, (c_connection_client *)network_stream_get(connection->stream_index));
+			connection_add_handler(connection, _connection_client_packets_flag | _connection_client_lost_flag | _connection_client_can_close_flag, (c_connection_client *)network_message_stream_get(connection->message_stream_index));
 	}
 	if (result && (connection->flags & _link_connection_own_client_flag))
 	{
@@ -857,8 +857,8 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 	bool ready = true;
 	if (reliable)
 	{
-		c_network_reliable_stream *reliable_stream = (c_network_reliable_stream *)network_reliable_stream_get(connection->reliable_stream_index);
-		sequence = reliable_stream->allocate_sequence(network_time_now());
+		c_network_acknowledgement_stream *acknowledgement_stream = (c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
+		sequence = acknowledgement_stream->allocate_sequence(network_time_now());
 		ready = sequence != NONE;
 	}
 	if (ready)
@@ -929,7 +929,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			extra_bytes = extra_size;
 		}
 		if (sequence != NONE)
-			reliable_stream_set_message_size((c_network_reliable_stream *)network_reliable_stream_get(connection->reliable_stream_index), sequence, sent);
+			acknowledgement_stream_set_message_size((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index), sequence, sent);
 		if (connection->owner)
 			connection->owner->packet_sent(connection->id, sent, wrote);
 	}
@@ -987,7 +987,7 @@ void __stdcall link_connection_update(s_link_connection *connection)
      reliable = true;
    }
   }
-  if (!(connection->flags & _link_connection_reliable_stream_flag) && reliable)
+  if (!(connection->flags & _link_connection_acknowledgement_stream_flag) && reliable)
    reliable = false;
   bool send_reliable;
   bool pad;
@@ -1031,5 +1031,5 @@ void __stdcall link_connection_update(s_link_connection *connection)
   }
  }
  if (connection->state >= _link_connection_state_establishing)
-  link_connection_update_reliable_stream(connection);
+  link_connection_update_acknowledgement_stream(connection);
 }

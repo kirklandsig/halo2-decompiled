@@ -336,8 +336,8 @@ struct s_player_creation_record
 {
  bool active;
  bool has_left;
- short controller_index;
- long gamepad_index;
+ short user_index;
+ long controller_index;
  s_machine_address machine;
  dword key[3];
  byte unknown1a[2];
@@ -441,13 +441,13 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
  if (!special)
  {
   record.machine = update->machine;
-  record.controller_index = (short)update->controller_index;
-  record.gamepad_index = update->gamepad_index;
+  record.user_index = (short)update->controller_index;
+  record.controller_index = update->gamepad_index;
  }
  else
  {
+  record.user_index = NONE;
   record.controller_index = NONE;
-  record.gamepad_index = NONE;
  }
  memcpy(record.key, update->key, sizeof(record.key));
  memcpy(record.configuration, update->configuration, sizeof(record.configuration));

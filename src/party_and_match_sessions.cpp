@@ -4,6 +4,7 @@
    and the match session (session_b) and tells the rest of the game which session it is in. The states are
    listed at s_session_states (include/party_and_match_sessions.h). */
 
+#include "session_property_value.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
@@ -111,7 +112,7 @@ bool network_session_manager_get_match(c_network_game_session **session)
 }
 
 /* src/session_local_users.cpp, src/matchmaking_hopper_get.cpp and src/matchmaking_hopper_list.cpp */
-long network_session_interface_get_value_49c8(void);
+long network_session_interface_get_hopper_index(void);
 
 /* src/network_session_host_and_peers.cpp */
 
@@ -154,7 +155,7 @@ PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_se
 	if (!session_state)
 		*can_lead = true;
 	else if (session_state > 2 && session_state <= 8)
-		*can_lead = session->current_member == session->leader_index;
+		*can_lead = session->local_member_index == session->leader_index;
 }
 
 // Asks the joining state to cancel a join under way, if this machine leads the party or has none.
@@ -173,7 +174,7 @@ void network_session_manager_check_joining_leader(void)
 
 // Returns whether there is a party session that this machine has not begun to leave.
 // @retail 0x59330
-bool network_session_manager_session_unready(void)
+bool network_session_manager_has_active_party(void)
 {
 	bool result = false;
 	c_network_game_session *session;
@@ -196,20 +197,19 @@ void network_session_check_tracking(c_network_game_session *session)
 	}
 }
 
-#include "session_searches.h"
+#include "session_listings.h"
 
-// Updates the current state and the two searches. Makes the online round end early, but with statistics, once
-// its session is gone. The round's state is tested twice to match the original's code (studied by
-// Roasted-Codes).
+// Updates the current state and the two listings. Makes the online round end early, but with statistics, once
+// its session is gone. The round's state is tested twice to match the original's code.
 // @retail 0x59940
 void network_session_manager_update(void)
 {
 	if (g_session_lifecycle_state.initialized)
 	{
 		session_owner_update((s_session_owner_view *)&g_session_lifecycle_state.state);
-		((c_helper_a *)&g_session_searches.search_a)->c_helper_a::v2();
-		((c_helper_a *)&g_session_searches.search_b)->c_helper_a::v2();
-		session_listing_store_id((c_helper_a *)&g_session_searches.search_b);
+		((c_session_listing *)&g_session_listings.match_listing)->c_session_listing::update();
+		((c_session_listing *)&g_session_listings.party_listing)->c_session_listing::update();
+		session_listing_store_id((c_session_listing *)&g_session_listings.party_listing);
 		if (((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->state && !network_session_manager_find_session(
 			(s_network_session_list *)g_session_lifecycle_state.session_list, &((s_online_round_state *)((byte *)&g_matchmaking_statistics + 0x70c4))->session_id))
 		{
@@ -284,7 +284,7 @@ void network_session_manager_reset(void)
 
 // Returns whether the party's session is live and offline (network type 0).
 // @retail 0x59470
-bool network_session_manager_session_a_established(void)
+bool network_session_manager_party_is_offline(void)
 {
 	c_network_game_session *session = session_manager_session_a();
 	if (session_state_is_live(session) && !session->network_type)
@@ -302,7 +302,7 @@ long network_session_manager_get_match_mode(void)
 	return mode;
 }
 
-static inline long session_get_value49f8(c_network_game_session *session)
+static inline long session_get_lobby_status_code(c_network_game_session *session)
 {
 	long result = 0;
 	if (session_state_is_live(session))
@@ -312,25 +312,25 @@ static inline long session_get_value49f8(c_network_game_session *session)
 
 // Returns the status that the party's session reports to the lobby, or 1 when there is no live session.
 // @retail 0x59500
-long network_session_manager_get_value49f8(void)
+long network_session_manager_get_lobby_status_code(void)
 {
 	long status_code = 1;
     c_network_game_session *session = session_manager_session_a();
 	if (session_state_is_live(session))
-        status_code = session_get_value49f8(session);
+        status_code = session_get_lobby_status_code(session);
     return status_code;
 }
 
 // Clears the status that the party's session reports, if this machine leads the party. value is not used.
 // @retail 0x59530
-void network_session_manager_set_value49f8(long value)
+void network_session_manager_clear_lobby_status_code(long value)
 {
 	c_network_game_session *session = session_manager_session_a();
 	if (session_state_is_live(session) && network_session_local_is_leader(session))
-		network_session_parameters_set_value49f8(session, 0);
+		network_session_parameters_clear_lobby_status_code(session, 0);
 }
 
-static inline long session_get_value49ac(c_network_game_session *session)
+static inline long session_get_countdown_seconds(c_network_game_session *session)
 {
 	long result = NONE;
 	if (session_state_is_live(session) && session->is_countdown_active)
@@ -338,32 +338,32 @@ static inline long session_get_value49ac(c_network_game_session *session)
 	return result;
 }
 
-static inline long session_get_established_value49ac(c_network_game_session *session)
+static inline long session_get_established_countdown_seconds(c_network_game_session *session)
 {
 	long result = NONE;
 	if (session_state_is_live(session))
-		result = session_get_value49ac(session);
+		result = session_get_countdown_seconds(session);
 	return result;
 }
 
 // Returns the seconds left before the match starts, or NONE when no countdown runs.
 // @retail 0x59590
-long network_session_manager_get_value49ac(void)
+long network_session_manager_get_countdown_seconds(void)
 {
 	long result = NONE;
 	if (g_session_lifecycle_state.state == 7)
-		result = session_get_established_value49ac(g_session_lifecycle_state.state_start_match.owner->session_b);
+		result = session_get_established_countdown_seconds(g_session_lifecycle_state.state_start_match.owner->session_b);
 	return result;
 }
 
 // Asks the party's session to stop matchmaking, which also ends the online round early.
 // @retail 0x595e0
-void network_session_manager_request_mode_acknowledge(void)
+void network_session_manager_request_matchmaking_stop(void)
 {
 	if (g_session_lifecycle_state.state == 6)
 	{
 		session_tracking_changed();
-		network_session_request_mode_acknowledge(g_session_lifecycle_state.state_matchmaking.owner->session_a);
+		network_session_request_matchmaking_stop(g_session_lifecycle_state.state_matchmaking.owner->session_a);
 	}
 }
 
@@ -421,11 +421,11 @@ bool network_session_manager_get_session(c_network_game_session **session)
 		break;
 	case 6:
 	{
-		long index = network_session_interface_get_value_49c8();
+		long index = network_session_interface_get_hopper_index();
 		result = network_session_manager_get_party(session);
 		if (index != NONE)
 		{
-			s_surface_description *variant = matchmaking_hopper_get(index);
+			s_matchmaking_hopper *variant = matchmaking_hopper_get(index);
 			if (variant && !matchmaking_hopper_is_party_limited(variant))
 			{
 				c_network_game_session *other;
@@ -479,17 +479,6 @@ bool network_session_manager_get_hosted_session(c_network_game_session **session
 /* How far matchmaking has come. kind 1 is searching, 2 is gathering players, with the seconds left for it, 3
    is waiting, with the seconds left until the start, 4 is waiting for members to be ready. Each kind sets its
    own fields, held to their range, and clears the rest. */
-struct s_session_property_value
-{
-	long kind;
-	long search_step;
-	long maximum_search_step;
-	long valid_result_count;
-	long public_player_count;
-	long remaining_gather_time;
-	long remaining_start_time;
-};
-
 // @retail 0x599b0
 void session_property_value_set_kind2(s_session_property_value *value, long value14)
 {
@@ -544,7 +533,7 @@ void session_property_value_set_kind4(s_session_property_value *value)
 	value->kind = 4;
 }
 
-/* src/session_searches.cpp */
+/* src/session_listings.cpp */
 
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
@@ -574,7 +563,7 @@ bool network_session_manager_initialize(long out_of_band_sender, long unknown44,
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_match), owner, 8, true, true);
 	g_session_lifecycle_state.state_in_match.time = 0;
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_match), owner, 9, true, true);
-	session_searches_initialize(SESSION_OWNER, &g_session_lifecycle_state.state_matchmaking);
+	session_listings_initialize(SESSION_OWNER, &g_session_lifecycle_state.state_matchmaking);
 	g_session_lifecycle_state.initialized = true;
 	return true;
 }
@@ -584,7 +573,7 @@ bool network_session_manager_initialize(long out_of_band_sender, long unknown44,
 // @retail 0x590b0
 void network_session_manager_dispose(void)
 {
-	session_searches_dispose();
+	session_listings_dispose();
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_none));
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_pre_game));
 	session_state_dispose(SESSION_STATE(g_session_lifecycle_state.state_start_game));
@@ -650,9 +639,8 @@ bool network_session_manager_host_offline(void)
 	return network_session_manager_host_session(0, NULL, NULL);
 }
 
-// Despite its name, this starts a System Link session.
 // @retail 0x591f0
-bool network_session_manager_host_online(void)
+bool network_session_manager_host_system_link(void)
 {
 	return network_session_manager_host_session(1, NULL, NULL);
 }

@@ -147,7 +147,7 @@ struct s_melee_attacker_view
     {
         word field_0 : 1;
         word field_1 : 1;
-        word is_body_depleted : 1;
+        word body_depleted : 1;
         word field_3 : 13;
     } vitality_state;
 };
@@ -187,7 +187,7 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
     if (attacker_index != NONE)
     {
         byte *attacker = (byte *)((s_object_header *)g_object_headers->data)[attacker_index & 0xffff].object;
-        if (attacker[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)attacker)->vitality_state.is_body_depleted) &&
+        if (attacker[0xaa] == 0 && !TEST_FIELD_BIT(((s_melee_attacker_view *)attacker)->vitality_state.body_depleted) &&
             (target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(0x6a707421, *(long const *)event))
         {
             s_melee_event_hit hit;

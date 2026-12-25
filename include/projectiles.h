@@ -46,7 +46,7 @@ void __fastcall projectile_spawn_detonation_effect(
    event. */
 void __fastcall projectile_attach_at_impact(
 	long projectile_index, long object_index, short node_index, point3f const *point,
-	vector3f const *location);
+	union s_world_location const *location);
 
 /* Solves the high or low arc. */
 bool __fastcall projectile_solve_ballistic_arc(
@@ -57,7 +57,7 @@ bool __fastcall projectile_solve_ballistic_arc(
 /* Uses the supplied speed or the difficulty-adjusted launch speed. */
 bool __fastcall projectile_solve_launch_trajectory(
 	long definition_index, real const *speed_override, point3f const *origin, point3f const *target,
-	real *unknown2, real const *unknown3, real const *unknown4, bool unknown5, vector3f *direction,
+	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
 	real *speed_out, real *time, real *distance, bool *linear);
 
 /* Plays the effects and sounds of a projectile that detonates at a point on a material. effects_index is

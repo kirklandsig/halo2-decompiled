@@ -6,7 +6,7 @@
 #define GAME_RESULTS_OBJECT_H
 
 #include "globals.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 #include "layout_checks.h"
 
 struct s_game_results
@@ -41,25 +41,25 @@ struct s_game_results
 			dword game_type;
 			dword variant_flags;          /* bit 0 marks a team game */
 			byte unknown0194[0x360 - 0x194];
-			s_input_device_globals input; /* the start and end times and the players */
+			s_game_results_player_records player_records; /* the start and end times and the players */
 		};
 		/* The same bytes as game_results_start fills them in. The name runs into the first 0x20 bytes of
-		   input. */
+		   player_records. */
 		struct
 		{
 			byte options[0x130];          /* the game variant, from the options of the game */
 			long position_b;              /* the map's identifier */
 			char name[0x104];             /* the map's path */
 			byte unknown0380[0x394 - 0x380];
-			s_input_device_view players[16];
+			s_game_results_player_view players[16];
 		};
 	};
-	s_input_entry teams[16];              /* whether each team took part, its standing and its score */
-	s_input_counters counters;            /* the statistics of each player, pair of players and team */
+	s_game_results_team_entry teams[16];              /* whether each team took part, its standing and its score */
+	s_game_results_counters counters;            /* the statistics of each player, pair of players and team */
 	byte samples[0xdc34 - 0x4f94];        /* the last 1000 events, 0x24 bytes each */
 	/* The machines: 6 bytes of address, then a byte each for a used place, a connected machine, the host of
 	   the game and the host at its start, and one unknown byte. */
-	s_input_address addresses[16];
+	s_game_results_machine addresses[16];
 	byte unknowndce4[0xdce8 - 0xdce4];
 };
 CHECK_OFFSET(s_game_results, sample_index, 4);
@@ -72,7 +72,7 @@ CHECK_OFFSET(s_game_results, round_id_low, 0x140);
 CHECK_OFFSET(s_game_results, round_id_high, 0x144);
 CHECK_OFFSET(s_game_results, game_type, 0x18c);
 CHECK_OFFSET(s_game_results, variant_flags, 0x190);
-CHECK_OFFSET(s_game_results, input, 0x360);
+CHECK_OFFSET(s_game_results, player_records, 0x360);
 CHECK_OFFSET(s_game_results, options, 0x148);
 CHECK_LAYOUT(offsetof(s_game_results, players) == 0x10 + 0x384);
 CHECK_OFFSET(s_game_results, teams, 0xdd4);
@@ -85,16 +85,16 @@ extern s_game_results g_game_results;
 
 
 #if GAME_BUILD // the PC version keeps the players in the object, which is cleared and filled as one block
-#define g_game_results_player_records (g_game_results.input)
+#define g_game_results_player_records (g_game_results.player_records)
 #else
 /* a variable of its own, so that game_results_rearrange_players matches the original's code */
-extern s_input_device_globals g_game_results_player_records;
+extern s_game_results_player_records g_game_results_player_records;
 #endif
 
 /* the results of one player, by index from 0 to 15 */
-inline s_input_device_view *input_device(long index)
+inline s_game_results_player_view *game_results_get_player_view(long index)
 {
-	return (s_input_device_view *)((byte *)g_game_results_player_records.entries + 4) + index;
+	return (s_game_results_player_view *)((byte *)g_game_results_player_records.entries + 4) + index;
 }
 
 #endif

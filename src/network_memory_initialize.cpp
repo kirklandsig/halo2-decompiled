@@ -84,12 +84,12 @@ static __forceinline void stream_window_construct(s_sequence_window *window, lon
 	window->capacity = capacity;
 }
 
-/* A reliable stream occupies 0x97c bytes and uses the virtual table at 0x450dd8.
+/* An acknowledgement stream occupies 0x97c bytes and uses the virtual table at 0x450dd8.
    Its send and acknowledgement windows each cover 128 packet sequence numbers. */
-class c_reliable_stream_storage : public c_network_reliable_stream
+class c_acknowledgement_stream_storage : public c_network_acknowledgement_stream
 {
 public:
-	__forceinline c_reliable_stream_storage()
+	__forceinline c_acknowledgement_stream_storage()
 	{
 		m_acknowledgement_window.size = 0x80;
 		stream_window_construct(&m_acknowledgement_window, 0x80);
@@ -100,12 +100,12 @@ public:
 	}
 };
 
-/* An unreliable stream occupies 0x2850 bytes and uses the virtual table at 0x450db8.
+/* A message stream occupies 0x2850 bytes and uses the virtual table at 0x450db8.
    It tracks up to 512 outgoing and 512 incoming fragments in separate windows. */
-class c_unreliable_stream_storage : public c_network_unreliable_stream
+class c_message_stream_storage : public c_network_message_stream
 {
 public:
-	__forceinline c_unreliable_stream_storage()
+	__forceinline c_message_stream_storage()
 	{
 		m_message_window.size = 0x200;
 		stream_window_construct(&m_message_window, 0x200);
@@ -119,7 +119,7 @@ public:
 
 /* The 0xa0c4-byte block at g_simulation_distribution holds both the entity table and the
    event dispatcher. Their constructors leave them unbound until the simulation starts. */
-class c_entity_table_storage : public c_entry_table
+class c_entity_table_storage : public c_simulation_entity_database
 {
 public:
 	__forceinline c_entity_table_storage()
@@ -275,20 +275,20 @@ void __stdcall network_memory_initialize(long stage)
 		}
 	}
 
-	size = g_link_connection_capacity * sizeof(c_reliable_stream_storage);
-	g_network_reliable_streams = physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	network_memory_track(g_network_reliable_streams, size);
+	size = g_link_connection_capacity * sizeof(c_acknowledgement_stream_storage);
+	g_network_acknowledgement_streams = physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	network_memory_track(g_network_acknowledgement_streams, size);
 	for (i = 0; i < g_link_connection_capacity; i++)
 	{
-		new ((c_reliable_stream_storage *)g_network_reliable_streams + i) c_reliable_stream_storage;
+		new ((c_acknowledgement_stream_storage *)g_network_acknowledgement_streams + i) c_acknowledgement_stream_storage;
 	}
 
-	size = g_link_connection_capacity * sizeof(c_unreliable_stream_storage);
-	g_network_unreliable_streams = physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	network_memory_track(g_network_unreliable_streams, size);
+	size = g_link_connection_capacity * sizeof(c_message_stream_storage);
+	g_network_message_streams = physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	network_memory_track(g_network_message_streams, size);
 	for (i = 0; i < g_link_connection_capacity; i++)
 	{
-		new ((c_unreliable_stream_storage *)g_network_unreliable_streams + i) c_unreliable_stream_storage;
+		new ((c_message_stream_storage *)g_network_message_streams + i) c_message_stream_storage;
 	}
 
 	size = sizeof(s_record_pool) + g_simulation_view_capacity * 0xb4 + ((g_simulation_view_capacity + 31) >> 5) * 4;

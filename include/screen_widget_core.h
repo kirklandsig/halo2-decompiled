@@ -21,7 +21,7 @@ bool __fastcall screen_lower_channel_window_in_use(c_ui_screen *screen);
 
 /* For the background tint, the window checks channels after its own in the order 0, 1, 3, 2, 4, 5. Only
    windows with the same index count. */
-bool __fastcall screen_higher_channel_window_in_use(c_ui_screen *screen);
+bool __fastcall screen_has_underlying_window(c_ui_screen *screen);
 
 /* The background tint and blur vary from 0 to 1 over one animation cycle. */
 real __fastcall screen_get_fade(c_ui_screen *screen);

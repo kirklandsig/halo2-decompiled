@@ -17,13 +17,13 @@ void session_owner_update(s_session_owner_view *owner)
 	session_client_update_requests(owner->client);
 	for (;;)
 	{
-		if (owner->failed)
+		if (owner->state_change_pending)
 		{
-			owner->failed = false;
+			owner->state_change_pending = false;
 
 			long data_size = owner->data_size;
 			void *data = data_size > 0 ? owner->data : NULL;
-			long next = owner->error_code;
+			long next = owner->requested_state;
 			long current = owner->mode;
 
 			owner->is_changing_state = true;
@@ -46,7 +46,7 @@ void session_owner_update(s_session_owner_view *owner)
 			bool busy = owner->states[owner->mode]->update();
 
 			owner->is_updating_state = false;
-			if (!busy && !owner->failed)
+			if (!busy && !owner->state_change_pending)
 				break;
 		}
 	}

@@ -11,14 +11,6 @@
 
 struct s_saved_game_file;
 
-struct s_saved_game_write_location
-{
-    char directory_path[0x14];
-    word display_name[0x12];
-    long field_38;
-    byte field_3c[4];
-};
-
 // The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
 // A rename holds the file lock while the copy task uses the shared buffer in the save cache.
@@ -30,8 +22,8 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
     (void)&task;
     bool queued = false;
     s_saved_game_file_task *write_task = task;
-    s_saved_game_write_location location;
-    location.directory_path[0] = 0;
+    s_saved_game_file_location location;
+    location.name[0] = 0;
     location.display_name[0] = 0;
     if (saved_game_file_get_location(file_index, &location))
     {

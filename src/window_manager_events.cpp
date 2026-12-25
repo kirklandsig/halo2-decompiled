@@ -117,6 +117,7 @@ bool window_manager_channel_in_use(long channel)
 }
 
 /* Tells whether any window of any channel has a screen or one coming. */
+// window_manager_has_any_screen tests the same windows at a separate retail entry point.
 // @retail 0x149227
 bool window_manager_any_window_in_use(void)
 {
@@ -214,7 +215,7 @@ void window_manager_online_menu_open(long user_index)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 6, 0, 1 << user_index, 4, 4, (long)online_y_menu_open);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 6, 0, 1 << user_index, 4, 4, (long)online_y_menu_open);
 	parameters.load(&parameters);
 }
 
@@ -222,7 +223,7 @@ void window_manager_online_menu_open(long user_index)
    connected user who is not a guest. Channels 0 through 4 must be empty, matchmaking must be outside
    stages 6 and 7, and no screen transition may be running. */
 // @retail 0x1494af
-void window_manager_handle_main_menu_event(s_event const *event)
+void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
 	if (event->type == 5 && event->param == 3 && online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
 		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(4) && !window_manager_channel_in_use(2) &&
@@ -239,7 +240,7 @@ c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, user_flags, 3, 4, load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 3, 4, load);
 	return parameters.load(&parameters);
 }
 
@@ -249,7 +250,7 @@ c_ui_screen *window_manager_open_channel_5_screen(short user_flags, long load)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, user_flags, 5, 4, load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, user_flags, 5, 4, load);
 	return parameters.load(&parameters);
 }
 
@@ -430,8 +431,7 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* Once the clan's members are listed, reads the details of the selected player's membership. The settings
-   hold the player's type (1 a user, 2 a friend) and then the player's ID. */
+/* Once the clan members are listed, the selected player's ID identifies the membership to read. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
 {
@@ -448,13 +448,13 @@ void window_manager_update_team_members_task(void)
 			XUID members[100];
 			DWORD count;
 
-			switch (g_window_manager.settings.data[0])
+			switch (g_window_manager.target_player.type)
 			{
 			case 1:
-				xuid = (XUID const *)&g_window_manager.settings.data[1];
+				xuid = (XUID const *)&g_window_manager.target_player.xuid;
 				break;
 			case 2:
-				xuid = (XUID const *)&g_window_manager.settings.data[1];
+				xuid = (XUID const *)&g_window_manager.target_player.xuid;
 				break;
 			}
 			count = 100;
@@ -509,7 +509,7 @@ CHECK_SIZE(s_player_slot_player_view, 0x8);
    opens the shared pause screen unless a cutscene is playing. If the online menu can open, button 3
    clears all channel 5 windows and opens it. */
 // @retail 0x149366
-void window_manager_handle_campaign_event(s_event const *event)
+void window_manager_handle_campaign_event(s_widget_event const *event)
 {
 	if (event->type == 5)
 	{
@@ -550,7 +550,7 @@ void window_manager_handle_campaign_event(s_event const *event)
    to run in place of the cutscene check. It opens the pause screen in the user's own window (0 to 3).
    Button 3 works as in the campaign. */
 // @retail 0x1493ef
-void window_manager_handle_multiplayer_event(s_event const *event)
+void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {
 	if (event->type == 5)
 	{
@@ -572,7 +572,7 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 					{
 						s_screen_parameters parameters;
 						parameters.field_c = 0;
-						screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << user, 5, player, (long)mp_pause_game_open);
+						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user, 5, player, (long)mp_pause_game_open);
 						parameters.load(&parameters);
 					}
 				}
@@ -595,7 +595,7 @@ void window_manager_handle_multiplayer_event(s_event const *event)
 }
 
 // @retail 0x14954a
-void window_manager_handle_event(s_event const *event)
+void window_manager_handle_event(s_widget_event const *event)
 {
 	switch (g_window_manager.shell_mode)
 	{

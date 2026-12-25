@@ -7,6 +7,10 @@
 
 #include "base_definitions.h"
 
+/* Animation names use 0x7000101 to keep the current selection, 0x7000001 for the default,
+   0x400000c for idle, 0x6000086 for the mode restored after poses, 0x400054b for two weapons
+   and 0x700005c and 0x700005d to open and close. */
+
 struct s_sound_permutation_reference;
 struct transform4x3f;
 class c_animation_channel;
@@ -93,16 +97,16 @@ void __stdcall unit_adjust_node_orientations(
 void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, transform4x3f *nodes);
 
 /* Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. extra, which
-   may be null, says what the line is about (an s_unit_dialogue_request_target). */
-bool __fastcall unit_submit_entry_request(
+   may be null, says what the line is about (an s_vocalization_context). */
+bool __fastcall unit_dialogue_submit_fallback_then_entry(
 	short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 
 bool __fastcall unit_dialogue_request_entry(
 	short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
 
-/* Selects a fallback cry for injury or death (hard). */
+/* Selects a fallback cry for injury or death. */
 bool __fastcall unit_dialogue_react_to_damage(
-	long unit_index, bool a, real b, real c, long definition_index, bool hard);
+	long unit_index, bool killed_outright, real recent_body_damage, real recent_shield_damage, long definition_index, bool was_lethal);
 
 /* Makes a sound that already plays on the unit its current spoken line, with priority 14, so that the unit
    acts it out and no lesser line starts over it. */

@@ -4,6 +4,7 @@
    over the pose. Also the lines that a unit speaks. Modes, weapon classes and types and sets are string ids
    (s_animation_names in animation_state.h); 0x7000101 keeps the present one. */
 
+#include "unit_dialogue_state.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -66,7 +67,7 @@ struct s_unit_animation_object
 	byte unknown018[0x10a - 0x18];
 	word flag0 : 1;
 	word flag1 : 1;
-	word animation_frozen : 1;
+	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x116 - 0x10c];
 	short node_matrices_offset;
@@ -108,8 +109,8 @@ struct s_unit_animation_slot
    animation plays, bits 5 and 6 the limits of the aiming and the look angles are valid.
    weapon_class and weapon_type are set while the unit has two weapons: the class of the first one before
    that, and the type of the second one.
-   action_channel plays the overlays of the unit's actions, channel_bc those of the weapon in its other hand,
-   and channel_dc flinches or else the default overlay. animation_fc is the first aiming pose. */
+   action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in its other hand,
+   and flinch_channel flinches or else the default overlay. raised_aim_animation is the first aiming pose. */
 struct s_unit_animation_control
 {
 	union
@@ -140,9 +141,9 @@ struct s_unit_animation_control
 	long weapon_class;
 	long weapon_type;
 	c_animation_channel action_channel;
-	c_animation_channel channel_bc;
-	c_animation_channel channel_dc;
-	c_animation_in_graph animation_fc;
+	c_animation_channel secondary_action_channel;
+	c_animation_channel flinch_channel;
+	c_animation_in_graph raised_aim_animation;
 	c_animation_in_graph lowered_aim_animation;
 	c_animation_in_graph primary_dual_animation;
 	c_animation_in_graph secondary_dual_animation;
@@ -352,7 +353,7 @@ void unit_animation_stop_overlays(long unit_index)
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	overlay_channel_set_empty(&control->action_channel);
-	overlay_channel_set_empty(&control->channel_bc);
+	overlay_channel_set_empty(&control->secondary_action_channel);
 }
 
 // Tells whether the action overlay is one of four that stay on their last frame when they end.
@@ -488,7 +489,7 @@ bool unit_animation_is_playing_name(long unit_index, long name)
 	bool result = false;
 	if (control->action_channel.set_id == name)
 		result = true;
-	else if (control->channel_bc.set_id == name)
+	else if (control->secondary_action_channel.set_id == name)
 		result = true;
 	else
 	{
@@ -682,7 +683,7 @@ void unit_animation_start_default_overlay(long unit_index)
 			weapon[1], 0x10000551, NULL, NULL, NULL);
 
 		if (animation_id.index != NONE &&
-			channel_start_out_of_line(state, &control->channel_dc, animation_id, 0x10000551, NONE, NONE, 1, 0x803f))
+			channel_start_out_of_line(state, &control->flinch_channel, animation_id, 0x10000551, NONE, NONE, 1, 0x803f))
 		{
 			control->is_playing_hit_reaction = false;
 		}
@@ -752,7 +753,7 @@ void unit_animation_find_overlays(long unit_index)
 			break;
 		}
 
-		control->animation_fc = state->overlay_or_animation_get(weapon_class, first_set, weapon_type);
+		control->raised_aim_animation = state->overlay_or_animation_get(weapon_class, first_set, weapon_type);
 		control->lowered_aim_animation = state->overlay_or_animation_get(weapon_class, second_set, weapon_type);
 		control->look_animation = state->overlay_or_animation_get(weapon_class, 0x400004b, weapon_type);
 		if (weapon_class == 0x400054b)
@@ -798,8 +799,8 @@ void unit_animation_refresh_channels(long unit_index)
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 
 	state->channel_refresh(&control->action_channel, 0x7000101, 0x7000101);
-	state->channel_refresh(&control->channel_dc, 0x7000101, 0x7000101);
-	state->channel_refresh(&control->channel_bc, 0x400054b, control->weapon_type);
+	state->channel_refresh(&control->flinch_channel, 0x7000101, 0x7000101);
+	state->channel_refresh(&control->secondary_action_channel, 0x400054b, control->weapon_type);
 }
 
 // The base animation normally blends over 0.267 seconds. The three landing sets take half that time
@@ -943,9 +944,9 @@ bool unit_animation_stop_name(long unit_index, long name)
 		object_blend_node_orientations(unit_index, 0.267f);
 		result = true;
 	}
-	else if (control->channel_bc.set_id == name)
+	else if (control->secondary_action_channel.set_id == name)
 	{
-		control->channel_bc.clear();
+		control->secondary_action_channel.clear();
 		object_blend_node_orientations(unit_index, 0.267f);
 		result = true;
 	}
@@ -973,7 +974,7 @@ bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, 
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	c_animation_channel *channel = mode == 3 ? &control->channel_bc : &control->action_channel;
+	c_animation_channel *channel = mode == 3 ? &control->secondary_action_channel : &control->action_channel;
 	long weapon_type;
 	long weapon_class = 0x7000101;
 	weapon_type = 0x7000101;
@@ -1041,7 +1042,7 @@ long unit_animation_get_name(long unit_index)
 }
 
 // With flag set, changes the first weapon. Otherwise the unit takes a second weapon or drops it if
-// weapon_type is 0x7000001. A unit with animation_frozen set reports success without changing weapons.
+// weapon_type is 0x7000001. A dead unit reports success without changing weapons.
 // @retail 0x10fd40
 bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool flag)
 {
@@ -1053,7 +1054,7 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	bool take_other = !flag && weapon_type != 0x7000001;
 	bool drop_other = !flag && weapon_type == 0x7000001;
 
-	if (TEST_FIELD_BIT(unit->animation_frozen))
+	if (TEST_FIELD_BIT(unit->body_depleted))
 		return true;
 
 	long type = weapon_type;
@@ -1079,19 +1080,19 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 			real seconds = unit_animation_get_blend_time(true, 0.0f, false, state->current_set, state->current_set);
 
 			channel_refresh_if_valid(state, &control->action_channel, 0x7000101, 0x7000101);
-			channel_refresh_if_valid(state, &control->channel_dc, 0x7000101, 0x7000101);
+			channel_refresh_if_valid(state, &control->flinch_channel, 0x7000101, 0x7000101);
 			if (seconds > 0.0f && !(bool)(((dword)(short)state->flags >> 4) & 1))
 				object_blend_node_orientations(unit_index, seconds);
 			if (take_other)
 			{
 				control->weapon_class = old_weapon_class;
 				control->weapon_type = weapon_type;
-				control->channel_bc.clear();
-				result = channel_refresh_if_valid(state, &control->channel_bc, 0x400054b, control->weapon_type);
+				control->secondary_action_channel.clear();
+				result = channel_refresh_if_valid(state, &control->secondary_action_channel, 0x400054b, control->weapon_type);
 			}
 			else if (drop_other)
 			{
-				control->channel_bc.clear();
+				control->secondary_action_channel.clear();
 				control->weapon_type = NONE;
 				control->weapon_class = NONE;
 			}
@@ -1290,7 +1291,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	long overlay = control->action_channel.set_id;
 	long controlling = unit->player_index;
 	bool result = false;
-	bool depleted = false;
+	bool weapons_ready = false;
 	bool interruptible = false;
 	if (controlling != NONE)
 	{
@@ -1298,11 +1299,11 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		s_record_pool *first_objects = g_object_headers;
 		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
 		if (first != NONE)
-			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
+			weapons_ready = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
 		s_record_pool *second_objects = g_object_headers;
 		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
 		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
-			depleted = false;
+			weapons_ready = false;
 		if (state->channels[0].triggered_events & 0x10)
 			interruptible = true;
 	}
@@ -1370,7 +1371,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		case 0x11000074:
 		case 0x11000076:
 		case 0x140005b3:
-			result = !depleted;
+			result = !weapons_ready;
 			break;
 		}
 	}
@@ -1397,7 +1398,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 	case 0x11000074:
 	case 0x11000076:
 	case 0x140005b3:
-		result = !depleted;
+		result = !weapons_ready;
 		break;
 	}
 	return result;
@@ -1417,16 +1418,16 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	bool result = true;
 	byte cleared = false;
-	bool depleted = cleared;
+	bool weapons_ready = cleared;
 	bool interruptible = cleared;
 	if (unit->player_index != NONE)
 	{
 		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
 		if (first != NONE)
-			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
+			weapons_ready = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
 		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
 		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
-			depleted = false;
+			weapons_ready = false;
 		if (state->channels[0].triggered_events & 0x10)
 			interruptible = true;
 	}
@@ -1479,7 +1480,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 		case 0x11000074:
 		case 0x11000076:
 		case 0x140005b3:
-			result = depleted;
+			result = weapons_ready;
 			break;
 		case 0x50000c3:
 		case 0x80000c4:
@@ -1593,7 +1594,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			result = true;
 			break;
 		default:
-			result = depleted;
+			result = weapons_ready;
 			break;
 		}
 		break;
@@ -1601,7 +1602,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	return result;
 }
 
-bool unit_animation_control_channel_playing(long object_index);
+bool unit_is_playing_hit_reaction(long object_index);
 
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
@@ -1663,15 +1664,15 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 	dword flags;
 	if (unit_channel_has_animation(&control->action_channel))
 		control->action_channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
-	if (unit_channel_has_animation(&control->channel_bc))
-		control->channel_bc.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
-	if (unit_channel_has_animation(&control->channel_dc))
+	if (unit_channel_has_animation(&control->secondary_action_channel))
+		control->secondary_action_channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+	if (unit_channel_has_animation(&control->flinch_channel))
 	{
 		s_unit_seat_definition *seat = unit_get_seat_definition(unit_index);
-		if (unit_animation_control_channel_playing(unit_index) && seat && *(real *)((byte *)seat + 0x1c) > 0.0f)
-			control->channel_dc.sample(render_model, *(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms, 0, unit_index);
+		if (unit_is_playing_hit_reaction(unit_index) && seat && *(real *)((byte *)seat + 0x1c) > 0.0f)
+			control->flinch_channel.sample(render_model, *(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms, 0, unit_index);
 		else
-			control->channel_dc.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+			control->flinch_channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	}
 	if (control->primary_dual_animation.valid() && state->channel_play(&channel, control->primary_dual_animation, 0x400))
 		channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
@@ -1718,7 +1719,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 				object_get_facing_in_world(unit_index, &matrix.forward, &matrix.up);
 				cross3f_staged(&matrix.up, &matrix.forward, &matrix.left);
 				bool active = false;
-				c_animation_in_graph first = control->animation_fc;
+				c_animation_in_graph first = control->raised_aim_animation;
 				c_animation_in_graph second = control->lowered_aim_animation;
 				if (first.valid() || second.valid())
 				{
@@ -1810,7 +1811,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 		}
 	}
 	if ((unit_weapon_view_get(unit_index)->current_weapon_index != NONE &&
-		unit_weapon_view_get(unit_index)->next_weapon_index != NONE) == false)
+		unit_weapon_view_get(unit_index)->secondary_weapon_index != NONE) == false)
 	{
 		if (control->primary_grip_animation.valid())
 		{
@@ -1862,39 +1863,13 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 	}
 }
 
-/* what a spoken line is about: the object it is said to and the details of the event */
-struct s_unit_dialogue_request_target
-{
-	short marker;
-	short unknown02;
-	long object_index;
-	long flags;
-	byte unknown0c[0x1c - 0xc];
-};
-
-/* A line for unit_dialogue_start (unit_spoken_lines.cpp). As a rule a higher priority interrupts a lower
-   one; only 15 works for a dead unit. unknown08 is the number of ticks before listeners hear of the line,
-   delay the ticks after the sound before the line is over. sound_index is the vocalization record. */
-struct s_unit_dialogue_request
-{
-	short priority;
-	short entry_index;
-	long definition_index;
-	short unknown08;
-	short delay;
-	s_sound_permutation_reference permutation;
-	short unknown0e;
-	long sound_index;
-	s_unit_dialogue_request_target extra;
-};
-
-__declspec(noinline) bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
+__declspec(noinline) bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 
 /* Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. extra, which may
-   be null, says what the line is about (an s_unit_dialogue_request_target). Returns false if the unit has no
+   be null, says what the line is about (an s_vocalization_context). Returns false if the unit has no
    such line or may not say it now. */
 // @retail 0x114b60
-bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
+bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
 	bool result = false;
 	if (entry_index == NONE)
@@ -1908,18 +1883,18 @@ bool unit_submit_entry_request(short fallback_index, short entry_index, long uni
 			memset(&request, 0, sizeof(request));
 			request.priority = (short)priority;
 			request.entry_index = entry_index;
-			request.definition_index = definition_index;
-			request.delay = dialogue_seconds_to_ticks(0.25f);
-			request.sound_index = NONE;
+			request.sound_tag_index = definition_index;
+			request.post_playback_delay_ticks = dialogue_seconds_to_ticks(0.25f);
+			request.record_index = NONE;
 			if (extra)
 			{
-				memcpy(&request.extra, extra, sizeof(request.extra));
+				memcpy(&request.context, extra, sizeof(request.context));
 			}
 			else
 			{
-				request.extra.marker = NONE;
-				request.extra.object_index = NONE;
-				request.extra.flags = 0;
+				request.context.rule_group_index = NONE;
+				request.context.target_index = NONE;
+				request.context.listener_event.message_type = 0;
 			}
 			unit_dialogue_start(unit_index, &request);
 			result = true;
@@ -1931,27 +1906,26 @@ bool unit_submit_entry_request(short fallback_index, short entry_index, long uni
 /* the same request with the entry first, for callers written in that order */
 bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority, void const *extra)
 {
-	return unit_submit_entry_request(fallback_index, entry_index, unit_index, priority, extra);
+	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, extra);
 }
 
-// Selects a fallback cry for injury or death (hard). The argument a is damage report flag bit 6,
-// b and c are recent body and shield damage, and definition_index identifies the damage definition.
-// A severe cry blocks further injury cries for two seconds.
+// Selects an injury or death cry. The damage report supplies killed_outright in bit 6 and
+// was_lethal in bit 0. A severe hit blocks further injury cries for two seconds.
 // @retail 0x1147e0
-bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long definition_index, bool hard)
+bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage, real recent_shield_damage, long definition_index, bool was_lethal)
 {
 	bool result = false;
-	char outside = 0;
+	char is_severe_flinch = 0;
 	short priority;
 	short entry;
 	long tag_index;
-	bool was_killed = hard;
-	bool has_body_damage = a;
+	bool was_killed = was_lethal;
+	bool has_body_damage = killed_outright;
 	// Written this way to match the original's code.
 	long const *unit_reference = &unit_index;
 	unit_index = *unit_reference;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
-	byte *state = (byte *)unit + ((s_unit_record *)unit)->dialogue_offset;
+	s_unit_dialogue_state *state = (s_unit_dialogue_state *)((byte *)unit + ((s_unit_record *)unit)->dialogue_offset);
 	short type = 0;
 	bool special = false;
 	if (definition_index != NONE)
@@ -1967,7 +1941,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		bool strong = false;
 		if (actor_index != NONE)
 			strong = *(short *)((byte *)g_actors->data + (actor_index & 0xffff) * 0x888 + 0x86) >= 5;
-		else if (((s_object_common_datum *)unit)->lingering_body_damage > b + 0.2f)
+		else if (((s_object_common_datum *)unit)->lingering_body_damage > recent_body_damage + 0.2f)
 			strong = true;
 		if (type == 7 || special)
 			selection = 3;
@@ -1982,15 +1956,15 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 	}
 	else
 	{
-		if (*(short *)(state + 0x42))
+		if (state->severe_cry_ticks)
 			goto finish;
 		has_body_damage = ((s_object_common_datum *)unit)->lingering_body_damage > 0.0f;
 		long range;
-		unit_get_flinch_severity(unit_index, &range, c, b);
-		outside = range == 2;
+		unit_get_flinch_severity(unit_index, &range, recent_shield_damage, recent_body_damage);
+		is_severe_flinch = range == 2;
 		if (type == 1)
 			selection = 11;
-		else if (outside)
+		else if (is_severe_flinch)
 		{
 			if (has_body_damage)
 				selection = random_draw_fraction(&g_random_seeds->deterministic_seed) < 0.6667f ? 8 : 9;
@@ -2000,9 +1974,9 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		else
 		{
 			// Ordinary cries wait half a second, or two after the third. During speech only 40% pass.
-			if (*(short *)(state + 0x40) || *(short *)(state + 0x3e) >= 3)
+			if (state->cry_pause_ticks || state->cry_count >= 3)
 				goto finish;
-			if (*(short *)(state + 0xc) && !(random_draw_fraction(&g_random_seeds->deterministic_seed) < 0.4f))
+			if (state->request.priority && !(random_draw_fraction(&g_random_seeds->deterministic_seed) < 0.4f))
 				goto finish;
 			selection = has_body_damage ? 7 : 10;
 		}
@@ -2016,22 +1990,22 @@ bool unit_dialogue_react_to_damage(long unit_index, bool a, real b, real c, long
 		memset(&request, 0, sizeof(request));
 		request.priority = priority;
 		request.entry_index = entry;
-		request.definition_index = tag_index;
-		request.delay = dialogue_seconds_to_ticks(0.25f);
-		request.sound_index = NONE;
-		request.extra.marker = NONE;
-		request.extra.object_index = NONE;
-		request.extra.flags = 0;
+		request.sound_tag_index = tag_index;
+		request.post_playback_delay_ticks = dialogue_seconds_to_ticks(0.25f);
+		request.record_index = NONE;
+		request.context.rule_group_index = NONE;
+		request.context.target_index = NONE;
+		request.context.listener_event.message_type = 0;
 		unit_dialogue_start(unit_index, &request);
 		result = true;
-		if (outside)
-			*(short *)(state + 0x42) = dialogue_seconds_to_ticks(2.0f);
+		if (is_severe_flinch)
+			state->severe_cry_ticks = dialogue_seconds_to_ticks(2.0f);
 		else
 		{
-			*(short *)(state + 0x40) = dialogue_seconds_to_ticks(0.5f);
-			*(short *)(state + 0x3c) = dialogue_seconds_to_ticks(1.5f);
-			if (++*(short *)(state + 0x3e) == 3)
-				*(short *)(state + 0x40) = dialogue_seconds_to_ticks(2.0f);
+			state->cry_pause_ticks = dialogue_seconds_to_ticks(0.5f);
+			state->cry_memory_ticks = dialogue_seconds_to_ticks(1.5f);
+			if (++state->cry_count == 3)
+				state->cry_pause_ticks = dialogue_seconds_to_ticks(2.0f);
 		}
 	}
 finish:
@@ -2044,23 +2018,23 @@ finish:
 void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, long playing_sound_index)
 {
     s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
-    byte *dialogue_state = (byte *)unit + ((s_unit_record *)unit)->dialogue_offset;
+    s_unit_dialogue_state *dialogue_state = (s_unit_dialogue_state *)((byte *)unit + ((s_unit_record *)unit)->dialogue_offset);
     s_unit_dialogue_request request;
     memset(&request, 0, sizeof(request));
     request.priority = 14;
     request.entry_index = NONE;
-    request.definition_index = sound_tag_index;
-    request.delay = dialogue_seconds_to_ticks(0.8f);
-    request.sound_index = NONE;
-    request.extra.marker = NONE;
-    request.extra.object_index = NONE;
-    request.extra.flags = 0;
+    request.sound_tag_index = sound_tag_index;
+    request.post_playback_delay_ticks = dialogue_seconds_to_ticks(0.8f);
+    request.record_index = NONE;
+    request.context.rule_group_index = NONE;
+    request.context.target_index = NONE;
+    request.context.listener_event.message_type = 0;
     unit_dialogue_start(unit_index, &request);
-    if (*(long *)(dialogue_state + 0x10) == sound_tag_index)
+    if (dialogue_state->request.sound_tag_index == sound_tag_index)
     {
-        *(long *)(dialogue_state + 0x54) = playing_sound_index;
-        dialogue_state[0x48] = 1;
-        vocalization_on_playback_start(NONE, unit_index, NONE, (long const *)(dialogue_state + 0x20));
+        dialogue_state->playing_sound_index = playing_sound_index;
+        dialogue_state->started = 1;
+        vocalization_on_playback_start(NONE, unit_index, NONE, (long const *)&dialogue_state->request.context);
     }
 }
 
@@ -2130,83 +2104,83 @@ struct s_dialogue_sound_play
 void unit_dialogue_spoken_line_advance(long unit_index)
 {
     s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
-    byte *dialogue_state = (byte *)unit + ((s_unit_record *)unit)->dialogue_offset;
-    short cry_memory_ticks = *(short *)(dialogue_state + 0x3c);
+    s_unit_dialogue_state *dialogue_state = (s_unit_dialogue_state *)((byte *)unit + ((s_unit_record *)unit)->dialogue_offset);
+    short cry_memory_ticks = dialogue_state->cry_memory_ticks;
     if ((short)cry_memory_ticks > 0)
     {
         cry_memory_ticks--;
-        *(short *)(dialogue_state + 0x3c) = (short)cry_memory_ticks;
+        dialogue_state->cry_memory_ticks = (short)cry_memory_ticks;
         if (!(short)cry_memory_ticks)
         {
-            short cry_count = *(short *)(dialogue_state + 0x3e);
+            short cry_count = dialogue_state->cry_count;
             if ((short)cry_count > 0)
             {
-                *(short *)(dialogue_state + 0x3e) = (short)(cry_count - 1);
-                *(short *)(dialogue_state + 0x3c) = dialogue_seconds_to_ticks(1.5f);
+                dialogue_state->cry_count = (short)(cry_count - 1);
+                dialogue_state->cry_memory_ticks = dialogue_seconds_to_ticks(1.5f);
             }
         }
     }
-    short severe_cry_ticks = *(short *)(dialogue_state + 0x42);
+    short severe_cry_ticks = dialogue_state->severe_cry_ticks;
     if ((short)severe_cry_ticks > 0)
-        *(short *)(dialogue_state + 0x42) = (short)(severe_cry_ticks - 1);
-    short cry_pause_ticks = *(short *)(dialogue_state + 0x40);
+        dialogue_state->severe_cry_ticks = (short)(severe_cry_ticks - 1);
+    short cry_pause_ticks = dialogue_state->cry_pause_ticks;
     if ((short)cry_pause_ticks > 0)
-        *(short *)(dialogue_state + 0x40) = (short)(cry_pause_ticks - 1);
-    if (*(short *)(dialogue_state + 0xc) > 0)
+        dialogue_state->cry_pause_ticks = (short)(cry_pause_ticks - 1);
+    if (dialogue_state->request.priority > 0)
     {
-        if (!dialogue_state[0x48])
+        if (!dialogue_state->started)
         {
-            long sound_tag_index = *(long *)(dialogue_state + 0x10);
+            long sound_tag_index = dialogue_state->request.sound_tag_index;
             if (sound_tag_index != NONE)
             {
-                long playback_label = *(long *)(dialogue_state + 8);
-                if (*(long *)(dialogue_state + 0x1c) == NONE)
-                    sound_choose_permutation(sound_tag_index, (s_sound_permutation_reference *)(dialogue_state + 0x18), NULL);
+                long playback_label = dialogue_state->playback_label;
+                if (dialogue_state->request.record_index == NONE)
+                    sound_choose_permutation(sound_tag_index, &dialogue_state->request.permutation, NULL);
                 s_dialogue_sound_play sound;
-                sound.tag_index = *(long *)(dialogue_state + 0x10);
+                sound.tag_index = dialogue_state->request.sound_tag_index;
                 sound.scale = 1.0f;
                 sound.label = playback_label;
-                sound.permutation = dialogue_state + 0x18;
-                *(long *)(dialogue_state + 0x54) = sound_play_on_marker(unit_index, 0x4000095, (s_sound_label_play const *)&sound);
+                sound.permutation = &dialogue_state->request.permutation;
+                dialogue_state->playing_sound_index = sound_play_on_marker(unit_index, 0x4000095, (s_sound_label_play const *)&sound);
             }
-            vocalization_on_playback_start(*(long *)(dialogue_state + 0x1c), unit_index, *(word *)(dialogue_state + 0xe), (long const *)(dialogue_state + 0x20));
-            dialogue_state[0x48] = true;
+            vocalization_on_playback_start(dialogue_state->request.record_index, unit_index, dialogue_state->request.entry_word, (long const *)&dialogue_state->request.context);
+            dialogue_state->started = true;
         }
-        short notification_ticks = *(short *)(dialogue_state + 0x4e);
+        short notification_ticks = dialogue_state->notification_ticks;
         if ((short)notification_ticks > 0)
-            *(short *)(dialogue_state + 0x4e) = (short)(notification_ticks - 1);
-        short sound_ticks = *(short *)(dialogue_state + 0x4c);
+            dialogue_state->notification_ticks = (short)(notification_ticks - 1);
+        short sound_ticks = dialogue_state->sound_ticks;
         if ((short)sound_ticks > 0)
         {
             sound_ticks--;
-            *(short *)(dialogue_state + 0x4c) = (short)sound_ticks;
+            dialogue_state->sound_ticks = (short)sound_ticks;
             if (!(short)sound_ticks)
-                *(long *)(dialogue_state + 0x54) = NONE;
+                dialogue_state->playing_sound_index = NONE;
         }
         else
         {
-            if (!dialogue_state[0x4a])
-                dialogue_state[0x4a] = true;
-            short pause_ticks = *(short *)(dialogue_state + 0x50);
+            if (!dialogue_state->sound_finished)
+                dialogue_state->sound_finished = true;
+            short pause_ticks = dialogue_state->pause_ticks;
             if ((short)pause_ticks > 0)
-                *(short *)(dialogue_state + 0x50) = (short)(pause_ticks - 1);
+                dialogue_state->pause_ticks = (short)(pause_ticks - 1);
         }
     }
-    if (*(short *)(dialogue_state + 0xc) > 0 && !*(short *)(dialogue_state + 0x4e) && !dialogue_state[0x49])
+    if (dialogue_state->request.priority > 0 && !dialogue_state->notification_ticks && !dialogue_state->listeners_notified)
     {
-        vocalization_notify_listeners(*(short *)(dialogue_state + 0xe), *(long *)(dialogue_state + 0x1c), unit_index, dialogue_state + 0x20);
-        dialogue_state[0x49] = true;
+        vocalization_notify_listeners(dialogue_state->request.entry_index, dialogue_state->request.record_index, unit_index, (byte *)&dialogue_state->request.context);
+        dialogue_state->listeners_notified = true;
     }
-    if (*(short *)(dialogue_state + 0xc) > 0 && !*(short *)(dialogue_state + 0x4c) && !*(short *)(dialogue_state + 0x50))
+    if (dialogue_state->request.priority > 0 && !dialogue_state->sound_ticks && !dialogue_state->pause_ticks)
     {
-        if (!dialogue_state[0x49])
+        if (!dialogue_state->listeners_notified)
         {
-            vocalization_notify_listeners(*(short *)(dialogue_state + 0xe), *(long *)(dialogue_state + 0x1c), unit_index, dialogue_state + 0x20);
-            dialogue_state[0x49] = true;
+            vocalization_notify_listeners(dialogue_state->request.entry_index, dialogue_state->request.record_index, unit_index, (byte *)&dialogue_state->request.context);
+            dialogue_state->listeners_notified = true;
         }
-        if (*(long *)(dialogue_state + 0x1c) != NONE)
-            vocalization_queue_remove_record(unit_index, *(long *)(dialogue_state + 0x1c));
-        *(short *)(dialogue_state + 0xc) = 0;
+        if (dialogue_state->request.record_index != NONE)
+            vocalization_queue_remove_record(unit_index, dialogue_state->request.record_index);
+        dialogue_state->request.priority = 0;
     }
     real weight_change = 0.0f - ((s_unit_record *)unit)->default_overlay_weight;
     if (-0.1f > weight_change)
@@ -2265,7 +2239,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
     {
         if (state->active_stance == 0x20001b3)
             next_mode = 0x20001b3;
-        else if (TEST_FIELD_BIT(unit_data->animation_frozen))
+        else if (TEST_FIELD_BIT(unit_data->body_depleted))
             next_mode = 0x6000086;
         else
         {
@@ -2447,7 +2421,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
     }
     if (!animation_state_frozen(state))
     {
-        c_animation_channel *flinch_channel = &control->channel_dc;
+        c_animation_channel *flinch_channel = &control->flinch_channel;
         if (unit_channel_has_animation(flinch_channel))
         {
             state->channel_update(flinch_channel, object_play_animation_event, unit_index);
@@ -2493,7 +2467,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
     }
     if (!animation_state_frozen(state))
     {
-        c_animation_channel *second_overlay = &control->channel_bc;
+        c_animation_channel *second_overlay = &control->secondary_action_channel;
         if (unit_channel_has_animation(second_overlay))
         {
             state->channel_update(second_overlay, object_play_animation_event, unit_index);
@@ -2612,7 +2586,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
     }
     if (set == NONE)
     {
-        overlay = &control->channel_dc;
+        overlay = &control->flinch_channel;
         if (TEST_FIELD_BIT(control->is_playing_hit_reaction) && overlay->graph_tag_index != NONE &&
             overlay->animation_id.index != NONE &&
             definition->unit.soft_ping_interrupt_time >= overlay->frame_position * (1.0f / 30.0f))

@@ -469,7 +469,7 @@ struct s_spawn_unit_view
 	byte unknown03c[0x10a - 0x3c];
 	word flag0 : 1;
 	word flag1 : 1;
-	word dead : 1;
+	word body_depleted : 1;
 };
 
 struct s_spawn_object_header_view
@@ -503,7 +503,7 @@ static inline bool spawn_is_opposing_team(short team, short other_team)
 
 	if (engine)
 	{
-		result = engine->p27(team, other_team);
+		result = engine->teams_are_hostile(team, other_team);
 	}
 	return result;
 }
@@ -530,7 +530,7 @@ void spawn_influences_collect_players(long player_index, s_spawn_influence_list 
 		{
 			s_spawn_unit_view *unit = ((s_spawn_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
 
-			if (!TEST_FIELD_BIT(unit->dead))
+			if (!TEST_FIELD_BIT(unit->body_depleted))
 			{
 				if (other->team == player->team)
 				{
@@ -570,7 +570,7 @@ struct s_spawn_moving_object_view
 	byte unknownab[0x10a - 0xab];
 	word unit_flag0 : 1;
 	word unit_flag1 : 1;
-	word unit_dead : 1;
+	word body_depleted : 1;
 	byte unknown10c[0x13c - 0x10c];
 	long player_index;
 };
@@ -623,7 +623,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 		if (type_mask & 2)
 		{
 			// Skip destroyed vehicles and those a model variant adds to another object.
-			if (TEST_FIELD_BIT(object->unit_dead) || (bool)((object->flags >> 26) & 1))
+			if (TEST_FIELD_BIT(object->body_depleted) || (bool)((object->flags >> 26) & 1))
 				continue;
 			bool no_unit_child = true;
 			bool friendly = true;

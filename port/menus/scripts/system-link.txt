@@ -3,7 +3,7 @@
 # link is down): the slow presses to the main menu (those of port/play's
 # campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up), then
 # the system link entry, which shows the game's "no network" dialog; A closes
-# it (the dialog swallows B: c_dialog_screen::v10), B on the main menu asks
+# it (the dialog swallows B: c_dialog_screen::handle_event), B on the main menu asks
 # whether to sign out and B again keeps the profile. Times are seconds after
 # the game's input start-up; each step's comment names the screen the press is
 # meant for and, in brackets, the screen id the game source gives it

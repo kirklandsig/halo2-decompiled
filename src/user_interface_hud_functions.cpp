@@ -4,6 +4,7 @@
 
 #include "view_context_storage.h"
 #include "base_definitions.h"
+#include "interface_draw_inputs.h"
 #include "player_team_colors.h"
 #include "new_hud_functions.h"
 #include "layout_checks.h"
@@ -12,26 +13,6 @@
 #include "new_hud_player_style.h"
 #include "player_lifecycle.h"
 #include "fullscreen_passes.h"
-
-/* Each HUD element supplies its own draw inputs, including color and marker opacity.
-   new_hud_set_opacity stores each local user's HUD opacity in user_values. */
-struct s_shader_player_values
-{
-	byte unknown00[0x18];
-	real value18;
-	real marker_opacity;
-	real icon_timer_fraction;
-	real marker_fill_fraction;
-	byte unknown28[8];
-	color4f color;
-	byte unknown40[0x30];
-	real user_values[4];
-};
-
-extern s_shader_player_values g_interface_draw_inputs;
-
-CHECK_SIZE(s_shader_player_values, 0x80);
-CHECK_OFFSET(s_shader_player_values, color, 0x30);
 
 /* The name's string ID selects the local user's HUD style, a draw input, a quantity in 64ths
    or a player appearance value. With no player index, the HUD uses its stored appearance.
@@ -46,16 +27,16 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 		result = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user) ? 1.0f : 0.0f;
 		break;
 	case 0x0a0005cf:
-		result = g_interface_draw_inputs.color.alpha;
+		result = g_interface_draw_inputs.widget_inputs[0];
 		break;
 	case 0x0a0005d0:
-		result = g_interface_draw_inputs.color.red;
+		result = g_interface_draw_inputs.widget_inputs[1];
 		break;
 	case 0x0a0005d1:
-		result = g_interface_draw_inputs.color.green;
+		result = g_interface_draw_inputs.widget_inputs[2];
 		break;
 	case 0x0a0005d2:
-		result = g_interface_draw_inputs.color.blue;
+		result = g_interface_draw_inputs.widget_inputs[3];
 		break;
 	case 0x0c0005cb:
 		result = g_interface_draw_inputs.marker_opacity;
@@ -64,13 +45,13 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 		result = g_interface_draw_inputs.icon_timer_fraction;
 		break;
 	case 0x0d0005ca:
-		result = g_interface_draw_inputs.value18;
+		result = g_interface_draw_inputs.marker_input;
 		break;
 	case 0x0e0005cd:
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
 	case 0x11000600:
-		result = ((s_new_hud_function_inputs *)g_new_hud_state)->quantity * (1.0f / 64.0f);
+		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / 64.0f);
 		break;
 	case 0x0d0005ff:
 	case 0x170005fa:
@@ -79,7 +60,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case 0x1d0005fd:
 	case 0x1d0005fe:
 		{
-			s_new_hud_function_inputs *inputs = (s_new_hud_function_inputs *)g_new_hud_state;
+			s_new_hud_globals *inputs = (s_new_hud_globals *)g_new_hud_state;
 			if (inputs->player_index != NONE)
 				player_get_function_value(inputs->player_index, name, &result);
 			else

@@ -35,7 +35,7 @@ class c_session_message_dispatcher;
 struct s_network_message_gateway;
 class c_network_message_type_table;
 struct s_session_interface_globals;
-struct s_search_value_globals;
+struct s_hopper_statistics_globals;
 
 #include "online_result_cache.h"
 

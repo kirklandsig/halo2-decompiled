@@ -6,11 +6,29 @@
 #define NETWORK_SESSION_RECORDS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include <wchar.h>
 #include <string.h>
 #include "network_channel_owner.h"
 
 #define MAXIMUM_PLAYERS_PER_SESSION 16
+
+/* The first 64 bits of each message identify the session. */
+struct s_message_header
+{
+	byte data[8];
+};
+
+/* The destination tells the party which session to join. It starts at offset 0x558 in
+   a parameter request and 0x1488 in an update. Both use the same destination codec. */
+struct s_session_join_destination
+{
+	long uses_local_key;
+	byte session_id[8];
+	byte session_key[16];
+	byte host_address[36];
+	long network_mode;
+};
 
 /* The game roster identifies each machine by six bytes from its session member identity. */
 struct s_session_machine
@@ -91,30 +109,44 @@ struct s_session_parameters
 	long online_round_status;
 };
 
+/* The codec sends the mask in 16 bits and each round-trip time in 11 bits. The host
+   copies the four words together when applying a change to a member. Keeping them in
+   one array preserves the code generated for the membership encoder and decoder. */
+enum e_member_latency_index
+{
+	_reachable_member_mask,
+	_minimum_latency,
+	_average_latency,
+	_maximum_latency
+};
+
 /* Each flag covers a group of member properties. A clear flag leaves that group unchanged. */
 struct s_session_parameters_update
 {
-	bool name_changed;
+	union { bool name_changed; byte has_names; };
 	byte unknown01;
-	wchar_t name[16];
-	wchar_t description[32];
-	bool map_status_changed;
+	union { wchar_t name[16]; word name_words[16]; };
+	union { wchar_t description[32]; word description_words[32]; };
+	union { bool map_status_changed; byte has_map_status; };
 	byte unknown63;
 	long map_load_status;
 	long map_load_percent;
-	bool network_quality_changed;
+	union { bool network_quality_changed; byte has_network_quality; };
 	byte unknown6d[3];
-	long downstream_bandwidth;
-	long estimated_bandwidth;
+	union { long downstream_bandwidth; dword downstream_bandwidth_bits; };
+	union { long estimated_bandwidth; dword estimated_bandwidth_bits; };
 	long address_translation_mode;
-	byte member_latency[16];
-	bool hopper_map_status_changed;
+	long member_latency[4];
+	union { bool hopper_map_status_changed; byte has_hopper_map_status; };
 	byte unknown8d[3];
-	byte hopper_map_status[0x40];
-	bool online_round_status_changed;
+	union { byte hopper_map_status[0x40]; long map_status[4][4]; };
+	union { bool online_round_status_changed; byte has_round_status; };
 	byte unknownd1[3];
 	long online_round_status;
 };
+CHECK_SIZE(s_session_parameters_update, 0xd8);
+CHECK_OFFSET(s_session_parameters_update, member_latency, 0x7c);
+CHECK_OFFSET(s_session_parameters_update, hopper_map_status, 0x90);
 
 /* Each 0x10c-byte member record maps up to four local slots to indices in the session's player list. */
 struct s_session_member
@@ -133,7 +165,7 @@ struct s_session_member
 		};
 		struct
 		{
-			bool properties_valid;
+			union { bool properties_valid; byte properties_valid_byte; };
 			byte unknown25[3];
 			s_session_parameters properties;
 		};
@@ -142,6 +174,11 @@ struct s_session_member
 	long player_count;
 	long player_indices[4];
 };
+CHECK_SIZE(s_session_member, 0x10c);
+CHECK_OFFSET(s_session_member, words, 0x0);
+CHECK_OFFSET(s_session_member, properties_valid, 0x24);
+CHECK_OFFSET(s_session_member, properties_valid_byte, 0x24);
+CHECK_OFFSET(s_session_member, properties, 0x28);
 
 struct s_long_pair
 {
@@ -150,13 +187,13 @@ struct s_long_pair
 };
 
 /* The game roster starts with a machine mask followed by six-byte addresses in member order. */
-struct s_unknown_108
+struct s_game_roster_machines
 {
 	long data[27];
 };
 
 /* The player part of the roster holds 16 records of type s_session_player. */
-struct s_unknown_3648
+struct s_game_roster_players
 {
 	long data[0x390];
 };
@@ -187,13 +224,22 @@ struct s_network_session_player
 {
 	unsigned __int64 user_id;
 	dword user_flags;
-	long member_index;
-	long slot;
+	union { long member_index; short member_index_low; };
+	union { long slot; short slot_low; };
 	long controller_index;
 	byte requested_properties[0x90];
 	byte assigned_properties[0x90];
 	long voice_flags;
 };
+CHECK_SIZE(s_network_session_player, 0x13c);
+CHECK_OFFSET(s_network_session_player, member_index, 0xc);
+CHECK_OFFSET(s_network_session_player, member_index_low, 0xc);
+CHECK_OFFSET(s_network_session_player, slot, 0x10);
+CHECK_OFFSET(s_network_session_player, slot_low, 0x10);
+CHECK_OFFSET(s_network_session_player, controller_index, 0x14);
+CHECK_OFFSET(s_network_session_player, requested_properties, 0x18);
+CHECK_OFFSET(s_network_session_player, assigned_properties, 0xa8);
+CHECK_OFFSET(s_network_session_player, voice_flags, 0x138);
 
 /* The table at offset 0x72dc uses 0x14 bytes per member to track its channel and last updates. */
 struct s_network_session_member_state
@@ -221,6 +267,8 @@ struct s_network_session_reservation
 	long time;
 	long timeout;
 };
+/* Session state tracks the link (3 peer, 5 host), session_mode tracks play (1 lobby, 4 game,
+   6 to 13 matchmaking, 15 to 18 joining) and owner mode selects manager state 0 through 9. */
 
 class c_network_game_session : public c_network_channel_owner
 {
@@ -244,8 +292,8 @@ public:
 	byte unknown35[3];
 	long key_index;
 	long uses_local_addresses;
-	/* The host's index is member_index. The leader can change lobby settings from another machine. */
-	long member_index;
+	/* The leader can change lobby settings from another machine. */
+	long host_member_index;
 	long pending_host_index;
 	bool has_membership_error;
 	byte unknown49[3];
@@ -262,7 +310,7 @@ public:
 	byte unknown4974[4];
 	long update_count;
 	long mode_change_count;
-	long type;
+	long session_mode;
 	long mode_start_time;
 	long language;
 	long privacy;
@@ -314,19 +362,19 @@ public:
 	wchar_t replicated_name[32];
 	byte has_game_roster;
 	byte unknown4f21[3];
-	s_unknown_108 game_machines;
-	s_unknown_3648 game_players;
+	s_game_roster_machines game_machines;
+	s_game_roster_players game_players;
 	short selected_difficulty;
 	byte unknown5dd2[6];
 	bool has_join_destination;
 	byte unknown5dd9[3];
-	dword join_destination[0x11];
+	s_session_join_destination join_destination;
 	long voice_relay_index;
 	byte unknown5e24[4];
 	long baseline_parameters_version;
 	byte data5e2c[0x72d8 - 0x5e2c];
 	/* The host can move this machine to a new index when another member leaves. */
-	long current_member;
+	long local_member_index;
 	s_network_session_member_state member_states[16];
 	/* The session state at offset 0x741c determines how to read the data that follows. */
 	long state;
@@ -347,7 +395,7 @@ public:
 	long user_reset_count;
 	long last_sync_reply_time;
 	long last_sync_request_time;
-	bool is_awaiting_mode_acks;
+	union { bool is_awaiting_mode_acks; byte awaiting_mode_acks_byte; };
 	byte unknown765d[3];
 	long previous_mode;
 	long mode_ack_start_time;
@@ -360,27 +408,32 @@ public:
 	long creation_time;
 
 	/* The map, roster and game ID are available only in a live session. */
-	byte get_value_49c4();
-	long get_value_49c8();
-	byte *get_data_4a00();
-	long get_value_5e20();
-	bool get_values_4d08(long *a, long *b, byte **c);
-	__int64 get_values_4da0();
+	byte has_end_request();
+	long get_hopper_index();
+	byte *get_roster_summary();
+	long get_voice_relay_index();
+	bool get_map_selection(long *a, long *b, byte **c);
+	__int64 get_game_id();
 
 	/* Only the host writes these settings directly. */
-	bool set_value_4994(long value);
-	bool set_values_4da0(long a, long b);
-	bool clear_value_49c4();
-	bool set_value_4da8(long value);
-	bool set_data_4f24(const s_unknown_108 *a, const s_unknown_3648 *b);
-	bool set_data_4999(const s_long_pair *data);
-	bool set_value_5e20(long value);
+	bool set_max_player_count(long value);
+	bool set_game_id(long a, long b);
+	bool clear_end_requested();
+	bool write_initial_random_seed(long value);
+	bool set_game_roster(const s_game_roster_machines *a, const s_game_roster_players *b);
+	bool set_listing_id(const s_long_pair *data);
+	bool set_voice_relay_index(long value);
 
 	bool is_session_host();
 
 	void leave(bool immediately);
 };
 #pragma pack(pop)
+CHECK_SIZE(c_network_game_session, 0x78b8);
+CHECK_OFFSET(c_network_game_session, update_count, 0x4978);
+CHECK_OFFSET(c_network_game_session, baseline_parameters_version, 0x5e28);
+CHECK_OFFSET(c_network_game_session, awaiting_mode_acks_byte, 0x765c);
+
 
 /* A member keeps the same 0x24-byte identity at the start of its record even if its index changes. */
 struct s_session_member_identity
@@ -406,16 +459,16 @@ inline void network_session_leave(c_network_game_session *session, bool immediat
 bool network_session_stop_countdown(c_network_game_session *session);
 bool __stdcall network_session_delegate_leader(c_network_game_session *session, const s_session_member_identity *identity);
 bool __stdcall network_session_boot_machine(c_network_game_session *session, const s_session_member_identity *identity);
-bool network_session_parameters_set_value49a4(c_network_game_session *session, long value);
-bool network_session_parameters_set_value49c4(c_network_game_session *session);
-bool network_session_parameters_set_value4d08(c_network_game_session *session, long value4d08, long value4d0c, const char *string);
-bool network_session_parameters_set_value49a1(c_network_game_session *session, const byte *value);
-bool network_session_parameters_set_value5dd0(c_network_game_session *session, short value);
-bool network_session_parameters_set_value498c(c_network_game_session *session, long value);
-bool network_session_start_countdown(c_network_game_session *session, bool start, long countdown, long mode, const long *time);
+bool network_session_parameters_set_lobby_mode(c_network_game_session *session, long value);
+bool network_session_parameters_request_end(c_network_game_session *session);
+bool network_session_parameters_set_map_selection(c_network_game_session *session, long campaign_id, long map_id, const char *string);
+bool network_session_parameters_set_leader_editing_flags(c_network_game_session *session, const byte *value);
+bool network_session_parameters_set_campaign_difficulty(c_network_game_session *session, short value);
+bool network_session_parameters_set_privacy(c_network_game_session *session, long value);
+bool network_session_start_countdown(c_network_game_session *session, bool start, long countdown, long mode, const long *delaying_player_id);
 bool network_session_get_key(c_network_game_session *session, s_session_id *id, byte *key, long *key_index, long *local);
-struct s_parameters_part;
-bool network_session_get_data5ddc(c_network_game_session *session, s_parameters_part *data);
-bool network_session_host_set_data5ddc(c_network_game_session *session, const s_parameters_part *data);
+struct s_session_join_destination;
+bool network_session_get_join_destination(c_network_game_session *session, s_session_join_destination *data);
+bool network_session_host_set_join_destination(c_network_game_session *session, const s_session_join_destination *data);
 
 #endif

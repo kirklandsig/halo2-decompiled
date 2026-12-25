@@ -22,7 +22,7 @@ void __fastcall text_set_tab_stops(short const *tab_stops, short count);
 void __fastcall text_set_color_unlimited(color4f const *color);
 
 /* Sets the shadow color of text, or turns the shadow off when none is given. */
-void __fastcall text_set_shadow_color(color4f const *field_24);
+void __fastcall text_set_shadow_color(color4f const *shadow_color);
 
 /* Waits for a pending font load and selects the font even if no load has started. */
 void __fastcall text_set_font(long font);
@@ -31,7 +31,7 @@ void __fastcall text_set_font(long font);
    center. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
    shadow. */
 void __fastcall text_set_style(
-	long font, long style, long justification, dword flags, color4f const *color, color4f const *field_24);
+	long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color);
 
 /* Checks the first 0x7ff decoded characters with text_characters_are_ready. */
 bool __fastcall text_string_is_ready(word const *string, long font);

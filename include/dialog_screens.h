@@ -8,13 +8,13 @@
 #include "screen_widgets.h"
 
 /* A dialog's definition, as ui_definition_get_dialog reads it (0x20 bytes): the string list and the ids of
-   its strings, and its screen. choices is the choice that has the focus at first: 1 the first, 2 the
+   its strings, and its screen. default_choice sets the initial focus: 1 the first, 2 the
    second. */
 struct s_dialog_definition
 {
 	long dialog_id;
 	byte unknown04[2];
-	char choices;
+	char default_choice;
 	byte unknown07;
 	long string_list_index;
 	long title;
@@ -35,14 +35,14 @@ typedef bool (__stdcall *dialog_choice_callback)(long controller_index);
 class c_dialog_screen : public c_ui_screen
 {
 public:
-	c_dialog_screen(long screen_id, long a, long b, word user_flags);
+	c_dialog_screen(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual void v3();
+	virtual void update_tree();
 	/* Consumes B, Y and Back. The two-choice dialog intercepts B and Back first to select choice two. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 
 	/* Each dialog builds its button or list before assigning new IDs to the widget tree. */
-	virtual void v18(void *parameters) { c_ui_widget::v1(); }
+	virtual void load(void *parameters) { c_ui_widget::initialize(); }
 	virtual screen_load_proc get_load_proc() = 0;
 
 	void set_dialog(long dialog_id, bool unused);
@@ -52,7 +52,7 @@ public:
 	word message[0x100];
 	word first_choice[0x100];
 	word second_choice[0x100];
-	char choices;
+	char default_choice;
 	byte unknowne15[3];
 	dialog_closed_callback closed;
 };

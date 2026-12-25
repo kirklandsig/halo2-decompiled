@@ -7,7 +7,7 @@
 class c_ui_widget;
 struct s_widget_bounds;
 class c_emblem_widget;
-struct s_widget_block_24;
+struct s_emblem_block;
 struct s_widget_item;
 struct s_widget_group_definition;
 struct s_widget_point;
@@ -17,7 +17,7 @@ struct s_widget_point;
 void __fastcall widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds);
 
 /* Creates an emblem widget from its definition and adds it to the parent. */
-c_emblem_widget *__fastcall widget_add_emblem(c_ui_widget *parent, s_widget_block_24 *definition);
+c_emblem_widget *__fastcall widget_add_emblem(c_ui_widget *parent, s_emblem_block *definition);
 
 /* The item's appearance supplies the emblem. */
 void __fastcall widget_group_apply_item(s_widget_item *item, c_ui_widget *widget);

@@ -44,7 +44,7 @@
 class c_settings_screen : public c_screen_with_menu
 {
 public:
-	c_settings_screen(long a, long b, word user_flags);
+	c_settings_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -54,38 +54,38 @@ public:
 class c_xbox_live_menu_screen : public c_screen_with_menu
 {
 public:
-	c_xbox_live_menu_screen(long a, long b, word user_flags);
+	c_xbox_live_menu_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
-	virtual void v19();
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
+	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
-	bool name_valid;
-	s_text_256 name;
+	bool has_checked_daily_message;
+	s_ui_string_buffer message_of_the_day;
 	c_xbox_live_menu_list list;
 };
 
 class c_pause_game_screen : public c_screen_with_menu
 {
 public:
-	c_pause_game_screen(long a, long b, word user_flags);
+	c_pause_game_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	c_pause_game_list list;
-	s_text_256 text;
+	s_ui_string_buffer text;
 };
 
 class c_mp_controller_settings_screen : public c_screen_with_menu
 {
 public:
-	c_mp_controller_settings_screen(long a, long b, word user_flags);
+	c_mp_controller_settings_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_mp_controller_settings_game_list list;
@@ -94,9 +94,9 @@ public:
 class c_mp_player_settings_screen : public c_screen_with_menu
 {
 public:
-	c_mp_player_settings_screen(long a, long b, word user_flags);
+	c_mp_player_settings_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_mp_player_settings_game_list list;
@@ -105,7 +105,7 @@ public:
 class c_squad_privacy_screen : public c_screen_with_menu
 {
 public:
-	c_squad_privacy_screen(long a, long b, word user_flags);
+	c_squad_privacy_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -115,9 +115,9 @@ public:
 class c_handicap_settings_screen : public c_screen_with_menu
 {
 public:
-	c_handicap_settings_screen(long a, long b, word user_flags);
+	c_handicap_settings_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v19();
+	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
 	c_handicap_settings_edit_list list;
@@ -126,7 +126,7 @@ public:
 class c_mp_change_teams_screen : public c_screen_with_menu
 {
 public:
-	c_mp_change_teams_screen(long a, long b, word user_flags);
+	c_mp_change_teams_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -136,7 +136,7 @@ public:
 class c_variant_editing_screen : public c_screen_with_menu
 {
 public:
-	c_variant_editing_screen(long a, long b, word user_flags);
+	c_variant_editing_screen(long channel, long window_slot, word user_flags);
 
 	virtual screen_load_proc get_load_proc();
 
@@ -146,9 +146,9 @@ public:
 class c_profile_edit_menu_screen : public c_screen_with_menu
 {
 public:
-	c_profile_edit_menu_screen(long a, long b, word user_flags);
+	c_profile_edit_menu_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_player_profile_edit_list list;
@@ -160,7 +160,7 @@ public:
 // @retail 0x230616
 c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *parameters)
 {
-	c_campaign_options_dialog *screen = new c_campaign_options_dialog(parameters->a, parameters->b, parameters->user_flags);
+	c_campaign_options_dialog *screen = new c_campaign_options_dialog(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -168,8 +168,8 @@ c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *paramet
 }
 
 // @retail 0x230656
-c_campaign_options_dialog::c_campaign_options_dialog(long a, long b, word user_flags) :
-	c_screen_with_menu(0xda, a, b, user_flags, &list),
+c_campaign_options_dialog::c_campaign_options_dialog(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xda, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -183,7 +183,7 @@ screen_load_proc c_campaign_options_dialog::get_load_proc()
 // @retail 0x230691
 c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 {
-	c_settings_screen *screen = new c_settings_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_settings_screen *screen = new c_settings_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -192,13 +192,13 @@ c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 
 // Opening Settings from the main menu saves the edited variant if writable and clears the selection.
 // @retail 0x2306cf
-c_settings_screen::c_settings_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0x13, a, b, user_flags, &list),
+c_settings_screen::c_settings_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0x13, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	game_variant_commit_changes();
-	g_window_manager.selected_variant_index = NONE;
-	g_window_manager.has_selected_variant = false;
+	g_window_manager.selected_hopper_index = NONE;
+	g_window_manager.has_selected_hopper = false;
 }
 
 // @retail 0x230714
@@ -215,7 +215,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // B or Back from a signed-in controller returns to the four-player sign-in screen.
 // If that screen is no longer in the window history, the menu opens it in Xbox Live mode.
 // @retail 0x2311b1
-bool c_xbox_live_menu_screen::v10(s_widget_event *event)
+bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 {
 	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in) && event->type == 5)
 	{
@@ -228,13 +228,13 @@ bool c_xbox_live_menu_screen::v10(s_widget_event *event)
 				s_screen_parameters parameters;
 
 				parameters.field_c = 0;
-				screen_parameters_initialize((s_message *)&parameters, 7, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_xbox_live);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 7, 0, player_slots_signed_in_mask(), 5, 4, (long)signin_screen_load_xbox_live);
 				parameters.load(&parameters);
 			}
 			return true;
 		}
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 // @retail 0x230c87
@@ -259,7 +259,7 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 
 /* The low half of the item ID selects the label and the matching action in handle_item. */
 // @retail 0x230f36
-void c_xbox_live_menu_list::v20(c_ui_widget *item, long unused)
+void c_xbox_live_menu_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	long datum = ((c_ui_list_entry *)item)->datum_index;
 
@@ -296,7 +296,7 @@ void c_xbox_live_menu_list::v20(c_ui_widget *item, long unused)
 // @retail 0x2310b7
 c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameters)
 {
-	c_xbox_live_menu_screen *screen = new c_xbox_live_menu_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_xbox_live_menu_screen *screen = new c_xbox_live_menu_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -307,9 +307,9 @@ c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameter
 }
 
 // @retail 0x2310f9
-c_xbox_live_menu_screen::c_xbox_live_menu_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xba, a, b, user_flags, &list),
-	name_valid(false),
+c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xba, channel, window_slot, user_flags, &list),
+	has_checked_daily_message(false),
 	list(user_flags)
 {
 }
@@ -323,7 +323,7 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long a, long b, word user_flags
 #include "saved_preferences.h"
 bool g_session_lobby_countdown_requested;
 
-struct s_game_variant_block
+struct s_matchmaking_hopper_map_block
 {
 	byte data[0x15cb8];
 };
@@ -341,7 +341,7 @@ bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 // @retail 0x230f92
 void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, long *item)
 {
-	s_game_variant_block block;
+	s_matchmaking_hopper_map_block block;
 
 	if (*item != NONE)
 	{
@@ -357,19 +357,19 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 		case 0:
 			if (matchmaking_is_available())
 			{
-				long player = player_slot_get_last_playlist((*controller)->controller_index);
+				long hopper_index = player_slot_get_last_playlist((*controller)->controller_index);
 
 				// The player stays in the current sessions if the map block cannot be read.
-				if (game_variant_block_read(player, &block))
+				if (matchmaking_hopper_read_map_block(hopper_index, &block))
 				{
 					session_lobby_leave_both(true);
 					if (network_session_manager_host_session(2, NULL, NULL))
 					{
 						session_lobby_reset_settings();
 						session_lobby_initialize_game(3);
-						network_session_interface_set_value49a4(2);
-						window_manager_set_variant_index(player);
-						session_lobby_set_hopper(player);
+						network_session_interface_set_lobby_mode(2);
+						window_manager_set_hopper_index(hopper_index);
+						session_lobby_set_hopper(hopper_index);
 						g_session_lobby_countdown_requested = true;
 					}
 				}
@@ -405,12 +405,12 @@ void c_xbox_live_menu_list::handle_item(s_controller_reference **controller, lon
 
 // All signed-in controllers can use the menu. The saved choice determines which row has focus.
 // @retail 0x231170
-void c_xbox_live_menu_screen::v19()
+void c_xbox_live_menu_screen::on_loaded()
 {
-	g_window_manager.selected_variant_index = NONE;
-	g_window_manager.has_selected_variant = false;
+	g_window_manager.selected_hopper_index = NONE;
+	g_window_manager.has_selected_hopper = false;
 	set_user_flags(player_slots_signed_in_mask());
-	c_ui_screen::v19();
+	c_ui_screen::on_loaded();
 	if (global_preferences_globals.current.last_xbox_live_menu_item >= 0 && global_preferences_globals.current.last_xbox_live_menu_item < 4)
 	{
 		list.select_item((short)global_preferences_globals.current.last_xbox_live_menu_item);
@@ -420,7 +420,7 @@ void c_xbox_live_menu_screen::v19()
 // @retail 0x2312c2
 c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters)
 {
-	c_clan_options_screen *screen = new c_clan_options_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_clan_options_screen *screen = new c_clan_options_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -431,8 +431,8 @@ c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters)
 }
 
 // @retail 0x231304
-c_clan_options_screen::c_clan_options_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xd9, a, b, user_flags, &list),
+c_clan_options_screen::c_clan_options_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xd9, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -450,7 +450,7 @@ screen_load_proc c_clan_options_screen::get_load_proc()
 // @retail 0x2313a8
 c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *parameters)
 {
-	c_friends_options_screen *screen = new c_friends_options_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_friends_options_screen *screen = new c_friends_options_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -461,8 +461,8 @@ c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *paramete
 }
 
 // @retail 0x2313ea
-c_friends_options_screen::c_friends_options_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xd8, a, b, user_flags, &list),
+c_friends_options_screen::c_friends_options_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xd8, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -484,14 +484,14 @@ c_pause_game_list_item::c_pause_game_list_item()
 
 // Start closes the pause menu regardless of which item has focus.
 // @retail 0x231e5c
-bool c_pause_game_list_item::v10(s_widget_event *event)
+bool c_pause_game_list_item::handle_event(s_widget_event *event)
 {
 	if (event->type == 5 && event->param == 12)
 	{
 		get_screen()->start_animation(3);
 		return true;
 	}
-	return c_ui_list_entry::v10(event);
+	return c_ui_list_entry::handle_event(event);
 }
 
 // @retail 0x231e88
@@ -511,7 +511,7 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 // @retail 0x2320c4
 c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters)
 {
-	c_pause_game_screen *screen = new c_pause_game_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_pause_game_screen *screen = new c_pause_game_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -521,8 +521,8 @@ c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *paramet
 // Unless the game clock is already active and paused, the campaign menu sets the pause flag
 // and asks the sound system to pause eligible voice streams and impulse sounds.
 // @retail 0x23203e
-c_pause_game_screen::c_pause_game_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0x12, a, b, user_flags, &list),
+c_pause_game_screen::c_pause_game_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0x12, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	if (!(byte)game_time_is_paused())
@@ -542,7 +542,7 @@ screen_load_proc c_pause_game_screen::get_load_proc()
 // @retail 0x231db5
 c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters)
 {
-	c_mp_controller_settings_screen *screen = new c_mp_controller_settings_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_mp_controller_settings_screen *screen = new c_mp_controller_settings_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -550,15 +550,15 @@ c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *p
 }
 
 // @retail 0x231df3
-c_mp_controller_settings_screen::c_mp_controller_settings_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xc8, a, b, user_flags, &list),
+c_mp_controller_settings_screen::c_mp_controller_settings_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xc8, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
 
 /* B or Back ends any active profile edit before the screen handles the button. */
 // @retail 0x2b51b7
-bool c_mp_controller_settings_screen::v10(s_widget_event *event)
+bool c_mp_controller_settings_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
@@ -571,7 +571,7 @@ bool c_mp_controller_settings_screen::v10(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 // @retail 0x1475a9 deleting c_mp_controller_settings_screen
@@ -587,7 +587,7 @@ screen_load_proc c_mp_controller_settings_screen::get_load_proc()
 // @retail 0x23252e
 c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *parameters)
 {
-	c_mp_player_settings_screen *screen = new c_mp_player_settings_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_mp_player_settings_screen *screen = new c_mp_player_settings_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -595,14 +595,14 @@ c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *param
 }
 
 // @retail 0x23256c
-c_mp_player_settings_screen::c_mp_player_settings_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xc4, a, b, user_flags, &list),
+c_mp_player_settings_screen::c_mp_player_settings_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xc4, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
 
 /* Player settings and controller settings share the same exit behavior. */
-bool c_mp_player_settings_screen::v10(s_widget_event *event)
+bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
@@ -615,7 +615,7 @@ bool c_mp_player_settings_screen::v10(s_widget_event *event)
 			break;
 		}
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 // @retail 0x2325a1
@@ -628,7 +628,7 @@ screen_load_proc c_mp_player_settings_screen::get_load_proc()
 // @retail 0x2325fb
 c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters)
 {
-	c_squad_privacy_screen *screen = new c_squad_privacy_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_squad_privacy_screen *screen = new c_squad_privacy_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -636,8 +636,8 @@ c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters
 }
 
 // @retail 0x232639
-c_squad_privacy_screen::c_squad_privacy_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0x19, a, b, user_flags, &list),
+c_squad_privacy_screen::c_squad_privacy_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0x19, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -651,7 +651,7 @@ screen_load_proc c_squad_privacy_screen::get_load_proc()
 // @retail 0x2323c3
 c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters)
 {
-	c_handicap_settings_screen *screen = new c_handicap_settings_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_handicap_settings_screen *screen = new c_handicap_settings_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -659,8 +659,8 @@ c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parame
 }
 
 // @retail 0x232401
-c_handicap_settings_screen::c_handicap_settings_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0x2d, a, b, user_flags, &list),
+c_handicap_settings_screen::c_handicap_settings_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0x2d, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -678,7 +678,7 @@ screen_load_proc c_handicap_settings_screen::get_load_proc()
 // @retail 0x23246a
 c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters)
 {
-	c_mp_change_teams_screen *screen = new c_mp_change_teams_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_mp_change_teams_screen *screen = new c_mp_change_teams_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -686,8 +686,8 @@ c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *paramete
 }
 
 // @retail 0x2324a8
-c_mp_change_teams_screen::c_mp_change_teams_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xc6, a, b, user_flags, &list),
+c_mp_change_teams_screen::c_mp_change_teams_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xc6, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -702,7 +702,7 @@ screen_load_proc c_mp_change_teams_screen::get_load_proc()
 // @retail 0x23764f
 c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *parameters)
 {
-	c_variant_editing_screen *screen = new c_variant_editing_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_variant_editing_screen *screen = new c_variant_editing_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -710,8 +710,8 @@ c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *paramete
 }
 
 // @retail 0x23768d
-c_variant_editing_screen::c_variant_editing_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0xb2, a, b, user_flags, &list),
+c_variant_editing_screen::c_variant_editing_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0xb2, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -730,7 +730,7 @@ screen_load_proc c_variant_editing_screen::get_load_proc()
 // @retail 0x237713
 c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *parameters)
 {
-	c_profile_edit_menu_screen *screen = new c_profile_edit_menu_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_profile_edit_menu_screen *screen = new c_profile_edit_menu_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->is_new_profile = true;
@@ -741,7 +741,7 @@ c_ui_screen *__stdcall profile_edit_screen_load_new(s_screen_parameters *paramet
 // @retail 0x2ba666
 c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *parameters)
 {
-	c_profile_edit_menu_screen *screen = new c_profile_edit_menu_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_profile_edit_menu_screen *screen = new c_profile_edit_menu_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -749,8 +749,8 @@ c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *pa
 }
 
 // @retail 0x237758
-c_profile_edit_menu_screen::c_profile_edit_menu_screen(long a, long b, word user_flags) :
-	c_screen_with_menu(0x26, a, b, user_flags, &list),
+c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window_slot, word user_flags) :
+	c_screen_with_menu(0x26, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	is_new_profile = false;
@@ -759,7 +759,7 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long a, long b, word user
 /* B or Back ends editing. For a new profile, the controller that closes the editor switches
    to the profile if already signed in, or signs in with it otherwise. */
 // @retail 0x2b7abe
-bool c_profile_edit_menu_screen::v10(s_widget_event *event)
+bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
@@ -781,11 +781,11 @@ bool c_profile_edit_menu_screen::v10(s_widget_event *event)
 				}
 			}
 			profile_edit_end();
-			window_manager_go_back(v20(), v21());
+			window_manager_go_back(get_channel(), get_window_slot());
 			return true;
 		}
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
 // Window history always reloads this editor through the new profile path, even for an existing profile.
@@ -804,7 +804,7 @@ c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request)
 
 // The quit label changes when more than one player is active.
 // @retail 0x231f6c
-void c_pause_game_list::v20(c_ui_widget *widget, long index)
+void c_pause_game_list::bind_item_row(c_ui_widget *widget, long index)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(6, 0, false);
 
@@ -925,7 +925,7 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 
 // The pause screen updates the controller's message indicator and the current level's objectives.
 // @retail 0x23212c
-void c_pause_game_screen::v3()
+void c_pause_game_screen::update_tree()
 {
 	c_ui_widget *bitmap = find_child(8, 4, false);
 
@@ -938,13 +938,13 @@ void c_pause_game_screen::v3()
 			bitmap->is_visible = ((s_player_slot_new_messages_view *)g_player_slots)[controller_index].messages_changed;
 		}
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 	pause_game_screen_update_objectives(this);
 }
 
 /* B or Back starts the closing animation on both pause screens. */
 // @retail 0x232102
-bool c_pause_game_screen::v10(s_widget_event *event)
+bool c_pause_game_screen::handle_event(s_widget_event *event)
 {
 	bool result;
 
@@ -955,7 +955,7 @@ bool c_pause_game_screen::v10(s_widget_event *event)
 	}
 	else
 	{
-		result = c_ui_screen::v10(event);
+		result = c_ui_screen::handle_event(event);
 	}
 	return result;
 }
@@ -969,7 +969,7 @@ struct s_handicap_player_slot_view
 
 /* The list opens at the controller's current handicap, or at the first item without a controller. */
 // @retail 0x232439
-void c_handicap_settings_screen::v19()
+void c_handicap_settings_screen::on_loaded()
 {
 	long controller = get_controller_index();
 	long handicap = 0;
@@ -979,14 +979,14 @@ void c_handicap_settings_screen::v19()
 		handicap = ((s_handicap_player_slot_view *)g_player_slots)[controller].handicap;
 	}
 	list.select_item((short)handicap);
-	c_ui_screen::v19();
+	c_ui_screen::on_loaded();
 }
 
 /* Both pause screens use subtitle 14 for non-guests while Xbox Live is connected. */
 // @retail 0x232928
-void c_pause_game_screen::v18(void *parameters)
+void c_pause_game_screen::load(void *parameters)
 {
-	c_screen_with_menu::v18(parameters);
+	c_screen_with_menu::load(parameters);
 
 	c_long_label_widget *text = (c_long_label_widget *)find_child(6, 1, false);
 	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
@@ -998,22 +998,22 @@ void c_pause_game_screen::v18(void *parameters)
 // The menu waits for the message of the day to become available. It then caches the text for
 // the life of this screen, including an empty string if the read fails.
 // @retail 0x231227
-void c_xbox_live_menu_screen::v3()
+void c_xbox_live_menu_screen::update_tree()
 {
     word buffer[256];
     c_ui_widget *widget = find_child(6, 5, false);
-    if (!name_valid)
+    if (!has_checked_daily_message)
     {
         buffer[0] = 0;
-        name.text[0] = 0;
+        message_of_the_day.text[0] = 0;
         if (message_of_the_day_available())
         {
             if (message_of_the_day_read(0, (s_name_buffer *)buffer))
-                name_buffer_set((s_name_buffer *)name.text, (wchar_t *)buffer);
-            name_valid = true;
+                name_buffer_set((s_name_buffer *)message_of_the_day.text, (wchar_t *)buffer);
+            has_checked_daily_message = true;
         }
     }
     if (widget)
-        widget->widget_get_text_buffer()->set_text(name.text);
-    c_ui_widget::v3();
+        widget->widget_get_text_buffer()->set_text(message_of_the_day.text);
+    c_ui_widget::update_tree();
 }

@@ -3,6 +3,7 @@
    decided to all or to one player, and a client asks the host to do what one of its players wants. Shots
    and hits are in simulation_event_shots.cpp. */
 
+#include "simulation_aim_target.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "network_configuration_records.h"
@@ -296,19 +297,18 @@ void simulation_event_request_weapon_pickup(long index, long target, short value
     }
 }
 
-/* The data of an event about a damage region. active is 1 if the permutation only plays the effect of its
-   delay, and 0 if it is destroyed. */
+/* With delay_effect_only set, the permutation plays its delay effect. Otherwise it is destroyed. */
 struct s_region_event_data
 {
     long region;
     long permutation;
-    long active;
+    long delay_effect_only;
     s_region_event_data() { memset(&permutation, 0, 8); }
 };
 
 // Sends from the host that a permutation of a damage region is destroyed, or starts the delay before it.
 // @retail 0xa8360
-void simulation_event_send_section_damage(long index, long region, long permutation, long active)
+void simulation_event_send_section_damage(long index, long region, long permutation, long delay_effect_only)
 {
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode) && simulation_object_get_owned_entity(index) != NONE)
@@ -317,7 +317,7 @@ void simulation_event_send_section_damage(long index, long region, long permutat
         s_region_event_data data;
         data.region = region;
         data.permutation = permutation;
-        data.active = active;
+        data.delay_effect_only = delay_effect_only;
         simulation_event_send_excluding_player(NONE, _simulation_event_section_damage, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_section_damage].send_timeout);
     }
 }
@@ -647,9 +647,7 @@ struct s_attachment_event_data
     byte unknown01;
     short node;
     point3f point;
-    long reference;
-    short region;
-    short material;
+    s_world_location location;
     s_attachment_event_data()
     {
         memset(&node, 0, 22);
@@ -657,10 +655,9 @@ struct s_attachment_event_data
 };
 
 // Sends from the host that a projectile sticks to an object (parent) or, for NONE, to the world, and at
-// which point. reference is the address of an s_location of 8 bytes, or null; then only the loaded
-// structure is sent.
+// which point. A missing location sends only the loaded structure.
 // @retail 0xa83e0
-void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, vector3f const *reference)
+void simulation_event_send_projectile_attached(long index, long parent, point3f const *point, short node, s_world_location const *location)
 {
     long mode = g_current_game_options->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
@@ -674,13 +671,13 @@ void simulation_event_send_projectile_attached(long index, long parent, point3f 
             data.node = (short)node;
             data.point = *point;
             data.attached = parent != NONE;
-            if (reference)
-                memcpy(&data.reference, reference, 8);
+            if (location)
+                memcpy(&data.location, location, 8);
             else
             {
-                data.reference = NONE;
-                data.region = NONE;
-                data.material = g_scenario_loaded_structure;
+                data.location.leaf_index = NONE;
+                data.location.cluster_index = NONE;
+                data.location.structure_index = g_scenario_loaded_structure;
             }
             simulation_event_send_excluding_player(NONE, _simulation_event_projectile_attached, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_attached].send_timeout);
         }
@@ -731,27 +728,6 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
     }
 }
 
-struct s_collision_test_result;
-struct s_collision_event_data
-{
-    long definition;
-    real first_scale;
-    real second_scale;
-    vector3f direction;
-    point3f point;
-    vector3f normal;
-    short material;
-    short unknown32;
-    s_collision_event_data() { memset(&first_scale, 0, 44); }
-};
-struct s_collision_target_event_data : s_collision_event_data
-{
-    bool flag;
-    byte unknown35[3];
-    long node;
-    s_collision_target_event_data() { memset(&flag, 0, 8); }
-};
-
 struct s_damage_report;
 struct s_damage_event_data
 {
@@ -776,12 +752,12 @@ struct s_damage_event_data
 /* Limits a value to a range. */
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* The flags of a unit at +0x10a. suppressed is set when its body is depleted. */
+/* For a living unit, body or shield damage alone can trigger an aftermath event. */
 struct s_unit_state_bit_view
 {
     byte unknown000[0x10a];
     word unknown0 : 2;
-    word suppressed : 1;
+    word body_depleted : 1;
     word unknown3 : 13;
 };
 
@@ -809,7 +785,7 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
         {
             real strength = *(real *)(damage_effect_tag + 0x40) * *(real *)(definition + 0x14);
             bool send = strength > 0.0001f;
-            if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->suppressed))
+            if (!send && (mask & 3) && !TEST_FIELD_BIT(((s_unit_state_bit_view *)object)->body_depleted))
                 send = *(real const *)(input + 0x44) > 0.0f || *(real const *)(input + 0x48) > 0.0f;
             if (!send)
                 send = player != NONE && *(long const *)(input + 0xc) != NONE && *(long const *)(input + 0xc) != player;
@@ -840,30 +816,3 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
         }
     }
 }
-
-struct s_object_relevance_source;
-struct s_object_relevance_result
-{
-    real first;
-    real second;
-    long object_index;
-    long identifier;
-};
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
-
-struct s_action_event_data
-{
-    long slot;
-    long definition;
-    long group;
-    bool field_c_9;
-    byte unknown0d;
-    short node;
-    point3f point;
-    vector3f direction;
-    s_object_relevance_result relevance;
-    bool linked;
-    byte unknown39[3];
-    long linked_identifier;
-    long linked_slot;
-};

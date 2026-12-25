@@ -182,7 +182,7 @@ inline bool network_session_local_is_leader(c_network_game_session *s)
 	bool result = false;
 	if (s->state > 2 && s->state <= 8)
 	{
-		result = s->current_member == s->leader_index;
+		result = s->local_member_index == s->leader_index;
 	}
 	return result;
 }

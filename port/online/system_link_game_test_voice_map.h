@@ -304,7 +304,7 @@ static void voice_frame(long own, bool placing)
 	if (muted_in_the_map != NONE && own != NONE)
 	{
 		/* the mark is there from the frame after this one */
-		if (!voice_test_mute_mask(own, muted_in_the_map))
+		if (!voice_player_is_muted(own, muted_in_the_map))
 			mute_list(muted_in_the_map);
 		else
 			mute_list_read();

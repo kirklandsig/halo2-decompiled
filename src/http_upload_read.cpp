@@ -46,9 +46,9 @@ static inline bool upload_read_ab(s_upload_file_ab *file, long position, void *b
 // The path must be nonempty and the source must be memory (kind 1) or a file (kind 2).
 // Reading from position zero rebuilds the headers, including on a retry.
 // @retail 0xb6320
-bool http_upload_read_next(s_upload_ab *upload, byte *buffer, long maximum, long *written)
+bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, long *written)
 {
-    s_upload_ab &state = *upload;
+    s_http_upload &state = *upload;
     bool result = false;
     byte *out = buffer;
     long remaining = maximum;

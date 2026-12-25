@@ -18,7 +18,7 @@ bool session_lobby_host_new_game(bool offline, bool system_link)
 	else if (system_link)
 		return network_session_manager_host_session(2, NULL, NULL);
 	else
-		return network_session_manager_host_online();
+		return network_session_manager_host_system_link();
 }
 
 /* A true close flag ends both sessions immediately. Otherwise each follows its normal exit process. */

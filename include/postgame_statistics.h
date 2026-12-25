@@ -15,7 +15,7 @@ c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *paramet
 
 /* Creates the statistics screen that the lobby opens for the last game, without voice icons and online
    actions. */
-c_ui_screen *__stdcall postgame_film_statistics_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parameters *parameters);
 
 extern long g_postgame_player_count;
 extern long g_postgame_team_count;

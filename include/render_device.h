@@ -12,13 +12,11 @@ struct s_short_rectangle;
 struct color4f;
 struct s_bitmap_view;
 struct s_bitmap_element;
-struct s_shader_pixel_program_view;
+struct s_render_reset_state;
 struct s_network_session_state_view;
 struct s_shader_cache;
 struct s_cache_record;
 struct s_stream_description;
-struct s_shader_vertex_attributes_view;
-struct s_shader_constant_state;
 union point3f;
 struct s_render_transform_record;
 union vector3f;
@@ -97,7 +95,7 @@ void __fastcall texture_stage_bind_render_target(short stage, short index);
 dword *__fastcall opacity_mask_for_value(real value);
 
 /* Sends the shader state's pixel program to the device and clears its changed mark. */
-void __fastcall shader_state_apply_pixel_program(s_shader_pixel_program_view *state);
+void __fastcall shader_state_apply_pixel_program(s_render_reset_state *state);
 
 /* Uploads the three rows of one transform to the vertex constants of the first node. */
 void __fastcall vertex_constants_set_transform(real const *constants);
@@ -173,10 +171,10 @@ void __fastcall light_pass_end(void);
 void __fastcall shader_state_invalidate(void);
 
 /* Sends the shader state's changed vertex attribute values to the device. */
-void __fastcall shader_state_apply_vertex_attributes(s_shader_vertex_attributes_view *state);
+void __fastcall shader_state_apply_vertex_attributes(s_render_reset_state *state);
 
 /* Sends the shader state's changed vertex constants to the device. */
-void __fastcall shader_state_apply_vertex_constants(s_shader_constant_state *state);
+void __fastcall shader_state_apply_vertex_constants(s_render_reset_state *state);
 
 void __fastcall object_render_state_pool_create(void);
 

@@ -31,10 +31,10 @@ void __fastcall replication_table_initialize(s_handle_peers *peers);
 
 /* Queues deletion on every attached channel. The owner can release the slot immediately if no channel
    needs to send the deletion. */
-void __fastcall replication_table_update(s_handle_peers *peers, long handle);
+void __fastcall replication_table_queue_deletion(s_handle_peers *peers, long handle);
 
 /* Queues deletions from tail to head. An empty head mask lets the whole chain be released at once. */
-void __fastcall replication_table_update_chain(s_handle_peers *peers, long handle);
+void __fastcall replication_table_queue_deletion_chain(s_handle_peers *peers, long handle);
 
 /* Marks fields on every channel. A known entity with no pending deletion counts as a new update if its old
    field mask is empty, even when the supplied mask is zero. */

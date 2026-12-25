@@ -4,7 +4,7 @@
 # screen, end game and its dialog's first choice) and B on the post-game
 # statistics back to the lobby. A lobby that has seen a game shows a hint for
 # the white button (session_lobby_screen_update_campaign_info), which opens that game's statistics once
-# more as a screen of its own (0xb9: c_session_lobby_screen::v10,
+# more as a screen of its own (0xb9: c_session_lobby_screen::handle_event,
 # postgame_lobby_show_last_game_results); there one d-pad right and B, which closes it over the same
 # lobby (the first showing's B, 0x10, is the way out of the game instead). Then
 # B out of the lobby, the sign-in and the main menu's sign-out dialog. Every

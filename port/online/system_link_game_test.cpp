@@ -37,7 +37,7 @@
       (network_memory_initialize 0x81780; with a map, the stage table runs it) and
       the user interface heap (user_interface_memory_pool_create 0x1a474c). Each stream
       the game hands out names the message types g_network_runtime_objects.collection by
-      its address (network_stream_allocate 0x82150): every frame looks at them once the stage has run,
+      its address (network_message_stream_allocate 0x82150): every frame looks at them once the stage has run,
       and each game's frames in the map end with one check. The connections
       keep the game's own clients (c_link_connection_own_client, with the eight slots of
       retail's table at 0x450d40);
@@ -45,11 +45,11 @@
       (player_profile_initialize 0x1a07b0, player_slot_set_profile
       0x18fb34), so the session interface has a local user (network_session_interface_allocate_user
       0x64610);
-   3. the host hosts a system link session (network_session_manager_host_online
+   3. the host hosts a system link session (network_session_manager_host_system_link
       0x591f0); the client finds it on the system link list and joins it as
       the network squad browser does (session_search_menu_open 0x199b33,
       session_search_menu_next 0x199b6a, session_search_menu_join 0x199c47);
-   4. the host sets the session's map (network_session_interface_set_value4d08
+   4. the host sets the session's map (network_session_interface_set_map_selection
       0x63f60; the lobby takes the path from the level tables, level_get_scenario_path
       0x19c970, which only the main menu's map fills; the test is given
       the map's name unless asked to look it up, since the game makes a
@@ -504,7 +504,7 @@ static bool main_menu_first(void)
 	return loaded;
 }
 
-/* the streams' message types: network_stream_allocate 0x82150 stores the
+/* the streams' message types: network_message_stream_allocate 0x82150 stores the
    address of g_network_runtime_objects.collection in each stream it hands out (active). A
    map's load may run the stage table again (game_memory_switch_stage 0x18ef00);
    network_memory_initialize 0x81780 then builds the connections and their streams
@@ -522,7 +522,7 @@ static void streams_after_load(void)
 	long active = 0, other = 0;
 	for (long i = 0; i < g_link_connection_capacity; i++)
 	{
-		s_network_stream_header *stream = network_stream_get(i);
+		s_network_stream_header *stream = network_message_stream_get(i);
 		if (!stream->active)
 			continue;
 		active++;
@@ -546,20 +546,20 @@ struct s_player_profile_settings;
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index);
 void player_profile_initialize(s_player_profile *profile, long type);
 bool network_session_interface_get_user_xuid(long index, XUID *xuid);
-bool network_session_manager_host_online(void);
+bool network_session_manager_host_system_link(void);
 bool network_session_manager_get_hosted_session(c_network_game_session **session);
 void session_search_menu_open(bool flag);
 long session_search_menu_next(long start);
 void session_search_menu_join(long index);
 const char *level_get_scenario_path(long campaign_id, long map_id);
 long level_first_multiplayer_map();
-bool network_session_interface_set_value4d08(long value4d08, long value4d0c, const char *string);
+bool network_session_interface_set_map_selection(long campaign_id, long map_id, const char *string);
 bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long mode);
 long network_session_interface_get_members_status(long *progress);
 long map_location_get(char const *map_name);
 extern s_physical_object *g_texture_cache_physical_memory;
-long network_session_interface_get_value_90(long *value94);
+long network_session_interface_get_map_load_status(long *value94);
 
 static void path(char *out, const char *directory, const char *name)
 {
@@ -635,10 +635,10 @@ static void session_status(const char *label)
 	long first = NONE, second = NONE;
 	byte *name = NULL;
 	if (s->state > 2 && s->state <= 8)
-		s->get_values_4d08(&first, &second, &name);
+		s->get_map_selection(&first, &second, &name);
 	long progress = 0;
 	long members_status = network_session_interface_get_members_status(&progress);
-	printf("%s%s: session state %ld type %ld, members %ld (map status", who, label, s->state, s->type,
+	printf("%s%s: session state %ld mode %ld, members %ld (map status", who, label, s->state, s->session_mode,
 		s->member_count);
 	for (long i = 0; i < s->member_count && i < 16; i++)
 		printf(" %ld/%ld", s->members[i].map_status, s->members[i].unknown8c);
@@ -649,7 +649,7 @@ static void session_status(const char *label)
 	   pass), the map's place in the cache (0x213f10), and the copy's state
 	   and queue (g_cache_copy_globals) */
 	long own_progress = 0;
-	long own = network_session_interface_get_value_90(&own_progress);
+	long own = network_session_interface_get_map_load_status(&own_progress);
 	printf("%s%s: own map status %ld at %ld%%, location %ld; copy state %ld done %d result %ld task %ld '%.40s'; requests '%.40s' %ld, '%.40s' %ld\n",
 		who, label, own, own_progress, name && name[0] ? map_location_get((const char *)name) : -1L,
 		g_cache_copy_globals.state, (int)g_cache_copy_globals.done, g_cache_copy_globals.result, g_cache_copy_globals.task, g_cache_copy_globals.path,
@@ -1376,7 +1376,7 @@ static void in_the_map(const char *directory)
 	printf("%sthe streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
 		streams_active_most, streams_other_frames);
 	check(streams_active_most > 0 && streams_other_frames == 0,
-		"each stream network_stream_allocate 0x82150 hands out names the message types g_network_runtime_objects.collection by its address");
+		"each stream network_message_stream_allocate 0x82150 hands out names the message types g_network_runtime_objects.collection by its address");
 	printf("%sthe betrayal boot's requests seen on this copy: %ld (its windows seen opening: %ld)\n", who, boot_requests,
 		boot_windows);
 	check(boot_requests == 0,
@@ -1512,7 +1512,7 @@ static void end_of_game(const char *directory)
 	else
 		step("the client waits for the game's end");
 	unsigned int start = port_link_test_milliseconds(), shown = 0;
-	long last_state = -1, last_owner = -1, last_type = -1, last_left = -2;
+	long last_state = -1, last_owner = -1, last_session_mode = -1, last_left = -2;
 	bool left = false, menu_again = false;
 	unsigned int menu_at = 0;
 	while (port_link_test_milliseconds() - start < 90000)
@@ -1522,13 +1522,13 @@ static void end_of_game(const char *directory)
 		c_network_game_session *s = session();
 		long ticks_left = g_current_game_options && g_current_game_options->finish_countdown_started ? g_current_game_options->finish_ticks_left : -1;
 		bool counting = (ticks_left > 0) != (last_left > 0);
-		if ((s && (s->state != last_state || s->type != last_type)) || g_session_lifecycle_state.state != last_owner || counting ||
+		if ((s && (s->state != last_state || s->session_mode != last_session_mode)) || g_session_lifecycle_state.state != last_owner || counting ||
 			port_link_test_milliseconds() - shown >= 5000)
 		{
-			if ((s && (s->state != last_state || s->type != last_type)) || g_session_lifecycle_state.state != last_owner)
+			if ((s && (s->state != last_state || s->session_mode != last_session_mode)) || g_session_lifecycle_state.state != last_owner)
 				step("the session's state changes");
 			last_state = s ? s->state : -1;
-			last_type = s ? s->type : -1;
+			last_session_mode = s ? s->session_mode : -1;
 			last_owner = g_session_lifecycle_state.state;
 			last_left = ticks_left;
 			shown = port_link_test_milliseconds();
@@ -1630,7 +1630,7 @@ static bool after_a_vanish(const char *directory)
 			last_count = s->member_count;
 			shown = now;
 			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
-				who, gone ? now - gone : 0, s->state, s->member_count, s->current_member, g_session_lifecycle_state.state,
+				who, gone ? now - gone : 0, s->state, s->member_count, s->local_member_index, g_session_lifecycle_state.state,
 				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_current_game_options ? g_current_game_options->name : "");
 			world_status("after the machine went");
 		}
@@ -1901,12 +1901,12 @@ static bool arrive_late(const char *directory)
    player_slot_send_session_record 0x18fe9e tells the session. That screen does it only once
    the session has teams (bit 0 of its data's +0x48) */
 void player_slot_send_session_record(long index);
-byte *network_session_interface_get_data_4db0(void);
+byte *network_session_interface_get_game_variant(void);
 
 static void radio_other_team(void)
 {
 	static bool done;
-	byte *data = network_session_interface_get_data_4db0();
+	byte *data = network_session_interface_get_game_variant();
 	if (done || !radio_alone() || !data || !(data[0x48] & 1))
 		return;
 	done = true;
@@ -1953,7 +1953,7 @@ static void to_the_map(const char *directory, unsigned int limit)
 	for (long i = 0; s && i < s->member_count && i < 16; i++)
 		ready = ready && s->members[i].map_status > 2;
 	long own_progress = 0;
-	long own = network_session_interface_get_value_90(&own_progress);
+	long own = network_session_interface_get_map_load_status(&own_progress);
 	check(own > 2, "this machine has the map (network_session_interface_update_map_status 0x65340: 3 copied or open, 4 loaded)");
 	check(ready, "every member reports the map (status 3 or 4), as the host's pre-game state needs (0x6e410)");
 	if (!ready)
@@ -1982,8 +1982,8 @@ static int host(const char *directory, long map_id)
 	frames(300, NULL);
 	sign_in();
 	frames(300, NULL);
-	step("host: network_session_manager_host_online 0x591f0");
-	check(network_session_manager_host_online(), "network_session_manager_host_online 0x591f0 hosts a session");
+	step("host: network_session_manager_host_system_link 0x591f0");
+	check(network_session_manager_host_system_link(), "network_session_manager_host_system_link 0x591f0 hosts a session");
 	c_network_game_session *hosted = NULL;
 	for (int i = 0; i < 120 && !network_session_manager_get_hosted_session(&hosted); i++)
 	{
@@ -2036,7 +2036,7 @@ static int host(const char *directory, long map_id)
 	}
 	/* the map, as the lobby's map choice does (session_lobby_set_map 0x19a6f2):
 	   its path from the level tables (level_get_scenario_path 0x19c970) */
-	step("host: the map (level_get_scenario_path 0x19c970, network_session_interface_set_value4d08 0x63f60)");
+	step("host: the map (level_get_scenario_path 0x19c970, network_session_interface_set_map_selection 0x63f60)");
 	/* the level tables are filled from the main menu's map: without it
 	   level_find_multiplayer_map 0x19c5f0 reads a null table, so the test is given
 	   the map's name unless asked to look it up */
@@ -2057,7 +2057,7 @@ static int host(const char *directory, long map_id)
 	}
 	if (!map_path)
 		return 1;
-	check(network_session_interface_set_value4d08(NONE, map_id, map_path), "the session takes the map");
+	check(network_session_interface_set_map_selection(NONE, map_id, map_path), "the session takes the map");
 	/* the variant, as the lobby's variant choice does (0x19987f: a default
 	   variant of type 0, game_variant_initialize_defaults 0x19d220, then network_session_interface_set_variant) */
 	step("host: the game variant (game_variant_initialize_defaults 0x19d220, network_session_interface_set_variant 0x64060)");

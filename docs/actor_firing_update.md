@@ -573,9 +573,7 @@ the actor index and the entry, and the may-fire gates follow (`0x1fce10`,
 
 So bit 16 is set exactly when `bl` is, and the scales are then 1.0. Bits 21, 22
 and `second_scale` repeat bits 16, 17 and `first_scale` when the unit holds a
-weapon in its `+0x213` slot (inferred: for a second weapon;
-`src/actor_unit_management.cpp:44` calls that weapon `secondary_weapon_get`, while
-`s_unit` names `+0x213` `next_weapon_index`). The rate is shots per second,
+second weapon in `secondary_weapon_index` at `+0x213`. The rate is shots per second,
 since `+0x704` becomes the ticks between shots (inferred). Mode 1 keeps bit 16
 set on every tick that does not fire and clears it on the tick that would
 (inferred: the trigger is held, as for a charged shot), and bit 17 marks a shot

@@ -17,7 +17,7 @@ struct s_loop_allocator;
    `pool_mode`: 0 no voice, 1 voice mail only, 2 full voice chat.
    `voice_enabled_mask`: a bit for each player whose voice can be used, local or remote.
    `mute_masks`: for each player, a bit for each player muted by that player.
-   `player_port_flags`: for each player, 1 can talk, 2 has voice turned off, 4 may not use voice.
+   `player_voice_flags`: for each player, 1 can talk, 2 has voice turned off, 4 may not use voice.
    Each controller's port_states entry selects voice output. Setting 0 keeps the requested route, with
    speakers as a fallback when the headset is unavailable. Settings 1, 2 and 3 select speakers, headset
    and silence respectively. */
@@ -39,7 +39,7 @@ struct s_voice_globals
 	byte unknownED;
 	word voice_enabled_mask;
 	word mute_masks[16];
-	word player_port_flags[16];
+	word player_voice_flags[16];
 	long port_states[4];
 	bool initialized;
 	byte unknown141[3];

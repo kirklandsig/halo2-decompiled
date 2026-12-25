@@ -66,7 +66,7 @@ struct s_object_header
 
 /* The object globals. count is the number of active objects on the garbage list, first_index the head of that
    list, and last_loud_shot_time the game time of the last loud shot, 0 before the first one. */
-struct s_object_list
+struct s_object_globals
 {
 	byte unknown00[4];
 	short count;
@@ -78,7 +78,7 @@ struct s_object_list
 };
 
 long *g_object_indices_by_name;
-s_object_list *g_object_globals;
+s_object_globals *g_object_globals;
 
 /* The scenario; type 0 is a campaign map. */
 struct s_scenario_kind_ab
@@ -299,7 +299,7 @@ void objects_notify_player_removed(long a)
 // if it has a later time already, it keeps that. Objects that are exempt from cleanup get the time but not
 // the place on the list.
 // @retail 0xbb950
-void object_list_update(long object_index, bool add, long delta)
+void object_garbage_update(long object_index, bool add, long delta)
 {
 	s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
 	s_object *object = header->object;
@@ -308,7 +308,7 @@ void object_list_update(long object_index, bool add, long delta)
 	{
 		if (!TEST_FIELD_BIT(object->is_on_garbage_list) && !TEST_FIELD_BIT(object->is_exempt_from_cleanup))
 		{
-			s_object_list *list = g_object_globals;
+			s_object_globals *list = g_object_globals;
 			object->next_index = list->first_index;
 			list->first_index = object_index;
 			object->is_on_garbage_list = 1;
@@ -319,7 +319,7 @@ void object_list_update(long object_index, bool add, long delta)
 	}
 	else if (TEST_FIELD_BIT(object->is_on_garbage_list))
 	{
-		s_object_list *list = g_object_globals;
+		s_object_globals *list = g_object_globals;
 		long *link = &list->first_index;
 		while (*link != object_index)
 			link = &((s_object_header *)g_object_headers->data)[*link & 0xffff].object->next_index;
@@ -350,7 +350,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x030005a6: value = 1.0f; break;
     case 0x040005a7: value = 0.0f; break;
     /* 1 until the object dies */
-    case 0x0500055b: value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died) ? 0.0f : 1.0f; break;
+    case 0x0500055b: value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted) ? 0.0f : 1.0f; break;
     /* Heading is 0.5 along the scenario angle and 1 when the forward vector is nearly vertical. */
     case 0x0700055c:
         {

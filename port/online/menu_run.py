@@ -511,7 +511,7 @@ NONE_WORD = 0xffffffff
 # same way: its list (c_gamertag_select_list, a c_ui_item_list like the
 # profile list's) is the first member after c_screen_with_menu, and each
 # datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
-# account's record (XONLINE_USER, the gamertag at +0xc). v1 fills it:
+# account's record (XONLINE_USER, the gamertag at +0xc). initialize fills it:
 # "Don't sign in" first (kind 0x1023: handle_item signs the profile in
 # with no account), then the machine's accounts, then the new account
 # item (kind 0x1971: the dashboard's sign-up); focus_signed_in_gamertag
@@ -533,7 +533,7 @@ class ProfileList:
     profile remembers come from the list's four entries, which
     c_profile_selection_list_base::v24 fills for the items shown. The item in focus is the
     one the focus of a window of the window manager is in
-    (c_ui_widget::is_in_window: the window's focus or one of its
+    (c_ui_widget::has_focus_in_subtree: the window's focus or one of its
     parents)."""
 
     def __init__(self, screens):
@@ -606,7 +606,7 @@ class ProfileList:
 
     def focus_chain(self, mem, moved):
         """The widgets that are the focus of one of the window manager's
-        windows, or hold it (c_ui_widget::is_in_window)."""
+        windows, or hold it (c_ui_widget::has_focus_in_subtree)."""
         chain = set()
         for offset in MANAGER_WINDOWS:
             w = self.word(mem, self.screens.manager + moved + offset + WINDOW_FOCUS)
@@ -715,7 +715,7 @@ PAUSE_QUIT = 0                    # mp_pause_game_list_choose_quit
 PAUSE_ITEM_NAMES = {0: "quit", 1: "settings", 2: "handicap", 3: "change teams", 4: "squad privacy", 5: "end game"}
 DIALOG_SCREEN = "c_dialog_choice_screen"
 DIALOG_NUMBER = 0x610             # c_dialog_screen::dialog_id
-DIALOG_DEFAULT = 0xe14            # c_dialog_screen::choices, a byte: 1 the first choice starts in focus, 2 the second
+DIALOG_DEFAULT = 0xe14            # c_dialog_screen::default_choice, a byte: 1 the first choice starts in focus, 2 the second
 DIALOG_SCREEN_LIST = 0xe1c        # c_dialog_choice_screen::list
 DIALOG_ITEMS = 0x88               # c_dialog_choice_list::items: two widgets of 0x80 bytes
 DIALOG_END_GAME = 0xaf            # mp_pause_game_list_choose_end_game's question
@@ -725,7 +725,7 @@ DIALOG_QUIT = (0x07, 0x37, 0xa1, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xba, 0xbb,
 DIALOG_LEAVE = 0x98               # c_postgame_statistics_screen::handle_back's, for a machine that does not lead:
                                   # its first choice leaves the game (postgame_on_leave_confirmed: session_lobby_leave_both)
 RESULTS_SCREEN = "c_postgame_statistics_screen"   # the post-game statistics; B there takes the leader's session back to the lobby
-RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::is_saved_film: the screen is the lobby's review of the last
+RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::is_lobby_review: the screen is the lobby's review of the last
                                   # game (screen 0xb9, postgame_lobby_show_last_game_results), where B only closes it
 LOBBY_SCREEN = "c_session_lobby_screen"
 
@@ -880,7 +880,7 @@ SESSION_STATE = 4                 # s_session_states::state
 # the mark "=leads".
 SESSION_OBJECT = 0x34             # s_session_states::session_a
 SESSION_LIVE = 0x741c             # c_network_game_session::state
-SESSION_MEMBER = 0x72d8           # c_network_game_session::current_member
+SESSION_MEMBER = 0x72d8           # c_network_game_session::local_member_index
 SESSION_LEADER = 0x50             # c_network_game_session::leader_index
 SESSION_LEADS = "=leads"
 # the session's machines, players and game variant (c_network_game_session's
@@ -1193,7 +1193,7 @@ class Results:
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
 #       START, the pause list read from the copy's memory and noted, then
 #       a tap of B, which closes the pause screen
-#       (c_mp_pause_game_list_item::v10); nothing is chosen (--pause-look:
+#       (c_mp_pause_game_list_item::handle_event); nothing is chosen (--pause-look:
 #       what a joining copy's pause list holds)
 #   ("leave-results", SECONDS): a joining copy leaves from the results
 #       (--leave COPY): the results shown for SECONDS, a tap of
@@ -1204,7 +1204,7 @@ class Results:
 #       history gets the mark "=left", and a host's wait for every client
 #       ("after" with "*") no longer counts it.
 #   ("review", SECONDS): in the lobby after a game, the white button: the
-#       last game's results again (c_session_lobby_screen::v10, button 5:
+#       last game's results again (c_session_lobby_screen::handle_event, button 5:
 #       postgame_lobby_show_last_game_results, while the results have players), the screen read
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again
@@ -2536,7 +2536,7 @@ class Planner:
         holds. In the game (owner state 3, no screen) for SECONDS more: a
         tap of START, the pause list read from the copy's memory and
         noted, then a tap of B, which closes the pause screen and chooses
-        nothing (c_mp_pause_game_list_item::v10). The step ends with no
+        nothing (c_mp_pause_game_list_item::handle_event). The step ends with no
         screen shown again; when the game ends meanwhile, it ends there."""
         n = self.index + 1
         seen = history.get(self.copy.name, {})
@@ -2694,7 +2694,7 @@ class Planner:
         """("review", SECONDS): the lobby's review of the last
         game's results. In the lobby a signed-in player's white button
         opens the post-game statistics again as screen 0xb9
-        (c_session_lobby_screen::v10, button 5: postgame_lobby_show_last_game_results, when the
+        (c_session_lobby_screen::handle_event, button 5: postgame_lobby_show_last_game_results, when the
         results have players), and B there closes it and nothing else
         (handle_back, the flag at RESULTS_REVIEW). B is tapped only on a
         results screen read to be that review: on the game's own results

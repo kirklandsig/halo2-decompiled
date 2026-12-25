@@ -80,7 +80,7 @@ struct s_object_common_datum
 		struct
 		{
 			byte : 3;
-			byte in_object_list : 1;
+			byte in_carrier_list : 1;
 			byte : 4;
 		};
 	};
@@ -93,8 +93,8 @@ struct s_object_common_datum
 	long replication_entity_index;
 	byte smoothing_flags;
 	byte unknownd9[7];
-	short unknowne0;
-	short unknowne2;
+	short broken_constraint_mask;
+	short loosened_constraint_mask;
 	real maximum_body_vitality;
 	real maximum_shield_vitality;
 	union { real body_vitality; long body_vitality_bits; };
@@ -105,8 +105,8 @@ struct s_object_common_datum
 	union { real lingering_body_damage; long lingering_body_damage_bits; };
 	short shield_stun_ticks;
 	short body_stun_ticks;
-	byte unknown108;
-	byte unknown109;
+	byte shield_damage_ticks;
+	byte body_damage_ticks;
 	union
 	{
 		byte vitality_flags;
@@ -202,8 +202,8 @@ CHECK_OFFSET(s_object_common_datum, lighting_cache_index, 0xcc);
 CHECK_OFFSET(s_object_common_datum, lighting_cluster_index, 0xd0);
 CHECK_OFFSET(s_object_common_datum, replication_entity_index, 0xd4);
 CHECK_OFFSET(s_object_common_datum, smoothing_flags, 0xd8);
-CHECK_OFFSET(s_object_common_datum, unknowne0, 0xe0);
-CHECK_OFFSET(s_object_common_datum, unknowne2, 0xe2);
+CHECK_OFFSET(s_object_common_datum, broken_constraint_mask, 0xe0);
+CHECK_OFFSET(s_object_common_datum, loosened_constraint_mask, 0xe2);
 CHECK_OFFSET(s_object_common_datum, body_vitality_bits, 0xec);
 CHECK_OFFSET(s_object_common_datum, body_vitality, 0xec);
 CHECK_OFFSET(s_object_common_datum, shield_vitality_bits, 0xf0);
@@ -214,8 +214,8 @@ CHECK_OFFSET(s_object_common_datum, lingering_shield_damage_bits, 0xfc);
 CHECK_OFFSET(s_object_common_datum, lingering_body_damage_bits, 0x100);
 CHECK_OFFSET(s_object_common_datum, lingering_body_damage, 0x100);
 CHECK_OFFSET(s_object_common_datum, body_stun_ticks, 0x106);
-CHECK_OFFSET(s_object_common_datum, unknown108, 0x108);
-CHECK_OFFSET(s_object_common_datum, unknown109, 0x109);
+CHECK_OFFSET(s_object_common_datum, shield_damage_ticks, 0x108);
+CHECK_OFFSET(s_object_common_datum, body_damage_ticks, 0x109);
 CHECK_OFFSET(s_object_common_datum, vitality_flags, 0x10a);
 CHECK_OFFSET(s_object_common_datum, signed_vitality_flags, 0x10a);
 CHECK_OFFSET(s_object_common_datum, vitality_flags_word, 0x10a);
@@ -238,7 +238,9 @@ CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 struct s_object_header_datum
 {
 	short identifier;
-	byte flags;                           /* 1: active; 2: awake; 0x10: to be deleted at the end of the tick */
+	/* Flags mark active (0x01), awake (0x02), post-physics update (0x04), deferred update (0x08),
+	   pending deletion (0x10), attached this tick (0x20), in clusters (0x40) and has a parent (0x80). */
+	byte flags;
 	byte type;
 	short cluster_index;
 	byte unknown06[2];

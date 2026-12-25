@@ -117,8 +117,9 @@ struct s_storage_request
 extern dword g_window_manager_time_ms;
 #endif
 class c_campaign_options_list;
-typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *list, long unused, real *fraction, long *error);
-void __stdcall progress_screen_show(long a, long user_flags, long title, storage_progress_callback progress, long cleanup, c_campaign_options_list *context);
+/* The save callback receives the storage request as context and the address of the description handle. */
+typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *context, long description_address, real *fraction, long *error);
+void __stdcall progress_screen_show(long window_slot, long user_flags, long title, storage_progress_callback progress, long cleanup, c_campaign_options_list *context);
 
 // Reports a save result when the display delay permits, suppressing errors for cancelled requests.
 // @retail 0x215593

@@ -71,12 +71,12 @@ WINS_NEEDED = {4: 2, 5: 3, 6: 4}
 # always have it set, and the juggernaut's never has
 TEAM_ENGINES, LONE_ENGINES = (1, 8, 9), (7,)
 CTF, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 3, 4, 7, 8, 9, 8     # the last: the side of a thing nobody owns
-JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}            # c_juggernaut_engine's v41, by setting 0x60
-# who carries a flag, a bomb or a ball: the settings of its speed (the two v41: 0.75, 1 or 1.25 times), of its camouflage,
-# of the harm it does (more at 0) and of the harm it takes (the types' v5, asked by game_engine_damage_scale_between_players and game_engine_update_player_camouflage)
+JUGGERNAUT_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.5}            # c_juggernaut_engine::get_player_speed_multiplier reads setting 0x60
+# who carries a flag, a bomb or a ball: the settings of its speed (get_player_speed_multiplier returns 0.75, 1 or 1.25), of its camouflage,
+# of the harm it does (more at 0) and of the harm it takes (player_has_bonus, called by game_engine_damage_scale_between_players and game_engine_update_player_camouflage)
 CARRIERS = {CTF: (0x37, 0x6b, 0x38, 0x6a), ASSAULT: (0x40, 0x6e, 0x41, 0x6d), ODDBALL: (0x2d, 0x64, 0x2c, 0x66)}
 CARRIER_SPEEDS = {0: 0.75, 1: 1.0, 2: 1.25}
-RIDES = {CTF: 0x39, ASSAULT: 0x42, ODDBALL: 0x2e}        # and the setting that lets it drive (game_engine_respawn_flag)
+RIDES = {CTF: 0x39, ASSAULT: 0x42, ODDBALL: 0x2e}        # and the setting that lets it drive (game_engine_carrier_barred_from_vehicles)
 # a type's own part of the engine's globals begins at +0xfc: the hill that is on and the ticks until the next one; the
 # juggernauts, a bit a player; the territories' two waits in ticks and what 0x4a gives (function_2bf310)
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
@@ -84,9 +84,9 @@ OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
 HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
 # a side's flag (s_slot_table): the seconds until it goes home by itself (-1: it does not lie about), and whether it is away
 FLAG_SECONDS, FLAG_STATE, FLAG_AWAY = 0x114, 0x170, 1
-# what who stands in the hill has (c_hill_game_engine's v5): camouflage, more harm done and less taken
+# what who stands in the hill has (c_hill_game_engine::player_has_bonus): camouflage, more harm done and less taken
 HILL_HIDES, HILL_HARMS, HILL_RESISTS = 0x65, 0x29, 0x2a
-JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS = 0x45, 0x6c         # and a juggernaut (c_juggernaut_engine's v5)
+JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS = 0x45, 0x6c         # and a juggernaut (c_juggernaut_engine::player_has_bonus)
 SHIELDS = {0: 1.0, 1: 0.0, 2: 3.0}                       # game_engine_get_maximum_shield, by setting 0x13
 HANDICAPS = {0: 1.0, 1: 0.75, 2: 0.5, 3: 0.25}           # the same, by the player's handicap
 WEAPONS_LISTED, WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE = 0x68, 0, 8, 9     # the rules' list; the kinds of place
@@ -393,7 +393,7 @@ def team_score(way, scores):
 
 
 def judge_hills(game, seconds):
-    """Setting 0x28 (function_2bd200, v40 of the type): a new hill each so many seconds, 0 for never."""
+    """Setting 0x28 (function_2bd200, c_hill_game_engine::update): a new hill each so many seconds, 0 for never."""
     came = {}
     for number, _, tick, left in game["hills"]:
         came.setdefault(number, []).append(tick - (seconds * TICKS - left if seconds else 0))

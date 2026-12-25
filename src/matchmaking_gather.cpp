@@ -2,6 +2,7 @@
 /* While a match fills up, the host checks the roster against the selected hopper and publishes
    the time left to join or start. The other members of the party follow their leader. */
 
+#include "session_property_value.h"
 #include "base_definitions.h"
 #include "session_states.h"
 #include "network_configuration_records.h"
@@ -20,22 +21,11 @@
 #include "party_and_match_sessions.h"
 #include "team_balancing.h"
 
-struct s_surface_description;
+struct s_matchmaking_hopper;
 struct s_match_player_list;
 
 /* The host reports up to 1023 seconds left to gather players (kind 2) or start (kind 3).
    Kind 4 means the host is waiting for all members to have the map ready. */
-struct s_session_property_value
-{
-	long kind;
-	long search_step;
-	long maximum_search_step;
-	long valid_result_count;
-	long public_player_count;
-	long remaining_gather_time;
-	long remaining_start_time;
-};
-
 /* matchmaking_session_rate_players groups the players by party. Each bit in group_mask
    represents a party size that could fill a missing team, starting with bit zero for one player. */
 struct s_matchmaking_ratings
@@ -46,10 +36,10 @@ struct s_matchmaking_ratings
 	long player_count;
 	long rated_count;
 	dword identities[16][3];
-	long first[16];
-	long second[16];
-	long adjusted[16];
-	long groups[16];
+	long hopper_levels[16];
+	long hopper_ratings[16];
+	long adjusted_levels[16];
+	long machine_indices[16];
 	long group_count;
 	long rated_counts[16];
 	long total_counts[16];
@@ -92,7 +82,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 	c_network_game_session *session = owner->session_a;
 	c_network_game_session *other = owner->session_b;
 
-	if (session->type == 11)
+	if (session->session_mode == 11)
 	{
 		if (!session->is_session_host())
 			matchmaking_follow_leader(state);
@@ -103,9 +93,9 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 		}
 		else
 		{
-			long variant_index = other->get_value_49c8();
-			s_surface_description *variant = matchmaking_hopper_get(variant_index);
-			s_session_player_summary const *summary = (s_session_player_summary const *)other->get_data_4a00();
+			long variant_index = other->get_hopper_index();
+			s_matchmaking_hopper *variant = matchmaking_hopper_get(variant_index);
+			s_session_player_summary const *summary = (s_session_player_summary const *)other->get_roster_summary();
 			long elapsed = network_session_time_since(state->hosting_start_time);
 			c_session_client *client = owner->client;
 			bool leave = false;
@@ -221,7 +211,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						unsigned __int64 id;
 
 						online_round_create_id(&id);
-						network_session_host_set_id49f0(other, (s_session_id const *)&id);
+						network_session_host_set_round_id(other, (s_session_id const *)&id);
 					}
 					if (client->mode != 1)
 						client->mode = 1;
@@ -240,20 +230,20 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							   attempt with individual players. */
 							if (balance_teams_by_count(matchmaking_hopper_get_team_count(variant),
 									matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
-									matchmaking_hopper_maximum_party_team(variant), true, ratings.player_count, ratings.groups, &imbalance) &&
+									matchmaking_hopper_maximum_party_team(variant), true, ratings.player_count, ratings.machine_indices, &imbalance) &&
 								imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) &&
 								balance_teams(matchmaking_hopper_get_team_count(variant), matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant),
 									matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), true, ratings.player_count,
-									ratings.groups, ratings.first, true, team_indices))
+									ratings.machine_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 							else if (!matchmaking_hopper_is_party_limited(variant) &&
 								balance_teams_by_count(matchmaking_hopper_get_team_count(variant),
 									matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant), matchmaking_hopper_minimum_party_team(variant),
-									matchmaking_hopper_maximum_party_team(variant), false, ratings.player_count, ratings.groups, &imbalance) &&
+									matchmaking_hopper_maximum_party_team(variant), false, ratings.player_count, ratings.machine_indices, &imbalance) &&
 								imbalance <= matchmaking_hopper_get_maximum_imbalance(variant) &&
 								balance_teams(matchmaking_hopper_get_team_count(variant), matchmaking_hopper_maximum_team_size(variant), matchmaking_hopper_has_party_teams(variant),
 									matchmaking_hopper_minimum_party_team(variant), matchmaking_hopper_maximum_party_team(variant), false, ratings.player_count,
-									ratings.groups, ratings.first, true, team_indices))
+									ratings.machine_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 						}
 						else
@@ -283,7 +273,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					if (!property.kind)
 						session_property_value_set_kind2(&property,
 							(((s_session_variant const *)variant)->maximum_wait + state->extra_wait - waited) / 1000);
-					network_session_host_set_data49cc(other, (dword const *)&property);
+					network_session_host_set_matchmaking_progress(other, (dword const *)&property);
 				}
 			}
 			if (ready)

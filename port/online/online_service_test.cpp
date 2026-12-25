@@ -75,7 +75,7 @@ void online_presence_clear(XONLINE_USER *users);
 long online_presence_task_new(DWORD controller_index);
 long online_friends_startup(void);
 long online_friends_enumerate(DWORD controller_index);
-void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
+void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
 void online_mutelist_startup(long controller_index);
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind);
 long online_offering_check_new_content(void);
@@ -315,7 +315,7 @@ static void services(void)
 	online_connect_to_service_20();
 	check(online_friends_startup() == NONE, "friends: online_friends_startup 0x8cc40 starts no task");
 	check(online_friends_enumerate(0) == NONE, "friends: online_friends_enumerate 0x8cce0 starts no task");
-	static s_entry entries[125];
+	static s_online_message_entry entries[125];
 	long count = 125;
 	online_messages_enumerate(0, entries, &count);
 	check(count == 0, "messages: online_messages_enumerate 0x8e750 gives none");

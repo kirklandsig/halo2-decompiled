@@ -3,7 +3,7 @@
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 
 #include "bipeds.h"
 #include "vehicles.h"
@@ -108,7 +108,7 @@ vector3f *g_real_math_up3d = (vector3f *)&g_matrix4x3_identity_transform.up;
 c_data_allocator *g_memory_noop_allocator = (c_data_allocator *)&g_null_memory_allocator;
 s_record_pool *g_online_tasks;
 s_record_pool *g_player_records;
-s_mp_globals *g_multiplayer_match_state;
+s_multiplayer_match_state *g_multiplayer_match_state;
 /* The multiplayer game engines by engine index, copied from their pointers when the game starts. Capture
    the flag (1) and assault (9) share an engine, and the indices 0, 5, 6 and 10 have none. */
 class c_game_engine;
@@ -143,7 +143,7 @@ s_camera_observer_state_view g_camera_observer_cameras[4];
    separate to match the original's code for game_results_rearrange_players. */
 s_game_results g_game_results;
 #if !GAME_BUILD // in the PC version this is a field of g_game_results (game_results_object.h)
-s_input_device_globals g_game_results_player_records;
+s_game_results_player_records g_game_results_player_records;
 #endif
 s_sound_globals *g_sound_globals_definition;
 short g_scenario_loaded_structure = NONE;
@@ -152,7 +152,7 @@ byte g_network_time_is_fixed;
 long g_network_time_fixed_value;
 byte g_simulation_initialized;
 s_simulation_world *g_simulation_shared_game;
-s_havok_body_observer_list *g_simulation_session_tracker;
+s_simulation_world_owner *g_simulation_session_tracker;
 s_sequence_globals g_checkpoint_sequence_globals = {0, 0, 0, 0, NONE};
 byte *g_camera_scripting_enabled;
 long *g_camera_observer_saved_clusters;

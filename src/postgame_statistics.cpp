@@ -51,15 +51,6 @@
 long network_clock_now(void);
 long network_clock_elapsed(long time);
 
-/* The player that window_manager_set_target_player takes; type 1 is a player given by id and name. */
-struct s_name_request
-{
-	long type;
-	s_id_triplet id;
-	char name[16];
-	byte unknown20[0x78 - 0x20];
-};
-
 struct s_player_ref
 {
 	byte unknown00[4];
@@ -70,7 +61,7 @@ struct s_player_ref
 s_postgame_player::s_postgame_player()
 {
 	name[0] = 0;
-	team_name[0] = 0;
+	score_text[0] = 0;
 	standing_text[0] = 0;
 }
 
@@ -89,8 +80,8 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_matchmaking_list here (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 0x10; }
-	virtual void v20(c_ui_widget *item, long unused);
-	virtual bool v21(c_ui_widget *item);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
+	virtual bool focus_is_on_item(c_ui_widget *item);
 	/* writes the row's statistics into the texts of the item */
 	virtual void fill_row(c_ui_widget *item, long row) = 0;
 	virtual void handle_item(s_controller_reference **controller, long *item);
@@ -136,13 +127,13 @@ public:
 class c_postgame_versus_list : public c_postgame_statistics_list
 {
 public:
-	c_postgame_versus_list(bool value8ac, word user_flags);
+	c_postgame_versus_list(bool is_lobby_review, word user_flags);
 
 	virtual void fill_row(c_ui_widget *item, long row);
 	virtual void handle_item(s_controller_reference **controller, long *item);
 
 	/* the lobby opened the screen for the last game (screen 0xb9) */
-	bool is_saved_film;
+	bool is_lobby_review;
 };
 
 /* The number of medals of each player and the names of up to eight kinds. */
@@ -164,15 +155,15 @@ public:
 };
 
 /* Each tab passes events to the tab bar, which switches tabs and forwards other events such as B to
-   the statistics screen. Tabs cannot load on their own. The original shares one copy of v10 and one
+   the statistics screen. Tabs cannot load on their own. The original shares one copy of handle_event and one
    of get_load_proc among them. */
 class c_postgame_team_standings_tab : public c_ui_screen
 {
 public:
-	c_postgame_team_standings_tab(long screen_id, long a, long b, word user_flags);
+	c_postgame_team_standings_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	c_postgame_team_standings_list list;
@@ -181,10 +172,10 @@ public:
 class c_postgame_player_scores_tab : public c_ui_screen
 {
 public:
-	c_postgame_player_scores_tab(long screen_id, long a, long b, word user_flags);
+	c_postgame_player_scores_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	c_postgame_player_scores_list list;
@@ -193,10 +184,10 @@ public:
 class c_postgame_combat_totals_tab : public c_ui_screen
 {
 public:
-	c_postgame_combat_totals_tab(long screen_id, long a, long b, word user_flags);
+	c_postgame_combat_totals_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	c_postgame_combat_totals_list list;
@@ -205,10 +196,10 @@ public:
 class c_postgame_versus_tab : public c_ui_screen
 {
 public:
-	c_postgame_versus_tab(long screen_id, long a, long b, word user_flags);
+	c_postgame_versus_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	c_postgame_versus_list list;
@@ -217,10 +208,10 @@ public:
 class c_postgame_medals_tab : public c_ui_screen
 {
 public:
-	c_postgame_medals_tab(long screen_id, long a, long b, word user_flags);
+	c_postgame_medals_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	c_postgame_medals_list list;
@@ -229,10 +220,10 @@ public:
 class c_postgame_accuracy_tab : public c_ui_screen
 {
 public:
-	c_postgame_accuracy_tab(long screen_id, long a, long b, word user_flags);
+	c_postgame_accuracy_tab(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc() { return screen_load_none; }
 
 	c_postgame_accuracy_list list;
@@ -242,13 +233,13 @@ public:
 class c_postgame_statistics_screen : public c_ui_screen
 {
 public:
-	c_postgame_statistics_screen(long screen_id, long a, long b, word user_flags);
+	c_postgame_statistics_screen(long screen_id, long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual bool v10(s_widget_event *event);
-	virtual void v17();
-	virtual void v18(void *parameters);
-	virtual void v23(void *window);
+	virtual void update_tree();
+	virtual bool handle_event(s_widget_event *event);
+	virtual void before_load();
+	virtual void load(void *parameters);
+	virtual void after_render(void *window);
 	virtual screen_load_proc get_load_proc();
 
 	bool handle_back(s_widget_event *event);
@@ -266,7 +257,7 @@ public:
 	c_postgame_medals_tab tab5;
 	c_postgame_accuracy_tab tab6;
 	/* the lobby opened the screen for the last game (screen 0xb9) */
-	bool is_saved_film;
+	bool is_lobby_review;
 	/* when the screen opened, in milliseconds */
 	long start_time;
 	/* a random number from 0 to 14999 that nothing reads */
@@ -284,15 +275,15 @@ screen_load_proc c_postgame_team_standings_tab::get_load_proc()
 	return screen_load_none;
 }
 
-/* Shows the title of the tab and the headings over its columns, as v18 of the other tabs does. */
+/* Shows the title of the tab and the headings over its columns, as load of the other tabs does. */
 // @retail 0x23381b
-void c_postgame_team_standings_tab::v18(void *parameters)
+void c_postgame_team_standings_tab::load(void *parameters)
 {
 	c_label_widget_base *title;
 	c_label_widget_base *heading1;
 	c_label_widget_base *heading2;
 
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	title = (c_label_widget_base *)find_child(6, 0, false);
 	heading1 = (c_label_widget_base *)find_child(6, 1, false);
 	heading2 = (c_label_widget_base *)find_child(6, 2, false);
@@ -315,13 +306,13 @@ void c_postgame_team_standings_tab::v18(void *parameters)
 
 /* Shows the player heading and the two directions of the kill comparison. */
 // @retail 0x233b81
-void c_postgame_versus_tab::v18(void *parameters)
+void c_postgame_versus_tab::load(void *parameters)
 {
 	c_label_widget_base *title;
 	c_label_widget_base *heading1;
 	c_label_widget_base *heading2;
 
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	title = (c_label_widget_base *)find_child(6, 0, false);
 	heading1 = (c_label_widget_base *)find_child(6, 1, false);
 	heading2 = (c_label_widget_base *)find_child(6, 2, false);
@@ -344,13 +335,13 @@ void c_postgame_versus_tab::v18(void *parameters)
 
 /* Labels the player, medal count and medal names on the medals tab. */
 // @retail 0x233c35
-void c_postgame_medals_tab::v18(void *parameters)
+void c_postgame_medals_tab::load(void *parameters)
 {
 	c_label_widget_base *title;
 	c_label_widget_base *heading1;
 	c_label_widget_base *heading2;
 
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	title = (c_label_widget_base *)find_child(6, 0, false);
 	heading1 = (c_label_widget_base *)find_child(6, 1, false);
 	heading2 = (c_label_widget_base *)find_child(6, 2, false);
@@ -373,7 +364,7 @@ void c_postgame_medals_tab::v18(void *parameters)
 
 /* Labels the player, kills, assists, deaths and suicides on the combat tab. */
 // @retail 0x233a7e
-void c_postgame_combat_totals_tab::v18(void *parameters)
+void c_postgame_combat_totals_tab::load(void *parameters)
 {
 	c_label_widget_base *title;
 	c_label_widget_base *heading1;
@@ -381,7 +372,7 @@ void c_postgame_combat_totals_tab::v18(void *parameters)
 	c_label_widget_base *heading3;
 	c_label_widget_base *heading4;
 
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	title = (c_label_widget_base *)find_child(6, 0, false);
 	heading1 = (c_label_widget_base *)find_child(6, 1, false);
 	heading2 = (c_label_widget_base *)find_child(6, 2, false);
@@ -416,7 +407,7 @@ void c_postgame_combat_totals_tab::v18(void *parameters)
 
 /* Labels the player, hits, shots, hit percentage and headshots on the accuracy tab. */
 // @retail 0x233d07
-void c_postgame_accuracy_tab::v18(void *parameters)
+void c_postgame_accuracy_tab::load(void *parameters)
 {
 	c_label_widget_base *title;
 	c_label_widget_base *heading1;
@@ -424,7 +415,7 @@ void c_postgame_accuracy_tab::v18(void *parameters)
 	c_label_widget_base *heading3;
 	c_label_widget_base *heading4;
 
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	title = (c_label_widget_base *)find_child(6, 0, false);
 	heading1 = (c_label_widget_base *)find_child(6, 1, false);
 	heading2 = (c_label_widget_base *)find_child(6, 2, false);
@@ -459,7 +450,7 @@ void c_postgame_accuracy_tab::v18(void *parameters)
 
 /* The game type determines the headings for the two extra columns between place and score. */
 // @retail 0x2338cf
-void c_postgame_player_scores_tab::v18(void *parameters)
+void c_postgame_player_scores_tab::load(void *parameters)
 {
 	c_label_widget_base *title;
 	c_label_widget_base *heading1;
@@ -467,7 +458,7 @@ void c_postgame_player_scores_tab::v18(void *parameters)
 	c_label_widget_base *column1;
 	c_label_widget_base *column2;
 
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	title = (c_label_widget_base *)find_child(6, 0, false);
 	heading1 = (c_label_widget_base *)find_child(6, 1, false);
 	heading2 = (c_label_widget_base *)find_child(6, 4, false);
@@ -561,33 +552,32 @@ void postgame_statistics_build_rows()
 		g_postgame_team_count = team_count;
 		g_postgame_statistics_game_type = game_results_get_game_type();
 		s_event_name_buffer name;
-		word score[0x100], place[0x100];
+		word team_score_or_player_standing[0x100], team_standing_or_player_score[0x100];
 		if (teams)
 		{
 			for (long i = 0; i < team_count; i++)
 			{
 				long team = team_indices[i];
 				name.text[0] = 0;
-				score[0] = 0;
-				place[0] = 0;
+				team_score_or_player_standing[0] = 0;
+				team_standing_or_player_score[0] = 0;
 				name.game_engine_event_team_name(team);
 				unicode_string_copy(g_postgame_teams[i].name, name.text, 0x20);
-				game_engine_score_to_text(game_results_get_team_score(team), score);
-				unicode_string_copy(g_postgame_teams[i].score, score, 0x10);
+				game_engine_score_to_text(game_results_get_team_score(team), team_score_or_player_standing);
+				unicode_string_copy(g_postgame_teams[i].score, team_score_or_player_standing, 0x10);
 				g_postgame_teams[i].standing = (short)game_results_get_team_standing(team);
 				g_postgame_teams[i].color_index = (short)team;
-				game_engine_get_standing_text(g_postgame_teams[i].standing, place);
-				unicode_string_copy(g_postgame_teams[i].place, place, 0x10);
+				game_engine_get_standing_text(g_postgame_teams[i].standing, team_standing_or_player_score);
+				unicode_string_copy(g_postgame_teams[i].place, team_standing_or_player_score, 0x10);
 			}
 		}
-		/* For player rows, place holds the score copied to team_name and score holds the standing. */
 		for (long row = 0; row < g_postgame_player_count; row++)
 		{
 			long player = players[row];
-			place[0] = 0;
-			score[0] = 0;
+			team_standing_or_player_score[0] = 0;
+			team_score_or_player_standing[0] = 0;
 			for (long column = 0; column < g_postgame_player_count; column++)
-				g_postgame_players[row].values[column] = game_results_get_player_versus_statistic(player, players[column], 0);
+				g_postgame_players[row].kills_against_player[column] = game_results_get_player_versus_statistic(player, players[column], 0);
 			g_postgame_players[row].medal_count = 0;
 			g_postgame_players[row].medals = 0;
 			/* Count every medal, but show only the highest medal earned in each of two groups,
@@ -620,8 +610,8 @@ void postgame_statistics_build_rows()
 				}
 			}
 			unicode_string_copy(g_postgame_players[row].name, (word *)game_results_get_player_name(player), 0x20);
-			game_engine_score_to_text(game_results_get_player_score(player), place);
-			unicode_string_copy(g_postgame_players[row].team_name, place, 0x10);
+			game_engine_score_to_text(game_results_get_player_score(player), team_standing_or_player_score);
+			unicode_string_copy(g_postgame_players[row].score_text, team_standing_or_player_score, 0x10);
 			g_postgame_players[row].kills = game_results_get_statistic(player, NONE, 7);
 			g_postgame_players[row].times_killed = game_results_get_statistic(player, NONE, 9);
 			g_postgame_players[row].assisted_kills = game_results_get_statistic(player, NONE, 8);
@@ -630,9 +620,9 @@ void postgame_statistics_build_rows()
 			g_postgame_players[row].team_index = (short)(teams ? game_results_get_player_team(player) : NONE);
 			g_postgame_players[row].has_no_team = game_results_get_player_team(player) == NONE;
 			g_postgame_players[row].level = session_hopper_has_party_limits() ? game_results_get_player_level(player) : NONE;
-			game_results_get_player_appearance(player, (s_input_vector *)g_postgame_players[row].appearance);
-			game_engine_get_standing_text(g_postgame_players[row].standing, score);
-			unicode_string_copy(g_postgame_players[row].standing_text, score, 0x10);
+			game_results_get_player_appearance(player, (s_game_results_appearance *)g_postgame_players[row].appearance);
+			game_engine_get_standing_text(g_postgame_players[row].standing, team_score_or_player_standing);
+			unicode_string_copy(g_postgame_players[row].standing_text, team_score_or_player_standing, 0x10);
 			g_postgame_players[row].id = *(s_id_triplet *)game_results_get_player_identifier(player);
 			/* Slayer shows seconds alive divided by (deaths + 1), then the longest kill streak.
 			   Capture the flag shows carriers killed and flags grabbed. Oddball shows carriers killed
@@ -676,19 +666,19 @@ void postgame_statistics_build_rows()
 				g_postgame_players[row].primary_mode_statistic = game_results_get_statistic(player, NONE, 21);
 				g_postgame_players[row].secondary_mode_statistic = game_results_get_statistic(player, NONE, 20);
 			}
-			g_postgame_players[row].count = 0;
-			g_postgame_players[row].value = 0;
+			g_postgame_players[row].shots_fired = 0;
+			g_postgame_players[row].shots_hit = 0;
 			g_postgame_players[row].head_hits = 0;
-			long *total_count = &g_postgame_players[row].count;
-			long *total_value = &g_postgame_players[row].value;
-			long *total_value2 = &g_postgame_players[row].head_hits;
+			long *shots_fired = &g_postgame_players[row].shots_fired;
+			long *shots_hit = &g_postgame_players[row].shots_hit;
+			long *headshots = &g_postgame_players[row].head_hits;
 			/* the shots fired (4), the shots that hit (5) and the headshots (6) over the kinds of damage 5
 			   to 38 */
 			for (long statistic = 5; statistic < 39; statistic++)
 			{
-				*total_count += game_results_get_player_category_statistic(player, 4, statistic);
-				*total_value += game_results_get_player_category_statistic(player, 5, statistic);
-				*total_value2 += game_results_get_player_category_statistic(player, 6, statistic);
+				*shots_fired += game_results_get_player_category_statistic(player, 4, statistic);
+				*shots_hit += game_results_get_player_category_statistic(player, 5, statistic);
+				*headshots += game_results_get_player_category_statistic(player, 6, statistic);
 			}
 		}
 	}
@@ -751,7 +741,7 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 		{
 			short index;
 
-			if (voice_port_flag0_only(player))
+			if (voice_player_can_talk(player))
 			{
 				index = !voice_player_is_speaking(player);
 			}
@@ -806,13 +796,13 @@ c_postgame_statistics_list::c_postgame_statistics_list(bool value8a0, long count
 
 /* No item counts as focused while the selection is disabled. */
 // @retail 0x233e97
-bool c_postgame_statistics_list::v21(c_ui_widget *item)
+bool c_postgame_statistics_list::focus_is_on_item(c_ui_widget *item)
 {
 	bool result = false;
 
 	if (selection_disabled == result)
 	{
-		result = c_ui_item_list::v21(item);
+		result = c_ui_item_list::focus_is_on_item(item);
 	}
 	return result;
 }
@@ -839,9 +829,9 @@ c_postgame_combat_totals_list::c_postgame_combat_totals_list(bool value8a0, word
 
 /* A player can always be selected here, because the selection chooses whose kills the list shows. */
 // @retail 0x23469d
-c_postgame_versus_list::c_postgame_versus_list(bool value8ac, word user_flags) :
+c_postgame_versus_list::c_postgame_versus_list(bool is_lobby_review, word user_flags) :
 	c_postgame_statistics_list(false, g_postgame_player_count, 0, user_flags),
-	is_saved_film(value8ac)
+	is_lobby_review(is_lobby_review)
 {
 }
 
@@ -880,20 +870,20 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 	}
 	if (index >= 0 && index < g_postgame_player_count && !(g_postgame_players[index].id.c & 3))
 	{
-		s_name_request request;
-		s_message message;
+		s_target_player_selection request;
+		s_screen_parameters message;
 
 		message.field_c = 0;
 		memset(&request, 0, sizeof(request));
 		request.type = 1;
 		request.id = g_postgame_players[index].id;
-		unicode_string_to_ascii(g_postgame_players[index].name, request.name, 16);
-		request.name[15] = 0;
+		unicode_string_to_ascii(g_postgame_players[index].name, request.player.gamertag, 16);
+		request.player.gamertag[15] = 0;
 		window_manager_set_target_player(&request, 1);
 		if (request.id.b | request.id.a)
 		{
 			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_postgame_player);
-			message.callback(&message);
+			message.load(&message);
 		}
 	}
 }
@@ -902,7 +892,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 // @retail 0x2346c8
 void c_postgame_versus_list::handle_item(s_controller_reference **controller, long *item)
 {
-	if (!is_saved_film)
+	if (!is_lobby_review)
 	{
 		c_postgame_statistics_list::handle_item(controller, item);
 	}
@@ -962,8 +952,8 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {
 	c_ui_widget *header = item->find_child(10, 0, false);
 	c_ui_widget *name = header->find_child(6, 0, false);
-	c_ui_widget *title = header->find_child(6, 1, false);
-	c_ui_widget *team = header->find_child(6, 4, false);
+	c_ui_widget *standing_label = header->find_child(6, 1, false);
+	c_ui_widget *score_label = header->find_child(6, 4, false);
 	c_ui_widget *score1_text = header->find_child(6, 2, false);
 	c_ui_widget *score2_text = header->find_child(6, 3, false);
 
@@ -972,13 +962,13 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 	{
 		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
 	}
-	if (title)
+	if (standing_label)
 	{
-		title->widget_get_text_buffer()->set_text(g_postgame_players[row].standing_text);
+		standing_label->widget_get_text_buffer()->set_text(g_postgame_players[row].standing_text);
 	}
-	if (team)
+	if (score_label)
 	{
-		team->widget_get_text_buffer()->set_text(g_postgame_players[row].team_name);
+		score_label->widget_get_text_buffer()->set_text(g_postgame_players[row].score_text);
 	}
 	if (score1_text && score2_text)
 	{
@@ -1119,12 +1109,12 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	}
 	if (killed)
 	{
-		unicode_string_format(text, (const word *)L"%d", g_postgame_players[column].values[row]);
+		unicode_string_format(text, (const word *)L"%d", g_postgame_players[column].kills_against_player[row]);
 		killed->widget_get_text_buffer()->set_text(text);
 	}
 	if (killed_by)
 	{
-		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].values[column]);
+		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills_against_player[column]);
 		killed_by->widget_get_text_buffer()->set_text(text);
 	}
 }
@@ -1217,12 +1207,12 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 	}
 	if (score)
 	{
-		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].value);
+		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].shots_hit);
 		score->widget_get_text_buffer()->set_text(text.text);
 	}
 	if (total)
 	{
-		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].count);
+		unicode_string_format(text.text, (const word *)L"%d", g_postgame_players[row].shots_fired);
 		total->widget_get_text_buffer()->set_text(text.text);
 	}
 	if (percent)
@@ -1231,9 +1221,9 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 
 		percent_text[0] = 0;
 		percentage = 0;
-		if (g_postgame_players[row].count > 0)
+		if (g_postgame_players[row].shots_fired > 0)
 		{
-			percentage = (long)((real)g_postgame_players[row].value * 100.0f / (real)g_postgame_players[row].count);
+			percentage = (long)((real)g_postgame_players[row].shots_hit * 100.0f / (real)g_postgame_players[row].shots_fired);
 		}
 		text.load((c_widget *)get_screen(), 0x11000759);
 		unicode_string_format(percent_text, text.text, percentage);
@@ -1247,43 +1237,43 @@ void c_postgame_accuracy_list::fill_row(c_ui_widget *item, long row)
 }
 
 // @retail 0x2337e9
-c_postgame_team_standings_tab::c_postgame_team_standings_tab(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_team_standings_tab::c_postgame_team_standings_tab(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(user_flags)
 {
 }
 
 // @retail 0x233892
-c_postgame_player_scores_tab::c_postgame_player_scores_tab(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_player_scores_tab::c_postgame_player_scores_tab(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
 // @retail 0x233a41
-c_postgame_combat_totals_tab::c_postgame_combat_totals_tab(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_combat_totals_tab::c_postgame_combat_totals_tab(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
 // @retail 0x233b44
-c_postgame_versus_tab::c_postgame_versus_tab(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_versus_tab::c_postgame_versus_tab(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
 // @retail 0x233bf8
-c_postgame_medals_tab::c_postgame_medals_tab(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_medals_tab::c_postgame_medals_tab(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
 
 // @retail 0x233cac
-c_postgame_accuracy_tab::c_postgame_accuracy_tab(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_accuracy_tab::c_postgame_accuracy_tab(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	list(screen_id == 0xb9, user_flags)
 {
 }
@@ -1292,40 +1282,40 @@ c_postgame_accuracy_tab::c_postgame_accuracy_tab(long screen_id, long a, long b,
 // @retail 0x233ce9 deleting c_postgame_team_standings_tab
 
 // @retail 0x232d43
-bool c_postgame_team_standings_tab::v10(s_widget_event *event)
+bool c_postgame_team_standings_tab::handle_event(s_widget_event *event)
 {
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
-bool c_postgame_player_scores_tab::v10(s_widget_event *event)
+bool c_postgame_player_scores_tab::handle_event(s_widget_event *event)
 {
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
-bool c_postgame_combat_totals_tab::v10(s_widget_event *event)
+bool c_postgame_combat_totals_tab::handle_event(s_widget_event *event)
 {
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
-bool c_postgame_versus_tab::v10(s_widget_event *event)
+bool c_postgame_versus_tab::handle_event(s_widget_event *event)
 {
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
-bool c_postgame_medals_tab::v10(s_widget_event *event)
+bool c_postgame_medals_tab::handle_event(s_widget_event *event)
 {
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
-bool c_postgame_accuracy_tab::v10(s_widget_event *event)
+bool c_postgame_accuracy_tab::handle_event(s_widget_event *event)
 {
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
 /* Fills an item of the list with its row, only while the list's tab is the one that shows. The voice icon
    hides when the lobby opened the screen. */
 // @retail 0x233ea9
-void c_postgame_statistics_list::v20(c_ui_widget *item, long unused)
+void c_postgame_statistics_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	c_ui_screen *tab = (c_ui_screen *)parent;
 	c_postgame_statistics_screen *screen = (c_postgame_statistics_screen *)parent->parent->parent;
@@ -1340,7 +1330,7 @@ void c_postgame_statistics_list::v20(c_ui_widget *item, long unused)
 				fill_row(item, row);
 				if (!row_kind)
 				{
-					if (screen->is_saved_film)
+					if (screen->is_lobby_review)
 					{
 						player_list_item_hide_voice_icon(item);
 					}
@@ -1363,20 +1353,20 @@ __forceinline short postgame_random_range(short lower, short upper)
 }
 
 // @retail 0x2331a2
-c_postgame_statistics_screen::c_postgame_statistics_screen(long screen_id, long a, long b, word user_flags) :
-	c_ui_screen(screen_id, a, b, user_flags),
+c_postgame_statistics_screen::c_postgame_statistics_screen(long screen_id, long channel, long window_slot, word user_flags) :
+	c_ui_screen(screen_id, channel, window_slot, user_flags),
 	tab_bar(user_flags),
-	tab1(screen_id, a, b, user_flags),
-	tab2(screen_id, a, b, user_flags),
-	tab3(screen_id, a, b, user_flags),
-	tab4(screen_id, a, b, user_flags),
-	tab5(screen_id, a, b, user_flags),
-	tab6(screen_id, a, b, user_flags),
-	is_saved_film(false),
+	tab1(screen_id, channel, window_slot, user_flags),
+	tab2(screen_id, channel, window_slot, user_flags),
+	tab3(screen_id, channel, window_slot, user_flags),
+	tab4(screen_id, channel, window_slot, user_flags),
+	tab5(screen_id, channel, window_slot, user_flags),
+	tab6(screen_id, channel, window_slot, user_flags),
+	is_lobby_review(false),
 	start_time(0),
 	value5ef8(postgame_random_range(0, 15000))
 {
-	is_saved_film = screen_id == 0xb9;
+	is_lobby_review = screen_id == 0xb9;
 }
 
 // @retail 0x2332bc destructor c_postgame_statistics_screen
@@ -1386,7 +1376,7 @@ c_postgame_statistics_screen::c_postgame_statistics_screen(long screen_id, long 
 // @retail 0x23334f
 c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters)
 {
-	c_postgame_statistics_screen *screen = new c_postgame_statistics_screen(0x10, parameters->a, parameters->b, parameters->user_flags);
+	c_postgame_statistics_screen *screen = new c_postgame_statistics_screen(0x10, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -1399,9 +1389,9 @@ c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *paramet
 // Creates the statistics screen that the lobby opens for the last game, without voice icons and online
 // actions.
 // @retail 0x233395
-c_ui_screen *__stdcall postgame_film_statistics_screen_load(s_screen_parameters *parameters)
+c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parameters *parameters)
 {
-	c_postgame_statistics_screen *screen = new c_postgame_statistics_screen(0xb9, parameters->a, parameters->b, parameters->user_flags);
+	c_postgame_statistics_screen *screen = new c_postgame_statistics_screen(0xb9, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	if (screen)
 	{
@@ -1419,28 +1409,28 @@ screen_load_proc c_postgame_statistics_screen::get_load_proc()
 
 /* Gives all six tabs a chance to prepare before the window gives the statistics screen focus. */
 // @retail 0x2333dd
-void c_postgame_statistics_screen::v17()
+void c_postgame_statistics_screen::before_load()
 {
 	c_ui_screen *tab;
 
 	tab = &tab1;
-	tab->v17();
+	tab->before_load();
 	tab = &tab2;
-	tab->v17();
+	tab->before_load();
 	tab = &tab3;
-	tab->v17();
+	tab->before_load();
 	tab = &tab4;
-	tab->v17();
+	tab->before_load();
 	tab = &tab5;
-	tab->v17();
+	tab->before_load();
 	tab = &tab6;
-	tab->v17();
+	tab->before_load();
 }
 
 /* Builds the tabs with their lists. The team standings show first, or the player scores in a game without
    teams, where the first tab is hidden. */
 // @retail 0x233423
-void c_postgame_statistics_screen::v18(void *parameters)
+void c_postgame_statistics_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -1465,32 +1455,32 @@ void c_postgame_statistics_screen::v18(void *parameters)
 	tab_bar.add_child(&tab5);
 	tab_bar.add_child(&tab6);
 	build(&layout);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	tab = &tab1;
-	tab->v18(0);
+	tab->load(0);
 	tab = &tab2;
-	tab->v18(0);
+	tab->load(0);
 	tab = &tab3;
-	tab->v18(0);
+	tab->load(0);
 	tab = &tab4;
-	tab->v18(0);
+	tab->load(0);
 	tab = &tab5;
-	tab->v18(0);
+	tab->load(0);
 	tab = &tab6;
-	tab->v18(0);
+	tab->load(0);
 	start_time = network_clock_now();
 	if (tab1.parent)
 	{
 		if (g_postgame_team_count > 0)
 		{
 			tab = &tab1;
-			tab->v7(&tab1.list);
+			tab->focus_first_child(&tab1.list);
 			tab_bar.focused = tab;
 		}
 		else
 		{
 			tab = &tab2;
-			tab->v7(&tab2.list);
+			tab->focus_first_child(&tab2.list);
 			tab_bar.focused = tab;
 			tab1.is_visible = false;
 		}
@@ -1505,11 +1495,11 @@ void c_postgame_statistics_screen::v18(void *parameters)
    pair unless the lobby is offline or in campaign. All other cases use the second pair. In each pair,
    nonleaders viewing the end of a match get the first prompt and everyone else gets the second. */
 // @retail 0x2335b7
-void c_postgame_statistics_screen::v3()
+void c_postgame_statistics_screen::update_tree()
 {
 	if (tab_bar.focused)
 	{
-		bool can_leave = !network_session_manager_is_leader() && !is_saved_film;
+		bool can_leave = !network_session_manager_is_leader() && !is_lobby_review;
 		long index = 0;
 		c_ui_widget *text = 0;
 		long string_ids[4] = { 0x1d000764, 0x16000763, 0xd000766, 0x6000765 };
@@ -1557,7 +1547,7 @@ void c_postgame_statistics_screen::v3()
 			text->is_visible = g_postgame_player_count <= 0;
 		}
 	}
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 // @retail 0x233786
@@ -1573,17 +1563,17 @@ bool __stdcall postgame_on_leave_confirmed(long controller_index)
 bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 {
 	bool result = false;
-	bool leaving = network_session_manager_is_leader();
+	bool is_leader = network_session_manager_is_leader();
 
 	switch (event->param)
 	{
 	case 1:
 	case 13:
-		if (is_saved_film)
+		if (is_lobby_review)
 		{
 			start_animation(3);
 		}
-		else if (leaving)
+		else if (is_leader)
 		{
 			session_party_return_to_lobby();
 		}
@@ -1598,21 +1588,20 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 }
 
 // @retail 0x2336ef
-bool c_postgame_statistics_screen::v10(s_widget_event *event)
+bool c_postgame_statistics_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
 		handle_back(event);
 	}
-	return c_ui_screen::v10(event);
+	return c_ui_screen::handle_event(event);
 }
 
-/* Draws the background: black for two seconds after the screen opens, then fading out over two more. The
-   screen that the lobby opened has none. */
+/* Outside lobby review, a black overlay covers the widgets for two seconds and fades over the next two. */
 // @retail 0x23370e
-void c_postgame_statistics_screen::v23(void *window)
+void c_postgame_statistics_screen::after_render(void *window)
 {
-	if (!is_saved_film)
+	if (!is_lobby_review)
 	{
 		long elapsed = network_clock_elapsed(start_time);
 		dword color;

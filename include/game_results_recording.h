@@ -6,13 +6,13 @@
 
 #include "base_definitions.h"
 
-struct s_input_vector;
+struct s_game_results_appearance;
 
 /* Gets the team of a player from the final results, or -1. */
 long __fastcall game_results_get_player_team(long index);
 
 /* Copies the model, colors and emblem of a player from the final results, or clears them. */
-void __fastcall game_results_get_player_appearance(long index, s_input_vector *out);
+void __fastcall game_results_get_player_appearance(long index, s_game_results_appearance *out);
 
 /* Gets the matchmaking level of a player from the final results, or -1. */
 long __fastcall game_results_get_player_level(long index);

@@ -38,14 +38,14 @@ union s_online_presence
 
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source);
 
-struct s_presence_name_cache;
+struct s_clan_name_cache;
 
 /* Reads the first clan as soon as the task is running or has succeeded, then tries the next queued user. A
    failed task or an empty list leaves a cached answer with an empty name and a clan id of zero. */
-void __fastcall presence_name_cache_update(s_presence_name_cache *cache);
+void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
 
 /* Returns true for a cached answer, even one with no clan. */
-bool __stdcall presence_name_cache_find_team(
+bool __stdcall clan_name_cache_find_team(
 	void *cache, long allow_stale, unsigned __int64 *user_id, void *name, unsigned __int64 *team_id);
 
 /* Starts the task (type 33) that watches the presence of other users for a controller, or returns NONE. */

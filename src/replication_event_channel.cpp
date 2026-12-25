@@ -68,14 +68,14 @@ long c_replication_event_channel::v1(long observers, long max_count, void *entri
 			next = node->next;
 			if (count >= max_count)
 				break;
-			dword mask = 1 << player;
+			dword mask = 1 << view_index;
 			if ((node->active_mask & mask) != 0 && (node->done_mask & mask) == 0)
 			{
 				if (node->timeout != NONE && replication_node_get_age(node) >= node->timeout)
 				{
 					pending--;
 					s_replication_event_queue *current_owner = owner;
-					node->active_mask &= ~(1 << player);
+					node->active_mask &= ~(1 << view_index);
 					if (node->active_mask == 0)
 					{
 						current_owner->manager->v3(node);
@@ -212,7 +212,7 @@ void c_replication_event_channel::v3(s_replication_event_node *node, long entity
 				link->node = node;
 				pending--;
 				in_flight_event_count++;
-				node->done_mask |= 1 << player;
+				node->done_mask |= 1 << view_index;
 			}
 			else
 			{
@@ -335,7 +335,7 @@ void c_replication_event_channel::settle_packet_events(long key, bool flag)
 	{
 		s_replication_event_node *node = current->node;
 		s_replication_packet_event_link *next = current->next;
-		node->done_mask &= ~(1 << player);
+		node->done_mask &= ~(1 << view_index);
 		in_flight_event_count--;
 		if (!flag)
 			pending++;
@@ -343,7 +343,7 @@ void c_replication_event_channel::settle_packet_events(long key, bool flag)
 		{
 			delivered_event_count++;
 			s_replication_event_queue *current_owner = owner;
-			node->active_mask &= ~(1 << player);
+			node->active_mask &= ~(1 << view_index);
 			if (node->active_mask == 0)
 			{
 				current_owner->manager->v3(node);

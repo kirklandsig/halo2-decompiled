@@ -12,9 +12,9 @@ void __fastcall hud_nav_points_initialize();
 /* An existing target keeps its slot when its type or height changes. A new target takes the last free slot
    and is ignored if all four slots are full. */
 void __fastcall hud_nav_set_player_waypoint(
-	long player_index, short type, short team, long object_index, real value);
+	long player_index, short type, short target_type, long target_index, real vertical_offset);
 
-void __fastcall hud_nav_remove_player_waypoint(long player_index, short team, long object_index);
+void __fastcall hud_nav_remove_player_waypoint(long player_index, short target_type, long target_index);
 
 /* While the player has a unit, the HUD checks sight lines from its head to each target at the scripted
    height. A missing object or one with a depleted body frees its slot. */

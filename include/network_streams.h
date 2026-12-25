@@ -1,4 +1,4 @@
-/* A connection uses the reliable stream to track packet delivery and the unreliable stream
+/* A connection uses the acknowledgement stream to track packet delivery and the message stream
    to carry message fragments. Both keep recent sequence numbers in ring buffers. */
 
 #ifndef NETWORK_STREAMS_H
@@ -45,7 +45,7 @@ struct s_stream_fragment
 
 /* A packet's size is in bytes and its send time and elapsed time are in milliseconds.
    The distance records how far ahead of the last processed sequence this packet was at send time. */
-struct s_reliable_message
+struct s_sent_packet
 {
 	long time;
 	long size;
@@ -71,8 +71,8 @@ public:
 	virtual void v7(long identifier, bool delivered) {}
 };
 
-/* The original virtual table for the unreliable stream is at 0x450db8. */
-class c_network_unreliable_stream : public c_network_stream
+/* The original virtual table for the message stream is at 0x450db8. */
+class c_network_message_stream : public c_network_stream
 {
 public:
 	virtual bool v1(long *reason);
@@ -94,8 +94,8 @@ public:
 	long m_fragment_bytes;
 };
 
-/* The original virtual table for the reliable stream is at 0x450dd8. */
-class c_network_reliable_stream : public c_network_stream
+/* The original virtual table for the acknowledgement stream is at 0x450dd8. */
+class c_network_acknowledgement_stream : public c_network_stream
 {
 public:
 	virtual bool v4(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
@@ -121,7 +121,7 @@ public:
 	long m_next_sequence;
 	long m_bytes;
 	word m_acknowledgements[0x80];
-	s_reliable_message m_messages[0x80];
+	s_sent_packet m_messages[0x80];
 	long m_last_sequence;
 	long last_ack_sent;
 	long peer_window_base;
@@ -138,34 +138,34 @@ public:
 };
 
 CHECK_SIZE(s_sequence_window, 0x1c);
-CHECK_SIZE(c_network_unreliable_stream, 0x2850);
-CHECK_SIZE(c_network_reliable_stream, 0x97c);
-CHECK_LAYOUT(offsetof(c_network_reliable_stream, m_message_window) == 0x28 &&
-	offsetof(c_network_reliable_stream, m_next_sequence) == 0x44 &&
-	offsetof(c_network_reliable_stream, m_bytes) == 0x48 &&
-	offsetof(c_network_reliable_stream, m_last_sequence) == 0x94c &&
-	offsetof(c_network_reliable_stream, m_round_trip_minimum) == 0x968);
+CHECK_SIZE(c_network_message_stream, 0x2850);
+CHECK_SIZE(c_network_acknowledgement_stream, 0x97c);
+CHECK_LAYOUT(offsetof(c_network_acknowledgement_stream, m_message_window) == 0x28 &&
+	offsetof(c_network_acknowledgement_stream, m_next_sequence) == 0x44 &&
+	offsetof(c_network_acknowledgement_stream, m_bytes) == 0x48 &&
+	offsetof(c_network_acknowledgement_stream, m_last_sequence) == 0x94c &&
+	offsetof(c_network_acknowledgement_stream, m_round_trip_minimum) == 0x968);
 
 struct s_network_stream_header;
 
 /* Reset releases both the outgoing queue and any fragments waiting for the rest of a message. */
-void __fastcall unreliable_stream_reset(s_network_stream_header *header);
+void __fastcall message_stream_reset(s_network_stream_header *header);
 
 /* The low eight bits of the scaled clock seed the send window. The receive window stays invalid until a
    packet from the peer establishes its starting sequence. */
-void __fastcall reliable_stream_reset(s_network_stream_header *header);
+void __fastcall acknowledgement_stream_reset(s_network_stream_header *header);
 
-void __fastcall reliable_stream_set_message_size(c_network_reliable_stream *stream, long sequence, long size);
+void __fastcall acknowledgement_stream_set_message_size(c_network_acknowledgement_stream *stream, long sequence, long size);
 
 /* A lost packet can retire on a late acknowledgement or once its age reaches the current timeout plus the
    extra retention time. Forced retirement skips the wait but still requires the connection to have
    processed the packet. */
-bool __stdcall reliable_stream_retire_oldest(
-	c_network_reliable_stream *stream, bool force, long *type, long *sequence);
+bool __stdcall acknowledgement_stream_retire_oldest(
+	c_network_acknowledgement_stream *stream, bool force, long *type, long *sequence);
 
 /* Wait for every fragment through the first end marker before removing any from the window. An incomplete
    message returns false. A bad checksum, header or payload also sets the stream error. */
-bool __stdcall unreliable_stream_read_message(
+bool __stdcall message_stream_read_message(
 	s_network_stream_header *header, long *message_type, long *message_size, void *message_data);
 
 #endif

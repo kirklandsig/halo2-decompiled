@@ -148,12 +148,12 @@ c_ui_widget::~c_ui_widget()
 
 // Steps the animations of the widget and everything in it to the current time.
 // @retail 0x22e391
-void c_ui_widget::v3()
+void c_ui_widget::update_tree()
 {
 	update(g_window_manager_time_ms);
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
-		widget->v3();
+		widget->update_tree();
 	}
 }
 
@@ -383,7 +383,7 @@ void c_ui_widget::delete_children()
 // @retail 0x22e89c
 void c_ui_widget::set_animation(s_ui_transition_state *definition)
 {
-	long time = g_window_manager.m20;
+	long time = g_window_manager.time_milliseconds;
 	long direction;
 
 	animation.type = definition->type;
@@ -470,13 +470,13 @@ bool c_ui_widget::has_screen()
 
 /* Tells whether the focus of the widget's window is on this widget or on one inside it. */
 // @retail 0x22ed7a
-bool c_ui_widget::is_in_window()
+bool c_ui_widget::has_focus_in_subtree()
 {
 	bool result = false;
 
 	if (has_screen())
 	{
-		for (c_ui_widget *widget = window_manager_get_focused_widget(v11(), v12()); widget; widget = widget->parent)
+		for (c_ui_widget *widget = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot()); widget; widget = widget->parent)
 		{
 			if (this == widget)
 			{
@@ -488,64 +488,63 @@ bool c_ui_widget::is_in_window()
 	return result;
 }
 
-/* Gives the focus of the widget's window to the widget (and calls its v13), or takes it away and gives it to
-   the parent. Every widget that had the focus, itself or inside it, and has lost it is told by its v14. */
+/* Focus moves to this widget or back to its parent, and each widget that loses focus receives on_focus_lost. */
 // @retail 0x22ecb4
-void c_ui_widget::function_22ecb4_2(bool focus)
+void c_ui_widget::set_focus(bool focus)
 {
 	c_ui_widget *previous;
 
 	if (focus)
 	{
-		previous = window_manager_get_focused_widget(v11(), v12());
-		window_manager_set_focused_widget(v11(), v12(), (c_ui_screen *)this);
-		v13();
+		previous = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
+		window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), (c_ui_screen *)this);
+		on_focus();
 	}
 	else
 	{
-		if (!is_in_window())
+		if (!has_focus_in_subtree())
 		{
 			return;
 		}
-		previous = window_manager_get_focused_widget(v11(), v12());
+		previous = window_manager_get_focused_widget(get_screen_channel(), get_screen_window_slot());
 		if (parent)
 		{
-			window_manager_set_focused_widget(v11(), v12(), (c_ui_screen *)parent);
+			window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), (c_ui_screen *)parent);
 		}
 		else
 		{
-			window_manager_set_focused_widget(v11(), v12(), 0);
+			window_manager_set_focused_widget(get_screen_channel(), get_screen_window_slot(), 0);
 		}
 	}
 	while (previous)
 	{
-		if (previous->is_in_window())
+		if (previous->has_focus_in_subtree())
 		{
 			break;
 		}
-		previous->v14();
+		previous->on_focus_lost();
 		previous = previous->parent;
 	}
 }
 
 // Gives the widget and everything in it new IDs.
 // @retail 0x22e315
-void c_ui_widget::v1()
+void c_ui_widget::initialize()
 {
 	unique_id = new_widget_id();
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
-		widget->v1();
+		widget->initialize();
 	}
 }
 
 // Lets everything in the widget release what it holds, such as the records of a list.
 // @retail 0x22e335
-void c_ui_widget::v2()
+void c_ui_widget::dispose()
 {
 	for (c_ui_widget *widget = child; widget; widget = widget->next)
 	{
-		widget->v2();
+		widget->dispose();
 	}
 }
 
@@ -678,14 +677,14 @@ void c_ui_widget::remove_child(c_ui_widget *widget)
 
 // An event that the widget does not handle goes up to its parent.
 // @retail 0x22ec73
-bool c_ui_widget::v10(s_widget_event *event)
+bool c_ui_widget::handle_event(s_widget_event *event)
 {
 	c_ui_widget *widget = parent;
 	bool result = false;
 
 	if (widget)
 	{
-		result = widget->v10(event);
+		result = widget->handle_event(event);
 	}
 	return result;
 }
@@ -704,14 +703,14 @@ c_ui_widget *c_ui_widget::find_bitmap(long index)
 
 // Finds a group of widgets (type 10). The model widgets have type 7.
 // @retail 0x22ee37
-c_ui_widget *c_ui_widget::find_model(short index)
+c_ui_widget *c_ui_widget::find_group(short index)
 {
 	return find_child(10, index, false);
 }
 
 // Shows or hides a child, if the widget has it.
 // @retail 0x22ee47
-void c_ui_widget::set_child_value6e(long type, short index, bool value)
+void c_ui_widget::set_child_visible(long type, short index, bool value)
 {
 	c_ui_widget *widget = find_child(type, index, false);
 
@@ -756,20 +755,20 @@ void c_ui_widget::set_user_flags(short flags)
 
 /* Finds a widget inside this one that has the focus in one of the five windows of its channel. */
 // @retail 0x22eeb5
-c_ui_screen *c_ui_widget::find_window_screen()
+c_ui_screen *c_ui_widget::find_focused_descendant()
 {
 	c_ui_screen *result = 0;
 
 	for (long index = 0; index < 5; index++)
 	{
-		c_ui_screen *screen = window_manager_get_focused_widget(v11(), index);
-		if (screen)
+		c_ui_screen *focused_widget = window_manager_get_focused_widget(get_screen_channel(), index);
+		if (focused_widget)
 		{
-			for (c_ui_widget *widget = ((c_ui_widget *)screen)->parent; widget; widget = widget->parent)
+			for (c_ui_widget *widget = ((c_ui_widget *)focused_widget)->parent; widget; widget = widget->parent)
 			{
 				if (this == widget)
 				{
-					result = screen;
+					result = focused_widget;
 					goto done;
 				}
 			}
@@ -816,7 +815,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		else
 		{
 			animation->transition_options = 1;
-			animation->duration = v6();
+			animation->duration = get_intro_delay();
 		}
 		animation->offset.z = 0.0f;
 		animation->offset.y = 0.0f;
@@ -835,7 +834,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			short direction = (count ? (count >= 0 ? 1 : -1) : 0) >= 0 ? 1 : -1;
 
 			animation->direction = direction;
-			animation->end_time = g_window_manager.m20;
+			animation->end_time = g_window_manager.time_milliseconds;
 			animation->cycle_time = value;
 			animation->keyframe_count = frames;
 			animation->target = (long)keys;
@@ -846,7 +845,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 			/* The list skin supplies idle animation 0 for an item with focus and 2 otherwise. */
 			c_ui_item_list *list = (c_ui_item_list *)parent;
 			s_widget_animation_definition *definition =
-				(s_widget_animation_definition *)list->get_item_animation(is_in_window() ? 0 : 2);
+				(s_widget_animation_definition *)list->get_item_animation(has_focus_in_subtree() ? 0 : 2);
 
 			animation->target = definition->a.target;
 			animation->keyframe_count = definition->a.frames;
@@ -920,7 +919,7 @@ void c_ui_widget::start_animation(long type)
 	build_animation(&animation, animation_index, type);
 	if (this->type == 2)
 	{
-		v5((s_widget_event *)&animation);
+		set_subtree_animation((s_widget_event *)&animation);
 	}
 	else
 	{
@@ -934,7 +933,7 @@ void c_ui_widget::start_animation(long type)
 
 // Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed.
 // @retail 0x22e3b4
-bool c_ui_widget::v16()
+bool c_ui_widget::can_render()
 {
 	return value6d && is_visible && animation.end_time <= g_window_manager_time_ms;
 }
@@ -949,7 +948,7 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 
 	for (i = 0; i < count; i++)
 	{
-		c_ui_widget *child = widget->find_model((short)i);
+		c_ui_widget *child = widget->find_group((short)i);
 
 		if (child)
 		{
@@ -959,7 +958,7 @@ void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long
 	}
 	for (i = *count_reference; i < 0x10; i++)
 	{
-		widget->set_child_value6e(10, (short)i, false);
+		widget->set_child_visible(10, (short)i, false);
 	}
 }
 
@@ -1132,7 +1131,7 @@ c_long_label_widget::c_long_label_widget(long controller_index) :
 }
 
 // @retail 0x253aee
-long c_label_widget_base::v6()
+long c_label_widget_base::get_intro_delay()
 {
 	return animation_delay_time;
 }
@@ -1174,18 +1173,18 @@ c_long_label_widget::c_long_label_widget(word user_flags) :
 // Makes a screen without panes yet, for the window with channel a and index b. The screen itself starts with
 // ID 0, and its delegate lets a list pick the pane to show.
 // @retail 0x22f5ca
-c_ui_screen::c_ui_screen(long screen_id, long a, long b, word user_flags) :
+c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word user_flags) :
 	c_ui_widget(0, user_flags),
 	screen_id(screen_id),
-	a(a),
-	b(b),
+	channel(channel),
+	window_slot(window_slot),
 	next_widget_id(NONE),
 	title((word)0),
 	subtitle((word)0),
 	current_pane_index(NONE),
 	is_loaded(false),
 	first_pane_index(0),
-	ignores_overlying_windows(false),
+	ignores_underlying_windows(false),
 	delegate(this, &c_ui_screen::select_pane)
 {
 	type = 0;
@@ -1237,23 +1236,23 @@ c_ui_list_entry::c_ui_list_entry() :
 // A press (5) of A (0) or start (12) on an item of a list runs the item's own handlers, plays the sound of a
 // press and then lets the list handle the event too.
 // @retail 0x24ac05
-bool c_ui_list_entry::v10(s_widget_event *event)
+bool c_ui_list_entry::handle_event(s_widget_event *event)
 {
 	if (parent->type == 1 && event->type == 5 && (event->param == 0 || event->param == 12))
 	{
 		delegate_broadcast_argument((s_item_list *)&activation_handlers, (long)&event);
 		ui_play_sound(1);
-		parent->v10(event);
+		parent->handle_event(event);
 		return true;
 	}
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
 // An item without a record is not drawn.
 // @retail 0x24ac57
-bool c_ui_list_entry::v16()
+bool c_ui_list_entry::can_render()
 {
-	if (v17() && c_ui_widget::v16())
+	if (v17() && c_ui_widget::can_render())
 	{
 		return true;
 	}
@@ -1297,7 +1296,7 @@ PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)
 	{
 		short frame;
 
-		if (list->v21(item))
+		if (list->focus_is_on_item(item))
 		{
 			frame = 0;
 		}
@@ -1317,14 +1316,14 @@ PRIVATE void list_item_update_bitmaps(c_ui_list_entry *item)
 
 // Lets the list fill in the item for its record, then updates it.
 // @retail 0x24abe0
-void c_ui_list_entry::v3()
+void c_ui_list_entry::update_tree()
 {
 	c_ui_item_list *list = (c_ui_item_list *)parent;
 	long skin_index = list->get_skin_index();
 
-	list->v20(this, skin_index);
+	list->bind_item_row(this, skin_index);
 	list_item_update_bitmaps(this);
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 // @retail 0x24ae28
@@ -1339,7 +1338,7 @@ PRIVATE void widget_delegates_invoke(s_list_head *list)
 // An item that gets the focus starts the first item animation of the list's skin, unless it is opening or
 // closing, and runs its focus handlers.
 // @retail 0x24ac80
-void c_ui_list_entry::v13()
+void c_ui_list_entry::on_focus()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
@@ -1361,7 +1360,7 @@ void c_ui_list_entry::v13()
 		animation.offset.y = 0.0f;
 		animation.offset.x = 0.0f;
 		animation.scale = 1.0f;
-		v5((s_widget_event *)&animation);
+		set_subtree_animation((s_widget_event *)&animation);
 	}
 	widget_delegates_invoke(&focus_handlers);
 }
@@ -1370,7 +1369,7 @@ void c_ui_list_entry::v13()
 // animation on the item. The first item gets an empty animation instead if the current time is
 // within one millisecond after its animation's end_time.
 // @retail 0x24ad0b
-void c_ui_list_entry::v14()
+void c_ui_list_entry::on_focus_lost()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
@@ -1386,7 +1385,7 @@ void c_ui_list_entry::v14()
 				animation.type = 4;
 				animation.direction = 1;
 				animation.loop_mode = 0;
-				v5((s_widget_event *)&animation);
+				set_subtree_animation((s_widget_event *)&animation);
 			}
 			else
 			{
@@ -1408,7 +1407,7 @@ void c_ui_list_entry::v14()
 				animation.offset.y = 0.0f;
 				animation.offset.x = 0.0f;
 				animation.scale = 1.0f;
-				v5((s_widget_event *)&animation);
+				set_subtree_animation((s_widget_event *)&animation);
 			}
 		}
 	}
@@ -1634,7 +1633,7 @@ void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle)
 // Draws the text in the text's color times the widget's, moved by the split screen offset. With the third
 // debug display flag it draws the widget's definition index and a green outline instead.
 // @retail 0x2538f5
-void c_label_widget_base::v4(long screen_rect_address)
+void c_label_widget_base::render(long screen_rect_address)
 {
     short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
     real alpha = animation.scale;

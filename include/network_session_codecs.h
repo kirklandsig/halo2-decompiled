@@ -8,11 +8,10 @@
 struct s_network_address_and_port;
 struct s_bitstream;
 struct s_player_appearance;
-struct s_session_message_values;
+struct s_session_description_payload;
 struct s_message_identities;
 struct s_message_identity;
 struct s_member_quality_collection;
-struct s_session_description_payload;
 class c_network_game_session;
 struct s_matchmaking_ratings;
 
@@ -47,7 +46,7 @@ byte __fastcall player_properties_decode(s_bitstream *stream, void *destination)
 
 /* A probe supplies the reply size in bytes. An empty or truncated reply fails the search check. */
 bool __fastcall matchmaking_session_decode_buffer(
-	const byte *data, long size, s_session_message_values *values);
+	const byte *data, long size, s_session_description_payload *values);
 
 /* A party shares a clan only if it has players and every player has the same nonzero clan ID. The two
    optional flags report missing IDs and conflicting IDs independently. */

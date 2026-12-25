@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
-#include "object_types_21_1.h"
+#include "unit_player_and_surface_entities.h"
 #include "bitstream.h"
 #include "flags_writer.h"
 #include <math.h>
@@ -35,39 +35,13 @@
    12        the direction the unit wants to aim in
    13        the weapons the unit wants to hold: the number of the choice and a slot for each hand
    14 to 17  what is in each of the four weapon slots: the definition and the objective number (0 to 8 or -1)
-   18 to 21  the rounds and the heat of the weapon in each slot
+   18 to 21  the rounds and the battery use of the weapon in each slot
    22        the grenades: a count for each of the two types
-   23        the camouflage; the third byte of grenade_counts tells whether it is on */
-struct s_unit_entity_update
-{
-    byte field_0[0xc];
-    vector3f forward;
-    byte field_18[0x90-0x18];
-    short controlling_player_index;
-    short actor_slot_index;
-    long vehicle_entity_index;
-    short seat_index;
-    byte field_9a[2];
-    vector3f desired_aim_direction;
-    short weapon_set_identifier;
-    char desired_primary_slot;
-    char desired_secondary_slot;
-    struct s_unit_entity_update_weapon
-    {
-        long definition_index;
-        short objective_index;
-        short loaded_round_count;
-        short reserve_round_count;
-        byte field_a[2];
-        real heat;
-    } weapons[4];
-    byte grenade_counts[4];
-    real camouflage_strength;
-    real camouflage_fade_rate;
-};
+   23        camouflage activity, strength and fade rate */
+#include "simulation_objects.h"
 
 // After the shared object comparison, checks quantized aim and allows differences below one step
-// for weapon heat (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
+// for weapon battery use (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
 // Clears these fields in both states even on a mismatch. Other unit fields stay intact.
 // @retail 0x9eac0
 bool c_unit_type::v16(long first_state, long second_state, long unused)
@@ -80,9 +54,9 @@ bool c_unit_type::v16(long first_state, long second_state, long unused)
     long slot_index = 0;
     do
     {
-        result = result && fabs(second_update->weapons[slot_index].heat - first_update->weapons[slot_index].heat) < 0.007936508394777775f;
-        second_update->weapons[slot_index].heat = 0.0f;
-        first_update->weapons[slot_index].heat = 0.0f;
+        result = result && fabs(second_update->weapons[slot_index].battery_used_fraction - first_update->weapons[slot_index].battery_used_fraction) < 0.007936508394777775f;
+        second_update->weapons[slot_index].battery_used_fraction = 0.0f;
+        first_update->weapons[slot_index].battery_used_fraction = 0.0f;
         ++slot_index;
     } while (slot_index < 4);
     result = result && fabs(second_update->camouflage_strength - first_update->camouflage_strength) < 0.016129031777381897f;
@@ -307,7 +281,7 @@ bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long s
         {
             update->weapons[slot_index].loaded_round_count = (short)bitstream_read_number(stream, 8);
             update->weapons[slot_index].reserve_round_count = (short)bitstream_read_number(stream, 11);
-            update->weapons[slot_index].heat = unit_update_dequantize_real(bitstream_read_number(stream, 7), 126, 0.0f, 1.0f);
+            update->weapons[slot_index].battery_used_fraction = unit_update_dequantize_real(bitstream_read_number(stream, 7), 126, 0.0f, 1.0f);
             *flags |= 1 << (slot_index + 18);
         }
         ++slot_index;
@@ -338,7 +312,7 @@ bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long s
         if (next_position <= capacity)
             bit = (stream->data[next_position / 8] & (1 << (next_position % 8))) != 0;
         stream->bit_position = next_position + 1;
-        update->grenade_counts[2] = bit;
+        update->has_active_camouflage = bit;
         update->camouflage_strength = unit_update_dequantize_real(bitstream_read_number(stream, 6), 62, 0.0f, 1.0f);
         update->camouflage_fade_rate = unit_update_dequantize_real(bitstream_read_number(stream, 6), 62, 0.0f, 1.0f);
         *flags |= 0x800000;
@@ -457,7 +431,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
                 {
                     unit_update_write_checked(stream, round_counts[0], 8);
                     unit_update_write_checked(stream, round_counts[1], 11);
-                    stream_write_scaled_real(stream, update->weapons[slot_index].heat, 126.0f, 7);
+                    stream_write_scaled_real(stream, update->weapons[slot_index].battery_used_fraction, 126.0f, 7);
                 }
                 flags_writer_end(&writer);
                 ++slot_index;
@@ -467,7 +441,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
             flags_writer_end(&writer);
             if (flags_writer_begin(&writer, 23, "active-camo-exists"))
             {
-                stream_append_bit(stream, update->grenade_counts[2] != 0);
+                stream_append_bit(stream, update->has_active_camouflage != 0);
                 stream_write_scaled_real(stream, update->camouflage_strength, 62.0f, 6);
                 stream_write_scaled_real(stream, update->camouflage_fade_rate, 62.0f, 6);
             }
@@ -540,7 +514,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
     dword definition_flag;
     do
     {
-        s_unit_entity_update::s_unit_entity_update_weapon const *weapon = &update->weapons[slot_index];
+        s_unit_entity_update_weapon const *weapon = &update->weapons[slot_index];
         definition_flag = update_flags & (1 << (slot_index + 14));
         if (definition_flag)
         {
@@ -549,9 +523,9 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
             if (weapon_definition_index == NONE || cache_tag_get_in_group(0x77656170, weapon_definition_index))
                 unit_replace_slot_weapon(object_index, slot_index, weapon->definition_index, weapon->objective_index, (dword const *)&update->weapon_set_identifier);
         }
-        // A weapon type update also reapplies ammunition and heat even without a weapon state update.
+        // A weapon type update also reapplies ammunition and battery use even without a weapon state update.
         if ((update_flags & (1 << (slot_index + 14))) || (update_flags & (1 << (slot_index + 18))))
-            unit_update_weapon_ammunition(object_index, weapon->loaded_round_count, weapon->reserve_round_count, weapon->heat, slot_index);
+            unit_update_weapon_ammunition(object_index, weapon->loaded_round_count, weapon->reserve_round_count, weapon->battery_used_fraction, slot_index);
         ++slot_index;
     } while ((dword)slot_index < 4);
     if (update_flags & 0x400000)
@@ -568,7 +542,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
     {
         byte *unit = unit_update_get_object(object_index);
         *(real *)(unit + 0x2b0) = update->camouflage_strength;
-        if (update->grenade_counts[2])
+        if (update->has_active_camouflage)
         {
             byte *camouflaged_unit = unit_update_get_object(object_index);
             *(dword *)(camouflaged_unit + 0x134) |= 8;

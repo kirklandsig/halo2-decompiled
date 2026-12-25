@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Gets the action that the simulation applies for a player on a tick of a network game. */
 
+#include "simulation_control.h"
 #include "base_definitions.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "replication_entity_channel.h"
@@ -26,23 +27,6 @@ struct s_simulation_controller
 	byte field_26[2];
 	long state_time;
 	s_player_action action;
-};
-
-struct s_object_relevance_result
-{
- real first;
- real second;
- long object_index;
- long identifier;
-};
-struct s_weapon_activity_result
-{
- byte unknown00[0x18];
- bool active[2][2];
- bool update_relevance;
- byte unknown1d[3];
- s_object_relevance_result relevance;
- bool consumed[2];
 };
 
 static inline bool controller_world_is_authority(c_simulation_world_state *world)
@@ -73,7 +57,7 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
    {
     long control_index = controller->player_index;
     s_weapon_activity_result activity;
-    if (source->take_data18(control_index, (s_dword34 *)&activity))
+    if (source->take_received_control(control_index, (s_dword34 *)&activity))
     {
      s_player_action action;
      simulation_control_to_player_action(&activity, &action);

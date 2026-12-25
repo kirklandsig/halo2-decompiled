@@ -61,7 +61,7 @@ short __fastcall unit_grenades_left_of_type(long unit_index, short grenade_type)
 short __fastcall unit_get_selected_grenade_type(long unit_index);
 
 /* Forgets a removed player that the host had assigned to the unit; object_index is the player's index. */
-void __stdcall unit_on_player_removed(long unit_index, long object_index);
+void __stdcall unit_on_player_removed(long unit_index, long player_index);
 
 bool __fastcall unit_is_airborne(long unit_index);
 void __fastcall attached_unit_iterator_begin(long object_index, s_unit_child_iterator *iterator);
@@ -107,10 +107,10 @@ bool __fastcall unit_is_charging_weapon(long unit_index);
 short __fastcall unit_cycle_magnification(long unit_index, short value);
 
 /* Opens the vehicle for a rider of the seat (request 0x17), if the seat asks for it (bit 15). */
-void __fastcall vehicle_seat_request_opening(long unit_index, long seat_index, bool a, bool b);
+void __fastcall vehicle_seat_request_opening(long unit_index, long seat_index, bool finish_immediately, bool should_hold_animation);
 
 /* Closes the vehicle after a rider of the seat (request 0x18), if the seat asks for it (bit 15). */
-void __stdcall vehicle_seat_request_closing(long unit_index, long seat_index, bool a, bool b);
+void __stdcall vehicle_seat_request_closing(long unit_index, long seat_index, bool finish_immediately, bool should_hold_animation);
 
 /* How hard the unit flinches from its recent shield damage (a) and body damage (b): 0 not at all, 1
    softly, 2 hard. */
@@ -130,7 +130,7 @@ void __fastcall unit_describe_held_weapons(long unit_index, s_unit_weapon_hands 
 
 /* Throws out the rider of the seat that the unit's boarding seat leads to (request 0x20). Always returns
    false. */
-bool __stdcall unit_eject_boarded_occupant(long unit_index, bool a, bool b);
+bool __stdcall unit_eject_boarded_occupant(long unit_index, bool request_death, bool eject_immediately);
 
 /* Puts away the weapon in one of the unit's hands (0 or 1); true if the unit began to. */
 bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool flag);

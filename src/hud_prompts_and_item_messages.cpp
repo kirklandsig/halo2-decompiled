@@ -37,31 +37,29 @@
 #include "cutscene_state.h"
 #include "biped_airborne.h"
 
-/* In the record from weapon_get_status, age holds heat and total_rounds holds the magazine count.
-   The last three fields hold the first magazine's loaded rounds, capacity and reserve. */
+/* The counts after magazine_count describe the first magazine. */
 struct s_weapon_rounds_status_view
 {
 	byte unknown00[4];
-	real age;
+	real battery_used_fraction;
 	byte unknown08[0x24 - 0x08];
-	short total_rounds;
+	short magazine_count;
 	byte unknown26[2];
-	short loaded_rounds;
-	short magazines;
-	short charge;
+	short loaded_round_count;
+	short magazine_capacity;
+	short reserve_round_count;
 };
 
-// Full heat counts as depletion. Only the first magazine matters for ammunition.
-// It must have nonzero capacity and no rounds loaded or in reserve to count as depleted.
+// Depletion means an empty battery or a first magazine with capacity and no rounds loaded or in reserve.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_rounds_status_view const *state)
 {
 	bool depleted = false;
 
-	if (state->total_rounds > 0 && state->magazines != 0 && state->loaded_rounds == 0 && state->charge == 0)
+	if (state->magazine_count > 0 && state->magazine_capacity != 0 && state->loaded_round_count == 0 && state->reserve_round_count == 0)
 		depleted = true;
 
-	if (state->age == 1.0f)
+	if (state->battery_used_fraction == 1.0f)
 		depleted = true;
 
 	return depleted;
@@ -176,10 +174,10 @@ void hud_update_action_prompt(long user_index)
     {
         switch (state)
         {
-        case 4: hud_prompt_set_from_string(user_index, 0x1a0006a6, 1, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
-        case 5: hud_prompt_set_from_string(user_index, 0x1a0006a7, 2, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
-        case 6: hud_prompt_set_from_string(user_index, 0x1a0006a8, 4, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
-        case 7: hud_prompt_set_from_string(user_index, 0x1b0006a9, 8, *(long *)((byte *)g_hud_tag_settings + 0x42c)); break;
+        case 4: hud_prompt_set_from_string(user_index, 0x1a0006a6, 1, g_hud_tag_settings->unknown42c); break;
+        case 5: hud_prompt_set_from_string(user_index, 0x1a0006a7, 2, g_hud_tag_settings->unknown42c); break;
+        case 6: hud_prompt_set_from_string(user_index, 0x1a0006a8, 4, g_hud_tag_settings->unknown42c); break;
+        case 7: hud_prompt_set_from_string(user_index, 0x1b0006a9, 8, g_hud_tag_settings->unknown42c); break;
         }
         return;
     }
@@ -213,12 +211,12 @@ void hud_update_action_prompt(long user_index)
                     long seat_message = *(long *)(seat + 0x18);
                     if (message)
                     {
-                        hud_prompt_set_from_string(user_index, message, (unit->parent_index & 0xffff) + 0x10000, *(long *)((byte *)g_hud_tag_settings + 0x434));
+                        hud_prompt_set_from_string(user_index, message, (unit->parent_index & 0xffff) + 0x10000, g_hud_tag_settings->unknown434);
                         return;
                     }
                     if (seat_message)
                     {
-                        hud_prompt_set_from_string(user_index, seat_message, (unit->parent_index & 0xffff) + 0x8000, *(long *)((byte *)g_hud_tag_settings + 0x434));
+                        hud_prompt_set_from_string(user_index, seat_message, (unit->parent_index & 0xffff) + 0x8000, g_hud_tag_settings->unknown434);
                         return;
                     }
                 }
@@ -243,7 +241,7 @@ void hud_update_action_prompt(long user_index)
                             weapon_get_status(weapon, (s_weapon_status *)status);
                             if (!weapon_status_is_depleted((s_weapon_rounds_status_view *)status))
                             {
-                                hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(weapon) + 0xec), (weapon & 0xffff) + 0x10, *(long *)((byte *)g_hud_tag_settings + 0x434));
+                                hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(weapon) + 0xec), (weapon & 0xffff) + 0x10, g_hud_tag_settings->unknown434);
                                 return;
                             }
                         }
@@ -265,7 +263,7 @@ void hud_update_action_prompt(long user_index)
         {
             long object_index = candidate->object_index;
             hud_prompt_set_from_string(user_index, *(long *)(hud_prompt_get_object_definition(object_index) + 0x21c),
-                (object_index & 0xffff) + 0x1000, *(long *)((byte *)g_hud_tag_settings + 0x42c));
+                (object_index & 0xffff) + 0x1000, g_hud_tag_settings->unknown42c);
         }
         break;
     case 4:
@@ -279,7 +277,7 @@ void hud_update_action_prompt(long user_index)
             long message = 0;
             if (seat >= 0 && seat < *(long *)(definition + 0x1c8))
                 message = *(long *)(*(byte **)(definition + 0x1cc) + seat * 0xb0 + 0x84);
-            hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x800, *(long *)((byte *)g_hud_tag_settings + 0x42c));
+            hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x800, g_hud_tag_settings->unknown42c);
         }
         break;
     case 3:
@@ -288,7 +286,7 @@ void hud_update_action_prompt(long user_index)
             long object_index = candidate->object_index;
             long message = control_get_prompt_text(object_index);
             if (message)
-                hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x400, *(long *)((byte *)g_hud_tag_settings + 0x42c));
+                hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x400, g_hud_tag_settings->unknown42c);
         }
         break;
     // An ally offers the weapon in its primary hand for trade.
@@ -300,7 +298,7 @@ void hud_update_action_prompt(long user_index)
             {
                 long message = *(long *)(hud_prompt_get_object_definition(weapon) + 0xf0);
                 if (message && message != NONE)
-                    hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + 0x4000, *(long *)((byte *)g_hud_tag_settings + 0x42c));
+                    hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + 0x4000, g_hud_tag_settings->unknown42c);
             }
         }
         break;
@@ -334,7 +332,7 @@ void hud_update_action_prompt(long user_index)
                     has_tag = false;
                 }
                 if (has_tag)
-                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x42c);
+                    tag_index = g_hud_tag_settings->unknown42c;
             }
             else
             {
@@ -342,19 +340,19 @@ void hud_update_action_prompt(long user_index)
                 {
                     message = *(long *)(definition + 0xd4);
                     sound += 0x20;
-                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x434);
+                    tag_index = g_hud_tag_settings->unknown434;
                 }
                 else if (flags & 2)
                 {
                     message = *(long *)(definition + 0xd8);
                     sound += 0x40;
-                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x434);
+                    tag_index = g_hud_tag_settings->unknown434;
                 }
                 else
                 {
                     message = *(long *)(definition + 0xdc);
                     sound += 0x80;
-                    tag_index = *(long *)((byte *)g_hud_tag_settings + 0x434);
+                    tag_index = g_hud_tag_settings->unknown434;
                 }
             }
             hud_prompt_set_from_string(user_index, message, sound, tag_index);

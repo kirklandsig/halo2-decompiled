@@ -145,7 +145,7 @@ long __stdcall zlib_pack_buffer(unsigned char *destination, long *destination_si
 #define c_havok_array_service() c_havok_array_service
 #define c_havok_immovable_body_filter() c_havok_immovable_body_filter
 #define c_simulation_event_dispatcher() c_simulation_event_dispatcher
-#define c_entry_table() c_entry_table
+#define c_simulation_entity_database() c_simulation_entity_database
 #endif
 
 /* The assembly replacements in runtime/reciprocal_blocks.h preserve

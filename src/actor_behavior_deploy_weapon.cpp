@@ -338,7 +338,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 						{
 							if (seat_index != NONE && unit_seat_find_seated_child(vehicle_index, seat_index) == NONE)
 							{
-								long request_unit = actor->unit_index;
+								long player_hint_get_unit = actor->unit_index;
 								s_unit_request action;
 
 								action.vehicle_entry.object_index = vehicle_index;
@@ -346,7 +346,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 								action.vehicle_entry.seat_index = seat_index;
 								action.vehicle_entry.skips_entry_animation = false;
 								action.vehicle_entry.forces_seat_entry = false;
-								unit_request_dispatch(request_unit, &action);
+								unit_request_dispatch(player_hint_get_unit, &action);
 							}
 							break;
 						}

@@ -109,7 +109,7 @@ struct s_player_census
 {
 	byte unknown00[4];
 	bool all_without_units;
-	bool any_available;
+	bool any_player_dead;
 };
 
 /* the view entries of g_player_control_globals (0x94 bytes from +0x14) */
@@ -155,7 +155,7 @@ struct s_interaction_biped_view
 	byte unknown00[0x10a];
 	word unknown10a_0 : 1;
 	word unknown10a_1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unknown10a_3 : 1;
 	word unknown10a_4 : 1;
 	word unknown10a_5 : 1;
@@ -177,7 +177,7 @@ void player_interaction_consider_biped(long object_index, long player_index, s_t
 	s_tail_player *player = tail_player_get(*player_reference);
 	s_interaction_biped_view *object = (s_interaction_biped_view *)tail_object_get(g_object_headers, object_index);
 	byte type = ((s_tail_object_header *)g_object_headers->data)[player->unit_index & 0xffff].type;
-	if (((1 << type) & 1) && !TEST_FIELD_BIT(object->is_body_depleted))
+	if (((1 << type) & 1) && !TEST_FIELD_BIT(object->body_depleted))
 	{
 		if (game_is_team_hostile((short)*((char *)player + 0xc0), object->team))
 			*(long *)((byte *)*best_reference + 8) = biped_choose_melee_target(player->unit_index, object_index, *(long *)((byte *)*best_reference + 8));
@@ -334,7 +334,7 @@ void players_update_dead_flags(void)
 	s_tail_player *player;
 
 	census->all_without_units = true;
-	census->any_available = false;
+	census->any_player_dead = false;
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	while ((player = (s_tail_player *)data_iterator_next_inlined(&iterator)) != 0)
@@ -349,7 +349,7 @@ void players_update_dead_flags(void)
 		}
 		else
 		{
-			census->any_available = true;
+			census->any_player_dead = true;
 		}
 	}
 }
@@ -423,17 +423,17 @@ s_tail_traits *player_get_saved_loadout(long player_index)
 }
 
 /* a weapon and its tag as weapon_save_loadout_state reads them */
-struct s_tail_unit
+struct s_loadout_weapon
 {
 	long definition_index;
 	byte unknown04[0x184 - 4];
-	real heat;
+	real battery_used_fraction;
 	byte unknown188[0x22a - 0x188];
 	short rounds_unloaded;
 	short rounds_loaded;
 };
 
-struct s_tail_seat
+struct s_loadout_barrel
 {
 	byte unknown00[0x88];
 	byte damage_kind;
@@ -443,24 +443,24 @@ struct s_tail_seat
 	long damage_effect_index;
 };
 
-struct s_tail_unit_definition
+struct s_loadout_weapon_definition
 {
 	byte unknown00[0x1fc];
 	byte melee_damage_kind;
 	byte unknown1fd[0x2c0 - 0x1fd];
 	long magazine_count;
 	byte unknown2c4[0x2d0 - 0x2c4];
-	long seat_count;
-	s_tail_seat *seats;
+	long barrel_count;
+	s_loadout_barrel *barrels;
 };
 
-struct s_tail_seat_definition
+struct s_loadout_projectile_definition
 {
 	byte unknown00[0x128];
 	byte damage_kind;
 };
 
-struct s_tail_unit_state
+struct s_saved_weapon_state
 {
 	short weapon_kind;
 	short rounds_unloaded;
@@ -468,27 +468,27 @@ struct s_tail_unit_state
 	short charge_percent;
 };
 
-// Saves the first magazine's rounds and the percentage of charge left, rounded from (1 - heat) * 100.
+// Saves the first magazine's rounds and the percentage of charge left, rounded from (1 - battery_used_fraction) * 100.
 // The first barrel's projectile supplies the damage kind, or the barrel does if it has only a damage
 // effect. A missing or zero kind falls back to melee damage for weapon_create_from_loadout.
 // @retail 0x152580
-void weapon_save_loadout_state(long unit_index, s_tail_unit_state *state)
+void weapon_save_loadout_state(long weapon_index, s_saved_weapon_state *state)
 {
-	s_tail_unit *unit = (s_tail_unit *)((s_tail_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
-	s_tail_unit_definition *definition = (s_tail_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
+	s_loadout_weapon *weapon = (s_loadout_weapon *)((s_tail_object_header *)g_object_headers->data)[weapon_index & 0xffff].object;
+	s_loadout_weapon_definition *definition = (s_loadout_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 	long value = 0;
 
-	if (definition->seat_count > 0)
+	if (definition->barrel_count > 0)
 	{
-		s_tail_seat *seat = definition->seats;
+		s_loadout_barrel *barrel = definition->barrels;
 
-		if (seat->munition_tag_index != NONE)
+		if (barrel->munition_tag_index != NONE)
 		{
-			value = ((s_tail_seat_definition *)g_tag_instances[seat->munition_tag_index & 0xffff].bytes)->damage_kind;
+			value = ((s_loadout_projectile_definition *)g_tag_instances[barrel->munition_tag_index & 0xffff].bytes)->damage_kind;
 		}
-		else if (seat->damage_effect_index != NONE)
+		else if (barrel->damage_effect_index != NONE)
 		{
-			value = seat->damage_kind;
+			value = barrel->damage_kind;
 		}
 	}
 	if (!value)
@@ -496,11 +496,11 @@ void weapon_save_loadout_state(long unit_index, s_tail_unit_state *state)
 		value = definition->melee_damage_kind;
 	}
 	state->weapon_kind = (short)value;
-	state->charge_percent = (short)real_to_long((1.0f - unit->heat) * 100.0f);
+	state->charge_percent = (short)real_to_long((1.0f - weapon->battery_used_fraction) * 100.0f);
 	if (definition->magazine_count > 0)
 	{
-		state->rounds_unloaded = unit->rounds_unloaded;
-		state->rounds_loaded = unit->rounds_loaded;
+		state->rounds_unloaded = weapon->rounds_unloaded;
+		state->rounds_loaded = weapon->rounds_loaded;
 	}
 }
 
@@ -725,7 +725,7 @@ struct s_player_removed_unit
 	byte unknown00[0x10a];
 	word flags;
 	byte unknown10c[0x2a8 - 0x10c];
-	long player_index;
+	long replicated_player_index;
 };
 
 /* the counts of players and the users, controllers and machines in g_local_player_assignments */
@@ -773,8 +773,8 @@ void player_leave_game(long player_index)
 		state.iterator.object_index = NONE;
 		while ((state.unit = (s_player_removed_unit *)object_advance_walk(&state.iterator)) != 0)
 		{
-			if (state.unit->player_index == *player_reference)
-				state.unit->player_index = NONE;
+			if (state.unit->replicated_player_index == *player_reference)
+				state.unit->replicated_player_index = NONE;
 		}
 	}
 	player_set_unit(*player_reference, NONE);
@@ -819,10 +819,10 @@ struct s_player_target_unit
 	byte unknown40[0x10a - 0x40];
 	word flag0 : 1;
 	word flag1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x248 - 0x10c];
-	long parent_index;
+	long driver_index;
 	byte unknown24c[0x348 - 0x24c];
 	word flag348_0 : 1;
 	word flag348_1 : 1;
@@ -844,7 +844,7 @@ static __forceinline void player_object_target_candidate_evaluate(long object_in
 	s_target_candidate *const *best_reference = &best;
 	s_tail_player *player = tail_player_get(*player_reference);
 	s_player_target_unit *object = (s_player_target_unit *)tail_object_get(g_object_headers, object_index);
-	if (!TEST_FIELD_BIT(object->is_body_depleted))
+	if (!TEST_FIELD_BIT(object->body_depleted))
 	{
 		if (!vehicle_is_overturned(object_index))
 		{
@@ -873,7 +873,7 @@ static __forceinline void player_object_target_candidate_evaluate(long object_in
 		else if (player->unit_index != NONE)
 		{
 			s_player_target_unit *unit = (s_player_target_unit *)tail_object_get(g_object_headers, player->unit_index);
-			if (!TEST_FIELD_BIT(object->is_flipping) && object->parent_index == NONE)
+			if (!TEST_FIELD_BIT(object->is_flipping) && object->driver_index == NONE)
 			{
 				vector3f delta;
 				vector3d_from_points3d(&unit->position, &object->position, &delta);
@@ -910,8 +910,8 @@ struct s_tail_transfer_unit
 	byte unknown00[0x1fc];
 	short seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
-	char primary_slot;
-	char secondary_slot;
+	char current_weapon_index;
+	char secondary_weapon_index;
 	byte unknown214[4];
 	long weapons[4];
 	long weapon_times[4];
@@ -923,7 +923,7 @@ struct s_tail_transfer_traits
 {
 	bool valid;
 	byte unknown01;
-	s_tail_unit_state weapons[3];
+	s_saved_weapon_state weapons[3];
 	byte grenades[2];
 };
 
@@ -987,7 +987,7 @@ void players_save_loadouts(s_tail_transfer_options *options)
 				else
 				{
 					primary = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
-					secondary = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->next_weapon_index);
+					secondary = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index);
 					other = unit_find_unused_weapon(unit_index);
 				}
 				if (primary != NONE)
@@ -1017,7 +1017,7 @@ struct s_player_pickup_unit
 	byte unknown00[0x14];
 	long parent_index;
 	byte unknown18[0x212 - 0x18];
-	char held_slots[2];
+	char weapon_slots[2];
 	byte unknown214[2];
 	char pending_slots[2];
 	long weapons[4];
@@ -1048,7 +1048,7 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	long count = 0;
 	for (long hand = 0; hand < 2; hand++)
 	{
-		held[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->held_slots[hand]);
+		held[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->weapon_slots[hand]);
 		pending[hand] = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->pending_slots[hand]);
 		if (held[hand] != NONE && (bool)((player_weapon_flags(g_tag_instances, held[hand]) >> 3) & 1))
 		{
@@ -1135,8 +1135,9 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 	bool result = false;
 	if (player->unit_index != NONE)
 	{
+		/* Hand 0 is the primary right hand and hand 1 is the left, so !primary selects the hand. */
 		long hand = !primary;
-		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->held_slots[hand]) != NONE)
+		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->weapon_slots[hand]) != NONE)
 		{
 			if (g_current_game_options->mode == 4)
 			{
@@ -1182,7 +1183,7 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	if (player->unit_index != NONE)
 	{
 		long hand = !primary;
-		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->held_slots[hand]);
+		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_object_headers, player->unit_index))->weapon_slots[hand]);
 		bool modes[4];
 		if (weapon_index != NONE && unit_get_weapon_pickup_options(player->unit_index, weapon_index, modes) && modes[hand])
 		{
@@ -1509,7 +1510,6 @@ struct s_tag_iterator
 {
     long unknown00, unknown04, datum_index, next_index, group_tag;
 };
-struct s_saved_weapon_state { short kind, rounds, total, depleted; };
 
 // Uses the first weapon tag whose first barrel or melee damage matches the saved kind, then restores
 // rounds and charge. An empty slot (kind zero) returns NONE without setting failed. A missing tag or
@@ -1520,7 +1520,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
     long const *owner_reference = &owner_index;
     bool *const *failed_reference = &failed;
     long result = NONE;
-    if (state->kind != 0)
+    if (state->weapon_kind != 0)
     {
         s_tag_iterator iterator;
         iterator.next_index = 0;
@@ -1531,15 +1531,15 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
             byte *definition = g_tag_instances[tag & 0xffff].bytes;
             if (*(long *)(definition + 0x2d0) > 0)
             {
-                byte *seat = *(byte **)(definition + 0x2d4);
-                long ammunition = *(long *)(seat + 0x90);
-                if (ammunition != NONE)
+                byte *barrel = *(byte **)(definition + 0x2d4);
+                long projectile_index = *(long *)(barrel + 0x90);
+                if (projectile_index != NONE)
                 {
-                    if (state->kind == (short)g_tag_instances[ammunition & 0xffff].bytes[0x128]) break;
+                    if (state->weapon_kind == (short)g_tag_instances[projectile_index & 0xffff].bytes[0x128]) break;
                 }
-                else if (*(long *)(seat + 0x98) != NONE && state->kind == (short)seat[0x88]) break;
+                else if (*(long *)(barrel + 0x98) != NONE && state->weapon_kind == (short)barrel[0x88]) break;
             }
-            if (state->kind == (short)definition[0x1fc]) break;
+            if (state->weapon_kind == (short)definition[0x1fc]) break;
         }
         if (tag != NONE)
         {
@@ -1552,14 +1552,14 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
                 byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
                 if (*(long *)(definition + 0x2c0) > 0)
                 {
-                    *(short *)((byte *)object + 0x22c) = state->total;
-                    *(short *)((byte *)object + 0x22a) = state->rounds;
+                    *(short *)((byte *)object + 0x22c) = state->rounds_loaded;
+                    *(short *)((byte *)object + 0x22a) = state->rounds_unloaded;
                 }
-                *(real *)((byte *)object + 0x184) = 1.0f - (real)state->depleted * 0.01f;
+                *(real *)((byte *)object + 0x184) = 1.0f - (real)state->charge_percent * 0.01f;
             }
             else **failed_reference = true;
         }
-        else if (state->kind != 0) **failed_reference = true;
+        else if (state->weapon_kind != 0) **failed_reference = true;
     }
     return result;
 }
@@ -1576,17 +1576,17 @@ struct s_level_movement { real i; real j; };
 void player_align_facing_to_movement(long player_index, vector3f const *forward, vector3f const *movement,
     vector3f *new_forward, vector3f *new_movement)
 {
-    vector3f const *const *local_41f0cc_2 = &forward;
+    vector3f const *const *forward_reference = &forward;
     vector3f *const *new_forward_reference = &new_forward;
     vector3f *const *new_movement_reference = &new_movement;
     s_tail_player *player = tail_player_get(player_index);
-    vector3f facing = *(*local_41f0cc_2);
+    vector3f facing = *(*forward_reference);
     s_level_movement xy = *(s_level_movement const *)movement;
     if (player_is_walking(player_index))
     {
         byte *unit = (byte *)tail_object_get(g_object_headers, player->unit_index);
         s_horizontal_axes axes;
-        vector3f_get_level_forward_and_left(*local_41f0cc_2, (vector3f const *)(unit + 0x70), &axes);
+        vector3f_get_level_forward_and_left(*forward_reference, (vector3f const *)(unit + 0x70), &axes);
         vector3f const *axis_forward = &axes.forward;
         vector3f const *axis_left = &axes.left;
         real move_i = movement->i;
@@ -1598,7 +1598,7 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
         world.i += axis_left->i * move_j;
         world.j += axis_left->j * move_j;
         world.k += axis_left->k * move_j;
-        unit_snap_facing_to_axis(&world, *local_41f0cc_2, (vector3f const *)(unit + 0x70), false, &facing, NULL);
+        unit_snap_facing_to_axis(&world, *forward_reference, (vector3f const *)(unit + 0x70), false, &facing, NULL);
         vector3f_get_level_forward_and_left(&facing, (vector3f const *)(unit + 0x70), &axes);
         xy.i = axes.forward.j * world.j + axes.forward.k * world.k + axes.forward.i * world.i;
         xy.j = axes.left.k * world.k + axes.left.j * world.j + axes.left.i * world.i;

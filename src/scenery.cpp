@@ -134,7 +134,7 @@ struct s_bsp_locations
 	s_bsp_location_entry *entries;
 };
 
-s_structure_bsp_globals *g_level_baked_lighting;
+s_lightmap_tag_view *g_level_baked_lighting;
 
 #define SCENERY_GET(index) (((s_scenery_header *)g_object_headers->data)[(index) & 0xffff].scenery)
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)

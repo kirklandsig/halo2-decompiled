@@ -9,73 +9,7 @@
 #include "network_session_codecs.h"
 #include "layout_checks.h"
 
-/* The first 64 bits of each message identify the session. */
-struct s_message_header
-{
-	byte data[8];
-};
-
-/* Each 0x104-byte record in players describes a member machine. A missing previous index
-   marks an addition. A missing new index marks a removal. */
-struct s_message_player
-{
-	short previous_member_index;
-	short new_member_index;
-	byte data[0x24];
-	byte has_property_update;
-	byte has_valid_properties;
-	byte unknown2a[2];
-	byte has_names;
-	word name[16];
-	word description[32];
-	byte has_map_status;
-	long map_load_status;
-	long map_load_percent;
-	byte has_network_quality;
-	dword downstream_bandwidth;
-	dword estimated_bandwidth;
-	long address_translation_mode;
-	long reachable_member_mask;
-	long minimum_latency;
-	long average_latency;
-	long maximum_latency;
-	byte has_hopper_map_status;
-	long values[4][4];
-	byte has_round_status;
-	long cell;
-};
-CHECK_SIZE(s_message_player, 0x104);
-
-/* Each 0x140-byte record in entries changes one player. Kind 0 removes the player, kind 1
-   adds the player to a local slot and kind 2 updates an existing player. */
-struct s_message_entry
-{
-	short player_index;
-	short kind;
-	byte point[0xc];
-	short member_index;
-	short local_user_index;
-	byte flag;
-	byte unknown15[3];
-	long controller_index;
-	byte properties[2][0x90];  /* Requested properties come first, then assigned properties. */
-	dword value;
-};
-CHECK_SIZE(s_message_entry, 0x140);
-
-struct s_message_membership_update
-{
-	s_message_header header;
-	long update_version;
-	long base_version;
-	short player_count;
-	short entry_count;
-	s_message_player players[32];
-	s_message_entry entries[32];
-	byte flag;
-	long leader_index;
-};
-CHECK_SIZE(s_message_membership_update, 0x489c);
+#include "network_membership_update.h"
 
 struct s_message_peer_properties
 {
@@ -110,7 +44,7 @@ struct s_message_player_add
 {
 	s_message_header header;
 	long index;
-	byte point[0xc];
+	byte user_identity[0xc];
 	long controller_index;
 	byte properties[0x90];
 	dword value;
@@ -121,7 +55,7 @@ struct s_message_player_refuse
 {
 	s_message_header header;
 	long index;
-	byte point[0xc];
+	byte user_identity[0xc];
 };
 CHECK_SIZE(s_message_player_refuse, 0x18);
 
@@ -145,7 +79,7 @@ CHECK_SIZE(s_message_player_properties, 0xa4);
 /* The host sends a full roster when base_version is NONE. Otherwise it sends only changes
    since that version. A member can move to a new index without a change to its properties. */
 // @retail 0xadef0
-void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_message_membership_update *message)
+void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_membership_update *message)
 {
 	long i;
 	bitstream_write_buffer(stream, message, 0x40);
@@ -157,43 +91,43 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		stream_write_bit(stream, false);
 		bitstream_write_number(stream, message->base_version, 0x20);
 	}
-	stream_write_checked(stream, message->player_count, 5);
-	stream_write_checked(stream, message->entry_count, 5);
-	for (i = 0; i < message->player_count; i++)
+	stream_write_checked(stream, message->member_change_count, 5);
+	stream_write_checked(stream, message->player_change_count, 5);
+	for (i = 0; i < message->member_change_count; i++)
 	{
-		s_message_player *player = &message->players[i];
-		if (player->previous_member_index == NONE)
+		s_membership_member_change *member_change = &message->member_changes[i];
+		if (member_change->previous_member_index == NONE)
 			stream_write_bit(stream, false);
 		else
 		{
 			stream_write_bit(stream, true);
-			stream_write_checked(stream, player->previous_member_index, 4);
+			stream_write_checked(stream, member_change->previous_member_index, 4);
 		}
-		if (player->new_member_index == NONE)
+		if (member_change->new_member_index == NONE)
 			stream_write_bit(stream, false);
 		else
 		{
 			stream_write_bit(stream, true);
-			stream_write_checked(stream, player->new_member_index, 4);
+			stream_write_checked(stream, member_change->new_member_index, 4);
 		}
-		bitstream_write_buffer(stream, player->data, 0x120);
-		stream_write_bit(stream, TEST_FIELD_BIT(player->has_property_update));
-		if (player->has_property_update)
+		bitstream_write_buffer(stream, member_change->machine_identity, 0x120);
+		stream_write_bit(stream, TEST_FIELD_BIT(member_change->has_property_update_byte));
+		if (member_change->has_property_update_byte)
 		{
-			stream_write_bit(stream, TEST_FIELD_BIT(player->has_valid_properties));
-			stream_write_bit(stream, TEST_FIELD_BIT(player->has_names));
-			if (player->has_names)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->has_valid_properties_byte));
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_names));
+			if (member_change->properties.has_names)
 			{
 				long j;
 				word *words;
-				for (j = 0, words = player->name; j < 16; j++, words++)
+				for (j = 0, words = member_change->properties.name_words; j < 16; j++, words++)
 				{
 					word value = *words;
 					bitstream_write_number(stream, value, 16);
 					if (value == 0)
 						break;
 				}
-				for (j = 0, words = player->description; j < 32; j++, words++)
+				for (j = 0, words = member_change->properties.description_words; j < 32; j++, words++)
 				{
 					word value = *words;
 					bitstream_write_number(stream, value, 16);
@@ -201,65 +135,65 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 						break;
 				}
 			}
-			stream_write_bit(stream, TEST_FIELD_BIT(player->has_map_status));
-			if (player->has_map_status)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_map_status));
+			if (member_change->properties.has_map_status)
 			{
-				stream_write_checked(stream, player->map_load_status, 3);
-				stream_write_checked(stream, player->map_load_percent, 7);
+				stream_write_checked(stream, member_change->properties.map_load_status, 3);
+				stream_write_checked(stream, member_change->properties.map_load_percent, 7);
 			}
-			stream_write_bit(stream, TEST_FIELD_BIT(player->has_network_quality));
-			if (player->has_network_quality)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_network_quality));
+			if (member_change->properties.has_network_quality)
 			{
-				bitstream_write_buffer(stream, &player->downstream_bandwidth, 0x20);
-				bitstream_write_buffer(stream, &player->estimated_bandwidth, 0x20);
-				stream_write_checked(stream, player->address_translation_mode, 2);
-				stream_write_checked(stream, player->reachable_member_mask, 16);
-				stream_write_checked(stream, player->minimum_latency, 11);
-				stream_write_checked(stream, player->average_latency, 11);
-				stream_write_checked(stream, player->maximum_latency, 11);
+				bitstream_write_buffer(stream, &member_change->properties.downstream_bandwidth_bits, 0x20);
+				bitstream_write_buffer(stream, &member_change->properties.estimated_bandwidth_bits, 0x20);
+				stream_write_checked(stream, member_change->properties.address_translation_mode, 2);
+				stream_write_checked(stream, member_change->properties.member_latency[_reachable_member_mask], 16);
+				stream_write_checked(stream, member_change->properties.member_latency[_minimum_latency], 11);
+				stream_write_checked(stream, member_change->properties.member_latency[_average_latency], 11);
+				stream_write_checked(stream, member_change->properties.member_latency[_maximum_latency], 11);
 			}
-			stream_write_bit(stream, TEST_FIELD_BIT(player->has_hopper_map_status));
-			if (player->has_hopper_map_status)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_hopper_map_status));
+			if (member_change->properties.has_hopper_map_status)
 			{
 				long j;
 				for (j = 0; j < 16; j++)
-					stream_write_checked(stream, player->values[0][j], 2);
+					stream_write_checked(stream, member_change->properties.map_status[0][j], 2);
 			}
-			stream_write_bit(stream, TEST_FIELD_BIT(player->has_round_status));
-			if (player->has_round_status)
-				stream_write_checked(stream, player->cell, 4);
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_round_status));
+			if (member_change->properties.has_round_status)
+				stream_write_checked(stream, member_change->properties.online_round_status, 4);
 		}
 	}
-	for (i = 0; i < message->entry_count; i++)
+	for (i = 0; i < message->player_change_count; i++)
 	{
-		s_message_entry *entry = &message->entries[i];
-		stream_write_checked(stream, entry->player_index, 4);
-		stream_write_checked(stream, entry->kind, 2);
-		if (entry->kind == 1)
+		s_membership_player_change *player_change = &message->player_changes[i];
+		stream_write_checked(stream, player_change->player_index, 4);
+		stream_write_checked(stream, player_change->kind, 2);
+		if (player_change->kind == 1)
 		{
-			bitstream_write_buffer(stream, entry->point, 0x60);
-			stream_write_checked(stream, entry->member_index, 4);
-			stream_write_checked(stream, entry->local_user_index, 2);
+			bitstream_write_buffer(stream, player_change->user_identity, 0x60);
+			stream_write_checked(stream, player_change->member_index, 4);
+			stream_write_checked(stream, player_change->local_user_index, 2);
 		}
-		stream_write_bit(stream, TEST_FIELD_BIT(entry->flag));
-		if (entry->flag)
+		stream_write_bit(stream, TEST_FIELD_BIT(player_change->has_property_update));
+		if (player_change->has_property_update)
 		{
-			stream_write_checked(stream, entry->controller_index, 2);
-			player_properties_encode(stream, entry->properties[0]);
-			player_properties_encode(stream, entry->properties[1]);
-			bitstream_write_number(stream, entry->value, 0x20);
+			stream_write_checked(stream, player_change->controller_index, 2);
+			player_properties_encode(stream, player_change->requested_properties);
+			player_properties_encode(stream, player_change->assigned_properties);
+			bitstream_write_number(stream, player_change->voice_bits, 0x20);
 		}
 	}
 	/* A full roster or a change of leader includes the leader's member index. */
-	stream_write_bit(stream, TEST_FIELD_BIT(message->flag));
-	if (message->flag)
+	stream_write_bit(stream, TEST_FIELD_BIT(message->has_leader_byte));
+	if (message->has_leader_byte)
 		stream_write_checked(stream, message->leader_index, 4);
 }
 
 /* Each member change needs an old or new index. A base version must precede the new version.
    network_session_handle_membership_update also checks that it matches the local roster. */
 // @retail 0xae7f0
-bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, s_message_membership_update *message)
+bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, s_membership_update *message)
 {
 	long i;
 	bool valid = true;
@@ -269,141 +203,147 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		message->base_version = NONE;
 	else
 		message->base_version = bitstream_read_number(stream, 0x20);
-	message->player_count = (short)bitstream_read_number(stream, 5);
-	message->entry_count = (short)bitstream_read_number(stream, 5);
-	if (message->player_count < 0 || message->player_count > 32 || message->entry_count < 0 || message->entry_count > 32)
+	message->member_change_count = (short)bitstream_read_number(stream, 5);
+	message->player_change_count = (short)bitstream_read_number(stream, 5);
+	if (message->member_change_count < 0 || message->member_change_count > 32 || message->player_change_count < 0 || message->player_change_count > 32)
 		valid = false;
 	else
 	{
-		for (i = 0; i < message->player_count; i++)
+		for (i = 0; i < message->member_change_count; i++)
 		{
-			s_message_player *player = &message->players[i];
+			s_membership_member_change *member_change = &message->member_changes[i];
 			if (bitstream_read_flag(stream))
 			{
-				player->previous_member_index = (short)bitstream_read_number(stream, 4);
-				if (valid && player->previous_member_index >= 0 && player->previous_member_index < 16)
+				member_change->previous_member_index = (short)bitstream_read_number(stream, 4);
+				if (valid && member_change->previous_member_index >= 0 && member_change->previous_member_index < 16)
 					valid = true;
 				else
 					valid = false;
 			}
 			else
-				player->previous_member_index = -1;
+				member_change->previous_member_index = -1;
 			if (bitstream_read_flag(stream))
 			{
-				player->new_member_index = (short)bitstream_read_number(stream, 4);
-				if (valid && player->new_member_index >= 0 && player->new_member_index < 16)
+				member_change->new_member_index = (short)bitstream_read_number(stream, 4);
+				if (valid && member_change->new_member_index >= 0 && member_change->new_member_index < 16)
 					valid = true;
 				else
 					valid = false;
 			}
 			else
-				player->new_member_index = -1;
-			if (valid && (player->previous_member_index != -1 || player->new_member_index != -1))
+				member_change->new_member_index = -1;
+			if (valid && (member_change->previous_member_index != -1 || member_change->new_member_index != -1))
 				valid = true;
 			else
 				valid = false;
-			bitstream_read_buffer(stream, player->data, 0x120);
-			player->has_property_update = bitstream_read_flag(stream);
-			if (player->has_property_update)
+			bitstream_read_buffer(stream, member_change->machine_identity, 0x120);
+			member_change->has_property_update_byte = bitstream_read_flag(stream);
+			if (member_change->has_property_update_byte)
 			{
-				player->has_valid_properties = bitstream_read_flag(stream);
-				player->has_names = bitstream_read_flag(stream);
-				if (player->has_names)
+				member_change->has_valid_properties_byte = bitstream_read_flag(stream);
+				member_change->properties.has_names = bitstream_read_flag(stream);
+				if (member_change->properties.has_names)
 				{
-					bitstream_read_wide_string(stream, player->name, 16);
-					bitstream_read_wide_string(stream, player->description, 32);
+					bitstream_read_wide_string(stream, member_change->properties.name_words, 16);
+					bitstream_read_wide_string(stream, member_change->properties.description_words, 32);
 				}
-				player->has_map_status = bitstream_read_flag(stream);
-				if (player->has_map_status)
+				member_change->properties.has_map_status = bitstream_read_flag(stream);
+				if (member_change->properties.has_map_status)
 				{
-					player->map_load_status = bitstream_read_number(stream, 3);
-					player->map_load_percent = bitstream_read_number(stream, 7);
-					if (valid && player->map_load_status >= 0 && player->map_load_status < 5 && player->map_load_percent >= 0 && player->map_load_percent <= 100)
+					member_change->properties.map_load_status = bitstream_read_number(stream, 3);
+					member_change->properties.map_load_percent = bitstream_read_number(stream, 7);
+					if (valid && member_change->properties.map_load_status >= 0 && member_change->properties.map_load_status < 5 && member_change->properties.map_load_percent >= 0 && member_change->properties.map_load_percent <= 100)
 						valid = true;
 					else
 						valid = false;
 				}
-				player->has_network_quality = bitstream_read_flag(stream);
-				if (player->has_network_quality)
+				member_change->properties.has_network_quality = bitstream_read_flag(stream);
+				if (member_change->properties.has_network_quality)
 				{
-					bitstream_read_buffer(stream, &player->downstream_bandwidth, 0x20);
-					bitstream_read_buffer(stream, &player->estimated_bandwidth, 0x20);
-					player->address_translation_mode = bitstream_read_number(stream, 2);
-					player->reachable_member_mask = bitstream_read_number(stream, 16);
-					player->minimum_latency = bitstream_read_number(stream, 11);
-					player->average_latency = bitstream_read_number(stream, 11);
-					player->maximum_latency = bitstream_read_number(stream, 11);
-					if (valid && player->minimum_latency >= 0 && player->minimum_latency <= 2000 && player->average_latency >= 0 && player->average_latency <= 2000 && player->maximum_latency >= 0 && player->maximum_latency <= 2000)
+					bitstream_read_buffer(stream, &member_change->properties.downstream_bandwidth_bits, 0x20);
+					bitstream_read_buffer(stream, &member_change->properties.estimated_bandwidth_bits, 0x20);
+					member_change->properties.address_translation_mode = bitstream_read_number(stream, 2);
+					member_change->properties.member_latency[_reachable_member_mask] = bitstream_read_number(stream, 16);
+					member_change->properties.member_latency[_minimum_latency] = bitstream_read_number(stream, 11);
+					member_change->properties.member_latency[_average_latency] = bitstream_read_number(stream, 11);
+					member_change->properties.member_latency[_maximum_latency] = bitstream_read_number(stream, 11);
+					if (valid &&
+						member_change->properties.member_latency[_minimum_latency] >= 0 &&
+						member_change->properties.member_latency[_minimum_latency] <= 2000 &&
+						member_change->properties.member_latency[_average_latency] >= 0 &&
+						member_change->properties.member_latency[_average_latency] <= 2000 &&
+						member_change->properties.member_latency[_maximum_latency] >= 0 &&
+						member_change->properties.member_latency[_maximum_latency] <= 2000)
 						valid = true;
 					else
 						valid = false;
 				}
-				player->has_hopper_map_status = bitstream_read_flag(stream);
-				if (player->has_hopper_map_status)
+				member_change->properties.has_hopper_map_status = bitstream_read_flag(stream);
+				if (member_change->properties.has_hopper_map_status)
 				{
 					long j;
 					for (j = 0; j < 16; j++)
-						player->values[0][j] = bitstream_read_number(stream, 2);
+						member_change->properties.map_status[0][j] = bitstream_read_number(stream, 2);
 					for (j = 0; j < 4; j++)
 					{
 						long k;
 						for (k = 0; k < 4; k++)
 						{
-							if (valid && player->values[j][k] >= 0 && player->values[j][k] < 4)
+							if (valid && member_change->properties.map_status[j][k] >= 0 && member_change->properties.map_status[j][k] < 4)
 								valid = true;
 							else
 								valid = false;
 						}
 					}
 				}
-				player->has_round_status = stream_read_bit(stream);
-				if (player->has_round_status)
+				member_change->properties.has_round_status = stream_read_bit(stream);
+				if (member_change->properties.has_round_status)
 				{
-					player->cell = bitstream_read_number(stream, 4);
-					if (valid && player->cell >= 0 && player->cell < 9)
+					member_change->properties.online_round_status = bitstream_read_number(stream, 4);
+					if (valid && member_change->properties.online_round_status >= 0 && member_change->properties.online_round_status < 9)
 						valid = true;
 					else
 						valid = false;
 				}
 			}
 		}
-		for (i = 0; i < message->entry_count; i++)
+		for (i = 0; i < message->player_change_count; i++)
 		{
-			s_message_entry *entry = &message->entries[i];
-			entry->player_index = (short)bitstream_read_number(stream, 4);
-			entry->kind = (short)bitstream_read_number(stream, 2);
-			if (valid && entry->player_index >= 0 && entry->player_index < 16 && entry->kind >= 0 && entry->kind < 3)
+			s_membership_player_change *player_change = &message->player_changes[i];
+			player_change->player_index = (short)bitstream_read_number(stream, 4);
+			player_change->kind = (short)bitstream_read_number(stream, 2);
+			if (valid && player_change->player_index >= 0 && player_change->player_index < 16 && player_change->kind >= 0 && player_change->kind < 3)
 				valid = true;
 			else
 				valid = false;
-			if (entry->kind == 1)
+			if (player_change->kind == 1)
 			{
-				bitstream_read_buffer(stream, entry->point, 0x60);
-				entry->member_index = (short)bitstream_read_number(stream, 4);
-				entry->local_user_index = (short)bitstream_read_number(stream, 2);
-				if (valid && entry->member_index >= 0 && entry->member_index < 16 && entry->local_user_index >= 0 && entry->local_user_index < 4)
+				bitstream_read_buffer(stream, player_change->user_identity, 0x60);
+				player_change->member_index = (short)bitstream_read_number(stream, 4);
+				player_change->local_user_index = (short)bitstream_read_number(stream, 2);
+				if (valid && player_change->member_index >= 0 && player_change->member_index < 16 && player_change->local_user_index >= 0 && player_change->local_user_index < 4)
 					valid = true;
 				else
 					valid = false;
 			}
-			entry->flag = stream_read_bit(stream);
-			if (entry->flag)
+			player_change->has_property_update = stream_read_bit(stream);
+			if (player_change->has_property_update)
 			{
-				entry->controller_index = bitstream_read_number(stream, 2);
-				bool ok = valid && entry->controller_index >= 0 && entry->controller_index < 4;
-				byte first = player_properties_decode(stream, entry->properties[0]);
+				player_change->controller_index = bitstream_read_number(stream, 2);
+				bool ok = valid && player_change->controller_index >= 0 && player_change->controller_index < 4;
+				byte first = player_properties_decode(stream, player_change->requested_properties);
 				ok = ok && first;
-				byte second = player_properties_decode(stream, entry->properties[1]);
+				byte second = player_properties_decode(stream, player_change->assigned_properties);
 				valid = ok && second;
-				entry->value = bitstream_read_number(stream, 0x20);
+				player_change->voice_bits = bitstream_read_number(stream, 0x20);
 			}
 		}
 	}
 	bool tail_flag = stream_read_bit(stream);
 	/* The pointer is read again to match the original code. */
-	message = *(s_message_membership_update *volatile *)&message;
-	message->flag = tail_flag;
-	if (message->flag)
+	message = *(s_membership_update *volatile *)&message;
+	message->has_leader_byte = tail_flag;
+	if (message->has_leader_byte)
 		message->leader_index = bitstream_read_number(stream, 4);
 	if (valid && !stream_overflowed(stream) && (message->base_version == NONE || message->base_version < message->update_version))
 		return true;
@@ -512,7 +452,7 @@ void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_messa
 {
 	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->index, 2);
-	bitstream_write_buffer(stream, message->point, 0x60);
+	bitstream_write_buffer(stream, message->user_identity, 0x60);
 	stream_write_checked(stream, message->controller_index, 2);
 	player_properties_encode(stream, message->properties);
 	bitstream_write_number(stream, message->value, 0x20);
@@ -523,7 +463,7 @@ bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_messa
 {
 	bitstream_read_buffer(stream, message, 0x40);
 	message->index = bitstream_read_number(stream, 2);
-	bitstream_read_buffer(stream, message->point, 0x60);
+	bitstream_read_buffer(stream, message->user_identity, 0x60);
 	message->controller_index = bitstream_read_number(stream, 2);
 	bool valid = player_properties_decode(stream, message->properties);
 	message->value = bitstream_read_number(stream, 0x20);
@@ -538,7 +478,7 @@ void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_me
 {
 	bitstream_write_buffer(stream, message, 0x40);
 	stream_write_checked(stream, message->index, 2);
-	bitstream_write_buffer(stream, message->point, 0x60);
+	bitstream_write_buffer(stream, message->user_identity, 0x60);
 }
 
 // @retail 0xaf430
@@ -546,7 +486,7 @@ bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_me
 {
 	bitstream_read_buffer(stream, message, 0x40);
 	message->index = bitstream_read_number(stream, 2);
-	bitstream_read_buffer(stream, message->point, 0x60);
+	bitstream_read_buffer(stream, message->user_identity, 0x60);
 	if (!stream_overflowed(stream) && message->index >= 0 && message->index < 4)
 		return true;
 	return false;

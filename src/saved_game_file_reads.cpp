@@ -10,14 +10,8 @@
 #include "string_append.h"
 #include "saved_game_directory_scan.h"
 
-struct s_profile_file_location
+struct s_profile_file_location : s_saved_game_file_location
 {
-	char name[0x14];
-	wchar_t display_name[0x12];
-	long type;
-	byte unknown3c;
-	char language;
-	byte unknown3e[2];
 	/* The local copies used to read, create and delete saves all have four bytes after the location. */
 	byte unknown40[4];
 };

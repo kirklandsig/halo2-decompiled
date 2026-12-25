@@ -20,23 +20,24 @@ struct s_unit_request
 			short animation_variant;
 			bool has_melee_facing;
 		} melee_animation;
-		/* For types 0x17 and 0x18, animation_variant finishes matching animations on the unit and
+		/* For types 0x17 and 0x18, finish_immediately finishes matching animations on the unit and
 		   its children at once. Types 8, 9 and 0x12 also read a flag here. Type 0x13 ignores it. */
 		struct
 		{
-			bool animation_variant;
+			bool finish_immediately;
 			bool should_hold_animation;
 		} playback_options;
 		/* type 0x1d; true when the unit leaves in a hurry */
 		struct
 		{
-			bool animation_variant;
+			bool hurried;
 		} dismount;
 		/* For type 0x20, true requests death after animated ejection via the bit hs_unit_request_kill
 		   sets. A nonzero byte at +5 ends the ejection immediately without saving this flag. */
 		struct
 		{
-			bool animation_variant;
+			bool request_death;
+			bool eject_immediately;
 		} vehicle_ejection;
 		/* Type 0x35 turns the unit toward the horizontal part of vector if has_vector is set. */
 		struct

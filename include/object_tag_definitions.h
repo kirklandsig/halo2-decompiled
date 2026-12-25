@@ -22,7 +22,7 @@ struct s_object_definition
 		struct
 		{
 			word : 6;
-			word carries_objects : 1;                   /* can carry other objects (object_list.cpp) */
+			word carries_objects : 1;                   /* can carry other objects (object_carrier_list.cpp) */
 			word : 9;
 		};
 	};
@@ -248,6 +248,11 @@ struct s_biped_movement_flying
 	real crouch_velocity_modifier;                      /* +0x28 */
 };
 CHECK_SIZE(s_biped_movement_flying, 0x2c);
+CHECK_OFFSET(s_biped_movement_flying, max_velocity, 0x10);
+CHECK_OFFSET(s_biped_movement_flying, max_sidestep_velocity, 0x14);
+CHECK_OFFSET(s_biped_movement_flying, acceleration, 0x18);
+CHECK_OFFSET(s_biped_movement_flying, deceleration, 0x1c);
+CHECK_OFFSET(s_biped_movement_flying, crouch_velocity_modifier, 0x28);
 
 /* The biped tag stores the character's shape and movement settings at offset 0x264. */
 struct s_biped_movement
@@ -268,6 +273,10 @@ struct s_biped_movement
 	s_biped_movement_flying flying_physics;  /* +0x68 */
 };
 CHECK_SIZE(s_biped_movement, 0x94);
+CHECK_OFFSET(s_biped_movement, flags, 0x0);
+CHECK_OFFSET(s_biped_movement, radius, 0xc);
+CHECK_OFFSET(s_biped_movement, dead_sphere_shapes, 0x20);
+CHECK_OFFSET(s_biped_movement, flying_physics, 0x68);
 
 /* the biped tag's own fields, after the unit's */
 struct s_biped_struct_definition

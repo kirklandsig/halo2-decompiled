@@ -126,10 +126,10 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             result = actor != NULL;
             break;
         case 3: // a living biped
-            result = object->object_type == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
+            result = object->object_type == 0 && !TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
             break;
         case 4: // a dead biped
-            result = object->object_type == 0 && TEST_FIELD_BIT(((s_object_view *)object)->is_body_depleted);
+            result = object->object_type == 0 && TEST_FIELD_BIT(((s_object_view *)object)->body_depleted);
             break;
         case 5: // a vehicle, but not a turret
             result = object->object_type == 1 && !vocalization_is_turret(object_index);

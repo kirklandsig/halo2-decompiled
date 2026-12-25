@@ -2,6 +2,7 @@
 /* The camera of a view: its field of view, its clip rectangle and its projection, and the place of each view
    on a split screen. The file also moves the sheets of the layered fog, moves and draws the particles of the
    weather, and holds small math helpers that many other files use. */
+#include "weather_particles.h"
 #include "shader_storage.h"
 #include "timed_effect.h"
 #include "visibility_storage.h"
@@ -636,14 +637,47 @@ struct s_layered_fog_state
 
 /* The wind in the definition of a layered fog. blend is the part of the way to their targets by which
    direction and speed move in one update, and a higher turn, up to 1, makes sharp turns more likely. */
-struct s_layered_fog_wind
+struct s_layered_fog_definition
 {
-    byte field_00[0x2c];
-    real speed_low, speed_high;
-    real duration_low, duration_high;
-    real blend;
-    real turn;
+	byte flags;
+	byte unknown01[0x3];
+	real heading_scale;
+	real motion_scale;
+	real phase_scale;
+	real size;
+	byte unknown14[0x4];
+	long bitmap_index;
+	real aspect_high;
+	real aspect_low;
+	real multiplier;
+	real unknown28;
+	real speed_low;
+	real speed_high;
+	real duration_low;
+	real duration_high;
+	real blend;
+	real turn;
+	vector3f offset;
 };
+CHECK_SIZE(s_layered_fog_definition, 0x50);
+CHECK_OFFSET(s_layered_fog_definition, flags, 0x0);
+CHECK_OFFSET(s_layered_fog_definition, heading_scale, 0x4);
+CHECK_OFFSET(s_layered_fog_definition, motion_scale, 0x8);
+CHECK_OFFSET(s_layered_fog_definition, phase_scale, 0xc);
+CHECK_OFFSET(s_layered_fog_definition, size, 0x10);
+CHECK_OFFSET(s_layered_fog_definition, bitmap_index, 0x18);
+CHECK_OFFSET(s_layered_fog_definition, aspect_high, 0x1c);
+CHECK_OFFSET(s_layered_fog_definition, aspect_low, 0x20);
+CHECK_OFFSET(s_layered_fog_definition, multiplier, 0x24);
+CHECK_OFFSET(s_layered_fog_definition, unknown28, 0x28);
+CHECK_OFFSET(s_layered_fog_definition, speed_low, 0x2c);
+CHECK_OFFSET(s_layered_fog_definition, speed_high, 0x30);
+CHECK_OFFSET(s_layered_fog_definition, duration_low, 0x34);
+CHECK_OFFSET(s_layered_fog_definition, duration_high, 0x38);
+CHECK_OFFSET(s_layered_fog_definition, blend, 0x3c);
+CHECK_OFFSET(s_layered_fog_definition, turn, 0x40);
+CHECK_OFFSET(s_layered_fog_definition, offset, 0x44);
+
 
 static __forceinline dword weather_random_next_word(dword *seed)
 {
@@ -685,8 +719,8 @@ s_layered_fog_state g_layered_fog_view_states[5];
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *out)
 {
-    s_layered_fog_wind const *definition =
-        (s_layered_fog_wind const *)g_tag_instances[tag & 0xffff].data;
+    s_layered_fog_definition const *definition =
+        (s_layered_fog_definition const *)g_tag_instances[tag & 0xffff].data;
     long view_index = g_layered_fog_view_index;
     point2f *direction = &g_layered_fog_view_states[view_index].direction;
     real delta = time - g_layered_fog_view_states[view_index].previous_time;
@@ -794,17 +828,17 @@ void layered_fog_update(void)
     real time = (real)g_frame_parameters.time;
     s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
     s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1;
-    byte *definition = g_tag_instances[g_frame_storage.tag_index & 0xffff].bytes;
-    byte *bitmap = g_tag_instances[*(long *)(definition + 0x18) & 0xffff].bytes;
+    s_layered_fog_definition const *definition = (s_layered_fog_definition const *)g_tag_instances[g_frame_storage.tag_index & 0xffff].bytes;
+    byte *bitmap = g_tag_instances[definition->bitmap_index & 0xffff].bytes;
     g_layered_fog_view_index = g_frame_storage.index;
     if (g_frame_storage.scaled) g_layered_fog_view_index = 4;
     /* cosf takes the product before it is rounded, as in the original. */
     real blend = (cosf(g_frame_storage.camera.forward.k * 3.1415927f) + 1.0f) * 0.5f;
     g_filter_kernel_storage.render_target_index = 19;
     g_filter_kernel_storage.scale = 0.5f;
-    g_filter_kernel_storage.aspect = *(real *)(definition + 0x20) * (1.0f - blend) + *(real *)(definition + 0x1c) * blend;
-    g_filter_kernel_storage.multiplier = *(real *)(definition + 0x24) * (1.0f - blend) + blend;
-    g_filter_kernel_storage.cuts_sheets_separately = (definition[0] & 1) != 0;
+    g_filter_kernel_storage.aspect = definition->aspect_low * (1.0f - blend) + definition->aspect_high * blend;
+    g_filter_kernel_storage.multiplier = definition->multiplier * (1.0f - blend) + blend;
+    g_filter_kernel_storage.cuts_sheets_separately = (definition->flags & 1) != 0;
     transform4x3f identity = *g_real_math_identity_matrix4x3;
     transform4x3f *previous = &state->previous;
     if (!state->initialized)
@@ -819,9 +853,9 @@ void layered_fog_update(void)
     }
     vector3f motion;
     layered_fog_update_wind(g_frame_storage.tag_index, time, &motion);
-    identity.position.x = *(real *)(definition + 0x44) + motion.i;
-    identity.position.y = *(real *)(definition + 0x48) + motion.j;
-    identity.position.z = *(real *)(definition + 0x4c) + motion.k;
+    identity.position.x = *(real *)((byte const *)definition + 0x44) + motion.i;
+    identity.position.y = definition->offset.j + motion.j;
+    identity.position.z = definition->offset.k + motion.k;
     transform4x3f relative;
     matrix4x3_invert(previous, &relative);
     matrix4x3_concatenate(&identity, &relative, &relative);
@@ -834,18 +868,18 @@ void layered_fog_update(void)
     real aspect = ((real)(short)g_frame_storage.bottom - (real)(short)g_frame_storage.top) /
         ((real)(short)g_frame_storage.right - (real)(short)g_frame_storage.left);
     real largest_distance = 0.0001f > bounds->hi ? 0.0001f : bounds->hi;
-    real radius = (real)(*(real *)(definition + 0x10) * 0.5f /
+    real radius = (real)(definition->size * 0.5f /
         (tan(g_frame_storage.camera.angle * 0.5f) * largest_distance * aspect));
     vector3f forward_axis = { 1.0f, 0.0f, 0.0f };
     vector3f heading;
     matrix_transform_vector(&relative, &forward_axis, &heading);
     real *angle = &state->angle;
     /* The cosine and sine take the angle before it is rounded, as in the original. */
-    double turned = *angle - -(atan2(heading.j, heading.i) * *(real *)(definition + 4));
+    double turned = *angle - -(atan2(heading.j, heading.i) * definition->heading_scale);
     *angle = (real)turned;
     real cosine = (real)cos(turned);
     real sine = (real)sin(turned);
-    real stepped_phase = state->phase - *(real *)(definition + 0xc) / (step < 0.0001f ? 0.0001f : step) * relative.position.z;
+    real stepped_phase = state->phase - definition->phase_scale / (step < 0.0001f ? 0.0001f : step) * relative.position.z;
     state->phase = stepped_phase;
     real crossing = (real)(floor((double)stepped_phase));
     state->phase = (real)((double)state->phase - crossing);
@@ -865,10 +899,10 @@ void layered_fog_update(void)
     real offsets[4] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
     for (; i < 4; ++i)
     {
-        if (*(real *)(definition + 0x28) > 0.0f)
+        if (definition->unknown28 > 0.0f)
         {
             real rounded = *(long *)(bitmap + 0x44) * offsets[i] +
-                state->previous_time / *(real *)(definition + 0x28);
+                state->previous_time / definition->unknown28;
             double value = rounded;
             records[i].bitmap = (long)floor(value) % *(long *)(bitmap + 0x44);
             records[i].fraction = PIN(rounded - (real)(floor(value)), 0.0f, 1.0f);
@@ -894,16 +928,16 @@ void layered_fog_update(void)
         real cubed_offset = (real)pow((double)offset_from_center, 3.0);
         real weight = (real)pow((double)(1.0f - cubed_offset), 2.0);
         weight *= g_filter_kernel_storage.multiplier;
-        real size = *(real *)(definition + 0x10) / (bounds->hi < 0.0001f ? 0.0001f : bounds->hi) * distance;
+        real size = definition->size / (bounds->hi < 0.0001f ? 0.0001f : bounds->hi) * distance;
         point3f pt;
         real_point3d_set(&pt, 0.0f, 0.0f, 0.0f - distance);
         real x = pt.x, y = pt.y, z = pt.z;
         if (relative.scale != 1.0f) { x *= relative.scale; y *= relative.scale; z *= relative.scale; }
         real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
         real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
-        state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * *(real *)(definition + 8) * radius * 0.5f;
-        state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * *(real *)(definition + 8) * radius * 0.5f;
-        if (*(real *)(definition + 0x28) != 0.0f)
+        state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
+        state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
+        if (definition->unknown28 != 0.0f)
         {
             real t = ((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].fraction;
             real bounded = PIN(fraction, 0.0f, 1.0f);
@@ -929,29 +963,6 @@ void layered_fog_update(void)
 #include <xmmintrin.h>
 #include "geometry_cache.h"
 extern real g_weather_elapsed_seconds, g_weather_fade_current;
-
-/* A weather particle has a vertex, which is drawn, and a motion. lifetime is not a time: the force on a
-   particle is divided by it, as by a mass. age is in seconds, or -1 for a particle that is not in use. The
-   jitters run from -1 to 1 and vary the wind. */
-struct s_weather_particle_vertex
-{
-    point3f position;
-    real size;
-    dword color;
-};
-struct s_weather_particle_motion
-{
-    vector3f velocity;
-    real jitter_x, jitter_y, jitter_z;
-    real lifetime, age;
-};
-struct s_weather_particle_block
-{
-    long count;
-    s_weather_particle_vertex *vertices;
-    long field_08;
-    s_weather_particle_motion *particles;
-};
 
 /* Returns 1 over the square root, by the processor's fast estimate. */
 PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
@@ -990,11 +1001,11 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 // Moves particles in a box ahead of the camera and wraps them at its edges. Particles inside the camera
 // exclusion radius or a nearby exclusion volume go out of use. New particles start around the camera
 // at age zero and become visible once their age is positive.
+// state and definition are cast at each use: with typed locals the original compiler makes other code.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real remaining)
 {
-    struct s_extent { real width, height, depth, field_14; };
-    s_extent extent = *(s_extent *)(state + 8);
+    s_weather_particle_extent extent = ((s_weather_particle_volume *)state)->extent;
     real fade = 1.0f;
     point3f camera = g_frame_storage.camera.position;
     long nearby_count = 0;
@@ -1002,14 +1013,15 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
        applied to unwrapped point particles within 0.2 units of the camera. */
     if (remaining > 0.0f)
     {
-        if (*(real *)(definition + 0xac) > 0.0f)
-            fade = 1.0f - (remaining / *(real *)(definition + 0xac) < 1.0f ? remaining / *(real *)(definition + 0xac) : 1.0f);
+        if (((s_motion_definition const *)definition)->fade_distance > 0.0f)
+            fade = 1.0f - (remaining / ((s_motion_definition const *)definition)->fade_distance < 1.0f ?
+                remaining / ((s_motion_definition const *)definition)->fade_distance : 1.0f);
         else fade = 0.0f;
     }
-    *(real *)(state + 0x80) += g_weather_elapsed_seconds;
-    if (geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x40), 3))
+    ((s_weather_particle_volume *)state)->elapsed += g_weather_elapsed_seconds;
+    if (geometry_cache_block_acquire(&((s_weather_particle_volume *)state)->geometry, 3))
     {
-        s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
+        s_weather_particle_block *records = ((s_weather_particle_volume *)state)->blocks;
         short players = *(short *)((byte *)g_local_player_assignments + 8);
         /* The 1 to 4 players share the particles evenly. g_weather_fade_current scales the active
            limit. Existing particles can exceed it by one, and new ones do not count until next update. */
@@ -1017,7 +1029,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
         long start = g_frame_storage.index * count;
         long limit = (long)(count * g_weather_fade_current);
         byte *structure = (byte *)g_loaded_level_section;
-        real radius = MAX(MAX(((s_extent const *)(state + 8))->width, ((s_extent const *)(state + 8))->height), ((s_extent const *)(state + 8))->depth);
+        real radius = MAX(MAX(((s_weather_particle_volume *)state)->extent.width,
+            ((s_weather_particle_volume *)state)->extent.height), ((s_weather_particle_volume *)state)->extent.depth);
         s_sphere_plane_volume *nearby[32];
         if (((s_volume_list const *)(structure + 0x8c))->count > 0)
         {
@@ -1041,7 +1054,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
             if (particle->age >= 0.0f)
             {
                 particle->age += g_weather_elapsed_seconds;
-                real drift = *(real *)(definition + 0xa8);
+                real drift = ((s_motion_definition const *)definition)->wind.step;
                 {
                     real *jitter = &particle->jitter_z;
                     real varied = particle->jitter_z;
@@ -1061,10 +1074,12 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     *jitter = PIN(varied, -1.0f, 1.0f);
                 }
                 vector3f force;
-                force.i = ((vector3f const *)(definition + 0x90))->i * particle->jitter_x + ((vector3f const *)(definition + 0x30))->i;
-                force.j = ((vector3f const *)(definition + 0x90))->j * particle->jitter_y + ((vector3f const *)(definition + 0x30))->j;
-                real scale = ((vector3f const *)(definition + 0x90))->k * particle->jitter_z;
-                force.k = scale + ((vector3f const *)(definition + 0x30))->k;
+                force.i = ((s_motion_definition const *)definition)->wind.jitter_force.i * particle->jitter_x +
+                    ((s_motion_definition const *)definition)->wind.velocity.i;
+                force.j = ((s_motion_definition const *)definition)->wind.jitter_force.j * particle->jitter_y +
+                    ((s_motion_definition const *)definition)->wind.velocity.j;
+                real scale = ((s_motion_definition const *)definition)->wind.jitter_force.k * particle->jitter_z;
+                force.k = scale + ((s_motion_definition const *)definition)->wind.velocity.k;
                 vector3f accel;
                 if (particle->lifetime > 0.0001f)
                 {
@@ -1082,14 +1097,15 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     accel.j = scale * force.j;
                     accel.k = scale * force.k;
                 }
-                accel.k -= *(real *)(definition + 0x9c);
+                accel.k -= ((s_motion_definition const *)definition)->wind.gravity;
                 real delta = g_weather_elapsed_seconds;
                 vector3f_add_scaled(&particle->velocity, &accel, delta, &particle->velocity);
                 real magnitude = length_sq3f(&particle->velocity);
-                if (magnitude > *(real *)(state + 0x18) * *(real *)(state + 0x18) && magnitude > 9.99999905104687e-09f)
+                if (magnitude > ((s_weather_particle_volume *)state)->maximum_speed *
+                    ((s_weather_particle_volume *)state)->maximum_speed && magnitude > 9.99999905104687e-09f)
                 {
                     real scale = particle_inverse_sqrt(magnitude);
-                    scale *= *(real *)(state + 0x18);
+                    scale *= ((s_weather_particle_volume *)state)->maximum_speed;
                     particle->velocity.i *= scale;
                     particle->velocity.j *= scale;
                     particle->velocity.k *= scale;
@@ -1117,7 +1133,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     local.z *= extent.depth;
                     if (!wrapped)
                     {
-                        if (*(short *)(state + 0x6c) != 2)
+                        if (((s_weather_particle_volume *)state)->type != 2)
                         {
                             real distance = local.z * local.z + local.y * local.y + local.x * local.x;
                             if (0.04000000283122063f > distance)
@@ -1133,7 +1149,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     }
                 }
                 bool inside = false;
-                real exclusion = *(real *)(state + 0x14);
+                real exclusion = ((s_weather_particle_volume *)state)->extent.exclusion;
                 if (exclusion > 0.0f)
                 {
                     real dx = g_frame_storage.camera.position.x - vertex->position.x;
@@ -1161,15 +1177,17 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
             {
                 vertex->color = 0xffffffff;
                 real r = weather_random_unit_real();
-                particle->lifetime = r * (*(real *)(state + 0x20) - *(real *)(state + 0x1c)) + *(real *)(state + 0x1c);
+                particle->lifetime = r * (((s_weather_particle_volume *)state)->maximum_lifetime -
+                    ((s_weather_particle_volume *)state)->minimum_lifetime) + ((s_weather_particle_volume *)state)->minimum_lifetime;
                 r = weather_random_unit_real();
-                particle->velocity.i = r * ((vector3f const *)(state + 0x30))->i;
+                particle->velocity.i = r * ((s_weather_particle_volume *)state)->initial_velocity.i;
                 r = weather_random_unit_real();
-                particle->velocity.j = r * ((vector3f const *)(state + 0x30))->j;
+                particle->velocity.j = r * ((s_weather_particle_volume *)state)->initial_velocity.j;
                 r = weather_random_unit_real();
-                particle->velocity.k = r * ((vector3f const *)(state + 0x30))->k;
+                particle->velocity.k = r * ((s_weather_particle_volume *)state)->initial_velocity.k;
                 r = weather_random_unit_real();
-                vertex->size = r * (*(real *)(state + 0x28) - *(real *)(state + 0x24)) + *(real *)(state + 0x24);
+                vertex->size = r * (((s_weather_particle_volume *)state)->maximum_size -
+                    ((s_weather_particle_volume *)state)->minimum_size) + ((s_weather_particle_volume *)state)->minimum_size;
                 particle->age = 0.0f;
                 vertex->position.x = weather_sample_between_bounds(-1.0f, 1.0f) * extent.depth + camera.x;
                 vertex->position.y = weather_sample_between_bounds(-1.0f, 1.0f) * extent.width + camera.y;
@@ -1201,13 +1219,13 @@ static __forceinline dword weather_render_float_bits(real value)
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *state_address)
 {
-    byte *state = (byte *)state_address;
+    s_weather_particle_volume *volume = (s_weather_particle_volume *)state_address;
     bool result = true;
-    bool lines = *(short *)(state + 0x6c) == 2;
-    bool geometry_ready = geometry_cache_block_acquire((s_geometry_block_info *)(state + 0x40), 3);
+    bool lines = volume->type == 2;
+    bool geometry_ready = geometry_cache_block_acquire(&volume->geometry, 3);
     if (geometry_ready)
     {
-        s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
+        s_weather_particle_block *records = volume->blocks;
         g_render_shader_state_dirty = 1;
         shader_state_reset((s_render_reset_state *)g_reset_storage.data);
         vertex_shader_select_global_variant(0, 0, 22);
@@ -1222,8 +1240,8 @@ bool __stdcall weather_particles_render(void *state_address)
             real scale = 1.0f;
             D3DDevice_SetRenderState(D3DRS_POINTSCALE_C, *(dword *)&scale);
         }
-        dword first_alpha = (dword)(long)(*(real *)(state + 0x70) * 256.0f) << 24;
-        dword second_alpha = (dword)(long)(*(real *)(state + 0x74) * 256.0f) << 24;
+        dword first_alpha = (dword)(long)(volume->first_alpha * 256.0f) << 24;
+        dword second_alpha = (dword)(long)(volume->second_alpha * 256.0f) << 24;
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
         D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
@@ -1233,15 +1251,15 @@ bool __stdcall weather_particles_render(void *state_address)
         D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
         D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
         D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        if (!lines) texture_stage_bind_tag_bitmap(*(long *)(state + 4), 0, 3, 0.0f);
+        if (!lines) texture_stage_bind_tag_bitmap(volume->bitmap_index, 0, 3, 0.0f);
         texture_stages_apply_all();
-        if (*(short *)(state + 0x6c) != 2)
+        if (volume->type != 2)
         {
             D3DDevice::Begin(D3DPT_POINTLIST);
         }
         else
         {
-            real width = *(real *)(state + 0x7c);
+            real width = volume->width;
             D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&width);
             D3DDevice::Begin(D3DPT_LINELIST);
         }
@@ -1264,9 +1282,9 @@ bool __stdcall weather_particles_render(void *state_address)
             {
                 real scale = g_weather_elapsed_seconds;
                 point3f previous;
-                previous.x = vertex->position.x - (particle->velocity.i * scale) * *(real *)(state + 0x78);
-                previous.y = vertex->position.y - (particle->velocity.j * scale) * *(real *)(state + 0x78);
-                previous.z = vertex->position.z - (particle->velocity.k * scale) * *(real *)(state + 0x78);
+                previous.x = vertex->position.x - (particle->velocity.i * scale) * volume->trail_length;
+                previous.y = vertex->position.y - (particle->velocity.j * scale) * volume->trail_length;
+                previous.z = vertex->position.z - (particle->velocity.k * scale) * volume->trail_length;
                 D3DDevice_SetVertexDataColor(1, (vertex->color & 0xffffff) | first_alpha);
                 D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, previous.x, previous.y, previous.z, 1.0f);
                 D3DDevice_SetVertexDataColor(1, (vertex->color & 0xffffff) | second_alpha);

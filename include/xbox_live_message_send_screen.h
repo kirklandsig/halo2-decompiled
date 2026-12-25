@@ -11,19 +11,6 @@
 #include "online_message_entries.h"
 #include "layout_checks.h"
 
-/* window_manager_get_target_player supplies a user (type 1) or a friend (type 2) as the recipient. */
-struct s_message_send_selection
-{
-	long type;
-	union
-	{
-		XONLINE_USER user;
-		XONLINE_FRIEND friend_;
-	};
-	byte unknown[0x78 - 4 - sizeof(XONLINE_USER)];
-};
-CHECK_SIZE(s_message_send_selection, 0x78);
-
 /* These fields tell the screen from voice_message_record_screen_load where to store the recording. */
 struct s_voice_record_screen_view
 {
@@ -50,12 +37,12 @@ public:
 	virtual ~c_xbox_live_message_send_list();
 
 	/* Allocates and initializes the outgoing message. */
-	virtual void v1();
+	virtual void initialize();
 	/* The original shares this method with c_legalese_acceptance_list. */
 	virtual void *get_item_data() { return items; }
 	/* The original shares this method with c_squad_privacy_setting_list. */
 	virtual long get_item_count() { return 3; }
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 	void send(s_controller_reference **controller);
@@ -83,12 +70,12 @@ public:
 class c_xbox_live_message_send_screen : public c_screen_with_menu
 {
 public:
-	c_xbox_live_message_send_screen(long a, long b, word user_flags);
+	c_xbox_live_message_send_screen(long channel, long window_slot, word user_flags);
 
 	/* Updates the title, text and recording length. After a send attempt it waits for any active task. */
-	virtual void v3();
+	virtual void update_tree();
 	/* Ignores input once the player commits to sending. */
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual screen_load_proc get_load_proc();
 
 	c_xbox_live_message_send_list list;

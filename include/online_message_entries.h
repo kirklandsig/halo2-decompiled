@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 
 /* the service's summary of a received message; it starts with the sender's user id */
-struct s_entry_source
+struct s_online_message_service_summary
 {
 	long unknown0;
 	long unknown4;
@@ -32,7 +32,7 @@ struct s_entry_source
 };
 
 /* the game's copy of a summary; the sender's 64-bit user id fills the first two fields */
-struct s_entry
+struct s_online_message_entry
 {
 	long sender_xuid_low;
 	long unknown4;

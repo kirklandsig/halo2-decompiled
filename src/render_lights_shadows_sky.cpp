@@ -3,6 +3,7 @@
    lens flares, small placed models and the screen transition. Helpers choose detail levels and fades
    and unpack colors, directions and vertex formats. */
 
+#include "weather_particles.h"
 #include "filter_storage.h"
 #include "render_globals_definition.h"
 #include "player_datum.h"
@@ -190,14 +191,6 @@ struct s_view_frustum;
 
 void weather_fog_layers_initialize(byte *state);
 bool weather_particles_initialize(byte *state);
-
-struct s_motion_state_groups
-{
-	long count;
-	byte *entries;
-	long large_count;
-	byte *large_entries;
-};
 
 // Resets every set of fog layers and every particle volume of one weather definition.
 // @retail 0x39880
@@ -1139,34 +1132,6 @@ void fade_list_sort_range(long first, s_fade_list_sort_view *entries, long mode,
 }
 
 real g_weather_elapsed_seconds;
-
-struct s_vector_perturbation
-{
-	dword unknown00;
-	vector3f direction;
-	real speed_spread;
-	real speed_minimum;
-	real speed_maximum;
-	real speed_fraction;
-	vector3f velocity;
-	vector3f base_direction;
-	real direction_spread;
-	real magnitude_spread;
-	dword unknown40;
-	real magnitude;
-	real direction_scale;
-	real first_fraction;
-	real second_fraction;
-	real magnitude_fraction;
-	vector3f first_axis;
-	vector3f second_axis;
-	vector3f perturbation;
-	real step_scale;
-	vector3f jitter_force;
-	real gravity;
-	byte unknown90[8];
-	real step;
-};
 
 __declspec(noinline)
 // Varies wind speed along a fixed direction and adds a gust of varying direction and strength.
@@ -2169,52 +2134,62 @@ PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 }
 
 // Randomizes each particle's position, size, direction, jitter and lifetime in the first particle block.
+// state is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x39a80
 bool weather_particles_initialize(byte *state)
 {
-    *(real *)(state + 0x80) = 0.0f;
-    state[0x86] = false;
-    if (*(long *)(state + 0x64) > 0)
+    ((s_weather_particle_volume *)state)->elapsed = 0.0f;
+    ((s_weather_particle_volume *)state)->initialized = false;
+    if (((s_weather_particle_volume *)state)->block_count > 0)
     {
-        byte *group = *(byte **)(state + 0x68);
-        for (long i = 0; i < *(long *)group; ++i)
+        s_weather_particle_block *group = ((s_weather_particle_volume *)state)->blocks;
+        for (long i = 0; i < group->count; ++i)
         {
-            byte *entry = *(byte **)(group + 4) + i * 0x14;
-            real *motion = (real *)(*(byte **)(group + 0xc) + i * 0x20);
-            *(long *)(entry + 0x10) = NONE;
-            if ((0.0001f > *(real *)(state + 0x1c) && 0.0001f > *(real *)(state + 0x20)) ||
-                *(real *)(state + 0x1c) > *(real *)(state + 0x20))
+            s_weather_particle_vertex *entry = (s_weather_particle_vertex *)(*(byte **)((byte *)group + 4) + i * 0x14);
+            s_weather_particle_motion *motion = (s_weather_particle_motion *)(*(byte **)((byte *)group + 0xc) + i * 0x20);
+            *(long *)((byte *)entry + 0x10) = NONE;
+            if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_lifetime &&
+                0.0001f > ((s_weather_particle_volume *)state)->maximum_lifetime) ||
+                ((s_weather_particle_volume *)state)->minimum_lifetime > ((s_weather_particle_volume *)state)->maximum_lifetime)
             {
-                *(real *)(state + 0x1c) = 0.1f;
-                *(real *)(state + 0x20) = 0.8f;
+                ((s_weather_particle_volume *)state)->minimum_lifetime = 0.1f;
+                ((s_weather_particle_volume *)state)->maximum_lifetime = 0.8f;
             }
-            motion[6] = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, *(real *)(state + 0x1c), *(real *)(state + 0x20));
-            motion[0] = (real)(random_unit_fraction(g_random_seeds) * *(real *)(state + 0x30));
-            motion[1] = (real)(random_unit_fraction(g_random_seeds) * *(real *)(state + 0x34));
-            motion[2] = (real)(random_unit_fraction(g_random_seeds) * *(real *)(state + 0x38));
-            real length = (real)sqrt(length_sq3f((vector3f const *)motion));
+            motion->lifetime = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
+                ((s_weather_particle_volume *)state)->minimum_lifetime, ((s_weather_particle_volume *)state)->maximum_lifetime);
+            motion->velocity.i = (real)(random_unit_fraction(g_random_seeds) *
+                ((s_weather_particle_volume *)state)->initial_velocity.i);
+            motion->velocity.j = (real)(random_unit_fraction(g_random_seeds) *
+                ((s_weather_particle_volume *)state)->initial_velocity.j);
+            motion->velocity.k = (real)(random_unit_fraction(g_random_seeds) *
+                ((s_weather_particle_volume *)state)->initial_velocity.k);
+            real length = (real)sqrt(length_sq3f(&motion->velocity));
             if (!(fabs(length) < 0.0001f))
                 for (long component = 0; component < 3; ++component)
-                    motion[component] *= 1.0f / length;
-            *(real *)(entry + 0xc) = (real)(random_unit_fraction(g_random_seeds) *
-                (*(real *)(state + 0x28) - *(real *)(state + 0x24)) + *(real *)(state + 0x24));
-            motion[7] = 0.0f;
-            if (0.0001f > *(real *)(state + 8)) *(real *)(state + 8) = 1.0f;
-            if (0.0001f > *(real *)(state + 0xc)) *(real *)(state + 0xc) = 1.0f;
-            if (0.0001f > *(real *)(state + 0x10)) *(real *)(state + 0x10) = 1.0f;
+                    motion->velocity.n[component] *= 1.0f / length;
+            entry->size = (real)(random_unit_fraction(g_random_seeds) *
+                (((s_weather_particle_volume *)state)->maximum_size - ((s_weather_particle_volume *)state)->minimum_size) +
+                ((s_weather_particle_volume *)state)->minimum_size);
+            motion->age = 0.0f;
+            if (0.0001f > ((s_weather_particle_volume *)state)->extent.width)
+                ((s_weather_particle_volume *)state)->extent.width = 1.0f;
+            if (0.0001f > ((s_weather_particle_volume *)state)->extent.height)
+                ((s_weather_particle_volume *)state)->extent.height = 1.0f;
+            if (0.0001f > ((s_weather_particle_volume *)state)->extent.depth)
+                ((s_weather_particle_volume *)state)->extent.depth = 1.0f;
             real sample = (real)random_unit_fraction(g_random_seeds);
-            *(real *)entry = (sample + sample - 1.0f) * *(real *)(state + 0x10);
+            entry->position.x = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.depth;
             sample = (real)random_unit_fraction(g_random_seeds);
-            *(real *)(entry + 4) = (sample + sample - 1.0f) * *(real *)(state + 8);
+            entry->position.y = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.width;
             sample = (real)random_unit_fraction(g_random_seeds);
-            *(real *)(entry + 8) = (sample + sample - 1.0f) * *(real *)(state + 0xc);
-            motion[3] = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-            motion[4] = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
-            motion[5] = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+            entry->position.z = (sample + sample - 1.0f) * ((s_weather_particle_volume *)state)->extent.height;
+            motion->jitter_x = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+            motion->jitter_y = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
+            motion->jitter_z = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__, -1.0f, 1.0f);
         }
-        state[0x86] = true;
+        ((s_weather_particle_volume *)state)->initialized = true;
     }
-    *(real *)(state + 0x88) = 1.0f;
+    ((s_weather_particle_volume *)state)->unknown88 = 1.0f;
     return true;
 }
 
@@ -2518,13 +2493,6 @@ struct s_motion_layers
     byte unknown98[0x24];
     real inertias[3];
     s_motion_view views[4];
-};
-
-/* A weather definition groups particle volumes and fog layers with the wind that moves them. */
-struct s_motion_definition
-{
-    s_motion_state_groups groups;
-    s_vector_perturbation wind;
 };
 
 CHECK_SIZE(s_motion_view, 0xb8);
@@ -2900,7 +2868,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
     result = alpha > 0.0f;
     if (result && kind == 0)
     {
-        if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->has_died))
+        if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
         {
             real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->rate - 2.0f;
             alpha = 1.0f - elapsed;

@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* Chooses the image of a hud bitmap widget, and plays and stops the warning sounds of the hud. */
 
+#include "hud_widgets.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -11,17 +12,6 @@
 #include "sound_playback.h"
 #include "sound_play_requests.h"
 #include "object_looping_sound_playback.h"
-
-struct s_new_hud_bitmap_widget
-{
-	byte unknown00[0x1c];
-	word mode;
-	byte unknown1e[6];
-	long bitmap_tag;
-	byte unknown28[4];
-	long shader_index;
-	char sequences[3];
-};
 
 // Gets the image a bitmap widget shows: its index in the bitmap tag, its size in pixels and its part of the
 // texture. The layout size selects the sequence; the second image of a sequence, if it has one, is for the
@@ -34,7 +24,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 	*bitmap_index = NONE;
 	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
-		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
+		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
 		long sequence_index = 0;
 		switch (mode)
 		{
@@ -57,7 +47,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 				if (sequence->sprite_count > 1 && new_hud_is_alternate_style(local_player_index))
 					index = 1;
 				s_bitmap_sprite const *sprite = &sequence->sprites[index];
-				s_bitmap_dimensions const *bitmap = &tag->bitmaps[sprite->bitmap_index];
+				s_bitmap_element const *bitmap = &tag->bitmaps[sprite->bitmap_index];
 				*width = bitmap->width;
 				*height = bitmap->height;
 				*bitmap_index = sprite->bitmap_index;
@@ -68,7 +58,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 				long index = 0;
 				if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(local_player_index))
 					index = 1;
-				s_bitmap_dimensions const *bitmap = &tag->bitmaps[sequence->first_bitmap + index];
+				s_bitmap_element const *bitmap = &tag->bitmaps[sequence->first_bitmap + index];
 				*width = bitmap->width;
 				*height = bitmap->height;
 				*bitmap_index = sequence->first_bitmap + index;
@@ -80,7 +70,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 		}
 		else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
 		{
-			s_bitmap_dimensions const *bitmap = tag->bitmaps;
+			s_bitmap_element const *bitmap = tag->bitmaps;
 			*width = bitmap->width;
 			*height = bitmap->height;
 			*bitmap_index = 0;
@@ -104,12 +94,6 @@ struct s_interface_sound_entry
 	dword flags;
 	real scale;
 	s_interface_sound_reference alternate;
-};
-
-struct s_interface_sound_block
-{
-	long count;
-	s_interface_sound_entry const *entries;
 };
 
 // Any matching flag starts the entry's sound for the player's HUD style. A 'snd!' sound plays once.

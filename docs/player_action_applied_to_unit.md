@@ -17,7 +17,7 @@ Once per tick, for one player, it applies that tick's action record
 - For a unit in a vehicle seat, it starts boarding (`0x1f`), a grenade (`0x16`)
   or the exit (`0x1d`).
 - It copies the unit's two pending weapon slots into the action's
-  `weapon_index` and `grenade_index`.
+  `weapon_index` and `secondary_weapon_index`.
 - It keeps the two tick counters (`s_player` `+0x17c` and `+0x17e`) from which
   `biped_get_speed_scale` derives a speed bonus.
 - It keeps a remembered value (`+0x184`–`+0x18c`). It drops the value after
@@ -224,7 +224,7 @@ opaque; the fields here are `src/player_lifecycle.cpp`'s.
 | `+0x0c` | `throttle_i` | The angle and the magnitude (`0x14fff2`, `0x14fffe`) |
 | `+0x10` | `throttle_j` | The same (`0x14ffef`, `0x14fffb`) |
 | `+0x1c` | `flags` (word) | Read: bit 2 (`0x14f86d`, `0x14f9d0`), bit 1 (`0x14f89d`, `0x14f8d0`), bit 5 (`0x14f8ff`), bit 7 (`0x14f961`–`0x14f966`), bits 1 or 2 (`0x14fae1`). Cleared: bit 2 (`0x14f899`, `0x14fa38`), bit 1 (`0x14f8cc`, `0x14f8fb`, `0x14f95d`), bit 7 (`0x14f9cc`), bits 1 and 2 (`0x14fb6e`) |
-| `+0x1e` | `weapon_set_identifier`, `weapon_index`, `grenade_index` | Written as one dword from the unit's `+0x214` (`0x14fec7`, `0x14ff2f`) |
+| `+0x1e` | `weapon_set_identifier`, `weapon_index`, `secondary_weapon_index` | Written as one dword from the unit's `+0x214` (`0x14fec7`, `0x14ff2f`) |
 | `+0x24` | `desired_zoom_level` (short) | Compared with the unit's `unknown240` (`0x1500c5`) |
 | `+0x28` | `target` | Its address is passed to `player_interaction_flip_vehicle`, `player_interaction_use_target` and `player_interaction_pick_up_weapon` (`0x14f87b`, `0x14f8a8`, `0x14f8dd`, `0x14f90c`) |
 | `+0x30` | `target.melee_target_index` | An object index: the melee's target (`0x14fd37`) |
@@ -245,7 +245,7 @@ require `index` not to be NONE when it is not 0. So `type` is a `priority`
 short followed by two bytes, and `index` is the candidate's object.
 `player_interaction_use_target` also reads a short at `+2` as a seat index.
 
-`player_action_input_has_valid_values` also requires `weapon_index` and `grenade_index` each to be
+`player_action_input_has_valid_values` also requires `weapon_index` and `secondary_weapon_index` each to be
 NONE or 0 to 3. Unless `weapon_index` is NONE, the two must also differ
 (lines 505–516). So both are weapon slot indices.
 
@@ -264,15 +264,14 @@ each. The same layout gives the parent object and the weapons their
 | `+0x1c8` | `unknown1c8` (`s_unit_state_tail`), first dword | An object index, the far test's other end (`0x14fc51`) |
 | `+0x1e4` | `unknown1c8.controller_player_indices` (real, `src/unit_object_type.cpp:39`) | Must be at least 1.0 for the far test (`0x14fc3a`) |
 | `+0x1fc` | `parent_seat_index` (short) | `0x14fa55` |
-| `+0x212` | `current_weapon_index` (char); `held_slots[0]` in `s_player_pickup_unit` (`src/player_interaction.cpp:951`) | Hand 0's held slot: `0x14f9e3`, `0x14fbf4`, `0x14fce2`, `0x14fde2`, `0x14fe04`, `0x14feab`, `0x14fed3`, `0x14ffbc`, `0x1501e9` |
-| `+0x213` | `next_weapon_index` (char); `held_slots[1]` | Hand 1's held slot: `0x14fa06`, `0x14feb4`, `0x15020b` |
+| `+0x212` | `current_weapon_index` (char); `weapon_slots[0]` in `s_player_pickup_unit` (`src/player_interaction.cpp:951`) | Hand 0's held slot: `0x14f9e3`, `0x14fbf4`, `0x14fce2`, `0x14fde2`, `0x14fe04`, `0x14feab`, `0x14fed3`, `0x14ffbc`, `0x1501e9` |
+| `+0x213` | `secondary_weapon_index` (char); `weapon_slots[1]` | Hand 1's held slot: `0x14fa06`, `0x14feb4`, `0x15020b` |
 | `+0x214` | `unknown214`, then `desired_primary_slot` and `desired_secondary_slot`, which `s_player_pickup_unit` calls `pending_slots[2]` (line 953) | One dword copied to the action's `+0x1e` (`0x14fec1`, `0x14ff22`). `desired_primary_slot`, hand 0's pending slot, is also compared with its held slot `current_weapon_index` (`0x14fce8`) |
 | `+0x218` | `weapon_object_indices[4]` | The weapon in a slot |
 | `+0x238` | `unknown238` | An object index: passed to `0x151ea0`, and deleted by `unit_remove_carried_item` (`0x14fbb1`) |
-| `+0x240` | `unknown240` (char) | Sign-extended and compared with the action's `desired_zoom_level` (`0x1500bd`) |
+| `+0x240` | `current_zoom_level` (char) | Sign-extended and compared with the action's `desired_zoom_level` (`0x1500bd`) |
 
-**The two hands.** `s_unit` calls `+0x212` and `+0x213` the current and
-next weapon, but retail uses them as the held slots of hands 0 and 1:
+**The two hands.** The bytes at `+0x212` and `+0x213` select the weapons held in hands 0 and 1.
 
 - `player_drop_hand_weapon` computes the hand as `!primary` and reads
   `[unit + hand + 0x212]` (`0x151ba2`–`0x151bc2`).
@@ -589,7 +588,7 @@ step calls it. Here the request is written out instead (inferred: inlined).
 
 ### The pending slots (`0x14fea4`–`0x14ff3d`)
 
-1. If both hands hold a slot (`current_weapon_index` and `next_weapon_index`
+1. If both hands hold a slot (`current_weapon_index` and `secondary_weapon_index`
    are not NONE: byte compares with `0xff`, `0x14feab`, `0x14feb4`), the
    action's `+0x1e` gets the unit's dword at `+0x214` (`0x14febd`–`0x14fec7`).
 2. Otherwise, if hand 0 holds a weapon whose definition has `flag3` set
@@ -605,11 +604,9 @@ step calls it. Here the request is written out instead (inferred: inlined).
 | --- | --- |
 | `unknown214` | `weapon_set_identifier` |
 | `desired_primary_slot` (`pending_slots[0]`) | `weapon_index` |
-| `desired_secondary_slot` (`pending_slots[1]`) | `grenade_index` |
+| `desired_secondary_slot` (`pending_slots[1]`) | `secondary_weapon_index` |
 
-The action's two names do not fit what retail puts there: both are pending
-weapon slots, one per hand, as `player_action_input_has_valid_values`'s checks also show. The
-unit's grenade indices are `current_grenade_index` and `next_grenade_index`
+The unit's grenade indices are `current_grenade_index` and `next_grenade_index`
 at `+0x23c` and `+0x23d`, which this function does not read.
 
 ### The two counters (`0x14ff42`–`0x1501cf`)

@@ -22,13 +22,13 @@ bool list_item_iterator_next(s_list_item_iterator *iterator);
 class c_notification_screen : public c_ui_screen
 {
 public:
-	c_notification_screen(long a, long b, word user_flags);
+	c_notification_screen(long channel, long window_slot, word user_flags);
 
 	/* Each update copies the sender's name to the label if the name is present. */
-	virtual void v3();
+	virtual void update_tree();
 
 	/* Opening the screen builds its layout and plays the notification sound. */
-	virtual void v18(void *parameters);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	void set_text(const char *string);
@@ -68,15 +68,15 @@ public:
 	c_campaign_options_list(word user_flags);
 
 	/* Closing the list cancels any pending header read and waits for it to stop. */
-	virtual void v2();
+	virtual void dispose();
 
 	/* Once the read finishes, the menu opens the loading screen or shows an error. */
-	virtual void v3();
+	virtual void update_tree();
 
 	/* This list and c_legalese_acceptance_list share one copy of this method in the original. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_ui_widget *widget, long index);
+	virtual void bind_item_row(c_ui_widget *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -92,10 +92,10 @@ public:
 class c_campaign_options_dialog : public c_screen_with_menu
 {
 public:
-	c_campaign_options_dialog(long a, long b, word user_flags);
+	c_campaign_options_dialog(long channel, long window_slot, word user_flags);
 
 	/* The description follows the option that has focus. */
-	virtual void v3();
+	virtual void update_tree();
 	virtual screen_load_proc get_load_proc();
 
 	c_campaign_options_list list;
@@ -104,7 +104,7 @@ public:
 struct s_picture_widget_view;
 struct s_bitmap_element;
 struct s_y_menu_friends_screen_view;
-struct s_y_menu_players_screen_view;
+struct s_y_menu_clan_screen_view;
 
 long __fastcall widget_item_record_text_pointer(s_widget_item *item);
 long __fastcall widget_item_get_text_id(s_widget_item *item);
@@ -153,7 +153,7 @@ void __fastcall emblem_widget_set_appearance(
 long __fastcall y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
 
 /* The Y menu uses this list for clan members. */
-long __fastcall y_menu_players_list_is_current(s_y_menu_players_screen_view *screen);
+long __fastcall y_menu_clan_list_is_current(s_y_menu_clan_screen_view *screen);
 
 void __fastcall squad_settings_open_game_types(s_controller_reference **controller);
 void __fastcall squad_settings_open_levels(s_controller_reference **controller);

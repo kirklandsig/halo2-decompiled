@@ -15,16 +15,15 @@
 #include "render_light_setup.h"
 #include "hud_nav_point_visibility.h"
 
-/* The team field identifies the target kind. It holds 0 for a cutscene flag, 1 for an object
-   and NONE for a free slot. The value is a vertical offset in world units. */
+/* A target is a cutscene flag (0) or an object (1), with NONE marking a free slot. */
 struct s_nav_point
 {
 	short type;
-	short team : 4;
+	short target_type : 4;
 	short occlusion : 4;
 	short unknown : 8;
-	real value;
-	long object_index;
+	real vertical_offset;
+	long target_index;
 };
 
 struct s_nav_points
@@ -57,13 +56,13 @@ void hud_nav_points_initialize()
 // An existing target keeps its slot when its type or height changes. A new target takes the
 // last free slot and is ignored if all four slots are full.
 // @retail 0x24d6d7
-void hud_nav_set_player_waypoint(long player_index, short type, short team, long object_index, real value)
+void hud_nav_set_player_waypoint(long player_index, short type, short target_type, long target_index, real vertical_offset)
 {
 	if (player_index != NONE)
 	{
 		long user_index = nav_point_player_get(player_index)->user_index;
 
-		if (user_index != NONE && object_index != NONE && type != NONE)
+		if (user_index != NONE && target_index != NONE && type != NONE)
 		{
 			s_nav_points *points = &g_hud_player_waypoints[user_index];
 			short free_index = NONE;
@@ -73,13 +72,13 @@ void hud_nav_set_player_waypoint(long player_index, short type, short team, long
 			{
 				s_nav_point *point = &points->points[i];
 
-				if (point->team == team && point->object_index == object_index)
+				if (point->target_type == target_type && point->target_index == target_index)
 				{
 					point->type = type;
-					point->value = value;
+					point->vertical_offset = vertical_offset;
 					return;
 				}
-				if (point->team == NONE)
+				if (point->target_type == NONE)
 					free_index = i;
 			}
 
@@ -87,9 +86,9 @@ void hud_nav_set_player_waypoint(long player_index, short type, short team, long
 			{
 				s_nav_point *point = &points->points[free_index];
 
-				point->value = value;
-				point->team = team;
-				point->object_index = object_index;
+				point->vertical_offset = vertical_offset;
+				point->target_type = target_type;
+				point->target_index = target_index;
 				point->type = type;
 			}
 		}
@@ -97,7 +96,7 @@ void hud_nav_set_player_waypoint(long player_index, short type, short team, long
 }
 
 // @retail 0x24d7ac
-void __stdcall hud_set_team_waypoint(short type, short player_team, short is_object, long object_index, real value)
+void __stdcall hud_set_team_waypoint(short type, short player_team, short is_object, long target_index, real vertical_offset)
 {
 	s_data_datum_iterator iterator;
 
@@ -109,18 +108,18 @@ void __stdcall hud_set_team_waypoint(short type, short player_team, short is_obj
 		s_nav_point_player *player = (s_nav_point_player *)iterator.datum;
 
 		if (player->user_index != NONE && player_team == player->team)
-			hud_nav_set_player_waypoint(iterator.datum_index, type, is_object, object_index, value);
+			hud_nav_set_player_waypoint(iterator.datum_index, type, is_object, target_index, vertical_offset);
 	}
 }
 
 // @retail 0x24d806
-void hud_nav_remove_player_waypoint(long player_index, short team, long object_index)
+void hud_nav_remove_player_waypoint(long player_index, short target_type, long target_index)
 {
 	if (player_index != NONE)
 	{
 		long user_index = nav_point_player_get(player_index)->user_index;
 
-		if (user_index != NONE && object_index != NONE)
+		if (user_index != NONE && target_index != NONE)
 		{
 			s_nav_points *points = &g_hud_player_waypoints[user_index];
 
@@ -128,10 +127,10 @@ void hud_nav_remove_player_waypoint(long player_index, short team, long object_i
 			{
 				s_nav_point *point = &points->points[i];
 
-				if (point->team == team && point->object_index == object_index)
+				if (point->target_type == target_type && point->target_index == target_index)
 				{
-					point->team = NONE;
-					point->object_index = NONE;
+					point->target_type = NONE;
+					point->target_index = NONE;
 					point->type = NONE;
 					break;
 				}
@@ -141,7 +140,7 @@ void hud_nav_remove_player_waypoint(long player_index, short team, long object_i
 }
 
 // @retail 0x24d877
-void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long object_index)
+void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long target_index)
 {
 	s_data_datum_iterator iterator;
 
@@ -153,7 +152,7 @@ void __stdcall hud_remove_team_waypoint(short player_team, short is_object, long
 		s_nav_point_player *player = (s_nav_point_player *)iterator.datum;
 
 		if (player->user_index != NONE && player_team == player->team)
-			hud_nav_remove_player_waypoint(iterator.datum_index, is_object, object_index);
+			hud_nav_remove_player_waypoint(iterator.datum_index, is_object, target_index);
 	}
 }
 
@@ -195,7 +194,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	for (long i = 0; i < 4; ++i)
 	{
 		s_nav_point *point = &points->points[i];
-		if (point->type != NONE && point->object_index != NONE && point->team != NONE)
+		if (point->type != NONE && point->target_index != NONE && point->target_type != NONE)
 		{
 			if (unit_index != NONE)
 			{
@@ -203,34 +202,34 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				point3f destination;
 				long ignore_index = NONE;
 				unit_locate_head(unit_index, &origin);
-				switch (point->team)
+				switch (point->target_type)
 				{
 				case 0:
-					destination = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->object_index].position;
+					destination = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->target_index].position;
 					break;
 				case 1:
 				{
-					long object_index = point->object_index;
-					s_nav_point_object_view *object = (s_nav_point_object_view *)object_try_get(object_index, NONE);
-					ignore_index = object_index;
+					long target_index = point->target_index;
+					s_nav_point_object_view *object = (s_nav_point_object_view *)object_try_get(target_index, NONE);
+					ignore_index = target_index;
 					if (!object || TEST_FIELD_BIT(object->body_depleted))
 					{
-						point->object_index = NONE;
-						point->team = NONE;
+						point->target_index = NONE;
+						point->target_type = NONE;
 						point->type = NONE;
 						continue;
 					}
 					long radius_bits;
-					object_center_and_radius(object_index, &destination, &radius_bits);
+					object_center_and_radius(target_index, &destination, &radius_bits);
 					break;
 				}
 				}
-				destination.z += point->value;
+				destination.z += point->vertical_offset;
 				point->occlusion = hud_nav_point_get_occlusion(&origin, &destination, ignore_index, local_player_index);
 			}
 		}
 		else
-			point->team = NONE;
+			point->target_type = NONE;
 	}
 }
 
@@ -252,30 +251,30 @@ void hud_nav_points_draw(long local_player_index)
 		}
 		else
 			unit_index = NONE;
-		if (unit_index != NONE && *(long *)((byte *)g_hud_tag_settings + 0x120) != NONE)
+		if (unit_index != NONE && g_hud_tag_settings->unknown120 != NONE)
 		{
 			s_nav_points *waypoints = &g_hud_player_waypoints[local_player_index];
 			for (long point_index = 0; (short)point_index < 4; ++point_index)
 			{
 				s_nav_point *point = &waypoints->points[(short)point_index];
-				if (point->type != NONE && point->object_index != NONE && point->team != NONE)
+				if (point->type != NONE && point->target_index != NONE && point->target_type != NONE)
 				{
 					point3f target;
 					long radius_bits;
-					switch (point->team)
+					switch (point->target_type)
 					{
 					case 0:
-						target = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->object_index].position;
+						target = ((s_nav_point_scenario_view *)g_scenario)->cutscene_flags[point->target_index].position;
 						break;
 					case 1:
-						if (!object_try_get(point->object_index, NONE))
+						if (!object_try_get(point->target_index, NONE))
 							continue;
-						object_center_and_radius(point->object_index, &target, &radius_bits);
+						object_center_and_radius(point->target_index, &target, &radius_bits);
 						break;
 					default:
 						__assume(0);
 					}
-					target.z += point->value;
+					target.z += point->vertical_offset;
 					s_marker_list markers;
 					markers.b0 = true;
 					markers.b1 = true;
@@ -298,7 +297,7 @@ void hud_nav_points_draw(long local_player_index)
 					hud_marker_draw_list(&markers);
 				}
 				else
-					point->team = NONE;
+					point->target_type = NONE;
 			}
 		}
 	}

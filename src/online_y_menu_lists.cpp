@@ -26,6 +26,7 @@
 #include "ui_widgets.h"
 #include "online_y_menu_player_row.h"
 #include "window_manager.h"
+#include "window_channels.h"
 #include "record_pool.h"
 #include "list_widget_navigation.h"
 
@@ -75,17 +76,17 @@ c_y_menu_list::~c_y_menu_list()
 /* Takes the user's friends as the list's data, which the list does not own, and gives the items their first
    data. */
 // @retail 0x2b2e19
-void c_y_menu_friends_list::v1()
+void c_y_menu_friends_list::initialize()
 {
 	data = g_online_player_data.friends_list;
 	item_count = NONE;
 	((c_widget *)this)->owns_record_pool = 0;
-	((c_widget *)this)->c_widget::v9();
+	((c_widget *)this)->c_widget::initialize();
 }
 
 /* Gives the items new data when the number of friends has changed. */
 // @retail 0x2b2e31
-void c_y_menu_friends_list::v3()
+void c_y_menu_friends_list::update_tree()
 {
 	data = g_online_player_data.friends_list;
 	if (g_online_player_data.friends_list)
@@ -100,7 +101,7 @@ void c_y_menu_friends_list::v3()
 	{
 		item_count = NONE;
 	}
-	((c_widget *)this)->c_widget::v11();
+	((c_widget *)this)->c_widget::update_tree();
 }
 
 // @retail 0x2b3ef5
@@ -142,14 +143,14 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 		}
 		else
 		{
-			s_name_request request;
+			s_target_player_selection request;
 			s_screen_parameters parameters;
 
 			parameters.field_c = 0;
 			request.type = 2;
-			friend_get_online_friend((s_friend const *)entry, &request.friend_);
+			friend_get_online_friend((s_friend const *)entry, &request.friend_record);
 			window_manager_set_target_player(&request, 1);
-			screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_friend);
+			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_friend);
 			parameters.load(&parameters);
 		}
 	}
@@ -157,7 +158,7 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 
 /* Fills in a friend's item, only while the friends tab shows. */
 // @retail 0x2b37fd
-void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
+void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 {
     if ((byte)y_menu_friends_list_is_current((s_y_menu_friends_screen_view *)parent->parent->parent))
     {
@@ -176,7 +177,7 @@ void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
 }
 
 /* Returns a pointer to the player or friend ID, or null for other request types. */
-static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request)
+static __forceinline unsigned __int64 *name_request_xuid(s_target_player_selection *request)
 {
 	unsigned __int64 *xuid = 0;
 
@@ -186,7 +187,7 @@ static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request
 		xuid = (unsigned __int64 *)request->player.id;
 		break;
 	case 2:
-		xuid = &request->friend_xuid;
+		xuid = &request->xuid.qwUserID;
 		break;
 	}
 	return xuid;
@@ -221,8 +222,8 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 {
 	memset(request, 0, sizeof(*request));
 	memcpy(request->id, player->xuid, sizeof(request->id));
-	unicode_string_to_ascii(player->name, request->name, 16);
-	request->name[15] = 0;
+	unicode_string_to_ascii(player->name, request->gamertag, 16);
+	request->gamertag[15] = 0;
 }
 
 /* Selecting a recent player opens a pending game invitation or, if none exists, the player's actions.
@@ -238,7 +239,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 
 		if (memcmp(datum, zero, sizeof(zero)) != 0)
 		{
-			s_name_request request;
+			s_target_player_selection request;
 			s_screen_parameters parameters;
 			unsigned __int64 *xuid;
 
@@ -249,7 +250,7 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 			xuid = name_request_xuid(&request);
 			if (xuid && *xuid)
 			{
-				screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_recent_player);
+				screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)y_menu_select_recent_player);
 				parameters.load(&parameters);
 			}
 		}

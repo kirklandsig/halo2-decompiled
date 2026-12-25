@@ -10,7 +10,7 @@
 #include "input_gamepads.h"
 #include "tag_function.h"
 
-s_speed_table *g_rumble_state;
+s_rumble_globals *g_rumble_state;
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
@@ -114,14 +114,14 @@ PRIVATE __forceinline word real_to_word_round(real value)
 // @retail 0x2229d0
 void rumble_allocate_player_states(void)
 {
-	g_rumble_state = (s_speed_table *)game_state_reserve_block("unknown", "unknown", sizeof(s_speed_table));
+	g_rumble_state = (s_rumble_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_rumble_globals));
 }
 
 // Clears motor levels and timers and marks every player effect slot empty with a scale of one.
 // @retail 0x222a10
 void rumble_reset_player_effects(void)
 {
-	s_speed_table *data = g_rumble_state;
+	s_rumble_globals *data = g_rumble_state;
 
 	memset(data, 0, sizeof(*data));
 	for (long i = 0; i < 4; i++)
@@ -146,7 +146,7 @@ void rumble_stop_on_map_exit(void)
 // @retail 0x222d80
 void rumble_clear_all(void)
 {
-	s_speed_table *data = g_rumble_state;
+	s_rumble_globals *data = g_rumble_state;
 	long gamepad_index;
 
 	memset(data, 0, sizeof(*data));
@@ -174,7 +174,7 @@ void rumble_player_play_effect(
 {
 	if (definition_index != NONE && effect_index != NONE)
 	{
-		s_speed_table_entry *entry = &g_rumble_state->entries[player_index];
+		s_player_rumble_state *entry = &g_rumble_state->entries[player_index];
 		long oldest = 0;
 		real oldest_time = entry->timers[0];
 		long i;
@@ -211,7 +211,7 @@ PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, r
 // The scaled effects add to the player's constant levels and the shared camera shake.
 // @retail 0x222e90
 s_rumble_state rumble_player_evaluate(
-	s_speed_table_entry *entry)
+	s_player_rumble_state *entry)
 {
 	s_rumble_state result;
 	real motors[2];
@@ -221,7 +221,7 @@ s_rumble_state rumble_player_evaluate(
 	motors[1] = entry->base_right_motor;
 	for (i = 0; i < 8; i++)
 	{
-		s_speed_table_item *item = &entry->items[i];
+		s_active_rumble_effect *item = &entry->items[i];
 
 		if (item->a != NONE && item->b != NONE)
 		{
@@ -276,9 +276,9 @@ void rumble_advance_gamepad_effects(
 		real *second_timer = g_rumble_state->entries[0].timers + 1;
 		long const *player_assignment = g_local_player_assignments->entries;
 
-		for (; i < 4; i++, player_assignment++, second_timer += sizeof(s_speed_table_entry) / sizeof(real))
+		for (; i < 4; i++, player_assignment++, second_timer += sizeof(s_player_rumble_state) / sizeof(real))
 		{
-			s_speed_table_entry *entry = (s_speed_table_entry *)((byte *)second_timer - 0x64);
+			s_player_rumble_state *entry = (s_player_rumble_state *)((byte *)second_timer - 0x64);
 			s_rumble_state state = rumble_player_evaluate(entry);
 			long player_index = NONE;
 			if (i != NONE)

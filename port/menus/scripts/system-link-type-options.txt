@@ -13,7 +13,7 @@
 # squad_settings_open_variant_rules takes from the session variant's game engine, now the third
 # type's); the first setting's values (0xdf), one down, A sets it; B opens the
 # squad settings afresh. X there opens the squad privacy (0x19;
-# c_squad_settings_screen::v10, in a system link or online lobby only) in the
+# c_squad_settings_screen::handle_event, in a system link or online lobby only) in the
 # squad settings' own window (3.4), and A on its focused (current) entry sets
 # it and closes that window, so the lobby is on top again (a B meant for the
 # squad settings would leave the lobby, and every press after it would fall one

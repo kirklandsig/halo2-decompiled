@@ -11,13 +11,13 @@ union vector3f;
 struct s_weapon_status;
 struct s_weapon_type_definition_view;
 
-/* Full heat always counts as empty. Otherwise only the first magazine matters, and only if it can hold
+/* A depleted battery always counts as empty. Otherwise only the first magazine matters, and only if it can hold
    rounds. Either loaded rounds or this weapon's own reserve suffice. */
 bool __fastcall weapon_has_ammunition(long weapon_index);
 
 /* Gets the zoom level after the given one: the first after -1, which is no zoom, and -1 after the last.
    The level stays as it is while a magazine is busy. */
-short __fastcall weapon_get_next_zoom_level(long weapon_index, short field_240);
+short __fastcall weapon_get_next_zoom_level(long weapon_index, short zoom_level);
 
 /* Tells whether the weapon has a zoom level to go to and no magazine is busy. */
 bool __fastcall weapon_can_zoom(long weapon_index);
@@ -26,7 +26,7 @@ bool __fastcall weapon_can_zoom(long weapon_index);
 bool __fastcall weapon_has_zoom(long weapon_index);
 
 /* Gets the magnification of a zoom level, spaced evenly in ratio from the least to the greatest. */
-real __fastcall weapon_zoom_level_to_scale(long weapon_index, short field_240);
+real __fastcall weapon_zoom_level_to_scale(long weapon_index, short zoom_level);
 
 /* Tracking includes waiting for a target, locking on, holding a lock and searching again after losing it.
    A fully charged trigger also counts if the weapon has a tracking mode. */
@@ -64,14 +64,14 @@ bool __fastcall weapon_can_dual_wield(long weapon_index);
 void __fastcall weapon_magazine_set_rounds(
 	long weapon_index, short rounds_loaded, short magazine_index, short rounds_total);
 
-/* Tells whether the weapon has no magazines or a barrel that adds heat with each shot. */
-bool __fastcall weapon_uses_heat(long weapon_index);
+/* Tells whether the weapon has no magazines or a barrel that uses charge with each shot. */
+bool __fastcall weapon_uses_battery(long weapon_index);
 
 /* Tells whether a magazine is in the first stage of a reload that loads rounds in several steps. */
 bool __fastcall weapon_is_starting_staged_reload(long weapon_index, short magazine_index);
 
 /* Moves the rounds of a second weapon of the same kind into the reserve, as far as there is room, and
-   swaps the heat of the two if the second one has less. */
+   swaps the battery fractions of the two if the second one has less. */
 void __fastcall weapon_merge_ammunition(long weapon_index, long other_index);
 
 /* Makes a trigger act as held down, or stops it, at the request of a script. */
@@ -116,7 +116,7 @@ void __fastcall weapon_notify_player_view(long weapon_index, long state);
    in a straight line at speed 1 for a barrel without one. */
 bool __fastcall weapon_barrel_aim(
 	long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
-	real const *unknown3, bool unknown5, vector3f *direction, real *time, real *distance, real *speed_out,
+	real const *time_scale, bool high_arc, vector3f *direction, real *time, real *distance, real *speed_out,
 	bool *linear);
 
 /* Returns all triggers and magazines to idle and clears the animation of the weapon. */
@@ -147,7 +147,7 @@ void __fastcall weapon_finish_late_reloads(long weapon_index);
 /* Keeps loaded rounds up to each requested total and puts the rest in reserve up to its limit. */
 void __fastcall weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds);
 
-/* Clamps the fraction remaining to 0 through 1. Heat is one minus that fraction. For other weapons it sets
+/* Clamps the fraction remaining to 0 through 1. Battery use is one minus that fraction. For other weapons it sets
    the first magazine's loaded fraction and adjusts the reserve within its limits. */
 void __fastcall weapon_set_ammunition_fraction(long weapon_index, real fraction);
 

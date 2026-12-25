@@ -2,6 +2,7 @@
 /* Finds the screen points that hud widgets are placed from: the corners of the view, its center, or the
    target a weapon locks on to. */
 
+#include "hud_status.h"
 #include "view_context_storage.h"
 #include "player_datum.h"
 #include "base_definitions.h"
@@ -17,23 +18,6 @@
 #include "local_player_lookup.h"
 #include "camera_modes.h"
 #include "camera_observer_view.h"
-
-/* the parts of the new hud's game state (g_new_hud_state) read here */
-struct s_new_hud_anchor_view
-{
-	byte unknown000[0x1bc];
-	byte *anchor;
-};
-
-/* the parts of the hud status record read here: the state of a target lock and the position of the target */
-struct s_hud_lock_anchor_view
-{
-	byte unknown00[0xad];
-	bool is_locking_on;
-	bool has_target_lock;
-	byte unknown0af[0xb4 - 0xaf];
-	point3f position;
-};
 
 // Anchors 0 to 3 are top right, top left, bottom left and bottom right. Anchor 4 is the center.
 // In first person with a unit, a point offset along the camera's up axis sets its height if projection works.
@@ -104,11 +88,11 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	}
 	default:
 	{
-		s_hud_lock_anchor_view *anchor = (s_hud_lock_anchor_view *)((s_new_hud_anchor_view *)g_new_hud_state)->anchor;
-		if (anchor->is_locking_on || anchor->has_target_lock)
+		s_hud_player_status *status = ((s_new_hud_globals *)g_new_hud_state)->current_status;
+		if (status->primary_weapon.is_locking_on || status->primary_weapon.has_target_lock)
 		{
 			point3f transformed;
-			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &anchor->position, &transformed);
+			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &status->primary_weapon.target_position, &transformed);
 			vector3f_normalize_get_length((vector3f *)&transformed);
 			point2f screen;
 			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))

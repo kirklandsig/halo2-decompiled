@@ -121,12 +121,12 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    byte *map_data;
    bool statistics = false;
    dword team_mask = 0;
-   long member_index = current->member_index;
+   long member_index = current->host_member_index;
    s_session_membership_view *membership = (s_session_membership_view *)&current->membership_version;
    byte *variant = 0;
    if (SESSION_STATE_IS_LIVE(current->state)) variant = current->multiplayer_rules;
    const wchar_t *name = membership->members[membership->leader_index].properties.description;
-   current->get_values_4d08(&map, &map_variant, &map_data);
+   current->get_map_selection(&map, &map_variant, &map_data);
    memset(output, 0, sizeof(*output));
    output->version = 2;
    output->unlisted = 0;
@@ -169,7 +169,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
     case 2: output->private_used = (short)used; break;
     }
    }
-   output->variant = network_session_interface_get_value_49a4() == 2 ? 2 : 1;
+   output->variant = network_session_interface_get_lobby_mode() == 2 ? 2 : 1;
    short state = 0;
    if (g_session_lifecycle_state.initialized) state = (short)g_session_lifecycle_state.state;
    output->state = state;

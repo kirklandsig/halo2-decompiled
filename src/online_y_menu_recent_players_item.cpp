@@ -28,7 +28,7 @@ inline __declspec(noinline) long y_menu_recent_players_list_is_current(s_y_menu_
 /* Updates only the visible tab. The icons use the frames from y_menu_fill_player_row, with frame 30
    for a speaking player. Here session frame 0 requires the player to be in the session. */
 // @retail 0x2b3a9d
-void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
+void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 {
     if (!(byte)y_menu_recent_players_list_is_current((s_y_menu_recent_players_screen_view *)parent->parent->parent) || !data)
         return;
@@ -61,9 +61,9 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
         }
         long player = in_session ? session_active_find_xuid(xuid) : NONE;
         long local_player = voice_find_player(controller_index);
-        bool has_voice = player != NONE ? voice_port_flag0_only(player) : false;
-        bool unavailable = !has_voice || (player != NONE ? voice_port_flag1(player) : false);
-        bool muted = player != NONE && local_player != NONE ? voice_test_mute_mask(local_player, player) : false;
+        bool has_voice = player != NONE ? voice_player_can_talk(player) : false;
+        bool unavailable = !has_voice || (player != NONE ? voice_player_has_disabled_voice(player) : false);
+        bool muted = player != NONE && local_player != NONE ? voice_player_is_muted(local_player, player) : false;
         bool speaking = player != NONE ? voice_player_is_speaking(player) : false;
         /* blocked marks a game invitation from this player. It takes priority over an outgoing
            friend request, recorded in invitation. */
@@ -83,10 +83,10 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
         }
         c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;
         long count = screen->message_count;
-        s_entry *messages = screen->messages;
+        s_online_message_entry *messages = screen->messages;
         for (long i = 0; i < count; ++i)
         {
-            s_entry *message = &messages[i];
+            s_online_message_entry *message = &messages[i];
             XUID const *sender = 0;
             if (message)
                 sender = (XUID const *)message;

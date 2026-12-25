@@ -46,14 +46,13 @@ void scenario_object_name_encode(long object_name, s_bitstream *stream)
 }
 
 #include "bitstream_vectors.h"
-/* The motion of a player's object. The names of the axes are swapped: up holds the forward axis and forward
-   the up axis. */
+/* The motion of a player's object. */
 struct s_z_transform_state
 {
  long identifier;
  vector3f position;
- vector3f up;
  vector3f forward;
+ vector3f up;
  vector3f linear_velocity;
  vector3f angular_velocity;
 };
@@ -69,7 +68,7 @@ bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *sta
  byte salt = (byte)bitstream_read_number(stream, 4);
  state->identifier = index | ((dword)salt << 28);
  simulation_read_position(stream, (real *)&state->position, 16);
- bitstream_read_forward_and_up(stream, &state->up, &state->forward);
+ bitstream_read_forward_and_up(stream, &state->forward, &state->up);
  bitstream_read_direction_and_length(stream, &state->linear_velocity, 0.03f, 350.0f, 10);
  bitstream_read_direction_and_length(stream, &state->angular_velocity, 0.03f, 30.0f, 8);
  bool result;
@@ -81,13 +80,7 @@ bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *sta
 #include <string.h>
 /* What a player aims at: the aim strengths of the first and second weapon, the simulation entity of the
    target and the target's marker, NONE for none. */
-struct s_z_blend_state
-{
- real first;
- real second;
- long identifier;
- long slot;
-};
+#include "simulation_aim_target.h"
 
 /* Reads a fraction from 0 to 1 in 4 bits. */
 PRIVATE inline real z_read_blend_fraction(s_bitstream *stream)
@@ -104,22 +97,22 @@ PRIVATE inline real z_read_blend_fraction(s_bitstream *stream)
 // For a present target the reader checks only for NONE. The 10 index bits and 4 salt bits
 // cannot form that all-ones value.
 // @retail 0xab700
-bool simulation_read_aim_target(s_bitstream *stream, s_z_blend_state *state)
+bool simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state)
 {
  memset(state, 0, sizeof(*state));
  bool result = true;
- state->identifier = NONE;
- state->slot = NONE;
+ state->entity_identifier = NONE;
+ state->marker_index = NONE;
  if (bitstream_read_flag(stream))
  {
-  state->first = z_read_blend_fraction(stream);
-  state->second = z_read_blend_fraction(stream);
+  state->primary_strength = z_read_blend_fraction(stream);
+  state->secondary_strength = z_read_blend_fraction(stream);
   long index = bitstream_read_number(stream, 10);
   byte salt = (byte)bitstream_read_number(stream, 4);
-  state->identifier = index | ((dword)salt << 28);
-  result = state->identifier != NONE;
+  state->entity_identifier = index | ((dword)salt << 28);
+  result = state->entity_identifier != NONE;
   if (bitstream_read_flag(stream))
-   state->slot = bitstream_read_number(stream, 5);
+   state->marker_index = bitstream_read_number(stream, 5);
  }
  return result;
 }
@@ -138,19 +131,19 @@ PRIVATE inline void z_write_blend_fraction(s_bitstream *stream, real value)
 
 // Writes what a player aims at to a bit stream. Without a target or any aim strength it is a single bit, 0.
 // @retail 0xab5e0
-void simulation_write_aim_target(s_z_blend_state const *state, s_bitstream *stream)
+void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
 {
- if ((state->first > 0.0f || state->second > 0.0f) && state->identifier != NONE)
+ if ((state->primary_strength > 0.0f || state->secondary_strength > 0.0f) && state->entity_identifier != NONE)
  {
   stream_write_bit(stream, true);
-  real first = state->first > 0.0f ? state->first : 0.0f;
-  real second = state->second > 0.0f ? state->second : 0.0f;
+  real first = state->primary_strength > 0.0f ? state->primary_strength : 0.0f;
+  real second = state->secondary_strength > 0.0f ? state->secondary_strength : 0.0f;
   z_write_blend_fraction(stream, first);
   z_write_blend_fraction(stream, second);
-  simulation_write_entity_identifier(state->identifier, stream);
-  bitstream_write_flag(stream, state->slot != NONE);
-  if (state->slot != NONE)
-   stream_write_checked(stream, state->slot, 5);
+  simulation_write_entity_identifier(state->entity_identifier, stream);
+  bitstream_write_flag(stream, state->marker_index != NONE);
+  if (state->marker_index != NONE)
+   stream_write_checked(stream, state->marker_index, 5);
  }
  else
   stream_write_bit(stream, false);
@@ -176,7 +169,7 @@ void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state con
 {
  simulation_write_entity_identifier(state->identifier, stream);
  simulation_write_position(stream, (real const *)&state->position, 16, false);
- bitstream_write_forward_and_up(stream, &state->up, &state->forward);
+ bitstream_write_forward_and_up(stream, &state->forward, &state->up);
  vector3f velocity = state->linear_velocity;
  {
   real first_squared = velocity.i * velocity.i;
@@ -216,7 +209,7 @@ struct s_z_input_packet
 {
  s_z_input_state input;
  bool trigger_and_aim_flags[5];
- s_z_blend_state blend;
+ s_aim_target_result blend;
  bool dry_fire_and_motion[3];
 };
 
@@ -239,10 +232,10 @@ bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state
 {
  memset(state, 0, sizeof(*state));
  bool result = true;
- state->blend.first = 0.0f;
- state->blend.second = 0.0f;
- state->blend.identifier = NONE;
- state->blend.slot = NONE;
+ state->blend.primary_strength = 0.0f;
+ state->blend.secondary_strength = 0.0f;
+ state->blend.entity_identifier = NONE;
+ state->blend.marker_index = NONE;
  state->input.angles[0] = z_read_input_real(stream, 13, 8191, 0.0f, 6.2831854820251465f);
  state->input.angles[1] = z_read_input_real(stream, 12, 4095, -3.1415927410125732f, 3.1415927410125732f);
  state->input.movement[0] = z_read_input_real(stream, 5, 30, -1.0f, 1.0f);

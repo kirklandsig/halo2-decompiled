@@ -172,8 +172,8 @@ struct s_object
 		vector3f desired_look_direction;
 		struct
 		{
-			real unknown180;
-			real weapon_heat;
+			real heat;
+			real battery_used_fraction;
 			real unknown188;
 		};
 	};
@@ -182,7 +182,7 @@ struct s_object
 	byte secondary_fire_ticks;
 	short parent_seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
-	char current_weapon_slot;
+	char current_weapon_index;
 	byte unknown213[5];
 	long children[1];
 	byte unknown21c[0x22a - 0x21c];
@@ -201,10 +201,10 @@ struct s_object
 	short animation_control_offset;
 };
 
-struct s_object_entry
+struct s_unit_sound_trigger_view
 {
 	byte unknown00[8];
-	long value;
+	long sound_tag_index;
 };
 
 struct s_object_header
@@ -322,7 +322,7 @@ void __stdcall unit_clear_replicated_assignments(long object_index)
 	object->replicated_actor_slot = NONE;
 }
 
-// Sets weapon heat directly. For the first magazine, a is capped at the loaded round limit and b at
+// Sets the fraction of battery used directly. For the first magazine, a is capped at the loaded round limit and b at
 // the total round limit. Both counts have a minimum of zero and b sets the reserve independently.
 // @retail 0xd0b70
 void unit_update_weapon_ammunition(long object_index, long a, long b, real value, long slot)
@@ -335,7 +335,7 @@ void unit_update_weapon_ammunition(long object_index, long a, long b, real value
 		s_object *child = OBJECT_FROM_INDEX(child_index);
 		s_object_tag *tag = TAG_FROM_OBJECT(child);
 
-		child->weapon_heat = value;
+		child->battery_used_fraction = value;
 		if (tag->count > 0)
 		{
 			s_object_range *range = tag->ranges;
@@ -348,13 +348,13 @@ void unit_update_weapon_ammunition(long object_index, long a, long b, real value
 
 // Clears the sound of the unit's animation state if it is the one given. Called when that sound stops.
 // @retail 0xd0dc0
-void unit_animation_clear_sound_trigger(long object_index, long value)
+void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
-	s_object_entry *entry = (s_object_entry *)((byte *)object + object->animation_control_offset + 0x30);
+	s_unit_sound_trigger_view *entry = (s_unit_sound_trigger_view *)((byte *)object + object->animation_control_offset + 0x30);
 
-	if (entry->value == value)
-		entry->value = NONE;
+	if (entry->sound_tag_index == sound_tag_index)
+		entry->sound_tag_index = NONE;
 }
 
 // Boost strength rises from 0 to 1 over the rise time. During recovery it falls with the time remaining
@@ -391,7 +391,7 @@ real unit_weapon_get_barrel_blend(long object_index, long child_index)
 	if (object_index != NONE && child_index != NONE)
 	{
 		s_object *object = OBJECT_FROM_INDEX(object_index);
-		short slot = object->current_weapon_slot;
+		short slot = object->current_weapon_index;
 		long current = NONE;
 		byte counter;
 

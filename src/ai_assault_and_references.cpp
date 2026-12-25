@@ -327,9 +327,9 @@ void ai_assault_update()
 				if (actor->unit_index != NONE)
 				{
 					if (((s_ai_assault_state *)g_ai_assault_state)->phase == 0)
-						unit_submit_entry_request(0x10, NONE, actor->unit_index, 0xe, NULL);
+						unit_dialogue_submit_fallback_then_entry(0x10, NONE, actor->unit_index, 0xe, NULL);
 					else
-						unit_submit_entry_request(0x11, NONE, actor->unit_index, 0xe, NULL);
+						unit_dialogue_submit_fallback_then_entry(0x11, NONE, actor->unit_index, 0xe, NULL);
 				}
 			}
 		}

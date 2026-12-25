@@ -76,14 +76,14 @@ static inline s_looping_sound *looping_sound_get(long datum_index)
 	return (s_looping_sound *)g_object_looping_sounds->data + (datum_index & 0xffff);
 }
 
-static inline long looping_sound_slot_find(long datum_index)
+static inline long sound_impulse_slot_find(long tag_index)
 {
 	long i = 0;
-	s_looping_sound_slot *slot = g_object_looping_sound_globals->slots;
+	s_impulse_sound_slot *slot = g_object_looping_sound_globals->slots;
 
 	for (; i < 16; i++, slot++)
 	{
-		if (slot->datum_index == datum_index)
+		if (slot->tag_index == tag_index)
 		{
 			return i;
 		}
@@ -92,8 +92,7 @@ static inline long looping_sound_slot_find(long datum_index)
 }
 
 /* Reuses the slot for this tag, fading its source only if active is false. Otherwise it takes the
-   first empty or expired slot, or returns -1 if none is available. It chooses a new permutation and
-   stores the tag in datum_index and the start tick in end_time. */
+   first empty or expired slot, or returns -1 if none is available. */
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
 {
@@ -102,9 +101,9 @@ long sound_impulse_slot_acquire(long tag_index)
 
 	for (long i = 0; i < 16; i++)
 	{
-		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
+		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
 
-		if (slot->datum_index == tag_index)
+		if (slot->tag_index == tag_index)
 		{
 			if (!slot->active)
 			{
@@ -114,16 +113,16 @@ long sound_impulse_slot_acquire(long tag_index)
 		}
 		else if (free_index == NONE)
 		{
-			if (slot->datum_index == NONE)
+			if (slot->tag_index == NONE)
 			{
 				free_index = i;
 			}
 			else
 			{
-				real duration = sound_permutation_reference_duration(slot->datum_index, &slot->permutation);
+				real duration = sound_permutation_reference_duration(slot->tag_index, &slot->permutation);
 				long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * duration);
 
-				if (slot->end_time + ticks <= g_game_time_globals->game_time)
+				if (slot->start_time + ticks <= g_game_time_globals->game_time)
 				{
 					free_index = i;
 				}
@@ -141,10 +140,10 @@ long sound_impulse_slot_acquire(long tag_index)
 	}
 
 	{
-		s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[result];
+		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[result];
 		sound_choose_permutation(tag_index, &slot->permutation, NULL);
-		slot->end_time = g_game_time_globals->game_time;
-		slot->datum_index = tag_index;
+		slot->start_time = g_game_time_globals->game_time;
+		slot->tag_index = tag_index;
 		slot->active = false;
 	}
 done:
@@ -159,15 +158,15 @@ long sound_impulse_permutation_time_left(long tag_index)
 
 	if (tag_index != NONE)
 	{
-		long index = looping_sound_slot_find(tag_index);
+		long index = sound_impulse_slot_find(tag_index);
 		if (index != NONE)
 		{
-			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
+			s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
 			real duration = sound_permutation_reference_duration(tag_index, &slot->permutation);
 			s_game_time_globals *game_time = g_game_time_globals;
 			long ticks = real_to_long((real)game_time->ticks_per_second * duration);
 
-			result = (real)(slot->end_time - game_time->game_time + ticks) * game_time->rate;
+			result = (real)(slot->start_time - game_time->game_time + ticks) * game_time->rate;
 			result = result > 0.0f ? result : 0.0f;
 		}
 	}
@@ -175,21 +174,21 @@ long sound_impulse_permutation_time_left(long tag_index)
 }
 
 // Returns the game ticks left of an interval that began when the sound was started, or 0 when it is over. The
-// interval is given in thirtieths of a second, despite the parameter's name.
+// interval is given in thirtieths of a second.
 // @retail 0x18a2f0
-long sound_impulse_get_remaining_ticks(long datum_index, long seconds)
+long sound_impulse_get_remaining_ticks(long tag_index, long duration_in_thirtieths)
 {
 	long result = 0;
 
-	if (datum_index != NONE)
+	if (tag_index != NONE)
 	{
-		long index = looping_sound_slot_find(datum_index);
+		long index = sound_impulse_slot_find(tag_index);
 		if (index != NONE)
 		{
 			s_game_time_globals *game_time = g_game_time_globals;
-			real scaled = (real)seconds * (1.0f / 30.0f);
+			real scaled = (real)duration_in_thirtieths * (1.0f / 30.0f);
 			long ticks = real_to_long(scaled * (real)game_time->ticks_per_second);
-			long remaining = g_object_looping_sound_globals->slots[index].end_time - game_time->game_time + ticks;
+			long remaining = g_object_looping_sound_globals->slots[index].start_time - game_time->game_time + ticks;
 			result = remaining > 0 ? remaining : 0;
 		}
 	}
@@ -198,18 +197,18 @@ long sound_impulse_get_remaining_ticks(long datum_index, long seconds)
 
 /* Fades out the sound with this tag that a slot plays, and frees the slot. */
 // @retail 0x18a380
-void sound_impulse_slot_fade_and_release(long datum_index)
+void sound_impulse_slot_fade_and_release(long tag_index)
 {
-	if (datum_index != NONE)
+	if (tag_index != NONE)
 	{
-		long index = looping_sound_slot_find(datum_index);
+		long index = sound_impulse_slot_find(tag_index);
 		if (index != NONE)
 		{
-			s_looping_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
+			s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[index];
 			sound_playback_fade_out(slot->source_index);
 			slot->source_index = NONE;
-			slot->end_time = NONE;
-			slot->datum_index = NONE;
+			slot->start_time = NONE;
+			slot->tag_index = NONE;
 		}
 	}
 }
@@ -461,12 +460,12 @@ struct s_sound_duration_view
 // Returns the time left of a sound in thirtieths of a second, by the duration in milliseconds that its tag
 // holds.
 // @retail 0x18a1c0
-long sound_impulse_tag_time_left(long datum_index)
+long sound_impulse_tag_time_left(long tag_index)
 {
-	s_sound_duration_view *sound = (s_sound_duration_view *)g_tag_instances[datum_index & 0xffff].bytes;
+	s_sound_duration_view *sound = (s_sound_duration_view *)g_tag_instances[tag_index & 0xffff].bytes;
 	real duration = (real)sound->duration * 0.001f;
-	long seconds = real_to_long(duration * 30.0f);
-	long ticks = sound_impulse_get_remaining_ticks(datum_index, seconds);
+	long duration_in_thirtieths = real_to_long(duration * 30.0f);
+	long ticks = sound_impulse_get_remaining_ticks(tag_index, duration_in_thirtieths);
 
 	return real_to_long((real)ticks * g_game_time_globals->rate * 30.0f);
 }

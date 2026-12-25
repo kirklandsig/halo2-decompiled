@@ -31,7 +31,7 @@ struct s_vehicle_physics_definition
 	union { struct s_vehicle_contact_definition *contacts; byte *contact_data; };
 };
 
-/* Types 3, 4 and 5 share this definition. maximum_steering is in degrees, maximum_turn_rate in degrees
+/* All vehicle physics types share this layout. maximum_steering is in degrees, maximum_turn_rate in degrees
    per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_impulse and the
    lift that opposes it in flight. */
 struct s_vehicle_tag_definition : s_unit_definition
@@ -56,7 +56,7 @@ struct s_vehicle_tag_definition : s_unit_definition
 	real maximum_steering_angle;
 	real steering_exponent;
 	byte unknown258[4];
-	real boost_rate;
+	real crouch_transition_rate;
 	real engine_inertia;
 	real maximum_angular_velocity;
 	long gear_count;
@@ -108,7 +108,7 @@ CHECK_OFFSET(s_vehicle_tag_definition, unknown244, 0x244);
 CHECK_OFFSET(s_vehicle_tag_definition, unmanned_pitch, 0x24c);
 CHECK_OFFSET(s_vehicle_tag_definition, maximum_steering_angle, 0x250);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_exponent, 0x254);
-CHECK_OFFSET(s_vehicle_tag_definition, boost_rate, 0x25c);
+CHECK_OFFSET(s_vehicle_tag_definition, crouch_transition_rate, 0x25c);
 CHECK_OFFSET(s_vehicle_tag_definition, engine_inertia, 0x260);
 CHECK_OFFSET(s_vehicle_tag_definition, maximum_angular_velocity, 0x264);
 CHECK_OFFSET(s_vehicle_tag_definition, gear_count, 0x268);

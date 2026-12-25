@@ -48,10 +48,9 @@ struct s_watcher_machine_options
 	s_machine_address local;
 };
 
-/* This starts at membership_version in the session. The host field holds that version. */
 struct s_watcher_membership
 {
-	long host;
+	long membership_version;
 	long unknown04;
 	long count;
 	s_session_member members[16];
@@ -91,7 +90,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 		s_watcher_session_link *link = 0;
 		if (watcher->session->state && watcher->session->membership_version != NONE)
 		{
-			local = watcher->session->current_member;
+			local = watcher->session->local_member_index;
 			members = (s_watcher_membership *)&watcher->session->membership_version;
 		}
 		if (g_session_lifecycle_state.initialized)
@@ -106,7 +105,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 		for (long i = 0; i < members->count; i++)
 			machines[i] = *(s_machine_address *)((byte *)&members->members[i] + 10);
 		watcher->machine_update_number = watcher->session->membership_change_count;
-		watcher->host_member_index = members->host;
+		watcher->membership_version = members->membership_version;
 		watcher->machine_mask = mask;
 		watcher->local_member_index = local;
 		memcpy(watcher->machine_addresses, machines, sizeof(machines));
@@ -404,7 +403,7 @@ bool simulation_watcher_player_valid(long player_index, const s_simulation_world
 void simulation_watcher_reset(s_simulation_world_owner *watcher)
 {
 	watcher->machine_update_number = NONE;
-	watcher->host_member_index = NONE;
+	watcher->membership_version = NONE;
 	watcher->player_update_number = NONE;
 	watcher->local_member_index = NONE;
 	watcher->machine_mask = 0;
@@ -478,7 +477,7 @@ bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 		if (watcher->has_machine_changes)
 			result = true;
 		c_network_game_session *session = watcher->session;
-		if (session && SESSION_STATE_IS_LIVE(session->state) && session->type == 4 && watcher->player_update_number != session->membership_change_count)
+		if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == 4 && watcher->player_update_number != session->membership_change_count)
 			result = true;
 	}
 	return result;
@@ -557,7 +556,7 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
  if (!view)
  {
   c_network_game_session *session = watcher->session;
-  long member = session->member_index;
+  long member = session->host_member_index;
   long channel = NONE;
   if (member >= 0 && member < session->member_count)
   {
@@ -641,7 +640,7 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
 {
  long initial_count = *count;
  c_network_game_session *session = watcher->session;
- if (session && SESSION_STATE_IS_LIVE(session->state) && session->type == 4 && watcher->player_update_number != session->membership_change_count)
+ if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == 4 && watcher->player_update_number != session->membership_change_count)
  {
   s_machine_address machines[16];
   for (long i = 0; i < session->member_count; i++)
@@ -789,7 +788,7 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
  if (watcher->world->connection_state != 1)
  {
  c_network_game_session *session = watcher->session;
- long local = session->current_member;
+ long local = session->local_member_index;
  for (long i = 0; i < session->member_count; i++)
  {
   if (i != local && !(present & (1 << i)))
@@ -818,9 +817,9 @@ static __forceinline long watcher_find_current_machine(dword mask, const s_machi
 
 // For a new change count (update), rejects a list missing the local machine. If accepted, updates
 // view indices, releases departed machines' views and invalidates their confirmed players on the host.
-// The host argument holds the membership version. World offset 0x14 holds the local member index.
+// World offset 0x14 holds the local member index.
 // @retail 0x83f00
-bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *watcher, long update, long count, long host, const s_session_member *members)
+bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *watcher, long update, long count, long membership_version, const s_session_member *members)
 {
 
  bool result = true;
@@ -892,7 +891,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
    }
   }
   watcher->machine_update_number = update;
-  watcher->host_member_index = host;
+  watcher->membership_version = membership_version;
   watcher->machine_mask = mask;
   watcher->local_member_index = *(long *)((byte *)watcher->world + 0x14);
   memcpy(watcher->machine_addresses, machines, sizeof(machines));
@@ -942,7 +941,7 @@ bool simulation_watcher_update(s_simulation_world_owner *watcher)
    long member_index, current_member;
    s_watcher_membership *members = (s_watcher_membership *)network_session_get_membership_block(watcher->session, &current_member, &member_index);
    long update = watcher->session->membership_change_count;
-   if (!simulation_watcher_apply_membership(watcher, update, members->count, members->host, members->members)) goto failed;
+   if (!simulation_watcher_apply_membership(watcher, update, members->count, members->membership_version, members->members)) goto failed;
    if (simulation_world_has_authority(watcher->world)) result = simulation_watcher_update_client_views(watcher, current_member);
    else result = simulation_watcher_update_authority_view(watcher);
   }

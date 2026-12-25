@@ -134,7 +134,7 @@ bool online_stats_write_succeeded(long task_index)
 /* Registers this machine for the given number of seconds. Registration, reporting and extension
    share task type 0x12 with statistics reads. */
 // @retail 0x924e0
-long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG const *round_key, long seconds)
+long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds)
 {
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
@@ -145,7 +145,7 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 			XONLINE_ARB_ID id;
 			id.SessionID = *session_id;
 			id.qwRoundID = *round_key;
-			dword flags = (free_for_all ? 0x10 : 0) | 0x0c;
+			dword flags = (teams_enabled ? 0x10 : 0) | 0x0c;
 			if (SUCCEEDED(XOnlineArbitrationRegister(&id, seconds, flags, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = 1;
@@ -183,11 +183,11 @@ static __forceinline long online_task_allocate_if_logged_on()
     return task_index;
 }
 
-/* Reports the round with flag0 indicating the local host. Even when flag1 suppresses all statistics,
+/* Reports the round on behalf of this machine. Even when the caller skips all statistics,
    the supplied operations must pass the checks for guests, invalid users and the 1000-operation limit.
    Each operation must be a replacement, increment or condition so that it supplies a user. */
 // @retail 0x925c0
-long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count, XONLINE_STAT_PROC const *procedures, bool flag0, bool flag1)
+long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics)
 {
 	long task_index = NONE;
 	for (long i = 0; i < count; i++)
@@ -210,8 +210,8 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key, lo
 			XONLINE_ARB_ID id;
 			id.SessionID = *session_id;
 			id.qwRoundID = *round_key;
-			dword flags = (flag0 ? 1 : 0) | (flag1 ? 2 : 0);
-			if (SUCCEEDED(XOnlineArbitrationReport(&id, flag1 ? 0 : count, procedures, NULL, flags, NULL, (PXONLINETASK_HANDLE)&task->handle)))
+			dword flags = (is_local_host ? 1 : 0) | (skip_statistics ? 2 : 0);
+			if (SUCCEEDED(XOnlineArbitrationReport(&id, skip_statistics ? 0 : count, procedures, NULL, flags, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = 1;
 				task->type = 0x12;

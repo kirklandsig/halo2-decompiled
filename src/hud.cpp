@@ -14,7 +14,7 @@
 #include "hud_message_display.h"
 #include "interface.h"
 
-bool g_hud_tutorial_messages_disabled;
+bool g_hud_items_disabled;
 bool g_4ee4c1;
 
 /* All local players share these three visibility flags. Scripts can change the tutorial
@@ -34,7 +34,7 @@ void hud_allocate_all_state(void)
 {
 	g_hud_visibility_flags = (s_view_globals *)game_state_reserve_block("hud", NULL, 3);
 	g_4ee4c1 = false;
-	g_hud_tutorial_messages_disabled = false;
+	g_hud_items_disabled = false;
 	hud_state_allocate();
 	hud_nav_points_initialize();
 	motion_sensor_initialize();
@@ -49,7 +49,7 @@ void hud_reset_for_map(void)
 	s_hud_flags *flags = (s_hud_flags *)g_hud_visibility_flags;
 
 	memset(flags, 0, sizeof(s_hud_flags));
-	flags->draw_items = !g_hud_tutorial_messages_disabled;
+	flags->draw_items = !g_hud_items_disabled;
 	flags->tutorials_enabled = false;
 	flags->draw_messages = true;
 	g_hud_tag_settings = (s_hud_globals_definition *)g_tag_instances[interface_globals_tag_at(6) & 0xffff].bytes;

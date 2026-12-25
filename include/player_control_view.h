@@ -9,8 +9,8 @@
 
 union vector3f;
 struct s_player_control_camera;
-struct s_player_action;
-struct s_player_action_triggers;
+struct s_player_input_sample_view;
+struct s_player_menu_buttons;
 
 /* Turns the view of a local player to a direction. The yaw is kept from 0 to a full turn. */
 void __fastcall player_control_point_view(long player_index, vector3f const *forward);
@@ -47,7 +47,7 @@ void __fastcall player_control_on_object_deleted(long datum_index);
 
 /* Records input in action_mask before applying script restrictions. */
 void __fastcall player_control_update_action_flags(
-	s_player_action *action, s_player_action_triggers const *triggers);
+	s_player_input_sample_view *action, s_player_menu_buttons const *triggers);
 
 /* Limits yaw relative to the seat marker and moves each pitch limit by at most 1/512 turn per call. */
 void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta);

@@ -58,7 +58,7 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
 
 /* The request covers the object and its children and skips bitmaps when value is true.
    Otherwise the readiness check includes lightmaps but does not wait for ordinary textures. */
-bool __stdcall object_request_resources(long object_index, bool value);
+bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
 
 /* The names select the region and permutation, in that order. A zero region name selects all
    regions. A zero permutation name clears the selection in each affected region. */
@@ -108,9 +108,9 @@ void player_hint_prioritize_toggle_button(void);
 bool __stdcall projectile_find_first(long *value);
 
 /* Both commands target a cutscene flag when is_object is 0 and an object when it is 1.
-   The value offsets the waypoint vertically in world units. Each local player has four slots. */
-void __stdcall hud_set_team_waypoint(short navpoint_index, short team_index, short is_object, long target, real value);
-void __stdcall hud_remove_team_waypoint(short team_index, short is_object, long target);
+   The vertical offset is in world units. Each local player has four slots. */
+void __stdcall hud_set_team_waypoint(short navpoint_index, short team_index, short is_object, long target_index, real vertical_offset);
+void __stdcall hud_remove_team_waypoint(short team_index, short is_object, long target_index);
 void __stdcall player_profile_set_invert_look(bool value);
 void scenario_ramps_toggle_last_used(void);
 
@@ -264,11 +264,11 @@ extern s_hs_builtin_signature const g_hs_scenery_default_animation_signature;
 extern s_hs_builtin_signature const g_hs_scenery_frames_left_signature;
 extern s_hs_builtin_signature const g_hs_unit_export_alive_signature;
 extern s_hs_builtin_signature const g_hs_unit_fade_camouflage_signature;
-extern s_hs_builtin_signature const g_hs_unit_unpark_signature;
-extern s_hs_builtin_signature const g_hs_unit_park_signature;
+extern s_hs_builtin_signature const g_hs_unit_open_signature;
+extern s_hs_builtin_signature const g_hs_unit_close_signature;
 extern s_hs_builtin_signature const g_hs_unit_request_kill_signature;
 extern s_hs_builtin_signature const g_hs_unit_reactionless_kill_signature;
-extern s_hs_builtin_signature const g_hs_unit_is_surprised_signature;
+extern s_hs_builtin_signature const g_hs_unit_is_spawning_squad_signature;
 extern s_hs_builtin_signature const g_hs_unit_animation_time_signature;
 extern s_hs_builtin_signature const g_hs_unit_stop_animation_signature;
 extern s_hs_builtin_signature const g_hs_unit_play_animation_signature;
@@ -311,8 +311,8 @@ extern s_hs_builtin_signature const g_hs_vehicle_driver_signature;
 extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature;
 extern s_hs_builtin_signature const g_hs_unit_grenade_count_signature;
 extern s_hs_builtin_signature const g_hs_unit_weapon_equipped_signature;
-extern s_hs_builtin_signature const g_hs_unit_second_aim_signature;
-extern s_hs_builtin_signature const g_hs_unit_first_aim_signature;
+extern s_hs_builtin_signature const g_hs_unit_lower_weapon_signature;
+extern s_hs_builtin_signature const g_hs_unit_raise_weapon_signature;
 extern s_hs_builtin_signature const g_hs_units_delete_drops_signature;
 extern s_hs_builtin_signature const g_hs_units_hit_reactions_signature;
 extern s_hs_builtin_signature const g_hs_unit_stop_motion_signature;

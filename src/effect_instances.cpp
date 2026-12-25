@@ -3,6 +3,7 @@
    events of its tag one after the other. Each event has a delay and a duration, creates parts (sounds,
    lights, objects, damage, decals) and feeds particle systems, at locations that come from markers. */
 
+#include "object_placement_data.h"
 #include "cluster_mask_storage.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
@@ -116,7 +117,7 @@ struct s_effect_object
 	long owner_unknown4;
 	byte unknowncc[0x10a - 0xcc];
 	word unknown10a_0 : 2;
-	word has_died : 1;
+	word body_depleted : 1;
 	word : 13;
 	byte unknown10c[0x116 - 0x10c];
 	short nodes_offset;
@@ -391,17 +392,6 @@ struct s_effect_damage_data
 };
 
 /* the placement that an 'obje' part fills in (object_placement_set_defaults) */
-struct s_effect_object_placement
-{
-	byte unknown00[0x1c];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f velocity;
-	vector3f angular_velocity;
-	byte unknown58[0xc4 - 0x58];
-};
-
 /* The first unrecognized part type sets this flag. Later encounters leave it set. */
 bool g_effect_unknown_part_type_seen;
 
@@ -622,7 +612,7 @@ bool biped_is_long_dead(long object_index)
 	bool result = false;
 	s_effect_object *object = (s_effect_object *)object_try_get(object_index, 1);
 
-	if (object && TEST_FIELD_BIT(object->has_died))
+	if (object && TEST_FIELD_BIT(object->body_depleted))
 	{
 		result = object->death_time != NONE && object->death_time + g_game_time_globals->ticks_per_second < g_game_time_globals->game_time;
 	}
@@ -2552,7 +2542,7 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 	}
 	case 'obje':
 	{
-		s_effect_object_placement data;
+		s_object_placement_data data;
 
 		object_placement_set_defaults(&data, part->tag_index, effect->object_index, &effect->owner);
 		if (simulation_object_can_create_here(&data))
@@ -2563,17 +2553,17 @@ void effect_create_part(s_effect_location_datum *location, bool detached, s_effe
 			data.position = *point;
 			data.forward = *forward;
 			data.up = *up;
-			effect_part_scatter_direction(effect, seed, forward, &direction, &data.velocity, part->velocity_lower, part->velocity_upper, part->velocity_cone_angle, part->a_scales, part->b_scales);
-			data.velocity.i = effect->velocity.i + data.velocity.i;
-			data.velocity.j = effect->velocity.j + data.velocity.j;
-			data.velocity.k = effect->velocity.k + data.velocity.k;
+			effect_part_scatter_direction(effect, seed, forward, &direction, &data.linear_velocity, part->velocity_lower, part->velocity_upper, part->velocity_cone_angle, part->a_scales, part->b_scales);
+			data.linear_velocity.i = effect->velocity.i + data.linear_velocity.i;
+			data.linear_velocity.j = effect->velocity.j + data.linear_velocity.j;
+			data.linear_velocity.k = effect->velocity.k + data.linear_velocity.k;
 			effect_part_draw_spin(effect, part->a_scales, part->b_scales, seed, &data.angular_velocity, part->angular_velocity_lower, part->angular_velocity_upper);
 
 			long object_index = object_new_from_placement(&data);
 
 			if (object_index != NONE)
 			{
-				object_list_update(object_index, true, 0);
+				object_garbage_update(object_index, true, 0);
 				simulation_object_create_entities(object_index);
 			}
 		}

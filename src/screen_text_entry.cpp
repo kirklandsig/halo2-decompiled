@@ -51,7 +51,7 @@ class c_keyboard_key_widget : public c_menu_push_button
 public:
 	c_keyboard_key_widget();
 
-	virtual bool v10(s_widget_event *event);
+	virtual bool handle_event(s_widget_event *event);
 	virtual long v17();
 };
 
@@ -74,12 +74,12 @@ enum
 class c_virtual_keyboard_screen : public c_ui_screen
 {
 public:
-	c_virtual_keyboard_screen(long a, long b, word user_flags);
+	c_virtual_keyboard_screen(long channel, long window_slot, word user_flags);
 
-	virtual void v3();
-	virtual void v4(long screen_rect_address);
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual void update_tree();
+	virtual void render(long screen_rect_address);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	void update_title();
@@ -114,8 +114,8 @@ public:
 	short column;
 	/* Bits 0 to 3 track Shift, Accents, Symbols and Extra in key order (0x29 to 0x2c). */
 	short key_flags;
-	/* While editing is true, the whole string is selected for replacement. */
-	bool editing;
+	/* Typing replaces the entire initial string while it is selected. */
+	bool is_all_selected;
 	c_keyboard_key_widget keys[k_keyboard_key_count];
 	/* The message editor (type 14) ignores on-screen keys while a team task is pending. */
 	long team_task;
@@ -256,7 +256,7 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	}
 	keyboard->maximum_length = keyboard->maximum_length > 150 ? 150 : keyboard->maximum_length;
 	keyboard->end = keyboard->string + wcslen((wchar_t *)keyboard->string);
-	keyboard->editing = true;
+	keyboard->is_all_selected = true;
 }
 
 /* Opens the shared keyboard window for one controller. The caller's buffer stays in use until
@@ -268,7 +268,7 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 	c_virtual_keyboard_screen *keyboard;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << controller, 2, 4, (long)virtual_keyboard_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, 2, 4, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
@@ -283,7 +283,7 @@ void virtual_keyboard_open_for_variant(long controller, long mode, long type, wo
 	c_virtual_keyboard_screen *keyboard;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << controller, 2, 4, (long)virtual_keyboard_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller, 2, 4, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = mode;
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
@@ -309,7 +309,7 @@ c_keyboard_key_widget::c_keyboard_key_widget() :
 /* A (button 0) presses the focused key. For a new variant or a copy, B (button 1) requests
    deletion of the edited file if its index is set, then passes the event to the screen. */
 // @retail 0x237797
-bool c_keyboard_key_widget::v10(s_widget_event *event)
+bool c_keyboard_key_widget::handle_event(s_widget_event *event)
 {
 	if (event->type == 5)
 	{
@@ -325,7 +325,7 @@ bool c_keyboard_key_widget::v10(s_widget_event *event)
 			saved_game_file_remove_from_storage(g_window_manager.edited_variant_file_index);
 		}
 	}
-	return c_ui_widget::v10(event);
+	return c_ui_widget::handle_event(event);
 }
 
 /* An active layout key keeps its second bitmap frame even after focus moves to another key. */
@@ -370,7 +370,7 @@ active:
 // @retail 0x23784f
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters)
 {
-	c_virtual_keyboard_screen *screen = new c_virtual_keyboard_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_virtual_keyboard_screen *screen = new c_virtual_keyboard_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -379,8 +379,8 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 
 /* The keyboard opens on channel a at window index b. Its initial grid position is Done. */
 // @retail 0x23788f
-c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_flags) :
-	c_ui_screen(0xa7, a, b, user_flags),
+c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0xa7, channel, window_slot, user_flags),
 	type(NONE),
 	save_type(NONE),
 	string(0),
@@ -389,7 +389,7 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long a, long b, word user_f
 	row(4),
 	column(10),
 	key_flags(0),
-	editing(false),
+	is_all_selected(false),
 	team_task(NONE)
 {
 	memset(&team, 0, sizeof(team));
@@ -416,7 +416,7 @@ void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, l
 /* Builds one pane of keys and requests the glyphs for their labels. For fields that disallow
    symbols, the visible Symbols and Extra buttons are copies that the player cannot select. */
 // @retail 0x237998
-void c_virtual_keyboard_screen::v18(void *parameters)
+void c_virtual_keyboard_screen::load(void *parameters)
 {
 	if (ui_definition_get_screen_tag(screen_id) != NONE)
 	{
@@ -436,7 +436,7 @@ void c_virtual_keyboard_screen::v18(void *parameters)
 		}
 		build(&layout);
 	}
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_lowercase_label_table, k_keyboard_key_count);
 	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_accent_label_table, k_keyboard_key_count);
 	virtual_keyboard_precache_key_glyphs(this, g_virtual_keyboard_extra_label_table, k_keyboard_key_count);
@@ -537,13 +537,13 @@ void c_virtual_keyboard_screen::update_title()
 	{
 		description->widget_text_set_from_screen(description_id);
 	}
-	v7(&keys[_keyboard_key_done]);
+	focus_first_child(&keys[_keyboard_key_done]);
 }
 
 // @retail 0x237bff
-void c_virtual_keyboard_screen::v3()
+void c_virtual_keyboard_screen::update_tree()
 {
-	c_ui_screen::v3();
+	c_ui_screen::update_tree();
 }
 
 /* Returns the next distinct key, wrapping at the edges of the grid. Directions 1, 2, 3 and 4 mean
@@ -618,7 +618,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 /* Moving onto a layout key requests glyphs in advance. Start chooses Done. B and Back restore the
    saved text up to the length limit before the screen handles the button press. */
 // @retail 0x237f2a
-bool c_virtual_keyboard_screen::v10(s_widget_event *event)
+bool c_virtual_keyboard_screen::handle_event(s_widget_event *event)
 {
 	bool result = false;
 	if (event->type == 1 || event->type == 2 || event->type == 3 || event->type == 4)
@@ -662,7 +662,7 @@ labels_done:
 		{
 			key = move_focus(event->type);
 		}
-		v7(&keys[key]);
+		focus_first_child(&keys[key]);
 		result = true;
 	}
 	else if (event->type == 5)
@@ -708,7 +708,7 @@ labels_done:
 		}
 	}
 	if (!result)
-		result = c_ui_screen::v10(event);
+		result = c_ui_screen::handle_event(event);
 	return result;
 }
 
@@ -893,8 +893,8 @@ bool finish_profile_create_3(c_virtual_keyboard_screen *keyboard);
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard);
 bool finish_variant_name(c_virtual_keyboard_screen *keyboard);
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard);
-bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard);
-bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard);
+bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard);
+bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard);
 
 /* The original jump table gives entries that need no further action their own empty case. */
 PRIVATE inline void finish_nothing(c_virtual_keyboard_screen *keyboard)
@@ -933,10 +933,10 @@ void c_virtual_keyboard_screen::finish()
 		done = finish_variant_save(this);
 		break;
 	case 12:
-		done = finish_message_gamertag(this);
+		done = finish_friend_request_gamertag(this);
 		break;
 	case 13:
-		done = finish_friend_gamertag(this);
+		done = finish_clan_invite_gamertag(this);
 		break;
 	case 15:
 		done = finish_session_name(this);
@@ -1005,14 +1005,14 @@ bool c_virtual_keyboard_screen::insert(word character)
 // @retail 0x2389c7
 void c_virtual_keyboard_screen::clear_if_selected()
 {
-	if (editing)
+	if (is_all_selected)
 	{
 		if (string)
 		{
 			unicode_string_copy(string, (word *)L"", maximum_length);
 		}
 		end = string;
-		editing = false;
+		is_all_selected = false;
 	}
 }
 
@@ -1040,7 +1040,7 @@ void c_virtual_keyboard_screen::backspace()
 // @retail 0x238a63
 void c_virtual_keyboard_screen::move_cursor(long direction)
 {
-	editing = false;
+	is_all_selected = false;
 	if (direction > 0)
 	{
 		if (*end)
@@ -1274,15 +1274,6 @@ bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyb
 	return *(bool *)&result;
 }
 
-/* A type 3 request identifies a player by gamertag. It occupies the same 0x78 bytes as the
-   window manager's other player selections. */
-struct s_keyboard_name_request
-{
-	long type;
-	char name[0x10];
-	byte unknown14[0x78 - 0x14];
-};
-
 /* Type 0 assigns the new profile to the controller and opens the profile editor. */
 // @retail 0x238537
 bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
@@ -1298,7 +1289,7 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		player_slot_profile_get(keyboard->get_controller_index())->set_profile(profile_index);
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)profile_edit_screen_load_new);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
 	else
@@ -1342,7 +1333,7 @@ bool finish_profile_create_2(c_virtual_keyboard_screen *keyboard)
 		player_profile_load(profile_index, &settings);
 		profile_edit_begin(keyboard->get_controller_index(), &settings, profile_index);
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)profile_edit_screen_load_new);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)profile_edit_screen_load_new);
 		parameters.load(&parameters);
 	}
 	else
@@ -1412,7 +1403,7 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	{
 		unicode_string_copy((word *)g_window_manager.edited_variant.name, keyboard->string, 0x20);
 	}
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)variant_editing_screen_load);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, 5, 4, (long)variant_editing_screen_load);
 	if (parameters.load)
 	{
 		parameters.load(&parameters);
@@ -1434,42 +1425,42 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 
 /* Opens a friend request addressed to the typed gamertag. */
 // @retail 0x23882f
-bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard)
+bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 {
-	s_keyboard_name_request request;
+	s_target_player_selection request;
 	char name[0x10];
 	s_screen_parameters parameters;
 
 	unicode_string_to_ascii(keyboard->string, name, 0x10);
 	request.type = 3;
-	strncpy(request.name, name, 0x10);
-	request.name[0xf] = 0;
-	window_manager_set_target_player((s_name_request *)&request, 1);
+	strncpy(request.typed_gamertag, name, 0x10);
+	request.typed_gamertag[0xf] = 0;
+	window_manager_set_target_player((s_target_player_selection *)&request, 1);
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type1_to_gamertag);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type1_to_gamertag);
 	parameters.load(&parameters);
 	return true;
 }
 
 /* Opens a clan invitation to the typed gamertag only if the cached clan identity is valid. */
 // @retail 0x2388a1
-bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
+bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 {
-	byte friend_request[0x6a4];
+	byte clan_info[0x6a4];
 
-	if (friend_request_get((s_friend_request *)friend_request))
+	if (local_clan_get((s_local_clan_info *)clan_info))
 	{
-		s_keyboard_name_request request;
+		s_target_player_selection request;
 		char name[0x10];
 		s_screen_parameters parameters;
 
 		unicode_string_to_ascii(keyboard->string, name, 0x10);
 		request.type = 3;
-		strncpy(request.name, name, 0x10);
-		request.name[0xf] = 0;
-		window_manager_set_target_player((s_name_request *)&request, 1);
+		strncpy(request.typed_gamertag, name, 0x10);
+		request.typed_gamertag[0xf] = 0;
+		window_manager_set_target_player((s_target_player_selection *)&request, 1);
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type2_to_gamertag);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, keyboard->user_flags, 3, 4, (long)xbox_live_message_send_screen_load_type2_to_gamertag);
 		parameters.load(&parameters);
 	}
 	return true;
@@ -1482,14 +1473,14 @@ extern dword g_window_manager_time_ms;
 /* Draws the selection and cursor after the text's initial delay and hides them while it closes.
    The cursor fades in and out about once every 2.1 seconds. */
 // @retail 0x237c04
-void c_virtual_keyboard_screen::v4(long screen_rect_address)
+void c_virtual_keyboard_screen::render(long screen_rect_address)
 {
 	short_rectangle2d const *screen = (short_rectangle2d const *)screen_rect_address;
 	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 2, false);
 	update_string();
 	if (text && string && (dword)text->animation.end_time <= g_window_manager_time_ms && !ANIMATION_FLAG(text->animation, 1))
 	{
-		if (editing && string[0])
+		if (is_all_selected && string[0])
 		{
 			byte *settings = g_globals_tag->interface_count ? g_globals_tag->interface_settings : 0;
 			long tag_index = *(long *)(settings + 0x64);

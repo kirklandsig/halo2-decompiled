@@ -3,6 +3,9 @@
    their turn. The file also holds the portals that machines open and close, the path points that move with an
    object's nodes, and the wind of a level. */
 
+#include "squads.h"
+#include "scenario_squads.h"
+#include "vocalization_records.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
 #include "player_datum.h"
@@ -66,40 +69,6 @@ void machine_portals_initialize_for_bsp(void)
 	machine_portals_apply_initial_flags();
 }
 
-/* Each line in g_vocalization_records takes 0x54 bytes. The type identifies the line and time gives its
-   scheduled start tick. The queue sets forced when it starts the line. The parent identifies the line
-   being answered. */
-struct s_audio_priority_record
-{
-	short salt;
-	short type;
-	long object_index;
-	byte unknown08[0x14 - 8];
-	long time;
-	byte unknown18[4];
-	short duration;
-	byte unknown1e[4];
-	short priority;
-	byte unknown24[0x40 - 0x24];
-	bool forced;
-	byte unknown41[3];
-	long parent;
-};
-
-/* Each line definition in the dialogue tag takes 0x60 bytes. */
-struct s_audio_priority_definition
-{
-	byte unknown00[0x1a];
-	short priority;
-	byte unknown1c[0x60 - 0x1c];
-};
-
-struct s_audio_priority_table
-{
-	long count;
-	s_audio_priority_definition *entries;
-};
-
 // Gets the lines of the dialogue tag that the globals tag names, or NULL when there is none.
 PRIVATE inline s_audio_priority_table *audio_priority_table(void)
 {
@@ -118,19 +87,19 @@ PRIVATE inline s_audio_priority_table *audio_priority_table(void)
 // priorities and reply order require it. Lines that start within 2 ticks of each other count as simultaneous.
 // A line below priority 11 never interrupts a line that its own speaker has already started.
 // @retail 0x20f5a0
-void vocalization_resolve_overlap(s_audio_priority_record *current, s_audio_priority_record const *previous)
+void vocalization_resolve_overlap(s_audio_queue_node *current, s_audio_queue_node const *previous)
 {
 	s_audio_priority_table *table = audio_priority_table();
-	if (current->time >= previous->time && current->time < previous->time + previous->duration)
+	if (current->scheduled_time >= previous->scheduled_time && current->scheduled_time < previous->scheduled_time + previous->duration)
 	{
-		bool close = abs(current->time - previous->time) < 3;
+		bool close = abs(current->scheduled_time - previous->scheduled_time) < 3;
 		s_audio_priority_definition *definition = &table->entries[current->type];
-		if ((previous->forced && previous->object_index == current->object_index && current->priority < 11) ||
-			(definition->priority < previous->priority &&
-			 (previous->forced || current->priority <= previous->priority || !close) &&
-			 (previous->forced || current->priority != previous->priority || !close || current->parent == NONE || previous->parent != NONE)))
+		if ((previous->has_started && previous->object_index == current->object_index && current->priority < 11) ||
+			(definition->overlap_priority < previous->priority &&
+			 (previous->has_started || current->priority <= previous->priority || !close) &&
+			 (previous->has_started || current->priority != previous->priority || !close || current->parent == NONE || previous->parent != NONE)))
 		{
-			current->time = previous->time + previous->duration + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
+			current->scheduled_time = previous->scheduled_time + previous->duration + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
 		}
 	}
 }
@@ -141,7 +110,7 @@ struct s_audio_object_state
 {
 	byte unknown000[0x10a];
 	byte unused0 : 2;
-	byte is_body_depleted : 1;
+	byte body_depleted : 1;
 	byte unused1 : 5;
 };
 
@@ -150,7 +119,7 @@ struct s_vocalization_unit_flags
 {
 	byte unknown000[0x10a];
 	word unused0 : 2;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unused1 : 13;
 };
 
@@ -162,21 +131,21 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 {
 	bool result = false;
 	s_record_pool *records = g_vocalization_records;
-	byte *record = records->data + (index & 0xffff) * 0x54;
+	s_audio_queue_node *record = (s_audio_queue_node *)(records->data + (index & 0xffff) * 0x54);
 	long time = g_game_time_globals->game_time;
-	s_audio_priority_definition *definition = &table->entries[*(short *)(record + 2)];
+	s_audio_priority_definition *definition = &table->entries[record->type];
 	if (expired)
 		*expired = false;
 	if (*((byte *)g_ai_shared_state + 0x20) && *(short *)((byte *)g_ai_shared_state + 0x22) <= 0)
 	{
 		real seconds = g_game_time_globals->ticks_per_second * *(real *)((byte *)definition + 0x20);
 		long ticks = real_to_long(seconds);
-		long start = *(long *)(record + 0x10);
+		long start = record->requested_time;
 		if (time - start <= ticks)
 		{
-			s_unit_record *object = UNIT_RECORD_AT(*(long *)(record + 4));
+			s_unit_record *object = UNIT_RECORD_AT(record->object_index);
 			result = true;
-			if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)object)->is_body_depleted))
+			if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)object)->body_depleted))
 			{
 				result = false;
 			}
@@ -193,8 +162,8 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 					}
 					else
 					{
-						short type = *(short *)(record + 0x24);
-						if (type >= 0 && type < 200 && *(long *)(record + 0x28) != NONE)
+						short type = record->context.rule_group_index;
+						if (type >= 0 && type < 200 && record->context.target_index != NONE)
 						{
 							switch (type)
 							{
@@ -206,8 +175,8 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 							case 196:
 							case 198:
 								{
-									s_vocalization_unit_flags *target = (s_vocalization_unit_flags *)object_try_get(*(long *)(record + 0x28), NONE);
-									if (!target || TEST_FIELD_BIT(target->is_body_depleted))
+									s_vocalization_unit_flags *target = (s_vocalization_unit_flags *)object_try_get(record->context.target_index, NONE);
+									if (!target || TEST_FIELD_BIT(target->body_depleted))
 										result = false;
 								}
 								break;
@@ -225,7 +194,7 @@ long vocalization_can_play_queued_line(long index, s_audio_priority_table *table
 	if (!result && expired)
 	{
 		bool value = false;
-		if (*(long *)(g_vocalization_records->data + (index & 0xffff) * 0x54 + 0x2c))
+		if (((s_audio_queue_node *)g_vocalization_records->data)[index & 0xffff].context.listener_event.message_type)
 			value = true;
 		*expired = value;
 	}
@@ -244,17 +213,17 @@ real vocalization_get_repeat_weight(long object_index, short type)
 		s_unit_record *object = UNIT_RECORD_AT(object_index);
 		short team = object->team;
 		short side = (short)ai_team_get_side(team);
-		byte *queue = (byte *)g_vocalization_queues + side * 0x7dc;
-		long index = *(volatile long *)(queue + 0x7d0);
-		long time = game_time_get_delayed_tick((byte const *)g_game_time_globals, *(real *)((byte *)&table->entries[type] + 0x24));
+		s_audio_queue *queue = &g_vocalization_queues[side];
+		long index = ((volatile s_audio_queue *)queue)->first;
+		long time = game_time_get_delayed_tick((byte const *)g_game_time_globals, table->entries[type].start_delay);
 		long found = NONE;
 		for (; index != NONE; )
 		{
-			byte *node = g_vocalization_records->data + (index & 0xffff) * 0x54;
-			if (*(long *)(node + 0x14) > time)
+			s_audio_queue_node *node = (s_audio_queue_node *)(g_vocalization_records->data + (index & 0xffff) * 0x54);
+			if (node->scheduled_time > time)
 				break;
 			found = index;
-			index = *(long *)(node + 0x50);
+			index = node->next;
 		}
 		if (found != NONE && *(long *)(g_vocalization_records->data + (found & 0xffff) * 0x54 + 4) == object_index)
 			result = 0.5f;
@@ -380,33 +349,6 @@ struct s_header_view
 
 struct s_object;
 
-/* A queued line as a node of its queue. flag marks it for release. */
-struct s_node
-{
-	byte unknown00[4];
-	long object_index;
-	byte unknown08[0x40];
-	byte flag;
-	byte unknown49[7];
-	long next;
-};
-
-/* The queue of one side (0x7dc bytes). It starts with the end times of the cooldowns, one for each line
-   type. */
-struct s_node_owner
-{
-	byte unknown00[0x7d0];
-	long first;
-	short count;
-};
-
-/* The unit keeps the record index of the line it is saying. */
-struct s_node_link
-{
-	byte unknown00[0x1c];
-	long node_index;
-};
-
 struct s_node_object
 {
 	byte unknown00[0x342];
@@ -415,33 +357,33 @@ struct s_node_object
 
 s_record_pool *g_vocalization_records;
 
-#define NODE(index) ((s_node *)(g_vocalization_records->data + ((index) & 0xffff) * sizeof(s_node)))
+#define NODE(index) ((s_audio_queue_node *)(g_vocalization_records->data + ((index) & 0xffff) * sizeof(s_audio_queue_node)))
 
 // Takes the marked lines out of the queue and frees their records. A speaker that still names a freed record
 // forgets it.
 // @retail 0x20fe20
-void vocalization_queue_release_marked(s_node_owner *owner)
+void vocalization_queue_release_marked(s_audio_queue *owner)
 {
 	long *link = &owner->first;
 
 	while (*link != NONE)
 	{
 		long node_index = *link;
-		s_node *node = NODE(node_index);
+		s_audio_queue_node *node = NODE(node_index);
 
-		if (node->flag)
+		if (node->marked_for_release)
 		{
 			long next = node->next;
 
-			s_node &linked = *NODE(*link);
+			s_audio_queue_node &linked = *NODE(*link);
 			if (linked.object_index != NONE)
 			{
 				s_node_object *object = (s_node_object *)OBJECT_FROM_INDEX(linked.object_index);
-				s_node_link *object_link = (s_node_link *)((byte *)object + object->link_offset);
+				s_unit_dialogue_state *object_link = (s_unit_dialogue_state *)((byte *)object + object->link_offset);
 
-				if (object_link->node_index == node_index)
+				if (object_link->request.record_index == node_index)
 				{
-					object_link->node_index = NONE;
+					object_link->request.record_index = NONE;
 				}
 			}
 
@@ -466,54 +408,54 @@ PRIVATE inline long audio_queue_delay(void)
 // late. A new reply on the same side must immediately follow its parent. When the game reverts
 // after a player's death, the queue accepts only lines by or about that unit. Returns true on insertion.
 // @retail 0x20f6a0
-bool vocalization_queue_insert(s_node_owner *owner, long node_index)
+bool vocalization_queue_insert(s_audio_queue *owner, long node_index)
 {
 	bool result = false;
-	byte *record = (byte *)NODE(node_index);
-	long filter = *(long *)((byte *)owner + 0x7d8);
-	if (filter == NONE || *(long *)(record + 4) == filter || *(long *)(record + 0x28) == filter)
+	s_audio_queue_node *record = NODE(node_index);
+	long filter = owner->filter_object_index;
+	if (filter == NONE || record->object_index == filter || record->context.target_index == filter)
 	{
 		// The first displaced line still uses its old predecessor for the reply check.
 		long previous = NONE;
 		long next = NONE;
 		for (long index = owner->first; index != NONE; )
 		{
-			byte *other = (byte *)NODE(index);
-			vocalization_resolve_overlap((s_audio_priority_record *)record, (s_audio_priority_record *)other);
-			if (*(long *)(record + 0x14) <= *(long *)(other + 0x14))
+			s_audio_queue_node *other = NODE(index);
+			vocalization_resolve_overlap(record, other);
+			if (record->scheduled_time <= other->scheduled_time)
 			{
 				next = index;
 				break;
 			}
 			previous = index;
-			index = *(long *)(other + 0x50);
+			index = other->next;
 		}
-		if (*(long *)(record + 0x14) - *(long *)(record + 0x10) <= *(short *)(record + 0x1e) &&
-			(!record[0xe] || *(long *)(record + 0x44) == NONE || *(long *)(record + 0x44) == previous))
+		if (record->scheduled_time - record->requested_time <= record->allowed_delay_ticks &&
+			(!record->reply_to_same_side || record->parent == NONE || record->parent == previous))
 		{
-			s_node *before = previous == NONE ? NULL : NODE(previous);
+			s_audio_queue_node *before = previous == NONE ? NULL : NODE(previous);
 			if (before)
 				before->next = node_index;
 			else
 				owner->first = node_index;
-			*(long *)(record + 0x50) = next;
+			record->next = next;
 			owner->count++;
 			if (next != NONE)
 			{
-				byte *last = (byte *)NODE(node_index);
+				s_audio_queue_node *last = NODE(node_index);
 				do
 				{
-					byte *other = (byte *)NODE(next);
+					s_audio_queue_node *other = NODE(next);
 					long delay = audio_queue_delay();
-					long time = *(long *)(other + 0x14);
-					if (time < *(long *)(last + 0x14) + delay)
-						time = *(long *)(last + 0x14) + audio_queue_delay();
-					*(long *)(other + 0x14) = time;
-					vocalization_resolve_overlap((s_audio_priority_record *)other, (s_audio_priority_record *)last);
-					if (!other[0x48])
+					long time = other->scheduled_time;
+					if (time < last->scheduled_time + delay)
+						time = last->scheduled_time + audio_queue_delay();
+					other->scheduled_time = time;
+					vocalization_resolve_overlap(other, last);
+					if (!other->marked_for_release)
 					{
-						if (*(long *)(other + 0x14) - *(long *)(other + 0x10) > *(short *)(other + 0x1e) ||
-							(other[0xe] && *(long *)(other + 0x44) != NONE && *(long *)(other + 0x44) != previous))
+						if (other->scheduled_time - other->requested_time > other->allowed_delay_ticks ||
+							(other->reply_to_same_side && other->parent != NONE && other->parent != previous))
 							vocalization_mark_chain_for_release(next);
 						else
 						{
@@ -521,7 +463,7 @@ bool vocalization_queue_insert(s_node_owner *owner, long node_index)
 							previous = next;
 						}
 					}
-					next = *(long *)(other + 0x50);
+					next = other->next;
 				} while (next != NONE);
 			}
 			result = true;
@@ -1724,12 +1666,12 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
     s_unit_record *object = UNIT_RECORD_AT(object_index);
     byte *other = NULL;
     s_actor_view *actor = NULL;
-    byte *record = NULL;
+    s_audio_queue_node *record = NULL;
     long target_index = target[1];
     if (target_index != NONE)
         other = (byte *)object_try_get(target_index, NONE);
     if (record_index != NONE)
-        record = g_vocalization_records->data + (record_index & 0xffff) * 0x54;
+        record = (s_audio_queue_node *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
     long actor_index = object->actor_index;
     if (actor_index != NONE)
         actor = actor_get(actor_index);
@@ -1737,7 +1679,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
     {
         real seconds = 1.5f;
         if (record)
-            seconds = *(short *)(record + 0x1c) * g_game_time_globals->rate + 1.0f;
+            seconds = record->duration * g_game_time_globals->rate + 1.0f;
         if (actor->override_priority <= 0)
         {
             actor->override_ticks = (short)audio_response_ticks(seconds);
@@ -1751,18 +1693,18 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
         s_audio_priority_table *table = audio_priority_table();
         if (table)
         {
-            byte *definition = (byte *)&table->entries[type];
-            if (actor && *(real *)(definition + 0x38) > 0.0f)
-                actor_extend_movement_pause(object->actor_index, (short)audio_response_ticks(*(real *)(definition + 0x38)));
-            if (*(real *)(definition + 0x3c) > 0.0f && other &&
+            s_audio_priority_definition *definition = &table->entries[type];
+            if (actor && *(real *)((byte *)definition + 0x38) > 0.0f)
+                actor_extend_movement_pause(object->actor_index, (short)audio_response_ticks(*(real *)((byte *)definition + 0x38)));
+            if (*(real *)((byte *)definition + 0x3c) > 0.0f && other &&
                 ((1 << other[0xaa]) & 3) && *(long *)(other + 0x12c) != NONE)
             {
-                long delay = game_time_seconds_to_ticks(*(real *)(definition + 0x3c));
+                long delay = game_time_seconds_to_ticks(*(real *)((byte *)definition + 0x3c));
                 actor_extend_movement_pause(*(long *)(other + 0x12c), (short)delay);
             }
             if (actor && !unit_animation_blocks_new_action(object_index))
             {
-                short animation = *(short *)(definition + 0x18);
+                short animation = *(short *)((byte *)definition + 0x18);
                 if (animation >= 0 && animation < 12)
                 {
                     switch (animation)
@@ -1777,7 +1719,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
                                 actor->override_target_index = target[1];
                                 actor->override_priority = 1;
                             }
-                            actor->unknown6c8 = g_vocalization_animation_table[*(short *)(definition + 0x18)];
+                            actor->unknown6c8 = g_vocalization_animation_table[*(short *)((byte *)definition + 0x18)];
                             actor->unknown6cc = true;
                             break;
                         }
@@ -1789,11 +1731,11 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
             }
             if (record && actor)
             {
-                actor->fire_inhibit_ticks = *(short *)(record + 0x1c) / 2;
-                short channel = *(short *)(definition + 0x40);
+                actor->fire_inhibit_ticks = *(short *)((byte *)record + 0x1c) / 2;
+                short channel = *(short *)((byte *)definition + 0x40);
                 if (channel > 0)
                     actor_blend_dialogue_animation(object->actor_index, channel - 1,
-                        g_game_time_globals->ticks_per_second + *(short *)(record + 0x1c));
+                        g_game_time_globals->ticks_per_second + *(short *)((byte *)record + 0x1c));
             }
         }
     }
@@ -1836,6 +1778,7 @@ PRIVATE __forceinline bool audio_target_is_current(s_actor_view *actor, long obj
 short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *table, byte const *request,
     long object_index, long target_index, long previous_index, long *tag_index, real *weight)
 {
+    s_vocalization_rule const *rule = (s_vocalization_rule const *)request;
     s_unit_record *object = UNIT_RECORD_AT(object_index);
     s_actor_view *actor = NULL;
     byte *source = NULL;
@@ -1861,11 +1804,11 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
     }
     if (type >= 0 && type < table->count)
     {
-        byte *definition = (byte *)&table->entries[type];
-        short priority = *(short *)(definition + 0xa);
+        s_audio_priority_definition *definition = &table->entries[type];
+        short priority = *(short *)((byte *)definition + 0xa);
         long time = g_game_time_globals->game_time;
         short team = object->team;
-        byte *queue = (byte *)g_vocalization_queues + (short)ai_team_get_side(team) * 0x7dc;
+        s_audio_queue *queue = &g_vocalization_queues[(short)ai_team_get_side(team)];
         long actor_index = object->actor_index;
         if (actor_index != NONE)
         {
@@ -1899,13 +1842,13 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             {
                 // Flags 1 and 2 at +0xa require the actor to know the target or source unit respectively.
                 // Self checks pass. Flag 4 requires a nonenemy of team 1 or a clump with peers.
-                if ((request[0xa] & 1) && object_index != target_index && actor &&
+                if ((rule->low_flags & 1) && object_index != target_index && actor &&
                     !audio_target_is_known(object, target_index))
                 {
                     type = NONE;
                     eligible = false;
                 }
-                else if ((request[0xa] & 2) && object_index != source_unit_index && actor &&
+                else if ((rule->low_flags & 2) && object_index != source_unit_index && actor &&
                     !audio_target_is_known(object, source_unit_index))
                 {
                     type = NONE;
@@ -1913,7 +1856,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                 }
                 else
                 {
-                    bool friendly_required = (bool)((((dword)*(short const *)(request + 0xa)) >> 2) & 1);
+                    bool friendly_required = (bool)((((dword)rule->signed_flags) >> 2) & 1);
                     bool friendly = false;
                     if (!team_is_enemy(object->team, 1))
                         friendly = true;
@@ -1934,7 +1877,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             if (eligible)
             {
-                word flags = *(word const *)(request + 0xa);
+                word flags = rule->flags;
                 // Flags 8 and 0x10 require the actor to target the event target or source unit respectively.
                 // Flag 0x20 requires a player source only for speakers hostile to team 1.
                 if ((flags & 8) && actor)
@@ -1963,7 +1906,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             if (eligible)
             {
-                word flags = *(word const *)(request + 0xa);
+                word flags = rule->flags;
                 // Flag 0x40 requires a search behavior and 0x80 requires bit 4 of the squad order.
                 if (flags & 0x40)
                 {
@@ -1981,10 +1924,10 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                     eligible = false;
                     if (actor && actor->squad_index != NONE)
                     {
-                        byte *squad = g_squads->data + (actor->squad_index & 0xffff) * 0x98;
-                        byte *order = (byte *)squad_get_order_definition((s_squad_order_view const *)squad);
+                        s_squad_datum *squad = squad_get(actor->squad_index);
+                        s_scenario_order *order = squad_get_order_definition((s_squad_order_view const *)squad);
                         if (order)
-                            eligible = (bool)((*(dword *)(order + 0x24) >> 4) & 1);
+                            eligible = (bool)((order->flags >> 4) & 1);
                     }
                     else
                         eligible = false;
@@ -2013,9 +1956,9 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             if (eligible)
             {
-                // The minimum threat at +0x18 assumes an actor exists. The style setting at +0x1a can be optional.
-                if (*(short const *)(request + 0x18) > 0 &&
-                    ai_get_threat_threshold(*(short const *)(request + 0x18)) > actor->smoothed_threat)
+                // The minimum threat assumes an actor exists. The style can be optional.
+                if (rule->minimum_threat > 0 &&
+                    ai_get_threat_threshold(rule->minimum_threat) > actor->smoothed_threat)
                 {
                     type = NONE;
                     eligible = false;
@@ -2043,7 +1986,7 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
             }
             actor_index = object->actor_index;
             if (actor_index != NONE &&
-                *(short *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x86) > *(short *)(definition + 0x16))
+                *(short *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x86) > *(short *)((byte *)definition + 0x16))
                 type = NONE;
             else if (eligible)
             {
@@ -2053,10 +1996,10 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                 else
                 {
                     // Silence uses +0x48, or +0x44 if either participant is a player.
-                    real probability = *(real *)(definition + 0x48);
+                    real probability = *(real *)((byte *)definition + 0x48);
                     if ((target && *(long *)(target + 0x13c) != NONE) ||
                         (source && *(long *)(source + 0x13c) != NONE))
-                        probability = *(real *)(definition + 0x44);
+                        probability = *(real *)((byte *)definition + 0x44);
                     dword random = random_next(&g_random_seeds->deterministic_seed);
                     if (!(probability > (real)random * (1.0f / 65535.0f)))
                     {
@@ -2068,10 +2011,10 @@ short vocalization_evaluate_speaker(long source_index, s_audio_priority_table *t
                                 found = true;
                                 break;
                             }
-                            type = *(short *)(definition + 8);
+                            type = *(short *)((byte *)definition + 8);
                             result_weight *= 0.8f;
                             if (type != NONE)
-                                definition = (byte *)&table->entries[type];
+                                definition = &table->entries[type];
                         }
                     }
                 }
@@ -2547,6 +2490,7 @@ static inline real vocalization_distance_squared(point3f const *a, point3f const
 // Adds a candidate if a rule matches and a speaker scores above zero. General rules can lose weight when
 // the event gives more detail. category is the team relation and other_category is the event detail.
 // first_state and second_state are the target and source actor types respectively.
+// request is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x20c440
 void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *request, long target_index,
     long source, long previous_index, long ai_index, short category, short first_state,
@@ -2563,14 +2507,14 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
     if (source != NONE && ((1 << g_object_headers->data[(source & 0xffff) * 12 + 3]) & 3))
         source_unit = source;
     bool eligible;
-    byte *definition;
+    s_audio_priority_definition *definition;
     short entry = *(short const *)(request + 2);
     if (entry < 0 || entry >= table->count)
         eligible = false;
     else
     {
-        definition = (byte *)&table->entries[entry];
-        base_weight = *(real *)(definition + 0x34);
+        definition = &table->entries[entry];
+        base_weight = *(real *)((byte *)definition + 0x34);
         eligible = true;
         // In each 0x40-byte rule, +0x14 and +0x16 select relation and detail. The actor types at +0x20
         // and +0x22 are stored plus one. Zero leaves any of these conditions open.
@@ -2595,8 +2539,8 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
         }
         if (eligible)
         {
-            required = *(short const *)(request + 0x20) - 1;
-            short other_required = *(short const *)(request + 0x22) - 1;
+            required = ((s_vocalization_rule const *)request)->target_actor_type - 1;
+            short other_required = ((s_vocalization_rule const *)request)->source_actor_type - 1;
             if (first_state != NONE && required == NONE)
                 scale *= 0.6f;
             else if (first_state != required)
@@ -2611,12 +2555,12 @@ void vocalization_evaluate_rule(s_audio_priority_table *table, byte const *reque
         }
         // The source and target tests at +0x24 and +0x26 precede their object types at +0x28 and +0x30.
         if (eligible)
-            eligible = vocalization_is_object_match(*(short const *)(request + 0x24), source, &scale);
+            eligible = vocalization_is_object_match(((s_vocalization_rule const *)request)->source_test, source, &scale);
     }
     if (eligible)
-        eligible = vocalization_is_object_match(*(short const *)(request + 0x26), target_index, &scale);
-    if (eligible && *(long const *)(request + 0x28))
-        eligible = vocalization_has_object_type(source, *(long const *)(request + 0x28), &scale);
+        eligible = vocalization_is_object_match(((s_vocalization_rule const *)request)->target_test, target_index, &scale);
+    if (eligible && ((s_vocalization_rule const *)request)->source_object_type)
+        eligible = vocalization_has_object_type(source, ((s_vocalization_rule const *)request)->source_object_type, &scale);
     if (eligible && *(long const *)(request + 0x30))
         eligible = vocalization_has_object_type(target_index, *(long const *)(request + 0x30), &scale);
     if (eligible && *(short const *)(request + 0x2c))
@@ -2764,7 +2708,7 @@ void vocalization_collect_event_candidates(short group_index, s_audio_priority_t
     byte *data = (byte *)table;
     if (group_index >= 0 && group_index < *(long *)(data + 0x1c))
     {
-        short *group = *(short **)(data + 0x20) + group_index * 2;
+        short *group = table->groups + group_index * 2;
         if (target_index != NONE)
         {
             byte *object = (byte *)OBJECT_DATUM_AT(target_index);
@@ -2801,7 +2745,7 @@ void vocalization_collect_event_candidates(short group_index, s_audio_priority_t
             {
                 if (*count >= maximum_count)
                     break;
-                vocalization_evaluate_rule(table, *(byte **)(data + 0xc) + index * 0x40, target_index, source_index, previous_index,
+                vocalization_evaluate_rule(table, (byte *)&table->rules[index], target_index, source_index, previous_index,
                     ai_index, (short)relation, target_type, source_type, category, results, count);
             }
         }
@@ -2823,38 +2767,24 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
         long absolute_index = record_index & 0xffff;
         s_record_pool *pool = g_vocalization_records;
         __assume(pool != NULL);
-        s_node_owner *queue = (s_node_owner *)((byte *)g_vocalization_queues + side * 0x7dc);
-        byte *record = pool->data;
+        s_audio_queue *queue = (s_audio_queue *)((byte *)g_vocalization_queues + side * 0x7dc);
+        s_audio_queue_node *record = (s_audio_queue_node *)pool->data;
         __assume(record != NULL);
-        record += absolute_index * 0x54;
-        if (!record[0x41])
+        record += absolute_index;
+        if (!record->listeners_notified)
         {
-            if (*(long *)(record + 0x2c))
-                vocalization_notify_listeners(NONE, NONE, *(long *)(record + 4), record + 0x24);
+            if (*(long *)((byte *)record + 0x2c))
+                vocalization_notify_listeners(NONE, NONE, *(long *)((byte *)record + 4), (byte *)record + 0x24);
             vocalization_mark_chain_for_release(record_index);
             vocalization_queue_release_marked(queue);
         }
         else
         {
-            record[0x48] = true;
+            ((byte *)record)[0x48] = true;
             vocalization_queue_release_marked(queue);
         }
     }
 }
-
-/* The request links the sound and event details to the queue record for unit_dialogue_start. */
-struct s_unit_dialogue_queued_request
-{
-    short priority;
-    short entry_index;
-    long sound_tag_index;
-    short notification_delay_ticks;
-    short post_playback_delay_ticks;
-    short permutation;
-    byte field_e[2];
-    long record_index;
-    byte event_details[0x1c];
-};
 
 // Starts lines on both sides once their scheduled tick has passed. Removes invalid lines with their replies.
 // A line waits unless it outranks the current line or ties it at priority 13 or 14. Priority 12 also waits
@@ -2866,33 +2796,33 @@ void vocalization_queues_update(void)
     long current_time = g_game_time_globals->game_time;
     for (short side = 0; side < 2; side++)
     {
-        s_node_owner *queue = (s_node_owner *)((byte *)g_vocalization_queues + side * 0x7dc);
+        s_audio_queue *queue = (s_audio_queue *)((byte *)g_vocalization_queues + side * 0x7dc);
         for (long node_index = queue->first; node_index != NONE; )
         {
-            byte *record = g_vocalization_records->data + (node_index & 0xffff) * 0x54;
-            if (!record[0x48])
+            s_audio_queue_node *record = (s_audio_queue_node *)(g_vocalization_records->data + (node_index & 0xffff) * 0x54);
+            if (!record->marked_for_release)
             {
-                if (*(long *)(record + 0x14) >= current_time)
+                if (record->scheduled_time >= current_time)
                     break;
-                if (!record[0x40])
+                if (!record->started)
                 {
-                    s_audio_priority_definition *definition = &table->entries[*(short *)(record + 2)];
+                    s_audio_priority_definition *definition = &table->entries[record->type];
                     bool has_pending_event = false;
                     if (vocalization_can_play_queued_line(node_index, table, &has_pending_event))
                     {
-                        byte *speaker = *(byte **)(g_object_headers->data + (*(long *)(record + 4) & 0xffff) * 12 + 8);
-                        byte *dialogue_state = speaker + *(short *)(speaker + 0x342);
-                        short line_priority = *(short *)(record + 0x22);
-                        if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)speaker)->is_body_depleted) && line_priority != 15)
+                        byte *speaker = *(byte **)(g_object_headers->data + (record->object_index & 0xffff) * 12 + 8);
+                        s_unit_dialogue_state *dialogue_state = (s_unit_dialogue_state *)(speaker + *(short *)(speaker + 0x342));
+                        short line_priority = record->priority;
+                        if (TEST_FIELD_BIT(((s_vocalization_unit_flags *)speaker)->body_depleted) && line_priority != 15)
                             goto next_record;
-                        short current_priority = *(short *)(dialogue_state + 0xc);
+                        short current_priority = dialogue_state->request.priority;
                         if (current_priority)
                         {
                             bool can_interrupt;
                             switch ((long)line_priority)
                             {
                             case 12:
-                                if (current_priority >= 10 && !dialogue_state[0x49])
+                                if (current_priority >= 10 && !dialogue_state->listeners_notified)
                                     goto next_record;
                                 can_interrupt = line_priority > current_priority;
                                 break;
@@ -2907,28 +2837,28 @@ void vocalization_queues_update(void)
                             if (!can_interrupt)
                                 goto next_record;
                         }
-                        s_unit_dialogue_queued_request request;
-                        request.priority = *(short *)((byte *)definition + 0xa);
-                        request.entry_index = *(short *)(record + 2);
-                        request.sound_tag_index = *(long *)(record + 8);
-                        request.notification_delay_ticks = *(short *)(record + 0x18);
-                        request.post_playback_delay_ticks = *(short *)(record + 0x1a);
+                        s_unit_dialogue_request request;
+                        request.priority = definition->priority;
+                        request.entry_index = record->type;
+                        request.sound_tag_index = record->sound_tag_index;
+                        request.notification_delay_ticks = record->notification_delay_ticks;
+                        request.post_playback_delay_ticks = record->post_playback_delay_ticks;
                         request.record_index = node_index;
-                        memcpy(request.event_details, record + 0x24, sizeof(request.event_details));
-                        request.permutation = *(short *)(record + 0x20);
-                        unit_dialogue_start(*(long *)(record + 4), &request);
-                        record[0x40] = true;
+                        memcpy(&request.context, &record->context, sizeof(request.context));
+                        request.permutation_index = record->permutation_index;
+                        unit_dialogue_start(record->object_index, &request);
+                        record->started = true;
                     }
                     else
                     {
                         if (has_pending_event)
-                            vocalization_notify_listeners(NONE, NONE, *(long *)(record + 4), record + 0x24);
+                            vocalization_notify_listeners(NONE, NONE, record->object_index, (byte *)&record->context);
                         vocalization_mark_chain_for_release(node_index);
                     }
                 }
             }
 next_record:
-            node_index = *(long *)(record + 0x50);
+            node_index = record->next;
         }
         vocalization_queue_release_marked(queue);
     }

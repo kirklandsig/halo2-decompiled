@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Computes the next move of a character from its physics state and input: the code of the current mode sets
    the velocity, then a change of the collision shape is allowed if the new shape fits. */
+#include "character_physics_records.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "globals.h"
@@ -28,8 +29,6 @@
 
 struct s_shape_state;
 struct s_biped_ragdoll_state;
-struct s_biped_physics_move;
-struct s_biped_physics_output;
 /* The v5 method returns the collision shape type. */
 class c_z_shape_view
 {
@@ -52,35 +51,31 @@ struct s_tracking_state;
 struct s_tracking_output;
 struct s_tracked_point;
 struct s_contact_dispatch_output;
-struct s_biped_physics_move;
 struct s_havok_component;
-
-/* The shape that the input asks for. It is read again at each use to match the original's code. */
-#define INPUT_SHAPE(input) (*(c_z_shape_view **)((input) + 0x14c))
 
 #include "bit_vector.h"
 #include "vector_products.h"
 
-// Reads the movement input from output. Bit 1 of move accepts the current shape, a capsule that
-// passes the clearance test, or a sphere with or without a transform. Spheres need no test.
+// Bit 1 of move accepts the current shape, a capsule that passes the clearance test, or a sphere
+// with or without a transform. Spheres need no test.
 // With definition flag bit 5 set, this also applies the velocity and advances the object one tick.
 // @retail 0x1e55d0
-void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
+void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_movement_input *movement_input)
 {
 	byte *out = (byte *)move;
 	byte *state = (byte *)physics;
-	byte const *input = (byte const *)output;
-	*(long *)out = 0;
-	*(vector3f *)(out + 0x24) = *(vector3f const *)(input + 0x100);
-	*(vector3f *)(out + 0x18) = *(vector3f const *)(input + 0xf4);
+	byte const *input = (byte const *)movement_input;
+	move->signed_flags = 0;
+	move->up = movement_input->up;
+	move->forward = movement_input->forward;
 	vector3f const *zero = g_real_math_zero_vector3d;
-	*(vector3f *)(out + 0xc) = *zero;
-	vector3f &velocity = *(vector3f *)(out + 0xc);
-	*(long *)(out + 4) = 0;
-	out[8] = false;
-	out[0x54] = false;
-	*(vector3f *)(out + 0x58) = *(vector3f *)g_real_math_origin3d;
-	*(vector3f *)(out + 0x64) = *zero;
+	move->velocity = *zero;
+	vector3f &velocity = move->velocity;
+	move->direction = 0;
+	move->value = false;
+	move->placement_valid = false;
+	move->placement_vector = *(vector3f *)g_real_math_origin3d;
+	move->ground_velocity = *zero;
 	if (state[1] > 0) --state[1];
 	switch (*state)
 	{
@@ -102,10 +97,10 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	default: __assume(0);
 	}
 	character_physics_select_animation_direction(state, (s_contact_dispatch_output *)out, input);
-	c_z_shape_view *requested = INPUT_SHAPE(input);
+	c_z_shape_view *requested = movement_input->requested_shape;
 	if (requested)
 	{
-		s_havok_component *component = havok_component_get(*(long *)(input + 0x18));
+		s_havok_component *component = havok_component_get(movement_input->component_index);
 		byte *body = (byte *)havok_component_rigid_body_get(0, component);
 		c_z_shape_view *shape = *(c_z_shape_view **)(body + 0xc);
 		bool same;
@@ -113,31 +108,31 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			same = *(c_z_shape_view **)(body + 0xc) == requested || *(c_z_shape_view **)(*(byte **)(body + 0xc) + 0x30) == requested;
 		else
 			same = *(c_z_shape_view **)(body + 0xc) == requested;
-		if (same) *(dword *)out |= 2;
-		else if ((shape = INPUT_SHAPE(input))->v5() == 7)
+		if (same) move->flags |= 2;
+		else if ((shape = movement_input->requested_shape)->v5() == 7)
 		{
 			/* Tests a capsule slightly thinner than the requested one, at the body's place but a little higher. */
-			shape = INPUT_SHAPE(input);
+			shape = movement_input->requested_shape;
 			real margin = g_havok_contact_margin + 0.001f;
 			real radius = g_havok_contact_margin > *(real *)((byte *)shape + 0xc) - margin ? g_havok_contact_margin : *(real *)((byte *)shape + 0xc) - margin;
 			c_z_capsule_temp capsule((byte *)shape + 0x10, (byte *)shape + 0x20, radius);
 			transform4x3f matrix;
 			component->rigid_body_matrix_get(0, &matrix);
 			matrix.position.z += margin * 0.5f;
-			if (!havok_shape_has_contact(&matrix, &capsule, *(long *)(input + 0x18), *(long *)(input + 0x24))) *(dword *)out |= 2;
-			else *(dword *)out &= ~2;
+			if (!havok_shape_has_contact(&matrix, &capsule, movement_input->component_index, movement_input->value)) move->flags |= 2;
+			else move->flags &= ~2;
 		}
-		else if ((shape = INPUT_SHAPE(input))->v5() == 4 ||
-			((shape = INPUT_SHAPE(input))->v5() == 0x15 && (shape = *(c_z_shape_view **)((byte *)INPUT_SHAPE(input) + 0xc))->v5() == 4))
-			*(dword *)out |= 2;
-		else *(dword *)out &= ~2;
+		else if ((shape = movement_input->requested_shape)->v5() == 4 ||
+			((shape = movement_input->requested_shape)->v5() == 0x15 && (shape = *(c_z_shape_view **)((byte *)movement_input->requested_shape + 0xc))->v5() == 4))
+			move->flags |= 2;
+		else move->flags &= ~2;
 	}
-	if (bit_vector_test((dword const *)&(*(s_biped_movement const *const *)(input + 8))->flags, 5))
+	if (bit_vector_test((dword const *)&movement_input->definition->flags, 5))
 	{
 		long object_index = *(long *)(state + 4);
 		object_change_velocities_and_wake(object_index, &velocity, NULL);
 		point3f position;
-		vector3f_add_scaled((vector3f const *)(input + 0xe8), &velocity, g_game_time_globals->rate, (vector3f *)&position);
+		vector3f_add_scaled((vector3f const *)&movement_input->position, &velocity, g_game_time_globals->rate, (vector3f *)&position);
 		object_index = *(long *)(state + 4);
 		object_set_placement(object_index, &position, NULL, NULL, NULL, false, true, false, false);
 		object_request_late_update(object_index);

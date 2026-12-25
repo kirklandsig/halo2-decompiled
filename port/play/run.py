@@ -235,7 +235,7 @@ GIVEN_BACK = "# drive: given back"
 # them the unit turns to an enemy for 200 ticks and hardly fires)
 DRIVE_SAMPLE = 0.12
 
-# The campaign's difficulty screen: four entries, opened on the difficulty chosen last (c_difficulty_list::v1,
+# The campaign's difficulty screen: four entries, opened on the difficulty chosen last (c_difficulty_list::initialize,
 # src/profile_and_variant_screens.cpp, steps to the one the preferences remember), which is the second, normal, for a game
 # with no preferences yet; a script's line that chooses there names the screen in its comment.
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")

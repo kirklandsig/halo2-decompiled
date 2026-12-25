@@ -6,7 +6,6 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-struct s_render_state_source;
 struct s_render_reset_state;
 struct s_slot_key;
 struct s_slot;
@@ -21,7 +20,7 @@ struct hash_table;
 void __stdcall shader_state_bind_textures(byte *state);
 
 /* Writes a range of the render states of a shader pass to the device. */
-void __stdcall shader_state_apply_render_states(s_render_state_source const *source, word const *range);
+void __stdcall shader_state_apply_render_states(s_render_reset_state const *source, word const *range);
 
 /* Puts back the render states that the current shader pass changed and forgets the pass and its textures.
    The level 3 is coarser than any real one, so the next use of a stage binds its bitmap. */

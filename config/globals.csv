@@ -384,11 +384,11 @@ address,name,description
 0044bf2c,g_hs_no_operation_191_signature,"Holds the types of script command 191, which does nothing in this version of the game."
 0044bf40,g_hs_unit_export_alive_signature,Defines the script call that toggles the value a unit exports while alive.
 0044bf54,g_hs_unit_fade_camouflage_signature,"Specifies the unit, switch and duration for fading camouflage in or out."
-0044bf6c,g_hs_unit_unpark_signature,Defines the script call that plays the animation for leaving a parked pose.
-0044bf80,g_hs_unit_park_signature,Defines the script call that plays the animation for entering a parked pose.
+0044bf6c,g_hs_unit_open_signature,Defines the script call for opening a unit.
+0044bf80,g_hs_unit_close_signature,Defines the script call for closing a unit.
 0044bf94,g_hs_unit_request_kill_signature,Defines the script call that marks a unit for death on the next damage update.
 0044bfa8,g_hs_unit_reactionless_kill_signature,Defines the script call that kills a unit without the usual damage reaction.
-0044bfbc,g_hs_unit_is_surprised_signature,Defines the query that tests whether a living unit is performing its surprise action.
+0044bfbc,g_hs_unit_is_spawning_squad_signature,Tests whether the unit is spawning a squad member.
 0044bfd0,g_hs_unit_animation_time_signature,"Defines the query that returns the remaining unit animation ticks minus two, with a minimum of zero."
 0044bfe4,g_hs_unit_stop_animation_signature,Defines the script call that ends a unit animation and restores its normal pose.
 0044bff8,g_hs_unit_play_animation_signature,Specifies the inputs and boolean result for playing a named unit animation once.
@@ -434,8 +434,8 @@ address,name,description
 0044c35c,g_hs_unit_grenade_count_signature,Defines the query that sums the counts of both grenade types carried by a unit.
 0044c370,g_hs_unit_has_weapon_signature,Defines the query that checks the inventory of a unit for a given weapon definition.
 0044c384,g_hs_unit_weapon_equipped_signature,Defines the query that checks both hands of a unit for a given weapon definition.
-0044c398,g_hs_unit_second_aim_signature,Specifies a unit and the number of ticks to blend to its second aiming animation.
-0044c3ac,g_hs_unit_first_aim_signature,Specifies a unit and the number of ticks to blend to its first aiming animation.
+0044c398,g_hs_unit_lower_weapon_signature,Defines the script call for lowering a weapon.
+0044c3ac,g_hs_unit_raise_weapon_signature,Defines the script call for raising a weapon.
 0044c3c0,g_hs_no_operation_246_signature,"Holds the types of script command 246, which does nothing in this version of the game."
 0044c3d4,g_hs_units_delete_drops_signature,Defines the call that marks listed units to delete items they would otherwise drop.
 0044c3e8,g_hs_units_hit_reactions_signature,Defines the switch that suppresses hit reactions for the units in an object list.
@@ -1422,8 +1422,8 @@ address,name,description
 004675a4,g_unit_request_pickup_weapon,Defines the callback for picking up a weapon according to the request mode.
 004675b4,g_unit_request_trade_weapons,Defines the callback for trading weapons between a unit and a player.
 004675c4,g_unit_request_throw_grenade,"Defines perform, update and interrupt callbacks for throwing a grenade."
-004675d4,g_unit_request_play_rise,Defines the callback for playing a unit rise transition animation.
-004675e4,g_unit_request_play_fall,Defines the callback for playing a unit fall transition animation.
+004675d4,g_unit_request_open,Defines the callback for opening a unit.
+004675e4,g_unit_request_close,Defines the callback for closing a unit.
 004675f4,g_unit_request_play_impulse,Defines the callback for playing a one-shot impulse animation from idle.
 00467604,g_unit_request_melee,Defines the callback for starting a single-shot melee swing animation.
 00467614,g_unit_request_melee_attack,"Defines perform, update and interrupt callbacks for timed melee attack combos."
@@ -1448,7 +1448,7 @@ address,name,description
 00467744,g_unit_request_leap_from_pose,Defines perform and finish callbacks for leaping away from a perch or pose.
 00467754,g_unit_request_land,Defines perform and finish callbacks for landing from flight and restoring walking.
 00467764,g_unit_request_prepare_jump,Defines perform and finish callbacks for preparing a jump and applying takeoff velocity.
-00467774,g_unit_request_ledge_hoist,Defines perform and update callbacks for hoisting a unit onto a ledge.
+00467774,g_unit_request_revival_hold,Defines the callbacks for holding a pose after revival.
 00467784,g_unit_request_squad_spawn,Defines perform and update callbacks for playing a squad spawn animation sequence.
 00467794,g_unit_request_flinch,Defines perform and update callbacks for flinching and resolving weapon loss.
 004677a4,g_unit_request_melee_flurry,Defines the callback for playing a melee flurry animation.
@@ -1801,8 +1801,8 @@ address,name,description
 00476fbc,g_voice_physical_memory_source,Allocates fixed physical memory pages for the main voice pool.
 00476fc8,g_voice_xhv,"Holds the XHV voice engine callbacks, port modes and communicator state."
 00477058,g_network_configuration_online_file,Tracks the online file download request for the network configuration.
-00477088,g_session_searches,Holds the two session manager search objects and the matchmaking link.
-004771c8,g_online_presence_name_cache,Caches up to 150 users team names and tracks the active lookup task.
+00477088,g_session_listings,Holds the party and match listings and the matchmaking link.
+004771c8,g_online_clan_name_cache,Caches clan names for up to 150 users and tracks the active lookup task.
 00479750,g_bungienet_user_settings_request,Tracks the pending online download request for bungienet user settings.
 00479780,g_online_daily_message_request,Tracks the pending online download request for the message of the day.
 004797b0,g_simulation_entity_slayer_globals,Defines the replicated simulation entity for Slayer game engine globals.
@@ -2256,8 +2256,8 @@ address,name,description
 004d87cc,g_network_memory_end,Holds the address just past the highest memory block allocated for the network.
 004d87d0,g_link_connection_capacity,"Holds the number of connections, and of streams of each kind, that there is memory for."
 004d87d4,g_link_connections,Points to the array of connections to other machines.
-004d87d8,g_network_reliable_streams,"Points to the array of reliable streams, one for each connection."
-004d87dc,g_network_unreliable_streams,"Points to the array of unreliable streams, one for each connection."
+004d87d8,g_network_acknowledgement_streams,"Points to the array of acknowledgement streams, one for each connection."
+004d87dc,g_network_message_streams,"Points to the array of message streams, one for each connection."
 004d87e0,g_simulation_view_capacity,Holds the number of simulation views that there is memory for.
 004d87e4,g_simulation_distribution_available,Tells whether this memory stage has the tables and views to replicate the simulation.
 004d87e8,g_simulation_distribution,"Points to the entity table and event dispatcher that replicate the simulation, or null."
@@ -2411,7 +2411,7 @@ address,name,description
 004ed39e,g_main_map_unload_requested,Tells that the pending map change only unloads the map and starts no other.
 004ed3a0,g_main_map_change_request_time,Holds the tick count at which the last map change or unload was requested.
 004ed3a8,g_main_pending_game_options,Holds the options of the game that the pending map change will start.
-004ee4c0,g_hud_tutorial_messages_disabled,Keeps tutorial messages from being enabled when a new map starts.
+004ee4c0,g_hud_items_disabled,Hides HUD items when a new map starts.
 004ee4c4,g_session_lobby_state,"Holds the open session search, the last session seen, the published presence and leave flags."
 004ee4e4,g_level_multiplayer_handles,Points to the pool that lists the multiplayer levels.
 004ee4e8,g_level_campaign_handles,Points to the pool that lists the campaign levels.
@@ -2638,7 +2638,7 @@ address,name,description
 0051e9b4,g_ai_scratch_buffers_active,Set while the scratch memory is divided into the two buffers of the ai.
 0051e9b8,g_havok_components,"Points to the pool of up to 512 Havok components, which join objects to their bodies."
 0051e9bc,g_character_flight_jitter_enabled,Adds a small changing offset to the motion of flying characters; nothing here sets it.
-0051e9c0,g_player_request_globals,"Points to the requests, hints and profile of each local player."
+0051e9c0,g_player_hint_globals,"Points to the requests, hints and profile of each local player."
 0051e9c4,g_physics_globals,"Points to the gravity, the densities of water and air and the velocity set by scripts."
 0051e9c8,g_kill_volume_globals,"Points to the bits that say which kill volumes are disabled, and whether a map is running."
 0051e9cc,g_havok_scenery_map,"Points to the table that gives the object of each scenery placement in the active BSP, or -1."

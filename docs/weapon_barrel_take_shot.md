@@ -55,9 +55,9 @@ Fields this function uses that `src/weapons.cpp` leaves unnamed:
 | weapon barrel `+0x8`, `+0xa`, `+0xc` | the firing effects used (a mask), the current one, and the shots left on it |
 | weapon barrel `+0x18` | set to 1.0 by a shot when barrel definition `+0xa0` is positive (`0x1035e9`) |
 | weapon barrel `+0x20` | the input of the kick's curve (`0x1037d3`); the update ramps it ([weapon type](weapon_object_type.md)) |
-| weapon barrel `+0x24` | the float `0x102100` accumulates (s_object_link.accumulator); its whole part is the extra shots |
+| weapon barrel `+0x24` | the float `0x102100` accumulates (s_weapon_barrel_view.accumulator); its whole part is the extra shots |
 | weapon barrel `+0x2c`, `+0x2e`, `+0x30` | the extra shots for `0x104150`, the marker turn, and the effect `0x1039a0` keeps |
-| weapon definition `+0x25c`, `+0x260` | the misfire start on heat, and its scale |
+| weapon definition `+0x25c`, `+0x260` | the fraction of battery used where misfires begin, and the chance scale |
 | weapon definition `+0x27c`, `+0x280` | the amount and limit that `0xd0e60` applies to the holder's `+0x2b0` and `+0x2b8` |
 | barrel definition `+0x36` | a value for the AI event (`0xbfc30`) |
 | barrel definition `+0xb0`, `+0xb4`, `+0xc0` | the kick's range and its curve |
@@ -66,18 +66,16 @@ Fields this function uses that `src/weapons.cpp` leaves unnamed:
 
 The flags that matter are barrel definition flag1 (start at a random firing
 effect), flag2 (fire with fewer rounds than a shot needs), flag4 (leave shot_pulse
-alone) and flag12 (play the effect at a marker), and weapon definition flag11
-(heat at 1.0 stops the weapon), blocks_fire_while_boosting (a vehicle's `0xd1210` can stop it) and
-heats_on_hit (no heat from shots).
+alone) and flag12 (play the effect at a marker), and weapon definition stops_when_depleted
+(an empty battery stops the weapon), blocks_fire_while_boosting (a vehicle's `0xd1210` can stop it) and
+drains_on_hit (only hits drain the battery).
 
 Two names read differently from how the fields behave here. Barrel definition
 `+0x2a` is rounds_minimum and `+0x2c` rounds_per_shot, but a shot uses `+0x2a`
 rounds (times the extra shots plus one) and needs `+0x2c` loaded;
 `weapon_barrel_can_fire` uses them the same way (`src/weapons.cpp:2221`, 2224), so the
-names may be swapped. Weapon `+0x184`, heat, only rises here, stops a flag11
-weapon at 1.0, gives the misfire chance, and at 1.0 makes `0x101db0` switch the
-weapon to its overheated_definition_index; inferred: it is a charge that firing
-uses up, while `+0x180` is the heat that cools.
+names may be swapped. Weapon `+0x184` stores the fraction of the battery used, which
+sets the chance of a misfire, while the heat at `+0x180` cools over time.
 
 ## The function
 
@@ -97,8 +95,8 @@ misfire, the shot itself, then three steps that run on every call.
 3. With a magazine (barrel definition magazine_index), rounds_loaded is
    checked. If it falls short of the extra shots but holds one shot's `+0x2a`,
    the extra shots are dropped. The shot is refused when: the rounds still fall
-   short, unless the barrel definition has flag2; the definition has flag11 and
-   heat is at least 1.0, unless `0x106030` exempts the weapon (a juggernaut's,
+   short, unless the barrel definition has flag2; the definition has stops_when_depleted and
+   battery_used_fraction is at least 1.0, unless `0x106030` exempts the weapon (a juggernaut's,
    through `game_engine_player_has_infinite_ammunition`); fewer than barrel definition `+0x2c` rounds are
    loaded; the definition has blocks_fire_while_boosting, the holder is a vehicle and `0xd1210`
    gives it a positive value; or barrel `+0x4` bit 2 is set.
@@ -107,7 +105,7 @@ misfire, the shot itself, then three steps that run on every call.
    (`src/items.cpp:336`); rounds_loaded never goes below 0. When rounds remain
    and the magazine definition has `+0x0` bit 1, `0x105a80` puts the magazine
    in state 5. The reserve, rounds_unloaded, is not touched.
-5. Without a magazine, only the flag11 heat test applies, with no exemption.
+5. Without a magazine, only the battery depletion test applies, with no exemption.
 6. A taken shot calls `0xa7cd0`, which in mode 5 marks the holding unit's
    simulation entity for this weapon's slot.
 
@@ -125,7 +123,7 @@ firing effects there is no misfire, and the effect tag stays NONE.
    choice repeats while that count is not positive, until it comes back to the
    effect it started from. Then `+0xc` is lowered by one.
 2. The misfire: with m = weapon definition `+0x25c` and k = `+0x260`, and only
-   when 0 < m < 1 and heat is above m, the shot misfires when (heat - m) × k /
+   when 0 < m < 1 and battery_used_fraction is above m, the shot misfires when (battery_used_fraction - m) × k /
    (1 - m) is greater than a draw between 0 and 1. The draw is made even for a
    refused shot.
 3. The slot: a refused shot sets barrel `+0x4` bits 6 and 7 and uses slot 2,
@@ -144,7 +142,7 @@ Only a taken shot gets here; a misfire still does everything except step 6.
 
 1. Counters: barrel `+0x24` loses the extra shots and `+0x2c` holds them for
    `0x104150`, which multiplies its projectile count by them plus one. burst_shot_count
-   (`+0x6`; s_object_link.time, which `0x102100` compares with barrel
+   (`+0x6`; s_weapon_barrel_view.burst_shot_count, which `0x102100` compares with barrel
    definition `+0x1c` and `+0x1e`) rises by the extra shots plus one, the
    marker turn `+0x2e` by one, and weapon `+0x248` becomes the game time.
 2. Animations: `0x105fa0` plays first-person state 1 or 2 (barrel 0 or 1), or 3
@@ -160,12 +158,12 @@ Only a taken shot gets here; a misfire still does everything except step 6.
    half a second. A holder with a player gets `0xd0e60`, which takes definition
    `+0x27c` from its `+0x2b0` and limits its `+0x2b8` to `+0x280` (0.25 when
    0).
-5. Heat: weapon `+0x180` rises by barrel definition `+0xa4`, to at most 1.0,
-   and to at most definition `+0x154` when item_flag3 is clear. Unless the
-   definition has heats_on_hit, `0x101db0` adds barrel definition heat_per_shot to heat,
-   for a weapon with item_flag3 whose heat is below 1.0 and that
-   `game_engine_player_has_infinite_ammunition` does not exempt; at 1.0 it plays overheated_effect and
-   switches the weapon to overheated_definition_index when that is set.
+5. Barrel definition `+0xa4` increases weapon heat at `+0x180` up to 1.0,
+   capped at definition `+0x154` when item_flag3 is clear. Unless the
+   definition has drains_on_hit, `weapon_drain_battery` adds battery_cost_per_shot
+   to battery_used_fraction for a player-held weapon with charge left and limited
+   ammunition. At 1.0 it plays depletion_effect and switches the weapon to
+   depleted_definition_index when that is set.
 6. The marks, unless the shot misfired: barrel flag1 and weapon `+0x16c` bit 0,
    which `0xfd910` and `0xfd980` turn into the call to `0x104150` later in the
    tick. Then `0xbfc30` passes barrel definition `+0x36` and the holder to the

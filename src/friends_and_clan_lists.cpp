@@ -40,11 +40,6 @@
 #include "recent_players_cache.h"
 #include "array_sort.h"
 
-/* This holds the user's clan record (see s_friend_request_data). */
-struct s_friend_request
-{
-	byte data[0x6a2];
-};
 
 /* An unknown clan has an all-zero ID. */
 struct s_friend_details
@@ -269,7 +264,7 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 }
 
 /* Builds the screen. The tag of its definition is looked up and not used, to match the original's code. */
-void c_online_task_screen::v18(void *parameters)
+void c_online_task_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -282,7 +277,7 @@ void c_online_task_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 }
 
 // @retail 0x1a2de1
@@ -294,7 +289,7 @@ screen_load_proc c_online_task_screen::get_load_proc()
 // @retail 0x1a2de7
 c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 {
-	c_online_task_screen *screen = new c_online_task_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_online_task_screen *screen = new c_online_task_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -302,8 +297,8 @@ c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 }
 
 // @retail 0x1a2e23
-c_online_task_screen::c_online_task_screen(long a, long b, word user_flags) :
-	c_ui_screen(0xb6, a, b, user_flags)
+c_online_task_screen::c_online_task_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0xb6, channel, window_slot, user_flags)
 {
 	task_index = NONE;
 	finished = NULL;
@@ -335,7 +330,7 @@ c_online_task_screen::~c_online_task_screen()
 
 // A press of B (1) or back (13) cancels the wait, if the screen has a callback for it.
 // @retail 0x1a2edb
-bool c_online_task_screen::v10(s_widget_event *event)
+bool c_online_task_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == 5 && (event->param == 1 || event->param == 13) && cancelled)
 	{
@@ -349,7 +344,7 @@ bool c_online_task_screen::v10(s_widget_event *event)
 // Shows the texts of the task and calls the finished callback at every update. Once the callback is gone, it
 // closes the task and starts the closing animation.
 // @retail 0x1a2f12
-void c_online_task_screen::v3()
+void c_online_task_screen::update_tree()
 {
 	if (task_index != NONE)
 	{
@@ -408,7 +403,7 @@ void c_online_task_screen::set_description_from_block(long block_index, long ind
 
 // Returns true when the friends task has results, even if it is still running.
 // @retail 0x1a3230
-bool friends_list_task_running()
+bool friends_list_is_ready()
 {
 	bool result = false;
 
@@ -426,26 +421,26 @@ bool friends_list_task_running()
 // @retail 0x1a325a
 bool clan_members_list_is_ready()
 {
-	return g_online_player_data.friend_request.valid ? g_online_player_data.friend_request.is_clan_list_ready : true;
+	return g_online_player_data.local_clan.valid ? g_online_player_data.local_clan.is_clan_list_ready : true;
 }
 
 // Copies the cached clan record if valid. Otherwise it clears the output and returns false.
 // @retail 0x1a3269
-bool friend_request_get(s_friend_request *request)
+bool local_clan_get(s_local_clan_info *request)
 {
-	if (g_online_player_data.friend_request.valid)
-		*request = *(s_friend_request *)&g_online_player_data.friend_request.request;
+	if (g_online_player_data.local_clan.valid)
+		*request = *(s_local_clan_info *)&g_online_player_data.local_clan.info;
 	else
-		memset(request, 0, sizeof(s_friend_request));
-	return g_online_player_data.friend_request.valid;
+		memset(request, 0, sizeof(s_local_clan_info));
+	return g_online_player_data.local_clan.valid;
 }
 
 // Clears the clan details of the user that the friends and clan lists keep.
 // @retail 0x1a3294
 void clan_identity_cache_clear()
 {
-	g_online_player_data.friend_request.valid = false;
-	memset(&g_online_player_data.friend_request.request, 0, sizeof(s_friend_request));
+	g_online_player_data.local_clan.valid = false;
+	memset(&g_online_player_data.local_clan.info, 0, sizeof(s_local_clan_info));
 }
 
 // @retail 0x1a32ae
@@ -469,7 +464,7 @@ bool friends_list_contains(XUID const *xuid)
 
 // This lookup includes clan invitation senders as well as members.
 // @retail 0x1a32fc
-bool players_list_contains(XUID const *xuid)
+bool clan_members_list_contains(XUID const *xuid)
 {
 	bool result = false;
 
@@ -492,10 +487,10 @@ bool players_list_contains(XUID const *xuid)
 // @retail 0x1a334a
 bool clan_user_is_only_leader(long index, XUID const *xuid)
 {
-	s_player_slot_blockb82 block;
+	s_player_clan_roster_entry block;
 	bool result = false;
 
-	if (player_slot_get_online_status(index, &block) && *(long *)&block.data[0x1c] == 3 && g_online_player_data.clan_members_list)
+	if (player_slot_get_clan_roster_entry(index, &block) && *(long *)&block.data[0x1c] == 3 && g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;
 		/* Written this way to match the original's code. */
@@ -560,7 +555,7 @@ void friends_list_reset(bool dispose)
 		{
 			data_dispose(g_online_player_data.clan_display_names);
 			g_online_player_data.clan_display_names = NULL;
-			g_online_player_data.friend_request.is_clan_list_ready = false;
+			g_online_player_data.local_clan.is_clan_list_ready = false;
 		}
 	}
 	else
@@ -568,7 +563,7 @@ void friends_list_reset(bool dispose)
 		record_pool_release_all(g_online_player_data.friends_list);
 		record_pool_release_all(g_online_player_data.clan_members_list);
 		record_pool_release_all(g_online_player_data.clan_member_reference_data);
-		g_online_player_data.friend_request.is_clan_list_ready = false;
+		g_online_player_data.local_clan.is_clan_list_ready = false;
 	}
 	if (g_online_player_data.presence_task_index != NONE)
 	{
@@ -600,12 +595,12 @@ void friends_list_reset(bool dispose)
 		online_task_close(g_online_player_data.task_index_e8);
 		g_online_player_data.task_index_e8 = NONE;
 	}
-	memset(&g_online_player_data.xuid_ec, 0, sizeof(g_online_player_data.xuid_ec));
-	memset(&g_online_player_data.xuid_f8, 0, sizeof(g_online_player_data.xuid_f8));
+	memset(&g_online_player_data.first_friend_id, 0, sizeof(g_online_player_data.first_friend_id));
+	memset(&g_online_player_data.first_clan_list_user_id, 0, sizeof(g_online_player_data.first_clan_list_user_id));
 	memset(&g_online_player_data.recent_player_xuid, 0, sizeof(g_online_player_data.recent_player_xuid));
-	memset(&g_online_player_data.friend_request.request, 0, sizeof(s_friend_request));
+	memset(&g_online_player_data.local_clan.info, 0, sizeof(s_local_clan_info));
 	g_online_player_data.start_time = 0;
-	g_online_player_data.friend_request.valid = false;
+	g_online_player_data.local_clan.valid = false;
 }
 
 // Adds the empty entry, with the id 0, that ends the clan members list.
@@ -760,16 +755,16 @@ void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 	memcpy(result->StateData, player->state_data, sizeof(player->state_data));
 }
 
-/* Collects what the two lists know of a user. is_player tells that the user is on the clan members list,
+/* Collects what the two lists know of a user. on_clan_members_list tells that the user is on the clan members list,
    whose flags are added unless the user is a friend already, without an open friend request (0x30).
    in_session tells that the user is in a game session. friend_record may be NULL. */
 // @retail 0x1a33c4
-void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
+void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
 {
 	XNKID no_session = {0};
 
 	*on_friends_list = false;
-	*is_player = false;
+	*on_clan_members_list = false;
 	*flags = 0;
 	*title_id = 0;
 	*in_session = false;
@@ -807,12 +802,12 @@ void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *is_pl
 		iterator.iterator.index = NONE;
 		iterator.iterator.datum_index = NONE;
 		iterator.iterator.data = g_online_player_data.clan_members_list;
-		while (list_item_iterator_next(&iterator) && !*is_player)
+		while (list_item_iterator_next(&iterator) && !*on_clan_members_list)
 		{
 			s_friend_player *player = (s_friend_player *)iterator.item;
 
-			*is_player = xuid_equal(&player->xuid, xuid, false);
-			if (*is_player)
+			*on_clan_members_list = xuid_equal(&player->xuid, xuid, false);
+			if (*on_clan_members_list)
 			{
 				if (!keep_flags)
 					*flags |= player->status_flags;
@@ -869,7 +864,7 @@ void friends_lists_request_presence()
 				submit = true;
 			}
 		}
-		if (!g_online_player_data.xuid_ec.qwUserID)
+		if (!g_online_player_data.first_friend_id.qwUserID)
 		{
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
@@ -885,7 +880,7 @@ void friends_lists_request_presence()
 						break;
 				}
 				while (list_item_iterator_next(&iterator));
-				g_online_player_data.xuid_ec = player->xuid;
+				g_online_player_data.first_friend_id = player->xuid;
 			}
 		}
 	}
@@ -913,7 +908,7 @@ void friends_lists_request_presence()
 				submit = true;
 			}
 		}
-		if (!g_online_player_data.xuid_f8.qwUserID)
+		if (!g_online_player_data.first_clan_list_user_id.qwUserID)
 		{
 			iterator.iterator.index = NONE;
 			iterator.iterator.datum_index = NONE;
@@ -929,7 +924,7 @@ void friends_lists_request_presence()
 						break;
 				}
 				while (list_item_iterator_next(&iterator));
-				g_online_player_data.xuid_f8 = player->xuid;
+				g_online_player_data.first_clan_list_user_id = player->xuid;
 			}
 		}
 	}
@@ -939,7 +934,7 @@ void friends_lists_request_presence()
 
 struct s_named_entry;
 
-static inline XUID *message_entry_get_xuid(s_entry *entry)
+static inline XUID *message_entry_get_xuid(s_online_message_entry *entry)
 {
 	XUID *xuid = NULL;
 
@@ -953,7 +948,7 @@ static inline XUID *message_entry_get_xuid(s_entry *entry)
 // @retail 0x1a4441
 long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 {
-	s_entry messages[125];
+	s_online_message_entry messages[125];
 	long message_count = NUMBEROF(messages);
 	long added_count = 0;
 	long i;
@@ -963,7 +958,7 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 	{
 		if (TEST_FIELD_BIT(messages[i].flag_bits.is_clan_invite))
 		{
-			s_entry *message = &messages[i];
+			s_online_message_entry *message = &messages[i];
 			XUID *xuid = message_entry_get_xuid(message);
 			bool is_excluded = false;
 
@@ -972,7 +967,7 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 				if (xuid_equal(xuid, &excluded[j], false))
 					is_excluded = true;
 			}
-			if (!is_excluded && !players_list_contains(xuid))
+			if (!is_excluded && !clan_members_list_contains(xuid))
 			{
 				long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
 				s_friend_player *player = (s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
@@ -988,7 +983,7 @@ long players_list_add_message_senders(XUID const *excluded, long excluded_count)
 				friends_player_set(player, &message_sender, added_count);
 				if (friend_name_get((XUID const *)&player->details, name))
 				{
-					s_global_string_buffer format;
+					s_ui_string_buffer format;
 					word gamertag[48];
 
 					format.text[0] = 0;
@@ -1069,7 +1064,7 @@ void friends_list_update()
 				}
 				else if (friend_name_get((XUID const *)&friend_->details, name))
 				{
-					s_global_string_buffer format;
+					s_ui_string_buffer format;
 					word gamertag[48];
 	
 					format.text[0] = 0;
@@ -1097,7 +1092,6 @@ void friends_list_update()
 	}
 }
 
-struct s_player_identity;
 long network_clock_now(void);
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_window_manager_time_ms;
@@ -1112,7 +1106,7 @@ void friends_lists_create(long controller_index)
 	s_recent_player player;
 	long iterator;
 
-	g_online_player_data.friend_request.valid = player_slot_get_identity(controller_index, (s_player_identity *)&g_online_player_data.friend_request.request);
+	g_online_player_data.local_clan.valid = player_slot_get_clan(controller_index, (s_local_clan_info *)&g_online_player_data.local_clan.info);
 	g_online_player_data.controller_index = controller_index;
 	if (!g_online_player_data.friends_list)
 	{
@@ -1156,10 +1150,10 @@ void friends_lists_create(long controller_index)
 	}
 	g_online_player_data.presence_task_index = online_presence_task_new(controller_index);
 	g_online_player_data.friends_task_index = online_friends_enumerate(controller_index);
-	if (g_online_player_data.friend_request.valid)
+	if (g_online_player_data.local_clan.valid)
 	{
 		g_online_player_data.clan_members_time = network_clock_now();
-		g_online_player_data.clan_members_task_index = online_team_members_enumerate(controller_index, (XUID const *)&g_online_player_data.friend_request.request);
+		g_online_player_data.clan_members_task_index = online_team_members_enumerate(controller_index, (XUID const *)&g_online_player_data.local_clan.info);
 	}
 	else
 	{
@@ -1345,14 +1339,14 @@ void clan_members_update()
 			online_team_members_enumerate_get_results(g_online_player_data.clan_members_task_index, &member_count, members);
 			record_pool_release_all(g_online_player_data.clan_members_list);
 			record_pool_release_all(g_online_player_data.clan_member_reference_data);
-			g_online_player_data.friend_request.is_clan_list_ready = false;
+			g_online_player_data.local_clan.is_clan_list_ready = false;
 			added_count = players_list_add_message_senders(members, member_count);
 			if ((long)member_count > 0)
 			{
 				for (long i = 0; i < (long)member_count; i++)
 				{
-					s_friend_request request;
-					bool valid = friend_request_get(&request);
+					s_local_clan_info request;
+					bool valid = local_clan_get(&request);
 					XONLINE_TEAM_MEMBER member;
 
 					online_team_member_get_details(g_online_player_data.clan_members_task_index, &members[i], &member);
@@ -1367,7 +1361,7 @@ void clan_members_update()
 						if (valid && !(player->status_flags & 0xc00))
 						{
 							word state[256];
-							s_global_string_buffer format;
+							s_ui_string_buffer format;
 							word gamertag[48];
 
 							state[0] = 0;
@@ -1386,7 +1380,7 @@ void clan_members_update()
 					}
 				}
 			}
-			g_online_player_data.friend_request.is_clan_list_ready = true;
+			g_online_player_data.local_clan.is_clan_list_ready = true;
 			friends_player_new();
 			clan_members_sort();
 			if (status == 2)
@@ -1401,21 +1395,21 @@ void clan_members_update()
 			g_online_player_data.clan_members_task_index = NONE;
 		}
 	}
-	else if (!g_online_player_data.friend_request.valid)
+	else if (!g_online_player_data.local_clan.valid)
 	{
 		if (!player_slot_live_tasks_pending(g_online_player_data.controller_index))
 		{
-			g_online_player_data.friend_request.valid = player_slot_get_identity(g_online_player_data.controller_index, (s_player_identity *)&g_online_player_data.friend_request.request);
-			if (g_online_player_data.friend_request.valid)
+			g_online_player_data.local_clan.valid = player_slot_get_clan(g_online_player_data.controller_index, (s_local_clan_info *)&g_online_player_data.local_clan.info);
+			if (g_online_player_data.local_clan.valid)
 			{
 				g_online_player_data.clan_members_time = network_clock_now();
-				g_online_player_data.clan_members_task_index = online_team_members_enumerate(g_online_player_data.controller_index, (XUID const *)&g_online_player_data.friend_request.request);
+				g_online_player_data.clan_members_task_index = online_team_members_enumerate(g_online_player_data.controller_index, (XUID const *)&g_online_player_data.local_clan.info);
 			}
 			else
 			{
 				record_pool_release_all(g_online_player_data.clan_members_list);
 				record_pool_release_all(g_online_player_data.clan_member_reference_data);
-				g_online_player_data.friend_request.is_clan_list_ready = false;
+				g_online_player_data.local_clan.is_clan_list_ready = false;
 				players_list_add_message_senders(NULL, 0);
 				friends_player_new();
 			}
@@ -1428,11 +1422,11 @@ void clan_members_update()
 		if (!player_slot_live_tasks_pending(g_online_player_data.controller_index) &&
 			network_clock_elapsed(g_online_player_data.clan_members_time) > timeout)
 		{
-			g_online_player_data.friend_request.valid = player_slot_get_identity(g_online_player_data.controller_index, (s_player_identity *)&g_online_player_data.friend_request.request);
-			if (g_online_player_data.friend_request.valid)
+			g_online_player_data.local_clan.valid = player_slot_get_clan(g_online_player_data.controller_index, (s_local_clan_info *)&g_online_player_data.local_clan.info);
+			if (g_online_player_data.local_clan.valid)
 			{
 				g_online_player_data.clan_members_time = network_clock_now();
-				g_online_player_data.clan_members_task_index = online_team_members_enumerate(g_online_player_data.controller_index, (XUID const *)&g_online_player_data.friend_request.request);
+				g_online_player_data.clan_members_task_index = online_team_members_enumerate(g_online_player_data.controller_index, (XUID const *)&g_online_player_data.local_clan.info);
 			}
 		}
 	}
@@ -1499,7 +1493,7 @@ void friends_lists_update_presence()
 						if (xuid_equal(&friend_->xuid, &friend_presences[j].xuid, false))
 						{
 							friend_->status_flags |= friend_presences[j].dwUserState & 0xffffff20;
-							if ((friend_->status_flags & 0x30) && !players_list_contains(&friend_->xuid))
+							if ((friend_->status_flags & 0x30) && !clan_members_list_contains(&friend_->xuid))
 								friend_->status_flags &= ~0xf;
 							break;
 						}

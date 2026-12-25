@@ -3,15 +3,17 @@
 
 /* How the objects of the game are kept the same on all machines of a network game: the base class of the
    entity types that stand for objects, the turret and vehicle types, and the records that all of them share.
-   The other types are in object_types_21_1.h, which also explains the numbered methods, and
-   object_types_21_2.h. */
+   The other types are in unit_player_and_surface_entities.h, which also explains the numbered methods, and
+   item_and_device_entities.h. */
 
+#include "simulation_object_state.h"
 #include "base_definitions.h"
 #include "bitstream.h"
+#include "real_math_types.h"
 
 /* The object fields read here. type is the kind of object, from 0 for a biped to 12 for a creature.
    placement_source is 2 for an object that was made during the game. network_entity_index is the object's
-   simulation entity, or NONE, and is_body_depleted is set when the object is dead. */
+   simulation entity, or NONE, and body_depleted is set when the object is dead. */
 struct s_object_view
 {
 	long definition_index;
@@ -34,7 +36,7 @@ struct s_object_view
 	byte unknownd9[0x10a - 0xd9];
 	word flag0 : 1;
 	word flag1 : 1;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word flag3 : 1;
 	word flag4 : 1;
 	word flag5 : 1;
@@ -62,7 +64,7 @@ struct s_object_header
 /* The creation data of an entity. placement_index is the object's placement in the scenario, or NONE. From
    +0x10 on it depends on the type. A turret has the identifier of the entity it is mounted on (10 bits of
    index and 4 bits of salt at the top). Vehicles and generic objects send the model variant name there
-   as 32 bits from vehicle_data. A projectile adds its player, target entity, target node and two flags. */
+   as 32 bits from subtype_data. A projectile adds its player, target entity, target node and two flags. */
 struct s_entity_info
 {
 	long placement_index;
@@ -76,21 +78,11 @@ struct s_entity_info
 	union
 	{
 		long identifier;
-		byte vehicle_data[0x20];
+		byte subtype_data[0x20];
 	};
 };
 
-/* The entity holds NONE in object_index while it has no object on this machine. */
-struct s_entity
-{
-	long entity_index;
-	byte unknown04[2];
-	bool has_live_object;
-	byte unknown07;
-	long object_index;
-	byte unknown0c[8];
-	s_entity_info *info;
-};
+#include "simulation_entity_table.h"
 
 /* v26 fills this view of the creation data from the live object. */
 struct s_entity_state
@@ -104,14 +96,6 @@ struct s_entity_state
 	};
 	long emblem_settings;
 	long variant_or_parent_index;
-};
-
-/* The shared state starts with s_object_state from simulation_object_changes.cpp. The block array
-   holds the motion used for smoothing. Type-specific fields follow this structure. */
-struct s_entity_data
-{
-	byte unknown00[0x68];
-	long block[10];
 };
 
 /* v10 uses definition_index as the entity type number to look up the creation weight. */
@@ -134,8 +118,8 @@ public:
 	virtual long v3();
 	virtual long v4();
 	virtual long v5();
-	virtual bool v6(s_entity *entity);
-	virtual bool v7(s_entity *entity);
+	virtual bool v6(s_simulation_entity *entity);
+	virtual bool v7(s_simulation_entity *entity);
 	virtual bool v8(long a, long b);
 	virtual void v9(long a, long b, long *size);
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer) {}
@@ -146,14 +130,14 @@ public:
 	virtual bool v15(long a, long b, long c, long d, s_bitstream *stream);
 	virtual bool v16(long a, long b, long c);
 	virtual bool v17(long a, long b, long c);
-	virtual void v18(s_entity *entity, long b, s_entity_state *state);
+	virtual void v18(s_simulation_entity *entity, long b, s_entity_state *state);
 	virtual bool v19(long a, long b, long c, s_entity_data *data);
-	virtual bool v20(s_entity *entity, long *index, long c, long d);
-	virtual void v21(s_entity *entity);
-	virtual bool v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f);
-	virtual bool v23(s_entity *entity, long b, long c, long d);
-	virtual bool v24(s_entity *entity);
-	virtual bool v25(s_entity *entity);
+	virtual bool v20(s_simulation_entity *entity, long *index, long c, long d);
+	virtual void v21(s_simulation_entity *entity);
+	virtual bool v22(s_simulation_entity *entity, long b, s_entity_info *info, long d, long e, long f);
+	virtual bool v23(s_simulation_entity *entity, long b, long c, long d);
+	virtual bool v24(s_simulation_entity *entity);
+	virtual bool v25(s_simulation_entity *entity);
 	virtual void v26(long index, long b, s_entity_state *state);
 	virtual long v27(long a, long b, long c, long d);
 	virtual bool v28(long index);
@@ -177,7 +161,7 @@ public:
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual void v12(long a, s_entity_info *info, long c, s_bitstream *stream);
 	virtual bool v13(long a, s_entity_info *info, s_bitstream *stream);
-	virtual void v21(s_entity *entity);
+	virtual void v21(s_simulation_entity *entity);
 	virtual void v26(long index, long b, s_entity_state *state);
 	virtual long v29(long a, s_entity_info *info, long *c, long d, long e);
 	virtual bool v30(long index);
@@ -196,7 +180,6 @@ public:
 /* A state or stream passed as a long is an address. For simulation_object_write_update, a marks creation,
    b is the requested flag mask, c points to the flags written, d to the state and e to the stream.
    f asks to keep the position inside the world and g gives the number of bits to leave free. */
-struct s_z_initial_state;
 class c_object_type_definition;
 bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
 bool simulation_object_read_update(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
@@ -220,14 +203,14 @@ bool simulation_object_fill_placement(void *data, s_entity_info *info, long *c, 
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 
 struct s_simulation_entity;
-struct s_simulation_entity_table;
+struct c_simulation_entity_database;
 union vector3f;
 union point3f;
-struct s_effect_object_placement;
+struct s_object_placement_data;
 
 /* Finds the entity that an index stands for, or null when the index is stale: the entry then holds another
    entity. */
-s_simulation_entity *__fastcall simulation_entity_try_get(s_simulation_entity_table *table, long entity_index);
+s_simulation_entity *__fastcall simulation_entity_try_get(c_simulation_entity_database *table, long entity_index);
 
 /* Gets the simulation entity of an object if another machine created the entity, or -1. */
 long __fastcall simulation_object_get_received_entity(long index);
@@ -244,10 +227,9 @@ void __fastcall simulation_object_clear_smoothing(long index);
 /* Starts smoothing the movement of an object from the given position. */
 void __fastcall simulation_object_smooth_from_position(long index, vector3f const *position);
 
-/* Starts smoothing the turning of an object from the given axes. The caller passes the forward axis as up
-   and the up axis as forward. */
+/* Starts smoothing the turn from the supplied axes. */
 void __fastcall simulation_object_smooth_from_orientation(
-	long index, vector3f const *up, vector3f const *forward);
+	long index, vector3f const *forward, vector3f const *up);
 
 /* Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change
    for sending. */
@@ -272,9 +254,9 @@ bool __fastcall biped_is_moving_freely(long index);
 
 /* Adjusts the positions used to measure ride acceleration (+0x270). */
 void __fastcall vehicle_discount_correction(
-	long index, point3f const *previous_position, vector3f const *velocity);
+	long index, point3f const *incoming_position, vector3f const *velocity);
 
-bool __fastcall simulation_object_can_create_here(s_effect_object_placement *data);
+bool __fastcall simulation_object_can_create_here(s_object_placement_data *data);
 
 /* Ends the simulation entity of an object and clears the link between them. */
 void __fastcall simulation_object_release_entity(long index);
@@ -302,5 +284,72 @@ void __fastcall simulation_unit_begin_actor(long index);
 /* Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the
    game or has a unit already. */
 bool __fastcall simulation_unit_set_player(long unit_index, long player_index);
+
+/* The unit update groups are described in simulation_unit_entity_update.cpp. */
+struct s_unit_entity_update_weapon
+{
+	long definition_index;
+	short objective_index;
+	short loaded_round_count;
+	short reserve_round_count;
+	byte field_a[2];
+	real battery_used_fraction;
+};
+
+CHECK_SIZE(s_unit_entity_update_weapon, 0x10);
+CHECK_OFFSET(s_unit_entity_update_weapon, battery_used_fraction, 0xc);
+
+/* v27 captures the weapon selection and both grenade counts as packed values. The codec
+   reads their individual fields. The next byte records whether camouflage is active.
+   The packed view starts at the loadout because a union around the grenade counts alone
+   changes the code of the unit decoder. */
+struct s_unit_entity_update
+{
+    byte field_0[0xc];
+    vector3f forward;
+    byte field_18[0x90-0x18];
+    short controlling_player_index;
+    short actor_slot_index;
+    long vehicle_entity_index;
+    short seat_index;
+    byte field_9a[2];
+    union
+    {
+        vector3f desired_aim_direction;
+        struct { real desired_aim_x, desired_aim_y, desired_aim_z; };
+    };
+    union
+    {
+        struct
+        {
+            short weapon_set_identifier;
+            char desired_primary_slot;
+            char desired_secondary_slot;
+            s_unit_entity_update_weapon weapons[4];
+            byte grenade_counts[2];
+            byte has_active_camouflage;
+            byte field_ef;
+        };
+        struct
+        {
+            long requested_loadout;
+            byte weapon_data[0x40];
+            short both_grenade_counts;
+        };
+    };
+    real camouflage_strength;
+    real camouflage_fade_rate;
+};
+CHECK_SIZE(s_unit_entity_update, 0xf8);
+CHECK_OFFSET(s_unit_entity_update, controlling_player_index, 0x90);
+CHECK_OFFSET(s_unit_entity_update, desired_aim_direction, 0x9c);
+CHECK_OFFSET(s_unit_entity_update, requested_loadout, 0xa8);
+CHECK_OFFSET(s_unit_entity_update, weapon_set_identifier, 0xa8);
+CHECK_OFFSET(s_unit_entity_update, weapons, 0xac);
+CHECK_OFFSET(s_unit_entity_update, grenade_counts, 0xec);
+CHECK_OFFSET(s_unit_entity_update, both_grenade_counts, 0xec);
+CHECK_OFFSET(s_unit_entity_update, has_active_camouflage, 0xee);
+CHECK_OFFSET(s_unit_entity_update, camouflage_strength, 0xf0);
+CHECK_OFFSET(s_unit_entity_update, camouflage_fade_rate, 0xf4);
 
 #endif

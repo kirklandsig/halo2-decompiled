@@ -16,52 +16,12 @@ extern char const g_matchmaking_hopper_cache_filename[] = "multiplayer_hopper.da
 extern char const g_matchmaking_hopper_descriptions_path_literal[] = "multiplayer\\matchmaking_hopper_descriptions";
 extern wchar_t const g_matchmaking_hopper_download_filename[] = L"multiplayer_hopper.dat";
 
-/* a session as its host lists it with the online service */
-struct s_online_match_session
-{
-	byte unknown00[0x10];
-	XNKID session_id;
-	byte unknown18[0x3c - 0x18];
-	DWORD public_filled;
-	DWORD public_open;
-	DWORD private_filled;
-	DWORD private_open;
-	s_property_input properties;
-};
-
-/* the key, id and address of a session that was just listed */
-struct s_online_match_session_info
-{
-	XNKEY key;
-	XNKID session_id;
-	XNADDR address;
-	byte unknown3c[0x68 - 0x3c];
-};
-
-/* the seven properties of a found session */
-struct s_long7
-{
-	long values[7];
-};
-
-/* one session that a search found */
-struct s_online_match_result
-{
-	XNKEY key;
-	XNKID id;
-	XNADDR address;
-	DWORD public_filled;
-	DWORD public_open;
-	DWORD private_filled;
-	DWORD private_open;
-	s_long7 properties;
-};
-
+#include "session_search_results.h"
 // Examines at most the first *capacity search results. Only sessions with exactly seven attributes
 // that parse successfully count toward the returned *capacity. A rejected result can leave its key,
 // ID, host address and slot counts in the first unused output slot.
 // @retail 0x8fb30
-void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity)
+void online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity)
 {
 	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task && online_logon_connected())
@@ -73,22 +33,22 @@ void online_match_search_get_results(long task_index, s_online_match_result *out
 			if (*capacity <= count)
 				count = *capacity;
 			long written = 0;
-			s_online_match_result *found_session = output;
+			s_online_match_session_info *found_session = output;
 			for (DWORD i = 0; i < count; i++)
 			{
 				found_session->key = results[i]->KeyExchangeKey;
-				found_session->id = results[i]->SessionID;
+				found_session->session_id = results[i]->SessionID;
 				found_session->address = results[i]->HostAddress;
-				found_session->public_filled = results[i]->dwPublicFilled;
-				found_session->public_open = results[i]->dwPublicOpen;
-				found_session->private_filled = results[i]->dwPrivateFilled;
-				found_session->private_open = results[i]->dwPrivateOpen;
+				found_session->output.public_filled_count = results[i]->dwPublicFilled;
+				found_session->output.public_open_count = results[i]->dwPublicOpen;
+				found_session->output.private_filled_count = results[i]->dwPrivateFilled;
+				found_session->output.private_open_count = results[i]->dwPrivateOpen;
 				if (results[i]->dwNumAttributes == 7)
 				{
 					__int64 properties[7];
 					if (SUCCEEDED(XOnlineMatchSearchParse(results[i], results[i]->dwNumAttributes, g_online_match_attribute_spec_table, properties)))
 					{
-						online_match_properties_from_attributes(&found_session->properties, properties);
+						online_match_properties_from_attributes(&found_session->output.received_properties, properties);
 						written++;
 						found_session++;
 					}
@@ -115,7 +75,7 @@ long online_match_search(const s_range_input *input)
 	s_online_operation_record *task = online_task_from_index(task_index);
 	if (task)
 	{
-		s_entry_pair attributes[12];
+		s_online_search_parameter attributes[12];
 		long attribute_count = online_match_search_build_parameters(attributes, input);
 		DWORD results_size = XOnlineMatchSearchResultsLen(50, 7, g_online_match_attribute_spec_table);
 		if (SUCCEEDED(XOnlineMatchSearch(1, 50, attribute_count, (PXONLINE_ATTRIBUTE)attributes, results_size, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -136,7 +96,7 @@ long online_match_search(const s_range_input *input)
 // Starts listing a session with the online service and returns the task, or NONE.
 // online_match_session_get_info reads the key and id that the service gives it.
 // @retail 0x8fcc0
-long online_match_session_create(const s_online_match_session *session)
+long online_match_session_create(const s_online_match_session_info *session)
 {
 	long created_task_index = NONE;
 
@@ -147,9 +107,9 @@ long online_match_session_create(const s_online_match_session *session)
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
-			s_property_entry attributes[15];
-			long attribute_count = online_match_session_build_attributes(15, attributes, &session->properties);
-			if (SUCCEEDED(XOnlineMatchSessionCreate(session->public_filled, session->public_open, session->private_filled, session->private_open,
+			s_online_session_attribute attributes[15];
+			long attribute_count = online_match_session_build_attributes(15, attributes, &session->output.properties);
+			if (SUCCEEDED(XOnlineMatchSessionCreate(session->output.public_filled_count, session->output.public_open_count, session->output.private_filled_count, session->output.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				/* Written this way to match the original's code. */
@@ -204,7 +164,7 @@ bool online_match_session_get_info(long task_index, s_online_match_session_info 
 // Starts sending the player counts and properties of a listed session to the online service. Returns the
 // task, or NONE; a session without an id is not listed and gets none.
 // @retail 0x8fe20
-long online_match_session_update(const s_online_match_session *session)
+long online_match_session_update(const s_online_match_session_info *session)
 {
 	long update_task_index = NONE;
 
@@ -215,9 +175,9 @@ long online_match_session_update(const s_online_match_session *session)
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
-			s_property_entry attributes[15];
-			long attribute_count = online_match_session_build_attributes(15, attributes, &session->properties);
-			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->public_filled, session->public_open, session->private_filled, session->private_open,
+			s_online_session_attribute attributes[15];
+			long attribute_count = online_match_session_build_attributes(15, attributes, &session->output.properties);
+			if (SUCCEEDED(XOnlineMatchSessionUpdate(session->session_id, session->output.public_filled_count, session->output.public_open_count, session->output.private_filled_count, session->output.private_open_count,
 				attribute_count, (PXONLINE_ATTRIBUTE)attributes, NULL, (PXONLINETASK_HANDLE)&task->handle)))
 			{
 				/* Written this way to match the original's code. */

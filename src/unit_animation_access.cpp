@@ -25,7 +25,7 @@ PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 bool unit_animation_periodic_layer_active(long unit_index)
 {
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index));
-	bool fading = control->periodic_layer.weight >= 0.0001f;
+	bool fading = control->periodic_layer.layer_weight >= 0.0001f;
 	bool due = control->countdown > 0 && control->countdown < 7;
 
 	return control->periodic_layer.periodic_animation.index != NONE && (fading || due);
@@ -74,7 +74,7 @@ real unit_animation_get_event_time(long unit_index)
 /* Tells whether a flinch is playing on the control's third channel. That channel also plays an overlay of the
    unit at other times, which does not count. */
 // @retail 0x10f890
-bool unit_animation_control_channel_playing(long unit_index)
+bool unit_is_playing_hit_reaction(long unit_index)
 {
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index));
 	bool result = false;
@@ -164,8 +164,8 @@ void unit_animation_periodic_layer_reset(long unit_index)
 	memset(&control->periodic_layer, 0, sizeof(control->periodic_layer));
 	named_animation_copy(&control->periodic_layer.periodic_animation, ANIMATION_GRAPH_OF(state->graph_tag_index), 0x8000145);
 	named_animation_copy(&control->periodic_layer.triggered_animation, ANIMATION_GRAPH_OF(state->graph_tag_index), 0xc00024d);
-	control->periodic_layer.weight = 0.0f;
-	control->periodic_layer.trigger = NONE;
+	control->periodic_layer.layer_weight = 0.0f;
+	control->periodic_layer.sound_tag_index = NONE;
 }
 
 /* Clears the blend of the 13 channels and looks its animation up in the unit's graph. */
@@ -365,10 +365,9 @@ bool unit_animation_state_finished(s_animation_state *state)
 }
 
 /* Tries an overlay if the base lookup fails. On success, event_ticks gives ticks to the primary event
-   (NONE if absent) and duration_ticks gives total ticks. The optional outputs distance and event_distance
-   give travel through the event and total travel, respectively. */
+   (NONE if absent) and duration_ticks gives total ticks. */
 // @retail 0x10fa80
-bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *distance, short *duration_ticks, real *event_distance)
+bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks, real *total_distance)
 {
 	bool result = false;
 	// New units must finish their awake countdown. The original still reads the unit for index NONE.
@@ -400,7 +399,7 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 		{
 			long event_frame = animation_primary_event_frame(animation);
 			long frames = animation->frame_count;
-			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, distance, event_distance);
+			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, event_distance, total_distance);
 			if (event_frame != NONE)
 			{
 				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_game_time_globals->ticks_per_second);

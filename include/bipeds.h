@@ -58,7 +58,7 @@ void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long veh
 
 /* The height by which a lunge has moved the biped's body away from its place (written to seconds, although
    it is in units); false if there is none. A step is what 0.15 units per second make in one tick. */
-bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *seconds);
+bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
 /* Rebuilds the biped and blends a stored pose into the airborne animation over 0.267 seconds. */
 void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
@@ -79,14 +79,14 @@ void __fastcall biped_on_platform_removed(long biped_object_index);
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* Gives a dying biped the physics of a fallen body. */
-void __stdcall biped_on_death(long biped_object_index, long object_index, point3f const *point, bool knocked);
+void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool knocked);
 
 /* Plays a movement effect of a walking biped at a contact point's marker, or at its origin: type 2 slides,
    3 turns, 4 jumps and 5 lands. */
 void __stdcall biped_play_footstep_effect(long biped_object_index, long type, real scale, long marker);
 
 /* Takes the biped object index. Dead bipeds return to mode 3, flyers to mode 2 and walkers to mode 1. */
-long __fastcall biped_get_default_physics_mode(long arg_159e6d_3);
+long __fastcall biped_get_default_physics_mode(long biped_index);
 
 /* Chooses between targets that pass biped_melee_target_is_reachable. */
 long __stdcall biped_choose_melee_target(long unit_index, long object_index, long previous_index);

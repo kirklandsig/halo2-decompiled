@@ -3,6 +3,7 @@
 // Change masks track which inputs need a fresh value and which constants to send to the graphics device.
 // The renderer also sets its clip distances and split-screen view bounds here.
 
+#include "shader_pass_state.h"
 #include "reset_storage.h"
 #include "timed_effect.h"
 #include "base_definitions.h"
@@ -158,9 +159,6 @@ struct input_bit_vectors
 
 input_bit_vectors g_shader_input_change_masks;
 
-struct s_render_state_source;
-struct s_shader_pixel_program_view;
-struct s_shader_vertex_attributes_view;
 void shader_load_fixed_vertex_values(byte *state, word const *range);
 void shader_load_fixed_pixel_colors(byte *state, word const *range);
 void shader_pass_animate_textures(byte *state, long group, long stage, long pass, long entry);
@@ -188,6 +186,7 @@ PRIVATE inline byte const *material_parameters(long tag)
 void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
     long third, long fourth, real scale)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)state;
     byte const *parameters = material_parameters(tag);
     byte *definition = g_tag_instances[*(long const *)parameters & 0xffff].bytes;
     byte *tables = *(byte **)(definition + 0x5c);
@@ -198,83 +197,83 @@ void __stdcall shader_pass_apply(byte *state, long tag, long first, long second,
     byte *pass_definition = g_tag_instances[*(long *)(pass + 4) & 0xffff].bytes;
     byte *records = *(byte **)(pass_definition + 0x20);
     byte *record = *(byte **)(records + 4) + fourth * 0x132;
-    bool changed = record != *(byte **)(state + 0x24) || records != *(byte **)(state + 0x20);
-    long previous = *(long *)state;
+    bool changed = record != shader->block || records != shader->records;
+    long previous = shader->index;
     bool different_tag = tag != previous;
-    *(long *)(state + 4) = previous;
-    *(long *)state = tag;
+    shader->previous_index = previous;
+    shader->index = tag;
     // The texture detail bias uses the logarithm of the reciprocal scale.
     real inverse;
     if (scale > 0.0f) inverse = 1.0f / scale;
     else inverse = 100000.0f;
-    *(real *)(state + 0x28) = inverse;
-    *(real *)(state + 0x2c) = (real)log((double)inverse) * 0.6931471824645996f;
-    memset(state + 0x58, 0, sizeof(dword));
-    state[0x1514] = false;
-    *(dword *)(state + 0x1518) = 0;
-    *(dword *)(state + 0x151c) = 0;
+    shader->inverse_scale = inverse;
+    shader->scale_bias = (real)log((double)inverse) * 0.6931471824645996f;
+    memset(&shader->changed_switches, 0, sizeof(dword));
+    shader->reload_program = false;
+    shader->changed_constants0 = 0;
+    shader->changed_constants1 = 0;
     if (changed || different_tag)
     {
         parameters = material_parameters(tag);
         *(byte const **)(state + 0xc) = parameters;
         definition = g_tag_instances[*(long const *)parameters & 0xffff].bytes;
         tables = *(byte **)(definition + 0x5c);
-        *(byte **)(state + 0x10) = tables;
-        *(byte **)(state + 0x14) = *(byte **)(*(byte **)(state + 0x10) + 4) + first * 10;
-        packed = *(word *)*(byte **)(state + 0x14);
-        next = ((word *)*(byte **)(*(byte **)(state + 0x10) + 0xc))[(packed & 0x1ff) + second];
-        pass = *(byte **)(*(byte **)(state + 0x10) + 0x14) + ((next & 0x1ff) + third) * 10;
-        *(byte **)(state + 0x18) = pass;
-        byte *&range = *(byte **)(state + 0x1c);
-        range = *(byte **)(*(byte **)(state + 0x10) + 0x1c) + ((*(word *)(pass + 8) & 0x1ff) + fourth) * 6;
+        shader->tables = tables;
+        shader->entry = *(byte **)(*(byte **)(state + 0x10) + 4) + first * 10;
+        packed = *(word *)shader->entry;
+        next = ((word *)*(byte **)(shader->tables + 0xc))[(packed & 0x1ff) + second];
+        pass = *(byte **)(shader->tables + 0x14) + ((next & 0x1ff) + third) * 10;
+        shader->pass = pass;
+        byte *&range = shader->range;
+        range = *(byte **)(shader->tables + 0x1c) + ((*(word *)(pass + 8) & 0x1ff) + fourth) * 6;
         for (long word_index = 0; word_index < 2; ++word_index)
-            ((dword *)(state + 0x30))[word_index] |= g_shader_input_change_masks.shader_scalar_mask[word_index];
+            shader->dirty_scalar_mask[word_index] |= g_shader_input_change_masks.shader_scalar_mask[word_index];
         for (long mask_index = 0; mask_index < 2; ++mask_index)
-            ((dword *)(state + 0x38))[mask_index] |= g_shader_input_change_masks.shader_vector_mask[mask_index];
-        *(dword *)(state + 0x40) |= g_shader_input_change_masks.shader_switch_mask;
+            shader->dirty_vector_mask[mask_index] |= g_shader_input_change_masks.shader_vector_mask[mask_index];
+        shader->pending_switches |= g_shader_input_change_masks.shader_switch_mask;
         shader_state_load_bitmaps(state, (word const *)range);
         shader_load_fixed_vertex_values(state, (word const *)(range + 4));
         if (changed)
         {
             // Apply the old pass's closing render states before the new pass takes over.
-            byte *old = *(byte **)(state + 0x24);
-            if (old && *(byte **)(state + 0x20))
-                shader_state_apply_render_states((s_render_state_source *)state, (word const *)(old + 0x11c));
-            *(byte **)(state + 0x24) = record;
-            *(byte **)(state + 0x20) = records;
-            *(dword *)(state + 0x44) = *(dword *)(*(byte **)(state + 0x24) + 0x10c);
-            *(dword *)(state + 0x48) = *(dword *)(*(byte **)(state + 0x24) + 0x110);
-            *(dword *)(state + 0x4c) = *(dword *)(*(byte **)(state + 0x24) + 0x104);
-            *(dword *)(state + 0x50) = *(dword *)(*(byte **)(state + 0x24) + 0x108);
-            *(dword *)(state + 0x54) = *(dword *)(*(byte **)(state + 0x24) + 0x114);
-            shader_state_apply_render_states((s_render_state_source *)state, (word const *)(*(byte **)(state + 0x24) + 2));
-            shader_state_apply_samplers(state, (word const *)(*(byte **)(state + 0x24) + 4));
+            byte *old = shader->block;
+            if (old && shader->records)
+                shader_state_apply_render_states(shader, (word const *)(old + 0x11c));
+            shader->block = record;
+            shader->records = records;
+            shader->scalar_mask[0] = *(dword *)(shader->block + 0x10c);
+            shader->scalar_mask[1] = *(dword *)(shader->block + 0x110);
+            shader->vector_mask[0] = *(dword *)(shader->block + 0x104);
+            shader->vector_mask[1] = *(dword *)(shader->block + 0x108);
+            shader->switch_mask = *(dword *)(shader->block + 0x114);
+            shader_state_apply_render_states(shader, (word const *)(shader->block + 2));
+            shader_state_apply_samplers(state, (word const *)(shader->block + 4));
         }
     }
     shader_inputs_refresh(state);
-    if (changed || (*(dword *)(state + 0x58) & *(dword *)(state + 0x54)))
+    if (changed || (shader->changed_switches & shader->switch_mask))
     {
-        record = *(byte **)(state + 0x24);
-        state[0x1514] = true;
-        if (!(record[0xf7] & 0xfe)) memcpy(state + 0x1424, record + 6, 0xf0);
+        record = shader->block;
+        shader->reload_program = true;
+        if (!(record[0xf7] & 0xfe)) memcpy(&shader->program, record + 6, 0xf0);
         else shader_state_build_combiners(state);
     }
-    if (changed || different_tag || (*(dword *)(state + 0x58) & *(dword *)(state + 0x54)))
-        shader_load_fixed_pixel_colors(state, (word const *)(*(byte **)(state + 0x1c) + 2));
+    if (changed || different_tag || (shader->changed_switches & shader->switch_mask))
+        shader_load_fixed_pixel_colors(state, (word const *)(shader->range + 2));
     // Texture animation selects the bitmap frame before the pass assigns textures to stages.
     shader_pass_animate_textures(state, first, second, third, fourth);
-    byte *const &shader_record = *(byte **)(state + 0x24);
+    byte *const &shader_record = shader->block;
     shader_load_textures(state, (word const *)shader_record);
     shader_load_input_vertex_values(state, (word const *)(shader_record + 0x124));
     shader_load_input_pixel_colors(state, (word const *)(shader_record + 0x122));
     shader_apply_input_render_states(state, (s_packed_shader_range const *)(shader_record + 0x11e));
     shader_apply_input_sampler_states(state, (s_packed_shader_range const *)(shader_record + 0x120));
     shader_pass_apply_animations(state, first, second, third, fourth);
-    shader_state_apply_vertex_attributes((s_shader_vertex_attributes_view *)state);
-    shader_state_apply_vertex_constants((s_shader_constant_state *)state);
+    shader_state_apply_vertex_attributes(shader);
+    shader_state_apply_vertex_constants(shader);
     shader_state_bind_textures(state);
     texture_stages_apply();
-    if (state[0x1514]) shader_state_apply_pixel_program((s_shader_pixel_program_view *)state);
+    if (shader->reload_program) shader_state_apply_pixel_program(shader);
     else shader_submit_changed_pixel_constants(state);
 }
 
@@ -367,13 +366,14 @@ s_display_setup g_render_display_setup;
 // @retail 0x17000
 void shader_load_fixed_vertex_values(byte *context, word const *range)
 {
+	s_render_reset_state *shader = (s_render_reset_state *)context;
 	struct { dword *banks[2]; dword *masks[2]; } tables_r16 = {
         { (dword *)(context + 0x1530), (dword *)(context + 0x1630) },
         { (dword *)(context + 0x1730), (dword *)(context + 0x1734) }
     };
 	
-	byte *definition = *(byte **)(context + 0xc);
-	byte *instance = *(byte **)(context + 0x10);
+	byte *definition = shader->parameter_data;
+	byte *instance = shader->tables;
 	dword *values = *(dword **)(definition + 0x18);
 	byte *record = *(byte **)(instance + 0x24) + (*range & 0x1ff) * 4;
 	for (long i = 0; i < (*range >> 9); record += 4, ++i)
@@ -595,19 +595,20 @@ real shader_function_evaluate(s_shader_function_curve const *definition, long in
 // @retail 0x17550
 void shader_animate_texture_values(byte *context, word const *range)
 {
+	s_render_reset_state *shader = (s_render_reset_state *)context;
 	word const *const *range_reference = &range;
 	if (((dword)*range >> 9) > 0)
 	{
-		byte *definition = *(byte **)(context + 0xc);
+		byte *definition = shader->parameter_data;
 		byte *entry = *(byte **)(definition + 0x58) + (*range & 0x1ff) * 4;
 		for (long i = 0; i < (**range_reference >> 9); entry += 4, ++i)
 		{
-			definition = *(byte **)(context + 0xc);
+			definition = shader->parameter_data;
 			word const *subrange = *(word **)(definition + 0x50) + entry[3];
 			short const *item = *(short **)(definition + 0x48) + (*subrange & 0x1ff) * 2;
 			for (long j = 0; j < (*subrange >> 9); item += 2, ++j)
 			{
-				byte *function = *(byte **)(*(byte **)(context + 0xc) + 0x40) + item[0] * 20;
+				byte *function = *(byte **)(shader->parameter_data + 0x40) + item[0] * 20;
 				s_shader_function_curve const *curve = (s_shader_function_curve *)(function + 12);
 				real value = shader_function_evaluate(curve, *(long *)function, *(long *)(function + 4), *(real *)(function + 8));
 				byte *data = curve->data;
@@ -798,17 +799,18 @@ struct s_shader_value_entry
 // @retail 0x17960
 void __stdcall shader_load_animated_vertex_values(byte *state, word const *range)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)state;
     dword initial_range = *range;
     s_packed_shader_range const *range_view = (s_packed_shader_range const *)range;
     if (range_view->count() > 0)
     {
-        byte const *definition = *(byte **)(state + 0xc);
+        byte const *definition = shader->parameter_data;
         s_shader_value_entry const *entry = (s_shader_value_entry const *)(*(byte **)(definition + 0x58) + (initial_range & 0x1ff) * 4);
-        real *outputs[2] = { (real *)(state + 0x1530), (real *)(state + 0x1630) };
-        dword *changed[2] = { (dword *)(state + 0x1730), (dword *)(state + 0x1734) };
+        real *outputs[2] = { shader->values[0], shader->constants[0] };
+        dword *changed[2] = { &shader->changed_attributes, &shader->changed_constants };
         for (long i = 0; i < (*range >> 9); ++i)
         {
-            definition = *(byte **)(state + 0xc);
+            definition = shader->parameter_data;
             long range_index = ((word const *)*(byte **)(definition + 0x50))[entry->parameter] & 0x1ff;
             long index = ((short const *)*(byte **)(definition + 0x48))[range_index * 2];
             byte const *parameter = *(byte **)(definition + 0x40) + index * 20;
@@ -944,8 +946,9 @@ PRIVATE __forceinline void store_descriptor_mask(byte *state, word const &packed
 // @retail 0x17170
 void shader_load_fixed_pixel_colors(byte *state, word const *range)
 {
-    dword const *values = *(dword **)(*(byte **)(state + 0xc) + 0x10);
-    byte const *entry = *(byte **)(*(byte **)(state + 0x10) + 0x24) + (*range & 0x1ff) * 4;
+    s_render_reset_state *shader = (s_render_reset_state *)state;
+    dword const *values = *(dword **)(shader->parameter_data + 0x10);
+    byte const *entry = *(byte **)(shader->tables + 0x24) + (*range & 0x1ff) * 4;
     word remapping = shader_remapping(state)->packed;
     if (!(remapping & 0xfe00))
     {
@@ -958,18 +961,18 @@ void shader_load_fixed_pixel_colors(byte *state, word const *range)
     }
     else
     {
-        byte const *mapping = *(byte **)(*(byte **)(state + 0x20) + 0x24) + (remapping & 0x1ff) * 4;
+        byte const *mapping = *(byte **)(shader->records + 0x24) + (remapping & 0x1ff) * 4;
         for (long i = 0; i < (*range >> 9); entry += 4, ++i)
         {
             word packed = *(word const *)entry;
             short const *source = (short const *)(mapping + (packed & 7) * 4);
-            if (*source == NONE || ((packed >> 3) & 7) == *(long *)(state + 0x300 + *source * 4))
+            if (*source == NONE || ((packed >> 3) & 7) == shader->switches[*source])
             {
                 dword mask = g_shader_color_channel_mask_table[entry[2] & 7];
                 dword value = values[entry[3]];
                 if ((packed & 0x3c0) != 0x200)
                 {
-                    long index = *(signed char *)(state + 0x1520 + (packed & 7)) + ((packed >> 6) & 15);
+                    long index = shader->remapping[(packed & 7)] + ((packed >> 6) & 15);
                     store_shader_mask(state, packed, index, mask, value);
                 }
                 else
@@ -994,12 +997,13 @@ static inline void shader_clamp_color_channel(real &value)
 // @retail 0x176a0
 void shader_load_animated_pixel_colors(byte *state, s_packed_shader_range const *range)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)state;
     if (range->count() > 0)
     {
-        byte const *entry = *(byte **)(*(byte **)(state + 0xc) + 0x58) + range->index() * 4;
+        byte const *entry = *(byte **)(shader->parameter_data + 0x58) + range->index() * 4;
         for (long i = 0; i < (long)range->count(); entry += 4, ++i)
         {
-            byte const *definition = *(byte **)(state + 0xc);
+            byte const *definition = shader->parameter_data;
             long range_index = ((word const *)*(byte **)(definition + 0x50))[entry[3]] & 0x1ff;
             long index = ((short const *)*(byte **)(definition + 0x48))[range_index * 2];
             byte const *parameter = *(byte **)(definition + 0x40) + index * 20;
@@ -1017,15 +1021,15 @@ void shader_load_animated_pixel_colors(byte *state, s_packed_shader_range const 
             dword value = pack_color4f(&color);
             word packed = *(word const *)entry;
             long slot = packed & 7;
-            short const *source = (short const *)(*(byte **)(*(byte **)(state + 0x20) + 0x24) + (shader_remapping(state)->index() + slot) * 4);
-            if (shader_remapping(state)->count() == 0 || *source == NONE || ((packed >> 3) & 7) == *(long *)(state + 0x300 + *source * 4))
+            short const *source = (short const *)(*(byte **)(shader->records + 0x24) + (shader_remapping(state)->index() + slot) * 4);
+            if (shader_remapping(state)->count() == 0 || *source == NONE || ((packed >> 3) & 7) == shader->switches[*source])
             {
                 dword mask = g_shader_color_channel_mask_table[entry[2] & 7];
                 if ((packed & 0x3c0) != 0x200)
                 {
                     long output_index = (packed >> 6) & 15;
                     if (shader_remapping(state)->count() > 0)
-                        output_index += *(signed char *)(state + 0x1520 + slot);
+                        output_index += shader->remapping[slot];
                     store_shader_mask(state, packed, output_index, mask, value);
                 }
                 else
@@ -1047,12 +1051,14 @@ PRIVATE inline void value_pair_clear(real *values, long first)
 // Selectors 0 through 3 write one scalar component and 4 copies a three-component vector.
 // Selectors 5 through 20 combine texture width and height with zeros and ones.
 // Texture index zero gives a size of one by one.
+// state is cast at each use: with a typed local the original compiler makes other code of
+// shader_load_input_pixel_colors, which calls this.
 // @retail 0x1b2c0
 bool shader_input_get_components(byte const *state, real *out, long index, long component, long texture, long mode)
 {
     if (component < 4)
     {
-        real value = ((real const *)(state + 0x5c))[index];
+        real value = ((s_render_reset_state const *)state)->scalars[index];
         switch (mode)
         {
         case 1: value = 1.0f - value; break;
@@ -1074,9 +1080,9 @@ bool shader_input_get_components(byte const *state, real *out, long index, long 
     }
     else if (component == 4)
     {
-        out[0] = ((color3f const *)(state + 0x108))[index].red;
-        out[1] = ((color3f const *)(state + 0x108))[index].green;
-        out[2] = ((color3f const *)(state + 0x108))[index].blue;
+        out[0] = ((s_render_reset_state const *)state)->vectors[index].red;
+        out[1] = ((s_render_reset_state const *)state)->vectors[index].green;
+        out[2] = ((s_render_reset_state const *)state)->vectors[index].blue;
     }
     else
     {
@@ -1134,14 +1140,15 @@ PRIVATE __forceinline long rounded_shader_integer(real value)
 // @retail 0x1a170
 void __stdcall shader_apply_input_render_states(byte *state, s_packed_shader_range const *range)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)state;
     if (range->count() <= 0) return;
-    byte const *entry = *(byte **)(*(byte **)(state + 0x20) + 0x3c) + range->index() * 4;
+    byte const *entry = *(byte **)(shader->records + 0x3c) + range->index() * 4;
     for (long i = 0; i < (long)range->count(); entry += 4, ++i)
     {
         s_texture_stage_parameter const *parameter = &g_shader_render_state_parameter_table[entry[0]];
         if (entry[1] == 1)
         {
-            real value = ((real *)(state + 0x5c))[entry[3]];
+            real value = shader->scalars[entry[3]];
             switch (parameter->value_type)
             {
             case 0:
@@ -1163,7 +1170,7 @@ void __stdcall shader_apply_input_render_states(byte *state, s_packed_shader_ran
         }
         else
         {
-            dword color = pack_color3f((color3f *)(state + 0x108) + entry[3]);
+            dword color = pack_color3f(shader->vectors + entry[3]);
             dword old = 0;
             D3DDevice_GetRenderState((D3DRENDERSTATETYPE)parameter->state, &old);
             D3DDevice_SetRenderState((D3DRENDERSTATETYPE)parameter->state, (old & 0xff000000) | (color & 0xffffff));
@@ -1176,12 +1183,13 @@ void __stdcall shader_apply_input_render_states(byte *state, s_packed_shader_ran
 // @retail 0x17b60
 void __stdcall shader_apply_animated_render_states(byte *context, s_packed_shader_range const *range)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)context;
     if (range->count() <= 0) return;
-    byte *definition = *(byte **)(context + 0xc);
+    byte *definition = shader->parameter_data;
     byte const *entry = *(byte **)(definition + 0x58) + range->index() * 4;
     for (long i = 0; i < (long)range->count(); ++i)
     {
-        definition = *(byte **)(context + 0xc);
+        definition = shader->parameter_data;
         word selection = (*(word **)(definition + 0x50))[entry[3]];
         short index = (*(short **)(definition + 0x48))[(selection & 0x1ff) * 2];
         byte *parameter = *(byte **)(definition + 0x40) + index * 20;
@@ -1234,15 +1242,16 @@ void __stdcall shader_apply_animated_render_states(byte *context, s_packed_shade
 // @retail 0x1ab50
 void __stdcall shader_apply_input_sampler_states(byte *state, s_packed_shader_range const *range)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)state;
     if (range->count() <= 0)
         return;
-    byte *entry = *(byte **)(*(byte **)(state + 0x20) + 0x3c) + range->index() * 4;
+    byte *entry = *(byte **)(shader->records + 0x3c) + range->index() * 4;
     for (long i = 0; i < (long)range->count(); ++i)
     {
         s_texture_stage_parameter const *parameter = &g_shader_texture_stage_parameter_table[entry[1]];
         if (entry[2] == 1)
         {
-            real value = ((real *)(state + 0x5c))[entry[3]];
+            real value = shader->scalars[entry[3]];
             switch (parameter->value_type)
             {
             case 0:
@@ -1266,7 +1275,7 @@ void __stdcall shader_apply_input_sampler_states(byte *state, s_packed_shader_ra
         }
         else
         {
-            dword color = pack_color3f((color3f *)(state + 0x108) + entry[3]);
+            dword color = pack_color3f(shader->vectors + entry[3]);
             dword old;
             D3DDevice_GetTextureStageState(entry[0], (D3DTEXTURESTAGESTATETYPE)parameter->state, &old);
             sampler_state_write(entry[0], (D3DTEXTURESTAGESTATETYPE)parameter->state, (old & 0xff000000) | (color & 0xffffff));
@@ -1280,9 +1289,10 @@ void __stdcall shader_apply_input_sampler_states(byte *state, s_packed_shader_ra
 // @retail 0x19be0
 void __stdcall shader_load_input_vertex_values(byte *state, word const *range)
 {
-    real *values[2] = { (real *)(state + 0x1530), (real *)(state + 0x1630) };
-    dword *masks[2] = { (dword *)(state + 0x1730), (dword *)(state + 0x1734) };
-    byte const *entry = *(byte **)(*(byte **)(state + 0x20) + 0x3c) + (*range & 0x1ff) * 4;
+    s_render_reset_state *shader = (s_render_reset_state *)state;
+    real *values[2] = { shader->values[0], shader->constants[0] };
+    dword *masks[2] = { &shader->changed_attributes, &shader->changed_constants };
+    byte const *entry = *(byte **)(shader->records + 0x3c) + (*range & 0x1ff) * 4;
     for (long i = 0; i < (*range >> 9); ++i)
     {
         word packed = *(word const *)entry;
@@ -1298,12 +1308,13 @@ void __stdcall shader_load_input_vertex_values(byte *state, word const *range)
 // @retail 0x18560
 void __stdcall shader_apply_animated_sampler_states(byte *context, s_packed_shader_range const *range)
 {
+    s_render_reset_state *shader = (s_render_reset_state *)context;
     if (range->count() <= 0) return;
-    byte *definition = *(byte **)(context + 0xc);
+    byte *definition = shader->parameter_data;
     byte *entry = *(byte **)(definition + 0x58) + range->index() * 4;
     for (long i = 0; i < (long)range->count(); ++i)
     {
-        definition = *(byte **)(context + 0xc);
+        definition = shader->parameter_data;
         word selection = (*(word **)(definition + 0x50))[entry[3]];
         short index = (*(short **)(definition + 0x48))[(selection & 0x1ff) * 2];
         byte *parameter = *(byte **)(definition + 0x40) + index * 20;
@@ -1356,7 +1367,8 @@ void __stdcall shader_apply_animated_sampler_states(byte *context, s_packed_shad
 // @retail 0x19ca0
 void shader_load_input_pixel_colors(byte *state, word const *range)
 {
-    byte const *definition = *(byte **)(state + 0x20);
+    s_render_reset_state *shader = (s_render_reset_state *)state;
+    byte const *definition = shader->records;
     byte const *entry = *(byte **)(definition + 0x3c) + (*range & 0x1ff) * 4;
     word remapping = shader_remapping(state)->packed;
     real values[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -1396,7 +1408,7 @@ void shader_load_input_pixel_colors(byte *state, word const *range)
             word packed = *(word const *)entry;
             long slot = packed & 7;
             short const *source = (short const *)(mapping + slot * 4);
-            if (*source != NONE && ((packed >> 3) & 7) != *(long *)(state + 0x300 + *source * 4))
+            if (*source != NONE && ((packed >> 3) & 7) != shader->switches[*source])
             {
                 entry += 4;
                 continue;
@@ -1423,7 +1435,7 @@ void shader_load_input_pixel_colors(byte *state, word const *range)
             packed = *(word const *)entry;
             if ((packed & 0x3c0) != 0x200)
             {
-                store_shader_mask(state, packed, *(signed char *)(state + 0x1520 + (packed & 7)) + ((packed >> 6) & 15), mask, value);
+                store_shader_mask(state, packed, shader->remapping[(packed & 7)] + ((packed >> 6) & 15), mask, value);
             }
             else
             {
@@ -1439,32 +1451,33 @@ void shader_load_input_pixel_colors(byte *state, word const *range)
 // @retail 0x18ee0
 void __stdcall shader_submit_changed_pixel_constants(byte *state)
 {
-    bool first_constant = (*(dword *)(state + 0x1518) & 0x100) != 0;
-    bool second_constant = (*(dword *)(state + 0x151c) & 0x100) != 0;
-    *(dword *)(state + 0x1518) &= ~0x100;
-    *(dword *)(state + 0x151c) &= ~0x100;
-    while (*(dword *)(state + 0x1518))
+    s_render_reset_state *shader = (s_render_reset_state *)state;
+    bool first_constant = (shader->changed_constants0 & 0x100) != 0;
+    bool second_constant = (shader->changed_constants1 & 0x100) != 0;
+    shader->changed_constants0 &= ~0x100;
+    shader->changed_constants1 &= ~0x100;
+    while (shader->changed_constants0)
     {
-        dword remaining = *(dword *)(state + 0x1518);
+        dword remaining = shader->changed_constants0;
         long index;
         __asm { bsf ecx, remaining }
         __asm { mov index, ecx }
-        *(dword *)(state + 0x1518) &= ~(1 << index);
-        D3DDevice_SetRenderState((D3DRENDERSTATETYPE)(index + 10), *(dword *)(state + 0x144c + index * 4));
+        shader->changed_constants0 &= ~(1 << index);
+        D3DDevice_SetRenderState((D3DRENDERSTATETYPE)(index + 10), shader->program.PSConstant0[index]);
     }
-    while (*(dword *)(state + 0x151c))
+    while (shader->changed_constants1)
     {
-        dword remaining = *(dword *)(state + 0x151c);
+        dword remaining = shader->changed_constants1;
         long index;
         __asm { bsf ecx, remaining }
         __asm { mov index, ecx }
-        *(dword *)(state + 0x151c) &= ~(1 << index);
-        D3DDevice_SetRenderState((D3DRENDERSTATETYPE)(index + 18), *(dword *)(state + 0x146c + index * 4));
+        shader->changed_constants1 &= ~(1 << index);
+        D3DDevice_SetRenderState((D3DRENDERSTATETYPE)(index + 18), shader->program.PSConstant1[index]);
     }
     if (first_constant)
-        D3DDevice_SetRenderState(D3DRS_PSFINALCOMBINERCONSTANT0, *(dword *)(state + 0x14d0));
+        D3DDevice_SetRenderState(D3DRS_PSFINALCOMBINERCONSTANT0, shader->program.PSFinalCombinerConstant0);
     if (second_constant)
-        D3DDevice_SetRenderState(D3DRS_PSFINALCOMBINERCONSTANT1, *(dword *)(state + 0x14d4));
+        D3DDevice_SetRenderState(D3DRS_PSFINALCOMBINERCONSTANT1, shader->program.PSFinalCombinerConstant1);
 }
 
 // Here stage selects the material group and group selects the stage within it, as passed by shader_pass_apply.
@@ -1473,7 +1486,8 @@ void __stdcall shader_submit_changed_pixel_constants(byte *state)
 // @retail 0x17420
 void shader_pass_apply_animations(byte *state, long stage, long group, long pass, long variant)
 {
-    byte const *definition = *(byte **)(state + 0xc);
+    s_render_reset_state *shader = (s_render_reset_state *)state;
+    byte const *definition = shader->parameter_data;
     if (stage < *(long *)(definition + 0x1c))
     {
         byte const *stage_entry = *(byte **)(definition + 0x20) + stage * 6;
@@ -1506,15 +1520,16 @@ void shader_pass_apply_animations(byte *state, long stage, long group, long pass
 // @retail 0x1ae70
 void shader_inputs_refresh(byte *state)
 {
-    *(dword *)(state + 0x58) = 0;
+    s_render_reset_state *shader = (s_render_reset_state *)state;
+    shader->changed_switches = 0;
     dword scalar_pending[2];
     dword vector_pending[2];
     dword last_pending;
     for (long mask = 0; mask < 2; ++mask)
-        scalar_pending[mask] = ((dword *)(state + 0x30))[mask] & ((dword *)(state + 0x44))[mask];
+        scalar_pending[mask] = shader->dirty_scalar_mask[mask] & shader->scalar_mask[mask];
     for (long mask = 0; mask < 2; ++mask)
-        vector_pending[mask] = ((dword *)(state + 0x38))[mask] & ((dword *)(state + 0x4c))[mask];
-    last_pending = *(dword *)(state + 0x40) & *(dword *)(state + 0x54);
+        vector_pending[mask] = shader->dirty_vector_mask[mask] & shader->vector_mask[mask];
+    last_pending = shader->pending_switches & shader->switch_mask;
     for (long mask = 0; mask < 2; ++mask)
     {
         dword remaining = scalar_pending[mask];
@@ -1524,9 +1539,9 @@ void shader_inputs_refresh(byte *state)
             __asm { bsf ecx, remaining }
             __asm { mov bit, ecx }
             long index = mask * 32 + bit;
-            ((real *)(state + 0x5c))[index] = shader_input_get_scalar(index);
+            shader->scalars[index] = shader_input_get_scalar(index);
             remaining &= ~(1 << bit);
-            ((dword *)(state + 0x30))[index >> 5] &= ~(1 << (index & 31));
+            shader->dirty_scalar_mask[index >> 5] &= ~(1 << (index & 31));
         }
     }
     for (long mask = 0; mask < 2; ++mask)
@@ -1540,7 +1555,7 @@ void shader_inputs_refresh(byte *state)
             long index = mask * 32 + bit;
             shader_external_vector_get(index, (vector3f *)(state + 0x108 + index * 12));
             remaining &= ~(1 << bit);
-            ((dword *)(state + 0x38))[index >> 5] &= ~(1 << (index & 31));
+            shader->dirty_vector_mask[index >> 5] &= ~(1 << (index & 31));
         }
     }
     dword remaining = last_pending;
@@ -1549,9 +1564,9 @@ void shader_inputs_refresh(byte *state)
         long bit;
         __asm { bsf ecx, remaining }
         __asm { mov bit, ecx }
-        ((long *)(state + 0x300))[bit] = shader_external_index_get(bit, *(dword *)(*(byte **)(state + 0x14) + 2));
+        shader->switches[bit] = shader_external_index_get(bit, *(dword *)(shader->entry + 2));
         remaining &= ~(1 << bit);
-        ((dword *)(state + 0x40))[bit >> 5] &= ~(1 << (bit & 31));
-        ((dword *)(state + 0x58))[bit >> 5] |= 1 << (bit & 31);
+        (&shader->pending_switches)[bit >> 5] &= ~(1 << (bit & 31));
+        (&shader->changed_switches)[bit >> 5] |= 1 << (bit & 31);
     }
 }

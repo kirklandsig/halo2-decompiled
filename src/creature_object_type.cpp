@@ -64,11 +64,11 @@ byte creature_is_playing_request(long object_index)
 void creature_mark_pushed(long object_index)
 {
 	s_creature_datum *object = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	s_forward_flags *flags = &object->flags;
+	s_creature_flags *flags = &object->flags;
 	flags->was_pushed = true;
 }
 
-PRIVATE __forceinline void forward_flags_set(s_forward_flags *flags, word mask, bool enabled)
+PRIVATE __forceinline void creature_flags_set(s_creature_flags *flags, word mask, bool enabled)
 {
 	if (enabled)
 		flags->value |= mask;
@@ -85,7 +85,7 @@ void creature_set_controlled(long object_index, bool enabled)
 	s_creature_datum *object = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	if (TEST_FIELD_BIT(object->body_depleted))
 		enabled = false;
-	forward_flags_set(&object->flags, 1, enabled);
+	creature_flags_set(&object->flags, 1, enabled);
 }
 
 __declspec(noinline) bool creature_is_moving(long object_index);
@@ -672,19 +672,19 @@ void __stdcall creature_late_update(long object_index)
                     ground_ticks = 0xfe;
                 *((byte *)creature + 0x131) = (byte)ground_ticks;
             }
-            forward_flags_set(&creature->flags, 0x100, (bool)(result.contact_flags & 1));
-            forward_flags_set(&creature->flags, 0x80, (bool)(result.contact_flags & 1));
+            creature_flags_set(&creature->flags, 0x100, (bool)(result.contact_flags & 1));
+            creature_flags_set(&creature->flags, 0x80, (bool)(result.contact_flags & 1));
             if (TEST_FIELD_BIT(creature->flags.is_airborne))
             {
                 real threshold_scale = (bool)((*(dword *)physics_definition >> 3) & 1) ? 3.0f : 1.0f;
                 if (*((byte *)creature + 0x131) * g_game_time_globals->rate > threshold_scale * 0.15f)
-                    forward_flags_set(&creature->flags, 0x20, false);
+                    creature_flags_set(&creature->flags, 0x20, false);
             }
             else
             {
                 real threshold_scale = (bool)((*(dword *)physics_definition >> 3) & 1) ? 3.0f : 1.0f;
                 if (was_launched || *((byte *)creature + 0x130) * g_game_time_globals->rate > threshold_scale * 0.15f)
-                    forward_flags_set(&creature->flags, 0x20, true);
+                    creature_flags_set(&creature->flags, 0x20, true);
             }
         }
     }
@@ -847,7 +847,7 @@ long creature_strike_enemy_in_path(long creature_index)
 
 #include "physics_globals.h"
 
-struct s_biped_physics_output;
+struct s_biped_movement_input;
 struct s_biped_physics_move;
 struct s_creature_move_input
 {
@@ -903,10 +903,10 @@ bool __stdcall creature_update(long object_index)
         vector3f current_velocity;
         object_root_read_velocities(object_index, &current_velocity, NULL);
         byte *physics = creature->physics;
-        s_forward_flags object_flags = creature->flags;
+        s_creature_flags object_flags = creature->flags;
         word state_flags = creature->rigid_body_flags;
         byte *physics_definition = (byte *)&definition->physics_flags;
-        character_physics_initialize_movement_input((s_biped_physics_output *)&move_input, physics, animation, 1.0f,
+        character_physics_initialize_movement_input((s_biped_movement_input *)&move_input, physics, animation, 1.0f,
             creature->havok_component_index, object_index, physics_definition, 0xf,
             (bool)((state_flags >> 6) & 1), false, true, false,
             (bool)((state_flags >> 8) & 1), TEST_FIELD_BIT(object_flags.is_airborne),
@@ -915,21 +915,21 @@ bool __stdcall creature_update(long object_index)
             &creature->forward, &creature->forward, &current_velocity, 0);
         if ((bool)((*(dword *)physics_definition >> 4) & 1))
         {
-            character_physics_set_flight_input((s_biped_physics_output *)&move_input, creature->turn, object_index, 0.0f);
-            character_physics_update_orientation(physics, &creature->forward, &creature->up, (s_biped_physics_output *)&move_input);
+            character_physics_set_flight_input((s_biped_movement_input *)&move_input, creature->turn, object_index, 0.0f);
+            character_physics_update_orientation(physics, &creature->forward, &creature->up, (s_biped_movement_input *)&move_input);
         }
         else
-            character_physics_set_walking_input((s_biped_physics_output *)&move_input, physics, false, false, TEST_FIELD_BIT(creature->flags.was_pushed), 0.0f, 0.0f);
+            character_physics_set_walking_input((s_biped_movement_input *)&move_input, physics, false, false, TEST_FIELD_BIT(creature->flags.was_pushed), 0.0f, 0.0f);
         s_creature_move_output move;
-        character_physics_compute_move((s_biped_physics_move *)&move, physics, (s_biped_physics_output *)&move_input);
+        character_physics_compute_move((s_biped_physics_move *)&move, physics, (s_biped_movement_input *)&move_input);
         if ((bool)((*(dword *)physics_definition >> 4) & 1))
         {
             creature->forward = move.forward;
             creature->up = move.up;
-            character_physics_update_orientation(physics, &creature->forward, &creature->up, (s_biped_physics_output *)&move_input);
+            character_physics_update_orientation(physics, &creature->forward, &creature->up, (s_biped_movement_input *)&move_input);
         }
         bool is_moving = length_sq3f(&move_input.velocity) > 0.0f;
-        forward_flags_set(&creature->flags, 0x10, is_moving);
+        creature_flags_set(&creature->flags, 0x10, is_moving);
         bool local_force = creature_is_moving(object_index);
         object_velocities_store(object_index, &move.linear_velocity, NULL);
         havok_object_set_velocity(object_index, &move.linear_velocity, NULL, local_force);

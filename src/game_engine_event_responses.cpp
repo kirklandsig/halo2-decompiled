@@ -449,7 +449,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
-			count = unicode_string_vsnprintf(destination, remaining, L"%d", player->respawn_ticks);
+			count = unicode_string_vsnprintf(destination, remaining, L"%d", player->respawn_seconds);
 			if (count < 0)
 				count = remaining;
 		}

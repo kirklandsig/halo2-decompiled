@@ -124,7 +124,6 @@ void player_profile_initialize(s_player_profile *profile, long type)
 	}
 }
 
-/* saved_game_file_read_synchronous writes the file, in spite of its name, and waits until that is done. */
 bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
 
 /* The type under which the sign-in screens know s_player_profile. */
@@ -169,7 +168,7 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 {
 	if (file_index != NONE)
 	{
-		return saved_game_file_read_synchronous(file_index, profile, sizeof(s_player_profile), profile->name);
+		return saved_game_file_write_synchronous(file_index, profile, sizeof(s_player_profile), profile->name);
 	}
 	else
 	{
@@ -245,7 +244,7 @@ long __stdcall player_profile_make(long controller_index, word *name)
 		profile.keys[1] = NONE;
 		profile.keys[2] = NONE;
 		profile.keys[3] = NONE;
-		if (!saved_game_file_read_synchronous(file_index, &profile, sizeof(profile), profile.name))
+		if (!saved_game_file_write_synchronous(file_index, &profile, sizeof(profile), profile.name))
 		{
 			saved_game_file_remove_from_storage(file_index);
 			return NONE;

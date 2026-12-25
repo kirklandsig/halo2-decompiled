@@ -2,6 +2,7 @@
 /* The dispatcher routes each network event to the definition for its type. A separate channel carries
    unit controls and motion between machines in a distributed game. */
 
+#include "simulation_aim_target.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -50,27 +51,10 @@ void c_control_replicator::v3(s_replication_event_node *node, long entity_operat
 	}
 }
 
-struct s_object_relevance_source
-{
-	long object_index;
-	long identifier;
-	byte unknown08[0x1c - 8];
-	real first;
-	real second;
-};
-
-struct s_object_relevance_result
-{
-	real first;
-	real second;
-	long object_index;
-	long identifier;
-};
-
 // Copies an aim target for sending, with its object replaced by the entity of the object. Leaves the result
 // as it is if there is no target or if it has no entity.
 // @retail 0x82ac0
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result)
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result)
 {
 	if (source->first > 0.0f || source->second > 0.0f)
 	{
@@ -85,10 +69,10 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object
 				mapped = simulation_object_get_received_entity(index);
 			if (mapped != NONE)
 			{
-				result->object_index = mapped;
-				result->identifier = source->identifier;
-				result->first = source->first;
-				result->second = source->second;
+				result->entity_identifier = mapped;
+				result->marker_index = source->identifier;
+				result->primary_strength = source->first;
+				result->secondary_strength = source->second;
 			}
 		}
 	}
@@ -248,16 +232,16 @@ void c_simulation_event_dispatcher::v3(s_simulation_event_header *event)
 		long handle = event->handles[0];
 		if (handle != NONE)
 		{
-			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
+			s_simulation_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
-				datum->counter--;
+				datum->pending_event_count--;
 		}
 		handle = event->handles[1];
 		if (handle != NONE)
 		{
-			s_simulation_event_entity *datum = simulation_event_entity_try_get(datums, handle);
+			s_simulation_entity *datum = simulation_event_entity_try_get(datums, handle);
 			if (datum != 0)
-				datum->counter--;
+				datum->pending_event_count--;
 		}
 	}
 }
@@ -381,7 +365,7 @@ void c_control_replicator::reset(c_control_relevance_source *new_source)
 
 // Takes the control received last for an index. False if none has come since the last time.
 // @retail 0x8b7f0
-bool c_control_replicator::take_data18(long index, s_dword34 *data)
+bool c_control_replicator::take_received_control(long index, s_dword34 *data)
 {
 	bool result = false;
 	dword bit = 1 << index;
@@ -396,7 +380,7 @@ bool c_control_replicator::take_data18(long index, s_dword34 *data)
 
 // Stores the motion of an index to be sent.
 // @retail 0x8b830
-void c_control_replicator::set_data720(long index, s_dword40 const *data)
+void c_control_replicator::set_pending_motion(long index, s_dword40 const *data)
 {
 	motion_states[index] = *data;
 	pending_motion_mask |= 1 << index;
@@ -483,20 +467,20 @@ long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s
 
 // Copies a received aim target, with its entity replaced by the object it stands for.
 // @retail 0x82b30
-void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result)
+void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result)
 {
- if (source->first > 0.0f || source->second > 0.0f)
+ if (source->primary_strength > 0.0f || source->secondary_strength > 0.0f)
  {
-  long index = source->object_index;
+  long index = source->entity_identifier;
   if (index != NONE)
   {
    long object = simulation_entity_get_object(index);
    if (object != NONE)
    {
     result->object_index = object;
-    result->identifier = source->identifier;
-    result->first = source->first;
-    result->second = source->second;
+    result->identifier = source->marker_index;
+    result->first = source->primary_strength;
+    result->second = source->secondary_strength;
    }
   }
  }

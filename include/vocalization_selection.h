@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 
 struct s_audio_weighted_entry;
-struct s_node_owner;
+struct s_audio_queue;
 struct s_pair_table;
 union point3f;
 struct s_path_node_position;
@@ -25,10 +25,10 @@ short __fastcall vocalization_choose_weighted_candidate(s_audio_weighted_entry *
 
 /* Takes the marked lines out of the queue and frees their records. A speaker that still names a freed
    record forgets it. */
-void __fastcall vocalization_queue_release_marked(s_node_owner *owner);
+void __fastcall vocalization_queue_release_marked(s_audio_queue *owner);
 
 /* Inserts a line by start time and delays later lines as needed. */
-bool __fastcall vocalization_queue_insert(s_node_owner *owner, long node_index);
+bool __fastcall vocalization_queue_insert(s_audio_queue *owner, long node_index);
 
 /* Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false. */
 bool __fastcall path_bind_object_nodes(s_pair_table *table, long object_index);

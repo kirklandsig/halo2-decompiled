@@ -4,28 +4,27 @@
 #define TEXTURE_CACHE_MEMORY_SOURCE_H
 #include "base_definitions.h"
 
-struct s_key
+struct s_texture_cache_callbacks
 {
-	long a;
-	long b;
+	long update;
+	long release;
 };
 
-/* method0 lends a block of the given size and method1 takes it back. key holds the update and release
-   callbacks for the blocks, which stay 0. */
-class c_resource_lock
+/* Both callbacks stay zero for blocks lent through this memory source. */
+class c_texture_cache_memory_source
 {
 public:
-	c_resource_lock()
+	c_texture_cache_memory_source()
 	{
-		key.a = 0;
-		key.b = 0;
+		callbacks.update = 0;
+		callbacks.release = 0;
 	}
-	virtual long method0(long handle);
-	virtual void method1(long block);
+	virtual long allocate(long size);
+	virtual void deallocate(long address);
 
-	s_key key;
+	s_texture_cache_callbacks callbacks;
 };
 
-extern c_resource_lock g_texture_cache_memory_source;
+extern c_texture_cache_memory_source g_texture_cache_memory_source;
 
 #endif

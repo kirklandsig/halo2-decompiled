@@ -72,7 +72,7 @@ struct s_surface_definition
 	long link_count;
 	s_surface_link *links;
 };
-struct s_surface_object_flags { byte unknown0[0x10a]; word bit0 : 1, bit1 : 1, has_died : 1; };
+struct s_surface_object_flags { byte unknown0[0x10a]; word bit0 : 1, bit1 : 1, body_depleted : 1; };
 struct s_surface_object_header { short salt; byte flags, inactive; long unknown4; byte *object; };
 
 static inline s_surface_record *surface_record(long index)
@@ -170,7 +170,7 @@ void cloth_delete_if_owner_dead(long index)
 	{
 		s_surface_object_header *header = surface_object_header(object_index);
 		s_object_common_datum *object = (s_object_common_datum *)header->object;
-		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->has_died) &&
+		if (!header->inactive && TEST_FIELD_BIT(((s_surface_object_flags *)object)->body_depleted) &&
 			(real)(g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->rate > 10.0f)
 			object_widget_delete(object_index, index);
 	}

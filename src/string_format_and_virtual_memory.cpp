@@ -35,12 +35,11 @@ char *string_append_formatted(char *buffer, long maximum_count, const char *form
 	return buffer;
 }
 
-// Allocates pages for reading and writing, or returns NULL. The argument is the size in bytes, not an
-// address. On failure it reads and discards the error code.
+// Allocates writable pages and reads the error code on failure.
 // @retail 0x11ca20
-void * __stdcall virtual_memory_allocate(void *address)
+void * __stdcall virtual_memory_allocate(void *size)
 {
-	void *memory = VirtualAlloc(NULL, (SIZE_T)address, 0x101000, PAGE_READWRITE);
+	void *memory = VirtualAlloc(NULL, (SIZE_T)size, 0x101000, PAGE_READWRITE);
 	if (!memory)
 	{
 		GetLastError();

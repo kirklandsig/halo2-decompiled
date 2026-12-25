@@ -353,7 +353,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 
 
 /* the request that downloads the matchmaking playlists; laid out like s_pending_message_header */
-struct s_game_variant_globals
+struct s_matchmaking_hopper_request
 {
  dword unknown0;
  union { dword flags; word request_flags; };
@@ -368,7 +368,7 @@ struct s_game_variant_globals
  long capacity;
 };
 extern s_pending_message_header g_online_daily_message_request;
-extern s_game_variant_globals g_matchmaking_hopper_request;
+extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
 
 // With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
 // online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,

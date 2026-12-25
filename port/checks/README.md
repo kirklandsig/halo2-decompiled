@@ -155,7 +155,7 @@ below read or write such a value:
 
 | What stops | Functions (a number is the game's address, `function_` before it in the source) |
 | --- | --- |
-| a floating-point load or store, 33 functions | the script functions 2a1720, 2a2280, 2a22d0, 2a2320, 2a2760, 2a2f80, 2a3c30, 2a4730, 2a48c0, 2a8c20, 2a9640, 2a9690, 2a9960, 2a9e00, 2aa2c0, 2aa590, 2ab270; units and their animations: e4c50, c7840, cba50, 1bf50, eac90, e5040, 10ff40, 112070, 1cd8a0, 208310, `channel_elapsed_seconds_get`, `unit_animation_periodic_layer_active`, `c_animation_channel_advance`; 10dc70, 10eaf0, `trigger_body_initialize` |
+| a floating-point load or store, 33 functions | the script functions 2a1720, 2a2280, 2a22d0, 2a2320, 2a2760, 2a2f80, 2a3c30, 2a4730, 2a48c0, 2a8c20, 2a9640, 2a9690, 2a9960, 2a9e00, 2aa2c0, 2aa590, 2ab270; units and their animations: e4c50, c7840, cba50, 1bf50, eac90, e5040, 10ff40, 112070, 1cd8a0, 208310, `channel_elapsed_seconds_get`, `unit_animation_periodic_layer_active`, `c_animation_channel_advance`; 10dc70, 10eaf0, `overlay_channel_reset_playback` |
 | two or more words the compiler reads with one instruction, 9 functions, optimised builds only | the script functions 2a1770, 2a1c30, 2a3520, 2a3600, 2a8aa0, 2ac4b0; 111650, `network_session_player_add`, `render_model_choose_permutations` |
 
 Seven more copy a real by whole words with this compiler, which another may do through a floating-point register:

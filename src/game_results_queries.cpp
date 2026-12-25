@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 #include "game_results_queries.h"
 
 /* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
@@ -64,10 +64,10 @@ long game_results_get_game_type()
 // @retail 0x00196ab0
 void game_results_set_player_score(long player, long score, short standing)
 {
-	if (g_game_results.enabled && !g_game_results.final && player != NONE && input_device(player)->active)
+	if (g_game_results.enabled && !g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		input_device(player)->axis = score;
-		input_device(player)->button = standing;
+		game_results_get_player_view(player)->score = score;
+		game_results_get_player_view(player)->standing = standing;
 	}
 }
 
@@ -94,9 +94,9 @@ void game_results_set_team_score(long team, long score, char standing)
 long game_results_get_player_score(long player)
 {
 	long score = 0;
-	if (g_game_results.valid && g_game_results.final && player != NONE && input_device(player)->active)
+	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		score = input_device(player)->axis;
+		score = game_results_get_player_view(player)->score;
 	}
 	return score;
 }
@@ -118,11 +118,11 @@ long game_results_get_team_score(long team)
 long game_results_get_player_standing(long player)
 {
 	long standing = -1;
-	if (g_game_results.valid && g_game_results.final && player != NONE && input_device(player)->active)
+	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
 		if (g_game_results.variant_flags & 1)
 		{
-			long team = input_device(player)->slot;
+			long team = game_results_get_player_view(player)->team_index;
 			if (team == NONE)
 			{
 				return NONE;
@@ -134,7 +134,7 @@ long game_results_get_player_standing(long player)
 		}
 		else
 		{
-			standing = input_device(player)->button;
+			standing = game_results_get_player_view(player)->standing;
 		}
 	}
 	return standing;
@@ -157,9 +157,9 @@ long game_results_get_team_standing(long team)
 void *game_results_get_player_name(long player)
 {
 	void *name = (void *)L"";
-	if (g_game_results.valid && g_game_results.final && player != NONE && input_device(player)->active)
+	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		name = input_device(player)->data;
+		name = game_results_get_player_view(player)->data;
 	}
 	return name;
 }
@@ -169,9 +169,9 @@ void *game_results_get_player_name(long player)
 void *game_results_get_player_identifier(long player)
 {
 	void *identifier = 0;
-	if (g_game_results.valid && g_game_results.final && player != NONE && input_device(player)->active)
+	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		identifier = input_device(player)->participant_identity;
+		identifier = game_results_get_player_view(player)->participant_identity;
 	}
 	return identifier;
 }

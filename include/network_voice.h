@@ -85,16 +85,15 @@ void __fastcall voice_set_port_mode(long port, long mode);
 /* Applies one of the voice masks, none (0) or anonymous (1), to a controller's port. */
 void __fastcall voice_apply_player_voice_mask(long voice_mask, long controller_index);
 
-/* Tests whether the session player indexed by port has muted the player indexed by bit. */
-bool __fastcall voice_test_mute_mask(long port, long bit);
+bool __fastcall voice_player_is_muted(long listener_player, long talker_player);
 
 /* Gets the membership of the voice session, or NULL without one. */
 void *__fastcall voice_get_membership(void);
 
-bool __fastcall voice_port_flag1(long port);
+bool __fastcall voice_player_has_disabled_voice(long player_index);
 
 /* Tells if a player can talk and does not have voice turned off. */
-bool __fastcall voice_port_flag0_only(long port);
+bool __fastcall voice_player_can_talk(long player_index);
 
 /* Creates the voice engine if it does not exist: always for the full voice chat, and for voice mail only
    while the state in the game options is 1. */
@@ -121,20 +120,20 @@ void __fastcall voice_play_voice_mail(long port, const long *data, long size);
 dword __fastcall voice_get_local_player_mask(void);
 
 /* Finds the session player who uses a controller of this machine, or NONE. */
-long __fastcall voice_find_player(long unknown14);
+long __fastcall voice_find_player(long controller_index);
 
 /* Gets the voice state of a controller's player that is published to the session: the mask of the players
-   muted in the low word, the flags of voice_get_port_flags in the high word. */
-dword __fastcall voice_get_player_flags(long unknown14);
+   muted in the low word, the flags of voice_get_session_player_flags in the high word. */
+dword __fastcall voice_get_controller_voice_state(long controller_index);
 
 /* Tells if voice waits to be sent to a member, while voice is enabled. */
-bool __fastcall voice_player_has_channel(long player);
+bool __fastcall voice_member_has_channel(long member_index);
 
 /* Tells if this machine has to send voice to a member directly. */
 bool __fastcall voice_member_is_route_target(long member);
 
 /* Gets the bytes needed to send a member the voice that waits for it, while voice is enabled. */
-long __fastcall voice_player_get_bandwidth(long player);
+long __fastcall voice_member_get_bandwidth(long member_index);
 
 /* Tells if a session player is talking: the port of a local player has given voice in this frame, or the
    engine is playing the voice of a remote one. */
@@ -154,6 +153,6 @@ bool __fastcall voice_player_is_alive(long player_index);
 bool __fastcall voice_players_on_same_side(long player, long other);
 
 /* Writes the waiting voice data for a member into a buffer while voice is enabled, and returns its size. */
-long __stdcall voice_write_packet(long player, byte *output, long capacity);
+long __stdcall voice_write_packet(long member_index, byte *output, long capacity);
 
 #endif

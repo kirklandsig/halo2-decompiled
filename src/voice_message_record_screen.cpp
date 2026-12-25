@@ -14,7 +14,7 @@
 #include "record_pool.h"
 
 /* The interface clock counts milliseconds. */
-#define user_interface_time() ((dword)g_window_manager.m20)
+#define user_interface_time() ((dword)g_window_manager.time_milliseconds)
 
 /* The voice mail of a controller port. voice_record_voice_mail takes the longest time in milliseconds, the
    size of the buffer, the buffer, and where to report the size and the time that were recorded. */
@@ -76,23 +76,23 @@ class c_voice_message_record_button : public c_menu_push_button
 public:
 	c_voice_message_record_button(short valuef8, word user_flags);
 
-	virtual void v8();
-	virtual void v9();
+	virtual void focus_next_sibling();
+	virtual void focus_previous_sibling();
 };
 
 class c_voice_message_record_screen : public c_ui_screen
 {
 public:
-	c_voice_message_record_screen(long a, long b, word user_flags);
+	c_voice_message_record_screen(long channel, long window_slot, word user_flags);
 	~c_voice_message_record_screen();
 
 	/* Restores the controller port mode when the screen closes. */
-	virtual void v2();
+	virtual void dispose();
 	/* Detects the end of recording or playback. */
-	virtual void v3();
+	virtual void update_tree();
 	/* Going back discards the message, even after recording finishes. */
-	virtual bool v10(s_widget_event *event);
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	void update_title();
@@ -145,15 +145,15 @@ c_voice_message_record_button::c_voice_message_record_button(short valuef8, word
 
 // Moves the focus to the next button that is shown, wrapping round.
 // @retail 0x2c8f56
-void c_voice_message_record_button::v8()
+void c_voice_message_record_button::focus_next_sibling()
 {
 	c_ui_widget *widget = next_wrapped();
 	while (widget)
 	{
 		if (widget->has_valid_type() && widget->is_visible)
 		{
-			function_22ecb4_2(false);
-			widget->function_22ecb4_2(true);
+			set_focus(false);
+			widget->set_focus(true);
 			return;
 		}
 		widget = widget->next_wrapped();
@@ -162,15 +162,15 @@ void c_voice_message_record_button::v8()
 
 // Moves the focus to the previous button that is shown, wrapping round.
 // @retail 0x2c8fb4
-void c_voice_message_record_button::v9()
+void c_voice_message_record_button::focus_previous_sibling()
 {
 	c_ui_widget *widget = previous_wrapped();
 	while (widget)
 	{
 		if (widget->has_valid_type() && widget->is_visible)
 		{
-			function_22ecb4_2(false);
-			widget->function_22ecb4_2(true);
+			set_focus(false);
+			widget->set_focus(true);
 			return;
 		}
 		widget = widget->previous_wrapped();
@@ -186,7 +186,7 @@ screen_load_proc c_voice_message_record_screen::get_load_proc()
 // @retail 0x2c9012
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
-	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_voice_message_record_screen *screen = new c_voice_message_record_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -195,8 +195,8 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 
 // Binds the five button handlers. The sender supplies the recording buffer after loading the screen.
 // @retail 0x2c9054
-c_voice_message_record_screen::c_voice_message_record_screen(long a, long b, word user_flags) :
-	c_ui_screen(0x24, a, b, user_flags),
+c_voice_message_record_screen::c_voice_message_record_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0x24, channel, window_slot, user_flags),
 	state(_voice_record_state_none),
 	start_time(0),
 	stop_time(0),
@@ -237,7 +237,7 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 // Builds the screen around its five buttons, focuses the first one and puts the controller port into voice
 // mail mode (3). If the screen could not be built it closes again.
 // @retail 0x2c9285
-void c_voice_message_record_screen::v18(void *parameters)
+void c_voice_message_record_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[5] = { &record_button, &stop_button, &play_button, &stop_playing_button, &done_button };
@@ -251,10 +251,10 @@ void c_voice_message_record_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_ui_widget::v1();
+	c_ui_widget::initialize();
 	if (record_button.parent == this)
 	{
-		v7(&record_button);
+		focus_first_child(&record_button);
 		port_mode = voice_get_port_mode(get_controller_index());
 		voice_set_port_mode(get_controller_index(), 3);
 		delegate_register(&record_button.handlers, &record_handler);
@@ -271,16 +271,16 @@ void c_voice_message_record_screen::v18(void *parameters)
 }
 
 // @retail 0x2c93a7
-void c_voice_message_record_screen::v2()
+void c_voice_message_record_screen::dispose()
 {
 	voice_set_port_mode(get_controller_index(), port_mode);
-	c_ui_widget::v2();
+	c_ui_widget::dispose();
 }
 
 // Notices that a recording or a playback has ended by itself, and updates the text and the bar. The jump into
 // the second block is written this way to match the original's code.
 // @retail 0x2c93ca
-void c_voice_message_record_screen::v3()
+void c_voice_message_record_screen::update_tree()
 {
 	long current = state;
 
@@ -299,7 +299,7 @@ void c_voice_message_record_screen::v3()
 	}
 	update_title();
 	update_progress();
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 }
 
 /* Selects the status text for the current recording or playback state. */
@@ -370,7 +370,7 @@ void c_voice_message_record_screen::update_progress()
 
 // For button presses (type 5), B (1) and Back (13) discard the recording and close the screen.
 // @retail 0x2c9501
-bool c_voice_message_record_screen::v10(s_widget_event *event)
+bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 {
 	bool result = false;
 
@@ -386,7 +386,7 @@ bool c_voice_message_record_screen::v10(s_widget_event *event)
 	}
 	if (!result)
 	{
-		result = c_ui_screen::v10(event);
+		result = c_ui_screen::handle_event(event);
 	}
 	return result;
 }
@@ -525,42 +525,42 @@ void c_voice_message_record_screen::update_buttons()
 	case _voice_record_state_recorded:
 		record_button.is_visible = true;
 		stop_button.is_visible = false;
-		if (stop_button.is_in_window())
+		if (stop_button.has_focus_in_subtree())
 		{
-			record_button.function_22ecb4_2(true);
+			record_button.set_focus(true);
 		}
 		play_button.is_visible = true;
 		stop_playing_button.is_visible = false;
-		if (stop_playing_button.is_in_window())
+		if (stop_playing_button.has_focus_in_subtree())
 		{
-			play_button.function_22ecb4_2(true);
+			play_button.set_focus(true);
 		}
 		break;
 	case _voice_record_state_recording:
 		record_button.is_visible = false;
-		if (record_button.is_in_window())
+		if (record_button.has_focus_in_subtree())
 		{
-			stop_button.function_22ecb4_2(true);
+			stop_button.set_focus(true);
 		}
 		stop_button.is_visible = true;
 		play_button.is_visible = true;
 		stop_playing_button.is_visible = false;
-		if (stop_playing_button.is_in_window())
+		if (stop_playing_button.has_focus_in_subtree())
 		{
-			play_button.function_22ecb4_2(true);
+			play_button.set_focus(true);
 		}
 		break;
 	case _voice_record_state_playing:
 		record_button.is_visible = true;
 		stop_button.is_visible = false;
-		if (stop_button.is_in_window())
+		if (stop_button.has_focus_in_subtree())
 		{
 			record_button.is_visible = true;
 		}
 		play_button.is_visible = false;
-		if (play_button.is_in_window())
+		if (play_button.has_focus_in_subtree())
 		{
-			stop_playing_button.function_22ecb4_2(true);
+			stop_playing_button.set_focus(true);
 		}
 		stop_playing_button.is_visible = true;
 		break;

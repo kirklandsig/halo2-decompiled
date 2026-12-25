@@ -3,6 +3,9 @@
    A separate motion update carries the position, orientation and velocities of the player's
    unit or the vehicle it drives. */
 
+#include "simulation_control.h"
+#include "unit_control_input.h"
+#include "player_action.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -25,7 +28,6 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* For a vehicle, occupant is the unit that steers and driver is the unit that controls the weapons. */
 struct s_control_unit_view
 {
 	byte unknown000[0xc];
@@ -35,7 +37,7 @@ struct s_control_unit_view
 	byte unknown018[0xaa - 0x18];
 	char type;
 	byte unknown0ab[0x10a - 0xab];
-	struct { word bit0 : 1; word bit1 : 1; word is_body_depleted : 1; word unused : 13; } vitality_state;
+	struct { word bit0 : 1; word bit1 : 1; word body_depleted : 1; word unused : 13; } vitality_state;
 	byte unknown10c[0x13c - 0x10c];
 	long controller;
 	byte unknown140[0x212 - 0x140];
@@ -43,8 +45,8 @@ struct s_control_unit_view
 	byte unknown214[4];
 	long weapons[4];
 	byte unknown228[0x248 - 0x228];
-	long occupant;
-	long driver;
+	long driver_index;
+	long gunner_index;
 };
 
 struct s_control_unit_header_view
@@ -75,7 +77,7 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 		if (root != NONE)
 		{
 			s_control_unit_view *unit = control_unit_get(root);
-			if (((1 << unit->type) & 3) && unit->driver == object_index)
+			if (((1 << unit->type) & 3) && unit->gunner_index == object_index)
 			{
 				weapons[0] = unit_inventory_weapon_index(root, unit->weapon_slots[0]);
 				weapons[1] = unit_inventory_weapon_index(root, control_unit_get(root)->weapon_slots[1]);
@@ -111,7 +113,7 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 			for (long child = control_unit_get(root)->child; child != NONE; )
 			{
 				s_control_unit_view *unit = control_unit_get(child);
-				if (((1 << unit->type) & 3) && unit->driver != NONE && unit_get_last_gunner(child) == object_index)
+				if (((1 << unit->type) & 3) && unit->gunner_index != NONE && unit_get_last_gunner(child) == object_index)
 				{
 					if (weapons[0] == NONE)
 						weapons[0] = object_query_weapon(control_unit_get(child), control_unit_get(child)->weapon_slots[0]);
@@ -157,7 +159,7 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 		if (unit->parent != NONE)
 		{
 			s_control_unit_view *object = control_unit_get(unit->parent);
-			if (!((1 << object->type) & 3) || unit_index != object->occupant)
+			if (!((1 << object->type) & 3) || unit_index != object->driver_index)
 				goto return_validity;
 			unit_index = unit->parent;
 		}
@@ -182,26 +184,7 @@ return_validity:
 }
 
 struct s_object_relevance_source;
-struct s_object_relevance_result
-{
- real first;
- real second;
- long object_index;
- long identifier;
-};
-void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result);
-
-// The first 24 bytes hold facing, throttle, buttons, the weapon set and zoom.
-// The rest carries two triggers per hand, an optional aim target, dry fires and motion sensor activity.
-struct s_weapon_activity_result
-{
- byte unknown00[0x18];
- bool active[2][2];
- bool update_relevance;
- byte unknown1d[3];
- s_object_relevance_result relevance;
- bool consumed[2];
-};
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_aim_target_result *result);
 
 struct s_weapon_trigger_view
 {
@@ -226,10 +209,10 @@ struct s_weapon_definition_view
 // @retail 0x82d20
 void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_weapon_activity_result *result)
 {
- result->relevance.object_index = NONE;
- result->relevance.identifier = NONE;
- result->relevance.first = 0.0f;
- result->relevance.second = 0.0f;
+ result->relevance.entity_identifier = NONE;
+ result->relevance.marker_index = NONE;
+ result->relevance.primary_strength = 0.0f;
+ result->relevance.secondary_strength = 0.0f;
  result->active[0][0] = false;
  result->active[0][1] = false;
  result->active[1][0] = false;
@@ -307,45 +290,45 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 // The unit supplies the current weapon slots and zoom unless the player requests a change.
 // A weapon choice must match the unit's weapon set, and the two hands cannot use the same slot.
 // @retail 0x823d0
-void simulation_control_from_player_action(s_weapon_activity_result *output, const byte *input, long object_index)
+void simulation_control_from_player_action(s_weapon_activity_result *output, const byte *input_data, long object_index)
 {
- byte *result = (byte *)output;
+ const s_player_action *input = (const s_player_action *)input_data;
  memset(output, 0, 0x34);
- *(long *)(result + 0) = *(const long *)(input + 4);
- *(long *)(result + 4) = *(const long *)(input + 8);
- *(long *)(result + 8) = *(const long *)(input + 0xc);
- *(long *)(result + 0xc) = *(const long *)(input + 0x10);
+ output->facing_yaw_bits = input->facing_yaw_bits;
+ output->facing_pitch_bits = input->facing_pitch_bits;
+ output->throttle_i_bits = input->throttle_i_bits;
+ output->throttle_j_bits = input->throttle_j_bits;
  // Crouch and jump keep bits 0 and 1. Action bits 11 and 14 occupy packet bits 2 and 3.
- if (*(const dword *)input & 1) *(word *)(result + 0x10) |= 1; else result[0x10] &= ~1;
- if (*(const dword *)input & 2) *(word *)(result + 0x10) |= 2; else result[0x10] &= ~2;
- if (*(const dword *)input & 0x800) *(word *)(result + 0x10) |= 4; else result[0x10] &= ~4;
- if (*(const dword *)input & 0x4000) *(word *)(result + 0x10) |= 8; else result[0x10] &= ~8;
+ if (input->buttons & 1) *(word *)((byte *)output + 0x10) |= 1; else output->low_buttons &= ~1;
+ if (input->buttons & 2) *(word *)((byte *)output + 0x10) |= 2; else output->low_buttons &= ~2;
+ if (input->buttons & 0x800) *(word *)((byte *)output + 0x10) |= 4; else output->low_buttons &= ~4;
+ if (input->buttons & 0x4000) *(word *)((byte *)output + 0x10) |= 8; else output->low_buttons &= ~8;
  if (object_index != NONE)
  {
   s_unit_record *object = (s_unit_record *)control_unit_get(object_index);
-  *(long *)(result + 0x12) = object->weapon_set;
-  *(short *)(result + 0x16) = object->zoom_level;
-  result[0x32] = motion_sensor_object_moving(object_index);
+  output->weapons.bits = object->weapon_set;
+  output->zoom_level = object->zoom_level;
+  output->motion_sensor_active = motion_sensor_object_moving(object_index);
  }
  else
  {
-  *(short *)(result + 0x12) = NONE;
-  *(char *)(result + 0x14) = NONE;
-  *(char *)(result + 0x15) = NONE;
-  *(short *)(result + 0x16) = NONE;
+  output->weapons.identifier = NONE;
+  output->weapons.primary_index = NONE;
+  output->weapons.secondary_weapon_index = NONE;
+  output->zoom_level = NONE;
  }
- if (*(const short *)(input + 0x1e) == *(short *)(result + 0x12))
-  *(long *)(result + 0x12) = *(const long *)(input + 0x1e);
- if (*(const short *)(input + 0x24) != NONE)
-  *(short *)(result + 0x16) = *(const short *)(input + 0x24);
- if (*(char *)(result + 0x14) != NONE && result[0x14] == result[0x15])
-  *(char *)(result + 0x15) = NONE;
- simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)(input + 0x34), output);
+ if (input->weapon_set_identifier == output->weapons.identifier)
+  output->weapons.bits = input->desired_weapons.bits;
+ if (input->desired_zoom_level != NONE)
+  output->zoom_level = input->desired_zoom_level;
+ if (output->weapons.primary_index != NONE && output->weapons.primary_slot == output->weapons.secondary_slot)
+  output->weapons.secondary_weapon_index = NONE;
+ simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)&input->target_object_index, output);
 }
 
 #include <math.h>
 
-void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result);
+void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result);
 
 // The actor uses the same transmitted direction for facing, aiming and looking.
 // The packet carries no vertical throttle, so the unit receives zero on that axis.
@@ -353,48 +336,46 @@ void simulation_aim_target_to_object(const s_object_relevance_result *source, s_
 void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state)
 {
  unit_control_state_set_defaults(state);
- const byte *source = (const byte *)input;
- byte *result = (byte *)state;
- vector3f *direction = (vector3f *)(result + 0x34);
+ vector3f *direction = &state->target_direction;
 #if GAME_BUILD
  // The PC version keeps the cosines and sine in double precision through the horizontal products.
- double pitch_cos = cos(*(const real *)(source + 4));
- direction->i = (real)(cos(*(const real *)source) * pitch_cos);
- direction->j = (real)(sin(*(const real *)source) * pitch_cos);
+ double pitch_cos = cos(input->facing_pitch);
+ direction->i = (real)(cos(input->facing_yaw) * pitch_cos);
+ direction->j = (real)(sin(input->facing_yaw) * pitch_cos);
 #else
- real pitch_cos = (real)cos(*(const real *)(source + 4));
- direction->i = pitch_cos * (real)cos(*(const real *)source);
- direction->j = pitch_cos * (real)sin(*(const real *)source);
+ real pitch_cos = (real)cos(input->facing_pitch);
+ direction->i = pitch_cos * (real)cos(input->facing_yaw);
+ direction->j = pitch_cos * (real)sin(input->facing_yaw);
 #endif
- direction->k = (real)sin(*(const real *)(source + 4));
- *(vector3f *)(result + 0x28) = *(vector3f *)(result + 0x34);
- *(vector3f *)(result + 0x40) = *(vector3f *)(result + 0x34);
- *(long *)(result + 0x14) = *(const long *)(source + 8);
- *(long *)(result + 0x18) = *(const long *)(source + 0xc);
- *(real *)(result + 0x1c) = 0.0f;
- if (source[0x10] & 1) *(dword *)(result + 0x10) |= 1; else *(dword *)(result + 0x10) &= ~1;
- if (source[0x10] & 2) *(dword *)(result + 0x10) |= 2; else *(dword *)(result + 0x10) &= ~2;
- if (source[0x10] & 4) *(dword *)(result + 0x10) |= 0x800; else *(dword *)(result + 0x10) &= ~0x800;
- if (source[0x10] & 8) *(dword *)(result + 0x10) |= 0x4000; else *(dword *)(result + 0x10) &= ~0x4000;
- *(long *)(result + 6) = *(const long *)(source + 0x12);
- *(short *)(result + 0xc) = *(const short *)(source + 0x16);
- if (source[0x18]) *(dword *)(result + 0x10) |= 0x40000; else *(dword *)(result + 0x10) &= ~0x40000;
- if (source[0x19]) *(dword *)(result + 0x10) |= 0x80000; else *(dword *)(result + 0x10) &= ~0x80000;
- if (source[0x1a]) *(dword *)(result + 0x10) |= 0x800000; else *(dword *)(result + 0x10) &= ~0x800000;
- if (source[0x1b]) *(dword *)(result + 0x10) |= 0x1000000; else *(dword *)(result + 0x10) &= ~0x1000000;
+ direction->k = (real)sin(input->facing_pitch);
+ state->desired_heading = state->target_direction;
+ state->head_direction = state->target_direction;
+ state->throttle_i_bits = input->throttle_i_bits;
+ state->throttle_j_bits = input->throttle_j_bits;
+ state->vertical_throttle = 0.0f;
+ if (input->low_buttons & 1) state->buttons |= 1; else state->buttons &= ~1;
+ if (input->low_buttons & 2) state->buttons |= 2; else state->buttons &= ~2;
+ if (input->low_buttons & 4) state->buttons |= 0x800; else state->buttons &= ~0x800;
+ if (input->low_buttons & 8) state->buttons |= 0x4000; else state->buttons &= ~0x4000;
+ state->weapons.bits = input->weapons.bits;
+ state->magnification_step = input->zoom_level;
+ if (input->trigger_flags[0]) state->buttons |= 0x40000; else state->buttons &= ~0x40000;
+ if (input->trigger_flags[1]) state->buttons |= 0x80000; else state->buttons &= ~0x80000;
+ if (input->trigger_flags[2]) state->buttons |= 0x800000; else state->buttons &= ~0x800000;
+ if (input->trigger_flags[3]) state->buttons |= 0x1000000; else state->buttons &= ~0x1000000;
  // A target needs a positive aim weight and a local object for the received entity.
- if (input->relevance.first > 0.0f || input->relevance.second > 0.0f)
+ if (input->relevance.primary_strength > 0.0f || input->relevance.secondary_strength > 0.0f)
  {
-  long index = input->relevance.object_index;
+  long index = input->relevance.entity_identifier;
   if (index != NONE)
   {
    long object = simulation_entity_get_object(index);
    if (object != NONE)
    {
-    *(long *)(result + 0x58) = object;
-    *(long *)(result + 0x5c) = input->relevance.identifier;
-    *(real *)(result + 0x74) = input->relevance.first;
-    *(real *)(result + 0x78) = input->relevance.second;
+    state->tail.target_object_index = object;
+    state->tail.target_marker_index = input->relevance.marker_index;
+    state->tail.primary_aim_strength = input->relevance.primary_strength;
+    state->tail.secondary_aim_strength = input->relevance.secondary_strength;
    }
   }
  }
@@ -411,8 +392,8 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
   s_control_unit_view *object = control_unit_get(object_index);
   if ((1 << object->type) & 3)
   {
-   if (((object->controller == player_index && !TEST_FIELD_BIT(object->vitality_state.is_body_depleted)) ||
-    (object->occupant != NONE && control_unit_get(object->occupant)->controller == player_index)) &&
+   if (((object->controller == player_index && !TEST_FIELD_BIT(object->vitality_state.body_depleted)) ||
+    (object->driver_index != NONE && control_unit_get(object->driver_index)->controller == player_index)) &&
     object->parent == NONE)
    {
     // The order of the axes and the volatile reads match the original's code.

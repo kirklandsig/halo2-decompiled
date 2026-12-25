@@ -81,14 +81,14 @@ class c_profile_selection_list_base : public c_list_widget_with_items
 public:
 	c_profile_selection_list_base(word user_flags);
 	/* Both lists inherit slots 1 through 3 from this base. */
-	virtual void v1();
-	virtual void v2();
-	virtual void v3();
+	virtual void initialize();
+	virtual void dispose();
+	virtual void update_tree();
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
 	virtual void *get_items(long *count) = 0;
 	/* Each row shows a profile's name and appearance or the option to create a profile. */
-	virtual void v20(c_ui_widget *item, long);
+	virtual void bind_item_row(c_ui_widget *item, long);
 	virtual void *profile_list_get_appearance(long index);
 	/* Only visible profiles need a place in the cache. */
 	virtual void v24();
@@ -163,9 +163,9 @@ struct s_profile_list_entry_inline
 class c_profile_select_screen : public c_screen_with_menu
 {
 public:
-    c_profile_select_screen(long a, long b, word user_flags);
-    virtual void v3();
-    virtual void v25(s_screen_focus *focus);
+    c_profile_select_screen(long channel, long window_slot, word user_flags);
+    virtual void update_tree();
+    virtual void restore_focus(s_screen_focus *focus);
     virtual screen_load_proc get_load_proc();
     s_profile_list_cached_entry *profile_select_get_current_entry();
     bool profile_select_is_new_entry();
@@ -177,9 +177,9 @@ public:
 class c_profile_mode_screen : public c_screen_with_menu
 {
 public:
-	c_profile_mode_screen(long a, long b, word user_flags);
-	virtual void v17();
-	virtual void v19();
+	c_profile_mode_screen(long channel, long window_slot, word user_flags);
+	virtual void before_load();
+	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 	c_profile_mode_list menu;
 	/* When set, choosing a profile also signs it in online. */

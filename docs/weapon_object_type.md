@@ -225,7 +225,7 @@ the seconds per tick. The function ends with five jump tables
     (`0x105fa0`).
 13. While `+0x188` is 0.0, `+0x180` cools by definition `+0x168` (when
     overheated and positive) or `+0x160`, times rate, times
-    (1 - heat × definition `+0x254`) when `+0x254` is positive, and stops at
+    (1 - battery_used_fraction × definition `+0x254`) when `+0x254` is positive, and stops at
     0. When the overheat will end within the length of first-person
     animation `0x8000071`, it sets `+0x16c` bit 2 and plays state 15
     (`0xfe418`–`0xfe470`).
@@ -344,10 +344,10 @@ barrel loop then fires it.
 `0x102fb0` marks the shot for `0x104150`: it sets barrel flag1 and weapon
 `+0x16c` bit 0 (`0x103708`, `0x103710`), and `0xfd980` fires it later in the
 tick. It sets neither for a shot it refuses, or when a random draw from
-`g_random_seeds` falls below (heat - definition `+0x25c`) × `+0x260` / (1 -
+`g_random_seeds` falls below (battery_used_fraction - definition `+0x25c`) × `+0x260` / (1 -
 `+0x25c`). It tests that only for a barrel with firing effects (barrel
-definition `+0xe4` positive), when `+0x25c` is between 0 and 1 and heat is
-above it (`0x1033be`–`0x10343b`); this reads as a heat-driven misfire.
+definition `+0xe4` positive), when `+0x25c` is between 0 and 1 and battery_used_fraction is
+above it (`0x1033be`–`0x10343b`).
 
 ### `0xfdd50` and `0xfdc70`: a magazine's tick and the reload request
 
@@ -400,11 +400,11 @@ read from fields or helpers are kept between 0 and 1 (`0xffc16`).
 
 | Name | Value |
 | --- | --- |
-| `0x03000577` | heat |
+| `0x03000577` | battery_used_fraction |
 | `0x04000567` | `+0x180` |
 | `0x05000024` | 1 when `item_is_held_in_hand` (in_inventory set, item_flag1 clear), else 0 |
 | `0x05000081` | `+0x18c` |
-| `0x09000568` | 0 when `item_is_held_in_hand` is true and `+0x16c` bit 5 is clear; else 1 when heat is below 1, else 0 |
+| `0x09000568` | 0 when `item_is_held_in_hand` is true and `+0x16c` bit 5 is clear; else 1 when battery_used_fraction is below 1, else 0 |
 | `0x0a000066` | when overheated: (`+0x180` - definition `+0x150`) / (1 - `+0x150`), or 0 when `+0x150` is exactly 1; else 0 |
 | `0x0b0005a9` | `+0x175` / 255 |
 | `0x0c000569` | the largest of: each barrel's `+0x18`; for each trigger with charge_build_time above 0, `weapon_trigger_get_charge_fraction` × trigger definition `+0x28`, and for a trigger in state 2, `+0x28` + (1 - `+0x28`) × `+0x188`; and `+0x180` × definition `+0x164` |

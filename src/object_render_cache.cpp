@@ -125,7 +125,7 @@ void object_render_state_update_colors(long object_index, bool force)
 }
 
 long g_render_cache_view_index;
-struct s_object_list;
+struct s_object_globals;
 
 // Returns the current player's cached permutations, or null without a player view or cache record.
 // A new record starts with the object's current permutations in all four views.

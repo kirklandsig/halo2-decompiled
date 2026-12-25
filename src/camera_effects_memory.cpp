@@ -6,11 +6,11 @@
 #include "globals.h"
 #include "camera_effects_memory.h"
 
-s_game_speed *g_camera_effects_globals;
+s_camera_effects_globals *g_camera_effects_globals;
 
 // Startup reserves one block for the fade, flashes, kicks and shakes.
 // @retail 0x153870
 void camera_effects_allocate(void)
 {
-	g_camera_effects_globals = (s_game_speed *)game_state_reserve_block("unknown", "unknown", sizeof(s_game_speed));
+	g_camera_effects_globals = (s_camera_effects_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_camera_effects_globals));
 }

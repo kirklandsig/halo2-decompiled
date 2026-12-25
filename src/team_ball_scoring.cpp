@@ -4,6 +4,7 @@
    rules of this mode. The balls are kept in the list of objective items under the team numbers 0 to 2, so
    team is the index of a ball in this file. */
 
+#include "object_placement_data.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
@@ -68,7 +69,7 @@ bool oddball_get_home_position(point3f *position, long index)
 // Counts kills of ball carriers in statistic 0x1a and kills by ball carriers in 0x19. The killer can
 // earn both on one kill. Betrayals and suicides do not count.
 // @retail 0x2bcc10
-void c_ball_possession_engine::v0(long player_index, long other_player_index, bool flag, long)
+void c_ball_possession_engine::on_player_kill(long player_index, long other_player_index, bool flag, long)
 {
 	if (player_find_unit_item_of_type(other_player_index, 2) != NONE && !flag && player_index != NONE && player_index != other_player_index)
 	{
@@ -83,7 +84,7 @@ void c_ball_possession_engine::v0(long player_index, long other_player_index, bo
 // Tells whether a player who holds a ball gets a bonus from the options of the game: 1 camouflage, 2 more
 // damage, 3 less damage taken. The general rules decide for the others.
 // @retail 0x2bcc90
-bool c_ball_possession_engine::v5(long player_index, long type)
+bool c_ball_possession_engine::player_has_bonus(long player_index, long type)
 {
 	bool result = false;
 
@@ -97,14 +98,14 @@ bool c_ball_possession_engine::v5(long player_index, long type)
 			result = g_current_game_options->flags22c_bits.grants_combat_trait;
 	}
 	else
-		result = c_game_engine::v5(player_index, type);
+		result = c_game_engine::player_has_bonus(player_index, type);
 	return result;
 }
 
 // Chooses the status message of a player: 0xe for one who holds a ball, or NONE. Sets b to let the general
 // messages come first.
 // @retail 0x2bcd20
-long c_ball_possession_engine::v7(long player_index, byte *b)
+long c_ball_possession_engine::get_player_status_message(long player_index, byte *b)
 {
 	long result = NONE;
 
@@ -114,12 +115,12 @@ long c_ball_possession_engine::v7(long player_index, byte *b)
 	return result;
 }
 
-struct s_team_entry;
+struct s_game_engine_object_entry;
 
 // @retail 0x2bc340
 void oddball_return_ball_home(long team)
 {
-	long *entry = (long *)game_engine_find_team_entry((short)team);
+	long *entry = (long *)game_engine_find_objective_entry((short)team);
 	if (entry)
 	{
 		point3f position;
@@ -127,13 +128,6 @@ void oddball_return_ball_home(long team)
 		game_engine_return_objective(&position, *entry);
 	}
 }
-
-struct s_oddball_spawn_placement
-{
-	byte field_0[0x1c];
-	point3f position;
-	byte field_28[0xc4 - 0x28];
-};
 
 /* Creates a ball at its home marker, adds it to the objective items and sends event 4 (subtype 1). */
 // @retail 0x2bc1f0
@@ -143,7 +137,7 @@ void oddball_spawn_ball(long team)
 
 	if (tag_index != NONE)
 	{
-		s_oddball_spawn_placement placement;
+		s_object_placement_data placement;
 		object_placement_set_defaults(&placement, tag_index, NONE, 0);
 		if (oddball_get_home_position(&placement.position, team))
 		{
@@ -177,11 +171,11 @@ struct s_oddball_position_view
 
 // Adds two influences on the choice of spawn points, of types 6 and 5, around each ball of the game.
 // @retail 0x2bcd50
-void c_ball_possession_engine::v2(long unused, long list_pointer)
+void c_ball_possession_engine::add_spawn_influences(long unused, long list_pointer)
 {
 	for (long i = 0; i < g_current_game_options->mode_setting; i++)
 	{
-		long *entry = (long *)game_engine_find_team_entry((short)i);
+		long *entry = (long *)game_engine_find_objective_entry((short)i);
 
 		if (entry && *entry != NONE)
 		{
@@ -222,7 +216,7 @@ struct s_oddball_return_view
 // @retail 0x2bc990
 void __stdcall oddball_update_ball(long team)
 {
-	s_oddball_team_entry *entry = (s_oddball_team_entry *)game_engine_find_team_entry((short)team);
+	s_oddball_team_entry *entry = (s_oddball_team_entry *)game_engine_find_objective_entry((short)team);
 
 	if (entry && entry->object_index != NONE)
 	{
@@ -231,7 +225,7 @@ void __stdcall oddball_update_ball(long team)
 		point3f position;
 
 		item_get_carried_position(entry->object_index, &position);
-		if (entry->player_index == NONE && team_ball_away_from_home(team))
+		if (entry->player_index == NONE && ball_is_away_from_home(team))
 		{
 			dword ticks = ((s_oddball_state *)g_oddball_game_state)->ticks_away[team] + 1;
 

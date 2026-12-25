@@ -1,5 +1,5 @@
-/* A link routes packets to connections by address. Each connection can use a reliable stream
-   to track packet delivery and an unreliable stream to carry message fragments.
+/* A link routes packets to connections by address. Each connection can use an acknowledgement stream
+   to track packet delivery and a message stream to carry message fragments.
    The simulation can attach more clients to share the same packets. */
 
 #ifndef LINK_CONNECTION_H
@@ -45,8 +45,8 @@ enum e_connection_client_flags
    The two loopback bits distinguish opposite ends of a connection on the same machine. */
 enum e_link_connection_flags
 {
-	_link_connection_reliable_stream_flag = 0x8,
-	_link_connection_unreliable_stream_flag = 0x10,
+	_link_connection_acknowledgement_stream_flag = 0x8,
+	_link_connection_message_stream_flag = 0x10,
 	_link_connection_own_client_flag = 0x20,
 	_link_connection_loopback_flags = 0xc0
 };
@@ -120,8 +120,8 @@ struct s_link_connection
 	void *link;
 	class c_session_message_dispatcher *handler;
 	s_connection_config const *config;
-	long reliable_stream_index;
-	long stream_index;
+	long acknowledgement_stream_index;
+	long message_stream_index;
 	/* The connection's own client sends one bit so the receiver can check whether both
 	   ends expect all clients to take part in this packet. */
 	c_link_connection_own_client own_client;
@@ -161,7 +161,7 @@ struct s_network_stream_window
 	long end;
 };
 
-/* Both streams share the fields through owner. Only the unreliable stream has the codec
+/* Both streams share the fields through owner. Only the message stream has the codec
    table and outgoing window at the offsets shown here. */
 struct s_network_stream_header
 {
@@ -173,19 +173,19 @@ struct s_network_stream_header
 	s_network_stream_window window;
 };
 
-/* The three pools have the same capacity. Each connection takes 0xf8 bytes, each reliable
-   stream takes 0x97c bytes and each unreliable stream takes 0x2850 bytes. */
+/* The three pools have the same capacity. Each connection takes 0xf8 bytes, each acknowledgement
+   stream takes 0x97c bytes and each message stream takes 0x2850 bytes. */
 extern void *g_link_connections;
-extern void *g_network_reliable_streams;
-extern void *g_network_unreliable_streams;
+extern void *g_network_acknowledgement_streams;
+extern void *g_network_message_streams;
 extern long g_link_connection_capacity;
 
 bool link_remove_entry(s_link *link, long id);
 
-void __stdcall unreliable_stream_queue_message(void *stream, long message_type, long message_size, const void *message);
+void __stdcall message_stream_queue_message(void *stream, long message_type, long message_size, const void *message);
 
-long network_reliable_stream_allocate(long owner);
-long network_stream_allocate(long owner);
+long network_acknowledgement_stream_allocate(long owner);
+long network_message_stream_allocate(long owner);
 bool link_connection_flags_valid(dword flags);
 void link_connection_close(s_link_connection *connection, long reason);
 void link_connection_dispose(s_link_connection *connection);
@@ -200,18 +200,18 @@ static inline s_link_connection *link_connection_get(long index)
 	return &((s_link_connection *)g_link_connections)[index];
 }
 
-static inline s_network_stream_header *network_reliable_stream_get(long index)
+static inline s_network_stream_header *network_acknowledgement_stream_get(long index)
 {
-	return (s_network_stream_header *)((byte *)g_network_reliable_streams + index * 0x97c);
+	return (s_network_stream_header *)((byte *)g_network_acknowledgement_streams + index * 0x97c);
 }
 
-static inline s_network_stream_header *network_stream_get(long index)
+static inline s_network_stream_header *network_message_stream_get(long index)
 {
-	return (s_network_stream_header *)((byte *)g_network_unreliable_streams + index * 0x2850);
+	return (s_network_stream_header *)((byte *)g_network_message_streams + index * 0x2850);
 }
 
 /* The observer uses the bytes still outstanding to limit bursts. A packet leaves this total when the
-   reliable stream reports its outcome in send order. */
+   acknowledgement stream reports its outcome in send order. */
 long __fastcall link_connection_get_reliable_bytes(s_link_connection *connection);
 
 /* The pending count includes packets acknowledged ahead of a gap until their turn in send order. */
@@ -221,12 +221,12 @@ long __fastcall link_connection_get_reliable_pending(s_link_connection *connecti
    highest acknowledged sequence, even if earlier packets are still pending. */
 long __fastcall link_connection_get_reliable_window(s_link_connection *connection);
 
-/* After receiving the peer's sequence number, a connection with an unreliable stream waits for a packet
+/* After receiving the peer's sequence number, a connection with a message stream waits for a packet
    acknowledgement before becoming established. Other connections are ready immediately. */
 void __fastcall link_connection_establish(s_link_connection *connection, long remote_sequence);
 
 /* Clients read the packet first. Only accepted in-band packets reset the receive timer and pass complete
-   messages from the unreliable stream to the session. */
+   messages from the message stream to the session. */
 bool __fastcall link_connection_read_packet(
 	s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 

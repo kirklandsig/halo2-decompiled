@@ -2,6 +2,7 @@
 /* A HUD pointer aims down at an onscreen target or outward at the edge of the view.
    Its height tells the HUD how far back to place the icons and their border. */
 
+#include "hud_marker_icons.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "view_context_storage.h"
@@ -12,24 +13,6 @@
 
 struct s_float_rect;
 #include "interface_draw_inputs.h"
-
-/* The marker's label index selects a pointer bitmap and shader from the HUD settings. */
-struct s_hud_marker_pointer_definition
-{
-	long unknown00;
-	long bitmap_index;
-	long unknown08;
-	long shader_index;
-	short sequence_index;
-	byte unknown12[0x24 - 0x12];
-};
-
-struct s_hud_marker_pointer_table
-{
-	byte unknown00[0x408];
-	long count;
-	s_hud_marker_pointer_definition *entries;
-};
 
 /* The marker list supplies both colors. The point field holds the secondary color. */
 struct s_hud_marker_pointer_view
@@ -64,13 +47,13 @@ struct s_hud_marker_pointer_placement
 real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement)
 {
 	real result = 0.0f;
-	if (g_hud_tag_settings && marker->kind >= 0 && marker->kind < ((s_hud_marker_pointer_table *)g_hud_tag_settings)->count)
+	if (g_hud_tag_settings && marker->kind >= 0 && marker->kind < g_hud_tag_settings->label_count)
 	{
-		s_hud_marker_pointer_definition *kind = &((s_hud_marker_pointer_table *)g_hud_tag_settings)->entries[marker->kind];
+		s_hud_marker_label_definition *kind = &g_hud_tag_settings->labels[marker->kind];
 		long bitmap_index = kind->bitmap_index;
 		if (bitmap_index != NONE && kind->shader_index != NONE)
 		{
-			s_bitmap_sequence_tag_view *group = (s_bitmap_sequence_tag_view *)g_tag_instances[bitmap_index & 0xffff].bytes;
+			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & 0xffff].bytes;
 			short sequence_index = kind->sequence_index;
 			box2f bounds;
 			long first_bitmap = NONE;
@@ -94,7 +77,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 			}
 			if (first_bitmap != NONE)
 			{
-				s_bitmap_dimensions *bitmap = &group->bitmaps[first_bitmap];
+				s_bitmap_element *bitmap = &group->bitmaps[first_bitmap];
 				real scale = placement->scale;
 				point2f across;
 				across.x = -placement->forward_j;
@@ -133,7 +116,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				points[3].y += offset_y;
 				g_interface_draw_inputs.marker_color = marker->color;
 				g_interface_draw_inputs.secondary_marker_color = marker->point;
-				g_interface_draw_inputs.value18 = 0.0f;
+				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_fill_fraction = marker->fill_fraction;
 				real alpha;
 				// Full alpha skips hiding and fading but keeps the player's HUD opacity.

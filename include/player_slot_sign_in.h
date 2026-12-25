@@ -8,9 +8,8 @@
 #include "screen_widgets.h"
 #include "globals.h"
 
-/* The callback receives the slot index. The signed_in argument is true for an immediate local
-   sign-in or sign-out and false even when an online task succeeds. */
-typedef void (__stdcall *player_sign_in_callback)(long player, bool signed_in);
+/* Only an immediate local sign-in or sign-out reports a local change. */
+typedef void (__stdcall *player_sign_in_callback)(long player, bool is_local_change);
 
 /* The sign-in data occupies 0x264 bytes at offset 0x208 in the slot. */
 struct s_player_slot_profile

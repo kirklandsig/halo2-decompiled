@@ -2,12 +2,13 @@
 /* The network event of a weapon that fires: this file holds the part that plays the shot on the receiving
    machine. The rest of the event is in simulation_item_events.cpp. */
 
+#include "simulation_event_shots.h"
 #include "unit_requests.h"
 #include "effects.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
-#include "object_types_21_2.h"
+#include "item_and_device_entities.h"
 #include <string.h>
 #include <xmmintrin.h>
 #include "object_surface_lighting.h"
@@ -27,51 +28,15 @@ struct s_z_event_header
     byte *object;
 };
 
-/* what a unit aims at (0x24 bytes, at +0x1c8 of the unit) */
-struct s_object_relevance_source
-{
-    long object_index, identifier;
-    long controlling_player_index;
-    point3f point;
-    word flags;                           /* 2: point is valid */
-    word unknown1a;
-    real first, second;
-};
-CHECK_SIZE(s_object_relevance_source, 0x24);
-
 /* The event carries the two aim values, the target's simulation entity and its marker index. */
-struct s_object_relevance_result
-{
-    real first, second;
-    long object_index, identifier;
-};
-void simulation_aim_target_to_object(s_object_relevance_result const *source, s_object_relevance_source *result);
-
-/* The data of the event (0x44 bytes). slot is the weapon's place among the unit's four. If
-   has_relative_aim_point is set, point is relative to the given node of the event's second entity. The
-   attachment is the target that the weapon has locked on to and the marker on it. */
-struct s_weapon_fire_event_data
-{
-    long slot;
-    long definition_index;
-    long barrel;
-    bool has_relative_aim_point;
-    short node;
-    point3f point;
-    vector3f direction;
-    s_object_relevance_result relevance;
-    bool has_lock_target;
-    long attachment_object;
-    long attachment;
-};
-CHECK_SIZE(s_weapon_fire_event_data, 0x44);
+void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_relevance_source *result);
 
 /* The unit supplies the weapon slot. Its gunner, if present, receives the aim target. */
 struct s_fire_event_unit
 {
     byte unknown000[0x10a];
     word unknown_bits0 : 2;
-    word suppressed : 1;
+    word body_depleted : 1;
     word unknown_bits3 : 13;
     byte unknown10c[0x1c8 - 0x10c];
     s_object_relevance_source aim_target;
@@ -123,7 +88,7 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
             weapon_index = entity;
         }
         else if (((1 << type) & 3) && event->slot >= 0 && event->slot < 4 &&
-            !(bool)((s_fire_event_unit *)header->object)->suppressed)
+            !(bool)((s_fire_event_unit *)header->object)->body_depleted)
         {
             s_fire_event_unit *unit = (s_fire_event_unit *)header->object;
 
@@ -153,12 +118,12 @@ bool c_weapon_fire_event::v11(long a, long const *entities, long c, void const *
                         unit->aim_target = source;
                     if ((bool)(*(s_fire_event_barrel **)(definition + 0x2d4))[event->barrel].uses_lock_on_target && event->has_lock_target)
                     {
-                        long attachment_object = simulation_entity_get_object(event->attachment_object);
+                        long target_object_index = simulation_entity_get_object(event->target_entity_index);
 
-                        if (attachment_object != NONE && event->attachment != NONE)
+                        if (target_object_index != NONE && event->target_marker_index != NONE)
                         {
-                            weapon->target_marker_index = (char)event->attachment;
-                            weapon->target_object_index = attachment_object;
+                            weapon->target_marker_index = (char)event->target_marker_index;
+                            weapon->target_object_index = target_object_index;
                         }
                     }
                     if (event->has_relative_aim_point && entities[1] != NONE)

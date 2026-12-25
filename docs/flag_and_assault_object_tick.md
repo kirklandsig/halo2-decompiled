@@ -15,10 +15,10 @@ for whoever decompiles it.
 
 It uses the names of `src/ctf_assault.cpp` and `include/game_engine_markers.h`
 (`s_slot_table` and `g_ctf_objective_table`, `s_ctf_options` through `ctf_options()`,
-`s_team_entry`, `slot_object_get`), `src/game_engine_team_lookup.cpp`
-(`game_engine_find_team_entry`), `include/game_engine_events.h` and
+`s_game_engine_object_entry`, `slot_object_get`), `src/game_engine_team_lookup.cpp`
+(`game_engine_find_objective_entry`), `include/game_engine_events.h` and
 `src/game_engine_event_responses.cpp` (`s_event`, `s_event_player` and the event
-functions), `include/globals.h` (`s_game_time_globals`, `s_mp_globals`,
+functions), `include/globals.h` (`s_game_time_globals`, `s_game_engine_globals`,
 `s_index_table`), `src/new_hud_warning_pulses.cpp`, `src/game_results_recording.cpp`,
 `src/simulation_event_senders.cpp`, `src/game_engine_scoreboard.cpp` and
 `src/player_lifecycle.cpp`. No document in `docs/` covers the function or its
@@ -47,7 +47,7 @@ caller.
 | `0x240820` | 1348 | stack: object index (`ret 4`) | none | 1 | One tick of a team's flag or bomb: its timers, events, the kill height test and the local players' messages |
 | `0x240d70` | 181 | none | none | slot 18 of `0x459d18` | Calls `0x240820` for each team's object, then the engine's other per-tick checks |
 
-`0x240820`'s argument is an object index: `s_team_entry::object_index`
+`0x240820`'s argument is an object index: `s_game_engine_object_entry::object_index`
 (`src/ctf_assault.cpp:139`) of the entry the caller found. It reads no
 register input. It returns nothing (`ret 4` at `0x240ce4` and `0x240d61`).
 
@@ -68,7 +68,7 @@ The locals:
 | `F+0xd` | byte: a player was found in pickup range this tick (0 at `0x2408d7`, 1 at `0x2409fb`) |
 | `F+0xe` | byte: the entry's `lc`, the carrier, is not -1 (`0x2408cf`; `bool carried = entry->lc != NONE`, `src/ctf_assault.cpp:1665`) |
 | `F+0xf` | byte: the slot's flag bit 0 is clear (`0x2408c2`–`0x2408d3`) |
-| `F+0x10` | the `s_team_entry *` from `game_engine_find_team_entry` (`0x24086e`) |
+| `F+0x10` | the `s_game_engine_object_entry *` from `game_engine_find_objective_entry` (`0x24086e`) |
 | `F+0x14` | the player `ctf_has_eligible_player_nearby` reports, -1 first (`0x2408ee`) |
 | `F+0x18` | the countdown's ceiling: the dword at `ctf_options()+0x230` (`0x24083d`, `0x240859`), raised to 5 when it is not above 5, unsigned (`0x24086b`–`0x240874`) |
 | `F+0x1c` | the object (`0x240855`) |
@@ -119,11 +119,11 @@ Constants: `0x45e468` is 0.04, read from retail `.rdata`.
 ### Entry and the preconditions (`0x240820`–`0x240899`)
 
 It reads the object and its slot, keeps the `+0x230` dword, and returns at
-once when the slot is -1 (`0x24085d`). It calls `game_engine_find_team_entry` with the
+once when the slot is -1 (`0x24085d`). It calls `game_engine_find_objective_entry` with the
 slot in `ebx` (`0x240866`, `src/game_engine_team_lookup.cpp:40`). The rest of the
 slot's update, up to `0x240bee`, is skipped, going to `0x240bfa`, when
 `ctf_options()->mode` (`+0xc`) is 4 (`0x24087c`), the slot is not 0 to 8
-(`0x240886`, `0x24088e`), or `game_engine_find_team_entry` returned null (`0x240897`).
+(`0x240886`, `0x24088e`), or `game_engine_find_objective_entry` returned null (`0x240897`).
 
 ### The carrier and the countdown's cancellation (`0x24089f`–`0x240941`)
 
@@ -202,7 +202,7 @@ the slot's team (of any team for slot 8) in `objects[slot]`.
 ### The local players' messages (`0x240bfa`–`0x240d61`)
 
 This part runs whatever the preconditions decided. `eax` still holds the
-`s_team_entry *` when it starts, including on the paths from `0x240899`,
+`s_game_engine_object_entry *` when it starts, including on the paths from `0x240899`,
 where it is null: with `engine_type` other than 9, retail reads `[eax+0xc]`
 at `0x240c0d` without a null test.
 
@@ -236,13 +236,13 @@ bytes in `g_player_records`) equals the slot (`0x240c45`–`0x240c72`).
 ## The caller, `0x240d70`
 
 It returns at once unless `g_game_engine_table[g_multiplayer_match_state->engine_index]` (`+0xc14`) is
-non-null (`0x240d76`–`0x240d85`) and `s_mp_globals::round_state` (`+0x6c`,
+non-null (`0x240d76`–`0x240d85`) and `s_game_engine_globals::round_state` (`+0x6c`,
 `include/globals.h:206`) is 1 (`0x240d8b`). With `mode` other than 4 it also
 needs `lc04` (`+0xc04`) to be 1 (`0x240da5`), and then calls `ctf_validate_objective_state`
 (`0x240db3`; it repeats the `mode` test first).
 
 For each slot `ebx` from 0 to 8 (`0x240dc0`–`0x240dd5`) it calls
-`game_engine_find_team_entry` and, for an entry, `0x240820(entry->object_index)`
+`game_engine_find_objective_entry` and, for an entry, `0x240820(entry->object_index)`
 (`0x240dcc`).
 
 Then, with `mode` other than 4 (`0x240de3`), it calls `ctf_update_overtime_eligibility`
@@ -285,7 +285,7 @@ These are naming notes; nothing here changes behaviour.
 ## Existing declarations
 
 - `0x240820`: none.
-- `0x240d70`: `c_game_engine_markers::v18`, declared `virtual void v18() {}`
+- `0x240d70`: `c_game_engine_markers::build_player_update`, declared `virtual void v18() {}`
   (`src/ctf_assault.cpp:210`), the repository's placeholder for a slot
   without source.
 - `ctf_has_eligible_player_nearby` (`bool (long object_index, long *player_index)`),

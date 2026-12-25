@@ -48,7 +48,7 @@ PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0
 # the weapons the unit carries: the number of the one in its hand (+0x212, include/unit_weapon_views.h),
 # its four weapons' handles (+0x218), and of each the rounds left and those loaded (src/weapons.cpp: the first
 # magazine at +0x224, its two counts at +6 and +8) and the share of an energy weapon's charge that is spent (+0x184,
-# which weapon_add_heat adds each shot's to: 0 for a weapon with a magazine, 1 for a spent one)
+# which weapon_drain_battery adds each shot's to: 0 for a weapon with a magazine, 1 for a spent one)
 HELD = UNIT + "0x212:2"
 GRENADES = UNIT + "0x23e:2"             # two counts of a byte: the grenades of each kind the unit holds
 

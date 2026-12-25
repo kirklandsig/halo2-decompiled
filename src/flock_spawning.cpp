@@ -2,6 +2,7 @@
 /* Makes a new member of a flock: chooses one of the flock's spawn points, creates the creature there and
    gives it a destination. */
 
+#include "object_placement_data.h"
 #include "ai_object_iterators.h"
 #include "globals.h"
 #include "scenario_flocks.h"
@@ -56,19 +57,6 @@ struct s_scenario_flock_spawn_view
 
 /* The placement of a new creature. controller_type 1 makes it a member of a flock, and controller_size is the
    size of the data that the flock keeps in it (s_flock_member_initial_state). */
-struct s_flock_object_placement
-{
-	byte field_0[0x1c];
-	point3f position;
-	vector3f forward;
-	byte field_34[0x24];
-	real scale;
-	byte field_5c[0x58];
-	word controller_type;
-	word controller_size;
-	byte field_b8[0xc];
-};
-
 struct s_ai_wander_state
 {
 	short duration;
@@ -128,7 +116,7 @@ __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, ve
 // @retail 0x293130
 long __stdcall flock_spawn_member(long flock_datum_index)
 {
-	s_flock_object_placement placement;
+	s_object_placement_data placement;
 	long flock_absolute_index = flock_datum_index & 0xffff;
 	s_flock_spawn_state *flock = &((s_flock_spawn_state *)g_ai_flock_pool->data)[flock_absolute_index];
 	s_scenario_flock_spawn_view *definition = (s_scenario_flock_spawn_view *)g_scenario;

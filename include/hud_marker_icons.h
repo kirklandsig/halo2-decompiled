@@ -4,6 +4,7 @@
 #ifndef HUD_MARKER_ICONS_H
 #define HUD_MARKER_ICONS_H
 
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include "map_marker_lists.h"
 
@@ -36,6 +37,12 @@ struct s_hud_marker_icon_definition
 	short hidden_sequence;
 	short unknown16;
 };
+CHECK_SIZE(s_hud_marker_icon_definition, 0x18);
+CHECK_OFFSET(s_hud_marker_icon_definition, bitmap_index, 0x4);
+CHECK_OFFSET(s_hud_marker_icon_definition, shader_index, 0xc);
+CHECK_OFFSET(s_hud_marker_icon_definition, sequence_index, 0x10);
+CHECK_OFFSET(s_hud_marker_icon_definition, alternate_sequence, 0x12);
+CHECK_OFFSET(s_hud_marker_icon_definition, hidden_sequence, 0x14);
 
 struct s_hud_marker_label_definition
 {
@@ -43,54 +50,15 @@ struct s_hud_marker_label_definition
 	long bitmap_index;
 	long unknown08;
 	long shader_index;
-	byte unknown10[0x20 - 0x10];
+	short sequence_index;
+	byte unknown12[0x20 - 0x12];
 	long border_bitmap;
 };
-
-struct s_hud_marker_definitions
-{
-	byte unknown00[0x408];
-	long label_count;
-	s_hud_marker_label_definition *labels;
-	long image_count;
-	s_hud_marker_icon_definition *images;
-};
-
-/* Sprite bounds are fractions of the bitmap's width and height. A whole bitmap instead
-   supplies its own pivot in pixels. */
-struct s_hud_marker_sprite
-{
-	byte unknown00[8];
-	box2f bounds;
-	byte unknown18[0x20 - 0x18];
-};
-
-struct s_hud_marker_sequence
-{
-	byte unknown00[0x20];
-	short first_bitmap;
-	byte unknown22[0x34 - 0x22];
-	long sprite_count;
-	s_hud_marker_sprite *sprites;
-};
-
-struct s_hud_marker_bitmap
-{
-	byte unknown00[4];
-	short width, height;
-	byte unknown08[8];
-	short pivot_x, pivot_y;
-	byte unknown14[0x74 - 0x14];
-};
-
-struct s_hud_marker_bitmap_group
-{
-	byte unknown00[0x3c];
-	long sequence_count;
-	s_hud_marker_sequence *sequences;
-	long bitmap_count;
-	s_hud_marker_bitmap *bitmaps;
-};
+CHECK_SIZE(s_hud_marker_label_definition, 0x24);
+CHECK_OFFSET(s_hud_marker_label_definition, bitmap_index, 0x4);
+CHECK_OFFSET(s_hud_marker_label_definition, shader_index, 0xc);
+CHECK_OFFSET(s_hud_marker_label_definition, sequence_index, 0x10);
+CHECK_OFFSET(s_hud_marker_label_definition, border_bitmap, 0x20);
 
 #include "interface_draw_inputs.h"
 

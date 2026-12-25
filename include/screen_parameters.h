@@ -6,12 +6,12 @@
 
 #include "base_definitions.h"
 
-struct s_message;
+struct s_screen_parameters;
 
 /* If the caller supplies an ID buffer, copy the existing screen ID out to it. Otherwise set every part of
    the screen ID to NONE. */
 void __fastcall screen_parameters_initialize(
-	s_message *message, word type, dword *id, short user_flags, long channel, long window_slot,
+	s_screen_parameters *message, word type, dword *id, short user_flags, long channel, long window_slot,
 	long load_proc);
 
 #endif

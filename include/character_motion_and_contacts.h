@@ -8,7 +8,7 @@
 
 struct s_biped_physics_result;
 struct s_biped_physics_input;
-struct s_biped_physics_output;
+struct s_biped_movement_input;
 struct s_contact_dispatch_output;
 struct s_character_physics_component;
 struct s_character_physics_motion_input;
@@ -16,7 +16,7 @@ struct c_animation_in_graph;
 union point3f;
 struct s_character_physics_update_input_datum_a;
 struct s_source_a;
-struct s_time_entry;
+struct s_player_request_history_entry;
 union vector3f;
 
 /* Changes the physics mode of a character. The state starts with the mode, has the object at +4 and the
@@ -31,7 +31,7 @@ void __fastcall character_physics_update_contacts(
 /* With definition bit 2 set and airborne false, scales the controls by walking speeds blended from
    standing to crouching (crouch from 0 to 1). */
 void __fastcall character_physics_set_walking_input(
-	s_biped_physics_output *output, void *physics, bool airborne, bool limited, bool mode, real rate,
+	s_biped_movement_input *movement_input, void *physics, bool airborne, bool limited, bool mode, real rate,
 	real crouch);
 
 /* Chooses the direction of the movement animation for the current mode. Once the turn toward the facing
@@ -62,17 +62,17 @@ void __fastcall character_physics_initialize_contact_input(
 	long component_index, long platform_index, bool b0, bool b1, bool b2, bool b3, bool b4, point3f *p1,
 	point3f *p2, point3f *p3);
 
-/* Records the request type (a) and result (b) at the current tick in the oldest of four slots. Ties go to
+/* Records the request type and result at the current tick in the oldest of four slots. Ties go to
    the first slot with that time. */
-void __fastcall player_request_history_record(s_time_entry *entries, short a, byte b);
+void __fastcall player_request_history_record(s_player_request_history_entry *entries, short request_type, byte result);
 
 /* Scales flight velocity and acceleration by crouch (blend), boost and speed scale. */
 void __fastcall character_physics_set_flight_input(
-	s_biped_physics_output *output, real rate, long object_index, real blend);
+	s_biped_movement_input *movement_input, real rate, long object_index, real blend);
 
 /* Sets up movement for all modes. */
 void __fastcall character_physics_initialize_movement_input(
-	s_biped_physics_output *state, void *physics, void *animation_state, real speed_scale,
+	s_biped_movement_input *state, void *physics, void *animation_state, real speed_scale,
 	long component_index, long object_index, void const *definition, long value, bool b, bool turning,
 	bool c, bool landing, bool d, bool grounded, bool e, bool f, real gravity, real boost,
 	vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
@@ -81,6 +81,6 @@ void __fastcall character_physics_initialize_movement_input(
 /* Turns the forward and up vectors of a character for its mode, and writes them in spite of the const. The
    modes 4 to 6 leave them alone. The order of the parameters matches the calls in the original. */
 void __fastcall character_physics_update_orientation(
-	void *physics, vector3f const *forward, vector3f const *up, s_biped_physics_output *output);
+	void *physics, vector3f const *forward, vector3f const *up, s_biped_movement_input *movement_input);
 
 #endif

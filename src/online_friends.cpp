@@ -374,17 +374,6 @@ void online_friend_from_user(XONLINE_FRIEND *friend_, const XONLINE_USER *user)
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-/* What a friend does in this game. state is one of the six states that online_presence_build packs: 1 is the
-   menus, 5 the campaign and 6 a multiplayer game. Of the two times only one is set, the other is 0. */
-struct s_friend_presence_status
-{
-	long state;
-	dword lobby_privacy;
-	dword multiplayer_mode;
-	word elapsed_minutes;
-	word session_minutes;
-};
-
 // Reads presence for an online friend in this title while connected. At least four bytes starting with
 // 0xfcf1 are required. Only an exact four-byte record supplies lobby privacy and multiplayer mode.
 // @retail 0x8d230

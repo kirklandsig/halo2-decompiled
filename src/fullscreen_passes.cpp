@@ -3,6 +3,7 @@
    drifting sheets, the brightness curve, the screen transition, the picture around the crosshair and copies
    between render targets. It also holds the light that the structure's light samples give to objects. */
 
+#include "bitmap_sequences.h"
 #include "cluster_mask_storage.h"
 #include "render_globals_definition.h"
 #include "player_datum.h"
@@ -142,17 +143,17 @@ struct s_render_player_view
 	byte camera[0x74];
 	byte lighting[0x24];
 };
-struct s_speed_result
+struct s_screen_fade_result
 {
 	long type;
 	real amount;
-	s_speed_shake shake;
+	s_screen_flash_color shake;
 };
 void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
 	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,
 	long unknown0, long object, long object_index, byte kind, long sky_index,
 	byte const *geometry, bool unknown1, long unknown2, byte const *lighting,
-	long unknown3, s_speed_result const *speed);
+	long unknown3, s_screen_fade_result const *speed);
 struct s_default_color_view
 {
 	dword unknown0;
@@ -166,7 +167,7 @@ extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_rende
 void render_player_view(s_render_player_view *view, bool enabled)
 {
 	struct location_indices { long cluster, leaf; bool invalid; long object; } location;
-	s_speed_result speed;
+	s_screen_fade_result speed;
 	memcpy(&speed.shake, g_color_argb_black, sizeof(speed.shake));
 	location.object = NONE;
 	speed.amount = 0.0f;
@@ -1272,19 +1273,19 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
         screen_quad_get_vertex_position(bounds, t, out, g_fullscreen_pass_depth);
         break;
     case 2:
-        if (g_filter_buffer_storage.data[0x41] && g_filter_buffer_storage.data[1])
+        if (g_filter_buffer_storage.state.uses_warp_coordinates && g_filter_buffer_storage.state.is_distortion_enabled)
         {
-            out[0] = *(real *)(g_filter_buffer_storage.data + 0x24);
+            out[0] = g_filter_buffer_storage.state.distortion_scale_x;
             out[1] = 0.0f;
             out[2] = t[0] * 640.0f;
             out[3] = 0.0f;
             break;
         }
     case 3:
-        if (g_filter_buffer_storage.data[0x41] && g_filter_buffer_storage.data[1])
+        if (g_filter_buffer_storage.state.uses_warp_coordinates && g_filter_buffer_storage.state.is_distortion_enabled)
         {
             out[0] = 0.0f;
-            out[1] = *(real *)(g_filter_buffer_storage.data + 0x28);
+            out[1] = g_filter_buffer_storage.state.distortion_scale_y;
             out[2] = t[1] * 480.0f;
             out[3] = 0.0f;
             break;
@@ -1295,12 +1296,12 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
             out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
             out[2] = 0.0f;
             out[3] = 1.0f;
-            real strength = *(real *)(g_filter_buffer_storage.data + 0x3c);
+            real strength = g_filter_buffer_storage.state.zoom_strength;
             if (strength != 0.0f)
             {
                 real fraction = (5 - mode) * 0.25f;
-                real x = fraction * (*(real *)(g_filter_buffer_storage.data + 0x1c) * strength) + 1.0f;
-                real y = fraction * (*(real *)(g_filter_buffer_storage.data + 0x20) * strength) + 1.0f;
+                real x = fraction * (g_filter_buffer_storage.state.zoom_step_x * strength) + 1.0f;
+                real y = fraction * (g_filter_buffer_storage.state.zoom_step_y * strength) + 1.0f;
                 real inverse_x = x > 0.0f ? 1.0f / x : 0.0f;
                 real inverse_y = y > 0.0f ? 1.0f / y : 0.0f;
                 out[0] = (bounds[1] - bounds[0]) * (1.0f - inverse_x) * 0.5f + out[0] * inverse_x;
@@ -1396,11 +1397,11 @@ bool __stdcall crosshair_capture_begin(void *context)
 // @retail 0x296c0 standard
 bool __stdcall screen_transition_copy_begin(long context)
 {
-    if (!g_filter_buffer_storage.data[0] && !g_filter_buffer_storage.data[1])
+    if (!g_filter_buffer_storage.state.is_blur_enabled && !g_filter_buffer_storage.state.is_distortion_enabled)
         return false;
     g_fullscreen_pass_depth = g_render_far_depth;
-    surface_select_with_viewport(*(short *)(g_filter_buffer_storage.data + 0x44), 0, false);
-    texture_stage_bind_render_target(0, *(short *)(g_filter_buffer_storage.data + 0x34));
+    surface_select_with_viewport(g_filter_buffer_storage.state.output_target, 0, false);
+    texture_stage_bind_render_target(0, g_filter_buffer_storage.state.primary_target);
     sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -1480,11 +1481,11 @@ bool __stdcall fog_sheets_composite_begin(void *context)
 // @retail 0x29080 standard
 bool __stdcall screen_transition_distort_begin(long context)
 {
-    if (!g_filter_buffer_storage.data[0] && !g_filter_buffer_storage.data[1])
+    if (!g_filter_buffer_storage.state.is_blur_enabled && !g_filter_buffer_storage.state.is_distortion_enabled)
         return false;
     g_fullscreen_pass_depth = g_render_far_depth;
-    surface_select_with_viewport(*(short *)(g_filter_buffer_storage.data + 0x44), 0, false);
-    texture_stage_bind_render_target(0, (short)(g_filter_buffer_storage.data[1] ? *(long *)(g_filter_buffer_storage.data + 0x38) : 0));
+    surface_select_with_viewport(g_filter_buffer_storage.state.output_target, 0, false);
+    texture_stage_bind_render_target(0, (short)(g_filter_buffer_storage.state.is_distortion_enabled ? g_filter_buffer_storage.state.alternate_target_index : 0));
     sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
     sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
     sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -1497,7 +1498,7 @@ bool __stdcall screen_transition_distort_begin(long context)
     sampler_state_write(0, D3DTSS_COLORSIGN, 0);
     sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 
-    if (g_filter_buffer_storage.data[1])
+    if (g_filter_buffer_storage.state.is_distortion_enabled)
     {
         texture_stage_bind_render_target(2, 0);
         sampler_state_write(2, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
@@ -1514,10 +1515,10 @@ bool __stdcall screen_transition_distort_begin(long context)
 
     }
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
-    device_state_write_cached(D3DRS_ALPHABLENDENABLE, g_filter_buffer_storage.data[0]);
+    device_state_write_cached(D3DRS_ALPHABLENDENABLE, g_filter_buffer_storage.state.is_blur_enabled);
     device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_ONE);
     device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_CONSTANTCOLOR);
-    color3f const &blend = *(color3f const *)(g_filter_buffer_storage.data + 0x10);
+    color3f const &blend = g_filter_buffer_storage.state.blend;
     device_state_write_cached(D3DRS_BLENDCOLOR, pack_color3f(&blend));
     device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
     device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
@@ -1528,9 +1529,9 @@ bool __stdcall screen_transition_distort_begin(long context)
     D3DDevice_SetRenderState_ZEnable(0);
 #pragma inline_depth(255)
     device_state_write_cached(D3DRS_ZBIAS, 0);
-    color3f const &color = *(color3f const *)(g_filter_buffer_storage.data + 4);
+    color3f const &color = g_filter_buffer_storage.state.color;
     dword constant;
-    if (g_filter_buffer_storage.data[1])
+    if (g_filter_buffer_storage.state.is_distortion_enabled)
     {
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
         g_render_pixel_shader_definition.PSTextureModes = 0x2621;
@@ -1649,12 +1650,12 @@ struct s_filter_colors
 // @retail 0x29370 standard
 bool __stdcall screen_transition_blur_begin(long context)
 {
-    if (!g_filter_buffer_storage.data[0] && !g_filter_buffer_storage.data[1]) return false;
+    if (!g_filter_buffer_storage.state.is_blur_enabled && !g_filter_buffer_storage.state.is_distortion_enabled) return false;
     g_fullscreen_pass_depth = g_render_far_depth;
-    surface_select_with_viewport(*(short *)(g_filter_buffer_storage.data + 0x44), 0, false);
+    surface_select_with_viewport(g_filter_buffer_storage.state.output_target, 0, false);
     for (long stage = 0; stage < 4; stage++)
     {
-        texture_stage_bind_render_target((short)stage, *(short *)(g_filter_buffer_storage.data + 0x38));
+        texture_stage_bind_render_target((short)stage, g_filter_buffer_storage.state.alternate_target);
         sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
         sampler_state_write(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
         sampler_state_write(stage, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -2385,25 +2386,25 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
     real strength, bool blend, bool inverse, bool alternate_target,
     bool screen_target, bool simple, bool preserve_alpha)
 {
-    if ((!g_filter_buffer_storage.data[0] && !g_filter_buffer_storage.data[1]) || strength < 0.0f) return;
+    if ((!g_filter_buffer_storage.state.is_blur_enabled && !g_filter_buffer_storage.state.is_distortion_enabled) || strength < 0.0f) return;
     if (strength > 1.0f) strength = 1.0f;
     else if (!(strength > 0.0f)) return;
-    if (!g_filter_buffer_storage.data[1] && alternate_target) return;
+    if (!g_filter_buffer_storage.state.is_distortion_enabled && alternate_target) return;
     real default_source[4];
     real default_destination[4];
     point2f size = { 1.0f, 1.0f };
-    byte *definition = tag != NONE ? g_tag_instances[tag & 0xffff].bytes : NULL;
-    if (tag != NONE && bitmap_index >= 0 && bitmap_index < *(long *)(definition + 0x44))
+    s_bitmap_tag *definition = tag != NONE ? g_tag_instances[tag & 0xffff].group : NULL;
+    if (tag != NONE && bitmap_index >= 0 && bitmap_index < definition->bitmap_count)
     {
-        byte *bitmap = *(byte **)(definition + 0x48) + bitmap_index * 0x74;
-        real w = (real)*(short *)(bitmap + 4);
+        s_bitmap_element *bitmap = &definition->bitmaps[bitmap_index];
+        real w = (real)bitmap->width;
         size.x = 1.0f > w ? 1.0f : w;
-        real h = (real)*(short *)(bitmap + 6);
+        real h = (real)bitmap->height;
         size.y = 1.0f > h ? 1.0f : h;
     }
-    if (alternate_target) surface_select_with_viewport(*(short *)(g_filter_buffer_storage.data + 0x38), 0, false);
+    if (alternate_target) surface_select_with_viewport(g_filter_buffer_storage.state.alternate_target, 0, false);
     else if (screen_target) surface_select_with_viewport(0, 0, false);
-    else surface_select_with_viewport(*(short *)(g_filter_buffer_storage.data + 0x34), 0, false);
+    else surface_select_with_viewport(g_filter_buffer_storage.state.primary_target, 0, false);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
     device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
     device_state_write_cached(D3DRS_SRCBLEND, inverse ? 0x306 : 1);
@@ -2434,7 +2435,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
     if (!simple && !preserve_alpha)
     {
         g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
-        real unclamped_alpha = 1.0f - *(real *)(g_filter_buffer_storage.data + 0x30);
+        real unclamped_alpha = 1.0f - g_filter_buffer_storage.state.initial_fade;
         real alpha;
         if (unclamped_alpha < 0.0f) alpha = 0.0f;
         else
@@ -2449,7 +2450,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
         g_render_pixel_shader_definition.PSConstant0[1] = pack_alpha_and_color3f(strength, color);
         g_render_pixel_shader_definition.PSRGBInputs[1] = 0x8011811;
         g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xcd;
-        unclamped_alpha = 1.0f - *(real *)(g_filter_buffer_storage.data + 0x2c);
+        unclamped_alpha = 1.0f - g_filter_buffer_storage.state.final_fade;
         if (unclamped_alpha < 0.0f) alpha = 0.0f;
         else
         {
@@ -2648,19 +2649,19 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
     real second_angle, real second_scale, bool screen_target)
 {
-    if ((!g_filter_buffer_storage.data[0] && !g_filter_buffer_storage.data[1]) || tag == NONE) return;
-    byte *definition = g_tag_instances[tag & 0xffff].bytes;
+    if ((!g_filter_buffer_storage.state.is_blur_enabled && !g_filter_buffer_storage.state.is_distortion_enabled) || tag == NONE) return;
+    s_bitmap_tag *definition = g_tag_instances[tag & 0xffff].group;
     real width = 1.0f, height = 1.0f;
-    if (*(long *)(definition + 0x44) > 0)
+    if (definition->bitmap_count > 0)
     {
-        byte *bitmap = *(byte **)(definition + 0x48);
-        width = (real)*(short *)(bitmap + 4);
-        height = (real)*(short *)(bitmap + 6);
+        s_bitmap_element *bitmap = definition->bitmaps;
+        width = (real)bitmap->width;
+        height = (real)bitmap->height;
     }
     if (screen_target)
         surface_select_with_viewport(0, 0, false);
     else
-        surface_select_with_viewport(*(short *)(g_filter_buffer_storage.data + 0x34), 0, false);
+        surface_select_with_viewport(g_filter_buffer_storage.state.primary_target, 0, false);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
     device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
     device_state_write_cached(D3DRS_SRCBLEND, 1);
@@ -2806,48 +2807,48 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
         long definition_index = tag & 0xffff;
         for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
         {
-            byte *definition = g_tag_instances[definition_index].bytes;
+            s_bitmap_tag *definition = g_tag_instances[definition_index].group;
             /* The sizes reuse the memory of the parameters to match the original's code. */
             real &height = *(real *)&tag;
             real &width = alpha;
             height = 1.0f;
             width = 1.0f;
-            if (i < *(long *)(definition + 0x44))
+            if (i < definition->bitmap_count)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + i * 0x74;
-                real local_62a74a_2 = (real)*(short *)(bitmap + 4);
+                s_bitmap_element *bitmap = &definition->bitmaps[i];
+                real local_62a74a_2 = (real)bitmap->width;
                 width = 1.0f;
                 if (!(local_62a74a_2 < 1.0f)) width = local_62a74a_2;
-                real raw_height = (real)*(short *)(bitmap + 6);
+                real raw_height = (real)bitmap->height;
                 height = 1.0f;
                 if (!(raw_height < 1.0f)) height = raw_height;
             }
             long count = *(long *)(g_tag_instances[definition_index].bytes + 0x44);
-            byte *selected;
+            s_bitmap_element *selected;
             if (count > 0)
             {
                 short index = (short)((short)i % count);
-                byte *group = g_tag_instances[definition_index].bytes;
+                s_bitmap_tag *group = g_tag_instances[definition_index].group;
                 selected = NULL;
-                if (group && index >= 0 && index < *(long *)(group + 0x44))
-                    selected = *(byte **)(group + 0x48) + index * 0x74;
+                if (group && index >= 0 && index < group->bitmap_count)
+                    selected = &group->bitmaps[index];
             }
-            if (count > 0 && *(short *)(selected + 0xa) == 0)
-                texture_stage_bind_bitmap(0, (s_bitmap_element *)selected, 0.0f);
+            if (count > 0 && selected->type == 0)
+                texture_stage_bind_bitmap(0, selected, 0.0f);
             else
             {
                 long fallback = render_globals_get()->default_bitmap.tag_index;
                 if (fallback != NONE)
                 {
-                    byte *fallback_definition = g_tag_instances[fallback & 0xffff].bytes;
-                    if (fallback_definition && *(long *)(fallback_definition + 0x44) > 0)
+                    s_bitmap_tag *fallback_definition = g_tag_instances[fallback & 0xffff].group;
+                    if (fallback_definition && fallback_definition->bitmap_count > 0)
                     {
-                        byte *bitmap = *(byte **)(fallback_definition + 0x48);
+                        s_bitmap_element *bitmap = fallback_definition->bitmaps;
                         if (bitmap)
                         {
                             g_texture_stage_storage.textures[1][0] = bitmap_get_texture_wait((s_bitmap_view *)bitmap, 0.0f);
-                            long width = *(short *)(bitmap + 4);
-                            long height = *(short *)(bitmap + 6);
+                            long width = bitmap->width;
+                            long height = bitmap->height;
                             g_texture_stage_dimensions.width[0] = width;
                             g_texture_stage_dimensions.height[0] = height;
                         }
@@ -3546,7 +3547,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *sky_color,
     long unknown0, long object, long object_index, byte kind, long sky_index,
     byte const *geometry, bool unknown1, long unknown2, byte const *lighting,
-    long unknown3, s_speed_result const *speed)
+    long unknown3, s_screen_fade_result const *speed)
 {
     if (!camera) camera = (byte const *)view;
     g_render_view_storage.view_context.player_index = player;

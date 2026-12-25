@@ -3,6 +3,7 @@
    anchor. */
 
 #include "base_definitions.h"
+#include "interface_draw_inputs.h"
 #include "camera_storage.h"
 #include "real_math_types.h"
 #include "globals.h"
@@ -13,14 +14,6 @@
 #include "new_hud_anchors.h"
 #include "render_device.h"
 
-struct s_shader_player_values
-{
-	byte field_0[0x28];
-	long bitmap_tag, bitmap_index;
-	color4f color;
-	byte field_40[0x40];
-};
-extern s_shader_player_values g_interface_draw_inputs;
 struct s_filter_vector;
 
 struct s_new_hud_overlay_widget
@@ -69,7 +62,7 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	}
 	if (widget->bitmap_tag_index != NONE)
 	{
-		s_bitmap_sequence_tag_view const *tag = (s_bitmap_sequence_tag_view const *)g_tag_instances[widget->bitmap_tag_index & 0xffff].bytes;
+		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag_index & 0xffff].bytes;
 		if (sequence_index >= 0 && sequence_index < tag->sequence_count)
 		{
 			s_bitmap_sequence const *sequence = &tag->sequences[sequence_index];
@@ -137,6 +130,6 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	grid[8][3] = bottom_coordinate;
 	g_interface_draw_inputs.bitmap_tag = widget->bitmap_tag_index;
 	g_interface_draw_inputs.bitmap_index = selected_bitmap;
-	g_interface_draw_inputs.color = *widget_inputs;
+	g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
 	screen_effect_draw(effect_index, (real const *)widget_inputs, 3, 3, (s_filter_vector const *)grid);
 }

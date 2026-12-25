@@ -107,16 +107,16 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 
 // Shows the second heading while in a party and the first once the machine starts leaving or has no party.
 // @retail 0x24a7bf
-void c_profile_mode_screen::v19()
+void c_profile_mode_screen::on_loaded()
 {
 	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 1, true);
 	long index;
-	if (network_session_manager_session_unready())
+	if (network_session_manager_has_active_party())
 		index = 1;
 	else
 		index = 0;
 	widget_text_show_block_string(0, index, text);
-	c_ui_screen::v19();
+	c_ui_screen::on_loaded();
 }
 
 // Tells whether the row for a new profile has the focus. Without a focused row the last answer stands.
@@ -143,7 +143,7 @@ s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current
 
 // Shows a profile's name, colors and emblem in its item, or the text of the row for a new profile.
 // @retail 0x24a09b
-void c_profile_selection_list_base::v20(c_ui_widget *item, long)
+void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long)
 {
 	long datum_index = ((c_ui_list_entry *)item)->datum_index;
 	if (datum_index != NONE)
@@ -303,7 +303,7 @@ void profile_list_rebuild(void *profile_list)
 	c_ui_list_entry *items = (c_ui_list_entry *)list->get_item_data();
 	long item_count = list->get_item_count();
 	saved_game_list_by_type(list->get_controller_index(), 0, &file_count, file_indices, include_cached);
-	if (!network_session_manager_session_unready())
+	if (!network_session_manager_has_active_party())
 	{
 		long datum_index = record_pool_allocate(list->data);
 		((s_profile_list_datum *)list->data->data)[datum_index & 0xffff].index = NONE;
@@ -350,7 +350,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 		if (datum->index == NONE)
 		{
 			if (profile_list_prompt_new_name((*controller)->controller_index) && !is_edit_mode)
-				window_manager_go_back(v11(), v12());
+				window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 		}
 		else
 		{
@@ -362,7 +362,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					s_screen_parameters actions_parameters;
 					actions_parameters.field_c = 0;
 					profile_edit_begin((*controller)->controller_index, &settings, datum->index);
-					screen_parameters_initialize((s_message *)&actions_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)actions_screen_load_profile);
+					screen_parameters_initialize((s_screen_parameters *)&actions_parameters, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)actions_screen_load_profile);
 					c_ui_screen *screen = actions_parameters.load(&actions_parameters);
 					if (screen)
 					{
@@ -389,7 +389,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 							{
 								s_screen_parameters sign_in_parameters;
 								sign_in_parameters.field_c = 0;
-								screen_parameters_initialize((s_message *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
+								screen_parameters_initialize((s_screen_parameters *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)online_open_account_picker);
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
@@ -397,19 +397,19 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 							{
 								s_screen_parameters sign_in_parameters;
 								sign_in_parameters.field_c = 0;
-								screen_parameters_initialize((s_message *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
+								screen_parameters_initialize((s_screen_parameters *)&sign_in_parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
 						}
 						else
 						{
-							window_manager_go_back(v11(), v12());
+							window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 							return;
 						}
 					}
 					player_slot->sign_in(0);
-					window_manager_go_back(v11(), v12());
+					window_manager_go_back(get_screen_channel(), get_screen_window_slot());
 				}
 			}
 			else
@@ -448,9 +448,9 @@ void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
 }
 
 // @retail 0x24a80d
-void c_profile_select_screen::v25(s_screen_focus *focus)
+void c_profile_select_screen::restore_focus(s_screen_focus *focus)
 {
-	c_ui_screen::v25(focus);
+	c_ui_screen::restore_focus(focus);
 	profile_list_focus_preferred(&profile_choices);
 }
 
@@ -476,9 +476,9 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_key, l
 // Shows the difficulty of the furthest completed map and the next map's name, or the last map at the end.
 // The row for a new profile shows the default texts and no model.
 // @retail 0x24a886
-void c_profile_select_screen::v3()
+void c_profile_select_screen::update_tree()
 {
-	c_ui_widget::v3();
+	c_ui_widget::update_tree();
 	bool is_new_entry = profile_select_is_new_entry();
 	s_profile_list_cached_entry *entry = profile_select_get_current_entry();
 	dword player_appearance[4];
@@ -496,7 +496,7 @@ void c_profile_select_screen::v3()
 		layout.flags = 3;
 	}
 	widget_populate_item_groups(&layout, this, 1);
-	set_child_value6e(6, 3, false);
+	set_child_visible(6, 3, false);
 	c_label_widget_base *text = (c_label_widget_base *)find_child(6, 4, false);
 	if (text)
 	{
@@ -575,7 +575,7 @@ level_text_done:
 		}
 		text->widget_text_set_from_screen(shown_id);
 	}
-	set_child_value6e(8, 6, is_new_entry);
+	set_child_visible(8, 6, is_new_entry);
 	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(7, 0, false), 0, is_new_entry);
 	profile_select_update_model(player_appearance, (c_ui_model_view *)find_child(7, 1, false), 1, is_new_entry);
 }

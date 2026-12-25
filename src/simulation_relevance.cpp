@@ -47,7 +47,7 @@ static inline long simulation_entity_get_object_index(long entity_index)
 		s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, entity_index);
 		if (entity)
 		{
-			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->type]->v7((s_entity *)entity) && entity->object_index != NONE)
+			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->v7((s_simulation_entity *)entity) && entity->object_index != NONE)
 				object_index = entity->object_index;
 		}
 	}
@@ -161,14 +161,6 @@ struct s_update_weight
 	real exact_relevance;
 	real flagged_relevance;
 	real carried_bonus;
-};
-
-/* the parts of the entity that have changed, the time of its last update and the observers */
-struct s_update_state
-{
-	dword flags;
-	long time;
-	s_relevance_observers const *observers;
 };
 
 /* a vehicle with its driver */

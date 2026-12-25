@@ -67,10 +67,10 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request);
 
 /* Opens a vehicle (type 23, see vehicle_seat_request_opening) or a weapon that has just been deployed. */
-bool __stdcall unit_action_play_rise(long unit_index, s_unit_request *request);
+bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *request);
 
 /* Closes a vehicle (type 24, see vehicle_seat_request_closing). */
-bool __stdcall unit_action_play_fall(long unit_index, s_unit_request *request);
+bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request);
 
 bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request);
 
@@ -125,7 +125,7 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long type);
 /* Ejects a rider (type 32). */
 bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *request);
 
-/* Ejects the rider with the stored push flag and forces a hard landing for a biped. Outside game mode 4, a
+/* Ejects the rider with the stored death request and forces a hard landing for a biped. Outside game mode 4, a
    player cannot enter a vehicle again for two seconds. */
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long type);
 
@@ -219,9 +219,9 @@ void __stdcall unit_action_jump_preparation_finished(long unit_index, long type)
 
 /* Holds a unit in one of two animations for a time (type 49). actor_initialize_parent requests this after
    revival. */
-bool __stdcall unit_action_ledge_hoist(long unit_index, s_unit_request *request);
+bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request);
 
-bool __stdcall unit_action_ledge_hoist_update(long unit_index, long type);
+bool __stdcall unit_action_revival_hold_update(long unit_index, long type);
 bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *request);
 
 /* Waits until the vehicle is open, plays the spawn animation, and when its time is up spawns the squad

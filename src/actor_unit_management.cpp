@@ -3,6 +3,7 @@
    actors are made for units and swarms, taken apart again, and told to forget props, objects and places that
    are gone. */
 
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
@@ -723,9 +724,9 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 	long resolved_squad = squad_index;
 	long const *unit_reference = &unit_index;
 	bool const *flag_reference = &flag;
-	byte *squad = NULL;
+	s_squad_datum *squad = NULL;
 	if (squad_index != NONE)
-		squad = g_squads->data + (squad_index & 0xffff) * 0x98;
+		squad = (s_squad_datum *)(g_squads->data + (squad_index & 0xffff) * 0x98);
 	if (*unit_reference != NONE && entry_index != NONE)
 	{
 		actor_index = actor_create(entry_index);
@@ -745,9 +746,9 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 			short entry_team = 0;
 			if (resolved_squad != NONE)
 			{
-				byte *entry = g_scenario->squad_data + (resolved_squad & 0xffff) * 0x74;
+				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data + ((resolved_squad & 0xffff)) * 0x74);
 				if (entry)
-					entry_team = *(short *)(entry + 0x24);
+					entry_team = entry->team;
 			}
 			short unit_team;
 			if (entry_team != 0)
@@ -756,8 +757,8 @@ long __stdcall actor_initialize_unit_controller(long entry_index, long squad_ind
 				actor_assign_allegiance(actor_index, unit_team);
 			else
 				actor_assign_allegiance(actor_index, g_actor_default_team_table[actor->behavior_class]);
-			if (squad && !squad[0x76] && actor->team != 0)
-				squad[0x76] = (byte)actor->team;
+			if (squad && !squad->team_byte && actor->team != 0)
+				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *flag_reference ? 0 : 3;
 			actor_refresh_movement_state(actor_index);
 			if (actor->object_location.cluster_index == NONE)
@@ -781,9 +782,9 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 	long const *unit_reference = &unit_index;
 	long const *swarm_reference = &swarm_index;
 	bool const *flag_reference = &flag;
-	byte *squad = NULL;
+	s_squad_datum *squad = NULL;
 	if (squad_index != NONE)
-		squad = g_squads->data + (squad_index & 0xffff) * 0x98;
+		squad = (s_squad_datum *)(g_squads->data + (squad_index & 0xffff) * 0x98);
 	if ((*unit_reference != NONE || *swarm_reference != NONE) && entry_index != NONE)
 	{
 		actor_index = actor_create(entry_index);
@@ -806,9 +807,9 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 			short entry_team = 0;
 			if (squad_index != NONE)
 			{
-				byte *entry = g_scenario->squad_data + (squad_index & 0xffff) * 0x74;
+				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data + ((squad_index & 0xffff)) * 0x74);
 				if (entry)
-					entry_team = *(short *)(entry + 0x24);
+					entry_team = entry->team;
 			}
 			short unit_team;
 			if (entry_team != 0)
@@ -817,8 +818,8 @@ long __stdcall actor_create_with_swarm_support(long entry_index, long squad_inde
 				actor_assign_allegiance(actor_index, unit_team);
 			else
 				actor_assign_allegiance(actor_index, g_actor_default_team_table[actor->behavior_class]);
-			if (squad && !squad[0x76] && actor->team != 0)
-				squad[0x76] = (byte)actor->team;
+			if (squad && !squad->team_byte && actor->team != 0)
+				squad->team_byte = (byte)actor->team;
 			actor->activity_mode = *flag_reference ? 0 : 3;
 			actor_refresh_movement_state(actor_index);
 			if (actor->object_location.cluster_index == NONE)

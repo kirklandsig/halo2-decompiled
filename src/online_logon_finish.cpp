@@ -34,7 +34,7 @@ extern s_online_service g_online_logon_service_table[k_online_service_count];
 /* the three files that a logon downloads, each starting with a request: the network configuration, the
    matchmaking playlists and the message of the day */
 struct s_online_file;
-struct s_game_variant_globals;
+struct s_matchmaking_hopper_request;
 extern s_pending_message_header g_online_daily_message_request;
 
 void online_mutelists_refresh(XONLINE_USER *users);

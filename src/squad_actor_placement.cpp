@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Creates one actor of a squad at one of the squad's starting locations or at a vehicle.
 
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_markers.h"
@@ -9,20 +10,6 @@
 #include "quaternion_and_segment_math.h"
 #include "object_memory_and_update.h"
 #include "actor_lifecycle.h"
-
-// A starting location of a squad in the scenario. character_type_index is an entry of the scenario's list of
-// characters, or NONE for the squad's own.
-struct s_squad_starting_location
-{
-    long location_name;
-    point3f position;
-    short output_index;
-    byte field_12[2];
-    vector2f facing;
-    byte spawn_flags[4];
-    short character_type_index;
-    byte field_22[0x64 - 0x22];
-};
 
 // Creates the actor of a starting location and returns it, or NONE. When vehicle_index names an object with
 // the marker 0x700061d, the actor starts at that marker and faces along it. The character is the location's
@@ -33,14 +20,14 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
     long result = NONE;
     if (location_index != NONE)
     {
-        byte *squad_definition = g_scenario->squad_data + (word)squad_index * 0x74;
-        s_squad_starting_location *location = (s_squad_starting_location *)(*(byte **)(squad_definition + 0x4c) + location_index * 0x64);
+        s_squad_placement_definition *squad_definition = &g_scenario->squads[(word)squad_index];
+        s_squad_starting_location *location = &squad_definition->entries[location_index];
         word location_character_type = location->character_type_index;
         short character_type;
         if ((short)location_character_type != NONE)
             character_type = (short)location_character_type;
         else
-            character_type = *(short *)(squad_definition + 0x36);
+            character_type = squad_definition->character_type_index;
         if (character_type >= 0 && character_type < g_scenario->character_count)
         {
             long *character_entry = (long *)(g_scenario->characters + character_type * 8);
@@ -52,8 +39,8 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
                 if (vehicle_index != NONE && object_find_markers(vehicle_index, 0x700061d, &marker, 1, false) > 0)
                 {
                     vehicle_location = *location;
-                    vehicle_location.position = marker.matrix.position;
-                    vehicle_location.output_index = NONE;
+                    vehicle_location.position.point = marker.matrix.position;
+                    vehicle_location.position.output_index = NONE;
                     vector3f_get_yaw_and_pitch(&vehicle_location.facing, &marker.matrix.forward);
                     placement = &vehicle_location;
                 }

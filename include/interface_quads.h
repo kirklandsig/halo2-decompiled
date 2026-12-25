@@ -13,7 +13,8 @@ struct box2f;
    layout 1 or the right half of the other layout gets a second divider. */
 void __fastcall split_screen_draw_dividers(void);
 
-/* Place the bitmap's registration point at screen_position and rotate about it by angle in radians. */
+/* Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
+   The four corners run clockwise from the top left. */
 void __fastcall bitmap_draw_about_origin(
 	byte const *bitmap, s_bitmap_screen_position const *screen_position, box2f const *bounds, real scale,
 	real angle, real alpha);

@@ -111,7 +111,7 @@ than 0.
 - `0xe5670` returns the mode, zero-extended. Its one caller, `0xd1850`,
   compares it with 2 ([surface colour queries](surface_colour_queries.md)).
 - `0xe5980` gives the mode a biped returns to: 3 when `flags_10a` (`+0x10a`)
-  has bit 2, else 2 when its definition's `+0x264` has bit 4 (`s_dc_tag::is_flying`
+  has bit 2, else 2 when its definition's `+0x264` has bit 4 (`s_biped_callback_definition::is_flying`
   in `src/biped_object_callbacks.cpp`, which the matched `0xdc4c0` also tests), else 1.
 - `0xe5930` sets that mode. For 1 it calls `0x1e54d0` itself; for 2 it jumps to
   `0xe5750` (`0xe5948`), and for 3 it calls `0xe5790`. It is the only caller of

@@ -43,8 +43,8 @@ s_simulation_distribution_dispatchers *g_simulation_distribution;
 s_flagged *g_simulation_distributed_views;
 s_flagged *g_simulation_views;
 void *g_link_connections;
-void *g_network_reliable_streams;
-void *g_network_unreliable_streams;
+void *g_network_acknowledgement_streams;
+void *g_network_message_streams;
 void *g_network_heap_memory;
 long g_link_connection_capacity;
 long g_simulation_view_capacity;
@@ -65,7 +65,7 @@ void network_memory_dispose(void)
 #if GAME_BUILD
 		// Virtual calls in the PC game need the tables of the event dispatcher and entity table.
 		new (&g_simulation_distribution->event_dispatcher_vtable) c_simulation_event_dispatcher();
-		new (&g_simulation_distribution->entity_table_vtable) c_entry_table();
+		new (&g_simulation_distribution->entity_table_vtable) c_simulation_entity_database();
 #else
 		g_simulation_distribution->event_dispatcher_vtable = g_simulation_event_dispatcher_stub_table;
 		g_simulation_distribution->entity_table_vtable = g_simulation_entity_stub_table;
@@ -86,13 +86,13 @@ void network_memory_dispose(void)
 	{
 		g_link_connections = 0;
 	}
-	if (g_network_reliable_streams)
+	if (g_network_acknowledgement_streams)
 	{
-		g_network_reliable_streams = 0;
+		g_network_acknowledgement_streams = 0;
 	}
-	if (g_network_unreliable_streams)
+	if (g_network_message_streams)
 	{
-		g_network_unreliable_streams = 0;
+		g_network_message_streams = 0;
 	}
 	if (g_network_heap.allocator)
 	{

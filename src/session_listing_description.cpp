@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include "bitstream.h"
-#include "session_searches.h"
+#include "session_listings.h"
 #include <string.h>
 #include "network_session_browser_summary.h"
 #include "network_message_types.h"
@@ -11,7 +11,7 @@
 // The reply size includes a partial final byte. Zero tells session_listing_update_probe_reply
 // to omit the description when the summary is unavailable or does not fit in the buffer.
 // @retail 0x738f0
-long c_helper_update::v5(long buffer_size, void *buffer)
+long c_party_listing::write_probe_reply(long buffer_size, void *buffer)
 {
 	long bytes_written = 0;
 	s_bitstream stream;

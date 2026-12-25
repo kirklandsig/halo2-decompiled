@@ -63,11 +63,11 @@ enum
 };
 
 struct s_tag_instance;
-struct s_structure_bsp_globals;
+struct s_lightmap_tag_view;
 struct s_match_globals;
 struct s_palette_source_globals;
 s_tag_instance *g_tag_instances;                   /* the table of loaded tags */
-s_structure_bsp_globals *g_level_baked_lighting;          /* the level's structure, for its light map */
+s_lightmap_tag_view *g_level_baked_lighting;          /* the level's structure, for its light map */
 s_match_globals *g_loaded_level_section;                  /* the level's structure */
 s_palette_source_globals *g_scenario;         /* the level itself */
 unsigned char *g_render_globals_definition;                    /* the globals' bitmaps */

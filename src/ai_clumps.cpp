@@ -433,7 +433,7 @@ struct s_clump_prop_object
 {
 	byte unknown000[0x10a];
 	word unknown10a_0 : 2;
-	word is_body_depleted : 1;
+	word body_depleted : 1;
 	word unknown10a_3 : 13;
 };
 
@@ -536,7 +536,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 
 	if (!prop->was_search_result_announced)
 	{
-		if (TEST_FIELD_BIT(((s_clump_prop_object_header *)g_object_headers->data)[prop->object_index & 0xffff].object->is_body_depleted))
+		if (TEST_FIELD_BIT(((s_clump_prop_object_header *)g_object_headers->data)[prop->object_index & 0xffff].object->body_depleted))
 			result = false;
 		else if (clump_index != NONE)
 		{

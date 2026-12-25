@@ -2,6 +2,7 @@
 /* The scenario supplies placements and palettes for each object type. Map loading creates persistent
    objects, and BSP switches hide, restore or replace objects as sections change. */
 
+#include "object_placement_data.h"
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
 #include "globals.h"
@@ -86,27 +87,6 @@ struct s_scenario_palette_entry
 	byte unknown08[0x28 - 0x8];
 };
 
-/* Scenario values override the defaults supplied by object_placement_set_defaults. */
-struct s_object_placement_data
-{
-	byte unknown00[4];
-	long unique_id;
-	long origin_bsp_type_source;
-	long model_choice_id;
-	long scenario_index;
-	char bsp_policy;
-	byte unknown15[3];
-	dword flags;
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	byte unknown40[0x58 - 0x40];
-	real scale;
-	byte unknown5c[0x74 - 0x5c];
-	long tint_mask;
-	color3f tint_colors[4];
-};
-
 struct s_placement_object
 {
 	long tag_index;
@@ -157,7 +137,7 @@ struct s_object_placement_globals
 long g_object_placement_limit_table[k_object_type_count] = { 0x80, 0x100, 0x80, 0x100, 0, 0, 0x7d0, 0x190, 0x64, 0x1f4, 0x100, 0x400, 0x80 };
 
 #define OBJECT_TYPE_PLACEMENT(type) ((s_object_type_placement_view *)g_object_type_definition_table[type])
-struct s_object_list;
+struct s_object_globals;
 
 #define SCENARIO_BLOCK(offset) ((s_scenario_block *)((byte *)g_scenario + (offset)))
 
@@ -668,11 +648,11 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 			vector3f const *const &kept = rotation;
 
 			angles_get_forward_and_up(kept, &data->forward, &data->up);
-			data->bsp_policy = (char)object_placement_get_bsp_policy(datum);
+			data->signed_bsp_policy = (char)object_placement_get_bsp_policy(datum);
 			result = true;
 			if (((1 << type) & 0x847) && (word)definition->scenario_datum_size >= 0x4c)
 			{
-				data->model_choice_id = datum->model_choice_id;
+				data->model_variant_override = datum->model_choice_id;
 				data->tint_mask = datum->tint_mask;
 				for (long i = 0; i < 4; i++)
 					unpack_color3f(datum->tint_colors[i], &data->tint_colors[i]);

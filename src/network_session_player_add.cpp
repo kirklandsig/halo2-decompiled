@@ -44,7 +44,7 @@ bool __stdcall network_session_handle_player_add(c_network_game_session *session
 	{
 		long channel_index = network_observer_find_channel(session->observer, session->owner_index, remote_index);
 		long member_index = network_session_find_member_by_channel(session, channel_index);
-		if (member_index != NONE && member_index != session->current_member)
+		if (member_index != NONE && member_index != session->local_member_index)
 		{
 			const s_network_message_player_add *message = (const s_network_message_player_add *)data;
 			const dword *identity = message->identity;

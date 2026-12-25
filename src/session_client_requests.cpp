@@ -34,14 +34,14 @@ struct s_session_summary
 	long machine_times[16];
 	long player_count;
 	XUID player_users[16];
-	long player_values248[16];
-	long player_values288[16];
-	long player_machines[16];
+	long hopper_levels[16];
+	long hopper_ratings[16];
+	long machine_indices[16];
 
 	bool remove_machine(s_session_id *id);
 };
 
-struct s_surface_description;
+struct s_matchmaking_hopper;
 struct s_session_join_request;
 
 /* The wait for a missing player uses the same network clock, in milliseconds, as the roster. */
@@ -58,7 +58,7 @@ static inline long network_session_time_since(long time)
 void __stdcall session_client_update_requests(void *object)
 {
  c_session_client *client = (c_session_client *)object;
- s_session_summary *summary = (s_session_summary *)session_get_data_4a00(client->session);
+ s_session_summary *summary = (s_session_summary *)session_get_roster_summary(client->session);
  if (!client->session->is_session_host())
  {
   session_client_answer_all_requests(client, 3);
@@ -109,7 +109,7 @@ void __stdcall session_client_update_requests(void *object)
      The copy keeps machine indices stable as the published roster changes. */
   s_session_summary current = *summary;
   session = client->session;
-  long host = session->current_member;
+  long host = session->local_member_index;
   for (long machine = 0; machine < current.machine_count; machine++)
   {
    if (memcmp(&session->members[host].id, &current.machine_ids[machine], sizeof(s_session_id)))
@@ -118,7 +118,7 @@ void __stdcall session_client_update_requests(void *object)
     {
      for (long player = 0; player < current.player_count; player++)
      {
-      if (current.player_machines[player] == machine &&
+      if (current.machine_indices[player] == machine &&
        network_session_find_player(client->session, (const dword *)&current.player_users[player]) == NONE)
       {
        session_client_remove_machine(client, &current.machine_ids[machine]);
@@ -131,7 +131,7 @@ void __stdcall session_client_update_requests(void *object)
  }
  if (client->mode != 2) return;
  session = client->session;
- s_surface_description *variant = matchmaking_hopper_get(session->get_value_49c8());
+ s_matchmaking_hopper *variant = matchmaking_hopper_get(session->get_hopper_index());
  while (client->request_count > 0)
  {
   /* A reserved slot counts as occupied even before its player joins. */
@@ -146,7 +146,7 @@ void __stdcall session_client_update_requests(void *object)
   if (session->max_player_count - session->player_count - pending <= 0) break;
   request = client->requests;
   s_session_request *best = 0;
-  summary = (s_session_summary *)session_get_data_4a00(session);
+  summary = (s_session_summary *)session_get_roster_summary(session);
   /* Each admission can change which party sizes fit or can fill a missing team.
      Both masks use bit zero for a party of one. */
   byte ratings[0x364];

@@ -1,5 +1,5 @@
-#ifndef OBJECT_TYPES_21_1_H
-#define OBJECT_TYPES_21_1_H
+#ifndef UNIT_PLAYER_AND_SURFACE_ENTITIES_H
+#define UNIT_PLAYER_AND_SURFACE_ENTITIES_H
 
 /* How units, multiplayer players and groups of breakable surfaces are kept the same on all machines of a
    network game: one definition class for each, and the records they read and write. The base class of the
@@ -31,16 +31,6 @@ struct s_unit_entity_data
 {
 	byte unknown00[0x94];
 	long identifier;
-};
-
-/* the entity of a unit; object_index is NONE while the unit does not exist on this machine */
-struct s_unit_entity
-{
-	long entity_index;
-	byte unknown04[4];
-	long object_index;
-	byte unknown0c[0x10];
-	s_unit_entity_data *data;
 };
 
 /* a player's colors and emblem, copied as four longs */
@@ -104,7 +94,7 @@ public:
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
 	virtual bool v16(long first_state, long second_state, long unused);
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
-	virtual void v21(s_entity *entity);
+	virtual void v21(s_simulation_entity *entity);
 	virtual void v26(long index, long b, s_entity_state *state);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual bool v28(long index);

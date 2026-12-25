@@ -5,11 +5,11 @@
 
 #include "base_definitions.h"
 
-class c_helper_a;
+class c_session_listing;
 struct s_session_id;
 
 /* Gives the session the id of its online listing, or none, when it has changed. */
-void __fastcall session_listing_store_id(c_helper_a *helper);
+void __fastcall session_listing_store_id(c_session_listing *helper);
 
 /* Creates the id of a new online round, if signed in; false if it could not. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
@@ -23,12 +23,12 @@ long __stdcall online_round_get_status(long a, long b);
    round when they carry the same game_round_id. */
 void __fastcall online_round_begin(
 	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
-	bool free_for_all);
+	bool teams_enabled);
 
 /* Only returns a value for the current user while the cached statistics are in state 3. Marking them stale
    hides them until the next successful read. player indexes the hopper and group_index selects the
    local user. */
-bool __fastcall matchmaking_statistics_get_value(long player, long group_index, long field, long *value);
+bool __fastcall matchmaking_statistics_get_value(long hopper_index, long local_user_index, long field, long *value);
 
 /* Reads up to four hoppers per user plus cached player settings. */
 void __fastcall matchmaking_statistics_update(void);

@@ -11,7 +11,7 @@ struct s_game_engine_data;
 union point3f;
 
 /* Tells whether a ball that nobody carries is more than half a world unit away from its home marker. */
-bool __fastcall team_ball_away_from_home(long team);
+bool __fastcall ball_is_away_from_home(long ball_index);
 
 /* A callback that does nothing. */
 void __stdcall callback_ignore_argument(dword value);

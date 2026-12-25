@@ -30,8 +30,8 @@ void __fastcall vehicle_set_fixed_motion(long vehicle_index, bool set);
 
 /* Types 0, 1, 4 and 6 cast a downward ray at most once per tick. */
 void __fastcall vehicle_get_ground_location(
-	long vehicle_index, long *location, long *unknown3c0, point3f *point, long *unknown3c8,
-	long *unknown3cc);
+	long vehicle_index, long *location, long *sector_index, point3f *point, long *object_index,
+	long *node_index);
 
 /* Whether the vehicle can be moved together with a player: any but a type 6 vehicle, which does not drive. */
 bool __fastcall vehicle_can_relocate_with_player(long vehicle_index);

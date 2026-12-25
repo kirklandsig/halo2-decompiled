@@ -45,8 +45,8 @@ s_unit_request_definition g_unit_request_drop_weapon = UNIT_REQUEST_DEFINITION(u
 s_unit_request_definition g_unit_request_pickup_weapon = UNIT_REQUEST_DEFINITION(unit_action_pickup_weapon, 0, 0, 0);
 s_unit_request_definition g_unit_request_trade_weapons = UNIT_REQUEST_DEFINITION(unit_action_trade_weapons, 0, 0, 0);
 s_unit_request_definition g_unit_request_throw_grenade = UNIT_REQUEST_DEFINITION(unit_grenade_begin_throw, unit_action_throw_grenade_update, 0, unit_action_throw_grenade_interrupted);
-s_unit_request_definition g_unit_request_play_rise = UNIT_REQUEST_DEFINITION(unit_action_play_rise, 0, 0, 0);
-s_unit_request_definition g_unit_request_play_fall = UNIT_REQUEST_DEFINITION(unit_action_play_fall, 0, 0, 0);
+s_unit_request_definition g_unit_request_open = UNIT_REQUEST_DEFINITION(unit_action_begin_opening, 0, 0, 0);
+s_unit_request_definition g_unit_request_close = UNIT_REQUEST_DEFINITION(unit_action_begin_closing, 0, 0, 0);
 s_unit_request_definition g_unit_request_play_impulse = UNIT_REQUEST_DEFINITION(unit_action_play_impulse, 0, 0, 0);
 s_unit_request_definition g_unit_request_melee = UNIT_REQUEST_DEFINITION(unit_action_melee, 0, 0, 0);
 s_unit_request_definition g_unit_request_melee_attack = UNIT_REQUEST_DEFINITION(unit_action_melee_attack, unit_action_melee_attack_update, 0, unit_action_melee_attack_interrupted);
@@ -71,7 +71,7 @@ s_unit_request_definition g_unit_request_perch_pose = UNIT_REQUEST_DEFINITION(un
 s_unit_request_definition g_unit_request_leap_from_pose = UNIT_REQUEST_DEFINITION(unit_action_leap_from_pose, 0, unit_action_leap_on_exit, 0);
 s_unit_request_definition g_unit_request_land = UNIT_REQUEST_DEFINITION(unit_action_land, 0, unit_action_restore_walking_after_flight, 0);
 s_unit_request_definition g_unit_request_prepare_jump = UNIT_REQUEST_DEFINITION(unit_action_prepare_jump, 0, unit_action_jump_preparation_finished, 0);
-s_unit_request_definition g_unit_request_ledge_hoist = UNIT_REQUEST_DEFINITION(unit_action_ledge_hoist, unit_action_ledge_hoist_update, 0, 0);
+s_unit_request_definition g_unit_request_revival_hold = UNIT_REQUEST_DEFINITION(unit_action_revival_hold, unit_action_revival_hold_update, 0, 0);
 s_unit_request_definition g_unit_request_squad_spawn = UNIT_REQUEST_DEFINITION(unit_action_begin_squad_spawn, unit_action_squad_spawn_update, 0, 0);
 s_unit_request_definition g_unit_request_flinch = UNIT_REQUEST_DEFINITION(unit_action_start_flinch, unit_action_resolve_weapon_loss, 0, 0);
 s_unit_request_definition g_unit_request_melee_flurry = UNIT_REQUEST_DEFINITION(unit_action_melee_flurry, 0, 0, 0);
@@ -84,12 +84,12 @@ s_unit_request_definition *g_unit_request_definition_table[60] =
 	&g_unit_request_weapon_reload, &g_unit_request_weapon_reload, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation,
 	&g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_switch, &g_unit_request_drop_weapon, &g_unit_request_weapon_reload, &g_unit_request_weapon_reload,
 	&g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation,
-	&g_unit_request_weapon_switch, &g_unit_request_drop_weapon, &g_unit_request_pickup_weapon, &g_unit_request_trade_weapons, &g_unit_request_throw_grenade, &g_unit_request_play_rise,
-	&g_unit_request_play_fall, &g_unit_request_play_impulse, &g_unit_request_melee, &g_unit_request_melee_attack, &g_unit_request_vehicle_entry, &g_unit_request_vehicle_exit,
+	&g_unit_request_weapon_switch, &g_unit_request_drop_weapon, &g_unit_request_pickup_weapon, &g_unit_request_trade_weapons, &g_unit_request_throw_grenade, &g_unit_request_open,
+	&g_unit_request_close, &g_unit_request_play_impulse, &g_unit_request_melee, &g_unit_request_melee_attack, &g_unit_request_vehicle_entry, &g_unit_request_vehicle_exit,
 	&g_unit_request_vehicle_exit_immediate, &g_unit_request_vehicle_board, &g_unit_request_vehicle_ejection, &g_unit_request_vehicle_flip, &g_unit_request_enter_vertical, &g_unit_request_exit_vertical,
 	&g_unit_request_take_cover, &g_unit_request_peek_from_cover, &g_unit_request_play_named_pose, &g_unit_request_exit_pose, &g_unit_request_resume_flight, &g_unit_request_smash_obstacle,
 	&g_unit_request_vault_obstacle, &g_unit_request_climb_obstacle, &g_unit_request_takeoff, &g_unit_request_perch_pose, &g_unit_request_leap_from_pose, &g_unit_request_land,
-	&g_unit_request_prepare_jump, &g_unit_request_ledge_hoist, &g_unit_request_squad_spawn, &g_unit_request_flinch, &g_unit_request_melee_flurry, &g_unit_request_plant_weapon,
+	&g_unit_request_prepare_jump, &g_unit_request_revival_hold, &g_unit_request_squad_spawn, &g_unit_request_flinch, &g_unit_request_melee_flurry, &g_unit_request_plant_weapon,
 	&g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation, &g_unit_request_weapon_animation
 };
 

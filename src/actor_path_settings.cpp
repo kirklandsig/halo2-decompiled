@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The character, squad, command script and vehicle determine which routes an actor may take. */
 
+#include "scenario_squads.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
@@ -38,28 +39,13 @@ struct s_path_movement_properties
 
 /* A squad's order can supply path masks directly or through its style. */
 
-struct s_scenario_order_path_masks
+inline s_scenario_order *path_scenario_order_get(short order_index)
 {
-	byte unknown00[0x6c];
-	long mask_count;
-	long *masks;
-	byte unknown74[0x7c - 0x74];
-};
-
-struct s_path_scenario_view
-{
-	byte unknown000[0x240];
-	long order_count;
-	s_scenario_order_path_masks *orders;
-};
-
-inline s_scenario_order_path_masks *scenario_order_get_path_masks(short order_index)
-{
-	s_scenario_order_path_masks *result = NULL;
+	s_scenario_order *result = NULL;
 
 	if (order_index != NONE)
 	{
-		result = &((s_path_scenario_view *)g_scenario)->orders[order_index];
+		result = &g_scenario->orders[order_index];
 	}
 	else
 	{
@@ -110,7 +96,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	{
 		s_squad_style_view *squad = &((s_squad_style_view *)g_squads->data)[actor->squad_index & 0xffff];
 		/* The volatile read matches the original's code. */
-		s_scenario_order_path_masks *order = scenario_order_get_path_masks(*(short const volatile *)&squad->order_index);
+		s_scenario_order *order = path_scenario_order_get(*(short const volatile *)&squad->order_index);
 
 		if (order)
 		{

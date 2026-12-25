@@ -4,6 +4,7 @@
 #ifndef NETWORK_MESSAGE_TYPES_H
 #define NETWORK_MESSAGE_TYPES_H
 
+#include "player_action.h"
 #include "base_definitions.h"
 #include "bitstream.h"
 
@@ -114,24 +115,10 @@ void network_message_types_register_synchronous(c_network_message_type_table *co
 void network_message_types_register_game_results(c_network_message_type_table *collection);
 void network_message_types_register_test(c_network_message_type_table *collection);
 
-/* The destination tells the party which session to join. It starts at offset 0x558 in
-   a parameter request and 0x1488 in an update. Both use the same destination codec. */
-struct s_parameters_part
-{
-	long uses_local_key;
-	byte session_id[8];
-	byte session_key[16];
-	byte host_address[36];
-	long network_mode;
-};
+struct s_session_join_destination;
 
-void session_destination_encode(s_parameters_part *part, s_bitstream *stream);
-bool session_destination_decode(s_bitstream *stream, s_parameters_part *part);
-
-struct s_player_action
-{
-	byte unknown00[0x5c];
-};
+void session_destination_encode(s_session_join_destination *part, s_bitstream *stream);
+bool session_destination_decode(s_bitstream *stream, s_session_join_destination *part);
 
 struct s_session_id;
 

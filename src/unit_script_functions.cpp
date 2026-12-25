@@ -58,7 +58,7 @@ struct s_scripted_unit
 		struct
 		{
 			word : 2;
-			word is_body_depleted : 1;
+			word body_depleted : 1;
 			word : 13;
 		};
 	};
@@ -80,8 +80,8 @@ struct s_scripted_unit
 	byte unknown138[0x1fc - 0x138];
 	short parent_seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
-	char weapon_index_a;
-	char weapon_index_b;
+	char current_weapon_index;
+	char secondary_weapon_index;
 	byte unknown214[0x218 - 0x214];
 	long weapon_object_indices[4];
 	byte unknown228[0x2b8 - 0x228];
@@ -111,11 +111,11 @@ struct s_unit_current_animation_view
 };
 
 /* the unit's actions, at the offset that the unit holds at +0x346; the bit is that of request type 0x32 */
-struct s_unit_surprise_action_view
+struct s_unit_squad_spawn_view
 {
 	byte unknown0[8];
 	dword : 18;
-	dword is_surprised : 1;
+	dword is_spawning_squad : 1;
 	dword : 13;
 };
 
@@ -136,7 +136,7 @@ inline void object_set_maximum_vitality(long object_index, real maximum_body_vit
 	if (object_index != NONE)
 	{
 		s_scripted_unit *object = scripted_unit_get(object_index);
-		if (!TEST_FIELD_BIT(object->is_body_depleted))
+		if (!TEST_FIELD_BIT(object->body_depleted))
 		{
 			object->maximum_body_vitality = maximum_body_vitality;
 			object->maximum_shield_vitality = maximum_shield_vitality;
@@ -169,7 +169,7 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	if (object_index != NONE)
 	{
 		s_scripted_unit *object = scripted_unit_get(object_index);
-		if (!TEST_FIELD_BIT(object->is_body_depleted))
+		if (!TEST_FIELD_BIT(object->body_depleted))
 		{
 			real shield;
 
@@ -220,14 +220,14 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 	{
 		s_record_pool *globals = g_object_headers;
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
-		short weapon_index = unit->weapon_index_a;
+		short weapon_index = unit->current_weapon_index;
 		if (weapon_index != NONE)
 		{
 			long weapon_object_index = unit->weapon_object_indices[weapon_index];
 			if (weapon_object_index != NONE && ((s_scripted_unit_header *)globals->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
 				result = true;
 		}
-		weapon_index = unit->weapon_index_b;
+		weapon_index = unit->secondary_weapon_index;
 		if (weapon_index != NONE)
 		{
 			long weapon_object_index = unit->weapon_object_indices[weapon_index];
@@ -332,21 +332,21 @@ void unit_set_camouflage_over_time(long unit_index, bool flag, real seconds)
 	}
 }
 
-// Asks the unit to play the animation that brings it out of its parked pose.
+// Requests the opening animation.
 // @retail 0x11a8c0
-void unit_play_unparking_animation(long unit_index)
+void unit_open(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
 	request.type = 0x17;
-	request.playback_options.animation_variant = false;
+	request.playback_options.finish_immediately = false;
 	request.playback_options.should_hold_animation = false;
 	unit_request_dispatch(unit_index, &request);
 }
 
-// Asks the unit to play the animation that takes it into its parked pose.
+// Requests the closing animation.
 // @retail 0x11a910
-void unit_play_parking_animation(long unit_index)
+void unit_close(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
@@ -357,14 +357,14 @@ void unit_play_parking_animation(long unit_index)
 // Tells whether a living unit is performing request type 0x32, the animation during which it spawns a squad
 // (unit_action_begin_squad_spawn).
 // @retail 0x11a960
-bool unit_is_surprised(long unit_index)
+bool unit_is_spawning_squad(long unit_index)
 {
 	bool result = false;
 	if (unit_index != NONE)
 	{
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
-		if (!TEST_FIELD_BIT(unit->is_body_depleted))
-			result = ((s_unit_surprise_action_view *)((byte *)unit + unit->actions_offset))->is_surprised;
+		if (!TEST_FIELD_BIT(unit->body_depleted))
+			result = ((s_unit_squad_spawn_view *)((byte *)unit + unit->actions_offset))->is_spawning_squad;
 	}
 	return result;
 }
@@ -372,7 +372,7 @@ bool unit_is_surprised(long unit_index)
 // Fades the unit's aiming from its second pose to its first, in which an actor may fire. There are 30 ticks
 // to a second here.
 // @retail 0x11aac0
-void unit_aim_blend_to_first_screen(long unit_index, short ticks)
+void unit_aim_raise_weapon(long unit_index, short ticks)
 {
 	if (unit_index != NONE)
 	{
@@ -384,7 +384,7 @@ void unit_aim_blend_to_first_screen(long unit_index, short ticks)
 // Fades the unit's aiming from its first pose to its second, in which an actor does not fire. There are 30
 // ticks to a second here.
 // @retail 0x11ab10
-void unit_aim_blend_to_second_screen(long unit_index, short ticks)
+void unit_aim_lower_weapon(long unit_index, short ticks)
 {
 	if (unit_index != NONE)
 	{
@@ -505,7 +505,7 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 	if (unit_index != NONE && vehicle_index != NONE && label)
 	{
 		s_scripted_unit *unit = scripted_unit_get(unit_index);
-		if (!TEST_FIELD_BIT(unit->is_body_depleted))
+		if (!TEST_FIELD_BIT(unit->body_depleted))
 		{
 			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 				unit_request_by_type(unit_index, 0x1e);
@@ -579,19 +579,19 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 			else if (mode == 1)
 			{
 				request.type = 0x20;
-				request.vehicle_ejection.animation_variant = false;
+				request.vehicle_ejection.request_death = false;
 				unit_request_dispatch(unit_index, &request);
 			}
 			else if (mode == 2)
 			{
 				request.type = 0x20;
-				request.vehicle_ejection.animation_variant = true;
+				request.vehicle_ejection.request_death = true;
 				unit_request_dispatch(unit_index, &request);
 			}
 			else if (mode == 3)
 			{
 				request.type = 0x1d;
-				request.dismount.animation_variant = true;
+				request.dismount.hurried = true;
 				unit_request_dispatch(unit_index, &request);
 			}
 		}
@@ -605,7 +605,7 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
 {
 	long result = 0;
-	if (vehicle_index != NONE && !TEST_FIELD_BIT(scripted_unit_get(vehicle_index)->is_body_depleted))
+	if (vehicle_index != NONE && !TEST_FIELD_BIT(scripted_unit_get(vehicle_index)->body_depleted))
 	{
 		s_object_seat seats[64];
 		long seat_count = unit_collect_filtered_seats(vehicle_index, filter_range, 4, 2, seats, 64);
@@ -748,9 +748,6 @@ struct s_object_globals_animation_flag_view
 	bool should_hold_animation_end;
 };
 
-/* At the unit's offset stored at +0x33e, attached means the base animation releases at its end.
-   unit_animation_play_from_graph sets it for base playback. Only attached_object_index identifies
-   an attachment. */
 struct s_unit_scripted_animation
 {
 	union
@@ -761,7 +758,7 @@ struct s_unit_scripted_animation
 			word : 4;
 			word active : 1;
 			word : 3;
-			word attached : 1;
+			word releases_on_end : 1;
 			word : 7;
 		};
 	};
@@ -901,10 +898,10 @@ struct s_unit_placement_flags_view
 	word blocks_physics_reentry : 1;
 };
 
-/* Restores the weapon rest pose (0x400000c) in mode field_7c, replacing 0x7000101 (current) with
+/* Restores the weapon rest pose (0x400000c) in mode mode_name, replacing 0x7000101 (current) with
    0x6000085. Dual weapons use class 0x400054b. */
 // @retail 0x11b710
-void unit_end_scripted_animation(long unit_index, long field_7c)
+void unit_end_scripted_animation(long unit_index, long mode_name)
 {
 	if (unit_index != NONE)
 	{
@@ -915,24 +912,24 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 		if (TEST_FIELD_BIT(animation->active))
 		{
 			long attached_object_index = animation->attached_object_index;
-			bool attached = TEST_FIELD_BIT(animation->attached);
+			bool releases_on_end = TEST_FIELD_BIT(animation->releases_on_end);
 			animation->active = false;
-			animation->attached = false;
+			animation->releases_on_end = false;
 			animation->attached_object_index = NONE;
 
 			s_unit_object_flags_view *flags = (s_unit_object_flags_view *)scripted_unit_get(unit_index);
 			if (TEST_FIELD_BIT(flags->is_always_active))
 				((s_unit_object_flags_view *)scripted_unit_get(unit_index))->is_always_active = false;
 			unit_animation_restore_model_graph(unit_index);
-			if (field_7c == 0x7000101)
-				field_7c = 0x6000085;
+			if (mode_name == 0x7000101)
+				mode_name = 0x6000085;
 
 			bool dual_wielding = unit_is_dual_wielding(unit_index);
 			long state_name = 0x7000101;
 			long weapon_name = 0x7000101;
-			if (unit->weapon_index_a != NONE)
+			if (unit->current_weapon_index != NONE)
 			{
-				long weapon_index = unit->weapon_object_indices[unit->weapon_index_a];
+				long weapon_index = unit->weapon_object_indices[unit->current_weapon_index];
 				if (weapon_index != NONE)
 				{
 					byte *definition = g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
@@ -942,11 +939,11 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 			}
 			s_unit_current_animation_view *animation_state = (s_unit_current_animation_view *)((byte *)unit + unit->animation_offset);
 			animation_state->animation_state_flags &= ~1;
-			unit_animation_base_change(unit_index, field_7c, state_name, weapon_name, 0x400000c, 0.0f, true, 2);
+			unit_animation_base_change(unit_index, mode_name, state_name, weapon_name, 0x400000c, 0.0f, true, 2);
 
-			if (unit->weapon_index_b != NONE)
+			if (unit->secondary_weapon_index != NONE)
 			{
-				long weapon_index = unit->weapon_object_indices[unit->weapon_index_b];
+				long weapon_index = unit->weapon_object_indices[unit->secondary_weapon_index];
 				if (weapon_index != NONE)
 				{
 					byte *definition = g_tag_instances[scripted_unit_get(weapon_index)->definition_index & 0xffff].bytes;
@@ -957,7 +954,7 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 
 			/* For relative animations that release at the end, use the root transform to place
 			   the unit back in the physics world only if it has no parent. */
-			if (attached && attached_object_index != NONE)
+			if (releases_on_end && attached_object_index != NONE)
 			{
 				transform4x3f matrix;
 				object_cancel_pose_blend(unit_index);

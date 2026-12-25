@@ -726,7 +726,7 @@ void __stdcall firing_position_owners_after_load(dword flags)
 // @retail 0x1e6af0
 void __stdcall player_request_state_before_save(dword flags)
 {
-	player_request_state_save_profiles(0);
+	player_hint_state_save_profiles(0);
 }
 
 // Cancels a checkpoint that waits for a safe moment, unless flag 0x80 is set.

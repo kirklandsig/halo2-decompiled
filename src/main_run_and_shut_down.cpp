@@ -14,7 +14,7 @@
 #include "game_map_shutdown.h"
 #include "effect_instances.h"
 #include "simulation_setup.h"
-#include "object_list.h"
+#include "object_carrier_list.h"
 #include "object_interpolated_values_setup.h"
 #include "game_state_memory.h"
 #include "sound_playback.h"

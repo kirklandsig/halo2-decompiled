@@ -4,6 +4,7 @@
 #ifndef ONLINE_FRIENDS_H
 #define ONLINE_FRIENDS_H
 
+#include "layout_checks.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -25,7 +26,22 @@ struct s_online_friend
 void online_friend_copy(const XONLINE_FRIEND *friend_, s_online_friend *result);
 
 struct s_online_game_invite;
-struct s_friend_presence_status;
+/* What a friend does in this game. state is one of the six states that online_presence_build packs: 1 is the
+   menus, 5 the campaign and 6 a multiplayer game. Of the two times only one is set, the other is 0. */
+struct s_friend_presence_status
+{
+	long state;
+	dword lobby_privacy;
+	dword multiplayer_mode;
+	word elapsed_minutes;
+	word session_minutes;
+};
+CHECK_SIZE(s_friend_presence_status, 0x10);
+CHECK_OFFSET(s_friend_presence_status, state, 0x0);
+CHECK_OFFSET(s_friend_presence_status, lobby_privacy, 0x4);
+CHECK_OFFSET(s_friend_presence_status, multiplayer_mode, 0x8);
+CHECK_OFFSET(s_friend_presence_status, elapsed_minutes, 0xc);
+CHECK_OFFSET(s_friend_presence_status, session_minutes, 0xe);
 
 /* Starts the online task (type 2) that the friends list needs, or starts it again if it has finished or
    failed. Returns the task or NONE. */

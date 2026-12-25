@@ -1,7 +1,7 @@
 #ifndef GAME_ENGINE_POINTS_H
 #define GAME_ENGINE_POINTS_H
 
-/* A player as game_engine_points.cpp reads it. The scores are s_game_engine_scores in globals.h. */
+/* A player as game_engine_points.cpp reads it. The score lookup uses s_statborg_score_view in globals.h. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"

@@ -67,23 +67,23 @@ struct s_handle_node
 	s_handle_node *next;
 };
 
-/* The owner reads and writes entity data and releases handles through v12. */
+/* The owner reads and writes entity data and releases handles through free_entry. */
 class c_handle_owner
 {
 public:
-	virtual bool v0(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
-	virtual long v1(long handle, void *creation_size, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
-	virtual void v2(long handle, long creation_size, long update_value, long item_count, void *items) = 0;
-	virtual void v3(long handle, dword mask, long context, real *priority, long *size) = 0;
-	virtual void v4() = 0;
-	virtual bool v5(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
-	virtual long v6(long handle, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
-	virtual void v7() = 0;
-	virtual void v8(long handle, dword mask, dword time, long context, real *priority, long *size) = 0;
-	virtual void v9(long handle, long context, real *priority) = 0;
-	virtual void v10(long handle) = 0;
-	virtual void v11(long old_handle, long new_handle, long size, void const *data) = 0;
-	virtual void v12(long handle) = 0;
+	virtual bool write_creation(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
+	virtual long read_creation(long handle, void *creation_size, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+	virtual void create(long handle, long creation_size, long update_value, long item_count, void *items) = 0;
+	virtual void creation_relevance(long handle, dword mask, long context, real *priority, long *size) = 0;
+	virtual void describe_creation() = 0;
+	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
+	virtual long read_update(long handle, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+	virtual void apply_update() = 0;
+	virtual void update_relevance(long handle, dword mask, dword time, long context, real *priority, long *size) = 0;
+	virtual void deletion_relevance(long handle, long context, real *priority) = 0;
+	virtual void remove_from_game(long handle) = 0;
+	virtual void on_entity_replaced(long old_handle, long new_handle, long size, void const *data) = 0;
+	virtual void free_entry(long handle) = 0;
 };
 
 /* Flag bits 1, 2 and 4 mark an occupied slot, pending deletion and local ownership.

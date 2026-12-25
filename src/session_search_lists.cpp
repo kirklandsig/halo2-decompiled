@@ -101,7 +101,7 @@ bool online_search_start(void *entries, long count)
 	if (!g_online_search_globals.active)
 	{
 		memset(&g_online_search_globals.input, 0, sizeof(g_online_search_globals.input));
-		g_online_search_globals.input.x = NONE;
+		g_online_search_globals.input.hopper_identifier = NONE;
 		g_online_search_globals.task_index = online_match_search(&g_online_search_globals.input);
 		if (g_online_search_globals.task_index != NONE)
 		{
@@ -236,22 +236,6 @@ void session_search_end(void)
 	}
 }
 
-struct s_long7
-{
-	long values[7];
-};
-
-struct s_online_match_result
-{
-	XNKEY key;
-	XNKID id;
-	XNADDR address;
-	DWORD public_filled;
-	DWORD public_open;
-	DWORD private_filled;
-	DWORD private_open;
-	s_long7 properties;
-};
 
 struct s_qos_target
 {
@@ -294,7 +278,7 @@ void online_search_update(void)
 	// Reusing the space for up to 64 results as the probe list matches the original's code.
 	union
 	{
-		s_online_match_result results[64];
+		s_online_match_session_info results[64];
 		s_qos_target targets[64];
 	} buffer;
 	byte description[0x714];

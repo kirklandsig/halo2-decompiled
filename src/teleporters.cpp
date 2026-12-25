@@ -75,7 +75,7 @@ bool teleporter_find_markers(s_teleporter *teleporter, long key)
 // @retail 0x19cad0
 void teleporters_initialize()
 {
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	long key;
 
 	globals->teleporter_count = 0;
@@ -264,7 +264,7 @@ void teleporters_update(void)
 	iterator.datum_index = NONE;
 	while (player_iterator_next_with_unit((long *)&iterator))
 		iterator.player->near_entrance = false;
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	for (long i = 0; i < globals->teleporter_count; i++)
 		teleporter_mark_players_near_entrance(&globals->teleporters[i]);
 	iterator.data = data;

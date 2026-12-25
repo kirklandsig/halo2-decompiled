@@ -161,15 +161,14 @@ struct s_object_children_header
 	s_object_children_view *object;
 };
 
-/* A true load flag skips bitmaps. A false flag requests lightmap bitmaps and predicts ordinary
-   textures. Ordinary texture predictions do not affect the readiness result. */
+/* Ordinary texture predictions do not affect readiness. */
 // @retail 0xbbe00
-bool object_definition_request_resources(long definition_index, bool load)
+bool object_definition_request_resources(long definition_index, bool skip_bitmaps)
 {
 	bool result = true;
 	if (definition_index != NONE)
 	{
-		if (load)
+		if (skip_bitmaps)
 		{
 			s_predicted_resource_block const *block = (s_predicted_resource_block const *)((s_object_definition_resources_view *)g_tag_instances[definition_index & 0xffff].bytes)->preload_list;
 			result = predicted_resources_request(block, 1);
@@ -183,7 +182,7 @@ bool object_definition_request_resources(long definition_index, bool load)
 	return result;
 }
 
-struct s_object_list;
+struct s_object_globals;
 
 struct s_object_gc_globals_ab
 {
@@ -288,7 +287,7 @@ long __stdcall garbage_delete_next_object(long level, void *buffer, long size, b
             remove = false;
         if ((level == 0 || !object_is_seen_by_player(object_index)) && remove)
         {
-            object_list_update(object_index, false, NONE);
+            object_garbage_update(object_index, false, NONE);
             object_prepare_for_freeing(object_index, true);
             object_free_with_children(object_index, true);
             result = 1;
@@ -428,7 +427,7 @@ void object_adjust_node_matrices(long object_index)
 /* Requests resources for the entire attachment tree. Each definition contributes its readiness
    result from object_definition_request_resources, even if an earlier request failed. */
 // @retail 0xbbec0 standard
-bool __stdcall object_request_resources(long object_index, bool load)
+bool __stdcall object_request_resources(long object_index, bool skip_bitmaps)
 {
 	bool result = true;
 	if (object_index != NONE)
@@ -436,11 +435,11 @@ bool __stdcall object_request_resources(long object_index, bool load)
 		s_object_children_view *object = ((s_object_children_header *)g_object_headers->data)[object_index & 0xffff].object;
 		long child_index;
 
-		result = object_definition_request_resources(object->definition_index, load) & 1;
+		result = object_definition_request_resources(object->definition_index, skip_bitmaps) & 1;
 		for (child_index = object->first_child_index; child_index != NONE; child_index = object->next_object_index)
 		{
 			object = ((s_object_children_header *)g_object_headers->data)[child_index & 0xffff].object;
-			result &= object_request_resources(child_index, load);
+			result &= object_request_resources(child_index, skip_bitmaps);
 		}
 	}
 	return result;
@@ -559,7 +558,7 @@ void object_claim_scenario_name(long object_index, short name_index)
 
 // Takes an object out of a chain of siblings that starts at the given link.
 // @retail 0xbe650
-void object_list_unlink(long *list, long object_index)
+void object_sibling_list_unlink(long *list, long object_index)
 {
 	while (*list != NONE)
 	{

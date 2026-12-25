@@ -32,11 +32,11 @@
 class c_4way_signin_screen : public c_ui_screen
 {
 public:
-	c_4way_signin_screen(long a, long b, word user_flags);
+	c_4way_signin_screen(long channel, long window_slot, word user_flags);
 
-	virtual bool v10(s_widget_event *event);
-	virtual void v3();
-	virtual void v18(void *parameters);
+	virtual bool handle_event(s_widget_event *event);
+	virtual void update_tree();
+	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	/* Modes 0 and 1 start campaign and split-screen sessions. Modes 2 and 3 open the system link
@@ -56,7 +56,7 @@ long player_slot_iterate_next(long index);
 // Each slot shows the signed-in player's name, model and online status or a prompt for the controller.
 // A disconnected controller always shows the empty slot, even if its profile is still signed in.
 // @retail 0x252554
-void c_4way_signin_screen::v3()
+void c_4way_signin_screen::update_tree()
 {
     set_user_flags(0xffff);
     s_widget_item items[4];
@@ -112,7 +112,7 @@ void c_4way_signin_screen::v3()
             model0=3; model1=7; active_bitmap=6; missing_bitmap=10;
             break;
         }
-        set_child_value6e(6, (short)name, signed_in);
+        set_child_visible(6, (short)name, signed_in);
         c_label_widget_base *text = (c_label_widget_base *)find_child(6, (short)connection, false);
         if (text)
         {
@@ -143,9 +143,9 @@ void c_4way_signin_screen::v3()
             else
                 text->is_visible = false;
         }
-        set_child_value6e(6, (short)live0, signed_in);
-        set_child_value6e(6, (short)live1, live);
-        set_child_value6e(6, (short)live2, live);
+        set_child_visible(6, (short)live0, signed_in);
+        set_child_visible(6, (short)live1, live);
+        set_child_visible(6, (short)live2, live);
         c_ui_widget *model = find_child(7, (short)model0, false);
         if (model)
             model_widget_show_player((c_ui_model_view *)model, appearance, 0);
@@ -168,13 +168,13 @@ void c_4way_signin_screen::v3()
         controller = player_slot_iterate_next(controller);
     } while (controller != NONE);
     widget_populate_item_groups(items, this, 4);
-    c_ui_widget::v3();
+    c_ui_widget::update_tree();
 }
 #pragma inline_depth()
 
 // @retail 0x2524cc
-c_4way_signin_screen::c_4way_signin_screen(long a, long b, word user_flags) :
-	c_ui_screen(0x1e, a, b, user_flags),
+c_4way_signin_screen::c_4way_signin_screen(long channel, long window_slot, word user_flags) :
+	c_ui_screen(0x1e, channel, window_slot, user_flags),
 	mode(1)
 {
 }
@@ -182,7 +182,7 @@ c_4way_signin_screen::c_4way_signin_screen(long a, long b, word user_flags) :
 // @retail 0x2523e3
 c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 {
-	c_4way_signin_screen *screen = new c_4way_signin_screen(parameters->a, parameters->b, parameters->user_flags);
+	c_4way_signin_screen *screen = new c_4way_signin_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	return screen;
@@ -258,7 +258,7 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 
 /* The screen starts with no game variant selected. Players choose profiles when they join. */
 // @retail 0x2524f8
-void c_4way_signin_screen::v18(void *parameters)
+void c_4way_signin_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
@@ -271,9 +271,9 @@ void c_4way_signin_screen::v18(void *parameters)
 	};
 
 	build(&layout);
-	c_ui_widget::v1();
-	g_window_manager.selected_variant_index = NONE;
-	g_window_manager.has_selected_variant = false;
+	c_ui_widget::initialize();
+	g_window_manager.selected_hopper_index = NONE;
+	g_window_manager.has_selected_hopper = false;
 }
 
 short player_slot_count_active(void);
@@ -285,7 +285,7 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_message *)&parameters, 0, 0, (word)(1 << controller), 5, 4, (long)press_start_screen_open);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << controller), 5, 4, (long)press_start_screen_open);
 	parameters.load(&parameters);
 	return true;
 }
@@ -326,7 +326,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		screen_parameters_initialize((s_message *)&parameters, 0, 0, (word)(1 << event->controller_index), 5, 4, 0);
+		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, (word)(1 << event->controller_index), 5, 4, 0);
 		switch (screen->mode)
 		{
 		case 0:
@@ -421,7 +421,7 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 // A dialog or progress screen on channel 1 blocks input here. Otherwise, button presses (type 5)
 // go to the join or continue handler according to the controller's sign-in state.
 // @retail 0x252ad7
-bool c_4way_signin_screen::v10(s_widget_event *event)
+bool c_4way_signin_screen::handle_event(s_widget_event *event)
 {
 	if (!window_manager_channel_in_use(1))
 	{
@@ -431,7 +431,7 @@ bool c_4way_signin_screen::v10(s_widget_event *event)
 		{
 			if (event->type != 5)
 			{
-				return c_ui_screen::v10(event);
+				return c_ui_screen::handle_event(event);
 			}
 			handled = signin_screen_continue_pressed(this, event);
 		}
@@ -439,7 +439,7 @@ bool c_4way_signin_screen::v10(s_widget_event *event)
 		{
 			if (event->type != 5)
 			{
-				return c_ui_screen::v10(event);
+				return c_ui_screen::handle_event(event);
 			}
 			handled = signin_screen_join_pressed(this, event);
 		}
@@ -447,7 +447,7 @@ bool c_4way_signin_screen::v10(s_widget_event *event)
 		{
 			return handled;
 		}
-		return c_ui_screen::v10(event);
+		return c_ui_screen::handle_event(event);
 	}
 	return true;
 }

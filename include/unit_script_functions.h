@@ -13,11 +13,11 @@ void unit_list_set_delete_dropped_items(long list_index);
 void unit_set_motion_stopped(long unit_index, bool flag);
 void unit_set_alive_value_exported(long unit_index, bool flag);
 void unit_set_camouflage_over_time(long unit_index, bool flag, real seconds);
-void unit_play_unparking_animation(long unit_index);
-void unit_play_parking_animation(long unit_index);
-bool unit_is_surprised(long unit_index);
-void unit_aim_blend_to_first_screen(long unit_index, short ticks);
-void unit_aim_blend_to_second_screen(long unit_index, short ticks);
+void unit_open(long unit_index);
+void unit_close(long unit_index);
+bool unit_is_spawning_squad(long unit_index);
+void unit_aim_raise_weapon(long unit_index, short ticks);
+void unit_aim_lower_weapon(long unit_index, short ticks);
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index);
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index);
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label);
@@ -31,7 +31,7 @@ void vehicle_set_player_entry_allowed(long unit_index, bool flag);
 void unit_set_only_hurt_by_player_team(long unit_index, bool flag);
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool flag);
-void unit_end_scripted_animation(long unit_index, long field_7c);
+void unit_end_scripted_animation(long unit_index, long mode_name);
 real unit_scripted_animation_get_time_left(long unit_index);
 bool unit_is_playing_scripted_animation(long unit_index);
 

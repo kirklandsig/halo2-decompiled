@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 // Each creature joins its swarm with a starting position, facing and velocity based on the placement.
 
+#include "object_placement_data.h"
 #include "ai_object_iterators.h"
 #include "path_point_positions.h"
 #include "globals.h"
@@ -27,18 +28,6 @@ struct s_swarm_creature_placement
 	long spawn_flags;
 	byte field_20[0x10];
 	long model_variant;
-};
-struct s_swarm_creature_creation
-{
-	byte field_0[0x1c];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f linear_velocity;
-	byte field_4c[0x68];
-	word controller_type;
-	word controller_size;
-	byte field_b8[0xc4 - 0xb8];
 };
 struct s_effect_owner;
 struct s_object_ai_data;
@@ -70,7 +59,7 @@ long swarm_spawn_creature(long swarm_handle, long character_index, long object_d
 {
 	long spawn_result = NONE; // The outer result holds the creature's object index.
 	s_swarm_creature_placement const *spawn_input = (s_swarm_creature_placement const *)placement;
-	s_swarm_creature_creation creation;
+	s_object_placement_data creation;
 	object_placement_set_defaults(&creation, object_definition_index, NONE, NULL);
 	swarm_spawn_get_world_position(&spawn_input->position, &creation.position);
 	if (spawn_input->spawn_flags & 4)

@@ -6,7 +6,7 @@
 #include "player_datum.h"
 #include "object_datum.h"
 #include "globals.h"
-#include "input_record.h"
+#include "game_results_snapshot.h"
 #include "engine_peer.h"
 #include "game_engine_shared_rules.h"
 #include "game_engine_events.h"
@@ -76,10 +76,10 @@ void game_engine_tick_gameplay()
 			game_engine_update_player_camouflage(index);
 			game_engine_update_player_timers(index);
 			player_name_update_target_fade(index);
-			g_game_engine_table[g_multiplayer_match_state->engine_index]->p15(index);
+			g_game_engine_table[g_multiplayer_match_state->engine_index]->update_player(index);
 			player_marker_update(index);
 		}
-		s_mp_globals *globals = g_multiplayer_match_state;
+		s_multiplayer_match_state *globals = g_multiplayer_match_state;
 		// With more than eight players, the next cleanup removes bodies and debris sooner.
 		*(long *)((byte *)globals + 0xc0c) = count > 8;
 		if (count > 8) *(word *)((byte *)globals + 0xc10) |= 1;
@@ -89,7 +89,7 @@ void game_engine_tick_gameplay()
 			for (long team = 0; team < 8; ++team)
 				if (game_engine_team_has_players(team)) game_engine_count_team_time_alive(team);
 		}
-		g_game_engine_table[globals->engine_index]->p18();
+		g_game_engine_table[globals->engine_index]->update();
 		if (g_current_game_options->mode != 4)
 		{
 			game_engine_update_player_speeds();
@@ -118,7 +118,7 @@ void game_engine_tick_gameplay()
 					real value = *fade + 1.0f / (real)g_game_time_globals->ticks_per_second;
 					*fade = value < 1.0f ? value : 1.0f;
 				}
-				else if (player->unit_index == NONE && player->respawn_time <= 0 && game_engine_player_is_in_play(index))
+				else if (player->unit_index == NONE && player->respawn_seconds <= 0 && game_engine_player_is_in_play(index))
 				{
 					real value = *fade + 1.0f / (real)g_game_time_globals->ticks_per_second;
 					*fade = value < 1.0f ? value : 1.0f;
@@ -141,7 +141,7 @@ void game_engine_tick_gameplay()
 	}
 }
 
-PRIVATE __forceinline s_mp_globals *transition_start_time_set(s_mp_globals *globals, long time)
+PRIVATE __forceinline s_multiplayer_match_state *transition_start_time_set(s_multiplayer_match_state *globals, long time)
 {
 	*(long *)((byte *)globals + 0x70) = time;
 	return globals;
@@ -152,14 +152,14 @@ PRIVATE __forceinline s_mp_globals *transition_start_time_set(s_mp_globals *glob
 // @retail 0x15c550
 void game_engine_apply_round_state()
 {
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	long requested = globals->requested_round_state;
 	if (requested != globals->round_state)
 	{
 		switch (requested)
 		{
 		case 3:
-			++globals->current_round;
+			++globals->current_round_index;
 			game_engine_globals_mark_changed(8);
 			*(long *)((byte *)globals + 0xc00) = g_game_time_globals->ticks_per_second;
 			break;
@@ -200,7 +200,7 @@ void game_engine_apply_round_state()
 			}
 			break;
 		}
-		g_game_engine_table[globals->engine_index]->p36(globals->requested_round_state);
+		g_game_engine_table[globals->engine_index]->on_round_state_changed(globals->requested_round_state);
 		globals = g_multiplayer_match_state;
 		globals->round_state = (short)globals->requested_round_state;
 		if (g_game_engine_table[globals->engine_index] && globals->globals_entity_index != NONE)
@@ -213,7 +213,7 @@ void game_engine_apply_round_state()
 // @retail 0x15ca10
 void game_engine_update_round_transitions()
 {
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	if (g_game_engine_table[globals->engine_index] && g_current_game_options->mode != 4)
 	{
 		if (!g_current_game_options->finish_countdown_started)
@@ -230,7 +230,7 @@ void game_engine_update_round_transitions()
 			case 2:
 				if (--*(long *)((byte *)globals + 0xc00) <= 0)
 				{
-					if ((short)globals->current_round < 31)
+					if ((short)globals->current_round_index < 31)
 						game_engine_request_round_state(3);
 					else
 						game_engine_finish_game();
@@ -272,7 +272,7 @@ void game_engine_update_round_transitions()
 	}
 }
 
-PRIVATE __forceinline byte *transition_statistics(s_mp_globals *globals)
+PRIVATE __forceinline byte *transition_statistics(s_multiplayer_match_state *globals)
 {
 	byte *result = NULL;
 	if (g_game_engine_table[globals->engine_index])
@@ -286,10 +286,10 @@ PRIVATE __forceinline byte *transition_statistics(s_mp_globals *globals)
 // @retail 0x15c6f0
 void game_engine_record_final_scores()
 {
-	s_mp_globals *globals = g_multiplayer_match_state;
+	s_multiplayer_match_state *globals = g_multiplayer_match_state;
 	if (game_engine_is_team_variant())
 	{
-		bool preserve = game_engine_teams_are_all_tied();
+		bool all_tied = game_engine_teams_are_all_tied();
 		dword teams = 0;
 		for (long i = 0; i < 16; ++i)
 		{
@@ -313,7 +313,7 @@ void game_engine_record_final_scores()
 						if (player_team != NONE)
 						{
 							game_results_set_statistic(i, player_team, 3, 1);
-							if (!preserve && game_engine_rank_team(player_team) == 0)
+							if (!all_tied && game_engine_rank_team(player_team) == 0)
 								game_results_set_statistic(i, player->team, 4, 1);
 						}
 					}
@@ -335,7 +335,7 @@ void game_engine_record_final_scores()
 	}
 	else
 	{
-		bool preserve = game_engine_players_are_all_tied();
+		bool all_tied = game_engine_players_are_all_tied();
 		for (long i = 0; i < 16; ++i)
 		{
 			globals = g_multiplayer_match_state;
@@ -354,7 +354,7 @@ void game_engine_record_final_scores()
 					if (!(player->flags & 2))
 					{
 						game_results_set_statistic(i, NONE, 3, 1);
-						if (!preserve)
+						if (!all_tied)
 						{
 							bool flag = g_current_game_options->finish_countdown_started;
 

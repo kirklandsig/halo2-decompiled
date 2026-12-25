@@ -2,6 +2,7 @@
 /* Requests for spoken lines: choosing a line and a speaker for an event, handing the choice to the queue of
    the speaker's side, and finding a reply to a line that has been spoken. */
 
+#include "vocalization_records.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
 #include "object_datum.h"
@@ -15,21 +16,6 @@
 #include "vocalization_record_creation.h"
 #include "vocalization_selection.h"
 #include "object_queries.h"
-
-/* Each line occupies 0x60 bytes. The priority at 0xa determines whether to queue it.
-   The priority field at 0x1a is used to resolve overlaps. */
-struct s_audio_priority_definition
-{
-    byte unknown00[0x1a];
-    short priority;
-    byte unknown1c[0x60 - 0x1c];
-};
-
-struct s_audio_priority_table
-{
-    long count;
-    s_audio_priority_definition *entries;
-};
 
 /* a line that may be spoken: its type, the speaker, whom it is about, the sound and the weight in the random
    choice */
@@ -47,15 +33,6 @@ struct s_audio_weighted_entry
 {
     byte unknown00[0x10];
     real weight;
-};
-
-/* why a line is spoken: the event it was chosen for, its target, and the message that listeners get */
-struct s_vocalization_context
-{
-    short rule_group_index;
-    short field_2;
-    long target_index;
-    s_ai_event_payload listener_event;
 };
 
 long __declspec(noinline) ai_team_get_side(short team);
@@ -88,7 +65,7 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long
     byte *speaker = (byte *)OBJECT_DATUM_AT(speaker_index);
     short team = *(short *)(speaker + 0x138);
     short side = (short)ai_team_get_side(team);
-    byte *queue = (byte *)g_vocalization_queues + side * 0x7dc;
+    s_audio_queue *queue = &g_vocalization_queues[side];
     s_audio_priority_definition *definition = &table->entries[chosen_line->type];
     long *record_index_result = record_index_out;
     if (record_index_result)
@@ -100,10 +77,10 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long
         context.listener_event = *event;
     else
         context.listener_event.message_type = 0;
-    if (*(short *)((byte *)definition + 0xa) >= 13)
+    if (definition->priority >= 13)
     {
         short line_type = chosen_line->type;
-        is_submitted = unit_submit_entry_request(NONE, line_type, speaker_index, 13, &context);
+        is_submitted = unit_dialogue_submit_fallback_then_entry(NONE, line_type, speaker_index, 13, &context);
     }
     else
     {
@@ -117,9 +94,9 @@ bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long
     }
     if (is_submitted)
     {
-        real cooldown = g_game_time_globals->ticks_per_second * *(real *)((byte *)&table->entries[chosen_line->type] + 0x30);
+        real cooldown = g_game_time_globals->ticks_per_second * table->entries[chosen_line->type].cooldown_seconds;
         long cooldown_ticks = real_to_long(cooldown);
-        *(long *)(queue + chosen_line->type * 4) = current_time + cooldown_ticks;
+        queue->cooldown_end_times[chosen_line->type] = current_time + cooldown_ticks;
     }
     return is_submitted;
 }
@@ -164,71 +141,71 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
     long count = 0;
     bool is_scheduled = false;
     s_audio_priority_table *table = vocalization_get_definitions();
-    byte *record = g_vocalization_records->data + (record_index & 0xffff) * 0x54;
-    long line_type = *(short *)(record + 2);
+    s_audio_queue_node *record = (s_audio_queue_node *)(g_vocalization_records->data + (record_index & 0xffff) * 0x54);
+    long line_type = record->type;
     byte *listener = (byte *)object_try_get(listener_index, NONE);
     s_audio_selection candidates[100];
-    byte rule[0x40];
+    s_vocalization_rule rule;
     while (line_type != NONE)
     {
-        byte *definition = (byte *)&table->entries[line_type];
-        if (*(long *)(definition + 0x50) > 0)
+        s_audio_priority_definition *definition = &table->entries[line_type];
+        if (*(long *)((byte *)definition + 0x50) > 0)
         {
-            for (short reply_index = 0; reply_index < *(long *)(definition + 0x50); reply_index++)
+            for (short reply_index = 0; reply_index < definition->reply_count; reply_index++)
             {
                 if ((short)count >= 100)
                     break;
-                byte *reply = *(byte **)(definition + 0x54) + reply_index * 12;
-                short reply_type = *(short *)(reply + 6);
+                s_vocalization_reply *reply = (s_vocalization_reply *)(*(byte **)((byte *)definition + 0x54) + reply_index * 12);
+                short reply_type = reply->type;
                 if (reply_type != NONE)
                 {
-                    *(short *)(rule + 0) = NONE;
-                    *(long *)(rule + 4) = *(long *)reply;
-                    *(short *)(rule + 2) = reply_type;
-                    *(short *)(rule + 0xa) = 0;
-                    *(short *)(rule + 0x14) = 0;
-                    *(short *)(rule + 0x16) = NONE;
-                    *(short *)(rule + 0x18) = NONE;
-                    *(short *)(rule + 0x20) = 0;
-                    *(short *)(rule + 0x22) = 0;
-                    *(short *)(rule + 0x24) = 0;
-                    *(long *)(rule + 0x3c) = NONE;
-                    *(short *)(rule + 0x26) = 0;
-                    *(long *)(rule + 0x30) = 0;
-                    *(long *)(rule + 0x28) = 0;
-                    *(short *)(rule + 0x2c) = 0;
-                    *(short *)(rule + 0x1a) = 0;
+                    rule.unknown00 = NONE;
+                    rule.unknown04 = reply->unknown00;
+                    rule.type = reply_type;
+                    rule.signed_flags = 0;
+                    rule.relation = 0;
+                    rule.detail = NONE;
+                    rule.minimum_threat = NONE;
+                    rule.target_actor_type = 0;
+                    rule.source_actor_type = 0;
+                    rule.source_test = 0;
+                    rule.signed_behavior_mask = NONE;
+                    rule.target_test = 0;
+                    rule.target_object_type = 0;
+                    rule.source_object_type = 0;
+                    rule.distance_test = 0;
+                    rule.variant = 0;
                     // Who replies: a nearby ally of the speaker, a nearby enemy, the listener, a partner in a
                     // joint behavior, or a nearby ally of the speaker's own type.
-                    switch (*(short *)(reply + 8))
+                    switch (reply->speaker)
                     {
-                    case 0: *(short *)(rule + 8) = 2; break;
-                    case 1: *(short *)(rule + 8) = 4; break;
-                    case 2: *(short *)(rule + 8) = 1; break;
-                    case 3: *(short *)(rule + 8) = 6; break;
-                    case 4: *(short *)(rule + 8) = 11; break;
+                    case 0: rule.speaker = 2; break;
+                    case 1: rule.speaker = 4; break;
+                    case 2: rule.speaker = 1; break;
+                    case 3: rule.speaker = 6; break;
+                    case 4: rule.speaker = 11; break;
                     }
-                    *(short *)(rule + 0xc) = 0;
-                    vocalization_evaluate_rule(table, rule, speaker_index, listener ? listener_index : NONE,
+                    rule.subject = 0;
+                    vocalization_evaluate_rule(table, (byte const *)&rule, speaker_index, listener ? listener_index : NONE,
                         record_index, NONE, 0, NONE, NONE, NONE, candidates, (short *)&count);
                 }
-                else if ((reply[4] & 2) && *(short *)(reply + 0xa) != NONE &&
+                else if ((reply->flags & 2) && reply->event_type != NONE &&
                     listener && ((1 << listener[0xaa]) & 3))
                 {
-                    vocalization_collect_event_candidates(*(short *)(reply + 0xa), table, listener_index, speaker_index,
+                    vocalization_collect_event_candidates(*(short *)((byte *)reply + 0xa), table, listener_index, speaker_index,
                         record_index, NONE, NONE, candidates, 100, (short *)&count);
                 }
             }
         }
         if ((short)count > 0)
             break;
-        line_type = *(short *)(definition + 8);
+        line_type = *(short *)((byte *)definition + 8);
     }
     short selected_index = vocalization_choose_weighted_candidate((s_audio_weighted_entry *)candidates, (short)count);
     if (selected_index != NONE)
     {
         long reply_record_index;
-        long start_time = *(long *)(record + 0x14) + *(short *)(record + 0x1c) + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
+        long start_time = record->scheduled_time + record->duration + real_to_long(g_game_time_globals->ticks_per_second * 0.2f);
         s_audio_selection *selection = &candidates[selected_index];
         if (vocalization_submit_selection(table, start_time, NONE, selection, NULL, record_index, &reply_record_index))
         {

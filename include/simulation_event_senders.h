@@ -94,11 +94,22 @@ void __stdcall simulation_event_send_grenade_start(long index);
 void __stdcall simulation_event_send_projectile_effect(
 	long index, short *material, vector3f const *vector, dword flags);
 
+/* A projectile attachment carries the eight bytes of the impact location. */
+union s_world_location
+{
+	struct
+	{
+		long leaf_index;
+		short cluster_index;
+		short structure_index;
+	};
+	byte bytes[8];
+};
+
 /* Sends from the host that a projectile sticks to an object (parent) or, for NONE, to the world, and at
-   which point. reference is the address of an s_location of 8 bytes, or null; then only the loaded
-   structure is sent. */
+   which point. A missing location sends only the loaded structure. */
 void __fastcall simulation_event_send_projectile_attached(
-	long index, long parent, point3f const *point, short node, vector3f const *reference);
+	long index, long parent, point3f const *point, short node, union s_world_location const *location);
 
 /* The host sends the damage origin and effect from the s_damage_event at input for a broken surface. The
    direction is omitted only if its bytes match the zero vector or g_real_math_up3d. */
