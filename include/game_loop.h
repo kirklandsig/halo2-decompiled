@@ -19,9 +19,13 @@ enum e_game_loop_state
 
 enum
 {
-	k_first_network_simulation_mode = 2,
+	_simulation_local = 1,
+	_simulation_synchronous_client = 2,
+	_simulation_synchronous_authority = 3,
 	_simulation_distributed_client = 4,
-	k_last_network_simulation_mode = 5,
+	_simulation_distributed_authority = 5,
+	k_first_network_simulation_mode = _simulation_synchronous_client,
+	k_last_network_simulation_mode = _simulation_distributed_authority,
 	_game_difficulty_easy = 0,
 	_game_difficulty_normal = 1,
 	_game_difficulty_heroic = 2,

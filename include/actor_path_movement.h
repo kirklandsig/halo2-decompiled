@@ -13,7 +13,15 @@
 
 enum
 {
+	_goal_firing_position = 4,
+	_goal_direct_firing_position = 5,
+	_goal_perch = 6
+};
+
+enum
+{
 	k_route_following = 1,
+	k_route_arrived = 2,
 	k_route_failed = 3,
 	k_route_incomplete = 4
 };

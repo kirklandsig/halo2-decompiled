@@ -9,6 +9,7 @@
 #include "simulation_view_records.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "globals.h"
+#include "game_loop.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
 #include "session_channel_observer.h"
@@ -29,21 +30,59 @@
 #include "online_mutelist.h"
 #include "network_session_leave_query.h"
 
-/* The watcher registers here in the session channel monitor. */
-struct s_watcher_session_link
+enum
 {
-	byte unknown00[0x80];
-	s_simulation_world_owner *watcher;
-	long key_index;
-	long uses_local_transport;
+	_session_joining = 1,
+	_session_cancel_join = 2,
+	_session_peer = 3,
+	_session_peer_leaving = 4,
+	_session_host = 5,
+	_session_disbanding = 6,
+	_session_host_leaving = 7,
+	_session_host_transition = 8,
+	_session_election = 9
 };
+
+enum
+{
+	_stage_none = 0,
+	_stage_local = 1,
+	_stage_wait_for_map = 2,
+	_stage_running = 3,
+	_stage_host_joining = 4,
+	_stage_host_suspending = 5,
+	_stage_host_suspended = 6,
+	_stage_host_transition = 7,
+	_stage_election = 8,
+	_stage_peer_established = 9,
+	_stage_client_joining = 10,
+	_stage_join_session = 11,
+	_stage_cancel_join = 12,
+	_stage_client_leaving = 13
+};
+
+enum
+{
+	_session_mode_game = 4,
+	_lifecycle_in_game = 3,
+	_lifecycle_in_match = 8,
+	_map_location_cached = 3,
+	_map_location_failed = 4,
+	_channel_established = 7,
+	k_load_local_machine_only = 4,
+	k_latest_departure_time = 0x7fffffff
+};
+
+CHECK_OFFSET(XNADDR, abEnet, 0xa);
+CHECK_OFFSET(s_network_observer, owners, 0x14);
+CHECK_SIZE(s_network_observer_owner, 0x24);
 
 /* Game options supply the machine addresses when there is no session. */
 struct s_watcher_machine_options
 {
 	byte unknown00[0x270];
 	dword mask;
-	s_machine_address machines[16];
+	s_machine_address machines[k_machine_mask_bits];
 	bool local_valid;
 	s_machine_address local;
 };
@@ -51,9 +90,9 @@ struct s_watcher_machine_options
 struct s_watcher_membership
 {
 	long membership_version;
-	long unknown04;
+	long leader_index;
 	long count;
-	s_session_member members[16];
+	s_session_member members[k_machine_mask_bits];
 };
 
 static inline s_watcher_membership *watcher_session_membership(c_network_game_session *session)
@@ -70,135 +109,178 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 	world->has_local_address = 1;
 }
 
-// Sets up the machines of the watcher and the local one from the session, or else from the game options. The
-// address of a machine is the six bytes at offset 10 of its session member.
+// Use the session roster when available. Its machine addresses come from the Ethernet field of XNADDR.
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
 	s_watcher_machine_options *options = (s_watcher_machine_options *)g_current_game;
-	if (g_current_game->game_type == 1 || g_current_game->game_type == 2)
+	if (g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer)
 	{
 		c_network_game_session *session = 0;
 		if (g_network_subsystems_running && network_session_manager_get_any_session(&session) &&
 			watcher_session_membership(session))
 			watcher->session = session;
 	}
+	// Register the watcher as the simulation owner of the session channels.
 	if (watcher->session)
 	{
 		s_watcher_membership *members = 0;
 		long local = NONE;
-		s_watcher_session_link *link = 0;
+		s_network_observer *observer = 0;
 		if (watcher->session->state && watcher->session->membership_version != NONE)
 		{
 			local = watcher->session->local_member_index;
 			members = (s_watcher_membership *)&watcher->session->membership_version;
 		}
 		if (g_session_lifecycle_state.initialized)
-			link = (s_watcher_session_link *)g_session_lifecycle_state.channel_monitor;
-		*(s_watcher_session_link **)watcher->observer = link;
-		link->watcher = watcher;
-		link->key_index = NONE;
-		link->uses_local_transport = NONE;
+			observer = (s_network_observer *)g_session_lifecycle_state.channel_monitor;
+		watcher->channel_monitor = observer;
+		observer->owners[_simulation_channel_owner].active = (c_network_channel_owner *)watcher;
+		observer->owners[_simulation_channel_owner].key_index = NONE;
+		observer->owners[_simulation_channel_owner].local = NONE;
+
+		// The session packs members into consecutive slots.
 		dword mask = (1 << members->count) - 1;
-		s_machine_address machines[16];
+		s_machine_address machines[k_machine_mask_bits];
 		memset(machines, 0, sizeof(machines));
 		for (long i = 0; i < members->count; i++)
-			machines[i] = *(s_machine_address *)((byte *)&members->members[i] + 10);
+			machines[i] = *(s_machine_address *)((XNADDR *)&members->members[i])->abEnet;
 		watcher->machine_update_number = watcher->session->membership_change_count;
 		watcher->membership_version = members->membership_version;
 		watcher->machine_mask = mask;
 		watcher->local_member_index = local;
 		memcpy(watcher->machine_addresses, machines, sizeof(machines));
 		simulation_world_set_local_address(watcher->world, &((s_machine_address *)watcher->machine_addresses)[local]);
-		*(long *)(watcher->world->local_member_index + 1) = watcher->local_member_index;
+		watcher->world->local_member_index = watcher->local_member_index;
 		watcher->has_machine_changes = true;
 		watcher->needs_player_acknowledgment = true;
 	}
 	else
 	{
+		// Without a session, find the local address in the map's starting roster.
 		watcher->machine_mask = options->mask;
 		memcpy(watcher->machine_addresses, options->machines, sizeof(options->machines));
 		watcher->has_machine_changes = false;
 		watcher->local_member_index = NONE;
 		if (options->local_valid)
 		{
-			for (long i = 0; i < 16; i++)
+			for (long i = 0; i < k_machine_mask_bits; i++)
 			{
 				if ((watcher->machine_mask & (1 << i)) &&
-					!memcmp(&((s_machine_address *)watcher->machine_addresses)[i], &options->local, sizeof(s_machine_address)))
+					!memcmp(&((s_machine_address *)watcher->machine_addresses)[i],
+						&options->local, sizeof(s_machine_address)))
 					watcher->local_member_index = i;
 			}
 		}
 		if (watcher->local_member_index != NONE)
 		{
-			simulation_world_set_local_address(watcher->world, &((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index]);
-			*(long *)(watcher->world->local_member_index + 1) = watcher->local_member_index;
+			simulation_world_set_local_address(watcher->world,
+				&((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index]);
+			watcher->world->local_member_index = watcher->local_member_index;
 		}
 	}
 }
 
-// Returns the stage that session_join_get_progress uses to choose a message. Stage 1 means a local game,
-// 2 means the map is not ready and 3 means the world is running. If the world gives no stage, the watcher
-// checks the session during lifecycle states 3 and 8. It returns 0 if no stage applies.
+// Report map progress first, then the world connection, then the session handshake.
 // @retail 0x83db0
 long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 {
-	long result = 0;
+	long result = _stage_none;
 	if (watcher->world)
 	{
-		if (watcher->world->state == 1)
+		// A local game needs neither a map transfer nor a network connection here.
+		if (watcher->world->state == _world_local)
 		{
-			result = 1;
+			result = _stage_local;
 			goto done;
 		}
+		// A failed copy, like a cached map, ends the wait for the cache.
 		if (g_loading_awaited_map_name)
 		{
 			long location = map_location_get(g_loading_awaited_map_name);
-			if (location != 3 && location != 4)
+			if (location != _map_location_cached && location != _map_location_failed)
 			{
-				result = 2;
+				result = _stage_wait_for_map;
 				goto done;
 			}
 		}
-		if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == 3 || g_session_lifecycle_state.state == 8))
+		// Only an active game or match has a connection stage to report.
+		if (g_session_lifecycle_state.initialized &&
+			(g_session_lifecycle_state.state == _lifecycle_in_game || g_session_lifecycle_state.state == _lifecycle_in_match))
 		{
 			c_simulation_world_state *world = watcher->world;
-			if (world->state != 3 && world->state != 5)
+			if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
 			{
 				switch (world->connection_state)
 				{
-				case 3: result = 4; break;
-				case 5: result = 5; break;
-				case 6: result = 6; break;
-				case 4: result = 3; break;
+				case _world_connection_joining:
+					result = _stage_host_joining;
+					break;
+				case _world_connection_suspending:
+					result = _stage_host_suspending;
+					break;
+				case _world_connection_suspended:
+					result = _stage_host_suspended;
+					break;
+				case _world_connection_running:
+					result = _stage_running;
+					break;
 				}
-				if (result) goto done;
+				if (result)
+					goto done;
 			}
 			else
 			{
 				switch (world->connection_state)
 				{
-				case 6: result = 13; break;
-				case 4: result = 3; break;
-				case 3: result = 10; break;
+				case _world_connection_suspended:
+					result = _stage_client_leaving;
+					break;
+				case _world_connection_running:
+					result = _stage_running;
+					break;
+				case _world_connection_joining:
+					result = _stage_client_joining;
+					break;
 				}
-				if (result) goto done;
+				if (result)
+					goto done;
 			}
+			// Until the world has a stage, show the underlying session transition.
 			if (watcher->session)
 			{
 				switch (watcher->session->state)
 				{
-				case 1: result = 11; break;
-				case 2: result = 12; break;
-				case 3: result = 9; break;
-				case 4: result = 13; break;
-				case 5: result = 4; break;
-				case 6: result = 6; break;
-				case 7: result = 5; break;
-				case 8: result = 7; break;
-				case 9: result = 8; break;
+				case _session_joining:
+					result = _stage_join_session;
+					break;
+				case _session_cancel_join:
+					result = _stage_cancel_join;
+					break;
+				case _session_peer:
+					result = _stage_peer_established;
+					break;
+				case _session_peer_leaving:
+					result = _stage_client_leaving;
+					break;
+				case _session_host:
+					result = _stage_host_joining;
+					break;
+				case _session_disbanding:
+					result = _stage_host_suspended;
+					break;
+				case _session_host_leaving:
+					result = _stage_host_suspending;
+					break;
+				case _session_host_transition:
+					result = _stage_host_transition;
+					break;
+				case _session_election:
+					result = _stage_election;
+					break;
 				}
-				if (result) goto done;
+				if (result)
+					goto done;
 			}
 		}
 	}
@@ -206,22 +288,21 @@ done:
 	return result;
 }
 
-// Copies the machine and player lists when an acknowledgment is pending or force is set, then clears
-// the pending flag. The machine mask goes to unknown1c and the addresses go to state. The in_game_mask
-// excludes players who have left.
+// Acknowledge occupied slots and distinguish players still in the game from those who left.
 // @retail 0x83a40
-bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *unknown1c, dword *player_mask, dword *in_game_mask, dword *state, t_player_key *keys, bool force)
+bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *machine_mask, dword *player_mask,
+	dword *in_game_mask, dword *machine_addresses, t_player_key *keys, bool force)
 {
 	bool result = false;
 
 	if (force || watcher->needs_player_acknowledgment)
 	{
-		*unknown1c = watcher->machine_mask;
-		memcpy(state, watcher->machine_addresses, sizeof(watcher->machine_addresses));
+		*machine_mask = watcher->machine_mask;
+		memcpy(machine_addresses, watcher->machine_addresses, sizeof(watcher->machine_addresses));
 		*player_mask = watcher->players.player_mask;
 		*in_game_mask = simulation_player_collection_get_active_mask(&watcher->players);
-		memset(keys, 0, 16 * sizeof(keys[0]));
-		for (long i = 0; i < 16; i++)
+		memset(keys, 0, k_player_control_count * sizeof(keys[0]));
+		for (long i = 0; i < k_player_control_count; i++)
 		{
 			if (watcher->players.player_mask & (1 << i))
 				memcpy(keys[i], watcher->players.players[i].key, sizeof(keys[i]));
@@ -237,18 +318,20 @@ bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *unk
 long simulation_watcher_find_machine(const s_simulation_world_owner *watcher, const s_machine_address *address)
 {
 	long result = NONE;
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_machine_mask_bits; i++)
 	{
-		if ((watcher->machine_mask & (1 << i)) && !memcmp(&((const s_machine_address *)watcher->machine_addresses)[i], address, sizeof(s_machine_address)))
+		if ((watcher->machine_mask & (1 << i)) &&
+			!memcmp(&((const s_machine_address *)watcher->machine_addresses)[i], address, sizeof(s_machine_address)))
 			result = i;
 	}
 	return result;
 }
 
-/* Each session player occupies 0x13c bytes. The watcher uses the assigned configuration. */
+/* The watcher treats the session slot as the controller and the session controller
+   as the gamepad. Only the properties assigned by the host go into the update. */
 struct s_simulation_session_player
 {
-	dword key[3];
+	t_player_key key;
 	long machine_index;
 	long controller_index;
 	long owner_gamepad_index;
@@ -257,10 +340,16 @@ struct s_simulation_session_player
 	byte unknown138[0x13c - 0x138];
 };
 
+CHECK_SIZE(s_simulation_session_player, sizeof(s_network_session_player));
+CHECK_OFFSET(s_simulation_session_player, controller_index, 0x10);
+CHECK_OFFSET(s_simulation_session_player, owner_gamepad_index, 0x14);
+CHECK_OFFSET(s_simulation_session_player, configuration, 0xa8);
+
 /* Reports a change if the session slot is empty or the key, machine address, controller index or
    gamepad index differs. A new configuration does not count. */
 // @retail 0x83c20
-bool simulation_player_changed(const s_machine_address *machines, dword player_mask, const s_simulation_session_player *players, long player_index, const s_simulation_owner_player *player)
+bool simulation_player_changed(const s_machine_address *machines, dword player_mask,
+	const s_simulation_session_player *players, long player_index, const s_simulation_owner_player *player)
 {
 	bool result = true;
 	if (player_mask & (1 << player_index))
@@ -281,7 +370,8 @@ bool simulation_player_changed(const s_machine_address *machines, dword player_m
    move a departed occupant to a free slot or swap with the earliest departure if all slots are full.
    A slot of NONE skips the swap. If occupied is true, remove the occupant after any swap. */
 // @retail 0x83c90
-void simulation_player_collection_find_slot(const s_simulation_player_collection *collection, long player_index, const t_player_key *key, long *slot, bool *occupied)
+void simulation_player_collection_find_slot(const s_simulation_player_collection *collection,
+	long player_index, const t_player_key *key, long *slot, bool *occupied)
 {
 	long slot_index;
 	long found = NONE;
@@ -291,7 +381,7 @@ void simulation_player_collection_find_slot(const s_simulation_player_collection
 	dword bit = 1 << player_index;
 	slot_index = 0;
 	dword player_mask = collection->player_mask;
-	for (; slot_index < 16; slot_index++)
+	for (; slot_index < k_player_control_count; slot_index++)
 	{
 		const s_simulation_owner_player *player = &collection->players[slot_index];
 		if ((player_mask & (1 << slot_index)) && player->has_left_game && !memcmp(player, key, sizeof(t_player_key)))
@@ -308,8 +398,8 @@ void simulation_player_collection_find_slot(const s_simulation_player_collection
 	}
 	else if ((player_mask & bit) && collection->players[player_index].has_left_game)
 	{
-		long earliest = 0x7fffffff;
-		for (long i = 0; i < 16; i++)
+		long earliest = k_latest_departure_time;
+		for (long i = 0; i < k_player_control_count; i++)
 		{
 			if (!(collection->player_mask & (1 << i)))
 			{
@@ -326,27 +416,30 @@ void simulation_player_collection_find_slot(const s_simulation_player_collection
 	}
 }
 
-static __forceinline bool watcher_machine_present(const s_simulation_world_owner *watcher, const s_machine_address *address)
+static __forceinline bool watcher_machine_present(const s_simulation_world_owner *watcher,
+	const s_machine_address *address)
 {
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_machine_mask_bits; i++)
 	{
-		if ((watcher->machine_mask & (1 << i)) && !memcmp(&((const s_machine_address *)watcher->machine_addresses)[i], address, sizeof(s_machine_address)))
+		if ((watcher->machine_mask & (1 << i)) &&
+			!memcmp(&((const s_machine_address *)watcher->machine_addresses)[i], address, sizeof(s_machine_address)))
 			return true;
 	}
 	return false;
 }
 
-/* The world's record of a player, or null when it has none. */
-static __forceinline s_simulation_world_player *simulation_world_player_try_get(c_simulation_world_state *world, long index)
+/* The caller already removed the salt. This lookup takes the slot index directly. */
+static __forceinline s_simulation_world_player *simulation_world_player_try_get(c_simulation_world_state *world,
+	long index)
 {
- s_simulation_world_player *result = 0;
- if (index >= 0 && index < sizeof(world->players) / sizeof(world->players[0]))
- {
-  s_simulation_world_player *player = &world->players[index];
-  if (player->player_index != NONE)
-   result = player;
- }
- return result;
+	s_simulation_world_player *result = 0;
+	if (index >= 0 && index < sizeof(world->players) / sizeof(world->players[0]))
+	{
+		s_simulation_world_player *player = &world->players[index];
+		if (player->player_index != NONE)
+			result = player;
+	}
+	return result;
 }
 
 // Makes the players leave whose machines have gone, and marks them as changed in the world of a host. Then
@@ -354,19 +447,20 @@ static __forceinline s_simulation_world_player *simulation_world_player_try_get(
 // @retail 0x84270
 void simulation_watcher_update_machines(s_simulation_world_owner *watcher)
 {
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_player_control_count; i++)
 	{
 		s_simulation_owner_player *player = &watcher->players.players[i];
-		if ((watcher->players.player_mask & (1 << i)) && !player->has_left_game && !watcher_machine_present(watcher, &player->machine))
+		if ((watcher->players.player_mask & (1 << i)) && !player->has_left_game &&
+			!watcher_machine_present(watcher, &player->machine))
 		{
 			s_simulation_player_update update;
-			update.type = 0;
+			update.type = _player_change_leave;
 			update.player_index = i;
 			memcpy(update.key, player->key, sizeof(update.key));
 			simulation_player_collection_apply_update(&watcher->players, &update);
 
 			c_simulation_world_state *world = watcher->world;
-			if (world->state != 3 && world->state != 5)
+			if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
 			{
 				long index = i & 0xffff;
 				if (simulation_world_player_try_get(world, index) != 0)
@@ -415,15 +509,6 @@ void simulation_watcher_reset(s_simulation_world_owner *watcher)
 	watcher->needs_player_acknowledgment = true;
 }
 
-/* In g_local_player_assignments, count holds the mask of machines present and machines holds
-   their addresses. */
-struct s_watcher_machines
-{
-	byte unknown00[0x2c];
-	long count;
-	dword machines[0x18];
-};
-
 /* The inlining setting matches the original's code. */
 /* Builds the watcher's players again from those of the game. On a host all players must then be confirmed
    again. */
@@ -433,25 +518,23 @@ void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher)
 {
 	simulation_player_collection_clear(&watcher->players);
 	simulation_player_collection_build(&watcher->players);
-	s_watcher_machines *machines = (s_watcher_machines *)g_local_player_assignments;
-	watcher->checked_machine_mask = machines->count;
-	memcpy(watcher->checked_machine_addresses, machines->machines, sizeof(watcher->checked_machine_addresses));
+	s_players_globals *machines = (s_players_globals *)g_local_player_assignments;
+	watcher->checked_machine_mask = *(long *)&machines->machine_valid_mask;
+	memcpy(watcher->checked_machine_addresses, machines->machine_addresses, sizeof(watcher->checked_machine_addresses));
 	watcher->player_update_number = NONE;
 	watcher->needs_player_acknowledgment = true;
 	c_simulation_world_state *world = watcher->world;
-	if (world->state != 3 && world->state != 5)
+	if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
 		simulation_world_unconfirm_players(world);
 }
 #pragma auto_inline(on)
-
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 /* Marks a player as changed in the world of a host, so that the player is no longer confirmed. */
 // @retail 0x83570
 void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long player_index)
 {
 	c_simulation_world_state *world = watcher->world;
-	if (world->state != 3 && world->state != 5)
+	if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
 	{
 		if (world_player_get(world, player_index))
 		{
@@ -463,71 +546,82 @@ void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long play
 	}
 }
 
-#define SESSION_STATE_IS_LIVE(state) ((state) > 2 && (state) <= 8)
+#define SESSION_STATE_IS_LIVE(state) ((state) > _session_cancel_join && (state) <= _session_host_transition)
 
-/* Reports pending machine changes or a new membership change count in a live session of type 4.
-   A synchronous client (world state 3) always returns false. */
+/* A synchronous client receives changes in queued ticks. Other worlds check for new session data. */
 // @retail 0x835c0
 bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 {
 	bool result = false;
 	c_simulation_world_state *world = watcher->world;
-	if (world && world->state != 3)
+	if (world && world->state != _world_synchronous_client)
 	{
 		if (watcher->has_machine_changes)
 			result = true;
 		c_network_game_session *session = watcher->session;
-		if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == 4 && watcher->player_update_number != session->membership_change_count)
+		if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == _session_mode_game &&
+			watcher->player_update_number != session->membership_change_count)
 			result = true;
 	}
 	return result;
 }
 
-void simulation_view_open_channel(c_simulation_view *view, s_network_observer *observer, const XNADDR *address, long channel_index);
+void simulation_view_open_channel(c_simulation_view *view,
+	s_network_observer *observer, const XNADDR *address, long channel_index);
 
-// Creates a view of a machine and attaches it to its channel, if that is established. value is the index of
-// the machine, and the type of the view follows from the state of the world. The address is read through a
-// volatile pointer to match the original's code.
+// Attach the view only after both the observer channel and its link are established.
+// The address is read through a volatile pointer to match the original's code.
 // @retail 0x84630
-bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner *watcher, long value, const XNADDR *address)
+bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner *watcher,
+	long machine_index, const XNADDR *address)
 {
- bool result = false;
- c_simulation_world_state *world = watcher->world;
- if (world->views_created && channel_index != NONE &&
-  network_session_channel_has_member(watcher->session, channel_index))
- {
-  s_network_observer_channel *channel = &(*(s_network_observer **)watcher->observer)->channels[channel_index];
-  if (channel->state == 7)
-  {
-   s_link_connection *connection = &((s_link_connection *)g_link_connections)[channel->connection_index];
-   if (connection->state == 5)
-   {
-    short type;
-    switch (world->state)
-    {
-    case 2: type = 2; break;
-    case 4: type = 4; break;
-    case 3: type = 1; break;
-    case 5: type = 3; break;
-    default: __assume(0);
-    }
-    s_machine_address machine = *(const s_machine_address *)((const byte *)*(const XNADDR *const volatile *)&address + 0xa);
-    simulation_world_create_view(type, &machine, value, 0);
-    world = watcher->world;
-    c_simulation_view *view;
-    if (simulation_world_has_authority(world))
-     view = simulation_world_find_view_by_address(world, &machine);
-    else
-     view = simulation_world_get_authority_view(world);
-    if (view)
-    {
-     simulation_view_open_channel(view, *(s_network_observer **)watcher->observer, address, channel_index);
-     result = true;
-    }
-   }
-  }
- }
- return result;
+	bool result = false;
+	c_simulation_world_state *world = watcher->world;
+	if (world->views_created && channel_index != NONE &&
+		network_session_channel_has_member(watcher->session, channel_index))
+	{
+		s_network_observer_channel *channel = &(watcher->channel_monitor)->channels[channel_index];
+		if (channel->state == _channel_established)
+		{
+			s_link_connection *connection = &((s_link_connection *)g_link_connections)[channel->connection_index];
+			if (connection->state == _link_connection_state_established)
+			{
+				short type;
+				switch (world->state)
+				{
+				case _world_synchronous_authority:
+					type = _view_synchronous_client;
+					break;
+				case _world_distributed_authority:
+					type = _view_distributed_client;
+					break;
+				case _world_synchronous_client:
+					type = _view_synchronous_authority;
+					break;
+				case _world_distributed_client:
+					type = _view_distributed_authority;
+					break;
+				default:
+					__assume(0);
+				}
+				s_machine_address machine =
+					*(const s_machine_address *)(*(const XNADDR *const volatile *)&address)->abEnet;
+				simulation_world_create_view(type, &machine, machine_index, 0);
+				world = watcher->world;
+				c_simulation_view *view;
+				if (simulation_world_has_authority(world))
+					view = simulation_world_find_view_by_address(world, &machine);
+				else
+					view = simulation_world_get_authority_view(world);
+				if (view)
+				{
+					simulation_view_open_channel(view, watcher->channel_monitor, address, channel_index);
+					result = true;
+				}
+			}
+		}
+	}
+	return result;
 }
 
 CHECK_SIZE(s_network_session_member_state, 0x14);
@@ -572,22 +666,21 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 	return false;
 }
 
-/* Fills a player update of the given type: 0 and 2 carry the key of a player of the watcher, 3 and 4 the key
-   and configuration of a player of the session, and 3 the machine and controller as well. */
+/* Departures use the old key. Additions and changes use the session's assigned configuration. */
 static __forceinline void player_update_set(s_simulation_player_update *update, long type, long player_index,
 	const s_simulation_owner_player *player, const s_simulation_session_player *source, const s_machine_address *machine)
 {
 	switch (type)
 	{
-	case 0:
-	case 2:
+	case _player_change_leave:
+	case _player_change_remove:
 		update->type = type;
 		update->player_index = player_index;
 		memcpy(update->key, player->key, sizeof(update->key));
 		break;
-	case 3:
+	case _player_change_add:
 	{
-		long unknown14 = source->owner_gamepad_index;
+		long gamepad_index = source->owner_gamepad_index;
 		long controller_index = source->controller_index;
 		update->player_index = player_index;
 		update->type = type;
@@ -595,11 +688,11 @@ static __forceinline void player_update_set(s_simulation_player_update *update, 
 		update->machine = *machine;
 		update->has_left_game = false;
 		update->controller_index = controller_index;
-		update->gamepad_index = unknown14;
+		update->gamepad_index = gamepad_index;
 		memcpy(update->configuration, source->configuration, sizeof(update->configuration));
 		break;
 	}
-	case 4:
+	case _player_change_configuration:
 		update->player_index = player_index;
 		update->type = type;
 		memcpy(update->key, source->key, sizeof(update->key));
@@ -608,16 +701,18 @@ static __forceinline void player_update_set(s_simulation_player_update *update, 
 	}
 }
 
-/* Empties a player's slot and notes the removal (type 2) in the update. */
-static __forceinline void collection_remove_player(s_simulation_player_collection *collection, long player_index, s_simulation_player_update *update)
+/* Record the old key before freeing the slot. */
+static __forceinline void collection_remove_player(s_simulation_player_collection *collection,
+	long player_index, s_simulation_player_update *update)
 {
-	player_update_set(update, 2, player_index, &collection->players[player_index], NULL, NULL);
+	player_update_set(update, _player_change_remove, player_index, &collection->players[player_index], NULL, NULL);
 	simulation_player_collection_apply_update(collection, update);
 }
 
 /* Puts a player of the session in the watcher's collection: moves or removes whatever is in the slot, then
    adds the player. Each step is noted as an update of its own, up to three. */
-static __forceinline void watcher_player_add(s_simulation_world_owner *watcher, long player_index, const s_simulation_session_player *source,
+static __forceinline void watcher_player_add(s_simulation_world_owner *watcher,
+	long player_index, const s_simulation_session_player *source,
 	const s_machine_address *machine, long *count, s_simulation_player_update *updates)
 {
 	s_simulation_player_update *update;
@@ -629,7 +724,7 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher, 
 	if (occupied)
 		collection_remove_player(&watcher->players, player_index, &updates[++*count - 1]);
 	update = &updates[++*count - 1];
-	player_update_set(update, 3, player_index, NULL, source, machine);
+	player_update_set(update, _player_change_add, player_index, NULL, source, machine);
 	simulation_player_collection_apply_update(&watcher->players, update);
 }
 
@@ -637,67 +732,76 @@ static __forceinline void watcher_player_add(s_simulation_world_owner *watcher, 
 // Skips a new player with no gamepad or whose controller or gamepad index is already in use
 // on the same machine.
 // @retail 0x83610
-void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
+void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owner *watcher,
+	long *count, s_simulation_player_update *updates)
 {
- long initial_count = *count;
- c_network_game_session *session = watcher->session;
- if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == 4 && watcher->player_update_number != session->membership_change_count)
- {
-  s_machine_address machines[16];
-  for (long i = 0; i < session->member_count; i++)
-   machines[i] = *(s_machine_address *)((byte *)&session->members[i] + 10);
-  for (long i = 0; i < 16; i++)
-  {
-   s_simulation_owner_player *player = &watcher->players.players[i];
-   if ((watcher->players.player_mask & (1 << i)) && !player->has_left_game &&
-    simulation_player_changed(machines, session->player_mask, (const s_simulation_session_player *)session->players, i, player))
-   {
-    s_simulation_player_update *update = &updates[++*count - 1];
-    player_update_set(update, 0, i, player, NULL, NULL);
-    simulation_player_collection_apply_update(&watcher->players, update);
-    simulation_watcher_mark_player(watcher, i);
-   }
-  }
-  for (long i = 0; i < 16; i++)
-  {
-   if (!(session->player_mask & (1 << i)))
-    continue;
-   const s_simulation_session_player *source = (const s_simulation_session_player *)&session->players[i];
-   s_simulation_owner_player *player = &watcher->players.players[i];
-   s_simulation_player_update *update;
-   if ((watcher->players.player_mask & (1 << i)) && !player->has_left_game)
-   {
-    if (!memcmp(source->configuration, player->configuration, sizeof(player->configuration)))
-     continue;
-    update = &updates[++*count - 1];
-    player_update_set(update, 4, i, NULL, source, NULL);
-    simulation_player_collection_apply_update(&watcher->players, update);
-   }
-   else
-   {
-    const s_machine_address *machine = &machines[source->machine_index];
-    if (source->owner_gamepad_index == NONE)
-     continue;
-    bool conflict = false;
-    for (long j = 0; j < 16; j++)
-    {
-     const s_simulation_owner_player *other = &watcher->players.players[j];
-     if ((watcher->players.player_mask & (1 << j)) && !other->has_left_game &&
-      !memcmp(&other->machine, machine, sizeof(*machine)) &&
-      (other->controller_index == source->controller_index || other->gamepad_index == source->owner_gamepad_index))
-     {
-      conflict = true;
-      break;
-     }
-    }
-    if (conflict)
-     continue;
-    watcher_player_add(watcher, i, source, machine, count, updates);
-   }
-  }
-  watcher->player_update_number = watcher->session->membership_change_count;
-  watcher->needs_player_acknowledgment = *count > initial_count;
- }
+	long initial_count = *count;
+	c_network_game_session *session = watcher->session;
+	if (session && SESSION_STATE_IS_LIVE(session->state) && session->session_mode == _session_mode_game &&
+		watcher->player_update_number != session->membership_change_count)
+	{
+		s_machine_address machines[k_machine_mask_bits];
+		for (long i = 0; i < session->member_count; i++)
+			machines[i] = *(s_machine_address *)((XNADDR *)&session->members[i])->abEnet;
+
+		// Record departures before reusing any slots.
+		for (long i = 0; i < k_player_control_count; i++)
+		{
+			s_simulation_owner_player *player = &watcher->players.players[i];
+			if ((watcher->players.player_mask & (1 << i)) && !player->has_left_game &&
+				simulation_player_changed(machines, session->player_mask,
+					(const s_simulation_session_player *)session->players, i, player))
+			{
+				s_simulation_player_update *update = &updates[++*count - 1];
+				player_update_set(update, _player_change_leave, i, player, NULL, NULL);
+				simulation_player_collection_apply_update(&watcher->players, update);
+				simulation_watcher_mark_player(watcher, i);
+			}
+		}
+
+		// Existing players need only their changed properties. New arrivals need a free controller.
+		for (long i = 0; i < k_player_control_count; i++)
+		{
+			if (!(session->player_mask & (1 << i)))
+				continue;
+			const s_simulation_session_player *source = (const s_simulation_session_player *)&session->players[i];
+			s_simulation_owner_player *player = &watcher->players.players[i];
+			s_simulation_player_update *update;
+			if ((watcher->players.player_mask & (1 << i)) && !player->has_left_game)
+			{
+				if (!memcmp(source->configuration, player->configuration, sizeof(player->configuration)))
+					continue;
+				update = &updates[++*count - 1];
+				player_update_set(update, _player_change_configuration, i, NULL, source, NULL);
+				simulation_player_collection_apply_update(&watcher->players, update);
+			}
+			else
+			{
+				const s_machine_address *machine = &machines[source->machine_index];
+				if (source->owner_gamepad_index == NONE)
+					continue;
+				// Two players on one machine cannot share a controller or gamepad.
+				bool conflict = false;
+				for (long j = 0; j < k_player_control_count; j++)
+				{
+					const s_simulation_owner_player *other = &watcher->players.players[j];
+					if ((watcher->players.player_mask & (1 << j)) && !other->has_left_game &&
+						!memcmp(&other->machine, machine, sizeof(*machine)) &&
+						(other->controller_index == source->controller_index ||
+							other->gamepad_index == source->owner_gamepad_index))
+					{
+						conflict = true;
+						break;
+					}
+				}
+				if (conflict)
+					continue;
+				watcher_player_add(watcher, i, source, machine, count, updates);
+			}
+		}
+		watcher->player_update_number = watcher->session->membership_change_count;
+		watcher->needs_player_acknowledgment = *count > initial_count;
+	}
 }
 
 // After a game state is loaded, finds the local machine among those of the state and rebuilds the players.
@@ -705,53 +809,62 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
 // @retail 0x83370
 void __stdcall simulation_watcher_after_game_state_load(void *watcher_, dword flags)
 {
- s_simulation_world_owner *watcher = (s_simulation_world_owner *)watcher_;
- if (!(flags & 4))
- {
-  s_watcher_machines *source = (s_watcher_machines *)g_local_player_assignments;
-  dword mask = source->count;
-  const dword *machines = source->machines;
-  c_simulation_world_state *world = watcher->world;
-  s_machine_address addresses[16];
-  s_machine_address local = world->local_address;
-  long index = NONE;
-  memcpy(addresses, machines, sizeof(addresses));
-  for (long i = 0; i < 16; i++)
-   if ((mask & (1 << i)) && !memcmp(&addresses[i], &local, sizeof(local)))
-    index = i;
-  if (index == NONE)
-   players_set_local_machine(0);
-  else
-   players_set_local_machine(&addresses[index]);
-  watcher->has_machine_changes = true;
-  simulation_watcher_rebuild_players(watcher);
- }
- else
- {
-  byte *source = (byte *)g_local_player_assignments;
-  bool valid = *(bool *)(source + 0x90);
-  s_machine_address local;
-  if (valid)
-   local = *(s_machine_address *)(source + 0x91);
-  watcher->machine_mask = 1;
-  watcher->local_member_index = 0;
-  memset(watcher->machine_addresses, 0, sizeof(watcher->machine_addresses));
-  if (valid)
-   ((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index] = local;
-  simulation_world_set_local_address(watcher->world, &((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index]);
-  *(long *)(watcher->world->local_member_index + 1) = watcher->local_member_index;
-  players_set_machines(watcher->machine_mask, (s_machine_address *)watcher->machine_addresses);
-  players_set_local_machine(&((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index]);
-  watcher->has_machine_changes = false;
-  simulation_watcher_rebuild_players(watcher);
- }
+	s_simulation_world_owner *watcher = (s_simulation_world_owner *)watcher_;
+	if (!(flags & k_load_local_machine_only))
+	{
+		s_players_globals *source = (s_players_globals *)g_local_player_assignments;
+		dword mask = *(long *)&source->machine_valid_mask;
+		const s_machine_address *machines = source->machine_addresses;
+		c_simulation_world_state *world = watcher->world;
+		s_machine_address addresses[k_machine_mask_bits];
+		s_machine_address local = world->local_address;
+		long index = NONE;
+		memcpy(addresses, machines, sizeof(addresses));
+		for (long i = 0; i < k_machine_mask_bits; i++)
+			if ((mask & (1 << i)) && !memcmp(&addresses[i], &local, sizeof(local)))
+				index = i;
+		if (index == NONE)
+			players_set_local_machine(0);
+		else
+			players_set_local_machine(&addresses[index]);
+		watcher->has_machine_changes = true;
+		simulation_watcher_rebuild_players(watcher);
+	}
+	else
+	{
+		s_players_globals *source = (s_players_globals *)g_local_player_assignments;
+		bool valid = source->local_machine_valid;
+		s_machine_address local;
+		if (valid)
+			local = source->local_machine_address;
+		watcher->machine_mask = 1;
+		watcher->local_member_index = 0;
+		memset(watcher->machine_addresses, 0, sizeof(watcher->machine_addresses));
+		if (valid)
+			((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index] = local;
+		simulation_world_set_local_address(watcher->world,
+			&((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index]);
+		watcher->world->local_member_index = watcher->local_member_index;
+		players_set_machines(watcher->machine_mask, (s_machine_address *)watcher->machine_addresses);
+		players_set_local_machine(&((s_machine_address *)watcher->machine_addresses)[watcher->local_member_index]);
+		watcher->has_machine_changes = false;
+		simulation_watcher_rebuild_players(watcher);
+	}
 }
 
 /* Defined here so that the release of a view destroys these parts of it in place, as in the original. */
-inline c_control_replicator::~c_control_replicator() {}
-inline c_replication_event_channel::~c_replication_event_channel() {}
-inline c_replication_entity_channel::~c_replication_entity_channel() {}
-inline c_replication_packet_client::~c_replication_packet_client() {}
+inline c_control_replicator::~c_control_replicator()
+{
+}
+inline c_replication_event_channel::~c_replication_event_channel()
+{
+}
+inline c_replication_entity_channel::~c_replication_entity_channel()
+{
+}
+inline c_replication_packet_client::~c_replication_packet_client()
+{
+}
 
 // The host releases failed views and tries to open missing views for other members.
 // The current view pointer reuses the space for the unused current_member
@@ -775,7 +888,7 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
 					simulation_view_close_channel(view);
 				if (view->world)
 					view->detach();
-				view->type = 0;
+				view->type = _view_unused;
 			}
 			c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
 			long index = view->datum_index;
@@ -814,100 +927,116 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
 	return false;
 }
 
-static __forceinline long watcher_find_current_machine(dword mask, const s_machine_address *machines, s_machine_address address)
+static __forceinline long watcher_find_current_machine(dword mask,
+	const s_machine_address *machines, s_machine_address address)
 {
- for (long i = 0; i < 16; i++)
-  if ((mask & (1 << i)) && !memcmp(&machines[i], &address, sizeof(address))) return i;
- return NONE;
+	for (long i = 0; i < k_machine_mask_bits; i++)
+		if ((mask & (1 << i)) && !memcmp(&machines[i], &address, sizeof(address)))
+			return i;
+	return NONE;
 }
 
-// For a new change count (update), rejects a list missing the local machine. If accepted, updates
+// For a new change count, rejects a list missing the local machine. If accepted, updates
 // view indices, releases departed machines' views and invalidates their confirmed players on the host.
-// World offset 0x14 holds the local member index.
 // @retail 0x83f00
-bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *watcher, long update, long count, long membership_version, const s_session_member *members)
+bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *watcher, long change_count,
+	long count, long membership_version, const s_session_member *members)
 {
+	bool result = true;
+	if (!(watcher->machine_update_number == change_count))
+	{
+		// Locate this machine in the new list before touching the existing views.
+		dword mask = (1 << count) - 1;
+		s_machine_address machines[k_machine_mask_bits];
+		memset(machines, 0, sizeof(machines));
+		for (long i = 0; i < count; i++)
+			machines[i] = *(const s_machine_address *)((const XNADDR *)&members[i])->abEnet;
+		c_simulation_world_state *world = watcher->world;
+		long local = watcher_find_current_machine(mask, machines, world->local_address);
+		if (local == NONE)
+		{
+			result = false;
+			goto done;
+		}
+		if (local != world->local_member_index)
+			world->local_member_index = local;
 
- bool result = true;
- if (!(watcher->machine_update_number == update))
- {
+		// Match by address because the session compacts its member list after a departure.
+		c_simulation_view *view;
+		s_view_iterator iterator;
+		iterator.mask = NONE;
+		iterator.index = 0;
+		while (world_next_view(watcher->world, &iterator, &view))
+		{
+			long member = watcher_find_current_machine(mask, machines, view->address);
+			if (member == NONE)
+			{
+				if (view->type)
+				{
+					if (view->channel_index != NONE)
+						simulation_view_close_channel(view);
+					if (view->world)
+					{
+						// Return any outstanding join buffer before detaching the view.
+						if (view->type == _view_synchronous_client && view->buffer)
+						{
+							view->ring_capacity = 0;
+							view->ring_storage = 0;
+							texture_cache_take_back_block((long)view->buffer);
+							view->buffer = 0;
+							view->buffer_size = 0;
+						}
+						c_simulation_world_state *previous_world = view->world;
+						previous_world->views[view->world_index] = 0;
+						previous_world->view_count--;
+						view->world_index = NONE;
+						view->world = 0;
+					}
+					view->type = _view_unused;
+				}
+				c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
+				long index = view->datum_index;
+				record_pool_release((s_record_pool *)g_simulation_views, index);
+				if (storage)
+				{
+					storage->~c_replication_view_storage();
+					record_pool_release((s_record_pool *)g_simulation_distributed_views, index);
+				}
+			}
+			else if (member != view->machine_index)
+				view->machine_index = member;
+		}
 
-  dword mask = (1 << count) - 1;
-  s_machine_address machines[16];
-  memset(machines, 0, sizeof(machines));
-  for (long i = 0; i < count; i++) machines[i] = *(const s_machine_address *)((const byte *)&members[i] + 10);
-  c_simulation_world_state *world = watcher->world;
-  long local = watcher_find_current_machine(mask, machines, world->local_address);
-  if (local == NONE) { result = false; goto done; }
-  if (local != *(long *)((byte *)world + 0x14)) *(long *)((byte *)world + 0x14) = local;
-  c_simulation_view *view;
-  s_view_iterator iterator;
-  iterator.mask = NONE;
-  iterator.index = 0;
-  while (world_next_view(watcher->world, &iterator, &view))
-  {
-   long member = watcher_find_current_machine(mask, machines, view->address);
-   if (member == NONE)
-   {
-    if (view->type)
-    {
-     if (view->channel_index != NONE) simulation_view_close_channel(view);
-     if (view->world)
-     {
-      if (view->type == 2 && view->buffer)
-      {
-       view->ring_capacity = 0;
-       view->ring_storage = 0;
-       texture_cache_take_back_block((long)view->buffer);
-       view->buffer = 0;
-       view->buffer_size = 0;
-      }
-      c_simulation_world_state *previous_world = view->world;
-      previous_world->views[view->world_index] = 0;
-      previous_world->view_count--;
-      view->world_index = NONE;
-      view->world = 0;
-     }
-     view->type = 0;
-    }
-    c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
-    long index = view->datum_index;
-    record_pool_release((s_record_pool *)g_simulation_views, index);
-    if (storage)
-    {
-     storage->~c_replication_view_storage();
-     record_pool_release((s_record_pool *)g_simulation_distributed_views, index);
-    }
-   }
-   else if (member != view->machine_index) view->machine_index = member;
-  }
-  world = watcher->world;
-  if (world->state != 3 && world->state != 5)
-  {
-   for (long i = 0; i < 16; i++)
-   {
-    world = watcher->world;
-    s_simulation_world_player *player = &world->players[i & 0xffff];
-    if (player->player_index != NONE && player->is_confirmed &&
-     watcher_find_current_machine(mask, machines, *(const s_machine_address *)world->players[i].machine) == NONE)
-    {
-     if (world->players[i].is_confirmed) world->players[i].is_confirmed = false;
-     world->players[i].is_invalidated = true;
-    }
-   }
-  }
-  watcher->machine_update_number = update;
-  watcher->membership_version = membership_version;
-  watcher->machine_mask = mask;
-  watcher->local_member_index = *(long *)((byte *)watcher->world + 0x14);
-  memcpy(watcher->machine_addresses, machines, sizeof(machines));
-  watcher->has_machine_changes = true;
-  watcher->needs_player_acknowledgment = true;
+		// The host must stop confirming players whose machines disappeared.
+		world = watcher->world;
+		if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
+		{
+			for (long i = 0; i < k_player_control_count; i++)
+			{
+				world = watcher->world;
+				s_simulation_world_player *player = &world->players[i & 0xffff];
+				if (player->player_index != NONE && player->is_confirmed &&
+					watcher_find_current_machine(mask, machines,
+						*(const s_machine_address *)world->players[i].machine) == NONE)
+				{
+					if (world->players[i].is_confirmed)
+						world->players[i].is_confirmed = false;
+					world->players[i].is_invalidated = true;
+				}
+			}
+		}
 
-
- }
+		// Publish the list for the next tick and the next player acknowledgment.
+		watcher->machine_update_number = change_count;
+		watcher->membership_version = membership_version;
+		watcher->machine_mask = mask;
+		watcher->local_member_index = watcher->world->local_member_index;
+		memcpy(watcher->machine_addresses, machines, sizeof(machines));
+		watcher->has_machine_changes = true;
+		watcher->needs_player_acknowledgment = true;
+	}
 done:
- return result;
+	return result;
 }
 
 // Matches the world role, machines and views to the live session. A local game needs no session.
@@ -916,46 +1045,67 @@ done:
 // @retail 0x83220
 bool simulation_watcher_update(s_simulation_world_owner *watcher)
 {
- bool result = true;
- c_simulation_world_state *world = watcher->world;
- if (!world) goto failed;
- if (world->state == 1) goto done;
- if (!g_session_lifecycle_state.initialized || (g_session_lifecycle_state.state != 3 && g_session_lifecycle_state.state != 8)) goto failed;
- {
-  c_network_game_session *session = watcher->session;
-  if (!session || !session->state) goto failed;
-  bool live;
-  if (session->is_session_host()) live = session->state == 5;
-  else live = network_session_is_established(session);
-  if (live)
-  {
-   result = session->is_session_host();
-   bool authority = simulation_world_has_authority(world);
-   if (!result && authority)
-   {
-    if (!simulation_world_become_client(world)) goto failed;
-   }
-   else if (result && !authority)
-   {
-    if (!simulation_world_become_authority(world)) goto failed;
-   }
-   if (network_session_has_begun_leaving(watcher->session))
-   {
-    if (result) simulation_world_suspend_authority(watcher->world);
-    else simulation_world_suspend_client(watcher->world);
-   }
-   long member_index, current_member;
-   s_watcher_membership *members = (s_watcher_membership *)network_session_get_membership_block(watcher->session, &current_member, &member_index);
-   long update = watcher->session->membership_change_count;
-   if (!simulation_watcher_apply_membership(watcher, update, members->count, members->membership_version, members->members)) goto failed;
-   if (simulation_world_has_authority(watcher->world)) result = simulation_watcher_update_client_views(watcher, current_member);
-   else result = simulation_watcher_update_authority_view(watcher);
-  }
-  else simulation_world_disconnect(world);
- }
- return result;
+	bool result = true;
+	c_simulation_world_state *world = watcher->world;
+	if (!world)
+		goto failed;
+	if (world->state == _world_local)
+		goto done;
+	if (!g_session_lifecycle_state.initialized || (g_session_lifecycle_state.state != _lifecycle_in_game &&
+		g_session_lifecycle_state.state != _lifecycle_in_match))
+		goto failed;
+	{
+		c_network_game_session *session = watcher->session;
+		if (!session || !session->state)
+			goto failed;
+		bool live;
+		if (session->is_session_host())
+			live = session->state == _session_host;
+		else
+			live = network_session_is_established(session);
+		if (live)
+		{
+			// Settle the host role before rebuilding any views.
+			result = session->is_session_host();
+			bool authority = simulation_world_has_authority(world);
+			if (!result && authority)
+			{
+				if (!simulation_world_become_client(world))
+					goto failed;
+			}
+			else if (result && !authority)
+			{
+				if (!simulation_world_become_authority(world))
+					goto failed;
+			}
+			if (network_session_has_begun_leaving(watcher->session))
+			{
+				if (result)
+					simulation_world_suspend_authority(watcher->world);
+				else
+					simulation_world_suspend_client(watcher->world);
+			}
+
+			// Apply the new member indices before looking up channels.
+			long host_member, local_member;
+			s_watcher_membership *members =
+				(s_watcher_membership *)network_session_get_membership_block(watcher->session,
+					&local_member, &host_member);
+			long change_count = watcher->session->membership_change_count;
+			if (!simulation_watcher_apply_membership(watcher, change_count,
+				members->count, members->membership_version, members->members))
+				goto failed;
+			if (simulation_world_has_authority(watcher->world))
+				result = simulation_watcher_update_client_views(watcher, local_member);
+			else
+				result = simulation_watcher_update_authority_view(watcher);
+		}
+		else
+			simulation_world_disconnect(world);
+	}
+	return result;
 failed:
- result = false;
+	result = false;
 done:
- return result;
+	return result;
 }

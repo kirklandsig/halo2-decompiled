@@ -8,6 +8,14 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
+enum
+{
+	k_cluster_word_shift = 5,
+	k_cluster_bit_mask = 31
+};
+
+#define k_clump_outer_radius 6.0
+
 enum e_clump_phase
 {
 	_clump_idle = 0,
@@ -58,6 +66,7 @@ CHECK_OFFSET(s_clump, team, 0x12);
 CHECK_OFFSET(s_clump, first_actor_index, 0x18);
 CHECK_OFFSET(s_clump, active_flag, 0x1c);
 CHECK_OFFSET(s_clump, update_wait_count, 0x1e);
+CHECK_OFFSET(s_clump, state, 0x26);
 CHECK_OFFSET(s_clump, prop_priority_range, 0x2c);
 CHECK_OFFSET(s_clump, has_seen_enemy, 0x30);
 CHECK_OFFSET(s_clump, last_enemy_sighting_time, 0x34);

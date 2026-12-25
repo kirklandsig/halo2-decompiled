@@ -10,6 +10,7 @@
 enum
 {
 	k_actor_behavior_depth = 4,
+	k_actor_path_step_count = 4,
 	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
 	k_dynamic_firing_position_flag = 0x8000,
@@ -95,7 +96,11 @@ struct s_actor_flags314
 /* a step of the actor's path (path_entries in s_actor_view) */
 struct s_actor_point_entry
 {
-	byte unknown00[0xc];
+	short type;
+	short unknown02;
+	long node_index;
+	short surface_index;
+	short unknown0a;
 	s_path_node_position point;
 };
 
@@ -432,7 +437,7 @@ struct s_actor_view
 	union { char path_count; signed char signed_path_count; };
 	union { char path_index; signed char signed_path_index; };
 	byte unknown53b;
-	s_actor_point_entry path_entries[4];
+	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
 	short obstacle_action;
 	byte is_goal_obstructed[0x5b4 - 0x5b2];
@@ -441,7 +446,7 @@ struct s_actor_view
 	byte unknown5b8[0x5d0 - 0x5b8];
 	union { bool is_moving; byte moving_flag; };
 	union { bool movement_aiming_valid; byte movement_aiming_flag; };
-	bool has_reached_waypoint;
+	union { bool has_reached_waypoint; byte reached_waypoint_flag; };
 	bool is_steering_blocked;
 	bool is_crouching;
 	byte unknown5d5;
@@ -526,7 +531,7 @@ struct s_actor_view
 	byte unknown6cd;
 	short dialogue_animation_ticks;
 	byte is_weapon_lowered;
-	bool can_look_freely;
+	union { bool can_look_freely; byte can_look_freely_byte; };
 	bool requires_precise_facing;
 	byte unknown6d3;
 	vector3f reference_facing;
@@ -617,6 +622,7 @@ CHECK_OFFSET(s_reference_entry, reference, 0x2);
 CHECK_SIZE(u_actor_target, 0xc);
 CHECK_SIZE(s_actor_flags314, 0x4);
 CHECK_SIZE(s_actor_point_entry, 0x1c);
+CHECK_OFFSET(s_actor_point_entry, surface_index, 8);
 CHECK_OFFSET(s_actor_point_entry, point, 0xc);
 CHECK_SIZE(s_actor_view, 0x888);
 CHECK_OFFSET(s_actor_view, behavior_class, 0x4);
@@ -785,6 +791,8 @@ CHECK_OFFSET(s_actor_view, goal_object_salt, 0x4ba);
 CHECK_OFFSET(s_actor_view, has_facing_override, 0x4d5);
 CHECK_OFFSET(s_actor_view, goal_facing, 0x4d8);
 CHECK_OFFSET(s_actor_view, destination_node, 0x4fc);
+CHECK_OFFSET(s_actor_view, has_valid_path, 0x50c);
+CHECK_OFFSET(s_actor_view, path_entries, 0x53c);
 CHECK_OFFSET(s_actor_view, signed_path_count, 0x539);
 CHECK_OFFSET(s_actor_view, signed_path_index, 0x53a);
 CHECK_OFFSET(s_actor_view, path_index, 0x53a);

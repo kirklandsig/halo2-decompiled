@@ -7,10 +7,10 @@
 
 enum
 {
-	_world_synchronous_client = 3,
-	_world_distributed_client = 5,
+	_control_local = 0,
 	_control_local_client = 1,
 	_control_send_only = 2,
+	_control_remote_synchronous = 3,
 	_control_remote_on_host = 4,
 	_control_remote_on_client = 5
 };

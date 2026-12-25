@@ -157,7 +157,6 @@ enum
 /* Actor control modes read by actor_aim_and_gaze.cpp and actor_movement.cpp. */
 enum
 {
-	_actor_aim_requested = 2,
 	_actor_aim_requested_movement = 3,
 	_actor_look_requested = 2,
 	_actor_route_failed = 3,

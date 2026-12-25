@@ -7,6 +7,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* Each 8-byte node represents a sector. Bit 0 marks walkable sectors and bit 1 calls for a broken
    surface check. Bits 4 to 9 select the up direction (+z, -z, +y, -y, +x, -x). A path cannot go directly
@@ -30,9 +31,21 @@ struct s_pathfinding_surface
 	short type;
 	short next;
 	long index;
-	long object_index;
+	union
+	{
+		long object_index;
+		struct
+		{
+			word second_vertex;
+			short vertical_mode;
+		};
+	};
 	byte portal_edge_indices[0x14 - 0xc];
 };
+
+CHECK_SIZE(s_pathfinding_surface, 0x14);
+CHECK_OFFSET(s_pathfinding_surface, second_vertex, 8);
+CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
 /* An edge between sectors (16 bytes). nodes are the sectors on its two sides, and surface is the second of
    them. The flags take the first two bytes of flags_and_surface_index, the index of a surface record or NONE
@@ -65,6 +78,9 @@ struct s_pathfinding_data
 	long surface_count;
 	s_pathfinding_surface *surfaces;
 };
+
+CHECK_OFFSET(s_pathfinding_data, vertices, 0x2c);
+CHECK_OFFSET(s_pathfinding_data, surfaces, 0x3c);
 
 /* The edge iterator reads only the edge and surface tables from s_pathfinding_data. */
 struct s_pathfinding_edges_view

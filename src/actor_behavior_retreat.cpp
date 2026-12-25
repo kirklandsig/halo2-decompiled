@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "unit_record.h"
+#include "unit_dialogue_state.h"
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 #include "actor_path_movement.h"
@@ -18,7 +19,6 @@
 #include "actor_retreat_movement.h"
 #include "actor_behavior.h"
 #include "ai_path_locations.h"
-#include "actor_props.h"
 #include "unit_animation_control.h"
 #include "structure_point_cluster.h"
 #include "actor_unit_management.h"
@@ -26,17 +26,25 @@
 #include "ai_visibility_probes.h"
 #include "ai.h"
 
-/* The slot keeps the destination reference and the two flags that end the retreat. */
-struct s_slot_3a
+enum
 {
-	s_slot_header header;
-	byte unknown0c[4];
-	s_reference reference;
-	byte unknown14;
-	bool has_search_failed;
-	bool has_reached_safety;
-	byte unknown17[0x40 - 0x17];
+	k_any_alert_on_foot_or_driving = 0xfff,
+	_firing_position_retreat = 1,
+	_aim_origin_alternate_head = 2,
+	_sight_probe_offset_source = 1,
+	_sight_clear = 0,
+	_sight_partial = 1,
+	k_retreat_dialogue_entry = 0xc,
+	k_retreat_dialogue_priority = 0xd
 };
+
+#define k_retreat_pull_weight 10.0f
+#define k_retreat_attractor_radius 3.0f
+#define k_minimum_retreat_travel 4.0f
+#define k_minimum_threat_distance 4.0f
+#define k_preferred_threat_distance 7.0f
+#define k_minimum_retreat_line_delay 0.5f
+#define k_maximum_retreat_line_delay 1.5f
 
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot);
 
@@ -45,46 +53,44 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot);
 // @retail 0x1b0270
 short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_3a *state = (s_slot_3a *)slot;
+	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->has_search_failed || state->has_reached_safety)
+	if (state->route.has_given_up || state->route.has_reached_safety)
 	{
-		g_actor_behavior_handler_table[0x3a]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
+		g_actor_behavior_handler_table[_behavior_retreat]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 		result = g_actor_behavior_result_none;
 	}
 	return result;
 }
 
-// Forgets the retreat position when the actors' claims are released: always when active is false, else only a
-// temporary position (bit 0x8000 of its reference).
+// Drop dynamic positions when claims are released. An inactive retreat drops any position.
 // @retail 0x1b06f0
 void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_3a *state = (s_slot_3a *)slot;
+	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 
-	if (!active || (state->reference.block_or_type & 0x8000))
-		state->reference = g_firing_position_none;
+	if (!active || (state->route.destination_reference.block_or_type & k_dynamic_firing_position_flag))
+		state->route.destination_reference = g_firing_position_none;
 }
 
-/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
-   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
-long g_actor_behavior_retreat_mask = 0xfff;
+// All alert states qualify on foot or at the wheel. Passengers cannot retreat.
+long g_actor_behavior_retreat_mask = k_any_alert_on_foot_or_driving;
 
 s_slot_handler_2 g_actor_behavior_retreat =
 {
 	{
-		0x3a, 2, 0, -2, 0,
-		actor_behavior_retreat_priority, actor_behavior_retreat_evaluate, actor_behavior_retreat_start, slot_proc_nothing, 0x38, {0},
+		_behavior_retreat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		actor_behavior_retreat_priority, actor_behavior_retreat_evaluate, actor_behavior_retreat_start, slot_proc_nothing,
+		_behavior_retreat_group, {0},
 		actor_behavior_release_reference, 0, 0, 0, actor_behavior_retreat_forget, 0, 0
 	},
 	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_retreat_update_controls
 };
 static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
-// Tells whether the actor has arrived at the firing position it claimed. The end of its route there always
-// counts. Being within the arrival radius does not count while the actor has a clear line to its threat (a
-// visibility rating of 0 or 1).
+// Finishing the route to the claimed position always counts as arrival.
+// Inside the radius, keep moving if the threat is even partly visible.
 // @retail 0x1b02a0
 bool actor_has_reached_retreat_position(long actor_index)
 {
@@ -98,8 +104,10 @@ bool actor_has_reached_retreat_position(long actor_index)
 
 		if (target)
 		{
-			if (((s_actor_view *)actors->data)[actor_index & 0xffff].route_status == 2 &&
-				(actor->goal_type == 4 || actor->goal_type == 6 || actor->goal_type == 5) &&
+			// Read the route again after resolving the position.
+			if (((s_actor_view *)actors->data)[actor_index & 0xffff].route_status == k_route_arrived &&
+				(actor->goal_type == _goal_firing_position || actor->goal_type == _goal_perch ||
+					actor->goal_type == _goal_direct_firing_position) &&
 				REFERENCE_EQUAL(actor->goal_target, actor->claimed_firing_position))
 			{
 				result = true;
@@ -119,12 +127,12 @@ bool actor_has_reached_retreat_position(long actor_index)
 					result = true;
 					goto done;
 				}
-				bool waiting = false;
+				bool threat_visible = false;
 				s_prop_view_fields *view = prop_view_fields_get(actor->threat_prop_ref_index);
 
 				if (view)
-					waiting = view->visibility_rating == 0 || view->visibility_rating == 1;
-				result = !waiting;
+					threat_visible = view->visibility_rating == _sight_clear || view->visibility_rating == _sight_partial;
+				result = !threat_visible;
 			}
 		}
 	}
@@ -132,144 +140,119 @@ done:
 	return result;
 }
 
-/* The bytes of the slot after its header, as the search for a position uses them: count is the ticks left of
-   a forced retreat, actor_index the actor to get away from. */
-struct s_follow_search_state
-{
-	short count;
-	bool flag2;
-	bool needs_new_position;
-	s_reference reference;
-	bool has_position_without_path;
-	byte unknown09[0x10 - 9];
-	long actor_index;
-};
-
-/* These fields of s_firing_position_request let the search use a remembered actor as the threat. */
-struct s_follow_search_fields
-{
-	byte unknown00[0x20];
-	bool use_point;
-	byte unknown21[3];
-	point3f point;
-	s_path_node_position location;
-	long location_index;
-	short cluster_index;
-	bool uses_path_influence;
-	byte unknown47;
-	real distance;
-	real minimum;
-	byte unknown50[2];
-	bool flag52;
-};
-
-// Requests at least 4 units of travel and 4 units of separation from the threat or remembered actor.
-// The preferred separation is 7 units. A forced retreat allows flagged positions, including recent
-// ones, and a random fallback. The control update sets the movement goal and claims the position.
+// Search away from the current threat or the last actor remembered as a threat.
+// Forced retreats may reuse flagged positions or fall back to a random choice.
 // @retail 0x1b0540
-void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
+void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 {
 	s_firing_position_request request;
 	memset(&request, 0, sizeof(request));
 	s_actor_view *actor = actor_get(actor_index);
-	s_follow_search_fields *fields = (s_follow_search_fields *)&request;
-	fields->distance = 10.0f;
-	fields->minimum = 3.0f;
-	request.type = 1;
-	fields->uses_path_influence = true;
-	request.minimum_travel_distance = 4.0f;
-	request.minimum_target_distance = 4.0f;
-	request.preferred_target_distance = 7.0f;
+	request.pull_weight = k_retreat_pull_weight;
+	request.attractor_radius = k_retreat_attractor_radius;
+	request.type = _firing_position_retreat;
+	request.uses_target_attractor = true;
+	request.minimum_travel_distance = k_minimum_retreat_travel;
+	request.minimum_target_distance = k_minimum_threat_distance;
+	request.preferred_target_distance = k_preferred_threat_distance;
+
 	if (actor->threat_prop_ref_index != NONE)
 	{
-		fields->flag52 = state->flag2;
+		request.retreat_search_flag = route->search_flag;
 	}
-	else if (state->actor_index != NONE)
+	else if (route->threat_actor_index != NONE)
 	{
-		actor_update_path_location(state->actor_index);
-		s_actor_view *other = actor_get(state->actor_index);
-		s_slot_object_view *unit = object_get(other->unit_index);
-		fields->use_point = true;
-		fields->point = other->position;
-		fields->location_index = other->path_location.sector_index;
-		fields->location = other->path_location.point;
-		fields->cluster_index = ((s_object_common_datum *)unit)->location.cluster_index;
+		actor_update_path_location(route->threat_actor_index);
+		s_actor_view *other = actor_get(route->threat_actor_index);
+		s_object_common_datum *unit = (s_object_common_datum *)object_get(other->unit_index);
+		request.has_explicit_point = true;
+		request.explicit_point = other->position;
+		request.explicit_location.sector_index = other->path_location.sector_index;
+		request.explicit_location.point = other->path_location.point;
+		request.explicit_cluster_index = unit->location.cluster_index;
 	}
-	if (state->count > 0)
+	if (route->forced_retreat_ticks > 0)
 	{
 		request.allows_flagged_positions = true;
 		request.allows_random_fallback = true;
 	}
+
+	// Claim the position now. The control update sets the movement goal.
 	byte *scratch = ai_scratch_buffer_get();
 	s_firing_position_candidate_view entry;
-	long other_index;
-	bool unknown;
-	state->reference = actor_find_firing_position(actor_index, &request, &entry, &other_index, scratch, &unknown);
-	state->reference = actor_adopt_firing_position(actor_index, state->reference, other_index, scratch, unknown, false);
-	state->has_position_without_path = !REFERENCE_EQUAL(state->reference, g_firing_position_none) && !unknown;
-	state->needs_new_position = false;
+	long displaced_actor_index;
+	bool has_valid_search_path;
+	route->destination_reference = actor_find_firing_position(actor_index, &request, &entry,
+		&displaced_actor_index, scratch, &has_valid_search_path);
+	route->destination_reference = actor_adopt_firing_position(actor_index, route->destination_reference,
+		displaced_actor_index, scratch, has_valid_search_path, false);
+	route->can_reuse_position = !REFERENCE_EQUAL(route->destination_reference, g_firing_position_none) && !has_valid_search_path;
+	route->needs_new_position = false;
 	ai_scratch_buffer_release(scratch);
 }
 
-// Advances the retreat timers and, while the unit is quiet, asks it for a line (0xc) every 0.5 to 1.5
-// seconds.
+// Count only ticks without a positive dialogue priority toward the next retreat line.
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
-    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-    ++*(long *)((byte *)slot + 0x18);
-    if (*(short *)((byte *)slot + 0xc) > 0)
-        --*(short *)((byte *)slot + 0xc);
-    long unit_index = actor->unit_index;
-    s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
-    if (*(short *)((byte *)unit + unit->dialogue_offset + 0xc) <= 0)
-    {
-        if (*(short *)((byte *)slot + 0x22) > 0)
-            --*(short *)((byte *)slot + 0x22);
-        else
-        {
-            unit_dialogue_submit_fallback_then_entry(0xc, NONE, unit_index, 0xd, 0);
-            dword *seed = &g_random_seeds->deterministic_seed;
-            *seed = 1664525 * *seed + 1013904223;
-            real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
-            *(short *)((byte *)slot + 0x22) = (short)real_to_long((0.5f + (1.5f - 0.5f) * random_fraction) * g_game_time_globals->ticks_per_second);
-        }
-    }
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	++((s_retreat_slot_state *)slot)->route.elapsed_ticks;
+	if (((s_retreat_slot_state *)slot)->route.forced_retreat_ticks > 0)
+		--((s_retreat_slot_state *)slot)->route.forced_retreat_ticks;
+
+	long unit_index = actor->unit_index;
+	s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
+	if (((s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset))->request.priority <= 0)
+	{
+		if (((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks > 0)
+			--((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks;
+		else
+		{
+			unit_dialogue_submit_fallback_then_entry(k_retreat_dialogue_entry, NONE, unit_index,
+				k_retreat_dialogue_priority, 0);
+			dword *seed = &g_random_seeds->deterministic_seed;
+			*seed = 1664525 * *seed + 1013904223;
+			real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
+			((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks = (short)real_to_long(
+				(k_minimum_retreat_line_delay + (k_maximum_retreat_line_delay - k_minimum_retreat_line_delay) *
+					random_fraction) * g_game_time_globals->ticks_per_second);
+		}
+	}
 }
 
 // Tells whether the actor would have a clear line to its threat from the chosen position, so that it would
 // not be safe there. A threat that the actor has not noticed yet (state 0) does not count.
 // @retail 0x1b0400
-bool actor_retreat_position_is_exposed(long actor_index, s_follow_search_state *search_state)
+bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *route)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    bool is_exposed = false;
-    s_actor_object_observation *state;
-    s_firing_position_definition_view *entry;
-    if (actor->threat_prop_ref_index != NONE && !REFERENCE_EQUAL(search_state->reference, g_firing_position_none))
-    {
-        entry = firing_position_resolve_reference(search_state->reference);
-        if (entry)
-        {
-            s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
-            state = prop_state_get_from_ref((s_prop_datum *)threat_prop);
-            point3f retreat_point;
-            point3f aim_origin;
-            path_point_get_world_position((s_path_node_position const *)entry, &retreat_point);
-            if (((s_path_node_position const *)entry)->output_index != NONE)
-                structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
-            actor_predict_aim_origin(actor->unit_index, 2, &retreat_point, NULL, NULL, &aim_origin);
-            long ignored_object_index = threat_prop->object_index;
-            byte *threat_object = (byte *)object_get(ignored_object_index);
-            if (!threat_object[0xaa] && *(long *)(threat_object + 0x14) != NONE)
-                ignored_object_index = *(long *)(threat_object + 0x14);
-            ignored_object_index = object_get_controlling_parent(ignored_object_index);
-            short sight_rating = ai_rate_line_of_sight(entry->cluster_index, &aim_origin,
-                (point3f const *)((byte *)state + 0x30), state->location.cluster_index, ignored_object_index, 1, false,
-                actor->vehicle_index != NONE, false, NULL);
-            if (threat_prop->state >= 1)
-                is_exposed = sight_rating == 0;
-        }
-    }
-    return is_exposed;
+	s_actor_view *actor = actor_get(actor_index);
+	bool is_exposed = false;
+	s_actor_object_observation *observation;
+	s_firing_position_definition_view *entry;
+	if (actor->threat_prop_ref_index != NONE && !REFERENCE_EQUAL(route->destination_reference, g_firing_position_none))
+	{
+		entry = firing_position_resolve_reference(route->destination_reference);
+		if (entry)
+		{
+			s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
+			observation = prop_state_get_from_ref((s_prop_datum *)threat_prop);
+			point3f retreat_point;
+			point3f aim_origin;
+			path_point_get_world_position((s_path_node_position const *)entry, &retreat_point);
+			if (((s_path_node_position const *)entry)->output_index != NONE)
+				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
+			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);
+			long ignored_object_index = threat_prop->object_index;
+			s_object_common_datum *threat_object = (s_object_common_datum *)object_get(ignored_object_index);
+			if (threat_object->object_type == _object_kind_biped && threat_object->parent_index != NONE)
+				ignored_object_index = threat_object->parent_index;
+			ignored_object_index = object_get_controlling_parent(ignored_object_index);
+			short sight_rating = ai_rate_line_of_sight(entry->cluster_index, &aim_origin,
+				&observation->sight_point, observation->location.cluster_index, ignored_object_index, _sight_probe_offset_source, false,
+				actor->vehicle_index != NONE, false, NULL);
+			if (threat_prop->state >= _prop_perceived)
+				is_exposed = sight_rating == _sight_clear;
+		}
+	}
+	return is_exposed;
 }

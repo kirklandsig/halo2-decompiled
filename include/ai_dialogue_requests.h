@@ -4,35 +4,65 @@
 #ifndef AI_DIALOGUE_REQUESTS_H
 #define AI_DIALOGUE_REQUESTS_H
 
+#include "layout_checks.h"
+
 enum
 {
 	_ai_message_none = 0,
+	_ai_message_team_incident = 1,
+	_ai_message_accepted_2 = 2,
 	_ai_message_report_object = 3,
-	_ai_stimulus_message = 0,
-	_ai_sound_dialogue = 1
+	_ai_message_accepted_4 = 4,
+	_ai_message_joint_invitation = 5,
+	_ai_message_ally_death = 6
 };
 
-/* This 0x14-byte message uses type 1 for a team incident. The two halves of target_index hold
-   the teams and the low half of joint_index holds the incident type. Type 3 reports an object
-   in target_index, 5 invites actors to a joint behavior and 6 reports the sender's death.
-   For types 2 and 4, ai_event_apply_message returns true without further action. */
+enum
+{
+	_ai_stimulus_message = 0,
+	_ai_stimulus_gunfire = 1,
+	_ai_stimulus_projectile_impact = 2,
+	_ai_stimulus_detonation = 3,
+	_ai_stimulus_look_at_source = 4
+};
+
+enum { _ai_sound_dialogue = 1 };
+
+// An object report uses target_index. A joint invitation starts at the same word.
+// For a team incident, the attacker and victim each take half a word.
 struct s_ai_event_payload
 {
 	long message_type;
 	long unknown04;
-	long target_index;
-	long joint_index;
+	union
+	{
+		long target_index;
+		struct
+		{
+			short attacker_team;
+			short victim_team;
+		};
+	};
+	union
+	{
+		long joint_index;
+		short incident_type;
+	};
 	long unknown10;
 };
+CHECK_SIZE(s_ai_event_payload, 0x14);
 
-/* An event that others may hear. stimulus_kind is 0 message (in data), 1 shot, 2 projectile impact,
-   3 detonation, 4 something to look at; sound_type affects whether an actor hears it. */
+// The stimulus selects the reaction. The sound type determines how far the event carries.
 struct s_ai_unit_event
 {
 	short stimulus_kind;
 	short sound_type;
 	s_ai_event_payload data;
 };
+CHECK_SIZE(s_ai_unit_event, 0x18);
+CHECK_OFFSET(s_ai_unit_event, data.attacker_team, 0xc);
+CHECK_OFFSET(s_ai_unit_event, data.victim_team, 0xe);
+CHECK_OFFSET(s_ai_unit_event, data.incident_type, 0x10);
 
 /* Requests a line for a unit or, if unit_index is NONE, for the squad or group named by ai_index.
    The rules can test event_detail for details such as the damage type. */

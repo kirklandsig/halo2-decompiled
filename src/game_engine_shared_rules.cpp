@@ -1436,26 +1436,6 @@ struct s_map_item_constants
 CHECK_SIZE(s_map_item_constants, 0x2c);
 CHECK_OFFSET(s_map_item_constants, vehicle_protection_radius, 0x28);
 
-struct s_multiplayer_globals_data
-{
-	byte unknown00[0x74];
-	s_multiplayer_equipment *equipment;
-	byte unknown78[4];
-	s_tag_reference *paired_pickups;
-	byte unknown80[4];
-	s_tag_reference *individual_pickup_references;
-	byte unknown88[0x534 - 0x88];
-	s_map_item_constants *constants;
-};
-CHECK_SIZE(s_multiplayer_globals_data, 0x538);
-CHECK_OFFSET(s_multiplayer_globals_data, constants, 0x534);
-
-struct s_multiplayer_globals_tag
-{
-	byte unknown00[0xc];
-	s_multiplayer_globals_data *data;
-};
-
 static inline s_multiplayer_globals_data *multiplayer_globals_data()
 {
 	return ((s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;
@@ -2102,26 +2082,18 @@ bool game_engine_player_has_shields(long player_index)
 	return result;
 }
 
-/* The multiplayer globals' list of the weapons that a weapon set can swap. */
-struct s_multiplayer_globals_blocks
-{
-	byte unknown00[0x68];
-	long count;
-	s_tag_reference *elements;
-};
-
 // Finds a tag in the list of weapons that the weapon set option can swap, or -1.
 // @retail 0x15eb80
 long game_engine_find_swappable_weapon(long tag_index)
 {
-	s_multiplayer_globals_blocks *weapons = (s_multiplayer_globals_blocks *)multiplayer_globals_data();
+	s_multiplayer_globals_data *settings = multiplayer_globals_data();
 	long result = NONE;
 
-	if (weapons->count > 0)
+	if (settings->weapon_count > 0)
 	{
-		for (long i = 0; i < weapons->count; i++)
+		for (long i = 0; i < settings->weapon_count; i++)
 		{
-			if (tag_index == weapons->elements[i].tag_index)
+			if (tag_index == settings->weapons[i].tag_index)
 			{
 				result = i;
 				break;
@@ -3375,9 +3347,6 @@ struct s_engine_scaled_player
 
 enum
 {
-	_world_synchronous_client = 3,
-	_world_distributed_authority = 4,
-	_world_distributed_client = 5,
 	k_entity_can_update = 4,
 	k_player_speed_changed = 2
 };
@@ -4385,8 +4354,8 @@ long game_engine_apply_weapon_set(long tag_index)
 		long result = NONE;
 		if (index != NONE)
 		{
-			s_multiplayer_globals_blocks *weapons = (s_multiplayer_globals_blocks *)multiplayer_globals_data();
-			result = weapons->elements[index].tag_index;
+			s_multiplayer_globals_data *settings = multiplayer_globals_data();
+			result = settings->weapons[index].tag_index;
 		}
 		return result;
 	}

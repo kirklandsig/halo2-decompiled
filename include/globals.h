@@ -130,7 +130,9 @@ struct s_current_game
 	byte unknown209[0x210 - 0x209];
 	union { char map_pickup_palette; signed char signed_map_pickup_palette; };
 	signed char weapon_respawn_rate;
-	byte unknown212[0x22c - 0x212];
+	union { char primary_starting_weapon; byte primary_starting_weapon_byte; };
+	char secondary_starting_weapon;
+	byte unknown214[0x22c - 0x214];
 	union
 	{
 		byte engine_flags;
@@ -207,6 +209,8 @@ CHECK_OFFSET(s_current_game, betrayal_penalty_time, 0x1e8);
 CHECK_OFFSET(s_current_game, vehicle_respawn_rate, 0x208);
 CHECK_OFFSET(s_current_game, map_pickup_palette, 0x210);
 CHECK_OFFSET(s_current_game, weapon_respawn_rate, 0x211);
+CHECK_OFFSET(s_current_game, primary_starting_weapon, 0x212);
+CHECK_OFFSET(s_current_game, secondary_starting_weapon, 0x213);
 CHECK_OFFSET(s_current_game, objective_marker_mode, 0x23c);
 CHECK_OFFSET(s_current_game, team_mode, 0x240);
 CHECK_OFFSET(s_current_game, bomb_arming_time, 0x244);
@@ -1008,6 +1012,7 @@ struct s_cutscene_title_definition;
 struct s_palette_source;
 struct s_scenario_order;
 struct s_tag_reference;
+struct s_weapon_rule;
 
 struct s_loaded_scenario
 {
@@ -1037,7 +1042,8 @@ struct s_loaded_scenario
 	s_marker_entry *marker_entries;
 	long equipment_count;
 	union { byte *equipment_data; s_scenario_netgame_equipment *equipment; };
-	byte unknown128[0x130 - 0x128];
+	long weapon_rule_count;
+	s_weapon_rule *weapon_rules;
 	long relocation_count;
 	byte *relocations;
 	byte unknown138[0x150 - 0x138];
@@ -1085,6 +1091,8 @@ struct s_loaded_scenario
 	byte *filters;
 };
 CHECK_SIZE(s_loaded_scenario, 0x3d8);
+CHECK_OFFSET(s_loaded_scenario, weapon_rule_count, 0x128);
+CHECK_OFFSET(s_loaded_scenario, weapon_rules, 0x12c);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_triggers, 0x234);
 CHECK_OFFSET(s_loaded_scenario, type, 0x10);

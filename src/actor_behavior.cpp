@@ -368,7 +368,7 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	actor->should_crouch_at_rest = true;
 	actor->unknown446[2] = true;
 	actor->should_weave = true;
-	s_reference reference = state->reference;
+	s_reference reference = state->route.destination_reference;
 
 	if (REFERENCE_EQUAL(reference, g_firing_position_none))
 	{
@@ -376,10 +376,10 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	}
 	else if (actor->can_update_path)
 	{
-		if (actor_set_firing_position_goal(actor_index, 4, reference, NULL, false))
+		if (actor_set_firing_position_goal(actor_index, _goal_firing_position, reference, NULL, false))
 		{
-			actor_claim_firing_position(actor_index, state->reference);
-			actor->can_reuse_firing_position = state->reference_flag;
+			actor_claim_firing_position(actor_index, state->route.destination_reference);
+			actor->can_reuse_firing_position = state->route.can_reuse_position;
 		}
 		else if (actor->path_exclusion_mask > 4 || team_is_enemy(actor->team, 1))
 		{
@@ -389,8 +389,8 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 				actor_hold_position(actor_index);
 				actor_claim_firing_position(actor_index, g_firing_position_none);
 			}
-			state->reference = g_firing_position_none;
-			state->gave_up = true;
+			state->route.destination_reference = g_firing_position_none;
+			state->route.needs_new_position = true;
 		}
 	}
 }

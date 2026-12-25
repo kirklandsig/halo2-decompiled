@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tells the ai that a unit has died. */
+// Report deaths to the victim's clump and record incidents between allied teams.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 #include "globals.h"
-#include <string.h>
+#include "props.h"
 #include "ai_unit_death.h"
 #include "ai.h"
 #include "game_allegiances.h"
@@ -13,106 +13,97 @@
 #include "ai_event_dispatch.h"
 #include "ai_clumps.h"
 
-struct s_ai_death_event_unit
+enum
 {
- byte field_0[0x12c];
- long actor_index;
- byte field_130[8];
- short team;
- byte field_13a[2];
- long player_index;
-};
-struct s_ai_death_event_clump
-{
- byte field_0[0x26];
- short alert_state;
- byte field_28[0x50 - 0x28];
-};
-struct s_ai_damage_prop
-{
- byte field_0[0x2c];
- real damage_dealt;
- byte field_30[0xc4 - 0x30];
+	_damage_category_3 = 3,
+	_damage_category_4 = 4,
+	_damage_category_driver_credit = 9,
+	_dialogue_unit_death = 0
 };
 
-/* Drops queued speech for a dead actor or player unit and requests a death line (type 0).
-   The actor's clump gets a death message (6) subject to hearing and adds at most 1 damage
-   to its record of the killer if it has one. */
+// A kill by an allied team can provoke retaliation when the death line reaches listeners.
 // @retail 0x1c95d0
 void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount)
 {
- if (g_ai_shared_state->active)
- {
-  s_ai_death_event_unit *unit = (s_ai_death_event_unit *)object_get(unit_index);
-  if (unit->actor_index != NONE || unit->player_index != NONE)
-  {
-   long killer_index = ai_resolve_damage_source(attacker_index, damage_type != 9);
-   bool has_incident = false;
-   s_ai_event_payload incident_payload;
-   if (unit->actor_index != NONE && killer_index != NONE)
-   {
-    s_actor_view *actor = actor_get(unit->actor_index);
-    s_ai_death_event_unit *killer = (s_ai_death_event_unit *)object_get(killer_index);
-    if (unit->team != killer->team &&
-        game_has_team_alliance(unit->team, killer->team))
-    {
-     /* A kill by a different allied team can attach an incident (message 1) to the line.
-        Only a clump below alert level 3 counts as outside combat. Types 3, 4 and 9 require
-        that state, but type 3 always reports the incident as in combat. */
-     bool is_outside_combat = false;
-     bool counts_as_incident = true;
-     if (actor->clump_index != NONE)
-      is_outside_combat = ((s_ai_death_event_clump *)g_clumps->data)[actor->clump_index & 0xffff].alert_state < 3;
-     switch (damage_type)
-     {
-     case 3:
-      if (!is_outside_combat)
-       counts_as_incident = false;
-      is_outside_combat = false;
-      break;
-     case 4:
-     case 9:
-      if (!is_outside_combat)
-       counts_as_incident = false;
-      break;
-     }
-     if (counts_as_incident)
-     {
-      /* The incident stores the killer's team first and the victim's team second. */
-      incident_payload.message_type = 1;
-      incident_payload.unknown04 = NONE;
-      ((short *)&incident_payload.target_index)[0] = killer->team;
-      ((short *)&incident_payload.target_index)[1] = unit->team;
-      *(short *)&incident_payload.joint_index = is_outside_combat != 0;
-      has_incident = true;
-     }
-    }
-   }
-   vocalization_queue_remove_speaker(unit_index);
-   if (unit->player_index != NONE)
-    vocalization_on_player_death(unit_index);
-   vocalization_request(0, unit_index, killer_index, NONE, damage_type, has_incident ? &incident_payload : NULL);
-   if (unit->actor_index != NONE)
-   {
-    long actor_index = unit->actor_index;
-    s_ai_event_payload death_payload = { 6, NONE };
-    s_actor_view *actor = actor_get(actor_index);
-    s_ai_unit_event event;
-    event.stimulus_kind = 0;
-    event.sound_type = 1;
-    event.data = death_payload;
-    ai_event_dispatch(actor_index, unit_index, true, 1, &event);
-    long clump_index = actor->clump_index;
-    if (clump_index != NONE)
-    {
-     long prop_index = clump_find_object_prop(clump_index, killer_index);
-     if (prop_index != NONE)
-     {
-      s_ai_damage_prop *prop = &((s_ai_damage_prop *)g_props->data)[prop_index & 0xffff];
-      prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
-     }
-    }
-   }
-  }
- }
+	if (g_ai_shared_state->active)
+	{
+		s_slot_object_view *unit = object_get(unit_index);
+		if (unit->actor_index != NONE || unit->player_index != NONE)
+		{
+			long killer_index = ai_resolve_damage_source(attacker_index, damage_type != _damage_category_driver_credit);
+			bool has_incident = false;
+			s_ai_event_payload incident_payload;
+
+			// Check whether a kill crossed team lines within an alliance.
+			if (unit->actor_index != NONE && killer_index != NONE)
+			{
+				s_actor_view *actor = actor_get(unit->actor_index);
+				s_slot_object_view *killer = object_get(killer_index);
+				if (unit->team != killer->team &&
+					game_has_team_alliance(unit->team, killer->team))
+				{
+					// Certain damage categories count only outside combat. Category 3
+					// still carries the lower incident weight of a combat death.
+					bool is_outside_combat = false;
+					bool counts_as_incident = true;
+					if (actor->clump_index != NONE)
+						is_outside_combat =
+							((s_clump *)g_clumps->data)[actor->clump_index & 0xffff].state < _clump_combat;
+					switch (damage_type)
+					{
+					case _damage_category_3:
+						if (!is_outside_combat)
+							counts_as_incident = false;
+						is_outside_combat = false;
+						break;
+					case _damage_category_4:
+					case _damage_category_driver_credit:
+						if (!is_outside_combat)
+							counts_as_incident = false;
+						break;
+					}
+					if (counts_as_incident)
+					{
+						incident_payload.message_type = _ai_message_team_incident;
+						incident_payload.unknown04 = NONE;
+						incident_payload.attacker_team = killer->team;
+						incident_payload.victim_team = unit->team;
+						incident_payload.incident_type = is_outside_combat != 0;
+						has_incident = true;
+					}
+				}
+			}
+
+			// Clear pending lines before requesting the death line.
+			vocalization_queue_remove_speaker(unit_index);
+			if (unit->player_index != NONE)
+				vocalization_on_player_death(unit_index);
+			vocalization_request(_dialogue_unit_death, unit_index, killer_index, NONE, damage_type,
+				has_incident ? &incident_payload : NULL);
+			if (unit->actor_index != NONE)
+			{
+				// Send the death message even if the speech request failed.
+				long actor_index = unit->actor_index;
+				s_ai_event_payload death_payload = { _ai_message_ally_death, NONE };
+				s_actor_view *actor = actor_get(actor_index);
+				s_ai_unit_event event;
+				event.stimulus_kind = _ai_stimulus_message;
+				event.sound_type = _ai_sound_dialogue;
+				event.data = death_payload;
+				ai_event_dispatch(actor_index, unit_index, _ai_dispatch_own_clump, k_apply_hearing_test, &event);
+
+				// Credit up to one unit of damage to a killer the clump already knows.
+				long clump_index = actor->clump_index;
+				if (clump_index != NONE)
+				{
+					long prop_index = clump_find_object_prop(clump_index, killer_index);
+					if (prop_index != NONE)
+					{
+						s_ai_prop *prop = &((s_ai_prop *)g_props->data)[prop_index & 0xffff];
+						prop->damage_dealt += amount > 1.0f ? 1.0f : amount;
+					}
+				}
+			}
+		}
+	}
 }

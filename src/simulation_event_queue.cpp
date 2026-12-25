@@ -25,8 +25,6 @@
 enum
 {
 	k_free_event_node = 1,
-	k_machine_mask_bits = 16,
-	_stream_writing = 1,
 	_stream_written = 2
 };
 
@@ -227,16 +225,6 @@ bool replication_node_set_data(s_replication_event_node *node, long size, const 
 	}
 	return result;
 }
-
-/* The event dispatcher, with the world, the queue, the definitions and the entities it works with. */
-struct s_event_distribution
-{
-	byte unknown00[8];
-	c_simulation_world_state *world;
-	s_replication_event_queue *owner;
-	s_simulation_event_definitions *definitions;
-	c_simulation_entity_database *entities;
-};
 
 // Queues an event about up to two entities for the established views of the machines in the mask. If its
 // type permits delivery during deletion, the entities are not deleted on the other machines while the event is in the queue.

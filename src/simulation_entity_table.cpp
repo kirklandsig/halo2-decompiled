@@ -20,6 +20,7 @@
 #include "entity_relevance.h"
 #include "simulation_objects.h"
 #include "simulation_world_and_updates.h"
+#include "game_loop.h"
 
 #define ENTRY_INDEX(identifier) ((identifier) & 0x3ff)
 
@@ -768,127 +769,142 @@ bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *
 /* The queue of the events to be sent, with a channel for each of up to 15 views. */
 struct s_distribution_sender_setup
 {
- s_handle_peers *peers;
- void *owner;
- dword mask;
- void *senders[15];
- long count;
- void *head;
+	s_handle_peers *peers;
+	void *owner;
+	dword mask;
+	void *senders[15];
+	long count;
+	void *head;
 };
 
 /* The event dispatcher: it finds the definition of each event and knows the entities that events refer to. */
 struct s_distribution_event_setup
 {
- void *vtable;
- bool initialized;
- byte unknown05[3];
- c_simulation_world_state *world;
- s_distribution_sender_setup *senders;
- void *definitions;
- c_simulation_entity_database *entities;
+	void *vtable;
+	bool initialized;
+	byte unknown05[3];
+	c_simulation_world_state *world;
+	s_distribution_sender_setup *senders;
+	void *definitions;
+	c_simulation_entity_database *entities;
 };
 
 /* Whether the world belongs to a distributed game, on the host (4) or a client (5). */
 inline bool simulation_world_distributes(c_simulation_world_state const *world)
 {
- return world->state == 4 || world->state == 5;
+	return world->state == _world_distributed_authority || world->state == _world_distributed_client;
 }
 
 /* Sets up an empty event queue. */
 inline void distribution_senders_initialize(s_distribution_sender_setup *senders, s_handle_peers *peers)
 {
- senders->peers = peers;
- senders->owner = 0;
- senders->mask = 0;
- memset(senders->senders, 0, sizeof(senders->senders));
- senders->count = 0;
- senders->head = 0;
+	senders->peers = peers;
+	senders->owner = 0;
+	senders->mask = 0;
+	memset(senders->senders, 0, sizeof(senders->senders));
+	senders->count = 0;
+	senders->head = 0;
 }
 
 /* Connects the entity table to its world, its definitions and the replication code, and empties it. */
 inline void entry_table_initialize(c_simulation_entity_database *table, c_simulation_world_state *world, s_simulation_distribution *distribution,
- void *definitions)
+	void *definitions)
 {
- table->busy = false;
- table->world = (long)world;
- table->distribution = (long)distribution;
- *(void **)&table->handlers = definitions;
- ((s_handle_peers *)distribution->peers)->owner = (c_handle_owner *)table;
- table->reset_entries();
- table->initialized = true;
+	table->busy = false;
+	table->world = (long)world;
+	table->distribution = (long)distribution;
+	*(void **)&table->handlers = definitions;
+	((s_handle_peers *)distribution->peers)->owner = (c_handle_owner *)table;
+	table->reset_entries();
+	table->initialized = true;
 }
 
 /* Connects the event dispatcher to its world, queue, entity table and definitions. */
 inline void distribution_events_initialize(s_distribution_event_setup *events, c_simulation_world_state *world,
- s_distribution_sender_setup *senders, c_simulation_entity_database *entities, void *definitions)
+	s_distribution_sender_setup *senders, c_simulation_entity_database *entities, void *definitions)
 {
- events->definitions = definitions;
- events->world = world;
- events->senders = senders;
- events->entities = entities;
- senders->owner = events;
- events->initialized = true;
+	events->definitions = definitions;
+	events->world = world;
+	events->senders = senders;
+	events->entities = entities;
+	senders->owner = events;
+	events->initialized = true;
 }
 
-// Sets up the world for the mode of the game, not yet connected. The world's state is 1 for a local game, 2
-// for the host and 3 for a client of a synchronous game, and 4 for the host and 5 for a client of a
-// distributed game. Only a distributed game has the entity table and the event queue.
+// Build the tables for the selected role before connecting to other machines.
 // @retail 0x68c00
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
- s_simulation_distribution *distribution, c_simulation_world_state *world)
+	s_simulation_distribution *distribution, c_simulation_world_state *world)
 {
- world->owner = owner;
- switch (g_current_game->simulation_mode)
- {
- case 1: world->state = 1; break;
- case 3: world->state = 2; break;
- case 2: world->state = 3; break;
- case 5: world->state = 4; break;
- case 4: world->state = 5; break;
- default: __assume(0);
- }
- world->connection_state = 0;
- world->can_run_ticks = false;
- world->is_catching_up = false;
- world->views_created = false;
- world->is_out_of_sync = false;
- world->expected_tick_sequence = 0;
- world->save_sync_pending = false;
- world->failed_join_count = 0;
- world->recovery_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
- world->next_state_id = 0;
- if (simulation_world_distributes(world))
- {
-  world->distribution = distribution;
-  replication_table_initialize((s_handle_peers *)distribution->peers);
-  distribution_senders_initialize((s_distribution_sender_setup *)world->distribution->event_senders,
-   (s_handle_peers *)world->distribution->peers);
-  entry_table_initialize((c_simulation_entity_database *)&world->distribution->replicated_entries, world, world->distribution, definitions);
-  distribution_events_initialize((s_distribution_event_setup *)((byte *)world->distribution + 0xa0ac), world,
-   (s_distribution_sender_setup *)world->distribution->event_senders, (c_simulation_entity_database *)&world->distribution->replicated_entries,
-   definitions);
- }
- else
- {
-  world->is_join_state_prepared = false;
-  world->buffer_size = NONE;
-  world->buffer = 0;
-  *(long *)world->last_send_failure_time = NONE;
- }
- if (world->state == 3)
- {
-  world->block_count = 0;
-  world->first_block = 0;
-  world->last_block = 0;
-  simulation_world_update_queue_clear(world);
- }
- world->view_count = 0;
- memset(world->views, 0, sizeof(world->views));
- *(long *)((byte *)world + 0x14) = NONE;
- world->has_local_address = false;
- if (world->connection_state != 2)
- {
-  world_set_substate(world, 2);
-  world->connection_state_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
- }
+	world->owner = owner;
+	switch (g_current_game->simulation_mode)
+	{
+	case _simulation_local:
+		world->state = _world_local;
+		break;
+	case _simulation_synchronous_authority:
+		world->state = _world_synchronous_authority;
+		break;
+	case _simulation_synchronous_client:
+		world->state = _world_synchronous_client;
+		break;
+	case _simulation_distributed_authority:
+		world->state = _world_distributed_authority;
+		break;
+	case _simulation_distributed_client:
+		world->state = _world_distributed_client;
+		break;
+	default:
+		__assume(0);
+	}
+	world->connection_state = _world_connection_unused;
+	world->can_run_ticks = false;
+	world->is_catching_up = false;
+	world->views_created = false;
+	world->is_out_of_sync = false;
+	world->expected_tick_sequence = 0;
+	world->save_sync_pending = false;
+	world->failed_join_count = 0;
+	world->recovery_start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+	world->next_state_id = 0;
+
+	// Distributed games link the sender queue and entity database to their dispatchers.
+	if (simulation_world_distributes(world))
+	{
+		world->distribution = distribution;
+		replication_table_initialize((s_handle_peers *)distribution->peers);
+		distribution_senders_initialize((s_distribution_sender_setup *)world->distribution->event_senders,
+			(s_handle_peers *)world->distribution->peers);
+		entry_table_initialize((c_simulation_entity_database *)&world->distribution->replicated_entries, world, world->distribution, definitions);
+		distribution_events_initialize((s_distribution_event_setup *)&world->distribution->events, world,
+			(s_distribution_sender_setup *)world->distribution->event_senders, (c_simulation_entity_database *)&world->distribution->replicated_entries,
+			definitions);
+	}
+	else
+	{
+		world->is_join_state_prepared = false;
+		world->buffer_size = NONE;
+		world->buffer = 0;
+		world->last_send_failure_time = NONE;
+	}
+
+	// Only synchronous clients play ticks from a queue.
+	if (world->state == _world_synchronous_client)
+	{
+		world->block_count = 0;
+		world->first_block = 0;
+		world->last_block = 0;
+		simulation_world_update_queue_clear(world);
+	}
+
+	// The watcher supplies the local address and remote views when the session is ready.
+	world->view_count = 0;
+	memset(world->views, 0, sizeof(world->views));
+	world->local_member_index = NONE;
+	world->has_local_address = false;
+	if (world->connection_state != _world_connection_disconnected)
+	{
+		world_set_substate(world, _world_connection_disconnected);
+		world->connection_state_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
+	}
 }

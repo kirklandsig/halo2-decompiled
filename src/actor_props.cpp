@@ -76,9 +76,6 @@ enum
 
 enum
 {
-	_prop_event_fired = 1,
-	_prop_event_also_audible = 2,
-	_prop_event_scripted = 3,
 	_search_timeout = 1,
 	_search_exhausted = 2,
 	_search_unreachable = 3

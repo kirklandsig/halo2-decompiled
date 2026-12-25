@@ -54,8 +54,6 @@
 enum
 {
 	_slot_trigger = 0,
-	_slot_with_callbacks = 2,
-	k_initial_decision_stamp = -2,
 	// Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
 	k_any_alert_driver_mask = 0xbff,
 	k_alert_driver_mask = 0xbfe,
@@ -86,12 +84,6 @@ enum
 	k_entry_has_vehicle_flag = 0x20,
 	k_entry_scripted_flag = 1 << _entry_scripted_bit,
 	k_flip_has_vehicle_flag = 1
-};
-
-enum
-{
-	_actor_aim_requested = 2,
-	_actor_aim_while_moving = 3
 };
 
 enum

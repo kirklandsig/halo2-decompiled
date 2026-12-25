@@ -53,7 +53,16 @@ enum
 enum
 {
 	_knowledge_silent = 0,
-	_knowledge_heard = 2
+	_knowledge_heard = 2,
+	_knowledge_contact = 4
+};
+
+enum
+{
+	_prop_event_contact = 0,
+	_prop_event_fired = 1,
+	_prop_event_also_audible = 2,
+	_prop_event_scripted = 3
 };
 
 enum { _dialogue_projectile_attached = 0xae };
