@@ -70,8 +70,9 @@ FILE *port_fopen(const char *name, const char *mode)
 	if (port_host_fopen)
 		return port_host_fopen(name, mode);
 #endif
-#if defined(__aarch64__) && !defined(PORT_APP)
-	/* A stream stays opaque. Even so, the game must be able to give
+#if defined(__aarch64__) && !defined(__APPLE__) && !defined(PORT_APP)
+	/* (Not on a Mac, where every stream lies above 4 GB and the game is given a number for it: port/macos/host/crt.c.)
+	   A stream stays opaque. Even so, the game must be able to give
 	   the whole address back to libc. */
 	FILE *file = fopen(name, mode);
 	if ((__UINTPTR_TYPE__)file > 0xffffffffu)

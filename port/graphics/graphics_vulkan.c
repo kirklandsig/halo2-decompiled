@@ -446,7 +446,13 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
    recording). The shaders read the corners back as a storage buffer of
    this range (every Vulkan device takes 128 MB), at a float's index (32
    MB is 8 million floats, each index exact in a float's 24 bits) */
-#ifdef __ANDROID__
+#ifdef __APPLE__
+/* With 32 MB the first level filled the buffer every few frames, and each time the drawing thread waited for all of the
+   host device's work (HALO2_PORT_VULKAN_RING_PARTS=1 drew wrong there). Past the 2^24 floats named above, the shaders'
+   one index held in a float stays exact: a triangle's first float is a multiple of 4, turned into an integer before
+   anything is added. Each of the PORT_VULKAN_SUBMITS parts has this size */
+#define PORT_VULKAN_VERTEX_BYTES (256u << 20)
+#elif defined(__ANDROID__)
 /* Each part is permanently mapped. Turn the ring more often on phones
    instead of asking a shared heap for a single 64 MB buffer. */
 #define PORT_VULKAN_VERTEX_BYTES (8u << 20)
@@ -3968,6 +3974,24 @@ static void port_vk_code_close(void)
 	port_vk_code = VK_NULL_HANDLE;
 }
 
+#ifdef __APPLE__
+/* MoltenVK holds one lock of the cache object over a shader's whole compile, so the threads that make shapes ahead
+   took turns, and a draw waited behind all of them. Such a thread first makes its pipeline with no object, which
+   runs beside the others and leaves the compiled code in Metal's own cache; the second making, with the object (for
+   the file), then finds it there and holds the lock for a moment only. HALO2_PORT_MAC_WARM=0: without */
+static __thread int port_vk_code_none;
+static int port_vk_mac_warm(void)
+{
+	static int wanted = -1;
+	if (wanted < 0)
+	{
+		char const *v = getenv("HALO2_PORT_MAC_WARM");
+		wanted = !(v && v[0] == '0' && !v[1]);
+	}
+	return wanted;
+}
+#endif
+
 /* a pipeline: the two shaders, the layout, the number of four-float
    vectors each corner has (each an input at its own location, in order),
    the blend and the colour parts written (the device's bits: red 1, green
@@ -4071,7 +4095,12 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	info.layout = layout;
 	info.renderPass = pass;
 	info.basePipelineIndex = -1;
+#ifdef __APPLE__
+	made = vkCreateGraphicsPipelines(port_vk_device, port_vk_code_none ? VK_NULL_HANDLE : port_vk_code, 1, &info, NULL,
+		out);
+#else
 	made = vkCreateGraphicsPipelines(port_vk_device, port_vk_code, 1, &info, NULL, out);
+#endif
 	if (made != VK_SUCCESS)
 	{
 		*out = VK_NULL_HANDLE;
@@ -4080,6 +4109,10 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 			__atomic_store_n(&port_vk_make_lost, 1, __ATOMIC_RELAXED);
 		return 0;
 	}
+#ifdef __APPLE__
+	if (port_vk_code_none)
+		return 1;
+#endif
 	port_vk_code_more();
 	return 1;
 }
@@ -7939,6 +7972,20 @@ static void *port_vk_shapes_main(void *number)
 		info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 		info.codeSize = count * sizeof(uint32_t);
 		info.pCode = words;
+#ifdef __APPLE__
+		/* (a module of its own: one keeps what it compiled without the object) */
+		if (words && port_vk_mac_warm() && port_vk_code &&
+			vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
+		{
+			VkPipeline warm = VK_NULL_HANDLE;
+			port_vk_code_none = 1;
+			if (port_vk_make_key_pipeline(module, record.shape.depth_read != 0, &record.pipeline, &warm))
+				vkDestroyPipeline(port_vk_device, warm, NULL);
+			port_vk_code_none = 0;
+			vkDestroyShaderModule(port_vk_device, module, NULL);
+			module = VK_NULL_HANDLE;
+		}
+#endif
 		if (words && vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
 		{
 			if (!port_vk_make_key_pipeline(module, record.shape.depth_read != 0, &record.pipeline, &pipeline))

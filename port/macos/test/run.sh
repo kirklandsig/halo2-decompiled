@@ -15,5 +15,5 @@ HALO2_PORT_ARM64_BIAS="$out/guest_bias.dylib" python3 port/probe.py --compiler c
 clang --target=aarch64-linux-gnu -c port/macos/memory.s -o "$out/memory.o"
 ld.lld -static -e guest_main --image-base=0x400000 -z max-page-size=0x4000 -z separate-loadable-segments \
     "$out/memory.o" build/port/macos-test/obj/*.o -o "$out/guest_test.elf"
-/usr/bin/clang -O2 -Wall port/macos/test/loader.c -o "$out/loader"
-"$out/loader" "$out/guest_test.elf"
+/usr/bin/clang -O2 -Wall port/macos/test/loader.c -o "$out/guest_loader"
+"$out/guest_loader" "$out/guest_test.elf"

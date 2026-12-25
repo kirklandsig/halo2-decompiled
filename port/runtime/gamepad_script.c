@@ -681,9 +681,14 @@ volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@
    globals above: a program without the game has no screen and no session. */
 unsigned char port_script_windows[PORT_GAME_WINDOWS_SIZE] __asm__("?g_window_manager@@3Vc_window_manager@@A")
 	__attribute__((weak)) = {0};
-long __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
+#ifdef __APPLE__
+#define PORT_SCRIPT_PLAYERS int /* the game's long */
+#else
+#define PORT_SCRIPT_PLAYERS long
+#endif
+PORT_SCRIPT_PLAYERS __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
 	__attribute__((weak));
-long __attribute__((fastcall)) port_script_players(void)
+PORT_SCRIPT_PLAYERS __attribute__((fastcall)) port_script_players(void)
 {
 	return 0;
 }
@@ -912,7 +917,12 @@ static void port_script_game_look(void)
 		port_script_game_seen = 1;
 		return;
 	}
+#ifdef __APPLE__
+	/* the game's long has 4 bytes; this one has 8 */
+	tick = *(const volatile int *)(globals + PORT_SCRIPT_GAME_TICK);
+#else
 	tick = *(const volatile long *)(globals + PORT_SCRIPT_GAME_TICK);
+#endif
 	if (!port_script_in_level)
 		began = 1;
 	else if (tick < port_script_level_tick)

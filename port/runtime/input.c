@@ -39,6 +39,12 @@
 #include "runtime.h"
 #include "monotonic.h"
 
+#ifdef __APPLE__
+/* port/macos/host/gamepad_mac.c: looks at the gamepads, once a frame, with
+   one plugged in or none */
+void PORT_HOST_CALL port_mac_gamepads_poll(void);
+#endif
+
 /* the device types the game names (system_input.h): the port's own objects,
    told apart by address */
 struct port_xdevice_type
@@ -773,6 +779,9 @@ BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insert
 	*removals = 0;
 	if (type != &port_xdevice_gamepad)
 		return FALSE;
+#ifdef __APPLE__
+	port_mac_gamepads_poll();
+#endif
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	extern void port_android_changes(void);
 	port_android_changes();

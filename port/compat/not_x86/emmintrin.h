@@ -174,7 +174,12 @@ PORT_VECTOR(__m128i, xor_si128)(__m128i a, __m128i b) { return a ^ b; }
 PORT_VECTOR(int, movemask_ps)(__m128 a)
 {
 	port_v4u bits = (port_v4u)a >> 31;
+#if defined(__APPLE__) && defined(__aarch64__)
+	/* one sum across the lanes, not four moves to the integer registers */
+	return (int)__builtin_reduce_add(bits * (port_v4u){1, 2, 4, 8});
+#else
 	return (int)(bits[0] | bits[1] << 1 | bits[2] << 2 | bits[3] << 3);
+#endif
 }
 PORT_VECTOR(int, movemask_epi8)(__m128i a)
 {
@@ -364,11 +369,27 @@ static __inline__ __attribute__((__always_inline__, __unused__)) float port_add_
 }
 static __inline__ __attribute__((__always_inline__, __unused__)) __m128 port_mul4_ordered(__m128 a, __m128 b)
 {
+#if defined(__APPLE__) && defined(__aarch64__)
+	/* 64-bit ARM's four-wide instructions give the same bits as the
+	   one-wide ones wherever the result is a number, very small ones
+	   too: only a result that is none is looked at part by part */
+	const __m128 all = a * b;
+	if (__builtin_expect(__builtin_reduce_and((port_v4i)(all == all)) != 0, 1))
+		return all;
+#endif
 	return (__m128){port_mul_ordered(a[0], b[0]), port_mul_ordered(a[1], b[1]), port_mul_ordered(a[2], b[2]),
 		port_mul_ordered(a[3], b[3])};
 }
 static __inline__ __attribute__((__always_inline__, __unused__)) __m128 port_add4_ordered(__m128 a, __m128 b)
 {
+#if defined(__APPLE__) && defined(__aarch64__)
+	/* 64-bit ARM's four-wide instructions give the same bits as the
+	   one-wide ones wherever the result is a number, very small ones
+	   too: only a result that is none is looked at part by part */
+	const __m128 all = a + b;
+	if (__builtin_expect(__builtin_reduce_and((port_v4i)(all == all)) != 0, 1))
+		return all;
+#endif
 	return (__m128){port_add_ordered(a[0], b[0]), port_add_ordered(a[1], b[1]), port_add_ordered(a[2], b[2]),
 		port_add_ordered(a[3], b[3])};
 }

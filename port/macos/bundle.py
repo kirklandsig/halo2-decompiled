@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""port/macos/bundle.py: makes "Halo 2 Port.app" from a finished build (port/macos/README.md), for this Mac and its owner.
+
+    python3 port/macos/bundle.py [--output "PATH/Halo 2 Port.app"]
+
+The application holds the loader, the game's image (built from the owner's own game: not to be passed on, see
+port/macos/README.md), the Homebrew libraries the port opens (SDL2 and SDL3, MoltenVK, FFmpeg's libavcodec and
+libavutil) with what they link, and port/macos/app's launcher. No game file goes into it: the launcher asks for the
+player's own folder. Everything is signed ad hoc, without the hardened runtime: the loader maps its own code a second
+time (host/window.c).
+
+The idea of copying a program's libraries in and linking them from there with otool and install_name_tool is that of
+port/macos/bundle.py in chupathingy's Halo CE port (GPL-3.0); this is written for libraries opened at run time, and no
+code is copied from it."""
+
+import argparse
+import os
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "port/macos/app"
+BREW = Path(os.environ.get("HOMEBREW_PREFIX", "/opt/homebrew"))
+NAME = "Halo 2 Port"
+# the system's own libraries are not copied
+SYSTEM = ("/System/", "/usr/lib/")
+
+
+def run(*command):
+    done = subprocess.run([str(word) for word in command], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit("bundle.py: %s failed:\n%s" % (command[0], done.stderr[-3000:]))
+    return done.stdout
+
+
+def roots():
+    """the libraries the port opens by name, which otool does not show: {name in the bundle: Homebrew's file}"""
+    found = {
+        "libSDL2-2.0.0.dylib": BREW / "lib/libSDL2-2.0.0.dylib",
+        # sdl2-compat opens SDL3 from beside itself under this name
+        "libSDL3.dylib": BREW / "lib/libSDL3.dylib",
+        "libMoltenVK.dylib": BREW / "lib/libMoltenVK.dylib",
+    }
+    # the FFmpeg the port knows (port/library/movie_decoder.h), the newest there
+    for number in range(63, 57, -1):
+        codec = BREW / "opt/ffmpeg/lib" / ("libavcodec.%d.dylib" % number)
+        if codec.exists():
+            found[codec.name] = codec
+            found["libavutil.%d.dylib" % (number - 2)] = codec.with_name("libavutil.%d.dylib" % (number - 2))
+            break
+    else:
+        sys.exit("bundle.py: no FFmpeg (brew install ffmpeg)")
+    for name, path in found.items():
+        if not path.exists():
+            sys.exit("bundle.py: %s is not there (brew install sdl2-compat molten-vk ffmpeg)" % path)
+    return found
+
+
+def links(library):
+    """what a Mach-O file links (its own name aside), and where it looks for @rpath names"""
+    commands = run("otool", "-l", library)
+    names = [name for command, name in re.findall(r"cmd (LC_\w*DYLIB)\n\s*cmdsize \d+\n\s*name (.+?) \(offset", commands)
+             if command != "LC_ID_DYLIB"]
+    rpaths = re.findall(r"cmd LC_RPATH\n\s*cmdsize \d+\n\s*path (.+?) \(offset", commands)
+    return names, rpaths
+
+
+def find(name, source, rpaths):
+    """a linked library's file, seen from the original of the file that links it"""
+    def expand(path):
+        return path.replace("@loader_path", str(source.parent))
+    if name.startswith("@rpath/"):
+        for folder in [expand(path) for path in rpaths] + [str(source.parent), str(BREW / "lib")]:
+            if (Path(folder) / name[7:]).exists():
+                return Path(folder) / name[7:]
+    else:
+        if Path(expand(name)).exists():
+            return Path(expand(name))
+    sys.exit("bundle.py: %s, which %s links, is not there" % (name, source))
+
+
+def copy_libraries(frameworks):
+    """the roots and all they link, copied into frameworks and linked from there"""
+    frameworks.mkdir(parents=True)
+    taken = {}  # name in the bundle: the original's real file
+    pending = [(name, path) for name, path in roots().items()]
+    while pending:
+        name, path = pending.pop()
+        real = path.resolve()
+        if name in taken:
+            if taken[name] != real:
+                sys.exit("bundle.py: two libraries named %s: %s and %s" % (name, taken[name], real))
+            continue
+        taken[name] = real
+        target = frameworks / name
+        shutil.copyfile(real, target)
+        target.chmod(0o755)
+        linked, rpaths = links(real)
+        changes = ["-id", "@loader_path/" + name]
+        for other in linked:
+            if other.startswith(SYSTEM):
+                continue
+            leaf = Path(other).name
+            pending.append((leaf, find(other, real, rpaths)))
+            changes += ["-change", other, "@loader_path/" + leaf]
+        for rpath in dict.fromkeys(rpaths):
+            changes += ["-delete_rpath", rpath]
+        run("install_name_tool", *changes, target)
+    return sorted(frameworks.iterdir())
+
+
+def lowest_system(files):
+    """the newest of the files' lowest macOS versions: what the application needs"""
+    versions = []
+    for path in files:
+        versions += re.findall(r"^\s*minos (\S+)", run("otool", "-l", path), re.M)
+    return max(versions, key=lambda v: [int(part) for part in v.split(".")])
+
+
+def icon(target, work):
+    """an icon of the port's own: a plain triangle on a dark rounded square"""
+    size = 1024
+
+    def pixel(x, y):
+        # the square with round corners, 100 in from each side
+        dx, dy = max(abs(x - 512) - 232, 0), max(abs(y - 512) - 232, 0)
+        if dx * dx + dy * dy > 180 * 180:
+            return b"\0\0\0\0"
+        if 390 <= x <= 710 and abs(y - 512) <= (710 - x) * 200 // 320:
+            return b"\xe8\xee\xf2\xff"
+        return bytes((28 + y // 40, 52 + y // 32, 72 + y // 24, 255))
+
+    rows = b"".join(b"\0" + b"".join(pixel(x, y) for x in range(size)) for y in range(size))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    picture = work / "icon.png"
+    picture.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)) +
+                        chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+    images = work / "icon.iconset"
+    images.mkdir()
+    for points in (16, 32, 128, 256, 512):
+        for scale, suffix in ((1, ""), (2, "@2x")):
+            run("sips", "-z", points * scale, points * scale, picture, "--out",
+                images / ("icon_%dx%d%s.png" % (points, points, suffix)))
+    run("iconutil", "-c", "icns", images, "-o", target)
+
+
+def information(minimum):
+    reason = "Halo 2 Port reads your copy of the game from the folder you chose."
+    return {
+        "CFBundleName": NAME,
+        "CFBundleDisplayName": NAME,
+        "CFBundleIdentifier": "local.halo2-port",
+        "CFBundleExecutable": NAME,
+        "CFBundleIconFile": "icon",
+        "CFBundlePackageType": "APPL",
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleShortVersionString": "0.1",
+        "CFBundleVersion": "1",
+        "LSMinimumSystemVersion": minimum,
+        "LSArchitecturePriority": ["arm64"],
+        "LSRequiresNativeExecution": True,
+        # the launcher has no Dock icon of its own; the game's window makes one (SDL)
+        "LSUIElement": True,
+        "NSHighResolutionCapable": True,
+        "NSDesktopFolderUsageDescription": reason,
+        "NSDocumentsFolderUsageDescription": reason,
+        "NSDownloadsFolderUsageDescription": reason,
+        "NSRemovableVolumesUsageDescription": reason,
+        "NSNetworkVolumesUsageDescription": reason,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--output", type=Path, default=ROOT / "build/port/macos" / (NAME + ".app"))
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if output.suffix != ".app":
+        sys.exit("bundle.py: --output has to end in .app")
+    loader, image = ROOT / "build/port/macos/loader", ROOT / "build/port/macos/game.elf"
+    for built in (loader, image):
+        if not built.is_file():
+            sys.exit("bundle.py: %s is not there: build it first (port/macos/README.md)" % built)
+    if b"HALO2_PORT_MACOS_LIBRARIES" not in loader.read_bytes():
+        sys.exit("bundle.py: the loader is older than this script: run python3 port/macos/build_host.py")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+        work = Path(temporary)
+        app = work / output.name
+        macos, resources = app / "Contents/MacOS", app / "Contents/Resources"
+        macos.mkdir(parents=True)
+        resources.mkdir()
+        libraries = copy_libraries(app / "Contents/Frameworks")
+        shutil.copyfile(loader, macos / "loader")
+        (macos / "loader").chmod(0o755)
+        shutil.copyfile(image, resources / "game.elf")
+        shutil.copyfile(APP / "launch.sh", resources / "launch.sh")
+        minimum = lowest_system(libraries + [loader])
+        run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
+            APP / "stub.c", "-o", macos / NAME)
+        run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
+            APP / "xiso.c", "-o", macos / "xiso")
+        icon(resources / "icon.icns", work)
+        with open(app / "Contents/Info.plist", "wb") as destination:
+            plistlib.dump(information(minimum), destination)
+        # inside first, the application last
+        for path in libraries + [macos / "loader", macos / "xiso", app]:
+            run("codesign", "--force", "--sign", "-", path)
+        run("codesign", "--verify", "--deep", "--strict", app)
+        if output.exists():
+            os.rename(output, work / "old")  # a game running from it keeps its files
+        os.rename(app, output)
+    print("%s: %d libraries, for macOS %s or later" % (output, len(libraries), minimum))
+    print("For testers, make a disk image of it with port/macos/dmg.sh.")
+
+
+if __name__ == "__main__":
+    main()

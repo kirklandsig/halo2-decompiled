@@ -1,0 +1,160 @@
+/* port/macos/host/compat.c: see compat.h. Built without it. */
+#include <dlfcn.h>
+#include <errno.h>
+#include <limits.h>
+#include <mach/mach_time.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <pthread.h>
+#include <string.h>
+#include <sys/event.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "../pass/guest_bias.h"
+#include "window.h"
+
+/* the Mac waits for a time from now, not until a time of a chosen clock */
+static struct timespec left(clockid_t clock, const struct timespec *until)
+{
+    struct timespec now, rest;
+    clock_gettime(clock, &now);
+    rest.tv_sec = until->tv_sec - now.tv_sec;
+    rest.tv_nsec = until->tv_nsec - now.tv_nsec;
+    if (rest.tv_nsec < 0)
+        rest.tv_nsec += 1000000000, rest.tv_sec -= 1;
+    if (rest.tv_sec < 0)
+        rest.tv_sec = rest.tv_nsec = 0;
+    return rest;
+}
+
+int port_mac_cond_clockwait(pthread_cond_t *c, pthread_mutex_t *m, clockid_t clock, const struct timespec *until)
+{
+    struct timespec rest = left(clock, until);
+    return pthread_cond_timedwait_relative_np(c, m, &rest);
+}
+
+int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct timespec *until)
+{
+    for (;;) {
+        int status = pthread_mutex_trylock(m);
+        if (status != EBUSY)
+            return status;
+        struct timespec rest = left(clock, until);
+        if (!rest.tv_sec && !rest.tv_nsec)
+            return ETIMEDOUT;
+        usleep(500);
+    }
+}
+
+/* macOS puts the end of a plain sleep off by some milliseconds to group wake-ups (seen: 3 ms at the median, 4 at the
+   most), which shows as uneven frames: the game's vertical blank is timed by this call. A timer of a kqueue marked
+   critical wakes on time (0.05 ms at the most). One queue a thread, made at its first sleep and kept */
+int port_mac_clock_nanosleep(clockid_t clock, int flags, const struct timespec *asked, struct timespec *unslept)
+{
+    struct timespec rest = flags ? left(clock, asked) : *asked;
+    static __thread int queue = -1;
+    static mach_timebase_info_data_t base;
+    if (queue < 0) {
+        mach_timebase_info(&base);
+        queue = kqueue();
+    }
+    uint64_t ns = (uint64_t)rest.tv_sec * 1000000000u + (uint64_t)rest.tv_nsec;
+    if (queue >= 0 && ns) {
+        struct kevent64_s timer, fired;
+        EV_SET64(&timer, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT,
+                 NOTE_ABSOLUTE | NOTE_MACHTIME | NOTE_CRITICAL | NOTE_LEEWAY,
+                 mach_absolute_time() + ns * base.denom / base.numer, 0, 0, 0);
+        if (kevent64(queue, &timer, 1, &fired, 1, 0, NULL) == 1 && !(fired.flags & EV_ERROR))
+            return 0;
+        if (errno == EINTR) {
+            if (unslept && !flags)
+                *unslept = rest;
+            return EINTR;
+        }
+    }
+    return nanosleep(&rest, unslept) ? errno : 0;
+}
+
+/* a thread's own clock is not to be had from outside it: the caller does without */
+int port_mac_getcpuclockid(pthread_t thread, clockid_t *clock)
+{
+    (void)thread, (void)clock;
+    return ENOTSUP;
+}
+
+/* only a reservation of disk room: the file's own growth does without it */
+int port_mac_fallocate(int file, int mode, long long at, long long size)
+{
+    (void)file, (void)mode, (void)at, (void)size;
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+int port_mac_thread_create(pthread_t *thread, const pthread_attr_t *asked, void *(*start)(void *), void *argument)
+{
+    size_t size = 0;
+    int detached = PTHREAD_CREATE_JOINABLE;
+    if (asked) {
+        pthread_attr_getstacksize(asked, &size);
+        pthread_attr_getdetachstate(asked, &detached);
+    }
+    size = (size < 0x100000 ? 0x100000 : size) + 0x3fff & ~(size_t)0x3fff;
+    /* a stack is not given back when its thread ends: the game starts its threads once */
+    void *stack = window_pages(size, 0);
+    if (!stack)
+        return EAGAIN;
+    pthread_attr_t attributes;
+    pthread_attr_init(&attributes);
+    pthread_attr_setstack(&attributes, stack, size);
+    pthread_attr_setdetachstate(&attributes, detached);
+    int status = pthread_create(thread, &attributes, start, argument);
+    pthread_attr_destroy(&attributes);
+    return status;
+}
+
+void *port_mac_realloc(void *block, size_t size)
+{
+    void *grown = window_alloc(size, 0);
+    if (grown && block) {
+        size_t old = *(uint64_t *)((GUEST_BIAS | (uint32_t)(uintptr_t)block) - 16) - 16;
+        memcpy(grown, (void *)(GUEST_BIAS | (uint32_t)(uintptr_t)block), old < size ? old : size);
+        window_free(block);
+    }
+    return grown;
+}
+
+char *port_mac_strdup(const char *text)
+{
+    size_t size = strlen(text) + 1;
+    char *copy = window_alloc(size, 0);
+    if (copy)
+        memcpy(copy, text, size);
+    return copy;
+}
+
+/* the drawing code asks for Linux's Vulkan loader; MoltenVK is opened itself (HALO2_PORT_MACOS_VULKAN for another).
+   The films' and the music's decoder asks for FFmpeg by Linux's names: libavX.so.N is Homebrew's libavX.N.dylib, or
+   the one in the folder HALO2_PORT_MACOS_LIBRARIES names (the application bundle's, port/macos/bundle.py). */
+void *port_mac_dlopen(const char *name, int how)
+{
+    char library[1200];
+    const char *so = name && !strncmp(name, "libav", 5) && !strchr(name, '/') ? strstr(name, ".so.") : NULL;
+    if (so) {
+        const char *folder = getenv("HALO2_PORT_MACOS_LIBRARIES");
+        snprintf(library, sizeof(library), "%s/%.*s.%s.dylib", folder && *folder ? folder : "/opt/homebrew/lib",
+                 (int)(so - name), name, so + 4);
+        name = library;
+    }
+    if (name && !strcmp(name, "libvulkan.so.1")) {
+        const char *other = getenv("HALO2_PORT_MACOS_VULKAN");
+        name = other && *other ? other : "/opt/homebrew/lib/libMoltenVK.dylib";
+        /* MoltenVK reads this when it is opened; the player's own word counts first. The cache's Metal source
+           compressed (LZFSE): a fifth of the bytes to write and read */
+        setenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM", "1", 0);
+    }
+    return dlopen(name, how);
+}
+
+void *port_mac_malloc(size_t size) { return window_alloc(size, 0); }
+void *port_mac_calloc(size_t count, size_t size) { return window_alloc(count * size, 1); }

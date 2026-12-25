@@ -1,0 +1,201 @@
+/* port/macos/pass/host_bias.cpp: the second pass, for the port's C built natively for the Mac (clang -fpass-plugin).
+ *
+ * The game hands the host addresses of 4 bytes. macOS maps nothing below 4 GB in a 64-bit program, so an address with a
+ * zero upper half can only be the game's: it gets the window's base before memory is reached through it, before a call
+ * through it, and when it is handed to a system function. An address of the host's own keeps its upper half and is left
+ * alone. */
+#include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/NoFolder.h"
+#include "llvm/Passes/PassBuilder.h"
+#include "llvm/Plugins/PassPlugin.h"
+#include "llvm/Support/raw_ostream.h"
+#include <fstream>
+#include <map>
+#include "llvm/Transforms/Utils/ModuleUtils.h"
+#include "guest_bias.h"
+
+using namespace llvm;
+
+namespace {
+struct HostBiasPass : PassInfoMixin<HostBiasPass> {
+    /* least: below it a value is no address (null, and for arguments small handles) */
+    static void operand(Instruction &at, Use &use, uint64_t least) {
+        Value *pointer = use.get();
+        if (!pointer->getType()->isPointerTy() || pointer->getType()->getPointerAddressSpace() != 0)
+            return;
+        const Value *base = pointer->stripInBoundsOffsets();
+        if (isa<AllocaInst>(base) || isa<GlobalValue>(base))
+            return;
+        IRBuilder<NoFolder> b(&at);
+        Value *value = b.CreatePtrToInt(pointer, b.getInt64Ty());
+        Value *low = b.CreateICmpULT(b.CreateSub(value, b.getInt64(least)), b.getInt64(0x100000000ULL - least));
+        Value *moved = b.CreateIntToPtr(b.CreateOr(value, b.getInt64(GUEST_BIAS)), pointer->getType());
+        use.set(b.CreateSelect(low, moved, pointer));
+    }
+
+    /* shared.h: the variable becomes the window's fixed place; what it starts as is copied there before main */
+    static void share(Module &m) {
+        static const char *const names[] = {
+#define SHARED(name) name,
+#include "shared.h"
+#undef SHARED
+        };
+        uint64_t at = GUEST_BIAS | SHARED_AT;
+        for (const char *name : names) {
+            GlobalVariable *g = m.getNamedGlobal(name);
+            if (!g)
+                g = m.getNamedGlobal(std::string("\1") + name);
+            if (g) {
+                Constant *there = ConstantExpr::getIntToPtr(
+                    ConstantInt::get(Type::getInt64Ty(m.getContext()), at), g->getType());
+                if (g->hasInitializer() && !g->getInitializer()->isNullValue()) {
+                    Type *type = g->getValueType();
+                    auto *start = new GlobalVariable(m, type, true, GlobalValue::PrivateLinkage, g->getInitializer());
+                    Function *copy = Function::Create(FunctionType::get(Type::getVoidTy(m.getContext()), false),
+                                                      GlobalValue::InternalLinkage, "port_mac_share", m);
+                    IRBuilder<> b(BasicBlock::Create(m.getContext(), "", copy));
+                    b.CreateMemCpy(there, MaybeAlign(16), start, MaybeAlign(),
+                                   m.getDataLayout().getTypeAllocSize(type));
+                    b.CreateRetVoid();
+                    appendToGlobalCtors(m, copy, 200);
+                }
+                g->replaceAllUsesWith(there);
+                g->eraseFromParent();
+            }
+            at += 0x1000;
+        }
+    }
+
+    /* Names of the image that the port's C uses: build_host.py lists their addresses (name address, a line each) in the
+       file HALO2_HOST_IMAGE_VARIABLES names, with ~ for @ as the image has them. A variable of the game's (?g_) that is
+       only declared becomes the image's. So does anything the port defines weakly and the image has: on Linux and
+       Windows the game's definition takes a weak one's place when the two are linked, but here they are linked apart,
+       and the Mac's program would be left with its own empty variable, or its function that does nothing. */
+    static void reach(Module &m) {
+        const char *list = getenv("HALO2_HOST_IMAGE_VARIABLES");
+        if (!list)
+            return;
+        std::ifstream file(list);
+        std::map<std::string, uint64_t> at;
+        std::string name;
+        uint64_t address;
+        while (file >> name >> address)
+            at[name] = address;
+        auto there = [&](GlobalValue &g) -> Constant * {
+            std::string plain = g.getName().str();
+            plain.erase(0, plain.find_first_not_of('\1'));
+            std::replace(plain.begin(), plain.end(), '@', '~');
+            auto found = at.find(plain);
+            if (found == at.end())
+                return nullptr;
+            return ConstantExpr::getIntToPtr(
+                ConstantInt::get(Type::getInt64Ty(m.getContext()), GUEST_BIAS | found->second), g.getType());
+        };
+        for (GlobalVariable &g : make_early_inc_range(m.globals())) {
+            bool declared = g.isDeclaration() && g.getName().contains("?g_");
+            if (!declared && !(!g.isDeclaration() && g.hasWeakLinkage()))
+                continue;
+            if (Constant *image = there(g)) {
+                g.replaceAllUsesWith(image);
+                g.eraseFromParent();
+            }
+        }
+        for (Function &f : make_early_inc_range(m)) {
+            if (f.isDeclaration() || !f.hasWeakLinkage())
+                continue;
+            if (Constant *image = there(f)) {
+                f.replaceAllUsesWith(image);
+                f.eraseFromParent();
+            }
+        }
+    }
+
+    /* The port's constructors write into the image, which is not there yet when the program starts. So they are not
+       the system's to run: their addresses go into a section the loader calls through once the image is loaded. */
+    static void later(Module &m) {
+        GlobalVariable *list = m.getNamedGlobal("llvm.global_ctors");
+        if (!list || !list->hasInitializer())
+            return;
+        SmallVector<GlobalValue *, 8> kept;
+        if (auto *entries = dyn_cast<ConstantArray>(list->getInitializer()))
+            for (Use &entry : entries->operands()) {
+                auto *fields = cast<ConstantStruct>(entry.get());
+                auto *call = dyn_cast<Function>(fields->getOperand(1)->stripPointerCasts());
+                if (!call)
+                    continue;
+                auto *pointer = new GlobalVariable(m, call->getType(), false, GlobalValue::PrivateLinkage, call);
+                pointer->setSection(call->getName().starts_with("port_mac_share") ? "__DATA,port_first"
+                                                                                 : "__DATA,port_ctors");
+                kept.push_back(pointer);
+            }
+        list->eraseFromParent();
+        appendToUsed(m, kept);
+    }
+
+    /* The game's side follows the ELF rules: a bool or a short comes in a register whose upper bits are anything, where
+       Apple's rules have the caller fill them. So nothing here may count on them. */
+    static void widths(Function &f) {
+        if (f.isDeclaration() || f.hasLocalLinkage())
+            return;
+        unsigned words = 0, reals = 0;
+        for (Argument &a : f.args()) {
+            a.removeAttr(Attribute::ZExt);
+            a.removeAttr(Attribute::SExt);
+            (a.getType()->isFPOrFPVectorTy() ? reals : words)++;
+        }
+        /* past eight the two rules lay the stack out differently */
+        if (words > 8 || reals > 8)
+            errs() << "many-arguments " << f.getName() << "\n";
+    }
+
+    PreservedAnalyses run(Module &m, ModuleAnalysisManager &) {
+        share(m);
+        reach(m);
+        later(m);
+        for (Function &f : m)
+            widths(f);
+        for (Function &f : m)
+            for (BasicBlock &block : f)
+                for (Instruction &at : make_early_inc_range(block)) {
+                    if (isa<LoadInst>(at))
+                        operand(at, at.getOperandUse(LoadInst::getPointerOperandIndex()), 0);
+                    else if (isa<StoreInst>(at))
+                        operand(at, at.getOperandUse(StoreInst::getPointerOperandIndex()), 0);
+                    else if (isa<AtomicRMWInst>(at))
+                        operand(at, at.getOperandUse(AtomicRMWInst::getPointerOperandIndex()), 0);
+                    else if (isa<AtomicCmpXchgInst>(at))
+                        operand(at, at.getOperandUse(AtomicCmpXchgInst::getPointerOperandIndex()), 0);
+                    else if (auto *mem = dyn_cast<MemIntrinsic>(&at)) {
+                        operand(at, mem->getArgOperandUse(0), 0);
+                        if (isa<MemTransferInst>(mem))
+                            operand(at, mem->getArgOperandUse(1), 0);
+                    } else if (auto *call = dyn_cast<CallBase>(&at)) {
+                        if (call->isInlineAsm() || isa<IntrinsicInst>(call))
+                            continue;
+                        Function *direct = dyn_cast<Function>(call->getCalledOperand()->stripPointerCasts());
+                        if (!direct) {
+                            call->removeRetAttr(Attribute::ZExt);
+                            call->removeRetAttr(Attribute::SExt);
+                            operand(at, call->getCalledOperandUse(), 0x10000);
+                        }
+                        /* a system function, or one reached through a pointer, does not pass through this pass */
+                        if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))
+                            for (unsigned i = 0; i < call->arg_size(); ++i)
+                                operand(at, call->getArgOperandUse(i), 0x10000);
+                    }
+                }
+        return PreservedAnalyses::none();
+    }
+    static bool isRequired() { return true; }
+};
+}
+
+extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
+    return {LLVM_PLUGIN_API_VERSION, "host-bias", "1", [](PassBuilder &pb) {
+                pb.registerOptimizerLastEPCallback(
+                    [](ModulePassManager &passes, OptimizationLevel, ThinOrFullLTOPhase) {
+                        passes.addPass(HostBiasPass());
+                    });
+            }};
+}
