@@ -37,6 +37,6 @@ void particle_on_death(s_particle_system_datum *system, s_particle_velocity_view
 		long definition_index = system->particle_system_lookup_source_block()->tag_index;
 		particle_trigger_effect(particle, definition_index, definition->death_effect_group(), definition->death_effect_index(), 0);
 	}
-	*(long *)((byte *)particle + 4) = NONE;
+	particle->next_index = NONE;
 	--emitter->particle_count;
 }

@@ -164,18 +164,18 @@ bool first_person_geometry_draw_lights(long mode)
     {
         if (((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[cache_index].count <= 0) continue;
         long light_index = ((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[cache_index].index;
-        byte *light = g_lights->data + (light_index & 0xffff) * 0x110;
-        byte *definition = g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
+        s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * 0x110);
+        byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
         s_light_shape shape;
         light_prepare_for_render(light_index, &shape, true);
-        if (*(short *)(light + 0x54) != NONE)
+        if (light->marker_index != NONE)
         {
-            long parent = *(long *)(light + 0x4c);
+            long parent = light->owner_index;
             while (parent != NONE)
                 parent = OBJECT_DATUM_AT(parent)->parent_index;
         }
         first_person_geometry_queue_lit(cache_index, mode);
-        light_begin_rendering(light_index, (s_light_frame_view *)(light + 0x84), (s_light_shape_view *)&shape,
+        light_begin_rendering(light_index, (s_light_frame_view *)&light->frame, (s_light_shape_view *)&shape,
             (s_light_projection_definition *)definition, 1024.0f, false, 1.0f);
         g_render_view_storage.is_rendering_light = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;

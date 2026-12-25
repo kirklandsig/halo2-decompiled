@@ -475,11 +475,18 @@ struct s_particle_motion_view
 	short salt;
 	word flags;
 	long next_index;
-	byte unknown08[0x14];
+	real normalized_age;
+	real inverse_lifetime;
+	byte unknown10[0xc];
 	point3f position;
 	vector3f velocity;
 	byte unknown34[0xc];
 };
+CHECK_SIZE(s_particle_motion_view, 0x40);
+CHECK_OFFSET(s_particle_motion_view, normalized_age, 8);
+CHECK_OFFSET(s_particle_motion_view, inverse_lifetime, 0xc);
+CHECK_OFFSET(s_particle_motion_view, position, 0x1c);
+CHECK_OFFSET(s_particle_motion_view, velocity, 0x28);
 
 /* The part of an emitter's definition (0xb8 bytes) that sets how its particles look. Bits 0, 1 and 2 of flags
    say that alpha, color and scale are the same for all particles; mask holds the inputs they need. */
@@ -512,7 +519,7 @@ void particle_location_visit_particles(s_particle_input_cache *cache, s_particle
 		cache->location = location;
 		cache->mask &= 0xfffecf7f;
 	}
-	long emitter_index = *(long *)((byte *)location + 4);
+	long emitter_index = location->first_emitter_index;
 	long emitter_definition_index = 0;
 	while (emitter_index != NONE)
 	{
@@ -533,7 +540,7 @@ void particle_location_visit_particles(s_particle_input_cache *cache, s_particle
 			color4f color;
 			s_particle_frame const *frame = (s_particle_frame const *)emitter;
 			dword emitter_mask = emitter_definition->mask;
-			bool location_flag = *((byte *)location + 2) != 0;
+			bool location_flag = location->uses_view_transform != 0;
 			if (definition->coordinate_system)
 				particle_get_draw_transform(&rotation, frame, &origin, &rotation_result, &origin_result, location_flag);
 			cache->particle_inputs_ensure(emitter_mask & 0x107f0);
@@ -850,7 +857,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 		transform4x3f matrix;
 		s_particle_system_datum *child = DATUM(g_particle_system_pool, s_particle_system_datum, child_index);
 		long next_index = child->next_index;
-		byte *particle = record_pool_lookup_checked(g_particle_pool, child->parent_particle_index);
+		s_particle_motion_view *particle = (s_particle_motion_view *)record_pool_lookup_checked(g_particle_pool, child->parent_particle_index);
 		if (particle)
 		{
 			if (child->source_location_index != NONE && child->source_location_index < tag->name_count())
@@ -872,7 +879,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 					break;
 				default:
 				{
-					vector3f_scale((vector3f *)(particle + 0x28), -1.0f, &matrix.forward);
+					vector3f_scale(&particle->velocity, -1.0f, &matrix.forward);
 					vector3f_normalize_get_length(&matrix.forward);
 					vector3f_get_any_perpendicular(&matrix.forward, &matrix.up);
 					cross3f(&matrix.forward, &matrix.up, &matrix.left);
@@ -882,17 +889,17 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			}
 			else
 			{
-				vector3f_scale((vector3f *)(particle + 0x28), -1.0f, &matrix.forward);
+				vector3f_scale(&particle->velocity, -1.0f, &matrix.forward);
 				normalize3d(&matrix.forward);
 				vector3f_get_any_perpendicular(&matrix.forward, &matrix.up);
 				cross3f(&matrix.forward, &matrix.up, &matrix.left);
 			}
 			(void)matrix.forward.k; /* written this way to match the original's code */
-			matrix.position = *(point3f *)(particle + 0x1c);
+			matrix.position = particle->position;
 			matrix.scale = 1.0f;
 			dword color = particle_system->color;
 			s_particle_system_spawn spawn;
-			spawn.elapsed_seconds = *(real *)(particle + 8) / *(real *)(particle + 0xc) - dt;
+			spawn.elapsed_seconds = particle->normalized_age / particle->inverse_lifetime - dt;
 			spawn.step_seconds = dt;
 			spawn.location_index = child->location_index;
 			s_effect_particle_system_definition *child_definition = child->particle_system_lookup_source_block();
@@ -987,11 +994,11 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                                     long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
                                     draw = frustum_set_test_sphere((s_frustum_set_view const *)g_visibility_camera_query.context,
                                         frustum,
-                                        (point3f const *)((byte *)request.location + 0x20), *(real *)((byte *)request.location + 0x2c), &contained);
+                                        &request.location->bounds_center, request.location->bounds_radius, &contained);
                                 }
                                 else
                                     draw = frustum_classify_sphere((s_sphere_frustum const *)((byte *)g_visibility_camera_query.context + 0x94),
-                                        (point3f const *)((byte *)request.location + 0x20), *(real *)((byte *)request.location + 0x2c)) != 0;
+                                        &request.location->bounds_center, request.location->bounds_radius) != 0;
                             }
                             if (draw)
                             {

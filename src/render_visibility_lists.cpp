@@ -23,7 +23,9 @@
 #include "camera_storage.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
+#include "render_pass_states.h"
 #include "globals.h"
+#include "lightmap_object_lookup.h"
 #include "index_cache_storage.h"
 #include "depth_groups_storage.h"
 #include "physical_memory.h"
@@ -391,13 +393,13 @@ void cluster_predict_adjacent_resources(long cluster_index)
 long visible_geometry_get_lightmap_kind(long object_index, long tag, long instance)
 {
 	long result = 3;
-	byte *map;
-    byte *definition;
+	s_structure_bsp_tag *map;
+	s_surface_colour_group *definition;
     if (g_level_baked_lighting && g_level_baked_lighting->count > 0 &&
-        (map = (byte *)g_loaded_level_section) != NULL &&
-        (definition = (byte *)g_level_baked_lighting->bsp,
-		*(long *)(definition + 0x1c) != NONE &&
-		*(long *)(definition + 4) == *(long *)(map + 8)))
+        (map = g_loaded_level_section) != NULL &&
+        (definition = g_level_baked_lighting->lighting,
+		definition->bitmap_tag_index != NONE &&
+		definition->checksum == map->checksum))
 	{
 		if (tag != NONE)
 		{
@@ -405,26 +407,26 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 				result = 2;
 			else
 			{
-				byte *data = g_tag_instances[tag & 0xffff].bytes;
-				byte *tags = *(byte **)(definition + 0x5c);
-				if (*(long *)(data + 8) == *(long *)(tags + instance * 12 + 8))
+				s_render_model_tag_view *data = (s_render_model_tag_view *)g_tag_instances[tag & 0xffff].bytes;
+				byte *tags = (byte *)definition->objects;
+				if (data->checksum == ((s_bsp_location_entry *)(tags + instance * 12))->model_checksum)
 				{
-					byte *mappings = *(byte **)(definition + 0x64);
-					long section = *(word *)(mappings + instance * 12 + 2);
-					byte *sections = *(byte **)(definition + 0x44);
-					byte *section_record = sections + section * 0x38;
-					if (geometry_cache_block_acquire((s_geometry_block_info *)(section_record + 0xc), 3))
+					byte *mappings = (byte *)definition->other_buckets;
+					long section = ((s_surface_colour_bucket *)(mappings + instance * 12))->resource_index;
+					s_surface_colour_resource *sections = definition->resources;
+					s_surface_colour_resource *section_record = &sections[section];
+					if (geometry_cache_block_acquire(&section_record->block, 3))
 						result = 1;
 				}
 			}
 		}
 		else if (instance != 0x7ff)
 		{
-			byte *mappings = *(byte **)(definition + 0x54);
-			long section = *(word *)(mappings + instance * 12 + 2);
-			byte *sections = *(byte **)(definition + 0x44);
-			byte *section_record = sections + section * 0x38;
-			if (geometry_cache_block_acquire((s_geometry_block_info *)(section_record + 0xc), 3))
+			byte *mappings = (byte *)definition->buckets_by_instance;
+			long section = ((s_surface_colour_bucket *)(mappings + instance * 12))->resource_index;
+			s_surface_colour_resource *sections = definition->resources;
+			s_surface_colour_resource *section_record = &sections[section];
+			if (geometry_cache_block_acquire(&section_record->block, 3))
 			{
 				byte *instances = *(byte **)((byte *)g_loaded_level_section + 0x144);
 				result = *(short *)(instances + instance * 0x58 + 0x56) != 0;
@@ -489,35 +491,35 @@ void __stdcall decals_draw_cluster(long cluster_index, short mask)
     {
         do
         {
-            byte *entry = (byte *)g_decals->data + (handle & 0xffff) * 0x40;
-            byte *group = (byte *)g_decals->data + (*(long *)(entry + 0x38) & 0xffff) * 0x40;
-            if (*(short *)(group + 8) != (short)g_render_world_view_count)
+            s_decal_datum *entry = (s_decal_datum *)(g_decals->data + (handle & 0xffff) * 0x40);
+            s_decal_datum *group = (s_decal_datum *)(g_decals->data + (entry->first_index & 0xffff) * 0x40);
+            if (group->last_view_index != (short)g_render_world_view_count)
             {
-                byte *definition = g_tag_instances[*(long *)(entry + 0x2c) & 0xffff].bytes + 0x6c;
-                *(short *)(group + 8) = (short)g_render_world_view_count;
-                if (g_decal_current_bitmap_tag_index != *(long *)(definition + 0x20) || g_decal_current_bitmap_index != *(signed char *)(entry + 0x29))
+                s_decal_texture_settings *definition = (s_decal_texture_settings *)(g_tag_instances[entry->tag_index & 0xffff].bytes + 0x6c);
+                group->last_view_index = (short)g_render_world_view_count;
+                if (g_decal_current_bitmap_tag_index != definition->bitmap_index || g_decal_current_bitmap_index != entry->signed_bitmap_index)
                 {
-                    g_decal_current_bitmap_tag_index = *(long *)(definition + 0x20);
-                    g_decal_current_bitmap_index = *(signed char *)(entry + 0x29);
+                    g_decal_current_bitmap_tag_index = definition->bitmap_index;
+                    g_decal_current_bitmap_index = entry->signed_bitmap_index;
                     texture_stage_bind_typed_bitmap(0, 0, g_decal_current_bitmap_tag_index, 1, (short)g_decal_current_bitmap_index, 0.0f);
                     texture_stages_apply();
                 }
-                if (*(dword *)g_decal_current_color != *(dword *)(entry + 0x24) || g_decal_color_pending)
+                if (*(dword *)g_decal_current_color != entry->color || g_decal_color_pending)
                 {
-                    *(dword *)g_decal_current_color = *(dword *)(entry + 0x24);
+                    *(dword *)g_decal_current_color = entry->color;
                     g_decal_color_pending = false;
                     #pragma inline_depth(0)
                     D3DDevice_SetVertexData4ub(10, g_decal_current_color[2], g_decal_current_color[1], g_decal_current_color[0], g_decal_current_color[3]);
                     #pragma inline_depth()
                     D3DDevice_SetVertexDataColor(11, 0);
                 }
-                long block_index = *(long *)(entry + 4) & 0xffff;
-                long vertex_count = *(short *)(entry + 0x2a) * 4;
+                long block_index = entry->vertex_block_index & 0xffff;
+                long vertex_count = entry->quad_count * 4;
                 s_physical_block *block = (s_physical_block *)((s_page_cache_allocator *)g_decal_vertex_cache)->blocks->data + block_index;
                 dword first_vertex = ((dword)block->offset << ((s_page_cache_allocator *)g_decal_vertex_cache)->page_shift) >> 4;
                 D3DDevice_DrawVertices(D3DPT_QUADLIST, first_vertex, vertex_count);
             }
-            handle = *(long *)(entry + 0x34);
+            handle = entry->next_index;
         }
         while (handle != NONE);
     }
@@ -531,15 +533,15 @@ long shader_external_index_get(long mode, dword flags)
     {
     case 0: return g_reset_storage.color_halvings;
     case 1: return g_reset_storage.color_halvings;
-    case 2: return *(short *)(g_reset_storage.light_definition + 0x8a);
-    case 3: return *(short *)(g_reset_storage.light_definition + 0x80);
+    case 2: return g_reset_storage.light_definition->external_index_2;
+    case 3: return g_reset_storage.light_definition->external_index_3;
     case 4: return g_reset_storage.secondary_color_mode;
     case 5: return g_reset_storage.material_switch;
     case 6:
-        if (!(*g_reset_storage.light_definition & 2) && (bool)((g_render_view_storage.flags >> 1) & 1) && (flags & 0x2000))
+        if (!(g_reset_storage.light_definition->flags_low & 2) && (bool)((g_render_view_storage.flags >> 1) & 1) && (flags & 0x2000))
             return 1;
         return 0;
-    case 7: return !((*(dword *)g_reset_storage.light_definition >> 1) & 1);
+    case 7: return !((g_reset_storage.light_definition->flags >> 1) & 1);
     default: __assume(0);
     }
 }

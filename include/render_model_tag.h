@@ -48,7 +48,9 @@ CHECK_OFFSET(s_light_transfer_definition, block, 0x34);
 
 struct s_render_model_tag_view
 {
-	byte unknown00[0x1c];
+	byte unknown00[8];
+	long checksum;
+	byte unknown0c[0x10];
 	long region_count;
 	byte unknown20[0x48 - 0x20];
 	union { long node_count; dword unsigned_node_count; };
@@ -58,6 +60,7 @@ struct s_render_model_tag_view
 	union { s_light_transfer_definition *light_transfer; s_coefficient_layout *coefficients; };
 };
 CHECK_SIZE(s_render_model_tag_view, 0x7c);
+CHECK_OFFSET(s_render_model_tag_view, checksum, 8);
 CHECK_OFFSET(s_render_model_tag_view, region_count, 0x1c);
 CHECK_OFFSET(s_render_model_tag_view, node_count, 0x48);
 CHECK_OFFSET(s_render_model_tag_view, unsigned_node_count, 0x48);

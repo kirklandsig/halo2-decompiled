@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 /* The size of a light of type 0, which shines in all directions. */
 struct s_light_sphere_shape
@@ -35,7 +36,10 @@ struct s_light_shape_view
 		long kind;
 		short kind_low;
 	};
-	byte unknown04[0x18];
+	real cone_width;
+	real aspect;
+	real cone_angle;
+	byte unknown10[0xc];
 	vector3f left;
 	real origin_offset;
 	point3f origin;
@@ -50,7 +54,8 @@ struct s_light_shape_view
    to the corresponding texture axis. */
 struct s_light_frame_view
 {
-	byte unknown00[0x28];
+	point3f position;
+	byte unknown0c[0x1c];
 	vector3f forward;
 	vector3f up;
 	byte unknown40[0x2c];
@@ -63,10 +68,50 @@ struct s_light_frame_view
    which uses the same projection as 2. */
 struct s_light_projection_definition
 {
-	dword flags;
-	byte unknown04[0x8a];
+	union { dword flags; byte flags_low; };
+	short kind;
+	byte unknown06[0xa];
+	real shadow_size_bias;
+	short shadow_filter_mode;
+	byte unknown16[0x16];
+	real near_distance;
+	real far_distance;
+	byte unknown34[0x48];
+	long bitmap_index;
+	short external_index_3;
+	byte unknown82[8];
+	short external_index_2;
+	byte unknown8c[2];
 	short projection_mode;
+	byte unknown90[0x4c];
+	dword shader_tag;
+	long shader_index;
 };
+
+CHECK_SIZE(s_light_shape_view, 0x68);
+CHECK_OFFSET(s_light_shape_view, kind_low, 0);
+CHECK_OFFSET(s_light_shape_view, cone_width, 4);
+CHECK_OFFSET(s_light_shape_view, aspect, 8);
+CHECK_OFFSET(s_light_shape_view, cone_angle, 0xc);
+CHECK_OFFSET(s_light_shape_view, origin_offset, 0x28);
+CHECK_OFFSET(s_light_shape_view, cone_render.far_distance, 0x64);
+CHECK_SIZE(s_light_frame_view, 0x74);
+CHECK_OFFSET(s_light_frame_view, position, 0);
+CHECK_OFFSET(s_light_frame_view, forward, 0x28);
+CHECK_OFFSET(s_light_frame_view, texture_offset_u, 0x6c);
+CHECK_SIZE(s_light_projection_definition, 0xe4);
+CHECK_OFFSET(s_light_projection_definition, flags_low, 0);
+CHECK_OFFSET(s_light_projection_definition, kind, 4);
+CHECK_OFFSET(s_light_projection_definition, shadow_size_bias, 0x10);
+CHECK_OFFSET(s_light_projection_definition, shadow_filter_mode, 0x14);
+CHECK_OFFSET(s_light_projection_definition, near_distance, 0x2c);
+CHECK_OFFSET(s_light_projection_definition, far_distance, 0x30);
+CHECK_OFFSET(s_light_projection_definition, bitmap_index, 0x7c);
+CHECK_OFFSET(s_light_projection_definition, external_index_3, 0x80);
+CHECK_OFFSET(s_light_projection_definition, external_index_2, 0x8a);
+CHECK_OFFSET(s_light_projection_definition, projection_mode, 0x8e);
+CHECK_OFFSET(s_light_projection_definition, shader_tag, 0xdc);
+CHECK_OFFSET(s_light_projection_definition, shader_index, 0xe0);
 
 struct vector4f
 {

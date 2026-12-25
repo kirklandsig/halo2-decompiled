@@ -254,7 +254,7 @@ struct s_ribbon_input
     s_contrail_datum *source;
     s_contrail_definition *definition;
     short slot, unknown0a;
-    byte *shader;
+    s_contrail_shader *shader;
     bool normal;
     byte unknown11[3];
     long vertex_count;
@@ -384,8 +384,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
             point3f tint = *g_color_rgb_white;
             s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
             s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
-            byte *markers = (byte *)object_tag->attachments.address;
-            object_get_tint_color(object_index, *(short *)(markers + source->marker_index * 24 + 12), &tint);
+            s_contrail_object_marker *markers = (s_contrail_object_marker *)object_tag->attachments.address;
+            object_get_tint_color(object_index, markers[source->marker_index].tint_color_index, &tint);
             for (long c = 0; c < 3; ++c)
                 (&color.red)[c] *= (&tint.x)[c];
         }
@@ -485,7 +485,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
         outer->position.x = second.x;
         outer->position.y = second.y;
         outer->position.z = second.z;
-        color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition, *(short *)(input->shader + 0x2c));
+        color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition, input->shader->angle_fade_mode);
         color.alpha = PIN(color.alpha, 0.0f, 1.0f);
         outer->color = vertex[0].color = ribbon_pixel(&color);
         vertex += 2;
@@ -522,20 +522,18 @@ struct s_contrail_draw_input
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
-    contrail_set_shader(input->bitmap, input->vertices.shader, input->tag, false);
+    contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, false);
 }
 
 /* Queues the ribbon of one of the four markers of a contrail for sorted drawing. It is left out while its
-   texture is not loaded yet. In the tag 0x34 is the bitmap and 0x3c the shader, whose value at 0x2c is the
-   mode of the fade. */
+   texture is not loaded yet. A fade by angle needs a normal for each point. */
 // @retail 0x43740
 void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *definition, short slot)
 {
-    byte *bytes = (byte *)definition;
-    if (*(long *)(bytes + 0x34) != NONE)
+    if (definition->bitmap_index != NONE)
     {
-        long tag = *(long *)(bytes + 0x34);
-        long bitmap = bitmap_tag_get_sequence_bitmap_index(*(long *)(bytes + 0x34), *(short *)((byte *)source + 0x1a), *(short *)((byte *)source + 0x18));
+        long tag = definition->bitmap_index;
+        long bitmap = bitmap_tag_get_sequence_bitmap_index(definition->bitmap_index, source->frame_index, source->sequence_index);
         byte *group = g_tag_instances[tag & 0xffff].bytes;
         s_bitmap_view *image = (s_bitmap_view *)(*(byte **)(group + 0x48) + bitmap * 0x74);
         if (bitmap_request_texture(image, 0.0f))
@@ -544,10 +542,10 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
             short count = source->point_count[slot] * 2;
             input.vertices.source = source;
             input.vertices.definition = definition;
-            input.vertices.shader = bytes + 0x3c;
-            input.vertices.normal = *(short *)(input.vertices.shader + 0x2c) != 0;
+            input.vertices.shader = &definition->shader;
+            input.vertices.normal = input.vertices.shader->angle_fade_mode != 0;
             input.vertices.slot = slot;
-            input.tag = *(long *)(bytes + 0x34);
+            input.tag = definition->bitmap_index;
             input.vertices.vertex_count = count;
             input.bitmap = bitmap;
             transparent_queue_add_geometry(0x20, (long)contrail_set_draw_state, (long)contrail_fill_vertices, 0, 4, 0x28, 0x18, count, &input,
@@ -564,7 +562,7 @@ void __stdcall contrails_queue_all_ribbons(dword mask)
     while (index != NONE)
     {
         s_contrail_datum *source = (s_contrail_datum *)(g_contrails->data + (index & 0xffff) * 0x48);
-        long tag = *(long *)((byte *)source + 4);
+        long tag = source->tag_index;
         s_contrail_definition *definition = (s_contrail_definition *)g_tag_instances[tag & 0xffff].bytes;
         for (short slot = 0; slot < 4; slot++)
         {

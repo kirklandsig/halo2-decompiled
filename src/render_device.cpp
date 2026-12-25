@@ -36,9 +36,11 @@
 #include "projection_storage.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
+#include "particle_tag_views.h"
 #include "tag_links.h"
 #include "vector_products.h"
 #include "globals.h"
+#include "lightmap_object_lookup.h"
 #include "index_cache_storage.h"
 #include "depth_groups_storage.h"
 #include "quaternion_and_segment_math.h"
@@ -71,6 +73,7 @@
 #include "object_render_cache.h"
 #include "camera_director_and_spectator.h"
 #include "render_pass_states.h"
+#include "contrail_points.h"
 #include "liquid_draw.h"
 #include "bitmap_pixels.h"
 #include "movie_player.h"
@@ -97,6 +100,7 @@
 #include "texture_cache_bitmaps.h"
 #include "saved_preferences.h"
 #include "view_projection_and_weather.h"
+#include "weather_particles.h"
 #include "shader_external_vector.h"
 #include "visibility_slots.h"
 #include "font_loading.h"
@@ -1198,23 +1202,6 @@ bool network_session_manager_get_active(s_network_session_state_view **out)
 }
 
 
-struct s_shader_entry
-{
-	long field_00;
-	dword input_count;
-	word *inputs;
-	long byte_count;
-	dword *program;
-	byte field_14[8];
-};
-
-struct s_shader_tag
-{
-	long field_00;
-	dword entry_count;
-	s_shader_entry *entries;
-};
-
 struct s_shader_program
 {
 	dword const *program;
@@ -1787,16 +1774,6 @@ s_shader_program g_render_builtin_vertex_shader_table[1] =
 	{ g_vertex_shader_builtin_code, NONE, 0x154, NONE, 1.0f }
 };
 
-
-struct s_stream_description
-{
-    byte format;
-    byte stride;
-    byte unknown02[6];
-    long offset;
-    long unknown0c;
-    long buffer;
-};
 
 // @retail 0x1cda0
 void vertex_stream_add_buffer(s_stream_description const *stream)
@@ -4404,11 +4381,11 @@ again:
     case 10:
         if (g_reset_storage.light_kind && g_reset_storage.light_definition)
         {
-            if (*(dword *)g_reset_storage.light_definition & 0x80000) { mode = 18; goto again; }
-            if (*(long *)(g_reset_storage.light_definition + 0xe0) != NONE && !g_light_shader_rendering)
+            if (g_reset_storage.light_definition->flags & 0x80000) { mode = 18; goto again; }
+            if (g_reset_storage.light_definition->shader_index != NONE && !g_light_shader_rendering)
                 texture_stage_bind_render_target(stage, 13);
             else
-                texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.light_definition + 0x7c), 1, 0, 0.0f);
+                texture_stage_bind_typed_bitmap(stage, 0, g_reset_storage.light_definition->bitmap_index, 1, 0, 0.0f);
         }
         else
         {
@@ -4423,7 +4400,7 @@ again:
         break;
     case 12:
         if (!g_reset_storage.light_kind) texture_stage_bind_tag_bitmap(render_globals_get()->bitmap04.tag_index, 0, stage, 0.0f);
-        else texture_stage_bind_typed_bitmap(stage, 0, *(long *)(g_reset_storage.light_definition + 0x7c), 1, 0, 0.0f);
+        else texture_stage_bind_typed_bitmap(stage, 0, g_reset_storage.light_definition->bitmap_index, 1, 0, 0.0f);
         break;
     case 13:
         texture_stage_bind_render_target(stage, 9);
@@ -4480,17 +4457,17 @@ again:
         break;
     case 26:
         {
-            byte *definition = g_tag_instances[*(long *)(context + 8) & 0xffff].bytes;
-            byte *parameters = *(byte **)(definition + 0x24);
-            long index = *(short *)(*(byte **)(parameters + 0x60) + 0x10);
+            s_material_shader *definition = (s_material_shader *)g_tag_instances[*(long *)(context + 8) & 0xffff].bytes;
+            s_material_shader_data *parameters = definition->data;
+            long index = parameters->bitmap_index_table[8];
             if (index == -1)
             {
-                definition = g_tag_instances[render_globals_get()->default_material.tag_index & 0xffff].bytes;
-                parameters = *(byte **)(definition + 0x24);
-                index = *(short *)(*(byte **)(parameters + 0x60) + 0x10);
+                definition = (s_material_shader *)g_tag_instances[render_globals_get()->default_material.tag_index & 0xffff].bytes;
+                parameters = definition->data;
+                index = parameters->bitmap_index_table[8];
             }
-            byte *bitmap = *(byte **)(parameters + 8) + index * 12;
-            texture_stage_bind_tag_bitmap(*(long *)bitmap, *(short *)(bitmap + 4), stage, 0.0f);
+            s_material_bitmap *bitmap = &parameters->bitmaps[index];
+            texture_stage_bind_tag_bitmap(bitmap->bitmap_tag_index, bitmap->bitmap_index, stage, 0.0f);
             break;
         }
     case 27:
@@ -4558,22 +4535,22 @@ void shader_load_textures(byte *state, word const *descriptor)
             else
             {
                 bool available = false;
-                if (g_level_baked_lighting && *(long *)((byte *)g_level_baked_lighting + 0x80) > 0 && g_loaded_level_section)
+                if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
                 {
-                    byte *first = *(byte **)((byte *)g_level_baked_lighting + 0x84);
-                    if (*(long *)(first + 0x1c) != NONE && *(long *)(first + 4) == *(long *)((byte *)g_loaded_level_section + 8))
+                    s_surface_colour_group *first = g_level_baked_lighting->lighting;
+                    if (first->bitmap_tag_index != NONE && first->checksum == g_loaded_level_section->checksum)
                         available = true;
                 }
                 if (available && g_reset_storage.bitmap_index != NONE)
                 {
-                    byte *location = *(byte **)((byte *)g_level_baked_lighting + 0x84);
-                    if (*(long *)(state + 0x1320 + binding[2] * 0x40) != *(long *)(location + 0x1c)
+                    s_surface_colour_group *location = g_level_baked_lighting->lighting;
+                    if (*(long *)(state + 0x1320 + binding[2] * 0x40) != location->bitmap_tag_index
                         || *(real *)(state + 0x1338 + binding[2] * 0x40) != (real)g_reset_storage.bitmap_index)
                     {
-                        byte *definition = g_tag_instances[*(long *)(location + 0x1c) & 0xffff].bytes;
+                        byte *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].bytes;
                         byte *bitmap = *(byte **)(definition + 0x48) + g_reset_storage.bitmap_index * 0x74;
                         *(real *)(state + 0x1330 + binding[2] * 0x40) = 3.0f;
-                        *(long *)(state + 0x1320 + binding[2] * 0x40) = *(long *)(location + 0x1c);
+                        *(long *)(state + 0x1320 + binding[2] * 0x40) = location->bitmap_tag_index;
                         *(real *)(state + 0x1338 + binding[2] * 0x40) = (real)g_reset_storage.bitmap_index;
                         short width = *(short *)(bitmap + 4);
                         short height = *(short *)(bitmap + 6);
@@ -4621,11 +4598,11 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
     }
     if (tag != NONE && ((dword *)g_tag_instances)[(short)tag * 4] == 0x73686164)
     {
-        byte *definition = g_tag_instances[tag & 0xffff].bytes;
-        g_reset_storage.secondary_color_mode = *(word *)(definition + 0x3e);
-        g_reset_storage.material_switch = *(word *)(definition + 0x40);
-        g_reset_storage.primary_light_scale = *(real *)(definition + 0x44);
-        g_reset_storage.ambient_light_boost = *(real *)(definition + 0x48);
+        s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
+        g_reset_storage.secondary_color_mode = definition->secondary_color_mode;
+        g_reset_storage.material_switch = definition->material_switch;
+        g_reset_storage.primary_light_scale = definition->primary_light_scale;
+        g_reset_storage.ambient_light_boost = definition->ambient_light_boost;
     }
     else
     {
@@ -4641,8 +4618,8 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
 // original's code.
 struct s_shader_pass_lookup
 {
-    byte *definition;
-    byte *shader;
+    s_material_shader *definition;
+    s_material_shader_template *shader;
     long pass;
     s_shader_pass_entry *pass_entry;
     byte *pass_definition;
@@ -4662,9 +4639,9 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
     if (tag != NONE)
     {
         s_shader_pass_lookup lookup;
-        lookup.definition = g_tag_instances[tag & 0xffff].bytes;
-        lookup.shader = g_tag_instances[*(long *)(lookup.definition + 4) & 0xffff].bytes;
-        s_shader_pass_tables *tables = *(s_shader_pass_tables **)(lookup.shader + 0x5c);
+        lookup.definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
+        lookup.shader = (s_material_shader_template *)g_tag_instances[lookup.definition->template_index & 0xffff].bytes;
+        s_shader_pass_tables *tables = lookup.shader->tables;
         // Clamping index 0 to the last entry gives -1 for an empty table, so the lookup is skipped.
         long entry_index = 0;
         if (entry_index > tables->group_count - 1)
@@ -4714,24 +4691,24 @@ void shader_update_render_textures(long tag, long stage)
 {
     if (tag != NONE)
     {
-        byte *definition = g_tag_instances[tag & 0xffff].bytes;
-        if (*(long *)(definition + 4) != NONE)
+        s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
+        if (definition->template_index != NONE)
         {
-            byte *shader = g_tag_instances[*(long *)(definition + 4) & 0xffff].bytes;
+            s_material_shader_template *shader = (s_material_shader_template *)g_tag_instances[definition->template_index & 0xffff].bytes;
             bool changed = false;
-            if ((shader[0xe] & 1) && stage == 15)
+            if ((shader->flags & 1) && stage == 15)
             {
                 render_target_copy_screen(NONE, true);
                 changed = true;
             }
-            long first = *(long *)(shader + 0x44);
-            if (first != NONE && render_mode_from_shader_setting(*(short *)(shader + 0x48)) == stage)
+            long first = shader->first_shader;
+            if (first != NONE && render_mode_from_shader_setting(shader->first_mode) == stage)
             {
                 shader_draw_to_target(first, stage, NONE, 0, 13, true);
                 changed = true;
             }
-            long second = *(long *)(shader + 0x50);
-            if (second != NONE && render_mode_from_shader_setting(*(short *)(shader + 0x54)) == stage)
+            long second = shader->second_shader;
+            if (second != NONE && render_mode_from_shader_setting(shader->second_mode) == stage)
             {
                 shader_draw_to_target(second, stage, NONE, 0, 17, true);
                 changed = true;
@@ -5612,9 +5589,9 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
                     long part_type = part->type;
                     if (part_type == 0 || part_type == 5 || part_type == 1) continue;
                     if (material->shader_tag_index == NONE) continue;
-                    byte *shader = g_tag_instances[material->shader_tag_index & 0xffff].bytes;
-                    byte *shader_definition = g_tag_instances[*(long *)(shader + 4) & 0xffff].bytes;
-                    byte *tables = *(byte **)(shader_definition + 0x5c);
+                    s_material_shader *shader = (s_material_shader *)g_tag_instances[material->shader_tag_index & 0xffff].bytes;
+                    s_material_shader_template *shader_definition = (s_material_shader_template *)g_tag_instances[shader->template_index & 0xffff].bytes;
+                    byte *tables = (byte *)shader_definition->tables;
                     s_shader_stage_group *stage = *(s_shader_stage_group **)(tables + 4);
                     if (!(stage->stage_mask & 0x8000)) continue;
                     word *passes = (word *)(*(byte **)(tables + 0xc) + (stage->stage_range & 0x1ff) * 2 + 0x1e);
@@ -6201,8 +6178,8 @@ bool __stdcall weather_layer_draw(void *context)
 {
     long view_span_x = (short)g_frame_storage.right - (short)g_frame_storage.left;
     long view_span_y = (short)g_frame_storage.bottom - (short)g_frame_storage.top;
-    byte *input = (byte *)context;
-    byte *view = input + g_frame_storage.index * 0xb8;
+    s_weather_layers *input = (s_weather_layers *)context;
+    byte *view = (byte *)input + g_frame_storage.index * 0xb8;
     real const *extents = (real const *)(view + 0x134);
     struct s_filter_vertex { real x, y; byte unknown08[0x10]; point2f coordinates[3]; };
     s_filter_vertex vertices[4];
@@ -6224,23 +6201,23 @@ bool __stdcall weather_layer_draw(void *context)
         ++i;
     }
     long layer = 0;
-    real const *strength = (real const *)(input + 0x48);
+    real const *strength = input->sizes;
     while (layer < 3)
     {
         byte const *row = view + layer * 8;
         real constants[4];
-        constants[0] = *(real const *)(row + 0x11c) * *strength;
-        constants[1] = *(real const *)(row + 0x120) * *strength;
+        constants[0] = ((point2f const *)(row + 0x11c))->x * *strength;
+        constants[1] = ((point2f const *)(row + 0x11c))->y * *strength;
         constants[2] = 0.0f;
         constants[3] = 0.0f;
         D3DDevice_SetVertexShaderConstantFast(-75 + layer++, constants, 1);
         ++strength;
     }
     s_weather_layer_ramp configuration;
-    real gain = *(real *)(view + 0x14c) * *(real *)(view + 0x148);
-    real red = *(real *)(view + 0xec) * gain;
-    real green = *(real *)(view + 0xf0) * gain;
-    real blue = *(real *)(view + 0xf4) * gain;
+    real gain = ((s_weather_layer_motion *)(view + 0xec))->time * ((s_weather_layer_motion *)(view + 0xec))->gain;
+    real red = ((s_weather_layer_motion *)(view + 0xec))->fades[0] * gain;
+    real green = ((s_weather_layer_motion *)(view + 0xec))->fades[1] * gain;
+    real blue = ((s_weather_layer_motion *)(view + 0xec))->fades[2] * gain;
     configuration.alternate_inputs = true;
     configuration.layer_colors[0].red = 0.0f;
     configuration.layer_colors[0].green = clamp_callback(red, 0.0f, 1.0f);
@@ -6251,11 +6228,11 @@ bool __stdcall weather_layer_draw(void *context)
     configuration.layer_colors[2].red = 0.0f;
     configuration.layer_colors[2].green = clamp_callback(blue, 0.0f, 1.0f);
     configuration.layer_colors[2].blue = 0.0f;
-    configuration.final_color.red = PIN(*(real *)(input + 0x98), 0.0f, 1.0f);
-    configuration.final_color.green = PIN(*(real *)(input + 0x9c), 0.0f, 1.0f);
-    configuration.final_color.blue = PIN(*(real *)(input + 0xa0), 0.0f, 1.0f);
+    configuration.final_color.red = PIN(input->final_color.red, 0.0f, 1.0f);
+    configuration.final_color.green = PIN(input->final_color.green, 0.0f, 1.0f);
+    configuration.final_color.blue = PIN(input->final_color.blue, 0.0f, 1.0f);
     real depth;
-    if (depth_ramp_set_pixel_shader((byte const *)&configuration, *(real *)(input + 0x80), *(real *)(input + 0x84), 3,
+    if (depth_ramp_set_pixel_shader((byte const *)&configuration, input->ramp_start, input->ramp_end, 3,
         false, false, true, true, &depth))
     {
         real ratio = g_render_clip_distances.hi / (g_render_clip_distances.hi - g_render_clip_distances.lo);
@@ -6304,7 +6281,7 @@ bool __stdcall weather_layer_draw(void *context)
         long stage = 1;
         while (stage <= 3)
         {
-            texture_stage_bind_tag_bitmap(*(long *)(input + 4 + (stage - 1) * 8), 0, (short)stage, 0.0f);
+            texture_stage_bind_tag_bitmap(input->textures[stage - 1].tag_index, 0, (short)stage, 0.0f);
             sampler_state_write(stage, D3DTSS_ADDRESSU, 1);
             sampler_state_write(stage, D3DTSS_ADDRESSV, 1);
             sampler_state_write(stage, D3DTSS_MAGFILTER, 2);
@@ -6442,11 +6419,11 @@ PRIVATE __forceinline real callback_curve(s_tag_data const *curve, real time, re
 {
     if (!curve->address || curve->size <= 0) return 0.0f;
     real value = tag_function_evaluate_fraction(curve, time, range);
-    byte *data = curve->address;
-    if (!(data[1] & 0xf0))
+    s_function_header *data = (s_function_header *)curve->address;
+    if (!(data->flags & 0xf0))
     {
-        real low = *(real *)(data + 4);
-        real high = *(real *)(data + 8);
+        real low = data->minimum;
+        real high = data->maximum;
         value = low + (high - low) * clamp_callback(value, 0.0f, 1.0f);
     }
     return value;
@@ -6867,20 +6844,20 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 // @retail 0x52d40
 void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
 {
-    switch (*(short *)(shader + 0x24))
+    switch (((s_contrail_shader *)shader)->mode)
     {
     case 1:
         break;
     default:
         return;
     }
-    bool extra_combiners = (shader[0x28] & 2) != 0;
+    bool extra_combiners = (((s_contrail_shader *)shader)->combiner_flags & 2) != 0;
     texture_stage_bind_tag_bitmap(tag, (short)bitmap_index, 0, 0.0f);
-    sampler_state_write(0, D3DTSS_ADDRESSU, (shader[0x2e] & 2) | 1);
-    sampler_state_write(0, D3DTSS_ADDRESSV, ((shader[0x2e] & 4) | 2) >> 1);
-    sampler_state_write(0, D3DTSS_MAGFILTER, shader[0x2e] & 1 ? 1 : 2);
-    sampler_state_write(0, D3DTSS_MINFILTER, shader[0x2e] & 1 ? 1 : 2);
-    sampler_state_write(0, D3DTSS_MIPFILTER, shader[0x2e] & 1 ? 1 : 2);
+    sampler_state_write(0, D3DTSS_ADDRESSU, (((s_contrail_shader *)shader)->sampler_flags & 2) | 1);
+    sampler_state_write(0, D3DTSS_ADDRESSV, ((((s_contrail_shader *)shader)->sampler_flags & 4) | 2) >> 1);
+    sampler_state_write(0, D3DTSS_MAGFILTER, ((s_contrail_shader *)shader)->sampler_flags & 1 ? 1 : 2);
+    sampler_state_write(0, D3DTSS_MINFILTER, ((s_contrail_shader *)shader)->sampler_flags & 1 ? 1 : 2);
+    sampler_state_write(0, D3DTSS_MIPFILTER, ((s_contrail_shader *)shader)->sampler_flags & 1 ? 1 : 2);
     sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
     sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
@@ -6895,7 +6872,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
     device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
     device_state_write_cached(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
     device_state_write_cached(D3DRS_ZBIAS, 0);
-    render_state_set_blend_mode(*(short *)(shader + 0x2a));
+    render_state_set_blend_mode(((s_contrail_shader *)shader)->blend_mode);
     if (!(fabs(g_stipple_opacity - 1.0f) < 0.0001f))
     {
         D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
@@ -6946,7 +6923,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
     g_render_pixel_shader_definition.PSTextureModes = 1;
     if (!(flags & 4))
     {
-        switch (*(short *)(shader + 0x2a))
+        switch (((s_contrail_shader *)shader)->blend_mode)
         {
         case 0:
             g_render_pixel_shader_definition.PSAlphaInputs[count] = 0x1c140000;

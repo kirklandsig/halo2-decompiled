@@ -142,7 +142,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *emitter,
                 {
                     particle->normalized_age -= (real)real_truncate(particle->normalized_age);
                 }
-                else if (((byte const *)definition)[0x17] & 1 && *(real *)(location + 0x1c) > 0.0f)
+                else if (((byte const *)definition)[0x17] & 1 && ((s_particle_location_datum *)location)->distance_fade > 0.0f)
                 {
                     /* flag8 of the definition: particles start over while the location is not faded out */
                     particle->normalized_age -= (real)real_truncate(particle->normalized_age);
@@ -241,20 +241,20 @@ public:
     void particle_location_update_particles(s_particle_system_datum *system, real dt, byte *location);
 };
 
-// Bounds include the location and surviving particles before motion rules run. The sphere at +0x20
-// adds the largest particle size times the largest emitter scale to its radius at +0x2c. Unless the
-// system persists offscreen, a location last visible (+0x30) over a frame ago loses all its particles.
+// Bounds include the location and surviving particles before motion rules run. The sphere
+// adds the largest particle size times the largest emitter scale to its radius. Unless the
+// system persists offscreen, a location last visible over a frame ago loses all its particles.
 // @retail 0x248750
 void c_particle_location_updater::particle_location_update_particles(s_particle_system_datum *system, real dt, byte *location)
 {
     s_effect_particle_system_definition const *definition = this;
     real maximum_scale = 0.0f;
     s_particle_position_bounds bounds;
-    bounds.minimum_x = bounds.maximum_x = *(real *)(location + 0x10);
-    bounds.minimum_y = bounds.maximum_y = *(real *)(location + 0x14);
-    bounds.minimum_z = bounds.maximum_z = *(real *)(location + 0x18);
+    bounds.minimum_x = bounds.maximum_x = ((s_particle_location_datum *)location)->position.x;
+    bounds.minimum_y = bounds.maximum_y = ((s_particle_location_datum *)location)->position.y;
+    bounds.minimum_z = bounds.maximum_z = ((s_particle_location_datum *)location)->position.z;
     long emitter_definition_index = 0;
-    long emitter_index = *(long *)(location + 4);
+    long emitter_index = ((s_particle_location_datum *)location)->first_emitter_index;
     while (emitter_index != NONE)
     {
         s_particle_emitter_chain_entry *emitter = &((s_particle_emitter_chain_entry *)g_particle_emitter_pool->data)[emitter_index & 0xffff];
@@ -269,23 +269,23 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
         emitter_index = emitter->next_index;
         ++emitter_definition_index;
     }
-    if (*(long *)(location + 0x30) + 1 < (long)g_render_frame_number && !TEST_FIELD_BIT(definition->persists_offscreen))
+    if (((s_particle_location_datum *)location)->signed_last_visible_frame + 1 < (long)g_render_frame_number && !TEST_FIELD_BIT(definition->persists_offscreen))
     {
-        for (long cleared_emitter_index = *(long *)(location + 4); cleared_emitter_index != NONE; )
+        for (long cleared_emitter_index = ((s_particle_location_datum *)location)->first_emitter_index; cleared_emitter_index != NONE; )
         {
             s_particle_emitter_chain_entry *cleared_emitter = &((s_particle_emitter_chain_entry *)g_particle_emitter_pool->data)[cleared_emitter_index & 0xffff];
             particle_emitter_clear_particles((s_particle_emitter_datum *)cleared_emitter);
             cleared_emitter_index = cleared_emitter->next_index;
         }
     }
-    *(real *)(location + 0x20) = (bounds.minimum_x + bounds.maximum_x) * 0.5f;
-    *(real *)(location + 0x24) = (bounds.minimum_y + bounds.maximum_y) * 0.5f;
-    *(real *)(location + 0x28) = (bounds.minimum_z + bounds.maximum_z) * 0.5f;
+    ((s_particle_location_datum *)location)->bounds_center.x = (bounds.minimum_x + bounds.maximum_x) * 0.5f;
+    ((s_particle_location_datum *)location)->bounds_center.y = (bounds.minimum_y + bounds.maximum_y) * 0.5f;
+    ((s_particle_location_datum *)location)->bounds_center.z = (bounds.minimum_z + bounds.maximum_z) * 0.5f;
     vector3f half_extents;
-    half_extents.i = bounds.maximum_x - *(real *)(location + 0x20);
-    half_extents.j = bounds.maximum_y - *(real *)(location + 0x24);
-    half_extents.k = bounds.maximum_z - *(real *)(location + 0x28);
+    half_extents.i = bounds.maximum_x - ((s_particle_location_datum *)location)->bounds_center.x;
+    half_extents.j = bounds.maximum_y - ((s_particle_location_datum *)location)->bounds_center.y;
+    half_extents.k = bounds.maximum_z - ((s_particle_location_datum *)location)->bounds_center.z;
     c_particle_size_interface *size_interface = (c_particle_size_interface *)particle_object_for_tag(definition->tag_index);
-    *(real *)(location + 0x2c) = size_interface->maximum_size() * maximum_scale +
+    ((s_particle_location_datum *)location)->bounds_radius = size_interface->maximum_size() * maximum_scale +
         (real)sqrt(half_extents.i * half_extents.i + half_extents.j * half_extents.j + half_extents.k * half_extents.k);
 }

@@ -4,6 +4,7 @@
    a pair of angles for several directions. recorded_animation_legacy_decoder.cpp selects the reader. */
 
 #include "base_definitions.h"
+#include "unit_control_input.h"
 #include <math.h>
 #include "recorded_animation_legacy_fields.h"
 
@@ -11,7 +12,7 @@
 // @retail 0x29f180
 void __stdcall recorded_animation_on_legacy_stance(byte *dest, byte *src, byte **cursor)
 {
-	*(long *)(dest + 0x0) = *(char *)(src + 4);
+	((s_unit_control_input *)dest)->name = ((s_recorded_animation_short_event const *)src)->stance;
 	*cursor += 6;
 }
 
@@ -19,7 +20,7 @@ void __stdcall recorded_animation_on_legacy_stance(byte *dest, byte *src, byte *
 // @retail 0x29f1a0
 void __stdcall recorded_animation_on_legacy_aiming(byte *dest, byte *src, byte **cursor)
 {
-	*(short *)(dest + 0x4) = *(char *)(src + 4);
+	((s_unit_control_input *)dest)->aiming_mode = ((s_recorded_animation_short_event const *)src)->aiming_mode;
 	*cursor += 6;
 }
 
@@ -27,7 +28,7 @@ void __stdcall recorded_animation_on_legacy_aiming(byte *dest, byte *src, byte *
 // @retail 0x29f1c0
 void __stdcall recorded_animation_on_legacy_flags(byte *dest, byte *src, byte **cursor)
 {
-	*(long *)(dest + 0x10) = *(word *)(src + 4);
+	((s_unit_control_input *)dest)->input_bits = ((s_recorded_animation_short_event const *)src)->control_flags;
 	*cursor += 6;
 }
 
@@ -35,7 +36,7 @@ void __stdcall recorded_animation_on_legacy_flags(byte *dest, byte *src, byte **
 // @retail 0x29f1e0
 void __stdcall recorded_animation_on_legacy_primary(byte *dest, byte *src, byte **cursor)
 {
-	dest[8] = src[4];
+	((s_unit_control_input *)dest)->weapons.primary_slot = ((s_recorded_animation_short_event const *)src)->weapon_slot;
 	*cursor += 6;
 }
 
@@ -43,7 +44,7 @@ void __stdcall recorded_animation_on_legacy_primary(byte *dest, byte *src, byte 
 // @retail 0x29f200
 void __stdcall recorded_animation_on_legacy_secondary(byte *dest, byte *src, byte **cursor)
 {
-	dest[9] = src[4];
+	((s_unit_control_input *)dest)->weapons.secondary_slot = ((s_recorded_animation_short_event const *)src)->weapon_slot;
 	*cursor += 6;
 }
 
@@ -58,9 +59,9 @@ static inline void copy_vec3(vec3 *d, const vec3 *s)
 // @retail 0x29f220
 void __stdcall recorded_animation_on_legacy_movement(byte *dest, real *src, byte **cursor)
 {
-	*(real *)(dest + 0x14) = src[1];
-	*(real *)(dest + 0x18) = src[2];
-	*(real *)(dest + 0x1c) = 0.0f;
+	((s_unit_control_input *)dest)->throttle.i = src[1];
+	((s_unit_control_input *)dest)->throttle.j = src[2];
+	((s_unit_control_input *)dest)->throttle.k = 0.0f;
 	*cursor += 12;
 }
 

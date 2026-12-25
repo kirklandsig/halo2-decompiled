@@ -5,7 +5,74 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 #include "geometry_cache.h"
+#include "tag_links.h"
 
+/* Each view tracks the positions, fades and drift of three fog layers. */
+struct s_weather_layer_motion
+{
+    real fades[3];
+    byte unknown0c[0xc];
+    real depths[3];
+    point3f camera;
+    point2f offsets[3];
+    real sizes[3];
+    real phase;
+    byte unknown58[4];
+    real gain;
+    real time;
+    vector3f jitter[3];
+    real maximum_speeds[3];
+};
+
+CHECK_SIZE(s_weather_layer_motion, 0x94);
+CHECK_OFFSET(s_weather_layer_motion, fades, 0);
+CHECK_OFFSET(s_weather_layer_motion, offsets, 0x30);
+CHECK_OFFSET(s_weather_layer_motion, sizes, 0x48);
+CHECK_OFFSET(s_weather_layer_motion, phase, 0x54);
+CHECK_OFFSET(s_weather_layer_motion, gain, 0x5c);
+CHECK_OFFSET(s_weather_layer_motion, time, 0x60);
+CHECK_OFFSET(s_weather_layer_motion, jitter, 0x64);
+CHECK_OFFSET(s_weather_layer_motion, maximum_speeds, 0x88);
+
+struct s_weather_layer_view
+{
+    point3f positions[3];
+    s_weather_layer_motion motion;
+};
+
+struct s_weather_layers
+{
+    s_tag_reference textures[3];
+    real times[3];
+    vector3f velocities[3];
+    real sizes[3];
+    byte unknown54[0x24];
+    real nearest;
+    real farthest;
+    real ramp_start, ramp_end;
+    real strengths[3];
+    struct
+    {
+        dword cycle : 1;
+        dword reset_times : 1;
+        dword scale_size : 1;
+    } flags;
+    color3f final_color;
+    byte unknowna4[0x18];
+    real inertias[3];
+    s_weather_layer_view views[4];
+};
+
+CHECK_SIZE(s_weather_layer_view, 0xb8);
+CHECK_OFFSET(s_weather_layer_view, motion, 0x24);
+CHECK_SIZE(s_weather_layers, 0x3a8);
+CHECK_OFFSET(s_weather_layers, textures, 0);
+CHECK_OFFSET(s_weather_layers, velocities, 0x24);
+CHECK_OFFSET(s_weather_layers, sizes, 0x48);
+CHECK_OFFSET(s_weather_layers, ramp_start, 0x80);
+CHECK_OFFSET(s_weather_layers, ramp_end, 0x84);
+CHECK_OFFSET(s_weather_layers, final_color, 0x98);
+CHECK_OFFSET(s_weather_layers, views, 0xc8);
 /* A weather particle has a vertex, which is drawn, and a motion. lifetime is not a time: the force on a
    particle is divided by it, as by a mass. age is in seconds, or -1 for a particle that is not in use. The
    jitters run from -1 to 1 and vary the wind. */

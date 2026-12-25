@@ -14,20 +14,6 @@
 struct s_particle_input_cache;
 struct s_particle_emitter_offsets;
 
-/* a particle location; uses_view_transform is set for one on a first person model */
-struct s_particle_emission_location
-{
-	short field_0;
-	byte uses_view_transform;
-	byte field_3;
-	long first_emitter_index;
-	long last_emitter_index;
-	long field_c;
-	point3f position;
-	real distance_fade;
-	byte field_20[0x34 - 0x20];
-};
-
 /* A particle system definition, as far as its fade distances and its emitters (0xb8 bytes each). Particles
    are seen between the near and far distances and fade in and out over the two ranges inside them. */
 struct s_particle_emission_settings
@@ -62,10 +48,9 @@ public:
    First person locations always use 1. Each viewer also gives 1 for sky systems or during cutscenes.
    Updates emitters in definition order, adding missing ones until the pool runs out. */
 // @retail 0x248970
-void particle_location_update_emitters(s_particle_location_datum *particle_location, bool is_first_person, real time_step, s_particle_system_datum *particle_system,
+void particle_location_update_emitters(s_particle_location_datum *location, bool is_first_person, real time_step, s_particle_system_datum *particle_system,
 	real *input_values, transform4x3f const *source_transform)
 {
-	s_particle_emission_location *location = (s_particle_emission_location *)particle_location;
 	long head = location->first_emitter_index;
 	s_particle_emission_settings *definition = (s_particle_emission_settings *)particle_system->particle_system_lookup_source_block();
 	long child_count = definition->emitter_count;
@@ -100,7 +85,7 @@ void particle_location_update_emitters(s_particle_location_datum *particle_locat
 	}
 	else
 		location->distance_fade = 1.f;
-	*(real *)((byte *)input_values + 0x1c) = location->distance_fade;
+	input_values[7] = location->distance_fade;
 	for (long emitter_definition_index = 0; emitter_definition_index < child_count; ++emitter_definition_index)
 	{
 		s_record_pool *emitter_pool = g_particle_emitter_pool;

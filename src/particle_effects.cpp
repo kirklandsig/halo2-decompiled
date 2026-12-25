@@ -14,13 +14,6 @@
 #include "record_pool.h"
 #include "material_impact_response.h"
 
-/* a particle, as far as its velocity; its position is at 0x1c */
-struct s_particle_velocity_view
-{
-	byte unknown00[0x28];
-	vector3f vector;
-};
-
 /* what a particle hit: the point, the particle's direction of travel, the surface normal and the index of the
    surface material */
 struct s_particle_impact
@@ -59,7 +52,7 @@ void particle_build_effect_markers(s_particle_velocity_view const *particle, s_p
 		effect_markers_from_impact(&impact->position, &impact->direction, markers, &impact->normal);
 	else
 	{
-		point3f position = *(point3f const *)((byte const *)particle + 0x1c);
+		point3f position = particle->position;
 		vector3f normal = *g_real_math_up3d;
 		vector3f direction = particle->vector;
 		vector3f_normalize_or_default(&direction, g_real_math_down3d);
@@ -73,7 +66,7 @@ void particle_build_effect_markers(s_particle_velocity_view const *particle, s_p
 void particle_play_sound(s_particle_velocity_view const *particle, volatile long tag_index)
 {
 	s_sound_position position;
-	position.position = *(point3f const *)((byte const *)particle + 0x1c);
+	position.position = particle->position;
 	position.compressed_forward = vector3d_compress(g_real_math_forward3d);
 	position.velocity = *g_real_math_zero_vector3d;
 	location_find_for_position(&position.location, &position.position);
@@ -128,7 +121,7 @@ public:
 void particle_play_material_effects(s_particle_velocity_view const *particle, s_particle_impact const *impact, long definition_index, long tag_index)
 {
 	s_location location;
-	location_find_for_position(&location, (point3f const *)((byte const *)particle + 0x1c));
+	location_find_for_position(&location, &particle->position);
 	if (impact)
 	{
 		c_particle_material_interface *definition = (c_particle_material_interface *)particle_get_tag_interface(definition_index);

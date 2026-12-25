@@ -12,6 +12,7 @@
 #include <float.h>
 #include "globals.h"
 #include "bitmap_texture_fetch.h"
+#include "bitmap_sequences.h"
 #include "matrix_products.h"
 #include <string.h>
 #include <math.h>
@@ -576,7 +577,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 {
 	long faces[1024];
 	long secondary[1024];
-	byte const *definition = g_tag_instances[tag_index & 0xffff].bytes;
+	s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
 	output->polygon_count = 0;
 	output->vertex_count = 0;
 	faces[0] = placement->surface_index;
@@ -586,9 +587,9 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 	{
 		long face = faces[i++];
 		decal_clip_to_face(mesh, &projection->quad, output, face, true, projection->radius,
-			*(short const *)(definition + 2), faces, &face_count, secondary, &secondary_count);
+			definition->wrap_mode, faces, &face_count, secondary, &secondary_count);
 	}
-	if ((byte)g_decal_wrap_settings_table[*(short const *)(definition + 2)].flags)
+	if ((byte)g_decal_wrap_settings_table[definition->wrap_mode].flags)
 	{
 		short remaining = secondary_count;
 		while (remaining > 0)
@@ -612,7 +613,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 					{
 						plane3f plane;
 						decal_mesh_face_get_plane(mesh, face, &plane);
-						if (g_decal_wrap_settings_table[*(short const *)(definition + 2)].maximum_angle * 0.017453292f >= decal_angle_between_normals(&first_plane.n, &plane.n) &&
+						if (g_decal_wrap_settings_table[definition->wrap_mode].maximum_angle * 0.017453292f >= decal_angle_between_normals(&first_plane.n, &plane.n) &&
 							projection->radius * 0.05f > mesh_face_distance_to_plane(mesh, face, &first_plane) &&
 							projection->radius * 0.05f > mesh_face_distance_to_plane(mesh, first_face, &plane))
 						{
@@ -699,7 +700,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 				for (j = 0; j < group_count; ++j)
 				{
 					decal_clip_to_face(mesh, &quad, output, faces[j], false, projection->radius,
-						*(short const *)(definition + 2), 0, 0, 0, 0);
+						definition->wrap_mode, 0, 0, 0, 0);
 				}
 				remaining -= group_count;
 			}
@@ -799,23 +800,6 @@ point3f g_decal_requested_position;
 short g_decal_snap_axis_x_table[8] = {1, 1, -1, -1, 0, 1, 0, -1};
 short g_decal_snap_axis_y_table[8] = {1, -1, -1, 1, 1, 0, -1, 0};
 
-/* The tag of a decal. Its flags: 1 the next decal of the chain takes the same random choices, 8 it is turned
-   along the direction of the hit, 0x20 that turn is snapped to eight directions, 0x100 it keeps the
-   proportions of its bitmap. nearby_limit is how many alike may be close together, 0 for any number. */
-struct s_decal_tag_settings
-{
-    word flags;
-    byte unknown02[4];
-    word nearby_limit;
-    byte unknown08[8];
-    real minimum_radius;
-    real maximum_radius;
-    real nearby_scale;
-    byte unknown1c[0x38 - 0x1c];
-    real lifetime;
-    byte unknown3c[0x8c - 0x3c];
-    long bitmap_index;
-};
 struct s_decal_bitmap_view
 {
     short type;
@@ -899,7 +883,7 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
     entry->placement_pass_kind = g_decal_placement_pass_kind;
     entry->expires = 0.0f;
     entry->frame = *(dword const *)&g_render_frame_count;
-    real const *lifetime = &definition->lifetime;
+    real const *lifetime = &definition->lifetime_b;
     if (*lifetime != 0.0f)
     {
         real time = decal_get_game_seconds();
@@ -1065,7 +1049,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
         state->radius_fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
     preparation->projection.radius = ((definition->maximum_radius - definition->minimum_radius)
         * state->radius_fraction + definition->minimum_radius) * radius;
-    if (preparation->texture_definition->type == 3 && decal_compute_frame_rectangles((s_decal_sprite_definition const *)definition,
+    if (preparation->texture_definition->type == 3 && decal_compute_frame_rectangles(definition,
         preparation->sequence_index, 0, preparation->projection.radius,
         &preparation->texture_bounds, &preparation->projection.bounds))
     {
@@ -1078,8 +1062,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
         real aspect = 1.0f;
         if (definition->flags & 0x100)
         {
-            byte *data = preparation->texture_definition->bitmaps + preparation->bitmap_index * 0x74;
-            aspect = (real)*(short *)(data + 6) / (real)*(short *)(data + 4);
+            s_bitmap_element *data = (s_bitmap_element *)(preparation->texture_definition->bitmaps + preparation->bitmap_index * 0x74);
+            aspect = (real)data->height / (real)data->width;
         }
         preparation->projection.bounds.x0 = 0.0f - preparation->projection.radius;
         preparation->projection.bounds.y0 = 0.0f - preparation->projection.radius * aspect;

@@ -25,12 +25,14 @@
 #include "light_visibility_storage.h"
 #include "light_definition_storage.h"
 #include "light_frame_storage.h"
+#include "light_datum.h"
 #include "orientations_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
 #include "layout_checks.h"
 
 #include "base_definitions.h"
+#include "particle_tag_views.h"
 #include "globals.h"
 #include "depth_groups_storage.h"
 #include <string.h>
@@ -242,11 +244,11 @@ struct s_shader_animated_parameter
 PRIVATE __forceinline real curve_endpoint(s_curve_function_data const *curve, real input)
 {
 	real result = tag_function_evaluate_fraction(curve, input, 0.0f);
-	byte *data = curve->data;
-	if (!(data[1] & 0xf0))
+	s_function_header *data = (s_function_header *)curve->data;
+	if (!(data->flags & 0xf0))
 	{
-		real lower = *(real *)(data + 4);
-		real upper = *(real *)(data + 8);
+		real lower = data->minimum;
+		real upper = data->maximum;
 		real clamped = 0.0f > result ? 0.0f : result > 1.0f ? 1.0f : result;
 		return (upper - lower) * clamped + lower;
 	}
@@ -792,12 +794,12 @@ void light_apply_shader_constants(void)
 {
     shader_inputs_mark_light_changed();
     D3DDevice_SetVertexShaderConstantFast(-65, g_reset_storage.projection_constants, 9);
-    if (*(long *)(g_reset_storage.light_definition + 0xe0) != NONE && *(long *)(g_reset_storage.light_definition + 0xe0) != 0 &&
-        *(dword *)(g_reset_storage.light_definition + 0xdc) == 0x73686164)
+    if (g_reset_storage.light_definition->shader_index != NONE && g_reset_storage.light_definition->shader_index != 0 &&
+        g_reset_storage.light_definition->shader_tag == 0x73686164)
     {
         g_light_shader_rendering = true;
         shader_inputs_set_context(0);
-        shader_draw_to_target(*(long *)(g_reset_storage.light_definition + 0xe0), 1, NONE, 0, 13, true);
+        shader_draw_to_target(g_reset_storage.light_definition->shader_index, 1, NONE, 0, 13, true);
         g_light_shader_rendering = false;
     }
 }
@@ -1483,35 +1485,35 @@ void weather_fog_layers_initialize(byte *state)
         }
     };
     s_random_globals *random = g_random_seeds;
-    byte *entry = state + 0xec;
-    for (long i = 0; i < 4; ++i, entry += 0xb8)
+    s_weather_layer_motion *entry = (s_weather_layer_motion *)(state + 0xec);
+    for (long i = 0; i < 4; ++i, entry = (s_weather_layer_motion *)((byte *)entry + 0xb8))
     {
-        dword *clear = (dword *)(entry - 0x24);
+        dword *clear = (dword *)((byte *)entry - 0x24);
         for (long n = 0; n < 9; ++n) *clear++ = 0;
-        clear = (dword *)((entry - 0x24) + 0x24);
+        clear = (dword *)entry;
         for (long n = 0; n < 9; ++n) *clear++ = 0;
-        clear = (dword *)((entry - 0x24) + 0x3c);
+        clear = (dword *)entry->depths;
         for (long n = 0; n < 3; ++n) *clear++ = 0;
-        clear = (dword *)((entry - 0x24) + 0x48);
+        clear = (dword *)&entry->camera;
         for (long n = 0; n < 3; ++n) *clear++ = 0;
-        *(real *)((entry - 0x24) + 0x80) = 1.0f;
-        *(real *)((entry - 0x24) + 0x84) = 1.0f;
-        *(real *)((entry - 0x24) + 0x78) = 0.0f;
-        vector3f const *a = (vector3f const *)(state + 0x24);
-        vector3f const *b = (vector3f const *)(state + 0x30);
-        vector3f const *c = (vector3f const *)(state + 0x3c);
-        *(real *)((entry - 0x24) + 0xac) = (real)sqrt((real)(a->i * a->i) + (real)(a->j * a->j) + (real)(a->k * a->k));
-        *(real *)((entry - 0x24) + 0xb0) = (real)sqrt((real)(b->i * b->i) + (real)(b->j * b->j) + (real)(b->k * b->k));
-        *(real *)((entry - 0x24) + 0xb4) = (real)sqrt((real)(c->i * c->i) + (real)(c->j * c->j) + (real)(c->k * c->k));
-        *(real *)((entry - 0x24) + 0x88) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0x8c) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0x90) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0x94) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0x98) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0x9c) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0xa0) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0xa4) = signed_fraction::evaluate(random);
-        *(real *)((entry - 0x24) + 0xa8) = signed_fraction::evaluate(random);
+        entry->gain = 1.0f;
+        entry->time = 1.0f;
+        entry->phase = 0.0f;
+        vector3f const *a = &((s_weather_layers const *)state)->velocities[0];
+        vector3f const *b = &((s_weather_layers const *)state)->velocities[1];
+        vector3f const *c = &((s_weather_layers const *)state)->velocities[2];
+        entry->maximum_speeds[0] = (real)sqrt((real)(a->i * a->i) + (real)(a->j * a->j) + (real)(a->k * a->k));
+        entry->maximum_speeds[1] = (real)sqrt((real)(b->i * b->i) + (real)(b->j * b->j) + (real)(b->k * b->k));
+        entry->maximum_speeds[2] = (real)sqrt((real)(c->i * c->i) + (real)(c->j * c->j) + (real)(c->k * c->k));
+        entry->jitter[0].i = signed_fraction::evaluate(random);
+        entry->jitter[0].j = signed_fraction::evaluate(random);
+        entry->jitter[0].k = signed_fraction::evaluate(random);
+        entry->jitter[1].i = signed_fraction::evaluate(random);
+        entry->jitter[1].j = signed_fraction::evaluate(random);
+        entry->jitter[1].k = signed_fraction::evaluate(random);
+        entry->jitter[2].i = signed_fraction::evaluate(random);
+        entry->jitter[2].j = signed_fraction::evaluate(random);
+        entry->jitter[2].k = signed_fraction::evaluate(random);
     }
 }
 
@@ -2230,14 +2232,38 @@ void vector3d_approach_direction_and_length(vector3f *current, vector3f const *t
 
 
 
-/* For lights, the four bytes of data[0] indicate first person view, flag 0x20, a weapon attachment
-   and flag 0x100000, which exempts the light from the normal fade beyond the limit. The next two
-   32-bit values identify the light and its root object. For shadows both identify the caster.
-   The last two values are full strength and size on screen. Ranking writes current strength instead. */
+/* The source is a light or a shadow caster. Lights are grouped by root object.
+   The input holds full strength and the ranked output holds the current strength. */
 struct s_cached_input
 {
-    dword data[5];
+    union
+    {
+        dword data[5];
+        struct
+        {
+            union { byte first_person; bool in_first_person; };
+            union { byte priority; bool has_priority; };
+            byte weapon_attachment;
+            byte exempt_from_fade;
+            union { dword source_index; long light_index; };
+            dword object_index;
+            union { dword strength_bits; real strength; };
+            real screen_size;
+        };
+    };
 };
+CHECK_SIZE(s_cached_input, 0x14);
+CHECK_OFFSET(s_cached_input, first_person, 0);
+CHECK_OFFSET(s_cached_input, priority, 1);
+CHECK_OFFSET(s_cached_input, weapon_attachment, 2);
+CHECK_OFFSET(s_cached_input, exempt_from_fade, 3);
+CHECK_OFFSET(s_cached_input, source_index, 4);
+CHECK_OFFSET(s_cached_input, light_index, 4);
+CHECK_OFFSET(s_cached_input, object_index, 8);
+CHECK_OFFSET(s_cached_input, strength, 0xc);
+CHECK_OFFSET(s_cached_input, strength_bits, 0xc);
+CHECK_OFFSET(s_cached_input, screen_size, 0x10);
+
 /* Each update adds strength_delta to current_strength and tracks creation and last sighting by frame number. */
 struct s_cached_input_entry
 {
@@ -2272,26 +2298,26 @@ long __stdcall light_gather_visible(s_cached_input *output)
         byte shape[0x7c];
         if (index != NONE && light_should_draw(index, (s_light_shape *)shape) && count < 128)
         {
-            byte *entry = g_lights->data + (index & 0xffff) * 0x110;
-            byte *definition = g_tag_instances[*(long *)(entry + 4) & 0xffff].bytes;
-            long object = *(long *)(g_lights->data + (index & 0xffff) * 0x110 + 0x4c);
+            s_light_datum *entry = (s_light_datum *)(g_lights->data + (index & 0xffff) * 0x110);
+            byte *definition = g_tag_instances[entry->tag_index & 0xffff].bytes;
+            long object = ((s_light_datum *)(g_lights->data + (index & 0xffff) * 0x110))->owner_index;
             long parent = object_get_root(object);
-            point3f position = *(point3f *)(entry + 0x18);
-            real radius = *(real *)(entry + 0x24);
+            point3f position = entry->centre;
+            real radius = entry->radius;
             s_cached_input *result = &output[count];
-            result->data[1] = index;
-            result->data[2] = parent;
-            result->data[3] = *(dword *)(entry + 0x100);
+            result->source_index = index;
+            result->object_index = parent;
+            result->strength_bits = entry->distance_fade_bits;
             real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
             if (!(depth >= 0.0f)) depth = 0.0f - depth;
             if (!(depth > 0.1f)) depth = 0.1f;
             real score = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
-            *(real *)&result->data[4] = score;
+            result->screen_size = score;
             long object_flag = object != NONE && g_object_headers->data[(object & 0xffff) * 12 + 3] == 2;
-            ((byte *)result)[2] = (byte)object_flag;
-            ((byte *)result)[0] = object_is_in_first_person_view(parent);
-            ((byte *)result)[1] = (byte)((*(dword *)definition >> 5) & 1);
-            ((byte *)result)[3] = (byte)((*(dword *)definition >> 20) & 1);
+            result->weapon_attachment = (byte)object_flag;
+            result->first_person = object_is_in_first_person_view(parent);
+            result->priority = (byte)((*(dword *)definition >> 5) & 1);
+            result->exempt_from_fade = (byte)((*(dword *)definition >> 20) & 1);
             ++count;
         }
     }
@@ -2311,7 +2337,7 @@ void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *
     {
         for (long j = 0; j < count; ++j)
         {
-            if (entry->input.data[1] == inputs[j].data[1])
+            if (entry->input.source_index == inputs[j].source_index)
             {
                 entry->input = inputs[j];
                 entry->last_seen = g_render_frame_number;
@@ -2336,7 +2362,7 @@ void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *
             state->entries[state->count].input = inputs[n];
             state->entries[state->count].last_seen = g_render_frame_number;
             state->entries[state->count].created = g_render_frame_number;
-            state->entries[state->count].current_strength = *(real *)&state->entries[state->count].input.data[3];
+            state->entries[state->count].current_strength = state->entries[state->count].input.strength;
             state->entries[state->count].strength_delta = 0.0f;
             ++state->count;
             used |= 1 << n;
@@ -2372,7 +2398,7 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 		{
 			s_cached_input_entry *entry = &state->entries[i];
 			bool promote = false;
-			if (last > i && ((bool *)&entry->input.data[0])[0]) promote = ((bool *)&entry->input.data[0])[1];
+			if (last > i && entry->input.in_first_person) promote = entry->input.has_priority;
 			if (promote)
 			{
 				swap_cached_input(entry, state->entries);
@@ -2384,7 +2410,7 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 		{
 			for (i = first; i <= last; ++i)
 			{
-				if (*(byte *)&state->entries[i].input.data[0])
+				if (state->entries[i].input.first_person)
 				{
 					swap_cached_input(&state->entries[i], &state->entries[first]);
 					++first;
@@ -2398,7 +2424,7 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 			for (i = first; last >= i; ++i)
 			{
 				s_cached_input_entry *entry = &state->entries[i];
-				if (last >= i && ((byte *)&entry->input.data[0])[2] && entry->created == g_render_frame_number)
+				if (last >= i && entry->input.weapon_attachment && entry->created == g_render_frame_number)
 				{
 					entry->current_strength = 0.0f;
 					swap_cached_input(entry, &state->entries[last--]);
@@ -2412,7 +2438,7 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 		for (i = first; i <= last; ++i)
 		{
 			s_cached_input_entry *entry = &state->entries[i];
-			if (i > 0 && entry->input.data[2] != -1 && entry->input.data[2] == state->entries[i - 1].input.data[2] && !((byte *)&entry->input.data[0])[3])
+			if (i > 0 && entry->input.object_index != -1 && entry->input.object_index == state->entries[i - 1].input.object_index && !entry->input.exempt_from_fade)
 			{
 				entry->current_strength = 0.0f;
 				entry->strength_delta = 0.0f - step;
@@ -2425,11 +2451,11 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 			for (i = state->count - 1; i >= limit; --i)
 			{
 				s_cached_input_entry *entry = &state->entries[i];
-				if (!((byte *)&state->entries[i].input.data[0])[3] && state->entries[i].current_strength > 0.0f)
+				if (!state->entries[i].input.exempt_from_fade && state->entries[i].current_strength > 0.0f)
 				{
 					state->entries[i].strength_delta -= step;
 					entry->current_strength = state->entries[i].strength_delta + state->entries[i].current_strength;
-					state->entries[i].current_strength = PIN(state->entries[i].current_strength, 0.0f, *(real *)&state->entries[i].input.data[3]);
+					state->entries[i].current_strength = PIN(state->entries[i].current_strength, 0.0f, state->entries[i].input.strength);
 				}
 				else state->entries[i].strength_delta = 0.0f;
 			}
@@ -2437,11 +2463,11 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 		for (i = 0; i < limit; ++i)
 		{
 			s_cached_input_entry *entry = &state->entries[i];
-			if (*(real *)&state->entries[i].input.data[3] > state->entries[i].current_strength)
+			if (state->entries[i].input.strength > state->entries[i].current_strength)
 			{
 				state->entries[i].strength_delta += step;
 				entry->current_strength += entry->strength_delta;
-				state->entries[i].current_strength = PIN(state->entries[i].current_strength, 0.0f, *(real *)&state->entries[i].input.data[3]);
+				state->entries[i].current_strength = PIN(state->entries[i].current_strength, 0.0f, state->entries[i].input.strength);
 			}
 			else state->entries[i].strength_delta = 0.0f;
 		}
@@ -2449,53 +2475,12 @@ long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_inpu
 	for (long i = 0; i < state->count; ++i)
 	{
 		output[i] = state->entries[i].input;
-		*(real *)&output[i].data[3] = state->entries[i].current_strength;
+		output[i].strength = state->entries[i].current_strength;
 	}
 	return state->count;
 }
 
 
-/* Each view tracks the positions, fades and drift of three fog layers. */
-struct s_weather_layer_view
-{
-    point3f positions[3];
-    real fades[3];
-    byte unknown30[0xc];
-    real depths[3];
-    point3f camera;
-    point2f offsets[3];
-    real sizes[3];
-    real phase;
-    byte unknown7c[8];
-    real time;
-    vector3f jitter[3];
-    real maximum_speeds[3];
-};
-
-struct s_weather_layers
-{
-    byte unknown00[0x18];
-    real times[3];
-    vector3f velocities[3];
-    real sizes[3];
-    byte unknown54[0x24];
-    real nearest;
-    real farthest;
-    byte unknown80[8];
-    real strengths[3];
-    struct
-    {
-        dword cycle : 1;
-        dword reset_times : 1;
-        dword scale_size : 1;
-    } flags;
-    byte unknown98[0x24];
-    real inertias[3];
-    s_weather_layer_view views[4];
-};
-
-CHECK_SIZE(s_weather_layer_view, 0xb8);
-CHECK_SIZE(s_weather_layers, 0x3a8);
 CHECK_OFFSET(s_weather_definition, wind.step, 0xa8);
 
 /* Takes a point through a matrix's scale, axes and position, as transform4x3f_apply_point does. */
@@ -2529,16 +2514,16 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
     s_weather_layers *layers = (s_weather_layers *)state;
     s_weather_definition const *definition = (s_weather_definition const *)parameters;
     long view_index = g_frame_storage.index;
-    layers->views[view_index].time = g_weather_fade_current;
+    layers->views[view_index].motion.time = g_weather_fade_current;
     bool cycle = layers->flags.cycle;
     bool reset_times = layers->flags.reset_times;
     bool scale_size = layers->flags.scale_size;
-    point3f previous = layers->views[view_index].camera;
-    layers->views[view_index].camera = g_frame_storage.camera.position;
+    point3f previous = layers->views[view_index].motion.camera;
+    layers->views[view_index].motion.camera = g_frame_storage.camera.position;
     vector3f moved;
-    moved.i = layers->views[view_index].camera.x - previous.x;
-    moved.j = layers->views[view_index].camera.y - previous.y;
-    moved.k = layers->views[view_index].camera.z - previous.z;
+    moved.i = layers->views[view_index].motion.camera.x - previous.x;
+    moved.j = layers->views[view_index].motion.camera.y - previous.y;
+    moved.k = layers->views[view_index].motion.camera.z - previous.z;
     real travel = g_frame_storage.camera.forward.i * moved.i + g_frame_storage.camera.forward.j * moved.j + g_frame_storage.camera.forward.k * moved.k;
     real range = layers->farthest - layers->nearest;
     if (reset_times)
@@ -2549,37 +2534,37 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
     }
     if (cycle)
     {
-        real phase = travel / range + layers->views[view_index].phase;
+        real phase = travel / range + layers->views[view_index].motion.phase;
         phase -= (real)(long)phase;
-        layers->views[view_index].phase = phase;
+        layers->views[view_index].motion.phase = phase;
         if (phase < 0.0f)
-            layers->views[view_index].phase = phase + 1.0f;
+            layers->views[view_index].motion.phase = phase + 1.0f;
     }
     for (long i = 0; i < 3; ++i)
     {
         real distance;
         if (cycle)
         {
-            if (layers->views[view_index].phase > layers->times[i])
-                layers->views[view_index].depths[i] = layers->times[i] + 1.0f - layers->views[view_index].phase;
+            if (layers->views[view_index].motion.phase > layers->times[i])
+                layers->views[view_index].motion.depths[i] = layers->times[i] + 1.0f - layers->views[view_index].motion.phase;
             else
-                layers->views[view_index].depths[i] = layers->times[i] - layers->views[view_index].phase;
-            distance = layers->views[view_index].depths[i] * range + layers->nearest;
-            real centered = layers->views[view_index].depths[i] * 2.0f - 1.0f;
+                layers->views[view_index].motion.depths[i] = layers->times[i] - layers->views[view_index].motion.phase;
+            distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
+            real centered = layers->views[view_index].motion.depths[i] * 2.0f - 1.0f;
             real fade = 1.0f - centered * centered;
-            layers->views[view_index].fades[i] = fade * layers->strengths[i];
+            layers->views[view_index].motion.fades[i] = fade * layers->strengths[i];
         }
         else
         {
-            layers->views[view_index].depths[i] = layers->times[i];
-            distance = layers->views[view_index].depths[i] * range + layers->nearest;
-            layers->views[view_index].fades[i] = layers->strengths[i];
+            layers->views[view_index].motion.depths[i] = layers->times[i];
+            distance = layers->views[view_index].motion.depths[i] * range + layers->nearest;
+            layers->views[view_index].motion.fades[i] = layers->strengths[i];
         }
         real half_angle = g_frame_storage.camera.angle * 0.5f;
         real radius = (real)(tan(half_angle) * distance);
         point3f *position = &layers->views[view_index].positions[i];
         point3f old = *position;
-        vector3f *jitter = &layers->views[view_index].jitter[i];
+        vector3f *jitter = &layers->views[view_index].motion.jitter[i];
         point3f center;
         real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
         transform_point(&g_frame_storage.transform, &center, position);
@@ -2596,15 +2581,15 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
             vector3f_scale(&change, 1.0f / layers->inertias[i], &change);
         vector3f *velocity = &layers->velocities[i];
         vector3f_add(velocity, &change, velocity);
-        if (magnitude3d(&layers->velocities[i]) > layers->views[view_index].maximum_speeds[i])
+        if (magnitude3d(&layers->velocities[i]) > layers->views[view_index].motion.maximum_speeds[i])
         {
             normalize3d(&layers->velocities[i]);
-            vector3f_scale(&layers->velocities[i], layers->views[view_index].maximum_speeds[i], &layers->velocities[i]);
+            vector3f_scale(&layers->velocities[i], layers->views[view_index].motion.maximum_speeds[i], &layers->velocities[i]);
         }
         if (scale_size)
-            layers->views[view_index].sizes[i] = layers->sizes[i] * radius;
+            layers->views[view_index].motion.sizes[i] = layers->sizes[i] * radius;
         else
-            layers->views[view_index].sizes[i] = layers->sizes[i];
+            layers->views[view_index].motion.sizes[i] = layers->sizes[i];
         point3f advanced;
         point_offset_along_vector(&old, &layers->velocities[i], step, &advanced);
         point3f from, to;
@@ -2612,8 +2597,8 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
         transform_point((transform4x3f const *)g_frame_storage.projection, position, &to);
         from.y = 0.0f - from.y;
         to.y = 0.0f - to.y;
-        layers->views[view_index].offsets[i].x += to.x - from.x;
-        layers->views[view_index].offsets[i].y += to.y - from.y;
+        layers->views[view_index].motion.offsets[i].x += to.x - from.x;
+        layers->views[view_index].motion.offsets[i].y += to.y - from.y;
     }
     return true;
 }
@@ -2924,16 +2909,16 @@ long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
                 point3f position = object->bounds_center;
                 real radius = object->bounds_radius;
                 s_cached_input *entry = &output[selected];
-                entry->data[1] = object_index;
-                entry->data[2] = object_index;
-                *(real *)&entry->data[3] = alpha;
+                entry->source_index = object_index;
+                entry->object_index = object_index;
+                entry->strength = alpha;
                 real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
                 if (!(depth >= 0.0f)) depth = 0.0f - depth;
                 if (!(depth > 0.1f)) depth = 0.1f;
-                *(real *)&entry->data[4] = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
-                ((byte *)entry)[0] = object_is_in_first_person_view(object_index);
-                ((byte *)entry)[2] = 0;
-                ((byte *)entry)[1] = 0;
+                entry->screen_size = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
+                entry->first_person = object_is_in_first_person_view(object_index);
+                entry->weapon_attachment = 0;
+                entry->priority = 0;
                 ++selected;
             }
         }
@@ -3195,16 +3180,16 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
     s_light_projection_definition *light_definition, real unused_scale, bool casts_shadow, real light_strength)
 {
     real *unused_scale_reference = &unused_scale;
-    byte *light;
+    s_light_datum *light;
     if (light_index == NONE)
         light = 0;
     else
-        light = g_lights->data + (light_index & 0xffff) * 0x110;
+        light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * 0x110);
     s_view_clip_context const *context = (s_view_clip_context const *)g_visibility_camera_query.context;
     g_light_pass_active = true;
-    g_reset_storage.light_definition = (byte *)light_definition;
-    if (light && *(short *)(light + 0x54) != NONE)
-        g_reset_storage.attached_object_index = *(long *)(light + 0x4c);
+    g_reset_storage.light_definition = light_definition;
+    if (light && light->marker_index != NONE)
+        g_reset_storage.attached_object_index = light->owner_index;
     else
         g_reset_storage.attached_object_index = NONE;
     s_light_source_frame const *input = (s_light_source_frame const *)light_frame;
@@ -3212,7 +3197,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
     copy_vector(&g_reset_storage.colors.second, &input->secondary_color);
     g_reset_storage.intensity = input->intensity;
     g_reset_storage.unknown_485960 = 0.0f;
-    g_reset_storage.light_kind = *(short *)light_shape;
+    g_reset_storage.light_kind = light_shape->kind_low;
     if (light)
     {
         g_reset_storage.shadow_opacity = input->shadow_opacity;
@@ -3236,7 +3221,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
     if (light)
     {
         if (view_project_sphere((s_view const *)&context->view,
-                (point3f const *)(light + 0x28), &bounds, *(real *)(light + 0x34))
+                &light->fade_centre, &bounds, light->fade_radius)
             && context->view.clip.x1 != context->view.clip.x0 && context->view.clip.y1 != context->view.clip.y0
             && context->view.clip.x1 >= bounds.x0 && bounds.x1 >= context->view.clip.x0
             && context->view.clip.y1 >= bounds.y0 && bounds.y1 >= context->view.clip.y0)
@@ -3266,8 +3251,8 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
     else
     {
         g_reset_storage.has_bounding_sphere = true;
-        g_reset_storage.bounding_center = *(point3f *)(light + 0x18);
-        g_reset_storage.light_radius = *(real *)(light + 0x24);
+        g_reset_storage.bounding_center = light->centre;
+        g_reset_storage.light_radius = light->radius;
     }
     g_reset_storage.casts_shadow = casts_shadow;
     light_apply_shader_constants();
@@ -3420,7 +3405,7 @@ void __stdcall object_shadows_render(long mode)
     g_object_shadow_round_setup_due = true;
     long count = shadow_gather_casters((byte const *)g_visibility_camera_query.lists[2], records, mode);
     for (long i = 0; i < count; ++i)
-        object_shadow_render(records[i].data[2], *(real *)(records[i].data + 3));
+        object_shadow_render(records[i].object_index, records[i].strength);
     g_object_shadow_round_setup_due = 0;
     g_object_shadows_rendering = 0;
 }
@@ -3696,44 +3681,44 @@ void light_lights_draw_all()
     long count = light_gather_visible(records);
     for (long i = 0; i < count; ++i)
     {
-        long light_index = *(long const *)(records[i].data + 1);
-        if (!(*(real *)(records[i].data + 3) > 0.07000000029802322f)) continue;
-        byte *light = g_lights->data + (light_index & 0xffff) * 0x110;
+        long light_index = records[i].light_index;
+        if (!(records[i].strength > 0.07000000029802322f)) continue;
+        s_light_datum *light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * 0x110);
         long parent = NONE, root = NONE;
-        byte *definition = g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
-        if (*(short *)(light + 0x54) != NONE)
+        byte *definition = g_tag_instances[light->tag_index & 0xffff].bytes;
+        if (light->marker_index != NONE)
         {
-            parent = *(long *)(light + 0x4c);
+            parent = light->owner_index;
             long top = NONE;
             for (long current = parent; current != NONE; current = *(long *)(((s_scalar_object_header *)g_object_headers->data)[current & 0xffff].object + 0x14))
                 top = current;
             root = top;
             if ((*(dword *)definition & 0x20) && !(*(dword *)definition & 0x40000))
             {
-                vector3f *offset = (vector3f *)(light + 0xac);
-                point3f *position = (point3f *)(light + 0x84);
-                long node = object_definition_attachment_marker(parent, *(short *)(light + 0x54));
-                first_person_weapon_get_marker(parent, node, position, offset, (vector3f *)(light + 0xb8));
-                point3f *endpoint = (point3f *)(light + 0x90);
+                vector3f *offset = (vector3f *)((byte *)light + 0xac);
+                point3f *position = &light->frame.position;
+                long node = object_definition_attachment_marker(parent, light->marker_index);
+                first_person_weapon_get_marker(parent, node, position, offset, (vector3f *)((byte *)light + 0xb8));
+                point3f *endpoint = &light->frame.endpoint;
                 endpoint->x = position->x + offset->i;
                 endpoint->y = position->y + offset->j;
                 endpoint->z = position->z + offset->k;
-                vector3f_make_perpendicular_to_axis(offset, (vector3f *)(light + 0xb8));
+                vector3f_make_perpendicular_to_axis(offset, (vector3f *)((byte *)light + 0xb8));
             }
         }
         byte shape[0x7c], projections[6 * 0x1bc];
         light_prepare_for_render(light_index, (s_light_shape *)shape, true);
         if (g_first_person_light_count < 8) ((s_index_cache *)&g_first_person_light_cache.records.blocks[1].index)[g_first_person_light_count++].index = light_index;
         s_bit_vector_pool *parent_visibility = g_render_view_storage.is_interface_scene ? 0 : &g_visibility_camera_query;
-        bool casts_shadow = !(*(dword *)definition & 8) && g_render_shadows_enabled && *(real *)(light + 0xf8) > 0.0f && *(short *)shape != 0;
-        long bsp = *(short *)(light + 0x48);
+        bool casts_shadow = !(*(dword *)definition & 8) && g_render_shadows_enabled && light->shadow_opacity > 0.0f && *(short *)shape != 0;
+        long bsp = light->location.cluster_index;
         if (bsp == NONE && (*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000)) bsp = g_render_view_storage.view_context.cluster;
         long mask = (*(dword *)definition >> 12) & 0x400;
         short projection_count;
-        light_shape_build_projections((s_light_frame *)(light + 0x84), (s_light_shape *)shape, (s_light_projection *)projections, &projection_count);
+        light_shape_build_projections(&light->frame, (s_light_shape *)shape, (s_light_projection *)projections, &projection_count);
         s_bit_vector_pool *visibility = visibility_query_run(1, mask, projections, projection_count,
-            (byte const *)(light + 0x18), *(real *)(light + 0x24), parent_visibility, false, 0.0f, bsp);
-        light_mark_shadow_casters(light_index, *(long *)(light + 4), (s_visibility_lists_flags_view *)visibility, parent, root, *(short *)shape == 0, &casts_shadow);
+            (byte const *)&light->centre, light->radius, parent_visibility, false, 0.0f, bsp);
+        light_mark_shadow_casters(light_index, light->tag_index, (s_visibility_lists_flags_view *)visibility, parent, root, *(short *)shape == 0, &casts_shadow);
         if (*(dword *)definition & 0x400000) visibility_object_lists_add_light_carrier(visibility, casts_shadow, parent);
         s_bit_vector_pool *state = (s_bit_vector_pool *)g_material_records_storage.positions.state;
         visible_geometry_reset();
@@ -3741,8 +3726,8 @@ void light_lights_draw_all()
         visibility_submit_instances(state);
         visibility_submit_objects(state, true);
         visible_entries_mark_parts();
-        light_render(*(long *)(light + 4), (s_light_shape_view *)shape, light_index,
-            (s_light_frame_view *)(light + 0x84), casts_shadow, *(real *)(records[i].data + 3));
+        light_render(light->tag_index, (s_light_shape_view *)shape, light_index,
+            (s_light_frame_view *)&light->frame, casts_shadow, records[i].strength);
     }
 }
 
@@ -3779,29 +3764,29 @@ void __stdcall overlay_object_render(void *payload)
 // @retail 0x31170
 void light_render(long light_tag_index, s_light_shape_view *light_shape, long light_index, s_light_frame_view *light_frame, bool casts_shadow, real light_strength)
 {
-    byte *light_definition = g_tag_instances[light_tag_index & 0xffff].bytes;
+    s_light_projection_definition *light_definition = (s_light_projection_definition *)g_tag_instances[light_tag_index & 0xffff].bytes;
     render_queues_build(0);
     if (casts_shadow) casts_shadow = (g_render_source_storage.groups[2].flags & 0x400) != 0;
-    light_begin_rendering(light_index, light_frame, light_shape, (s_light_projection_definition *)light_definition, 1024.0f, casts_shadow, light_strength);
+    light_begin_rendering(light_index, light_frame, light_shape, light_definition, 1024.0f, casts_shadow, light_strength);
     g_render_view_storage.is_rendering_light = 1;
     g_render_view_storage.flags = 0;
-    if ((!g_cutscene_globals || !((byte *)g_cutscene_globals)[5]) && *(short *)(light_definition + 4) == 0)
+    if ((!g_cutscene_globals || !((byte *)g_cutscene_globals)[5]) && light_definition->kind == 0)
         g_reset_storage.colors.second.k = g_reset_storage.colors.second.j = g_reset_storage.colors.second.i = 0.0f;
-    g_render_view_storage.flags = *(short *)light_shape == 0 ? 1 : 0;
+    g_render_view_storage.flags = light_shape->kind_low == 0 ? 1 : 0;
     bit_vector_set(&g_render_view_storage.flags, 1, g_reset_storage.colors.second.i > 0.009999999776482582f || g_reset_storage.colors.second.j > 0.009999999776482582f || g_reset_storage.colors.second.k > 0.009999999776482582f);
     if (casts_shadow && !(bool)((g_render_view_storage.flags >> 0) & 1))
     {
         g_render_view_storage.flags |= 0x24;
-        bit_vector_set(&g_render_view_storage.flags, 3, g_reset_storage.shadow_filter_fade > 0.0f && *(short *)(light_definition + 0x14) != 2);
+        bit_vector_set(&g_render_view_storage.flags, 3, g_reset_storage.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode != 2);
     }
     else g_render_view_storage.flags &= ~0x2c;
     g_render_view_storage.flags = g_render_view_storage.flags & ~0x10;
     if ((bool)((g_render_view_storage.flags >> 2) & 1))
     {
-        light_shadow_set_constants((byte const *)light_frame, (byte const *)light_shape, light_definition);
+        light_shadow_set_constants((byte const *)light_frame, (byte const *)light_shape, (byte const *)light_definition);
         render_mode_draw_configured(10);
     }
-    if ((bool)((g_render_view_storage.flags >> 2) & 1) || (bool)((g_render_view_storage.flags >> 1) & 1) || (light_definition[0] & 0x20))
+    if ((bool)((g_render_view_storage.flags >> 2) & 1) || (bool)((g_render_view_storage.flags >> 1) & 1) || (light_definition->flags_low & 0x20))
         draw_render_mode(11);
     if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5] && (bool)((g_render_view_storage.flags >> 2) & 1) && g_object_shadow_marker_count > 0) light_render_marked_object_shadows();
     draw_render_mode(14);

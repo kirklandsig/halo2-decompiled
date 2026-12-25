@@ -4,6 +4,7 @@
 
 #include "shader_pass_records.h"
 #include "base_definitions.h"
+#include "particle_tag_views.h"
 #include "render_state_cache.h"
 #include "frame_storage.h"
 #include "globals.h"
@@ -20,6 +21,7 @@
 #include "color_packing.h"
 #include "shader_pass_parameters.h"
 #include "render_device.h"
+#include "render_queue.h"
 #include "camera_director_and_spectator.h"
 #include "matrix_products.h"
 #include "record_pool.h"
@@ -28,7 +30,7 @@
    also gives to the shaders. */
 struct s_effect_beam_render_entry
 {
-	byte *definition;
+	s_effect_beam *definition;
 	point3f position;
 	vector3f forward;
 	real value;
@@ -52,7 +54,6 @@ struct s_effect_beam_material_record
 s_effect_beam_render_entry g_effect_beam_queue[64];
 long g_effect_beam_queue_count;
 
-struct s_tag_data { long size; byte *address; };
 struct s_shader_cache;
 struct s_transparent_queue_item;
 struct s_sort_record;
@@ -70,7 +71,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 // interface. Other tags store the pointer at +0x24.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
-	dword group = *(dword *)((byte *)g_tag_instances + (short)tag * 16);
+	dword group = *(dword *)g_tag_instances[(short)tag].group_and_index;
 	if (group == 'PRTM' || group == 'prt3')
 		return particle_get_tag_interface(tag)->shader_reference();
 	byte *definition = *(byte **)((byte *)g_tag_instances + (tag & 0xffff) * 16 + 8);
@@ -84,7 +85,7 @@ void __stdcall effect_beam_on_material_draw(long unused0, long unused1, long row
 	long element, long entry, void *unused6)
 {
 	s_effect_beam_render_entry *render = &g_effect_beam_queue[entry];
-	effect_beam_draw_pass(render->definition, &render->position, &render->forward, render->value,
+	effect_beam_draw_pass((byte *)render->definition, &render->position, &render->forward, render->value,
 		row, column, element, entry);
 }
 
@@ -117,11 +118,11 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	long dependency = material->definition->program;
 	if (dependency != NONE)
 	{
-		byte *dependency_definition = *(byte **)((byte *)g_tag_instances + (dependency & 0xffff) * 16 + 8);
-		if (*(dword *)(dependency_definition + 4) > 8)
+		s_shader_tag *dependency_definition = *(s_shader_tag **)((byte *)g_tag_instances + (dependency & 0xffff) * 16 + 8);
+		if (dependency_definition->entry_count > 8)
 		{
-			byte *data = *(byte **)(dependency_definition + 8);
-			if ((dword)(*(long *)(data + 0xec) >> 4) > 0)
+			s_shader_entry *data = dependency_definition->entries;
+			if ((dword)(data[8].byte_count >> 4) > 0)
 				return 1;
 		}
 	}
@@ -133,14 +134,14 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 void __stdcall effect_beam_on_transparent_draw(long const *entry)
 {
 	s_effect_beam_render_entry *render = &g_effect_beam_queue[*entry];
-	long model = *effect_beam_get_material_reference(*(long *)(render->definition + 4));
+	long model = *effect_beam_get_material_reference(render->definition->material_tag);
 	byte *definition = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(definition + 0x5c);
 	s_shader_stage_group *rows = tables->groups;
 	word *columns = tables->stage_ranges;
 	long count = columns[(rows[0].stage_range & 0x1ff) + 15] >> 9;
 	for (long i = 0; i < count; ++i)
-		effect_beam_draw_pass(render->definition, &render->position, &render->forward,
+		effect_beam_draw_pass((byte *)render->definition, &render->position, &render->forward,
 			render->value, 0, 15, i, *entry);
 }
 
@@ -148,11 +149,11 @@ void __stdcall effect_beam_on_transparent_draw(long const *entry)
 // four bits of its flags) has none, and the value stays as it is.
 PRIVATE real effect_beam_map_curve_range(s_tag_data const *curve, real value)
 {
-	byte *data = curve->address;
-	if (!(data[1] & 0xf0))
+	s_function_header *data = (s_function_header *)curve->address;
+	if (!(data->flags & 0xf0))
 	{
-		real lower = *(real *)(data + 4);
-		real upper = *(real *)(data + 8);
+		real lower = data->minimum;
+		real upper = data->maximum;
 		real fraction = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 		return (upper - lower) * fraction + lower;
 	}
@@ -177,7 +178,7 @@ PRIVATE void effect_beam_clamp_color_component(real *value)
 void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, vector3f const *forward,
 	real value, long row, long column, long element, long entry)
 {
-	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
+	long model = *effect_beam_get_material_reference(((s_effect_beam *)definition)->material_tag);
 	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(model_tag_bytes + 0x5c);
 	s_shader_stage_group *rows = tables->groups;
@@ -189,20 +190,20 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	long selected = pass->pass_tag;
 	byte *selected_definition = *(byte **)((byte *)g_tag_instances + (selected & 0xffff) * 16 + 8);
 	s_shader_pass_program_view *material = *(s_shader_pass_program_view **)(*(byte **)(selected_definition + 0x20) + 4);
-	s_tag_data const *width_curve = (s_tag_data *)(definition + 0x1c);
+	s_tag_data const *width_curve = &((s_effect_beam *)definition)->width;
 	real width = tag_function_evaluate_fraction(width_curve, value, 0.0f);
-	s_tag_data const *length_curve = (s_tag_data *)(definition + 0x24);
+	s_tag_data const *length_curve = &((s_effect_beam *)definition)->length;
 	real length = tag_function_evaluate_fraction(length_curve, value, 0.0f);
 	width = effect_beam_map_curve_range(width_curve, width);
 	length = effect_beam_map_curve_range(length_curve, length);
-	s_tag_data *color_curve = (s_tag_data *)(definition + 0xc);
+	s_tag_data *color_curve = &((s_effect_beam *)definition)->color;
 	real color_value = tag_function_evaluate_fraction(color_curve, value, 0.0f);
 	color4f color;
 	if (color_curve->address && color_curve->size > 0)
 		unpack_color3f(tag_function_get_packed_color(color_curve, color_value), (color3f *)&color.red);
 	else
 		*(color3f *)&color.red = *(color3f const *)&g_color_argb_white->red;
-	color.alpha = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x14), value);
+	color.alpha = effect_beam_evaluate_curve(&((s_effect_beam *)definition)->opacity, value);
 	effect_beam_clamp_color_component(&color.alpha);
 	effect_beam_clamp_color_component(&color.red);
 	effect_beam_clamp_color_component(&color.green);
@@ -214,7 +215,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	D3DDevice_SetVertexShaderConstant(0x4e, matrix, 3);
 	g_function_context_storage.entry = entry;
 	shader_inputs_set_context(&g_function_context_storage.entry);
-	shader_pass_set(*(long *)(definition + 4), row, column, element, 0, 10000.0f);
+	shader_pass_set(((s_effect_beam *)definition)->material_tag, row, column, element, 0, 10000.0f);
 	texture_stages_apply();
 	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, material->program, 8);
 	vertex_streams_reset(g_shader_storage.binding_cache);
@@ -232,18 +233,17 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 // in degrees that rotate the forward axis as the event progresses. Bit 15 requests a transparent
 // draw. Any other set bit also sends the material to the render queue.
 // @retail 0x156b60
-void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f const *matrix)
+void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4x3f const *matrix)
 {
-	byte *definition = (byte *)beam;
-	if (*(long *)(definition + 4) == NONE || g_effect_beam_queue_count >= 64)
+	if (definition->material_tag == NONE || g_effect_beam_queue_count >= 64)
 		return;
-	long model = *effect_beam_get_material_reference(*(long *)(definition + 4));
+	long model = *effect_beam_get_material_reference(definition->material_tag);
 	byte *model_tag_bytes = *(byte **)((byte *)g_tag_instances + (model & 0xffff) * 16 + 8);
 	s_shader_pass_tables *tables = *(s_shader_pass_tables **)(model_tag_bytes + 0x5c);
 	dword flags = tables->groups[0].stage_mask;
 	s_effect_beam_render_entry *entry = &g_effect_beam_queue[g_effect_beam_queue_count];
-	real yaw = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x2c), progress) * 0.01745329238474369f;
-	real pitch = effect_beam_evaluate_curve((s_tag_data *)(definition + 0x34), progress) * 0.01745329238474369f;
+	real yaw = effect_beam_evaluate_curve(&definition->yaw, progress) * 0.01745329238474369f;
+	real pitch = effect_beam_evaluate_curve(&definition->pitch, progress) * 0.01745329238474369f;
 	entry->definition = definition;
 	entry->position = matrix->position;
 	entry->forward = matrix->forward;
@@ -256,22 +256,22 @@ void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f co
 	}
 	if (flags & 0x8000)
 	{
-		byte *record = (byte *)transparent_queue_new_item();
+		s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
 		if (record)
 		{
-			*(long *)(record + 0x24) = g_effect_beam_queue_count;
+			record->beam_index = g_effect_beam_queue_count;
 			vector3f delta;
 
 			vector3d_from_points3d(&g_frame_storage.camera.position, &entry->position, &delta);
-			*(long *)record = 3;
-			*(long *)(record + 8) = *(long *)(definition + 4);
-			*(void (__stdcall **)(long const *))(record + 0x20) = effect_beam_on_transparent_draw;
-			*(real *)(record + 4) = 0.0f - dot3f(&delta, &g_frame_storage.camera.forward);
-			*(point3f *)(record + 0x64) = entry->position;
+			record->type = 3;
+			record->material_tag = definition->material_tag;
+			record->draw_beam = effect_beam_on_transparent_draw;
+			record->depth = 0.0f - dot3f(&delta, &g_frame_storage.camera.forward);
+			record->position = entry->position;
 		}
 	}
 	if (flags & 0xffff7fff)
-		render_queue_add_material(0, *(long *)(definition + 4), 10000.0f, 5, NONE, 0xffffffff, 0,
+		render_queue_add_material(0, definition->material_tag, 10000.0f, 5, NONE, 0xffffffff, 0,
 			(t_record_fill)effect_beam_fill_material_record, (dword)effect_beam_on_material_draw, (void *)g_effect_beam_queue_count);
 	++g_effect_beam_queue_count;
 }

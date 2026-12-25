@@ -28148,3 +28148,6 @@ field	s_interface_quad_request.unknown08	stage_flags
 field	s_interface_quad_request.unknown30	extra_constants
 field	s_interface_quad_request.unknown48	vertex_constants
 field	s_interface_quad_request.unknown80	alternate_input
+field	s_decal_tag_settings.lifetime	lifetime_b
+field	s_particle_location_datum.vector	bounds_center
+field	s_particle_location_datum.unknown02	uses_view_transform

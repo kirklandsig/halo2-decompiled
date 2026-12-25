@@ -4,6 +4,34 @@
 #define RECORDED_ANIMATION_LEGACY_FIELDS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+/* The start of an event with its type and its delay in ticks after the event before it. */
+struct s_recorded_animation_legacy_header
+{
+	short type;
+	unsigned short ticks;
+};
+
+CHECK_SIZE(s_recorded_animation_legacy_header, 0x4);
+CHECK_OFFSET(s_recorded_animation_legacy_header, ticks, 0x2);
+
+struct s_recorded_animation_short_event
+{
+	s_recorded_animation_legacy_header header;
+	union
+	{
+		char stance;
+		char aiming_mode;
+		word control_flags;
+		byte weapon_slot;
+	};
+};
+CHECK_SIZE(s_recorded_animation_short_event, 0x6);
+CHECK_OFFSET(s_recorded_animation_short_event, stance, 0x4);
+CHECK_OFFSET(s_recorded_animation_short_event, aiming_mode, 0x4);
+CHECK_OFFSET(s_recorded_animation_short_event, control_flags, 0x4);
+CHECK_OFFSET(s_recorded_animation_short_event, weapon_slot, 0x4);
 
 /* Sets the unit stance identifier from the signed byte in a six-byte legacy event. */
 void __stdcall recorded_animation_on_legacy_stance(byte *dest, byte *src, byte **cursor);

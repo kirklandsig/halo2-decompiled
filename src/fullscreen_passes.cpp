@@ -29,6 +29,7 @@
 #include "reset_storage.h"
 #include "light_coefficients_storage.h"
 #include "globals.h"
+#include "lightmap_object_lookup.h"
 #include <xmmintrin.h>
 #include <string.h>
 #include <math.h>
@@ -338,10 +339,10 @@ real g_light_samples_update_time, g_light_samples_phase;
 /* Checks that the baked lighting matches the loaded structure. The sample count is checked separately. */
 static inline bool structure_has_matching_samples(void)
 {
-    byte const *structure = (byte const *)g_level_baked_lighting;
-    return structure && *(long const *)(structure + 0x80) > 0 && g_loaded_level_section &&
-        *(long const *)(*(byte const **)(structure + 0x84) + 0x1c) != NONE &&
-        *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_loaded_level_section + 8);
+    s_lightmap_tag_view const *structure = g_level_baked_lighting;
+    return structure && structure->count > 0 && g_loaded_level_section &&
+        structure->lighting->bitmap_tag_index != NONE &&
+        structure->lighting->checksum == g_loaded_level_section->checksum;
 }
 
 /* A light sample: the light at a position as nine coefficients for each color, and the axis and angle that it
@@ -371,7 +372,7 @@ struct s_structure_light_samples_view
 CHECK_OFFSET(s_structure_light_samples_view, samples, 0x3c);
 
 // Clears the list of lit objects and rotates each light sample by its angle for this frame.
-// A positive cycle length at offset 0x34 in the baked lighting makes all objects share the current light.
+// A positive cycle length in the baked lighting makes all objects share the current light.
 // A single sample supplies it directly. Otherwise the phase selects two adjacent samples to blend.
 // @retail 0x22850
 void light_samples_update(void)
@@ -410,7 +411,7 @@ void light_samples_update(void)
     {
         real previous = g_light_samples_update_time;
         g_light_samples_update_time = (real)g_frame_parameters.time;
-        real phase = (g_light_samples_update_time - previous) / *(real const *)((byte *)g_level_baked_lighting + 0x34) + g_light_samples_phase;
+        real phase = (g_light_samples_update_time - previous) / g_level_baked_lighting->sample_cycle_length + g_light_samples_phase;
         phase -= (long)phase;
         g_light_samples_animated = true;
         g_light_samples_phase = phase;

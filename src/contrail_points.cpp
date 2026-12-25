@@ -37,15 +37,6 @@ struct s_contrail_bitmap
 	s_contrail_bitmap_sequence *sequences;
 };
 
-struct s_contrail_object_marker
-{
-	byte unknown00[8];
-	long marker_name;
-	byte unknown0c[4];
-	long scale_function_name;
-	byte unknown14[4];
-};
-
 struct s_contrail_object_definition
 {
 	byte unknown00[0x98];
@@ -261,7 +252,7 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 			long *object = ((s_contrail_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			s_contrail_object_marker *marker = &((s_contrail_object_definition *)g_tag_instances[*object & 0xffff].bytes)->markers[marker_index];
 
-			*(word *)((byte *)contrail + 2) = 0;
+			contrail->flags = 0;
 			contrail->tag_index = tag_index;
 			contrail->object_index = object_index;
 			contrail->marker_index = marker_index;

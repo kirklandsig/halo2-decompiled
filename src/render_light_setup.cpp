@@ -8,6 +8,7 @@
 #include "render_view_records.h"
 #include "globals.h"
 #include "reset_storage.h"
+#include "render_pass_states.h"
 #include <math.h>
 #include "normalize3d.h"
 #include "vector_products.h"
@@ -345,7 +346,7 @@ long light_shadow_caster_pass_variant(bool is_first_person, bool is_model)
 long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool is_first_person)
 {
 	if (BIT(0)) return NONE;
-	if (*g_reset_storage.light_definition & 0x20) return 2;
+	if (g_reset_storage.light_definition->flags_low & 0x20) return 2;
 	if (!BIT(2) || !allows_shadows)
 	{
 		if (BIT(1) && uses_secondary_color) return 2;
@@ -369,7 +370,7 @@ long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 {
 	if (BIT(0))
 		return 1;
-	if (*g_reset_storage.light_definition & 0x20)
+	if (g_reset_storage.light_definition->flags_low & 0x20)
 		return 4;
 	if (BIT(1) && uses_secondary_color)
 		return 0;

@@ -22,49 +22,6 @@
 
 D3DResource *g_decal_vertex_buffer;
 
-/* A decal (g_decals, 0x40 bytes).
-   is_cache_protected, is_permanent  the vertex cache must not throw it out
-   layer, cluster_index   its layer and its cluster; cluster_index is NONE in the unassigned list
-   vertex_block_index its block in the vertex cache
-   lifetime         in seconds, 0 for no end; it fades over the last fade_time of them
-   first_index      the first of its group, which is a decal and its copies in other clusters */
-struct s_decal_datum
-{
-	short salt;
-	union
-	{
-		byte flags;
-		struct
-		{
-			byte is_cache_protected : 1;
-			byte is_permanent : 1;
-			byte : 6;
-		};
-	};
-	char layer;
-	long vertex_block_index;
-	short last_view_index;
-	short cluster_index;
-	point3f position;
-	long creation_time;
-	real lifetime;
-	real fade_time;
-	union
-	{
-		dword color;
-		struct
-		{
-			byte unknown24[3];
-			byte alpha;
-		};
-	};
-	byte unknown28[8];
-	long previous_index;
-	long next_index;
-	long first_index;
-	long next_in_group_index;
-};
-
 /* The lists of decals in the game state (g_decal_globals, 0x3c2c bytes): one for each of the 7 layers and
    each cluster, and one for the decals in no cluster. protected_count is the number of decals with
    is_cache_protected. */

@@ -4,13 +4,14 @@
    calls them by event type. */
 
 #include "base_definitions.h"
+#include "unit_control_input.h"
 #include "recorded_animation_control_fields.h"
 
 // Reads a signed byte into the unit stance identifier and advances the recording by one byte.
 // @retail 0x29ec30
 void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor)
 {
-	*(long *)(dest + 0x0) = **cursor;
+	((s_unit_control_input *)dest)->name = **cursor;
 	(*cursor)++;
 }
 
@@ -18,7 +19,7 @@ void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **c
 // @retail 0x29ec50
 void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor)
 {
-	*(short *)(dest + 0x4) = **cursor;
+	((s_unit_control_input *)dest)->aiming_mode = **cursor;
 	(*cursor)++;
 }
 
@@ -26,7 +27,7 @@ void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, cha
 // @retail 0x29ec70
 void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor)
 {
-	*(long *)(dest + 0x10) = **cursor;
+	((s_unit_control_input *)dest)->input_bits = **cursor;
 	(*cursor)++;
 }
 
@@ -34,7 +35,7 @@ void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, l
 // @retail 0x29ec90
 void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, byte **cursor)
 {
-	dest[8] = **cursor;
+	((s_unit_control_input *)dest)->weapons.primary_slot = **cursor;
 	*cursor += 2;
 }
 
@@ -42,7 +43,7 @@ void __stdcall recorded_animation_on_primary_weapon(long a, byte *dest, long c, 
 // @retail 0x29ecb0
 void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c, byte **cursor)
 {
-	dest[9] = **cursor;
+	((s_unit_control_input *)dest)->weapons.secondary_slot = **cursor;
 	*cursor += 2;
 }
 
@@ -51,9 +52,9 @@ void __stdcall recorded_animation_on_secondary_weapon(long a, byte *dest, long c
 void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real **cursor)
 {
 	real *p = *cursor;
-	*(real *)(dest + 0x14) = p[0];
-	*(real *)(dest + 0x18) = p[1];
-	*(real *)(dest + 0x1c) = 0.0f;
+	((s_unit_control_input *)dest)->throttle.i = p[0];
+	((s_unit_control_input *)dest)->throttle.j = p[1];
+	((s_unit_control_input *)dest)->throttle.k = 0.0f;
 	*cursor += 2;
 }
 

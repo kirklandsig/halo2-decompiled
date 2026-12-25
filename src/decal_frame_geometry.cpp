@@ -4,16 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "decal_frame_geometry.h"
-
-/* the fields of the decal tag that are read here; bitmap_index names the bitmap group with the sprites */
-struct s_decal_sprite_definition
-{
-	word flags;
-	byte unknown02[0x8c - 2];
-	long bitmap_index;
-	byte unknown90[0xa4 - 0x90];
-	real pixels_per_unit;
-};
+#include "decal_records.h"
 
 /* One sprite: its part of the bitmap, in fractions of the bitmap's size, and the point that lies on the
    decal's center, measured from the corner of that part. */
@@ -53,7 +44,7 @@ struct s_decal_bitmap_group
 // per pixel. Flag 0x100 scales the height by the frame's normalized width over height times the bitmap's
 // height over width. Indices must be nonnegative. A missing bitmap group or an index past the end fails.
 // @retail 0x17cb00
-bool decal_compute_frame_rectangles(s_decal_sprite_definition const *definition, short sequence_index, short frame_index,
+bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)
 {
 	if (definition->bitmap_index != NONE)

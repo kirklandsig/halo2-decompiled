@@ -4,12 +4,15 @@
 // then has each particle drawn as a sprite or as a model.
 
 #include "shader_pass_records.h"
+#include "geometry_materials.h"
 #include "bitmap_sequences.h"
 #include "shader_cache.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "particle_render_passes.h"
+#include "particle_tag_views.h"
+#include "render_geometry.h"
 #include "effects.h"
 #include "vertex_inputs.h"
 
@@ -70,16 +73,16 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 {
 	s_particle_sprite_draw_context draw_context;
 	s_particle_input_cache input_cache;
-	byte const *definition_bytes = (byte const *)definition;
-	if (*(long const *)(definition_bytes + 0x8c) > 0)
+	s_particle_tag_view const *sprite = (s_particle_tag_view const *)definition;
+	if (sprite->shader_count > 0)
 	{
 		render_context_initialize(&g_particle_sprite_shader_context);
 		g_particle_sprite_shader_context.particle_system = (s_particle_system_datum const *)drawn_system;
 		g_particle_sprite_shader_context.get_shader_input = particle_system_get_shader_input;
 		shader_inputs_set_context(&g_particle_sprite_shader_context);
-		if (particle_sprite_bind_shader_pass(tag_index, g_real_math_identity_matrix4x3, *(word const *)(definition_bytes + 4), stage, pass))
+		if (particle_sprite_bind_shader_pass(tag_index, g_real_math_identity_matrix4x3, sprite->shader_variant, stage, pass))
 		{
-			byte const *first_shader = *(byte const *const *)(definition_bytes + 0x90);
+			s_material_shader_data const *first_shader = (s_material_shader_data const *)sprite->shaders;
 			input_cache.mask = 0;
 			input_cache.system = 0;
 			input_cache.location = 0;
@@ -88,17 +91,17 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 			draw_context.aspect_ratio = 1.0f;
 			draw_context.bitmap = 0;
 			draw_context.sequence = 0;
-			long bitmap_slot = **(short const *const *)(first_shader + 0x60);
+			long bitmap_slot = *first_shader->bitmap_index_table;
 			if (bitmap_slot != NONE)
 			{
-				long bitmap_tag_index = *(long const *)(*(byte const *const *)(first_shader + 8) + bitmap_slot * 12);
+				long bitmap_tag_index = first_shader->bitmaps[bitmap_slot].bitmap_tag_index;
 				if (bitmap_tag_index != NONE)
 				{
 					draw_context.bitmap = g_tag_instances[bitmap_tag_index & 0xffff].group;
 					long sequence_count = draw_context.bitmap->sequence_count;
 					if (sequence_count > 0)
 						draw_context.sequence = draw_context.bitmap->sequences +
-							(*(short const *)(definition_bytes + 8) % sequence_count);
+							(sprite->first_sequence % sequence_count);
 					if (draw_context.bitmap->bitmap_count <= 0)
 						goto finish_pass;
 					s_bitmap_element const *first_bitmap = draw_context.bitmap->bitmaps;
@@ -120,7 +123,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 				input_cache.mask = 0;
 			}
 			// 0x107f0 selects the inputs that are the same for all particles of the location.
-			dword input_mask = *(dword const *)(definition_bytes + 0x98) & 0x107f0;
+			dword input_mask = sprite->input_mask & 0x107f0;
 			particle_evaluate_inputs(input_mask, input_cache.system, input_cache.location,
 				input_cache.particle, input_cache.values);
 			input_cache.mask |= input_mask;
@@ -152,8 +155,8 @@ struct s_particle_shader_pass_lookup
 {
 	s_tag_instance const *instance;
 	long const *parameters;
-	byte const *fallback_data;
-	byte const *template_data;
+	s_particle_model_render_tag const *fallback_data;
+	s_material_shader_template const *template_data;
 	s_shader_pass_tables const *tables;
 	s_shader_stage_group const *entry;
 	word const *range;
@@ -175,20 +178,20 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	s_particle_model_draw_context draw_context;
 	s_particle_input_cache input_cache;
 	s_particle_shader_pass_lookup lookup;
-	byte *definition_bytes = (byte *)definition;
-	long const local_tag = *(long const *)(definition_bytes + 0x1c);
-	lookup.instance = &g_tag_instances[(short)*(long const *)(definition_bytes + 0x1c)];
+	s_particle_model_definition *model = (s_particle_model_definition *)definition;
+	long const local_tag = model->render_tag_index;
+	lookup.instance = &g_tag_instances[(short)model->render_tag_index];
 	dword group = *(dword const *)lookup.instance->group_and_index;
 	// 'PRTM' and 'prt3' tags give their material through their interface, any other tag holds it at +0x24.
 	if (group == 0x5052544d || group == 0x70727433)
 		lookup.parameters = particle_get_tag_interface(local_tag)->shader_reference();
 	else
 	{
-		lookup.fallback_data = g_tag_instances[local_tag & 0xffff].bytes;
-		lookup.parameters = *(long const *const *)(lookup.fallback_data + 0x24);
+		lookup.fallback_data = (s_particle_model_render_tag const *)g_tag_instances[local_tag & 0xffff].bytes;
+		lookup.parameters = lookup.fallback_data->shader_reference;
 	}
-	lookup.template_data = g_tag_instances[*lookup.parameters & 0xffff].bytes;
-	lookup.tables = *(s_shader_pass_tables const *const *)(lookup.template_data + 0x5c);
+	lookup.template_data = (s_material_shader_template const *)g_tag_instances[*lookup.parameters & 0xffff].bytes;
+	lookup.tables = lookup.template_data->tables;
 	lookup.entry = lookup.tables->groups;
 	lookup.range = lookup.tables->stage_ranges +
 		((lookup.entry->stage_range & 0x1ff) + stage);
@@ -203,22 +206,22 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	input_cache.system = 0;
 	input_cache.location = 0;
 	input_cache.particle = 0;
-	if (geometry_cache_block_acquire((s_geometry_block_info *)(definition_bytes + 0xa0), 3))
+	if (geometry_cache_block_acquire(&model->geometry, 3))
 	{
 		lookup.program = lookup.record->program;
 		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 1);
-		byte const *vertex_stream = *(byte const *const *)(definition_bytes + 0x9c);
-		lookup.vertex_type = vertex_stream[0];
-		lookup.vertex_offset = *(long const *)(vertex_stream + 8);
-		vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, *(long const *)(vertex_stream + 0x10),
-			vertex_stream[1], lookup.vertex_offset, g_vertex_stream_descriptor_table[lookup.vertex_type]);
+		s_stream_description const *vertex_stream = model->vertex_stream;
+		lookup.vertex_type = vertex_stream->format;
+		lookup.vertex_offset = vertex_stream->offset;
+		vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, vertex_stream->buffer,
+			vertex_stream->stride, lookup.vertex_offset, g_vertex_stream_descriptor_table[lookup.vertex_type]);
 		vertex_shader_apply(g_shader_storage.binding_cache);
 		vertex_compression_set_constants(0, 0);
 		render_context_initialize(&g_particle_model_shader_context);
 		g_particle_model_shader_context.get_shader_input = particle_system_get_shader_input;
 		g_particle_model_shader_context.particle_system = (s_particle_system_datum const *)drawn_system;
 		shader_inputs_set_context(&g_particle_model_shader_context);
-		shader_pass_set(*(long const *)(definition_bytes + 0x1c), 0, stage, pass, 1, 10000.0f);
+		shader_pass_set(model->render_tag_index, 0, stage, pass, 1, 10000.0f);
 		draw_context.mesh_settings = definition;
 		draw_context.constant_index = vertex_input_index(input_declaration, 14);
 		// Another system or location makes the inputs that come from it out of date.
@@ -232,7 +235,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 			input_cache.location = (void *)drawn_location;
 			input_cache.mask &= 0xfffecf7f;
 		}
-		dword input_mask = *(dword const *)(definition_bytes + 0xd8) & 0x107f0;
+		dword input_mask = model->input_mask & 0x107f0;
 		particle_evaluate_inputs(~input_cache.mask & input_mask, input_cache.system, input_cache.location,
 			input_cache.particle, input_cache.values);
 		input_cache.mask |= input_mask;

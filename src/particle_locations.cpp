@@ -29,30 +29,6 @@ struct s_particle_emitter_datum
 	byte unknown10[0x4c - 0x10];
 };
 
-/* A particle location. random is a value of its own from 0 to 254 that particle properties can use; vector is
-   the center of the sphere around its particles and bounds_radius the radius of that sphere. */
-struct s_particle_location_datum
-{
-	short salt;
-	byte unknown02;
-	byte random;
-	union
-	{
-		struct
-		{
-			long first_emitter_index;
-			long last_emitter_index;
-			long next_index;
-		};
-		long link_indices[3];
-	};
-	point3f position;
-	real distance_fade;
-	vector3f vector;
-	real bounds_radius;
-	dword last_visible_frame;
-};
-
 dword g_render_frame_number;
 
 /* a particle, as far as its place in the emitter's chain */
@@ -186,7 +162,7 @@ long particle_location_create()
 		for (long link_index = 0; link_index < 3; link_index++)
 			particle_location->link_indices[link_index] = NONE;
 		particle_location->position = *g_real_math_origin3d;
-		*(point3f *)&particle_location->vector = *g_real_math_origin3d;
+		particle_location->bounds_center = *g_real_math_origin3d;
 		particle_location->bounds_radius = 0.5f;
 		particle_location->distance_fade = 1.0f;
 		particle_location->last_visible_frame = g_render_frame_number;

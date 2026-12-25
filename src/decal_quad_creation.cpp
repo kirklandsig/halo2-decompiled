@@ -124,7 +124,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
     s_decal_quad_vertex packed_vertices[1024];
     if (polygons->face_count <= 0 || polygons->vertex_count <= 0 || placement->cluster_index == NONE) return NONE;
     {
-        byte const *definition = g_tag_instances[tag_index & 0xffff].bytes;
+        s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
         vector3f surface_offset = {0.0f, 0.0f, 0.0f};
         long quad_total = 0;
         // If the normals of its parts do not differ much, the whole decal is moved 1/256 off the surface.
@@ -143,10 +143,10 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
         long block_index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_decal_vertex_cache, request.bytes, request.protected_frames);
         if (block_index != NONE)
         {
-            long decal_index = decal_create(block_index, NONE, placement->cluster_index, *(short *)(definition + 4), is_permanent);
+            long decal_index = decal_create(block_index, NONE, placement->cluster_index, definition->layer, is_permanent);
             if (decal_index != NONE)
             {
-                byte *decal = g_decals->data + (decal_index & 0xffff) * 0x40;
+                s_decal_datum *decal = (s_decal_datum *)(g_decals->data + (decal_index & 0xffff) * 0x40);
                 s_decal_quad_vertex *quad_vertices = (s_decal_quad_vertex *)decal_vertex_cache_get_vertices(block_index);
                 if (quad_vertices)
                 {
@@ -154,7 +154,7 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
                     real luminance = 1.0f;
                     s_decal_vertex_attributes attributes;
                     // lightmap_get_collision_color always returns false, so the luminance stays 1.
-                    if ((*(short *)(definition + 4) == 0 || *(short *)(definition + 4) == 1) && lightmap_get_collision_color(placement, &attributes.color))
+                    if ((definition->layer == 0 || definition->layer == 1) && lightmap_get_collision_color(placement, &attributes.color))
                         luminance = attributes.color.red * 0.29899999499320984f + attributes.color.blue * 0.11400000005960464f + attributes.color.green * 0.5870000123977661f;
                     short point_index = 0;
                     if (point_index < polygons->vertex_count)
@@ -178,22 +178,22 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
                             else if (distance_squared > radius_squared) radius_squared = distance_squared;
                         }
                     }
-                    *(point3f *)(decal + 0xc) = placement->point;
-                    *(long *)(decal + 0x18) = g_game_time_globals->game_time;
-                    decal[0x29] = preparation->bitmap_index;
+                    decal->position = placement->point;
+                    decal->creation_time = g_game_time_globals->game_time;
+                    decal->bitmap_index = preparation->bitmap_index;
                     if (!state->reuse)
                     {
                         state->lifetime_fraction = decal_random_fraction();
                         state->fade_time_fraction = decal_random_fraction();
                     }
-                    *(real *)(decal + 0x1c) = (*(real *)(definition + 0x38) - *(real *)(definition + 0x34)) * state->lifetime_fraction + *(real *)(definition + 0x34);
-                    *(real *)(decal + 0x20) = (*(real *)(definition + 0x40) - *(real *)(definition + 0x3c)) * state->fade_time_fraction + *(real *)(definition + 0x3c);
-                    *(short *)(decal + 0x2a) = (short)quad_total;
-                    *(long *)(decal + 0x2c) = tag_index;
+                    decal->lifetime = (definition->lifetime_b - definition->lifetime_a) * state->lifetime_fraction + definition->lifetime_a;
+                    decal->fade_time = (definition->fade_time_b - definition->fade_time_a) * state->fade_time_fraction + definition->fade_time_a;
+                    decal->quad_count = (short)quad_total;
+                    decal->tag_index = tag_index;
                     if (!state->reuse) state->color_fraction = decal_random_fraction();
-                    color_interpolate(&attributes.color, (color3f *)(definition + 0x1c), (color3f *)(definition + 0x28), ((dword)definition[0] >> 1) & 3, state->color_fraction);
-                    *(dword *)(decal + 0x24) = pack_color3f(&attributes.color);
-                    decal[0x27] = 0xff;
+                    color_interpolate(&attributes.color, &definition->color_a, &definition->color_b, ((dword)((byte const *)definition)[0] >> 1) & 3, state->color_fraction);
+                    decal->color = pack_color3f(&attributes.color);
+                    decal->alpha = 0xff;
                     point_index = 0;
                     for (short polygon_index = 0; polygon_index < polygons->face_count; polygon_index++)
                     {
@@ -217,8 +217,8 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
                         }
                         point_index += vertex_span;
                     }
-                    state->reuse = (definition[0] & 1) != 0;
-                    long next_tag_index = *(long *)(definition + 0xc);
+                    state->reuse = (definition->low_flags & 1) != 0;
+                    long next_tag_index = definition->next_tag_index;
                     decal_spread_to_clusters(placement, radius_squared, decal_index);
                     return next_tag_index;
                 }

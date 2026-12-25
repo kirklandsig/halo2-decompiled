@@ -22,24 +22,24 @@
 void light_shadow_set_constants(byte const *light_frame, byte const *light_shape, byte const *light_definition)
 {
     real border = 0.0f;
-    real aspect = (real)sqrt(*(real const *)(light_shape + 8));
+    real aspect = (real)sqrt(((s_light_shape_view const *)light_shape)->aspect);
     real distance;
     real offset;
 #if GAME_BUILD
     /* Map lights use mode 1 or 2, but mode 0 occurs between levels. The PC version follows the console
        and treats every mode except 1 as mode 2 so the distance is always set. */
-    switch (*(short const *)(light_definition + 0x8e) == 1 ? 1 : 2)
+    switch (((s_light_projection_definition const *)light_definition)->projection_mode == 1 ? 1 : 2)
 #else
-    switch (*(short const *)(light_definition + 0x8e))
+    switch (((s_light_projection_definition const *)light_definition)->projection_mode)
 #endif
     {
     case 1:
-        offset = *(real const *)(light_shape + 0x28);
-        distance = *(real const *)(light_shape + 0x64);
+        offset = ((s_light_shape_view const *)light_shape)->origin_offset;
+        distance = ((s_light_shape_view const *)light_shape)->cone_render.far_distance;
         break;
     case 2:
         offset = 0.0f;
-        distance = *(real const *)(light_shape + 0x64);
+        distance = ((s_light_shape_view const *)light_shape)->cone_render.far_distance;
         break;
     default:
         __assume(0);
@@ -56,19 +56,20 @@ void light_shadow_set_constants(byte const *light_frame, byte const *light_shape
     long mode;
     if ((bool)((~(g_render_source_storage.groups[2].flags >> 10)) & 1))
         mode = 2;
-    else if (g_reset_storage.shadow_filter_fade > 0.0f && *(short const *)(light_definition + 0x14) == 0)
+    else if (g_reset_storage.shadow_filter_fade > 0.0f && ((s_light_projection_definition const *)light_definition)->shadow_filter_mode == 0)
         mode = 1;
     else
         mode = 0;
     /* The beam width at the far plane determines the map size. Object shadows use a fixed
        128 by 128 map. Other shadows have a budget of 512 by 512 pixels. */
-    real extent = *(real const *)(light_shape + 4);
-    if (*(real const *)(light_shape + 0xc) > 0.0f)
-        extent += (real)tan(*(real const *)(light_shape + 0xc) * 0.5f) * distance * 2.0f;
+    real extent = ((s_light_shape_view const *)light_shape)->cone_width;
+    if (((s_light_shape_view const *)light_shape)->cone_angle > 0.0f)
+        extent += (real)tan(((s_light_shape_view const *)light_shape)->cone_angle * 0.5f) * distance * 2.0f;
     long max_width = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 128 : 512;
     long max_height = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 128 : 512;
     real maximum = (real)max_width;
-    real size = ((real)sqrt(extent * extent * *(real const *)(light_shape + 8)) * 0.33333334f + *(real const *)(light_definition + 0x10) * 0.125f) *
+    real size = ((real)sqrt(extent * extent * ((s_light_shape_view const *)light_shape)->aspect) * 0.33333334f +
+        ((s_light_projection_definition const *)light_definition)->shadow_size_bias * 0.125f) *
         (maximum - 128.0f) * g_reset_storage.shadow_resolution_scale + 128.0f;
     real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
     /* Each side rounds up to a multiple of 64 pixels after the aspect ratio is applied.
@@ -117,8 +118,8 @@ void light_shadow_set_constants(byte const *light_frame, byte const *light_shape
     /* The first plane faces back toward the light from 0.01 units in front of it.
        The second maps the definition's near and far distances to 0 and 1. If the far distance
        is no greater than the near distance, the scale defaults to 1000. */
-    vector3f const &direction = *(vector3f const *)(light_frame + 0x28);
-    point3f const &origin = *(point3f const *)light_frame;
+    vector3f const &direction = ((s_light_frame_view const *)light_frame)->forward;
+    point3f const &origin = ((s_light_frame_view const *)light_frame)->position;
     plane3f *plane = (plane3f *)&g_shadow_map_vertex_constants[16];
     vector3f normal;
     point3f point;
@@ -131,11 +132,11 @@ void light_shadow_set_constants(byte const *light_frame, byte const *light_shape
     plane->j *= 100.0f;
     plane->k *= 100.0f;
     plane->d *= -100.0f;
-    real scale = *(real const *)(light_definition + 0x30) > *(real const *)(light_definition + 0x2c)
-        ? 1.0f / (*(real const *)(light_definition + 0x30) - *(real const *)(light_definition + 0x2c))
+    real scale = ((s_light_projection_definition const *)light_definition)->far_distance > ((s_light_projection_definition const *)light_definition)->near_distance
+        ? 1.0f / (((s_light_projection_definition const *)light_definition)->far_distance - ((s_light_projection_definition const *)light_definition)->near_distance)
         : 1000.0f;
     plane = (plane3f *)&g_shadow_map_vertex_constants[20];
-    real near_distance = *(real const *)(light_definition + 0x2c);
+    real near_distance = ((s_light_projection_definition const *)light_definition)->near_distance;
     point.x = direction.i * near_distance + origin.x;
     point.y = direction.j * near_distance + origin.y;
     point.z = direction.k * near_distance + origin.z;

@@ -10,6 +10,7 @@
 #include "normalize3d.h"
 #include "axis_rotation.h"
 #include "globals.h"
+#include "lightmap_object_lookup.h"
 #include "object_surface_lighting.h"
 #include "geometry_cache.h"
 #include "scenario_skies.h"
@@ -460,23 +461,6 @@ struct s_rgb24
 	byte r, g, b;
 };
 
-struct s_surface_colour_bucket
-{
-	word unknown00;
-	word resource_index;
-	byte unknown04[4];
-	word *first_vertices;
-};
-
-struct s_surface_colour_resource
-{
-	byte flags;
-	byte unknown01[0xc - 1];
-	s_geometry_block_info block;
-	byte unknown30[4];
-	struct s_surface_colour_runtime *runtime;
-};
-
 struct s_surface_colour_runtime
 {
 	long count;
@@ -485,16 +469,6 @@ struct s_surface_colour_runtime
 		byte unknown00[0x20];
 		s_vertex_block block;
 	} *data;
-};
-
-struct s_surface_colour_group
-{
-	byte unknown00[0x44];
-	s_surface_colour_resource *resources;
-	byte unknown48[0x54 - 0x48];
-	s_surface_colour_bucket *buckets_by_instance;
-	byte unknown58[0x64 - 0x58];
-	s_surface_colour_bucket *other_buckets;
 };
 
 // Finds the loaded block of baked vertex colors or returns null. For an instance the first entry gives
@@ -951,8 +925,8 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool v
     }
     if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
     {
-        byte *bsp = (byte *)g_level_baked_lighting->locations;
-        if (*(long *)(bsp + 0x1c) != NONE && *(long *)(bsp + 4) == *(long *)((byte *)g_loaded_level_section + 8))
+        s_surface_colour_group *bsp = g_level_baked_lighting->lighting;
+        if (bsp->bitmap_tag_index != NONE && bsp->checksum == g_loaded_level_section->checksum)
         {
             vector3f const *direction = directions;
             // The locals share one struct to match the original's code.
@@ -1007,8 +981,8 @@ long object_lighting_sample_environment(long object_index, bool value, s_effect_
     bool failed = false;
     if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
     {
-        byte *bsp = (byte *)g_level_baked_lighting->locations;
-        if (*(long *)(bsp + 0x1c) != NONE && *(long *)(bsp + 4) == *(long *)((byte *)g_loaded_level_section + 8))
+        s_surface_colour_group *bsp = g_level_baked_lighting->lighting;
+        if (bsp->bitmap_tag_index != NONE && bsp->checksum == g_loaded_level_section->checksum)
         {
             s_object *object = OBJECT_FROM_INDEX(object_index);
             s_object_tag *definition = TAG_FROM_OBJECT(object);
@@ -1365,10 +1339,10 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
     byte temporary[0x74];
     if (g_level_baked_lighting && g_level_baked_lighting->count > 0)
     {
-        byte *bsp = (byte *)g_level_baked_lighting->locations;
-        if (*(long *)(bsp + 0x1c) != NONE)
+        s_surface_colour_group *bsp = g_level_baked_lighting->lighting;
+        if (bsp->bitmap_tag_index != NONE)
         {
-            s_bitmap_data *bitmap = (s_bitmap_data *)bitmap_tag_get_bitmap(*(long *)(bsp + 0x1c), bitmap_index);
+            s_bitmap_data *bitmap = (s_bitmap_data *)bitmap_tag_get_bitmap(bsp->bitmap_tag_index, bitmap_index);
             if ((flags & 2) && bitmap && !bitmap_find_full_texture(bitmap))
                 bitmap_get_full_texture((s_bitmap_view *)bitmap);
             if (bitmap)
@@ -1466,14 +1440,6 @@ struct s_default_color_view
     vector3f vector;
 };
 
-/* Which lightmap bitmap and palette an instance or a cluster uses. */
-struct s_lightmap_bitmap_entry
-{
-    short bitmap_index;
-    char palette_index;
-    byte unknown3;
-};
-
 // Samples the lightmap color at a point on a structure triangle, limited to 0 to 1. Returns false for an
 // object's triangle or without a full-size bitmap.
 // @retail 0xd16d0
@@ -1487,20 +1453,20 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
         s_mesh *mesh = NULL;
         if (lightmap_get_triangle_mesh(triangle, &mesh))
         {
-            byte *bsp = (byte *)g_level_baked_lighting->locations;
+            s_surface_colour_group *bsp = g_level_baked_lighting->lighting;
             long index = triangle->instance_index;
             real v = 0.0f, u = 0.0f;
             long palette_index;
             long bitmap_index;
             if (index != NONE)
             {
-                s_lightmap_bitmap_entry const *entry = &(*(s_lightmap_bitmap_entry const **)(bsp + 0x4c))[index];
+                s_lightmap_bitmap_entry const *entry = &bsp->instance_bitmaps[index];
                 palette_index = entry->palette_index;
                 bitmap_index = entry->bitmap_index;
             }
             else
             {
-                s_lightmap_bitmap_entry const *entry = &(*(s_lightmap_bitmap_entry const **)(bsp + 0x2c))[triangle->cluster_index];
+                s_lightmap_bitmap_entry const *entry = &bsp->cluster_bitmaps[triangle->cluster_index];
                 palette_index = entry->palette_index;
                 bitmap_index = entry->bitmap_index;
             }
@@ -1600,7 +1566,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
             }
             real base_v = 0.0f, base_u = 0.0f;
             real v = 0.0f, u = 0.0f;
-            byte *bsp = (byte *)g_level_baked_lighting->locations;
+            s_surface_colour_group *bsp = g_level_baked_lighting->lighting;
             long index = triangle->instance_index;
             long bitmap_index = NONE;
             long palette_index = NONE;
@@ -1609,10 +1575,10 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
                 per_vertex = true;
             else
             {
-                byte *entry = index != NONE ? *(byte **)(bsp + 0x4c) + index * 4 :
-                    *(byte **)(bsp + 0x2c) + triangle->cluster_index * 4;
-                palette_index = (signed char)entry[2];
-                bitmap_index = *(short *)entry;
+                s_lightmap_bitmap_entry *entry = index != NONE ? &bsp->instance_bitmaps[index] :
+                    &bsp->cluster_bitmaps[triangle->cluster_index];
+                palette_index = (signed char)entry->palette_index;
+                bitmap_index = entry->bitmap_index;
                 per_vertex = false;
             }
             long material = geometry_material_get_bitmap(
@@ -1628,7 +1594,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_effect_co
             }
             else
             {
-                s_vertex_block *block = lightmap_get_vertex_color_block(index, (s_surface_colour_group *)bsp, true, NONE);
+                s_vertex_block *block = lightmap_get_vertex_color_block(index, bsp, true, NONE);
                 if (block)
                 {
                     lightmap_interpolate_vertex_color(block, triangle->lightmap_part_index, mesh, triangle->u, triangle->v, &lightmap);
