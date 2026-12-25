@@ -2480,24 +2480,6 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 	return chosen;
 }
 
-struct s_actor_point_request
-{
-	byte field_0[0x14];
-	s_record_pool *pool;
-	long iterator_index;
-	long datum_index;
-	long group_index;
-	s_clump_member_iterator actors;
-	short type;
-	short mode;
-	real radius;
-	real radius_squared;
-	long index;
-	point3f point;
-	long result_index;
-	real squared_distance;
-};
-
 // Searches hostile or nonhostile clumps for actors less than 8 units from the target, excluding both event
 // participants. Proximity adds up to 50 percent for ranking only. If the target has an actor, require_related
 // selects its leader type and same_type its own type. Without a target, search the group or its enemies.

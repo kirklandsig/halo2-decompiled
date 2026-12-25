@@ -84,7 +84,8 @@ struct s_actor_view
 	union { bool is_unassigned; byte unassigned_flag; };
 	bool flag00b;
 	union { bool is_cleanup_eligible; byte cleanup_flag; };
-	byte unknown00d[3];
+	byte pending_deletion;
+	byte unknown00e[2];
 	long deactivation_time;
 	long last_active_cluster_time;
 	long unit_index;
@@ -522,7 +523,10 @@ struct s_actor_view
 	real throw_speed;
 	long unknown7f8;
 	long animation_mode;
-	byte unknown800[0x810 - 0x800];
+	long unknown800;
+	byte unknown804[8];
+	short output_aiming_mode;
+	byte unknown80e[2];
 	union
 	{
 		struct
@@ -534,7 +538,12 @@ struct s_actor_view
 		dword unit_action_requests;
 	};
 	vector3f movement;
-	byte unknown820[0x858 - 0x820];
+	real primary_weapon_trigger;
+	real secondary_weapon_trigger;
+	vector3f output_reference;
+	vector3f output_aiming;
+	vector3f output_looking;
+	vector3f output_point;
 	long first_command_script_index;
 	long active_command_script_index;	/* the command script that the actor runs, or NONE */
 	byte unknown860[8];
@@ -564,6 +573,7 @@ CHECK_OFFSET(s_actor_view, is_unassigned, 0xa);
 CHECK_OFFSET(s_actor_view, flag00b, 0xb);
 CHECK_OFFSET(s_actor_view, cleanup_flag, 0xc);
 CHECK_OFFSET(s_actor_view, is_cleanup_eligible, 0xc);
+CHECK_OFFSET(s_actor_view, pending_deletion, 0xd);
 CHECK_OFFSET(s_actor_view, deactivation_time, 0x10);
 CHECK_OFFSET(s_actor_view, last_active_cluster_time, 0x14);
 CHECK_OFFSET(s_actor_view, unit_index, 0x18);
@@ -814,7 +824,22 @@ CHECK_OFFSET(s_actor_view, grenade_target_vehicle_index, 0x7e4);
 CHECK_OFFSET(s_actor_view, throw_direction, 0x7e8);
 CHECK_OFFSET(s_actor_view, throw_speed, 0x7f4);
 CHECK_OFFSET(s_actor_view, unknown7f8, 0x7f8);
+CHECK_OFFSET(s_actor_view, can_run_sight_check, 0x48);
+CHECK_OFFSET(s_actor_view, has_pending_impulse, 0x3b8);
+CHECK_OFFSET(s_actor_view, aiming_mode, 0x41c);
+CHECK_OFFSET(s_actor_view, requested_animation_mode, 0x450);
+CHECK_OFFSET(s_actor_view, axis_override, 0x454);
+CHECK_OFFSET(s_actor_view, goal_type, 0x4ac);
+CHECK_OFFSET(s_actor_view, has_attempted_path_search, 0x506);
 CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);
+CHECK_OFFSET(s_actor_view, unknown800, 0x800);
+CHECK_OFFSET(s_actor_view, output_aiming_mode, 0x80c);
+CHECK_OFFSET(s_actor_view, primary_weapon_trigger, 0x820);
+CHECK_OFFSET(s_actor_view, secondary_weapon_trigger, 0x824);
+CHECK_OFFSET(s_actor_view, output_reference, 0x828);
+CHECK_OFFSET(s_actor_view, output_aiming, 0x834);
+CHECK_OFFSET(s_actor_view, output_looking, 0x840);
+CHECK_OFFSET(s_actor_view, output_point, 0x84c);
 CHECK_OFFSET(s_actor_view, unit_action_requests, 0x810);
 CHECK_OFFSET(s_actor_view, first_command_script_index, 0x858);
 CHECK_OFFSET(s_actor_view, active_command_script_index, 0x85c);

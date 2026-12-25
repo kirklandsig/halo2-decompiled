@@ -56,7 +56,8 @@ HILL_HIDES, HILL_HARMS, HILL_RESISTS = 0x65, 0x29, 0x2a
 JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS = 0x45, 0x6c         # and a juggernaut (c_juggernaut_engine::player_has_bonus)
 WEAPONS_LISTED, WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE = 0x68, 0, 8, 9     # the rules' list; the kinds of place
 EXTRAS = 0x7c, 0x84                                      # the rules' grenades, and their camouflage and overshield
-# a player's count of points, wins and lives (s_score_table): fourteen words, two of them before the points of the round
+# a player's count of points, wins and lives: rows of fourteen words, read from the head of the game's record of scores
+# (s_statborg), so the points of the round are two words into a row
 SCORE_TABLE, SCORE_WORDS = 0x304, 14
 WAIT_SLACK, BACK_SLACK, CLOCK_SLACK = 3, 40, 1.5         # ticks, ticks (a slow frame is many of them) and seconds
 
@@ -132,7 +133,7 @@ def weapon_choices(root):
     text = text[text.index("\nlong game_engine_apply_weapon_set("):]
     text = text[:text.index("\n}")]
     out = {}
-    for value, body in re.findall(r"\n    case (\d+):\n(.*?)\n        break;", text, re.S):
+    for value, body in re.findall(r"\n\t\tcase (\d+):\n(.*?)\n\t\t\tbreak;", text, re.S):
         if "switch" not in body:
             out[int(value)] = int(re.search(r"index = (-?\d+);", body).group(1))
             continue

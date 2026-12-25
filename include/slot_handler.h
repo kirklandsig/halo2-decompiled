@@ -156,7 +156,7 @@ struct s_tag_element
 	byte flags_low;
 	byte unknown11[0x14 - 0x11];
 	real clearance_radius;
-	byte unknown18[0x1c - 0x18];
+	real arrival_radius;
 	real slowdown_radius;
 	real turn_radius;
 	real minimum_tangent_distance;
@@ -188,6 +188,7 @@ struct s_tag_element
 };
 CHECK_OFFSET(s_tag_element, flags_low, 0x10);
 CHECK_OFFSET(s_tag_element, clearance_radius, 0x14);
+CHECK_OFFSET(s_tag_element, arrival_radius, 0x18);
 CHECK_OFFSET(s_tag_element, slowdown_radius, 0x1c);
 CHECK_OFFSET(s_tag_element, turn_radius, 0x20);
 CHECK_OFFSET(s_tag_element, minimum_tangent_distance, 0x24);
@@ -652,6 +653,31 @@ struct s_clump_member_iterator
 	long index;
 	long next_index;
 };
+
+struct s_clump;
+
+// A radius search walks one clump at a time, then tests its members individually.
+struct s_actor_point_request
+{
+	byte unknown00[0x10];
+	s_clump *clump;
+	s_record_pool *pool;
+	long iterator_index;
+	long datum_index;
+	long group_index;
+	s_clump_member_iterator actors;
+	short filter;
+	short team;
+	real radius;
+	real radius_squared;
+	long current_clump_index;
+	point3f point;
+	long result_index;
+	real squared_distance;
+};
+
+CHECK_SIZE(s_actor_point_request, 0x50);
+CHECK_OFFSET(s_actor_point_request, clump, 0x10);
 
 inline s_actor_view *clump_next_member(s_clump_member_iterator *iterator)
 {

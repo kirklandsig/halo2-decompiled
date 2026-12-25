@@ -4,6 +4,10 @@
    after the other, until one tells them apart. */
 
 #include "base_definitions.h"
+#include "array_sort.h"
+#include "game_loop.h"
+#include "player_datum.h"
+#include "game_variant_validation.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
@@ -13,36 +17,42 @@
 #include "game_engine_respawn_rules.h"
 #include "game_engine_state_queries.h"
 
-/* The scores of the match. In a player's values, 2 is the score of the round, 3 the score of the rounds
-   before, 4 the kills, 5 the deaths, 8 the assists and 9 the rounds won. In a team's values the same are 0,
-   1, 2, 3, 6 and 7. */
-struct s_score_player_entry
+enum e_rank_criterion
 {
-	short values[14];
+	_rank_stayed_in_game = 0,
+	_rank_player_active = 1,
+	_rank_player_has_lives = 2,
+	_rank_player_has_team = 3,
+	_rank_player_wins = 4,
+	_rank_player_round_score = 5,
+	_rank_player_total_score = 6,
+	_rank_player_kills = 7,
+	_rank_player_deaths = 8,
+	_rank_player_assists = 9,
+	_rank_team_has_members = 10,
+	_rank_team_in_play = 11,
+	_rank_team_wins = 12,
+	_rank_team_round_score = 13,
+	_rank_team_total_score = 14,
+	_rank_team_kills = 15,
+	_rank_team_deaths = 16,
+	_rank_team_assists = 17,
+	_rank_team_index = 18,
+	_rank_end = 0xff
 };
 
-struct s_score_team_entry
+enum
 {
-	short values[9];
-};
-
-struct s_score_table
-{
-	s_score_player_entry players[16];
-	dword field_1c0;
-	s_score_team_entry teams[8];
-};
-
-/* The players and teams, each in the order of their standing, with their ranks. A rank is twice the number
-   of those ahead, plus 1 for a tie. */
-struct s_score_display
-{
-	long players[16];
-	short teams[8];
-	char player_ranks[16];
-	char team_ranks[8];
-	short player_count;
-	short team_count;
+	k_break_ties_bit = 4,
+	k_team_batch = 4,
+	k_rank_tie_flag = 1,
+	k_second_place_rank = 2,
+	_player_took_lead = 25,
+	_team_took_lead = 26,
+	_player_lost_lead = 27,
+	_team_lost_lead = 28,
+	_player_tied_lead = 29,
+	_team_tied_lead = 30
 };
 
 struct s_score_sort_context
@@ -55,51 +65,51 @@ PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = ((byte *)g_current_game)[0x184] & 1;
+		result = *(byte *)&g_current_game->rule_flags & k_variant_teams_flag;
 	return result;
 }
 
-// Positive puts the second team ahead, negative the first. Criterion 10 favors teams with players,
-// 11 those still in play. Criteria 12 to 17 favor more rounds won, higher round and total scores,
-// more kills, fewer deaths and more assists. With fallback, 18 breaks ties by lower team index.
+// A positive result puts the second team ahead. Only the display sort breaks ties by team index.
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	s_score_table *table = 0;
+	// Keep the byte base here and below. Taking the member address changes the generated team comparison.
+	s_statborg *table = 0;
 	if (engine)
-		table = (s_score_table *)((byte *)g_multiplayer_match_state + 0x304);
+		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
 	long result = 0;
 	if (first != NONE && second != NONE && score_has_teams() && first != second)
 	{
 		switch (criterion)
 		{
-		case 10:
+		case _rank_team_has_members:
 			result = (game_engine_team_has_players(second) ? 1L : 0L) - (game_engine_team_has_players(first) ? 1L : 0L);
 			break;
-		case 11:
+		case _rank_team_in_play:
 			result = (long)!game_engine_team_is_eliminated(second) - (long)!game_engine_team_is_eliminated(first);
 			break;
-		case 12:
-			result = table->teams[second].values[7] - table->teams[first].values[7];
+		case _rank_team_wins:
+			result = table->teams[second].rounds_won - table->teams[first].rounds_won;
 			break;
-		case 13:
-			result = table->teams[second].values[0] - table->teams[first].values[0];
+		case _rank_team_round_score:
+			result = table->teams[second].round_score - table->teams[first].round_score;
 			break;
-		case 14:
-			result = table->teams[second].values[1] - table->teams[first].values[1]
-				- table->teams[first].values[0] + table->teams[second].values[0];
+		case _rank_team_total_score:
+			// The running total omits the current round until it is banked.
+			result = table->teams[second].total_score - table->teams[first].total_score
+				- table->teams[first].round_score + table->teams[second].round_score;
 			break;
-		case 15:
-			result = table->teams[second].values[2] - table->teams[first].values[2];
+		case _rank_team_kills:
+			result = table->teams[second].kills - table->teams[first].kills;
 			break;
-		case 16:
-			result = table->teams[first].values[3] - table->teams[second].values[3];
+		case _rank_team_deaths:
+			result = table->teams[first].deaths - table->teams[second].deaths;
 			break;
-		case 17:
-			result = table->teams[second].values[6] - table->teams[first].values[6];
+		case _rank_team_assists:
+			result = table->teams[second].assists - table->teams[first].assists;
 			break;
-		case 18:
+		case _rank_team_index:
 			if (fallback)
 				result = first - second;
 			break;
@@ -108,12 +118,12 @@ long game_engine_compare_team_criterion(long first, long second, char criterion,
 	return result;
 }
 
-// Compares two teams by a list of criteria that ends with 0xff. Returns 0 for a tie.
+// Compares two teams until one criterion decides the order. Returns 0 for a tie.
 // @retail 0x23fba0
 long game_engine_compare_teams(const byte *criteria, long first, long second, bool fallback)
 {
 	long result = 0;
-	for (dword i = 0; criteria[i] != 0xff; i++)
+	for (dword i = 0; criteria[i] != _rank_end; i++)
 	{
 		result = game_engine_compare_team_criterion(first, second, criteria[i], fallback);
 		if (result)
@@ -130,95 +140,90 @@ bool __stdcall scoreboard_team_is_after(word first, word second, const void *con
 	return game_engine_compare_teams(sort->criteria, (short)first, (short)second, sort->fallback) > 0;
 }
 
-/* A player of g_player_records. Bit 0 of flags is set for an active player, bit 1 for one who has left. */
-struct s_score_player_view
-{
-	word identifier;
-	byte flags;
-	byte unknown03[0xc0 - 3];
-	char team;
-	byte unknownc1[0x21c - 0xc1];
-};
-
 /* Puts a player who has left behind one who has not. */
-PRIVATE inline long score_inactive_player_order(const s_score_player_view *first, const s_score_player_view *second)
+PRIVATE inline long score_inactive_player_order(const s_player_datum *first, const s_player_datum *second)
 {
-	return (long)!((dword)second->flags >> 1 & 1) - (long)!((dword)first->flags >> 1 & 1);
+	return (long)!((dword)second->flags >> k_player_has_left_bit & 1) - (long)!((dword)first->flags >> k_player_has_left_bit & 1);
 }
 
-PRIVATE inline s_score_player_view *score_player_at(long identifier)
+PRIVATE inline s_player_datum *score_player_at(long identifier)
 {
-	return (s_score_player_view *)g_player_records->data + (identifier & 0xffff);
+	return (s_player_datum *)g_player_records->data + (identifier & 0xffff);
 }
 
-// The sign is the same as for teams. Criterion 0 favors players who stayed in a game without teams.
-// Criteria 1 to 3 favor active players, those with lives left and those on a team. Criteria 4 to 9 favor
-// more rounds won, higher round and total scores, more kills, fewer deaths and more assists.
+// Compare the players themselves or the teams they represent, according to the current criterion.
 // @retail 0x23f760
 long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool fallback)
 {
-	s_score_table *table = 0;
+	s_statborg *table = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		table = (s_score_table *)((byte *)g_multiplayer_match_state + 0x304);
-	s_score_player_view *a = score_player_at(first);
-	s_score_player_view *b = score_player_at(second);
+		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
+	s_player_datum *first_player = score_player_at(first);
+	s_player_datum *second_player = score_player_at(second);
 	long result = 0;
 	switch (criterion)
 	{
-	case 0:
+	case _rank_stayed_in_game:
 		if (!game_engine_is_team_game())
-			result = score_inactive_player_order(a, b);
+			result = score_inactive_player_order(first_player, second_player);
 		break;
-	case 1:
+	case _rank_player_active:
 		{
-			long first_flag = (dword)a->flags & 1;
-			long second_flag = (dword)b->flags & 1;
-			result = second_flag - first_flag;
+			long first_active = (dword)first_player->flags & k_player_connected_flag;
+			long second_active = (dword)second_player->flags & k_player_connected_flag;
+			result = second_active - first_active;
 		}
 		break;
-	case 2:
+	case _rank_player_has_lives:
 		result = (long)!player_is_out_of_lives(second) - (long)!player_is_out_of_lives(first);
 		break;
-	case 3:
+	case _rank_player_has_team:
 		{
-			long second_valid = b->team != -1;
-			long first_valid = a->team != -1;
-			result = second_valid - first_valid;
+			long second_on_team = second_player->team != NONE;
+			long first_on_team = first_player->team != NONE;
+			result = second_on_team - first_on_team;
 		}
 		break;
-	case 4:
-		result = table->players[second & 0xffff].values[9] - table->players[first & 0xffff].values[9];
+	case _rank_player_wins:
+		result = table->players[second & 0xffff].rounds_won - table->players[first & 0xffff].rounds_won;
 		break;
-	case 5:
-		result = table->players[second & 0xffff].values[2] - table->players[first & 0xffff].values[2];
+	case _rank_player_round_score:
+		result = table->players[second & 0xffff].round_score - table->players[first & 0xffff].round_score;
 		break;
-	case 6:
-		result = table->players[second & 0xffff].values[3] - table->players[first & 0xffff].values[3]
-			- table->players[first & 0xffff].values[2] + table->players[second & 0xffff].values[2];
+	case _rank_player_total_score:
+		result = table->players[second & 0xffff].total_score - table->players[first & 0xffff].total_score
+			- table->players[first & 0xffff].round_score + table->players[second & 0xffff].round_score;
 		break;
-	case 7:
-		result = table->players[second & 0xffff].values[4] - table->players[first & 0xffff].values[4];
+	case _rank_player_kills:
+		result = table->players[second & 0xffff].kills - table->players[first & 0xffff].kills;
 		break;
-	case 8:
-		result = table->players[first & 0xffff].values[5] - table->players[second & 0xffff].values[5];
+	case _rank_player_deaths:
+		result = table->players[first & 0xffff].deaths - table->players[second & 0xffff].deaths;
 		break;
-	case 9:
-		result = table->players[second & 0xffff].values[8] - table->players[first & 0xffff].values[8];
+	case _rank_player_assists:
+		result = table->players[second & 0xffff].assists - table->players[first & 0xffff].assists;
 		break;
-	/* Criteria 10 to 18 compare the players' teams. */
-	case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
-		result = game_engine_compare_team_criterion(a->team, b->team, criterion, fallback);
+	case _rank_team_has_members:
+	case _rank_team_in_play:
+	case _rank_team_wins:
+	case _rank_team_round_score:
+	case _rank_team_total_score:
+	case _rank_team_kills:
+	case _rank_team_deaths:
+	case _rank_team_assists:
+	case _rank_team_index:
+		result = game_engine_compare_team_criterion(first_player->team, second_player->team, criterion, fallback);
 		break;
 	}
 	return result;
 }
 
-// Compares two players by a list of criteria that ends with 0xff. Returns 0 for a tie.
+// Compares two players until one criterion decides the order. Returns 0 for a tie.
 // @retail 0x23fb60
 long game_engine_compare_players(const byte *criteria, long first, long second, bool fallback)
 {
 	long result = 0;
-	for (dword i = 0; criteria[i] != 0xff; i++)
+	for (dword i = 0; criteria[i] != _rank_end; i++)
 	{
 		result = game_engine_compare_player_criterion(first, second, criteria[i], fallback);
 		if (result)
@@ -235,25 +240,41 @@ bool __stdcall scoreboard_player_is_after(long first, long second, const void *c
 	return game_engine_compare_players(sort->criteria, first, second, sort->fallback) > 0;
 }
 
-/* The lists of criteria: for the whole game, for the whole game with ties broken by kills, deaths and
-   assists, for the current round, and an empty one that makes all equal. */
-PRIVATE const byte g_game_engine_final_criteria_table[] = {0, 2, 3, 10, 12, 14, 18, 4, 6, 0xff};
-PRIVATE const byte g_game_engine_tiebreaker_criteria_table[] = {0, 2, 3, 10, 12, 14, 15, 16, 17, 18, 4, 6, 7, 8, 9, 0xff};
-PRIVATE const byte g_game_engine_round_ranking_criteria[] = {0, 2, 3, 10, 13, 18, 5, 0xff};
-PRIVATE const byte g_game_engine_empty_ranking_criteria[] = {0xff};
+// Compare in list order. Team criteria come before the individual scores within each team.
+PRIVATE const byte g_game_engine_final_criteria_table[] =
+{
+	_rank_stayed_in_game, _rank_player_has_lives, _rank_player_has_team, _rank_team_has_members,
+	_rank_team_wins, _rank_team_total_score, _rank_team_index, _rank_player_wins,
+	_rank_player_total_score, _rank_end
+};
+PRIVATE const byte g_game_engine_tiebreaker_criteria_table[] =
+{
+	_rank_stayed_in_game, _rank_player_has_lives, _rank_player_has_team, _rank_team_has_members,
+	_rank_team_wins, _rank_team_total_score, _rank_team_kills, _rank_team_deaths, _rank_team_assists,
+	_rank_team_index, _rank_player_wins, _rank_player_total_score, _rank_player_kills,
+	_rank_player_deaths, _rank_player_assists, _rank_end
+};
+PRIVATE const byte g_game_engine_round_ranking_criteria[] =
+{
+	_rank_stayed_in_game, _rank_player_has_lives, _rank_player_has_team, _rank_team_has_members,
+	_rank_team_round_score, _rank_team_index, _rank_player_round_score, _rank_end
+};
+PRIVATE const byte g_game_engine_empty_ranking_criteria[] =
+{
+	_rank_end
+};
 
-/* The criteria for a mode: 0 ranks by the current round, 1 by the whole game. Bit 4 of the options at 0x184
-   asks for ties to be broken. */
+// Only the final standings use the variant option to settle ties by kills, deaths and assists.
 PRIVATE inline const byte *score_criteria(long mode)
 {
 	const byte *criteria;
 	switch (mode)
 	{
-	case 0:
+	case _rank_current_round:
 		criteria = g_game_engine_round_ranking_criteria;
 		break;
-	case 1:
-		if ((bool)((g_current_game->rule_flags >> 4) & 1))
+	case _rank_whole_game:
+		if ((bool)((g_current_game->rule_flags >> k_break_ties_bit) & 1))
 			criteria = g_game_engine_tiebreaker_criteria_table;
 		else
 			criteria = g_game_engine_final_criteria_table;
@@ -284,7 +305,8 @@ long game_engine_get_team_rank(long team, long mode)
 				tied++;
 		}
 		i++;
-	} while (i < 8);
+	}
+	while (i < k_variant_team_limit);
 	return (tied > 0) + 2 * better;
 }
 
@@ -313,7 +335,7 @@ long scoreboard_get_team_rank(long mode, long team, const s_score_display *displ
 	return (tied > 0) + 2 * better;
 }
 
-// Returns the rank of a player among those in the display, in the same way.
+// The display is sorted, so stop at the first player this one beats.
 // @retail 0x23fc40
 long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
 {
@@ -327,7 +349,7 @@ long scoreboard_get_player_rank(long mode, long player, const s_score_display *d
 		{
 			long order = 0;
 			const byte *criterion = criteria;
-			while (*criterion != 0xff)
+			while (*criterion != _rank_end)
 			{
 				order = game_engine_compare_player_criterion(player, other, *criterion, false);
 				if (order)
@@ -345,30 +367,15 @@ long scoreboard_get_player_rank(long mode, long player, const s_score_display *d
 	return (tied > 0) + 2 * better;
 }
 
-/* The first used place in the pool from index on, or NONE. */
-PRIVATE inline long score_next_player(s_record_pool *data, long index)
+// Keep the pool slot as the cursor and combine it with the record salt for the player index.
+PRIVATE __forceinline byte *score_next_entry(s_record_pool *pool, long *cursor, long *player_index)
 {
-	if (index >= 0)
-	{
-		for (; index < data->high_water_index; index++)
-		{
-			if (data->bitmap[index >> 5] & (1 << (index & 0x1f)))
-				return index;
-		}
-	}
-	return NONE;
-}
-
-/* Moves the cursor to the next player and returns the record, or null after the last. datum gets the player
-   index. */
-PRIVATE __forceinline byte *score_next_entry(s_record_pool *data, long *cursor, long *datum)
-{
-	long i = score_next_player(data, *cursor + 1);
-	if (i == NONE)
+	long slot = data_next_absolute_index_inlined(pool, *cursor + 1);
+	if (slot == NONE)
 		return NULL;
-	byte *entry = data->data + data->size * i;
-	*cursor = i;
-	*datum = (*(short *)entry << 16) | i;
+	byte *entry = pool->data + pool->size * slot;
+	*cursor = slot;
+	*player_index = (*(short *)entry << 16) | slot;
 	return entry;
 }
 
@@ -380,13 +387,13 @@ long game_engine_get_player_rank(long player, long excluded_team, long mode)
 	long better = 0;
 	long tied = 0;
 	const byte *criteria = score_criteria(mode);
-	s_record_pool *data = g_player_records;
+	s_record_pool *pool = g_player_records;
 	long cursor = NONE;
 	long other;
 	byte *entry;
-	while ((entry = score_next_entry(data, &cursor, &other)) != NULL)
+	while ((entry = score_next_entry(pool, &cursor, &other)) != NULL)
 	{
-		if (player != other && ((s_score_player_view *)entry)->team != (short)excluded_team)
+		if (player != other && ((s_player_datum *)entry)->team != (short)excluded_team)
 		{
 			long order = game_engine_compare_players(criteria, player, other, false);
 			if (order > 0)
@@ -398,33 +405,30 @@ long game_engine_get_player_rank(long player, long excluded_team, long mode)
 	return (tied > 0) + 2 * better;
 }
 
-#include "array_sort.h"
-
 /* Whether a team has had a player in this match, also if all of them have left. */
 PRIVATE inline bool score_team_present(long team)
 {
 	bool result = false;
-	if (score_has_teams() && team >= 0 && team < 8)
+	if (score_has_teams() && team >= 0 && team < k_variant_team_limit)
 		result = (g_multiplayer_match_state->participating_teams & (1 << team)) != 0;
 	return result;
 }
 
-// Fills the display with all players and, in a game with teams, all teams that have had players, sorted and
-// with their ranks. For mode see score_criteria. fallback only affects the order, not the ranks. The loop
-// over the teams in steps of four is written this way to match the original's code.
+// Break ties for display order only. Tied players and teams still share a rank.
 // @retail 0x23f3e0
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
 {
 	const byte *criteria = score_criteria(mode);
-	s_record_pool *data = g_player_records;
+	s_record_pool *pool = g_player_records;
 	display->player_count = 0;
 	display->team_count = 0;
 	long cursor = NONE;
 	long player;
-	while (score_next_entry(data, &cursor, &player) != NULL)
+	while (score_next_entry(pool, &cursor, &player) != NULL)
 	{
 		display->players[display->player_count++] = player;
 	}
+	// Rank every player, including those who left.
 	s_score_sort_context player_context;
 	player_context.criteria = criteria;
 	player_context.fallback = fallback;
@@ -434,7 +438,8 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 		display->player_ranks[i] = (char)scoreboard_get_player_rank(mode, display->players[i], display);
 	if (score_has_teams())
 	{
-		for (long team = 0; team < 8; team += 4)
+		// Keep the four tests together so the compiler advances by a group of teams.
+		for (long team = 0; team < k_variant_team_limit; team += k_team_batch)
 		{
 			if (score_team_present(team))
 				display->teams[display->team_count++] = (short)team;
@@ -458,7 +463,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 PRIVATE inline char score_team_rank(const s_score_display *display, short identifier)
 {
 	long rank = NONE;
-	for (long i = 0; i < 8; i++)
+	for (long i = 0; i < k_variant_team_limit; i++)
 	{
 		if (identifier == display->teams[i])
 		{
@@ -473,7 +478,7 @@ PRIVATE inline char score_team_rank(const s_score_display *display, short identi
 PRIVATE inline char score_player_rank(const s_score_display *display, long identifier)
 {
 	long rank = NONE;
-	for (long i = 0; i < 16; i++)
+	for (long i = 0; i < k_variant_player_limit; i++)
 	{
 		if (identifier == display->players[i])
 		{
@@ -484,15 +489,14 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 	return (char)rank;
 }
 
-// Subtype 25 announces a new sole leader, 27 a leader falling below first and 29 a player moving up
-// into a tie for first. Add 1 for teams. Oddball, King of the Hill and Territories (3, 4 and 8) skip
-// tie announcements. A missing rank (NONE) in either display suppresses the event.
+// Compare the two sets of leaders. A missing rank in either set suppresses the announcement.
 // @retail 0x23fdd0
 void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
 {
 	bool teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+	// Existing leaders can fall behind or take sole possession of first place.
 	long previous_count = teams ? previous->team_count : previous->player_count;
 	for (long i = 0; i < previous_count; i++)
 	{
@@ -504,24 +508,24 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 			current_rank = score_team_rank(current, previous->teams[i]);
 		else
 			current_rank = score_player_rank(current, previous->players[i]);
-		bool previous_tied = (previous_rank & 1) != 0;
+		bool previous_tied = (previous_rank & k_rank_tie_flag) != 0;
 		long event_code = NONE;
-		if (current_rank != -1)
+		if (current_rank != NONE)
 		{
-			bool current_top = current_rank < 2;
-			bool current_tied = current_top && current_rank == 1;
+			bool current_top = current_rank < k_second_place_rank;
+			bool current_tied = current_top && current_rank == k_rank_tie_flag;
 			if (current_top)
 			{
 				if (previous_tied && !current_tied)
-					event_code = 25 + (teams != false);
+					event_code = teams ? _team_took_lead : _player_took_lead;
 			}
 			else
-				event_code = 27 + (teams != false);
+				event_code = teams ? _team_lost_lead : _player_lost_lead;
 		}
 		if (event_code != NONE)
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, 0, event_code);
+			game_engine_event_initialize_inline(&event, _match_event_group, event_code);
 			if (teams)
 				event.cause_team = previous->teams[i];
 			else
@@ -529,11 +533,13 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 			game_engine_event_send_inline(&event);
 		}
 	}
+
+	// Announce newcomers to first place. The time-based modes skip ties.
 	long current_count = teams ? current->team_count : current->player_count;
 	for (long j = 0; j < current_count; j++)
 	{
 		long current_rank = teams ? current->team_ranks[j] : current->player_ranks[j];
-		if (current_rank >= 2)
+		if (current_rank >= k_second_place_rank)
 			break;
 		char previous_rank;
 		if (teams)
@@ -541,21 +547,21 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		else
 			previous_rank = score_player_rank(previous, current->players[j]);
 		long event_code = NONE;
-		if (previous_rank != -1 && previous_rank >= 2)
+		if (previous_rank != NONE && previous_rank >= k_second_place_rank)
 		{
-			if (current_rank == 1)
+			if (current_rank == k_rank_tie_flag)
 			{
 				long mode = g_current_game->engine_index;
-				if (mode != 3 && mode != 4 && mode != 8)
-					event_code = 29 + (teams != false);
+				if (mode != _match_engine_oddball && mode != _match_engine_king_of_the_hill && mode != _match_engine_territories)
+					event_code = teams ? _team_tied_lead : _player_tied_lead;
 			}
 			else
-				event_code = 25 + (teams != false);
+				event_code = teams ? _team_took_lead : _player_took_lead;
 		}
 		if (event_code != NONE)
 		{
 			s_event event;
-			game_engine_event_initialize_inline(&event, 0, event_code);
+			game_engine_event_initialize_inline(&event, _match_event_group, event_code);
 			if (teams)
 				event.cause_team = current->teams[j];
 			else
@@ -565,20 +571,19 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 	}
 }
 
-// While a round is played, makes new standings if a score has changed (bit 5 of the first flags of the
-// match), sends the events for a new leader and keeps the standings at 0x74 of the match for the next
-// comparison.
+// Announce a change of leader once, then save the new order for the next score change.
 // @retail 0x23f6e0
 void game_engine_refresh_round_leaders()
 {
 	s_score_display display;
-	s_multiplayer_match_state *globals = g_multiplayer_match_state;
-	if (g_game_engine_table[globals->engine_index] && globals->round_state == 1 &&
-		(g_current_game->simulation_mode == 4 || globals->requested_round_state == 1) && (*(dword *)globals & 0x20))
+	s_game_engine_globals *globals = game_engine_multiplayer_state();
+	if (g_game_engine_table[globals->engine_index] && globals->round_state == _match_round_active &&
+		(g_current_game->simulation_mode == _simulation_distributed_client || globals->requested_round_state == _match_round_active) &&
+		(globals->flags & k_scores_changed))
 	{
-		game_engine_build_standings(&display, 0, false);
-		game_engine_send_lead_events((s_score_display *)((byte *)g_multiplayer_match_state + 0x74), &display);
-		memcpy((byte *)g_multiplayer_match_state + 0x74, &display, sizeof(display));
-		*(dword *)g_multiplayer_match_state &= ~0x20;
+		game_engine_build_standings(&display, _rank_current_round, false);
+		game_engine_send_lead_events(&game_engine_multiplayer_state()->previous_standings, &display);
+		memcpy(&game_engine_multiplayer_state()->previous_standings, &display, sizeof(display));
+		game_engine_multiplayer_state()->flags &= ~k_scores_changed;
 	}
 }

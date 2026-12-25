@@ -58,7 +58,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         ("offsetof(s_current_game, mode_setting)", VARIANT_AT + FIELDS[0x28][1]),
         ("offsetof(s_game_engine_globals, round_state)", ROUND_STATE),
         ("offsetof(s_game_engine_globals, current_round_index)", ROUND_NUMBER),
-        ("offsetof(s_engine_round_clock, start_time)", ROUND_BEGAN),
+        ("offsetof(s_game_engine_globals, round_start_time)", ROUND_BEGAN),
         ("offsetof(s_game_engine_globals, round_time)", CLOCK),
         ("offsetof(s_game_engine_globals, requested_round_state)", GOING),
         ("offsetof(s_game_engine_globals, engine_index) + 4", THINGS),
@@ -292,12 +292,25 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
     for at, seat in ((0x248, "driver_index"), (0x24c, "gunner_index")):
         assert re.search(r"if \((\*\(long \*\)\(\w+ \+ 0x%x\)|\w+->%s) == actor->unit_index\)" % (at, seat), crew), seat
     code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
+    for record, field, offset in (("s_map_item_constants", "vehicle_protection_radius", NEAR_BY),
+                                  ("s_multiplayer_globals_data", "constants", NEAR_RULES),
+                                  ("s_scenario_netgame_equipment", "abandonment_seconds", PLACE_LEFT),
+                                  ("s_scenario_netgame_equipment", "respawn_condition", PLACE_LEFT + 2),
+                                  ("s_scenario_netgame_equipment", "position", PLACE_AT)):
+        assert "CHECK_OFFSET(%s, %s, 0x%x);" % (record, field, offset) in code, field
+    for words in ("#define k_vehicle_abandonment_distance_squared 100.0f",
+                  "#define k_item_moved_distance_squared 1.0f",
+                  "k_placement_destroy_previous = 2,", "_respawn_half_time = 2,"):
+        assert words in code, words
     code = code[code.index("void __stdcall game_engine_update_map_items("):]
-    for words in ("distance_squared > 100.0f", "distance_squared > 1.0f", "*(real *)(preset + 0x%x)" % NEAR_BY,
-                  "+ 0x%x);" % NEAR_RULES, "abandoned_time > *(short *)(placement + 0x%x)" % PLACE_LEFT,
-                  "switch (*(short *)(placement + 0x%x))" % (PLACE_LEFT + 2),
-                  "(point3f *)(placement + 0x%x)" % PLACE_AT, "(placement[0] & 2)", "case 2: delay >>= 1;"):
-        assert words in code[:7000], words
+    body = " ".join(code[:code.index("\n}")].split())
+    for words in ("distance_squared > k_vehicle_abandonment_distance_squared",
+                  "distance_squared > k_item_moved_distance_squared",
+                  "constants->vehicle_protection_radius", "globals_tag->data->constants",
+                  "abandoned_time > placement->abandonment_seconds", "switch (placement->respawn_condition)",
+                  "&placement->position", "(placement->flags & k_placement_destroy_previous)",
+                  "case _respawn_half_time: delay >>= 1;"):
+        assert words in body, words
 
 
 @check
@@ -306,13 +319,18 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     one more follows; and the results' places are those of the source's lists of criteria, with setting 0xc and
     without."""
     code = read_file(os.path.join(ROOT, "src", "game_engine_standings.cpp"))
-    lists = [[int(x, 0) for x in re.search(r"const byte %s\[\] = \{([^}]*)\}" % name, code).group(1).split(",")][:-1]
-             for name in ("g_game_engine_final_criteria_table", "g_game_engine_tiebreaker_criteria_table")]
+    criteria = {name: int(number, 0) for name, number in re.findall(r"(_rank_\w+) = (0x[\da-f]+|\d+)", code)}
+    lists = []
+    for name in ("g_game_engine_final_criteria_table", "g_game_engine_tiebreaker_criteria_table"):
+        names = re.search(r"const byte %s\[\] =\s*\{([^}]*)\}" % name, code).group(1).split(",")
+        lists.append([criteria[x.strip()] for x in names])
+        assert lists[-1].pop() == 0xff
     # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
+    assert lists[0] == [0, 2, 3, 10, 12, 14, 18, 4, 6]
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
     assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % SCORE_TABLE in read_file(
             os.path.join(ROOT, "include", "globals.h"))
-    assert (SCORES - SCORE_TABLE, SCORES + WINS - SCORE_TABLE) == (2 * 2, 9 * 2)      # (the criteria's words 2 and 9)
+    assert (SCORES - SCORE_TABLE, SCORES + WINS - SCORE_TABLE) == (2 * 2, 9 * 2)      # (words 2 and 9 of a row)
     even, dead = [0] * SCORE_WORDS, [0] * SCORE_WORDS
     dead[5] = 1
     assert standings([even, dead], 0) == [0, 0] and standings([even, dead], 1) == [0, 1]
@@ -383,7 +401,10 @@ def a_guests_game_ends_by_what_a_guest_keeps():
     for the first only where the copy is no guest): on a guest the end, the clock and a wait are read from what the game
     sends it."""
     source = " ".join(open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"), errors="replace").read().split())
-    assert "if (first_mode == %d || globals->requested_round_state == 1)" % GUEST in source
+    assert "_simulation_distributed_client = %d," % GUEST in read_file(os.path.join(ROOT, "include", "game_loop.h"))
+    assert "_match_round_active = 1," in read_file(os.path.join(ROOT, "include", "game_engine_shared_rules.h"))
+    assert ("if (first_mode == _simulation_distributed_client || "
+            "globals->requested_round_state == _match_round_active)" in source)
     for guest in (False, True):
         game = PlayedGame(2, {0x2: 1}, guest=guest)
         game.run(8)
@@ -551,7 +572,7 @@ def who_may_come_back_and_when_is_held_to_the_variant():
             assert together(way, {0x19: other})[1] == ["respawn time"], (way, other)
 
     code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")).split())
-    assert "else if (!(flags & 0x4000) && !player_is_out_of_lives(player_index)) result = true;" in code
+    assert "else if (!(flags & k_player_respawn_hold_flag) && !player_is_out_of_lives(player_index)) result = true;" in code
     assert ("if (game_engine_player_is_in_play(player_index) && game_engine_is_round_active()) "
             "{ if (player->respawn_ticks > 0)") in code
     alone, sides = (0, 1, 2, 3), (0, 0, 0, 1)

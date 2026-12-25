@@ -333,7 +333,7 @@ def session_player_records_in_the_consoles_layout():
     engine = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
     body = engine[engine.index("void game_engine_count_teams_still_in_play("):]
     body = body[:body.index("\n}")]
-    assert re.search(r"if \(!\(field_c_2 & bit\)\)\s*\{\s*field_c_2 \|= bit;\s*active_counted\+\+;", body), body
+    assert re.search(r"if \(!\(active_teams & bit\)\)\s*\{\s*active_teams \|= bit;\s*active_counted\+\+;", body), body
     body = engine[engine.index("bool game_engine_find_last_side_in_play("):]
     body = body[:body.index("\n}")]
     assert "result = active_count < 2;" in body, body

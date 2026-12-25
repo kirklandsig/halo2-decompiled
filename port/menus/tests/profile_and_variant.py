@@ -229,7 +229,7 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
     in that range."""
     text = read_file(os.path.join(ROOT, "src", "game_variant_validation.cpp"))
     constants = text + "".join(read_file(os.path.join(ROOT, "include", header)) for header in (
-        "saved_game_variant_types.h", "game_variant_validation.h"))
+        "saved_game_variant_types.h", "game_variant_validation.h", "globals.h"))
     bounds = dict(re.findall(r"\b(_match_engine_\w+|k_variant_\w+)\s*=\s*(0x[0-9a-f]+|\d+)\b", constants))
     number = lambda word: int(bounds.get(word, word), 0)
     body = text[text.index("\nbool game_variant_validate_or_reset("):]

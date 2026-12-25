@@ -25228,6 +25228,11 @@ field	s_mp_globals.scores	score_view
 field	s_mp_globals.current_round	current_round_index
 field	s_game_engine_globals.team_flags	selectable_teams
 field	s_game_engine_globals.team_mask	participating_teams
+field	s_engine_border_state.has_score_column	has_rounds_column
+field	s_engine_border_state.has_time_column	has_score_column
+field	s_local_engine_state.scoreboard_state	round_end_updates
+field	s_local_engine_state.scoreboard_state+4	scoreboard_scroll
+field	s_game_engine_globals.unknownf5	geometry_wait_ticks
 field	s_player_info.b0	has_death_marker
 field	s_player_info.v	death_position
 field	s_z_copy_state.forward	up
@@ -28309,3 +28314,13 @@ identifier	s_cached_location_entry	s_saved_game_builtin_file
 field	s_cached_location_table.entries	builtin_files
 field	s_font_character_header.bearings	bearing_x
 field	s_storage_request.unknown114	data
+field	s_tag_element.unknown18	arrival_radius
+field	s_ai_globals.unknown368	sight_check_cursor
+field	s_ai_globals_definition.unknown98	jump_heights
+field	s_actor_view.unknown00d	pending_deletion
+field	s_actor_view.unknown820	primary_weapon_trigger
+field	s_actor_point_request.type	filter
+field	s_actor_point_request.mode	team
+field	s_actor_point_request.index	current_clump_index
+field	s_actor_point_request.actor_index	actors.index
+field	s_actor_point_request.next_actor_index	actors.next_index

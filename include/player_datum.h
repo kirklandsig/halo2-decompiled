@@ -37,13 +37,20 @@ CHECK_SIZE(u_player_emblem, 4);
 // Masks for callers that read the low byte of the player flags.
 enum
 {
-	k_player_has_left_flag = 2,
+	k_player_has_left_bit = 1,
+	k_player_has_left_flag = 1 << k_player_has_left_bit,
 	k_player_initial_spawn_flag = 8
 };
 
 /* A player record (0x21c bytes). */
 struct s_player_datum
 {
+	enum
+	{
+		k_name_capacity = 32,
+		k_appearance_size = 0x10
+	};
+
 	short identifier;
 	union
 	{
@@ -95,6 +102,13 @@ struct s_player_datum
 		s_player_settings_block settings;
 		struct
 		{
+			word name[k_name_capacity];
+			byte appearance[k_appearance_size];
+			byte unknown94[0xc4 - 0x94];
+			bool active;
+		};
+		struct
+		{
 			byte unknown44[0xc0 - 0x44];
 			union { char team; signed char signed_team; byte team_byte; };
 			char handicap;
@@ -124,12 +138,18 @@ struct s_player_datum
 	long spawn_protection_ticks;
 	long effect_timers;
 	real speed_scale;
-	long unknown1a0;
+	union
+	{
+		long unknown1a0;
+		long name_target_index;  // The old name fades out before the new target takes its place.
+	};
 	short unknown1a4;
 	byte unknown1a6;
 	byte unknown1a7;
 	char alive_ticks;
-	byte unknown1a9[7];
+	byte unknown1a9;
+	short name_opacity;     // 0 to 256
+	byte unknown1ac[4];
 	long betrayer_player_index;
 	byte unknown1b4[0x1c4 - 0x1b4];
 	short unknown1c4;
@@ -160,6 +180,9 @@ CHECK_OFFSET(s_player_datum, signed_secondary_melee_ticks, 0x40);
 CHECK_OFFSET(s_player_datum, melee_ticks_byte, 0x3f);
 CHECK_OFFSET(s_player_datum, secondary_melee_ticks_byte, 0x40);
 CHECK_OFFSET(s_player_datum, settings, 0x44);
+CHECK_OFFSET(s_player_datum, name, 0x44);
+CHECK_OFFSET(s_player_datum, appearance, 0x84);
+CHECK_OFFSET(s_player_datum, active, 0xc4);
 CHECK_OFFSET(s_player_datum, emblem.bits, 0x89);
 CHECK_OFFSET(s_player_datum, emblem.value, 0x89);
 CHECK_OFFSET(s_player_datum, team, 0xc0);
@@ -182,6 +205,8 @@ CHECK_OFFSET(s_player_datum, betrayal_prompt_start_time, 0x190);
 CHECK_OFFSET(s_player_datum, spawn_protection_ticks, 0x194);
 CHECK_OFFSET(s_player_datum, speed_scale, 0x19c);
 CHECK_OFFSET(s_player_datum, unknown1a0, 0x1a0);
+CHECK_OFFSET(s_player_datum, name_target_index, 0x1a0);
+CHECK_OFFSET(s_player_datum, name_opacity, 0x1aa);
 CHECK_OFFSET(s_player_datum, unknown1a4, 0x1a4);
 CHECK_OFFSET(s_player_datum, unknown1a7, 0x1a7);
 CHECK_OFFSET(s_player_datum, alive_ticks, 0x1a8);
