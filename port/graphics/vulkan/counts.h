@@ -38,9 +38,18 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 {
 	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
 	unsigned marked = 0;
-	int i;
+	size_t from, to;
+	int inside, i;
 	pthread_mutex_lock(&port_vulkan_lock);
+	/* no compared texture in any page asked (compared_pages.h): none to mark */
+	inside = port_vk_video_part(low, high, &from, &to);
+	if (inside && port_vk_busy_pages() && !port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, 0))
+	{
+		pthread_mutex_unlock(&port_vulkan_lock);
+		return 0;
+	}
 	if (port_vulkan_state > 0)
+	{
 		for (i = 0; i < port_vk_texture_top; i++)
 		{
 			struct port_vulkan_texture *texture = &port_vk_textures[i];
@@ -54,6 +63,10 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 				marked++;
 			}
 		}
+		/* every compared texture of a page wholly asked about is marked now */
+		if (from < to)
+			port_vk_pages((from + PORT_VK_PAGE - 1) / PORT_VK_PAGE, to / PORT_VK_PAGE, 2);
+	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return marked;
 }
