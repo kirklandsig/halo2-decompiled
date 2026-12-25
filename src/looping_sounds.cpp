@@ -713,16 +713,6 @@ struct s_looping_source_flags
 	word unknown : 8;
 };
 
-struct s_looping_source_tail
-{
-	long unknown30;
-	real minimum_distance;
-	real maximum_distance;
-	short inner_cone_angle;
-	short outer_cone_angle;
-	long outer_cone_gain;
-};
-
 struct s_looping_spatialization
 {
 	dword flags;
@@ -824,8 +814,8 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 				((s_looping_source_flags *)source)->overrides_minimum_distance = true;
 			else
 				((s_looping_source_flags *)source)->overrides_minimum_distance = false;
-			s_looping_source_tail const *input = (s_looping_source_tail const *)sound->source.spatial_overrides;
-			s_looping_source_tail *output = (s_looping_source_tail *)source->spatial_overrides;
+			s_looping_source_tail const *input = &sound->source.spatial_overrides;
+			s_looping_source_tail *output = &source->spatial_overrides;
 			output->minimum_distance = input->minimum_distance;
 			if (TEST_FIELD_BIT(((s_looping_source_flags *)&sound->source)->overrides_maximum_distance))
 				((s_looping_source_flags *)source)->overrides_maximum_distance = true;
@@ -846,7 +836,7 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 				((s_looping_source_flags *)source)->overrides_outer_cone_gain = true;
 			else
 				((s_looping_source_flags *)source)->overrides_outer_cone_gain = false;
-			output->outer_cone_gain = input->outer_cone_gain;
+			output->outer_cone_gain_bits = input->outer_cone_gain_bits;
 		}
 		else
 		{
@@ -1292,7 +1282,8 @@ struct s_looping_voice_view
 	long sound_index;
 	byte unknown04[8];
 	short channel_index;
-	byte unknown0e[0x24 - 0xe];
+	short buffer_index;
+	byte unknown10[0x24 - 0x10];
 };
 
 __declspec(noinline) void __stdcall sound_playback_stop(long datum, long count);
@@ -1514,7 +1505,9 @@ void looping_sounds_update(bool update)
    state. The two parts are cleared separately to match the original's code. */
 struct s_looping_effect_playback
 {
-	byte data[0x420];
+	dword seed;
+	real scale;
+	byte unknown08[0x420 - 8];
 };
 
 #include "sound_effect_impulses.h"
@@ -1523,7 +1516,8 @@ struct s_looping_channel_effects
 {
 	dword flags;
 	short effect;
-	byte unknown06[0x18 - 6];
+	byte unknown06[2];
+	long speaker_gains[4];
 	s_looping_effect_playback playback;
 	s_looping_impulse_parameters impulse;
 };
@@ -1536,7 +1530,15 @@ struct s_looping_channel_properties
 		long format;
 		real pitch;
 		long gain_bits;
-		byte unknown10[0x2c - 0x10];
+		short sound_class;
+		short mixbin;
+		long level_offset;
+		long nonspatial_gain;
+		long left_gain;
+		long right_gain;
+		short buffer_index;
+		byte unknown26[2];
+		long voice_gain;
 		long controller_index;
 	};
 	s_looping_channel_effects effects;
@@ -1544,10 +1546,32 @@ struct s_looping_channel_properties
 
 struct s_looping_channel_spatialization
 {
-	byte unknown00[0x14];
+	dword output_flags;
+	long voice_gain;
+	long nonspatial_gain;
+	long left_gain;
+	long right_gain;
 	real doppler_scale;
-	byte unknown18[0x38 - 0x18];
+	real position_gain;
+	vector3f relative_position;
+	long speaker_gains[4];
 };
+
+CHECK_SIZE(s_looping_voice_view, 0x24);
+CHECK_OFFSET(s_looping_voice_view, buffer_index, 0xe);
+CHECK_SIZE(s_looping_channel_properties, 0x478);
+CHECK_OFFSET(s_looping_channel_properties, sound_class, 0x10);
+CHECK_OFFSET(s_looping_channel_properties, buffer_index, 0x24);
+CHECK_OFFSET(s_looping_channel_properties, voice_gain, 0x28);
+CHECK_OFFSET(s_looping_channel_properties, effects, 0x30);
+CHECK_OFFSET(s_looping_channel_effects, speaker_gains, 8);
+CHECK_OFFSET(s_looping_channel_effects, playback, 0x18);
+CHECK_SIZE(s_looping_effect_playback, 0x420);
+CHECK_OFFSET(s_looping_effect_playback, scale, 4);
+CHECK_SIZE(s_looping_channel_spatialization, 0x38);
+CHECK_OFFSET(s_looping_channel_spatialization, position_gain, 0x18);
+CHECK_OFFSET(s_looping_channel_spatialization, relative_position, 0x1c);
+CHECK_OFFSET(s_looping_channel_spatialization, speaker_gains, 0x28);
 
 struct s_effect_inputs
 {
@@ -1588,13 +1612,13 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	byte const *spatial = (byte const *)spatialization;
 	properties->format = (char)definition->sample_rate_index;
 	*(short *)(output + 0x10) = definition->sound_class_index;
-	*(short *)(output + 0x12) = sound->mixbin;
-	*(short *)(output + 0x24) = *(short *)((byte *)voice + 0xe);
-	*(long *)(output + 0x14) = *(long *)((byte *)sound_class_definition_get(definition->sound_class_index) + 0x10);
-	*(long *)(output + 0x18) = *(long const *)(spatial + 8);
-	*(long *)(output + 0x28) = *(long const *)(spatial + 4);
-	*(long *)(output + 0x1c) = *(long const *)(spatial + 0xc);
-	*(long *)(output + 0x20) = *(long const *)(spatial + 0x10);
+	properties->mixbin = sound->mixbin;
+	properties->buffer_index = voice->buffer_index;
+	properties->level_offset = sound_class_definition_get(definition->sound_class_index)->base_reverb_gain_bits;
+	properties->nonspatial_gain = spatialization->nonspatial_gain;
+	properties->voice_gain = spatialization->voice_gain;
+	properties->left_gain = spatialization->left_gain;
+	properties->right_gain = spatialization->right_gain;
 	bool flag = (bool)(((byte)sound->sound_flags >> 3) & 1);
 	if (TEST_FIELD_BIT(sound_class->uses_equal_front_levels)) properties->effects.flags |= 2;
 	else properties->effects.flags &= ~2;
@@ -1608,25 +1632,25 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	if (*spatial & 0x10)
 	{
 		properties->effects.flags |= 0x20;
-		memcpy(output + 0x38, spatial + 0x28, 0x10);
+		memcpy(properties->effects.speaker_gains, spatialization->speaker_gains, 0x10);
 	}
-	if (*(short *)(output + 0x12) != NONE)
+	if (properties->mixbin != NONE)
 		properties->effects.flags |= 1;
 	s_effect_inputs inputs;
 	inputs.values[0] = 0.0f;
 	inputs.values[1] = (real)((((s_looping_sound_system *)g_sound_system_globals)->time - sound->start_time) / 1000);
-	inputs.values[2] = *(real *)((byte *)sound + 0x1c);
-	inputs.values[3] = *(real const *)(spatial + 0x18);
-	inputs.direction = *(vector3f const *)(spatial + 0x1c);
+	inputs.values[2] = sound->location.scale;
+	inputs.values[3] = spatialization->position_gain;
+	inputs.direction = spatialization->relative_position;
 	sound_playback_build_effects(definition_index, *(long *)sound->platform_playback, &inputs, (s_sound_playback_effects *)&properties->effects.playback);
 	sound_effect_get_impulse_parameters(definition_index, *(long *)sound->platform_playback, &properties->effects.impulse);
-	*(dword *)(output + 0x48) = sound->seed;
+	properties->effects.playback.seed = sound->seed;
 	real scale;
 	if (*((byte *)sound + 0x19) & 1)
-		scale = (real)(sqrt(1.0f - *(real const *)(spatial + 0x18)) * *(real *)((byte *)sound + 0x1c));
+		scale = (real)(sqrt(1.0f - spatialization->position_gain) * sound->location.scale);
 	else
-		scale = *(real *)((byte *)sound + 0x1c);
-	*(real *)(output + 0x4c) = scale;
+		scale = sound->location.scale;
+	properties->effects.playback.scale = scale;
 }
 
 struct s_looping_driver_channel
@@ -1672,7 +1696,6 @@ static __forceinline s_looping_permutation *track_sound_permutation(s_looping_tr
 	return &((s_looping_permutation *)g_sound_globals_definition->chances)[track_sound_pitch_range(playing)->first_index + playing->permutation_index];
 }
 
-struct s_unknown_5c;
 struct s_sound_permutation;
 struct s_permutation_group;
 struct s_bink_sound_settings;
@@ -1712,7 +1735,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 	if (playing->sound_flags & 2)
 	{
 		// Sounds in a group share the Doppler shift for this listener.
-		byte const *sound_class = (byte const *)sound_class_by_index((char)playback->class_and_format[0]);
+		s_sound_class_settings const *sound_class = sound_class_by_index((char)playback->class_and_format[0]);
 		real doppler;
 		if (sound->controller_index != NONE)
 		{
@@ -1721,7 +1744,7 @@ void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_sp
 		}
 		else
 			doppler = sound_listener_get_doppler_pitch(playing->listener_index, &playing->location.spatial);
-		properties.pitch += *(real const *)(sound_class + 0x48) * spatialization->doppler_scale * doppler;
+		properties.pitch += sound_class->doppler_scale * spatialization->doppler_scale * doppler;
 	}
 	sound_voice_build_channel_properties(voice_index, playing, spatialization, &properties);
 	if (!TEST_FIELD_BIT(playing->channel_initialized))
@@ -1911,13 +1934,13 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 						for (short i = 0; i < 4; i++)
 							sound->speaker_gains[i] = 0.0f;
 					}
-					real maximum = TEST_FIELD_BIT(sound->source.override_maximum_distance) ? ((s_looping_source_tail *)sound->source.spatial_overrides)->maximum_distance :
+					real maximum = TEST_FIELD_BIT(sound->source.override_maximum_distance) ? sound->source.spatial_overrides.maximum_distance :
 						definition->maximum_distance;
 					real distance;
 					long listener_index = sound_source_find_listener(&sound->source, maximum, &distance);
 					if (listener_index != NONE)
 					{
-						real minimum = TEST_FIELD_BIT(sound->source.override_minimum_distance) ? ((s_looping_source_tail *)sound->source.spatial_overrides)->minimum_distance :
+						real minimum = TEST_FIELD_BIT(sound->source.override_minimum_distance) ? sound->source.spatial_overrides.minimum_distance :
 							definition->minimum_distance;
 						if (!(minimum > 0.001f))
 							minimum = 0.001f;
@@ -2116,7 +2139,7 @@ bool looping_sound_start_or_continue(long definition_index, dword sound_flags, l
 					}
 					s_sound_source_location *loop_source = &sound->source;
 					if (sound->playing_sound_count == 0 && sound_source_find_listener(loop_source, TEST_FIELD_BIT(loop_source->override_maximum_distance) ?
-							((s_looping_source_tail *)loop_source->spatial_overrides)->maximum_distance :
+							loop_source->spatial_overrides.maximum_distance :
 							((looping_sound_definition *)g_tag_instances[sound->definition_index & 0xffff].bytes)->maximum_distance, NULL) == NONE)
 						looping_sound_remove_datum(looping_sound_index);
 					else

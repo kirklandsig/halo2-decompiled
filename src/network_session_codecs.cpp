@@ -561,11 +561,6 @@ bool matchmaking_session_decode_buffer(const byte *data, long size, s_session_de
 	return result;
 }
 
-struct s_message_identity
-{
-	dword words[3];
-};
-
 struct s_message_player_identity
 {
 	s_message_identity identity;
@@ -917,19 +912,6 @@ struct s_ratings_summary
 	long player_count;
 	s_message_identity players[16];
 	long hopper_levels[16], hopper_ratings[16], machine_indices[16];
-};
-/* Each party has a machine index in the summary. The two masks advertise sizes that can
-   join the session and sizes that can form a team of their own. */
-struct s_matchmaking_ratings
-{
-	long average, maximum, minimum, player_count, rated_count;
-	s_message_identity identities[16];
-	long hopper_levels[16], hopper_ratings[16], adjusted_levels[16], machine_indices[16];
-	long group_count;
-	long rated_counts[16], total_counts[16], averages[16];
-	s_message_identity group_identities[16];
-	long imbalance;
-	dword add_mask, group_mask;
 };
 
 static inline long ratings_party_spread(s_matchmaking_hopper *variant)

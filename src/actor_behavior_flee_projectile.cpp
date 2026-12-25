@@ -575,8 +575,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 									? event_distance * 1.33f > forward_distance : 0.4f > forward_distance)
 								{
 									s_unit_request request;
-									*(short *)request.arguments = smash_side;
-									*(long *)(request.arguments + 4) = actor->blocking_object_index;
+									request.obstacle.mode = smash_side;
+									request.obstacle.target_index = actor->blocking_object_index;
 									request.type = 0x29;
 									unit_request_dispatch(actor->unit_index, &request);
 								}

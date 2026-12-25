@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
 // Puts the bodies, joints and query volumes of an object's physics component into the physics world.
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
+#include "physics_model_blocks.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "havok_object_base.h"
@@ -77,17 +79,16 @@ void havok_component_add_to_world(s_havok_component *component)
   {
    byte *model_object = (byte *)havok_object_get(component->object_index);
    s_object_definition *object_definition = (s_object_definition *)g_tag_instances[*(long *)model_object & 0xffff].bytes;
-   byte *model = g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
-   byte *physics_model = g_tag_instances[*(long *)(model + 0x24) & 0xffff].bytes;
-   if (*(real *)(physics_model + 8) != 1.0f || *(real *)(physics_model + 0xc) != 1.0f)
+   s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
+   s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
+   if (*(real *)((byte *)physics_model + 8) != 1.0f || physics_model->relaxed_sleep_scale != 1.0f)
    {
     s_havok_deactivation_settings sleep_limits;
     deactivator->export_description(&sleep_limits);
-    // The model scales both distance and angle limits for the strict (+8) and relaxed (+0xc) sleep tests.
-    sleep_limits.strict_distance_limit *= *(real *)(physics_model + 8);
-    sleep_limits.strict_angle_limit *= *(real *)(physics_model + 8);
-    sleep_limits.relaxed_distance_limit *= *(real *)(physics_model + 0xc);
-    sleep_limits.relaxed_angle_limit *= *(real *)(physics_model + 0xc);
+    sleep_limits.strict_distance_limit *= physics_model->strict_sleep_scale;
+    sleep_limits.strict_angle_limit *= physics_model->strict_sleep_scale;
+    sleep_limits.relaxed_distance_limit *= *(real *)((byte *)physics_model + 0xc);
+    sleep_limits.relaxed_angle_limit *= *(real *)((byte *)physics_model + 0xc);
     deactivator->import_description(&sleep_limits);
    }
   }

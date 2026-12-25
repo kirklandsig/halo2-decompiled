@@ -126,37 +126,6 @@ struct s_sound_globals_bounds_view
 	s_sound_playback_bounds *playback_bounds;
 };
 
-/* How a sound class is made quieter while an ambience is set (16 bytes): by a gain in decibels that fades
-   in, is held and fades out. The times are in seconds. */
-struct s_sound_class_ducking
-{
-	s_decibels gain;
-	real fade_in_time;
-	real hold_time;
-	real fade_out_time;
-};
-
-/* A sound class of the sound classes tag (sound_class_by_index, 0x5c bytes). The voice limits count the
-   voices of one definition, in all and from one source; the preemption time is in milliseconds. There is
-   one ducking for each ambience: 0 is a cutscene, 1 the time until ducking_end_time. */
-struct s_sound_class_view
-{
-	short definition_voice_limit;
-	short source_voice_limit;
-	long preemption_time;
-	byte unknown08[4];
-	short priority;
-	byte unknown0e[0xa];
-	real minimum_distance;
-	real maximum_distance;
-	long gain_lower;
-	long gain_upper;
-	s_sound_class_ducking duckings[2];
-	byte unknown48[0x14];
-};
-
-struct s_unknown_5c;
-
 static inline s_sound_playback_bounds *sound_playback_bounds_by_index(short playback_bounds_index)
 {
 	return &((s_sound_globals_bounds_view *)g_sound_globals_definition)->playback_bounds[playback_bounds_index];
@@ -194,7 +163,7 @@ real sound_get_minimum_distance(s_sound_location_overrides const *sound, long de
 		return sound->minimum_distance;
 	definition = sound_definition_get(definition_index);
 	if (definition->flags & 0x400)
-		return ((s_sound_class_view *)sound_class_by_index(definition->sound_class_index))->minimum_distance;
+		return sound_class_by_index(definition->sound_class_index)->minimum_distance;
 	return sound_playback_bounds_by_index(definition->playback_bounds_index)->minimum_distance;
 }
 
@@ -208,7 +177,7 @@ inline real sound_get_maximum_distance(s_sound_location_overrides const *sound, 
 		return sound->maximum_distance;
 	definition = sound_definition_get(definition_index);
 	if (definition->flags & 0x800)
-		return ((s_sound_class_view *)sound_class_by_index(definition->sound_class_index))->maximum_distance;
+		return sound_class_by_index(definition->sound_class_index)->maximum_distance;
 	return sound_playback_bounds_by_index(definition->playback_bounds_index)->maximum_distance;
 }
 
@@ -1304,7 +1273,7 @@ long sound_class_apply_ducking(short class_index)
 
 	if ((byte)~g_sound_class_fades[class_index].flags & 1)
 	{
-		s_sound_class_view *sound_class = (s_sound_class_view *)sound_class_by_index(class_index);
+		s_sound_class_settings *sound_class = sound_class_by_index(class_index);
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 
 		if (sound_system->previous_ambience_index != NONE && sound_system->ambience_index == sound_system->previous_ambience_index)
@@ -1547,7 +1516,7 @@ void __stdcall sound_playback_stop(long sound_index, long reason)
 
 static inline short sound_definition_priority(s_sound_definition const *definition)
 {
-	return ((s_sound_class_view *)sound_class_definition_get(definition->sound_class_index))->priority;
+	return sound_class_definition_get(definition->sound_class_index)->priority;
 }
 
 /* Whether a playing sound should give way to another one, which is at the given listener distance. The
@@ -1826,7 +1795,7 @@ short sound_playback_choose_preempted_voice(long sound_index, short count, short
 		s_sound_playback *voice_sound = SOUND_PLAYBACK_GET(g_sound_voices[voice_index].sound_index);
 		long age = SOUND_SYSTEM->time - voice_sound->start_time;
 
-		if (age >= ((s_sound_class_view *)sound_class_definition_get(definition->sound_class_index))->preemption_time && age > best_age ||
+		if (age >= sound_class_definition_get(definition->sound_class_index)->preemption_time && age > best_age ||
 			sound->rate_limit_stage_index > voice_sound->rate_limit_stage_index)
 		{
 			best = voice_index;
@@ -1864,8 +1833,8 @@ void sound_playback_count_matching_voices(long sound_index, s_looping_voice_coun
 	counts->definition.started_this_tick = false;
 	counts->definition.count = 0;
 	counts->source.count = 0;
-	counts->definition.limit = ((s_sound_class_view *)sound_class_definition_get(definition->sound_class_index))->definition_voice_limit;
-	counts->source.limit = ((s_sound_class_view *)sound_class_definition_get(definition->sound_class_index))->source_voice_limit;
+	counts->definition.limit = sound_class_definition_get(definition->sound_class_index)->definition_voice_limit;
+	counts->source.limit = sound_class_definition_get(definition->sound_class_index)->source_voice_limit;
 	for (short i = 0; i < SOUND_SYSTEM->voice_count; i++)
 	{
 		s_sound_voice *voice = &g_sound_voices[i];
@@ -2745,24 +2714,22 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 				parameters.position = position;
 				if (attenuation)
 				{
-					// Class offsets 0x10 and 0x50 give base gain and attenuation scale.
-					// The rates at 0x54 and 0x58 are per second.
 					short index = definition->sound_class_index;
-					real scale = *(real *)((byte *)sound_class_by_index(index) + 0x50);
+					real scale = sound_class_by_index(index)->obstruction_attenuation_scale;
 					real gain = 1.0f - attenuation->j * scale;
 					parameters.obstruction = PIN(attenuation->i * scale, 0.0f, 1.0f);
 					parameters.occlusion = PIN(attenuation->k * scale, 0.0f, 1.0f);
 					long decibels = sound_gain_to_decibels(gain);
-					long base = *(long *)((byte *)sound_class_by_index(index) + 0x10);
+					long base = sound_class_by_index(index)->base_reverb_gain_bits;
 					parameters.decibels = *(real *)&base + *(real *)&decibels;
-					parameters.obstruction_rate = *(real *)((byte *)sound_class_by_index(index) + 0x54) * SOUND_SYSTEM->elapsed_time;
-					parameters.occlusion_rate = *(real *)((byte *)sound_class_by_index(index) + 0x58) * SOUND_SYSTEM->elapsed_time;
+					parameters.obstruction_rate = sound_class_by_index(index)->obstruction_rate * SOUND_SYSTEM->elapsed_time;
+					parameters.occlusion_rate = sound_class_by_index(index)->occlusion_rate * SOUND_SYSTEM->elapsed_time;
 				}
 				else
 				{
 					parameters.obstruction = 0.0f;
 					parameters.occlusion = 0.0f;
-					*(long *)&parameters.decibels = *(long *)((byte *)sound_class_by_index(definition->sound_class_index) + 0x10);
+					*(long *)&parameters.decibels = sound_class_by_index(definition->sound_class_index)->base_reverb_gain_bits;
 					parameters.obstruction_rate = 0.0f;
 					parameters.occlusion_rate = 0.0f;
 				}
@@ -2779,7 +2746,7 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 		{
 			if (attenuation)
 			{
-				real scale = *(real *)((byte *)sound_class_by_index(sound_definition_get(sound->definition_index)->sound_class_index) + 0x50);
+				real scale = sound_class_by_index(sound_definition_get(sound->definition_index)->sound_class_index)->obstruction_attenuation_scale;
 				sound->location.scale *= 1.0f - PIN(attenuation->k * scale, 0.0f, 1.0f);
 			}
 			// Without a test result, a sound in another structure BSP gets zero scale.
@@ -2858,7 +2825,7 @@ void sound_playbacks_update(void)
 				s_sound_definition *current = sound_definition_get(sound->definition_index);
 				if (current->flags & 0x800)
 				{
-					maximum = *(real *)((byte *)sound_class_by_index(current->sound_class_index) + 0x1c);
+					maximum = sound_class_by_index(current->sound_class_index)->maximum_distance;
 				}
 				else
 					maximum = sound_playback_bounds_by_index(current->playback_bounds_index)->maximum_distance;
@@ -3057,7 +3024,7 @@ void sound_playbacks_assign_voices(void)
 		if (pending)
 		{
 			s_sound_definition *definition = sound_definition_get(pending->definition_index);
-			short mode = TEST_FIELD_BIT(pending->playback_flags.waits_for_chunk) ? 1 : *(short *)((byte *)sound_class_by_index(definition->sound_class_index) + 0xe);
+			short mode = TEST_FIELD_BIT(pending->playback_flags.waits_for_chunk) ? 1 : sound_class_by_index(definition->sound_class_index)->pending_mode;
 			switch (mode)
 			{
 			case 0:
@@ -3065,7 +3032,7 @@ void sound_playbacks_assign_voices(void)
 					// Save the missed permutation for next time only if the class uses this
 					// pitch range's history and no permutation is already pending.
 					s_sound_pitch_range *range = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + pending->pitch_range_index];
-					if (!(bool)((*(word *)((byte *)sound_class_by_index(definition->sound_class_index) + 0xa) >> 5) & 1) &&
+					if (!(bool)((sound_class_by_index(definition->sound_class_index)->flags >> 5) & 1) &&
 						(short)sound_get_pending_permutation((s_sound_pitch_range_history *)range, (s_sound_history_tag_view *)definition) == NONE)
 						((s_sound_pitch_range_history *)range)->sound_set_pending_permutation((s_sound_history_tag_view *)definition, pending->permutation_index);
 					sound_playback_stop(sound_index, 0xe);
@@ -3222,8 +3189,8 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 	if (SOUND_FLAG(sound->location.flags, 11))
 	{
 		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[sound->definition_index & 0xffff].bytes;
-		s_unknown_5c *sound_class = sound_class_by_index(definition->sound_class_index);
-		real definition_sum = *(real const *)((byte *)sound_class + 0x14) + *(real const *)&spatial_state->nonspatial_gain;
+		s_sound_class_settings *sound_class = sound_class_by_index(definition->sound_class_index);
+		real definition_sum = sound_class->nonspatial_gain + *(real const *)&spatial_state->nonspatial_gain;
 		spatial_state->nonspatial_gain = *(long *)&definition_sum;
 	}
 	if (!TEST_FIELD_BIT(sound->playback_flags.source_lost) && sound->source && sound->source->spatialize)
@@ -3356,7 +3323,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	settings.pitch = sound_pitch - (real)SOUND_GLOBALS_DEFINITIONS->pitch_bounds[pitch_range->bounds_index].natural_pitch;
 	if (sound->sound_flags & 2)
 	{
-		s_unknown_5c *sound_class = sound_class_by_index(definition->sound_class_index);
+		s_sound_class_settings *sound_class = sound_class_by_index(definition->sound_class_index);
 		real doppler_pitch;
 		if (sound->controller_index != NONE)
 		{
@@ -3365,7 +3332,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 		}
 		else
 			doppler_pitch = sound_listener_get_doppler_pitch(sound->listener_index, &sound->location.spatial);
-		settings.pitch += *(real *)((byte *)sound_class + 0x48) * ((s_sound_channel_spatial_state const *)spatialization)->doppler_scale * doppler_pitch;
+		settings.pitch += sound_class->doppler_scale * ((s_sound_channel_spatial_state const *)spatialization)->doppler_scale * doppler_pitch;
 	}
 	if (!(bool)((sound->flags >> 9) & 1))
 	{

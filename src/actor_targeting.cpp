@@ -6,6 +6,7 @@
 #include "object_tag_definitions.h"
 #include "actor_datum.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "squads.h"
 #include "player_queries.h"
 #include "slot_handler.h"
@@ -391,16 +392,16 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
                 long model_index = definition->model_tag_index;
                 if (model_index != NONE)
                 {
-                    byte *model = g_tag_instances[model_index & 0xffff].bytes;
-                    if (*(long *)(model + 0x68) > 0)
+                    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+                    if (model->target_count > 0)
                     {
                         point3f origin;
                         actor_get_aim_origin(actor_index, &origin);
-                        for (short i = 0; i < *(long *)(model + 0x68); i++)
+                        for (short i = 0; i < model->target_count; i++)
                         {
-                            byte *entry = *(byte **)(model + 0x6c) + i * 0x1c;
-                            long name = *(long *)entry;
-                            short region = *(short *)(entry + 0xc);
+                            s_model_target *entry = &model->targets[i];
+                            long name = entry->marker_name;
+                            short region = entry->damage_region_index;
                             if (region >= 0)
                             {
                                 byte *current = (byte *)object_get(object_index);
@@ -420,7 +421,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
                                 if (vector3f_normalize_get_length(&direction) != 0.0f)
                                 {
                                     real angle = vector3f_angle_between(&marker.matrix.forward, &direction);
-                                    if (angle < 1.5707963705062866f && angle < *(real *)(entry + 8))
+                                    if (angle < 1.5707963705062866f && angle < entry->maximum_angle)
                                     {
                                         real score = 1.0f - angle * 0.6366197466850281f;
                                         if (name == actor->target_marker)

@@ -723,9 +723,9 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 				if (leaf != NONE) parameters->target_cluster_index = *(short *)(*(byte **)((byte *)g_loaded_level_section + 0x30) + leaf * 8);
 			}
 			else parameters->visibility_point = state->torso_marker_point;
-			byte *definition = (byte *)character_vitality_settings_get(actor->character_index);
+			s_character_vitality_settings *definition = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
 			context->character_minimum_range = 0.0f;
-			if (definition) context->character_minimum_range = *(real *)(definition + 0x64);
+			if (definition) context->character_minimum_range = definition->minimum_range;
 			if (node->state >= 3 && !context->has_preferred_direction)
 			{
 				context->has_preferred_direction = true;

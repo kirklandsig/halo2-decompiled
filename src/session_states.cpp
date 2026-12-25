@@ -747,7 +747,7 @@ void c_session_client::session_client_receive_join_request(long a, s_session_rem
 			{
 				return;
 			}
-			if (remote->has_address && session_summary_has_any_player(address, remote->player_identities, remote->id))
+			if (remote->has_address && session_summary_has_any_player(address, remote->player_identities, remote->player_count))
 			{
 				goto fallback;
 			}
@@ -982,7 +982,7 @@ bool c_session_client::session_client_request_is_valid(s_session_remote *remote)
 	long index = NONE;
 	if (current->state > 2 && current->state <= 8)
 		index = current->matchmaking_list_index;
-	if (!matchmaking_hopper_get(index) || remote->minimum_level > remote->maximum_level)
+	if (!matchmaking_hopper_get(index) || remote->details.minimum_level > remote->details.maximum_level)
 	{
 		result = false;
 	}

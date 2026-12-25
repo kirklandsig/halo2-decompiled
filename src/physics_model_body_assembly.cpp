@@ -4,6 +4,7 @@
    the layer it collides in. */
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "simulation_objects.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -34,31 +35,11 @@ struct s_physics_entry
 	byte unknown10[8];
 };
 
-/* a rigid body of the physics model; flag 8 picks another collision layer for vehicles and machines */
-// Flag 0x20 permits the replacement body at the stored index.
-struct s_physics_rigid_body
-{
-	byte unknown00[0x18];
-	byte flags;
-	byte unknown19[3];
-	short replacement;
-	byte unknown1e[0x90 - 0x1e];
-};
-
-struct s_physics_model
-{
-	byte unknown00[0x30];
-	long entry_count;
-	s_physics_entry *entries;
-	long body_count;
-	s_physics_rigid_body *rigid_bodies;
-};
-
 /* the object's models and node matrices, gathered while its bodies are built */
 struct s_physics_model_owner
 {
 	byte unknown00[0x48];
-	s_physics_model *model;
+	s_shape_block_table *model;
 };
 
 struct s_physics_object_header
@@ -228,7 +209,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
         for (long i = 0; i < (current == NONE ? groups->groups[256].count : groups->groups[current].count); ++i)
         {
             long body_index = (current == NONE ? groups->groups[256].bodies[i] : groups->groups[current].bodies[i]);
-            s_physics_model *model = (s_physics_model *)owner->model;
+            s_shape_block_table *model = owner->model;
             s_physics_rigid_body *body = &model->rigid_bodies[body_index];
             long output_index = body_index;
             bool available = false;
@@ -257,7 +238,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
             visited[current >> 5] |= 1 << (current & 31);
         for (long entry_index = 0; entry_index < owner->model->entry_count; ++entry_index)
         {
-            s_physics_entry *entry = &((s_physics_model *)owner->model)->entries[entry_index];
+            s_physics_entry *entry = &owner->model->entries[entry_index];
             if (!(entry_mask[entry_index >> 5] & (1 << (entry_index & 31))))
                 continue;
             short next_group = entry->groups[0];
@@ -394,12 +375,12 @@ PRIVATE inline void physics_mass_identity(hkTransform *out)
 }
 
 /* Copies the mass (+0x3c), center (+0x40) and inertia (+0x50) of a rigid body into the array. */
-PRIVATE __forceinline void physics_mass_copy(byte const *body, s_physics_mass_array *array, long i)
+PRIVATE __forceinline void physics_mass_copy(s_physics_rigid_body const *body, s_physics_mass_array *array, long i)
 {
     array->data[i].mass.volume = 0;
-    array->data[i].mass.mass = *(real const *)(body + 0x3c);
-    array->data[i].mass.center = *(hkVector4 const *)(body + 0x40);
-    array->data[i].mass.inertia = *(hkRotation const *)(body + 0x50);
+    array->data[i].mass.mass = body->mass;
+    array->data[i].mass.center = body->center;
+    array->data[i].mass.inertia = body->inertia;
 }
 
 // Returns NULL for an empty group or the original shape for a single body. For several bodies,
@@ -429,30 +410,30 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
         long flagged;
         if (count == 1)
         {
-            byte *first = (byte *)owner->model->rigid_bodies + first_index * 0x90;
-            *mass = *(real *)(first + 0x3c);
-            *center = *(hkVector4 *)(first + 0x40);
-            *inertia = *(hkRotation *)(first + 0x50);
-            *maximum = *(short *)(first + 0x1e);
-            flagged = ((dword)first[0x18] >> 2) & 1;
-            result = *(c_havok_reference_counted **)(first + 0x38);
+            s_physics_rigid_body *first = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + first_index * 0x90);
+            *mass = first->mass;
+            *center = first->center;
+            *inertia = first->inertia;
+            *maximum = first->level;
+            flagged = ((dword)((byte *)first)[0x18] >> 2) & 1;
+            result = (c_havok_reference_counted *)first->shape;
             result->reference_count++;
-            if (first[0x8e] & 1)
+            if (first->phantom_flags & 1)
                 *has_phantom = true;
         }
         else
         {
-            byte *first = (byte *)owner->model->rigid_bodies + first_index * 0x90;
-            byte *model = *(byte **)((byte *)owner + 0x44);
-            byte *render = g_tag_instances[*(long *)(model + 4) & 0xffff].bytes;
-            transform4x3f const *root = *(short *)first != NONE ?
-                (transform4x3f *)(*(byte **)(render + 0x4c) + *(short *)first * 0x60 + 0x28) : g_real_math_identity_matrix4x3;
+            s_physics_rigid_body *first = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + first_index * 0x90);
+            s_model_tag_view *model = *(s_model_tag_view **)((byte *)owner + 0x44);
+            byte *render = g_tag_instances[model->render_model_index & 0xffff].bytes;
+            transform4x3f const *root = first->node_index != NONE ?
+                (transform4x3f *)(*(byte **)(render + 0x4c) + first->node_index * 0x60 + 0x28) : g_real_math_identity_matrix4x3;
             c_havok_reference_counted *shapes[64];
-            shapes[0] = *(c_havok_reference_counted **)(first + 0x38);
+            shapes[0] = (c_havok_reference_counted *)first->shape;
             if (!preserve_wrapper && ((c_physics_shape_view *)shapes[0])->type() == 0x13)
                 shapes[0] = *(c_havok_reference_counted **)((byte *)shapes[0] + 0xc);
             shapes[0]->reference_count++;
-            if (first[0x8e] & 1)
+            if (first->phantom_flags & 1)
                 *has_phantom = true;
             c_physics_allocation_view *allocator = (c_physics_allocation_view *)g_havok_memory_allocator;
             s_physics_mass_array array;
@@ -469,18 +450,18 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             aggregate.inertia.m_col2.m_quad = _mm_setzero_ps();
             physics_mass_identity(&array.data[0].transform);
             physics_mass_copy(first, &array, 0);
-            *maximum = *(short *)(first + 0x1e);
-            flagged = ((dword)first[0x18] >> 2) & 1;
+            *maximum = first->level;
+            flagged = ((dword)((byte *)first)[0x18] >> 2) & 1;
             for (long i = 1; i < *output_count; i++)
             {
-                byte *body = (byte *)owner->model->rigid_bodies + output[i] * 0x90;
-                c_physics_shape_view *child = *(c_physics_shape_view **)(body + 0x38);
-                bool transformed = *(short *)first != *(short *)body;
+                s_physics_rigid_body *body = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + output[i] * 0x90);
+                c_physics_shape_view *child = (c_physics_shape_view *)body->shape;
+                bool transformed = first->node_index != body->node_index;
                 hkTransform transform;
                 if (transformed)
                 {
                     transform4x3f inverse, relative;
-                    matrix4x3_invert((transform4x3f *)(*(byte **)(render + 0x4c) + *(short *)body * 0x60 + 0x28), &inverse);
+                    matrix4x3_invert((transform4x3f *)(*(byte **)(render + 0x4c) + body->node_index * 0x60 + 0x28), &inverse);
                     matrix4x3_concatenate(root, &inverse, &relative);
                     physics_mass_frame(&relative, &transform);
                     if (child->type() == 0x15)
@@ -502,14 +483,14 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 }
                 else
                     child->reference_count++;
-                if (body[0x8e] & 1)
+                if (body->phantom_flags & 1)
                     *has_phantom = true;
                 shapes[i] = child;
                 array.data[i].transform = transform;
                 physics_mass_copy(body, &array, i);
-                long value = *(short *)(body + 0x1e);
+                long value = body->level;
                 *maximum = *maximum > value ? *maximum : value;
-                flagged += ((dword)body[0x18] >> 2) & 1;
+                flagged += ((dword)((byte *)body)[0x18] >> 2) & 1;
             }
             havok_parts_sum_mass_and_inertia(&array, &aggregate);
             *mass = aggregate.mass;

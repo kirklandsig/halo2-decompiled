@@ -44,6 +44,7 @@
 #include "actor_behavior.h"
 #include "unit_weapon_queries.h"
 #include "ai.h"
+#include "ai_globals_definition.h"
 #include "actor_lifecycle.h"
 #include "ai_clump_iterators.h"
 #include "actor_behavior_command_script.h"
@@ -251,13 +252,13 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 	short const *type_reference = &type;
 	short const *mode_reference = &mode;
 	s_actor_view *actor = actor_get(actor_index);
-	byte *settings = (byte *)actor_get_character_perception_settings(actor_index);
+	s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	short result = 0;
 	if (settings && type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
 	{
 		vector3f delta;
 		vector3d_from_points3d(&origin->point, point, &delta);
-		real range = *(real *)(settings + 0x18);
+		real range = settings->hearing_range;
 		real distance_squared = length_sq3f(&delta);
 		if (dot3f(&origin->direction, &delta) < 0.0f)
 			range *= 0.8f;
@@ -293,18 +294,6 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 	}
 	return result;
 }
-
-/* Sight range falls from the forward range at near_angle to the peripheral range at far_angle. */
-struct s_sight_range_settings
-{
-	byte flags;
-	byte unknown01[3];
-	real forward_range;
-	real near_angle;
-	real far_angle;
-	real maximum_angle;
-	real peripheral_range;
-};
 
 // Gives the two ranges of sight at an angle from straight ahead: primary, within which the actor sees
 // something at all, and the shorter secondary, within which it sees well. Both are zero beyond the field of
@@ -812,21 +801,6 @@ void actor_clear_recent_attacker_flags(long actor_index)
 	}
 }
 
-/* Global AI settings define the thresholds for strong characters and powerful weapons. */
-struct s_prop_thresholds
-{
-	byte unknown000[0x158];
-	real actor_threshold;
-	real object_threshold;
-};
-
-struct s_prop_threshold_table
-{
-	byte unknown000[0xc8];
-	long count;
-	s_prop_thresholds *entries;
-};
-
 struct s_object_activity_flags
 {
 	byte unknown00[0x10a];
@@ -846,9 +820,9 @@ real unit_get_combat_strength(long object_index)
 	if (object_index != NONE)
 	{
 		s_slot_object_view *object = object_get(object_index);
-		byte *settings = NULL;
-		if (((s_prop_threshold_table *)g_globals_tag)->count > 0)
-			settings = (byte *)((s_prop_threshold_table *)g_globals_tag)->entries;
+		s_ai_globals_definition *settings = NULL;
+		if (g_globals_tag->ai_globals_count > 0)
+			settings = g_globals_tag->ai_globals;
 		if (!((bool)((s_object_activity_flags *)object)->body_depleted) && ((1 << object->type) & 3))
 		{
 			s_actor_view *actor = NULL;
@@ -858,14 +832,14 @@ real unit_get_combat_strength(long object_index)
 			long first;
 			if (actor)
 			{
-				result = *(real *)((byte *)character_general_settings_get(actor->character_index) + 8);
+				result = ((s_actor_creation_definition *)character_general_settings_get(actor->character_index))->combat_strength;
 				first = actor_find_active_weapon(actor_index);
 			}
 			else
 			{
 				first = unit_inventory_weapon_index(object_index, ((s_unit_record *)object)->current_weapon_index);
 				if (object->player_index != NONE && settings)
-					result = *(real *)(settings + 0x160);
+					result = settings->player_combat_strength;
 			}
 			long second = unit_inventory_weapon_index(object_index, ((s_unit_record *)object)->secondary_weapon_index);
 			if (object->parent_index != NONE)
@@ -883,7 +857,7 @@ real unit_get_combat_strength(long object_index)
 			if (second != NONE)
 				result = ((s_weapon_definition const *)g_tag_instances[object_get(second)->tag_index & 0xffff].bytes)->combat_strength + result;
 			if (actor && actor->is_pursuing_aggressively && settings)
-				result = *(real *)(settings + 0x164) + result;
+				result = settings->aggressive_pursuit_bonus + result;
 		}
 	}
 	return result;
@@ -1039,10 +1013,10 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 // @retail 0x267550
 bool actor_has_high_base_strength(long actor_index)
 {
-	byte *definition = (byte *)character_general_settings_get(actor_get(actor_index)->character_index);
+	s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(actor_get(actor_index)->character_index);
 	bool result = false;
-	if (definition && ((s_prop_threshold_table *)g_globals_tag)->count > 0)
-		result = *(real *)(definition + 8) >= ((s_prop_threshold_table *)g_globals_tag)->entries->actor_threshold;
+	if (definition && g_globals_tag->ai_globals_count > 0)
+		result = definition->combat_strength >= g_globals_tag->ai_globals->actor_threshold;
 	return result;
 }
 
@@ -1067,9 +1041,9 @@ bool unit_weapon_is_high_threat(long object_index)
 	if (selected != NONE)
 		held_index = object->objects[selected];
 	bool result = false;
-	if (held_index != NONE && ((s_prop_threshold_table *)g_globals_tag)->count > 0)
+	if (held_index != NONE && g_globals_tag->ai_globals_count > 0)
 	{
-		s_prop_thresholds *thresholds = ((s_prop_threshold_table *)g_globals_tag)->entries;
+		s_ai_globals_definition *thresholds = g_globals_tag->ai_globals;
 		real held_value = ((s_weapon_definition const *)g_tag_instances[((s_equipped_object_view *)((s_object_header_view *)((s_record_pool volatile *)g_object_headers)->data)[held_index & 0xffff].object)->tag_index & 0xffff].bytes)->combat_strength;
 		result = thresholds->object_threshold <= held_value;
 	}
@@ -1102,28 +1076,28 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 	s_actor_view *data = actor;
 	data->felt_threat = 0.0f;
 	short level = data->threat_level;
-	s_prop_threshold_table *table = (s_prop_threshold_table *)g_globals_tag;
-	if (table && table->count > 0)
+	s_tag_header_globals *table = g_globals_tag;
+	if (table && table->ai_globals_count > 0)
 	{
-		byte *values = (byte *)table->entries;
+		s_ai_globals_definition *values = table->ai_globals;
 		if (level >= 12)
 		{
 			real threshold_a = 0.25f, threshold_b = 0.25f;
-			byte *settings = (byte *)character_vitality_settings_get(actor->character_index);
+			s_character_vitality_settings *settings = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
 			if (settings)
 			{
-				if (*(real *)(settings + 0x60) > 0.0f) threshold_a = *(real *)(settings + 0x60);
-				if (*(real *)(settings + 0x5c) > 0.0f) threshold_b = *(real *)(settings + 0x5c);
+				if (settings->heavy_body_damage_threshold > 0.0f) threshold_a = settings->heavy_body_damage_threshold;
+				if (settings->heavy_shield_damage_threshold > 0.0f) threshold_b = settings->heavy_shield_damage_threshold;
 			}
-			if (data->recent_body_damage > threshold_a) data->felt_threat = *(real *)(values + 0x2c);
-			else if (data->recent_body_damage > 0.0f) data->felt_threat = *(real *)(values + 0x28);
-			else if (data->recent_shield_damage > threshold_b) data->felt_threat = *(real *)(values + 0x24);
-			else data->felt_threat = *(real *)(values + 0x20);
+			if (data->recent_body_damage > threshold_a) data->felt_threat = values->heavy_body_damage_threat;
+			else if (data->recent_body_damage > 0.0f) data->felt_threat = values->light_body_damage_threat;
+			else if (data->recent_shield_damage > threshold_b) data->felt_threat = values->heavy_shield_damage_threat;
+			else data->felt_threat = values->recent_hit_threat;
 		}
-		else if (level >= 11) data->felt_threat = *(real *)(values + 0x18);
-		else if (level >= 10) data->felt_threat = *(real *)(values + 0x10);
-		else if (level >= 9) data->felt_threat = *(real *)(values + 8);
-		else if (level >= 8) data->felt_threat = *(real *)values;
+		else if (level >= 11) data->felt_threat = values->point_blank_threat;
+		else if (level >= 10) data->felt_threat = values->aimed_fire_threat;
+		else if (level >= 9) data->felt_threat = values->off_axis_fire_threat;
+		else if (level >= 8) data->felt_threat = values->facing_enemy_threat;
 		else data->felt_threat = 0.0f;
 	}
 	real decay;
@@ -1475,12 +1449,6 @@ short const g_actor_prop_notice_rate_table[4][4] =
 	{0, 3, 4, 4}
 };
 
-struct s_prop_rate_definition
-{
-	byte unknown00[0x24];
-	real durations[3];
-};
-
 // Returns the increase in notice progress per tick. The actor notices the prop at 1.
 // With situation settings, allies, projectiles, vehicle props (type 4), props of type 8 and enemies riding
 // in vehicles need just one tick. For other tracked types, perception level (type) runs from 0 to 3.
@@ -1488,7 +1456,7 @@ struct s_prop_rate_definition
 real actor_get_prop_notice_increment(long actor_index, long node_index, short type)
 {
 	real result = 0.0f;
-	s_prop_rate_definition *definition = (s_prop_rate_definition *)actor_get_character_perception_settings(actor_index);
+	s_sight_range_settings *definition = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	if (definition)
 	{
 		s_prop_datum *node = prop_ref_get(node_index);
@@ -1520,13 +1488,13 @@ real actor_get_prop_notice_increment(long actor_index, long node_index, short ty
 			case 0:
 				break;
 			case 1:
-				result = definition->durations[0] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->durations[0] : 1.0f;
+				result = definition->notice_durations[0] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->notice_durations[0] : 1.0f;
 				break;
 			case 2:
-				result = definition->durations[1] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->durations[1] : 1.0f;
+				result = definition->notice_durations[1] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->notice_durations[1] : 1.0f;
 				break;
 			case 3:
-				result = definition->durations[2] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->durations[2] : 1.0f;
+				result = definition->notice_durations[2] > 0.0f ? g_game_time_globals->seconds_per_tick / definition->notice_durations[2] : 1.0f;
 				break;
 			case 4:
 				result = 1.0f;

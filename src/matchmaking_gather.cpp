@@ -26,30 +26,6 @@ struct s_match_player_list;
 
 /* The host reports up to 1023 seconds left to gather players (kind 2) or start (kind 3).
    Kind 4 means the host is waiting for all members to have the map ready. */
-/* matchmaking_session_rate_players groups the players by party. Each bit in group_mask
-   represents a party size that could fill a missing team, starting with bit zero for one player. */
-struct s_matchmaking_ratings
-{
-	long average;
-	long maximum;
-	long minimum;
-	long player_count;
-	long rated_count;
-	dword identities[16][3];
-	long hopper_levels[16];
-	long hopper_ratings[16];
-	long adjusted_levels[16];
-	long machine_indices[16];
-	long group_count;
-	long rated_counts[16];
-	long total_counts[16];
-	long averages[16];
-	dword group_identities[16][3];
-	long imbalance;
-	dword add_mask;
-	dword group_mask;
-};
-
 /* The published roster can include players who have yet to join the match session. */
 struct s_session_player_summary
 {

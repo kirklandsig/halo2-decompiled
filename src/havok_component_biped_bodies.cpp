@@ -2,6 +2,7 @@
 // The rigid bodies of a biped's physics component: the many bodies of a ragdoll, or one body for the whole
 // character.
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "globals.h"
@@ -20,7 +21,7 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 	long object_index = component->object_index;
 	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
 	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	byte *model = g_tag_instances[definition->object.model_tag_index & 0xffff].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->object.model_tag_index & 0xffff].bytes;
 	bool is_crouched;
 	// Unit flag bit 23 or a fast melee lunge can select the crouched shape.
 	// The pragmas keep the call out of line to match the original's code.
@@ -29,7 +30,7 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 #pragma inline_depth()
 	byte *state = (byte *)object + 0x3dc;
 	bool is_fallen = *state == 3;
-	if (is_fallen && *(long *)(model + 0x24) != NONE &&
+	if (is_fallen && model->physics_model_index != NONE &&
 		(((byte *)object)[0x34b] == 1 || (bool)((definition->biped.flags >> 11) & 1)))
 	{
 		component->maximum_body_level = havok_component_build_from_model(component, 0, 0, 1);

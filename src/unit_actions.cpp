@@ -6,6 +6,7 @@
 
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "weapon_definition.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -1570,30 +1571,20 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 	return result;
 }
 
-/* the request to pick up a weapon (type 20); mode is that of unit_give_weapon */
-struct s_unit_request_pickup_weapon
-{
-	long type;
-	long weapon_index;
-	short mode;
-	byte unknown0a[0x20 - 0xa];
-};
-
 /* Picks up a weapon that nobody holds (type 20), if unit_get_weapon_pickup_options allows the way that the
    mode asks for. */
 // @retail 0xe9000
 bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *request)
 {
-	s_unit_request_pickup_weapon *pickup = (s_unit_request_pickup_weapon *)request;
-	s_unit_action_unit *weapon = UNIT_ACTION_UNIT_GET(pickup->weapon_index);
+	s_unit_action_unit *weapon = UNIT_ACTION_UNIT_GET(request->weapon_pickup.weapon_index);
 	bool result = false;
 	bool modes[4];
 
-	if (*(long *)((byte *)weapon + 0x154) == NONE && unit_get_weapon_pickup_options(unit_index, pickup->weapon_index, modes))
+	if (*(long *)((byte *)weapon + 0x154) == NONE && unit_get_weapon_pickup_options(unit_index, request->weapon_pickup.weapon_index, modes))
 	{
 		bool allowed;
 
-		switch (pickup->mode)
+		switch (request->weapon_pickup.mode)
 		{
 		case 0:
 		case 1:
@@ -1622,7 +1613,7 @@ bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *reques
 			unit_action_interrupt(unit_index, 0xa);
 			unit_action_interrupt(unit_index, 0x1b);
 			unit_action_interrupt(unit_index, 0x16);
-			if (unit_give_weapon(unit_index, pickup->weapon_index, pickup->mode))
+			if (unit_give_weapon(unit_index, request->weapon_pickup.weapon_index, request->weapon_pickup.mode))
 			{
 				hud_message_show_item_pickup(weapon->definition_index,
 					unit_get_player_index(unit_index) == NONE ? NONE : player_get_user_index(unit_get_player_index(unit_index)));
@@ -1644,7 +1635,7 @@ bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *reques
 	s_record_pool *objects = g_object_headers;
 	s_record_pool *other_objects = g_object_headers;
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
-	long player_index = *(long *)((byte *)request + 4);
+	long player_index = request->weapon_trade.player_index;
 	bool given = false;
 
 	if (unit->player_index == NONE)
@@ -1670,9 +1661,9 @@ bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *reques
 				if (unit->actor_index != NONE)
 				{
 					if (taken)
-						ai_on_weapon_trade(unit->actor_index, weapon_index, *(long *)((byte *)request + 4), other_weapon_index);
+						ai_on_weapon_trade(unit->actor_index, weapon_index, request->weapon_trade.player_index, other_weapon_index);
 					else
-						ai_on_weapon_trade(unit->actor_index, weapon_index, *(long *)((byte *)request + 4), NONE);
+						ai_on_weapon_trade(unit->actor_index, weapon_index, request->weapon_trade.player_index, NONE);
 				}
 			}
 			else
@@ -2672,8 +2663,8 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-	byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-	byte *graph = g_tag_instances[*(long *)(model + 4) & 0xffff].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+	byte *graph = g_tag_instances[model->render_model_index & 0xffff].bytes;
 	s_animation_state *state = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
 	vector3f velocity;
 	transform4x3f matrix_storage;
@@ -2989,12 +2980,6 @@ bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long type)
 	return result;
 }
 
-struct s_unit_request_vehicle_flip
-{
-	long type;
-	long flipper_index;
-};
-
 struct s_damage_owner
 {
 	long player_index;
@@ -3016,9 +3001,8 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 	{
 		if (vehicle_is_overturned(unit_index))
 		{
-			s_unit_request_vehicle_flip *flip = (s_unit_request_vehicle_flip *)request;
 			s_damage_owner owner;
-			long flipper_index = flip->flipper_index;
+			long flipper_index = request->vehicle_flip.flipper_index;
 
 			if (flipper_index != NONE)
 			{
@@ -3053,7 +3037,7 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 			*flags |= 0x40;
 			*((byte *)unit + 0x34e) = 0;
 
-			object_get_damage_owner(flip->flipper_index, &owner);
+			object_get_damage_owner(request->vehicle_flip.flipper_index, &owner);
 
 			byte *current = (byte *)UNIT_ACTION_UNIT_GET(unit_index);
 
@@ -3350,8 +3334,7 @@ done:
 	return result;
 }
 
-/* Goes into a pose where the unit is (type 38): the pose mode is at +4 of the request, the animation mode at
-   +8. */
+/* Goes into the named pose where the unit is (type 38). */
 // @retail 0xebf20
 bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *request)
 {
@@ -3361,8 +3344,8 @@ bool __stdcall unit_action_play_named_pose(long unit_index, s_unit_request *requ
 	object_get_world_position(unit_index, &point);
 	unit_action_seat_facing_get(UNIT_ACTION_UNIT_GET(unit_index), &facing);
 
-	long state_name = *(long *)((byte *)request + 8);
-	long mode = *(long *)((byte *)request + 4);
+	long state_name = request->named_pose.state_name;
+	long mode = request->named_pose.mode;
 
 	return unit_action_start_positioned_pose(unit_index, state_name, mode, 0x5000049, &point, &facing);
 }
@@ -3483,7 +3466,7 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long type)
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
-	long mode = *(short *)((byte *)request + 4);
+	long mode = request->obstacle.mode;
 	long name = NONE;
 
 	if (mode >= 0)
@@ -3509,8 +3492,8 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 	{
 		real event_time = channel->get_event_time();
 
-		actions->point_mode = *((byte *)request + 4);
-		actions->point_target = *(long *)((byte *)request + 8);
+		actions->point_mode = request->obstacle.mode_byte;
+		actions->point_target = request->obstacle.target_index;
 		if (event_time >= 0.0f)
 			actions->point_ticks = (short)unit_action_round_long((real)g_game_time_globals->ticks_per_second * event_time);
 		else
@@ -3519,8 +3502,8 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 		return true;
 	}
 	unit_action_face_aim(unit_index);
-	actions->point_mode = *((byte *)request + 4);
-	actions->point_target = *(long *)((byte *)request + 8);
+	actions->point_mode = request->obstacle.mode_byte;
+	actions->point_target = request->obstacle.target_index;
 	actions->point_ticks = 2;
 	bit_vector_set(actions->active, 41, true);
 	return true;
@@ -3641,9 +3624,9 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 						if (((1 << *(byte *)unit_tag) & 1) && root->havok_component_index != NONE)
 						{
 							s_object_definition *definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-							byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+							s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 
-							if (*(long *)(model + 0x24) != NONE)
+							if (model->physics_model_index != NONE)
 							{
 								s_havok_component *component = havok_component_get(root->havok_component_index);
 								c_surface_material_index material_index(g_havok_default_material_index);
@@ -3661,7 +3644,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long type)
 											byte strength;
 
 											vector3f_scale(&shove, -1.0f, &impulse);
-											physics_model_get_body_material(*(long *)(model + 0x24), node_index, &material_index.m_index);
+											physics_model_get_body_material(model->physics_model_index, node_index, &material_index.m_index);
 											strength = target_definition->impact_sound_size;
 											if (strength > definition->impact_sound_size)
 												strength = definition->impact_sound_size;
@@ -3833,7 +3816,7 @@ bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *reque
 	bool result = false;
 	long state_name;
 
-	switch (*(short *)((byte *)request + 4))
+	switch (request->perch_pose.animation_variant)
 	{
 	case 0:
 		state_name = 0xf000545;
@@ -3854,8 +3837,8 @@ bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *reque
 	long state = *((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc);
 	long action_name = state == 5 || state == 4 ? 0x400000c : 0x5000049;
 
-	result = unit_action_start_positioned_pose(unit_index, state_name, 5, action_name, (point3f const *)((byte *)request + 8),
-		(vector3f const *)((byte *)request + 0x14));
+	result = unit_action_start_positioned_pose(unit_index, state_name, 5, action_name, &request->perch_pose.point,
+		&request->perch_pose.vector);
 done:
 	return result;
 }
@@ -3871,7 +3854,7 @@ bool __stdcall unit_action_leap_from_pose(long unit_index, s_unit_request *reque
 		s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_ACTION_UNIT_GET(unit_index));
 
 		actions->active[1] |= 0x4000;
-		actions->leap_target = *(vector3f *)((byte *)request + 4);
+		actions->leap_target = request->leap.target_vector;
 		result = true;
 	}
 	return result;
@@ -3973,7 +3956,7 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 	if (unit->object_type == 0)
 		character_physics_set_mode((byte *)UNIT_ACTION_UNIT_GET(unit_index) + 0x3dc, 1);
 
-	switch (*(short *)((byte *)request + 6))
+	switch (request->revival.animation_variant)
 	{
 	case 0:
 		result = object_find_markers(unit_index, 0xf0005b4, &marker, 1, false) > 0 &&
@@ -4037,7 +4020,7 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 		*(point3f *)(seat_transform + 0x10) = local;
 		*(quaternionf *)seat_transform = orientation;
 
-		actions->revival_hold_ticks = *(short *)((byte *)request + 4);
+		actions->revival_hold_ticks = request->revival.hold_ticks;
 		if (actions->revival_hold_ticks <= 0)
 			actions->revival_hold_ticks = g_game_time_globals->ticks_per_second << 1;
 		actions->active[1] |= 0x20000;
@@ -4097,8 +4080,8 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 	long mode_name;
 	bool result;
 
-	actions->squad_index = *(short *)((byte *)request + 4);
-	actions->squad_placement_index = *(word *)((byte *)request + 6);
+	actions->squad_index = request->squad_spawn.squad_index;
+	actions->squad_placement_index = request->squad_spawn.placement_index;
 	actions->squad_spawn_ticks = NONE;
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
 	if (action_name == 0x700005d)
@@ -4552,8 +4535,8 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 {
 	s_unit_action_unit *unit = UNIT_ACTION_UNIT_GET(unit_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[UNIT_ACTION_UNIT_GET(unit_index)->definition_index & 0xffff].bytes;
-	byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-	byte *graph = g_tag_instances[*(long *)(model + 4) & 0xffff].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+	byte *graph = g_tag_instances[model->render_model_index & 0xffff].bytes;
 	byte *root = *(byte **)(graph + 0x4c);
 	transform4x3f root_matrix = *(transform4x3f *)(root + 0x28);
 	point3f root_position = *(point3f *)(root + 0xc);

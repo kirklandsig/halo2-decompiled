@@ -28,8 +28,13 @@ struct s_ai_globals_definition
 	   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
 	long timing_block_count;
 	real *time_limits;
+	byte unknown128[0x158 - 0x128];
+	real actor_threshold;
+	real object_threshold;
+	real player_combat_strength;
+	real aggressive_pursuit_bonus;
 };
-CHECK_SIZE(s_ai_globals_definition, 0x128);
+CHECK_SIZE(s_ai_globals_definition, 0x168);
 CHECK_OFFSET(s_ai_globals_definition, facing_enemy_threat, 0x0);
 CHECK_OFFSET(s_ai_globals_definition, off_axis_fire_threat, 0x8);
 CHECK_OFFSET(s_ai_globals_definition, aimed_fire_threat, 0x10);
@@ -42,5 +47,9 @@ CHECK_OFFSET(s_ai_globals_definition, dialogue_tag_index, 0x64);
 CHECK_OFFSET(s_ai_globals_definition, jump_speeds, 0x80);
 CHECK_OFFSET(s_ai_globals_definition, timing_block_count, 0x120);
 CHECK_OFFSET(s_ai_globals_definition, time_limits, 0x124);
+CHECK_OFFSET(s_ai_globals_definition, actor_threshold, 0x158);
+CHECK_OFFSET(s_ai_globals_definition, object_threshold, 0x15c);
+CHECK_OFFSET(s_ai_globals_definition, player_combat_strength, 0x160);
+CHECK_OFFSET(s_ai_globals_definition, aggressive_pursuit_bonus, 0x164);
 
 #endif

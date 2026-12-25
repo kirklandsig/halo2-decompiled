@@ -148,10 +148,10 @@ void squad_create_from_definition(byte const *data)
 				}
 				if (!squad->team_byte)
 				{
-					byte *properties = (byte *)character_general_settings_get(palette[1]);
+					s_actor_creation_definition *properties = (s_actor_creation_definition *)character_general_settings_get(palette[1]);
 					if (properties)
 					{
-						short type = *(short *)(properties + 4);
+						short type = properties->type;
 						if (type >= 0 && type < 20)
 							squad->team_byte = (byte)g_actor_default_team_table[type];
 					}
@@ -2685,8 +2685,8 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
                 {
                     s_unit_request request;
                     request.type = 0x32;
-                    *(word *)request.arguments = (word)squad_index;
-                    *(short *)(request.arguments + 2) = spawn;
+                    request.squad_spawn.squad_index_bits = (word)squad_index;
+                    request.squad_spawn.signed_placement_index = spawn;
                     // Once a vehicle accepts request 0x32, all remaining attempts skip direct spawning
                     // and this call skips squad initialization.
                     if (unit_request_dispatch(placement_object, &request))

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // Takes the bodies, joints and query volumes of an object's physics component out of the physics world.
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "havok_components.h"
 #include "globals.h"
 
@@ -93,7 +94,7 @@ void havok_component_remove_from_world(s_havok_component *component)
   byte *tag_data = (byte *)g_tag_instances[*(long *)owner_object & 0xffff].data;
   // Follow the object's model reference to the physics model that defines the phantoms.
   tag_data = (byte *)g_tag_instances[*(long *)(tag_data + 0x38) & 0xffff].data;
-  tag_data = (byte *)g_tag_instances[*(long *)(tag_data + 0x24) & 0xffff].data;
+  tag_data = (byte *)g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & 0xffff].data;
   for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
   {
    s_havok_phantom_overlap *overlap = &((s_havok_phantom_overlap *)component->phantom_overlaps->data)[overlap_index];

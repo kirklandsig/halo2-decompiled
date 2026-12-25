@@ -763,7 +763,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
         {
             s_unit_request request;
             request.type = 0x2e;
-            *(point3f *)((byte *)&request + 4) = *target;
+            request.leap.target = *target;
             return unit_request_dispatch(actor->unit_index, &request);
         }
         /* Only launches above 1.2 times class 1 speed with first_type clear store a pending
@@ -944,9 +944,9 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
             {
                 s_unit_request request;
                 request.type = 0x2d;
-                *(short *)((byte *)&request + 4) = 2;
-                *(point3f *)((byte *)&request + 8) = position;
-                *(vector3f *)((byte *)&request + 0x14) = facing;
+                request.perch_pose.animation_variant = 2;
+                request.perch_pose.point = position;
+                request.perch_pose.vector = facing;
                 unit_request_dispatch(unit_index, &request);
             }
         }

@@ -4,6 +4,7 @@
    The game has room for 32 impacts and 32 lists of impacts owned by individual components. */
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -2056,8 +2057,8 @@ void impact_bind_shape_contacts(
 	if (TEST_FIELD_BIT(component->uses_physics_model) && havok_component_any_rigid_body_active(component))
 	{
 		s_object_definition *definition = (s_object_definition *)impact_tag_get(impact_object_header_get(component->object_index)->object->definition_index);
-		byte *model = impact_tag_get(definition->model_tag_index);
-		byte *physics_model = impact_tag_get(*(long *)(model + 0x24));
+		s_model_tag_view *model = (s_model_tag_view *)impact_tag_get(definition->model_tag_index);
+		byte *physics_model = impact_tag_get(model->physics_model_index);
 		long i;
 
 		for (i = 0; i < component->constraints.size; i++)

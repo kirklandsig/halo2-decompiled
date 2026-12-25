@@ -1118,8 +1118,8 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
 	request.type = 0x14;
-	*(long *)request.arguments = weapon_index;
-	*(short *)(request.arguments + 4) = mode;
+	request.weapon_pickup.weapon_index = weapon_index;
+	request.weapon_pickup.mode = mode;
 	return unit_request_dispatch(unit_index, &request);
 }
 
@@ -1137,7 +1137,7 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 		{
 			s_unit_request request;
 			request.type = 0x21;
-			*(long *)request.arguments = player->unit_index;
+			request.vehicle_flip.flipper_index = player->unit_index;
 			unit_request_dispatch(candidate->object_index, &request);
 		}
 		result = true;
@@ -1326,7 +1326,7 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 		{
 			s_unit_request request;
 			request.type = 0x15;
-			*(long *)request.arguments = player_index;
+			request.weapon_trade.player_index = player_index;
 			result = unit_request_dispatch(candidate->object_index, &request);
 		}
 		break;

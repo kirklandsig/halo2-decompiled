@@ -415,7 +415,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 			{
 				s_unit_request request;
 				request.type = 0x21;
-				*(long *)request.arguments = actor->unit_index;
+				request.vehicle_flip.flipper_index = actor->unit_index;
 				unit_request_dispatch(movement->vehicle_index, &request);
 			}
 		}

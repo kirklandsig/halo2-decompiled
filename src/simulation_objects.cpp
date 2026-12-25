@@ -5,6 +5,7 @@
 
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -119,18 +120,18 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initia
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			byte *model = g_tag_instances[model_index & 0xffff].bytes;
-			if (*(long *)(model + 0x60) > 0)
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+			if (model->damage_info_count > 0)
 			{
-				byte *settings = *(byte **)(model + 0x64);
-				if (*(real *)(settings + 0x28) > 0.0f)
+				s_model_damage_materials_view *settings = model->damage_info;
+				if (settings->maximum_body_vitality > 0.0f)
 					state->body_vitality = 1.0f;
-				if (*(real *)(settings + 0x8c) > 0.0f)
+				if (settings->maximum_shield_vitality > 0.0f)
 					state->shield_vitality = 1.0f;
-				state->joint_count = settings[0xe0];
+				state->joint_count = settings->joint_count_byte;
 			}
-			if (*(long *)(model + 0x70) > 0)
-				state->region_count = (byte)*(long *)(model + 0x70);
+			if (model->region_count > 0)
+				state->region_count = (byte)model->region_count;
 		}
 		result = true;
 	}

@@ -6,6 +6,7 @@
 #include "object_tag_definitions.h"
 #include "unit_record.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "globals.h"
 #include "object_iterator.h"
 #include "object_tag_definitions.h"
@@ -368,12 +369,12 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     case 0x0700055d:
         {
             s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-            byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-            if (*(long *)(model + 0x50) > 0)
+            s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+            if (model->variant_count > 0)
             {
                 long variant = object->variant_index + 1;
-                variant = variant < 0 ? 0 : variant > *(long *)(model + 0x50) ? *(long *)(model + 0x50) : variant;
-                value = (real)variant / *(long *)(model + 0x50);
+                variant = variant < 0 ? 0 : variant > model->variant_count ? model->variant_count : variant;
+                value = (real)variant / model->variant_count;
             }
         }
         break;
@@ -507,8 +508,8 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 
                 if (variant_index != NONE && definition->model_tag_index != NONE)
                 {
-                    byte *model = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-                    variant = *(long *)(*(byte **)(model + 0x54) + variant_index * 0x38);
+                    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+                    variant = model->variants[variant_index].name;
                 }
 
                 for (long j = 0; choice_count > j; ++j)

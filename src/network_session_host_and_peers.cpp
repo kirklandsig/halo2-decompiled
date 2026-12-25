@@ -2149,8 +2149,8 @@ void network_session_leave_joining(c_network_game_session *session)
 	data.host_identity = session_state_joining(session)->host_identity;
 	data.host_address = session_state_joining(session)->host_address;
 	data.key = *(s_session_member_identity *)session_state_joining(session)->remote.member_identity;
-	data.nonce[0] = *(long *)&session_state_joining(session)->remote.unknown14d[0x180 - 0x14d];
-	data.nonce[1] = *(long *)&session_state_joining(session)->remote.unknown14d[0x184 - 0x14d];
+	data.nonce[0] = session_state_joining(session)->remote.nonce[0];
+	data.nonce[1] = session_state_joining(session)->remote.nonce[1];
 	data.join_time = session_state_joining(session)->time;
 	data.time = network_session_time_now();
 	network_session_reset_refusals_and_clock(session);
@@ -3504,7 +3504,7 @@ void network_session_enter_state_joining(c_network_game_session *session, long c
 	data.time = network_session_time_now();
 	data.channel_connected_time = 0;
 	data.remote = *remote;
-	join_request_generate_nonce(&data.remote.unknown14d[0x180 - 0x14d]);
+	join_request_generate_nonce((byte *)data.remote.nonce);
 	session->user_reset_count++;
 	memset(session->refused_players, 0, sizeof(session->refused_players));
 	session->host_member_index = 0;
@@ -3746,17 +3746,17 @@ bool __stdcall network_session_join(c_network_game_session *session, long mode, 
       session->has_clock_offset = true;
       s_session_remote remote;
       memset(&remote, 0, sizeof(remote));
-      remote.id = count;
+      remote.player_count = count;
       memcpy(remote.player_identities, identities, count * 12);
-      memcpy((byte *)&remote + 0xc4, values, count * 4);
-      memcpy((byte *)&remote + 0x104, other_values, count * 4);
+      memcpy(remote.hopper_levels, values, count * 4);
+      memcpy(remote.hopper_ratings, other_values, count * 4);
       remote.has_address = reserve;
       if (reserve)
-       *(long *)((byte *)&remote + 0x150) = timeout;
+       remote.reservation_timeout = timeout;
       memcpy(remote.party_session_id, id, sizeof(*id));
       memcpy(remote.member_identity, &identity, sizeof(identity));
       if (extra)
-       memcpy((byte *)&remote + 0x154, extra, 0x2c);
+       memcpy(&remote.details, extra, 0x2c);
       network_session_enter_state_joining(session, channel, host, &remote, &address);
       result = true;
      }

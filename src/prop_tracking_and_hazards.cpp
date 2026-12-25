@@ -943,9 +943,9 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
  s_prop_datum *reference = prop_ref_get(prop_ref_index);
  bool result = false;
  real range = 0.0f;
- byte *definition = (byte *)character_vitality_settings_get(actor->character_index);
+ s_character_vitality_settings *definition = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
  if (definition)
-  range = *(real *)(definition + 0x64);
+  range = definition->minimum_range;
  if ((double)range > 0.0 && reference->state >= 1 && range + 10.0f > reference->distance)
  {
   short state = actor->hazard_type;

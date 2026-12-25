@@ -5,6 +5,7 @@
 #define SESSION_STATES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "network_session_records.h"
 #include "online_mutelist.h"
 
@@ -29,20 +30,52 @@ struct s_session_owner
 	long data[1];      /* The new state receives data_size bytes on entry. */
 };
 
-/* A joining machine sends its players, party ID and range of player levels together.
-   id counts the players. The party leader sets has_address to reserve places for the party. */
-struct s_session_remote
+struct s_matchmaking_join_details
 {
-	long id;
-	byte player_identities[0x140];
-	byte party_session_id[8];
-	byte has_address;
-	byte unknown14d[0x16c - 0x14d];
+	long join_type;
+	long host_downstream_bandwidth;
+	long host_upstream_bandwidth;
+	long search_time;
+	long median_round_trip_time;
+	long average_level;
 	long maximum_level;
 	long minimum_level;
-	byte unknown174[0x188 - 0x174];
+	dword common_group_id[3];
+};
+CHECK_SIZE(s_matchmaking_join_details, 0x2c);
+CHECK_OFFSET(s_matchmaking_join_details, join_type, 0x0);
+CHECK_OFFSET(s_matchmaking_join_details, search_time, 0xc);
+CHECK_OFFSET(s_matchmaking_join_details, average_level, 0x14);
+CHECK_OFFSET(s_matchmaking_join_details, maximum_level, 0x18);
+CHECK_OFFSET(s_matchmaking_join_details, minimum_level, 0x1c);
+CHECK_OFFSET(s_matchmaking_join_details, common_group_id, 0x20);
+
+/* The party leader sets has_address to reserve places for the party. */
+struct s_session_remote
+{
+	long player_count;
+	byte player_identities[16 * 12];
+	long hopper_levels[16];
+	long hopper_ratings[16];
+	byte party_session_id[8];
+	byte has_address;
+	byte unknown14d[3];
+	long reservation_timeout;
+	s_matchmaking_join_details details;
+	long nonce[2];
 	dword member_identity[9];
 };
+CHECK_SIZE(s_session_remote, 0x1ac);
+CHECK_OFFSET(s_session_remote, player_count, 0x0);
+CHECK_OFFSET(s_session_remote, player_identities, 0x4);
+CHECK_OFFSET(s_session_remote, hopper_levels, 0xc4);
+CHECK_OFFSET(s_session_remote, hopper_ratings, 0x104);
+CHECK_OFFSET(s_session_remote, party_session_id, 0x144);
+CHECK_OFFSET(s_session_remote, has_address, 0x14c);
+CHECK_OFFSET(s_session_remote, reservation_timeout, 0x150);
+CHECK_OFFSET(s_session_remote, details, 0x154);
+CHECK_OFFSET(s_session_remote, nonce, 0x180);
+CHECK_OFFSET(s_session_remote, member_identity, 0x188);
 
 /* The client queues up to 30 requests. Each 0x1c8-byte entry holds the reply address and admission score. */
 struct s_session_request
@@ -50,8 +83,11 @@ struct s_session_request
 	s_session_request *next;
 	dword sender_address[5];
 	s_session_remote remote;
-	byte score[4];
+	long score;
 };
+CHECK_SIZE(s_session_request, 0x1c8);
+CHECK_OFFSET(s_session_request, remote, 0x18);
+CHECK_OFFSET(s_session_request, score, 0x1c4);
 
 /* The host uses virtual slots 0 and 1 to handle requests and departures.
    Slot 2 refuses pending requests when the session closes. Slot 3 checks players against the roster. */

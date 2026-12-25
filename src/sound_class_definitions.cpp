@@ -7,7 +7,7 @@
 #include "sound_class_definitions.h"
 
 // @retail 0x221810
-s_unknown_5c *sound_class_by_index(
+s_sound_class_settings *sound_class_by_index(
 	short index)
 {
 	return sound_class_definition_get(index);

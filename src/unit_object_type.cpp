@@ -8,6 +8,7 @@
 #include "havok_component_main_body.h"
 #include "unit_control_input.h"
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "weapon_definition.h"
 #include "damage_report.h"
 #include "player_datum.h"
@@ -1430,15 +1431,15 @@ void unit_get_flinch_severity(long unit_index, long *result, real a, real b)
 	*result = 0;
 	if (unit->actor_index != NONE)
 	{
-		byte *limits = (byte *)character_vitality_settings_get(*(long *)((byte *)g_actors->data + (unit->actor_index & 0xffff) * 0x888 + 0x54));
+		s_character_vitality_settings *limits = (s_character_vitality_settings *)character_vitality_settings_get(*(long *)((byte *)g_actors->data + (unit->actor_index & 0xffff) * 0x888 + 0x54));
 
 		if (limits)
 		{
-			if (a > *(real *)(limits + 0x24) || b > *(real *)(limits + 0x28))
+			if (a > limits->hard_shield_flinch_threshold || b > limits->hard_body_flinch_threshold)
 			{
 				*result = 2;
 			}
-			else if (a > *(real *)(limits + 0x18) || b > *(real *)(limits + 0x1c))
+			else if (a > limits->soft_shield_flinch_threshold || b > limits->soft_body_flinch_threshold)
 			{
 				*result = 1;
 			}
@@ -7027,11 +7028,11 @@ void __stdcall unit_strike_melee(long unit_index, long name, byte flags, real sc
 				long graph_index = parent_definition->object.model_tag_index;
 				if (graph_index != NONE)
 				{
-					byte *graph = g_tag_instances[graph_index & 0xffff].bytes;
+					s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[graph_index & 0xffff].bytes;
 
-					if (*(long *)(graph + 0x60))
+					if (model->damage_info_count)
 					{
-						material_index = c_surface_material_index(*(short *)(*(byte **)(graph + 0x64) + 0xce));
+						material_index = c_surface_material_index(model->damage_info->default_material_index);
 					}
 				}
 			}

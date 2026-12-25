@@ -1676,8 +1676,8 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 	}
 	if (datum->type == 1 && is_new)
 	{
-		byte *settings = (byte *)actor_get_character_perception_settings(actor_index);
-		if (settings && *(real *)(settings + 0x30) > datum->distance)
+		s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
+		if (settings && settings->surprise_distance > datum->distance)
 		{
 			vector3f to_prop;
 			vector3d_from_points3d(&actor->position, &prop_state_get_from_ref(datum)->position, &to_prop);

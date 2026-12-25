@@ -5,6 +5,7 @@
    type. */
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -401,8 +402,8 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 		return;
 	}
 
-	byte *model = g_tag_instances[*(long *)(g_tag_instances[object->tag_index & 0xffff].bytes + 0x38) & 0xffff].bytes;
-	long marker_name = *(long *)(*(byte **)(model + 0x6c) + target->node_index * 0x1c);
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[((s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->model_tag_index & 0xffff].bytes;
+	long marker_name = model->targets[target->node_index].marker_name;
 	s_object_marker markers[2];
 
 	if (object_find_markers(object_index, marker_name, markers, 2, false) > 0)
@@ -2218,14 +2219,14 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 					if (model_index != NONE)
 					{
-						byte *model = g_tag_instances[model_index & 0xffff].bytes;
-						long material_count = *(long *)(model + 0x60);
+						s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+						long material_count = model->damage_info_count;
 
 						if (material_count > 0)
 						{
-							byte *materials = *(byte **)(model + 0x64);
+							s_model_damage_materials_view *materials = model->damage_info;
 
-							material_index.m_index = *(short *)(materials + 0xcc);
+							material_index.m_index = materials->shield_material_index;
 							second_effect_scale = object->object.shield_vitality;
 						}
 					}

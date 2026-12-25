@@ -3,6 +3,7 @@
    those that simulation_object_collect_changes gathers on the other side. */
 
 #include "base_definitions.h"
+#include "model_tag.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "simulation_objects.h"
@@ -88,9 +89,9 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 		long count = 0;
 		if (definition->model_tag_index != NONE)
 		{
-			byte *model_tag_bytes = g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-			if (*(long *)(model_tag_bytes + 0x60) > 0)
-				count = *(long *)(*(byte **)(model_tag_bytes + 0x64) + 0xe0);
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
+			if (model->damage_info_count > 0)
+				count = model->damage_info->joint_count;
 		}
 		if (state->joint_count == count)
 		{
