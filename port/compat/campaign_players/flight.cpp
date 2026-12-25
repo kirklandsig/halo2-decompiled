@@ -1,0 +1,195 @@
+/* A flight: a script has a machine for each of its two players. Who rides, how the others wait, and when they come
+   back. */
+
+#include "game.h"
+#include "object_transforms.h"
+#include "player_interaction.h"
+#include "unit_script_functions.h"
+
+void player_reserve_unit_for_respawn(long player_index, long target_index);
+
+static long seated;                   /* whom the script seated */
+
+short vehicle_load_units_from_list(long, long, long list)
+{
+	long reference, unit = script_list_head_object(list, &reference);
+	if (unit == NONE)
+		return 0;
+	seated |= 1 << (unit & 0xffff);
+	ride(unit & 0xffff, true);
+	return 1;
+}
+
+static void script_seats(long place)
+{
+	arguments[0] = HANDLE(MACHINE);
+	arguments[2] = object_list_create();
+	object_list_prepend(arguments[2], HANDLE(script_player(place)));
+	script_calls(g_hs_vehicle_load_units_signature);
+}
+
+static void both_seated()
+{
+	script_seats(1);
+	script_seats(0);
+}
+
+static void who_rides_and_who_waits()
+{
+	s_players_globals *state = players_state();
+	for (setting = 2; setting <= 4; setting++)
+		for (long players = 2; players <= setting; players++)
+		{
+			long others = (1 << players) - 1 & ~3;
+			campaign_begin(players);
+			check(script_player(0) == 1 && script_player(1) == 0, "a script's two players are the first two", setting, players);
+			check(script_player(players) == -1 && (players < 4 || (script_player(2) == 3 && script_player(3) == 2)),
+				"the others come behind them, each once", setting, players);
+
+			seated = 0;
+			both_seated();
+			check(seated == 3, "the first two get the machines", setting, players);
+			check(players_without_unit() == others && hidden_units() == others,
+				"the others wait, and nobody sees them", setting, players);
+			check(state->is_respawn_pending == (others != 0), "their wait has begun", setting, players);
+			check(!everybody_has_fallen() && !somebody_has_fallen(), "none of them counts as fallen", setting, players);
+
+			attempts = 0;
+			wait_seconds(10);
+			check(!attempts && players_without_unit() == others,
+				"nobody comes back beside a machine on the ground", setting, players);
+			units[MACHINE].airborne_ticks = 200;
+			wait_seconds(10);
+			check(!attempts && state->respawn_block_reason == (others ? 6 : 0),
+				"nor in the air, and the screen says why", setting, players);
+
+			ride(0, false);
+			wait_seconds(1);
+			check(!players_without_unit() && moved == others && (!others || moved_to == 0.0f),
+				"they come back beside the first who gets out", setting, players);
+			check(!state->is_respawn_pending && PLAYER(players - 1)->unit_index == HANDLE(players - 1),
+				"each in the same unit", setting, players);
+		}
+	setting = 4;
+}
+
+/* The game then goes back to the last checkpoint. */
+static void both_riders_fall()
+{
+	campaign_begin(4);
+	both_seated();
+	falls(0);
+	check(!everybody_has_fallen() && somebody_has_fallen(), "one rider has fallen");
+	falls(1);
+	check(everybody_has_fallen(), "with both riders the team has fallen");
+}
+
+/* One rider got out where there was no room, and comes back beside the other's machine as it touches a wall. */
+static void a_rider_without_room()
+{
+	campaign_begin(4);
+	both_seated();
+	units[MACHINE].airborne_ticks = 200;
+	player_set_unit(HANDLE(0), NONE);
+	PLAYER(0)->kept_unit_index = HANDLE(0);
+	players_state()->bypass_respawn_checks = true;
+	ride(0, false);
+	wait_seconds(5);
+	check(players_without_unit() == 13, "nobody comes back beside a machine in the air");
+	units[MACHINE].airborne_ticks = 0;
+	wait_seconds(1);
+	check(players_without_unit() == 12 && moved == 1, "only the rider comes back as it touches a wall");
+	wait_seconds(4);
+	check(!players_without_unit(), "and the others some seconds later, with a teammate on foot");
+}
+
+/* No room beside a car whose riders all stay in it: that is no flight to wait for. */
+static void no_room_beside_a_car()
+{
+	campaign_begin(4);
+	ride(0, true);
+	ride(1, true);
+	ride(2, true);
+	player_reserve_unit_for_respawn(HANDLE(3), HANDLE(0));
+	players_state()->is_respawn_pending = true;
+	blocked = 31;
+	tick();
+	blocked = 0;
+	check(players_without_unit() == 8, "no room beside a car");
+	tick();
+	check(!players_without_unit() && moved_to == (real)MACHINE, "and the next try comes at once");
+}
+
+/* The place before the flight had no room for one of them, whose retry is still to come. */
+static void no_room_before_the_flight()
+{
+	campaign_begin(4);
+	refused = 1 << 2;
+	script_places(0, 8);
+	refused = attempts = 0;
+	both_seated();
+	wait_seconds(10);
+	check(!attempts && players_without_unit() == 12, "a retry from before the flight waits as well");
+}
+
+/* One who fell just before the flight waits like the others. Coming back on foot, that one would end their wait too. */
+static void somebody_fell_before_the_flight()
+{
+	campaign_begin(4);
+	falls(2);
+	both_seated();
+	wait_seconds(10);
+	check(!born && players_without_unit() == 12, "a fallen third player does not come back beside the machines");
+	ride(0, false);
+	wait_seconds(4);
+	check(born == 1 << 2 && players_without_unit() == 1 << 2, "but does once a teammate is on foot, with the fourth");
+
+	campaign_begin(3);
+	falls(1);
+	falls(2);
+	script_seats(0);
+	wait_seconds(10);
+	check(!born, "nor do two fallen beside the machine of the only one left", 4, 3);
+}
+
+/* A level that starts anew gives every player a unit, also one who waited. Nothing may be left of the wait. */
+static void a_new_start_ends_the_wait()
+{
+	campaign_begin(4);
+	both_seated();
+	PLAYER(2)->is_initial_spawn = true;
+	tick();
+	check(players_without_unit() == 1 << 3, "the third player begins");
+	falls(2);
+	wait_seconds(10);
+	check(born == 1 << 2, "and later comes back beside a machine on the ground, like anybody who fell");
+}
+
+static long prompts;                  /* whose screen shows a prompt */
+
+void hud_prompt_set_visible(long user_index, bool is_visible)
+{
+	prompts = is_visible ? prompts | 1 << user_index : prompts & ~(1 << user_index);
+}
+
+static void no_prompt_stays_on_the_screen()
+{
+	campaign_begin(4);
+	prompts = 15;
+	for (long i = 0; i < 4; ++i)
+		PLAYER(i)->user_index = (short)i;
+	both_seated();
+	check(prompts == 3, "the last prompt leaves the screen of those who wait");
+}
+
+void campaign_test()
+{
+	who_rides_and_who_waits();
+	both_riders_fall();
+	a_rider_without_room();
+	no_room_beside_a_car();
+	no_room_before_the_flight();
+	somebody_fell_before_the_flight();
+	a_new_start_ends_the_wait();
+	no_prompt_stays_on_the_screen();
+}

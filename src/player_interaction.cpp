@@ -27,6 +27,9 @@
 #if GAME_BUILD
 #include "player_datum.h"
 #include "player_relocation.h"
+#if GAME_BUILD
+#include "campaign_players.h"
+#endif
 #endif
 #include "player_control_view.h"
 #include "player_interaction.h"
@@ -977,6 +980,10 @@ void players_save_loadouts(s_tail_transfer_options *options)
 		if (traits)
 		{
 			long unit_index = player->unit_index;
+#if GAME_BUILD // a player kept back as the level ends takes along what the kept unit carries
+			if (unit_index == NONE)
+				unit_index = ((s_player_datum *)player)->kept_unit_index;
+#endif
 			if (unit_index != NONE)
 			{
 				s_tail_transfer_unit *unit = (s_tail_transfer_unit *)tail_object_get(g_object_headers, unit_index);

@@ -116,7 +116,7 @@ SETTING("HALO2_PORT_GAMEPAD_MAP", "*", "")
 SETTING("HALO2_PORT_GAMEPAD_MAP_FILE", "file", "")
 
 GROUP("The campaign on one screen", "runtime")
-ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, but the computer's friends mostly overlook players three and four. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. No later level was played to its end by more than two")
+ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. No later level was played to its end by more than two")
 SETTING("HALO2_PORT_CAMPAIGN_PLAYERS", "2|3|4", "2")
 
 GROUP("The log", "runtime")

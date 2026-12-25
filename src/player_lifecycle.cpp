@@ -55,6 +55,9 @@
 #include "weapons.h"
 #include "cutscene_state.h"
 #include "player_relocation.h"
+#if GAME_BUILD
+#include "campaign_players.h"
+#endif
 #include "damage.h"
 #include "player_timed_effects.h"
 #include "trigger_volumes.h"
@@ -1322,6 +1325,8 @@ bool __stdcall player_spawn_unit(long player_index)
 	}
 
 #if GAME_BUILD
+	if (result)
+		((s_player_datum *)player)->waits_for_ride = false;
 	// On later spawns the countdown already chose a grounded teammate.
 	if (result && start_beside_teammate)
 		result = campaign_start_beside_teammate(player_index);
@@ -2449,6 +2454,7 @@ void players_update_respawn_countdown(void)
 #if GAME_BUILD
         // Asked before anybody comes back: one who falls from beside a machine in flight must not take the others along.
         bool all_ride = campaign_all_players_ride();
+        bool is_retry = globals->bypass_respawn_checks;
 #endif
         iterator.data = g_player_records;
         iterator.index = NONE;
@@ -2462,15 +2468,15 @@ void players_update_respawn_countdown(void)
 #if GAME_BUILD
                 // Initial placement already tried all teammates this tick.
                 if ((player->flags_word & 8) && campaign_find_unit_to_start_beside(index) != NONE) continue;
-                bool *waits_for_ride = &((s_player_datum *)player)->waits_for_ride;
-                if (*waits_for_ride && all_ride)
+                // A retry is for a unit kept back. Who fell waits for the countdown and its checks, from the next tick on.
+                if (is_retry && campaign_player_has_fallen(index)) continue;
+                if (((s_player_datum *)player)->waits_for_ride && all_ride)
                 {
                     globals->bypass_respawn_checks = false;
                     globals->respawn_delay_ticks = game_seconds_to_ticks_round(3.0f);
                     failed = true;
                     continue;
                 }
-                *waits_for_ride = false;
 #endif
                 if (!player_spawn_unit(index) || !player_teleport_biped(index, last_unit, &last_position)) failed = true;
             }
@@ -2722,6 +2728,10 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
         }
         else if (g_current_game->game_type == 1 && g_current_game->simulation_mode != 4)
         {
+#if GAME_BUILD
+            // One who found no room as the level began stays out of the scene that may have begun since.
+            if ((flags & 8) && player->kept_unit_index != NONE && cutscene_is_playing()) continue;
+#endif
             if (flags & 8) player_spawn_unit(index);
             else if (game_is_cooperative() && game_allows_cooperative_respawn()) players_start_countdown();
         }
