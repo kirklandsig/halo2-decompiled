@@ -5,9 +5,98 @@
 #include "layout_checks.h"
 
 struct s_weapon_player_animation;
-struct s_weapon_magazine_definition;
-struct s_weapon_trigger_definition;
 struct s_weapon_barrel_definition;
+
+enum
+{
+	k_magazine_discard_loaded = 1,
+	k_magazine_chamber_after_shot = 2
+};
+
+struct s_weapon_magazine_definition
+{
+	byte flags;
+	byte unknown01[0x4 - 0x1];
+	short recharge_rounds_per_second;
+	short initial_rounds;
+	short pickup_check; // A positive value includes this magazine in the empty weapon test.
+	short rounds_loaded_maximum;
+	short rounds_total_maximum;
+	byte unknown0e[0x14 - 0xe];
+	short rounds_reloaded;
+	byte unknown16[0x18 - 0x16];
+	real chambering_time;
+	byte unknown1c[0x38 - 0x1c];
+	long reloading_effect;
+	byte unknown3c[0x48 - 0x3c];
+	long chambering_effect_index;
+	byte unknown4c[0x54 - 0x4c];
+	long conversion_count;
+	struct s_ammo_conversion_entry *conversions;
+};
+CHECK_OFFSET(s_weapon_magazine_definition, recharge_rounds_per_second, 0x4);
+CHECK_OFFSET(s_weapon_magazine_definition, initial_rounds, 0x6);
+CHECK_OFFSET(s_weapon_magazine_definition, pickup_check, 8);
+CHECK_OFFSET(s_weapon_magazine_definition, rounds_total_maximum, 0xc);
+CHECK_SIZE(s_weapon_magazine_definition, 0x5c);
+
+enum
+{
+	_trigger_behavior_automatic = 0,
+	_trigger_behavior_once_per_pull = 1,
+	_trigger_behavior_press_and_hold = 2,
+	_trigger_behavior_charge = 3,
+	_trigger_behavior_zoom_select = 4,
+	_trigger_behavior_lock_on = 5
+};
+
+// Fire uses barrel_index for a press and primary_barrel for a hold. Reversed swaps the two.
+enum
+{
+	_trigger_action_fire = 0,
+	_trigger_action_charge = 1,
+	_trigger_action_track = 2,
+	_trigger_action_fire_reversed = 3
+};
+
+enum
+{
+	_charge_expired_detonate = 1,
+	_charge_expired_fire = 2,
+	k_trigger_press_blocks_hold = 1
+};
+
+struct s_weapon_trigger_definition
+{
+	byte flags;
+	byte unknown01[3];
+	short input_index;
+	short behavior;
+	short barrel_index;
+	short primary_barrel;
+	byte unknown0c[4];
+	real hold_detection_time;
+	real hold_pull_threshold;
+	short hold_action;
+	short press_action;
+	real charge_build_time;
+	real charged_hold_time;
+	short charge_expired_action;
+	byte unknown26[0x28 - 0x26];
+	real charge_output_scale;
+	real charging_time;
+	byte unknown30[0x34 - 0x30];
+	long effect_tag_index;
+	byte unknown38[0x40 - 0x38];
+};
+CHECK_OFFSET(s_weapon_trigger_definition, input_index, 0x4);
+CHECK_OFFSET(s_weapon_trigger_definition, barrel_index, 0x8);
+CHECK_OFFSET(s_weapon_trigger_definition, primary_barrel, 0xa);
+CHECK_OFFSET(s_weapon_trigger_definition, hold_action, 0x18);
+CHECK_OFFSET(s_weapon_trigger_definition, press_action, 0x1a);
+CHECK_OFFSET(s_weapon_trigger_definition, charge_expired_action, 0x24);
+CHECK_OFFSET(s_weapon_trigger_definition, charge_output_scale, 0x28);
+CHECK_SIZE(s_weapon_trigger_definition, 0x40);
 
 struct s_weapon_definition
 {
@@ -61,7 +150,8 @@ struct s_weapon_definition
 	byte unknown148[0x150 - 0x148];
 	real overheat_recovery_threshold;
 	real overheat_threshold;
-	byte unknown158[0x160 - 0x158];
+	real detonation_heat_threshold;
+	real detonation_probability;
 	real cooling_rate;
 	real heat_output_scale;
 	real overheated_cooling_rate;
@@ -79,13 +169,22 @@ struct s_weapon_definition
 	real zoom_magnification_maximum;
 	byte unknown208[0x238 - 0x208];
 	real combat_strength;
-	byte unknown23c[0x268 - 0x23c];
+	byte unknown23c[0x248 - 0x23c];
+	long switch_on_effect;
+	byte unknown24c[4];
+	long switch_off_effect;
+	real battery_cooling_penalty;
+	byte unknown258[4];
+	real battery_failure_threshold;
+	real battery_failure_probability;
+	byte unknown264[4];
 	long ammunition_pickup_sound;
 	byte unknown26c[0x270 - 0x26c];
 	long zoom_in_sound;
 	byte unknown274[0x278 - 0x274];
 	long zoom_out_sound;
-	byte unknown27c[0x284 - 0x27c];
+	real camouflage_weakening;
+	real camouflage_limit;
 	long hand_marker_name;
 	long animation_weapon_class;
 	long animation_weapon_type;
@@ -104,7 +203,9 @@ struct s_weapon_definition
 	s_weapon_trigger_definition *triggers;
 	long barrel_count;
 	s_weapon_barrel_definition *barrels;
-	byte unknown2d8[0x2f4 - 0x2d8];
+	real switch_on_rate;
+	real switch_off_rate;
+	byte unknown2e0[0x2f4 - 0x2e0];
 	long deployed_definition_index;
 	byte unknown2f8[0x2fc - 0x2f8];
 	long depletion_effect;
@@ -137,6 +238,17 @@ CHECK_OFFSET(s_weapon_definition, hud_layout_index, 0x2b4);
 CHECK_OFFSET(s_weapon_definition, magazine_count, 0x2c0);
 CHECK_OFFSET(s_weapon_definition, deployed_definition_index, 0x2f4);
 CHECK_OFFSET(s_weapon_definition, depleted_definition_index, 0x304);
+CHECK_OFFSET(s_weapon_definition, detonation_heat_threshold, 0x158);
+CHECK_OFFSET(s_weapon_definition, detonation_probability, 0x15c);
+CHECK_OFFSET(s_weapon_definition, switch_on_effect, 0x248);
+CHECK_OFFSET(s_weapon_definition, switch_off_effect, 0x250);
+CHECK_OFFSET(s_weapon_definition, battery_cooling_penalty, 0x254);
+CHECK_OFFSET(s_weapon_definition, battery_failure_threshold, 0x25c);
+CHECK_OFFSET(s_weapon_definition, battery_failure_probability, 0x260);
+CHECK_OFFSET(s_weapon_definition, camouflage_weakening, 0x27c);
+CHECK_OFFSET(s_weapon_definition, camouflage_limit, 0x280);
+CHECK_OFFSET(s_weapon_definition, switch_on_rate, 0x2d8);
+CHECK_OFFSET(s_weapon_definition, switch_off_rate, 0x2dc);
 CHECK_SIZE(s_weapon_definition, 0x308);
 
 #endif

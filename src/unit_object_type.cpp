@@ -190,10 +190,7 @@ enum
 	_unit_function_flashlight = 0x160005a0,
 	_unit_function_horizontal_aim_speed = 0x1800059e,
 	_unit_function_weapon_output = 0x130005a8,
-	_unit_function_shot_or_charge = 0xc000569,
-	_unit_function_barrel_accumulator = 0xb0005a9,
 	_unit_mode_ignores_facing = 0x6000084,
-	_marker_unit_body = 0x40000bd,
 	_marker_toss_default = 0x4000023,
 	_marker_toss_fallback = 0xa000798,
 	_marker_toss_dual_primary = 0xa0005ad,
@@ -249,8 +246,6 @@ enum
 	k_unit_boost_button = 0x800,
 	k_unit_lower_weapon = 0x8000000,
 	k_biped_lower_weapon = 0x4000,
-	k_weapon_control_held = 0x20,
-	k_weapon_control_zoom = 0x40,
 	k_unit_weapon_version_mask = 0xf,
 	k_unit_update_weapon_set = 0x2000,
 	k_unit_update_camouflage = 0x800000,
@@ -329,16 +324,6 @@ struct s_grenade_pickup_definition
 CHECK_OFFSET(s_grenade_pickup_definition, detonation_damage_index, 0x110);
 CHECK_OFFSET(s_grenade_pickup_definition, detonation_effect_index, 0x128);
 CHECK_OFFSET(s_grenade_pickup_definition, grenade_type, 0x12e);
-
-// A positive value includes this magazine in the empty weapon test.
-// The total rounds limit in s_weapon_magazine_definition is a different field.
-struct s_magazine_pickup_view
-{
-	byte unknown00[8];
-	short pickup_check;
-	byte unknown0a[0x5c - 0xa];
-};
-CHECK_SIZE(s_magazine_pickup_view, 0x5c);
 
 /* How acceleration acts on a unit or a rider: a scale for each axis and two limits of the scaled value. A
    seat has it at +0x24, a unit definition at +0xf0 (s_unit_seat_acceleration). */
@@ -514,11 +499,6 @@ struct s_unit_action_state
 	s_unit_action_state(short state) : value(state) {}
 };
 
-/* the commands of a unit to a weapon it holds: the bits of input_commands in weapons.cpp */
-struct s_weapon_control_flags
-{
-	word bits;
-};
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
 
@@ -5806,8 +5786,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 		// Count only magazines that participate in the pickup test.
 		while (i < magazine_count)
 		{
-			short pickup_check = *(short *)((byte *)weapon_definition->magazines + i * sizeof(s_magazine_pickup_view) + offsetof(s_magazine_pickup_view,
-				pickup_check));
+			short pickup_check = *(short *)((byte *)weapon_definition->magazines + i * sizeof(s_weapon_magazine_definition) +
+				offsetof(s_weapon_magazine_definition, pickup_check));
 
 			if (pickup_check > 0)
 			{
@@ -6226,24 +6206,37 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			if (first)
 			{
 				flags.bits = 0;
-				flags.bits = TEST_FIELD_BIT((control >> 16) & 1) ? flags.bits | 2 : (word)(flags.bits & (word)~2);
-				flags.bits = TEST_FIELD_BIT((control >> 17) & 1) ? flags.bits | 4 : (word)(flags.bits & (word)~4);
-				flags.bits = TEST_FIELD_BIT((control >> 18) & 1) ? flags.bits | 8 : (word)(flags.bits & (word)~8);
-				flags.bits = TEST_FIELD_BIT((control >> 19) & 1) ? flags.bits | 0x10 : (word)(flags.bits & (word)~0x10);
-				flags.bits = TEST_FIELD_BIT((control >> 20) & 1) ? flags.bits | 1 : (word)(flags.bits & (word)~1);
-				flags.bits = TEST_FIELD_BIT((control >> 30) & 1) ? flags.bits | 0x80 : (word)(flags.bits & (word)~0x80);
+				flags.bits = TEST_FIELD_BIT((control >> 16) & 1) ?
+					flags.bits | k_weapon_control_primary : (word)(flags.bits & (word)~k_weapon_control_primary);
+				flags.bits = TEST_FIELD_BIT((control >> 17) & 1) ?
+					flags.bits | k_weapon_control_secondary : (word)(flags.bits & (word)~k_weapon_control_secondary);
+				flags.bits = TEST_FIELD_BIT((control >> 18) & 1) ?
+					flags.bits | k_weapon_control_replicated_primary : (word)(flags.bits & (word)~k_weapon_control_replicated_primary);
+				flags.bits = TEST_FIELD_BIT((control >> 19) & 1) ?
+					flags.bits | k_weapon_control_replicated_secondary : (word)(flags.bits & (word)~k_weapon_control_replicated_secondary);
+				flags.bits = TEST_FIELD_BIT((control >> 20) & 1) ?
+					flags.bits | k_weapon_control_switch : (word)(flags.bits & (word)~k_weapon_control_switch);
+				flags.bits = TEST_FIELD_BIT((control >> 30) & 1) ?
+					flags.bits | k_weapon_control_dry_fire : (word)(flags.bits & (word)~k_weapon_control_dry_fire);
 			}
 			else
 			{
 				flags.bits = 0;
-				flags.bits = TEST_FIELD_BIT((control >> 21) & 1) ? flags.bits | 2 : (word)(flags.bits & (word)~2);
-				flags.bits = TEST_FIELD_BIT((control >> 22) & 1) ? flags.bits | 4 : (word)(flags.bits & (word)~4);
-				flags.bits = TEST_FIELD_BIT((control >> 23) & 1) ? flags.bits | 8 : (word)(flags.bits & (word)~8);
-				flags.bits = TEST_FIELD_BIT((control >> 24) & 1) ? flags.bits | 0x10 : (word)(flags.bits & (word)~0x10);
-				flags.bits = TEST_FIELD_BIT((control >> 25) & 1) ? flags.bits | 1 : (word)(flags.bits & (word)~1);
-				flags.bits = TEST_FIELD_BIT((control >> 31) & 1) ? flags.bits | 0x80 : (word)(flags.bits & (word)~0x80);
+				flags.bits = TEST_FIELD_BIT((control >> 21) & 1) ?
+					flags.bits | k_weapon_control_primary : (word)(flags.bits & (word)~k_weapon_control_primary);
+				flags.bits = TEST_FIELD_BIT((control >> 22) & 1) ?
+					flags.bits | k_weapon_control_secondary : (word)(flags.bits & (word)~k_weapon_control_secondary);
+				flags.bits = TEST_FIELD_BIT((control >> 23) & 1) ?
+					flags.bits | k_weapon_control_replicated_primary : (word)(flags.bits & (word)~k_weapon_control_replicated_primary);
+				flags.bits = TEST_FIELD_BIT((control >> 24) & 1) ?
+					flags.bits | k_weapon_control_replicated_secondary : (word)(flags.bits & (word)~k_weapon_control_replicated_secondary);
+				flags.bits = TEST_FIELD_BIT((control >> 25) & 1) ?
+					flags.bits | k_weapon_control_switch : (word)(flags.bits & (word)~k_weapon_control_switch);
+				flags.bits = TEST_FIELD_BIT((control >> 31) & 1) ?
+					flags.bits | k_weapon_control_dry_fire : (word)(flags.bits & (word)~k_weapon_control_dry_fire);
 			}
-			flags.bits = TEST_FIELD_BIT((control >> 29) & 1) ? flags.bits | 0x100 : (word)(flags.bits & (word)~0x100);
+			flags.bits = TEST_FIELD_BIT((control >> 29) & 1) ?
+				flags.bits | k_weapon_control_third : (word)(flags.bits & (word)~k_weapon_control_third);
 			flags.bits = held ? flags.bits | k_weapon_control_held : (word)(flags.bits & (word)~k_weapon_control_held);
 			flags.bits = unit->current_zoom_level != NONE ? flags.bits | k_weapon_control_zoom : (word)(flags.bits & (word)~k_weapon_control_zoom);
 			real rate = first ? *(real *)&unit->primary_trigger_pull : *(real *)&unit->secondary_trigger_pull;
