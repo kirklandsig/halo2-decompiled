@@ -684,7 +684,7 @@ void online_connection_lost_leave_sessions(void)
  long id = 0x38;
  dialog_choice_callback accept = dialog_callback_dashboard_network_configuration;
  bool choice = true;
- if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 1 && !g_game_globals->is_cooperative)
+ if (g_current_game && g_current_game->is_running && g_current_game->game_type == 1 && !g_current_game->is_cooperative)
  {
   choice = false;
   id = 0xb8;
@@ -743,7 +743,7 @@ void __stdcall network_sessions_on_link_lost(long unused)
  else
  {
   long state = session_lobby_get_mode();
-  if ((state == 2 || state == 3) && g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 2)
+  if ((state == 2 || state == 3) && g_current_game && g_current_game->is_running && g_current_game->game_type == 2)
   {
    c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.session_a;
    if (session->state)

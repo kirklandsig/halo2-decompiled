@@ -1182,7 +1182,7 @@ void hs_thread_run(long thread_index)
 		hs_thread_evaluate_expression(thread_index, hs_frame_allocate_value(thread_index), script->root_expression_index);
 	}
 	while (thread->frame != &thread->stack && thread->sleep_until >= 0 &&
-		(!g_game_globals || !g_game_globals->is_running || thread->sleep_until <= g_game_time_globals->game_time) && g_hs_scheduler_active)
+		(!g_current_game || !g_current_game->is_running || thread->sleep_until <= g_game_time_globals->game_time) && g_hs_scheduler_active)
 	{
 		s_hs_frame *frame = thread->frame;
 		s_hs_expression *expression = hs_expression_get(frame->expression_index);
@@ -1329,9 +1329,9 @@ void hs_scheduler_map_begin(void)
     record_pool_release_all(g_hs_threads);
     g_hs_scheduler_active = true;
     g_hs_running_thread_index = NONE;
-    if (g_loaded_scenario_datum != NONE && g_game_globals->simulation_mode != 4)
+    if (g_loaded_scenario_datum != NONE && g_current_game->simulation_mode != 4)
     {
-        s_scenario_globals *scenario = g_scenario;
+        s_loaded_scenario *scenario = g_scenario;
         long thread_index = hs_thread_allocate(NONE, 1);
         s_hs_thread *thread = hs_thread_get(thread_index);
         for (long i = 0; i < scenario->global_count; i++)

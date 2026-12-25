@@ -543,7 +543,7 @@ PRIVATE inline long player_hint_get_weapon(s_player_datum *player, bool secondar
 void player_hint_update(long player_index)
 {
  long local_index = PLAYER_DATUM_AT(player_index)->user_index;
- s_game_globals *options = g_game_globals;
+ s_current_game *options = g_current_game;
  bool restricted = options->game_type == _game_state_campaign &&
   (game_options_difficulty(options) == 3 || game_options_difficulty(options) == 2);
  if (local_index != NONE && *((byte *)g_player_hint_globals + 0x6c5) && !restricted)

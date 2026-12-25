@@ -18,7 +18,7 @@ bool controller_reconnect_dialog_allowed(void)
 	{
 		result = false;
 	}
-	if (game_loop_running() && g_game_globals->game_type == 3)
+	if (game_loop_running() && g_current_game->game_type == 3)
 	{
 		result = true;
 	}

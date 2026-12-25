@@ -60,7 +60,7 @@ void campaign_advance_to_next_map(void)
 {
     s_campaign_result_buffer result_buffer;
     s_campaign_options_snapshot snapshot;
-    snapshot.options = *(s_campaign_transition_options *)((byte *)g_game_globals + 8);
+    snapshot.options = *(s_campaign_transition_options *)((byte *)g_current_game + 8);
     if (g_online_logon_task_index != NONE)
     {
         switch (online_task_get_logon_status(g_online_logon_task_index))

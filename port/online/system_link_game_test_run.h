@@ -170,7 +170,7 @@ static void frame(void)
 		main_perform_checkpoint_save();
 	if (main_globals.quit_game)
 		main_perform_quit();
-	if (main_globals.core_load_pending && g_game_globals && g_game_globals->is_running)
+	if (main_globals.core_load_pending && g_current_game && g_current_game->is_running)
 	{
 		game_state_restore_from_core_file(main_globals.core_file_name);
 		main_globals.core_load_pending = false;
@@ -239,7 +239,7 @@ static unsigned int last_status;
    session states */
 static void status(const char *label)
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	printf("%s%s: options %s state %ld loaded %d name '%.40s'; change pending %d; session owner state %ld\n",
 		who, label, options ? "set" : "null", options ? options->game_type : -1L,
 		options ? (int)options->is_running : -1, options ? options->map_path : "",
@@ -269,13 +269,13 @@ static bool frames(unsigned int milliseconds, bool (*done)(void))
 
 static bool menu_is_loaded(void)
 {
-	return g_game_globals && g_game_globals->is_running && strstr(g_game_globals->map_path, "mainmenu") != NULL;
+	return g_current_game && g_current_game->is_running && strstr(g_current_game->map_path, "mainmenu") != NULL;
 }
 
 /* a map to play on, not the main menu's */
 static bool map_is_loaded(void)
 {
-	return g_game_globals && g_game_globals->is_running && !menu_is_loaded();
+	return g_current_game && g_current_game->is_running && !menu_is_loaded();
 }
 
 /* the game's own way in: the main menu first; false if it is not loaded

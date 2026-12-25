@@ -78,7 +78,7 @@ static inline bool game_engine_is_team_variant()
 
 	if (game_engine_get())
 	{
-		result = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 	}
 	return result;
 }

@@ -25,7 +25,7 @@ long game_engine_get_player_score(dword player_index)
 		bool uses_teams = false;
 		if (engine)
 		{
-			uses_teams = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
+			uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 		}
 		if (uses_teams)
 		{

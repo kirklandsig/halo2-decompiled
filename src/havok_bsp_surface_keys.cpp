@@ -125,7 +125,7 @@ bool s_collision_model_lookup::initialize(long object_handle)
 
 			region_permutations = pa;
 			object_index = object_handle;
-			model_definition = a;
+			model_tag_data = a;
 			collision_model_definition = b;
 			matrices_by_node = pb;
 			result = true;
@@ -174,7 +174,7 @@ struct s_table_holder
 	s_table *table;
 };
 
-// Returns the collision BSP at a position of s_collision_model_bsp_iterator. The lowest byte, the node, is not needed for that.
+// Returns the collision BSP at a position of s_collision_model_walk. The lowest byte, the node, is not needed for that.
 // @retail 0x1efd80
 void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position)
 {
@@ -187,7 +187,7 @@ void *collision_model_object_resolve_bsp_key(s_table_holder *holder, dword posit
 // Goes to the next BSP of the permutation, or to the first one of the next region whose chosen permutation
 // has any. Returns false after the last BSP; bsp_key is NONE then, as it is before the first.
 // @retail 0x1efca0
-bool s_collision_model_bsp_iterator::advance()
+bool s_collision_model_walk::advance()
 {
 	long g = NONE;
 	long sub_index;
@@ -289,7 +289,7 @@ struct s_mix_values
 	signed char values[16];
 };
 
-/* These fields initialize s_collision_model_bsp_iterator. The collision_model holds the address of the collision model. */
+/* These fields initialize s_collision_model_walk. The collision_model holds the address of the collision model. */
 struct s_mix_output
 {
 	long collision_model;
@@ -297,11 +297,11 @@ struct s_mix_output
 	long bsp_key;
 };
 
-// Maps the selected permutations of up to 16 model regions to collision regions for s_collision_model_bsp_iterator.
-// Unmapped regions are skipped. Without model_definition, region_permutations already refer to collision permutations.
+// Maps the selected permutations of up to 16 model regions to collision regions for s_collision_model_walk.
+// Unmapped regions are skipped. Without model_tag_data, region_permutations already refer to collision permutations.
 // Without region_permutations, the iterator starts with permutation zero in every region.
 // @retail 0x1efbd0
-void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output *iterator, s_mix_source *model_definition, signed char *region_permutations)
+void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output *iterator, s_mix_source *model_tag_data, signed char *region_permutations)
 {
 	iterator->collision_model = collision_model;
 	iterator->bsp_key = NONE;
@@ -310,7 +310,7 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
 	{
 		memset(&iterator->values, 0, sizeof(iterator->values));
 	}
-	else if (!model_definition)
+	else if (!model_tag_data)
 	{
 		iterator->values = *(s_mix_values *)region_permutations;
 	}
@@ -319,14 +319,14 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
 		long count = 16;
 		long i;
 
-		if (model_definition->count <= 16)
-			count = model_definition->count;
+		if (model_tag_data->count <= 16)
+			count = model_tag_data->count;
 
 		memset(&iterator->values, 0xff, sizeof(iterator->values));
 
 		for (i = 0; i < count; i++)
 		{
-			s_mix_entry *entry = &model_definition->entries[i];
+			s_mix_entry *entry = &model_tag_data->entries[i];
 			long index = region_permutations[i];
 
 			if (entry->id != 0xff && index >= 0 && index < entry->count)

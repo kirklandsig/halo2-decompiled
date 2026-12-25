@@ -65,10 +65,10 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 {
  s_bsp_trace_result *hit = &result->hit;
  bool found = false;
- s_collision_model_bsp_iterator iterator;
+ s_collision_model_walk iterator;
  hit->fraction = FLT_MAX;
  collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
-  (s_mix_source *)lookup->model_definition, (signed char *)lookup->region_permutations);
+  (s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
  while (iterator.advance())
  {
   dword position = iterator.bsp_key;

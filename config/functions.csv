@@ -4189,28 +4189,28 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00134980,405,game,speed,a16 pad,,,00163c40 003202bb,src/visibility_query.cpp,matched
 00134b20,296,game,speed,a16 pad,,,00321379,src/visibility_query.cpp,matched
 00134c50,208,game,speed,a16 pad,,,,src/visibility_query.cpp,matched
-00134d20,107,game,unknown,a16,,,,src/scenario_interpolators.cpp,matched
+00134d20,107,game,unknown,a16,,,,src/scenario_value_interpolation.cpp,matched
 00134d90,64,game,speed,a16 pad,,,00163ba0,src/interpolator_globals.cpp,matched
 00134dd0,11,game,unknown,a16,,,,src/interpolator_globals.cpp,matched
 00134de0,22,game,speed,a16 pad,,,,src/interpolator_globals.cpp,matched
-00134e00,434,game,speed,a16 pad,,,00134c50,src/scenario_interpolators.cpp,matched
-00134fc0,32,game,speed,a16 pad,,,00134fe0,src/scenario_interpolators.cpp,matched
-00134fe0,289,game,unknown,a16,,,00134fe0 0013b390 0013bb90,src/scenario_interpolators.cpp,matched
-00135110,108,game,speed,a16 pad,,,00134d20,src/scenario_interpolators.cpp,matched
-00135180,137,game,speed,a16 pad,,,00135110,src/scenario_interpolators.cpp,matched
-00135210,117,game,speed,a16 pad,,,00134d20,src/scenario_interpolators.cpp,matched
-00135290,78,game,speed,a16 pad,,,,src/scenario_interpolators.cpp,matched
-001352e0,77,game,speed,a16 pad,,,00134d20 00134fe0,src/scenario_interpolators.cpp,matched
-00135330,98,game,speed,a16 pad,,,,src/scenario_interpolators.cpp,matched
-001353a0,171,game,speed,a16 pad,,,00134c50,src/scenario_interpolators.cpp,matched
-00135450,98,game,speed,a16 pad,,,,src/scenario_interpolators.cpp,matched
-001354c0,98,game,speed,a16 pad,,,,src/scenario_interpolators.cpp,matched
-00135530,128,game,speed,a16 pad,,,00134c50 00134d20 00134fe0,src/scenario_interpolators.cpp,matched
-001355b0,198,game,unknown,a16,,,00134c50 00134d20 00134fe0,src/scenario_interpolators.cpp,matched
-00135680,203,game,speed,a16 pad,,,00134c50 00134d20 00134fe0,src/scenario_interpolators.cpp,matched
-00135750,54,game,speed,a16 pad,,,,src/scenario_interpolators.cpp,matched
-00135790,134,game,speed,a16 pad,,,,src/scenario_interpolators.cpp,matched
-00135820,84,game,speed,a16 pad,,,00134d20 00135110,src/scenario_interpolators.cpp,matched
+00134e00,434,game,speed,a16 pad,,,00134c50,src/scenario_value_interpolation.cpp,matched
+00134fc0,32,game,speed,a16 pad,,,00134fe0,src/scenario_value_interpolation.cpp,matched
+00134fe0,289,game,unknown,a16,,,00134fe0 0013b390 0013bb90,src/scenario_value_interpolation.cpp,matched
+00135110,108,game,speed,a16 pad,,,00134d20,src/scenario_value_interpolation.cpp,matched
+00135180,137,game,speed,a16 pad,,,00135110,src/scenario_value_interpolation.cpp,matched
+00135210,117,game,speed,a16 pad,,,00134d20,src/scenario_value_interpolation.cpp,matched
+00135290,78,game,speed,a16 pad,,,,src/scenario_value_interpolation.cpp,matched
+001352e0,77,game,speed,a16 pad,,,00134d20 00134fe0,src/scenario_value_interpolation.cpp,matched
+00135330,98,game,speed,a16 pad,,,,src/scenario_value_interpolation.cpp,matched
+001353a0,171,game,speed,a16 pad,,,00134c50,src/scenario_value_interpolation.cpp,matched
+00135450,98,game,speed,a16 pad,,,,src/scenario_value_interpolation.cpp,matched
+001354c0,98,game,speed,a16 pad,,,,src/scenario_value_interpolation.cpp,matched
+00135530,128,game,speed,a16 pad,,,00134c50 00134d20 00134fe0,src/scenario_value_interpolation.cpp,matched
+001355b0,198,game,unknown,a16,,,00134c50 00134d20 00134fe0,src/scenario_value_interpolation.cpp,matched
+00135680,203,game,speed,a16 pad,,,00134c50 00134d20 00134fe0,src/scenario_value_interpolation.cpp,matched
+00135750,54,game,speed,a16 pad,,,,src/scenario_value_interpolation.cpp,matched
+00135790,134,game,speed,a16 pad,,,,src/scenario_value_interpolation.cpp,matched
+00135820,84,game,speed,a16 pad,,,00134d20 00135110,src/scenario_value_interpolation.cpp,matched
 00135880,49,game,speed,a16 pad,,,,src/visibility_query.cpp,matched
 001358c0,20,game,speed,a16 pad,,,,src/bitmap_pixels.cpp,matched
 001358e0,226,game,speed,a16 pad,,,00136490 002d1d3e 003312cc,src/bitmap_pixels.cpp,matched
@@ -7874,7 +7874,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00223c70,269,game,speed,a16 pad,,,,src/geometry_fixups.cpp,matched
 00223d80,127,game,speed,a16 pad,,,003fb710,src/geometry_fixups.cpp,matched
 00223e00,100,game,speed,a16 pad,,,003fad50,src/geometry_fixups.cpp,matched
-00223e70,87,game,speed,a16 pad,,,,src/s3tc_color.cpp,matched
+00223e70,87,game,speed,a16 pad,,,,src/compressed_block_color.cpp,matched
 00223ed0,362,game,speed,a16 pad,,,00223e70,src/s3tc.cpp,matched
 00224040,53,game,speed,a16 pad,,,00223ed0,src/s3tc.cpp,matched
 00224080,439,game,speed,a16 pad,,,00223ed0,src/s3tc.cpp,matched
@@ -8757,7 +8757,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00246360,843,game,speed,a16 pad,,,00030bf0,src/collision_shape_tests.cpp,matched
 002466b0,757,game,speed,a16 pad,,,,src/collision_shape_tests.cpp,matched
 002469b0,688,game,speed,a16 pad,,,002461a0 00246360 002466b0,src/collision_shape_tests.cpp,matched
-00246c60,108,game,unknown,a16,,,,src/collision_bsp_shape_construction.cpp,matched
+00246c60,108,game,unknown,a16,,,,src/level_collision_shape.cpp,matched
 00246cd0,163,game,speed,a16 pad,,,0013b390,src/particle_properties.cpp,matched
 00246d80,213,game,speed,a16 pad,,,00131bb0 0013b390 0013bc00,src/particle_properties.cpp,matched
 00246e60,79,game,speed,a16 pad,,,00246fa0 00247000 00247070,src/particle_effects.cpp,matched

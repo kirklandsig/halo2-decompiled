@@ -101,8 +101,8 @@ void render_draw_game_views(void)
 	long view_index = 0;
 	if (player_view_count > 1)
 	{
-		if (!(g_game_globals && g_game_globals->map_active && g_game_globals->active_bsp_index != NONE &&
-			g_game_globals->game_type == 3) && g_video_widescreen_enabled)
+		if (!(g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE &&
+			g_current_game->game_type == 3) && g_video_widescreen_enabled)
 			layout = 2;
 		else
 			layout = 1;
@@ -142,7 +142,7 @@ void render_draw_game_views(void)
 // @retail 0x223240
 void render_draw_and_present_frame(void)
 {
-	if (g_game_globals && g_game_globals->is_running && g_game_globals->active_bsp_index != NONE && !simulation_is_waiting_to_run())
+	if (g_current_game && g_current_game->is_running && g_current_game->active_bsp_index != NONE && !simulation_is_waiting_to_run())
 		render_draw_game_views();
 	else
 		render_draw_interface_only();

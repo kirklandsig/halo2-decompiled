@@ -355,7 +355,7 @@ static inline s_first_person_player *first_person_player_get(long player_index)
 // @retail 0x16896f
 long first_person_character_from_player(long character)
 {
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 	{
 		if (character == 0)
 		{
@@ -373,7 +373,7 @@ long first_person_character_from_player(long character)
 // @retail 0x16898b
 long first_person_character_to_interface(long character)
 {
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 	{
 		if (character == 2)
 		{

@@ -470,7 +470,7 @@ byte g_video_widescreen_enabled;
 // @retail 0x16a90
 byte render_is_widescreen()
 {
-	s_game_globals *s = g_game_globals;
+	s_current_game *s = g_current_game;
 	if (s && s->map_active && s->active_bsp_index != NONE && s->game_type == 3)
 		return false;
 	return g_video_widescreen_enabled;

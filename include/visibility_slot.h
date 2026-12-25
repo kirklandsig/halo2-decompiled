@@ -12,7 +12,7 @@
    linked_slot_index is 0x1ff. A used slot has an owner and a valid slot holds this frame's draw data. */
 struct s_visibility_slot
 {
-	dword is_first_person : 1;
+	dword for_first_person : 1;
 	dword player_index : 2;
 	dword kind : 3;
 	dword owner_index : 12;

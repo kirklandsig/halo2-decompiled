@@ -1279,7 +1279,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			}
 
 			/* A fast fall can damage vulnerable biped riders. */
-			if (g_game_globals->simulation_mode != 4 && TEST_FIELD_BIT(((s_vehicle_definition_bits const *)&definition->flags)->can_damage_falling_riders))
+			if (g_current_game->simulation_mode != 4 && TEST_FIELD_BIT(((s_vehicle_definition_bits const *)&definition->flags)->can_damage_falling_riders))
 			{
 				byte *globals = g_globals_tag->falling_damage;
 

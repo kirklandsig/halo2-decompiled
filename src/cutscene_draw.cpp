@@ -27,7 +27,7 @@ void cutscene_draw_subtitle(void)
 {
 	if (cutscene_subtitles_are_wanted())
 	{
-		s_scenario_globals *scenario = g_scenario;
+		s_loaded_scenario *scenario = g_scenario;
 		long line_count = 0;
 		long line_spacing = font_table_entry_line_spacing(9);
 		text_style_reset();
@@ -136,7 +136,7 @@ void cutscene_draw_overlay(void)
 			short *title_state = (short *)(cutscene + 8 + slot_index * 4);
 			if (title_state[0] != NONE)
 			{
-				s_scenario_globals *scenario = g_scenario;
+				s_loaded_scenario *scenario = g_scenario;
 				s_cutscene_title_definition *title = &(scenario->cutscene_titles)[title_state[0]];
 				long string_list_index = scenario->title_strings_index;
 				if (string_list_index != NONE)

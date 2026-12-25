@@ -28,7 +28,7 @@ struct s_simulation_map_end_view
 // @retail 0x18eb80
 void main_unload_current_map(void)
 {
-    if (g_game_globals && g_game_globals->is_running)
+    if (g_current_game && g_current_game->is_running)
     {
         if (g_simulation_initialized && ((s_simulation_map_end_view *)g_simulation_shared_game)->views_created && !g_simulation_restarting && !g_main_map_restart_in_progress)
         {

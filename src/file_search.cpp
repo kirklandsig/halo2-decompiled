@@ -71,7 +71,7 @@ static inline char *csstrncpy(char *destination, const char *source, long size)
 
 // Sets up a search in a directory for names that match the pattern.
 // @retail 0x136f00
-void file_search_begin(s_file_search *find, dword flags, s_file_reference *directory, const char *pattern)
+void file_search_begin(s_file_search *find, dword flags, s_file_location *directory, const char *pattern)
 {
 	for (long i = 0; i < 16; i++)
 	{
@@ -103,7 +103,7 @@ void file_search_end(s_file_search *find)
 // Finds the next file or directory. False when there is none left. time is optional and gets the time of the
 // last write. The pattern must also match the names of the subdirectories that the search goes into.
 // @retail 0x137000
-bool file_search_next(s_file_search *find, s_file_reference *file, s_file_time *time)
+bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *time)
 {
 	short depth = find->depth;
 	char buffer[256] = {0};
@@ -319,7 +319,7 @@ void file_path_make_absolute(const char *path, char *dest)
 // Fills an array with what a search with these flags finds in a directory. Returns the number of references,
 // at most maximum_count.
 // @retail 0x136770
-long file_search_list_files(dword flags, s_file_reference *directory, long maximum_count, s_file_reference *files)
+long file_search_list_files(dword flags, s_file_location *directory, long maximum_count, s_file_location *files)
 {
 	s_file_search find;
 	long count = 0;

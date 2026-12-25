@@ -94,7 +94,7 @@ void ai_globals_clear(void)
 // @retail 0x1c80f0
 void ai_player_add(long player_index)
 {
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		bool added = false;
 		long i;
@@ -1122,7 +1122,7 @@ PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 // @retail 0x1c79e0
 void ai_reset_map_state(void)
 {
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 		g_ai_shared_state->active = false;
 	else
 	{

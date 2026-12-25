@@ -66,7 +66,7 @@ void main_loop_run_until_exit(void)
     while (!main_globals.exit_requests[1])
         main_loop_run_frame();
     main_unload_current_map();
-    g_game_globals = NULL;
+    g_current_game = NULL;
     s_subsystem_dispose_view const *subsystem = &(*( s_subsystem_dispose_view const (*)[68])((byte const *)g_game_subsystem_callback_table + 4))[67];
     do
     {

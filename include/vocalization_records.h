@@ -21,7 +21,7 @@ struct s_vocalization_record
 	short allowed_delay_ticks;
 	union
 	{
-		s_sound_permutation_reference permutation;
+		s_sound_permutation_choice permutation;
 		short permutation_index;
 	};
 	short priority;
@@ -162,7 +162,7 @@ struct s_vocalization_definition
 	real weight;
 	real speaker_pause;
 	real target_pause;
-	short animation_channel;
+	short playing_channel;
 	byte unknown42[0x2];
 	real player_silence_probability;
 	real silence_probability;

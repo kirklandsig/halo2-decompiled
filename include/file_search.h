@@ -6,7 +6,7 @@
 
 #include "base_definitions.h"
 
-struct s_file_reference;
+struct s_file_location;
 
 /* Adds a file or directory name to the end of a path, with a backslash between if the path needs one. */
 void __fastcall file_path_append_name(char *path, const char *name);
@@ -26,6 +26,6 @@ void __fastcall file_path_make_absolute(const char *path, char *dest);
 /* Fills an array with what a search with these flags finds in a directory. Returns the number of
    references, at most maximum_count. */
 long __fastcall file_search_list_files(
-	dword flags, s_file_reference *directory, long maximum_count, s_file_reference *files);
+	dword flags, s_file_location *directory, long maximum_count, s_file_location *files);
 
 #endif

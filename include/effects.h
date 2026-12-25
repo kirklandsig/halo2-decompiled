@@ -448,7 +448,7 @@ void __stdcall particle_system_destroy_tree(long particle_system_index);
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index);
-void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool is_first_person);
+void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool for_first_person);
 
 /* effects (src/effect_instances.cpp) */
 void effect_release(long effect_index);

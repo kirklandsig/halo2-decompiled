@@ -25,7 +25,7 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 
 /* the game's own: its options (what is played at 8) and the main loop's requests */
 static unsigned char options[0x200];
-volatile port_game_address test_options __asm__("?g_game_globals@@3PAUs_game_globals@@A");
+volatile port_game_address test_options __asm__("?g_current_game@@3PAUs_current_game@@A");
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 /* and its time: a level is there, it stands still, and at +8 its updates */
 static unsigned char time_record[16];

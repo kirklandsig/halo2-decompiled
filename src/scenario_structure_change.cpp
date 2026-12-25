@@ -25,7 +25,7 @@ struct s_bsp3d;
 bool __stdcall structure_change(short bsp_index, bool unload_previous)
 {
     short requested_index = bsp_index;
-    bsp_index = g_game_globals->active_bsp_index;
+    bsp_index = g_current_game->active_bsp_index;
     short previous_index = bsp_index;
     bool result = false;
     if (requested_index == NONE || (requested_index >= 0 && requested_index < g_scenario->structure_count))
@@ -40,7 +40,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
         if (previous_index != NONE && previous_index != requested_index)
         {
             game_bsp_end();
-            bsp_index = g_game_globals->active_bsp_index;
+            bsp_index = g_current_game->active_bsp_index;
         }
         if (g_scenario_loaded_structure != NONE && g_scenario_loaded_structure != requested_index)
         {

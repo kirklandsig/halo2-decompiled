@@ -9,7 +9,7 @@ struct s_tag_ref_data;
 struct s_collision_model_lookup
 {
 	long object_index;
-	s_tag_ref_data *model_definition;
+	s_tag_ref_data *model_tag_data;
 	s_tag_ref_data *collision_model_definition;
 	void *region_permutations;
 	void *matrices_by_node;
@@ -19,7 +19,7 @@ struct s_collision_model_lookup
 
 struct s_table;
 /* A negative permutation skips the region and the key packs node, BSP, permutation and region from low byte to high. */
-struct s_collision_model_bsp_iterator
+struct s_collision_model_walk
 {
 	s_table *collision_model;
 	signed char region_permutations[16];
@@ -43,12 +43,12 @@ struct s_table_holder;
 struct s_mix_output;
 struct s_mix_source;
 
-/* Returns the collision BSP at a position of s_collision_model_bsp_iterator. The lowest byte, the node, is not needed for
+/* Returns the collision BSP at a position of s_collision_model_walk. The lowest byte, the node, is not needed for
    that. */
 void *__fastcall collision_model_object_resolve_bsp_key(s_table_holder *holder, dword position);
 
-/* Maps the selected permutations of up to 16 model regions to collision regions for s_collision_model_bsp_iterator. */
+/* Maps the selected permutations of up to 16 model regions to collision regions for s_collision_model_walk. */
 void __fastcall collision_model_bsp_iterator_initialize(
-	dword collision_model, s_mix_output *iterator, s_mix_source *model_definition, signed char *region_permutations);
+	dword collision_model, s_mix_output *iterator, s_mix_source *model_tag_data, signed char *region_permutations);
 
 #endif

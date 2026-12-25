@@ -185,7 +185,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 // @retail 0x19bfd0
 bool __stdcall level_load_map_patch(s_content_item *item)
 {
-	s_file_reference file;
+	s_file_location file;
 	s_map_package package;
 	package.flags = 0;
 	file_ref_create(&file, true, item->directory);

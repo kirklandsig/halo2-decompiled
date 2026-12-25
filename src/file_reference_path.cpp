@@ -11,7 +11,7 @@
 /* Writes the path to path, which must hold 256 characters, and returns it. The path is taken apart into
    directory, name and extension and put together again. */
 // @retail 0x1a1870
-char *file_reference_get_path(s_file_reference const *file, char *path)
+char *file_reference_get_path(s_file_location const *file, char *path)
 {
 	char parsed_path[256] = "";
 	char *name;

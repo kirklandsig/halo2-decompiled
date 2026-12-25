@@ -190,11 +190,11 @@ bool c_hill_game_engine::player_has_bonus(long a, long b)
 	if (player->inside_ticks > 0)
 	{
 		if (b == 2)
-			result = g_game_globals->flags22c_bits.grants_combat_trait;
+			result = g_current_game->flags22c_bits.grants_combat_trait;
 		else if (b == 3)
-			result = g_game_globals->flags22c_bits.bit3;
+			result = g_current_game->flags22c_bits.bit3;
 		else if (b == 1)
-			result = g_game_globals->flags22c_bits.bit4;
+			result = g_current_game->flags22c_bits.bit4;
 	}
 	else
 		result = c_game_engine::player_has_bonus(a, b);
@@ -296,7 +296,7 @@ void hill_spline_get_positions(s_hill_spline *spline, point3f *points)
 {
 	for (long i = 0; i < spline->count; i++, points++)
 	{
-		s_scenario_globals *globals = g_scenario;
+		s_loaded_scenario *globals = g_scenario;
 		s_marker_entry *entry = &globals->marker_entries[spline->indices[i]];
 
 		if (points)
@@ -540,7 +540,7 @@ static inline bool game_is_team_game_2be()
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		result = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 	}
 	return result;
 }
@@ -781,14 +781,14 @@ bool c_territories_game_engine::initialize_for_map()
 		state->holder_indices[j] = NONE;
 	g_territories_game_state = state;
 
-	short raw_n = g_game_globals->territory_neutralization_time;
+	short raw_n = g_current_game->territory_neutralization_time;
     long n = raw_n < 1 ? 1 : raw_n;
 	state->neutralization_ticks = g_game_time_globals->ticks_per_second * n;
 
-	short raw_m = g_game_globals->mode_setting;
+	short raw_m = g_current_game->mode_setting;
     long m = raw_m < 1 ? 1 : raw_m;
 	state->capture_ticks = m * g_game_time_globals->ticks_per_second;
-	state->territory_count = g_game_globals->territory_count;
+	state->territory_count = g_current_game->territory_count;
 	return true;
 }
 
@@ -869,7 +869,7 @@ bool c_territories_game_engine::prepare_round()
 // @retail 0x2bf4e0
 void c_territories_game_engine::on_player_team_changed(long player_index)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
@@ -965,11 +965,11 @@ PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, 
 void c_territories_game_engine::on_game_started()
 {
 	s_territories_state *state = g_territories_game_state;
-	s_scenario_globals *globals = g_scenario;
+	s_loaded_scenario *globals = g_scenario;
 
 	for (long i = 0; i < 8; i++)
 	{
-		short n = g_game_globals->territory_count;
+		short n = g_current_game->territory_count;
 
 		if (n == 0 || n > i)
 		{
@@ -1408,7 +1408,7 @@ void territories_update_scores()
 	bool tick = g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
-		(g_game_globals->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) && tick)
+		(g_current_game->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) && tick)
 	{
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
 		{
@@ -1536,7 +1536,7 @@ void territories_update_holders()
 // @retail 0x2c0230
 void c_territories_game_engine::update()
 {
-	if (g_game_globals->simulation_mode != 4 && !g_game_globals->finish_countdown_started)
+	if (g_current_game->simulation_mode != 4 && !g_current_game->finish_countdown_started)
 	{
 		territories_update_players();
 		for (long i = 0; i < (short)g_territories_game_state->territory_count; i++)
@@ -1794,7 +1794,7 @@ void hill_update_scores()
                 teams |= 1 << (byte)iterator.player->team;
         }
     }
-    if ((g_game_globals->engine_flags & 1))
+    if ((g_current_game->engine_flags & 1))
     {
         if (game_is_team_game_2be())
         {
@@ -1832,7 +1832,7 @@ void hill_update_scores()
                         bool award = true;
                         // Bit 1 lets every occupant on the team score. Otherwise the longest stay wins,
                         // with ties going to the higher player slot.
-                        if (!(g_game_globals->engine_flags & 2))
+                        if (!(g_current_game->engine_flags & 2))
                         {
                             iterator.data = g_player_records;
                             iterator.absolute_index = NONE;

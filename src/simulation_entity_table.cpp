@@ -838,7 +838,7 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
  s_simulation_distribution *distribution, c_simulation_world_state *world)
 {
  world->owner = owner;
- switch (g_game_globals->simulation_mode)
+ switch (g_current_game->simulation_mode)
  {
  case 1: world->state = 1; break;
  case 3: world->state = 2; break;

@@ -58,12 +58,12 @@ void __fastcall particle_location_link_emitter(
 void __fastcall particle_system_link_location(
 	s_particle_location_datum *particle_location, long *first_index, long *last_index);
 
-/* For first person models (is_first_person), converts the camera-relative emitter transform to world space and
+/* For first person models (for_first_person), converts the camera-relative emitter transform to world space and
    returns pointers to the caller's rotation and position. Otherwise the pointers refer directly to the
    emitter's transform. */
 void __fastcall particle_get_draw_transform(
 	matrix3x3 *rotation, s_particle_frame const *frame, point3f *position,
-	matrix3x3 const **rotation_result, point3f const **position_result, bool is_first_person);
+	matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person);
 
 /* Creates a particle location at the origin with no emitters, fully visible, and gives its index, or NONE
    when the pool is full. */

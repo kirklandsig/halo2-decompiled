@@ -562,7 +562,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_game_globals->game_type;
+	long mode = g_current_game->game_type;
 
 	if (mode == 1)
 	{

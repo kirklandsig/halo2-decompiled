@@ -41,10 +41,10 @@ typedef struct port_level_pass level_pass;
    here one without a material */
 struct s_tag_instance;
 struct s_structure_bsp_tag;
-struct s_scenario_globals;
+struct s_loaded_scenario;
 s_tag_instance *g_tag_instances;
 s_structure_bsp_tag *g_loaded_level_section;
-s_scenario_globals *g_scenario;
+s_loaded_scenario *g_scenario;
 
 static void *g_device;
 static D3DSurface *back, *depth;
@@ -425,7 +425,7 @@ int main(int count, char **words)
 	g_tag_instances = (s_tag_instance *)port_video_alloc(4096, 4096);
 	memset(g_tag_instances, 0, 4096);
 	g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances;
-	g_scenario = (s_scenario_globals *)g_tag_instances;
+	g_scenario = (s_loaded_scenario *)g_tag_instances;
 	at_draws = draw_all(sums_again, made);
 	unlike = memcmp(sums, sums_again, sizeof(sums)) != 0;
 	D3DDevice_Swap(0);

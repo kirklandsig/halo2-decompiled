@@ -1,8 +1,8 @@
 /* Named scenario interpolators move from a start value to a target over game time. A tag function maps
    the value to an output. Other interpolators can supply accumulated input and scale the output. */
 
-#ifndef SCENARIO_INTERPOLATORS_H
-#define SCENARIO_INTERPOLATORS_H
+#ifndef SCENARIO_VALUE_INTERPOLATION_H
+#define SCENARIO_VALUE_INTERPOLATION_H
 
 #include "base_definitions.h"
 #include "particle_properties.h"

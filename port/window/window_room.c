@@ -61,7 +61,7 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
    script names the game's time (its comment says why): in the game's image
    the game's own take their place, and a program without the game has
    nothing to save. */
-volatile port_game_address port_room_options __asm__("?g_game_globals@@3PAUs_game_globals@@A") __attribute__((weak)) = 0;
+volatile port_game_address port_room_options __asm__("?g_current_game@@3PAUs_current_game@@A") __attribute__((weak)) = 0;
 unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A") __attribute__((weak)) = {0};
 #define PORT_ROOM_STATE 8
 #define PORT_ROOM_QUIT 0x49

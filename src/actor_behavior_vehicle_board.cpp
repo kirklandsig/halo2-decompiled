@@ -313,8 +313,8 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 {
     volatile bool result = true;
     s_actor_view *actor = actor_get(actor_index);
-    long actor_unit_index = actor->unit_index;
-    s_slot_object_view *unit = object_get(actor_unit_index);
+    long own_unit_index = actor->unit_index;
+    s_slot_object_view *unit = object_get(own_unit_index);
     s_slot_50_data *state = (s_slot_50_data *)slot->local_variables;
     s_slot_object_view *target = object_get(prop_node_get(actor->prop_ref_index)->object_index);
     if (state->boarding)
@@ -326,13 +326,13 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
                 target->seat_index == state->seat_index;
             long animation_mode;
             long animation_action;
-            if (unit_animation_get_current_names(actor_unit_index, &animation_mode, &animation_action))
+            if (unit_animation_get_current_names(own_unit_index, &animation_mode, &animation_action))
             {
                 if (animation_action != 0x400000c)
                     return result;
                 if (!state->requested)
                 {
-                    unit_request_by_type(actor_unit_index, 0x1f);
+                    unit_request_by_type(own_unit_index, 0x1f);
                     state->requested = true;
                     return result;
                 }
@@ -342,7 +342,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
                 strike_request.type = 0x1a;
                 strike_request.melee_animation.animation_variant = 0;
                 strike_request.melee_animation.has_melee_facing = false;
-                if (unit_request_dispatch(actor_unit_index, &strike_request))
+                if (unit_request_dispatch(own_unit_index, &strike_request))
                     return result;
             }
             result = false;

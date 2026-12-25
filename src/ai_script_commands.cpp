@@ -548,7 +548,7 @@ PRIVATE __forceinline void squad_set_blind(s_squad_datum *squad, bool is_blind)
 
 // Makes the selected squads or a single actor blind, or lets them see again.
 // @retail 0x2739d0
-void ai_set_blind(long ai_index, bool is_blind)
+void ai_set_blindness(long ai_index, bool is_blind)
 {
 	if (ai_index != NONE)
 	{
@@ -1026,7 +1026,7 @@ void ai_assign_orders(long ai_index, short index)
 // @retail 0x273040
 void ai_attach_unit_to_squad(long unit_index, long squad_index)
 {
-	s_scenario_globals *scenario = g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
 	if (g_ai_shared_state->active && unit_index != NONE && squad_index != NONE)
 	{
@@ -1229,8 +1229,8 @@ void ai_create_team_alliance(short team_a, short team_b)
 			real decay_seconds[4] = { 10.0f, 15.0f, 40.0f, 90.0f };
 			long difficulty;
 
-			if (g_game_globals->game_type == 1)
-				difficulty = g_game_globals->difficulty;
+			if (g_current_game->game_type == 1)
+				difficulty = g_current_game->difficulty;
 			else
 				difficulty = 1;
 			player_alliance = true;

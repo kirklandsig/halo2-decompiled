@@ -723,11 +723,11 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 				s_biped_parent_vehicle *vehicle = (s_biped_parent_vehicle *)header->biped;
 
 				biped_request_vehicle_airborne_dialogue(biped_object_index);
-				if (*((byte *)g_game_globals + 0xc) != 4)
+				if (*((byte *)g_current_game + 0xc) != 4)
 				{
 					biped_check_fatal_descent(biped_object_index);
 				}
-				if (*((byte *)g_game_globals + 0xc) != 4 && vehicle->inverted_contact_ticks > 0)
+				if (*((byte *)g_current_game + 0xc) != 4 && vehicle->inverted_contact_ticks > 0)
 				{
 					long delay = vehicle_round_ticks(g_game_time_globals->ticks_per_second * 0.55f);
 
@@ -905,7 +905,7 @@ void __stdcall biped_late_update(long biped_object_index)
 		if (!(*((byte *)root + 0xc1) & 1) && kill_volume_is_object_inside(biped_object_index))
 		{
 			word_flags_set(&biped->state_flags, 15, true);
-			if (*((byte *)g_game_globals + 0xc) != 4)
+			if (*((byte *)g_current_game + 0xc) != 4)
 			{
 				s_damage_event data;
 
@@ -2320,7 +2320,7 @@ void __stdcall biped_exit_ragdoll(long biped_object_index, bool place)
 	}
 	if (fallen)
 	{
-		g_game_globals->active_ragdoll_count--;
+		g_current_game->active_ragdoll_count--;
 	}
 }
 
@@ -2387,7 +2387,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 						}
 						if (biped_activate_ragdoll(biped_object_index, field_bit_test(biped->state_flags, 9)))
 						{
-							g_game_globals->active_ragdoll_count++;
+							g_current_game->active_ragdoll_count++;
 							if (biped->havok_component_index != NONE)
 							{
 								s_havok_component *component = havok_component_get(biped->havok_component_index);
@@ -2519,7 +2519,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 			biped->ragdoll_mode = 2;
 			object_change_velocities_and_wake(biped_object_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 			havok_object_rebuild_component(biped_object_index, 0);
-			g_game_globals->active_ragdoll_count--;
+			g_current_game->active_ragdoll_count--;
 		}
 		else
 		{
@@ -3255,7 +3255,7 @@ void biped_check_fatal_descent(long biped_object_index)
 	real falling;
 	real height_change;
 
-	if (g_game_globals->game_type == 2)
+	if (g_current_game->game_type == 2)
 	{
 		return;
 	}
@@ -3301,7 +3301,7 @@ void biped_check_fatal_descent(long biped_object_index)
 			object_get_damage_owner(biped_object_index, (s_damage_owner *)data.owner);
 			damage_apply_to_object(&data, biped_object_index, NONE, NONE, NONE, NULL);
 		}
-		if (g_game_globals->game_type != 2 && (TEST_FIELD_BIT((biped->object_flags >> 18) & 1)) && biped->player_index == NONE &&
+		if (g_current_game->game_type != 2 && (TEST_FIELD_BIT((biped->object_flags >> 18) & 1)) && biped->player_index == NONE &&
 			!simulation_object_is_client_copy(biped_object_index))
 		{
 			object_request_deletion(biped_object_index);
@@ -3319,7 +3319,7 @@ void __stdcall biped_manage_fall_and_tumble(long biped_object_index, long *names
 	byte *state = (byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset;
 	long name;
 
-	if (*((byte *)g_game_globals + 0xc) != 4)
+	if (*((byte *)g_current_game + 0xc) != 4)
 	{
 		biped_check_fatal_descent(biped_object_index);
 	}
@@ -4155,7 +4155,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *names
 			object_velocities_store(biped_object_index, g_real_math_zero_vector3d, NULL);
 			havok_object_set_velocity(biped_object_index, g_real_math_zero_vector3d, NULL, false);
 		}
-		bool can_lean = biped->crouch == 0.0f && g_game_globals->game_type != 2;
+		bool can_lean = biped->crouch == 0.0f && g_current_game->game_type != 2;
 
 		if (can_lean && (biped->control_flags & 0x80))
 		{

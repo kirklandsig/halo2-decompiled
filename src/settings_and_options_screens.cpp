@@ -4944,7 +4944,7 @@ void y_menu_player_show_message(c_ui_widget *list, s_controller_reference **cont
 // @retail 0x2b5ef9
 void y_menu_player_join_game(s_controller_reference **controller)
 {
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		dialog_choice_show(1, 9, 4, 1 << (*controller)->controller_index, dialog_callback_join_selected_player, 0, 0);
 	}

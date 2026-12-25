@@ -63,7 +63,7 @@ void c_kill_scoring_engine::on_player_joined(long player_index)
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::on_player_ready(long a)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		s_event event;
 

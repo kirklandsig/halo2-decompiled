@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include "ai_dialogue_requests.h"
-#include "sound_permutation_reference.h"
+#include "sound_permutation_choice.h"
 #include "layout_checks.h"
 
 /* The target of a spoken line and the details of the event reported to listeners. */
@@ -35,7 +35,7 @@ struct s_unit_dialogue_request
 	short post_playback_delay_ticks;
 	union
 	{
-		s_sound_permutation_reference permutation;
+		s_sound_permutation_choice permutation;
 		short permutation_index;
 	};
 	byte unknown0e[0x2];

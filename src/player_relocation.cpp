@@ -57,7 +57,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index);
 
 static bool campaign_has_extra_players()
 {
-	return g_game_globals->game_type == 1 && port_campaign_players() > 2 && *(long *)g_local_player_assignments > 2;
+	return g_current_game->game_type == 1 && port_campaign_players() > 2 && *(long *)g_local_player_assignments > 2;
 }
 
 static void players_iterator_begin(s_data_datum_iterator *iterator)
@@ -114,7 +114,7 @@ bool campaign_start_beside_teammate(long player_index)
 void campaign_release_kept_unit(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	if (player->kept_unit_index != NONE && g_game_globals->game_type == 1 && port_campaign_players() > 2)
+	if (player->kept_unit_index != NONE && g_current_game->game_type == 1 && port_campaign_players() > 2)
 	{
 		long unit_index = player->kept_unit_index;
 		player->kept_unit_index = NONE;
@@ -366,7 +366,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
     player->cluster_index = NONE;
     if (result)
     {
-        s_scenario_globals const *scenario = g_scenario;
+        s_loaded_scenario const *scenario = g_scenario;
         for (short i = 0; i < scenario->relocation_count; ++i)
         {
             s_bsp_switch_trigger const *trigger = (s_bsp_switch_trigger const *)(scenario->relocations + i * 0xe);

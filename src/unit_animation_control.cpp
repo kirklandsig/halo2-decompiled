@@ -227,10 +227,10 @@ PRIVATE __forceinline short dialogue_seconds_to_ticks(real seconds)
 // Returns the length of a spoken line in ticks. A line without a sound takes half a second with priority 12
 // (type) and 1.5 seconds with any other.
 // @retail 0x1145f0
-short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_reference const *reference, short type)
+short dialogue_sound_get_duration_ticks(long definition_index, s_sound_permutation_choice const *reference, short type)
 {
 	if (definition_index != NONE)
-		return dialogue_seconds_to_ticks(sound_permutation_reference_duration(definition_index, reference));
+		return dialogue_seconds_to_ticks(sound_permutation_choice_duration(definition_index, reference));
 	if (type == 12)
 		return dialogue_seconds_to_ticks(0.5f);
 	return dialogue_seconds_to_ticks(1.5f);
@@ -1947,7 +1947,7 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 		if (type == 7 || special)
 			selection = 3;
 		else if (type == 1)
-			selection = g_game_globals->simulation_mode != 4;
+			selection = g_current_game->simulation_mode != 4;
 		else if (type == 3 || type == 4 || type == 9)
 			selection = 2;
 		else if (!strong && type == 6)
@@ -2304,12 +2304,12 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *names)
                             long pelvis_node = ((s_biped_definition *)TAG_BYTES(UNIT_ANIMATION_OBJECT(unit_index)->definition_index))->biped.pelvis_node_index;
                             if (pelvis_node != NONE)
                             {
-                                s_animation_data animation_data;
-                                c_animation_channel_data_get(&state->channels[0], &animation_data);
+                                s_animation_data channel_data;
+                                c_animation_channel_data_get(&state->channels[0], &channel_data);
                                 vector3f offset;
-                                if (animation_data.has_animated_position((short)pelvis_node))
+                                if (channel_data.has_animated_position((short)pelvis_node))
                                 {
-                                    long position_index = bit_vector_count_bits((dword *)animation_data.get_animated_position_flags(), pelvis_node + 1) - 1;
+                                    long position_index = bit_vector_count_bits((dword *)channel_data.get_animated_position_flags(), pelvis_node + 1) - 1;
                                     transform4x3f world_transform;
                                     object_compute_world_transform(unit_index, &world_transform);
                                     point3f animated_position;

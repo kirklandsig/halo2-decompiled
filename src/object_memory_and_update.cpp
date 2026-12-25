@@ -239,7 +239,7 @@ void __stdcall garbage_gather_objects(long level, s_object_gc_buffer_ab *buffer,
 	{
 		s_object_gc_view_ab *object = (s_object_gc_view_ab *)((s_object_script_flags_header *)g_object_headers->data)[index & 0xffff].object;
 		bool simulation_attached = false;
-		if (g_game_globals->simulation_mode == 4)
+		if (g_current_game->simulation_mode == 4)
 			simulation_attached = object->simulation_index != NONE;
 		if (!simulation_attached && object->parent_index == NONE)
 			buffer->indices[buffer->count++] = index;
@@ -1015,7 +1015,7 @@ bool __stdcall object_tick_before_physics(long object_index)
             header->flags &= ~4;
             if (TEST_FIELD_BIT(object->carried_by_platform))
                 object_request_late_update(object_index);
-            long mode = g_game_globals->simulation_mode;
+            long mode = g_current_game->simulation_mode;
             if (mode >= 4 && mode <= 5 && (((byte *)object)[0xd8] & 1))
                 simulation_object_update_smoothing(object_index);
             if (*(short *)((byte *)((s_post_physics_header_ab *)g_object_headers->data)[object_index & 0xffff].object + 0x12a) != NONE)

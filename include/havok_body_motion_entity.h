@@ -23,7 +23,7 @@ public:
 	char unknown18[0x3c - 0x18];
 	union { c_havok_body_motion *part; c_havok_body_motion_type *active_motion_object; };
 	// This flag marks a fixed body (motion kind 7).
-	bool is_fixed;
+	bool is_immovable;
 	char unknown41[3];
 	// A null pointer means the body belongs to no simulation island.
 	void *group;

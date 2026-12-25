@@ -68,19 +68,19 @@ bool main_start_loaded_map(s_map_start_options_view const *options)
     bool started = false;
     game_map_begin((s_game_options const *)options);
     object_placement_spawn_map_objects(false);
-    lights_create_from_scenario(g_game_globals->game_type);
+    lights_create_from_scenario(g_current_game->game_type);
     game_add_from_options();
     short starting_bsp = options->initial_bsp_index;
     if (structure_change(starting_bsp, true))
     {
-        g_game_globals->is_running = true;
+        g_current_game->is_running = true;
         if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->views_created)
             ((s_simulation_map_start_view *)g_simulation_shared_game)->views_created = true;
         game_engine_start_game();
         game_launch_file_wake_script();
         // Campaign and multiplayer games spawn squads here unless this machine is a distributed client.
-        long simulation_mode = g_game_globals->simulation_mode;
-        long game_type = g_game_globals->game_type;
+        long simulation_mode = g_current_game->simulation_mode;
+        long game_type = g_current_game->game_type;
         if (simulation_mode != 4 && (game_type == 1 || game_type == 2))
             squad_spawn_on_map_start();
         started = true;
@@ -162,7 +162,7 @@ void main_restart_current_map(void)
     s_map_restart_options restart_options;
     g_main_map_restart_in_progress = true;
     players_prepare_for_map_reset();
-    restart_options.start_options = *(s_map_start_options_view *)((byte *)g_game_globals + 8);
+    restart_options.start_options = *(s_map_start_options_view *)((byte *)g_current_game + 8);
     if (restart_options.start_options.initial_bsp_index == g_scenario_loaded_structure)
         game_bsp_end();
     else

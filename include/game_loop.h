@@ -9,7 +9,7 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-/* The kind of game that runs (g_game_globals->game_type). The main menu is a game too. */
+/* The kind of game that runs (g_current_game->game_type). The main menu is a game too. */
 enum e_game_loop_state
 {
 	_game_state_campaign = 1,
@@ -18,13 +18,13 @@ enum e_game_loop_state
 };
 
 /* The difficulty in a campaign, from 0 for easy to 3 for legendary; 0 in other games. */
-__forceinline short game_options_difficulty(s_game_globals const *options)
+__forceinline short game_options_difficulty(s_current_game const *options)
 {
 	return options->game_type == _game_state_campaign ? options->difficulty : 0;
 }
 
 /* What scripts ask the game to keep active besides the surroundings of the players
-   (g_game_globals->focus_type): the clusters seen from an object or from a chosen cluster. */
+   (g_current_game->focus_type): the clusters seen from an object or from a chosen cluster. */
 enum e_game_focus
 {
 	_game_focus_none = 0,
@@ -69,12 +69,12 @@ CHECK_SIZE(s_game_cluster_bsp, 0xa0);
 struct s_game_players_view
 {
 	byte unknown00[4];
-	bool all_players_dead;
+	bool every_player_is_dead;
 	bool any_player_dead;
 	byte unknown06[0xc - 0x6];
 	long local_player_indices[4];
 };
-CHECK_OFFSET(s_game_players_view, all_players_dead, 0x4);
+CHECK_OFFSET(s_game_players_view, every_player_is_dead, 0x4);
 CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
 CHECK_SIZE(s_game_players_view, 0x1c);
 

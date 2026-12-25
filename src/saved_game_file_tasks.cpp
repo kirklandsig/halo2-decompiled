@@ -79,8 +79,8 @@ inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 	}
 }
 
-void saved_game_file_read(s_file_reference *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
-void saved_game_file_write(s_file_reference *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
+void saved_game_file_read(s_file_location *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
+void saved_game_file_write(s_file_location *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
 
 inline char *string_copy_bounded(char *destination, const char *source, dword size)
 {
@@ -89,14 +89,14 @@ inline char *string_copy_bounded(char *destination, const char *source, dword si
 	return destination;
 }
 
-inline void file_ref_clear(s_file_reference *file)
+inline void file_ref_clear(s_file_location *file)
 {
 	memset(file, 0, sizeof(*file));
 	file->signature = FILE_REFERENCE_SIGNATURE;
 	file->location = NONE;
 }
 
-inline void file_ref_set_name(s_file_reference *file, const char *name)
+inline void file_ref_set_name(s_file_location *file, const char *name)
 {
 	if (file->flags & 1)
 	{
@@ -106,23 +106,23 @@ inline void file_ref_set_name(s_file_reference *file, const char *name)
 	file->flags |= 1;
 }
 
-inline void file_ref_initialize_path(s_file_reference *file, const char *path)
+inline void file_ref_initialize_path(s_file_location *file, const char *path)
 {
 	file_ref_clear(file);
 	file_ref_set_name(file, path);
 }
 
-inline bool file_ref_write_buffer(s_file_reference *file, dword size, const void *buffer)
+inline bool file_ref_write_buffer(s_file_location *file, dword size, const void *buffer)
 {
 	return file_ref_write(file, size, buffer);
 }
 
-inline bool file_ref_read_buffer(s_file_reference *file, dword size, bool silent, void *buffer)
+inline bool file_ref_read_buffer(s_file_location *file, dword size, bool silent, void *buffer)
 {
 	return file_ref_read(file, size, buffer, silent);
 }
 
-inline bool file_ref_close_and_reset(s_file_reference *file)
+inline bool file_ref_close_and_reset(s_file_location *file)
 {
 	bool success = false;
 	if (CloseHandle(file->handle))
@@ -143,7 +143,7 @@ inline bool file_ref_close_and_reset(s_file_reference *file)
 PRIVATE long __stdcall saved_game_file_read_work(s_async_task *task, void *parameters_view, long parameters_size)
 {
 	s_saved_game_file_read_parameters *parameters = (s_saved_game_file_read_parameters *)parameters_view;
-	s_file_reference file;
+	s_file_location file;
 
 	parameters->task->succeeded = false;
 	parameters->task->state = 4;
@@ -194,14 +194,14 @@ PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *param
 		if (!error)
 		{
 			char path[0x100];
-			s_file_reference s_file_reference;
+			s_file_location s_file_location;
 
 			parameters->task->state = 4;
 			path[0] = 0;
 			saved_game_file_get_path(file, path);
-			file_ref_clear(&s_file_reference);
-			file_ref_set_name(&s_file_reference, path);
-			saved_game_file_write(&s_file_reference, parameters->buffer, parameters->size, parameters->non_roamable, parameters->task);
+			file_ref_clear(&s_file_location);
+			file_ref_set_name(&s_file_location, path);
+			saved_game_file_write(&s_file_location, parameters->buffer, parameters->size, parameters->non_roamable, parameters->task);
 		}
 	}
 	else if (error)
@@ -297,7 +297,7 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 	wchar_t name[0x80];
 	char file_path[0x100];
 	s_saved_game_file_id id;
-	s_file_reference s_file_reference;
+	s_file_location s_file_location;
 
 	name[0] = 0;
 	saved_game_format_display_name(type, name, file->display_name, language);
@@ -309,15 +309,15 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 		string_copy_bounded(id.data, path, sizeof(id.data));
 		string_copy_bounded(file_path, id.data, sizeof(file_path));
 		string_append_suffix(file_path, saved_game_type_get_storage_name(type));
-		file_ref_initialize_path(&s_file_reference, file_path);
-		if (file_ref_create_on_disk(&s_file_reference) && file_ref_open(&s_file_reference, 2, &error))
+		file_ref_initialize_path(&s_file_location, file_path);
+		if (file_ref_create_on_disk(&s_file_location) && file_ref_open(&s_file_location, 2, &error))
 		{
-			if (file_ref_truncate(&s_file_reference, saved_game_type_size_bytes(type)))
+			if (file_ref_truncate(&s_file_location, saved_game_type_size_bytes(type)))
 			{
 				*(s_saved_game_file_id *)file->location.name = id;
 				result = true;
 			}
-			file_ref_close(&s_file_reference);
+			file_ref_close(&s_file_location);
 		}
 	}
 	return result;
@@ -940,7 +940,7 @@ bool signed_file_write_begin(const char *path, void *header, dword header_size, 
 
 // The task reports success only if the signature immediately after the requested data matches.
 // @retail 0x2adf70
-void saved_game_file_read(s_file_reference *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
+void saved_game_file_read(s_file_location *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {
 	dword error;
 
@@ -971,7 +971,7 @@ void saved_game_file_read(s_file_reference *file, void *buffer, dword size, bool
 
 // Writes the save data followed by its signature. Both writes must succeed.
 // @retail 0x2ae090
-void saved_game_file_write(s_file_reference *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
+void saved_game_file_write(s_file_location *file, void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {
 	dword error;
 

@@ -886,7 +886,7 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
     if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location, true, true, unknown, false))
     {
         bool attached = false;
-        if (g_game_globals->simulation_mode == 4)
+        if (g_current_game->simulation_mode == 4)
         {
             s_object_common_datum *object = (s_object_common_datum *)((s_object_transform_header *)g_object_headers->data)[object_index & 0xffff].object;
             attached = object->replication_entity_index != NONE;

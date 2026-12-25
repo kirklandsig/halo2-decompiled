@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include "scenario_interpolators.h"
+#include "scenario_value_interpolation.h"
 #include "visibility_query.h"
 #include "game_time_and_random.h"
 #include "tag_function.h"

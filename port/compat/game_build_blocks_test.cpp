@@ -974,7 +974,7 @@ static void port_test()
 #elif PORT_BLOCK_TEST == 27
 s_record_pool *g_object_headers, *g_player_records;
 s_tag_instance *g_tag_instances;
-s_game_globals *g_game_globals;
+s_current_game *g_current_game;
 s_game_time_globals *g_game_time_globals;
 static bool mouse;
 bool port_mouse_aims(long) { return mouse; }
@@ -1020,9 +1020,9 @@ static void port_test()
 	static s_object_view units[3];
 	static s_tag_instance tag;
 	static byte definition[0x500];
-	static s_game_globals game;
+	static s_current_game game;
 	static s_game_time_globals time;
-	g_game_globals = &game;
+	g_current_game = &game;
 	g_game_time_globals = &time;
 	time.game_time = 17;
 	g_player_records = &players;

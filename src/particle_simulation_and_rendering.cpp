@@ -730,10 +730,10 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 }
 
 // Emits from the location that spawn points at, or from a new one, and moves spawn on to the next location.
-// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds. is_first_person
+// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds. for_first_person
 // says that the matrix is relative to the first person view.
 // @retail 0x175270
-void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool is_first_person)
+void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool for_first_person)
 {
 	s_particle_input_cache cache;
 	s_particle_location_datum *particle_location;
@@ -766,7 +766,7 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 		cache.mask &= 0xfffecf7f;
 	}
 	cache.particle_inputs_ensure(0x1ffff);
-	particle_location_update_emitters(particle_location, is_first_person, spawn->step_seconds, particle_system, cache.values, matrix);
+	particle_location_update_emitters(particle_location, for_first_person, spawn->step_seconds, particle_system, cache.values, matrix);
 	spawn->location_index = particle_location->next_index;
 }
 

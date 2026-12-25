@@ -178,7 +178,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	}
 	// Outside client mode, test an immediate biped move if the first shape is a capsule. Contact at
 	// the proposed position changes the choice to steering. The test excludes the biped itself.
-	if (g_game_globals->simulation_mode != 4 && position)
+	if (g_current_game->simulation_mode != 4 && position)
 	{
 		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].type_and_cluster[0] == 0 && selection == 1)
 		{

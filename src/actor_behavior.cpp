@@ -152,7 +152,7 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 	/* 0x44 */ (s_slot_handler *)&g_actor_behavior_retreat_overheat, NULL, &g_actor_behavior_rally_group.head, &g_actor_behavior_joint_rally.base.head,
 	/* 0x48 */ (s_slot_handler *)&g_actor_behavior_rally_range, (s_slot_handler *)&g_actor_behavior_rally_attention, (s_slot_handler *)&g_actor_behavior_retreat_rally, NULL,
 	/* 0x4c */ &g_actor_behavior_vehicle_enter.base.head, (s_slot_handler *)&g_actor_behavior_player_vehicle, (s_slot_handler *)&g_actor_behavior_vehicle_reentry, (s_slot_handler *)&g_actor_behavior_vehicle_seek,
-	/* 0x50 */ &g_actor_behavior_vehicle_board.head, &g_actor_behavior_vehicle_combat.head, &g_actor_behavior_vehicle_charge.head, &g_actor_behavior_vehicle_ram.head,
+	/* 0x50 */ &g_actor_behavior_vehicle_board.head, &g_actor_behavior_vehicle_combat.head, &g_actor_behavior_vehicle_charging.head, &g_actor_behavior_vehicle_ram.head,
 	/* 0x54 */ &g_actor_behavior_vehicle_reposition.head, (s_slot_handler *)&g_actor_behavior_cover_vehicle, (s_slot_handler *)&g_actor_behavior_cover_rear, (s_slot_handler *)&g_actor_behavior_cover_passenger,
 	/* 0x58 */ &g_actor_behavior_driver_evasion.head, &g_actor_behavior_vehicle_collect.head, &g_actor_behavior_vehicle_halt.head, (s_slot_handler *)&g_actor_behavior_vehicle_exit,
 	/* 0x5c */ (s_slot_handler *)&g_actor_behavior_vehicle_escape, &g_actor_behavior_vehicle_flip.base.head, (s_slot_handler *)&g_actor_behavior_vehicle_crouch, (s_slot_handler *)&g_actor_behavior_vehicle_patrol,

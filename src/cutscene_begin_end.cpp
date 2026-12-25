@@ -41,7 +41,7 @@ void cutscene_end(void)
 	s_index_table *players = g_local_player_assignments;
 	objects->filters_sound_curves = false;
 	objects->holds_final_pose = false;
-	g_game_globals->includes_camera_visibility = false;
+	g_current_game->includes_camera_visibility = false;
 	s_interface_reset_flags *interface_state = (s_interface_reset_flags *)g_cutscene_globals;
 	interface_state->shows_letterbox = false;
 	players->local_player_header[6] = false;
@@ -78,7 +78,7 @@ void cutscene_begin(void)
 	interface_state->is_playing = true;
 	projectile_delete_all();
 	*g_bloom_settings = true;
-	g_game_globals->includes_camera_visibility = true;
+	g_current_game->includes_camera_visibility = true;
 	g_object_looping_sound_globals->allows_cutscene_loops = true;
 	g_cutscene_object_shadows_enabled = false;
 }

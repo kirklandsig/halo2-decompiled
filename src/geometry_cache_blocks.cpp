@@ -594,7 +594,7 @@ void geometry_cache_recover_from_failed_loads(void)
 	if (g_geometry_cache_recovery_enabled && g_geometry_cache_load_failed)
 	{
 		if (g_geometry_cache_wait_frame_count <= 0 && (!g_cutscene_globals || !((s_scripted_scene_flags_view *)g_cutscene_globals)->is_playing) && game_loop_running() &&
-			g_game_globals->game_type == 1 && !game_mode_uses_network())
+			g_current_game->game_type == 1 && !game_mode_uses_network())
 		{
 			dword time = GetTickCount();
 
@@ -604,7 +604,7 @@ void geometry_cache_recover_from_failed_loads(void)
 
 				if ((real)physical_memory_used_pages(g_geometry_cache_physical_memory, 5) / (real)page_count < 0.85f)
 				{
-					if (g_game_globals->game_type == 1)
+					if (g_current_game->game_type == 1)
 					{
 						hud_messages_clear_all();
 						main_print_message(local_player_first_index(), 0xf0006a3);

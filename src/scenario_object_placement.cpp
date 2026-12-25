@@ -506,7 +506,7 @@ void object_placement_hide_or_delete(long object_index)
 	{
 		bool attached = false;
 
-		if (g_game_globals->simulation_mode == 4)
+		if (g_current_game->simulation_mode == 4)
 			attached = object->simulation_index != NONE;
 		if (!attached)
 		{
@@ -593,13 +593,13 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	bool result = false;
 	s_object_type_placement_view *definition = OBJECT_TYPE_PLACEMENT(type);
 
-	if (type == 6 && g_game_globals->game_type == 2)
+	if (type == 6 && g_current_game->game_type == 2)
 	{
 		word multiplayer_flags = datum->multiplayer_flags;
 
 		if (multiplayer_flags != 0 && multiplayer_flags != 0x7f)
 		{
-			switch (g_game_globals->engine_index)
+			switch (g_current_game->engine_index)
 			{
 			case 1:
 				create = (byte)datum->multiplayer_flags & 1;

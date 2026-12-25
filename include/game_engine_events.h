@@ -77,7 +77,7 @@ inline void game_engine_event_set_effect_player_inline(s_event *event, long play
 /* A client (mode 4) sends nothing; it gets the events from the host. */
 inline void game_engine_event_send_inline(s_event *event)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		simulation_event_send_game_engine(event);
 		game_engine_event_dispatch(event);

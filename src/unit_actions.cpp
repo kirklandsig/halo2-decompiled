@@ -2376,7 +2376,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				}
 				else if (!unit_can_ready_weapon(unit_index, NONE, weapon_index))
 				{
-					if (weapon_cannot_be_put_away(weapon_index) && !(g_game_globals->game_type == 2 && game_engine_carrier_can_use_vehicles()))
+					if (weapon_cannot_be_put_away(weapon_index) && !(g_current_game->game_type == 2 && game_engine_carrier_can_use_vehicles()))
 					{
 						s_unit_request drop;
 

@@ -143,7 +143,7 @@ havok_report_output_stubs.cpp
 s3tc.cpp
 saved_game_storage.cpp
 scenario_fog_clusters.cpp
-scenario_interpolators.cpp
+scenario_value_interpolation.cpp
 scenery.cpp
 scenery_animation.cpp
 screen_online_y_menu_clan_list.cpp
@@ -947,7 +947,7 @@ loading_progress_text.cpp
 xbox_image_launch.cpp
 timing_counters_and_fixups.cpp
 geometry_fixups.cpp
-s3tc_color.cpp
+compressed_block_color.cpp
 particle_render_passes.cpp
 particle_sprite.cpp
 particle_mesh.cpp
@@ -1001,7 +1001,7 @@ particle_simulation.cpp
 particle_emitter_update.cpp
 particle_spawning.cpp
 particle_death_and_bsp_shapes.cpp
-collision_bsp_shape_construction.cpp
+level_collision_shape.cpp
 particle_locations.cpp
 particle_location_emission.cpp
 particle_emitter_transforms.cpp

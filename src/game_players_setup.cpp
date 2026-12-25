@@ -21,7 +21,7 @@ struct s_game_options_player_view
 };
 
 /* The game options, with a bit in machine_valid_mask for each machine that is in use. They start 8 bytes into
-   the game globals (g_game_globals). */
+   the game globals (g_current_game). */
 struct s_game_options_players_view
 {
 	byte unknown000[0x268];
@@ -39,7 +39,7 @@ struct s_game_globals_players_view
 	s_game_options_players_view options;
 };
 
-#define GAME_GLOBALS ((s_game_globals_players_view *)g_game_globals)
+#define GAME_GLOBALS ((s_game_globals_players_view *)g_current_game)
 
 // A map restart keeps the players and skips setup. Otherwise this sets the machines, creates the players
 // and loads hint progress from local profiles. It rebuilds the watcher's player list after creation only

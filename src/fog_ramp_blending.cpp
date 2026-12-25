@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "scenario_interpolators.h"
+#include "scenario_value_interpolation.h"
 #include <string.h>
 #include "fog_ramp_blending.h"
 

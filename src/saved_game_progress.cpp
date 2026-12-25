@@ -157,7 +157,7 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 {
 	request->controller = (char)controller;
 	long index;
-	if (game_loop_running() && g_game_globals->game_type == 3)
+	if (game_loop_running() && g_current_game->game_type == 3)
 		index = 4;
 	else
 		index = controller_get_window_index(controller);

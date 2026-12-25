@@ -32,7 +32,7 @@ struct s_game_state_globals
 	short unknown6;
 	s_arena_header saved_headers[2];   /* the header of the save in each slot */
 	dword time;                        /* the game time of the last save, in ticks */
-	short counter;                     /* the quick reverts to that save (game_state_revert_started) */
+	short counter;                     /* the quick reverts to that save (game_state_count_quick_reverts) */
 	byte *base_address;
 	long cpu_allocation_size;          /* the bytes handed out from the start of the game state */
 	long video_bytes_allocated;        /* the bytes handed out from its end */

@@ -124,7 +124,7 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 	{
 		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
 
-		seconds *= game_lookup_difficulty_modifier(g_game_globals->game_type == 1 ? g_game_globals->difficulty : 1, 13);
+		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == 1 ? g_current_game->difficulty : 1, 13);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
 	else

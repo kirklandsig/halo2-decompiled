@@ -4,7 +4,7 @@
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
-#include "scenario_interpolators.h"
+#include "scenario_value_interpolation.h"
 #include <string.h>
 #include "interpolator_globals.h"
 

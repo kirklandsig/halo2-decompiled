@@ -1463,7 +1463,7 @@ long session_lobby_classify_screen(long screen_id)
 {
 	long result = 0;
 
-	if (game_loop_running() && g_game_globals->game_type != 3)
+	if (game_loop_running() && g_current_game->game_type != 3)
 	{
 		result = 4;
 	}
@@ -1544,7 +1544,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 	else if (!state || state == menu)
 	{
-		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_game_globals->game_type == 3 && !player_slot_count_active())
+		if (screen_id != 9 && screen_id != 0x1e && game_loop_running() && g_current_game->game_type == 3 && !player_slot_count_active())
 		{
 			main_menu_request(0);
 		}

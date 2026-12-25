@@ -53,10 +53,10 @@
 void havok_component_add_constraint(s_havok_component *component, s_havok_constraint_entities *constraint, short constraint_type, short definition_index)
 {
 	short const *constraint_type_reference = &constraint_type;
-	short const *definition_index_reference = &definition_index;
+	short const *kept_definition_index = &definition_index;
 	s_havok_component_constraint entry;
 	entry.constraint_type = *constraint_type_reference;
-	entry.definition_index = *definition_index_reference;
+	entry.definition_index = *kept_definition_index;
 	entry.impact_index = NONE;
 	entry.constraint = constraint;
 	s_havok_component_constraint_array *array = &component->constraints;
@@ -2837,7 +2837,7 @@ void havok_component_update_contact(s_havok_component_contact_view *contact, c_h
     _mm_store_ss(&speed, havok_vector_sum_xyz(direction_products));
     __m128 along = _mm_set_ss(speed);
     push_impulse.m_quad = _mm_sub_ps(push_impulse.m_quad, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), push_direction));
-    real impulse_scale = ((s_mass_owner *)pushed_body)->get_mass() * 0.2f;
+    real impulse_scale = ((s_mass_owner *)pushed_body)->get_body_mass() * 0.2f;
     __m128 factor = _mm_set_ss(impulse_scale);
     push_impulse.m_quad = _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), push_impulse.m_quad);
     ((s_havok_body_motion_control *)pushed_body)->havok_body_apply_point_impulse(push_impulse, geometry->position);

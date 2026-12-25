@@ -17,11 +17,11 @@ enum
 struct s_tag_instance;
 struct s_lightmap_tag_view;
 struct s_structure_bsp_tag;
-struct s_scenario_globals;
+struct s_loaded_scenario;
 s_tag_instance *g_tag_instances;                   /* the table of loaded tags */
 s_lightmap_tag_view *g_level_baked_lighting;          /* the level's structure, for its light map */
 s_structure_bsp_tag *g_loaded_level_section;                  /* the level's structure */
-s_scenario_globals *g_scenario;         /* the level itself */
+s_loaded_scenario *g_scenario;         /* the level itself */
 unsigned char *g_render_globals_definition;                    /* the globals' bitmaps */
 
 typedef struct port_vulkan_level_counts level_counts;
@@ -299,7 +299,7 @@ static void level_there(DWORD tags)
 	word_at(base + ROOM + 16 + 0x10, level_kind);
 	g_tag_instances = (s_tag_instance *)tags;
 	g_loaded_level_section = (s_structure_bsp_tag *)(tags ? base + ROOM : 0);
-	g_scenario = (s_scenario_globals *)(tags ? base + ROOM + 16 : 0);
+	g_scenario = (s_loaded_scenario *)(tags ? base + ROOM + 16 : 0);
 }
 
 /* ---- drawing ---- */

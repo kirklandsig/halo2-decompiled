@@ -343,7 +343,7 @@ void camera_update_player_mode(long local_index, bool reset)
             player_index = g_local_player_assignments->entries[local_index];
         s_camera_player *player = &((s_camera_player *)g_player_records->data)[player_index & 0xffff];
         bool observer = player->unit_index == NONE;
-        if (g_game_globals->game_type != 2)
+        if (g_current_game->game_type != 2)
             observer = observer && !(((byte *)player)[2] & 8);
         if (!*g_camera_scripting_enabled && g_game_time_globals->scale > 0.0f)
         {

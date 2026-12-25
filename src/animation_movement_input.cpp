@@ -40,11 +40,11 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
    animation_channel_has_animation((s_index_pair const *)(secondary = &state->channels[1])) &&
    secondary->animation_channel_get_clip() && secondary->animation_channel_get_clip()->frame_count > 0)
   {
-   s_animation_data animation_data;
+   s_animation_data channel_data;
    vector3f average_movement;
    real average_turn;
-   c_animation_channel_data_get(primary, &animation_data);
-   animation_get_average_motion((s_animation_motion_data *)&animation_data, &average_movement, &average_turn);
+   c_animation_channel_data_get(primary, &channel_data);
+   animation_get_average_motion((s_animation_motion_data *)&channel_data, &average_movement, &average_turn);
    real control_length_squared = control->i * control->i + control->j * control->j + control->k * control->k;
    if (control_length_squared > 0.0f)
    {

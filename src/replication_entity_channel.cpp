@@ -521,18 +521,18 @@ static inline void stream_initialize(s_bitstream *stream, void *buffer, long siz
 /* Rounds the channel buffer size up to its byte alignment. Only the written bits go into the packet. */
 static __forceinline void bitstream_finish_and_append(s_bitstream *channel_stream, s_bitstream *output)
 {
-	long *size_field = &channel_stream->size_in_bytes;
-	long bit_count = size_field[3];
-	long alignment = size_field[1];
+	long *stream_sizes = &channel_stream->size_in_bytes;
+	long bit_count = stream_sizes[3];
+	long alignment = stream_sizes[1];
 	long byte_count = (bit_count + 7) / 8;
-	size_field[0] = byte_count;
+	stream_sizes[0] = byte_count;
 	long remainder = byte_count % alignment;
 	if (remainder)
-		size_field[0] = byte_count - remainder + alignment;
-	size_field[2] = 2;
-	bitstream_write_buffer(output, (void *)size_field[-1], bit_count);
-	output->discarded_bit_count += size_field[10];
-	output->rollback_count += size_field[11];
+		stream_sizes[0] = byte_count - remainder + alignment;
+	stream_sizes[2] = 2;
+	bitstream_write_buffer(output, (void *)stream_sizes[-1], bit_count);
+	output->discarded_bit_count += stream_sizes[10];
+	output->rollback_count += stream_sizes[11];
 }
 
 // Considers the top 256 of up to 2000 candidates. A candidate that exceeds the remaining bit

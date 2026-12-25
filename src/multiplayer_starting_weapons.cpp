@@ -298,15 +298,15 @@ void __stdcall unit_give_starting_weapons(long unit_index, long *first_count, lo
                 }
             }
             // A random primary comes last so the draw can exclude the secondary weapon.
-            if (*((byte *)g_game_globals + 0x212) == 2)
+            if (*((byte *)g_current_game + 0x212) == 2)
             {
-                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_game_globals + 0x213), NONE);
-                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_game_globals + 0x212), weapons[1]);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game + 0x213), NONE);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_current_game + 0x212), weapons[1]);
             }
             else
             {
-                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_game_globals + 0x212), NONE);
-                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_game_globals + 0x213), weapons[0]);
+                weapons[0] = multiplayer_weapon_from_setting(weapons[0], *((char *)g_current_game + 0x212), NONE);
+                weapons[1] = multiplayer_weapon_from_setting(weapons[1], *((char *)g_current_game + 0x213), weapons[0]);
             }
             for (long k = 0; k < 2; k++)
             {

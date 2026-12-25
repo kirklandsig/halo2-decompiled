@@ -883,7 +883,7 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
     entry->placement_pass_kind = g_decal_placement_pass_kind;
     entry->expires = 0.0f;
     entry->frame = *(dword const *)&g_render_frame_count;
-    real const *lifetime = &definition->lifetime_b;
+    real const *lifetime = &definition->lifetime_upper;
     if (*lifetime != 0.0f)
     {
         real time = decal_get_game_seconds();

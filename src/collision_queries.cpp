@@ -1477,7 +1477,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 		collision_gather_shapes_in_sphere(flags, point, radius, 0.0f, 0.0f, ignore_object_index, other_ignored_object_index, (s_collision_shape_collection *)&shapes);
 		for (long index = 0; index < shapes.counts[2]; ++index)
 		{
-			s_collision_prism *prism = &shapes.prisms[index];
+			s_prism_shape *prism = &shapes.prisms[index];
 			bool inside = true;
 			real distance = plane_distance_to_point(&prism->plane, point);
 			point3f projected;
@@ -1636,9 +1636,9 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
     real height, real thickness, s_collision_shape_collection *collection)
 {
     bool result = false;
-    s_collision_model_bsp_iterator iterator;
+    s_collision_model_walk iterator;
     collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
-        (s_mix_source *)lookup->model_definition, (signed char *)lookup->region_permutations);
+        (s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
     while (iterator.advance())
     {
         dword position = iterator.bsp_key;

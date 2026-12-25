@@ -351,7 +351,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 				else
 				{
 					result = game_is_team_hostile(object->team, team) ? 3 : 2;
-					if (g_game_globals->game_type == 2 && object->player_index != NONE && voice_player_is_speaking(object->player_index & 0xffff))
+					if (g_current_game->game_type == 2 && object->player_index != NONE && voice_player_is_speaking(object->player_index & 0xffff))
 					{
 						if (result == 3)
 							result += 5;
@@ -407,7 +407,7 @@ void motion_sensor_blip_set_type(long local_player_index, long object_index, s_m
 			short size_class = SENSOR_DEFINITION(object->definition_index)->unit_blip_size;
 			size_class = motion_sensor_clamp_size_class(size_class);
 			blip->size_class = (char)size_class;
-			if (g_game_globals->game_type == 2 && (type == 7 || type == 8))
+			if (g_current_game->game_type == 2 && (type == 7 || type == 8))
 				blip->size_class = 2;
 		}
 		else if ((1 << object->type) & 0x1000)
@@ -467,7 +467,7 @@ long __stdcall motion_sensor_object_visible(long object_index)
 		if ((object->weapon_control_flags & 0x21) || (grenade_state != 0 && grenade_state != 3))
 			always = true;
 		flag30 = TEST_FIELD_BIT(object->has_reported_motion);
-		unhidden = g_game_globals->game_type == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
+		unhidden = g_current_game->game_type == 2 || !TEST_FIELD_BIT(object->has_active_camouflage);
 		if (always)
 			goto shown_object;
 	}

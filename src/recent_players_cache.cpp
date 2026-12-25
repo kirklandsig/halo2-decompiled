@@ -481,7 +481,7 @@ s_file_handle g_player_configuration_cache_file = { INVALID_HANDLE_VALUE };
 bool player_configuration_cache_load(void)
 {
 	bool is_loaded = false;
-	s_file_reference file;
+	s_file_location file;
 	memset(&file, 0, sizeof(file));
 	file.signature = FILE_REFERENCE_SIGNATURE;
 	file.location = NONE;
@@ -517,11 +517,11 @@ bool player_configuration_cache_load(void)
 bool player_configuration_cache_save(void)
 {
 	bool is_started = false;
-	s_file_reference file;
+	s_file_location file;
 	file_ref_create(&file, false, g_player_configuration_cache_path);
 	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((s_file_reference const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
+		async_create_file_blocking((s_file_location const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
 		g_player_configuration_cache_write_done = true;
 		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);

@@ -79,13 +79,13 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		if (swarm_actor_index != NONE)
 		{
 			s_actor_view *swarm_actor = actor_get(swarm_actor_index);
-			long actor_unit_index = swarm_actor->unit_index;
+			long own_unit_index = swarm_actor->unit_index;
 			long actor_swarm_handle = *(long *)((byte *)swarm_actor + 0x1c);
 			actor_remove_and_adjust_drops(swarm_actor_index);
-			if (actor_unit_index != NONE)
+			if (own_unit_index != NONE)
 			{
-				object_prepare_for_freeing(actor_unit_index, true);
-				object_free_with_children(actor_unit_index, true);
+				object_prepare_for_freeing(own_unit_index, true);
+				object_free_with_children(own_unit_index, true);
 			}
 			else if (actor_swarm_handle != NONE)
 				swarm_delete(actor_swarm_handle);

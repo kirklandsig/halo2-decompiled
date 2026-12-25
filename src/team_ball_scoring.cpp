@@ -91,11 +91,11 @@ bool c_ball_possession_engine::player_has_bonus(long player_index, long type)
 	if (player_find_unit_item_of_type(player_index, 2) != NONE)
 	{
 		if (type == 2)
-			result = g_game_globals->ball_carrier_damage == 0;
+			result = g_current_game->ball_carrier_damage == 0;
 		else if (type == 1)
-			result = g_game_globals->flags22c_bits.bit1;
+			result = g_current_game->flags22c_bits.bit1;
 		else if (type == 3)
-			result = g_game_globals->flags22c_bits.grants_combat_trait;
+			result = g_current_game->flags22c_bits.grants_combat_trait;
 	}
 	else
 		result = c_game_engine::player_has_bonus(player_index, type);
@@ -173,7 +173,7 @@ struct s_oddball_position_view
 // @retail 0x2bcd50
 void c_ball_possession_engine::add_spawn_influences(long unused, long list_pointer)
 {
-	for (long i = 0; i < g_game_globals->mode_setting; i++)
+	for (long i = 0; i < g_current_game->mode_setting; i++)
 	{
 		long *entry = (long *)game_engine_find_objective_entry((short)i);
 
@@ -293,7 +293,7 @@ void __stdcall oddball_update_ball(long team)
 void oddball_award_carrier_point(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
-		(g_game_globals->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1))
+		(g_current_game->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1))
 	{
 		long old_score = game_engine_get_player_score(player_index);
 
@@ -303,7 +303,7 @@ void oddball_award_carrier_point(long player_index)
 
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 			{
-				by_team = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
+				by_team = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 			}
 			game_results_add_player_counter(player_index, by_team, 0x17, 1);
 		}

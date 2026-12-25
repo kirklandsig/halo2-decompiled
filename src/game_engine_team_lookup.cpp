@@ -25,7 +25,7 @@ static inline bool game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_game_globals->variant_flags.bit0;
+		result = g_current_game->variant_flags.bit0;
 
 	return result;
 }

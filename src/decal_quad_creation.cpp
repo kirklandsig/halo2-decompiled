@@ -186,12 +186,12 @@ long __stdcall decal_create_from_polygons(s_decal_projection_settings const *pre
                         state->lifetime_fraction = decal_random_fraction();
                         state->fade_time_fraction = decal_random_fraction();
                     }
-                    decal->lifetime = (definition->lifetime_b - definition->lifetime_a) * state->lifetime_fraction + definition->lifetime_a;
-                    decal->fade_time = (definition->fade_time_b - definition->fade_time_a) * state->fade_time_fraction + definition->fade_time_a;
+                    decal->lifetime = (definition->lifetime_upper - definition->lifetime_lower) * state->lifetime_fraction + definition->lifetime_lower;
+                    decal->fade_time = (definition->fade_time_upper - definition->fade_time_lower) * state->fade_time_fraction + definition->fade_time_lower;
                     decal->quad_count = (short)quad_total;
                     decal->tag_index = tag_index;
                     if (!state->reuse) state->color_fraction = decal_random_fraction();
-                    color_interpolate(&attributes.color, &definition->color_a, &definition->color_b, ((dword)((byte const *)definition)[0] >> 1) & 3, state->color_fraction);
+                    color_interpolate(&attributes.color, &definition->color_from, &definition->color_to, ((dword)((byte const *)definition)[0] >> 1) & 3, state->color_fraction);
                     decal->color = pack_color3f(&attributes.color);
                     decal->alpha = 0xff;
                     point_index = 0;

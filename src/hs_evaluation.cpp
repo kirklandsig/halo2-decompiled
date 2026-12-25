@@ -32,7 +32,7 @@ static const char * const g_hs_actor_type_names[20] =
 {
 	"elite", "jackal", "grunt", "hunter", "engineer", "assassin",
 	"player", "marine", "crew", "combat_form", "infection_form", "carrier_form",
-	"monitor", "sentinel", "none", "mounted_weapon", "brute", g_actor_type_prophet_name,
+	"monitor", "sentinel", "none", "mounted_weapon", "brute", g_actor_kind_prophet_name,
 	"bugger", "juggernaut"
 };
 static const char * const g_hs_hud_corner_names[6] = { "top_left", "top_right", "bottom_left", "bottom_right", "center", 0 };

@@ -22,7 +22,7 @@ struct s_shape_header
 
 /* A segment (origin and vector) with a radius. The tests treat it as a cylinder with flat ends; where round
    ends are needed, the collection holds spheres for them. */
-struct s_collision_cylinder
+struct s_cylinder_shape
 {
 	s_shape_header header;
 	point3f origin;
@@ -30,7 +30,7 @@ struct s_collision_cylinder
 	real radius;
 };
 
-struct s_collision_sphere
+struct s_sphere_shape
 {
 	s_shape_header header;
 	point3f center;
@@ -40,7 +40,7 @@ struct s_collision_sphere
 /* A slab that rises by thickness from a plane, with a convex polygon on that plane as its outline. The
    polygon is flattened onto two axes: axis is the one left out, and side is 1 if the plane's normal points
    along it. */
-struct s_collision_prism
+struct s_prism_shape
 {
 	s_shape_header header;
 	plane3f plane;
@@ -60,9 +60,9 @@ struct s_collision_shape_collection
 		struct { short sphere_count, cylinder_count, prism_count; };
 	};
 	byte unknown06[2];
-	s_collision_sphere spheres[256];
-	s_collision_cylinder cylinders[256];
-	s_collision_prism prisms[256];
+	s_sphere_shape spheres[256];
+	s_cylinder_shape cylinders[256];
+	s_prism_shape prisms[256];
 };
 struct s_ray_shape_result
 {
@@ -73,9 +73,9 @@ struct s_ray_shape_result
 };
 
 CHECK_SIZE(s_shape_header, 0x10);
-CHECK_SIZE(s_collision_sphere, 0x20);
-CHECK_SIZE(s_collision_cylinder, 0x2c);
-CHECK_SIZE(s_collision_prism, 0x6c);
+CHECK_SIZE(s_sphere_shape, 0x20);
+CHECK_SIZE(s_cylinder_shape, 0x2c);
+CHECK_SIZE(s_prism_shape, 0x6c);
 CHECK_SIZE(s_collision_shape_collection, 0xb808);
 union point3f;
 struct s_shape_result;

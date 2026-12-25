@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include <string.h>
-#include "s3tc_color.h"
+#include "compressed_block_color.h"
 #include "s3tc.h"
 
 /* DXT1 stores two RGB565 endpoints and a two-bit palette index for each pixel. */

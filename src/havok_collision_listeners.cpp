@@ -863,8 +863,8 @@ void c_havok_component_listener::on_contact_added(void *event)
 				((hkRigidBody *)first_body)->m_motion->kind_code() != 7 &&
 				((hkRigidBody *)other_body)->m_motion->kind_code() != 6 &&
 				((hkRigidBody *)other_body)->m_motion->kind_code() != 7 &&
-				havok_mass_ratio_is_extreme(((s_mass_owner *)first_body)->get_mass(),
-					((s_mass_owner *)other_body)->get_mass()))
+				havok_mass_ratio_is_extreme(((s_mass_owner *)first_body)->get_body_mass(),
+					((s_mass_owner *)other_body)->get_body_mass()))
 			{
 				havok_contact_compute_mass_scales((s_mass_owner *)first_body, (s_mass_owner *)other_body, &first_scale, &other_scale);
 				havok_contact_set_mass_scales(added->contact_manager, first_body, other_body, first_scale, other_scale);

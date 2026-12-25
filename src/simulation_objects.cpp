@@ -218,7 +218,7 @@ long simulation_object_get_received_entity(long index)
 bool simulation_object_is_client_copy(long index)
 {
 	bool result = false;
-	if (g_game_globals->simulation_mode == 4)
+	if (g_current_game->simulation_mode == 4)
 		result = ((s_object_header *)g_object_headers->data)[index & 0xffff].object->network_entity_index != NONE;
 	return result;
 }
@@ -463,7 +463,7 @@ void simulation_unit_remove_player(long index)
 // @retail 0xa7cd0
 void simulation_weapon_mark_ammunition_changed(long index)
 {
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 	if (mode >= 4 && mode <= 5)
 	{
 		switch (mode)
@@ -519,7 +519,7 @@ void simulation_object_blend_position(long index, s_z_copy_state *state)
 bool simulation_unit_get_controlling_player(long index, long which, long *player_out)
 {
 	long player = NONE;
-	long mode = g_game_globals->simulation_mode;
+	long mode = g_current_game->simulation_mode;
 	if (mode >= 4 && mode <= 5)
 	{
 		s_unit_record *object = (s_unit_record *)((s_object_header *)g_object_headers->data)[index & 0xffff].object;
@@ -561,7 +561,7 @@ __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long wh
 bool simulation_unit_is_local_on_client(long index, long which)
 {
 	bool result = false;
-	if (g_game_globals->simulation_mode == 4 && simulation_unit_get_controlling_player(index, which, &index))
+	if (g_current_game->simulation_mode == 4 && simulation_unit_get_controlling_player(index, which, &index))
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(index);
 		result = player->user_index != NONE;
@@ -646,7 +646,7 @@ bool simulation_object_can_create_here(s_object_placement_data *data)
 {
  long tag_index = data->tag_index;
  if (tag_index == NONE) return false;
- if (g_game_globals->simulation_mode == 4)
+ if (g_current_game->simulation_mode == 4)
  {
   if (simulation_entity_type_from_definition(tag_index, true) == NONE) return true;
   return false;
@@ -725,7 +725,7 @@ void game_engine_globals_create_entity()
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {
- long mode = g_game_globals->simulation_mode;
+ long mode = g_current_game->simulation_mode;
  if (mode >= 4 && mode <= 5 && mode != 4)
  {
   long identifier = simulation_entity_new(8, slot);
@@ -891,7 +891,7 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 // @retail 0xa7870
 void __stdcall simulation_object_create_entities(long index)
 {
- long mode = g_game_globals->simulation_mode;
+ long mode = g_current_game->simulation_mode;
  if (mode >= 4 && mode <= 5)
  {
   switch (mode)
@@ -1123,7 +1123,7 @@ bool simulation_unit_assign_actor_slot(long unit_index, long index)
 // @retail 0xa7b30
 void simulation_unit_begin_actor(long index)
 {
- long mode = g_game_globals->simulation_mode;
+ long mode = g_current_game->simulation_mode;
  if (mode >= 4 && mode <= 5)
  {
   switch (mode)

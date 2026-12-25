@@ -116,7 +116,7 @@ real __fastcall shader_input_get_scalar(long selector);
 
 /* Queues a flare for a player's view. */
 bool __fastcall lens_flare_queue_for_view(
-	long tag, bool is_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction,
+	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position, vector3f const *direction,
 	color3f const *color, real alpha, real amount, real scale);
 
 /* Returns object and shadow opacity in first and second, each from 0 to 255. */
@@ -182,7 +182,7 @@ void __stdcall transparent_objects_render(void *payload);
 
 /* Runs the view's passes from depth and lighting through weather and filters. */
 void __stdcall render_view_passes(
-	long frame_mode, bool draw_transparent, bool draw_lens_flares, bool draw_bloom, long context_mode, long filter_mode,
+	long frame_mode, bool draw_transparent, bool show_lens_flares, bool draw_bloom, long context_mode, long filter_mode,
 	real transition);
 
 extern real g_render_detail_scale;

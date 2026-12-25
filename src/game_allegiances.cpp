@@ -108,7 +108,7 @@ bool game_is_team_hostile(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return true;
 
-	long mode = g_game_globals->game_type;
+	long mode = g_current_game->game_type;
 
 	if (mode == _game_mode_campaign)
 	{
@@ -138,7 +138,7 @@ bool game_has_team_alliance(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE)
 		return false;
 
-	long mode = g_game_globals->game_type;
+	long mode = g_current_game->game_type;
 
 	if (mode == _game_mode_campaign)
 	{
@@ -168,7 +168,7 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE || team_a == team_b)
 		return false;
 
-	if (g_game_globals->game_type == _game_mode_campaign &&
+	if (g_current_game->game_type == _game_mode_campaign &&
 		team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 	{
 		if (!bit_vector_has_bit(g_game_allegiance_globals->ally_bits, team_a * k_maximum_game_teams + team_b) ||
@@ -185,7 +185,7 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
 {
-	if (g_game_globals->game_type != _game_mode_campaign)
+	if (g_current_game->game_type != _game_mode_campaign)
 		return;
 
 	s_game_allegiance_globals *globals = g_game_allegiance_globals;
@@ -228,7 +228,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 {
 	bool result = false;
 
-	if (g_game_globals->game_type == _game_mode_campaign)
+	if (g_current_game->game_type == _game_mode_campaign)
 	{
 		s_team_alliance *allegiance = g_game_allegiance_globals->allegiances;
 
@@ -256,7 +256,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
 	bool alliance_broken = false;
-	if (g_game_globals->game_type == _game_mode_campaign)
+	if (g_current_game->game_type == _game_mode_campaign)
 	{
 		s_game_allegiance_globals *globals = g_game_allegiance_globals;
 		s_team_alliance *allegiance = globals->allegiances;
@@ -312,7 +312,7 @@ done:
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
-	if (g_game_globals->game_type != _game_mode_campaign)
+	if (g_current_game->game_type != _game_mode_campaign)
 		return;
 
 	s_team_alliance *allegiance = g_game_allegiance_globals->allegiances;

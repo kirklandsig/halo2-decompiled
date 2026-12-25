@@ -116,13 +116,13 @@ static inline void particle_cross_product3d(vector3f const *a, vector3f const *b
 	result->k = a->i * b->j - a->j * b->i;
 }
 
-/* For first person models (is_first_person), converts the camera-relative emitter transform to world space
+/* For first person models (for_first_person), converts the camera-relative emitter transform to world space
    and returns pointers to the caller's rotation and position. Otherwise the pointers refer directly
    to the emitter's transform. */
 // @retail 0x248450
-void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool is_first_person)
+void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person)
 {
-	if (is_first_person)
+	if (for_first_person)
 	{
 		matrix3x3 offset;
 

@@ -106,7 +106,7 @@ bool player_hint_can_start(long local_index, long type)
  long player_index = player_get_index(local_index);
  s_player_hint_definition *entry = player_hint_get_definition(type);
  if (player_index != NONE && entry &&
-  (!(entry->flags & 1) || g_game_globals->game_type != 2))
+  (!(entry->flags & 1) || g_current_game->game_type != 2))
  {
   s_player_datum *player = PLAYER_DATUM_AT(player_index);
   long unit_index = player->unit_index;
@@ -184,7 +184,7 @@ bool player_hint_can_start(long local_index, long type)
    case 17: if (state->grenade_pickup_ticks > 0 && unit->parent_seat_index == NONE) result = true; break;
    /* The team chat hint needs a recent talker and a port that can transmit. */
    case 30:
-    if (g_game_globals->game_type == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
+    if (g_current_game->game_type == 2 && game_engine_is_team_game() && voice_get_recent_talker(local_index) != NONE)
     {
      long gamepad = player->controller_index;
      if (gamepad != NONE && voice_port_can_talk(gamepad)) result = true;
@@ -379,7 +379,7 @@ bool player_hint_has_met_goal(long local_index, long type)
     break;
    case 31: if (data[0x88] & 4) { result = true; state->pending_hint_flags &= ~4; } break;   case 17: if (state->grenade_kill_ticks > 0) { result = true; state->grenade_kill_ticks = 0; } break;
    case 30:
-    if (g_game_globals->game_type == 2 && game_engine_is_team_game())
+    if (g_current_game->game_type == 2 && game_engine_is_team_game())
     {
      if (player->controller_index != NONE)
      {

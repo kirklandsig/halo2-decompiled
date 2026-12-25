@@ -104,7 +104,7 @@ struct s_player_view
 	byte unknownc1[0x21c - 0xc1];
 };
 
-/* The options of the engine in g_game_globals. mode is 4 on a client. engine_type is 9 in Assault. In
+/* The options of the engine in g_current_game. mode is 4 on a client. engine_type is 9 in Assault. In
    the objective flags bit 1 allows extra time, and bit 5 lets a dropped bomb keep its charge. return_time is
    the time of a dropped item in seconds. team_mode is 0 when each team has an item, 1 when only one team
    defends, 2 for one neutral item. scale_a is the arming time of a bomb and scale_b its fuse, in seconds. */
@@ -145,7 +145,7 @@ struct s_ctf_options
 
 static inline s_ctf_options *ctf_options()
 {
-	return (s_ctf_options *)g_game_globals;
+	return (s_ctf_options *)g_current_game;
 }
 
 static inline s_slot_object *slot_object_get(long object_index)
@@ -231,7 +231,7 @@ long c_game_engine_markers::get_player_status_message(long player_index, byte *f
 	if (*((byte *)player + 0xc0) != 0xff)
 	{
 		if (player_find_unit_item_of_type(player_index, 1) != NONE)
-			result = (g_game_globals->engine_index == 9) * 8 + 0xb;
+			result = (g_current_game->engine_index == 9) * 8 + 0xb;
 	}
 
 	return result;
@@ -244,7 +244,7 @@ real assault_bomb_charge_fraction(long object_index)
 	s_slot_object *object = ((s_slot_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	real result = 0.0f;
 	long slot = object->slot;
-	short scale = g_game_globals->scale_a;
+	short scale = g_current_game->scale_a;
 	real divisor = (real)(scale == 0 ? 1 : scale);
 
 	if (slot != NONE)
@@ -377,7 +377,7 @@ void c_game_engine_markers::build_mode_update(dword *flags, long, long update_)
 // @retail 0x243b10
 long ctf_find_scenario_markers(long key_b, bool team_only, long *second)
 {
-	s_game_globals *options = g_game_globals;
+	s_current_game *options = g_current_game;
 	long results[8];
 	long key_a;
 
@@ -434,7 +434,7 @@ void ctf_compute_goal_bounds(long slot)
 		if (marker_index != NONE)
 		{
 			long results[8];
-			long key = (g_game_globals->engine_index == 9) * 2 + 1;
+			long key = (g_current_game->engine_index == 9) * 2 + 1;
 			long count = marker_find_matching(0, 0.0f, (short)key, (short)slot, (short)(k + 1), 8, results, 0.0f);
 			point3f point;
 			ctf_marker_get_position(g_scenario->marker_entries, marker_index, &point);
@@ -455,7 +455,7 @@ void ctf_compute_goal_bounds(long slot)
 
 			for (j = 0; j < count; j++)
 			{
-				if (MARKER_APPLIES(g_scenario->marker_entries[results[j]].flags, g_game_globals))
+				if (MARKER_APPLIES(g_scenario->marker_entries[results[j]].flags, g_current_game))
 				{
 					point3f other_point;
 					ctf_marker_get_position(g_scenario->marker_entries, results[j], &other_point);
@@ -567,7 +567,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 
 	if (list->count < 2 && object->slot != NONE)
 	{
-		s_game_globals *options = g_game_globals;
+		s_current_game *options = g_current_game;
 		long divisor = options->divisor == 0 ? 1 : options->divisor;
 		long scale = options->scale_b == 0 ? 5 : options->scale_b;
 		long value = NONE;
@@ -742,7 +742,7 @@ static inline bool ctf_game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_game_globals->variant_flags.bit0;
+		result = g_current_game->variant_flags.bit0;
 
 	return result;
 }
@@ -1183,7 +1183,7 @@ static inline bool ctf_engine_running()
 	s_ctf_engine_state *g = (s_ctf_engine_state *)g_multiplayer_match_state;
 	bool result = false;
 
-	if (g_game_engine_table[g->engine_index] && g->round_state == 1 && (g_game_globals->simulation_mode == 4 || g->requested_round_state == 1))
+	if (g_game_engine_table[g->engine_index] && g->round_state == 1 && (g_current_game->simulation_mode == 4 || g->requested_round_state == 1))
 		result = true;
 
 	return result;
@@ -1886,7 +1886,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 
 /* Copies the marker position and returns origin_x minus the marker's x coordinate.
    Written this way to match the original's code. */
-PRIVATE __forceinline real assault_get_site_x_offset(long marker_index, s_scenario_globals const *scenario, point3f *result, real origin_x)
+PRIVATE __forceinline real assault_get_site_x_offset(long marker_index, s_loaded_scenario const *scenario, point3f *result, real origin_x)
 {
 	point3f const *marker_point = &scenario->marker_entries[marker_index].position;
 	long x_bits = ((long const volatile *)marker_point)[0];
@@ -1942,7 +1942,7 @@ bool assault_is_in_arming_zone(long team, long unit_index)
 }
 
 /* Copies the position of a marker, in this order to match the original's code. */
-PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_scenario_globals const *scenario, point3f *result)
+PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_loaded_scenario const *scenario, point3f *result)
 {
 	point3f const *marker_point = &scenario->marker_entries[marker_index].position;
 	long const *point_bits = (long const *)marker_point;
@@ -2684,10 +2684,10 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 				if (ctf_options()->engine_type == 9)
 				{
 					if (neutral_is_at_home || neutral_is_dropped)
-						shows_neutral = g_game_globals->objective_marker_mode != 3;
+						shows_neutral = g_current_game->objective_marker_mode != 3;
 					else if (neutral_is_carried && !neutral_carrier_is_friend)
 					{
-						switch (g_game_globals->objective_marker_mode)
+						switch (g_current_game->objective_marker_mode)
 						{
 						case 0: shows_neutral = true; break;
 						case 2: shows_neutral = neutral_is_armed; break;
@@ -2695,10 +2695,10 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 					}
 				}
 				else if (neutral_is_at_home || neutral_is_dropped)
-					shows_neutral = g_game_globals->objective_marker_mode != 3;
+					shows_neutral = g_current_game->objective_marker_mode != 3;
 				else if (neutral_is_carried && !neutral_carrier_is_friend)
 				{
-					switch (g_game_globals->objective_marker_mode)
+					switch (g_current_game->objective_marker_mode)
 					{
 					case 1: shows_neutral = true; break;
 					case 2: shows_neutral = true; break;
@@ -2764,7 +2764,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 							shows_item = true;
 						else
 						{
-							switch (g_game_globals->objective_marker_mode)
+							switch (g_current_game->objective_marker_mode)
 							{
 							case 0: shows_item = true; break;
 							case 1: shows_item = is_dropped; break;
@@ -2776,7 +2776,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 						shows_item = true;
 					else
 					{
-						switch (g_game_globals->objective_marker_mode)
+						switch (g_current_game->objective_marker_mode)
 						{
 						case 0: if (is_dropped) shows_item = true; break;
 						case 1: shows_item = true; break;

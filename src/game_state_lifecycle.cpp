@@ -49,7 +49,7 @@ void game_state_map_begin(void)
 	csstrncpy(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
 	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
 	/* the options start 8 bytes into the game globals */
-	memcpy(ARENA->session_options, (byte *)g_game_globals + 8, sizeof(ARENA->session_options));
+	memcpy(ARENA->session_options, (byte *)g_current_game + 8, sizeof(ARENA->session_options));
 	game_state_globals.was_loaded_from_profile = false;
 }
 
@@ -64,7 +64,7 @@ void game_state_bsp_begin(void)
    saves are available. The fifth selects the older save. Starting a countdown at 8 seconds or later or
    without both saves resets the count. */
 // @retail 0x123ed0
-void game_state_revert_started(void)
+void game_state_count_quick_reverts(void)
 {
 	if (game_state_globals.has_valid_save && game_state_globals.has_previous_save)
 	{

@@ -180,7 +180,7 @@ bool checkpoint_can_save(void)
 			result = false;
 		else if (((s_checkpoint_players_globals_view *)g_local_player_assignments)->any_player_dead)
 			result = false;
-		else if (g_game_globals->is_reverting)
+		else if (g_current_game->is_reverting)
 			result = false;
 		else if (vehicle_find_moving_near_player(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
@@ -203,7 +203,7 @@ void checkpoint_sequence_update(void)
 		/* A cutscene save skips both player healing and the update of the cooldown time. */
 		if (g_checkpoint_sequence_globals.stage == 4)
 		{
-			if (g_game_globals->is_reverting)
+			if (g_current_game->is_reverting)
 			{
 				g_checkpoint_sequence_globals.stage = 0;
 			}
@@ -221,7 +221,7 @@ void checkpoint_sequence_update(void)
 
 		if (g_checkpoint_sequence_globals.stage >= 3)
 		{
-			if (g_game_globals->is_reverting)
+			if (g_current_game->is_reverting)
 			{
 				g_checkpoint_sequence_globals.stage = 0;
 			}

@@ -361,7 +361,7 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
  char value = *team;
  if (value == NONE)
   return;
- if (g_game_globals->variant_flags.bit0)
+ if (g_current_game->variant_flags.bit0)
  {
   if (value < 0)
   {

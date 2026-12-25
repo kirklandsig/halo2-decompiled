@@ -369,7 +369,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 		break;
 	}
 
-	bool in_game = game_loop_running() && g_game_globals->game_type == 1 && !game_is_cooperative();
+	bool in_game = game_loop_running() && g_current_game->game_type == 1 && !game_is_cooperative();
 	if (dialog_id == 0x38 && in_game)
 	{
 		choice = false;
@@ -1550,7 +1550,7 @@ void __stdcall window_manager_update(real elapsed)
         attract_mode_play_movie();
     }
     main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
-    if (game_loop_running() && g_game_globals->game_type == 3 && window_manager_main_menu_focused())
+    if (game_loop_running() && g_current_game->game_type == 3 && window_manager_main_menu_focused())
     {
         g_window_manager.last_menu_focus_time = g_window_manager_time_ms;
     }
@@ -1606,7 +1606,7 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
             }
             else
                 color = 0;
-            if (game_loop_running() && (g_game_globals->game_type == 1 || g_game_globals->game_type == 2))
+            if (game_loop_running() && (g_current_game->game_type == 1 || g_current_game->game_type == 2))
                 color = 0;
             if (color)
                 (*window_reference)->window_fill_background(color);

@@ -80,7 +80,7 @@ def summarise_fight(copy):
     options hold, each score as it changed, and how each game ended."""
     out = []
     for k, g in enumerate(copy.fighter.games if copy.fighter else []):
-        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_game_globals, the game's options); "
+        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_current_game, the game's options); "
                    "%d deaths, %d frames of fire, %d melee blows, held in place %d times, %d steer lines" % (
                        k + 1, "-" if g["limits"] is None else g["limits"][0],
                        "-" if g["limits"] is None else g["limits"][1], g["deaths"], g["shots"], g["strikes"],

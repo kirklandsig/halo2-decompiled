@@ -59,7 +59,7 @@ void cutscene_state_reset(void)
 
 	memset(data, 0, sizeof(*data));
 	ids_clear(&data->ids);
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		data->shows_letterbox = true;
 		data->letterbox_fade = 1.0f;
@@ -70,7 +70,7 @@ void cutscene_state_reset(void)
 // @retail 0x13bfc0
 void cutscene_state_stop(void)
 {
-	if (g_game_globals->game_type != 1)
+	if (g_current_game->game_type != 1)
 	{
 		g_cutscene_globals->shows_letterbox = false;
 	}
@@ -247,7 +247,7 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
-	if ((g_game_globals && g_game_globals->map_active && g_game_globals->active_bsp_index != NONE && g_game_globals->game_type == 3) || !g_video_widescreen_enabled)
+	if ((g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE && g_current_game->game_type == 3) || !g_video_widescreen_enabled)
 	{
 		result = g_cutscene_globals->letterbox_fade * 0.125f;
 	}

@@ -137,7 +137,7 @@ void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &val
 }
 
 // This entry point returns the world inertia tensor. Callers use inverse_inertia_world for its inverse.
-void c_havok_diagonal_inertia_motion::get_world_inertia(__m128 *out) const
+void c_havok_diagonal_inertia_motion::inertia_in_world_space(__m128 *out) const
 {
 	((c_havok_world_inertia_view const *)this)->havok_motion_get_world_inertia((s_havok_rotation_matrix *)out);
 }

@@ -571,7 +571,7 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
         {
             short team = *(short const *)((byte const *)placement + 0x64);
             *(short *)((byte *)creature + 0x12e) = team;
-            if (g_game_globals->game_type == 1 && (team == 0 || team == NONE))
+            if (g_current_game->game_type == 1 && (team == 0 || team == NONE))
                 *(short *)((byte *)creature + 0x12e) = definition->team;
             creature_animation_set_state(object_index, 0x7000001, 0x7000001, 0.0f, 2);
         }

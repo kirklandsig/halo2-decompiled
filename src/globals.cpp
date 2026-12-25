@@ -51,7 +51,7 @@ extern real const g_ai_outer_radial_angle = 0.959931076f;
 
 s_game_time_globals *g_game_time_globals;
 s_record_pool *g_object_headers;
-s_game_globals *g_game_globals;
+s_current_game *g_current_game;
 s_hud_globals_definition *g_hud_tag_settings;
 s_tag_instance *g_tag_instances;
 /* colors as alpha, red, green and blue */
@@ -135,7 +135,7 @@ s_network_heap_globals g_network_heap;
 real g_math_real_zero;
 s_record_pool *g_actors;
 s_record_pool *g_clumps;
-s_scenario_globals *g_scenario;
+s_loaded_scenario *g_scenario;
 s_structure_bsp_tag *g_loaded_level_section;
 s_range g_render_clip_distances;
 s_camera_observer_state_view g_camera_observer_cameras[4];

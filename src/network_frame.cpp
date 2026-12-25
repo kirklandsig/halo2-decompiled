@@ -82,7 +82,7 @@ void network_send_frame_updates(void)
    c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
    long state = world->state;
    // The overlapping tests for world state 4 match the original code.
-   if (state && g_game_globals && g_game_globals->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
+   if (state && g_current_game && g_current_game->is_running && (state == 4 || state == 5) && state != 3 && state != 5)
     entry_table_flush_updates((c_simulation_entity_database *)&world->distribution->replicated_entries);
   }
   network_link_update_connections(g_network_packet_transport);

@@ -27,7 +27,7 @@ struct s_sound_duration_definition
 // cooperative campaigns treat the value from sound_permutation_sample_count as milliseconds.
 // Other modes compute the duration from the data size.
 // @retail 0x20b3c0
-real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference)
+real sound_permutation_choice_duration(long definition_index, s_sound_permutation_choice const *reference)
 {
 	real result = 0.0f;
 
@@ -83,7 +83,7 @@ long sound_random_range(short lower, short upper)
    choice is plainly random. A sound that has not exactly one pitch range gives NONE for both indices.
    If supplied, all_used reports whether a pick filled the mask or there was only one choice. */
 // @retail 0x20b140
-void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used)
+void sound_choose_permutation(long definition_index, s_sound_permutation_choice *reference, bool *all_used)
 {
 	if (all_used)
 	{
@@ -125,7 +125,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 					SET_BIT(previous, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + count + i));
 				}
 
-				mirror = g_game_globals->game_type == 1 ? g_campaign_modifiers_active[5] : false;
+				mirror = g_current_game->game_type == 1 ? g_campaign_modifiers_active[5] : false;
 				reference->permutation_index = (char)sound_choose_unused_permutation((s_set_ref *)definition, 0, &used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror);
 
 				for (i = 0; i < previous_bits; i++)
@@ -253,7 +253,7 @@ struct s_sound_timer_flags
 void sound_update_cooldowns(void)
 {
     long period = real_to_long(g_game_time_globals->ticks_per_second * 56.25f);
-    if (g_game_globals->game_type == 1 && g_game_time_globals->game_time % (short)period == 0)
+    if (g_current_game->game_type == 1 && g_game_time_globals->game_time % (short)period == 0)
     {
         s_tag_iterator iterator;
         iterator.next_index = 0;

@@ -1001,7 +1001,7 @@ bool __stdcall message_list_join_game_confirmed(long controller_index)
 // @retail 0x2c7165
 void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	if (g_game_globals->game_type == 1)
+	if (g_current_game->game_type == 1)
 	{
 		g_online_message_confirmation_list = list;
 		dialog_choice_show(1, 9, 4, 1 << (*controller)->controller_index, message_list_join_game_confirmed, 0, 0);

@@ -11,6 +11,6 @@ struct transform4x3f;
    definition. */
 void __fastcall particle_location_move_emitters(
 	s_particle_location_datum *particle_location, s_particle_system_datum *particle_system,
-	transform4x3f const *matrix, bool is_first_person);
+	transform4x3f const *matrix, bool for_first_person);
 
 #endif

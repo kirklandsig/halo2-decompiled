@@ -328,9 +328,9 @@ void light_pass_flag_set(long bit, bool value)
 
 // Models use shadow caster variants 0 and 1, level geometry uses 2 and first-person geometry casts no shadow.
 // @retail 0x30cd0
-long light_shadow_caster_pass_variant(bool is_first_person, bool is_model)
+long light_shadow_caster_pass_variant(bool for_first_person, bool is_model)
 {
-	if (is_first_person)
+	if (for_first_person)
 		return -1;
 	if (is_model)
 	{
@@ -343,7 +343,7 @@ long light_shadow_caster_pass_variant(bool is_first_person, bool is_model)
 
 // Selects a shadow receiver pass before the light adds color, or returns -1 to skip it.
 // @retail 0x30d10
-long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool is_first_person)
+long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool for_first_person)
 {
 	if (BIT(0)) return NONE;
 	if (g_reset_storage.light_definition->flags_low & 0x20) return 2;
@@ -352,7 +352,7 @@ long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_s
 		if (BIT(1) && uses_secondary_color) return 2;
 		return NONE;
 	}
-	if (is_first_person) return 2;
+	if (for_first_person) return 2;
 	if (BIT(6)) return 6;
 	if (BIT(4)) return BIT(5) ? 3 : 4;
 	dword bit;
@@ -464,9 +464,9 @@ struct s_visibility_lists_flags_view
 
 /* Bit 12 marks lit entries and bit 13 marks shadow casters in the object, cluster and instance lists. */
 static __forceinline void light_update_visibility_flags(s_visibility_lists_flags_view *state, long parent_index,
-    long root_index, bool update_objects, bool update_geometry, bool casts_shadow, bool is_lit)
+    long root_index, bool refresh_objects, bool update_geometry, bool casts_shadow, bool is_lit)
 {
-    if (update_objects)
+    if (refresh_objects)
     {
         for (long i = 0; i < state->objects->count; ++i)
             if (parent_index == NONE || parent_index == state->objects->item_indices[(short)i])

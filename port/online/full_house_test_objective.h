@@ -177,7 +177,7 @@ static bool objective_left_alone(const s_objective_thing *thing)
 static bool objective_waits(const s_objective_thing *things, long count, long which)
 {
 	static long in_play;
-	if (objective_kind != KIND_FLAG || count < 2 || !(*(dword *)((byte *)g_game_globals + 0x22c) & 8))
+	if (objective_kind != KIND_FLAG || count < 2 || !(*(dword *)((byte *)g_current_game + 0x22c) & 8))
 		return false;
 	bool away[THINGS + 1] = {false};
 	long first = NONE;
@@ -233,7 +233,7 @@ static bool objective_goal(long player, real *place, bool another)
 static bool objective_time_is_up(void)
 {
 	long limit = scene == SCENE_WHOLE ? port_link_test_setting_number("PORT_TEST_TIME_LIMIT", -1) : -1;
-	return limit > 0 && g_game_time_globals && g_multiplayer_match_state && g_game_globals && g_multiplayer_match_state->engine_index > 0 && game_engine_round_ticks_remaining(false) <= 5 * 30;
+	return limit > 0 && g_game_time_globals && g_multiplayer_match_state && g_current_game && g_multiplayer_match_state->engine_index > 0 && game_engine_round_ticks_remaining(false) <= 5 * 30;
 }
 
 /* the thing a player at a place fights for, or NONE */

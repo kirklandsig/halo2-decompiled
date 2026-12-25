@@ -29,7 +29,7 @@
 #include "texture_cache_bitmaps.h"
 #include "resource_requests.h"
 #include "camera_observer_motion.h"
-#include "collision_bsp_shape_construction.h"
+#include "level_collision_shape.h"
 #include "structure_cluster_portals.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
@@ -136,9 +136,9 @@ struct s_structure_instance_lists_view
 
 // Requests the instance's geometry and returns true if it was already linked to a cache block.
 // @retail 0x16e770
-bool structure_bsp_request_instance_geometry(long structure_bsp_index, long instance_index)
+bool structure_bsp_request_instance_geometry(long structure_tag_index, long instance_index)
 {
-	s_structure_instance_lists_view *structure = (s_structure_instance_lists_view *)g_tag_instances[structure_bsp_index & 0xffff].bytes;
+	s_structure_instance_lists_view *structure = (s_structure_instance_lists_view *)g_tag_instances[structure_tag_index & 0xffff].bytes;
 	s_instance_geometry_definition_view *definition = &structure->definitions[structure->instances[instance_index].definition_index];
 
 	return geometry_block_touch_or_request(&definition->block);
@@ -215,7 +215,7 @@ void resource_loading_start_requested_waits(void)
 {
 	if (g_resource_loading_structure_wait_requested)
 	{
-		if (g_game_globals->game_type != 2)
+		if (g_current_game->game_type != 2)
 		{
 			g_geometry_cache_wait_mode = 1;
 			g_geometry_cache_wait_frame_count = 3;
@@ -227,7 +227,7 @@ void resource_loading_start_requested_waits(void)
 	}
 	if (g_resource_loading_full_wait_requested)
 	{
-		if (g_game_globals->game_type != 2)
+		if (g_current_game->game_type != 2)
 		{
 			g_geometry_cache_wait_mode = 0;
 			g_geometry_cache_wait_frame_count = 3;

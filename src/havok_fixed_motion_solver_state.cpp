@@ -58,7 +58,7 @@ void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
 	}
 }
 
-void c_havok_keyframed_motion::get_world_inertia(__m128 *rows) const
+void c_havok_keyframed_motion::inertia_in_world_space(__m128 *rows) const
 {
 	c_havok_keyframed_motion::inertia(rows);
 }

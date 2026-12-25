@@ -71,7 +71,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
         record->parent = parent_index;
         record->marked_for_release = false;
         record->priority = definition->priority;
-        s_sound_permutation_reference *permutation = &record->permutation;
+        s_sound_permutation_choice *permutation = &record->permutation;
         sound_choose_permutation(sound_tag_index, permutation, &all_used);
         // After the last permutation, convert the cooldown from minutes to seconds. If the history shows
         // unused permutations, a priority below 10 clears the history and drops the line.

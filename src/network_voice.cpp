@@ -875,7 +875,7 @@ void voice_start_engine(void)
 	if (g_voice_globals.initialized)
 	{
 		long mode = g_voice_globals.pool_mode;
-		if (mode == 2 || g_game_globals->game_type == 1 && mode == 1)
+		if (mode == 2 || g_current_game->game_type == 1 && mode == 1)
 		{
 			if (!g_voice_xhv.initialized)
 				voice_xhv_initialize(&g_voice_xhv, mode);
@@ -2005,7 +2005,7 @@ bool voice_game_has_sides(void)
 {
 	bool flag = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		flag = TEST_FIELD_BIT(g_game_globals->variant_flags.bit0);
+		flag = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
 	bool other = voice_game_is_juggernaut();
 	if (flag || other)
 		return true;
@@ -2017,7 +2017,7 @@ bool voice_game_has_sides(void)
 bool voice_player_is_in_world(long player_index)
 {
 	bool result = false;
-	if (voice_available() && g_game_globals && g_game_globals->is_running)
+	if (voice_available() && g_current_game && g_current_game->is_running)
 	{
 		c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 		if (world)

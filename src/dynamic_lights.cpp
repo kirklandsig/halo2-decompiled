@@ -194,7 +194,7 @@ CHECK_OFFSET(s_light_placement, cone, 0x58);
 
 // Copies the kind and sizes of a light shape from the light definition.
 // @retail 0xc1930
-void light_shape_from_definition(s_light_definition const *definition, s_light_shape *shape)
+void light_shape_from_definition(s_light_settings const *definition, s_light_shape *shape)
 {
 	memset(shape, 0, sizeof(*shape));
 	shape->kind = definition->kind;
@@ -212,7 +212,7 @@ void light_shape_from_definition(s_light_definition const *definition, s_light_s
 // Copies the shape from the scenario placement. Both sphere radii start at the placed radius.
 // If the definition's second radius is nonzero, its ratio to the first scales the second placed radius.
 // @retail 0xc1980
-void light_shape_from_placement(s_light_placement const *placement, s_light_definition const *definition, s_light_shape *shape)
+void light_shape_from_placement(s_light_placement const *placement, s_light_settings const *definition, s_light_shape *shape)
 {
 	memset(shape, 0, sizeof(*shape));
 	shape->kind = placement->kind;
@@ -295,7 +295,7 @@ struct s_light_scenario
 void light_get_shape(long light_index, s_light_shape *shape)
 {
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-	s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+	s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
     s_light_placement *placement;
     bool from_definition = true;
     if (light->scenario_index != NONE)
@@ -359,7 +359,7 @@ static __forceinline real light_distance_fade(s_light_datum *light, long index, 
 void light_update_distance_fades(long light_index)
 {
     s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-    s_light_definition volatile *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
     light->distance_fade = light_distance_fade(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
     light->shadow_opacity = light_distance_fade(light, definition->fade_color, 5.0f, g_light_color_fade_start_table);
     light->shadow_resolution_scale = light_distance_fade(light, definition->fade_color, light->fade_radius, g_light_radius_fade_start_table);
@@ -387,7 +387,7 @@ long lights_collect_first_person(long object_index, long *indices, long maximum)
             s_light_datum *light = &((s_light_datum *)iterator.data->data)[index & 0xffff];
             if (light->tag_index != NONE)
             {
-                s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+                s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
                 if (light_allowed_in_view_mode(index) && (definition->flags & 0x20) && (definition->flags & 0x40000) && count < maximum)
                     indices[count++] = index;
             }
@@ -545,7 +545,7 @@ static inline void light_scale_sphere_radius(real value, s_light_frame const *fr
 // Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
 // light. The bitmap of the definition, if it has one, changes the height by its own proportions.
 // @retail 0xc1a80
-void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shape, s_light_definition const *definition)
+void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition)
 {
     struct s_render_cone
         {
@@ -642,7 +642,7 @@ bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respe
 {
     bool result = false;
     s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-    s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
     bool enabled = true;
     if (!(definition->flags & 0x100))
         enabled = lights_engine_enabled(respect_engine);
@@ -746,7 +746,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
     long absolute_index = light_index & 0xffff;
     byte *light = g_lights->data + absolute_index * 0x110;
-    s_light_definition *definition = (s_light_definition *)g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
+    s_light_settings *definition = (s_light_settings *)g_tag_instances[*(long *)(light + 4) & 0xffff].bytes;
     if (light_allowed_in_view_mode(light_index) && (light[2] & 2))
     {
         if (definition->lens_flare_index != NONE)
@@ -800,7 +800,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 void light_compute_bounding_sphere(long light_index)
 {
     s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
-    s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
     s_light_shape shape;
     light_get_shape(light_index, &shape);
     if ((short)shape.kind == 0)
@@ -1106,7 +1106,7 @@ void __stdcall light_connect_to_map(long light_index)
     s_light_datum *light = &((s_light_datum *)g_lights->data)[absolute_index];
     long const &owner_index = light->owner_index;
     word &flags = light->flags;
-    s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
     if (!(flags & 2))
         return;
     if (flags & 4)
@@ -1188,7 +1188,7 @@ void __stdcall light_update_color_and_intensity(long light_index);
 long __stdcall light_create_from_placement(long tag_index, long placement_index, bool force,
     s_light_placement *placement)
 {
-    s_light_definition const *definition = (s_light_definition const *)g_tag_instances[tag_index & 0xffff].bytes;
+    s_light_settings const *definition = (s_light_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
     long result = NONE;
     bool create = true;
     if ((definition->flags_low & 1) || (placement->creation_mode == 3 && !force))
@@ -1322,7 +1322,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
         byte unknownf8[0x110 - 0xf8];
     };
     s_light_dynamic *light = &((s_light_dynamic *)g_lights->data)[light_index & 0xffff];
-    s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+    s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
     long object_index = NONE;
     byte *object = NULL;
     if (light->owner_index != NONE)
@@ -1483,9 +1483,9 @@ struct s_light_flag_bits
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short node_index, long name, short value)
 {
     byte *data = g_tag_instances[tag_index & 0xffff].bytes;
-    s_light_definition const *definition = (s_light_definition const *)data;
+    s_light_settings const *definition = (s_light_settings const *)data;
     long result = NONE;
-    bool permitted = g_game_globals->game_type == 5 || g_game_globals->game_type == 4;
+    bool permitted = g_current_game->game_type == 5 || g_current_game->game_type == 4;
     bool limited = definition->game_type_restriction == 2;
     if ((data[0] & 1) && definition->lens_flare_index == NONE)
         goto done;
@@ -1531,7 +1531,7 @@ void lights_advance_tick()
     while (index != NONE)
     {
         s_light_datum *light = (s_light_datum *)(g_lights->data + (index & 0xffff) * sizeof(s_light_datum));
-        s_light_definition *definition = (s_light_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
+        s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
         light_update_color_and_intensity(index);
         if (light->flags_low & 8)
         {
@@ -1565,7 +1565,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
     if (result != NONE)
     {
         s_light_datum *light = (s_light_datum *)(g_lights->data + (result & 0xffff) * sizeof(s_light_datum));
-        s_light_definition *definition = (s_light_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+        s_light_settings *definition = (s_light_settings *)g_tag_instances[tag_index & 0xffff].bytes;
         light->flags = 0;
         light->tag_index = tag_index;
         light->start_time = g_game_time_globals->game_time;

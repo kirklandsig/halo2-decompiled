@@ -344,7 +344,7 @@ bool __stdcall sprite_strip_draw(
 bool __stdcall weather_layer_draw(void *context);
 
 /* Updates exposure when available and draws the requested bloom and lens flares. */
-void __stdcall screen_effects_draw(bool draw_lens_flares, bool draw_bloom);
+void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom);
 
 /* Draws a quad with up to three bitmaps. With no record or first bitmap, the shader definition stays unchanged. */
 void __stdcall interface_quad_draw(void const *request, void const *vertices);

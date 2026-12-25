@@ -333,7 +333,7 @@ long effect_create_empty(long tag_index, s_effect_owner const *owner, bool force
 void effect_set_scales_and_color(point3f const *tint_color, vector3f const *direction, s_effect_datum *effect, real scale_a, real scale_b);
 struct s_effect_marker_source;
 void effect_marker_get_node_transform(s_effect_object_marker *out, s_effect_marker_source const *source, short marker_index);
-long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool is_first_person);
+long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool for_first_person);
 transform4x3f *effect_location_get_matrix(s_effect_location_datum *location, s_effect_datum *effect, transform4x3f *matrix, bool keeps_view_coordinates);
 void effect_emit_particle_system(real elapsed_seconds, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real step_seconds, bool uses_local_coordinates);
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location);
@@ -1333,7 +1333,7 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 			s_effect_definition *definition = TAG_GET(s_effect_definition, effect->tag_index);
 
 			effect->marker_name = parameters->marker_name;
-			if (g_game_globals->game_type == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
+			if (g_current_game->game_type == 2 && game_engine_is_large_match() && parameters->object_index != NONE)
 			{
 				s_effect_object *object = OBJECT_GET(parameters->object_index);
 
@@ -1745,9 +1745,9 @@ void effect_create_locations(long effect_index, long object_index, long unknown5
 long g_effect_location_exhausted_time = -1000;
 
 // Allocates a location for a marker and puts it at the head of the effect's list for that marker name.
-// is_first_person says that the marker is on a first person weapon. Returns NONE if the pool is full.
+// for_first_person says that the marker is on a first person weapon. Returns NONE if the pool is full.
 // @retail 0x1785c0
-long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool is_first_person)
+long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *effect, short location_index, bool for_first_person)
 {
 	s_record_pool *locations = g_effect_locations;
 	long index = record_pool_allocate(locations);
@@ -1757,7 +1757,7 @@ long effect_add_location(s_effect_object_marker const *marker, s_effect_datum *e
 		s_effect_location_datum *location = DATUM(locations, s_effect_location_datum, index);
 		short node_index = marker->node_index;
 
-		location->node_index = node_index == NONE ? NONE : ((node_index & 0x7fff) | (is_first_person ? 0x8000 : 0));
+		location->node_index = node_index == NONE ? NONE : ((node_index & 0x7fff) | (for_first_person ? 0x8000 : 0));
 		location->matrix = marker->matrix;
 		if (cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE)
 		{
@@ -2745,13 +2745,13 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 		{
 			transform4x3f matrix;
 			transform4x3f *location_matrix = effect_location_get_matrix(location, effect, &matrix, true);
-			bool is_first_person = location->node_index != NONE && (location->node_index & 0x8000);
+			bool for_first_person = location->node_index != NONE && (location->node_index & 0x8000);
 
 			if (spawn.location_index != NONE)
 			{
 				s_particle_location_datum *particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn.location_index);
 
-				particle_location_move_emitters(particle_location, particle_system, location_matrix, is_first_person);
+				particle_location_move_emitters(particle_location, particle_system, location_matrix, for_first_person);
 				spawn.location_index = particle_location->next_index;
 			}
 		}
@@ -3372,7 +3372,7 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *array, long in
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
-	if (g_game_globals && g_game_globals->is_running && g_game_globals->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus))
+	if (g_current_game && g_current_game->is_running && g_current_game->game_type == 3 && ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus))
 	{
 		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_window_manager.windows_5[4].focus)->child;
 		for (;;)

@@ -147,7 +147,7 @@ void juggernaut_set(long player_index, bool juggernaut)
 		event.effect_team = NONE;
 		event.f = 0;
 		event.g = NONE;
-		if (g_game_globals->simulation_mode != 4)
+		if (g_current_game->simulation_mode != 4)
 		{
 			simulation_event_send_game_engine(&event);
 			game_engine_event_dispatch(&event);
@@ -209,7 +209,7 @@ void c_juggernaut_engine::on_player_joined(long player_index_)
 {
 	short player_index = (short)player_index_;
 
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		g_juggernaut_globals->players &= ~(1 << player_index);
 		juggernaut_globals_changed();
@@ -222,7 +222,7 @@ void c_juggernaut_engine::on_player_left(long player_index_)
 {
 	short player_index = (short)player_index_;
 
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		g_juggernaut_globals->players &= ~(1 << player_index);
 		juggernaut_globals_changed();
@@ -248,7 +248,7 @@ bool c_juggernaut_engine::v4(long a)
 // @retail 0x192240
 void c_juggernaut_engine::on_player_ready(long a)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		s_event event;
 
@@ -272,7 +272,7 @@ void c_juggernaut_engine::on_player_ready(long a)
 void c_juggernaut_engine::update_player(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == 1 &&
-		(g_game_globals->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) &&
+		(g_current_game->simulation_mode == 4 || g_multiplayer_match_state->requested_round_state == 1) &&
 		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
 	{
 		long absolute_index = player_index & 0xffff;
@@ -290,7 +290,7 @@ void c_juggernaut_engine::update_player(long player_index)
 // @retail 0x192530
 void c_juggernaut_engine::update()
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		s_player_iterator iterator;
 		word players = 0;
@@ -343,7 +343,7 @@ real c_juggernaut_engine::get_player_speed_multiplier(long player_index_)
 
 	if (g_juggernaut_globals->players & (1 << player_index))
 	{
-		switch (g_game_globals->mode_setting)
+		switch (g_current_game->mode_setting)
 		{
 		case 0:
 			result = 0.75f;
@@ -383,7 +383,7 @@ bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 // @retail 0x1922a0
 void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 {
-	if (g_game_globals->simulation_mode != 4)
+	if (g_current_game->simulation_mode != 4)
 	{
 		if (killer != victim && victim != NONE && g_juggernaut_globals->players & (1 << (char)victim))
 		{
@@ -415,7 +415,7 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			game_engine_add_player_score(1, killer);
 			game_results_add_statistic(killer & 0xffff, NONE, 0x27, 1);
 		}
-		else if (g_game_globals->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
+		else if (g_current_game->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
 			!juggernaut_is(killer) && !juggernaut_is(victim))
 		{
 			game_engine_add_player_score(NONE, killer);
@@ -438,11 +438,11 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long type)
 	if (juggernaut_is((short)player_index))
 	{
 		if (type == 1)
-			result = g_game_globals->flags22c_bits.grants_combat_trait;
+			result = g_current_game->flags22c_bits.grants_combat_trait;
 		else if (type == 2)
-			result = g_game_globals->flags22c_bits.bit4;
+			result = g_current_game->flags22c_bits.bit4;
 		else if (type == 3)
-			result = g_game_globals->flags22c_bits.juggernaut_resists_damage;
+			result = g_current_game->flags22c_bits.juggernaut_resists_damage;
 	}
 	else
 	{

@@ -11,7 +11,7 @@
    0x400000c for idle, 0x6000086 for the mode restored after poses, 0x400054b for two weapons
    and 0x700005c and 0x700005d to open and close. */
 
-struct s_sound_permutation_reference;
+struct s_sound_permutation_choice;
 struct transform4x3f;
 class c_animation_channel;
 struct real_quaternion_transform;
@@ -19,7 +19,7 @@ struct real_quaternion_transform;
 /* Returns the length of a spoken line in ticks. A line without a sound takes half a second with priority
    12 (type) and 1.5 seconds with any other. */
 short __fastcall dialogue_sound_get_duration_ticks(
-	long definition_index, s_sound_permutation_reference const *reference, short type);
+	long definition_index, s_sound_permutation_choice const *reference, short type);
 
 /* Moves the root of a unit into the frame of the object that its scripted animation is attached to, if
    any. */

@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "collision_model_shapes.h"
-#include "collision_bsp_shape_construction.h"
+#include "level_collision_shape.h"
 
 /* A permutation of a region: its BSPs (0x44 bytes each, the BSP itself at +4), and for each BSP 0x70 bytes in
    bsp_trees, where its shapes are built. */

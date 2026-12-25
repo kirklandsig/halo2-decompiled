@@ -18,7 +18,7 @@ struct s_subsystem_map_end_entry
 // @retail 0x137d00
 void game_map_end(void)
 {
-	g_game_globals->is_running = 0;
+	g_current_game->is_running = 0;
 	s_subsystem_map_end_entry const *entry = &(*(s_subsystem_map_end_entry const (*)[68])((byte const *)g_game_subsystem_callback_table + 0xc))[67];
 	do
 	{
@@ -27,5 +27,5 @@ void game_map_end(void)
 		entry--;
 	}
 	while ((long)entry >= (long)(*(s_subsystem_map_end_entry const (*)[68])((byte const *)g_game_subsystem_callback_table + 0xc)));
-	g_game_globals->map_active = 0;
+	g_current_game->map_active = 0;
 }

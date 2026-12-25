@@ -61,7 +61,7 @@ static void end_of_game(const char *directory)
 		frame();
 		pace();
 		c_network_game_session *s = session();
-		long ticks_left = g_game_globals && g_game_globals->finish_countdown_started ? g_game_globals->finish_ticks_left : -1;
+		long ticks_left = g_current_game && g_current_game->finish_countdown_started ? g_current_game->finish_ticks_left : -1;
 		bool counting = (ticks_left > 0) != (last_left > 0);
 		if ((s && (s->state != last_state || s->session_mode != last_session_mode)) || g_session_lifecycle_state.state != last_owner || counting ||
 			port_link_test_milliseconds() - shown >= 5000)
@@ -74,7 +74,7 @@ static void end_of_game(const char *directory)
 			last_left = ticks_left;
 			shown = port_link_test_milliseconds();
 			printf("%safter the game: finish countdown %ld ticks left, map '%.48s' loaded %d\n", who, ticks_left,
-				g_game_globals ? g_game_globals->map_path : "", g_game_globals ? (int)g_game_globals->is_running : -1);
+				g_current_game ? g_current_game->map_path : "", g_current_game ? (int)g_current_game->is_running : -1);
 			session_status("after the game");
 			status("after the game");
 		}
@@ -173,7 +173,7 @@ static bool after_a_vanish(const char *directory)
 			shown = now;
 			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
 				who, gone ? now - gone : 0, s->state, s->member_count, s->local_member_index, g_session_lifecycle_state.state,
-				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_game_globals ? g_game_globals->map_path : "");
+				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_current_game ? g_current_game->map_path : "");
 			world_status("after the machine went");
 		}
 		if (!noticed && gone && s && s->member_count == members_expected - 1 && (s->state == 5 || s->state == 3))

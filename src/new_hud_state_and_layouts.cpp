@@ -155,7 +155,7 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 				status_flags &= ~0x200;
 		}
 		flags = status_flags;
-		if (g_game_globals->game_type == 2 && status->shield_vitality >= 1.0f)
+		if (g_current_game->game_type == 2 && status->shield_vitality >= 1.0f)
 			flags &= ~2;
 	}
 	new_hud_apply_sound_flags(user_index, flags, &g_hud_tag_settings->sounds,
@@ -327,7 +327,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	SET_CONDITION(third, 0x100, item ? item->can_lock_on : false);
 	SET_CONDITION(third, 0x200, item ? item->is_locking_on : false);
 	SET_CONDITION(third, 0x400, item ? item->has_target_lock : false);
-	bool multiplayer = g_game_globals->game_type == 2;
+	bool multiplayer = g_current_game->game_type == 2;
 	word fourth = status->game_mode == 0 ? 1 : 0;
 	SET_CONDITION(fourth, 2, status->game_mode == 1);
 	SET_CONDITION(fourth, 4, multiplayer && !status->teams);
