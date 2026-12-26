@@ -58,6 +58,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		} defaults;
 		word name[k_variant_localized_name_capacity];
 		memset(&defaults.value, 0, sizeof(defaults.value));
+		// Without the multiplayer strings, Slayer has an empty name.
 		name[0] = 0;
 		if (g_globals_tag && g_globals_tag->index != NONE)
 		{
@@ -69,6 +70,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		s_game_variant &result = defaults.value;
 		wcsncpy(result.name, name, k_variant_name_limit);
 		result.name[k_variant_name_limit] = 0;
+		// Everyone plays for themselves in a single round with unlimited lives.
 		result.engine_type = _match_engine_slayer;
 		result.preset_text_index = NONE;
 		result.rule_flags &= ~k_variant_teams_flag;
@@ -87,6 +89,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.team_respawn_mode = _variant_individual_respawn;
 		result.betrayal_penalty_time = k_variant_default_betrayal_seconds;
 		result.reserved_zero = 0;
+		// The map supplies the vehicles, pickups and starting weapons.
 		result.vehicle_respawn_rate = _variant_normal_respawn_rate;
 		result.first_vehicle_choice = _variant_map_vehicle;
 		result.second_vehicle_choice = _variant_map_vehicle;
@@ -313,6 +316,7 @@ void global_preferences_initialize(void)
 				_async_category_saved_state, k_async_priority_waited_for, &bytes_read, &global_preferences_globals.done);
 			async_wait_until_done(&global_preferences_globals.done, false);
 
+			// The console computes its own signature over the settings.
 			bool signed_data = false;
 			g_content_signature_handle = XCalculateSignatureBegin(XCALCSIG_FLAG_NON_ROAMABLE);
 			if (g_content_signature_handle != INVALID_HANDLE_VALUE &&
@@ -328,6 +332,7 @@ void global_preferences_initialize(void)
 			valid = version_and_signature_valid & (bytes_read == sizeof(preferences));
 			if (valid)
 			{
+				// The checked settings become the baseline for later changes.
 				global_preferences_verify(&preferences);
 				global_preferences_globals.done = true;
 				global_preferences_globals.current = preferences;
@@ -336,6 +341,7 @@ void global_preferences_initialize(void)
 				return;
 			}
 		}
+		// The game keeps the defaults even if the file never opens.
 		global_preferences_set_defaults();
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{

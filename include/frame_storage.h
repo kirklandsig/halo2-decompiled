@@ -73,7 +73,7 @@ struct s_frame_storage
 			short index; /* Player view 0 to 3, or NONE for the shared overlay and menu scenes. */
 			short mode; /* e_view_mode */
 			word unknown04; /* Copied from the saved view and never read. */
-			byte unused_view_flag;
+			byte unused_view_flag;  /* Every view leaves this flag clear. */
 			byte scaled; /* Enables viewport scaling. */
 			byte target_clear_settings[0x10]; /* clears_target through clear_color in s_saved_frame_view. */
 			union

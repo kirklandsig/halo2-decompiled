@@ -175,6 +175,7 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 		{
 			c_ui_widget *tab = focused;
 
+			// Moving right from the last visible tab reaches the first.
 			do
 			{
 				if (tab->next)
@@ -203,6 +204,7 @@ bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 		{
 			c_ui_widget *tab = focused;
 
+			// Moving left from the first visible tab reaches the last.
 			do
 			{
 				if (tab->previous)

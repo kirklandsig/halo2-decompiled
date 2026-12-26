@@ -32,6 +32,7 @@ public:
 	virtual void *allocate(long size);
 	virtual void release(void *block) {}
 
+	/* Allocation and release both ignore this value. */
 	long unknown04; /* Both the voice and UI sources set this to 2. */
 };
 

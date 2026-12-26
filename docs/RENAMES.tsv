@@ -35715,3 +35715,6 @@ field	s_texture_stage_storage.unknown28	unused_cache_flag
 identifier	g_5093d8	g_single_node_upload_unused
 identifier	g_4c1a19	g_interface_quad_unused_flag
 identifier	g_4b72b4	g_render_unused_origin
+field	s_saved_frame_view.flag06	unused_view_flag
+field	s_frame_storage.flag06	unused_view_flag
+field	s_saved_view_effects.unknown28	unused_effect_flag

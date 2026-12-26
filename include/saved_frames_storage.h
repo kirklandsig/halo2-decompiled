@@ -22,7 +22,7 @@ struct s_saved_view_effects
 	long flash_blend_mode;  /* e_screen_flash_blend */
 	real flash_amount;  /* flash strength from 0 to 1 */
 	color4f flash_color;
-	long unknown1c;
+	long unknown1c;  /* The renderer clears this and never reads it. */
 	byte unknown20[4];
 	s_exposure_state *exposure;  /* or NULL */
 	bool unused_effect_flag;  /* Always clear and never tested. */

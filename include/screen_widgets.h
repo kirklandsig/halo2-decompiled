@@ -251,6 +251,7 @@ typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *paramete
    record takes precedence over the widget ID because scrolling can change its row. */
 struct s_screen_focus
 {
+	/* The screen ignores this value when restoring focus. */
 	long unknown00; /* save_focus writes zero. */
 	long widget_id; /* NONE without a focused descendant. */
 	long datum; /* NONE without a focused list record. */

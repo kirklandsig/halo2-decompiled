@@ -616,6 +616,7 @@ void c_virtual_keyboard_screen::update_title()
 		title_id = _text_keyboard_title_profile;
 		description_id = _text_keyboard_prompt_profile_3;
 		break;
+	// A variant copy gets its own prompt under the same title.
 	case _virtual_keyboard_new_variant_name:
 	case _virtual_keyboard_saved_variant_name:
 		title_id = _text_keyboard_title_variant;
@@ -651,6 +652,7 @@ void c_virtual_keyboard_screen::update_title()
 		title_id = _text_keyboard_title_session;
 		description_id = _text_keyboard_prompt_session;
 		break;
+	// The keyboard edits clan details directly in the clan record.
 	case _virtual_keyboard_new_clan_name:
 		title_id = _text_keyboard_title_clan_name;
 		description_id = _text_keyboard_prompt_clan_name;
@@ -672,6 +674,7 @@ void c_virtual_keyboard_screen::update_title()
 		virtual_keyboard_set_string(this, team.wszURL, k_keyboard_text_length);
 		break;
 	}
+	// The screen can show a title without a prompt.
 	title.widget_text_set_from_screen(title_id);
 	if (description)
 	{
@@ -692,6 +695,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 {
 	char key = g_virtual_keyboard_key_grid_table[row][column];
 
+	// Moving sideways skips the remaining columns of a wide key.
 	switch (direction)
 	{
 	case _widget_event_up:
@@ -914,6 +918,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 		move_cursor(1);
 		break;
 	case _keyboard_key_done:
+		// Without an entry type, Done accepts the text unchecked.
 		if (type != NONE)
 		{
 			long dialog_id = 0;
@@ -921,6 +926,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 
 			if (error)
 			{
+				// Profile and variant names can be invalid or already taken.
 				if (type > _virtual_keyboard_profile_name)
 				{
 					if (type > _virtual_keyboard_copied_variant_name)
@@ -958,6 +964,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 		finish();
 		break;
 	case _keyboard_key_shift:
+		// Shift changes letters and symbols but turns accents off.
 		toggle_shift();
 		break;
 	case _keyboard_key_accents:
@@ -1013,6 +1020,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 			{
 				word character = text[index];
 
+				// A hollow square replaces each private-use character.
 				if (unicode_character_is_private_use(character))
 				{
 					character = k_hollow_square;
@@ -1070,6 +1078,7 @@ void c_virtual_keyboard_screen::finish()
 		break;
 	case _virtual_keyboard_new_variant_name:
 	case _virtual_keyboard_copied_variant_name:
+		// New variants and copies open in the variant editor.
 		done = finish_variant_name(this);
 		break;
 	case _virtual_keyboard_saved_variant_name:
@@ -1085,11 +1094,13 @@ void c_virtual_keyboard_screen::finish()
 		done = finish_session_name(this);
 		break;
 	case _virtual_keyboard_new_clan_name:
+		// The keyboard closes without waiting for the clan to form.
 		create_team();
 		break;
 	case _virtual_keyboard_message_text:
 		done = team_task == NONE;
 		break;
+	// These entries already hold the text the player typed.
 	case _virtual_keyboard_kind_8:
 	case _virtual_keyboard_kind_9:
 	case _virtual_keyboard_kind_10:
@@ -1318,6 +1329,7 @@ bool gamertag_valid(word *string)
 	}
 	else
 	{
+		// Digits and spaces are allowed after the first letter.
 		for (; (short)i < XONLINE_GAMERTAG_SIZE; i++)
 		{
 			word *character = &string[(short)i];
@@ -1337,6 +1349,7 @@ bool gamertag_valid(word *string)
 			}
 			else
 			{
+				// A space cannot precede another space or end the gamertag.
 				if (iswspace(*character))
 				{
 					if ((short)(i + 1) >= XONLINE_GAMERTAG_SIZE)
@@ -1359,6 +1372,7 @@ bool gamertag_valid(word *string)
 next_character:
 			;
 		}
+		// The terminating zero must fit in the gamertag buffer.
 		if (result)
 		{
 			result = (short)i < XONLINE_GAMERTAG_SIZE;

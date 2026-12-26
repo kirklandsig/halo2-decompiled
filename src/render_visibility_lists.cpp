@@ -311,6 +311,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 	long result = _lightmap_kind_none;
 	s_structure_bsp_tag *map;
 	s_level_lightmap *definition;
+	// The lightmap must match the current section of the level.
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 &&
 		(map = g_loaded_level_section) != NULL &&
 		(definition = g_level_baked_lighting->lighting,
@@ -323,6 +324,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 				result = _lightmap_kind_object;
 			else
 			{
+				// Baked vertex colors only fit the model they came from.
 				s_render_model_tag_view *data = (s_render_model_tag_view *)g_tag_instances[tag & 0xffff].bytes;
 				byte *tags = (byte *)definition->objects;
 				if (data->checksum == ((s_bsp_location_entry *)(tags + instance * (long)sizeof(s_bsp_location_entry)))->model_checksum)
@@ -338,6 +340,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 		}
 		else if (instance != k_no_visible_instance)
 		{
+			// Each loaded instance chooses between vertex colors and a bitmap.
 			byte *mappings = (byte *)definition->instance_runs;
 			long section = ((s_lightmap_vertex_run *)(mappings + instance * (long)sizeof(s_lightmap_vertex_run)))->resource_index;
 			s_lightmap_vertex_resource *sections = definition->resources;
@@ -353,6 +356,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 	}
 	else if (tag != NONE && object_index != NONE)
 	{
+		// Scripts can light objects even without a matching lightmap.
 		s_object *object = object_try_get(object_index, NONE);
 		if (object && OBJECT_IS_LIT_BY_SCRIPT(object))
 			result = _lightmap_kind_object;
@@ -864,6 +868,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 	*fallback = false;
 	word available = 0;
 	bool result = true;
+	// Only an explicit request can start loading a missing section.
 	for (long i = 0; i < definition->region_count; ++i)
 	{
 		s_render_model_region_sections *region = &definition->regions[i];
@@ -883,6 +888,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 			}
 		}
 	}
+	// Each marked region switches to its requested permutation.
 	for (long i = 0; i < definition->region_count; ++i)
 	{
 		s_render_model_region_sections *region = &definition->regions[i];
@@ -895,6 +901,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 		{
 			if (current[i] != NONE)
 			{
+				// Falling back never starts another read.
 				s_render_model_permutation_sections *permutation = &region->permutations[current[i]];
 				s_model_section_record *section = &definition->sections[permutation->section_indices[level]];
 				if (geometry_cache_block_acquire(&section->block, 0))
