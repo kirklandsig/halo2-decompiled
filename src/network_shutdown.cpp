@@ -52,7 +52,7 @@ void network_shut_down_subsystems(void)
 			online_task_close(ONLINE_ROUND->task);
 
 		// The online round occupies the end of the matchmaking statistics block.
-		memset(&g_matchmaking_statistics, 0, ONLINE_ROUND_STATE_OFFSET + sizeof(s_online_round_state));
+		memset(&g_matchmaking_statistics, 0, (size_t)k_matchmaking_statistics_size);
 		memset(&g_network_session_interface_globals, 0, sizeof(g_network_session_interface_globals));
 		network_session_manager_dispose();
 		session_search_end();
@@ -87,9 +87,9 @@ void network_shut_down_subsystems(void)
 				((s_network_dispatch_context *)g_session_message_dispatcher)->gateway->handler = 0;
 				handler->gateway = 0;
 			}
-			handler->sessions = 0;
+			handler->session_manager = 0;
 			handler->messages = 0;
-			handler->link = 0;
+			handler->packet_link = 0;
 			handler->initialized = false;
 		}
 		s_network_message_gateway *gateway = *(s_network_message_gateway *const *)&g_network_out_of_band_sender;

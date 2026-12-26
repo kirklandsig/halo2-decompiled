@@ -216,16 +216,18 @@ struct s_link_connection
 
 CHECK_SIZE(s_link_connection, 0xf8);
 
-/* Both streams share the fields through owner. Only the message stream has the codec
-   table and outgoing window at the offsets shown here. */
+/* The connection allocates both kinds of c_network_stream through this common prefix.
+   Only c_network_message_stream has the codec table and outgoing window here. The number of occupied
+   fragment slots in the window is newest minus oldest. */
 struct s_network_stream_header
 {
 	byte vtable_bytes[sizeof(void *)];
-	bool active; /* true while a connection holds the slot */
-	byte error_and_padding[3]; /* first byte is the stream's has_error flag */
-	long owner; /* The connection passes zero for both streams. */
+	bool m_active; /* true while a connection holds the slot */
+	bool has_error;
+	byte pad_06[2];
+	long m_owner; /* The connection passes zero for both streams. */
 	void *codec_table;
-	s_sequence_window window;
+	s_sequence_window m_message_window;
 };
 
 /* The memory stage gives each pool 15 slots for distributed play or one for a single connection. */

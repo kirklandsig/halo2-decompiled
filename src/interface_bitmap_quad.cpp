@@ -18,12 +18,6 @@
 #include "render_globals_definition.h"
 #include "vertex_inputs.h"
 
-enum
-{
-	k_widget_shader_stage = 1
-};
-
-#define k_widget_shader_scale 100.0f
 #define k_opaque_white 0xffffffff
 
 struct s_widget_bitmap_corner

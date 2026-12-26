@@ -58,7 +58,7 @@ struct c_contact_query_bounds_info
 		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
 			g_havok_memory_allocator->release_block((long)pairs.data,
 				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 	}
 };
 
@@ -81,7 +81,7 @@ struct c_contact_query_transform_info
 		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
 			g_havok_memory_allocator->release_block((long)pairs.data,
 				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 	}
 };
 

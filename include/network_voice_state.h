@@ -6,12 +6,13 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "network_player_limits.h"
 
 enum
 {
-	k_voice_player_slots = 16,
+	k_voice_player_slots = MAXIMUM_PLAYERS_PER_SESSION,
 	k_voice_identity_words = 3,      /* XUID, including the guest number */
-	k_voice_controller_slots = 4
+	k_voice_controller_slots = MAXIMUM_PLAYERS_PER_MACHINE
 };
 
 /* Who hears whom. */

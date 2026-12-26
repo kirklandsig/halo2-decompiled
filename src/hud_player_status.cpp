@@ -105,7 +105,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
 			status->unit_layout_index =
 				new_hud_get_unit_layout(
-					(s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
+					(s_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
 					g_current_game->game_type == _game_state_multiplayer);
 
 			/* The seat it rides in, and the weapon mounted there. */
@@ -120,7 +120,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 				status_data[offsetof(s_hud_player_status, in_seat)] = true;
 				status->seat_layout_index =
 					new_hud_get_seat_layout(
-						(s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
+						(s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
 						unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
 				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_weapons_bit) & 1))
 					hide_personal_weapons = true;

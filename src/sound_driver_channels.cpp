@@ -617,7 +617,7 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 				}
 
 				// Even unchanged settings keep the effect in use for this frame.
-				g_sound_effects_image->changed |= (word)EFFECT_DATA(word_offset)->effect_mask;
+				g_sound_effects_image->used_this_frame |= (word)EFFECT_DATA(word_offset)->effect_mask;
 			}
 		}
 	}

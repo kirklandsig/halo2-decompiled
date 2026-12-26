@@ -94,7 +94,7 @@ struct s_unit_seat_definition
 	real blend_speed_upper;
 	real blend_power;
 	s_unit_definition_camera camera_settings;
-	byte unknown7c[0x84 - 0x7c];
+	s_tag_array new_hud_interfaces; /* HUD layout tag references for this seat. */
 	long entry_message;
 	real minimum_yaw; /* Radians from the seat marker's heading. Two zeroes leave yaw unrestricted. */
 	real maximum_yaw;
@@ -118,6 +118,7 @@ CHECK_OFFSET(s_unit_seat_definition, combat_strength, 0x38);
 CHECK_OFFSET(s_unit_seat_definition, squad_seat_type, 0x3c);
 CHECK_OFFSET(s_unit_seat_definition, boarding_target_seat, 0x3e);
 CHECK_OFFSET(s_unit_seat_definition, camera_settings, 0x60);
+CHECK_OFFSET(s_unit_seat_definition, new_hud_interfaces, 0x7c);
 CHECK_OFFSET(s_unit_seat_definition, entry_message, 0x84);
 CHECK_OFFSET(s_unit_seat_definition, minimum_yaw, 0x88);
 CHECK_OFFSET(s_unit_seat_definition, maximum_yaw, 0x8c);

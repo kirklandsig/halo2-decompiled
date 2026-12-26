@@ -763,7 +763,7 @@ void network_message_types_register_session_parameters(c_network_message_type_ta
 // @retail 0xb2330
 void session_destination_encode(s_session_join_destination *destination, s_bitstream *stream)
 {
-	stream_write_checked(stream, destination->uses_local_key, 1);
+	stream_write_checked(stream, destination->uses_local_addresses, 1);
 	bitstream_write_buffer(stream, destination->session_id, k_session_id_bits);
 	bitstream_write_buffer(stream, destination->session_key, k_session_key_bits);
 	bitstream_write_buffer(stream, destination->host_address, k_member_identity_bits);
@@ -774,12 +774,12 @@ void session_destination_encode(s_session_join_destination *destination, s_bitst
 // @retail 0xb23d0
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination)
 {
-	destination->uses_local_key = bitstream_read_number(stream, 1);
+	destination->uses_local_addresses = bitstream_read_number(stream, 1);
 	bitstream_read_buffer(stream, destination->session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, destination->session_key, k_session_key_bits);
 	bitstream_read_buffer(stream, destination->host_address, k_member_identity_bits);
 	destination->network_mode = bitstream_read_number(stream, k_network_type_bits);
-	if (destination->uses_local_key >= 0 && destination->uses_local_key < 2 &&
+	if (destination->uses_local_addresses >= 0 && destination->uses_local_addresses < 2 &&
 		destination->network_mode >= 0 && destination->network_mode < k_network_session_type_count)
 		return true;
 	return false;

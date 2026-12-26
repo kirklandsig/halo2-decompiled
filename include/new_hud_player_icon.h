@@ -6,7 +6,10 @@
 #include "base_definitions.h"
 
 struct point2f;
-struct s_bitmap_quad_bounds;
+struct s_bitmap_quad_bounds
+{
+	short top, left, bottom, right;
+};
 
 inline void __fastcall point2f_set(point2f *point, real x, real y);
 

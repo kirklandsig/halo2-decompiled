@@ -18,7 +18,8 @@ enum { k_object_type_hierarchy_size = 16 };
    There is one for each concrete type and one for each base type ("object",
    "unit", "item", "device"). Per-object callbacks take the object index first. adjust_placement runs
    before allocation and takes the placement alone. Dispatch skips NULL callbacks
-   and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer. */
+   and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer.
+   The base object sets up these slots as a pointer array in s_object_base_type_definition. */
 struct s_object_type_definition
 {
 	char const *name;  /* "object", "unit", "biped", ... */

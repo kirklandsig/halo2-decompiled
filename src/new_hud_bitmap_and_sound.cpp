@@ -25,7 +25,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 	*bitmap_index = NONE;
 	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
-		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag & 0xffff].bytes;
+		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag & k_bitmap_tag_index_mask].bytes;
 		long sequence_index = 0;
 		switch (layout_size)
 		{
@@ -97,7 +97,7 @@ struct s_interface_sound_entry
 
 CHECK_SIZE(s_interface_sound_entry, 0x18);
 
-// Any matching flag starts the entry's sound for the player's HUD style. A simple sound plays once.
+// A matching flag starts a sound if its index is NONE. A simple sound also restarts if its playing bit was clear.
 // When the flags clear, a looping sound gets a stop request. A simple one can finish on its own.
 // A trigger sets the playing bit even if no sound starts. Clearing it requires a sound index.
 // @retail 0x22beb5

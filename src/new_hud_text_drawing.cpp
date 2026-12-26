@@ -63,7 +63,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			shader_inputs_set_context(0);
 			shader_inputs_set_context(&g_new_hud_function_context);
 			unpack_color3f(g_hud_tag_settings->message_color, (color3f *)&g_interface_draw_inputs);
-			shader_pass_set(widget->shader_tag_index, 0, 1, 0, 0, 100.0f);
+			shader_pass_set(widget->shader_tag_index, 0, k_widget_shader_stage, 0, 0, k_widget_shader_scale);
 			texture_stages_apply();
 			g_text_draw_state.first_line_indent = 0;
 			g_text_draw_state.hanging_indent = 0;

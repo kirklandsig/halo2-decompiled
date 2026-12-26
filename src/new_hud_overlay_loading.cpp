@@ -11,19 +11,11 @@
 #include "new_hud_state_and_layouts.h"
 #include "new_hud_player_style.h"
 
-/* An s_bitmap_tag whose sequences and their count are read as one block. */
+/* The overlay keeps a pointer to the count and sequence array inside s_bitmap_tag. */
 struct s_bitmap_sequence_block
 {
-	long count;
-	s_bitmap_sequence *elements;
-};
-
-struct s_new_hud_overlay_bitmap
-{
-	byte unknown00[0x3c];
-	s_bitmap_sequence_block sequences;
-	long bitmap_count;
-	byte *bitmaps;
+	long sequence_count;
+	s_bitmap_sequence *sequences;
 };
 
 /* Requests the overlay texture for the current layout size and player style. Returns false only
@@ -51,8 +43,8 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 	}
 	if (effect_index != NONE && widget->bitmap_tag_index != NONE)
 	{
-		s_new_hud_overlay_bitmap *tag =
-			(s_new_hud_overlay_bitmap *)g_tag_instances[widget->bitmap_tag_index & 0xffff].bytes;
+		s_bitmap_tag *tag =
+			(s_bitmap_tag *)g_tag_instances[widget->bitmap_tag_index & k_bitmap_tag_index_mask].bytes;
 		long sequence_index = 0;
 		switch (layout_size)
 		{
@@ -68,17 +60,17 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 		}
 		if (sequence_index >= 0)
 		{
-			s_bitmap_sequence_block const *sequences = &tag->sequences;
-			if (sequence_index < sequences->count)
+			s_bitmap_sequence_block const *sequence_block = (s_bitmap_sequence_block const *)&tag->sequence_count;
+			if (sequence_index < sequence_block->sequence_count)
 			{
-				s_bitmap_sequence *sequence = &sequences->elements[sequence_index];
+				s_bitmap_sequence *sequence = &sequence_block->sequences[sequence_index];
 				if (sequence->sprite_count > 0)
 				{
 					long index = 0;
 					if (sequence->sprite_count > 1 && new_hud_is_alternate_style(local_player_index))
 						index++;
 					s_bitmap_element *bitmap =
-						&((s_bitmap_element *)tag->bitmaps)[sequence->sprites[index].bitmap_index];
+						&tag->bitmaps[sequence->sprites[index].bitmap_index];
 					if (!bitmap_predict_texture((s_bitmap_data *)bitmap))
 						result = false;
 				}
@@ -87,12 +79,12 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 					long index = 0;
 					if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(local_player_index))
 						index++;
-					byte *bitmap = tag->bitmaps + (sequence->first_bitmap + index) * sizeof(s_bitmap_element);
+					byte *bitmap = (byte *)tag->bitmaps + (sequence->first_bitmap + index) * sizeof(s_bitmap_element);
 					if (!bitmap_predict_texture((s_bitmap_data *)bitmap))
 						result = false;
 				}
 			}
-			else if (sequence_index == 0 && tag->sequences.count == 0 && tag->bitmap_count > 0)
+			else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
 			{
 				if (!bitmap_predict_texture((s_bitmap_data *)tag->bitmaps))
 					result = false;

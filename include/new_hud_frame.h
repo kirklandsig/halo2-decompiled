@@ -3,7 +3,20 @@
 #ifndef NEW_HUD_FRAME_H
 #define NEW_HUD_FRAME_H
 
-enum { k_sensor_blip_type_count = 9 };
+// These indices select colors in g_motion_sensor_blip_color_table.
+enum e_sensor_blip_type
+{
+	_sensor_blip_none,
+	_sensor_blip_self,
+	_sensor_blip_ally,
+	_sensor_blip_enemy,
+	_sensor_blip_allied_vehicle,
+	_sensor_blip_enemy_vehicle,
+	_sensor_blip_pulse,
+	_sensor_blip_speaking_ally,
+	_sensor_blip_speaking_enemy,
+	k_sensor_blip_type_count
+};
 
 struct color3f;
 

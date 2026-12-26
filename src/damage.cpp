@@ -310,7 +310,6 @@ extern short g_surface_material_none;
 extern s_damage_owner const g_damage_empty_owner = { NONE, NONE, NONE };
 s_damage_owner const *g_damage_owner_none = &g_damage_empty_owner;
 
-
 /* Each carrier starts with the damage left by its parent. Body and shield damage are
    fractions of their respective capacities. Constraint changes wait until both are done. */
 struct s_damage_region_accumulator

@@ -89,12 +89,12 @@ long network_acknowledgement_stream_allocate(long owner)
 	{
 		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
-			if (!network_acknowledgement_stream_get(i)->active)
+			if (!network_acknowledgement_stream_get(i)->m_active)
 			{
 				s_network_stream_header *stream = network_acknowledgement_stream_get(i);
 				acknowledgement_stream_reset(stream);
-				stream->owner = owner;
-				stream->active = true;
+				stream->m_owner = owner;
+				stream->m_active = true;
 				result = i;
 				break;
 			}
@@ -113,12 +113,12 @@ long network_message_stream_allocate(long owner)
 	{
 		for (long i = 0; i < g_link_connection_capacity; i++)
 		{
-			if (!network_message_stream_get(i)->active)
+			if (!network_message_stream_get(i)->m_active)
 			{
 				s_network_stream_header *stream = network_message_stream_get(i);
 				message_stream_reset(stream);
-				stream->owner = owner;
-				stream->active = true;
+				stream->m_owner = owner;
+				stream->m_active = true;
 				stream->codec_table = &g_network_runtime_objects.collection;
 				result = i;
 				break;
@@ -181,15 +181,15 @@ void link_connection_dispose(s_link_connection *connection)
 	{
 		s_network_stream_header *stream = network_message_stream_get(connection->message_stream_index);
 		message_stream_reset(stream);
-		stream->active = false;
-		stream->owner = 0;
+		stream->m_active = false;
+		stream->m_owner = 0;
 		connection->message_stream_index = NONE;
 	}
 	if (connection->acknowledgement_stream_index != NONE)
 	{
 		s_network_stream_header *stream = network_acknowledgement_stream_get(connection->acknowledgement_stream_index);
-		stream->active = false;
-		stream->owner = 0;
+		stream->m_active = false;
+		stream->m_owner = 0;
 		connection->acknowledgement_stream_index = NONE;
 	}
 	connection->state = _link_connection_state_free;
@@ -265,7 +265,7 @@ long link_connection_send_capacity(s_link_connection *connection)
 	if (connection->state == _link_connection_state_established &&
 		(connection->flags & _link_connection_message_stream_flag))
 	{
-		s_sequence_window *window = &network_message_stream_get(connection->message_stream_index)->window;
+		s_sequence_window *window = &network_message_stream_get(connection->message_stream_index)->m_message_window;
 		result = (window->oldest - window->newest + k_stream_window_size) << k_stream_fragment_size_shift;
 	}
 	return result;
@@ -346,8 +346,9 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 class c_connection_client
 {
 public:
-	virtual void unused_slot()
+	virtual long unused_slot()
 	{
+		return 0;
 	}
 	virtual bool should_close(long *reason)
 	{

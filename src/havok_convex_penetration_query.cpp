@@ -113,7 +113,6 @@ public:
 	char value;
 };
 
-
 class c_havok_simplex_support_search
 {
 public:

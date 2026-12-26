@@ -908,11 +908,11 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	s_weapon_status status;
 	weapon_get_status(object_index, &status);
 	record->is_overheated = status.is_overheated;
-	record->loaded_round_count = status.magazines[0].loaded_round_count;
-	record->magazine_capacity = status.magazines[0].magazine_capacity;
-	record->reserve_round_count = status.magazines[0].reserve_round_count;
-	record->reserve_capacity = status.magazines[0].reserve_capacity;
-	record->is_magazine_busy = status.magazines[0].active;
+	record->loaded_round_count = status.magazines[(int)_first_magazine].loaded_round_count;
+	record->magazine_capacity = status.magazines[(int)_first_magazine].magazine_capacity;
+	record->reserve_round_count = status.magazines[(int)_first_magazine].reserve_round_count;
+	record->reserve_capacity = status.magazines[(int)_first_magazine].reserve_capacity;
+	record->is_magazine_busy = status.magazines[(int)_first_magazine].active;
 	record->is_trigger_pressed = status.is_trigger_pressed;
 	record->is_charged = status.is_charged;
 	record->can_lock_on = status.target_available;

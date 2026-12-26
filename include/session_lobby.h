@@ -42,6 +42,22 @@ enum e_session_menu_state
 	_session_menu_joining
 };
 
+/* The menus have texts for these codes even though the lobby never selects them. */
+enum
+{
+	_lobby_status_unused_2 = 2,
+	_lobby_status_unused_3 = 3,
+	_hopper_refusal_unused_3 = 3,
+	_hopper_refusal_unused_4 = 4,
+	_hopper_refusal_unused_5 = 5,
+
+	// Playlist refusals have lobby status numbers ten above their eligibility codes.
+	k_lobby_status_hopper_refusal = 10,
+	_lobby_status_unused_13 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_3,
+	_lobby_status_unused_14 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_4,
+	_lobby_status_unused_15 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_5
+};
+
 /* Playlist refusals have the same order as e_hopper_eligibility, with 10 added to each code.
    The lobby skips status codes 2, 3 and 13 through 15. */
 enum e_lobby_status

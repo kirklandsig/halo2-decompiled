@@ -425,7 +425,7 @@ bool c_network_message_stream::write_packet(
 // The first fragment gives a ten-bit sequence number. Later fragments can refer to the previous one.
 // A pair of zero bits ends the list.
 // @retail 0x951c0
-long c_network_message_stream::read_packet(long const *identifier, s_bitstream *stream)
+long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream)
 {
 	long packet_result = _packet_read_done;
 	long fragment_result = packet_result;
@@ -801,10 +801,10 @@ long c_network_acknowledgement_stream::apply_acknowledgements(
 
 // Read the peer's sequence for the other packet readers, then apply its report on outgoing packets.
 // @retail 0x96360
-long c_network_acknowledgement_stream::read_packet(long const *identifier, s_bitstream *stream)
+long c_network_acknowledgement_stream::read_packet(long *identifier, s_bitstream *stream)
 {
 	// The connection gives this reader a writable sequence. Later readers use the result.
-	long *sequence_out = (long *)identifier;
+	long *sequence_out = identifier;
 	long result = _packet_read_done;
 	if (should_close(0))
 		return _packet_read_rejected;

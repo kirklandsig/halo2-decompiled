@@ -127,7 +127,6 @@ enum
 #define k_conveyor_push_minimum_speed_squared 0.0000010000001f
 #define k_conveyor_push_impulse_fraction 0.2f
 
-
 // Appends a joint to the component's constraint list with no linked impact.
 // Read the type and definition index through their addresses to match the original build.
 // @retail 0x1d0150

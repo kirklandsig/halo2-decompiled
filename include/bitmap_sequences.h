@@ -8,6 +8,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+#define k_bitmap_tag_index_mask 0xffff
+
 /* Sprite tags select parts of images. */
 enum e_bitmap_kind
 {
@@ -170,7 +172,8 @@ CHECK_OFFSET(s_bitmap_sequence, bitmap_count, 0x22);
 CHECK_OFFSET(s_bitmap_sequence, sprite_count, 0x34);
 CHECK_OFFSET(s_bitmap_sequence, sprites, 0x38);
 
-/* The tag owns the sequences and the images their indices select. */
+/* The tag owns the sequences and the images their indices select. The HUD overlay reads
+   sequence_count and sequences together through s_bitmap_sequence_block. */
 struct s_bitmap_tag
 {
 	short kind;

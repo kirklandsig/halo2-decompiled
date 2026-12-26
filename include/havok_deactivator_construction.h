@@ -5,7 +5,6 @@
 
 #include "havok_type_descriptor_storage.h"
 
-
 extern s_havok_type_descriptor_storage g_havok_motion_deactivator_type;
 
 #endif

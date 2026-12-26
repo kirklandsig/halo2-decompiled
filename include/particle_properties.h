@@ -5,6 +5,7 @@
 #define PARTICLE_PROPERTIES_H
 
 #include "base_definitions.h"
+#include "tag_data.h"
 
 /* Inputs to particle properties, also used as bit positions in the cache masks. */
 enum e_particle_input
@@ -45,13 +46,6 @@ enum
 	_particle_modifier_none = 0,
 	_particle_modifier_add = 1,
 	_particle_modifier_multiply = 2,
-};
-
-/* A block of tag data. Particle properties use it for the curve. */
-struct s_tag_data
-{
-	long size; /* Bytes at address. */
-	byte *address;
 };
 
 /* input_index selects the input to the curve. For a curve with two ranges, range_index selects

@@ -32,20 +32,6 @@
 #include "game_time_conversion.h"
 #include "radar_blip_rendering.h"
 
-// These indices select colors in g_motion_sensor_blip_color_table.
-enum e_sensor_blip_type
-{
-	_sensor_blip_none,
-	_sensor_blip_self,
-	_sensor_blip_ally,
-	_sensor_blip_enemy,
-	_sensor_blip_allied_vehicle,
-	_sensor_blip_enemy_vehicle,
-	_sensor_blip_pulse,
-	_sensor_blip_speaking_ally,
-	_sensor_blip_speaking_enemy
-};
-
 enum
 {
 	_sensor_blip_normal = 0,

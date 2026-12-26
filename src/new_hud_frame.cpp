@@ -27,7 +27,7 @@
 #include "render_modes_storage.h"
 
 /* the colors of the nine motion sensor blip types */
-extern color3f const g_motion_sensor_blip_color_table[9] =
+extern color3f const g_motion_sensor_blip_color_table[k_sensor_blip_type_count] =
 {
 	{ 0.0f, 0.0f, 0.0f },
 	{ 1.0f, 0.5f, 0.0f },

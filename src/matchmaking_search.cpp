@@ -14,16 +14,7 @@
 #include "matchmaking_search.h"
 #include "network_session_host_and_peers.h"
 #include "online_session_search.h"
-
-/* The session a search has chosen, with the median round-trip time to its host in milliseconds. */
-struct s_search_session
-{
-	long uses_local_key;
-	XNKID id;
-	XNKEY key;
-	XNADDR address;
-	long median_round_trip_time;
-};
+#include "session_search_results.h"
 
 // Progress includes the current and last search steps, the number of sessions found and the total
 // number of public players in them.
@@ -65,7 +56,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			if (session_search_select(search, selected))
 			{
 				s_session_join_destination destination;
-				destination.uses_local_key = selected->uses_local_key;
+				destination.uses_local_addresses = selected->uses_local_addresses;
 				memcpy(destination.session_id, &((s_search_session *)state->selected_session)->id, sizeof(selected->id));
 				memcpy(destination.session_key, &((s_search_session *)state->selected_session)->key, sizeof(selected->key));
 				memcpy(destination.host_address, &((s_search_session *)state->selected_session)->address, sizeof(selected->address));
@@ -85,7 +76,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					details.search_time = (long)time(NULL) - state->search_epoch_time;
 					memcpy(details.common_group_id, setup->common_group_id, sizeof(details.common_group_id));
 					s_session_id party_id = *network_session_get_id(party);
-					if (network_session_join(match, _network_session_type_online, destination.uses_local_key,
+					if (network_session_join(match, _network_session_type_online, destination.uses_local_addresses,
 						(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 						(const s_session_member_identity *)destination.host_address,
 						setup->player_count, setup->player_identities,

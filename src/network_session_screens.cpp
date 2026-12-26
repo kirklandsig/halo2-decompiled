@@ -964,14 +964,14 @@ bool session_state_text_is_pulsing(long status)
 
 	switch (status)
 	{
-	case 2: /* 2, 13 and 15 have texts, but nothing gives them */
+	case _lobby_status_unused_2:
 	case _lobby_status_map_failed_elsewhere:
 	case _lobby_status_map_failed_here:
 	case _lobby_status_wrong_players_or_teams:
 	case _lobby_status_playlist_without_party:
 	case _lobby_status_playlist_unknown:
-	case 13:
-	case 15:
+	case _lobby_status_unused_13:
+	case _lobby_status_unused_15:
 	case _lobby_status_playlist_too_few_players:
 	case _lobby_status_playlist_too_many_players:
 	case _lobby_status_playlist_player_without_clan:
@@ -1257,12 +1257,12 @@ long matchmaking_screen_get_pane(void)
 	return result;
 }
 
-/* What the lobby and the matchmaking read of a player's s_player_properties, with the numbers as signed ones. */
+/* The lobby reads the clan name as wide characters and the levels in s_player_properties as signed values. */
 struct s_matchmaking_player
 {
 	word name[k_session_player_name_length];
 	dword appearance[4];
-	word group_title[16];
+	word group_title[k_clan_name_length];
 	byte unknown70[0x7c - 0x70];
 	char team;
 	byte unknown7d;
@@ -1276,12 +1276,6 @@ CHECK_OFFSET(s_matchmaking_player, access_level, offsetof(s_player_properties, a
 
 /* A row shows a player, by the index in the session, an open slot, or nothing (NONE). */
 enum { _matchmaking_row_open_slot = k_session_player_slot_count };
-
-struct s_matchmaking_datum
-{
-	short salt;
-	short player;
-};
 
 enum { k_name_list_length = 0x100 };
 
@@ -1477,19 +1471,19 @@ void c_matchmaking_list::update_tree()
 
 		if (datum_index != NONE)
 		{
-			s_matchmaking_datum *datums = (s_matchmaking_datum *)data->data;
+			s_list_item_datum *datums = (s_list_item_datum *)data->data;
 
 			if (i < index_count)
 			{
-				datums[datum_index & 0xffff].player = (short)indices[i];
+				datums[datum_index & 0xffff].item = (short)indices[i];
 			}
 			else if (i >= player_count)
 			{
-				datums[datum_index & 0xffff].player = NONE;
+				datums[datum_index & 0xffff].item = NONE;
 			}
 			else
 			{
-				datums[datum_index & 0xffff].player = _matchmaking_row_open_slot;
+				datums[datum_index & 0xffff].item = _matchmaking_row_open_slot;
 			}
 		}
 	}
@@ -1621,7 +1615,7 @@ void c_matchmaking_list::bind_item_row(c_ui_widget *item, long unused)
 
 	if (datum_index != NONE)
 	{
-		long player = ((s_matchmaking_datum *)data->data)[datum_index & 0xffff].player;
+		long player = ((s_list_item_datum *)data->data)[datum_index & 0xffff].item;
 
 		if (player >= 0 && player < k_session_player_slot_count)
 		{
@@ -1701,7 +1695,7 @@ bool __stdcall matchmaking_leave_confirmed(long controller)
 	return true;
 }
 
-/* The question whether to leave closes by itself once a match has been found. */
+// Even after the first minute, the waiting and game panes close the leave prompt as in the original.
 // @retail 0x252166
 bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long dialog_id)
 {
@@ -1714,7 +1708,7 @@ bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long di
 	return result;
 }
 
-/* Once a match has been found, the player cannot leave for the first minute of each pane.
+/* The waiting and game panes block the leave prompt for their first minute.
    Without a controller event the question goes to all signed-in players. */
 // @retail 0x25217b
 void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_event *event)

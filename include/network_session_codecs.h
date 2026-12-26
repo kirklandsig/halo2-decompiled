@@ -32,7 +32,7 @@ struct s_matchmaking_ratings
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
 	long adjusted_levels[MAXIMUM_PLAYERS_PER_SESSION];
-	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];
+	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
 
 	/* The roster lists one group per party. */
 	long group_count;

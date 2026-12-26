@@ -9,6 +9,7 @@
 #include "globals.h"
 #include "havok_boolean.h"
 #include "havok_motion_kinds.h"
+#include "havok_referenced_objects.h"
 #include "game_time_step.h"
 #include <xmmintrin.h>
 
@@ -32,9 +33,6 @@ enum
 
 #define k_havok_recent_impact_seconds 0.35f
 #define k_havok_datum_index_mask 0xffff
-#define k_havok_array_tag 0x12
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
 
 /* Body properties identify the component and the body within it. A moving surface also supplies
    a velocity pointer, zero when absent. */
@@ -421,7 +419,7 @@ struct s_havok_component_rigid_body_array
 			g_havok_memory_allocator->release_block((long)data,
 				(capacity_and_flags & k_havok_array_capacity_mask)
 				* sizeof(s_havok_component_rigid_body),
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -442,7 +440,7 @@ struct s_havok_component_constraint_array
 			g_havok_memory_allocator->release_block((long)data,
 				(capacity_and_flags & k_havok_array_capacity_mask)
 				* sizeof(s_havok_component_constraint),
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -461,7 +459,7 @@ struct s_havok_component_contact_array
 			g_havok_memory_allocator->release_block((long)data,
 				(capacity_and_flags & k_havok_array_capacity_mask)
 				* sizeof(s_havok_component_contact),
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -484,14 +482,14 @@ struct s_havok_component_phantom_overlap_array
 			g_havok_memory_allocator->release_block((long)data,
 				(capacity_and_flags & k_havok_array_capacity_mask)
 				* sizeof(s_havok_component_phantom_overlap),
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 
 	static void operator delete(void *block)
 	{
 		g_havok_memory_allocator->release_block((long)block, sizeof(s_havok_component_phantom_overlap_array),
-			k_havok_array_tag);
+			k_havok_array_block_tag);
 	}
 
 	/* The last element takes the removed one's place. */

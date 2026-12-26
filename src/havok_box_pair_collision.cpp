@@ -456,7 +456,6 @@ public:
 	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
 };
 
-
 // Whether a contact is new. havok_box_set_manifold_normal takes it and does not use it.
 struct s_havok_new_contact_flag
 {

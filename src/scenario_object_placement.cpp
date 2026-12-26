@@ -59,7 +59,6 @@ enum
 	k_multiplayer_all_engines_mask = 0x7f,
 	k_transition_bsp_shift = 16,
 	k_transition_bsp_mask = 0xffff,
-	k_placement_tint_color_count = 4,
 	k_scenario_placement_limit = 5176,
 	k_placement_word_shift = 5,
 	k_placement_word_mask = 0x1f,
@@ -87,48 +86,12 @@ enum
 #define k_object_placement_hidden_flag 0x80
 #define k_object_hidden_by_bsp_flag 0x8000000
 
-struct s_scenario_block
-{
-	long count;
-	byte *elements;
-};
-CHECK_SIZE(s_scenario_block, 8);
-
 struct s_scenario_transition_volumes_view
 {
 	byte unknown000[0x380];
 	s_scenario_block bsp_transition_volumes;
 };
 CHECK_OFFSET(s_scenario_transition_volumes_view, bsp_transition_volumes, 0x380);
-
-// Each type supplies its own stride. Only scenery uses the multiplayer flags at the end.
-struct s_scenario_object_placement
-{
-	short palette_index;
-	short name_index;
-	dword flags;
-	point3f position;
-	vector3f rotation;
-	real scale;
-	byte unknown24[2];
-	word bsp_mask;
-	long unique_id;
-	short origin_bsp_index;
-	char type;
-	char source;
-	char bsp_policy;
-	byte unknown31[3];
-	long model_choice_id;
-	long tint_mask;
-	dword tint_colors[k_placement_tint_color_count];
-	byte type_specific[0x5a - 0x4c];
-	word multiplayer_flags;
-};
-
-CHECK_OFFSET(s_scenario_object_placement, unique_id, 0x28);
-CHECK_OFFSET(s_scenario_object_placement, type_specific, 0x4c);
-CHECK_OFFSET(s_scenario_object_placement, multiplayer_flags, 0x5a);
-CHECK_SIZE(s_scenario_object_placement, 0x5c);
 
 // Placement visibility is independent of the hidden bit used by object_or_parent_hidden.
 struct s_placement_object

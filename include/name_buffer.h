@@ -17,6 +17,7 @@ struct s_name_buffer
 	wchar_t name[k_name_buffer_length];
 };
 
+// The message of the day can have a list of lines from which the menu picks one at random.
 struct s_name_list
 {
 	long count;

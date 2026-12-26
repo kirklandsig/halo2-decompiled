@@ -545,6 +545,8 @@ enum
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
 };
 
+// This initializer fills the callback slots of s_object_type_definition in order, including
+// the last slot at 0x80, which has no declared signature in object_dispatch.h.
 struct s_object_base_type_definition
 {
 	char const *name;

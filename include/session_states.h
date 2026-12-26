@@ -327,13 +327,13 @@ struct s_matchmaking_setup
 	byte unknown00[0x18];
 	long hopper_index;
 	byte hopper_definition[sizeof(s_matchmaking_hopper)];
-	/* The roster summary (s_session_summary) starts with its machines. */
+	/* The roster summary (s_session_summary) starts with its parties. */
 	byte summary[offsetof(s_session_summary, player_count)];
 	long player_count;
 	XUID player_identities[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
-	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];
+	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
 	long player_limit;              /* NONE if the party cannot host a match large enough */
 	bool has_common_group;
 	byte common_group_id[sizeof(XUID)]; /* Clan shared by the party when has_common_group is set. */
@@ -430,7 +430,7 @@ public:
 };
 
 /* Drop the party's reservations and roster entry. A host handing off or disbanding keeps its members. */
-void __stdcall session_client_remove_machine(c_session_client *client, const s_session_id *id);
+void __stdcall session_client_remove_party(c_session_client *client, const s_session_id *id);
 
 /* Answers every waiting request with this e_join_refusal, or judges each one if it is zero. */
 void __stdcall session_client_answer_all_requests(c_session_client *client, long reason);

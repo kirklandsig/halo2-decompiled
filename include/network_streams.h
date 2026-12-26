@@ -5,6 +5,7 @@
 #define NETWORK_STREAMS_H
 
 #include "base_definitions.h"
+#include "bitstream.h"
 #include "layout_checks.h"
 
 enum
@@ -12,7 +13,7 @@ enum
 	k_stream_window_size = 512,             /* fragments of messages that may wait, in each direction */
 	k_stream_fragment_size_shift = 5,
 	k_stream_fragment_size = 1 << k_stream_fragment_size_shift,  /* bytes */
-	k_stream_fragment_bits = k_stream_fragment_size * 8,
+	k_stream_fragment_bits = k_stream_fragment_size * k_stream_bits_per_byte,
 	k_sent_packet_window_size = 128
 };
 
@@ -63,11 +64,11 @@ enum e_packet_read_result
 	_packet_read_malformed
 };
 
-struct s_bitstream;
 struct s_network_stream_header;
 
 /* The head slot holds sequence number oldest + 1. The window includes newest,
-   so equal bounds mean the window is empty. */
+   so equal bounds mean the window is empty. Link connections read the bounds through
+   s_network_stream_header in link_connection.h. */
 struct s_sequence_window
 {
 	bool valid;
@@ -111,7 +112,8 @@ struct s_sent_packet
 };
 
 /* The connection calls these methods through c_connection_client. It reserves space for
-   every stream before asking any of them to write to the shared packet. */
+   every stream before asking any of them to write to the shared packet. The connection uses
+   s_network_stream_header for the fields common to both stream pools. */
 class c_network_stream
 {
 public:
@@ -125,7 +127,8 @@ public:
 	{
 		return false;
 	}
-	virtual long read_packet(long const *identifier, s_bitstream *stream) { return 0; }
+	virtual long read_packet(long *identifier, s_bitstream *stream) { return 0; }
+	/* Neither stream registers for early delivery, so this trap never takes a packet sequence. */
 	virtual void message_delivered() { __asm { int 3 } __assume(0); }
 	virtual void message_retired(long identifier, bool delivered) {}
 };
@@ -146,7 +149,7 @@ public:
 	virtual void message_retired(long identifier, bool delivered);
 
 	/* Read fragments only for a numbered packet. Return an e_packet_read_result. */
-	virtual long read_packet(long const *identifier, s_bitstream *stream);
+	virtual long read_packet(long *identifier, s_bitstream *stream);
 
 	/* Write queued fragments only for a numbered packet. The writer rolls back a fragment if it would
 	   leave too little room for the end marker and reserved_bits for the other streams.
@@ -181,7 +184,7 @@ public:
 	virtual long reserve_bits(long capacity, long available);
 
 	/* Write the peer sequence through identifier for the other readers. Return an e_packet_read_result. */
-	virtual long read_packet(long const *identifier, s_bitstream *stream);
+	virtual long read_packet(long *identifier, s_bitstream *stream);
 	virtual void message_retired(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
 
 	/* Advance the receive window up to its first gap. */

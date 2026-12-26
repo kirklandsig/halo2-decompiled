@@ -13,6 +13,7 @@
 #include <string.h>
 #include "network_address_checks.h"
 #include "network_channel_owner.h"
+#include "network_player_limits.h"
 #include "machine_address.h"
 #include "game_option_records.h"
 #include "matchmaking_hopper.h"
@@ -30,14 +31,6 @@ enum e_network_session_slot
 
 	k_network_session_count
 };
-
-/* A session holds up to 16 machines and 16 players. One machine brings up to four of them. */
-#define MAXIMUM_PLAYERS_PER_SESSION 16
-#define MAXIMUM_PLAYERS_PER_MACHINE 4
-
-/* A console campaign keeps both players on one machine. */
-#define k_console_campaign_player_limit 2
-#define k_console_campaign_machine_limit 1
 
 /* How this machine takes part in the session. A peer goes from joining to established.
    A machine that opens a session starts as its host. */
@@ -262,7 +255,7 @@ struct s_message_header
 /* The party host publishes the new session's address and key so the other machines can follow. */
 struct s_session_join_destination
 {
-	long uses_local_key;            /* the destination session's uses_local_addresses flag */
+	long uses_local_addresses;
 	byte session_id[sizeof(XNKID)];
 	byte session_key[sizeof(XNKEY)];
 	byte host_address[sizeof(XNADDR)];
@@ -429,7 +422,8 @@ struct s_game_roster_players
 };
 
 /* Each session player keeps two copies, the settings requested by their machine and those
-   assigned by the host. A byte holding NONE reads as 0xff. */
+   assigned by the host. The codec (s_player_message_properties) and lobby (s_matchmaking_player)
+   read the clan name as wide characters and use signed levels so 0xff reads as NONE. */
 struct s_player_properties
 {
 	wchar_t name[k_session_player_name_length];

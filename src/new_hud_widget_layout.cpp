@@ -20,6 +20,7 @@
 #include "user_interface_text_parser.h"
 #include "text_layout.h"
 #include "tag_function.h"
+#include "tag_data.h"
 
 /* The fonts of the HUD, as text_set_style numbers them. */
 enum
@@ -163,12 +164,6 @@ bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
 	}
 	return result;
 }
-
-struct s_tag_data
-{
-	long size;
-	byte *address;
-};
 
 struct s_widget_transform_function
 {

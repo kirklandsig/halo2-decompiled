@@ -123,7 +123,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 #if GAME_BUILD /* three or four on one screen, where the player asks for them */
 			if (total_players > port_campaign_players())
 #else
-			if (total_players > 2)
+			if (total_players > k_console_campaign_player_limit)
 #endif
 				can_start = false;
 			if (machine_count > 1)
@@ -202,13 +202,6 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 	return started;
 }
 
-struct s_session_state_game_ids
-{
-	byte unknown00[0x10];
-	long game_id_low;
-	long game_id_high;
-};
-
 // The in-game state saves the ID so that leaving it can halt only the game it started.
 // If the launch fails, the host returns to the lobby and the other machines leave.
 // @retail 0x6ec10
@@ -216,7 +209,7 @@ void c_session_state::session_state_launch_game(c_network_game_session *session)
 {
 	if (network_session_start_game(session, false))
 	{
-		s_session_state_game_ids *session_state = (s_session_state_game_ids *)this;
+		c_session_state_in_game *session_state = (c_session_state_in_game *)this;
 		session_state->game_id_low = g_current_game->id_a;
 		session_state->game_id_high = g_current_game->id_b;
 	}

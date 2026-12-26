@@ -31,6 +31,8 @@
 #include "matrix_products.h"
 #include "simulation_entity_create.h"
 #include "object_default_placement.h"
+#include "object_attachment.h"
+#include "object_cluster_walk.h"
 #include "havok_component_removal.h"
 #include "havok_component_insertion.h"
 #include "collision_queries.h"
@@ -161,20 +163,13 @@ void __stdcall object_physics_add_to_world(long object_index)
 	object->rigid_body_flags_low |= k_rigid_body_physics_active_flag;
 }
 
-/* an attachment in an object's definition */
-struct s_object_attachment_definition
-{
-	byte unknown00[8];
-	long marker_name;
-	byte unknown0c[0x18 - 0xc];
-};
-
-/* an object's definition, as far as its attachments */
+/* The marker lookup reads s_object_definition::attachments with a typed pointer
+   to keep the original address calculation. */
 struct s_object_attachment_definitions
 {
 	byte unknown00[0x94];
 	long count;
-	s_object_attachment_definition *entries;
+	s_attachment_definition *entries;
 };
 
 // Returns the marker name of one attachment in an object's definition, or -1.
@@ -188,19 +183,6 @@ long object_definition_attachment_marker(long object_index, short entry_index)
 		result = definition->entries[entry_index].marker_name;
 	return result;
 }
-
-/* The clusters that an object is in are a list of entries in a pool of its partition. */
-struct s_object_link_owner
-{
-	byte unknown00[8];
-	s_record_pool *references;
-};
-
-struct s_object_link_iterator
-{
-	s_object_link_owner *owner;
-	long index;
-};
 
 struct s_object_link_entry
 {
@@ -216,7 +198,7 @@ struct s_object_link_entry
 short object_cluster_walk_advance(s_object_link_iterator *iterator)
 {
 	short result;
-	s_record_pool *references = iterator->owner->references;
+	s_record_pool *references = iterator->owner->cluster_references;
 	if (iterator->index != NONE)
 	{
 		long size = references->size;
@@ -514,7 +496,6 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 }
 
 #include "cluster_marks_storage.h"
-
 
 // Lists the objects whose bounding spheres touch the search sphere, each once, and returns their number. The mask tells
 // which objects to look at (k_search_), and type_mask has a bit for each type; zero selects all for either. A match beyond
@@ -976,13 +957,16 @@ void __stdcall havok_component_update_node_matrices(byte *component, dword *mask
 real biped_ragdoll_get_node_offset(long object_index);
 void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
+
+// The pose mask from object_baked_lighting.cpp. Only the definitions there need the noinline declarations.
 struct s_bit_vector
 {
-	dword bits[8];
+	dword bits[k_animation_node_mask_words];
 	void invert_all_bits();
-	void clear_bits_from(long node_count);
+	void clear_bits_from(long count);
 	bool is_empty() const;
 };
+
 struct s_index_triple;
 bool animation_state_has_animation(s_index_triple const *triple);
 

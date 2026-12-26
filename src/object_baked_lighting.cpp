@@ -102,6 +102,7 @@ inline bool bit_vector_has_bit(const dword *flags, long bit)
 	return (flags[bit >> (long)k_bit_vector_word_shift] & (1 << (bit & k_vector_word_bit_mask))) != 0;
 }
 
+// The pose builder in object_transforms.cpp uses the same mask without the local noinline declarations.
 struct s_bit_vector
 {
 	dword bits[k_animation_node_mask_words];

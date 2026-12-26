@@ -3042,7 +3042,6 @@ void shadow_draw_ground_quad(long object_index, real opacity)
 	}
 }
 
-
 PRIVATE inline real clip_to_screen_x(short_rectangle2d const *screen, s_visible_cluster_collection const *context, real x)
 {
 	return (screen->right - screen->left) * (x - context->cameras[0].volume.rectangle.x0) / (context->cameras[0].volume.rectangle.x1 - context->cameras[0].volume.rectangle.x0) + screen->left;

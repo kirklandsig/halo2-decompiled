@@ -5,7 +5,6 @@
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 
-
 enum
 {
 	_havok_allocation_tag_array = 0x12

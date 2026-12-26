@@ -37,6 +37,7 @@
 #include "flexible_surface.h"
 #include "fullscreen_passes.h"
 #include "tag_function.h"
+#include "tag_data.h"
 #include "game_time_and_random.h"
 #include "bitmap_tag_lookups.h"
 #include "render_device.h"
@@ -985,12 +986,6 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 	}
 	return failed ? 0 : 1;
 }
-
-struct s_tag_data
-{
-	long size;
-	byte *address;
-};
 
 /* How to turn a light sample into the lights for some kinds of objects: bit 0 of flags for all, bit (kind + 1) for
    one kind. Colors are kept between a lower and an upper one, angles are in degrees. The scales and the shadow

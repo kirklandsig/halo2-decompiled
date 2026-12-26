@@ -9,13 +9,6 @@
 #include <xmmintrin.h>
 #include "object_cluster_walk.h"
 
-// The index points to the next link, or NONE at the end.
-struct s_object_link_iterator
-{
-	s_cluster_partition const *owner;
-	long index;
-};
-
 /* One cluster that an object is in, linked to the object's next one. */
 struct s_object_cluster_link
 {

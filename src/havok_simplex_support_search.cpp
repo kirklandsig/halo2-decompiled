@@ -43,7 +43,6 @@ public:
 	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
-
 class c_havok_simplex_builder
 {
 public:

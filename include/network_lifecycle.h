@@ -99,19 +99,19 @@ struct s_network_session_list
 	c_network_game_session *sessions[k_network_session_count];
 };
 
-/* Network startup points g_session_message_dispatcher at this context so the handler
-   can route messages from the gateway and connections to the sessions. */
+/* This is the startup and shutdown view of c_session_message_dispatcher in session_message_dispatch.cpp.
+   Its constructor marks the dispatcher inactive until the gateway and link are ready. */
 struct s_network_dispatch_context
 {
 	s_network_dispatch_context() : initialized(false) {}
 
 	bool initialized;
 	byte unknown01[3];
-	c_packet_link *link;
+	c_packet_link *packet_link;
 	c_network_message_type_table *messages;
 	s_network_message_gateway *gateway;
 	s_network_observer *observer;
-	s_network_session_list *sessions;
+	s_network_session_list *session_manager;
 };
 
 /* Each slot starts without a session kind or key. Network startup assigns its role and sender. */

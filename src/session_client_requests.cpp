@@ -89,24 +89,23 @@ void __stdcall session_client_update_requests(void *session_client)
 		session_client_answer_all_requests(client, _join_refusal_unavailable);
 	if (client->mode == _session_client_mode_admit)
 	{
-		/* Each machine_ids entry identifies a whole party. If any player is still missing
-		   after the wait, the host removes that party's machines and reservations.
-		   The copy keeps the indices stable as the published roster changes. */
+		/* If any player is still missing after the wait, the host removes that party's machines
+		   and reservations. The copy keeps the indices stable as the published roster changes. */
 		s_session_summary current = *summary;
 		session = client->session;
 		long host = session->local_member_index;
-		for (long party_index = 0; party_index < current.machine_count; party_index++)
+		for (long party_index = 0; party_index < current.party_count; party_index++)
 		{
-			if (memcmp(&session->members[host].id, &current.machine_ids[party_index], sizeof(s_session_id)))
+			if (memcmp(&session->members[host].id, &current.party_session_ids[party_index], sizeof(s_session_id)))
 			{
-				if (network_session_time_since(current.machine_times[party_index]) >= g_network_configuration.missing_player_wait_time)
+				if (network_session_time_since(current.party_join_times[party_index]) >= g_network_configuration.missing_player_wait_time)
 				{
 					for (long player = 0; player < current.player_count; player++)
 					{
-						if (current.machine_indices[player] == party_index &&
+						if (current.party_indices[player] == party_index &&
 							network_session_find_player(client->session, &current.player_users[player]) == NONE)
 						{
-							session_client_remove_machine(client, &current.machine_ids[party_index]);
+							session_client_remove_party(client, &current.party_session_ids[party_index]);
 							break;
 						}
 					}
@@ -158,7 +157,7 @@ void __stdcall session_client_update_requests(void *session_client)
 				!memcmp(request->remote.details.common_group_id, g_network_empty_identifier, sizeof(request->remote.details.common_group_id)))
 				reason = _join_refusal_no_common_group;
 			else if (hopper->type == _matchmaking_hopper_type_teams_party_of_team &&
-				session_summary_find_machine_group(summary, (XUID *)request->remote.details.common_group_id) != NONE)
+				session_summary_find_party_by_clan(summary, (XUID *)request->remote.details.common_group_id) != NONE)
 				reason = _join_refusal_group_already_listed;
 			else
 				reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)&request->remote);
@@ -195,7 +194,7 @@ void __stdcall session_client_update_requests(void *session_client)
 		if (!best)
 			break;
 		s_session_summary current = *summary;
-		if (session_summary_add_machine(&current, (s_session_id *)best->remote.party_session_id,
+		if (session_summary_add_party(&current, (s_session_id *)best->remote.party_session_id,
 			(XUID *)best->remote.details.common_group_id,
 			best->remote.player_count, best->remote.player_identities, best->remote.hopper_ratings, best->remote.hopper_levels))
 		{

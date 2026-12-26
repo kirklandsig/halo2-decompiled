@@ -8,6 +8,7 @@
 #include "layout_checks.h"
 #include "machine_address.h"
 #include "globals.h"
+#include "network_player_limits.h"
 #include "player_datum.h"
 #include "unit_object_type.h"
 

@@ -79,7 +79,7 @@ struct s_object_definition
 	real_bounds abs_scale;                              /* 0x88 */
 	short hud_text_message_index;                       /* 0x90 */
 	byte pad_92[2];
-	s_tag_array attachments;                            /* 0x94, 0x18-byte elements */
+	s_tag_array attachments;                            /* 0x94, s_attachment_definition */
 	s_tag_array widgets;                                /* 0x9c, tag references */
 	s_tag_array old_functions;                          /* 0xa4, 0x50-byte elements */
 	s_tag_array tint_sets;                              /* 0xac, 0x10-byte elements */
@@ -265,6 +265,7 @@ CHECK_OFFSET(s_unit_definition, unit.melee_damage.tag_index, 0x168);
 CHECK_OFFSET(s_unit_definition, unit.boarding_melee.boarding_melee_damage.tag_index, 0x170);
 CHECK_OFFSET(s_unit_definition, unit.boarding_melee.landing_melee_damage.tag_index, 0x180);
 CHECK_OFFSET(s_unit_definition, unit.boarding_melee.flurry_melee_damage.tag_index, 0x188);
+CHECK_OFFSET(s_unit_definition, unit.new_hud_interfaces, 0x1a0);
 CHECK_OFFSET(s_unit_definition, unit.powered_seats.count, 0x1b8);
 CHECK_OFFSET(s_unit_definition, unit.powered_seats.address, 0x1bc);
 CHECK_OFFSET(s_unit_definition, unit.weapons.count, 0x1c0);

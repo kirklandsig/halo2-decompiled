@@ -221,8 +221,8 @@ void sound_effects_restore_defaults(void)
 		g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
 	if (g_sound_effects_image)
 	{
-		g_sound_effects_image->previous_changed = 0;
-		g_sound_effects_image->changed = 0;
+		g_sound_effects_image->used_last_frame = 0;
+		g_sound_effects_image->used_this_frame = 0;
 	}
 }
 
@@ -231,7 +231,7 @@ void sound_effects_restore_defaults(void)
 // @retail 0x191550
 void sound_effects_restore_unused(void)
 {
-	dword restore_mask = g_sound_effects_image->previous_changed & ~g_sound_effects_image->changed;
+	dword restore_mask = g_sound_effects_image->used_last_frame & ~g_sound_effects_image->used_this_frame;
 	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
 
 	if (restore_mask & (1 << _image_effect_front_left))
@@ -247,8 +247,8 @@ void sound_effects_restore_unused(void)
 		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
 			g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
 
-	g_sound_effects_image->previous_changed = g_sound_effects_image->changed;
-	g_sound_effects_image->changed = 0;
+	g_sound_effects_image->used_last_frame = g_sound_effects_image->used_this_frame;
+	g_sound_effects_image->used_this_frame = 0;
 }
 
 /* Loads the effects image into the sound processor again, after a reset of the processor or from a script.
@@ -293,9 +293,9 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 		crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
 		memset(effects->indices, 0xff, sizeof(effects->indices));
 		// Keep the signed 16-bit store to the current mask for the original compiler.
-		short *changed = (short *)&effects->changed;
-		*changed = 0;
-		effects->previous_changed = 0;
+		short *used_this_frame = (short *)&effects->used_this_frame;
+		*used_this_frame = 0;
+		effects->used_last_frame = 0;
 		g_sound_effects_image = effects;
 		location.dwI3DL2ReverbIndex = _image_effect_first_reverb;
 		location.dwCrosstalkIndex = _image_effect_crosstalk;

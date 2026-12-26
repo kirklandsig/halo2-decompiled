@@ -138,17 +138,6 @@ CHECK_OFFSET(s_session_search, task_index, 0x70);
 CHECK_OFFSET(s_session_search, results, 0x8c);
 CHECK_OFFSET(s_session_search, seen, 0xa0);
 
-// The party copies this session into its join destination.
-struct s_search_session
-{
-	long uses_local_key;
-	XNKID id;
-	XNKEY key;
-	XNADDR address;
-	long median_round_trip_time;    /* milliseconds */
-};
-CHECK_SIZE(s_search_session, 0x44);
-
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 #define CEILING(n, ceiling) ((n) > (ceiling) ? (ceiling) : (n))
 
@@ -840,7 +829,7 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 			if (session)
 			{
 				memset(session, 0, sizeof(*session));
-				session->uses_local_key = selected->details.description.uses_local_transport;
+				session->uses_local_addresses = selected->details.description.uses_local_transport;
 				session->id = *(XNKID const *)selected->details.description.session_id;
 				session->key = *(XNKEY const *)selected->details.description.session_key;
 				session->address = *(XNADDR const *)selected->details.description.host_address;
