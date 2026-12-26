@@ -157,7 +157,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 		message.sender_sequence = connection->local_sequence;
 		message.receiver_sequence = connection->remote_sequence;
 		message.reason = reason;
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_closed, sizeof(message), &message);
 	}
 	if (connection->callback)
@@ -294,7 +294,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 
 		message.flags = connection->flags;
 		message.sequence = connection->local_sequence;
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_request, sizeof(message), &message);
 		connection->handshake_next_time = network_time_now() + connection->config->retry_interval;
 	}
@@ -317,7 +317,7 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool first_
 	}
 	else
 	{
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_establish, sizeof(message), &message);
 	}
 }

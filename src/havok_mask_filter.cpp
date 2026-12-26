@@ -81,7 +81,7 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 
 // Four interface pointers precede field_18. The 32 masks end at offset 0x9c.
 // These checks cover storage layout only.
-CHECK_SIZE(s_havok_mask_filter_description, 0x84);
+CHECK_SIZE(s_havok_mask_filter_settings, 0x84);
 CHECK_SIZE(c_havok_collision_group_filter, 0x9c);
 CHECK_OFFSET(c_havok_collision_group_filter, field_18, 0x18);
 CHECK_OFFSET(c_havok_collision_group_filter, enabled, 0x1c);
@@ -141,7 +141,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *ra
 }
 
 // @retail 0x2dfb30
-c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filter_description const &settings)
+c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filter_settings const &settings)
 {
 	for (long i = 0; i < k_collision_group_count; i++)
 	{

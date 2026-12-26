@@ -194,14 +194,16 @@ byte online_passcode_from_button(byte button)
 /* Codes 0 to 59 count minutes. From one hour the steps are five minutes, then ten minutes from
    three hours. Code 126 covers ten hours or more. */
 #define ENCODE_MINUTES(result, minutes) \
-	if ((minutes) < 60) \
+	if ((minutes) < k_presence_five_minute_start) \
 		(result) = (byte)(minutes); \
-	else if ((minutes) < 180) \
-		(result) = (byte)(((minutes) - 60) / 5 + 60); \
-	else if ((minutes) < 600) \
-		(result) = (byte)(((minutes) - 180) / 10 + 84); \
+	else if ((minutes) < k_presence_ten_minute_threshold) \
+		(result) = (byte)(((minutes) - k_presence_five_minute_start) / k_presence_five_minute_step + \
+			k_presence_five_minute_start); \
+	else if ((minutes) < k_presence_maximum_minutes) \
+		(result) = (byte)(((minutes) - k_presence_ten_minute_threshold) / k_presence_ten_minute_step + \
+			k_presence_ten_minute_start); \
 	else \
-		(result) = 126
+		(result) = k_presence_time_saturated
 
 // Packs 32 bits for online_friend_get_presence_status. A positive state time takes precedence over session time.
 // If neither is positive, the time code is zero, which the reader displays as one minute in the state.

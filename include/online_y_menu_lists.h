@@ -10,18 +10,6 @@
 #include "online_y_menu.h"
 #include "layout_checks.h"
 
-/* Prefix of s_friend in friends_and_clan_lists.h. An account ID of zero marks the row
-   that asks for a gamertag to send a friend request. */
-#pragma pack(push, 4)
-struct s_friend_list_entry
-{
-	word salt;
-	short list_index; /* Position in the service results. */
-	unsigned __int64 xuid; /* Only the account ID of the full XUID. */
-};
-#pragma pack(pop)
-CHECK_OFFSET(s_friend_list_entry, xuid, 4);
-
 /* The recent players list stores each cached player in a record pool slot. */
 struct s_recent_player_datum
 {

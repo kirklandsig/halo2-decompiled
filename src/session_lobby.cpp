@@ -103,8 +103,7 @@ enum
 	k_session_player_slot_mask = 0xffff,
 	k_countdown_step_seconds = 1,
 	k_minimum_teams = 1,
-	k_system_link_mode_offset = _lobby_mode_system_link_custom_game - _lobby_mode_local_custom_game,
-	_friend_not_in_multiplayer = 0
+	k_system_link_mode_offset = _lobby_mode_system_link_custom_game - _lobby_mode_local_custom_game
 };
 
 // Messages on the joining screen and in the lobby.

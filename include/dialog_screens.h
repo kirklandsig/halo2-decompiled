@@ -127,6 +127,8 @@ enum e_dialog
 	_dialog_block_sender = 0xa4,
 	_dialog_send_complaint = 0xa5,
 	_dialog_change_clan_rank = 0xa6,
+	_dialog_no_clan_or_member = 0x5c,
+	_dialog_not_shown_after_send = 0x90,  /* The send callback suppresses this service error dialog. */
 	_dialog_clan_rank_too_low = 0x5d,
 
 	/* a controller that a player needs is not plugged in (controller_reconnect_dialog_update) */

@@ -112,7 +112,7 @@ void online_mutelist_get(long controller_index)
 	}
 }
 
-// Mutes a user and reads the list again; does nothing until the list has been read once.
+// Mutes a user only while the list is loaded. Each new read blocks changes until it supplies a count.
 // @retail 0x58c10
 void online_mutelist_add(long controller_index, const XUID *xuid)
 {
@@ -122,7 +122,7 @@ void online_mutelist_add(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
-// Takes a user off the mute list and reads the list again; does nothing until the list has been read once.
+// Unmutes a user only while the list is loaded. Each new read blocks changes until it supplies a count.
 // @retail 0x58c60
 void online_mutelist_remove(long controller_index, const XUID *xuid)
 {

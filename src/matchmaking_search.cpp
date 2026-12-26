@@ -16,10 +16,6 @@
 #include "online_session_search.h"
 #include "session_search_results.h"
 
-// Progress includes the current and last search steps, the number of sessions found and the total
-// number of public players in them.
-void session_search_get_progress(s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
-
 // Once the previous match closes, the host asks the first qualifying session to reserve places.
 // A timeout or a finished search with no selection sends the party back to the choice of hosting or
 // searching.

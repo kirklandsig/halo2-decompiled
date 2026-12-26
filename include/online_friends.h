@@ -39,11 +39,9 @@ struct s_online_friend
 };
 #pragma pack(pop)
 
-struct s_online_game_invite;
-
 /* The player menu decodes the friend's activity, lobby and game mode using online_player_status_texts.h.
    The time byte gives the upper end of an interval, from 1 to 600 minutes, for either the activity
-   or the session. The other duration stays zero. */
+   or the session. The other duration stays zero. The menu reads both as signed shorts in s_friend_elapsed_time. */
 struct s_friend_presence_status
 {
 	long state;
@@ -97,7 +95,7 @@ void __fastcall online_friends_answer_game_invite(
 /* Answers an invitation even from outside the friends list. Opens a wait screen if the task starts.
    Here _game_invite_answer_never blocks future invitations. */
 void __fastcall online_game_invite_answer(
-	DWORD controller_index, const s_online_game_invite *invite, long answer);
+	DWORD controller_index, const XONLINE_FRIEND *invite, long answer);
 
 /* Tests the title ID alone, even for an offline friend. */
 bool __fastcall online_friend_is_in_this_title(const XONLINE_FRIEND *friend_record);

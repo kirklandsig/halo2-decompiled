@@ -127,12 +127,6 @@ enum e_online_nat_type
 /* The size of the user state that comes with a notification state. */
 enum { k_online_notification_state_size = 4 };
 
-/* One hardware address in the list of consoles that use test files in online storage. */
-struct s_online_address
-{
-	byte bytes[sizeof(s_machine_address)];
-};
-
 /* One slot in g_online_tasks. The high half of the task index holds the slot salt. */
 struct s_online_operation_record
 {

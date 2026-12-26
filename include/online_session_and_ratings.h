@@ -26,12 +26,12 @@ struct s_session_id;
 /* When the party should advertise, copies a changed listing ID or clears it for an inactive listing. */
 void __fastcall session_listing_store_id(c_session_listing *listing);
 
-/* Asks Xbox Live for a new round ID. Returns false while disconnected or if the request fails. */
+/* Asks Xbox Live for the round_key used for registration. Returns false while disconnected or if the request fails. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
 
 /* Pass the two halves of game_round_id from online_round_begin. Returns an e_online_round_status,
    including the final outcome after the round ends, or _online_round_status_none for a different ID. */
-long __stdcall online_round_get_status(long round_id_low, long round_id_high);
+long __stdcall online_round_get_status(long game_round_id_low, long game_round_id_high);
 
 /* Ends any earlier round and starts registration. round_key is the match's Xbox Live round ID.
    game_round_id is the game's own ID, used to match its results and look up the round's status. */

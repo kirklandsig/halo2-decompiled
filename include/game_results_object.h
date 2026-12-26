@@ -77,7 +77,7 @@ struct s_game_results
 	bool uses_team_parties;                    /* a party forms a team of its own */
 	byte team_mode;                            /* the match itself uses teams */
 	byte unknown013c[0x140 - 0x13c];
-	long round_id_low;                         /* the two halves of the id of the online round */
+	long round_id_low;                         /* the game ID used to match results */
 	long round_id_high;
 	union
 	{

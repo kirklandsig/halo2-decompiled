@@ -249,7 +249,7 @@ void network_observer_send_message(s_network_observer *observer, long owner, lon
 				if (!network_observer_get_owner_address(observer, owner, (const XNADDR *)channel->remote_id, &address, &key_index, &id, &key))
 					return;
 			}
-			network_message_of_band_queue(observer->link, (long)&address, message_type, message_size, (void *)message);
+			network_message_out_of_band_queue(observer->link, (long)&address, message_type, message_size, (void *)message);
 		}
 		else if (connection->state > _link_connection_state_closed)
 		{
@@ -2947,7 +2947,7 @@ send_refusal:
 	// Echo the sequence so the sender can identify the refused attempt.
 	outcome.refusal.receiver_sequence = *(long const *)&request->sequence;
 	outcome.refusal.reason = refusal_reason;
-	network_message_of_band_queue(observer->link, (long)address, _network_message_type_connect_refuse,
+	network_message_out_of_band_queue(observer->link, (long)address, _network_message_type_connect_refuse,
 		sizeof(outcome), &outcome.refusal);
 }
 

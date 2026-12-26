@@ -20,6 +20,7 @@ public:
 	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
 };
 
+// The removal queue follows the additions in s_havok_island_pair_queue.
 struct s_havok_island_pending_removals
 {
 	char unknown0[0x8c];

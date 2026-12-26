@@ -428,7 +428,7 @@ struct s_player_properties
 {
 	wchar_t name[k_session_player_name_length];
 	long appearance[sizeof(s_player_appearance) / sizeof(long)];
-	byte group_title[k_clan_name_length * sizeof(wchar_t)]; /* wide clan name */
+	byte group_title[k_clan_name_length * sizeof(wchar_t)]; /* wide clan name, read as words in s_y_menu_record_view */
 	long clan_id[sizeof(XUID) / sizeof(long)]; /* zero without a clan */
 	char team;                      /* NONE if unassigned */
 	byte handicap;                  /* 0 to 3 */

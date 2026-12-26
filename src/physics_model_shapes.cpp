@@ -177,8 +177,8 @@ struct c_shape_pair : c_pair_shape
 // @retail 0x1eb4c0
 c_pair_shape::~c_pair_shape()
 {
-	havok_reference_remove(second);
-	havok_reference_remove(first);
+	havok_reference_remove(child);
+	havok_reference_remove(bounding_volume);
 }
 
 #include "havok_components.h"

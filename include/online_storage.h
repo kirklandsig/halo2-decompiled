@@ -29,7 +29,6 @@ enum e_online_storage_owner
 };
 
 struct _XUID;
-struct s_packed_clc;
 
 /* Reserves 40 KB through the shared memory stage, 1 KB for either online campaign stage and nothing
    for either offline campaign stage. */
@@ -75,6 +74,6 @@ void __stdcall online_result_upload_game_results(byte *results);
 /* Accepts packed campaign or multiplayer results. Compresses size_in_bytes into the upload buffer
    and copies the content type. Returns true once queued with a two-minute deadline. Returns false
    without a buffer, during another upload, while blocked or if compression fails. */
-bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type);
+bool __stdcall online_result_upload_start(byte const *data, long size_in_bytes, char const *content_type);
 
 #endif

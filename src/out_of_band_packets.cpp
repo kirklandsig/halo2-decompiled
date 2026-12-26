@@ -31,7 +31,7 @@ enum
 /* Ends a written stream and sets its size in bytes, rounded up to the stream's alignment. */
 static inline void stream_finish_writing(s_bitstream *stream)
 {
-	long size_in_bytes = (stream->bit_position + 7) / 8;
+	long size_in_bytes = (stream->bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	stream->size_in_bytes = size_in_bytes;
 	long remainder = size_in_bytes % stream->byte_alignment;
 	if (remainder != 0)
@@ -95,7 +95,7 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 // Changing addresses flushes the packet. If the new message crowds out the final zero bit,
 // send the earlier messages and retry. A message too large for an empty packet leaves it pending.
 // @retail 0x7b140
-bool __stdcall network_message_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
+bool __stdcall network_message_out_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
 {
 	s_network_message_gateway *gateway = (s_network_message_gateway *)gateway_object;
 	const s_network_address_and_port *address = (const s_network_address_and_port *)destination;
@@ -127,7 +127,7 @@ bool __stdcall network_message_of_band_queue(void *gateway_object, long destinat
 		network_message_write_header(&gateway->outgoing_packet, type, size);
 		codecs->m_types[type].encode(&gateway->outgoing_packet, size, message);
 		s_bitstream *stream = &gateway->outgoing_packet;
-		if (stream->bit_position + 1 <= stream->size_in_bytes << 3)
+		if (stream->bit_position + 1 <= stream->size_in_bytes << k_bits_per_byte_shift)
 		{
 			stream->checkpoint_count--;
 			result = true;

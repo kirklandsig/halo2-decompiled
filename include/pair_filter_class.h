@@ -7,7 +7,7 @@
 #include "havok_object_base.h"
 #include "havok_components.h"
 #include "physics_allocator.h"
-#include "havok_mask_filter_description.h"
+#include "havok_mask_filter_callbacks.h"
 
 enum
 {
@@ -96,7 +96,7 @@ public:
 
 	/* Start with all pairs enabled, or copy the masks from the description. */
 	c_havok_collision_group_filter();
-	c_havok_collision_group_filter(s_havok_mask_filter_description const &settings);
+	c_havok_collision_group_filter(s_havok_mask_filter_settings const &settings);
 	static void *operator new(unsigned int size)
 	{
 		c_havok_collision_group_filter *object =

@@ -158,8 +158,10 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 						if (list.count <= k_name_list_capacity)
 						{
 							short choice_count = (short)list.count;
-							g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
-							short index = (short)(((g_random_seeds->seed >> 16) * choice_count) >> 16);
+							g_random_seeds->seed = g_random_seeds->seed * (int)k_random_multiplier +
+								(int)k_random_increment;
+							short index = (short)(((g_random_seeds->seed >> (int)k_random_result_shift) * choice_count) >>
+								(int)k_random_result_shift);
 							name_buffer_set(output, list.names[index].name);
 							result = true;
 						}

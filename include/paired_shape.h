@@ -16,21 +16,22 @@ class c_havok_pair_ray_target;
 void __cdecl havok_shape_block_free(void *block);
 
 /* The pair releases one reference to each shape on destruction. The description constructor adds
-   both references. The two-pointer constructor takes over the caller's references. */
+   both references. The two-pointer constructor takes over the caller's references.
+   Collision agents use s_havok_bounding_volume_shape to read the two pointers without the interfaces. */
 struct c_pair_shape : c_shape_query_base
 {
 	typedef c_shape_query_base c_havok_shape_base;
-	c_havok_reference_counted *first;
+	c_havok_reference_counted *bounding_volume;
 	union
 	{
-		c_havok_reference_counted *second;
+		c_havok_reference_counted *child;
 		c_havok_pair_ray_target *target;
 	};
 
 	/* Restore a shape in tag storage without overwriting its two child pointers. */
 	c_pair_shape() : c_shape_query_base(tag_storage()) {}
 	c_pair_shape(c_havok_reference_counted *bounds_shape, c_havok_reference_counted *ray_shape)
-		: c_shape_query_base(tag_storage()), first(bounds_shape), second(ray_shape) {}
+		: c_shape_query_base(tag_storage()), bounding_volume(bounds_shape), child(ray_shape) {}
 	c_pair_shape(s_havok_paired_shape_info const &info);
 	virtual ~c_pair_shape();
 
@@ -46,8 +47,8 @@ struct c_pair_shape : c_shape_query_base
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 
-CHECK_OFFSET(c_pair_shape, first, 0xc);
-CHECK_OFFSET(c_pair_shape, second, 0x10);
+CHECK_OFFSET(c_pair_shape, bounding_volume, 0xc);
+CHECK_OFFSET(c_pair_shape, child, 0x10);
 CHECK_SIZE(c_pair_shape, 0x14);
 
 #endif

@@ -40,7 +40,6 @@
 // These dialogs are specific to the selected player menu.
 enum
 {
-	_dialog_no_clan_or_member = 0x5c,      /* the user is in no clan, or nobody is selected */
 	_dialog_not_a_clan_member = 0x6e,
 	_dialog_joining_unavailable = 0xbf
 };
@@ -161,7 +160,7 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 			*(unsigned __int64 *)&friend_record.sessionID = session_id;
 			selection.friend_record = friend_record;
 			selection.type = _target_player_friend;
-			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+			online_game_invite_answer(controller_index, &selection.friend_record,
 				_game_invite_answer_no);
 		}
 		break;
@@ -172,7 +171,7 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 			*(unsigned __int64 *)&selection.friend_record.sessionID = session_id;
 			selection.friend_record.dwTitleID = invite->title_id;
 			selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
-			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+			online_game_invite_answer(controller_index, &selection.friend_record,
 				_game_invite_answer_no);
 		}
 		else
@@ -547,7 +546,7 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 		selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
 		// Skip the existing-friend path below once the selection has been converted.
 		message = NULL;
-		online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+		online_game_invite_answer(controller_index, &selection.friend_record,
 			_game_invite_answer_yes);
 		selection.friend_record.dwFriendState = XONLINE_FRIENDSTATE_FLAG_ONLINE;
 		window_manager_set_target_player((s_target_player_selection *)&selection, _target_player_clan_forget);

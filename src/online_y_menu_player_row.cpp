@@ -36,15 +36,6 @@
 #include "widget_item_range.h"
 #include "ui_widgets.h"
 
-enum { k_row_text_length = 256 };
-
-/* s_online_message_entry::flags: the messages that belong to the other list. */
-enum
-{
-	_message_flag_friend_request_bit = 10,
-	_message_flag_clan_invite_bit = 12
-};
-
 /* Returns the party player index or NONE. A party that has begun leaving counts as inactive. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *active)
 {
@@ -75,7 +66,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	}
 	struct s_string_buffer
 	{
-		word text[k_row_text_length];
+		word text[k_ui_text_capacity];
 		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 	};
 	c_ui_widget *name = item->find_child(_ui_widget_label, _row_label_name, false);
@@ -127,7 +118,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	else
 	{
 		dword flags = datum->status_flags;
-		dword identity[28];
+		dword identity[sizeof(XONLINE_USER) / sizeof(dword)];
 		player_slot_get_online_user(list->get_controller_index(), identity);
 		XUID const *xuid = &datum->xuid;
 		self = xuid_equal(xuid, (XUID *)identity, false);
@@ -223,13 +214,13 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		else if (online)
 		{
 			/* An online player: what the player does in this game, or the last title. */
-			word title[k_row_text_length];
+			word title[k_ui_text_capacity];
 			s_string_buffer suffix;
 			title[0] = 0;
 			suffix.text[0] = 0;
 			XONLINE_FRIEND friend_;
 			friend_get_online_friend(datum, &friend_);
-			online_friend_get_title_name(&friend_, (wchar_t *)title, k_row_text_length);
+			online_friend_get_title_name(&friend_, (wchar_t *)title, k_ui_text_capacity);
 			s_friend_presence_status presence;
 			bool known = online_friend_get_presence_status(&friend_, &presence);
 			if (online_title_is_this_title(friend_.dwTitleID) && known)
@@ -259,26 +250,26 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 						{
 						case _friend_lobby_invite_only:
 							suffix.load((c_widget *)list->get_screen(), _player_text_invite_only);
-							unicode_string_append(message.text, suffix.text, k_row_text_length);
-							message.text[k_row_text_length - 1] = 0;
+							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+							message.text[k_ui_text_capacity - 1] = 0;
 							break;
 						case _friend_lobby_closed:
 							suffix.load((c_widget *)list->get_screen(), _player_text_closed);
-							unicode_string_append(message.text, suffix.text, k_row_text_length);
-							message.text[k_row_text_length - 1] = 0;
+							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+							message.text[k_ui_text_capacity - 1] = 0;
 							break;
 						default:
 							if (!can_join)
 							{
 								suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-								unicode_string_append(message.text, suffix.text, k_row_text_length);
-								message.text[k_row_text_length - 1] = 0;
+								unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+								message.text[k_ui_text_capacity - 1] = 0;
 							}
 							else
 							{
 								suffix.load((c_widget *)list->get_screen(), _player_text_joinable);
-								unicode_string_append(message.text, suffix.text, k_row_text_length);
-								message.text[k_row_text_length - 1] = 0;
+								unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+								message.text[k_ui_text_capacity - 1] = 0;
 							}
 							break;
 						}
@@ -287,16 +278,16 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 					{
 						message.load((c_widget *)list->get_screen(), _player_text_in_menus);
 						suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-						unicode_string_append(message.text, suffix.text, k_row_text_length);
-						message.text[k_row_text_length - 1] = 0;
+						unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+						message.text[k_ui_text_capacity - 1] = 0;
 					}
 				}
 				else if (presence.state == _friend_presence_in_campaign)
 				{
 					message.load((c_widget *)list->get_screen(), _player_text_in_campaign);
 					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 				}
 				else if (presence.multiplayer_mode == _friend_plays_without_hopper)
 				{
@@ -305,26 +296,26 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 					{
 					case _friend_lobby_invite_only:
 						suffix.load((c_widget *)list->get_screen(), _player_text_invite_only);
-						unicode_string_append(message.text, suffix.text, k_row_text_length);
-						message.text[k_row_text_length - 1] = 0;
+						unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+						message.text[k_ui_text_capacity - 1] = 0;
 						break;
 					case _friend_lobby_closed:
 						suffix.load((c_widget *)list->get_screen(), _player_text_closed);
-						unicode_string_append(message.text, suffix.text, k_row_text_length);
-						message.text[k_row_text_length - 1] = 0;
+						unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+						message.text[k_ui_text_capacity - 1] = 0;
 						break;
 					default:
 						if (can_join)
 						{
 							suffix.load((c_widget *)list->get_screen(), _player_text_joinable);
-							unicode_string_append(message.text, suffix.text, k_row_text_length);
-							message.text[k_row_text_length - 1] = 0;
+							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+							message.text[k_ui_text_capacity - 1] = 0;
 						}
 						else
 						{
 							suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-							unicode_string_append(message.text, suffix.text, k_row_text_length);
-							message.text[k_row_text_length - 1] = 0;
+							unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+							message.text[k_ui_text_capacity - 1] = 0;
 						}
 						break;
 					}
@@ -334,8 +325,8 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				{
 					message.load((c_widget *)list->get_screen(), _player_text_in_hopper_game);
 					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 				}
 				else
 				{
@@ -344,40 +335,40 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			}
 			else if (known && (long)unicode_string_length_bounded(title) > 0)
 			{
-				/* Not in this game now, but the service still knows what the player did in it. */
+				// As in the original, this branch is unreachable. Recognized presence requires this title.
 				suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
 				unicode_string_format(message.text, suffix.text, title);
 				switch (presence.state)
 				{
 				case _friend_presence_in_menus:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_1);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_2:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_2);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_3:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_3);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_unused_4:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_4);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_campaign:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_5);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				case _friend_presence_in_multiplayer:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_6);
-					unicode_string_append(message.text, suffix.text, k_row_text_length);
-					message.text[k_row_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 					break;
 				}
 			}

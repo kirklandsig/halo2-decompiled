@@ -363,22 +363,23 @@ bool c_match_listing::should_advertise()
 }
 
 /* Ratings read s_game_results_team_entry from the block starting at s_game_results::valid.
+   The team calculation needs only the teams in s_match_player_rating_collection.
    A signed standing lets the comparison recognize NONE. */
 struct s_match_rating_entry
 {
 	bool active;
-	signed char standing;                /* NONE comes after all others. */
+	signed char standing;                /* The snapshot stores 0xff for NONE, which ranks last. */
 	short score;
 	short matchmaking_level;             /* or NONE */
 	short unknown06;
 	long matchmaking_rating;             /* or NONE */
-	byte identity[12];              /* an XUID */
+	byte identity[12];                   /* an XUID */
 };
 
 struct s_match_rating_collection
 {
 	byte unknown00[0xdc4];
-	s_match_rating_entry entries[MAXIMUM_PLAYERS_PER_SESSION];
+	s_match_rating_entry teams[MAXIMUM_PLAYERS_PER_SESSION];
 };
 
 // Averages the points won or lost against other active teams with known skill levels.
@@ -387,7 +388,7 @@ struct s_match_rating_collection
 // @retail 0x74720
 long __stdcall matchmaking_rating_team_change(const s_match_rating_collection *collection, long selected)
 {
-	const s_match_rating_entry *current = &collection->entries[selected];
+	const s_match_rating_entry *current = &collection->teams[selected];
 	long rating;
 	long standing;
 	long level;
@@ -398,7 +399,7 @@ long __stdcall matchmaking_rating_team_change(const s_match_rating_collection *c
 	standing = current->standing;
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
-		const s_match_rating_entry *entry = &collection->entries[i];
+		const s_match_rating_entry *entry = &collection->teams[i];
 		if (i != selected)
 		{
 			long other_level = entry->matchmaking_level;
@@ -465,7 +466,8 @@ struct s_rating_counters_team
 	byte unknown0a[0x5a - 0xa];
 };
 
-/* The results again, with the players and the counters. */
+/* Like s_grs_source in packed_game_results.cpp, this starts at s_game_results::valid.
+   Ratings read signed standings and only three counters per player or team. */
 struct s_match_player_rating_collection
 {
 	byte unknown00[2];
@@ -475,7 +477,7 @@ struct s_match_player_rating_collection
 	byte unknown08[0x12b - 8];
 	bool team_mode;
 	byte unknown12c[0x130 - 0x12c];
-	long round_id_low;                   /* the id of the online round, in two halves */
+	long round_id_low;                   /* the game ID used to match results */
 	long round_id_high;
 	byte unknown138[0x384 - 0x138];
 	s_match_player_rating_entry players[MAXIMUM_PLAYERS_PER_SESSION];
@@ -484,6 +486,9 @@ struct s_match_player_rating_collection
 	byte unknown45e4[0x49e4 - 0x45e4];
 	s_rating_counters_team team_counters[MAXIMUM_PLAYERS_PER_SESSION];
 };
+
+CHECK_OFFSET(s_match_player_rating_collection, players, 0x384);
+CHECK_OFFSET(s_match_player_rating_collection, teams, offsetof(s_match_rating_collection, teams));
 
 /* Averages points against active non-guest opponents on other teams in the same hopper with known
    levels. Team games use the teams' standings. The change first keeps the rating in 0 through k_maximum_rating_points,
@@ -574,14 +579,14 @@ bool online_round_create_id(unsigned __int64 *created_id)
 
 // Gets the e_online_round_status of the online round of a game, whose id is given in two halves.
 // @retail 0x73b10
-long __stdcall online_round_get_status(long round_id_low, long round_id_high)
+long __stdcall online_round_get_status(long game_round_id_low, long game_round_id_high)
 {
 	// The original keeps this parameter on the stack; taking its address does that here. Both halves belong to the
 	// game ID supplied to online_round_begin.
-	const long *round_id_low_reference = &round_id_low;
+	const long *game_round_id_low_reference = &game_round_id_low;
 	long result = _online_round_status_none;
-	if (ONLINE_ROUND->results_round_id.low == *round_id_low_reference &&
-		ONLINE_ROUND->results_round_id.high == round_id_high)
+	if (ONLINE_ROUND->results_round_id.low == *game_round_id_low_reference &&
+		ONLINE_ROUND->results_round_id.high == game_round_id_high)
 	{
 		switch (ONLINE_ROUND->state)
 		{
@@ -728,8 +733,7 @@ void session_listing_update_delete(c_session_listing *listing)
 			network_clock_elapsed(listing->last_delete_time) >= k_listing_deletion_retry_interval))
 	{
 		bool unavailable;
-		listing->delete_task_index = online_match_session_delete((const s_search_session *)&listing->info,
-			&unavailable);
+		listing->delete_task_index = online_match_session_delete(&listing->info, &unavailable);
 		if (unavailable)
 		{
 			memset(&listing->info, 0, sizeof(listing->info));
@@ -1324,7 +1328,7 @@ long c_match_listing::write_probe_reply(long buffer_size, void *buffer)
 	stream.rollback_count = 0;
 	matchmaking_session_encode(&stream, &description);
 	if (stream.bit_position <= (stream.size_in_bytes << k_bits_per_byte_shift))
-		result = (stream.bit_position + 7) / k_stream_bits_per_byte;
+		result = (stream.bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	return result;
 }
 

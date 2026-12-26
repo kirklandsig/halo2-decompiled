@@ -7,7 +7,7 @@
 #include "havok_wrapper_agents.h"
 #include "havok_timer_marks.h"
 
-/* The wrapper shape supplies both the outer test volume and the actual collision shape. */
+/* Agents need only the two shape pointers of c_pair_shape in paired_shape.h. */
 struct s_havok_bounding_volume_shape
 {
 	char shape_base[0xc];

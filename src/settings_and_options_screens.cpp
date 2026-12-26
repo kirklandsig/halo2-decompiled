@@ -2162,8 +2162,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	{
 		byte buffer[0x20];
 		s_target_player_selection target;
-		unsigned __int64 clan_id;
-		dword unknown_tail;
+		XUID clan;
 	};
 #pragma pack(pop)
 	s_feedback_scratch scratch;
@@ -2173,8 +2172,8 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	this->mode = mode;
 	window_manager_get_target_player((s_target_player_selection *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
-	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, xuid, scratch.buffer, &scratch.clan_id) &&
-		scratch.clan_id)
+	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (const XUID *)xuid, scratch.buffer, &scratch.clan) &&
+		scratch.clan.qwUserID)
 	{
 		in_clan = true;
 	}

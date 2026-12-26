@@ -1884,7 +1884,7 @@ bool __stdcall network_session_handle_time_synchronize(const s_session_id *messa
 			{
 				s_network_message_time_synchronize reply = *message;
 				reply.type = _time_synchronize_reply;
-				network_message_of_band_queue(session->out_of_band_sender, (long)address,
+				network_message_out_of_band_queue(session->out_of_band_sender, (long)address,
 					_network_message_type_time_synchronize, sizeof(reply), &reply);
 				result = true;
 			}
@@ -2107,7 +2107,7 @@ void network_session_update_leaving_join(c_network_game_session *session)
 		message.session_id = *(s_session_id *)&session->session_id_low;
 		message.nonce[0] = cancellation->nonce[0];
 		message.nonce[1] = cancellation->nonce[1];
-		network_message_of_band_queue(session->out_of_band_sender, (long)&cancellation->host_address,
+		network_message_out_of_band_queue(session->out_of_band_sender, (long)&cancellation->host_address,
 			_network_message_type_join_abort, sizeof(message), &message);
 		cancellation->last_send_time = network_session_time_now();
 	}
@@ -3306,7 +3306,7 @@ void network_session_send_join_request(c_network_game_session *session)
 			message.version = k_session_query_version;
 			message.session_id = *(s_session_id *)&session->session_id_low;
 			message.request = joining->request;
-			network_message_of_band_queue(session->out_of_band_sender, (long)&joining->host_address,
+			network_message_out_of_band_queue(session->out_of_band_sender, (long)&joining->host_address,
 				_network_message_type_join_request, sizeof(message), &message);
 			joining->request_count++;
 			joining->request_time = network_session_time_now();
@@ -3492,7 +3492,7 @@ bool network_session_reply_join_request(c_network_game_session *session, long ad
 		message.session_id.low = session->session_id_low;
 		message.session_id.high = session->session_id_high;
 		message.reason = refusal_reason;
-		network_message_of_band_queue(session->out_of_band_sender, address,
+		network_message_out_of_band_queue(session->out_of_band_sender, address,
 			_network_message_type_join_refuse, sizeof(message), &message);
 	}
 	return result;

@@ -260,7 +260,7 @@ CHECK_OFFSET(s_pcn_source, playlist_access_level, offsetof(s_player_properties, 
 CHECK_SIZE(s_pgd_source, sizeof(s_game_results_player_view));
 CHECK_SIZE(s_ppr_source, sizeof(s_player_profile));
 CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, type_flags));
-CHECK_SIZE(s_packed_clc, 0x33b);
+CHECK_SIZE(s_packed_clc, (int)k_packed_level_result_size);
 
 /* The next two make empty records, as packed_con_write and packed_pap_write do without a source. */
 static inline void packed_con_clear(s_packed_con *packed)
@@ -601,9 +601,8 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 		{
 			packed->entries[i].damage_categories[j].category_flag =
 				source->entries[i].damage_categories[j].category_flag;
-			/* Passes 45 instead of k_results_category_statistics (7) to match the original's code. The source has
-			   seven shorts and the destination has sixteen, so each copy reads into the following data and overlaps
-			   the next category's output. */
+			/* As in the original, the game copies 45 shorts from a row of seven into space for sixteen.
+			   The last copy reads 38 shorts from the player pairs. */
 			packed_shorts_write(&packed->entries[i].damage_categories[j].count,
 				packed->entries[i].damage_categories[j].statistics,
 				source->entries[i].damage_categories[j].statistics, k_packed_damage_category_copy_count);
@@ -653,7 +652,8 @@ struct s_grs_mac_source
 	byte unknown0a;
 };
 
-// The upload starts at g_game_results.valid, after the recording state and event cursor.
+// Like s_match_player_rating_collection, the upload starts at g_game_results.valid.
+// The packer also needs the rules, events and machine addresses.
 struct s_grs_source
 {
 	byte valid;

@@ -10,7 +10,8 @@
 #include "real_math_types.h"
 #include "animation_graph_lookups.h"
 
-/* One node of an object pose, before conversion to a matrix. */
+/* Object poses use rigid_transform_scaled. Animation layers read the same node as
+   real_quaternion_transform in quaternion_and_segment_math.h. */
 struct rigid_transform_scaled
 {
 	quaternionf rotation;

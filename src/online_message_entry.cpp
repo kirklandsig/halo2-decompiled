@@ -6,14 +6,6 @@
 #include "online_message_entries.h"
 #include "online_message_entry.h"
 
-/* the sender's XUID, copied as one block */
-struct s_message_sender_xuid
-{
-	long low;
-	long high;
-	long flags;
-};
-
 // A missing message has an empty sender name.
 // @retail 0x8ebc0
 const char *online_message_get_sender(s_online_message_entry *entry)
@@ -33,7 +25,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 {
 	// Both records start with the sender ID and its flags. The gamertag moves beside them.
 	memset(entry, 0, sizeof(s_online_message_entry));
-	*(s_message_sender_xuid *)entry = *(s_message_sender_xuid *)source;
+	entry->sender = source->sender;
 	char *name = entry->name;
 	strncpy(name, source->name, sizeof(source->name));
 	name[sizeof(source->name) - 1] = 0;

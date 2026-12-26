@@ -4,6 +4,9 @@
 #ifndef ONLINE_SESSION_SEARCH_H
 #define ONLINE_SESSION_SEARCH_H
 
+#include <xtl.h>
+#include "layout_checks.h"
+
 /* What a search does (s_session_search::state). */
 enum e_session_search_state
 {
@@ -15,22 +18,35 @@ enum e_session_search_state
 };
 
 struct s_online_match_session_info;
-struct s_search_session;
 struct s_session_search;
 struct s_search_team_identity;
+
+/* The party copies this session into its join destination. */
+struct s_search_session
+{
+	long uses_local_addresses;
+	XNKID id;
+	XNKEY key;
+	XNADDR address;
+	long median_round_trip_time;    /* milliseconds */
+};
+CHECK_SIZE(s_search_session, 0x44);
 
 /* Returns true for the first result of a completed lookup while connected. Missing or unreadable
    properties stay zero. Returns false without changing result if no session is available. */
 bool __fastcall online_match_get_found_session(long task_index, s_online_match_session_info *result);
 
-/* The host passes an s_online_match_session_info cast to s_search_session const *. The function reads
-   the ID from the listing. Returns the deletion task or NONE. Sets unavailable to true only for an
+/* Deletes the host's listing by ID. Returns the deletion task or NONE. Sets unavailable only for an
    unknown session, so the host can discard the listing immediately. */
-long __fastcall online_match_session_delete(s_search_session const *session, bool *unavailable);
+long __fastcall online_match_session_delete(s_online_match_session_info const *session, bool *unavailable);
 
 /* During an active search, drops the first measured candidate matching the session ID in the host's
    reply. Saves its listing ID for later queries if the list of seen sessions has room. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
+
+/* Reports the current and last search steps, valid sessions and their public players. */
+void __fastcall session_search_get_progress(
+	s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
 
 /* Returns true for the first measured candidate meeting the minimum score. Waits for all candidates
    or, after the partial results delay, a quarter rounded down. A null session tests readiness only. */

@@ -242,11 +242,10 @@ void session_search_start_query(s_session_search *search)
 		search->start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-// The listing owner passes its s_online_match_session_info through the session parameter.
 // Returns the deletion task index or NONE. If the service does not know the
 // session, unavailable tells the caller to discard the listing immediately.
 // @retail 0x90020
-long online_match_session_delete(s_search_session const *session, bool *unavailable)
+long online_match_session_delete(s_online_match_session_info const *session, bool *unavailable)
 {
 	bool service_unavailable = false;
 	// The game checks for another deletion but starts this one regardless.
@@ -257,7 +256,7 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
-			HRESULT result = XOnlineMatchSessionDelete(((s_online_match_session_info const *)session)->session_id, NULL,
+			HRESULT result = XOnlineMatchSessionDelete(session->session_id, NULL,
 				(PXONLINETASK_HANDLE)&task->handle);
 			if (SUCCEEDED(result))
 			{
@@ -883,6 +882,7 @@ void __stdcall session_search_start_probes(s_session_search *search, long probe_
 		{
 			search->qos_handles[probe_kind] =
 				qos_lookup(probe_kind, target_count, g_network_configuration.search_probe_bandwidth, targets);
+			// As in the original, NONE passes this test even when the probe failed.
 			if (search->qos_handles[probe_kind])
 				search->qos_counts[probe_kind] = target_count;
 			else
@@ -902,6 +902,7 @@ void session_search_advance(s_session_search *search)
 		search->qos_handles[_search_probe_first_reply] == NONE && !session_search_select(search, 0))
 	{
 		bool has_widened = false;
+		// As in the original, a failed query can count the previous results again.
 		long found_count = search->result_count;
 		long total_count = SEARCH_LONG(search, total_result_count) + found_count;
 		SEARCH_LONG(search, total_result_count) = total_count;

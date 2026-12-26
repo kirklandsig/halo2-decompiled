@@ -25,8 +25,6 @@
 
 inline __declspec(noinline) long y_menu_recent_players_list_is_current(c_online_y_menu_screen *screen);
 
-enum { k_recent_player_name_length = 256 };
-
 /* Fills in a recent player's row, only while the tab shows. The session icon needs the player to be in the
    user's session. */
 // @retail 0x2b3a9d
@@ -43,9 +41,9 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 	if (datum_index != NONE)
 	{
 		/* Who the player is, and whether the player is in the user's session and can talk. */
-		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[datum_index & 0xffff];
+		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[datum_index & k_record_pool_index_mask];
 		byte zero[sizeof(XUID)] = { 0 };
-		word display_name[k_recent_player_name_length];
+		word display_name[k_ui_text_capacity];
 		display_name[0] = 0;
 		bool has_identifier = memcmp(&datum->player, zero, sizeof(zero)) != 0;
 		XUID const *xuid = (XUID const *)&datum->player;
@@ -59,8 +57,8 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		}
 		else
 		{
-			wcsncpy((wchar_t *)display_name, L"", k_recent_player_name_length - 1);
-			display_name[k_recent_player_name_length - 1] = 0;
+			wcsncpy((wchar_t *)display_name, L"", k_ui_text_capacity - 1);
+			display_name[k_ui_text_capacity - 1] = 0;
 		}
 		long player = in_session ? session_active_find_xuid(xuid) : NONE;
 		long local_player = voice_find_player(controller_index);

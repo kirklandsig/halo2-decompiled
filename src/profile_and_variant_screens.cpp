@@ -32,6 +32,7 @@
 #include "session_lobby.h"
 #include "online_presence.h"
 #include "online_messages.h"
+#include "online_message_entries.h"
 #include "online_player_actions.h"
 #include "player_slot_state.h"
 #include "user_interface_text_parser.h"
@@ -306,34 +307,23 @@ long c_variant_category_options_list::get_item_count()
 
 /* ---- the received messages ---- */
 
-/* a received message, laid out like s_online_message_entry in online_message_entries.h. The names of its fields are
-   there too. */
+/* The display screen reads the sender and time of an s_online_message_entry as XUID and FILETIME. */
 #pragma pack(push, 4)
 struct s_online_message_view
 {
 	XUID sender;
-	char name[0x10];
+	char name[k_online_message_gamertag_length];
 	union
 	{
 		dword flags;
-		struct
-		{
-			dword unknown_bits0 : 10;
-			dword is_friend_request : 1;
-			dword is_game_invite : 1;
-			dword is_clan_invite : 1;
-			dword is_type_5 : 1;
-			dword is_type_6 : 1;
-			dword is_type_7 : 1;
-			dword is_personal_message : 1;
-		} flag_bits;
+		s_online_message_flag_bits flag_bits;
 	};
 	dword message_id;
 	dword title_id;
 	union
 	{
-		/* The clan that a clan invitation is for: the context of the message. The four bytes behind it, which the game
-		   copies too, are not a part of it. */
+		/* Only the context holds the clan ID. Copying the XUID also copies the low four bytes
+		   of sent_time as flags, as in the original. */
 		XUID clan;
 		struct
 		{
@@ -348,8 +338,7 @@ struct s_online_message_view
 /* A voice mail lasts 15 seconds at most. The text of a message has room for more than its writer could enter. */
 enum
 {
-	k_message_text_capacity = 0x400,
-	k_voice_mail_format = 1
+	k_message_text_capacity = 0x400
 };
 
 /* Shows the messages of the selected player one after the other. menu_mode is the e_selected_player_source of the

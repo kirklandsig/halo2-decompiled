@@ -115,7 +115,7 @@ void network_message_reply_to_ping(const s_network_message_ping *request, c_sess
 	reply.identifier = request->identifier;
 	reply.timestamp = request->timestamp;
 	reply.state = k_pong_state;
-	network_message_of_band_queue(handler->gateway, address, _network_message_type_pong, sizeof(reply), &reply);
+	network_message_out_of_band_queue(handler->gateway, address, _network_message_type_pong, sizeof(reply), &reply);
 }
 
 // The echoed search ID lets the browser discard replies to earlier searches.
@@ -169,7 +169,7 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 					broadcast.address_length = k_ipv4_address_length;
 					broadcast.ipv4_address = NONE;
 					broadcast.port = k_message_gateway_port;
-					network_message_of_band_queue(gateway, (long)&broadcast, _network_message_type_broadcast_reply, sizeof(reply), &reply);
+					network_message_out_of_band_queue(gateway, (long)&broadcast, _network_message_type_broadcast_reply, sizeof(reply), &reply);
 				}
 			}
 		}
@@ -214,7 +214,7 @@ void network_message_handle_join_abort(c_session_message_dispatcher *handler, lo
 			reason = _join_refusal_cancel_failed;
 		s_network_message_join_refuse reply;
 		network_message_abort_reply_fill(&reply, message, reason);
-		network_message_of_band_queue(handler->gateway, address, _network_message_type_join_refuse, sizeof(reply), &reply);
+		network_message_out_of_band_queue(handler->gateway, address, _network_message_type_join_refuse, sizeof(reply), &reply);
 	}
 }
 
@@ -358,7 +358,7 @@ void c_session_message_dispatcher::handle_election(const s_session_id *message, 
 	reply.has_identity = has_identity;
 	if (has_identity)
 		reply.identity = identity;
-	network_message_of_band_queue(gateway, (long)address, _network_message_type_election_refuse, sizeof(reply), &reply);
+	network_message_out_of_band_queue(gateway, (long)address, _network_message_type_election_refuse, sizeof(reply), &reply);
 }
 
 // @retail 0x945d0

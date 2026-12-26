@@ -8,8 +8,7 @@
 
 enum
 {
-	k_longest_session_minutes = 0x7fff,
-	_friend_no_multiplayer_mode = 0
+	k_longest_session_minutes = 0x7fff
 };
 
 /* Publishes the presence "in a menu, without a session" for every signed-in user who is not a guest. */
@@ -35,7 +34,7 @@ void online_presence_clear(XONLINE_USER *users)
 				// The empty session ID goes with time code 253, which friends read as 600 session minutes.
 				source.session_minutes = k_longest_session_minutes;
 				source.lobby_privacy = _friend_lobby_none;
-				source.multiplayer_mode = _friend_no_multiplayer_mode;
+				source.multiplayer_mode = _friend_not_in_multiplayer;
 				online_presence_build(&presence, &source);
 				if (online_logon_connected())
 					XOnlineNotificationSetState(controller_index, 0, session_id, sizeof(presence), (BYTE *)&presence);

@@ -39,8 +39,7 @@ void qos_release(long handle);
 enum
 {
 	k_detail_row_count = 8,
-	k_first_detail_label = 2,
-	k_screen_text_length = 256
+	k_first_detail_label = 2
 };
 
 /* The screen looks a friend's session up again after this time, and moves the names of the players on by one
@@ -235,7 +234,7 @@ screen_load_proc c_y_menu_player_selected_screen::get_load_proc()
 	return result;
 }
 
-/* Gets the first controller of a set of user flags. The result is not set when no flag is. */
+/* The first controller bit selects the controller. With none set the result is uninitialized, as in the original. */
 static __forceinline long user_flags_get_controller(word user_flags)
 {
 	long controller_index;
@@ -394,8 +393,8 @@ void c_y_menu_player_selected_screen::update_join_text()
 	}
 }
 
-/* A presence update supplies at most one duration in minutes. */
-struct s_time_left
+/* The menu reads the two durations in s_friend_presence_status as signed minutes. */
+struct s_friend_elapsed_time
 {
 	byte unknown00[0xc];
 	short elapsed_minutes;
@@ -404,12 +403,12 @@ struct s_time_left
 
 /* Format a positive duration as hours and minutes. */
 // @retail 0x2b6db1
-bool y_menu_format_time_left(s_time_left *time, c_widget *screen, word *result_string)
+bool y_menu_format_elapsed_time(s_friend_elapsed_time *time, c_widget *screen, word *result_string)
 {
 	bool result = false;
 	struct s_string_buffer
 	{
-		word text[k_screen_text_length];
+		word text[k_ui_text_capacity];
 		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 	} format;
 	long hours;
@@ -439,13 +438,13 @@ bool y_menu_format_time_left(s_time_left *time, c_widget *screen, word *result_s
 // @retail 0x2b635f
 void y_menu_show_friend_title(XONLINE_FRIEND const *friend_, c_widget *screen)
 {
-	word message[k_screen_text_length], format[k_screen_text_length], title[k_screen_text_length];
+	word message[k_ui_text_capacity], format[k_ui_text_capacity], title[k_ui_text_capacity];
 	message[0] = 0;
 	format[0] = 0;
 	title[0] = 0;
 	dword flags = online_friend_get_flags(friend_);
 	c_ui_widget *text = ((c_ui_widget *)screen)->find_child(_ui_widget_label, k_first_detail_label, false);
-	online_friend_get_title_name(friend_, (wchar_t *)title, k_screen_text_length);
+	online_friend_get_title_name(friend_, (wchar_t *)title, k_ui_text_capacity);
 	if ((long)unicode_string_length_bounded(title) > 0)
 	{
 		if ((bool)((flags >> _friend_flag_playing_bit) & 1))
@@ -484,7 +483,7 @@ extern dword g_window_manager_time_ms;
 void c_y_menu_player_selected_screen::update_tree()
 {
 	c_y_menu_player_selected_screen *screen = this;
-	word formatted[k_screen_text_length];
+	word formatted[k_ui_text_capacity];
 	s_ui_string_buffer format;
 	word name[k_gamertag_capacity], group_name[k_gamertag_capacity];
 
@@ -501,8 +500,7 @@ void c_y_menu_player_selected_screen::update_tree()
 	ascii_string_to_unicode(window_manager_get_target_gamertag((s_target_player_selection *)&selection), name,
 		k_gamertag_capacity);
 	XUID group;
-	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (unsigned __int64 *)user, group_name,
-		&group.qwUserID) && group.qwUserID)
+	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, user, group_name, &group) && group.qwUserID)
 	{
 		format.load(_player_text_name_and_clan);
 		unicode_string_format(formatted, format.text, name, group_name);
@@ -570,6 +568,7 @@ void c_y_menu_player_selected_screen::update_tree()
 			(s_friend_presence_status *)&session);
 		if (online_title_is_this_title(friend_selection.friend_record.dwTitleID))
 			screen->update_friend_details(&friend_selection.friend_record, &session);
+		// As in the original, this branch is unreachable. Recognized presence requires this title.
 		else if (present)
 			screen->update_friend_status(&friend_selection.friend_record, &session);
 		else
@@ -594,7 +593,7 @@ struct s_friend_text
 		screen->screen_get_string(handle, text);
 	}
 
-	word text[k_screen_text_length];
+	word text[k_ui_text_capacity];
 };
 
 /* Fills the detail rows from the friend's presence alone: the title of the game, what the friend does in it
@@ -619,26 +618,26 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 			{
 			case _friend_lobby_invite_only:
 				suffix.load((c_widget *)this, _player_text_invite_only);
-				unicode_string_append(message.text, suffix.text, k_screen_text_length);
-				message.text[k_screen_text_length - 1] = 0;
+				unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+				message.text[k_ui_text_capacity - 1] = 0;
 				break;
 			case _friend_lobby_closed:
 				suffix.load((c_widget *)this, _player_text_closed);
-				unicode_string_append(message.text, suffix.text, k_screen_text_length);
-				message.text[k_screen_text_length - 1] = 0;
+				unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+				message.text[k_ui_text_capacity - 1] = 0;
 				break;
 			default:
 				if (joinable)
 				{
 					suffix.load((c_widget *)this, _player_text_joinable);
-					unicode_string_append(message.text, suffix.text, k_screen_text_length);
-					message.text[k_screen_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 				}
 				else
 				{
 					suffix.load((c_widget *)this, _player_text_not_joinable);
-					unicode_string_append(message.text, suffix.text, k_screen_text_length);
-					message.text[k_screen_text_length - 1] = 0;
+					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+					message.text[k_ui_text_capacity - 1] = 0;
 				}
 				break;
 			}
@@ -647,16 +646,16 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		{
 			message.load((c_widget *)this, _player_text_in_menus);
 			suffix.load((c_widget *)this, _player_text_not_joinable);
-			unicode_string_append(message.text, suffix.text, k_screen_text_length);
-			message.text[k_screen_text_length - 1] = 0;
+			unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+			message.text[k_ui_text_capacity - 1] = 0;
 		}
 	}
 	else if (session->state == _friend_presence_in_campaign)
 	{
 		message.load((c_widget *)this, _player_text_in_campaign);
 		suffix.load((c_widget *)this, _player_text_not_joinable);
-		unicode_string_append(message.text, suffix.text, k_screen_text_length);
-		message.text[k_screen_text_length - 1] = 0;
+		unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+		message.text[k_ui_text_capacity - 1] = 0;
 	}
 	else if (session->multiplayer_mode == _friend_plays_without_hopper)
 	{
@@ -665,26 +664,26 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		{
 		case _friend_lobby_invite_only:
 			suffix.load((c_widget *)this, _player_text_invite_only);
-			unicode_string_append(message.text, suffix.text, k_screen_text_length);
-			message.text[k_screen_text_length - 1] = 0;
+			unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+			message.text[k_ui_text_capacity - 1] = 0;
 			break;
 		case _friend_lobby_closed:
 			suffix.load((c_widget *)this, _player_text_closed);
-			unicode_string_append(message.text, suffix.text, k_screen_text_length);
-			message.text[k_screen_text_length - 1] = 0;
+			unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+			message.text[k_ui_text_capacity - 1] = 0;
 			break;
 		default:
 			if (joinable)
 			{
 				suffix.load((c_widget *)this, _player_text_joinable);
-				unicode_string_append(message.text, suffix.text, k_screen_text_length);
-				message.text[k_screen_text_length - 1] = 0;
+				unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+				message.text[k_ui_text_capacity - 1] = 0;
 			}
 			else
 			{
 				suffix.load((c_widget *)this, _player_text_not_joinable);
-				unicode_string_append(message.text, suffix.text, k_screen_text_length);
-				message.text[k_screen_text_length - 1] = 0;
+				unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+				message.text[k_ui_text_capacity - 1] = 0;
 			}
 			break;
 		}
@@ -694,8 +693,8 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	{
 		message.load((c_widget *)this, _player_text_in_hopper_game);
 		suffix.load((c_widget *)this, _player_text_not_joinable);
-		unicode_string_append(message.text, suffix.text, k_screen_text_length);
-		message.text[k_screen_text_length - 1] = 0;
+		unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
+		message.text[k_ui_text_capacity - 1] = 0;
 	}
 	else
 	{
@@ -708,7 +707,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		status->is_visible = true;
 		status->widget_get_text_buffer()->set_text(message.text);
 	}
-	if (time && y_menu_format_time_left((s_time_left *)session, (c_widget *)this, message.text))
+	if (time && y_menu_format_elapsed_time((s_friend_elapsed_time *)session, (c_widget *)this, message.text))
 	{
 		time->is_visible = true;
 		time->widget_get_text_buffer()->set_text(message.text);

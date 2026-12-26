@@ -228,7 +228,6 @@ struct s_havok_multisphere_description;
 struct s_havok_world_reference_source;
 struct c_pair_shape;
 typedef c_pair_shape s_havok_paired_shape;
-struct s_havok_mask_filter_description;
 class c_havok_placed_query_shape;
 struct s_havok_object_pointer_array;
 class c_havok_allocated_sphere_set;

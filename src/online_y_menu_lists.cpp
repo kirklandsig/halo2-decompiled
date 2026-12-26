@@ -128,11 +128,11 @@ void *c_y_menu_friends_list::get_items(long *count)
 // @retail 0x2b386f
 void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
-	s_friend_list_entry *entry = data ? (s_friend_list_entry *)record_pool_lookup(data, *datum_index) : 0;
+	s_friend *entry = data ? (s_friend *)record_pool_lookup(data, *datum_index) : 0;
 
 	if (entry)
 	{
-		if (entry->xuid == 0)
+		if (entry->xuid.qwUserID == 0)
 		{
 			window_manager_set_target_player(0, _target_player_clan_forget);
 			name[0] = 0;
@@ -146,7 +146,7 @@ void c_y_menu_friends_list::handle_item(s_controller_reference **controller, lon
 
 			parameters.unused0c = 0;
 			request.type = _target_player_friend;
-			friend_get_online_friend((s_friend const *)entry, &request.friend_record);
+			friend_get_online_friend(entry, &request.friend_record);
 			window_manager_set_target_player(&request, _target_player_clan_forget);
 			screen_parameters_initialize((s_screen_parameters *)&parameters, k_no_screen_open_flags, 0,
 				1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window,
@@ -167,7 +167,7 @@ void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 		if (entry)
 		{
 			bool is_add_friend_row = true;
-			if (((s_friend_list_entry *)entry)->xuid != 0)
+			if (entry->xuid.qwUserID != 0)
 			{
 				is_add_friend_row = false;
 			}
@@ -226,7 +226,7 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 void recent_player_get_name_request(s_recent_player const *player, s_player_name_request *request)
 {
 	memset(request, 0, sizeof(*request));
-	memcpy(request->id, player->xuid, sizeof(request->id));
+	memcpy(request->id, &player->identity, sizeof(request->id));
 	unicode_string_to_ascii(player->name, request->gamertag, XONLINE_GAMERTAG_SIZE);
 	request->gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
@@ -278,7 +278,7 @@ dword friend_get_flags(XUID const *xuid)
 		iterator.iterator.data = g_online_player_data.friends_list;
 		while (list_item_iterator_next(&iterator))
 		{
-			if (xuid_equal((XUID const *)&((s_friend_list_entry *)iterator.item)->xuid, xuid, false))
+			if (xuid_equal(&((s_friend *)iterator.item)->xuid, xuid, false))
 			{
 				XONLINE_FRIEND friend_info;
 				s_online_friend listed_friend;

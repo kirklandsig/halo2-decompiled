@@ -76,24 +76,24 @@ c_y_menu_tab_screen::c_y_menu_tab_screen(long channel, long window_slot, word us
 {
 }
 
-/* What the session knows of a user (s_player_properties). second_name is its group_title, the name of the user's clan. */
+/* The menu reads group_title in s_player_properties as wide text and highest_level as signed. */
 struct s_y_menu_record_view
 {
-	wchar_t gamertag[0x20];
+	wchar_t name[0x20];
 	dword appearance[4];
-	word second_name[0x10];
+	word group_title[0x10];
 	byte unknown70[0x7f - 0x70];
 	char highest_level;
 	byte unknown80[0x90 - 0x80];
 };
 CHECK_SIZE(s_y_menu_record_view, 0x90);
-CHECK_OFFSET(s_y_menu_record_view, second_name, 0x50);
+CHECK_OFFSET(s_y_menu_record_view, group_title, 0x50);
 
 struct s_player_profile;
 struct s_player_properties;
 struct s_player_clan_roster_entry;
 
-/* Shows the user's gamertag with the rank in the clan (on the clan members tab) or the clan's name, and two
+/* Shows the user's display name with the rank in the clan (on the clan members tab) or the clan's name, and two
    icons: whether the user appears online, and how the user hears voices. Unless voices come through the
    speakers, the second one shows only while the user can talk. */
 // @retail 0x2314ce
@@ -106,8 +106,8 @@ void c_y_menu_tab_screen::update_tree()
 	long profile_index;
 	s_y_menu_record_view record;
 	s_clan_membership membership;
-	word state[0x100];
-	word format[0x100];
+	word state[(int)k_ui_text_capacity];
+	word format[(int)k_ui_text_capacity];
 
 	c_ui_widget::update_tree();
 	voice_bitmap = find_child(_ui_widget_image, _tab_image_voice, false);
@@ -129,17 +129,17 @@ void c_y_menu_tab_screen::update_tree()
 		format[0] = 0;
 		clan_rank_get_name(membership.rank, state);
 		ui_definition_get_string(_player_text_name_and_clan_rank, format);
-		unicode_string_format(text.text, format, record.gamertag, state);
+		unicode_string_format(text.text, format, record.name, state);
 	}
-	else if (record.second_name[0])
+	else if (record.group_title[0])
 	{
 		format[0] = 0;
 		ui_definition_get_string(_player_text_name_and_clan, format);
-		unicode_string_format(text.text, format, record.gamertag, record.second_name);
+		unicode_string_format(text.text, format, record.name, record.group_title);
 	}
 	else
 	{
-		name_buffer_set((s_name_buffer *)text.text, record.gamertag);
+		name_buffer_set((s_name_buffer *)text.text, record.name);
 	}
 	item.flags |= k_widget_item_has_text_flag;
 	item.display_text = (long)text.text;
@@ -408,7 +408,7 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 	{
 		XUID const *xuid = 0;
 		if (messages)
-			xuid = (XUID const *)&messages->sender_xuid_low;
+			xuid = (XUID const *)&messages->sender.low;
 
 		if ((messages->flags & _online_message_plain_flag) && !friends_list_contains(xuid) &&
 			!clan_members_list_contains(xuid))

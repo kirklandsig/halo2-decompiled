@@ -20,6 +20,15 @@ enum e_online_message_type
 	_online_message_type_7
 };
 
+/* The low nine bits and the summary of the high byte precede the message type flags. */
+enum
+{
+	k_online_message_first_type_bit = 10,
+	_message_flag_friend_request_bit = k_online_message_first_type_bit,
+	_message_flag_game_invite_bit,
+	_message_flag_clan_invite_bit
+};
+
 /* The inbox preserves nine service bits, folds the high byte into one flag and adds a message type flag. */
 enum e_online_message_flag
 {
@@ -35,21 +44,16 @@ enum e_online_message_flag
 	_online_message_high_flags_flag = 0x200,   /* the service set any of its eight highest flags */
 
 	/* the type of the message */
-	_online_message_friend_request_flag = 0x400,
-	_online_message_game_invite_flag = 0x800,
-	_online_message_clan_invite_flag = 0x1000,
+	_online_message_friend_request_flag = 1 << _message_flag_friend_request_bit,
+	_online_message_game_invite_flag = 1 << _message_flag_game_invite_bit,
+	_online_message_clan_invite_flag = 1 << _message_flag_clan_invite_bit,
 	_online_message_type_5_flag = 0x2000,
 	_online_message_type_6_flag = 0x4000,
 	_online_message_type_7_flag = 0x8000,
 	_online_message_plain_flag = 0x10000      /* set only for _online_message_type_plain */
 };
 
-/* The low nine bits and the summary of the high byte precede the message type flags. */
-enum
-{
-	k_online_message_first_type_bit = 10,
-	k_online_message_gamertag_length = 16 /* Includes the terminating zero. */
-};
+enum { k_online_message_gamertag_length = 16 }; /* Includes the terminating zero. */
 
 /* The eight highest service flags. */
 #define k_online_message_service_high_flags 0xff000000
@@ -102,12 +106,18 @@ enum e_online_message_send_state
 
 enum { k_online_message_text_length = 256 };    /* with the zero at the end */
 
+/* the sender's XUID, copied as one block */
+struct s_message_sender_xuid
+{
+	long low;
+	long high;
+	long flags;
+};
+
 /* One result from the inbox query. The sender's ID and flags together form an XUID. */
 struct s_online_message_service_summary
 {
-	long sender_xuid_low;
-	long sender_xuid_high;
-	long sender_xuid_flags;
+	s_message_sender_xuid sender;
 	byte type;  /* an e_online_message_type */
 	byte unknownd[3];
 	long context_low; /* The context holds the clan ID for a clan invitation. */
@@ -127,24 +137,29 @@ struct s_online_message_service_summary
 	char name[k_online_message_gamertag_length];
 };
 
-/* The menus keep the sender's gamertag beside the XUID and test the message type in flags. */
+struct s_online_message_flag_bits
+{
+	dword service_flags : k_online_message_first_type_bit;
+	dword is_friend_request : 1;
+	dword is_game_invite : 1;
+	dword is_clan_invite : 1;
+	dword is_type_5 : 1;
+	dword is_type_6 : 1;
+	dword is_type_7 : 1;
+	dword is_personal_message : 1;
+};
+
+/* The inbox copies the context and timestamp in halves. The display screen's s_online_message_view
+   reads them as a clan ID and FILETIME and treats the message and title IDs as unsigned. */
 struct s_online_message_entry
 {
-	long sender_xuid_low;
-	long sender_xuid_high;
-	long sender_xuid_flags;
+	s_message_sender_xuid sender;
 	char name[k_online_message_gamertag_length];
 	/* e_online_message_flag */
 	union
 	{
 		dword flags;
-		struct
-		{
-			dword service_flags : k_online_message_first_type_bit;
-			dword is_friend_request : 1;
-			dword is_game_invite : 1;
-			dword is_clan_invite : 1;
-		} flag_bits;
+		s_online_message_flag_bits flag_bits;
 	};
 	long message_id;
 	long title_id;

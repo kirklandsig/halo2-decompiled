@@ -122,7 +122,7 @@ void system_link_search_update(void)
 			address.address_length = k_ipv4_address_length;
 			address.ipv4_address = NONE;	/* every machine */
 			address.port = k_message_gateway_port;
-			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address,
+			network_message_out_of_band_queue(g_network_link_globals.gateway, (long)&address,
 				_network_message_type_broadcast_search, sizeof(query), &query);
 			long now = search_time();
 			g_network_link_globals.system_link.last_query_time = now;
