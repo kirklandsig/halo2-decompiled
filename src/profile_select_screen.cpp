@@ -53,7 +53,7 @@ enum
 	_text_new_profile = 0x12000195,
 
 	k_saved_profile_limit = 0x1000,
-	/* the most rows that a list of profiles can show */
+	/* How many row indices refresh_cached_records sets aside. The two lists show four and six rows. */
 	k_profile_row_limit = 16
 };
 
@@ -233,8 +233,8 @@ void c_profile_selection_list_base::refresh_cached_records()
 	long count;
 	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	long capacity = count;
-	long indices[k_profile_row_limit];
-	array_fill_sixteen_longs(indices, NONE);
+	long pending_file_indices[k_profile_row_limit];
+	array_fill_sixteen_longs(pending_file_indices, NONE);
 
 	/* the profiles of the rows on show */
 	long i = 0;
@@ -245,29 +245,31 @@ void c_profile_selection_list_base::refresh_cached_records()
 		{
 			s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, datum_index);
 			if (datum)
-				indices[i] = datum->index;
+				pending_file_indices[i] = datum->index;
 		}
 	}
-	/* Free the entries of rows that are gone. The indices that are left have no entry. */
+
+	/* Cross off profiles already in the cache. Free the other entries, including the one being edited. */
 	for (i = 0; i < count; ++i)
 	{
 		long index = entries[i].index;
 		long j;
 		for (j = 0; j < k_profile_row_limit; ++j)
 		{
-			if (index == indices[j] && index != g_window_manager.profile_edit.profile_index)
+			if (index == pending_file_indices[j] && index != g_window_manager.profile_edit.profile_index)
 			{
-				indices[j] = NONE;
+				pending_file_indices[j] = NONE;
 				break;
 			}
 		}
 		if (j == k_profile_row_limit && index != NONE)
 			entries[i].index = NONE;
 	}
-	/* Read the profiles of the new rows. */
+
+	/* Fill the free entries from the files still on the list or from the current edit. */
 	for (i = 0; i < k_profile_row_limit; ++i)
 	{
-		long index = indices[i];
+		long index = pending_file_indices[i];
 		if (index != NONE)
 		{
 			long j;
@@ -397,7 +399,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 				}
 				else
 				{
-					/* sign in with the profile */
+					/* Remember the chosen profile before handing sign-in to the account picker or passcode screen. */
 					s_player_slot_profile *player_slot = player_slot_profile_get((*controller)->controller_index);
 					player_slot->initialize((*controller)->controller_index);
 					player_slot->set_profile_index(datum->index);
@@ -407,11 +409,11 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 					{
 						if (transport_is_started())
 						{
-							XONLINE_USER signed_in_user = {0};
-							if (online_find_automatic_signin_user((*controller)->controller_index, &signed_in_user,
+							XONLINE_USER matched_user = {0};
+							if (online_find_automatic_signin_user((*controller)->controller_index, &matched_user,
 								(char const *)settings.gamertag))
 							{
-								player_slot->user = signed_in_user;
+								player_slot->user = matched_user;
 							}
 							else
 							{
@@ -424,7 +426,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 								sign_in_parameters.load(&sign_in_parameters);
 								return;
 							}
-							if (online_user_requires_passcode(&signed_in_user))
+							if (online_user_requires_passcode(&matched_user))
 							{
 								s_screen_parameters sign_in_parameters;
 								sign_in_parameters.unused0c = 0;
@@ -516,7 +518,7 @@ void c_profile_select_screen::update_tree()
 	bool is_new_entry = profile_select_is_new_entry();
 	s_profile_list_cached_entry *entry = profile_select_get_current_entry();
 	dword player_appearance[4];
-	/* The colors, the model and the emblem. The original adds the offset by hand here. */
+	/* The 16-byte appearance starts at the first color and includes the model and emblem. */
 	memcpy(player_appearance, (byte *)entry + offsetof(s_profile_list_cached_entry, settings.colors),
 		sizeof(player_appearance));
 	s_widget_item layout;
@@ -622,7 +624,7 @@ void c_profile_select_screen::update_tree()
 	}
 level_text_done:
 
-	/* the difficulty of the last completed one */
+	/* The hardest difficulty on which the furthest map was completed, or normal without progress. */
 	text = (c_label_widget_base *)find_child(_ui_widget_label, 7, false);
 	if (text)
 	{

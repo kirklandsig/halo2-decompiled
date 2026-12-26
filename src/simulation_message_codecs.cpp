@@ -17,7 +17,7 @@ enum
 {
 	k_view_state_bits = 3,
 	k_view_state_count = _view_synchronized + 1,
-	k_player_key_bits = (long)sizeof(t_player_key) * 8,
+	k_player_key_bits = (long)sizeof(t_player_key) * k_stream_bits_per_byte,
 	k_chunk_offset_bits = 23,
 	k_chunk_size_bits = 13,
 	k_test_number_bits = 16,
@@ -43,7 +43,7 @@ struct s_player_acknowledge_message
 };
 CHECK_SIZE(s_player_acknowledge_message, 0xc8);
 
-// The client reports its last received tick alongside the actions of its local players.
+// The client acknowledges the last host tick it applied. Later ticks may still be in its queue.
 struct s_synchronous_actions_message
 {
 	long action_sequence;
@@ -195,7 +195,7 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	}
 }
 
-// Zero represents NONE for the last received update. A failed action stops decoding later players.
+// Zero represents NONE for the last applied update. A failed action stops decoding later players.
 // @retail 0xb2860
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -214,8 +214,8 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	return false;
 }
 
-// Compares only the local player masks and the action fields checked by player_action_copy_if_close.
-// Copy fields within tolerance up to the first mismatch.
+// Require matching controller masks. Copy the eight fields checked by player_action_copy_if_close
+// up to the first mismatching action. The sequence, acknowledgement and sync flag are ignored.
 // @retail 0xb2920
 bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_actions_message *source,
 	s_synchronous_actions_message *destination)
@@ -256,21 +256,21 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 	stream_write_checked(stream, message->offset, k_chunk_offset_bits);
 	stream_write_checked(stream, message->size, k_chunk_size_bits);
 	if (message->size > 0)
-		bitstream_write_buffer(stream, payload, message->size * 8);
+		bitstream_write_buffer(stream, payload, message->size * k_stream_bits_per_byte);
 }
 
 // Check that the payload fills the space after the offset and size.
 // @retail 0xb2a90
-bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long size, s_synchronous_gamestate_message *message)
+bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long message_size_bytes, s_synchronous_gamestate_message *message)
 {
 	byte *payload = message->payload;
 	message->offset = bitstream_read_number(stream, k_chunk_offset_bits);
 	message->size = bitstream_read_number(stream, k_chunk_size_bits);
 	bool valid = !stream_overflowed(stream) && message->offset >= 0 && message->size >= 0 &&
-		message->size <= k_maximum_message_size && size == message->size + k_gamestate_header_size;
+		message->size <= k_maximum_message_size && message_size_bytes == message->size + k_gamestate_header_size;
 	if (valid && message->size > 0)
 	{
-		bitstream_read_buffer(stream, payload, message->size * 8);
+		bitstream_read_buffer(stream, payload, message->size * k_stream_bits_per_byte);
 		if (stream_overflowed(stream))
 			valid = false;
 		else
@@ -331,7 +331,7 @@ bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_messag
 	return ok;
 }
 
-// Keep registration out of line in the original build.
+// Registration must stay out of line.
 __declspec(noinline) void network_message_types_register_test(c_network_message_type_table *collection);
 
 // @retail 0xb2de0

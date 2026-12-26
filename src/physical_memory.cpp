@@ -369,6 +369,8 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 					}
 					// Earlier starts have at least as many pages, so the spans that fit
 					// always come off the head of the ring.
+					// Earlier starts have at least as many pages, so the spans that fit
+					// always come off the head of the ring.
 					head = (head + 1) % k_candidate_ring_size;
 				}
 			}

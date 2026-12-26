@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-// A creature that takes over a biped can pass its leader's target to the new actor.
+// Updates swarm movement and loss counts, and handles creatures that take over dead bipeds.
 
 #include "ai_object_iterators.h"
 #include "globals.h"
@@ -62,8 +62,8 @@ void __stdcall swarm_update(long actor_index)
 	}
 }
 
-/* Revives the dead biped the creature rides and tries to give it an actor in the same squad.
-   The new actor joins the swarm leader's clump if present and then learns of its target if known. */
+/* Revives the biped and tries to give it an actor in the swarm leader's squad.
+   Only a leader with a clump passes on its target observation. Cleanup eligibility is independent. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {
@@ -79,31 +79,31 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 			{
 				short squad_index = NONE;
 				s_swarm_object *parent = parent_header->object;
-				s_swarm_leader *actor = NULL;
+				s_swarm_leader *leader = NULL;
 				if (creature->actor_index != NONE)
 				{
-					actor = swarm_leader_get(creature->actor_index);
-					squad_index = (short)actor->squad_index;
+					leader = swarm_leader_get(creature->actor_index);
+					squad_index = (short)leader->squad_index;
 				}
 
-				// The side the creature approached determines the revival animation.
+				// The body's upward-facing revival marker selects the animation variant.
 				if (TEST_FIELD_BIT(parent->body_depleted))
 				{
 					long created_actor_index = actor_initialize_parent(((s_swarm_object *)object)->team, parent_index,
 						creature->body_marker_side, (short)squad_index);
-					if (actor)
+					if (leader)
 					{
-						if (actor->clump_index != NONE && created_actor_index != NONE)
+						if (leader->clump_index != NONE && created_actor_index != NONE)
 						{
-							clump_enroll_member(actor->clump_index, created_actor_index);
-							if (actor->prop_ref_index != NONE)
+							clump_enroll_member(leader->clump_index, created_actor_index);
+							if (leader->prop_ref_index != NONE)
 							{
-								long prop_object_index = prop_ref_get(actor->prop_ref_index)->object_index;
+								long prop_object_index = prop_ref_get(leader->prop_ref_index)->object_index;
 								actor_update_object_knowledge(created_actor_index, prop_object_index, NONE, NONE,
-									creature->actor_index, actor->prop_ref_index);
+									creature->actor_index, leader->prop_ref_index);
 							}
 						}
-						if (actor->is_cleanup_eligible && created_actor_index != NONE)
+						if (leader->is_cleanup_eligible && created_actor_index != NONE)
 							swarm_leader_get(created_actor_index)->is_cleanup_eligible = true;
 					}
 

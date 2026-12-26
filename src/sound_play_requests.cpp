@@ -87,9 +87,8 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 	description->holder_index = NONE;
 	description->node_index = node_index == NONE ? (char)0 : (char)node_index;
 #if GAME_BUILD
-	/* sound_marker_is_equal compares every byte when deciding whether sounds can share a voice.
-	   These unused stack bytes stayed the same between calls on the console. The PC build clears
-	   them so identical markers still compare equal. */
+	/* sound_marker_is_equal compares the whole marker for voice sharing. Clear the padding
+	   and the gains here so unused bytes cannot make otherwise identical markers differ. */
 	description->unknown02[0] = description->unknown02[1] = 0;
 	description->left_gain = description->right_gain = 0;
 #endif
@@ -146,7 +145,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			(state.flags &= ~_sound_play_state_has_object_flag);
 		request->platform_playback != NONE ? (state.flags |= _sound_play_state_has_platform_playback_flag) :
 			(state.flags &= ~_sound_play_state_has_platform_playback_flag);
-		// This writes the padding after sound_flags too. Written this way to match the original's code.
+		// Keep the four-byte store. It also clears the two padding bytes after sound_flags.
 		*(long *)&state.sound_flags = sound_flags;
 		state.location = request->location;
 		state.object_index = request->object_index;
@@ -170,7 +169,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.source_data_size = 0;
 		}
 
-		// An incomplete choice leaves both indices to the sound system.
+		// variant points to two index bytes. If either is NONE, playback chooses both.
 		s_sound_permutation_choice const *variant = (s_sound_permutation_choice const *)request->variant;
 		if (variant && variant->permutation_index != NONE && variant->pitch_range_index != NONE)
 		{
@@ -180,7 +179,8 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
 		}
 
-		// Extend the timers only after playback starts.
+		// sound_play_with_effect can set forces_effect_audibility. Check the resulting location
+		// for ducking only if the sound started.
 		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
@@ -276,7 +276,7 @@ long sound_play_nonspatial(real scale, long tag_index)
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	// Written this way to match the original's code.
+	// Keep the volatile read of the tag index here.
 	long requested_tag_index = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.object_index = NONE;
@@ -302,7 +302,7 @@ long sound_play_queued_event(real scale, long tag_index)
 	request.location.gain = 0;
 	request.marker = NULL;
 	request.variant = NULL;
-	// Written this way to match the original's code.
+	// Keep the volatile read of the tag index here.
 	long requested_tag_index = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.object_index = NONE;
@@ -340,7 +340,7 @@ long sound_play_from_object(long object_index, long tag_index, long spatializati
 {
 	s_sound_request request;
 
-	// Keep both flag clears around the spatialization call for the original compiler.
+	// Keep both flag clears. The adjusted mode also becomes the requested mode for later source updates.
 	request.location.flags = 0;
 	char local_spatialization = (char)spatialization;
 	sound_adjust_local_player_spatialization(object_index, &local_spatialization, NULL);
@@ -524,8 +524,8 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 		&marker.node_matrix.position, &marker.node_matrix.forward);
 }
 
-// Plays a sound where a marker of an object is now; it does not follow the marker. Of play only the sound
-// and the scale are used.
+// Samples the marker once. sound_play_relative_to_camera uses that position in the world or
+// to choose stereo gains for the local player. Only the tag and scale come from play.
 // @retail 0x189210
 long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name)
 {
@@ -547,7 +547,7 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
    views, skip the local player's own shots. */
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
-	s_location const *location, point3f const *origin, vector3f const *direction)
+	s_location const *location, point3f const *origin, vector3f const *displacement)
 {
 	bool requested = false;
 	{
@@ -581,17 +581,17 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 		to_camera.i = camera->position.x - origin->x;
 		to_camera.j = camera->position.y - origin->y;
 		to_camera.k = camera->position.z - origin->z;
-		length_squared = (direction->j * direction->j + direction->k * direction->k + direction->i * direction->i);
+		length_squared = (displacement->j * displacement->j + displacement->k * displacement->k + displacement->i * displacement->i);
 		if (length_squared != 0.0f)
 		{
-			real dot_product = direction->k * to_camera.k;
-			dot_product += direction->i * to_camera.i;
-			dot_product += direction->j * to_camera.j;
+			real dot_product = displacement->k * to_camera.k;
+			dot_product += displacement->i * to_camera.i;
+			dot_product += displacement->j * to_camera.j;
 			real path_fraction = dot_product / length_squared;
 
-			projection.i = direction->i * path_fraction;
-			projection.j = direction->j * path_fraction;
-			projection.k = direction->k * path_fraction;
+			projection.i = displacement->i * path_fraction;
+			projection.j = displacement->j * path_fraction;
+			projection.k = displacement->k * path_fraction;
 			perpendicular.i = to_camera.i - projection.i;
 			perpendicular.j = to_camera.j - projection.j;
 			perpendicular.k = to_camera.k - projection.k;
@@ -605,9 +605,9 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 		}
 
 		// Test the half-open segment so a flyby on a tick boundary plays just once.
-		real along = (direction->k * projection.k + direction->j * projection.j + direction->i * projection.i);
+		real along = (displacement->k * projection.k + displacement->j * projection.j + displacement->i * projection.i);
 		if (along >= 0.0f &&
-			(direction->j * direction->j + direction->k * direction->k + direction->i * direction->i) > along)
+			(displacement->j * displacement->j + displacement->k * displacement->k + displacement->i * displacement->i) > along)
 		{
 			real distance_squared = (perpendicular.k * perpendicular.k +
 				perpendicular.j * perpendicular.j + perpendicular.i * perpendicular.i);
@@ -615,8 +615,8 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 			if (maximum_distance * maximum_distance > distance_squared)
 			{
 				s_sound_position position;
-				vector3f forward = *direction;
-				// Written this way to match the original's code.
+				vector3f forward = *displacement;
+				// perpendicular points from the flight path to the camera. Negate the length to go back toward the path.
 				long double distance = -sqrt((double)distance_squared);
 
 				// The unnormalized offset puts the sound at the square of the actual distance.

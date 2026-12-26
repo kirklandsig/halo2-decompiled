@@ -84,7 +84,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 		byte spatialization = sound->spatialization;
 		if (spatialization == _sound_spatialization_in_world)
 		{
-			result = spatialization;	/* In-world is nonzero. Keep this assignment to match the original's code. */
+			result = spatialization;	/* In-world is nonzero. Assume unreachable until the cluster test succeeds. */
 			s_local_camera *camera = local_camera_get(listener_index);
 			short cluster_index = sound->cluster_index;
 			if (cluster_index != NONE)
@@ -202,9 +202,9 @@ struct s_effect_overrides
 	dword component_mask;
 };
 
-/* Builds parameters for one speaker or all speakers (NONE). Time is a fraction of a cycle and
-   positional gain includes the speaker gain. Effect memory uses integers or 24-bit fixed point.
-   Whole-effect blocks start with the type of the effect and preserve floating-point values. */
+/* Builds parameters for one speaker or all speakers (NONE). Each curve converts seconds to a fraction
+   of its own period. A single speaker also scales positional gain by its directional gain.
+   Partial writes encode reals in 24-bit fixed point. Whole effects keep reals and start with a type. */
 // @retail 0x2222c0
 void sound_effect_build_component_block(s_effect_component const *component, s_effect_component_overrides const *overrides,
 	s_effect_inputs const *inputs, long speaker, s_effect_data_block *block)
@@ -611,15 +611,16 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 
 		if (playback_sound_effect_valid(effect))
 		{
-			sound_effect_build_dsp_buffer(effect->overrides, sound_effect_tag_get_components(effect->definition_tag_index), inputs,
-				buffer->data, &buffer->size);
+			sound_effect_build_dsp_buffer(effect->overrides,
+				sound_effect_tag_get_components(effect->definition_tag_index), inputs, buffer->data, &buffer->size);
 		}
 	}
 }
 
 // Sound through walls, portals and doors
 
-// Measure from the source to the portal nearest the listener and copy the source cluster's door gain.
+// Choose the portal whose center is nearest the listener, then measure from the source to its disk.
+// The door gain comes from the source cluster.
 // Without a portal, return full distance attenuation and zero door occlusion.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,
@@ -714,9 +715,11 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 					if (blocked_fraction > 0.0f)
 					{
 						test->has_hit = true;
-						sound_obstruction_hit_point(&camera->position, &ray, forward_result.fraction, &test->forward_hit_point);
+						sound_obstruction_hit_point(&camera->position, &ray, forward_result.fraction,
+							&test->forward_hit_point);
 						test->forward_hit_fraction = forward_result.fraction;
-						sound_obstruction_hit_point(&test->position, &reverse_ray, reverse_result.fraction, &test->reverse_hit_point);
+						sound_obstruction_hit_point(&test->position, &reverse_ray, reverse_result.fraction,
+							&test->reverse_hit_point);
 						test->reverse_hit_fraction = reverse_result.fraction;
 					}
 				}
@@ -809,7 +812,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 					{
 						real door_occlusion = sound_portal_get_obstruction(machine_index);
 						dword side_masks[k_door_side_count][k_maximum_clusters / k_sound_mask_bits_per_word];
-						// The compiler constructs both masks with an empty constructor. The next call fills them.
+						// Keep the empty construction. sound_door_get_cluster_masks fills both sides.
 						vector_constructor_iterator(side_masks, sizeof(side_masks[0]), k_door_side_count,
 							havok_noop_constructor);
 						sound_door_get_cluster_masks(bsp, side_masks[0], door_index, side_masks[1]);

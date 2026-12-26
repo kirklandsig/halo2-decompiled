@@ -45,7 +45,8 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 	return size;
 }
 
-// Round down to whole blocks. The console restart call supplies format first and channel type second.
+// Convert seconds to bytes, rounding down to a whole number of blocks per channel.
+// The console restart call supplies format first and channel type second.
 // The port passes them in the order these tables use.
 // @retail 0x218b00
 long sound_format_duration_to_bytes(long channel_type, long format, long sample_rate_index, real duration)
@@ -73,7 +74,8 @@ struct s_sound_playback_pitch_bounds
 	short pitch_upper;
 };
 
-/* Uses both lower pitch bounds to find the longest playback time in milliseconds. */
+/* Add the smaller endpoint of each pitch interval, even when the endpoints are reversed.
+   This gives the slowest playback rate relative to the natural pitch and the longest time in milliseconds. */
 // @retail 0x218b80
 real sound_permutation_duration(s_sound_definition const *definition,
 	s_sound_pitch_range const *permutation_set, long byte_count)
@@ -152,8 +154,7 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real pitch
 // @retail 0x218f50
 short sound_definition_choose_pitch_range(s_sound_definition *playback_definition, short previous, real pitch)
 {
-	// Written this way to match the original's code.
-	// The compiler reads the whole argument slot and uses only its low half.
+	// Keep the full argument-slot read. Only the low half holds the previous range index.
 	long previous_index = *(long const *)&previous;
 	s_sound_definition *definition = playback_definition;
 	long count = definition->pitch_range_count;
@@ -171,7 +172,8 @@ short sound_definition_choose_pitch_range(s_sound_definition *playback_definitio
 		}
 	}
 
-	// Prefer the first playable range. Keep the nearest fallback while searching.
+	// Return the first match against the playback bounds. Otherwise choose the smallest signed
+	// distance computed from the natural bounds, keeping the first range on a tie.
 	real best_distance = 3.40282347e+38f;	/* the largest float */
 	for (long index = 0; (short)index < count; index++)
 	{

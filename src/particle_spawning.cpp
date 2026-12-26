@@ -194,6 +194,9 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 
 		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
 		// All births in this step take the same system age, regardless of step_fraction.
+
+		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
+		// All births in this step take the same system age, regardless of step_fraction.
 		blend_sample.system_age = emitting_system->normalized_age;
 		added_particle->system_age_at_birth = blend_sample.system_age;
 

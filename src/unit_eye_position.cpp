@@ -82,7 +82,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	long havok_component_index;
 
 	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
-	// Keep the pointer on the stack for the original compiler.
+	// Keep the root object pointer on the stack.
 	s_unit_eye_object *const *root_reference = &root_object;
 	havok_component_index = (*root_reference)->havok_component_index;
 	if (havok_component_index != NONE)
@@ -105,13 +105,14 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // A living biped without a parent uses its eyes. Other units without parents use a seat or head
-// marker. A unit with a parent starts at the parent's center of mass and may use a seat camera marker.
+// marker. A seated unit can use a camera marker on its parent. A missing marker in any of these
+// lookups gives the first node's position.
 // @retail 0xcafc0
 void unit_get_eye_position(long unit_index, point3f *position)
 {
 	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_object_headers->data;
 	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
-	// Keep both object lookups so the compiler reads the tag before the branch.
+	// Keep the separate object lookup for the tag read before the branch.
 	s_unit_definition *definition =
 		EYE_DEFINITION(s_unit_definition, objects[unit_index & 0xffff].object->definition_index);
 
@@ -119,7 +120,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 	{
 		s_biped_definition *unit_tag = EYE_DEFINITION(s_biped_definition, unit->definition_index);
 		real crouch;
-		point3f origin;
+		point3f desired_eye;
 		vector3f aim_or_backstep;
 		vector3f offset;
 		s_collision_test_result collision;
@@ -133,21 +134,21 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		_ReadWriteBarrier();
 
 		// Pitch shifts the desired eye away from the point directly above the feet.
-		origin = *position;
+		desired_eye = *position;
 		collision.surface_type_index = NONE;
 		aim_or_backstep = unit->aim_direction;
 		{
 			vector3f up;
 
 			vector3f_get_up_for_forward(&aim_or_backstep, &up);
-			biped_camera_apply_pitch_offset(unit_index, &origin, &aim_or_backstep, &up);
+			biped_camera_apply_pitch_offset(unit_index, &desired_eye, &aim_or_backstep, &up);
 		}
 
 		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
 		   origin. Keep the eye at least 0.05 units short of any obstruction along that line. */
-		offset.i = origin.x - position->x;
-		offset.j = origin.y - position->y;
-		offset.k = origin.z - position->z;
+		offset.i = desired_eye.x - position->x;
+		offset.j = desired_eye.y - position->y;
+		offset.k = desired_eye.z - position->z;
 		if (vector3f_normalize_get_length(&offset) > g_math_real_zero)
 		{
 			point3f trace_start;
@@ -168,12 +169,12 @@ void unit_get_eye_position(long unit_index, point3f *position)
 			}
 			if (collision_trace_line(k_collision_eye_position_mask, &trace_start, &offset, NONE, NONE, &collision))
 			{
-				vector3f to_origin;
+				vector3f to_desired_eye;
 				vector3f to_collision;
 
 				vector3d_from_points3d(&trace_start, &collision.point, &to_collision);
-				vector3d_from_points3d(&trace_start, &origin, &to_origin);
-				if (dot3f(&to_collision, &offset) < dot3f(&to_origin, &offset) + k_eye_wall_clearance)
+				vector3d_from_points3d(&trace_start, &desired_eye, &to_desired_eye);
+				if (dot3f(&to_collision, &offset) < dot3f(&to_desired_eye, &offset) + k_eye_wall_clearance)
 				{
 					position->x = collision.point.x - offset.i * k_eye_wall_clearance;
 					position->y = collision.point.y - offset.j * k_eye_wall_clearance;
@@ -181,7 +182,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 					return;
 				}
 			}
-			*position = origin;
+			*position = desired_eye;
 		}
 	}
 	else if (unit->parent_index == NONE)
@@ -207,8 +208,8 @@ void unit_get_eye_position(long unit_index, point3f *position)
 	}
 	else
 	{
-		/* Use the parent's center if the unit has no seat or if its vehicle seat names
-		   no camera marker. */
+		/* Start at the root body's center of mass, or the parent's position without a body.
+		   A vehicle seat needs a camera marker name to override this. Other seats always try the lookup. */
 		object_get_center_of_mass(unit->parent_index, position);
 		if (unit->parent_seat_index != NONE)
 		{

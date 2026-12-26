@@ -323,7 +323,7 @@ enum e_weather_fade_mode
 	_weather_fade_to_target = 3,
 };
 
-/* The first word of a fade record that has been written */
+/* The last field of a fade record marks it as written. */
 #define k_fade_record_marker 0xdeadbeef
 
 /* The state of the weather as the saved game keeps it */
@@ -1252,9 +1252,8 @@ bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long 
 	return result;
 }
 
-/* The part of a model's tag, from 0x28 on, that says how an object looks from a distance: where it fades away
-   and the farthest distance of each detail level but the best (object_choose_detail_level). The shadow goes with
-   the detail level 4 less shadow_level, and with a shadow_level of 4 or more it is there at any distance. */
+/* At model offset 0x28. detail_distances[i] is the near boundary of level i in object_choose_detail_level.
+   Shadow fade starts at detail_distances[4 - shadow_level] for shadow_level below 4, otherwise never. */
 struct s_model_distance_settings
 {
 	real end_distance, start_distance;
@@ -1302,7 +1301,8 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 		real width = object->bounds_radius * 7.0f;
 		real shadow_fade = 1.0f;
 		real object_fade = 1.0f;
-		real limit = level > 0 ? ((real *)settings)[(level > k_model_shadow_level_count ? k_model_shadow_level_count : level) + k_detail_distances_index] : 3.402823466e38f;
+		real limit = level > 0 ? ((real *)settings)[
+			(level > k_model_shadow_level_count ? k_model_shadow_level_count : level) + k_detail_distances_index] : k_real_max;
 		if (distance >= limit + width)
 			shadow_fade = 0.0f;
 		else if (distance > limit)
@@ -1750,7 +1750,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		attenuation *= PIN(angle_attenuation, 0.0f, 1.0f);
 	}
 	attenuation *= PIN(alpha, 0.0f, 1.0f);
-	real unoccluded_alpha = context_alpha * attenuation;
+	real own_slot_alpha = context_alpha * attenuation;
 	attenuation *= visibility;
 	// Each flare starts its curves at a time of its own, by the place of its slot.
 	if (!(definition->timing_flags & k_lens_flare_starts_with_level_flag))
@@ -1787,7 +1787,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 			if (!(entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_ignores_link_bit)))
 				opacity *= attenuation;
 			else
-				opacity *= unoccluded_alpha;
+				opacity *= own_slot_alpha;
 			if (opacity > 0.0f && size > 0.0f)
 			{
 				color3f selected = animated;
@@ -2780,9 +2780,9 @@ enum { k_object_shadow_disabled_in_third_byte = k_object_shadow_disabled >> 16 }
 /* The strength of a biped's camouflage, read from the object each time to match the original's code */
 #define OBJECT_CAMOUFLAGE(index) (((s_unit_record *)((s_scalar_object_header *)g_object_headers->data)[(index) & 0xffff].object)->camouflage_strength)
 
-// Gets the opacity of an object's shadow by distance. A dead biped's shadow fades from two to three seconds
-// after its death instead. Camouflage and the unit's own fade can reduce it further. An attached object without
-// a shadow tries its root. Creatures set out_special, for a round spot on the ground.
+// Gets shadow opacity by distance. For a dead biped with a shadow, opacity instead falls from 1 to 0
+// between two and three seconds after last_active_time. An attached object without a shadow tries its root.
+// Camouflage can reduce opacity twice for a biped. Creatures set out_special for a round ground shadow.
 // @retail 0x3d7f0
 bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, bool *out_special)
 {
@@ -2802,8 +2802,8 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 			if (kind == _object_kind_biped || kind == _object_kind_vehicle)
 			{
 				point3f position;
-				long region;
-				object_center_and_radius(object_index, &position, &region);
+				long radius_bits;
+				object_center_and_radius(object_index, &position, &radius_bits);
 				object_get_distance_fades(object_index, object_view_distance(&position), &first_output, &opacity);
 				alpha = opacity * (1.0f / 255.0f);
 			}
@@ -2844,7 +2844,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 		real *const &kept_fade = fade_target;
 		bool *active_out = &active;
 		bool *const &kept_active = active_out;
-		// the function of the unit that makes it fade away, by its string handle
+		// This function returns camouflage_strength clamped to [0, 1], also read directly above for bipeds.
 		unit_get_function_value(object_index, 0x11000088, kept_fade, kept_active);
 		alpha *= 1.0f - fade;
 		if (alpha <= 0.0f)
@@ -3126,7 +3126,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 		g_reset_storage.attached_object_index = light->owner_index;
 	else
 		g_reset_storage.attached_object_index = NONE;
-	// The colors, faded by the distance and by the rank of the light in the view
+	// Only the primary color takes the ranked strength. The secondary uses the smaller of its two distance fades.
 	s_light_source_frame const *input = (s_light_source_frame const *)light_frame;
 	g_reset_storage.colors.first = input->primary_color;
 	copy_vector(&g_reset_storage.colors.second, &input->secondary_color);
@@ -3153,8 +3153,14 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 		g_reset_storage.secondary_color_fade = g_reset_storage.primary_color_fade = g_reset_storage.shadow_resolution_scale = g_reset_storage.shadow_opacity = 1.0f;
 		g_reset_storage.shadow_filter_fade = 0.0f;
 	}
-	light_build_projection_constants((s_light_shape_view *)light_shape, (s_light_projection_constants *)g_reset_storage.projection_constants, (s_light_frame_view *)light_frame, light_definition,
-		&g_reset_storage.colors.first, &g_reset_storage.colors.second, g_reset_storage.intensity, &g_reset_storage.color_halvings, (vector4f *)g_reset_storage.unshifted_projection_rows, (vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
+	light_build_projection_constants((s_light_shape_view *)light_shape,
+		(s_light_projection_constants *)g_reset_storage.projection_constants,
+		(s_light_frame_view *)light_frame, light_definition,
+		&g_reset_storage.colors.first, &g_reset_storage.colors.second,
+		g_reset_storage.intensity, &g_reset_storage.color_halvings,
+		(vector4f *)g_reset_storage.unshifted_projection_rows,
+		(vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
+
 	// The rectangle of the screen that it can reach
 	s_bounds3d bounds;
 	short_rectangle2d const *screen = &g_render_display_setup.screen_rectangles.display;
@@ -3444,14 +3450,14 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 // The first sprite sets the blend from the viewing angle and, for a positive blend and a nonzero
 // projection, aligns the strip with the beam on screen. Later sprites reuse the blend and rotation.
 // @retail 0x4ff50
-void beam_get_facing_stretch(byte const *group_data, byte const *request, bool facing, real position,
+void beam_get_facing_stretch(byte const *group_data, byte const *request, bool is_first_sprite, real position,
 	real cosine, real *strength, real *horizontal, real *vertical, real *scales)
 {
 	s_light_beam_group const *definition = (s_light_beam_group const *)group_data;
 	if (definition->stretch_count > 0)
 	{
 		s_light_beam_stretch_view const *curve = definition->stretch;
-		if (facing)
+		if (is_first_sprite)
 		{
 			real angle = PIN(arccosine_clamped(cosine) * k_two_over_pi, 0.0f, 1.0f);
 			real lower = PIN(curve ? curve->start_angle * k_two_over_pi : 0.0f, 0.0f, 0.9998999834060669f);
@@ -3465,7 +3471,7 @@ void beam_get_facing_stretch(byte const *group_data, byte const *request, bool f
 					*strength = 1.0f;
 			}
 		}
-		if (facing && *strength > 0.0f)
+		if (is_first_sprite && *strength > 0.0f)
 		{
 			point2f projected;
 			if (render_project_displacement(&((s_light_beam_request const *)request)->direction,
@@ -4065,7 +4071,7 @@ bool screen_transition_render()
 		g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.6600000262260437f;
 		// The background, three pairs of turning layers and the rings that slide in
 		screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, false, false, false, false, false);
-		real first_angle = fade * 0.2666666805744171f, second_angle = fade * 0.20392157137393951f;
+		real second_alpha = fade * 0.2666666805744171f, first_alpha = fade * 0.20392157137393951f;
 		for (long i = 0; i < 3; ++i)
 		{
 			real phase = 0.0f;
@@ -4088,11 +4094,11 @@ bool screen_transition_render()
 			screen_transition_draw_rotating_layers(
 				last_tag,
 				0,
-				second_angle,
+				first_alpha,
 				(phase * 0.41887903213500977f) * ((real)i + 1.0f) * 1.100000023841858f,
 				size,
 				1,
-				first_angle,
+				second_alpha,
 				(phase * -0.6283185482025146f) * ((real)i + 1.0f) * 1.100000023841858f,
 				size,
 				false);
@@ -4199,7 +4205,7 @@ struct s_shadow_object
 #define g_shadow_light_definition (*(s_shadow_light_definition *)g_light_definition_storage.data)
 
 // Only root objects cast shadows here. Creatures use a ground quad and always return false.
-// Other shadows project along the main light if opacity scaled by its intensity exceeds 0.09.
+// Other shadows project along the cached shadow direction if opacity times shadow_intensity exceeds 0.09.
 // A visible projection box then gives a true result even if no shadow passes run.
 // @retail 0x32350
 bool __stdcall object_shadow_render(long index, real input_alpha)
@@ -4221,13 +4227,13 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
 				real axial = object->radius > 0.0002f ? object->radius : 0.0002f;
 				real radial = axial;
 				s_lighting_record const *lighting = object_render_state_get_lighting(index);
-				bool object_type = object->type != _object_kind_vehicle;
+				bool includes_children = object->type != _object_kind_vehicle;
 				if (lighting && lighting->shadow_intensity > 0.0f)
 				{
 					alpha *= lighting->shadow_intensity;
 					if (alpha > k_least_shadow_opacity)
 					{
-						// A cylinder of light along the main light, as wide and long as the object needs
+						// Fit a cylinder around the object and its attachments along the shadow direction.
 						vector3f const *direction = &lighting->shadow_direction;
 						object_shadow_bounds_extend(index, &object->center, direction, &radial, &axial);
 						g_shadow_light.position = g_shadow_light.endpoint = object->center;
@@ -4276,7 +4282,7 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
 								&g_visibility_camera_query, false, 0, object->cluster_index);
 							s_visibility_object_lists *lists = (s_visibility_object_lists *)&g_visibility_light_query;
 							visibility_object_lists_update_flags(lists, index, false, 0);
-							visible_geometry_collect(object_type);
+							visible_geometry_collect(includes_children);
 							visible_entries_mark_parts();
 							g_render_view_storage.is_rendering_light = 1;
 							g_render_view_storage.flags = 0;

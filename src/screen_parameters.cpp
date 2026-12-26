@@ -7,13 +7,13 @@
 #include "screen_widgets.h"
 #include "screen_parameters.h"
 
-/* If the caller supplies an ID buffer, copy the existing screen ID out to it. Otherwise set every part
-   of the screen ID to NONE. */
+/* The id array holds the saved focus for screen history. Copy it out if the caller supplies
+   a buffer. Otherwise clear all three fields to NONE. */
 // @retail 0x149f49
-void screen_parameters_initialize(s_screen_parameters *message, word type, dword *id, short user_flags,
+void screen_parameters_initialize(s_screen_parameters *message, word type, dword *saved_focus_out, short user_flags,
 	long channel, long window_slot, long load_proc)
 {
-	// Keep the separate pointer used for the stores by the original compiler.
+	// Keep the separate pointer for these stores.
 	s_screen_parameters *parameters = (s_screen_parameters *)message;
 
 	parameters->type = type;
@@ -21,9 +21,9 @@ void screen_parameters_initialize(s_screen_parameters *message, word type, dword
 	parameters->channel = channel;
 	parameters->window_slot = window_slot;
 
-	if (id)
+	if (saved_focus_out)
 	{
-		memcpy(id, parameters->id, sizeof(parameters->id));
+		memcpy(saved_focus_out, parameters->id, sizeof(parameters->id));
 	}
 	else
 	{

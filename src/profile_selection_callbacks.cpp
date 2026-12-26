@@ -28,7 +28,7 @@ word const g_profile_list_lowercase_letters[k_profile_alphabet_capacity] =
 	'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm',
 	'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0
 };
-word const *const g_gamertag_allowed_digits = L"0123456789";
+word const *const g_profile_list_digits = L"0123456789";
 
 /* This index identifies the unreadable profile while the player decides whether to delete it. */
 long g_profile_pending_delete_index = NONE;
@@ -56,13 +56,13 @@ void c_profile_selection_list_base::dispose()
 	((c_widget *)this)->c_widget::dispose();
 }
 
-/* Once saved game requests finish, refreshes the cached profiles. Rebuilds the list without losing
-   focus when editing ends or the pending deletion clears. */
+/* Waits for outstanding saves before refreshing the cache. When an edit ends or the pending deletion
+   clears, rebuilds the list and keeps the same row number if it still exists. */
 // @retail 0x24a01f
 void c_profile_selection_list_base::update_tree()
 {
 	text_string_is_ready(g_profile_list_lowercase_letters, k_profile_list_font);
-	text_string_is_ready(g_gamertag_allowed_digits, k_profile_list_font);
+	text_string_is_ready(g_profile_list_digits, k_profile_list_font);
 	text_string_is_ready(g_profile_list_uppercase_letters, k_profile_list_font);
 
 	if (g_saved_game_request_count <= 0)

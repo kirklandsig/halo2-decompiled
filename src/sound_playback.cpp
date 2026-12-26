@@ -903,8 +903,8 @@ void sound_voice_reset_stream(short voice_index)
 	}
 }
 
-/* Restarts a stream that sound_voice_reset_stream stopped, from where it had played to: at its place in the
-   current chunk and with its chunks queued again. */
+/* Requeues the current chunk and the one to follow after a pause. The driver uses the byte offset
+   within the current chunk for ADPCM. WMA ignores it. */
 // @retail 0x12a0b0
 void sound_voice_restart_stream(short voice_index)
 {
@@ -917,8 +917,8 @@ void sound_voice_restart_stream(short voice_index)
 			s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
 			s_sound_definition *definition = sound_definition_get(sound->definition_index);
 #if GAME_BUILD
-			/* The function reads its two tables of the channels by its first number and its two tables of the
-			   packing by its second. The console's code has it the other way round, with the same bytes. */
+			/* The first argument indexes the channel tables and the second indexes the format tables.
+			   The console passes these two arguments in reverse order. */
 			long offset = sound_format_duration_to_bytes((char)definition->type, (char)definition->format,
 				(char)definition->sample_rate_index, voice->playback_time);
 #else
@@ -947,10 +947,10 @@ void sound_voice_update_chunks(short voice_index)
 
 	if (voice->channel_index != NONE && !voice->stream_reset && voice->permutation)
 	{
-		short queued = SOUND_DRIVER_GLOBALS->channels[voice->channel_index].state;
+		short stream_state = SOUND_DRIVER_GLOBALS->channels[voice->channel_index].state;
 
 		// Once the stream has consumed the first chunk, release its lock and promote the queued one.
-		if (voice->next_permutation && queued < _sound_stream_two_chunks)
+		if (voice->next_permutation && stream_state < _sound_stream_two_chunks)
 		{
 			s_sound_globals *tables = g_sound_globals_definition;
 			s_sound_chunk *chunk = &tables->chunks[voice->permutation->first_chunk + voice->chunk_index];
@@ -966,11 +966,11 @@ void sound_voice_update_chunks(short voice_index)
 			chunk = &tables->chunks[voice->permutation->first_chunk + voice->chunk_index];
 			result.value = sound_cache_chunk_acquire_page(NONE, chunk, k_sound_cache_query_only);
 			if (!TEST_FIELD_BIT(result.loaded))
-				queued = _sound_stream_stopped;
+				stream_state = _sound_stream_stopped;
 		}
 
 		// Release the last chunk when the stream runs dry.
-		if (voice->permutation && queued < _sound_stream_one_chunk)
+		if (voice->permutation && stream_state < _sound_stream_one_chunk)
 		{
 			sound_reference_release(&g_sound_globals_definition->chunks[voice->permutation->first_chunk + voice->chunk_index]);
 			voice->permutation = NULL;
@@ -2457,7 +2457,7 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 	vector3f velocity;
 	vector3f listener_velocity;
 	real listener_speed;
-	real source_speed;
+	real doppler_denominator;
 	real ratio;
 
 	vector3d_from_points3d(&listener->position, &position->position, &direction);
@@ -2478,9 +2478,9 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 
 	// Clamp the frequency ratio before converting it to cents.
 	listener_speed = 0.0f - dot3f(&listener_velocity, &direction);
-	source_speed = dot3f(&position->velocity, &direction) + k_sound_speed;
-	ratio = (k_sound_speed - listener_speed) / (source_speed > k_minimum_doppler_denominator ?
-		source_speed : k_minimum_doppler_denominator);
+	doppler_denominator = dot3f(&position->velocity, &direction) + k_sound_speed;
+	ratio = (k_sound_speed - listener_speed) / (doppler_denominator > k_minimum_doppler_denominator ?
+		doppler_denominator : k_minimum_doppler_denominator);
 	return (real)log(PIN(ratio, k_minimum_doppler_ratio, k_maximum_doppler_ratio)) * k_cents_per_natural_log_unit;
 }
 
@@ -2748,15 +2748,15 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 // @retail 0x129380
 void sound_voices_apply_obstruction(vector3f const *const *voice_values, vector3f const *const *channel_values)
 {
-	for (long local_index = 0; local_index < SOUND_SYSTEM->voice_count; local_index++)
+	for (long voice_index = 0; voice_index < SOUND_SYSTEM->voice_count; voice_index++)
 	{
-		s_sound_voice *voice = &g_sound_voices[(short)local_index];
+		s_sound_voice *voice = &g_sound_voices[(short)voice_index];
 		if (voice->sound_index != NONE && !voice->stream_reset)
 		{
 			if (voice->buffer_index != NONE)
-				sound_voice_update_position((short)local_index, voice_values[voice->buffer_index]);
+				sound_voice_update_position((short)voice_index, voice_values[voice->buffer_index]);
 			else if (voice->channel_index != NONE)
-				sound_voice_update_position((short)local_index, channel_values[voice->channel_index]);
+				sound_voice_update_position((short)voice_index, channel_values[voice->channel_index]);
 		}
 	}
 }
@@ -3061,8 +3061,9 @@ struct s_sound_speaker_gains
 	real gains[k_sound_corner_speaker_count];
 };
 
-/* How a voice is placed this frame. The first five fields are the ones a source may change. The gains are in
-   decibels (real bits), position_gain is linear, and the position is relative to the listener. */
+/* How a voice is placed this frame. A source can change the first five fields. Shared loops can also
+   supply the four speaker gains. The gains are in decibels (real bits), position_gain is linear,
+   and the position is relative to the listener. */
 struct s_sound_channel_spatial_state
 {
 	dword output_flags;
@@ -3162,7 +3163,8 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 		break;
 	}
 
-	// On first use, apply both output gains immediately.
+	// A normal frame clears output_flags in sound_voice_update_position, so both gains apply immediately.
+	// sound_system_update_while_waiting skips that step and can carry the previous outputs into a crossfade.
 	spatial_state->doppler_scale = (voice->output_flags & _sound_output_plain_flag) ? 0.0f : 1.0f;
 	long current_time = SOUND_SYSTEM->time;
 	if (!voice->previous_output_flags)
@@ -3375,7 +3377,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	memset((byte *)&settings + offsetof(s_sound_channel_settings, speaker_mode), 0,
 		sizeof(s_sound_channel_settings) - offsetof(s_sound_channel_settings, speaker_mode));
 
-	// The source scale selects pitch and gain within the playback bounds.
+	// The source scale interpolates the playback parameters. The random pitch and gain were drawn at startup.
 	s_sound_playback_parameters *parameters = &g_sound_globals_definition->playback_parameters[definition->playback_index];
 	real source_scale = sound->location.scale;
 	s_short_bounds const *pitch_bounds = &parameters->pitch;

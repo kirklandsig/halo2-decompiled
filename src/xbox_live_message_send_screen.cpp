@@ -182,7 +182,7 @@ void c_xbox_live_message_send_screen::update_tree()
 {
 	c_ui_widget *text = find_child(_ui_widget_label, 2, false);
 	c_ui_image *meter = (c_ui_image *)find_child(_ui_widget_image, 6, false);
-	c_label_widget_base *length_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
+	c_label_widget_base *voice_status_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 
 	switch (list.type)
 	{
@@ -229,15 +229,15 @@ void c_xbox_live_message_send_screen::update_tree()
 	{
 		meter->fill_fraction = (real)g_voice_message_length * k_voice_meter_per_millisecond;
 	}
-	if (length_text)
+	if (voice_status_text)
 	{
 		if (g_voice_message_length > 0)
 		{
-			length_text->widget_text_set_from_screen(_text_send_voice_recorded);
+			voice_status_text->widget_text_set_from_screen(_text_send_voice_recorded);
 		}
 		else
 		{
-			length_text->widget_text_set_from_screen(_text_send_no_voice);
+			voice_status_text->widget_text_set_from_screen(_text_send_no_voice);
 		}
 	}
 	c_ui_widget::update_tree();
@@ -291,7 +291,7 @@ c_xbox_live_message_send_list::c_xbox_live_message_send_list(word user_flags) :
 
 // @retail 0x2b7c6a deleting c_xbox_live_message_send_list
 
-/* Frees the message block if it was not sent. */
+/* Frees the draft if the list still owns it. Both send routines take ownership even on failure. */
 // @retail 0x2b7c86
 c_xbox_live_message_send_list::~c_xbox_live_message_send_list()
 {
@@ -384,7 +384,8 @@ void c_xbox_live_message_send_list::open_text_editor(s_controller_reference **co
 		k_online_message_text_length);
 }
 
-/* Drops the last recording and opens the voice recording screen, if the controller's user can talk. */
+/* If the controller can record, opens the recorder and clears the old byte count and duration
+   even if the recorder fails to load. */
 // @retail 0x2b7de4
 void xbox_live_message_send_record_voice(s_controller_reference **controller)
 {
@@ -425,7 +426,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	s_target_player_selection selection;
 	s_target_player_selection gamertag_selection;
 
-	/* who gets it */
+	/* For delivery by XUID, use the supplied list or the selected player. Delivery by name skips these IDs. */
 	if (recipients && recipient_count > 0)
 	{
 		message_recipients = recipients;
@@ -457,7 +458,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		}
 	}
 
-	/* the message itself */
+	/* The meter needs only a duration. Sending also requires a byte count and a recognizable wave header. */
 	voice = false;
 	if (g_voice_message_size > 0 && g_voice_message_length > 0 &&
 		voice_data_is_wave((const long *)g_voice_message_data, g_voice_message_size))
@@ -479,6 +480,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 			online_message_block_set_voice(block, (long)g_voice_message_size, (long)g_voice_message_data,
 				g_voice_message_length);
 		}
+
+		/* e_message_send_type and e_online_message_kind use the same numbers for the four kinds. */
 		block->message_kind = type;
 		if (!to_gamertag)
 		{

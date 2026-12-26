@@ -1444,6 +1444,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 			}
 		}
 		// Fall through to the default return path unless this is the results screen.
+		// An unhandled lobby screen takes the same return path as the results screen.
 		case _session_menu_results:
 			if (*screen_id_reference == _screen_match_results)
 			{
@@ -1778,8 +1779,7 @@ void session_lobby_update_screen(void)
 }
 
 /* Choosing a variant clears the campaign difficulty and saves the variant name.
-   A null pointer clears the variant. A variant with no game type skips validation.
-   The calling convention matches the original's code. */
+   A null pointer clears the variant. A variant with no game type skips validation. */
 // @retail 0x19a728 standard
 bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
@@ -2122,8 +2122,8 @@ long session_lobby_get_status(real *progress)
 	}
 	if (result == _lobby_status_ready || result == _lobby_status_loading_map)
 	{
-		// A countdown takes priority. Otherwise the leader may start, and the others wait for the leader or
-		// for the map.
+		// The leader can start the countdown while maps are still copying.
+		// The host checks that every machine is ready when the timer reaches zero.
 		if (network_session_interface_get_countdown_seconds() >= 0)
 		{
 			result = _lobby_status_counting_down;

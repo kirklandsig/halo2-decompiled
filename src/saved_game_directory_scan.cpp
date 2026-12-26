@@ -36,7 +36,7 @@ bool saved_game_compose_file_path(const char *directory, char *path, long type)
 	return true;
 }
 
-/* An s_file_location whose last two fields are one, as the original's code needs it here. */
+/* The state field occupies the space of handle and position in s_file_location. */
 struct s_storage_file_reference
 {
 	dword signature;
@@ -95,8 +95,8 @@ struct s_saved_game_list_appender
 	}
 };
 
-/* Each directory contributes the first matching file among eleven save types.
-   The caller's list holds at most k_saved_game_location_count entries. */
+/* Append the first file found in each directory, trying names in e_saved_game_type order.
+   The scan leaves existing entries in the list and stops when another match will not fit. */
 // @retail 0x2164c0
 void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list)
 {
@@ -122,6 +122,8 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 					char path[k_saved_game_path_capacity];
 					path[0] = 0;
 					saved_game_compose_file_path(entry.name, path, type);
+
+					// Build a file reference for the existence check. Its path and flags start empty.
 					s_storage_file_reference file;
 					memset(&file, 0, sizeof(file));
 					file.signature = FILE_REFERENCE_SIGNATURE;
@@ -151,7 +153,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 						goto found;
 				}
 				{
-					/* The game writes this message nowhere. */
+					/* No known file was found. The diagnostic is formatted and discarded. */
 					word description[256];
 					unicode_string_snprintf(description, 256,
 						L"unrecognized saved game file found by XFindNextSaveGame(): display name= '%s' path= '%hs'",
@@ -162,6 +164,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 				goto next;
 found:
 				{
+					// Keep the entry even if its name has no recognized prefix. A later read requires a language.
 					entry.type = type;
 					saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.display_name);
 					if (!appender.add(&entry))

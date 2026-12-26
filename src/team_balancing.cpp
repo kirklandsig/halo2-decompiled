@@ -87,7 +87,7 @@ struct s_balance_team
 
 s_balance_team *__stdcall balance_team_construct(s_balance_team *team);
 
-// The storage of the teams, which are constructed one by one. It is a union to match the original's code.
+// The long gives the byte storage its alignment. The solution constructs each team in place.
 union s_balance_team_array
 {
 	long alignment;
@@ -200,7 +200,7 @@ __forceinline s_balance_team::s_balance_team()
 s_balance_team *__stdcall balance_team_construct(s_balance_team *team)
 {
 	__assume(team != 0);
-	// Keep the address of the parameter for the original placement-new call.
+	// Keep the extra indirection in the placement-new call.
 	s_balance_team *const *team_slot = &team;
 	return new (*team_slot) s_balance_team;
 }
@@ -318,7 +318,7 @@ PRIVATE __forceinline long balance_solution_smallest_count(s_balance_solution co
 // @retail 0x91860
 long s_balance_solution::count_spread() const
 {
-	/* Keep the two bounds in one array to match the original's code. */
+	/* Keep both team sizes in the same array. */
 	long extremes[2];
 	long &maximum = extremes[1];
 	long &minimum = extremes[0];
@@ -403,7 +403,7 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 		s_balance_party party;
 		remaining.remove_largest_party(&party);
 		long target = solution->smallest_team();
-		_ReadWriteBarrier(); /* Keep the team update after the search to match the original's code. */
+		_ReadWriteBarrier(); /* Keep the team update after the search. */
 		problem->solution.teams[target].add_party(&party);
 	}
 	long largest = solution->teams[0].roster.count;
@@ -418,9 +418,8 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 }
 #pragma function(_ReadWriteBarrier)
 
-// Tries to swap each party of one team with each party of the other and keeps the best result. A flagged
-// party is only swapped with a flagged one, and no swap may make the sizes of the two teams differ more than
-// before. The more even team sizes win, and with equal sizes the lower cost.
+// Swap only parties with the same flag and never widen the size gap between these two teams.
+// Compare candidates across all teams by the largest minus smallest player count, then by weight cost.
 // @retail 0x91bd0
 void s_balance_optimizer::try_swap(long team_a, long team_b)
 {
@@ -495,8 +494,7 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 	return result;
 }
 
-// This and the next function do the same as s_balance_party::add_player and s_balance_team::add_party. They
-// match the original, which has the code in place in balance_teams.
+// Keep these inline copies of s_balance_party::add_player and s_balance_team::add_party for balance_teams.
 static __forceinline void balance_party_insert_player(s_balance_party *party, s_balance_player const *player)
 {
 	long slot = party->count;
@@ -522,7 +520,8 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 		team->flagged_count++;
 }
 
-// With use_parties, players sharing a party index stay together. Otherwise each player forms a party.
+// Matchmaking supplies each player's machine index as the party index. With use_parties, players
+// on the same machine stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
 // On success, writes each player's team after any optional swaps.
 // @retail 0x91fc0
@@ -621,18 +620,18 @@ bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_
 {
 	long total_players = player_count + extra_count;
 	long open_slots = team_count * maximum_team_size - total_players;
-	long next_party = 0;
+	long new_party_index = 0;
 	long combined_party_indices[k_maximum_players];
 	long i;
 	for (i = 0; i < player_count; i++)
 	{
-		if (next_party <= party_indices[i] + 1)
-			next_party = party_indices[i] + 1;
+		if (new_party_index <= party_indices[i] + 1)
+			new_party_index = party_indices[i] + 1;
 		combined_party_indices[i] = party_indices[i];
 	}
-	long party_count = next_party + 1;
+	long party_index_limit = new_party_index + 1;
 	for (i = player_count; i < total_players; i++)
-		combined_party_indices[i] = party_count - 1;
+		combined_party_indices[i] = party_index_limit - 1;
 	long imbalance = NONE;
 	bool result = balance_teams_by_count(team_count, maximum_team_size, flag_parties, flag_minimum,
 		flag_maximum, use_parties, total_players, combined_party_indices, &imbalance);

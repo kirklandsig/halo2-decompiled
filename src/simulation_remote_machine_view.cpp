@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A view represents one remote machine. A synchronous game sends the joining client a saved
-// game followed by ticks. A distributed game sends individual entities, events and controls.
+// A view's type names the remote machine. The host has a client view for each client,
+// and a client has an authority view for the host. A synchronous join sends a saved game
+// followed by ticks. A distributed game sends individual entities, events and controls.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -144,7 +145,7 @@ void simulation_view_close_channel(c_simulation_view *view)
 	view->channel_index = NONE;
 }
 
-/* The same as network_clock_now, written out here to match the original's code. */
+/* Keep this inline copy of network_clock_now. View timers use network time in milliseconds. */
 static inline long view_time_get(void)
 {
 	if (g_network_time_is_fixed)
@@ -334,7 +335,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 	}
 }
 
-/* The same as c_simulation_view::established. The pragma matches the original's code. */
+/* Keep the optimization setting around this inline copy of c_simulation_view::established. */
 #pragma optimize("g", off)
 static __forceinline bool simulation_view_is_established(const c_simulation_view *view)
 {
@@ -542,7 +543,7 @@ bool c_simulation_view::has_pending_entity(void)
 bool c_simulation_view::join_data_is_delivered(void)
 {
 	bool result = false;
-	// Keep the shared branch target for both distributed types in the original compiler.
+	// Both distributed view types must share this branch target.
 	if (type == _view_distributed_authority)
 		goto check_entities;
 	if (type == _view_distributed_client)
@@ -634,7 +635,7 @@ void c_simulation_view::update_baseline(void)
 	}
 }
 
-// A client acknowledges its most recent host tick with each set of local actions.
+// The controller mask selects local actions. The acknowledgement counts host ticks already applied.
 struct s_simulation_player_update_message
 {
 	long action_sequence;
@@ -645,8 +646,8 @@ struct s_simulation_player_update_message
 	s_simulation_player_state states[MAXIMUM_PLAYERS_PER_MACHINE];
 };
 
-// Sends the input of this client's players to the host, with a running number and the last tick update that
-// it has. controller_mask has a bit for each controller that is in use.
+// Send only after both ends have synchronized. The action sequence advances with each message,
+// even when the client has applied no further host ticks.
 // @retail 0x85fc0
 void c_simulation_view::send_player_update(dword controller_mask, const s_simulation_player_state *states)
 {
@@ -684,8 +685,8 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 			if ((player_mask & (1 << i)) && (valid_mask & (1 << i)) && simulation_world_player_valid(i, world, &keys[i]))
 				mask |= 1 << i;
 		}
-		bool synchronized = type == _view_synchronous_client ? state >= _view_synchronized : state >= _view_start_transfer;
-		if (synchronized && (~mask & simulation_world_get_confirmed_players(world)))
+		bool require_confirmed_players = type == _view_synchronous_client ? state >= _view_synchronized : state >= _view_start_transfer;
+		if (require_confirmed_players && (~mask & simulation_world_get_confirmed_players(world)))
 			fail(_view_failure_missing_player);
 		this->player_mask = mask;
 		result = true;
@@ -974,9 +975,9 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 		k_join_cache_pumps, k_join_buffer_timeout_seconds);
 }
 
-/* Borrows 512 KiB for the join queue and 256 KiB for compression. The first header gives the next
-   tick number before the compressed state. The separate expressions for setting up the ring and
-   writing the header match the original's code. */
+/* The texture cache lends 512 KiB for the join queue and 256 KiB for compression. Return the
+   compression buffer here. Keep the queue until delivery, failure or a request from the cache.
+   Keep the ring setup and the first header write separate. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
 {
@@ -1116,7 +1117,8 @@ void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
 	}
 }
 
-// Synchronized views get ticks directly. Earlier ticks need a join queue or they are dropped.
+// Send ticks directly as soon as the host sets its state to _view_synchronized, even while
+// the client's confirmation is outstanding. Earlier ticks need a join queue or they are dropped.
 // @retail 0x860b0
 void simulation_view_send_update(c_simulation_view *view, void *block)
 {

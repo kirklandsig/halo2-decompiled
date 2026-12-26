@@ -41,9 +41,9 @@ struct s_sound_portal_angles
 // the range is the full circle, at horizontal scale 1 inside the environment and 0 outside.
 // @retail 0x18ab70
 void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index,
-	point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles)
+	point3f const *point, real environment_radius, bool reverse, s_sound_portal_angles *angles)
 {
-	/* Written this way to match the original's code. */
+	/* Keep the extra indirection through the listener's position. */
 	point3f const *const *point_reference = &point;
 	if (portal_index != NONE)
 	{
@@ -64,7 +64,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		direction.j = listener->rotation.left.k * k + listener->rotation.left.j * j + listener->rotation.left.i * i;
 		direction.k = listener->rotation.up.k * k + listener->rotation.up.j * j + listener->rotation.up.i * i;
 
-		if (radius > distance)
+		if (environment_radius > distance)
 		{
 			/* The arc faces away from the portal inside the environment and toward it outside. */
 			if (reverse)
@@ -75,7 +75,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 				direction.j = -direction.j;
 				direction.k = -direction.k;
 			}
-			real ratio = distance / (radius > k_minimum_environment_radius ? radius : k_minimum_environment_radius);
+			real ratio = distance / (environment_radius > k_minimum_environment_radius ? environment_radius : k_minimum_environment_radius);
 			ratio = ratio < -1.0f ? -1.0f : (ratio > 1.0f ? 1.0f : ratio);
 
 			/* The half width is a quarter turn at the portal. Inside, it grows toward half a turn.
@@ -107,7 +107,8 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 				angles->upper -= k_full_turn;
 			}
 
-			// A portal above or below the listener shifts gain to the vertical component.
+			// The driver uses vertical_scale as a common offset. horizontal_scale controls how much
+			// each speaker's gain differs from that offset according to its overlap with the arc.
 			if (reverse)
 				angles->vertical_scale = (real)((1.0f + fabs(ratio)) * 0.5f);
 			else

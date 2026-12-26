@@ -44,7 +44,7 @@ struct s_voice_playing_sound
 CHECK_SIZE(s_voice_playing_sound, sizeof(s_sound_playback));
 CHECK_OFFSET(s_voice_playing_sound, marker, 0x5c);
 
-/* A shared driver voice records the last tick when its position was updated, or NONE before placement. */
+/* last_update_ticks is the sound system's millisecond timestamp at the last placement, or NONE. */
 struct s_shared_driver_voice
 {
 	short salt;
@@ -63,7 +63,7 @@ struct s_shared_driver_voice
 CHECK_SIZE(s_shared_driver_voice, 0x6c);
 CHECK_OFFSET(s_shared_driver_voice, position, 0x48);
 
-/* the sound settings the voices are sized by */
+/* The voices field of s_sound_driver_counts sets the size of the shared voice pool. */
 struct s_sound_voice_settings
 {
 	byte unknown00[0xc];
@@ -125,7 +125,7 @@ void sound_voices_update_locations(void)
 	}
 }
 
-/* The pragma keeps the calls below out of line, to match the original's code. */
+/* Keep the class lookups out of line. */
 #pragma inline_depth(0)
 // Reverb gains must match exactly. Allow a small difference in obstruction scales.
 // @retail 0x21e1d0
@@ -143,15 +143,16 @@ long sound_classes_match(long class_a, long class_b)
 }
 #pragma inline_depth(255)
 
-// A tracked sound must have the same callbacks, object and marker. For untracked sounds,
-// compare the cluster and leaf exactly and allow small differences in position and velocity.
+// Both sounds need compatible classes and the same ambient flag. A tracked sound also needs
+// the same callback table and object, and a marker comparison callback that accepts the pair.
+// With no callbacks, compare the cluster and leaf exactly and allow small differences in position and velocity.
 // @retail 0x21e0b0
 long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voice const *voice)
 {
 	s_sound_source_callbacks const *source = voice->source;
 	bool matched = false;
 
-	// Keep the tag lookup here. Calling sound_definition_get changes the order of the loads.
+	// Keep the direct tag lookup here to preserve the load order.
 	if (source == sound->source &&
 		voice->ambient == TEST_BIT(sound->location.flags, (long)_sound_location_ambient_bit) &&
 		(byte)sound_classes_match((char)voice->sound_class_index,

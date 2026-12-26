@@ -99,15 +99,15 @@ enum
 	_text_report_bombs_grabbed = 0xa000731,
 	_text_report_bomb_carriers_killed = 0xa000732,
 
-	/* the medals, in the order of their numbers: two to seven kills in quick succession */
+	/* Rapid kills in e_game_medal order. The last medal covers seven or more kills. */
 	_text_medal_chain_2 = 0xf000741,
 	_text_medal_chain_3 = 0xf000742,
 	_text_medal_chain_4 = 0xf000743,
 	_text_medal_chain_5 = 0xf000744,
 	_text_medal_chain_6 = 0xf000745,
 	_text_medal_chain_7 = 0xf000746,
-	/* the way of a kill (e_game_medal): one of two types of damage, a
-	   collision, a blow, a blow by stealth, one that nothing gives, boarding a vehicle, a charge that sticks */
+	/* Medals for particular kinds of kills and for boarding a vehicle. Boarding requires no kill.
+	   Medal 10 has a text but is never awarded. */
 	_text_medal_damage_pair = 0xb000747,
 	_text_medal_collision = 0xe000748,
 	_text_medal_melee = 0x9000749,
@@ -699,7 +699,8 @@ void postgame_statistics_build_rows()
 			}
 		}
 
-		/* the rows of the players */
+		/* Both axes of the kill table follow the sorted player rows.
+		   players[row] and players[column] give the original results slots of the killer and victim. */
 		for (long row = 0; row < g_postgame_player_count; row++)
 		{
 			long player = players[row];
@@ -749,6 +750,7 @@ void postgame_statistics_build_rows()
 			g_postgame_players[row].assisted_kills = game_results_get_statistic(player, NONE, _game_statistic_assists);
 			g_postgame_players[row].self_kills = game_results_get_statistic(player, NONE, _game_statistic_suicides);
 			g_postgame_players[row].standing = (short)game_results_get_player_standing(player);
+			// Outside team games, hide the team color. Only a missing team in the results calls for white.
 			g_postgame_players[row].team_index = (short)(teams ? game_results_get_player_team(player) : NONE);
 			g_postgame_players[row].has_no_team = game_results_get_player_team(player) == NONE;
 			g_postgame_players[row].level = session_hopper_has_party_limits() ? game_results_get_player_level(player) :
@@ -762,8 +764,8 @@ void postgame_statistics_build_rows()
 			   the deaths */
 			if (g_postgame_statistics_game_type == _match_engine_slayer)
 			{
-				long deaths = game_results_get_statistic(player, NONE, _game_statistic_deaths) + 1;
-				long divisor = deaths > 1 ? deaths : 1;
+				long deaths_plus_one = game_results_get_statistic(player, NONE, _game_statistic_deaths) + 1;
+				long divisor = deaths_plus_one > 1 ? deaths_plus_one : 1;
 				g_postgame_players[row].primary_mode_statistic =
 					game_results_get_statistic(player, NONE, _game_statistic_seconds_alive) / divisor;
 				g_postgame_players[row].secondary_mode_statistic =
@@ -817,7 +819,7 @@ void postgame_statistics_build_rows()
 			long *shots_fired = &g_postgame_players[row].shots_fired;
 			long *shots_hit = &g_postgame_players[row].shots_hit;
 			long *headshots = &g_postgame_players[row].head_hits;
-			/* the shots of all weapons */
+			/* Accuracy totals cover damage categories 5 through 38. Headshots count kills by headshot. */
 			for (long category = k_first_accuracy_category; category < k_accuracy_category_end; category++)
 			{
 				*shots_fired +=
@@ -886,17 +888,17 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 
 		if (player != NONE)
 		{
-			short index;
+			short frame;
 
 			if (voice_player_can_talk(player))
 			{
-				index = !voice_player_is_speaking(player);
+				frame = !voice_player_is_speaking(player);
 			}
 			else
 			{
-				index = 2;
+				frame = 2;
 			}
-			bitmap_widget_set_frame((c_ui_image *)bitmap, index);
+			bitmap_widget_set_frame((c_ui_image *)bitmap, frame);
 			bitmap->is_visible = true;
 		}
 		else
@@ -1099,9 +1101,8 @@ struct s_string_buffer
 	void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 };
 
-/* Writes the name, place and score, and the two statistics of the game type; the average life in slayer is
-   written as minutes and seconds. The equal branches for each game type are written this way to match the
-   original's code. */
+/* postgame_statistics_build_rows already chose the two statistics for each game type.
+   Keep the separate branches. Only Slayer's average life needs formatting as minutes and seconds. */
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {
@@ -1528,8 +1529,8 @@ void c_postgame_statistics_list::bind_item_row(c_ui_widget *item, long unused)
 __forceinline short postgame_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
-	*seed = *seed * 0x19660d + 0x3c6ef35f;
-	return lower + (short)(((upper - lower) * (*seed >> 16)) >> 16);
+	*seed = *seed * k_random_multiplier + k_random_increment;
+	return lower + (short)(((upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift);
 }
 
 // @retail 0x2331a2
@@ -1693,8 +1694,8 @@ void c_postgame_statistics_screen::update_tree()
 			_text_report_buttons
 		};
 
-		/* Teams have no online actions. For the players it is the first prompt or, for one who cannot leave, the
-		   second. */
+		/* In each pair of prompts, the first offers to leave the party and the second does not.
+		   Player tabs start with the pair for online actions. Team standings always use the other pair. */
 		if (tab_is_current(&team_standings_tab))
 		{
 			prompt = can_leave ? _report_prompt_member : _report_prompt_others;

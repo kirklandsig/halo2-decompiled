@@ -24,7 +24,7 @@ enum { k_visible_byte_max = 255 };
 
 extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
-// Keep the section lookup out of line to match the original code.
+// Keep this lookup out of line. With load set it also requests the geometry from the cache.
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 // Adds a model section, cluster or geometry instance and returns its entry index or NONE.
@@ -66,12 +66,14 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		{
 			if ((dword)g_material_records_storage.positions.entry_count <= (dword)(group_index + 1))
 				g_material_records_storage.positions.entry_count = group_index + 1;
-			((s_transparent_depth_group *)g_material_records_storage.positions.entries)[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
+			((s_transparent_depth_group *)g_material_records_storage.positions.entries)
+				[VISIBLE_ENTRY_DEPTH_GROUP(entry->flags)].type = group_type;
 		}
 		group_index = VISIBLE_ENTRY_DEPTH_GROUP(entry->flags);
 		if (group_index != k_no_depth_group && override_material_index != NONE)
 		{
-			s_transparent_depth_group *group_entry = &((s_transparent_depth_group *)g_material_records_storage.positions.entries)[group_index];
+			s_transparent_depth_group *group_entry =
+				&((s_transparent_depth_group *)g_material_records_storage.positions.entries)[group_index];
 			group_entry->depth = depth;
 			group_entry->position = *position;
 			group_entry->type = group_type;
@@ -95,7 +97,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 					&g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
 		}
 
-		// The cluster field selects a mask or a single position in the query.
+		// Objects and instances supply an index into the query's cluster masks. A cluster supplies
+		// its own position in the list of visible clusters.
 		VISIBLE_ENTRY_CLUSTER_MASK(entry) = cluster_mask_or_position;
 		// When the override table fills, later entries keep their own material.
 		g_material_records_storage.positions.material_indices[index] = k_no_replacement_material;
@@ -106,10 +109,11 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 				override_material_index;
 			++g_material_records_storage.positions.count;
 		}
-		// The weight is a quarter of the projected diameter in pixels, clamped to a byte.
+
+		// The weight is a quarter of the projected diameter in pixels, rounded down and clamped to a byte.
 		real scaled_diameter = projected_diameter * k_visible_weight_per_pixel;
 		long weight;
-		// The mix of floor_to_long_inline and real_floored_to_long matches the original's code.
+		// Keep the inline conversions for the two limits and the separate call for the value.
 		if (floor_to_long_inline(scaled_diameter) < 0)
 			weight = 0;
 		else if (floor_to_long_inline(scaled_diameter) > k_visible_byte_max)
@@ -117,8 +121,10 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		else
 			weight = real_floored_to_long(scaled_diameter);
 		g_material_records_storage.positions.weights[index] = (byte)weight;
-		byte *shader_inputs = *(byte **)entry->draw_context;  // in bytes to match the original's code
-		// The override stores camouflage strength and overlay opacity in separate bytes.
+
+		// The first pointer in draw_context is the object's shader input context. An override updates
+		// either its camouflage strength or its overlay opacity. Keep the byte accesses.
+		byte *shader_inputs = *(byte **)entry->draw_context;
 		if (shader_inputs && override_material_index != NONE)
 		{
 			if (is_camouflage_pass)
@@ -151,7 +157,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		entry->render_flags = (entry->render_flags & k_visible_entry_lower_bits_mask) |
 			((dword)lightmap_kind << k_visible_entry_lightmap_kind_shift);
 
-		// Only loaded geometry enters the camera list or receives a subpart mask.
+		// Request level geometry here. The model's sections have already been chosen from loaded geometry.
+		// Only loaded entries count toward the camera list or receive a subpart mask.
 		void *section_data = visible_geometry_get_section_data((short)index,
 			(bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), entry->tag == NONE);
 		if (section_data)
@@ -175,7 +182,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		}
 		else
 		{
-			// Discard the reserved entry if its section could not be loaded.
+			// Give back the entry slot. Any depth group and replacement material already recorded remain.
 			index = NONE;
 			--g_material_records_storage.positions.current;
 		}

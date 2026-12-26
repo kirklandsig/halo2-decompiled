@@ -13,7 +13,7 @@
 #include "saved_game_profile_references.h"
 #include "game_memory_stage_callbacks.h"
 
-// The constructor also sets this value. Keep the explicit stores for the original compiler.
+// Keep the explicit stores even though c_physical_memory_source sets the same value in its constructor.
 enum { k_physical_memory_source_default = 2 };
 
 void *g_saved_game_storage_cache;
@@ -40,12 +40,12 @@ long saved_game_refresh_profile_index(long file_index)
 	long result = NONE;
 	if (g_saved_game_storage_globals.has_retained_locations)
 	{
-		// Find the directory saved when the previous cache was released.
+		// A disk profile must have a retained entry. The directory comparison below assumes we found it.
 		s_saved_game_cached_profile *cached = NULL;
 		for (long i = 0; i < g_saved_game_storage_globals.table.count; i++)
 		{
-			long index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
-			if (index != NONE && index == file_index)
+			long retained_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
+			if (retained_index != NONE && retained_index == file_index)
 			{
 				cached = &g_saved_game_storage_globals.table.entries[i];
 				break;
@@ -86,7 +86,8 @@ long saved_game_refresh_profile_index(long file_index)
 			}
 		}
 
-		// Drop the old index even if the file has disappeared.
+		// Drop the old index even if the file has disappeared. Only the index is needed in the new
+		// entry until the next cache disposal fills in the location.
 		saved_game_forget_profile_index(file_index);
 		if (result != NONE)
 		{
@@ -128,7 +129,8 @@ void __stdcall saved_game_memory_initialize(long stage)
 	g_saved_game_storage_globals.is_memory_active = true;
 }
 
-// Preserves the locations of signed-in profiles before releasing the file cache and marking memory inactive.
+// Save the directory details of signed-in disk profiles. Built-ins have only a file index.
+// The memory source's release does nothing here. The cache pages return when the memory stage ends.
 // @retail 0x215810
 void saved_game_memory_dispose(void)
 {
@@ -158,8 +160,8 @@ void saved_game_memory_dispose(void)
 	g_saved_game_storage_globals.is_memory_active = false;
 }
 
-// The cache supplies locations only for files on disk. Without it, the lookup uses the retained
-// profile list and requires an exact file index match.
+// The cache looks up a stored file by device and slot, without checking its type or generation.
+// Without the cache, the retained profile list requires an exact file index match.
 // @retail 0x216800
 bool saved_game_file_get_location(long file_index, void *location)
 {
@@ -200,7 +202,8 @@ bool saved_game_file_get_location(long file_index, void *location)
 	return result;
 }
 
-// While a file is locked, only a different thread can update its location, and other files are blocked.
+// The thread that queues a rename takes the lock. While it is held, another thread can update
+// only that file, which lets the copy worker commit the new location.
 // Updating a retained location leaves the return value false.
 // @retail 0x2168b0
 bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)

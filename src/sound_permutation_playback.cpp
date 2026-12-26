@@ -15,7 +15,8 @@ short sound_pitch_range_next_permutation(short pitch_range_index, s_sound_defini
 		&g_sound_globals_definition->pitch_ranges[definition->pitch_range_base + (short)pitch_range_index];
 	s_sound_definition *history_tag = (s_sound_definition *)definition;
 
-	// A late load already has a choice. Consume it before drawing another.
+	// sound_playbacks_assign_voices saved this choice when it stopped a sound whose first chunk
+	// was missing. Play it next without drawing again or changing the used mask.
 	if ((short)sound_get_pending_permutation(set, history_tag) != NONE)
 	{
 		short permutation = (short)sound_get_pending_permutation(set, history_tag);

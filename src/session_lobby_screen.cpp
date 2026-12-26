@@ -41,7 +41,7 @@ enum
 	_text_lobby_help_leader_starting = 0x2700021b
 };
 
-/* The texts of the lobby's status that depend on more than the status. */
+/* Messages chosen by the team limit, the leader's activity or the reason for a countdown delay. */
 enum
 {
 	_text_lobby_limit_of_2_teams = 0xc0001e5,
@@ -118,9 +118,9 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 /* The Xbox Live menu sets this flag when the player chooses the last playlist again. */
 extern bool g_session_lobby_countdown_requested;
 
-/* What happens as the lobby opens. In matchmaking, the leader may have chosen the last playlist again: if the party
-   may enter it, the countdown of three seconds starts at once, and if that fails there is an error sound. In other
-   modes the lobby marks invalid settings for the next update. */
+/* Choosing the last playlist in the Xbox Live menu requests a three-second countdown.
+   The leader tries to start it only if the party qualifies. A failed start plays the error sound.
+   Outside matchmaking, the lobby marks invalid settings for the next update. */
 // @retail 0x24fbea
 void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {
@@ -223,7 +223,7 @@ void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party
 // @retail 0x24fc53
 void c_session_lobby_screen::load(void *parameters)
 {
-	/* The original looks up the tag of the screen's definition and does not use it. */
+	/* The lookup records a missing screen definition even when its result is ignored. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[2] = { &start_button, &settings_button };
 	s_screen_layout layout =
@@ -268,7 +268,7 @@ void c_session_lobby_screen::dispose()
 // @retail 0x24fd41
 int __cdecl session_lobby_player_compare_team(void const *left, void const *right)
 {
-	/* The original keeps the first argument on the stack; taking its address does that here. */
+	/* Keep the first argument on the stack. */
 	void const *const *left_slot_ref = &left;
 	s_player_properties *left_player =
 		(s_player_properties *)session_party_get_player_properties(*(long const *)*left_slot_ref);
@@ -285,8 +285,8 @@ int __cdecl session_lobby_player_compare_team(void const *left, void const *righ
 // @retail 0x24ffc9
 void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, bool leads_party)
 {
-	/* The original keeps the first argument on the stack, and has a case for each pane though the label is the
-	   same. */
+	/* Keep the screen pointer on the stack and the separate cases for the three panes.
+	   All three use the same status label. */
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;
 
@@ -431,7 +431,7 @@ void c_session_lobby_screen::update_tree()
 	/* The controls use the signed-in players' mask. The screen itself also accepts new players. */
 	set_user_flags(player_slots_signed_in_mask());
 	*(short *)&user_flags = NONE;
-	/* without teams there is no team to choose */
+	/* Only a custom game with teams allows local players to choose a team. */
 	if (!(byte)session_lobby_is_team_game(variant))
 	{
 		for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
@@ -441,7 +441,8 @@ void c_session_lobby_screen::update_tree()
 		}
 	}
 
-	/* the players of the party and which of them are here */
+	/* Map controllers to party slots before sorting the occupied slots into display order.
+	   The player list uses this mapping to show each local player's pending team choice. */
 	long controller_players[k_player_slot_count];
 	for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
 	{
@@ -462,7 +463,7 @@ void c_session_lobby_screen::update_tree()
 		qsort(players, player_count, sizeof(long), session_lobby_player_compare_team);
 	}
 
-	/* the parts of the screen */
+	/* Refresh the countdown even before the lobby knows which pane to show. */
 	close_settings_screens();
 	update_countdown(leads_party);
 	if (lobby_mode != NONE)

@@ -22,7 +22,8 @@ bool __stdcall sound_emitter_create(long object_index, long placement, long fail
 	return true;
 }
 
-// The looping sound reads these settings unless it has explicit controls.
+// Unless the loop is under explicit control, object_looping_sound_get_location takes the mode
+// and height, positive distances and cone angles, and a negative outer cone gain.
 // @retail 0x207bc0
 void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement *placement)
 {

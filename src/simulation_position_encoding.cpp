@@ -117,7 +117,8 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits)
 	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
 }
 
-/* Tells whether two positions in the world differ by at most one unit on each axis when quantized. */
+/* Allow one quantization step on each axis. Compare the rounded positions before any nudge
+   that simulation_write_position might make to keep them inside the world. */
 // @retail 0x86e90
 byte simulation_positions_close(long bits, real const *first, real const *second)
 {

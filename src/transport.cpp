@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* Startup and shutdown of the transport layer. The network libraries and the online service run while the
-   Ethernet link is up, and the network modules register functions that are called when they start, shut down
-   or are reset. */
+/* Startup and shutdown of the transport layer and callbacks for network modules.
+   link_up records the Ethernet link seen by transport_update. started records whether the network
+   libraries and online service all started successfully. */
 
 #include "transport_and_player_cache.h"
 #include <xtl.h>
@@ -35,7 +35,7 @@ void transport_address_cache_initialize(void);
 void transport_start_network_libraries(void);
 void transport_shutdown(void);
 
-/* The same as record_pool_activate, written out here to match the original's code. */
+/* Keep this inline form of record_pool_activate for the probe pool. */
 static inline void transport_data_make_valid(s_record_pool *pool)
 {
 	pool->valid = true;
@@ -159,7 +159,7 @@ void transport_start_network_libraries(void)
 		{
 			if (WSAStartup(MAKEWORD(2, 0), &wsa_data) == 0)
 			{
-				/* Passing four zero bytes matches the original's code. */
+				/* Keep the online startup parameters in a single zeroed DWORD. */
 				DWORD online_parameters = 0;
 				if (XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == 0)
 				{
@@ -172,7 +172,7 @@ void transport_start_network_libraries(void)
 						g_transport_and_bandwidth_globals.are_qos_attempts_available = true;
 					}
 
-					// Modules can now use the local addresses and probe pool.
+					// The probe pool is ready. The title address lookup may still be pending.
 					for (long i = 0; i < g_transport_globals.transition_function_count; i++)
 					{
 						if (g_transport_globals.initialization_callbacks[i])

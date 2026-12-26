@@ -27,8 +27,8 @@ struct s_visibility_tree_header
 };
 CHECK_OFFSET(s_visibility_tree_header, size, 0x20);
 
-/* Keep the cluster lookup in bytes and read the camera counts
-   as shorts after the cluster index to match the original's code. */
+/* place is a position in clusters. The first short there is the level's cluster index,
+   followed by the number of view volumes for each camera. Keep the byte and short addressing. */
 #define VISIBLE_CLUSTER_AT(collection, place) ((s_visible_cluster_volumes *)((byte *)(collection) + \
 	(place) * sizeof(s_visible_cluster_volumes) + offsetof(s_visible_cluster_collection, clusters)))
 #define VISIBLE_CLUSTER_VOLUME_COUNT(cluster, camera) (((short *)(cluster))[(camera) + 1])
@@ -55,13 +55,14 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 		if (!use_part_tree)
 			query_tree = tree;
 		else
-			query_tree = tree + ((((s_visibility_tree_header *)tree)->size + k_tree_code_alignment_mask) & ~k_tree_code_alignment_mask);
+			query_tree = tree + ((((s_visibility_tree_header *)tree)->size + k_tree_code_alignment_mask) &
+				~k_tree_code_alignment_mask);
 
 		// The collector returns individual indices and pairs delimiting fully enclosed runs.
 		__declspec(align(16)) plane3f planes[k_visibility_plane_count];
 		s_visibility_plane_query query;
 		s_visibility_plane_storage<k_visibility_plane_result_capacity> enclosed_ranges, leaf_indices;
-		// Keep both empty scratch lists and their releases to match the original code.
+		// Keep both scratch lists and their releases. Neither list is passed to the collector.
 		s_visibility_plane_storage<k_visibility_plane_scratch_capacity> scratch_b, scratch_a;
 		enclosed_ranges.list.indices = enclosed_ranges.indices;
 		enclosed_ranges.list.capacity = (long)(k_visibility_plane_result_capacity | k_visibility_list_is_callers_flag);
@@ -78,12 +79,12 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 		scratch_a.list.count = 0;
 		query.count = k_visibility_plane_count;
 
-		// Test every portal volume through which each camera sees this cluster.
+		// The collector appends hits from each volume. Both lists carry over from one camera to the next.
 		for (long camera_index = 0; camera_index < visible->camera_count; ++camera_index)
 		{
-			for (long range_index = 0; range_index < VISIBLE_CLUSTER_VOLUME_COUNT(cluster, camera_index); ++range_index)
+			for (long volume_offset = 0; volume_offset < VISIBLE_CLUSTER_VOLUME_COUNT(cluster, camera_index); ++volume_offset)
 			{
-				s_view_volume const *volume = &visible->volumes[cluster->heads[camera_index] + range_index];
+				s_view_volume const *volume = &visible->volumes[cluster->heads[camera_index] + volume_offset];
 				transform4x3f const *transform = VISIBLE_ENTRY_TRANSFORM(entry);
 				// Move planes into model space and reverse the sign of the distance for the tree.
 				long plane_index = 0;
@@ -117,13 +118,15 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 	}
 	else
 	{
-		// Without a tree, move each unmarked subpart's sphere center with its model node.
-		// The radius stays unchanged even when the node scales the center.
+		// The path without a tree assumes an object model and a bound for every unmarked subpart.
+		// Move each sphere center from the model's default pose to the current pose. Its radius stays unchanged.
 		transform4x3f transforms[k_visibility_node_transform_limit];
-		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[entry->tag & 0xffff].bytes;
+		s_render_model_tag_view *model =
+			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_model_tag_index_mask].bytes;
 		dword *visible_bits = VISIBLE_ENTRY_SUBPARTS(entry);
 		long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
-		s_object_common_datum *object = (s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object_common_datum *object =
+			(s_object_common_datum *)((s_render_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		long node_count = object->node_matrices_size / sizeof(transform4x3f);
 		transform4x3f const *nodes = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 		for (long i = 0; i < node_count; ++i)

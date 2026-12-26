@@ -168,17 +168,17 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 		short weapon_slot = unit->current_weapon_index;
 		if (weapon_slot != NONE)
 		{
-			long weapon_object_index = unit->weapon_object_indices[weapon_slot];
-			if (weapon_object_index != NONE &&
-				((s_object_header_datum *)headers->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
+			long weapon_index = unit->weapon_object_indices[weapon_slot];
+			if (weapon_index != NONE &&
+				((s_object_header_datum *)headers->data)[weapon_index & 0xffff].object->definition_index == definition_index)
 				result = true;
 		}
 		weapon_slot = unit->secondary_weapon_index;
 		if (weapon_slot != NONE)
 		{
-			long weapon_object_index = unit->weapon_object_indices[weapon_slot];
-			if (weapon_object_index != NONE &&
-				((s_object_header_datum *)headers->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
+			long weapon_index = unit->weapon_object_indices[weapon_slot];
+			if (weapon_index != NONE &&
+				((s_object_header_datum *)headers->data)[weapon_index & 0xffff].object->definition_index == definition_index)
 				result = true;
 		}
 	}
@@ -233,7 +233,7 @@ void unit_set_motion_stopped(long unit_index, bool stopped)
 		unit->linear_velocity = *g_real_math_zero_vector3d;
 		if (unit->object_type == _object_kind_biped)
 		{
-			// Keep the second biped lookup after the velocity store for the original compiler.
+			// Keep the second lookup after clearing the velocity.
 			s_biped_motion_flags *flags = &((s_biped_record *)UNIT_RECORD_AT(unit_index))->motion_flags;
 			flags->is_airborne = false;
 		}
@@ -490,8 +490,8 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label)
 	}
 }
 
-// Both ejection modes leave eject_immediately unset. If true, the handler ends
-// the ejection before it can save request_death.
+// Neither ejection mode initializes eject_immediately. If that byte is nonzero,
+// the handler finishes the ejection using the previously stored death request.
 // @retail 0x11af90
 void unit_leave_seat_by_mode(long unit_index, short mode)
 {
@@ -529,7 +529,7 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 
 /* Tries compatible free seats on the vehicle and its variant children until entry succeeds for each
    unit. A unit with a parent requests immediate exit before each attempt. Returns the number accepted.
-   The pragmas preserve the original call to script_list_head_object. */
+   Keep the call to script_list_head_object out of line. */
 // @retail 0x11b0c0
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
 {
@@ -556,7 +556,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 					for (long i = 0; i < seat_count; i++)
 					{
 						s_object_seat *seat = &seats[i];
-						if (seat->object_index != NONE && unit_is_seat_compatible(object_index, seat->object_index, seat->seat_index))
+						if (seat->object_index != NONE &&
+							unit_is_seat_compatible(object_index, seat->object_index, seat->seat_index))
 						{
 							s_unit_request request;
 							if (unit->parent_index != NONE)
@@ -729,7 +730,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			{
 				// Remove the old parent and physics transform before starting relative motion.
 				object_detach_by_type(unit_index);
-				// The original compiler needs a bit field for this test of the rigid body flags.
+				// Keep the bit-field test of _unit_physics_active_bit.
 				struct s_physics_world_flags
 				{
 					byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
@@ -739,7 +740,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				};
 				if (TEST_FIELD_BIT(((s_physics_world_flags *)unit)->is_in_physics_world))
 					object_physics_remove_from_world(unit_index);
-				object_set_position_and_axes(unit_index, g_real_math_origin3d, g_real_math_forward3d, g_real_math_up3d, NULL, false);
+				object_set_position_and_axes(unit_index, g_real_math_origin3d, g_real_math_forward3d,
+					g_real_math_up3d, NULL, false);
 				object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 				object_wake_with_parents(unit_index);
 
@@ -771,17 +773,20 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 	while (object_index != NONE)
 	{
 		if (object_try_get(object_index, k_object_unit_mask))
-			result = result && unit_start_scripted_animation(object_index, animation_graph_index, animation_name, interpolate, NONE, false);
+			result = result && unit_start_scripted_animation(object_index, animation_graph_index,
+				animation_name, interpolate, NONE, false);
 		object_index = script_list_advance_reference(&reference_index);
 	}
 
 	return result;
 }
 
-/* Requests a starting frame at 30 frames per second. Success means playback started, even if the
-   channel lacks the graph or animation needed to set the frame. */
+/* Starts playback, then seeks the base channel to the requested frame at 30 frames per second.
+   Even when the new animation is an overlay, the seek applies to the base channel.
+   Success means playback started, whether or not the seek was possible. */
 // @retail 0x11b4a0
-bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name, bool interpolate, short frame)
+bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name,
+	bool interpolate, short frame)
 {
 	bool result = false;
 
@@ -801,7 +806,7 @@ bool unit_start_scripted_animation_at_frame(long unit_index, long animation_grap
 	return result;
 }
 
-// A relative animation can keep a unit out of the physics world until release.
+// Bit 7 suppresses the return to the physics world when an object detaches from its parent.
 struct s_unit_placement_flags_view
 {
 	byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
@@ -809,9 +814,8 @@ struct s_unit_placement_flags_view
 	word blocks_physics_reentry : 1;
 };
 
-// Return to the model graph and rebuild the idle pose for the weapons in both hands.
-/* An object's header (s_object_header_datum) where the object is known to be a unit. Its pointer has the unit's own type,
-   as the original compiler reads it once for two uses only then, and not where a cast stands between. */
+/* Keep the unit pointer type in this view of s_object_header_datum. The weapon lookups below
+   use only definition_index, which all objects share. */
 struct s_unit_object_header
 {
 	byte unknown00[8];
@@ -823,13 +827,14 @@ inline s_unit_record *scripted_unit_get(long object_index)
 	return ((s_unit_object_header *)g_object_headers->data)[object_index & 0xffff].unit;
 }
 
+// Return to the model graph and rebuild the idle pose for the weapons in both hands.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)
 {
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = scripted_unit_get(unit_index);
-		// Keep the second lookup for the original compiler's physics flag store.
+		// Keep a separate lookup for the physics flag cleared on release.
 		s_unit_placement_flags_view *object = (s_unit_placement_flags_view *)scripted_unit_get(unit_index);
 		s_unit_scripted_animation *animation =
 			(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
@@ -904,7 +909,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 	}
 }
 
-// An overlay alone leaves the base channel outside the scripted set.
+// Returns the seconds left in the scripted base animation. An overlay alone gives zero.
 // @retail 0x11b6b0
 real unit_scripted_animation_get_time_left(long unit_index)
 {

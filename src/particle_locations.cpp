@@ -68,8 +68,8 @@ PRIVATE __forceinline void particle_location_list_append(s_particle_location_dat
 	*last_index = location_index;
 }
 
-// Adds an emitter to the end of a location's list. The volatile read here and in
-// particle_system_link_location is written this way to match the original's code.
+// Adds an emitter to the end of a location's list. Keep the volatile salt read here
+// and in particle_system_link_location.
 // @retail 0x2483f0
 void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index)
 {

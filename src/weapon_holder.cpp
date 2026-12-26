@@ -23,8 +23,8 @@ enum
 	k_barrel_dry_fired = 0x40
 };
 
-// The timer counts ticks since the last shot. The accumulator tracks shots
-// still owed when the firing rate exceeds one shot per tick.
+// The timer counts ticks since the last shot attempt. At offset 0x24, accumulator is
+// s_weapon_barrel::shots_due in weapons.cpp. Whole units pay for extra shots on a firing tick.
 struct s_weapon_barrel_view
 {
 	signed char timer;
@@ -160,7 +160,7 @@ long weapon_get_visible_object(long object_index)
 	byte flags = header->flags;
 	s_object *object = header->object;
 	s_object_tag *tag = OBJECT_TAG(object);
-	// The reference keeps the tag lookup separate for the original compiler.
+	// Keep the separate reference to the weapon tag.
 	s_object_tag *const &selected = tag;
 
 	if ((flags & k_object_header_pending_deletion) || (object->visibility_flags & (1 << _object_hidden_bit)) ||
@@ -213,9 +213,9 @@ long weapon_get_inventory_slot(long object_index)
 	return result;
 }
 
-// Gets the unit that controls the weapon, or -1: the gunner of the unit that carries it, or that unit itself.
-// If the carrier passes the control on, the unit that it is attached to takes its place. The volatile read
-// and the reference are written this way to match the original's code.
+// Start with the carrier. If it inherits control from another unit, go up one more attachment.
+// Return that unit's gunner, or the unit itself if it has none. A weapon without a unit parent returns NONE.
+// Keep the volatile parent read and the separate reference to the ancestor.
 // @retail 0x101fb0
 long weapon_find_operating_unit(long object_index)
 {
@@ -250,7 +250,7 @@ long weapon_find_operating_unit(long object_index)
 	return result;
 }
 
-// Keep the unused header address for the original compiler.
+// Keep the unused header address alongside the object lookup.
 PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
 	s_object *object = ((s_object_header *)
@@ -269,7 +269,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	s_object *object = OBJECT_HEADER(object_index)->object;
 	s_weapon_barrel_view *barrel = &object->barrels[barrel_index];
 	s_barrel_definition_view *barrel_definition = &OBJECT_TAG(object)->barrels[barrel_index];
-	bool result = false;
+	bool shot_due = false;
 	bool blocked = false;
 	real ticks_per_shot;
 
@@ -286,8 +286,10 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 
 	/* The other barrel can block this shot during its burst, its recovery or both. */
 	bool waits_for_burst_end = TEST_FIELD_BIT(barrel_definition->waits_for_burst_end);
-	if ((waits_for_burst_end || TEST_FIELD_BIT(barrel_definition->waits_for_recovery_end)) && OBJECT_TAG(object)->barrel_count > 1)
+	if ((waits_for_burst_end || TEST_FIELD_BIT(barrel_definition->waits_for_recovery_end)) &&
+		OBJECT_TAG(object)->barrel_count > 1)
 	{
+		// With two barrels, the comparison gives 1 for barrel 0 and 0 for barrel 1.
 		s_weapon_barrel_view *other = &object->barrels[barrel_index == _weapon_barrel_0];
 
 		if (other->state == _barrel_firing && waits_for_burst_end)
@@ -301,7 +303,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	if (!blocked)
 	{
 		if (!barrel->burst_shot_count || (real)barrel->timer + 1.0f >= ticks_per_shot)
-			result = true;
+			shot_due = true;
 	}
 
 	// A short burst must continue. At the upper limit no further shot is due.
@@ -314,7 +316,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	{
 		*can_end_burst = false;
 		*must_end_burst = true;
-		result = false;
+		shot_due = false;
 	}
 	else
 	{
@@ -325,10 +327,10 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	// A dry fire ends even a burst that has yet to reach its minimum.
 	if (barrel->flags & k_barrel_dry_fired)
 	{
-		result = false;
+		shot_due = false;
 		*must_end_burst = true;
 	}
-	else if (result)
+	else if (shot_due)
 	{
 		// Recheck the holder and both hands before firing a dual-wielded weapon.
 		s_object *weapon = OBJECT_HEADER(object_index)->object;
@@ -340,7 +342,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 			if (primary_slot != NONE)
 				primary_weapon_index = holding_unit->inventory.weapon_indices[primary_slot];
 
-			// Keep the second lookup so the original compiler reloads the holder.
+			// Keep the separate holder lookup for the second hand.
 			holding_unit = weapon_holder_get_object(weapon->holder_unit_index);
 			short secondary_slot = holding_unit->inventory.secondary_weapon_index;
 			long secondary_weapon_index = NONE;
@@ -360,18 +362,20 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 				s_object *other = OBJECT_HEADER(other_weapon_index)->object;
 				if (other->tag_index == object->tag_index && other->barrels[barrel_index].state == _barrel_firing &&
 					!other->barrels[barrel_index].timer)
-					result = false;
+					shot_due = false;
 			}
 		}
 
-		// Carry forward the shots owed at rates above one per tick.
-		if (result && 1.0f > ticks_per_shot && ticks_per_shot > k_real_epsilon)
+		// Above one shot per tick, add the full shots-per-tick rate. weapon_barrel_take_shot
+		// spends whole units on extra shots and leaves the fraction here.
+		if (shot_due && 1.0f > ticks_per_shot && ticks_per_shot > k_real_epsilon)
 			barrel->accumulator += 1.0f / ticks_per_shot;
 	}
-	return result;
+	return shot_due;
 }
 
-// Gets how far a trigger is charged, from 0 to 1.
+// While charging, subtract the fraction of the charge time left. The timer is in ticks
+// and charge_build_time is in seconds. A charged trigger returns 1 and all other states return 0.
 // @retail 0x102070
 real weapon_trigger_get_charge_fraction(long object_index, short trigger_index)
 {

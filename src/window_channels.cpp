@@ -178,7 +178,8 @@ void c_window_channel::render(long window)
 	}
 
 	// During play, the current screen can tint the view even on its own. Skip the blur.
-	/* The mode is widened once and read through a pointer, as the original's code does. */
+	/* In campaign and multiplayer, a lone current screen can tint the view. Blur is disabled.
+	   Keep the indirect read of the widened mode. */
 	bool tint = blur;
 	long widened_mode = mode;
 	long const *mode_reference = &widened_mode;
@@ -293,7 +294,8 @@ void c_window_channel::unload_screens()
 	dispose();
 }
 
-// Loads the screen again that unload_screens kept a request for.
+// Reopen the saved screen as a fresh request. The id argument to build is an output,
+// so this does not restore the old focus as a return through screen history would.
 // @retail 0x23531c
 void c_window_channel::reload_screen()
 {
@@ -370,8 +372,8 @@ void window_channel_release_previous_screen(c_window_channel *channel)
 	}
 }
 
-// Clears the focus or gives it to a screen or a widget. A widget that is neither in the current nor in the
-// next screen is ignored.
+// The screen parameter can be any widget. Only a screen itself (type 0) bypasses the check
+// that it belongs to the current or next screen. NULL clears the focus.
 // @retail 0x23536a
 void window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen)
 {
@@ -720,7 +722,7 @@ void c_screen_history_channel::unload_screens()
 
 // Priority dialogs, including the prompt to reconnect a controller
 
-// The original clears the same eight bytes twice.
+// Keep both clears of unknown38 and unknown3c. update clears the pair again if unknown38 is set.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
@@ -960,8 +962,9 @@ void window_channel_update_online_prompt(c_online_notification_channel *channel)
 	window_channel_hide_online_prompt(channel);
 }
 
-/* Polls at most once a second and keeps each online user's newest message by send time.
-   When a poll finds no more notices for that user, it starts a five-second timer if none is running. */
+/* Polls a second after the last poll and keeps each user's newest message by send time.
+   The first empty poll after a message starts the five-second display timer if none is running.
+   Clearing the notification screen also resets the last poll time to zero. */
 // @retail 0x2359ce
 void window_channel_poll_notifications(c_online_notification_channel *channel)
 {

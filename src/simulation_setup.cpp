@@ -25,9 +25,8 @@ void simulation_dispose(void)
 	}
 }
 
-// Points the globals at the world, the watcher and the definitions among the network objects, and registers
-// all entity and event definitions. The globals are used through their addresses to match the original's
-// code.
+// The network owns the world, watcher and definition registry. Keep the indirect stores through
+// the globals' addresses. The registry address is held in a long.
 // @retail 0x67e30
 void simulation_initialize(void)
 {

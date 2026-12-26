@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-// Tasks such as saving a game report their description and progress once per update.
+// The progress screen polls a task until it finishes. A save supplies a message, a campaign read
+// supplies a fraction, and the bar stays hidden while the fraction is negative.
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -89,8 +90,8 @@ void c_progress_screen::update_tree()
 	c_ui_widget::update_tree();
 	if (!finished && poll)
 	{
-		long error;
-		if (poll(context, &description, &fraction, &error) == k_progress_task_finished)
+		long ignored_error;
+		if (poll(context, &description, &fraction, &ignored_error) == k_progress_task_finished)
 		{
 			if (cleanup)
 				cleanup(context);
@@ -130,8 +131,7 @@ c_progress_screen::~c_progress_screen()
 		cleanup(context);
 }
 
-/* Builds the screen from its definition, with one pane that has neither buttons nor a list. The unused
-   volatile local is there to match the original's code. */
+/* Builds one pane with neither buttons nor a list. Keep the volatile store of the definition index. */
 void c_progress_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);

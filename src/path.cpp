@@ -514,8 +514,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	bool complete = true;
 	short link_count = 0;
 	s_path_node_key_view *node = &lookup->nodes[node_index];
-	/* The number of steps to clear, later the index of the scan over them.
-	   Written this way to match the original's code. */
+	// Keep one variable for the number of steps to clear and the later scan over them.
 	short index = MIN(node->depth + 1, maximum_steps);
 	for (short i = 0; i < index; i++)
 	{
@@ -574,6 +573,8 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				s_path_node_key_view *parent = &lookup->nodes[node->parent];
 				steps[node->depth - 1].type = node->target.type;
 				steps[node->depth - 1].link_index = (short)node->target.index;
+				// The end goes into the reserved step. The start replaces this node's entry point
+				// so the next pass through the loop copies it into the parent's step.
 				// The end goes into the reserved step. The start replaces this node's entry point
 				// so the next pass through the loop copies it into the parent's step.
 				path_build_transition_endpoints(actor_index, &node->entry_point, state, (s_pathfinding_data *)state->pathfinding,

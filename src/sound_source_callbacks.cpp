@@ -16,7 +16,7 @@
 
 // Clears a sound that stopped from the animation state of the unit that made it.
 // @retail 0x18c8c0
-void __stdcall sound_source_on_object_stop(long object_index, long source_index, long unused)
+void __stdcall sound_source_on_object_stop(long object_index, long source_index, long reason)
 {
 	if (g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
@@ -27,11 +27,11 @@ void __stdcall sound_source_on_object_stop(long object_index, long source_index,
 
 // Does the same for an impulse sound, if it has an object, and frees the slot that the sound played in.
 // @retail 0x18c910
-void __stdcall sound_impulse_slot_release_on_completion(long object_index, long source_index, long unused)
+void __stdcall sound_impulse_slot_release_on_completion(long object_index, long source_index, long reason)
 {
 	if (object_index != NONE)
 	{
-		sound_source_on_object_stop(object_index, source_index, unused);
+		sound_source_on_object_stop(object_index, source_index, reason);
 	}
 
 	for (long i = 0; i < k_impulse_sound_slot_count; i++)
@@ -46,7 +46,7 @@ void __stdcall sound_impulse_slot_release_on_completion(long object_index, long 
 	}
 }
 
-// Tells whether two sound markers are the same in every byte. Sounds on equal markers can share a voice.
+// Voice sharing compares every byte of the marker, including the unused bytes and stereo gains.
 // @retail 0x18c960
 bool __stdcall sound_marker_is_equal(void const *first_marker, void const *second_marker)
 {

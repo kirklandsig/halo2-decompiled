@@ -95,8 +95,8 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real fractio
 	return (1.0f - fraction) * state->start_value + state->target_value * fraction;
 }
 
-// The next three samplers reuse the input slot for the sample before tag evaluation.
-// Keep those copies for the original compiler.
+// The next three samplers leave the ramp's clock alone. Tag evaluation uses the accumulated
+// input and scale as they stand now. Keep the copies back into the argument slots.
 // @retail 0x135530
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 {
@@ -132,7 +132,7 @@ real interpolator_value_at_time(long name, real time, bool evaluate)
 	return result;
 }
 
-/* The offset is in seconds from the last update, even while the ramp is stopped. */
+/* Sample this many seconds after the ramp's current_time, which stays fixed while stopped. */
 // @retail 0x135680
 real interpolator_value_after(long name, real seconds, bool evaluate)
 {
@@ -155,7 +155,7 @@ real interpolator_value_after(long name, real seconds, bool evaluate)
 /* Update active values before accumulating input for the frame. An active ramp with zero or negative duration
    gets a raw value of zero. Only interpolators with neither an input nor a scale can supply input. */
 // @retail 0x134e00
-void interpolators_update(real delta)
+void interpolators_update(real frame_seconds)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals)
@@ -193,7 +193,8 @@ void interpolators_update(real delta)
 					state->periodic = false;
 			}
 
-			// Integrate the new values only from ramps without an input or scale.
+			// Only the receiving ramp has to be active. A stopped source still contributes
+			// its last raw value if it has neither an input nor a scale.
 			for (long j = 0; j < scenario->interpolator_count; j++)
 			{
 				s_interpolator_state *state = &g_interpolator_globals->states[j];
@@ -207,7 +208,7 @@ void interpolators_update(real delta)
 					{
 						s_scenario_interpolator *source = &scenario->interpolators[definition->input_index];
 						if (source->input_index == NONE && source->scale_index == NONE)
-							state->accumulated_input += g_interpolator_globals->states[definition->input_index].value * delta;
+							state->accumulated_input += g_interpolator_globals->states[definition->input_index].value * frame_seconds;
 					}
 				}
 			}
@@ -307,7 +308,7 @@ bool interpolator_exists(long name)
 	return false;
 }
 
-// The original compiler inlines this lookup when the caller needs only the state.
+// Like interpolator_get, this lookup selects the last successful match for the toggle command.
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The two interfaces through which the particle code reads its tags: one for particles ('prt3'), which are
-   drawn as sprites, and one for particle models ('PRTM'). particle_get_tag_interface picks one by the group
-   of a tag and points it at the tag. */
+   drawn as sprites, and one for particle models ('PRTM'). Each group shares one interface object.
+   A lookup of another tag in the same group points that object at the new tag. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,8 +10,8 @@
 #include "particle_tag_views.h"
 #include "tag_function_data.h"
 
-// effects.h declares the caller's view of these slots. The implementations take
-// a long particle system index and pass the two render addresses as longs.
+// c_particle_tag_interface in effects.h is the caller's view of these virtual slots.
+// Here the effect groups, the index into system_entries and both addresses passed to render are longs.
 class c_particle_definition_interface
 {
 public:
@@ -284,7 +284,8 @@ bool c_particle_model_interface::tinted()
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
-// Models have no sprite size curve and use unit scale.
+// The location's bounding radius uses 1 times the emitter scale for models.
+// Drawing the mesh still applies its three scale properties.
 // @retail 0x224da0
 real c_particle_model_interface::maximum_size()
 {

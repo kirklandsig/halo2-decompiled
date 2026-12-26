@@ -480,7 +480,7 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->campaign_id = source->campaign_id;
 	packed->map_id = source->map_id;
 	packed->map_path = source->map_path;
-	/* The repeated assignment matches the original code. */
+	/* Keep this second write to the campaign ID. */
 	packed->campaign_id = source->campaign_id;
 	packed->difficulty = source->difficulty;
 	packed->is_cooperative = source->is_cooperative;
@@ -725,7 +725,7 @@ struct s_packed_grs
 	byte is_party_limited;
 	byte hopper_has_teams;
 	byte uses_team_parties;
-	byte unknown0133;  /* retains 0xcd where the source has team_mode */
+	byte unknown0133;  /* retains 0xcd where the source has team_mode */  /* retains 0xcd where the source has team_mode */
 	long round_id_low;
 	long round_id_high;
 	s_packed_vr multiplayer_rules;
@@ -769,7 +769,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->begin = 'bgrs';
 	packed->version = k_packed_grs_version;
 	packed->build_number = k_game_build_number;
-	/* The original writes the end time here and again with the other times. */
+	/* Keep both writes to end_time, here and alongside start_time below. */
 	packed->end_time = source->end_time;
 
 	// Copy the playlist names and the restrictions that applied to the party.
@@ -777,6 +777,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	index = 0;
 	do
 	{
+		// Keep the whole table copy on each iteration. All nine names are copied nine times.
 		// Keep the whole table copy on each iteration. All nine names are copied nine times.
 		packed->hopper_names = source->hopper_names;
 		index++;

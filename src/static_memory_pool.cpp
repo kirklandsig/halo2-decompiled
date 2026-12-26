@@ -28,12 +28,12 @@ s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *
 {
 	byte *unaligned_start = (byte *)(g_game_state_block.size + g_game_state_block.base);
 	byte *pool_start = (byte *)(((dword)unaligned_start + k_pool_alignment_mask) & ~k_pool_alignment_mask);
-	// The in-use bitmap follows the records and occupies whole words.
-	long aligned_size = (pool_start - unaligned_start) + sizeof(s_record_pool) + maximum_count * record_size +
+	// Charge the leading alignment padding to this allocation. The bitmap follows the records in whole words.
+	long allocation_size = (pool_start - unaligned_start) + sizeof(s_record_pool) + maximum_count * record_size +
 		((maximum_count + k_bitmap_word_round_up) >> k_bitmap_word_shift) * (long)sizeof(dword);
 
-	g_game_state_block.size += aligned_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_game_state_block.size += allocation_size;
+	crc32_add_bytes(&g_game_state_block.checksum, &allocation_size, sizeof(allocation_size));
 	record_pool_initialize_in_place((s_record_pool *)pool_start, name, maximum_count, record_size, 0, g_memory_noop_allocator);
 	return (s_record_pool *)pool_start;
 }

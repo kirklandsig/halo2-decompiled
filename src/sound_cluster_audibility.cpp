@@ -87,8 +87,8 @@ static inline long cluster_maximum(long first, long second)
 	return result;
 }
 
-/* Returns the byte that a bsp without audibility tables has for a pair of clusters: bit 7 is set when no
-   sound carries between them, the rest is a distance of which 127 stands for 256 world units. A cluster
+/* Without audibility tables each pair shares one byte. Bit 7 marks a blocked pair.
+   The low seven bits give distance on a scale from 0 to 256 world units. A cluster
    paired with itself gives 0. */
 // @retail 0x249ed0
 byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_structure_bsp_view *bsp)
@@ -102,7 +102,7 @@ byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_str
 			cluster_a = cluster_b;
 			cluster_b = swap;
 		}
-		// Keep the arithmetic on short indices here. Passing them as longs changes the generated code.
+		// Use the same triangular layout as cluster_pair_index, keeping the indices short here.
 		return bsp->cluster_pair_values[(bsp->cluster_count - 1) * cluster_a -
 			(cluster_a + 1) * cluster_a / 2 + cluster_b - 1];
 	}
@@ -136,7 +136,8 @@ bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, lo
 	return result;
 }
 
-// Each side needs room for all clusters. Without a table both masks are cleared.
+// Each output needs room for k_maximum_clusters bits. A missing table clears both full masks.
+// Otherwise only the words covering this level's clusters are copied.
 // @retail 0x249c90
 void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long door_index, dword *bits_b)
 {
@@ -158,7 +159,8 @@ void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long
 	}
 }
 
-// A missing table clears the mask. A table with no doors leaves the mask untouched.
+// A missing table clears k_maximum_sound_doors bits. A table with no doors leaves the mask
+// untouched. Otherwise only the words covering this level's doors are copied.
 // @retail 0x249d10
 void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cluster_index)
 {
@@ -179,8 +181,9 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cl
 	}
 }
 
-/* Returns 0 within a cluster. Between clusters, table values 1 through 254 span the level's distance
-   range. Value 0 gives 0, and 255 stands for out of hearing. The repeated cluster test matches the original's code. */
+/* Within a cluster the distance is zero. Table values 1 through 254 span the level's distance
+   range. Zero gives zero and 255 means out of hearing. Without a table, use the packed distance
+   independently of the blocked bit. Keep both cluster comparisons. */
 // @retail 0x249d60
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {

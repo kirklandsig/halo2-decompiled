@@ -18,7 +18,8 @@ struct s_sound_impulse_function
 	long trailing_word;
 };
 
-/* The curve begins at size. The driver evaluates it as s_tag_data and ignores the following word. */
+/* size and address form the curve's s_tag_data. trailing_word is copied to data_size in the
+   impulse parameters, but the driver ignores it. */
 struct s_sound_impulse_entry
 {
 	long name;
@@ -52,9 +53,10 @@ struct s_sound_impulse_template
 	s_sound_impulse_override *overrides;
 };
 
-// Uses the first template and the first entry of its definition. The first function of the first
-// override replaces the default curve if present. Without an entry, mixbin and identifier are NONE
-// and data is NULL. The caller supplies the buffer index.
+// The first entry of the first template's definition supplies the mix bin. The first function
+// of the first override can replace the curve alone. Its address identifies the curve to the driver.
+// Without an entry, mixbin and identifier are NONE, data is NULL and data_size is untouched.
+// The caller supplies the buffer index.
 // @retail 0x222930
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
 {
@@ -64,7 +66,7 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 
 	s_sound_platform_playback_settings *playback = (s_sound_platform_playback_settings *)
 		sound_get_platform_playback(tag_index, handle);
-	/* The test for at least one template is written this way to match the original's code. */
+	/* Clamping index zero leaves it unchanged only when there is at least one template. */
 	if (playback && CLAMP_TO_RANGE(0, 0, playback->template_count - 1) == 0)
 	{
 		s_sound_impulse_template *effect_template = playback->templates;

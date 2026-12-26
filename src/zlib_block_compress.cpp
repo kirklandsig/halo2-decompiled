@@ -48,6 +48,8 @@ bool zlib_block_compress(byte const *source, dword source_size, byte *destinatio
 			*(dword *)destination = BYTE_SWAP_LONG(source_size);
 			// The callbacks take the address of the pool pointer.
 			s_loop_allocator *allocator = pool;
+
+			// zlib_pack_buffer takes the available space here and writes back the stream length.
 			*compressed_size = capacity - k_zlib_block_header_size;
 			if (zlib_pack_buffer(destination + k_zlib_block_header_size, compressed_size, source, source_size,
 				level, loop_allocator_zalloc, loop_allocator_zfree, &allocator) == _zlib_ok)

@@ -56,12 +56,12 @@ static inline void text_draw_state_set_format(long style, long justification, lo
 }
 
 // Cuts the text at length before expanding substitutions and measures the result in screen coordinates.
-// ink_bounds receives the cursor rectangle. output runs from the projected top left corner of the text box
-// to the right and bottom edges of the measured text.
+// cursor_bounds receives the one-pixel-wide rectangle at the end of the prefix. output runs from the
+// projected top left corner of the text box to the right and bottom edges of the measured text.
 // @retail 0x22d13d
 void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short length,
-	short_rectangle2d *ink_bounds, short_rectangle2d *output)
+	short_rectangle2d *cursor_bounds, short_rectangle2d *output)
 {
 	word buffer[k_drawn_text_capacity];
 	word *string = text->widget_get_text_buffer();
@@ -89,7 +89,7 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 	projected.left = (short)left;
 	projected.right = (short)last.x;
 	projected.bottom = (short)last.y;
-	text_measure_string(buffer, &projected, &measured, ink_bounds,
+	text_measure_string(buffer, &projected, &measured, cursor_bounds,
 		(last.x - first.x) * text->scale / (real)width);
 	output->top = projected.top;
 	output->left = (short)left;
@@ -188,8 +188,8 @@ void c_ui_widget::update(dword time)
 		elapsed = time - animation.last_step_time;
 		dispose = false;
 
-		// Step over the keyframes whose time has passed, as the e_animation_loop says at either end. The repeated tests
-		// of restart and the jumps match the original's code.
+		// Advance one keyframe per elapsed interval. At either end, finish a screen transition
+		// or follow the widget's loop mode. Keep the separate exits for reverse playback.
 		while (time >= next_time)
 		{
 			short frame = animation.keyframe_index + animation.direction;
@@ -349,7 +349,7 @@ finished_advancing:
 		restart = type == _ui_widget_screen && ((playback_flags & (1 << _animation_opening_bit)) ||
 			(playback_flags & (1 << _animation_closing_bit)));
 	}
-	// A screen that has closed goes away. One that has opened goes on with its idle animation.
+	// Only a screen at the root of the tree can queue itself for removal.
 	if (dispose && get_screen() != this)
 	{
 		dispose = false;
@@ -825,7 +825,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->delay = 0;
 		if (type > _widget_animation_open_on_return)
 		{
-			/* 2 is the closing bit and 4 the idle bit */
+			/* The closing and idle masks are 2 and 4 respectively. */
 			animation->kind_flags = (type > _widget_animation_close) * 2 + 2;
 		}
 		else
@@ -844,10 +844,10 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		if (is_menu_background)
 		{
 			long cycle_time;
-			short count;
+			short playback_sign;
 			short frames;
-			void *keys = g_window_manager.background_window.get_transition(index, &cycle_time, &count, &frames);
-			short direction = (count ? (count >= 0 ? 1 : -1) : 0) >= 0 ? 1 : -1;
+			void *keys = g_window_manager.background_window.get_transition(index, &cycle_time, &playback_sign, &frames);
+			short direction = (playback_sign ? (playback_sign >= 0 ? 1 : -1) : 0) >= 0 ? 1 : -1;
 
 			animation->direction = direction;
 			animation->last_step_time = g_window_manager.time_milliseconds;
@@ -958,7 +958,7 @@ bool c_ui_widget::can_render()
 // @retail 0x22f042
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count)
 {
-	/* The original keeps this parameter on the stack; taking the address does that here. */
+	/* Keep count on the stack for the second loop. */
 	long const *count_reference = &count;
 	long i;
 
@@ -1040,7 +1040,7 @@ void list_remove(s_list_head *list, s_list_node *node)
 	}
 }
 
-/* Tells whether the widget is opening or closing. The original puts this one in line. */
+/* Opening and closing animations take precedence over a list item's focus animations. */
 // @retail 0x22f0ff
 inline bool widget_is_transitioning(c_widget *widget)
 {
@@ -1379,8 +1379,8 @@ void c_ui_list_entry::on_focus()
 	widget_delegates_invoke(&focus_handlers);
 }
 
-// An item that loses the focus starts the animation of the list's skin for that, unless it is opening or closing. The
-// first item gets an empty animation instead if its own started or went on no more than a millisecond ago.
+// On losing focus, play the skin's focus-loss animation unless the item is opening or closing.
+// The first item gets an empty animation if its last animation step was at most a millisecond ago.
 // @retail 0x24ad0b
 void c_ui_list_entry::on_focus_lost()
 {
@@ -1452,10 +1452,10 @@ void c_label_widget_base::widget_text_set_from_screen(long string_handle)
 // Finds the rectangle of the cursor after a number of characters of the text.
 // @retail 0x22d0e3
 void widget_text_get_cursor_bounds(c_ui_text_base *text, short_rectangle2d const *bounds,
-	real depth, short_rectangle2d const *screen, short length, short_rectangle2d *ink_bounds)
+	real depth, short_rectangle2d const *screen, short length, short_rectangle2d *cursor_bounds)
 {
 	short_rectangle2d output;
-	widget_text_measure_prefix(text, bounds, depth, screen, length, ink_bounds, &output);
+	widget_text_measure_prefix(text, bounds, depth, screen, length, cursor_bounds, &output);
 }
 
 // Finds the rectangle that highlights the whole text.
@@ -1463,9 +1463,9 @@ void widget_text_get_cursor_bounds(c_ui_text_base *text, short_rectangle2d const
 void widget_text_get_selection_bounds(c_ui_text_base *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short_rectangle2d *output)
 {
-	short_rectangle2d ink_bounds;
+	short_rectangle2d cursor_bounds;
 	short length = (short)wcslen((wchar_t *)text->widget_get_text_buffer());
-	widget_text_measure_prefix(text, bounds, depth, screen, length, &ink_bounds, output);
+	widget_text_measure_prefix(text, bounds, depth, screen, length, &cursor_bounds, output);
 }
 
 // Finds the rectangle of the cursor at a character index where the widget is on the screen now.

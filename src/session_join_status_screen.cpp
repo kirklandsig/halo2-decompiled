@@ -29,8 +29,8 @@ public:
 	virtual screen_load_proc get_load_proc();
 };
 
-/* This screen uses the same single pane as c_session_joining_screen.
-   The unused definition lookup matches the original's code. */
+/* This screen shares the single-pane layout of c_session_joining_screen.
+   Keep the definition lookup because it records the last missing screen ID. */
 void c_session_join_status_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
@@ -70,15 +70,15 @@ c_session_join_status_screen::c_session_join_status_screen(long channel, long wi
 {
 }
 
-/* Shows a dialog for a join that was cancelled or failed; a successful one stays silent. The screen closes when the
-   session manager leaves the joining state. */
+/* Cancellation shows a dialog but skips the leader check. Success and failure both request
+   the check. The screen closes only once the session manager leaves the joining state. */
 // @retail 0x24f927
 void c_session_join_status_screen::update_tree()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
 		long dialog_id = NONE;
-		bool leave = false;
+		bool check_joining_leader = false;
 
 		switch (session_join_get_result())
 		{
@@ -89,46 +89,46 @@ void c_session_join_status_screen::update_tree()
 			dialog_id = _dialog_join_cancelled;
 			break;
 		case _session_join_succeeded:
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_host_not_found:
 			dialog_id = _dialog_join_host_not_found;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_host_unreachable:
 			dialog_id = _dialog_join_host_unreachable;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_bad_reply:
 			dialog_id = _dialog_join_bad_reply;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_game_full:
 			dialog_id = _dialog_join_game_full;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_not_allowed:
 			dialog_id = _dialog_join_not_allowed;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_other_version:
 			dialog_id = _dialog_join_other_version;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		case _session_join_host_busy:
 			dialog_id = _dialog_join_host_busy;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		default:
 			dialog_id = _dialog_join_failed;
-			leave = true;
+			check_joining_leader = true;
 			break;
 		}
 
 		if (dialog_id != NONE)
 			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window,
 				player_slots_signed_in_mask(), 0, 0);
-		if (leave)
+		if (check_joining_leader)
 			network_session_manager_check_joining_leader();
 		if (!network_session_manager_is_joining())
 			start_animation(_widget_animation_close);

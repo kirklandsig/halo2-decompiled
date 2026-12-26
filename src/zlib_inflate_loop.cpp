@@ -30,8 +30,8 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 	if (stream == NULL || stream->state == NULL || stream->input == NULL)
 		return _zlib_stream_error;
 
-	// Reuse the flush argument for the result after consuming input.
-	// A finish request treats any pause as a short buffer.
+	// With no progress, running out of input gives a buffer error. After progress, flush holds
+	// the result to return on a pause. A finish request still requires the end of the stream.
 	flush = flush == _zlib_finish ? _zlib_buffer_error : _zlib_ok;
 	result = _zlib_buffer_error;
 
@@ -44,14 +44,16 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			if (stream->input_left == 0)
 				return result;
 			result = flush;
-			if (((stream->state->sub.method = INFLATE_NEXT_BYTE(stream)) & k_zlib_method_mask) != _zlib_deflate_method)
+			if (((stream->state->sub.method = INFLATE_NEXT_BYTE(stream)) & k_zlib_method_mask) !=
+				_zlib_deflate_method)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "unknown compression method";
 				stream->state->sub.marker = 5;
 				break;
 			}
-			if ((stream->state->sub.method >> k_zlib_window_shift) + k_zlib_min_window_bits > stream->state->window_log)
+			if ((stream->state->sub.method >> k_zlib_window_shift) + k_zlib_min_window_bits >
+				stream->state->window_log)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "invalid window size";
@@ -129,6 +131,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			if (result != _zlib_stream_end)
 				return result;
 			result = flush;
+			// Reset saves the output checksum before clearing the decoder for another block.
 			zlib_block_decoder_reset(stream->state->blocks, stream, &stream->state->sub.check.computed);
 			if (stream->state->raw)
 			{

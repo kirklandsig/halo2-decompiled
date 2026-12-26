@@ -245,6 +245,7 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 		{
 			s_target_player_selection request;
 
+			// Sign-in later joins through the saved friend record, without an invitation message.
 			request.type = _target_player_friend;
 			request.friend_record = invite.InvitingFriend;
 			request.friend_record.gameinviteTime = invite.InviteAcceptTime;

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Background tasks read and write signed saves. A rename creates a new directory and copies
-   the optional auxiliary file before the task writes the main save. */
+/* Background tasks read and write signed saves. A profile keeps its campaign state in "auxilary.bin".
+   A rename copies that file, if present, before writing the main save in the new directory. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -274,9 +274,9 @@ __forceinline void saved_game_file_copy_display_name(wchar_t *destination, wchar
 // A rename keeps the old directory in the file ID while the location changes to the new directory.
 // @retail 0x2acf80
 s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long file_index, const wchar_t *display_name,
-	const s_saved_game_file_location *location, void *buffer, bool *lock_free)
+	const s_saved_game_file_location *location, void *copy_buffer, bool *lock_free)
 {
-	// Keep the argument on the stack for both copies of the old location.
+	// The directory at the start of the old location doubles as the file ID.
 	const s_saved_game_file_location *const *location_reference = &location;
 	file->file_index = file_index;
 	s_saved_game_file_location *file_location = &file->location;
@@ -293,7 +293,7 @@ s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long fil
 	file->write_offset = 0;
 	file->copy_state = _saved_game_file_copy_create;
 	file->is_rename = true;
-	file->buffer = buffer;
+	file->buffer = copy_buffer;
 	*file_location = **location_reference;
 	return file;
 }
@@ -436,8 +436,8 @@ done:
 	return result;
 }
 
-// A successful copy deletes the old save and updates the catalog before the main data is written.
-// A failed copy attempts to delete the new save. Both paths release the file lock.
+// On success, try to delete the old save and update the catalog before writing the main data.
+// On failure, try to delete the new save. Neither path checks whether deletion succeeded.
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
@@ -452,7 +452,7 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 		name.fill(type, file->location.display_name, file->location.language);
 		XDeleteSaveGame(root, name.text);
 		saved_game_file_copy_display_name(file->location.display_name, file->display_name);
-		// The store through a pointer preserves the original order of the write and the flags read.
+		// The new directory's type prefix uses the current language. The old one could use another.
 		char *language = &file->location.language;
 		*language = (char)get_current_language();
 		saved_game_file_set_location(file->file_index, &file->location);
@@ -465,7 +465,8 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 	*file->lock_free = true;
 }
 
-// Closing the destination resets the source handle a second time and leaves the destination unchanged.
+// The destination test checks for zero instead of INVALID_HANDLE_VALUE.
+// After closing the destination, the code resets the source field and leaves the destination field unchanged.
 // @retail 0x2ad5b0
 void file_copy_close(s_saved_game_file *copy)
 {
@@ -481,7 +482,8 @@ void file_copy_close(s_saved_game_file *copy)
 	}
 }
 
-// Each call advances one copy step unless an error discards the new directory and releases the lock.
+// True means the main save can be written. False with no error asks the worker for another turn.
+// False with an error ends the copy and releases the lock.
 // @retail 0x2ad5f0
 bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 {
@@ -568,7 +570,7 @@ bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 		break;
 	}
 
-	// Discard the new directory on failure and keep the old save.
+	// Cleanup tries to delete the proposed name even if directory creation itself failed.
 	if (*error != _saved_game_error_none)
 	{
 		file_copy_close(file);
@@ -708,7 +710,7 @@ PRIVATE long __stdcall signed_file_read_work(s_async_task *task, void *parameter
 			parameters->state = _signed_file_read_signature;
 			return _save_work_pending;
 
-		// Compare the stored signature with the one accumulated across all reads.
+		// A match sets succeeded. The task's error code stays at _saved_game_error_failed even on success.
 		case _signed_file_read_signature:
 		{
 			dword position = parameters->header_size + parameters->body_size;
@@ -841,7 +843,8 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 				}
 			}
 
-			// Keep the header blank until the body has been written.
+			// Blank the header even if the size or signature check failed. In that case a successful
+			// write leaves the task pending in this same state.
 			byte *buffer = job_thread_buffer_claim(task);
 			dword buffer_size = job_thread_buffer_size();
 			// job_thread_buffer_claim returned this same scratch buffer for the write.
@@ -942,7 +945,7 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 		__assume(0);
 	}
 
-	// A pending write keeps its handles. Testing for nonzero preserves the original branch.
+	// A pending write keeps both handles for the next turn.
 	if (work_status)
 	{
 		if (parameters->file != INVALID_HANDLE_VALUE)

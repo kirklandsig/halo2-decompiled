@@ -196,7 +196,8 @@ done:
 	parse_copy(buffer, g_parse_last_map_name);
 }
 
-/* The game type of the session's variant or of the variant being edited. Without a game type it is the campaign. */
+/* Uses the session's variant or the one being edited. An inactive engine means campaign.
+   An unknown engine or missing UI globals leave the last game type on screen. */
 // @retail 0x22d456
 void __stdcall parse_gametype(long string_handle, word *buffer)
 {
@@ -289,8 +290,8 @@ void __stdcall parse_hopper_description(long string_handle, word *buffer)
 	}
 }
 
-/* Whether the motion sensor is on. The volatile parameter here and in the next function matches the
-   original's code. */
+/* Without a session variant the motion sensor and teams both show as disabled.
+   Keep the buffer parameter volatile in both functions. */
 // @retail 0x22d62b
 void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile buffer)
 {
@@ -329,7 +330,7 @@ void __stdcall parse_nothing(long string_handle, word *buffer)
 {
 }
 
-/* The weapon set is always the normal one, for which there is the text of the normal difficulty. */
+/* Always shows the label for normal difficulty, whatever weapon set the variant specifies. */
 // @retail 0x22d67c
 void __stdcall parse_weapon_set(long string_handle, word *buffer)
 {
@@ -444,7 +445,7 @@ void __stdcall parse_new_content(long string_handle, word *buffer)
 	}
 }
 
-/* How much of the chosen campaign level's map has been copied, in percent. */
+/* The weighted percentage copied for the chosen campaign map and its dependencies. */
 // @retail 0x22d7ce
 void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 {
@@ -495,8 +496,9 @@ void __stdcall parse_leader(long string_handle, word *buffer)
 
 #define k_kilobits_per_bit (1.0f / 1024.0f)
 
-/* The results of the network test: probes sent and received, round trip times, bandwidths divided by 1024,
-   the number of machines it allows and the type of address translation. Without results all of them are 0. */
+/* The sign-in probe reports round trip times in milliseconds and bandwidths in bits per second.
+   Divide rates by 1024 for display. Only nonzero upload and download rates get a decimal place.
+   Without a probe result every token shows 0. */
 // @retail 0x22d85f
 void __stdcall parse_qos(long string_handle, word *buffer)
 {
@@ -733,7 +735,8 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 	names[14] = 0x2000318;
 	names[15] = 0x2000319;
 	names[16] = 0x200031a;
-	/* The count of the match is asked for first, to match the original's code. */
+
+	/* Keep the match count first and read the larger count again. */
 	long match_count = session_match_player_count();
 	count = (session_party_player_count() > match_count) ? session_party_player_count() : session_match_player_count();
 	if (count >= 0)
@@ -1074,7 +1077,8 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	}
 }
 
-/* The glyph of the stick that moves or looks, as the player's stick layout has it. */
+/* In mixed layouts both sticks move and aim. The move glyph follows forward movement,
+   and the look glyph follows looking up and down. */
 // @retail 0x22df04
 void __stdcall parse_stick(long string_handle, word *buffer)
 {
@@ -1176,10 +1180,10 @@ selected:
 void __stdcall parse_target_player_game_title_name(long string_handle, word *buffer)
 {
 	DWORD title_id;
-	bool online;
+	bool on_friends_list;
 	bool on_clan_members_list;
-	bool playing;
-	dword state;
+	bool in_session;
+	dword status_flags;
 	{
 		s_target_player_selection target;
 		window_manager_get_target_player((s_target_player_selection *)&target);
@@ -1201,8 +1205,8 @@ void __stdcall parse_target_player_game_title_name(long string_handle, word *buf
 			return;
 		}
 selected:
-		friends_lists_get_user((XUID const *)&target.xuid, &online, &on_clan_members_list,
-			&state, &title_id, &playing, 0);
+		friends_lists_get_user((XUID const *)&target.xuid, &on_friends_list, &on_clan_members_list,
+			&status_flags, &title_id, &in_session, 0);
 	}
 	if (title_id)
 	{
@@ -1609,9 +1613,9 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 	{ g_parse_dual_fire_binding_token, _text_token_dual_fire_binding, parse_button }
 };
 
-/* Expands special characters and converts emoticons to glyphs in place. If the new length would reach
-   or exceed maximum_length, the original text stays. The scan always advances one character, so it
-   checks inserted text after its first character and skips the next character after an empty replacement. */
+/* Expands special characters and converts emoticons to glyphs in place. Skip an individual replacement
+   if it would leave no room for the terminator. The scan always advances one character, so it checks
+   inserted text after its first character and skips the next character after an empty replacement. */
 // @retail 0x22d2ee
 void parse_text_substitutions(word *string, long maximum_length)
 {
@@ -1621,12 +1625,12 @@ void parse_text_substitutions(word *string, long maximum_length)
 	while (*character)
 	{
 		word replacement[k_parse_buffer_length];
-		long replaced_length;
+		long matched_length;
 		long c = *character;
 		long i;
 
 		replacement[0] = 0;
-		replaced_length = 0;
+		matched_length = 0;
 		if (c >= k_first_private_use_character && c <= k_last_private_use_character)
 		{
 			for (i = 0; i < NUMBEROF(g_ui_text_substitutions_table); i++)
@@ -1637,7 +1641,7 @@ void parse_text_substitutions(word *string, long maximum_length)
 					{
 						replacement[0] = 0;
 						g_ui_text_substitutions_table[i].proc(c, replacement);
-						replaced_length = 1;
+						matched_length = 1;
 						goto replace;
 					}
 					break;
@@ -1657,20 +1661,20 @@ void parse_text_substitutions(word *string, long maximum_length)
 				glyph[1] = 0;
 				wcsncpy(replacement, glyph, k_parse_buffer_length - 1);
 				replacement[k_parse_buffer_length - 1] = 0;
-				replaced_length = text_length;
+				matched_length = text_length;
 			}
 		}
 replace:
 		{
 			long replacement_length = wcslen(replacement);
 
-			if (replacement_length - replaced_length + length < maximum_length)
+			if (replacement_length - matched_length + length < maximum_length)
 			{
-				memmove(character + replacement_length, character + replaced_length,
+				memmove(character + replacement_length, character + matched_length,
 					(length - (character - string)) * sizeof(word));
 				memcpy(character, replacement, replacement_length * sizeof(word));
-				string[replacement_length - replaced_length + length] = 0;
-				length = replacement_length - replaced_length + length;
+				string[replacement_length - matched_length + length] = 0;
+				length = replacement_length - matched_length + length;
 			}
 		}
 		character++;

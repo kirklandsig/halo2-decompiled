@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Recorded animations drive units with a stream of control inputs. Each playback keeps its own decoder
-   state until the recording ends or the unit disappears. */
+/* Recorded animations drive units with a stream of control inputs. All units share one playback
+   slot, which holds the decoder state until cleanup or reuse by the same unit. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -45,7 +45,8 @@ s_record_pool *g_unit_recording_playbacks;
 // @retail 0x1fb2f0
 void recorded_animation_allocate_pool(void)
 {
-	g_unit_recording_playbacks = data_new_inlined("recorded animations", k_recorded_animation_limit, sizeof(s_recorded_animation), 0, g_game_state_allocator);
+	g_unit_recording_playbacks = data_new_inlined("recorded animations", k_recorded_animation_limit,
+		sizeof(s_recorded_animation), 0, g_game_state_allocator);
 }
 
 // @retail 0x1fb330
@@ -87,8 +88,8 @@ bool recorded_animation_playing(long object_index)
 	return result;
 }
 
-/* Scan the iterator's pool for a used slot and read the record from the supplied pool. Written this way
-   to match the original's code. */
+/* Keep the two pool references separate. The iterator supplies the occupancy bitmap and the
+   pool argument supplies the record storage. */
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool)
 {
 	long slot_index = slot_walk_find_used(iterator->data, iterator->index + 1);
@@ -147,7 +148,8 @@ long recorded_animation_get_frames(long object_index)
 
 	if (animation && animation->object_index == object_index)
 	{
-		frames = (real)animation->remaining_ticks * g_game_time_globals->seconds_per_tick * k_recorded_animation_frames_per_second;
+		frames = (real)animation->remaining_ticks * g_game_time_globals->seconds_per_tick *
+			k_recorded_animation_frames_per_second;
 		result = real_to_long(frames);
 	}
 
@@ -221,7 +223,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 			if (!recorded_animation_playing(unit_index))
 			{
-				// Reuse a finished recording if it still occupies the slot.
+				// Only the same unit can reuse a finished slot before cleanup. Its end action flags survive.
 				if (!animation)
 				{
 					long index = record_pool_allocate(g_unit_recording_playbacks);
@@ -232,20 +234,23 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 				if (animation)
 				{
-					// The scenario numbers versions from one. The decoder table starts at zero.
+					// The one-based version selects the stream decoder. The separate control_version
+					// tells that decoder how to read the initial unit controls.
 					animation->object_index = unit_index;
 					animation->unconsumed_ticks = 0;
 					animation->remaining_ticks = recording->length_ticks;
 					animation->cursor = recording->control_stream;
 					animation->version = recording->version - 1;
 					animation->flags &= ~k_recorded_animation_finished_flag;
-					g_recorded_animation_versions_table[animation->version]->initialize((s_recorded_animation_directions *)animation->controller,
+					g_recorded_animation_versions_table[animation->version]->initialize(
+						(s_recorded_animation_directions *)animation->controller,
 						(playback_unit_control_view *)animation->control, &animation->cursor, recording->control_version);
 
 					// Save the active state that unit_set_active grants, then give the recording control.
 					unit_set_active(unit_index, true);
 					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
-					// Reload the header after changing the active flag to preserve the original access order.
+
+					// Keep the second header lookup between clearing active and blocking crew controls.
 					long object_offset = (unit_index & 0xffff) * sizeof(s_object_header_datum);
 					dword *object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
 					*object_flags &= ~k_unit_active_flag;
@@ -301,7 +306,8 @@ void recorded_animation_update(void)
 
 				// The last tick still applies controls. Cleanup waits until the next update.
 				animation->remaining_ticks--;
-				finished = !g_recorded_animation_versions_table[animation->version]->apply((s_recorded_animation_directions *)animation->controller,
+				finished = !g_recorded_animation_versions_table[animation->version]->apply(
+					(s_recorded_animation_directions *)animation->controller,
 					(playback_unit_control_view *)animation->control, &animation->unconsumed_ticks, &animation->cursor);
 				animation->unconsumed_ticks++;
 				unit_apply_control_state(animation->object_index, animation->control);
@@ -309,7 +315,8 @@ void recorded_animation_update(void)
 			}
 			else
 			{
-				recorded_animation_object_set_flag(animation->object_index, _unit_active_bit, (animation->flags & k_recorded_animation_saved_active_flag) != 0);
+				recorded_animation_object_set_flag(animation->object_index, _unit_active_bit,
+					(animation->flags & k_recorded_animation_saved_active_flag) != 0);
 				recorded_animation_object_set_flag(animation->object_index, _unit_ignore_crew_controls_bit, false);
 				unit_set_active(animation->object_index, false);
 

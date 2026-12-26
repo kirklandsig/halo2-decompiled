@@ -1793,6 +1793,8 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	}
 
 	// Even without a pickup, touching a weapon restarts its cleanup timer or notifies the objective rules.
+
+	// Even without a pickup, touching a weapon restarts its cleanup timer or notifies the objective rules.
 	game_engine_on_player_at_weapon(object_index, player_index);
 }
 

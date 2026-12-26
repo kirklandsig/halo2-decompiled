@@ -40,7 +40,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 	s_particle_location_datum const *location_data, s_particle_datum const *particle_data)
 {
 	real result = 0.f;
-	// The copies of the parameters match the original's code.
+	// Keep these three parameter copies.
 	s_particle_datum const *particle = particle_data;
 	s_particle_system_datum *system = system_data;
 	s_particle_location_datum const *location = location_data;

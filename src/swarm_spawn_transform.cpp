@@ -32,7 +32,8 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Convert the effect to world space before building the placement. An invalid node leaves it untouched.
+// With an object, the effect matrix is relative to its node. Without one it is already in world space.
+// An invalid node returns false without writing the placement.
 // @retail 0x2907d0
 bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix,
 	s_actor_spawn_placement *placement)
@@ -65,7 +66,7 @@ bool swarm_build_spawn_placement(long source_object_index, short node_index, tra
 		// The caller supplies raw storage. Run the constructor in place only after the node check.
 		placement->s_actor_spawn_placement::s_actor_spawn_placement();
 		placement->position = world_position;
-		placement->output_index = NONE;
+		placement->output_index = NONE;  // The spawn point needs no further path node transform.
 		vector3f_get_yaw_and_pitch(&placement->facing_angles, &world_direction);
 		placement->spawn_flags = k_swarm_spawn_use_angles_flag;
 		placement->creature_count = k_single_creature_count;

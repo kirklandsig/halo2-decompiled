@@ -40,13 +40,14 @@ PRIVATE byte *simulation_object_get_update_target(long index)
 
 // Apply the fields sent by the host. An attached object follows its parent instead of taking motion updates.
 // @retail 0xa6430
-void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
+void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index,
+	long state_address)
 {
 	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
 	if ((mask & k_object_dead_flag) && state->dead_byte)
 		damage_force_object_death(object_index);
 
-	// Pass a null pointer for each part of the motion the host left unchanged.
+	// A null pointer leaves that part of the motion out of the correction.
 	if ((mask & k_object_position_flag) || (mask & k_orientation_or_velocity_mask))
 	{
 		// Keep byte addressing here to preserve the order of the object loads.
@@ -75,7 +76,9 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 				linear = &state->linear_velocity;
 			if (mask & k_object_angular_velocity_flag)
 				angular = &state->angular_velocity;
-			long mode = simulation_unit_is_local_on_client(object_index, 0) ? _motion_for_local_unit : _motion_from_host;
+
+			long mode = simulation_unit_is_local_on_client(object_index, _control_fallback_driver) ?
+				_motion_for_local_unit : _motion_from_host;
 			long selection = simulation_object_choose_correction(object_index, mode, position);
 			simulation_object_correct_motion(selection, object_index, linear, mode, position, forward, up, angular);
 		}
@@ -84,6 +87,8 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	// Scale and damage can change even while the object is attached.
 	if (mask & k_object_scale_flag)
 		object_change_scale(object_index, state->scale, 0.0f);
+
+	// The host sends only whether recharge is allowed. A blocked recharge becomes one tick of stun.
 	if (mask & k_object_body_vitality_flag)
 	{
 		short body_stun_ticks = state->can_recharge_body == 0;
@@ -99,7 +104,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	{
 		long region_count;
 		object_get_region_arrays(object_index, &region_count, NULL, NULL, NULL);
-		// The reference to the region count and the order of reads match the original's code.
+		// Keep the reference and the order of reads. The received count is a byte.
 		long const &expected = state->region_count;
 		if (region_count == expected)
 			object_set_region_states(object_index, state->region_states);

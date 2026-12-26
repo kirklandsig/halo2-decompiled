@@ -62,8 +62,9 @@ enum
 	_text_variants_help_territories = 0x150001d9
 };
 
-/* An item of the list's data. variant is a file index, or NONE for the item that makes a new variant.
-   string_handle is the text that describes the variant. */
+/* variant is a file index, or NONE for the new variant row. string_handle selects the description
+   in the screen's string list. fill sets load_status to 0 even when loading the description fails,
+   so selecting an existing file tries to load it again. */
 struct s_variant_item
 {
 	short salt;
@@ -89,15 +90,15 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 
 	s_variant_item *entry = &((s_variant_item *)data->data)[*item & 0xffff];
 	byte name[0x100];
-	long selected = entry->variant;
+	long selected_file_index = entry->variant;
 
 	/* a saved variant, or any variant outside edit mode */
-	if (selected != NONE && !(is_edit_mode && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant)))
+	if (selected_file_index != NONE && !(is_edit_mode && SAVED_GAME_INDEX_IS_BUILTIN(entry->variant)))
 	{
 		if (entry->load_status != NONE)
 		{
 			s_game_variant variant;
-			if (game_variant_load(selected, &variant))
+			if (game_variant_load(selected_file_index, &variant))
 			{
 				s_screen_parameters parameters;
 				if (is_edit_mode)
@@ -112,6 +113,7 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 				}
 				else if (opens_map_selection)
 				{
+					/* Loading only checks the file here. The lobby keeps its current variant. */
 					parameters.unused0c = 0;
 					screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
 						1 << (*controller)->controller_index,
@@ -131,27 +133,28 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 		}
 		else
 		{
-			g_saved_variant_delete_index = selected;
+			g_saved_variant_delete_index = selected_file_index;
 		}
 		dialog_choice_show(_window_channel_dialog, _dialog_unreadable_variant, k_window_channel_shared_window,
 			1 << (*controller)->controller_index, variant_list_on_delete_confirmed, 0, 0);
 		return;
 	}
 
-	/* a new variant: a file with a free name, then the keyboard to change that name */
+	/* Reserve a file under a free name. The new variant row keeps that name when applying
+	   the menu defaults. A copy starts with the built-in variant's settings and name. */
 	g_saved_game_storage_globals.last_error = _saved_game_error_none;
 	if (saved_game_find_free_name(game_type, name))
 	{
-		long saved = game_variant_create_saved_file(game_type, (*controller)->controller_index, name);
-		if (saved != NONE)
+		long new_file_index = game_variant_create_saved_file(game_type, (*controller)->controller_index, name);
+		if (new_file_index != NONE)
 		{
 			s_game_variant variant;
-			selected = entry->variant;
-			if (selected == NONE)
+			selected_file_index = entry->variant;
+			if (selected_file_index == NONE)
 			{
-				if (game_variant_load(saved, &variant))
+				if (game_variant_load(new_file_index, &variant))
 				{
-					g_window_manager.edited_variant_file_index = saved;
+					g_window_manager.edited_variant_file_index = new_file_index;
 					g_window_manager.edited_variant = variant;
 					ui_game_variant_build_default(&g_window_manager.edited_variant, game_type);
 					long maximum_count = k_variant_name_capacity;
@@ -163,9 +166,9 @@ void c_saved_variant_menu::handle_item(s_controller_reference **controller, long
 					return;
 				}
 			}
-			else if (game_variant_load(selected, &variant))
+			else if (game_variant_load(selected_file_index, &variant))
 			{
-				g_window_manager.edited_variant_file_index = saved;
+				g_window_manager.edited_variant_file_index = new_file_index;
 				g_window_manager.edited_variant = variant;
 				g_window_manager.edited_variant.flags &= ~k_variant_header_flag_mask;
 				virtual_keyboard_open_for_variant((*controller)->controller_index,
@@ -258,9 +261,9 @@ void c_saved_variant_menu::initialize()
 void c_saved_variant_menu::select_last_variant()
 {
 	byte buffer[sizeof(s_game_variant)];
-	long variant = global_preferences_get_game_variant(buffer);
+	long last_file_index = global_preferences_get_game_variant(buffer);
 
-	if (variant != NONE)
+	if (last_file_index != NONE)
 	{
 		s_list_item_iterator iterator;
 
@@ -269,7 +272,7 @@ void c_saved_variant_menu::select_last_variant()
 		iterator.iterator.data = data;
 		while (list_item_iterator_next(&iterator))
 		{
-			if (((s_variant_item *)iterator.item)->variant == variant)
+			if (((s_variant_item *)iterator.item)->variant == last_file_index)
 			{
 				select_datum(iterator.iterator.datum_index);
 				break;
@@ -340,7 +343,8 @@ void c_saved_variant_menu::fill_and_select_first()
 	select_datum(record_pool_next_used(data, NONE));
 }
 
-// Fills the list and puts the focus back at the same place, or on the last item if the list became shorter.
+// Keep the row number across the rebuild. A missing focus becomes 0xffff after masking,
+// so it too selects the last row if the rebuilt list has any rows.
 // @retail 0x2ca244
 void c_saved_variant_menu::fill_and_keep_focus()
 {
@@ -782,11 +786,11 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	return screen;
 }
 
-/* The numbers that string_get_text_handle is asked for here */
 enum { k_last_preset_text_index = 100 };
 
-// Edit mode puts the item for a new variant first. A built-in variant that loads and whose preset_text_index is from 0
-// to k_last_preset_text_index has the text of that number as its description. All other variants share one text.
+// Edit mode puts the new variant row first. Built-in variants use the string ID of a number
+// from 0 to 100 to look up their description in the screen's string list. Saved variants,
+// unreadable files and out-of-range preset indices use _text_none.
 // @retail 0x2ca0d9
 void c_saved_variant_menu::fill()
 {
@@ -834,7 +838,7 @@ void c_saved_variant_menu::fill()
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
-	/* The original keeps this parameter on the stack; taking the address does that here. */
+	/* Keep the unused controller index on the stack. */
 	long const *unused_reference = &unused;
 	(void)unused_reference;
 	saved_game_delete_and_reindex(g_saved_variant_delete_index);
@@ -847,11 +851,11 @@ bool __stdcall variant_list_on_delete_confirmed(long unused)
 // @retail 0x2caf0f
 void c_custom_game_profile_screen::update_variant_info()
 {
-	long selected = list.get_focused_datum();
+	long focused_datum = list.get_focused_datum();
 	s_record_pool *data = list.data;
-	if (selected != NONE && data)
+	if (focused_datum != NONE && data)
 	{
-		s_variant_item *entry = &((s_variant_item *)data->data)[selected & 0xffff];
+		s_variant_item *entry = &((s_variant_item *)data->data)[focused_datum & 0xffff];
 		if (entry)
 		{
 			c_ui_widget *builtin_widget = find_child(_ui_widget_label, 6, false);

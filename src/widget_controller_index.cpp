@@ -12,8 +12,8 @@ enum
 	_controller_fourth = 3
 };
 
-// Gets the lowest of the four controllers that the widget's user_flags name, one bit each, or NONE. Declared
-// inline to match the original's code.
+// Returns the lowest controller index whose bit is set in user_flags, or NONE if all four bits are clear.
+// Keep the inline declaration.
 // @retail 0x1a2c81
 inline long c_ui_widget::get_controller_index()
 {

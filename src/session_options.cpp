@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game checks session settings and the roster. It compares the map name and game rules
-   when checking whether two sets of options match.
+/* The game checks the map, rules and roster before starting a session or loading a saved game.
+   The save checks also compare the saved options with those of the running game.
    A local game builds its roster from up to four controllers. */
 
 #include "base_definitions.h"
@@ -180,7 +180,8 @@ bool __stdcall session_options_match(const s_game_options *first, const s_game_o
 		first->game_type == second->game_type &&
 		first->ticks_per_second == second->ticks_per_second)
 	{
-		// Match local slots even when the two rosters list players in different orders.
+		// Each bit identifies a slot on the local machine. Controller numbers, player IDs
+		// and the order of players in the session roster can differ.
 		dword local_player_masks[k_option_sets_to_compare];
 		for (long set_index = 0; set_index < k_option_sets_to_compare; set_index++)
 		{

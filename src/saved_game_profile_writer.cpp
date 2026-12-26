@@ -16,9 +16,9 @@
 // Grouped saves leave cleanup to the batch even when the write fails to start.
 // @retail 0x2153dd
 void __stdcall player_game_store_profile(long controller, long file_index, s_player_profile_settings *settings,
-	long slots)
+	long request_group)
 {
-	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots,
+	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)request_group,
 		_storage_request_profile);
 	if (request)
 	{
@@ -26,10 +26,10 @@ void __stdcall player_game_store_profile(long controller, long file_index, s_pla
 		memcpy(profile_copy, settings, sizeof(*profile_copy));
 		if (player_profile_store_async(profile_copy, file_index, (s_saved_game_file_task *)request))
 		{
-			if (!slots)
+			if (!request_group)
 				saved_game_show_progress(controller, request, k_saving_profile_title);
 		}
-		else if (!slots)
+		else if (!request_group)
 		{
 			saved_game_request_free(request);
 			request = NULL;

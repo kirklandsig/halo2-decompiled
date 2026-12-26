@@ -6,7 +6,7 @@
 #include "swarm_spawn_request.h"
 #include "swarm_spawn_slot_setup.h"
 
-// A slot is available as soon as its delay expires.
+// The slot's count holds the effect's active duration in ticks. A nonpositive count permits reuse.
 __forceinline short swarm_find_free_spawn_slot()
 {
 	short slot_index;
@@ -21,11 +21,11 @@ __forceinline short swarm_find_free_spawn_slot()
 // Uses the first free slot to spawn a swarm at an object node or, without an object, in world space.
 // Drops the request if all five slots are in use.
 // @retail 0x290250
-void __stdcall swarm_request_effect_spawn(long character_index, long delay_ticks, long source_object_index, long node_index,
+void __stdcall swarm_request_effect_spawn(long character_index, long event_duration_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix)
 {
 	short slot_index = swarm_find_free_spawn_slot();
 	if (slot_index != NONE)
-		swarm_initialize_spawn_slot(character_index, delay_ticks, source_object_index, node_index,
+		swarm_initialize_spawn_slot(character_index, event_duration_ticks, source_object_index, node_index,
 			minimum_speed, maximum_speed, matrix, slot_index);
 }

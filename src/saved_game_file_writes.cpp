@@ -11,7 +11,7 @@
 
 struct s_saved_game_file;
 
-// The inline depth is set here to match the original's code.
+// Keep the inlining limit local to this function.
 #pragma inline_depth(1)
 // A rename holds the file lock while the copy task uses the shared buffer in the save cache.
 // @retail 0x2173d0
@@ -28,6 +28,7 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 	location.display_name[0] = 0;
 	if (saved_game_file_get_location(file_index, &location))
 	{
+		// Both paths store the file record in the task's path buffer.
 		s_saved_game_file *file;
 		if (saved_game_has_name_change(file_index, (word const *)new_name))
 		{
@@ -51,6 +52,8 @@ bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void 
 				goto return_result;
 			file = saved_game_file_new(file_storage, file_index, (s_saved_game_file_location const *)&location);
 		}
+
+		// An unchanged name starts in the copy_done state, so the first turn writes the main save.
 		if (file)
 			queued = saved_game_file_copy_begin(buffer, size, false, write_task);
 	}

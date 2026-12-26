@@ -45,7 +45,7 @@ CHECK_OFFSET(s_trigger_volume, kill_volume_index, 0x40);
 CHECK_SIZE(s_trigger_volume, 0x44);
 
 /* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
-   not exist or has no such node. The object is looked up twice to match the original's code. */
+   not exist or has no such node. Keep both reads of the object datum. */
 // @retail 0x11c380
 bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {
@@ -63,7 +63,8 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 			long node_index = model_find_node_by_name(definition->model.tag_index, trigger_volume->node_name);
 			if (node_index != NONE)
 			{
-				matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
+				matrix4x3_from_position_and_axes(matrix, &trigger_volume->position,
+					&trigger_volume->forward, &trigger_volume->up);
 				object = OBJECT_DATUM_AT(object_index);
 				transform4x3f *node_matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 				matrix4x3_concatenate(&node_matrices[(short)node_index], matrix, matrix);
@@ -73,7 +74,8 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 	}
 	else
 	{
-		matrix4x3_from_position_and_axes(matrix, &trigger_volume->position, &trigger_volume->forward, &trigger_volume->up);
+		matrix4x3_from_position_and_axes(matrix, &trigger_volume->position,
+			&trigger_volume->forward, &trigger_volume->up);
 		result = true;
 	}
 	return result;
@@ -106,7 +108,9 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 			local.y = matrix.left.k * z + matrix.left.j * y + matrix.left.i * x;
 			local.z = matrix.up.k * z + matrix.up.j * y + matrix.up.i * x;
 			if (local.x > 0.0f && local.y > 0.0f && local.z > 0.0f &&
-				trigger_volume->extents.i > local.x && trigger_volume->extents.j > local.y && trigger_volume->extents.k > local.z)
+				trigger_volume->extents.i > local.x &&
+				trigger_volume->extents.j > local.y &&
+				trigger_volume->extents.k > local.z)
 				result = true;
 		}
 	}
@@ -124,7 +128,8 @@ bool trigger_volume_contains_object(long object_index, long trigger_volume_index
 	return result;
 }
 
-/* This copy of transform4x3f_apply_point from matrix4x3.cpp matches the original's code. */
+/* Transforms a point from the box into world space. Keep the order of the additions for x here.
+   transform4x3f_apply_point adds the same terms in a different order. */
 static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -146,8 +151,9 @@ static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, p
 	return out;
 }
 
-// Search the sphere around the box, then test each candidate's center against the box itself.
-// Return an empty list if the volume cannot be placed or its center has no cluster.
+// Take up to 128 objects whose bounding spheres touch the search sphere, then test their centers
+// against the box. The list stays empty if the volume cannot be placed or its center has no cluster.
+// object_list_create can return NONE if it runs out of lists.
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {
