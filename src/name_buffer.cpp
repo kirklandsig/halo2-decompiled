@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* Menus and HUD messages use these fixed buffers for player names and other display text. */
 
-#include "base_definitions.h"
 #include <wchar.h>
 #include "name_buffer.h"
 

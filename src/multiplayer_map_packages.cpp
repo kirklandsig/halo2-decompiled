@@ -8,25 +8,28 @@
 #include "data_array.h"
 #include "crc.h"
 #include "files.h"
+#include "file_search.h"
 #include <string.h>
 #include "multiplayer_map_packages.h"
-#include "file_search.h"
+#include "bitmap_sequences.h"
 #include "level_catalog.h"
 #include "level_definitions.h"
 #include "render_device.h"
 #include "texture_cache_bitmaps.h"
 
-/* the size of an entry in either list (s_level_datum in level_catalog.cpp) */
-enum { k_level_datum_size = 8 };
+#define k_tag_index_mask 0xffff
+#define k_map_package_crc_seed 0xffffffff
 
 // Entry 13 of g_game_subsystem_callback_table manages both pools across map loads.
 // @retail 0x19bcd0
 void level_handle_tables_initialize(void)
 {
-	s_record_pool *data = data_new_inlined("level handles", k_campaign_level_limit, k_level_datum_size, 0, g_memory_virtual_allocator);
-	g_level_campaign_handles = data;
-	data = data_new_inlined("multiplayer level handles", k_multiplayer_level_limit, k_level_datum_size, 0, g_memory_virtual_allocator);
-	g_level_multiplayer_handles = data;
+	s_record_pool *handles = data_new_inlined("level handles", k_campaign_level_limit,
+		(long)sizeof(s_level_datum), 0, g_memory_virtual_allocator);
+	g_level_campaign_handles = handles;
+	handles = data_new_inlined("multiplayer level handles", k_multiplayer_level_limit,
+		(long)sizeof(s_level_datum), 0, g_memory_virtual_allocator);
+	g_level_multiplayer_handles = handles;
 }
 
 // @retail 0x19bd50
@@ -53,35 +56,14 @@ struct s_map_file_header
 enum
 {
 	k_map_package_type = 2,
-	k_map_package_size = 0x2d3fc,
+	_map_package_multiplayer_map = 1,
 
 	/* the picture of the map, in rows of pixels */
 	k_map_picture_row_count = 207,
 	k_map_picture_row_size = 0x370
 };
 
-__declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
-
-// The checksum covers the whole file, including the header with its checksum field temporarily set to zero.
-// @retail 0x19bdc0
-bool map_file_checksum_valid(s_map_file_header *header)
-{
-	if (header->type != k_map_package_type)
-		return false;
-
-	dword checksum = header->checksum;
-	dword crc;
-
-	header->checksum = 0;
-	crc = 0xffffffff;
-	crc32_add_bytes(&crc, header, k_map_package_size);
-	bool valid = checksum == crc;
-	header->checksum = checksum;
-
-	return valid;
-}
-
-/* The file patch.lvl of a map package: what the catalog's entry gets (s_multiplayer_level_entry) */
+// The on-disk layout of patch.lvl.
 struct s_map_package
 {
 	s_map_file_header header;
@@ -97,16 +79,32 @@ struct s_map_package
 	byte maximum_teams[k_level_game_type_limit];
 	byte picture[k_map_picture_row_count][k_map_picture_row_size];
 };
-CHECK_SIZE(s_map_package, k_map_package_size);
+CHECK_SIZE(s_map_package, 0x2d3fc);
 
-struct s_bitmap_data;
-struct s_bitmap_view;
-struct D3DTexture;
+// Keep the checksum call out of line in the original compiler.
+__declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
 
-enum { _map_package_multiplayer_map = 1 };
+// The checksum covers the whole file, including the header with its checksum field temporarily set to zero.
+// @retail 0x19bdc0
+bool map_file_checksum_valid(s_map_file_header *header)
+{
+	if (header->type != k_map_package_type)
+		return false;
+
+	dword checksum = header->checksum;
+	dword crc;
+
+	header->checksum = 0;
+	crc = k_map_package_crc_seed;
+	crc32_add_bytes(&crc, header, (long)sizeof(s_map_package));
+	bool valid = checksum == crc;
+	header->checksum = checksum;
+
+	return valid;
+}
 
 // A valid package of a multiplayer map replaces the entry with the same map ID or takes a free slot.
-// The slot keeps its tag references. If the bitmap lock fails, the old preview stays and the patch succeeds.
+// The slot keeps its picture tag. If the bitmap lock fails, the old preview stays and the patch succeeds.
 // @retail 0x19be00
 bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *package)
 {
@@ -123,6 +121,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 				result = false;
 			else
 			{
+				// Reuse the preview texture already assigned to this slot.
 				s_tag_reference picture = entry->picture;
 				memset(entry, 0, sizeof(*entry));
 				memcpy(entry->descriptions, package->descriptions, sizeof(entry->descriptions));
@@ -134,8 +133,10 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 				entry->display_order = package->display_order;
 				entry->picture.tag_index = picture.tag_index;
 				entry->picture.group_tag = picture.group_tag;
+
 				long const *bitmap_tag_index = &entry->picture.tag_index;
-				s_bitmap_data *bitmap = *(s_bitmap_data **)(g_tag_instances[*bitmap_tag_index & 0xffff].bytes + 0x48);
+				s_bitmap_data *bitmap = (s_bitmap_data *)
+					((s_bitmap_tag *)g_tag_instances[*bitmap_tag_index & k_tag_index_mask].bytes)->bitmaps;
 				bitmap_get_full_texture((s_bitmap_view *)bitmap);
 				texture_cache_bitmap_load_and_pin(bitmap);
 				long stride;
@@ -153,6 +154,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 					}
 					bitmap_get_full_texture((s_bitmap_view *)bitmap);
 				}
+
 				// Keep the file name and replace the directory with the content directory.
 				s_level_path path;
 				path.string[0] = 0;
@@ -180,17 +182,17 @@ bool __stdcall level_load_map_patch(s_content_item *item)
 	package.flags = 0;
 	file_ref_create(&file, true, item->directory);
 	bool result = false;
-	if ((byte)file.flags & 1)
+	if ((byte)file.flags & _file_reference_flag_is_file)
 		file_path_string_cut_last_part(file.path);
 	file_path_append_name(file.path, "patch.lvl");
-	*(byte *)&file.flags |= 1;
+	file.low_flags |= (long)_file_reference_flag_is_file;
 	if (file_ref_exists(&file))
 	{
 		dword error;
-		result = file_ref_open(&file, 1, &error);
+		result = file_ref_open(&file, _file_open_flag_read, &error);
 		if (!result)
 			return result;
-		result = file_ref_read(&file, k_map_package_size, &package, false);
+		result = file_ref_read(&file, (long)sizeof(package), &package, false);
 		file_ref_close(&file);
 		if (result)
 			return level_apply_map_package(item, &package);

@@ -8,7 +8,7 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* String handles in the scenario's objective string list, one for each slot. */
+// The scenario keys its objective text by the strings "1" through "5" (string_id_numbers.cpp).
 enum
 {
 	_mission_objective_text_0 = 0x100030b,
@@ -25,11 +25,12 @@ extern long *g_mission_objective_states;
 // @retail 0x22c033
 void mission_objectives_init()
 {
-	g_mission_objective_states = (long *)game_state_reserve_block("unknown 22c033", NULL, k_mission_objective_count * sizeof(long));
+	g_mission_objective_states = (long *)game_state_reserve_block("unknown 22c033", NULL,
+		k_mission_objective_count * sizeof(long));
 }
 
-/* Script function 751 reveals hidden objectives through last_index without undoing completion.
-   An index below 0 or above 4 leaves all objectives unchanged. */
+/* Reveal hidden objectives through last_index, preserving completed ones.
+   An index outside the list leaves all objectives unchanged. */
 // @retail 0x22c041
 void mission_objectives_reveal_through(long last_index)
 {
@@ -37,7 +38,7 @@ void mission_objectives_reveal_through(long last_index)
 	{
 		for (long index = 0; index <= last_index; index++)
 		{
-			if (!g_mission_objective_states[index])
+			if (g_mission_objective_states[index] == _mission_objective_state_hidden)
 			{
 				g_mission_objective_states[index] = _mission_objective_state_shown;
 			}

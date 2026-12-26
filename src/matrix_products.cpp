@@ -40,17 +40,6 @@ matrix3x3 *matrix3x3_swap_rows_and_columns(
 	return out;
 }
 
-__inline vector3f *cross3f(
-	vector3f const *left,
-	vector3f const *right,
-	vector3f *result)
-{
-	result->i = left->j * right->k - left->k * right->j;
-	result->j = left->k * right->i - left->i * right->k;
-	result->k = left->i * right->j - left->j * right->i;
-	return result;
-}
-
 // The caller supplies perpendicular unit vectors. The cross product of up and forward gives left.
 // @retail 0x142d10
 matrix3x3 *matrix3x3_from_axes(
@@ -103,7 +92,9 @@ matrix3x3 *matrix3x3_concatenate(
 	return out;
 }
 
-__declspec(noinline) vector3f *matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
+// Keep the vector transform out of line for the original compiler.
+__declspec(noinline) vector3f *matrix3x3_apply_to_vector(
+	matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
 
 // The output can replace the input vector. The order of the sums matches the original's code.
 // @retail 0x143070
@@ -183,15 +174,20 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 	}
 	source = (real const *)in;
 	inverse_determinant = 1.f / determinant;
-	for (column = 0; column < 3; column++)
+	// Cycle through the other two rows and columns to get each signed minor.
+	for (column = 0; column < k_matrix3x3_axis_count; column++)
 	{
-		for (row = 0; row < 3; row++)
+		for (row = 0; row < k_matrix3x3_axis_count; row++)
 		{
-			short next_column = column < 2 ? column + 1 : 0;
-			short previous_column = column > 0 ? column - 1 : 2;
-			short next_row = row < 2 ? row + 1 : 0;
-			short previous_row = row > 0 ? row - 1 : 2;
-			result[row * 3 + column] = (source[next_column * 3 + next_row] * source[previous_column * 3 + previous_row] - source[next_column * 3 + previous_row] * source[previous_column * 3 + next_row]) * inverse_determinant;
+			short next_column = column < _matrix_axis_up ? column + 1 : 0;
+			short previous_column = column > 0 ? column - 1 : _matrix_axis_up;
+			short next_row = row < _matrix_axis_up ? row + 1 : 0;
+			short previous_row = row > 0 ? row - 1 : _matrix_axis_up;
+			result[row * k_matrix3x3_axis_count + column] =
+				(source[next_column * k_matrix3x3_axis_count + next_row] *
+					source[previous_column * k_matrix3x3_axis_count + previous_row] -
+				source[next_column * k_matrix3x3_axis_count + previous_row] *
+					source[previous_column * k_matrix3x3_axis_count + next_row]) * inverse_determinant;
 		}
 	}
 	return out;
@@ -358,7 +354,8 @@ plane3f *matrix4x3_unapply_plane(
 	}
 	else
 	{
-		out->d = plane->d - (matrix->position.z * plane->n.k + matrix->position.y * plane->n.j + matrix->position.x * plane->n.i);
+		out->d = plane->d - (matrix->position.z * plane->n.k + matrix->position.y * plane->n.j +
+			matrix->position.x * plane->n.i);
 		if (matrix->scale != 1.f)
 		{
 			out->d = out->d / matrix->scale;
@@ -376,8 +373,11 @@ plane3f *matrix4x3_unapply_plane(
 	}
 	/* The stepped writes make decal_place_at_point reload its point as in the original's code. */
 	real *component = &out->n.i;
-	*component++ = matrix->rotation.forward.k * normal_k + matrix->rotation.forward.j * normal_j + matrix->rotation.forward.i * normal_i;
-	*component++ = matrix->rotation.left.k * normal_k + matrix->rotation.left.j * normal_j + matrix->rotation.left.i * normal_i;
-	*component = matrix->rotation.up.k * normal_k + matrix->rotation.up.j * normal_j + matrix->rotation.up.i * normal_i;
+	*component++ = matrix->rotation.forward.k * normal_k + matrix->rotation.forward.j * normal_j +
+		matrix->rotation.forward.i * normal_i;
+	*component++ = matrix->rotation.left.k * normal_k + matrix->rotation.left.j * normal_j +
+		matrix->rotation.left.i * normal_i;
+	*component = matrix->rotation.up.k * normal_k + matrix->rotation.up.j * normal_j +
+		matrix->rotation.up.i * normal_i;
 	return out;
 }
