@@ -178,6 +178,10 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 			bool side = edge->side_surfaces[1] == surface;
 			long adjacent = edge->side_surfaces[!side];
 
+#if GAME_BUILD /* The console's code writes a ninth corner past the end of points. */
+			if (point_count >= k_maximum_surface_vertices)
+				break;
+#endif
 			points[point_count] = bsp->vertices[edge->endpoints[side]].position;
 			if (matrix)
 				matrix_transform_point(matrix, &points[point_count], &points[point_count]);
@@ -191,6 +195,10 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 					break;
 				}
 			}
+#if GAME_BUILD /* The console's code writes one more surface past the end of surfaces. */
+			if (surface_count >= k_maximum_shattered_surfaces)
+				adjacent = NONE;
+#endif
 			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_index == breakable_index &&
 				bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;

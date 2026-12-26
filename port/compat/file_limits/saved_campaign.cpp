@@ -36,7 +36,8 @@ void async_wait_until_done(bool volatile *, bool) {}
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
 /* The file has one header with the same number behind it all the way. */
-bool __stdcall saved_game_auxiliary_read_begin(long, void *head, long head_size, void *body, long body_size, s_saved_game_file_task_view *task)
+bool __stdcall saved_game_auxiliary_read_begin(long, void *head, long head_size, void *body, long body_size,
+	s_saved_game_file_task_view *task)
 {
 	bool is_saved = reads++ < good_reads;
 

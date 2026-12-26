@@ -19,8 +19,8 @@ real __fastcall random_real_between(dword *, char const *, long, real, real) { r
 struct s_noise_draw_definition;
 struct s_noise_basis;
 struct s_noise_point;
-long __stdcall liquid_build_noise_arc(bool reduced, dword seed, const s_noise_draw_definition *definition, const s_random_draw *draw,
-	const s_noise_basis *basis, real amplitude, s_noise_point *points);
+long __stdcall liquid_build_noise_arc(bool reduced, dword seed, const s_noise_draw_definition *definition,
+	const s_random_draw *draw, const s_noise_basis *basis, real amplitude, s_noise_point *points);
 
 static s_liquid_arc arcs[ARCS];
 static s_liquid_definition definition;
@@ -59,7 +59,8 @@ static void port_test(void)
 	static s_random_globals seeds;
 	static byte noise[k_liquid_arc_noise_size];
 	static real ends[2][13];
-	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(sizeof(s_record_pool) + sizeof(dword) + sizeof(s_liquid_instance));
+	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(
+		sizeof(s_record_pool) + sizeof(dword) + sizeof(s_liquid_instance));
 
 	limit_seconds(3);
 	record_pool_initialize_in_place(pool, "liquid", 1, sizeof(s_liquid_instance), 0, NULL);

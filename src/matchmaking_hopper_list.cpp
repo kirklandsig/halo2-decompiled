@@ -470,7 +470,11 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 				true) &&
 				file_ref_read(&file, sizeof(*block), block, true))
 			{
+#if GAME_BUILD /* The console's code takes any number of maps, also one past the end of the block. */
+				result = block->map_count <= k_hopper_map_limit;
+#else
 				result = true;
+#endif
 			}
 			file_ref_close(&file);
 		}
