@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the triangle of the level's or of an object's visible geometry at the point of a collision, and the
-   place of the point in it, so that the baked lighting there can be sampled (object_surface_lighting.cpp). */
+/* Finds the visible triangle at a collision with the level or an object, and the place of the point in it.
+   object_surface_lighting.cpp samples the baked lighting there.
+   lightmap_triangle_from_collision takes a hit that is known already. lightmap_trace_triangle looks for one along
+   a line. Both hand a hit on the level to structure_get_lightmap_triangle and one on an object whose render model
+   has data for baked light to render_model_get_lightmap_triangle. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -37,10 +40,11 @@ enum { k_lightmap_detail_level = 4 };
 /* How far from the last one the next try of lightmap_trace_triangle starts, as a part of the line */
 #define k_lightmap_trace_step 0.02f
 
+/* How many starts lightmap_trace_triangle tries, the first included */
 enum { k_lightmap_trace_limit = 3 };
 
-/* Whether there is a lightmap for the loaded structure bsp: it must have bitmaps and the checksum of the
-   structure. */
+/* Tells whether there is a lightmap for the loaded structure BSP, the part of the level in memory. It must have
+   bitmaps and the checksum of the structure. */
 static __forceinline bool structure_lightmap_available()
 {
 	return g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section &&
@@ -118,7 +122,7 @@ struct s_flat_instance_definition
 };
 CHECK_SIZE(s_flat_instance_definition, sizeof(s_structure_instance_definition));
 
-/* Copies a vertex position from the first block if the vertex array exists and the index is in range. */
+/* Copies a vertex position from the first stream if the vertex array exists and the index is in range. */
 static inline bool structure_section_get_vertex(s_draw_geometry const *section, long index, point3f *point)
 {
 	s_geometry_stream const *stream = &section->streams[0];
@@ -265,7 +269,8 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;
 
-// Searches the section of the hit region that the object shows for a triangle on the hit node and plane.
+// Finds the triangle at a collision with an object. Searches the section that the object shows for the region
+// that was hit, for a triangle on the same node and plane that holds the point.
 // When node transforms are available, it moves the hit point into model space to test the vertices.
 // @retail 0x14a8e0
 bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const *collision,
@@ -434,7 +439,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			// The original uses excluded as a local variable and ignores its incoming value. Excluded scenery also skips the level trace.
 			excluded = object->object_type == _object_kind_scenery &&
-				((s_scenery_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->lightmap_policy !=
+				((s_scenery_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->lightmap_policy !=
 					_scenery_lightmap_policy_without_entry;
 			hit = false;
 			bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,

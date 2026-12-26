@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
 // The AI's swarms, each a chain of creatures under one actor's orders. Manages swarm storage and spawn
-// slots, links actors to swarms and their creatures, applies steering and removes creatures and swarms.
-// Start at swarm_leader_attach for the actor's link to the creatures.
+// slots, links actors to swarms and their creatures, finds a swarm's target, passes what a creature was told to
+// do on to its object and removes creatures and swarms.
+// Start at swarm_leader_attach for the actor's link to the creatures. What the creatures do is decided in
+// swarm_behaviors.cpp and swarm_creature_steering.cpp.
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -42,7 +44,7 @@ void swarm_iterator_new(s_swarm_iterator *iterator)
 	}
 }
 
-/* Starts with no actor, swarm or target and no wander direction yet. */
+/* Gives a new creature its first state, with no actor, swarm or target and no wander direction yet. */
 // @retail 0x28da50
 void swarm_creature_initialize(s_object_ai_data *creature)
 {
@@ -50,7 +52,7 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 	creature->actor_index = NONE;
 	creature->prop_ref_index = NONE;
 	creature->next_creature_index = NONE;
-	creature->index20 = NONE;
+	creature->bsp_location_index = NONE;
 	creature->swarm_handle = NONE;
 	point3f &position = creature->position;
 	position = *g_real_math_origin3d;
@@ -67,7 +69,7 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 {
 	s_swarm_object *object = (s_swarm_object *)handler_object_get(object_index);
 	object_get_world_position(object_index, &creature->position);
-	creature->index20 = NONE;
+	creature->bsp_location_index = NONE;
 	if (object->parent_index != NONE)
 		creature->attached = true;
 	else
@@ -80,7 +82,8 @@ inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 	return object->controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
 }
 
-// Inline form of swarm_creature_iterator_next. Save the next link before the caller changes the creature.
+// Steps to the next creature as swarm_creature_iterator_next does, inlined to match the original's code. The next
+// link is saved before the caller changes the creature.
 __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -97,9 +100,9 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 	return object;
 }
 
-/* Clears index20 on every creature in the swarm when the actor drops its structure bsp state. */
+/* Clears the BSP location index of every creature in the swarm. Taking a creature's position anew clears it too. */
 // @retail 0x28fdf0
-void swarm_creatures_clear_index20(long swarm_handle)
+void swarm_creatures_clear_bsp_locations(long swarm_handle)
 {
 	long object_index = swarm_get(swarm_handle)->first_creature_index;
 	while (object_index != NONE)
@@ -108,10 +111,11 @@ void swarm_creatures_clear_index20(long swarm_handle)
 		if (!creature)
 			break;
 		object_index = creature->next_creature_index;
-		creature->index20 = NONE;
+		creature->bsp_location_index = NONE;
 	}
 }
 
+/* Puts every creature of the swarm on a team. */
 // @retail 0x290bf0
 void swarm_set_team(long swarm_handle, short team)
 {
@@ -127,8 +131,8 @@ void swarm_set_team(long swarm_handle, short team)
 	}
 }
 
-/* Forget the removed prop reference wherever a creature stores it, including its assigned body.
-   The body itself remains claimed. */
+/* Clears a reference to a prop, the AI's record of an object, wherever a creature of the swarm holds it:
+   as its target or as the body that it goes to take over. The body itself remains claimed. */
 // @retail 0x28fd90
 void swarm_forget_prop(long swarm_handle, long prop_ref_index)
 {
@@ -291,7 +295,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 	}
 }
 
-// Leave the swarm and its creatures alive without a leader.
+// Takes the actor off its swarm. The swarm and its creatures stay alive without a leader.
 // @retail 0x28e160
 void swarm_leader_detach(long actor_index)
 {
@@ -315,7 +319,7 @@ void swarm_leader_detach(long actor_index)
 	}
 }
 
-// Break any previous links before putting this actor in charge of every creature.
+// Puts the actor in charge of the swarm and of every creature in it, after any previous links of the two are broken.
 // @retail 0x28e090
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle)
 {
@@ -375,7 +379,8 @@ s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterat
 	return object;
 }
 
-/* Unlinks all creatures of the map from their swarms and marks the storage of the swarms as not in use. */
+/* Unlinks all creatures of the map from their swarms and marks the storage of the swarms as not in use.
+   The creatures themselves stay. */
 // @retail 0x28d9d0
 void swarm_unlink_all_creatures(void)
 {
@@ -399,8 +404,7 @@ void swarm_unlink_all_creatures(void)
 	g_swarms->valid = false;
 }
 
-// Resets the creature's control request to its defaults and stops it from following movement requests.
-// Keeps the creature's current facing.
+// Makes a creature stand idle where it faces, and stops it from following movement requests.
 // @retail 0x28ff90
 void swarm_creature_reset_orientation(long object_index)
 {
@@ -415,6 +419,7 @@ void swarm_creature_reset_orientation(long object_index)
 	swarm_object_header_get(object_index)->object->is_controlled = false;
 }
 
+/* Makes every creature of the swarm stand idle where it faces. */
 // @retail 0x290040
 void swarm_reset_orientations(long swarm_handle)
 {
@@ -424,8 +429,8 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* Returns the target's position and the point a creature aims for when it leaps.
-   The aim point is the bounds center for an object, the observed sight point for a prop
+/* Finds a target's object, its position and the point a creature aims for when it leaps. Returns false without a
+   target. The aim point is the bounds center for an object, the observed sight point for a prop
    and the head position for an actor. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index,
@@ -473,6 +478,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 	return result;
 }
 
+/* Pushes each creature of the swarm with the full impulse. */
 // @retail 0x2901e0
 void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 {
@@ -487,7 +493,8 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 	}
 }
 
-// Release the body claim and unlink the creature. Removing the last creature releases the swarm and its actor.
+// Takes a creature that is going away out of its swarm and gives up its claim on a body.
+// Removing the last creature releases the swarm and its actor.
 // @retail 0x28fd00
 void swarm_creature_dispose(long object_index)
 {
@@ -508,7 +515,7 @@ void swarm_creature_dispose(long object_index)
 	}
 }
 
-// Send the steering result to the object. Consume a pending animation once.
+// Passes a creature's facing, throttle and leap flag from its swarm data to its object, and a pending animation once.
 // @retail 0x28f600
 void swarm_creature_apply_orientation(long object_index)
 {

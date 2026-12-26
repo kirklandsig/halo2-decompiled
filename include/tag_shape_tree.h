@@ -1,4 +1,5 @@
-/* A physics model keeps a tree in its tag to find the child shapes a ray or volume can touch. */
+/* The tree that a physics model keeps in its tag to find the child shapes a ray or volume can touch without
+   visiting all of them. level_collision_shape.cpp uses the same class for the surfaces of a collision BSP. */
 
 #ifndef TAG_SHAPE_TREE_H
 #define TAG_SHAPE_TREE_H
@@ -14,7 +15,8 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 
-/* Loading resolves the tag's child key to a list and sets the tree code. Rebuilding a tree
+/* What a tree needs: the collection of children and the code, the commands that a search follows down the tree.
+   Loading resolves the tag's child key to a list and sets the code. Rebuilding a tree
    that already has its pointers leaves both in place. */
 struct c_shape_tree_members : c_model_shape
 {
@@ -29,8 +31,8 @@ struct c_shape_tree_members : c_model_shape
 	c_shape_tree_members(void *list, void *data) : child(list), code((byte *)data) {}
 };
 
-/* The tag owns the tree and its children. A model's shape list or a collision BSP's surface collection
-   supplies the bounds of the whole tree. */
+/* The tree as a shape that the physics library can test. The tag owns the tree and its children. A model's shape
+   list or a collision BSP's surface collection supplies the bounds of the whole tree. */
 struct c_physics_model_shape_tree : c_shape_tree_members
 {
 	enum { k_tag_shape_reference_count = 0x80 };
@@ -47,20 +49,21 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
 		s_havok_bounds &bounds) const;
 
-	/* Return the largest dot product of direction with a corner of the local bounds.
-	   The direction need not have unit length. */
+	/* Returns how far the tree reaches along a direction: the largest dot product of direction with a corner of
+	   the local bounds. The direction need not have unit length. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* The caller supplies the initial hit fraction in output. Return whether a child was hit
-	   and write the closest hit and its child key to output. */
+	/* Tests a ray against the children and tells whether it hits one. Writes the closest hit and its child key to
+	   output. The caller has to set the initial hit fraction there. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
 
-	/* Report hits as the search finds them. The callback can shorten the remaining search. */
+	/* Tests a ray against the children and reports every hit to the callback as the search finds it.
+	   The callback can shorten the remaining search. */
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 
-	/* Append candidate child keys. A sphere holds its center in the first three components
-	   and its radius in the fourth. For an oriented box, extent gives the half extents and
-	   tolerance expands the transformed bounds on each side. query_bounds takes an axis-aligned box. */
+	/* Append the keys of the children that a sphere, an oriented box or an axis-aligned box may touch.
+	   A sphere holds its center in the first three components and its radius in the fourth. For the oriented
+	   box, extent gives the half extents and tolerance expands the transformed bounds on each side. */
 	virtual void query_sphere(__m128 const *sphere, s_surface_key_array *keys);
 	virtual void query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance,
 		s_surface_key_array *keys);

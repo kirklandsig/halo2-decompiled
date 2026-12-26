@@ -266,8 +266,12 @@ struct s_current_game
 		long reset_time;  /* Seconds before a dropped flag or bomb returns home. */
 		struct
 		{
-			/* Ball count, seconds between hill moves, territory capture seconds or Juggernaut speed. */
-			short mode_setting;
+			union
+			{
+				/* Seconds between hill moves, territory capture seconds or Juggernaut speed. */
+				short mode_setting;
+				short ball_count;  /* In Oddball. */
+			};
 			short ball_carrier_damage;
 		};
 	};

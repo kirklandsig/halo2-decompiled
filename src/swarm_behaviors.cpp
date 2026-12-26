@@ -1,7 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The swarm actor orders its creatures to attack, hold distance or scatter after losses.
+/* The behaviors of a swarm's actor. It orders its creatures to attack, hold distance or scatter after losses.
    One creature can claim a fallen ally and approach the body ahead of the swarm's orders.
-   Start at actor_behavior_swarm_choose and the table g_actor_behavior_swarm_children_table. */
+   Start at actor_behavior_swarm_choose and the table g_actor_behavior_swarm_children_table.
+   Each behavior has a handler with callbacks. The priority says how much the actor wants to begin it, evaluate
+   whether it goes on, and update_movement gives the order that swarm_creature_steering.cpp carries out.
+   A running behavior keeps its state in a slot of the actor.
+   The target is a prop, the AI's record of an object that it knows about. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -24,12 +28,7 @@
 
 enum
 {
-
-	_swarm_order_attack = 1,
-	_swarm_order_hold_distance = 3,
-	_swarm_order_scatter = 6,
-
-	// Alert states 3 through 9, on foot.
+	// Alert states 3 through 9, on foot. A handler's mask holds the states of an actor in which it may run.
 	k_swarm_behavior_state_mask = 0x7f8,
 	k_swarm_root_child_count = 6,
 	k_swarm_claim_body_timer_index = 0,
@@ -43,7 +42,7 @@ enum
 #define k_swarm_hold_distance_stop_range 6.f
 #define k_swarm_maximum_distance_squared k_real_max
 
-// The timer runs only after the last creature clears the scatter threshold.
+// What the scatter behavior keeps while it runs. The timer starts only after the last creature is far enough away.
 struct s_swarm_scatter_slot
 {
 	s_slot_header header;
@@ -72,8 +71,7 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-// The mask of a handler holds the states of an actor in which it may run. An initializer below each handler
-// copies the mask in at startup, to match the original.
+// Each mask is copied into its handler at startup, by the initializer below the handler. That matches the original.
 long g_actor_behavior_swarm_scatter_mask = k_swarm_behavior_state_mask;
 
 s_slot_action_handler g_actor_behavior_swarm_scatter =
@@ -163,7 +161,7 @@ short __stdcall actor_behavior_swarm_scatter_priority(long actor_index)
 	return result;
 }
 
-// Start counting losses again when scattering ends.
+// Clears the count of recent losses when scattering ends, so that the swarm has to lose more to scatter again.
 // @retail 0x2562c0
 void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 {
@@ -177,13 +175,14 @@ void __stdcall actor_behavior_swarm_scatter_stop(long actor_index, s_slot *slot)
 
 // The limits on inlining match the original's code.
 #pragma inline_depth(0)
-// The timer starts once every creature is at least three quarters of the scatter range from the target.
-// Scattering then lasts for the configured duration. Losing the target, swarm or settings ends it at once.
+// Tells whether scattering goes on. Its timer starts once every creature is at least three quarters of the scatter
+// range from the target. Scattering then lasts for the configured duration. Losing the target, swarm or settings
+// ends it at once.
 // @retail 0x256300
 short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	// With inlining disabled, spell out the actor and swarm lookups to avoid extra calls.
-	s_actor_view *actor = ((s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view)));
+	s_actor_view *actor = ((s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view)));
 	s_swarm_scatter_slot *state = (s_swarm_scatter_slot *)slot;
 	short result;
 
@@ -212,7 +211,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 
 				iterator.index = NONE;
 				iterator.next_index = ((s_swarm *)(g_swarms->data +
-					(actor->swarm_index & 0xffff) * sizeof(s_swarm)))->first_creature_index;
+					(actor->swarm_index & k_record_pool_index_mask) * sizeof(s_swarm)))->first_creature_index;
 
 				// One creature still near the target delays the timer for the entire swarm.
 				while ((object = swarm_creature_iterator_next(&iterator)) != NULL)
@@ -263,7 +262,7 @@ void __stdcall actor_behavior_swarm_scatter_update_movement(long actor_index, s_
 	actor->swarm_target_index = actor->prop_ref_index;
 }
 
-// Goes on while the actor has a target.
+// Lets the attack go on while the actor has a target.
 // @retail 0x2564a0
 short __stdcall actor_behavior_swarm_attack_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -287,7 +286,8 @@ void __stdcall actor_behavior_swarm_attack_update_movement(long actor_index, s_s
 	actor->swarm_target_index = actor->prop_ref_index;
 }
 
-// This walk keeps next_index first. s_clump_member_iterator uses the reverse order.
+// A walk over the actors of a clump, a group of nearby actors of one team who share what they observe.
+// It keeps next_index first. s_clump_member_iterator uses the reverse order.
 struct s_swarm_ally_iterator
 {
 	long next_index;
@@ -307,7 +307,7 @@ static inline s_actor_view *swarm_ally_iterator_next(s_swarm_ally_iterator *iter
 	return member;
 }
 
-// Look for a non-swarm ally fighting the same target within the given distance of it.
+// Tells whether a non-swarm ally in the actor's clump fights the same target within the given distance of it.
 // @retail 0x256520
 bool actor_has_ally_fighting_target(long actor_index, real range)
 {
@@ -354,7 +354,7 @@ short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index)
 	return result;
 }
 
-// Continues to hold distance while a non-swarm ally fights the same target nearby.
+// Lets the swarm go on holding its distance while a non-swarm ally fights the same target nearby.
 // The ally can move farther from the target than it had to be to start the order.
 // @retail 0x256650
 short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active)
@@ -368,7 +368,7 @@ short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_
 	return result;
 }
 
-// Keep the swarm between the minimum and maximum distances in the character tag.
+// Makes the swarm's creatures keep between the minimum and maximum distances in the character tag.
 // @retail 0x256680
 void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_index, s_slot *slot)
 {
@@ -379,7 +379,9 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 	actor->swarm_order_type = _swarm_order_hold_distance;
 }
 
-// Earlier behaviors in the table can interrupt the running child when their priority is high enough.
+// Chooses the behavior that the swarm runs next, with the priority rules that other groups share
+// (actor_behavior_choose_prioritized). An earlier behavior in the table can interrupt the running child when its
+// priority is high enough.
 // @retail 0x256af0
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -443,9 +445,9 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 	return result;
 }
 
-// With AI active and at most 13 awake actors, chooses the unclaimed usable body whose upward marker
-// is closest to the actor. It assigns the free creature nearest the body's origin and returns done
-// immediately, leaving the creature to approach the marker.
+// Sends a creature to take over the body of a dead ally. Chooses the unclaimed usable body whose upward marker
+// is closest to the actor and assigns it to the free creature nearest the body's origin. Does so only with AI
+// active and at most 13 awake actors. Always returns done, since the creature approaches the marker on its own.
 // @retail 0x256810
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot)
 {

@@ -144,10 +144,10 @@ enum
 /* The score column shows points or time, depending on the game. */
 struct s_game_engine_score_row
 {
-	s_text_widget_a place;
-	s_text_widget_b name;
-	s_text_widget_a rounds_won;
-	s_text_widget_a score_value;
+	s_scoreboard_value_cell place;
+	s_scoreboard_label_cell name;
+	s_scoreboard_value_cell rounds_won;
+	s_scoreboard_value_cell score_value;
 };
 
 /* The first two switches of s_game_engine_scoreboard select the team columns. */
@@ -248,12 +248,12 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 /* a player's row of the scoreboard, with the player's icon and the quality of the connection */
 struct s_game_engine_player_row
 {
-	s_text_widget_a place;
-	s_text_widget_a icon;
-	s_text_widget_b name;
-	s_text_widget_a rounds_won;
-	s_text_widget_a score_value;
-	s_text_widget_c connection;
+	s_scoreboard_value_cell place;
+	s_scoreboard_value_cell icon;
+	s_scoreboard_label_cell name;
+	s_scoreboard_value_cell rounds_won;
+	s_scoreboard_value_cell score_value;
+	s_scoreboard_connection_cell connection;
 };
 
 /* The third switch controls rounds won in individual player rows. */
@@ -416,12 +416,12 @@ struct s_game_engine_scoreboard
 	bool rounds_won;
 	bool player_rounds_won;
 	byte padding03;
-	s_text_widget_d title;
-	s_text_widget_b place;
-	s_text_widget_b name;
-	s_text_widget_b rounds_won_label;
-	s_text_widget_b score_value_label;
-	s_text_widget_b unused_header_cell;
+	s_scoreboard_title_cell title;
+	s_scoreboard_label_cell place;
+	s_scoreboard_label_cell name;
+	s_scoreboard_label_cell rounds_won_label;
+	s_scoreboard_label_cell score_value_label;
+	s_scoreboard_label_cell unused_header_cell;
 	s_game_engine_score_row teams[k_variant_team_limit];
 	long team_count;
 	s_scoreboard_player_entry players[k_variant_player_limit];
@@ -665,18 +665,18 @@ struct s_engine_border_state;
 void score_panel_draw_row_border(s_engine_border_state const *state);
 
 /* The cells differ only in how many characters they hold. Their valid byte follows the text. */
-PRIVATE __forceinline bool scoreboard_cell_is_valid(s_text_widget_a const *cell, long capacity)
+PRIVATE __forceinline bool scoreboard_cell_is_valid(s_scoreboard_value_cell const *cell, long capacity)
 {
 	return *(bool const *)&cell->text[capacity];
 }
 
-PRIVATE __forceinline void scoreboard_draw_cell_background(s_text_widget_a const *cell, long capacity)
+PRIVATE __forceinline void scoreboard_draw_cell_background(s_scoreboard_value_cell const *cell, long capacity)
 {
 	if (scoreboard_cell_is_valid(cell, capacity))
 		solid_rectangle_draw(&cell->bounds, &cell->background_color);
 }
 
-PRIVATE __forceinline void scoreboard_draw_cell_text(s_text_widget_a const *cell, long capacity)
+PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell const *cell, long capacity)
 {
 	if (scoreboard_cell_is_valid(cell, capacity))
 	{
@@ -689,8 +689,8 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_text_widget_a const *cell
 	}
 }
 
-#define DRAW_CELL_BACKGROUND(cell) scoreboard_draw_cell_background((s_text_widget_a const *)&(cell), sizeof((cell).text) / sizeof(word))
-#define DRAW_CELL_TEXT(cell) scoreboard_draw_cell_text((s_text_widget_a const *)&(cell), sizeof((cell).text) / sizeof(word))
+#define DRAW_CELL_BACKGROUND(cell) scoreboard_draw_cell_background((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
+#define DRAW_CELL_TEXT(cell) scoreboard_draw_cell_text((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 
 // Draws icons first, then header and team backgrounds. Each player row gets its backgrounds and
 // connection bars, with a border around the local player's row. Text comes last in font 6 with a
@@ -730,7 +730,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 		DRAW_CELL_BACKGROUND(entry->row.rounds_won);
 		DRAW_CELL_BACKGROUND(entry->row.score_value);
 		DRAW_CELL_BACKGROUND(entry->row.connection);
-		connection_widget_draw(&entry->row.connection);
+		connection_cell_draw(&entry->row.connection);
 		// The row selection flag is read at a byte offset from the entry base to match the original's code.
 		if (((byte const *)entry)[offsetof(s_scoreboard_player_entry, selected)])
 			score_panel_draw_row_border((s_engine_border_state const *)entry);

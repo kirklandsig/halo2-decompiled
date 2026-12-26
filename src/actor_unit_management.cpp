@@ -441,7 +441,7 @@ void actor_clear_bsp_locations(long actor_index)
 		actor->goal_sector_index = NONE;
 	actor->destination_node = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
-		swarm_creatures_clear_index20(actor->swarm_index);
+		swarm_creatures_clear_bsp_locations(actor->swarm_index);
 	for (short i = 0; i <= actor->current; ++i)
 	{
 		t_slot_proc callback = g_actor_behavior_handler_table[actor->slots[i].type]->on_bsp_locations_cleared;

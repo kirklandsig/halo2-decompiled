@@ -1,4 +1,6 @@
-/* One actor drives a chain of creatures. Each keeps its swarm data at ai_offset in its object.
+/* A swarm is a chain of creatures that one actor drives. s_swarm in ai_object_iterators.h holds the head of the
+   chain. Each creature keeps its next link, its orders and its next movement in s_object_ai_data here, at
+   ai_offset in its object.
    The game keeps up to 32 swarms and reserves five slots for effects that launch creatures. */
 
 #ifndef SWARM_H
@@ -15,6 +17,23 @@ enum e_swarm_target_type
 	_swarm_target_type_prop,
 	_swarm_target_type_actor
 };
+
+/* What the actor wants its swarm to do, and what a creature does at the moment. An attached creature and one that
+   goes to take over a body follow orders of their own instead of the actor's. */
+enum e_swarm_order
+{
+	_swarm_order_gather = 0,           /* stay near one place and wander */
+	_swarm_order_attack = 1,           /* run at the target and leap at it */
+	_swarm_order_alternate_attack = 2, /* steers as _swarm_order_attack does. No code here gives this order. */
+	_swarm_order_hold_distance = 3,
+	_swarm_order_attached = 4,         /* the creature rides on another object */
+	_swarm_order_claim_body = 5,       /* go to the dead body in goal_prop_ref and attach to it */
+	_swarm_order_scatter = 6,          /* run from the target and spread out */
+	_swarm_order_command_script = 7    /* move as the running command script says */
+};
+
+/* The mode of a creature that walks, as _biped_physics_walking in unit_record.h. */
+enum { _character_physics_walking = 1 };
 
 enum
 {
@@ -42,8 +61,9 @@ CHECK_OFFSET(s_swarm_spawn_slot, maximum_launch_speed, 0x44);
 CHECK_OFFSET(s_swarm_spawn_slot, spawn_interval_ticks, 0x4e);
 CHECK_SIZE(s_swarm_spawn_slot, 0x50);
 
-/* The character tag sets distances in world units and blend times in seconds. Wandering ignores horizontal
-   components smaller in magnitude than the threshold for the actor's alert state. */
+/* How the creatures of a character's swarm scatter, hold their distance and wander, from the character tag.
+   Distances are in world units and blend times in seconds. Wandering ignores horizontal components
+   smaller in magnitude than the threshold for the actor's alert state. */
 struct s_character_swarm_settings
 {
 	short scatter_killed_count;      /* scatter when recent losses exceed this count */
@@ -63,7 +83,11 @@ CHECK_OFFSET(s_character_swarm_settings, scatter_duration_seconds, 0x8);
 CHECK_OFFSET(s_character_swarm_settings, wander_strength, 0x14);
 CHECK_OFFSET(s_character_swarm_settings, high_alert_threshold, 0x24);
 
-/* Each swarm creature keeps its links, orders and next movement at ai_offset in its object. */
+/* The mask of s_object_ai_data::attached in its flags. */
+#define k_swarm_creature_attached_flag 1
+
+/* Each swarm creature keeps its links, orders and next movement at ai_offset in its object.
+   A prop is the AI's record of an object that it knows about. */
 struct s_object_ai_data
 {
 	union
@@ -79,11 +103,13 @@ struct s_object_ai_data
 	long actor_index;                /* NONE while the swarm has no leader */
 	long swarm_handle;
 	long next_creature_index;        /* NONE ends the chain */
-	long prop_ref_index;             /* target or NONE */
+	long prop_ref_index;             /* target, a reference to a prop, or NONE */
 	point3f position;                /* last world position taken from the object */
-	long index20;                     /* cleared to NONE on a position refresh or a change of structure BSP */
-	short steering_order;
-	short movement_mode_ticks;       /* reset when the steering order changes */
+	/* Set to NONE when the position is taken anew and when the actor gives up its BSP locations. Nothing reads it,
+	   so what it indexes is unknown. */
+	long bsp_location_index;
+	short steering_order;            /* e_swarm_order that the creature followed last */
+	short steering_order_ticks;      /* ticks since that order changed */
 	s_cs_state order;
 	short countdown;                  /* ticks until the creature may leap again */
 	byte unknown4e[2];
@@ -92,10 +118,11 @@ struct s_object_ai_data
 	bool is_gathering;                /* on its way back to the swarm's gather_position */
 	bool velocity_pending;
 	point3f pending_velocity;         /* launch velocity in world units per second, consumed once */
+	/* The four wander fields have the layout of s_ai_wander_state (scenario_flocks.h). */
 	short wander_duration;           /* blend length in ticks, NONE to start a new direction */
 	short wander_elapsed;            /* ticks into the blend */
-	vector3f wander_current;         /* current direction in s_ai_wander_state */
-	point3f wander_previous;
+	vector3f wander_current;         /* the direction that the blend goes to */
+	point3f wander_previous;         /* the direction that it comes from */
 	vector3f forward;
 	vector3f up;
 	vector3f throttle;
@@ -117,7 +144,8 @@ CHECK_OFFSET(s_object_ai_data, forward, 0x80);
 CHECK_OFFSET(s_object_ai_data, up, 0x8c);
 CHECK_SIZE(s_object_ai_data, 0xb0);
 
-/* The swarm reads attachment and damage from the object and sends its movement to the creature. */
+/* The fields of an object that a swarm uses: whether it is attached or dead, and, for a creature, the
+   request that tells it how to move. */
 struct s_swarm_object
 {
 	byte unknown000[0x14];
@@ -143,8 +171,8 @@ struct s_swarm_object
 CHECK_OFFSET(s_swarm_object, team, 0x12e);
 CHECK_OFFSET(s_swarm_object, orientation, 0x13c);
 
-/* The swarm reads the object's position and sight point from the actor's tracking record or the
-   shared observation on the prop. */
+/* What the AI last observed of a target, from the actor's own tracking record or from the observation that
+   actors share on the prop. */
 struct s_swarm_prop_state
 {
 	byte observation_time[4];        /* game tick in s_prop_state_view */
@@ -153,7 +181,7 @@ struct s_swarm_prop_state
 	vector3f sight_point;
 };
 
-/* Entry in g_object_headers used to check the object type before following the object pointer. */
+/* An entry of g_object_headers. It gives an object's type without following the object pointer. */
 struct s_swarm_object_header
 {
 	byte identifier_and_flags[3];
@@ -163,11 +191,12 @@ struct s_swarm_object_header
 };
 CHECK_SIZE(s_swarm_object_header, 0xc);
 
-/* A swarm uses its leader in g_actors for squad membership and target selection. */
+/* The fields of an actor in g_actors that its swarm uses, mostly for the squad, the clump and the target.
+   A clump is a group of nearby actors of one team who share what they observe. */
 struct s_swarm_leader
 {
 	byte unknown000[0xc];
-	bool is_cleanup_eligible;
+	bool is_cleanup_eligible;        /* the game may remove the actor when no player is near or sees it */
 	byte unknown00d[0x18 - 0xd];
 	long unit_index;
 	long swarm_index;
@@ -187,7 +216,8 @@ CHECK_SIZE(s_swarm_leader, 0x888);
 CHECK_OFFSET(s_swarm_leader, position, 0x238);
 CHECK_OFFSET(s_swarm_leader, prop_ref_index, 0x338);
 
-/* The release behavior walks the swarm pool to choose a swarm. */
+/* A walk over all swarms in g_swarms. The behavior that releases a creature from a biped
+   uses it to find the nearest one. */
 struct s_swarm_iterator
 {
 	long datum_address;              /* current swarm pointer written by the datum iterator */
@@ -222,7 +252,7 @@ inline s_swarm_leader *swarm_leader_get(long actor_index)
 	return &((s_swarm_leader *)g_actors->data)[actor_index & k_swarm_datum_index_mask];
 }
 
-/* Reserves the swarm pool and clears the effect spawn slots. */
+/* Reserves the swarm pool and the effect spawn slots, all of them empty. */
 void swarm_storage_initialize(void);
 
 /* Clears the swarm links on all creatures and invalidates the pool. The objects survive. */
@@ -231,19 +261,20 @@ void swarm_unlink_all_creatures(void);
 /* Starts a walk over g_swarms. Leaves the iterator untouched while AI is inactive. */
 void swarm_iterator_new(s_swarm_iterator *iterator);
 
-/* Requests deletion of all members, clears the leader and spawn slot links and releases the swarm. */
+/* Deletes a swarm. Marks its creatures for deletion and clears the links of its leader and spawn slots. */
 void __stdcall swarm_delete(long swarm_handle);
 
-/* Returns false if the creature is absent from the chain. Otherwise unlinks it and clears its control flag.
+/* Takes a creature out of its swarm and clears its control flag. Returns false if it is not in the chain.
    If remove_from_world is set, also requests deletion of the object.
    With delete_when_empty, removing the last member also releases the leader and the swarm. */
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world,
 	bool delete_when_empty);
 
-/* Replaces any previous pairing on either side and assigns the actor to each member. */
+/* Puts the actor in charge of the swarm and of each creature in it. If either had another partner, that
+   link is broken first. */
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle);
 
-/* Clears the leader on the swarm and its creatures, leaving the chain intact. */
+/* Takes the actor off its swarm. The creatures stay together without a leader. */
 void swarm_leader_detach(long actor_index);
 
 /* Sets the team on every creature in the chain. */
@@ -252,46 +283,50 @@ void swarm_set_team(long swarm_handle, short team);
 /* Clears matching target and body references on the creatures. Leaves the prop's is_body_claimed flag alone. */
 void swarm_forget_prop(long swarm_handle, long prop_ref_index);
 
-/* Sets index20 to NONE on every creature when the actor gives up its BSP references. */
-void swarm_creatures_clear_index20(long swarm_handle);
+/* Clears bsp_location_index on every creature. actor_clear_bsp_locations calls it when the actor gives up its
+   own locations in the level. */
+void swarm_creatures_clear_bsp_locations(long swarm_handle);
 
 /* Marks each creature for ordinary or silent death and wakes it and its parents. */
 void swarm_request_creature_deaths(long swarm_handle, bool silent);
 
-/* Returns every creature to idle control while keeping its facing. */
+/* Makes every creature stand idle, as swarm_creature_reset_orientation does for one. */
 void swarm_reset_orientations(long swarm_handle);
 
 /* Applies the full impulse to each member of the swarm. */
 void swarm_apply_impulse(long swarm_handle, vector3f const *impulse);
 
-/* Frees all slots that use the object as their source and clears the corresponding links on the swarms. */
+/* Frees all spawn slots that launch creatures from the object and clears the corresponding links on the swarms. */
 void swarm_spawn_slots_clear_object(long object_index);
 
-/* Starts at the origin with no leader, swarm, target, body claim or wander direction. */
+/* Gives a new creature its first state, at the origin with no leader, swarm, target, body claim or wander
+   direction. */
 void swarm_creature_initialize(s_object_ai_data *creature);
 
-/* Copies the world position and attachment flag from the object and clears index20. */
+/* Copies the world position and attachment flag from the object and clears bsp_location_index. */
 void swarm_creature_reset_position(long object_index, s_object_ai_data *creature);
 
-/* Restores idle control, keeps the object axes and clears the pending orientation flag. */
+/* Gives the creature the request to stand idle and keeps its facing and up direction.
+   Clears is_controlled so that it stops following movement requests. */
 void swarm_creature_reset_orientation(long object_index);
 
-/* Counts down to the next leap only while grounded with no launch pending. */
+/* Counts the wait for the creature's next leap down by one tick. The wait does not go on while the
+   creature is in the air or a leap is pending. */
 void swarm_creature_update_countdown(long object_index, s_object_ai_data *creature);
 
-/* Consumes a pending leap and returns its velocity. Otherwise returns false and leaves velocity alone. */
+/* Hands out the velocity of a pending leap, once. Without one returns false and leaves velocity alone. */
 bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity);
 
 /* Sends the axes, throttle and leap flag to the creature and consumes any pending animation once. */
 void swarm_creature_apply_orientation(long object_index);
 
-/* Releases a swarm member's claim on a body and unlinks it.
-   Removing the last member releases its swarm and leader. */
+/* Takes a creature that is going away out of its swarm and gives up its claim on a body.
+   Removing the last member releases the swarm and its leader. */
 void swarm_creature_dispose(long object_index);
 
-/* Returns the target object and position. A leap aims at an object's bounds center, a prop's remembered
-   sight point or an actor's head. For NONE or an unrecognized type, sets only object_index to NONE
-   and returns false. */
+/* Finds a target's object, its position and the point that a leap aims at. That is the center of an object's
+   bounds, a prop's remembered sight point or an actor's head. For NONE or an unrecognized type, sets only
+   object_index to NONE and returns false. target_type is an e_swarm_target_type. */
 bool swarm_target_get_location(long target_index, short target_type, long *object_index, point3f *position,
 	vector3f *aim_point);
 
