@@ -471,7 +471,7 @@ s_slot_handler_2 g_actor_behavior_ranged_attack =
 		actor_behavior_ranged_attack_priority, (t_slot_evaluate)actor_behavior_ranged_attack_evaluate, actor_behavior_ranged_attack_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_ranged_attack_move, actor_behavior_ranged_attack_tick, actor_behavior_ranged_attack_control
+	actor_behavior_ranged_attack_move, actor_behavior_ranged_attack_tick, actor_behavior_ranged_attack_control
 };
 static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
 

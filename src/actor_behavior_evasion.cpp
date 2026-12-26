@@ -397,7 +397,7 @@ s_slot_handler_2 g_actor_behavior_avoid_threat =
 		actor_behavior_avoid_threat_priority, actor_behavior_avoid_threat_evaluate, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_avoid_threat_move, 0, actor_behavior_avoid_threat_control
+	actor_behavior_avoid_threat_move, 0, actor_behavior_avoid_threat_control
 };
 static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
 
@@ -411,7 +411,7 @@ s_slot_handler_2 g_actor_behavior_driver_evasion =
 		actor_behavior_driver_evasion_priority, actor_behavior_driver_evasion_evaluate, actor_behavior_driver_evasion_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, actor_behavior_driver_evasion_control
+	slot_start_true, 0, actor_behavior_driver_evasion_control
 };
 static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
@@ -439,11 +439,11 @@ bool actor_try_evade_sideways(long actor_index)
 		real alignment;
 		if (*(byte *)character_general_settings_get(actor->character_index) & k_character_flying_flag)
 		{
-			alignment = dot3f(&view->direction_to_prop, &actor->forward);
+			alignment = dot3f(&view->direction_to_object, &actor->forward);
 		}
 		else
 		{
-			heading = *(point2f const *)&view->direction_to_prop;
+			heading = *(point2f const *)&view->direction_to_object;
 			if (!(normalize2d(&heading) > g_math_real_zero))
 				goto choose_side;
 			alignment = actor->forward.i * heading.x + actor->forward.j * heading.y;
@@ -452,7 +452,7 @@ bool actor_try_evade_sideways(long actor_index)
 			goto done;
 choose_side:
 		long side = _evade_either_side;
-		heading = *(point2f const *)&view->direction_to_prop;
+		heading = *(point2f const *)&view->direction_to_object;
 		if (normalize2d(&heading) == g_math_real_zero)
 		{
 			heading = *(point2f const *)&actor->forward;

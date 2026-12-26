@@ -50,7 +50,6 @@ enum
 	k_turret_creation_bits = 0x74,
 	k_object_pending_deletion_flag = 0x10,
 	k_placed_during_game = 2,
-	k_motion_at_rest_flag = 1,
 	k_firing_player_count = 16,
 	k_device_fraction_bits = 14,
 	k_device_fraction_maximum = 16383,
@@ -66,7 +65,6 @@ enum
 	k_multiplayer_bit_3 = 8
 };
 
-#define k_fixed_creation_relevance -1.0f
 #define k_device_fraction_scale 16383.0f
 #define k_device_fraction_step 6.103888154029846e-05f
 
@@ -130,15 +128,6 @@ CHECK_OFFSET(s_replicated_weapon, objective_slot, 0x17e);
 CHECK_OFFSET(s_replicated_weapon, battery_used_fraction, 0x184);
 CHECK_OFFSET(s_replicated_weapon, reserve_round_count, 0x22a);
 CHECK_OFFSET(s_replicated_weapon, loaded_round_count, 0x22c);
-
-struct s_magazine_round_limits
-{
-	byte unknown00[0xa];
-	short rounds_loaded_maximum;
-	short rounds_total_maximum;
-};
-CHECK_OFFSET(s_magazine_round_limits, rounds_loaded_maximum, 0xa);
-CHECK_OFFSET(s_magazine_round_limits, rounds_total_maximum, 0xc);
 
 // Byte addressing preserves the compiler's reloads in the two parts of a weapon update.
 #define WEAPON_TAG_BYTES(index) (*(byte **)((byte *)g_tag_instances + \
@@ -479,7 +468,7 @@ void c_turret_entity_definition::v26(long object_index, long data_size, s_entity
 	state->placement_index = current->scenario_placement_index;
 	state->map_item_index = current->map_item_index;
 	state->emblem_settings = current->emblem_settings;
-	state->variant_or_parent_index = simulation_object_get_owned_entity(object->parent_index);
+	state->identifier = simulation_object_get_owned_entity(object->parent_index);
 }
 
 // Collect only the fields that belong to the common object state.
@@ -688,7 +677,7 @@ long c_item_type::v27(long object_index, long requested_flags, long state_size, 
 	long result = simulation_object_collect_changes(object_index, requested_flags & k_object_update_mask, state, this);
 	if (requested_flags & k_item_rest_flag)
 	{
-		bool at_rest = (object->motion_state_flags & k_motion_at_rest_flag) != 0;
+		bool at_rest = (object->motion_state_flags & k_motion_at_rest) != 0;
 		if (at_rest != update->at_rest)
 		{
 			update->at_rest = at_rest;
@@ -707,7 +696,7 @@ long c_projectile_type::v27(long object_index, long requested_flags, long state_
 	if (requested_flags & k_item_rest_flag)
 	{
 		s_object_common_datum *object = (s_object_common_datum *)OBJECT(object_index);
-		bool at_rest = (object->motion_state_flags & k_motion_at_rest_flag) != 0;
+		bool at_rest = (object->motion_state_flags & k_motion_at_rest) != 0;
 		if (at_rest != update->at_rest)
 		{
 			update->at_rest = at_rest;
@@ -783,19 +772,19 @@ PRIVATE inline real read_impact_scale(s_bitstream *stream)
 	return result;
 }
 
-// Reads a definition that scenario_object_name_encode wrote: its place in the scenario's list plus one, in 9
-// bits. The result is NONE for 0 and for a place that the list does not have.
+// Reads the nine bits written by scenario_definition_index_encode. Zero or a position
+// outside the scenario's list gives NONE.
 PRIVATE __forceinline long read_impact_definition(s_bitstream *stream)
 {
 	long result = NONE;
-	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
+	long index = bitstream_read_number(stream, k_scenario_definition_index_bits) - 1;
 	if (index != NONE)
 	{
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+		s_scenario_definition_list *scenario = (s_scenario_definition_list *)g_scenario;
 		result = NONE;
-		if (scenario && scenario->object_name_count > 0)
-			if ((index < 0 ? 0 : (index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : index)) == index)
-				result = scenario->object_names[index];
+		if (scenario && scenario->definition_count > 0)
+			if ((index < 0 ? 0 : (index > scenario->definition_count - 1 ? scenario->definition_count - 1 : index)) == index)
+				result = scenario->definition_indices[index];
 	}
 	return result;
 }
@@ -805,7 +794,7 @@ PRIVATE __forceinline long read_impact_definition(s_bitstream *stream)
 void c_projectile_impact_effect_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
-	scenario_object_name_encode(event->definition_index, stream);
+	scenario_definition_index_encode(event->definition_index, stream);
 	write_seven_bit_fraction(stream, event->first_scale);
 	write_seven_bit_fraction(stream, event->second_scale);
 	bitstream_write_direction(stream, &event->direction);
@@ -819,7 +808,7 @@ void c_projectile_impact_effect_event::v9(long data_size, void const *payload, s
 void c_projectile_object_impact_effect_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_projectile_impact_payload const *event = (s_projectile_impact_payload const *)payload;
-	scenario_object_name_encode(event->definition_index, stream);
+	scenario_definition_index_encode(event->definition_index, stream);
 	write_seven_bit_fraction(stream, event->first_scale);
 	write_seven_bit_fraction(stream, event->second_scale);
 	bitstream_write_direction(stream, &event->direction);
@@ -1383,7 +1372,7 @@ void c_weapon_type::v31(long object_index, long flags, long state_size, long sta
 		object->battery_used_fraction_bits = update->battery_used_fraction_bits;
 		if (((s_weapon_definition const *)tag)->magazine_count > 0)
 		{
-			s_magazine_round_limits const *limits = (s_magazine_round_limits const *)((s_weapon_definition const *)tag)->magazines;
+			s_weapon_magazine_definition const *limits = ((s_weapon_definition const *)tag)->magazines;
 			short loaded = update->loaded_round_count;
 			short reserve = update->reserve_round_count;
 			if (loaded <= limits->rounds_loaded_maximum && reserve <= limits->rounds_total_maximum)
@@ -1616,6 +1605,6 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 // @retail 0xa2120
 long c_weapon_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
-	return ((c_item_type *)this)->c_item_type::v29(offsetof(s_entity_state, variant_or_parent_index),
+	return ((c_item_type *)this)->c_item_type::v29(sizeof(s_item_creation_data),
 		info, flags, sizeof(s_simulation_item_state), state);
 }

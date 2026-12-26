@@ -109,7 +109,7 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 		bool can_search = false;
 
-		if (view && !view->is_joint_search_finished && actor_get_character_search_settings(actor_index))
+		if (view && !view->is_joint_search_complete && actor_get_character_search_settings(actor_index))
 		{
 			if (view->threat_level == _threat_recently_seen)
 				can_search = true;
@@ -230,7 +230,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 					s_prop_node_view *target = prop_node_get(shared_prop_ref_index);
 					s_prop_state_view *target_state = prop_node_state(target);
 
-					if (target_state->observation_time > node_state->observation_time)
+					if (target_state->sample_ticks > node_state->sample_ticks)
 					{
 						actor_update_object_knowledge(actor_index, node->object_index, NONE, actor->prop_ref_index,
 							target->actor_index, shared_prop_ref_index);
@@ -243,7 +243,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 						}
 						goto done;
 					}
-					if (target_state->observation_time >= node_state->observation_time)
+					if (target_state->sample_ticks >= node_state->sample_ticks)
 						goto done;
 				}
 
@@ -739,7 +739,7 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 
 		if (view)
 		{
-			view->is_joint_search_finished = true;
+			view->is_joint_search_complete = true;
 			if (node->visual_detection_level < _detection_clear && !group->has_requested_closing_line &&
 				clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{

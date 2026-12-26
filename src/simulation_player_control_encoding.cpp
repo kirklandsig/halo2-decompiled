@@ -57,19 +57,19 @@ long __stdcall cache_tag_group_compare(void const *left, void const *right, void
 // Writes the definition's index in the scenario's sorted list plus one in 9 bits.
 // Zero means the definition is absent or missing from the list.
 // @retail 0xaa8e0
-void scenario_object_name_encode(long definition_index, s_bitstream *stream)
+void scenario_definition_index_encode(long definition_index, s_bitstream *stream)
 {
 	long list_index = NONE;
 	if (definition_index != NONE)
 	{
 		long key = definition_index;
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+		s_scenario_definition_list *scenario = (s_scenario_definition_list *)g_scenario;
 		list_index = NONE;
-		if (scenario && scenario->object_name_count > 0)
-			list_index = binary_search_elements(&key, scenario->object_names, scenario->object_name_count,
+		if (scenario && scenario->definition_count > 0)
+			list_index = binary_search_elements(&key, scenario->definition_indices, scenario->definition_count,
 				sizeof(long), cache_tag_group_compare, 0);
 	}
-	stream_write_checked(stream, list_index + 1, k_scenario_object_name_bits);
+	stream_write_checked(stream, list_index + 1, k_scenario_definition_index_bits);
 }
 
 // The validator reads the position as a vector of the same three coordinates.

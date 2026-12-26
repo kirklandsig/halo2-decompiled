@@ -40,26 +40,6 @@ enum
 	k_melee_damage_kind_limit = 0x2a
 };
 
-// The delay effect plays before damage_destroy_region_permutation changes the model.
-struct s_section_damage_stage
-{
-	byte unknown00[0x34];
-	long effect_index;
-	byte unknown38[0x50 - 0x38];
-};
-CHECK_SIZE(s_section_damage_stage, 0x50);
-CHECK_OFFSET(s_section_damage_stage, effect_index, 0x34);
-
-struct s_section_damage_region
-{
-	byte unknown00[0xc];
-	long permutation_count;
-	s_section_damage_stage *permutations;
-	byte unknown14[0x38 - 0x14];
-};
-CHECK_SIZE(s_section_damage_region, 0x38);
-CHECK_OFFSET(s_section_damage_region, permutations, 0x10);
-
 static __forceinline long long_clamp_to_range(long value, long minimum, long maximum)
 {
 	long result;
@@ -93,7 +73,7 @@ bool c_damage_section_response_event_definition::v11(long entity_count, long con
 				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 				if (model->damage_info_count > 0)
 				{
-					s_section_damage_region *region = &((s_section_damage_region *)model->damage_info->regions)[region_index];
+					s_damage_info_region *region = &((s_damage_info_region *)model->damage_info->regions)[region_index];
 					/* From here on event_data holds the permutation index, to match the original's code. */
 					long permutation_index = event->response_index;
 					event_data = (void const *)permutation_index;
@@ -157,11 +137,11 @@ bool c_breakable_surface_damage_event_definition::v11(long entity_count, long co
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;
 #if GAME_BUILD /* The surface has to be there, as for a melee hit below. */
-		if (!breakable_surface_has_slot(event->instance_index, event->collision_surface_index, event->intact_bit_index))
+		if (!breakable_surface_has_slot(event->instance_index, event->collision_surface_index, event->breakable_index))
 			return false;
 #endif
 		if (*g_breakable_surface_state && damage.definition_index != NONE)
-			breakable_surface_play_effects(event->instance_index, event->intact_bit_index,
+			breakable_surface_play_effects(event->instance_index, event->breakable_index,
 				(s_surface_shatter_event const *)&damage, event->collision_surface_index);
 	}
 	return false;
@@ -250,7 +230,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 				short salt = player->identifier;
 				if (salt)
 				{
-					player_index = ((long)salt << 16) | player_slot;
+					player_index = ((long)salt << (long)k_player_identifier_shift) | player_slot;
 					team_index = player->team;
 				}
 			}

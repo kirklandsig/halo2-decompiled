@@ -12,7 +12,6 @@
 
 enum
 {
-	_slayer_event_group = 2,
 	_slayer_opening_announcement = 0
 };
 
@@ -60,7 +59,7 @@ void c_kill_scoring_engine::on_player_ready(long player_index)
 	{
 		s_event event;
 
-		event.type = _slayer_event_group;
+		event.type = _game_event_group_slayer;
 		event.subtype = _slayer_opening_announcement;
 		event.cause_player_index = NONE;
 		event.cause_team = NONE;

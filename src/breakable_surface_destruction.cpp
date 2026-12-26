@@ -87,7 +87,7 @@ struct s_breakable_surface_query_buffer
 struct s_breakable_surface_bounds
 {
 	short instance_index;
-	short intact_bit_index;
+	short breakable_index;
 	long surface_index;
 	real world_bounds[6];  // Low and high for each of x, y and z.
 };
@@ -165,7 +165,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 				for (long hit_index = 0; hit_index < hit_list.size; hit_index++)
 				{
 					s_breakable_surface_bounds *surface_bounds = &block->elements[hit_list.bounds_indices[hit_index]];
-					long intact_bit = surface_bounds->intact_bit_index;
+					long intact_bit = surface_bounds->breakable_index;
 					long geometry_instance = surface_bounds->instance_index;
 					if ((bool)(byte)breakable_surface_is_intact(geometry_instance, intact_bit))
 					{
@@ -246,7 +246,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		{
 			s_breakable_surface_bounds *bounds =
 				&((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds.elements[i];
-			if (bounds->instance_index == geometry_instance_index && bounds->intact_bit_index == bit_index)
+			if (bounds->instance_index == geometry_instance_index && bounds->breakable_index == bit_index)
 			{
 				havok_wake_objects_in_bounds(bounds->world_bounds);
 				break;

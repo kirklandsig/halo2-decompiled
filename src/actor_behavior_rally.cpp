@@ -389,7 +389,7 @@ s_slot_handler_2x g_actor_behavior_joint_rally =
 			actor_behavior_priority_high, actor_behavior_joint_rally_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_joint_rally_join, 0, 0, 0, 0, (t_slot_proc4)actor_behavior_joint_rally_invite,
 	k_minimum_rally_participants, k_maximum_joint_participants, k_rally_invitation_seconds, 0
@@ -468,7 +468,7 @@ short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot
 						{
 							// Keep tracking the target while preparing the throw.
 							prop_update_path_location(actor->prop_ref_index);
-							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->location, actor->prop_ref_index, true);
+							actor_plan_grenade_throw(actor_index, &prop_node_state(node)->path_position, actor->prop_ref_index, true);
 						}
 					}
 				}
@@ -523,9 +523,9 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 							prop_update_path_location(actor->prop_ref_index);
 							s_actor_object_observation *target_motion = (s_actor_object_observation *)target_state;
 							vector3f path_velocity;
-							path_node_vector_from_world(target_state->location.output_index,
+							path_node_vector_from_world(target_state->path_position.output_index,
 								&target_motion->velocity, &path_velocity);
-							s_path_node_position predicted_location = target_state->location;
+							s_path_node_position predicted_location = target_state->path_position;
 							predicted_location.point.x += path_velocity.i * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.y += path_velocity.j * k_vehicle_grenade_lead_seconds;
 							predicted_location.point.z += path_velocity.k * k_vehicle_grenade_lead_seconds;
@@ -599,7 +599,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		source.object_index = threat_object_index;
 		source.link_penalty = 0.0f;
 		source.has_point = true;
-		*(s_path_node_position *)&source.point = threat_state->location;
+		*(s_path_node_position *)&source.point = threat_state->path_position;
 		source.start_node_index = threat_state->sector_index;
 		source.ignored_object_index = actor->unit_index;
 

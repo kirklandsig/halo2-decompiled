@@ -34,8 +34,8 @@ struct s_synchronous_update_message
 };
 CHECK_SIZE(s_synchronous_update_message, 0x4048);
 
-// The sequence counts changes within one establishment of the view. The dispatcher reads
-// the two numbers as signed longs in s_network_message_game_results.
+// The sequence counts changes within one establishment of the view. The codec copies the bits of the signed
+// numbers in s_simulation_results_update_message as two unsigned words.
 struct s_game_results_message
 {
 	dword view_id;
@@ -54,24 +54,24 @@ struct s_test_message
 CHECK_SIZE(s_test_message, 8);
 
 // @retail 0xb2440
-void __stdcall message_view_establishment_encode(s_bitstream *stream, long size, s_view_establishment_message *message)
+void __stdcall message_view_establishment_encode(s_bitstream *stream, long size, s_simulation_view_establishment *message)
 {
 	stream_write_checked(stream, message->state, k_view_state_bits);
-	stream_write_bit(stream, message->state_id != NONE);
-	if (message->state_id != NONE)
-		bitstream_write_number(stream, message->state_id, k_long_bits);
+	stream_write_bit(stream, message->id != NONE);
+	if (message->id != NONE)
+		bitstream_write_number(stream, message->id, k_long_bits);
 }
 
 // @retail 0xb24e0
-bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size, s_view_establishment_message *message)
+bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size, s_simulation_view_establishment *message)
 {
 	message->state = bitstream_read_number(stream, k_view_state_bits);
 	if (bitstream_read_flag(stream))
-		message->state_id = bitstream_read_number(stream, k_long_bits);
+		message->id = bitstream_read_number(stream, k_long_bits);
 	else
-		message->state_id = NONE;
+		message->id = NONE;
 	if (!stream_overflowed(stream) && message->state >= _view_inactive && message->state < k_view_state_count &&
-		(message->state_id == NONE || message->state_id >= 0))
+		(message->id == NONE || message->id >= 0))
 		return true;
 	return false;
 }
@@ -109,7 +109,7 @@ bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size,
 void network_message_types_register_view_establishment(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_view_establishment, "view-establishment",
-		(long)sizeof(s_view_establishment_message), message_view_establishment_encode, message_view_establishment_decode);
+		(long)sizeof(s_simulation_view_establishment), message_view_establishment_encode, message_view_establishment_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_acknowledge, "player-acknowledge",
 		(long)sizeof(s_player_acknowledge_message), message_player_acknowledge_encode, message_player_acknowledge_decode);
 }
@@ -145,10 +145,10 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	bitstream_write_number(stream, message->action_sequence, k_long_bits);
 	bitstream_write_number(stream, message->acknowledged_update + 1, k_long_bits);
 	stream_write_bit(stream, message->is_out_of_sync);
-	stream_write_checked(stream, message->controller_mask, MAXIMUM_PLAYERS_PER_MACHINE);
+	stream_write_checked(stream, message->user_mask, MAXIMUM_PLAYERS_PER_MACHINE);
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 	{
-		if (message->controller_mask & (1 << i))
+		if (message->user_mask & (1 << i))
 			player_action_encode(stream, &message->actions[i]);
 	}
 }
@@ -161,10 +161,10 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	message->action_sequence = bitstream_read_number(stream, k_long_bits);
 	message->acknowledged_update = bitstream_read_number(stream, k_long_bits) - 1;
 	message->is_out_of_sync = bitstream_read_flag(stream);
-	message->controller_mask = bitstream_read_number(stream, MAXIMUM_PLAYERS_PER_MACHINE);
+	message->user_mask = bitstream_read_number(stream, MAXIMUM_PLAYERS_PER_MACHINE);
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 	{
-		if (message->controller_mask & (1 << i))
+		if (message->user_mask & (1 << i))
 			result = result && player_action_decode(stream, &message->actions[i]);
 	}
 	if (result && !stream_overflowed(stream) && message->action_sequence >= 0 && message->acknowledged_update >= NONE)
@@ -179,11 +179,11 @@ bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_acti
 	s_synchronous_actions_message *destination)
 {
 	bool result = true;
-	if (source->controller_mask == destination->controller_mask)
+	if (source->user_mask == destination->user_mask)
 	{
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 		{
-			if (source->controller_mask & (1 << i))
+			if (source->user_mask & (1 << i))
 				result = result && player_action_copy_if_close(&source->actions[i], &destination->actions[i]);
 		}
 	}

@@ -57,7 +57,7 @@ public:
 	void dispatch_message_from_address(const s_network_address_and_port *address, long message_type, const void *message);
 	void receive_session_join_request(const struct s_network_message_session_query *message, const s_network_address_and_port *address);
 	void handle_time_synchronize(const s_session_id *message, const s_network_address_and_port *address);
-	void handle_view_establishment(const struct s_view_establishment_message *message, long channel_index);
+	void handle_view_establishment(const struct s_simulation_view_establishment *message, long channel_index);
 	void handle_player_acknowledge(const struct s_player_acknowledge_message *message, long channel_index);
 	void handle_synchronous_update(const s_simulation_block_data *message, long channel_index);
 	void handle_player_update(const struct s_synchronous_actions_message *message, long channel_index);

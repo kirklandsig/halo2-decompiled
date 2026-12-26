@@ -93,7 +93,7 @@ s_slot_handler_2 g_actor_behavior_flee_projectile =
 		actor_behavior_flee_projectile_start, actor_behavior_flee_projectile_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, actor_behavior_flee_projectile_update_movement
+	slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
 // @retail 0x2551c0

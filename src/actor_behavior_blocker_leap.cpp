@@ -217,7 +217,7 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 		actor_behavior_blocker_leap_start, actor_behavior_blocker_leap_stop, NONE, {0},
 		0, 0, actor_behavior_clear_matching_slot_index, actor_behavior_blocker_leap_reset, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
+	actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
 static c_slot_mask_initializer actor_blocker_leap_initialize_mask(
 	g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);

@@ -161,7 +161,7 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 	state->radius = k_enemy_body_radius;
 	prop_update_path_location(actor->prop_ref_index);
 	state->unknown08 = 2;
-	state->destination = body_state->location;
+	state->destination = body_state->path_position;
 	long body_sector_index = body_state->sector_index;
 	state->sector_index = body_sector_index;
 	state->vocalized = false;
@@ -256,7 +256,7 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 			continue;
 		if (!(node->distance < k_ally_body_search_distance))
 			continue;
-		if (prop_node_state(node)->observation_time == NONE)
+		if (prop_node_state(node)->sample_ticks == NONE)
 			continue;
 		if (((s_slot_object_view *)((s_object_header_view *)object_pool->data)[node->object_index & 0xffff].object)->ai_flags &
 			k_body_claimed_flag)
@@ -287,7 +287,7 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 			continue;
 		if (!(node->distance < k_ally_body_search_distance))
 			continue;
-		if (prop_node_state(node)->observation_time == NONE)
+		if (prop_node_state(node)->sample_ticks == NONE)
 			continue;
 		if (object_get(node->object_index)->ai_flags & k_body_claimed_flag)
 			continue;
@@ -307,7 +307,7 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 		state->radius = k_ally_body_radius;
 		prop_update_path_location(body_prop_ref_index);
 		state->unknown08 = 2;
-		state->destination = body_state->location;
+		state->destination = body_state->path_position;
 		state->sector_index = body_state->sector_index;
 		state->vocalized = false;
 		state->has_move_goal = false;
@@ -510,7 +510,7 @@ s_slot_handler_2 g_actor_behavior_enemy_body =
 		actor_behavior_enemy_body_priority, actor_behavior_enemy_body_evaluate, actor_behavior_enemy_body_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_enemy_body_control
+	actor_behavior_body_visit_move, 0, actor_behavior_enemy_body_control
 };
 static c_slot_mask_initializer actor_enemy_body_initialize_mask(
 	g_actor_behavior_enemy_body.head.mask, g_actor_behavior_enemy_body_mask);
@@ -524,7 +524,7 @@ s_slot_handler_2 g_actor_behavior_ally_body =
 		actor_behavior_ally_body_priority, actor_behavior_body_visit_evaluate, actor_behavior_ally_body_start, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_body_visit_move, 0, actor_behavior_visit_ally_body_control
+	actor_behavior_body_visit_move, 0, actor_behavior_visit_ally_body_control
 };
 static c_slot_mask_initializer actor_ally_body_initialize_mask(
 	g_actor_behavior_ally_body.head.mask, g_actor_behavior_ally_body_mask);
@@ -536,7 +536,7 @@ s_slot_handler_2 g_actor_behavior_regroup =
 		actor_behavior_regroup_priority, actor_behavior_regroup_evaluate, actor_behavior_regroup_start, 0, NONE, {0},
 		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_regroup_move, 0, slot_proc_nothing
+	actor_behavior_regroup_move, 0, slot_proc_nothing
 };
 
 // An enemy body can draw the actor away only on the tick the group starts.
@@ -695,7 +695,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 #pragma inline_depth(0)
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 #pragma inline_depth()
-		if (view && view->visibility_rating == _sight_blocked_near_target && view->last_seen_time >= 0)
+		if (view && view->visibility == _sight_blocked_near_target && view->last_seen_time >= 0)
 		{
 			s_character_grenade_settings *grenades =
 				(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);

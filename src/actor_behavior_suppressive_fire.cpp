@@ -41,7 +41,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *node, s_prop_view_fields *view)
 {
 	s_prop_state_view *state = prop_node_state(node);
-	return path_point_distance(&state->location, &view->last_seen_position);
+	return path_point_distance(&state->path_position, &view->last_seen_position);
 }
 
 // Gives priority 1 when line of sight is blocked near the target and its recorded
@@ -57,7 +57,7 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->visibility_rating == _sight_blocked_near_target &&
+		if (view && view->visibility == _sight_blocked_near_target &&
 			actor_suppression_target_distance(node, view) < k_maximum_suppression_start_distance)
 		{
 			result = k_actor_priority_minimum;

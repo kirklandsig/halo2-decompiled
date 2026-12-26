@@ -71,7 +71,9 @@ typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *level_or_joint,
 	long candidate_or_behavior, long joint_or_request);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 
-/* The chooser passes its candidate slot in place of the trigger slot or the active flag. */
+/* The chooser passes its candidate slot in place of the trigger slot or the active flag.
+   Evaluators such as vehicle collect fill the candidate through evaluate_argument. The console
+   command script calls evaluate with the low byte, while the port passes the whole address. */
 typedef short (__stdcall *t_slot_query)(long actor_index, long candidate_slot);
 typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *slot, long candidate_slot);
 
@@ -167,7 +169,7 @@ struct s_slot_handler_1x
 struct s_slot_handler_2
 {
 	s_slot_handler head;
-	t_slot_proc on_decision;
+	t_slot_start on_decision; /* False fails this action for the current decision. */
 	t_slot_proc on_behavior_tick;
 	t_slot_proc on_control_update;
 };
@@ -344,7 +346,7 @@ struct s_prop_node_view
 	long object_index;
 	short state;
 	char detection_level;
-	char visual_detection_level;
+	char visual_detection_level; /* Higher means stronger visual detection. */
 	real distance;
 	long next_index; /* next reference, or NONE */
 	byte remaining_link_bytes[0x3c - 0x30];
@@ -359,14 +361,14 @@ struct s_prop_view_fields
 {
 	short threat_level;
 	byte priority_bytes[0x6 - 0x2];
-	short visibility_rating;
+	short visibility; /* Line of sight, zero when clear. */
 	byte unknown08[4];
 	long last_detection_time; /* game ticks */
 	long last_seen_time; /* game ticks */
 	byte first_seen_time_bytes[sizeof(long)]; /* game ticks */
 	s_path_node_position last_seen_position;
 	byte unknown28[0x2c - 0x28];
-	vector3f direction_to_prop;
+	vector3f direction_to_object;
 	byte category_bytes[0x3c - 0x38];
 	real target_score;
 	byte unknown40[0x4c - 0x40];
@@ -376,8 +378,8 @@ struct s_prop_view_fields
 	byte unknown58[0x60 - 0x58];
 	real strength_advantage;
 	byte unknown64[0x68 - 0x64];
-	bool is_joint_search_finished;
-	bool is_search_finished;
+	bool is_joint_search_complete;
+	bool is_search_complete;
 	byte search_flags[0x6d - 0x6a];
 	bool needs_joint_search_restart;
 	byte unknown6e[0x70 - 0x6e];
@@ -387,28 +389,31 @@ struct s_prop_view_fields
 	s_path_node_position investigation_destination;
 	bool is_last_position_checked;
 	byte unknown89[3];
-	short last_position_sight;
+	short last_position_visibility;
 };
+CHECK_OFFSET(s_prop_view_fields, visibility, 6);
 CHECK_OFFSET(s_prop_view_fields, last_detection_time, 0xc);
 CHECK_OFFSET(s_prop_view_fields, investigation_cluster_index, 0x72);
 CHECK_OFFSET(s_prop_view_fields, investigation_sector_index, 0x74);
 CHECK_OFFSET(s_prop_view_fields, investigation_destination.output_index, 0x84);
+CHECK_OFFSET(s_prop_view_fields, last_position_visibility, 0x8c);
 
-/* Position and path information from the prop or the actor's own observation of it. */
+/* This view of s_actor_object_observation in props.h reads just the height of the sight point
+   and skips the BSP location before the path position. */
 struct s_prop_state_view
 {
-	long observation_time;
+	long sample_ticks;
 	point3f position;
 	byte unknown10[0x38 - 0x10];
 	real sight_point_z;
 	long vehicle_index;
 	long excluded_object_index;
 	long sector_index;
-	s_path_node_position location;
+	s_path_node_position path_position;
 };
 CHECK_OFFSET(s_prop_state_view, excluded_object_index, 0x40);
 CHECK_OFFSET(s_prop_state_view, sector_index, 0x44);
-CHECK_OFFSET(s_prop_state_view, location, 0x48);
+CHECK_OFFSET(s_prop_state_view, path_position, 0x48);
 
 struct s_checkpoint_unit_view;
 
@@ -595,7 +600,7 @@ short __stdcall actor_behavior_priority_high(long actor_index);
    Otherwise use the observation kept by this actor. */
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
-/* Pass the prop reference index. The lookup follows its view_index and returns NULL if untracked. */
+/* The lookup follows the reference's tracking_index and returns NULL if untracked. */
 inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
 {
 	return (s_prop_view_fields *)prop_view_get_by_index(prop_ref_index);

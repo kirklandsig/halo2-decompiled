@@ -142,7 +142,8 @@ enum
 };
 
 /* The clump and individual trackers keep snapshots of the object. Motion comes from its
-   outermost parent. The sight point and torso marker belong to the object itself. */
+   outermost parent. The sight point and torso marker belong to the object itself.
+   s_prop_state_view in slot_handler.h reads only the height of the sight point. */
 struct s_actor_object_observation
 {
 	long sample_ticks; /* Game tick of the last sample, NONE before the first. */
@@ -209,7 +210,8 @@ CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 /* The actor scores each tracked target and remembers where to search after losing sight.
    Visibility is 0 for a clear line of sight, 1 for partial cover and 2 through 4 for a blocked view.
    Times are in game ticks. The sighting, lost contact and unreachable times start at NONE.
-   last_detection_time starts at zero and records the last detection at level clear or higher. */
+   last_detection_time starts at zero and records the last detection at level clear or higher.
+   s_prop_view_fields in slot_handler.h reads the last seen position as a path point. */
 struct s_prop_tracking_view
 {
 	short threat_level;
@@ -380,7 +382,8 @@ CHECK_OFFSET(s_ai_prop, was_enemy_seen, 0x30);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
 /* One of 1024 references in g_prop_references. Each belongs to two lists, one for the actor
-   and one for the shared prop. NONE ends each list or marks a detached reference. Behaviors use
+   and one for the shared prop. NONE ends each list or marks a detached reference.
+   Behaviors use s_prop_node_view in slot_handler.h to follow just the actor's next link. Behaviors use
    s_prop_node_view for the actor's list and the detection levels. */
 struct s_prop_datum
 {

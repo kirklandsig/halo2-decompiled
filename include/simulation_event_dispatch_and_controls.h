@@ -442,7 +442,8 @@ struct s_relevance_vector
 };
 
 /* The relevance source takes a player's viewpoint from the current unit or, between lives,
-   the previous unit. The relevance tests start reading at replication_entity_index. */
+   the previous unit. s_relevance_observer in simulation_relevance.cpp starts at replication_entity_index
+   and reads the zoom byte as signed to test for NONE. */
 struct s_replication_observer
 {
 	long player_index;
@@ -580,8 +581,8 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
 
 /* Returns the world slot for this machine and user slot (0 to 3), or NULL. The gamepad index is separate. */
-s_replication_world_player *__stdcall simulation_world_find_player_by_controller(
-	void *table, s_machine_address *address, long controller_index);
+s_replication_world_player *__stdcall simulation_world_find_player_by_user(
+	void *table, s_machine_address *address, long user_index);
 
 /* Returns the unit for a player or actor control slot, or NONE for an empty slot or missing unit. */
 long simulation_world_get_controlled_unit(void *world, long index);

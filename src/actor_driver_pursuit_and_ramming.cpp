@@ -294,7 +294,7 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag
 			range = settings->alignment_range;
 		if (settings->alignment_range_override > 0.0f)
 			range = settings->alignment_range_override;
-		real cosine = dot3f(&actor->forward, &view->direction_to_prop);
+		real cosine = dot3f(&actor->forward, &view->direction_to_object);
 		result = true;
 		if (range * range_scale > distance && facing_scale * k_charge_alignment_cosine > cosine)
 			result = false;
@@ -324,8 +324,8 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 
 		if (state->vehicle_index != NONE)
 			combined_radius = object_get(state->vehicle_index)->bounds_radius + combined_radius;
-		real prop_speed = dot3f(&state->velocity, &view->direction_to_prop);
-		real unit_speed = dot3f(&unit->velocity, &view->direction_to_prop);
+		real prop_speed = dot3f(&state->velocity, &view->direction_to_object);
+		real unit_speed = dot3f(&unit->velocity, &view->direction_to_object);
 
 		if (settings->closing_speed_scale > 0.0f)
 			scale = settings->closing_speed_scale;
@@ -472,7 +472,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_ram =
 		actor_behavior_vehicle_ram_priority, actor_behavior_vehicle_ram_evaluate, actor_behavior_vehicle_ram_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
+	actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
 };
 static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavior_vehicle_ram.head.mask,
 	g_actor_behavior_vehicle_ram_mask);
@@ -488,7 +488,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_charging =
 		actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
+	actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
 };
 static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charging.head.mask,
 	g_actor_behavior_vehicle_charge_mask);

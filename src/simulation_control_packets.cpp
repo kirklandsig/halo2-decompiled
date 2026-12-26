@@ -37,8 +37,7 @@ enum
 	_replicate_charge = 2,
 	k_trigger_requesting_fire = 0x20,
 	k_barrel_unreported_dry_fire = 0x80,
-	k_barrel_clear_unreported_dry_fire = 0xff7f,
-	_motion_from_controlling_player = 2
+	k_barrel_clear_unreported_dry_fire = 0xff7f
 };
 
 static inline s_unit_record *control_unit_get(long object_index)

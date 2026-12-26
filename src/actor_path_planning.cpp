@@ -395,7 +395,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 			actor->destination.output_index = NONE;
 		}
 		else
-			actor->destination = state->location;
+			actor->destination = state->path_position;
 		actor->destination_node = state->sector_index;
 		actor->destination_radius = actor->prop_radius;
 		break;

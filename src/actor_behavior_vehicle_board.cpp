@@ -234,7 +234,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_board =
 			actor_behavior_vehicle_board_start, actor_behavior_vehicle_board_stop, NONE, {0},
 		0, actor_behavior_release_prop, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_board_move, 0, actor_behavior_vehicle_board_control
+	actor_behavior_vehicle_board_move, 0, actor_behavior_vehicle_board_control
 };
 static c_slot_mask_initializer actor_vehicle_board_initialize_mask(g_actor_behavior_vehicle_board.head.mask,
 	g_actor_behavior_vehicle_board_mask);

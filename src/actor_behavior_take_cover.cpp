@@ -460,7 +460,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->aiming_mode = _actor_aim_to_fire;
 				actor->aiming_direction_type = _actor_direction_target;
 			}
-			else if (!view->is_last_position_checked && view->last_position_sight <= 0)
+			else if (!view->is_last_position_checked && view->last_position_visibility <= 0)
 			{
 				actor->aiming_mode = _actor_aim_while_moving;
 				actor->aiming_direction_type = _actor_direction_target;
@@ -657,7 +657,7 @@ s_slot_handler_2 g_actor_behavior_peek =
 		0, (t_slot_evaluate)actor_behavior_peek_evaluate, actor_behavior_peek_start, actor_behavior_peek_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_peek_move, actor_behavior_peek_tick, actor_behavior_peek_aim_from_cover
+	actor_behavior_peek_move, actor_behavior_peek_tick, actor_behavior_peek_aim_from_cover
 };
 static c_slot_mask_initializer actor_peek_initialize_mask(g_actor_behavior_peek.head.mask, g_actor_behavior_cover_mask);
 
@@ -668,7 +668,7 @@ s_slot_handler_2 g_actor_behavior_cover =
 		actor_behavior_cover_priority, (t_slot_evaluate)actor_behavior_cover_evaluate, actor_behavior_cover_start, actor_behavior_cover_stop, NONE, {0},
 		0, 0, 0, actor_behavior_cover_forget_pose, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_cover_move, actor_behavior_cover_tick, actor_behavior_cover_face_and_take
+	actor_behavior_cover_move, actor_behavior_cover_tick, actor_behavior_cover_face_and_take
 };
 static c_slot_mask_initializer actor_take_cover_initialize_mask(g_actor_behavior_cover.head.mask, g_actor_behavior_cover_mask);
 
@@ -682,7 +682,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_reposition =
 		actor_behavior_target_priority, actor_behavior_vehicle_reposition_evaluate, actor_behavior_vehicle_reposition_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_reposition_move, 0, actor_behavior_vehicle_reposition_control
+	actor_behavior_vehicle_reposition_move, 0, actor_behavior_vehicle_reposition_control
 };
 static c_slot_mask_initializer actor_vehicle_reposition_initialize_mask(g_actor_behavior_vehicle_reposition.head.mask,
 	g_actor_behavior_vehicle_reposition_mask);

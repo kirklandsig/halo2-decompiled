@@ -103,7 +103,7 @@ s_slot_handler_2 g_actor_behavior_patrol =
 		actor_behavior_patrol_priority, actor_behavior_evaluate_continue, actor_behavior_patrol_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_patrol_move, 0, actor_behavior_patrol_set_pace
+	actor_behavior_patrol_move, 0, actor_behavior_patrol_set_pace
 };
 
 /* An area's score: the cosine between the direction to its point and the actor's facing, less a tenth of its

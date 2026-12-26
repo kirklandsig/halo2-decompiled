@@ -70,8 +70,8 @@ void simulation_player_collection_clear(s_simulation_player_collection *collecti
 		s_simulation_owner_player *player = &collection->players[i];
 		player->has_left_game = false;
 		player->time = NONE;
-		player->gamepad_index = NONE;
 		player->controller_index = NONE;
+		player->user_index = NONE;
 	}
 }
 
@@ -110,7 +110,7 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 	while (player_iterator_next(&iterator))
 	{
 		s_player_datum *datum = (s_player_datum *)iterator.datum;
-		long player_index = iterator.datum_index & 0xffff;
+		long player_index = iterator.datum_index & k_player_slot_mask;
 		s_simulation_owner_player *player = &collection->players[player_index];
 
 		collection->player_mask |= 1 << player_index;
@@ -120,16 +120,16 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 			player->has_left_game = true;
 			player->time = datum->leave_time;
 			memset(&player->machine, 0, sizeof(player->machine));
-			player->gamepad_index = NONE;
 			player->controller_index = NONE;
+			player->user_index = NONE;
 		}
 		else
 		{
 			player->has_left_game = false;
 			player->time = NONE;
 			player->machine = datum->machine_address;
-			player->gamepad_index = datum->machine_controller_index;
-			player->controller_index = datum->machine_user_index;
+			player->controller_index = datum->machine_controller_index;
+			player->user_index = datum->machine_user_index;
 			memcpy(player->configuration, &datum->submitted_settings, sizeof(player->configuration));
 		}
 	}
@@ -147,8 +147,8 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 		player->has_left_game = true;
 		player->time = g_game_time_globals->game_time;
 		memset(&player->machine, 0, sizeof(player->machine));
+		player->user_index = NONE;
 		player->controller_index = NONE;
-		player->gamepad_index = NONE;
 		break;
 	case _player_change_swap:
 	{
@@ -202,8 +202,8 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 			}
 		}
 		player->machine = update->machine;
+		player->user_index = update->user_index;
 		player->controller_index = update->controller_index;
-		player->gamepad_index = update->gamepad_index;
 		// Joining also installs the submitted settings.
 	case _player_change_configuration:
 		memcpy(player->configuration, update->configuration, sizeof(player->configuration));
@@ -328,7 +328,7 @@ struct s_player_creation_record
 {
 	bool active;
 	bool has_left_game;
-	short index;
+	short index; /* user slot on the machine */
 	long controller;
 	s_machine_address machine;
 	t_player_key id;
@@ -366,8 +366,7 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
 }
 
 // Adds a player or readmits a matching player who left. No other slot may have the same key.
-// For an active player, controller_index names the user slot and gamepad_index names the controller
-// on a known machine. Both range from 0 to 3. Departed players need neither binding.
+// An active player needs a user slot and a controller from 0 to 3. Departed players need neither.
 // @retail 0x85140
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {
@@ -383,8 +382,8 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 
 	// Only active players need a machine and valid input slots.
 	if (!update->has_left_game &&
-		(update->controller_index < 0 || update->controller_index >= k_local_player_limit ||
-			update->gamepad_index < 0 || update->gamepad_index >= k_local_player_limit))
+		(update->user_index < 0 || update->user_index >= k_local_player_limit ||
+			update->controller_index < 0 || update->controller_index >= k_local_player_limit))
 		return result;
 	if (!update->has_left_game)
 	{
@@ -416,7 +415,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 			return result;
 	}
 
-	// Check the existing players' local user and controller bindings on the matching machine.
+	// As in the original, this checks local bindings, which are NONE for players on remote machines.
 	if (!update->has_left_game)
 	{
 		iterator.data = g_player_records;
@@ -424,7 +423,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 		while ((player = (s_player_datum *)data_iterator_next_inlined(&iterator)) != 0)
 		{
 			if (player->machine_index == machine_index && (short)iterator.datum_index != index &&
-				(player->user_index == update->controller_index || player->controller_index == update->gamepad_index))
+				(player->user_index == update->user_index || player->controller_index == update->controller_index))
 				return result;
 		}
 	}
@@ -438,8 +437,8 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	if (!has_left)
 	{
 		record.machine = update->machine;
-		record.index = (short)update->controller_index;
-		record.controller = update->gamepad_index;
+		record.index = (short)update->user_index;
+		record.controller = update->controller_index;
 	}
 	else
 	{

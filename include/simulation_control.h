@@ -47,7 +47,8 @@ enum
 
 /* One tick of controls for a player or an actor. The weapons share one aim target.
    Each hand reports its triggers separately but only one dry fire. The byte views
-   let the receiver read the flags in packet order. */
+   let the receiver read the flags in packet order. s_player_input_state in real_math_validity.cpp
+   groups the angles and throttle into arrays for validation through zoom_level. */
 /* s_player_input_state in real_math_validity.cpp checks only the prefix through zoom_level,
    reading the facing angles and throttle as pairs. */
 struct s_simulation_control_packet

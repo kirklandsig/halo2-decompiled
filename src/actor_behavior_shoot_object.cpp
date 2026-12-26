@@ -193,7 +193,7 @@ s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 		actor_behavior_shoot_obstacle_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
+	actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
 };
 static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(
 	g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
@@ -207,7 +207,7 @@ s_slot_handler_2 g_actor_behavior_shoot_blocker =
 		actor_behavior_shoot_blocker_priority, actor_behavior_shoot_blocker_evaluate, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
+	slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
 };
 static c_slot_mask_initializer actor_shoot_blocker_initialize_mask(
 	g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);

@@ -368,7 +368,7 @@ s_slot_handler_2x g_actor_behavior_share_sightings =
 			actor_behavior_priority_high, actor_behavior_share_sightings_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_share_sightings_join, 0, 0, 0, actor_behavior_share_sightings_control,
 		(t_slot_proc4)actor_behavior_share_sightings_invite,

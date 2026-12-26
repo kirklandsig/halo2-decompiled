@@ -31,22 +31,11 @@ CHECK_OFFSET(s_projectile_creation_fields, target_marker_index_low, 8);
 CHECK_OFFSET(s_projectile_creation_fields, is_tracer, 0xc);
 CHECK_OFFSET(s_projectile_creation_fields, has_speed_override, 0xd);
 
-/* Items, weapons and devices send just the common fields of s_entity_info.
-   A projectile follows these with its own fields in subtype_data. */
-struct s_simple_state
-{
-	long placement_index; /* Scenario placement, or NONE to create from the received fields. */
-	long definition_index;
-	byte map_item_index; /* Scenario equipment index, or 0xff for none. The stream carries the index plus one. */
-	long emblem_settings;
-};
-CHECK_SIZE(s_simple_state, 0x10);
-CHECK_OFFSET(s_simple_state, emblem_settings, 0xc);
-
-/* Later projectile updates use the same state as an item. */
+/* A projectile adds its own fields to the creation data of an item. Later projectile updates use
+   the same state as an item. */
 struct s_projectile_state
 {
-	s_simple_state common;
+	s_item_creation_data common;
 	s_projectile_creation_fields projectile;
 };
 CHECK_SIZE(s_projectile_state, 0x20);

@@ -14,6 +14,7 @@
 #include "globals.h"
 #include "game_state_memory.h"
 #include "simulation_view_records.h"
+#include "simulation_message_records.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "network_configuration_records.h"
 #include "session_channel_observer.h"
@@ -59,7 +60,6 @@ enum
 {
 	k_bits_per_kibibit = 1024,
 	k_rate_to_tenths = 10,
-	k_join_game_state_size = k_game_state_size,
 	k_join_buffer_size = 0x40000,
 	k_join_cache_pumps = 30,
 	k_unlimited_ticks = 0x7fffffff,
@@ -535,7 +535,7 @@ void simulation_world_prepare_join_data(c_simulation_world_state *world, long *s
 	for (short i = 0; i < k_before_save_callback_count; i++)
 		g_game_state_module_callback_table[i](0);
 	world->is_join_state_prepared = 1;
-	*size = k_join_game_state_size;
+	*size = k_game_state_size;
 }
 
 // Adds a chunk of join data to the buffer of 0x40000 bytes; false if it does not follow on the last chunk or
@@ -820,11 +820,10 @@ void simulation_world_start_running(c_simulation_world_state *world)
 
 struct s_replication_world_player;
 
-// Finds a player by machine address and user slot, or returns null. The controller index here and in
-// the action masks is the user's slot on that machine. The gamepad has a separate index.
+// Finds a player by machine address and user slot, or returns null.
 // @retail 0x6a3b0
-s_replication_world_player *__stdcall simulation_world_find_player_by_controller(void *table,
-	s_machine_address *address, long controller_index)
+s_replication_world_player *__stdcall simulation_world_find_player_by_user(void *table,
+	s_machine_address *address, long user_index)
 {
 	s_replication_world_player *result = 0;
 	c_simulation_world_state *world = (c_simulation_world_state *)table;
@@ -850,7 +849,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 			{
 				s_player_datum *datum =
 					(s_player_datum *)g_player_records->data + (world->players[j].datum_index & 0xffff);
-				if (datum->machine_index == machine_index && datum->machine_user_index == controller_index)
+				if (datum->machine_index == machine_index && datum->machine_user_index == user_index)
 					{
 						result = (s_replication_world_player *)&world->players[j];
 						break;
@@ -861,18 +860,18 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 	return result;
 }
 
-// Stores the current game time and the actions sent for each selected controller on a remote machine.
+// Stores the current game time and the actions sent for each selected user slot on a remote machine.
 // Only remote players in a synchronous game use this path.
 // @retail 0x6a7f0
 void simulation_world_store_remote_actions(c_simulation_world_state *world, s_machine_address *address,
-	dword controller_mask, const s_simulation_player_state *states)
+	dword user_mask, const s_simulation_player_state *states)
 {
 	for (long i = 0; i < (long)NUMBEROF(g_local_player_assignments->entries); i++, states++)
 	{
-		if (controller_mask & (1 << i))
+		if (user_mask & (1 << i))
 		{
 			s_simulation_world_player *player =
-				(s_simulation_world_player *)simulation_world_find_player_by_controller(world, address, i);
+				(s_simulation_world_player *)simulation_world_find_player_by_user(world, address, i);
 			if (player && player->control_mode == _control_remote_synchronous)
 			{
 				player->action = *states;
@@ -936,12 +935,12 @@ bool world_buffer_complete(c_simulation_world_state *world, long size)
 		byte *destination = game_state_globals.base_address;
 		game_state_modules_call_before_load(0);
 #if GAME_BUILD /* The host sends this size, and more than the game state would be written past its end. */
-		if (zlib_block_get_unpacked_size(world->buffer, *size_reference) == k_join_game_state_size &&
+		if (zlib_block_get_unpacked_size(world->buffer, *size_reference) == k_game_state_size &&
 			zlib_block_decompress(world->buffer, *size_reference, destination, &decompressed_size) &&
 #else
 		if (zlib_block_decompress(world->buffer, *size_reference, destination, &decompressed_size) &&
 #endif
-			decompressed_size == k_join_game_state_size)
+			decompressed_size == k_game_state_size)
 			result = true;
 		else
 			main_request_map_unload();
@@ -1106,15 +1105,6 @@ void __stdcall simulation_world_dispose_views(c_simulation_world_state *world)
 	}
 }
 
-/* A player acknowledgment tells the authority which players the client knows, which are still in the game
-   and what keys identify them. */
-struct s_simulation_player_keys_message
-{
-	dword player_mask;
-	dword in_game_mask;
-	t_player_key keys[k_player_control_count];
-};
-
 // Tells the authority which players this client has, when they changed or when asked to in any case.
 // @retail 0x6a560
 void simulation_world_send_player_acknowledge(c_simulation_world_state *world, bool force)
@@ -1123,9 +1113,9 @@ void simulation_world_send_player_acknowledge(c_simulation_world_state *world, b
 	if (view && view->established())
 	{
 		dword machine_addresses[NUMBEROF(world->owner->machine_addresses)];
-		s_simulation_player_keys_message message;
+		s_player_acknowledge_message message;
 		long machine_mask;
-		if (simulation_watcher_get_players(world->owner, &machine_mask, &message.player_mask, &message.in_game_mask,
+		if (simulation_watcher_get_players(world->owner, &machine_mask, &message.player_mask, &message.valid_mask,
 			machine_addresses, message.keys, force) && view->channel_index != NONE)
 			network_observer_send_message(view->observer, _simulation_channel_owner, view->channel_index,
 				false, _network_message_type_player_acknowledge, sizeof(message), &message);
@@ -1672,7 +1662,7 @@ void simulation_world_submit_local_actions(c_simulation_world_state *world, s_pl
 			if (mask & (1 << i))
 			{
 				s_simulation_controller *controller =
-					(s_simulation_controller *)simulation_world_find_player_by_controller(world,
+					(s_simulation_controller *)simulation_world_find_player_by_user(world,
 					&world->local_address, i);
 				if (controller)
 					simulation_controller_set_action(controller, actions);

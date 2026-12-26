@@ -136,7 +136,7 @@ s_slot_handler_2 g_actor_behavior_track_target =
 		actor_behavior_tracking_priority, actor_behavior_tracking_evaluate, actor_behavior_tracking_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
+	actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
 };
 static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
 
@@ -208,7 +208,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			s_sector_trace_result trace;
 
 			if ((real)sqrt(direction->i * direction->i + direction->j * direction->j + direction->k * direction->k) > 0.0f &&
-				(path_trace_sectors((s_pathfinding_data const *)pathfinding_get_current_block(), &observation->location.point,
+				(path_trace_sectors((s_pathfinding_data const *)pathfinding_get_current_block(), &observation->path_position.point,
 					observation->sector_index, NONE, direction, k_search_trace_distance, NULL, (s_path_trace_result *)&trace),
 					!trace.blocked || trace.distance > k_search_clearance))
 			{
@@ -218,17 +218,17 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 				if (distance > k_search_advance_limit)
 					distance = k_search_advance_limit;
 				distance -= k_search_clearance;
-				point3f const *origin = &observation->location.point;
+				point3f const *origin = &observation->path_position.point;
 				target.point.x = direction->i * distance + origin->x;
 				target.point.y = direction->j * distance + origin->y;
 				target.point.z = direction->k * distance + origin->z;
-				target.output_index = observation->location.output_index;
+				target.output_index = observation->path_position.output_index;
 				result = actor_set_point_goal(actor_index, &target, trace.sector_index, NONE, false);
 			}
 			else
 			{
 				result = actor_set_prop_goal(actor_index, actor->prop_ref_index, k_tracking_arrival_radius, false);
-				target = observation->location;
+				target = observation->path_position;
 			}
 			actor->arrival_radius_override = k_tracking_arrival_radius;
 		}
@@ -348,7 +348,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	{
 		duration = k_tracking_duration_seconds;
 		if (target_observation->sector_index == NONE ||
-			!squad_has_nearby_firing_position(actor_index, &target_observation->location, target_observation->sector_index,
+			!squad_has_nearby_firing_position(actor_index, &target_observation->path_position, target_observation->sector_index,
 				actor->vehicle_index != NONE ? k_tracking_vehicle_radius : k_tracking_foot_radius, 0.0f))
 		{
 			prop_search_finish(actor->prop_ref_index, _search_unreachable, actor_index);

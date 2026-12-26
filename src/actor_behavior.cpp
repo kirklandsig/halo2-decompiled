@@ -669,7 +669,7 @@ s_slot_handler_2 g_actor_behavior_point_circuit =
 		actor_behavior_point_circuit_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_point_circuit_move, 0, actor_behavior_point_circuit_control
+	actor_behavior_point_circuit_move, 0, actor_behavior_point_circuit_control
 };
 
 s_slot_child g_actor_behavior_wait_child_table[] =
@@ -1039,5 +1039,5 @@ s_slot_handler_2 g_actor_behavior_keep_distance =
 		actor_behavior_keep_distance_start, actor_behavior_keep_distance_stop, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_keep_distance_move, slot_proc_nothing, actor_behavior_keep_distance_control
+	actor_behavior_keep_distance_move, slot_proc_nothing, actor_behavior_keep_distance_control
 };

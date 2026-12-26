@@ -378,7 +378,7 @@ s_slot_handler_2 g_actor_behavior_cover_wait =
 		actor_behavior_cover_wait_start, slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, actor_behavior_cover_wait_forget, 0, 0
 	},
-	(t_slot_proc)actor_behavior_cover_wait_move, 0, actor_behavior_cover_wait_control
+	actor_behavior_cover_wait_move, 0, actor_behavior_cover_wait_control
 };
 
 // The handler gets this mask at startup, as in the original.

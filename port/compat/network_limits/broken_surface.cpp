@@ -27,7 +27,7 @@ static long shows(long instance, long number, long surface)
 
 	memset(&event, 0, sizeof(event));
 	event.instance_index = instance;
-	event.intact_bit_index = number;
+	event.breakable_index = number;
 	event.collision_surface_index = surface;
 	shown = 0;
 	((c_breakable_surface_damage_event_definition *)definition)->c_breakable_surface_damage_event_definition::v11(

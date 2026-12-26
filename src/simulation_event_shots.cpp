@@ -64,7 +64,8 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 
 /* The sender builds s_projectile_impact_payload in two parts with separate constructors.
    The common part uses a point and a signed material index. The first scale comes from the angle of impact or
-   damage, the second from the target's remaining vitality. Both are clamped to 0 to 1. */
+   damage, the second from the target's remaining vitality. Both are clamped to 0 to 1.
+   The sender builds two sizes with signed indices. The codec reads s_projectile_impact_payload. */
 struct s_collision_event_data
 {
 	long definition_index;

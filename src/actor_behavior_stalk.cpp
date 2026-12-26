@@ -264,7 +264,7 @@ s_slot_handler_2x g_actor_behavior_stalk =
 			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move,
 	actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,

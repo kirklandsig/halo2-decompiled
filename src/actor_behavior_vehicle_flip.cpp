@@ -176,10 +176,10 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 				direction.j = vehicle->forward.i * vehicle_up->k - vehicle->forward.k * vehicle_up->i;
 				direction.k = vehicle->forward.j * vehicle_up->i - vehicle->forward.i * vehicle_up->j;
 			}
-			path_node_vector_from_world(prop_state->location.output_index, &direction, &direction);
+			path_node_vector_from_world(prop_state->path_position.output_index, &direction, &direction);
 			s_path_node_position push_position;
 			long push_sector_index;
-			is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->location,
+			is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,
 				prop_state->sector_index, &direction, place->place_index,
 				side->required_count > k_flip_solo_count, &push_position, &push_sector_index);
 			// The opposite side may have more room.
@@ -188,7 +188,7 @@ bool vehicle_flip_choose_side(s_vehicle_flip_place *place, long actor_index, s_v
 				direction.i = direction.i * -1.0f;
 				direction.j = direction.j * -1.0f;
 				direction.k = direction.k * -1.0f;
-				is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->location,
+				is_found = vehicle_flip_trace_position(place->vehicle_index, actor_index, &prop_state->path_position,
 					prop_state->sector_index, &direction, place->place_index,
 					side->required_count > k_flip_solo_count, &push_position, &push_sector_index);
 			}
@@ -546,7 +546,7 @@ s_slot_handler_2x g_actor_behavior_vehicle_flip =
 			actor_behavior_vehicle_flip_priority, actor_behavior_vehicle_flip_evaluate, joint_initiate, joint_leave, _behavior_top, {0},
 			0, 0, actor_behavior_vehicle_flip_release, actor_behavior_vehicle_flip_reset, 0, 0, k_vehicle_joint_behavior
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_vehicle_flip_join, 0, (t_slot_release)actor_behavior_vehicle_flip_move,
 	slot_release_nothing, actor_behavior_vehicle_flip_control, (t_slot_proc4)actor_behavior_vehicle_flip_invite,

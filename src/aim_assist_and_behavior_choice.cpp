@@ -998,7 +998,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 		else if (handler->kind == _behavior_handler_action)
 		{
-			t_slot_start decision_check = (t_slot_start)((s_slot_handler_2 *)handler)->on_decision;
+			t_slot_start decision_check = ((s_slot_handler_2 *)handler)->on_decision;
 
 			if (!decision_check || decision_check(actor_index, current))
 			{

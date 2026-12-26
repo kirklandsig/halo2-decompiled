@@ -18,8 +18,6 @@
 #define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
 #define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
 
-enum { _motion_from_controlling_player = 2 };
-
 #define k_linear_change_squared 0.06f
 #define k_angular_change_squared 0.01f
 #define k_smoothing_distance_squared 1.0f

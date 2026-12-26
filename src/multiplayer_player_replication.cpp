@@ -11,6 +11,8 @@
 
 /* The host compares bool flags and a real speed. The receiver's s_player_update copies
    the speed bits and reads byte flags. s_game_engine_player_update encodes individual statistics. */
+// The host compares Boolean flags here. s_game_engine_player_update encodes the statistics
+// individually and s_player_update applies the flags as bytes.
 struct s_replicated_player_state
 {
 	byte waypoint_action;

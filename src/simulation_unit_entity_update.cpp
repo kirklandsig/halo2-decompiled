@@ -6,6 +6,7 @@
 #include "tag_groups.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -177,7 +178,7 @@ long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long sta
 		unit_index = object_new_from_placement(&placement);
 	if (unit_index != NONE)
 	{
-		s_object_view *unit = ((s_object_header *)g_object_headers->data)[unit_index & 0xffff].object;
+		s_object_view *unit = ((s_object_header *)g_object_headers->data)[unit_index & k_object_pool_index_mask].object;
 		unit->map_item_index = info->map_item_index;
 		unit_strip_weapons(unit_index);
 	}
@@ -189,15 +190,15 @@ long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long sta
 static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream)
 {
 	long result = NONE;
-	long list_index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
+	long list_index = bitstream_read_number(stream, k_scenario_definition_index_bits) - 1;
 	if (list_index != NONE)
 	{
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+		s_scenario_definition_list *scenario = (s_scenario_definition_list *)g_scenario;
 		result = NONE;
-		if (scenario && scenario->object_name_count > 0)
-			if ((list_index < 0 ? 0 : (list_index > scenario->object_name_count - 1 ?
-				scenario->object_name_count - 1 : list_index)) == list_index)
-				result = scenario->object_names[list_index];
+		if (scenario && scenario->definition_count > 0)
+			if ((list_index < 0 ? 0 : (list_index > scenario->definition_count - 1 ?
+				scenario->definition_count - 1 : list_index)) == list_index)
+				result = scenario->definition_indices[list_index];
 	}
 	return result;
 }
@@ -269,7 +270,7 @@ bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long s
 
 	if (bitstream_read_flag(stream))
 	{
-		// Zero on the wire means no selection. The hands must use distinct slots.
+		// Zero means no selection. As in the original, distinct slots 4 through 6 pass despite the four-slot inventory.
 		update->weapon_set_identifier = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 		update->desired_primary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 		update->desired_secondary_slot = (byte)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
@@ -316,8 +317,8 @@ bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long s
 	}
 
 	// Camouflage has a presence bit and a separate on/off bit.
-	// The next two bits are read in place to match the original's code. As in stream_read_bit, the tests include the
-	// first bit past the end.
+	// The next two bits are read in place to match the original's code.
+	// As in the original, a read right at capacity takes a bit past the end before the final check fails.
 	long capacity = stream->size_in_bytes;
 	capacity <<= k_byte_to_bit_shift;
 	long position = stream->bit_position;
@@ -459,7 +460,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
 				short const *round_counts = &update->weapons[slot_index].loaded_round_count;
 				if (flags_writer_begin(&writer, slot_index + k_unit_first_weapon_type_field, "weapon-type-exists"))
 				{
-					scenario_object_name_encode(update->weapons[slot_index].definition_index, stream);
+					scenario_definition_index_encode(update->weapons[slot_index].definition_index, stream);
 					unit_update_write_checked(stream, update->weapons[slot_index].objective_index + 1, k_unit_objective_bits);
 				}
 				flags_writer_end(&writer);

@@ -443,10 +443,10 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 		if (options != 0 && options->is_running != 0)
 		{
 			s_record_pool *headers = g_object_headers;
-			for (long controller_index = 0; controller_index < MAXIMUM_PLAYERS_PER_MACHINE; controller_index++)
+			for (long user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)
 			{
 				s_replication_world_player *world_player =
-					simulation_world_find_player_by_controller(world_data, &address, controller_index);
+					simulation_world_find_player_by_user(world_data, &address, user_index);
 				if (world_player != 0)
 				{
 					long player_index = world_player->player_record_index & k_datum_index_mask;

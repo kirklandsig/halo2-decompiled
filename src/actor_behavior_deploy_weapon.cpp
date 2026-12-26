@@ -433,5 +433,5 @@ s_slot_handler_2 g_actor_behavior_deploy_weapon =
 		actor_behavior_deploy_weapon_start, 0, NONE, {0},
 		0, 0, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_deploy_weapon_move, slot_proc_nothing, actor_behavior_deploy_weapon_control
+	actor_behavior_deploy_weapon_move, slot_proc_nothing, actor_behavior_deploy_weapon_control
 };

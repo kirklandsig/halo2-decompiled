@@ -102,7 +102,7 @@ struct s_object_header
 /* The entity stores the scenario placement (NONE for a new object), definition, map item and emblem.
    The remaining bytes depend on the type. Vehicles and generic objects carry a model variant name,
    turrets the mount's entity identifier, and projectiles the firing player, target, marker and flags.
-   s_simple_state and s_projectile_state in item_and_device_entities.h keep only the bytes sent for each type. */
+   s_item_creation_data and s_projectile_state in item_and_device_entities.h keep only the bytes sent for each type. */
 struct s_entity_info
 {
 	long placement_index;
@@ -125,7 +125,8 @@ struct s_entity_info
 	};
 	union
 	{
-		long identifier; /* model variant name or turret mount entity */
+		long variant_name; /* zero for no variant */
+		long identifier; /* turret mount entity, or NONE */
 		byte subtype_data[k_entity_subtype_bytes];
 	};
 };
@@ -136,22 +137,37 @@ CHECK_OFFSET(s_entity_info, emblem_foreground, 0xc);
 CHECK_OFFSET(s_entity_info, emblem_background, 0xd);
 CHECK_OFFSET(s_entity_info, emblem_flags, 0xe);
 
-/* v26 fills this view of the creation data from the live object. */
-struct s_entity_state
+/* Items, weapons and devices send just this part of the creation data. */
+struct s_item_creation_data
 {
-	long placement_index;
+	long placement_index; /* Scenario placement, or NONE to create from the received fields. */
 	long definition_index;
 	union
 	{
-		byte map_item_index; /* 0xff for no scenario equipment */
+		byte map_item_index; /* Scenario equipment index, or 0xff for none. The stream carries the index plus one. */
 		long map_item_index_word;
 	};
 	long emblem_settings;
-	long variant_or_parent_index; /* 0 for no variant, NONE for no mount */
+};
+CHECK_SIZE(s_item_creation_data, 0x10);
+CHECK_OFFSET(s_item_creation_data, emblem_settings, 0xc);
+
+/* v26 fills this view of the creation data from the live object. */
+struct s_entity_state : s_item_creation_data
+{
+	union
+	{
+		long variant_name; /* zero for no variant */
+		long identifier; /* turret mount entity, or NONE */
+	};
 };
 
 CHECK_SIZE(s_entity_state, 0x14);
-CHECK_OFFSET(s_entity_state, variant_or_parent_index, 0x10);
+CHECK_OFFSET(s_entity_state, variant_name, 0x10);
+CHECK_OFFSET(s_entity_info, variant_name, 0x10);
+
+/* A positive fixed creation weight skips the distance test. The report shows this value. */
+#define k_fixed_creation_relevance -1.0f
 
 /* v10 uses definition_index as the entity type number to look up the creation weight. */
 struct s_creation_request

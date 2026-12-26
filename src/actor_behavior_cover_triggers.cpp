@@ -408,7 +408,7 @@ short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot
 		s_prop_view_fields *view = prop_node_view(node);
 
 		if (view && node->distance < k_rear_threat_distance && view->threat_level >= _threat_off_axis_fire &&
-			actor_cover_direction_dot_product(&view->direction_to_prop, &actor->forward) < k_rear_threat_forward_dot_limit)
+			actor_cover_direction_dot_product(&view->direction_to_object, &actor->forward) < k_rear_threat_forward_dot_limit)
 		{
 			result = _behavior_cover_group;
 		}

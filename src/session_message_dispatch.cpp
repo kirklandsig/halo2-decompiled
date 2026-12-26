@@ -432,10 +432,10 @@ c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_s
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 
 // The codec uses unsigned numbers and the full update in s_game_results_message.
-// The dispatcher passes the update on by address.
+// The dispatcher passes the bytes of the update on without decoding them.
 struct s_network_message_game_results
 {
-	long view_id;
+	long id;
 	long sequence;
 	byte update[1];
 };
@@ -450,11 +450,11 @@ static inline c_simulation_view *simulation_get_view_by_channel(long channel_ind
 }
 
 // @retail 0x94910
-void c_session_message_dispatcher::handle_view_establishment(const s_view_establishment_message *message, long channel_index)
+void c_session_message_dispatcher::handle_view_establishment(const s_simulation_view_establishment *message, long channel_index)
 {
 	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
 	if (view)
-		view->handle_establishment(message->state, message->state_id);
+		view->handle_establishment(message->state, message->id);
 }
 
 // @retail 0x94940
@@ -483,7 +483,7 @@ void c_session_message_dispatcher::handle_player_update(const s_synchronous_acti
 	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
 	if (view && view->type == _view_synchronous_client)
 		view->handle_player_update(message->is_out_of_sync, message->action_sequence, message->acknowledged_update,
-			message->controller_mask, (s_simulation_player_state const *)message->actions);
+			message->user_mask, (s_simulation_player_state const *)message->actions);
 }
 
 // @retail 0x94a10
@@ -510,7 +510,7 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 {
 	c_simulation_view *view = simulation_get_view_by_channel(channel_index);
 	if (view && view->type == _view_distributed_authority)
-		view->baseline_update(message->view_id, message->sequence, (const s_game_results_update *)message->update);
+		view->baseline_update(message->id, message->sequence, (const s_game_results_update *)message->update);
 }
 
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
@@ -698,7 +698,7 @@ void c_session_message_dispatcher::dispatch_connection_message(
 	// The simulation of the game. It identifies each remote view by its channel.
 	case _network_message_type_view_establishment:
 		if (connection->state == _link_connection_state_established)
-			handle_view_establishment((const s_view_establishment_message *)message, channel_index);
+			handle_view_establishment((const s_simulation_view_establishment *)message, channel_index);
 		return;
 	case _network_message_type_player_acknowledge:
 		if (connection->state == _link_connection_state_established)

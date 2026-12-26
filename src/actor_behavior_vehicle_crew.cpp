@@ -428,7 +428,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_halt =
 		actor_behavior_vehicle_halt_start, slot_proc_nothing, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, slot_proc_nothing
+	slot_start_true, 0, slot_proc_nothing
 };
 
 s_slot_handler_2 g_actor_behavior_vehicle_collect =
@@ -439,7 +439,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 		actor_behavior_vehicle_collect_start, 0, NONE, {0},
 		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
+	actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
 };
 
 // Alert states 7 to 9, driving. The handler gets this mask at startup, as in the original.
@@ -452,7 +452,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_combat =
 		actor_behavior_vehicle_combat_priority, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
+	actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
 };
 static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(
 	g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);

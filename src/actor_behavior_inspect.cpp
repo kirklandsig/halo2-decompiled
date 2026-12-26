@@ -157,7 +157,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 		s_inspection_state *state = (s_inspection_state *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;
-		if (view->visibility_rating != _sight_blocked_near_source)
+		if (view->visibility != _sight_blocked_near_source)
 			state->look_ahead_delay_ticks = g_game_time_globals->ticks_per_second;
 		else if (state->look_ahead_delay_ticks > 0)
 			state->look_ahead_delay_ticks--;
@@ -217,7 +217,7 @@ s_slot_handler_2 g_actor_behavior_inspect =
 			slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
+	actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
 };
 static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
 

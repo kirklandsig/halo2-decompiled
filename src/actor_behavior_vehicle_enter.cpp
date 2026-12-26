@@ -814,7 +814,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 									// Reject routes that take the actor too close to the target.
 									real closest_distance;
 									real path_distance;
-									path_estimate_distance(buffer, state->sector_index, &state->location,
+									path_estimate_distance(buffer, state->sector_index, &state->path_position,
 										&path_distance, (long)&closest_distance, 0);
 									if (path_distance < k_vehicle_search_path_limit &&
 										closest_distance > target->distance * k_vehicle_target_distance_fraction)
@@ -1071,7 +1071,7 @@ s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 			actor_behavior_vehicle_enter_priority, actor_behavior_vehicle_enter_evaluate, joint_initiate, joint_leave, _behavior_top, {0},
 			0, 0, actor_behavior_vehicle_enter_release, 0, 0, 0, k_vehicle_joint_behavior
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_vehicle_enter_join, (t_slot_release)actor_behavior_vehicle_enter_leave,
 	(t_slot_release)actor_behavior_vehicle_enter_move, slot_release_nothing,

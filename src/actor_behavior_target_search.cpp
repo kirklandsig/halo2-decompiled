@@ -45,7 +45,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && node->state >= _prop_remembered && !view->is_search_finished)
+		if (view && node->state >= _prop_remembered && !view->is_search_complete)
 			result = k_actor_priority_high;
 	}
 	return result;
@@ -64,7 +64,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 		if (node->state >= _prop_remembered)
 		{
 			s_prop_view_fields *view = prop_node_view(node);
-			if (view && !view->is_search_finished)
+			if (view && !view->is_search_complete)
 			{
 				s_target_search_slot *state = (s_target_search_slot *)slot;
 				if (state->start_time + state->duration_ticks < g_game_time_globals->game_time)
@@ -82,7 +82,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 			}
 			// The timeout above can finish the search. Keep the full handler test here for the original
 			// compiler. This test assumes the target still has a tracking view.
-			if (view->is_search_finished &&
+			if (view->is_search_complete &&
 				g_actor_behavior_handler_table[_behavior_after_search]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 				(g_actor_behavior_handler_table[_behavior_after_search]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 				(bool)((g_actor_behavior_allowed_types[_behavior_after_search >> k_behavior_type_word_shift] >>
@@ -261,7 +261,7 @@ s_slot_handler_2 g_actor_behavior_after_search =
 		0, actor_behavior_after_search_evaluate, actor_behavior_start_reset_movement, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_after_search_move, 0, actor_behavior_after_search_control
+	actor_behavior_after_search_move, 0, actor_behavior_after_search_control
 };
 static c_slot_mask_initializer actor_after_search_initialize_mask(g_actor_behavior_after_search.head.mask,
 	g_actor_behavior_after_search_mask);
@@ -300,7 +300,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 
-		if (view && !view->is_search_finished)
+		if (view && !view->is_search_complete)
 		{
 			if (state->prop_ref_index != actor->prop_ref_index)
 			{

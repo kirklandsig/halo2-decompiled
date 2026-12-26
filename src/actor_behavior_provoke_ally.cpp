@@ -59,7 +59,7 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 				joint_leave, NONE, {0},
 			actor_behavior_provoke_ally_forget_actor, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint,
 	(t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner,

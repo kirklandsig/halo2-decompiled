@@ -403,11 +403,11 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 			separation = path_point_world_distance(&actor->destination, &state->torso_marker_point);
 		else
 		{
-			actor->destination = ((s_prop_state_view *)state)->location;
+			actor->destination = ((s_prop_state_view *)state)->path_position;
 			if (actor->path_destination.output_index == state->output_index &&
 				actor->path_destination_sector_index == state->sector_index)
 			{
-				separation = path_point_distance(&actor->path_destination, &((s_prop_state_view *)state)->location);
+				separation = path_point_distance(&actor->path_destination, &((s_prop_state_view *)state)->path_position);
 			}
 			else
 				reset = true;

@@ -17,6 +17,7 @@ enum
 };
 
 #define k_player_slot_mask 0xffff
+enum { k_player_identifier_shift = 16 };
 
 /* The player keeps both the settings sent by the session and the copy checked by the game. */
 struct s_player_settings_block

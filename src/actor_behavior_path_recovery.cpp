@@ -377,5 +377,5 @@ s_slot_handler_2 g_actor_behavior_path_recovery =
 			actor_behavior_path_recovery_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_path_recovery_move, 0, actor_behavior_path_recovery_update_controls
+	actor_behavior_path_recovery_move, 0, actor_behavior_path_recovery_update_controls
 };

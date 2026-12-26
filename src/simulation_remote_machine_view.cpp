@@ -10,6 +10,7 @@
 #include "game_state_memory.h"
 #include "session_channel_observer.h"
 #include "simulation_view_records.h"
+#include "simulation_message_records.h"
 #include "network_configuration_records.h"
 #include "link_connection.h"
 #include "simulation_remote_machine_view.h"
@@ -29,8 +30,8 @@
 
 enum
 {
-	k_view_handler_flags = 0x1a,
-	k_view_handler_capacity = 4,
+	// The view omits _connection_client_packets_flag. Establishment enables its client through include_all_clients.
+	k_view_handler_flags = _connection_client_unused_flag | _connection_client_retired_flag | _connection_client_can_close_flag,
 	k_simulation_owner_flag = 1 << _simulation_channel_owner,
 	k_view_stall_timeout_ms = 2000
 };
@@ -490,7 +491,7 @@ void c_simulation_view::set_stalling(bool stalling)
 // while the world is not running. An acknowledgement cannot include a future tick.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
-	dword controller_mask, const s_simulation_player_state *states)
+	dword user_mask, const s_simulation_player_state *states)
 {
 	bool result = false;
 
@@ -506,7 +507,7 @@ bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_se
 		{
 			last_acknowledged_update = acknowledged_update;
 			last_action_sequence = action_sequence;
-			simulation_world_store_remote_actions(world, (s_machine_address *)&address, controller_mask, states);
+			simulation_world_store_remote_actions(world, (s_machine_address *)&address, user_mask, states);
 		}
 		result = true;
 	}
@@ -557,10 +558,11 @@ check_entities:
 	return result;
 }
 
-// Each results sequence belongs to one establishment of the view.
+// Each results sequence belongs to one establishment of the view. s_game_results_message
+// transfers the signed counters as bits. s_network_message_game_results passes on the update as bytes.
 struct s_simulation_results_update_message
 {
-	long id;
+	long view_id;
 	long sequence;
 	s_game_results_update update;
 };
@@ -578,7 +580,7 @@ void simulation_view_baseline_send(s_simulation_view_baseline *baseline)
 	{
 		s_simulation_results_update_message message;
 		memset(&message, 0, sizeof(message));
-		message.id = baseline->view->state_id;
+		message.view_id = baseline->view->state_id;
 		message.sequence = baseline->sequence;
 		game_results_build_update(&baseline->state, &record, &message.update);
 		view_send_message(baseline->view, _network_message_type_game_results, sizeof(message), &message);
@@ -635,25 +637,14 @@ void c_simulation_view::update_baseline(void)
 	}
 }
 
-// The controller mask selects local actions. The acknowledgement counts host ticks already applied.
-struct s_simulation_player_update_message
-{
-	long action_sequence;
-	long acknowledged_update;
-	bool is_out_of_sync;
-	byte unknown09[3];
-	dword controller_mask;
-	s_simulation_player_state states[MAXIMUM_PLAYERS_PER_MACHINE];
-};
-
 // Send only after both ends have synchronized. The action sequence advances with each message,
 // even when the client has applied no further host ticks.
 // @retail 0x85fc0
-void c_simulation_view::send_player_update(dword controller_mask, const s_simulation_player_state *states)
+void c_simulation_view::send_player_update(dword user_mask, const s_simulation_player_state *states)
 {
 	if (is_synchronized)
 	{
-		s_simulation_player_update_message message;
+		s_synchronous_actions_message message;
 		memset(&message, 0, sizeof(message));
 		message.action_sequence = next_action_sequence++;
 		message.acknowledged_update = world->expected_tick_sequence - 1;
@@ -661,11 +652,11 @@ void c_simulation_view::send_player_update(dword controller_mask, const s_simula
 		if (world->state == _world_synchronous_client || world->state == _world_distributed_client)
 			is_out_of_sync = world->is_out_of_sync;
 		message.is_out_of_sync = is_out_of_sync;
-		message.controller_mask = controller_mask;
+		message.user_mask = user_mask;
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 		{
-			if (controller_mask & (1 << i))
-				message.states[i] = states[i];
+			if (user_mask & (1 << i))
+				((s_simulation_player_state *)message.actions)[i] = states[i];
 		}
 		view_send_message(this, _network_message_type_synchronous_actions, sizeof(message), &message);
 	}
@@ -843,7 +834,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 		owner->sender_mask |= 1 << index;
 		owner->senders[index] = table_sender;
 
-		// Track which entities this machine has received and which units it controls.
+		// The channels track the entities the peer knows and exchange unit controls and motion in both directions.
 		replication_entity_channel_initialize(&distribution->entities, view->world_index,
 			&VIEW_STORAGE(view)->entity_channel);
 		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_entities,
@@ -864,8 +855,8 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	}
 
 	// Only distributed games add a packet client. Both kinds need the close callback.
-	dword types[k_view_handler_capacity];
-	c_connection_client *clients[k_view_handler_capacity];
+	dword types[k_connection_callback_handler_capacity];
+	c_connection_client *clients[k_connection_callback_handler_capacity];
 	long count = 0;
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{

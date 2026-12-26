@@ -27,7 +27,6 @@ enum
 {
 	k_entity_type_bits = 5,
 	k_initial_state_buffer_size = 1024,
-	_read_update_from_creation = 4,
 	_connection_clients_agree = 0,
 	_connection_clients_disagree = 1
 };
@@ -549,7 +548,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 			// In bitstream skip mode, rebuild the starting state from creation data.
 			// An ordinary read starts from the latest state in the table.
 			bool success = false;
-			if (stream->mode == _read_update_from_creation)
+			if (stream->mode == _bitstream_mode_skipping)
 			{
 				memset(state, 0, entry->state_size);
 				if (handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, state))

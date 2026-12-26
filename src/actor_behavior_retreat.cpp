@@ -83,7 +83,8 @@ s_slot_handler_2 g_actor_behavior_retreat =
 		_behavior_retreat_group, {0},
 		actor_behavior_release_reference, 0, 0, 0, actor_behavior_retreat_forget, 0, 0
 	},
-	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_retreat_update_controls
+	// Retreat returns its decision as a long, zero or one.
+	(t_slot_start)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_retreat_update_controls
 };
 static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
@@ -130,7 +131,7 @@ bool actor_has_reached_retreat_position(long actor_index)
 				s_prop_view_fields *view = prop_view_fields_get(actor->threat_prop_ref_index);
 
 				if (view)
-					threat_visible = view->visibility_rating == _sight_clear || view->visibility_rating == _sight_partial;
+					threat_visible = view->visibility == _sight_clear || view->visibility == _sight_partial;
 				result = !threat_visible;
 			}
 		}

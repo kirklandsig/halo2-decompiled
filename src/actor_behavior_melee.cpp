@@ -408,7 +408,7 @@ s_slot_handler_2 g_actor_behavior_melee =
 			actor_behavior_melee_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_melee_move, 0, actor_behavior_melee_face_target
+	actor_behavior_melee_move, 0, actor_behavior_melee_face_target
 };
 static c_slot_mask_initializer actor_melee_initialize_mask(g_actor_behavior_melee.head.mask, g_actor_behavior_melee_mask);
 
@@ -422,7 +422,7 @@ s_slot_handler_2 g_actor_behavior_leap_melee =
 			actor_behavior_leap_melee_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_leap_melee_move, actor_behavior_leap_melee_tick, actor_behavior_leap_melee_control
+	actor_behavior_leap_melee_move, actor_behavior_leap_melee_tick, actor_behavior_leap_melee_control
 };
 static c_slot_mask_initializer actor_leap_melee_initialize_mask(g_actor_behavior_leap_melee.head.mask,
 	g_actor_behavior_leap_melee_mask);
@@ -487,11 +487,11 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
-				vector3f const *direction_to_target = &target_view->direction_to_prop;
+				vector3f const *direction_to_target = &target_view->direction_to_object;
 				vector3f strike_direction;
 
 				// At close range a rear strike can take the target without turning around.
-				if (k_rear_strike_cosine > dot3f(&target_view->direction_to_prop, &actor->forward) &&
+				if (k_rear_strike_cosine > dot3f(&target_view->direction_to_object, &actor->forward) &&
 					settings->strike_range > target_prop->distance && !actor->is_airborne &&
 					unit_animation_has_action(actor->unit_index, _string_id_current, _animation_melee_variant_1) &&
 						!state->is_attack_restricted)
@@ -512,7 +512,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					real lead_fraction = 0.0f;
 					real target_speed = magnitude3d(&target_motion->velocity);
 					if (target_speed > 0.0f)
-						lead_fraction = (1.0f + dot3f(&target_view->direction_to_prop,
+						lead_fraction = (1.0f + dot3f(&target_view->direction_to_object,
 							&target_motion->velocity) / target_speed) * 0.5f;
 					point3f predicted;
 					real lead_time = (real)state->strike_delay_ticks * g_game_time_globals->seconds_per_tick * lead_fraction;
@@ -669,7 +669,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				vector3f strike_direction;
 				if (k_close_strike_distance > target_prop->distance)
 				{
-					strike_direction = target_view->direction_to_prop;
+					strike_direction = target_view->direction_to_object;
 					should_strike = true;
 				}
 				else
@@ -679,23 +679,23 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					real lead_fraction = 0.0f;
 					if (target_speed > 0.0f)
 						lead_fraction = (1.0f + dot3f(&target_motion->velocity,
-							&target_view->direction_to_prop) / target_speed) * 0.5f;
+							&target_view->direction_to_object) / target_speed) * 0.5f;
 					long delay_ticks = state->strike_delay_ticks;
 					point3f predicted;
 					point_offset_along_vector(&target_motion->position, &target_motion->velocity, (real)delay_ticks *
 						g_game_time_globals->seconds_per_tick * lead_fraction, &predicted);
 					vector3d_from_points3d(&actor->position, &predicted, &strike_direction);
 					real target_distance;
-					if (0.0f > dot3f(&target_view->direction_to_prop, &strike_direction))
+					if (0.0f > dot3f(&target_view->direction_to_object, &strike_direction))
 					{
 						target_distance = 0.0f;
-						strike_direction = target_view->direction_to_prop;
+						strike_direction = target_view->direction_to_object;
 					}
 					else
 					{
 						target_distance = vector3f_normalize_get_length(&strike_direction);
 						if (target_distance == 0.0f)
-							strike_direction = target_view->direction_to_prop;
+							strike_direction = target_view->direction_to_object;
 					}
 
 					// Use the predicted range to decide when to launch at the current position.
@@ -866,8 +866,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 					{
 						bool use_urgent_priority = !actor_can_fire(actor_index) || (target_view &&
 							settings->strike_range > target_prop->distance &&
-							k_rear_strike_cosine > target_view->direction_to_prop.k * facing->k +
-								target_view->direction_to_prop.j * facing->j + target_view->direction_to_prop.i * facing->i &&
+							k_rear_strike_cosine > target_view->direction_to_object.k * facing->k +
+								target_view->direction_to_object.j * facing->j + target_view->direction_to_object.i * facing->i &&
 							!actor->is_airborne && unit_animation_has_action(actor->unit_index, _string_id_current,
 								_animation_melee_variant_1));
 						if (use_urgent_priority)

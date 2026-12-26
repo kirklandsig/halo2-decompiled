@@ -5,15 +5,11 @@
 
 #include "network_session_records.h"
 #include "simulation_view_records.h"
+#include "simulation_remote_machine_view.h"
 #include "layout_checks.h"
 
 // The two machines agree on an ID when they establish the view.
-struct s_view_establishment_message
-{
-	long state;
-	long state_id;
-};
-CHECK_SIZE(s_view_establishment_message, 8);
+CHECK_SIZE(s_simulation_view_establishment, 8);
 
 // Only players known to the sender have keys. The valid mask marks those in the game.
 struct s_player_acknowledge_message
@@ -31,8 +27,8 @@ struct s_synchronous_actions_message
 	long acknowledged_update;
 	bool is_out_of_sync;
 	byte unknown09[3];
-	dword controller_mask;
-	s_player_action actions[MAXIMUM_PLAYERS_PER_MACHINE];
+	dword user_mask; /* User slots with an action. */
+	s_player_action actions[MAXIMUM_PLAYERS_PER_MACHINE]; /* The sender and dispatcher copy each action as words in s_simulation_player_state. */
 };
 CHECK_SIZE(s_synchronous_actions_message, 0x180);
 

@@ -14,15 +14,16 @@ enum e_motion_correction
 enum e_host_motion_source
 {
 	_motion_from_host,
-	_motion_for_local_unit
+	_motion_for_local_unit,
+	_motion_from_controlling_player
 };
 
 union point3f;
 
 /* Returns an e_motion_correction. Attached objects ignore the update. A null position counts as zero error.
    For _motion_for_local_unit, accept a host correction only beyond 3 world units (8 for vehicles).
-   Mode 2 rejects jumps from the controlling player beyond 2 world units (5 for vehicles).
-   For _motion_from_host and accepted mode 2 updates, small errors select steering for units and crates.
+   _motion_from_controlling_player rejects jumps beyond 2 world units (5 for vehicles).
+   For _motion_from_host and accepted player updates, small errors select steering for units and crates.
    Other moves are immediate, except that outside distributed clients a blocked biped capsule can force
    steering. */
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position);

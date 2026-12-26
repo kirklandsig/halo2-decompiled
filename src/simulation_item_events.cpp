@@ -117,9 +117,9 @@ enum
 
 #define k_boot_request_relevance 0.8f
 
-static void simple_state_clear(s_simple_state *state)
+static void simple_state_clear(s_item_creation_data *state)
 {
-	memset(state, 0, sizeof(s_simple_state));
+	memset(state, 0, sizeof(s_item_creation_data));
 }
 
 /* The recipient mask has a bit for each player. */
@@ -129,6 +129,7 @@ struct s_event_mask
 	dword mask;
 };
 
+// The codec reads the vectors of s_projectile_effect_message as components and the material as a word.
 // Only material effects carry the surface normal and material.
 struct s_projectile_effect_payload
 {
@@ -162,7 +163,7 @@ long c_item_type::v2()
 // @retail 0xa0280
 long c_item_type::v3()
 {
-	return sizeof(s_simple_state);
+	return sizeof(s_item_creation_data);
 }
 
 // @retail 0xa0290
@@ -182,7 +183,7 @@ void c_item_type::v9(long entity, long observers, long *bits)
 // @retail 0xa3d60
 void c_item_type::v26(long object_index, long data_size, s_entity_state *state)
 {
-	s_simple_state *creation = (s_simple_state *)state;
+	s_item_creation_data *creation = (s_item_creation_data *)state;
 	simple_state_clear(creation);
 	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
 	creation->definition_index = object->definition_index;
@@ -305,7 +306,7 @@ long c_weapon_type::v5()
 // @retail 0xa1eb0
 void c_weapon_type::v26(long object_index, long data_size, s_entity_state *state)
 {
-	s_simple_state *creation = (s_simple_state *)state;
+	s_item_creation_data *creation = (s_item_creation_data *)state;
 	simple_state_clear(creation);
 	simple_state_clear(creation);
 	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
@@ -671,14 +672,6 @@ void c_device_touch_event::v8(long queued_event, long context, long maximum_dist
 	string_format_bounded(buffer, buffer_size, "device-touch: relevance %5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
-// Both player indices travel without their salts.
-struct s_boot_request
-{
-	long player_to_remove;
-	long requesting_player;
-};
-CHECK_SIZE(s_boot_request, 8);
-
 // @retail 0xa57a0
 void c_game_engine_request_boot_player_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -746,7 +739,7 @@ void c_weapon_type::v11(long entity, long pending_update, long bits)
 }
 
 /* For an Assault bomb, kind selects the detonation effect (0) or return effect (1) from the
-   multiplayer globals. */
+   multiplayer globals. This codec view of s_bomb_effect_event reads an unsigned kind and three components. */
 struct s_weapon_effect_payload
 {
 	dword kind;
@@ -801,19 +794,19 @@ bool c_weapon_pickup_event::v10(long data_size, void *payload, s_bitstream *stre
 	return false;
 }
 
-// Reads a definition that scenario_object_name_encode wrote: its place in the scenario's list plus one, in 9
-// bits. The result is NONE for 0 and for a place that the list does not have.
+// Reads the nine bits written by scenario_definition_index_encode. Zero or a position
+// outside the scenario's list gives NONE.
 PRIVATE __forceinline long read_event_definition_index(s_bitstream *stream)
 {
 	long result = NONE;
-	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
+	long index = bitstream_read_number(stream, k_scenario_definition_index_bits) - 1;
 	if (index != NONE)
 	{
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+		s_scenario_definition_list *scenario = (s_scenario_definition_list *)g_scenario;
 		long definition_index = NONE;
-		if (scenario && scenario->object_name_count > 0)
-			if ((index < 0 ? 0 : (index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : index)) == index)
-				definition_index = scenario->object_names[index];
+		if (scenario && scenario->definition_count > 0)
+			if ((index < 0 ? 0 : (index > scenario->definition_count - 1 ? scenario->definition_count - 1 : index)) == index)
+				definition_index = scenario->definition_indices[index];
 		result = definition_index;
 	}
 	return result;
@@ -825,7 +818,7 @@ void c_weapon_object_event::v9(long data_size, void const *payload, s_bitstream 
 	s_weapon_drop_payload const *event = (s_weapon_drop_payload const *)payload;
 	stream_write_checked(stream, event->hand, 1);
 	stream_write_checked(stream, event->inventory_slot_index, k_unit_weapon_slot_bits);
-	scenario_object_name_encode(event->definition_index, stream);
+	scenario_definition_index_encode(event->definition_index, stream);
 }
 
 // @retail 0xa3010
@@ -842,7 +835,8 @@ bool c_weapon_object_event::v10(long data_size, void *payload, s_bitstream *stre
 }
 
 /* Where a projectile sticks. has_target_node is set when it sticks to an object, and node_index is the node
-   of that object. The location identifies the leaf, cluster and structure. */
+   of that object. The location identifies the leaf, cluster and structure. This view of
+   s_projectile_attachment_message lets the codec read position by component and test the flag byte. */
 struct s_projectile_attached_payload
 {
 	union
@@ -899,7 +893,7 @@ void c_projectile_effect_event::v9(long data_size, void const *payload, s_bitstr
 {
 	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
 	stream_write_checked(stream, event->flags, k_projectile_effect_flag_bits);
-	scenario_object_name_encode(event->definition_index, stream);
+	scenario_definition_index_encode(event->definition_index, stream);
 	simulation_write_position(stream, event->position, k_impact_position_bits, true);
 	bitstream_write_direction(stream, (vector3f const *)event->direction);
 	if (event->flags & k_material_effect_flag)
@@ -1006,6 +1000,7 @@ bool c_projectile_effect_event::v11(long entity_count, long const *entities, lon
 	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
 	if (event->flags && event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index))
 	{
+		// As in the original, an airburst plays the ordinary detonation effect here. Both use the same flag.
 		if (event->flags & (k_detonation_effect_flag | k_combined_detonation_effect_flag))
 			projectile_spawn_detonation_effect(event->definition_index, (point3f const *)event->position,
 				(vector3f const *)event->direction, 0, (event->flags & k_combined_detonation_effect_flag) != 0, false);
@@ -1156,7 +1151,7 @@ void c_weapon_fire_event::v9(long data_size, void const *payload, s_bitstream *s
 {
 	s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)payload;
 	stream_write_checked(stream, event->slot + 1, k_unit_weapon_slot_bits);
-	scenario_object_name_encode(event->definition_index, stream);
+	scenario_definition_index_encode(event->definition_index, stream);
 	stream_write_checked(stream, event->barrel, 1);
 	stream_write_bit(stream, event->has_relative_aim_point);
 	if (event->has_relative_aim_point)

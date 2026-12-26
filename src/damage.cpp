@@ -359,35 +359,6 @@ enum
 	k_damage_stage_excludes_selection = 0x1000000
 };
 
-/* One stage in the destruction of a region (0x50 bytes). It comes when the damage has brought the region from
-   1 down to vitality_threshold. It puts the model region affected_part_index into damage_state. With a delay,
-   in seconds, effect_index plays first and the stage follows after it. */
-struct s_damage_info_permutation
-{
-	short unknown00;
-	word constraint_action;
-	dword flags;
-	real vitality_threshold;
-	byte unknown0c[4];
-	long destruction_effect_index;
-	byte unknown14[4];
-	long area_damage_index;
-	byte unknown1c[4];
-	short damage_state;
-	short affected_part_index;
-	long effect_marker_name;
-	long damage_marker_name;
-	real delay;
-	byte unknown30[4];
-	long effect_index;
-	long delay_effect_marker;
-	long constraint_name;
-	long seat_name;
-	real skip_chance;
-	long child_attachment_marker;
-	real body_threshold;
-};
-
 enum
 {
 	k_damage_region_absorbs_hit = 0x1,
@@ -397,24 +368,6 @@ enum
 	k_damage_region_restorable = 0x10,
 	k_damage_region_lethal = 0x80,
 	k_damage_region_unshielded = 0x100
-};
-
-/* Vitality is a fraction of the body's maximum. The damage level starts to fall
-   after damage_level_delay seconds. */
-struct s_damage_info_region
-{
-	long name;
-	dword flags;
-	real vitality;
-	long permutation_count;
-	s_damage_info_permutation *permutations;
-	byte unknown14[0x24 - 0x14];
-	real damage_level_delay;
-	byte unknown28[4];
-	real damage_level_decay_rate;
-	byte unknown30[4];
-	short restored_part_index;
-	byte unknown36[2];
 };
 
 enum
@@ -438,10 +391,6 @@ struct s_damage_node
 };
 CHECK_SIZE(s_damage_node, 0x10);
 
-CHECK_SIZE(s_damage_info_region, 0x38);
-CHECK_OFFSET(s_damage_info_region, damage_level_decay_rate, 0x2c);
-CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
-CHECK_SIZE(s_damage_info_permutation, 0x50);
 
 struct s_object;
 

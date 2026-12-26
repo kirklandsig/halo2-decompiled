@@ -26,7 +26,6 @@ enum
 	k_registered_name_flag = 0x8000,
 	k_reference_size_mask = 0x7fff,
 	_unit_hit_lethal_region_bit = 27,
-	_motion_from_controlling_player = 2
 };
 
 #define k_small_error 0.2f

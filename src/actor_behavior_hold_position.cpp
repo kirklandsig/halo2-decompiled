@@ -80,7 +80,7 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 				actor->aiming_mode = _actor_aim_requested;
 				actor->aiming_direction_type = _actor_direction_target;
 			}
-			else if (view->is_search_finished && view->has_search_failed)
+			else if (view->is_search_complete && view->has_search_failed)
 			{
 				actor->aiming_mode = _actor_aim_requested;
 				actor->aiming_direction_type = _actor_direction_target;
@@ -124,7 +124,7 @@ s_slot_handler_2 g_actor_behavior_hold_position =
 		actor_behavior_priority_minimum, actor_behavior_hold_position_evaluate, actor_behavior_hold_position_start, 0, NONE, {0},
 		0, 0, 0, 0, actor_behavior_hold_position_forget, 0, 0
 	},
-	(t_slot_proc)actor_behavior_hold_position_move, 0, actor_behavior_hold_position_control
+	actor_behavior_hold_position_move, 0, actor_behavior_hold_position_control
 };
 
 s_slot_handler_0 g_actor_behavior_never_trigger =

@@ -217,7 +217,7 @@ s_slot_handler_2 g_actor_behavior_follow_leader =
 		actor_behavior_start_reset_movement, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_follow_move, slot_proc_nothing, actor_behavior_follow_update_controls
+	actor_behavior_follow_move, slot_proc_nothing, actor_behavior_follow_update_controls
 };
 static c_slot_mask_initializer actor_follow_leader_initialize_mask(g_actor_behavior_follow_leader.head.mask,
 	g_actor_behavior_follow_mask);

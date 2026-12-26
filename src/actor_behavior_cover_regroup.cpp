@@ -231,11 +231,11 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 #if GAME_BUILD
 	// A target can be gone or have no tracking record.
 	s_prop_view_fields *view = actor->prop_ref_index == NONE ? NULL : prop_node_view(prop_node_get(actor->prop_ref_index));
-	if (!view || (view->last_position_sight <= _perception_full && !view->is_last_position_checked))
+	if (!view || (view->last_position_visibility <= _perception_full && !view->is_last_position_checked))
 #else
 	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 
-	if (view->last_position_sight <= _perception_full && !view->is_last_position_checked)
+	if (view->last_position_visibility <= _perception_full && !view->is_last_position_checked)
 #endif
 	{
 		actor->aiming_mode = _actor_aim_while_moving;
@@ -275,7 +275,7 @@ s_slot_handler_2x g_actor_behavior_cover_regroup =
 			actor_behavior_priority_high, actor_behavior_cover_regroup_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_cover_regroup_join, 0, (t_slot_release)slot_release_true, slot_release_nothing,
 	actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,

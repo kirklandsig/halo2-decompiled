@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "real_math_types.h"
 
 /* Only the material effect carries a material index and surface normal. */
 enum e_projectile_effect_flags
@@ -15,6 +16,24 @@ enum e_projectile_effect_flags
 	k_material_effect_flag = 4,
 	k_detonation_sound_flag = 8
 };
+
+// Both player indices travel without their salts.
+struct s_boot_request
+{
+	long player_to_remove;
+	long requesting_player;
+};
+CHECK_SIZE(s_boot_request, 8);
+
+// Each machine chooses the effect tag. s_weapon_effect_payload encodes the kind as unsigned
+// and the position as three components.
+struct s_bomb_effect_event
+{
+	long kind;
+	point3f position;
+};
+CHECK_OFFSET(s_bomb_effect_event, position, 4);
+CHECK_SIZE(s_bomb_effect_event, 0x10);
 
 /* The host checks the revision and both inventory slots before allowing a pickup. */
 struct s_weapon_pickup_payload

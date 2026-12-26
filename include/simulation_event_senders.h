@@ -118,6 +118,6 @@ void __fastcall simulation_event_send_projectile_attached(
 /* The host sends the damage origin and effect from the original damage event for a broken surface. The
    direction is omitted only if its bytes match the zero vector or g_real_math_up3d. */
 void __fastcall simulation_event_send_surface_damage(
-	long instance_index, long intact_bit_index, long collision_surface_index, byte const *damage_event);
+	long instance_index, long breakable_index, long collision_surface_index, byte const *damage_event);
 
 #endif

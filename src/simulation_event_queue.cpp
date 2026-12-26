@@ -24,8 +24,7 @@
 
 enum
 {
-	k_free_event_node = 1,
-	_stream_written = 2
+	k_free_event_node = 1
 };
 
 CHECK_OFFSET(c_replication_view_storage, control_channel, 0x5098);
@@ -378,7 +377,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		long remainder = stream.size_in_bytes % stream.byte_alignment;
 		if (remainder)
 			stream.size_in_bytes += stream.byte_alignment - remainder;
-		stream.mode = _stream_written;
+		stream.mode = _bitstream_mode_written;
 		bitstream_begin_reading(&stream);
 		player_action_decode(&stream, &controller->action);
 		controller->state_time = g_game_time_globals->game_time;

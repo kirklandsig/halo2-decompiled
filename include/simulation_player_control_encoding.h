@@ -5,7 +5,7 @@
 
 enum
 {
-	k_scenario_object_name_bits = 9,
+	k_scenario_definition_index_bits = 9,
 	k_motion_position_bits = 16,
 	k_linear_speed_bits = 10,
 	k_angular_speed_bits = 8
@@ -23,16 +23,16 @@ union point3f;
 union vector3f;
 
 /* The scenario's sorted list of the definitions that messages can name. */
-struct s_object_name_scenario_view
+struct s_scenario_definition_list
 {
 	unsigned char unknown000[0x3d8];
-	long object_name_count;
-	long *object_names;
+	long definition_count;
+	long *definition_indices;
 };
 
 /* Writes the definition's index in the scenario's sorted list plus one in 9 bits. Zero means the
    definition is absent or missing from the list. */
-void __fastcall scenario_object_name_encode(long definition_index, s_bitstream *stream);
+void __fastcall scenario_definition_index_encode(long definition_index, s_bitstream *stream);
 
 /* Reads the entity identifier, world pose and velocities. Returns false for NONE, nonfinite position
    or velocities, or axes that fail the unit length and perpendicularity checks. */

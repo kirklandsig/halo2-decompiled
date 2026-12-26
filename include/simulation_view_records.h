@@ -205,12 +205,12 @@ public:
 
 	/* Once synchronized, sends the selected users' actions and acknowledges expected_tick_sequence
 	   minus one. Newer ticks may still be waiting in the queue. */
-	void send_player_update(dword controller_mask, const struct s_simulation_player_state *states);
+	void send_player_update(dword user_mask, const struct s_simulation_player_state *states);
 
 	/* Rejects backwards sequences or acknowledgements of future ticks. Only a running world
 	   stores input. An out-of-sync report fails the view and counts as handled. */
 	bool handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
-		dword controller_mask, const struct s_simulation_player_state *states);
+		dword user_mask, const struct s_simulation_player_state *states);
 
 	/* Returns false without a world or connection. Records the remote state even if the
 	   handshake has failed. The host leads and the client follows its ID. */
@@ -279,8 +279,8 @@ struct s_simulation_owner_player
 	long time;			/* Game tick of departure, or NONE while playing. */
 	s_machine_address machine;
 	byte unknown1a[2];
-	long controller_index;  /* User slot on the machine, 0 to 3 or NONE. */
-	long gamepad_index;     /* Physical controller, 0 to 3 or NONE. */
+	long user_index;        /* User slot on the machine, 0 to 3 or NONE. */
+	long controller_index;  /* Physical controller, 0 to 3 or NONE. */
 	dword configuration[k_player_configuration_words];  /* Submitted player settings. */
 };
 
@@ -300,8 +300,8 @@ struct s_simulation_player_update
 	long type;  /* _player_change_leave through _player_change_configuration */
 	s_machine_address machine;
 	byte unknown1a[2];
-	long controller_index;  /* User slot on the machine, 0 to 3 or NONE. */
-	long gamepad_index;     /* Physical controller, 0 to 3 or NONE. */
+	long user_index;        /* User slot on the machine, 0 to 3 or NONE. */
+	long controller_index;  /* Physical controller, 0 to 3 or NONE. */
 	bool has_left_game;
 	byte unknown25[3];
 	dword configuration[k_player_configuration_words];  /* Submitted player settings. */
@@ -506,7 +506,7 @@ bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *mac
 
 /* Stores actions for remote synchronous players at the current tick. The mask selects user slots at address. */
 void simulation_world_store_remote_actions(c_simulation_world_state *world, s_machine_address *address,
-	dword controller_mask, const s_simulation_player_state *states);
+	dword user_mask, const s_simulation_player_state *states);
 
 /* A client acknowledges its players on establishing the authority view. Reestablishing it
    also requests a restart. */

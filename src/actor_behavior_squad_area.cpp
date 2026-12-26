@@ -114,5 +114,5 @@ s_slot_handler_2 g_actor_behavior_squad_area =
 		actor_behavior_squad_area_priority, actor_behavior_evaluate_continue, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_squad_area_move, 0, actor_behavior_squad_area_control
+	actor_behavior_squad_area_move, 0, actor_behavior_squad_area_control
 };

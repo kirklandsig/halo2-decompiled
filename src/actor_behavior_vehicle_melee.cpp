@@ -360,5 +360,5 @@ s_slot_handler_2 g_actor_behavior_vehicle_melee =
 		actor_behavior_vehicle_melee_start, actor_behavior_melee_stop, NONE, {0},
 		0, actor_behavior_release_reference, slot_release_nothing, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_melee_move, 0, actor_behavior_vehicle_melee_control
+	actor_behavior_vehicle_melee_move, 0, actor_behavior_vehicle_melee_control
 };
