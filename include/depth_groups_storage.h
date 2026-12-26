@@ -1,5 +1,5 @@
-/* The depth groups: transparent geometry that is drawn together, placed among the other transparent items by
-   the depth and position of its group. The renderer fills them while it collects the visible geometry. */
+/* The renderer groups transparent surfaces as it collects visible objects. The depth and position
+   of a group determine where all its surfaces go in the draw order. */
 
 #ifndef DEPTH_GROUPS_STORAGE_H
 #define DEPTH_GROUPS_STORAGE_H
@@ -9,34 +9,32 @@
 #include "real_math_types.h"
 #include "material_records_storage.h"
 
-/* What the objects of a depth group need. s_bit_vector_pool::submit_object_with_children
-   (src/visible_object_submit.cpp) opens the groups. */
+enum { k_depth_group_limit = 1 << k_visible_entry_depth_group_bits };
+
+/* Submitting an object and its children can start a camouflage or overlay group. */
 enum e_depth_group_type
 {
 	_depth_group_camouflage = 1,  /* drawn over a copy of the screen, several groups at once */
 	_depth_group_overlay = 3,  /* with an overlay from a function of the object, one by one */
 };
 
-/* projected_rectangle holds screen bounds as a box2f. A group for camouflage starts a draw item that can
-   include unused groups of any type whose bounds overlap none already selected. */
+/* The renderer sorts the group at the depth and position supplied by the material override.
+   A camouflage draw can take other groups whose screen rectangles miss all those already chosen. */
 struct s_transparent_depth_group
 {
 	real depth;
 	point3f position;
-	byte projected_rectangle[0x10];
+	byte projected_rectangle[sizeof(box2f)];
 	long type;  /* e_depth_group_type */
 };
 
-enum { k_depth_group_limit = 32 };
-
-/* The groups and the number in use, which follows them directly. */
+/* The tail of s_visible_geometry_globals, starting at entries. The count reaches one past
+   the highest group index seen, even when some indices were skipped. */
 struct s_depth_groups_storage
 {
 	s_transparent_depth_group entries[k_depth_group_limit];
 	long count;
 };
-
-/* They are the last part of the material records, which s_visible_geometry_globals calls entries. */
 
 CHECK_SIZE(s_transparent_depth_group, 0x24);
 CHECK_OFFSET(s_depth_groups_storage, count, 0x480);

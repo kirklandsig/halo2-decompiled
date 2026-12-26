@@ -6,12 +6,17 @@
 
 #include "base_definitions.h"
 
+enum { k_impact_marker_count = 6 };
+
 union point3f;
 union vector3f;
 struct s_effect_marker;
 struct s_effect_parameters;
 struct s_effect_owner;
 struct transform4x3f;
+
+/* A script switch lets effects on long-dead bipeds use their own set of parts. */
+extern bool g_effect_dead_biped_parts_enabled;
 
 /* Allocates the pools of effects and effect locations, and those of the particle systems. */
 void effects_pools_allocate(void);
@@ -22,38 +27,40 @@ void effects_dispose(void);
 /* Empties the effect and particle pools and marks them as usable for a new map. */
 void effects_pools_make_valid(void);
 
+/* Marks all six pools invalid without clearing their contents. */
 void effects_dispose_from_old_map(void);
 
 /* Deletes every effect and empties the pools of the particle systems. */
 void __fastcall effects_delete_all(void);
 
 /* Updates the clusters of effects and their particle systems. An attached effect takes its object's
-   location and is deleted if the object is gone. An effect without an object needs a marker in a
-   cluster. */
+   location and is deleted if the object is gone. For a free effect, the first nonempty marker list must yield
+   a cluster without using first-person weapon markers. */
 void effects_update_locations(void);
 
-/* Fills in the markers of an effect at a hit (_marker_effect_normal to _marker_effect_up). */
-enum { k_impact_marker_count = 6 };
+/* Writes six markers at point, facing the normal, incoming direction, reverse, reflection, down and up. */
 void __fastcall effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 
-/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of 1 forces
-   creation and skips the range test. */
+/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of 1 permits
+   deterministic tags and skips the range test. */
 void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
 	long creation_mode);
 
+/* Stops sound and hides liquids. An effect driven by object functions pauses until active again,
+   then finishes if finishes_on_resume is set. Other effects finish now. Ignores missing effects. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
-/* Ends an effect. Without particle systems it is deleted; otherwise they stop emitting and the effect
-   stays until they are gone. Returns true if nothing is left of it. */
+/* Returns true if the effect is missing or can be deleted immediately. Otherwise stops emission
+   and returns false while its particle systems run out. */
 bool __fastcall effect_finish(long effect_index);
 
 /* Tells whether the effect's table of particle systems has a free entry. */
 bool __fastcall effect_has_free_event_slot(long effect_index);
 
 /* Enters a particle system in the first free entry of the effect's table. source_block is the address of its
-   definition. */
+   definition. Does nothing when the table is full. */
 void __fastcall effect_add_event_slot(long effect_index, long source_block, long particle_system_index);
 
 /* Frees the entry of a particle system in the effect's table. */
@@ -68,13 +75,13 @@ bool __fastcall effect_is_on_user_unit(long effect_index, long user_index);
 /* Returns the new effect's index or NONE if creation fails or the first update deletes it. */
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
-/* Starts an effect on an object that follows the object's functions. The function names are those for the two
-   scales, tint_color_index says which of the object's tint colors to use. */
+/* Returns the attached effect's index or NONE on failure. The two named object functions drive the
+   scales and tint_color_index selects an object color. */
 long __fastcall effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index);
 
-/* Starts an effect at a named object marker. The up and down markers use its world position and follow
-   node_index, which defaults to node zero. */
+/* Starts an effect at the first named marker. The up and down markers use its world position and
+   follow node_index, with NONE selecting node zero. Owner, tint and direction are optional. */
 void __fastcall effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
 	short node_index, real scale_b, point3f const *tint_color, vector3f const *direction);
@@ -86,7 +93,8 @@ void __fastcall effect_new_on_object_node(
 	short marker_count, s_effect_marker *markers, real scale_b, point3f const *tint_color,
 	vector3f const *direction, bool follows_functions);
 
-/* Starts an effect in the world at given markers for an owner. */
+/* Starts a world effect at the supplied markers. The owner is optional. Mode 1 skips the range test
+   and allows deterministic effects. */
 void __fastcall effect_new_at_markers(
 	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long creation_mode, long tag_index);
 
@@ -97,18 +105,18 @@ bool __fastcall effects_any_near_player(void);
 /* Queues the lens flares, light beams and beams of every effect whose event is running and visible. */
 void __fastcall effects_submit_visible_parts(void);
 
-/* Updates every effect for a game tick: its object, its visibility, its end and its events. */
+/* Updates attachments and visibility, releases finished effects and advances events by one game tick. */
 void __fastcall effects_advance_tick(void);
 
-/* Moves emitters that follow effects to their markers, then advances the root particle systems by a frame. */
+/* Moves emitters that follow effects to their markers, then advances the root particle systems by dt seconds. */
 void __fastcall effects_advance_frame(real dt);
 
 /* Rebuilds attached effects' locations when a user equips the weapon. On removal, deletes only
    that user's first person weapon locations. */
 void __fastcall effects_set_first_person_weapon(long user_index, long object_index, bool attach);
 
-/* Renew an effect for one update. spawn_extents gives half the width and height of the particle
-   spawn area. Returns false if the effect is gone. */
+/* Renews the effect for one update. Velocity, spawn half-width and half-height, and matrix are optional.
+   The matrix replaces every marker transform with its scale reset to 1. Returns false if the effect is gone. */
 bool __fastcall effect_sustain_with_motion(
 	long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix,
 	real const *spawn_extents);
@@ -125,12 +133,10 @@ bool __fastcall effect_get_looping_sound_position(
 /* Ends or detaches all effects that are on an object being deleted. */
 void __stdcall effects_on_object_deleted(long object_index);
 
-/* Starts an effect again if it still exists and is of the given tag; returns whether it did. */
+/* Restarts the effect and returns true if it still exists and has the given tag. */
 bool __fastcall effect_restart_if_same_tag(long effect_index, long tag_index);
 
 /* When focus belongs to the title or top menu, draw visible parts and queue all particle systems. */
 void __fastcall effects_submit_for_menu(void);
-
-extern bool g_effect_dead_biped_parts_enabled;
 
 #endif

@@ -1,4 +1,5 @@
-/* The state and attachments of dynamic lights. */
+/* Lights placed by the level, attached to objects or created by effects. The renderer finds them
+   by cluster, fades them with distance and draws their beams and lens flares. */
 
 #ifndef DYNAMIC_LIGHTS_H
 #define DYNAMIC_LIGHTS_H
@@ -12,6 +13,8 @@ struct s_planar_camera;
 union point3f;
 union vector3f;
 struct s_record_pool;
+
+extern s_record_pool *g_lights;
 
 /* Empties the light pool and the light partition and sets the light globals back to their start values. */
 void __fastcall lights_reset();
@@ -35,13 +38,15 @@ real __fastcall light_switch_get_fraction();
 /* Marks a light as met in the current visibility pass and tells whether this was the first time. */
 bool __fastcall light_mark_visited(long index);
 
-/* Tells whether a light is lit, has a size, is not faded out and has a color bright enough to draw. */
+/* A lit light needs radius and distance fade above 0.0001 and a squared RGB length above 0.05
+   for at least one of its two colors. */
 bool __fastcall light_is_bright_enough(long index);
 
 /* Finds the light whose scenario placement has the given name index, or NONE. */
 long __fastcall light_find_by_scenario_name(short name_index);
 
-/* Lists up to maximum lights of first person that follow the camera and may be seen in this view. */
+/* Returns the number of first-person lights listed, up to maximum. They must follow the camera and
+   be allowed in this view. NONE for player_index returns zero. Other indices all use the same search. */
 long __fastcall lights_collect_first_person(long player_index, long *indices, long maximum);
 
 /* Works out the distance fades of every lit light for the current camera. */
@@ -52,11 +57,13 @@ void __fastcall lights_update_distance_fades();
 void __fastcall light_shape_compute_extents(
 	s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition);
 
-/* Fills in the shape of a lit light for drawing, and tells whether it is enabled and covers anything. */
+/* Leaves shape untouched and returns false for disabled or unlit lights. With respect_engine,
+   the multiplayer engine can also suppress lights unless marked always enabled. Otherwise fills shape
+   and returns whether it has measurable extent. */
 bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape, bool respect_engine);
 
-/* Queues the lens flare of a light, at the marker that the light is attached to or at the light itself, and its
-   beam. */
+/* For a lit light allowed in this view, queues its flare at the first matching marker or at the
+   light itself when no marker is specified. Also submits its beam if defined. */
 void __stdcall light_submit_lens_flare(long light_index, long unused);
 
 /* Builds the projections of a light, each a camera of the visibility search: six for a sphere, one for each
@@ -79,18 +86,20 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
    reaches. */
 void __stdcall light_connect_to_map(long light_index);
 
-/* Creates the lights of the scenario. In games of types 4 and 5 also those that are made on request. */
+/* Creates lights with valid scenario placements. Values 4 and 5 of game_type force on-request lights.
+   A lens flare also allows creation even for an on-request placement. */
 void __fastcall lights_create_from_scenario(long game_type);
 
 /* Creates the pool of lights, the light globals and the partition of lights by cluster. */
 void __fastcall lights_pool_create();
 
 /* Takes the lights that effects put on an object out of the partition, connects them again, or both, and
-   returns their number. */
+   returns their number even when both switches are off. */
 long __stdcall lights_reconnect_on_object(long object_index, byte remove_from_partition, byte update);
 
 /* Creates the light of an attachment of an object and returns its index or NONE. The function name of the
-   object blends its colors, and color_index chooses one of the object's tint colors. */
+   object blends its colors, and color_index chooses one of the object's tint colors. Rejects a flare-only
+   light without a flare and a light restricted to other game types. */
 long __stdcall light_create_for_attachment(
 	long tag_index, long object_index, short attachment_index, long name, short color_index);
 
@@ -99,12 +108,10 @@ long __stdcall light_create_for_attachment(
 void __fastcall lights_advance_tick();
 
 /* Creates the light of an effect part, in the world or on a node of an object, and returns its index or
-   NONE. The position and axes are relative to the node when attached. The scale sets the initial blend
-   fraction. */
+   NONE. With object_index NONE the position and axes are in world space, otherwise relative to the node.
+   The scale sets the initial blend fraction. */
 long __fastcall light_create_for_effect(
 	long tag_index, long object_index, long node_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, real scale);
-
-extern s_record_pool *g_lights;
 
 #endif

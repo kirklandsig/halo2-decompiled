@@ -2715,7 +2715,7 @@ void assault_queue_site_ring(long base_index, point3f const *position)
 	s_mp_globals_tag *multiplayer_globals = (s_mp_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].data;
 	s_mp_globals_block *globals_block = multiplayer_globals->block;
 	s_ctf_constants *constants = globals_block->constants;
-	render_queue_add_surface(0, constants->lc4, NONE, k_site_ring_screen_size,
+	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,
 		(t_record_fill)render_queue_fill_surface_record, (dword)assault_draw_site_ring, assault_on_site_ring_draw, (void *)base_index, position);
 }
 

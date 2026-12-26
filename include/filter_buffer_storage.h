@@ -1,41 +1,57 @@
-/* The settings of the full screen passes that draw the screen transition. screen_transition_render fills them
-   in each frame and the passes in fullscreen_passes.cpp read them. */
+/* A screen transition blends the new picture with a blurred, zoomed copy of earlier frames. */
 
 #ifndef FILTER_BUFFER_STORAGE_H
 #define FILTER_BUFFER_STORAGE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "real_math_types.h"
 
-/* The passes draw nothing while neither blur nor distortion is enabled. The target indices are numbers of
-   render targets: the transition is drawn into the primary one, the alternate one takes the distortion and a
-   copy for the blur, and output_target_index is the one that the present pass draws to. zoom_strength scales
-   zoom_step_x and zoom_step_y; 0 means no zoom. progress goes from 0 to 1. */
+/* screen_transition_render sets up each pass. The primary target holds the transition, the alternate
+   holds distortion or a copy for the blur, and the output is the destination of the current pass.
+   The passes skip drawing when both blur and distortion are off. */
 struct s_filter_buffer_state
 {
-    byte is_blur_enabled;
-    byte is_distortion_enabled;
-    byte pad_02[2];
-    color3f color;
-    union
-    {
-        struct { real blend_red, blend_green, blend_blue; };
-        color3f blend;
-    };
-    real zoom_step_x;
-    real zoom_step_y;
-    real distortion_scale_x;
-    real distortion_scale_y;
-    real final_fade;
-    real initial_fade;
-    union { long primary_target_index; short primary_target; };
-    union { long alternate_target_index; short alternate_target; };
-    real zoom_strength;
-    byte field_40;
-    byte uses_warp_coordinates;
-    byte pad_42[2];
-    union { long output_target_index; short output_target; };
-    real progress;
+	byte is_blur_enabled;
+	byte is_distortion_enabled;
+	byte pad_02[2];
+	color3f color;
+	union
+	{
+		struct
+		{
+			real blend_red;
+			real blend_green;
+			real blend_blue;
+		};
+		color3f blend;
+	};
+	real zoom_step_x;
+	real zoom_step_y;
+	real distortion_scale_x;
+	real distortion_scale_y;
+	real final_fade;
+	real initial_fade;
+	union
+	{
+		long primary_target_index;
+		short primary_target;
+	};
+	union
+	{
+		long alternate_target_index;
+		short alternate_target;
+	};
+	real zoom_strength;  /* multiplies both zoom steps, 0 for no zoom */
+	byte is_blur_pass;  /* Set only for the last draw back into the primary target. */
+	byte uses_warp_coordinates;
+	byte pad_42[2];
+	union
+	{
+		long output_target_index;
+		short output_target;
+	};
+	real progress;  /* smoothed transition fraction from 0 to 1 */
 };
 
 CHECK_SIZE(s_filter_buffer_state, 0x4c);
@@ -57,25 +73,26 @@ CHECK_OFFSET(s_filter_buffer_state, primary_target_index, 0x34);
 CHECK_OFFSET(s_filter_buffer_state, alternate_target, 0x38);
 CHECK_OFFSET(s_filter_buffer_state, alternate_target_index, 0x38);
 CHECK_OFFSET(s_filter_buffer_state, zoom_strength, 0x3c);
-CHECK_OFFSET(s_filter_buffer_state, field_40, 0x40);
+CHECK_OFFSET(s_filter_buffer_state, is_blur_pass, 0x40);
 CHECK_OFFSET(s_filter_buffer_state, uses_warp_coordinates, 0x41);
 CHECK_OFFSET(s_filter_buffer_state, output_target, 0x44);
 CHECK_OFFSET(s_filter_buffer_state, output_target_index, 0x44);
 CHECK_OFFSET(s_filter_buffer_state, progress, 0x48);
 
+/* The renderer clears the whole buffer through data when it resets the screen filters. */
 struct s_filter_buffer_storage
 {
-    union
-    {
-        byte data[0x4c];
-        s_filter_buffer_state state;
-    };
+	union
+	{
+		byte data[sizeof(s_filter_buffer_state)];
+		s_filter_buffer_state state;
+	};
 };
 
-extern s_filter_buffer_storage g_filter_buffer_storage;
 CHECK_OFFSET(s_filter_buffer_storage, data, 0x0);
 CHECK_OFFSET(s_filter_buffer_storage, state, 0x0);
-
 CHECK_SIZE(s_filter_buffer_storage, 0x4c);
+
+extern s_filter_buffer_storage g_filter_buffer_storage;
 
 #endif

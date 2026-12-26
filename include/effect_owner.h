@@ -1,8 +1,11 @@
+/* Effects carry the player, object and team credited for what they cause, including a push from a blast. */
+
 #ifndef EFFECT_OWNER_H
 #define EFFECT_OWNER_H
 
 #include "layout_checks.h"
 
+/* The caller supplies this with the effect parameters. Each missing index or team is NONE. */
 struct s_effect_owner
 {
 	long player_index;

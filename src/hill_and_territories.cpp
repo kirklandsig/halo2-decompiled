@@ -1928,7 +1928,7 @@ void hill_queue_ring(s_hill_polygon *hill)
 	s_ctf_constants *constants = runtime->constants;
 
 	// The hill and the flag sites share the ring material in the multiplayer globals.
-	render_queue_add_surface(_render_queue_view, constants->lc4, NONE, k_hill_ring_screen_size,
+	render_queue_add_surface(_render_queue_view, constants->ring_material_index, NONE, k_hill_ring_screen_size,
 		(t_record_fill)render_queue_fill_surface_record, (dword)hill_on_ring_pass,
 		hill_on_ring_draw, (void *)NONE, (point3f *)&hill->center_x);
 }

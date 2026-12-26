@@ -1,5 +1,5 @@
-/* Devices, the objects that are switched on and off and moved (object types 7 to 9: machines, controls and
-   light fixtures), and the device groups that drive them. */
+/* Device groups drive the power and position of machines, controls and light fixtures.
+   Scripts can also animate each channel separately. */
 
 #ifndef DEVICES_H
 #define DEVICES_H
@@ -9,50 +9,56 @@
 union vector3f;
 struct s_device_type_definition;
 
-/* Sets the value of a group, within 0 to 1, and puts every device in it there at once. */
+extern s_device_type_definition g_object_type_device;
+
+/* Ignores NONE. Clamps the group value to [0, 1] and stops each member at that power or position. */
 void __fastcall device_group_snap_value(long group_index, real value);
 
-/* Plays an effect or a sound on a device, whichever kind the given tag is. */
+/* Plays an effect or sound on the device. Ignores NONE and other kinds of tags. */
 void __fastcall device_play_effect(long object_index, long tag_index);
 
-/* Returns true if the group accepts a new target between 0 and 1. A single-change group can do so once per
-   reset. Power changes play effects and position changes mark the device for synchronization. */
+/* Clamps the target to [0, 1]. Returns false for NONE, an unchanged target or a spent single-change group.
+   Power changes play effects and position changes mark the device for synchronization. */
 bool __stdcall device_group_request_value(long group_index, real value);
 
-/* Requests a new position from the position group. Returns true if the group changed. */
+/* Returns true if the position group accepts the target. Wakes the device even on refusal. Ignores NONE. */
 bool __fastcall device_request_position(long device_index, real value);
 
-/* Sets power at once and requests the same value from the power group. */
+/* Ignores NONE. Sets power directly, then asks the power group for the same value. Only the group clamps it. */
 void __fastcall device_switch_power(long device_index, real value);
 
 /* Puts every group and its devices back to the starting value and lets the group change again. */
 void __fastcall device_groups_reset(void);
 
-/* Marks a device and the devices attached to it as moved and wakes them. */
+/* Walks the object and its descendants, marking each device as moved and waking it with its parents. */
 void __stdcall device_mark_moved(long object_index);
 
-/* Sets whether a group may change only once, forgets earlier changes and wakes its devices. */
+/* Ignores NONE. Sets the one-change rule, forgets earlier changes and wakes the group's devices. */
 void __fastcall device_group_set_single_change(long group_index, bool single_change);
 
-/* Operation requires a power group target of 1, even if the device is still powering up. Device flag 2, a
+/* Operation requires a power group target of 1, even if the device is still powering up. An inoperable device, a
    missing position group or a position group that has used its one change prevents operation. */
 bool __fastcall device_can_be_operated(long device_index);
 
-/* Tells whether a control can be used by someone looking that way; some work from one side only. */
+/* Returns false only for a one-sided control whose facing marker points along the given direction
+   (positive dot product). */
 bool __fastcall control_is_usable_from_direction(long control_index, vector3f const *direction);
 
 /* Passes a unit's touch on to the device when it is a control. */
 void __fastcall device_touched_by_unit(long device_index, long unit_index);
 
-/* Puts a named animation on the power channel for a script to run, or goes back to the default one. */
+/* Returns true if the named power animation starts. Falls back to the default on failure.
+   Does nothing and returns false without a device and animation state. */
 bool __fastcall device_change_power_animation(long device_index, long name);
 
+/* On a scripted position channel, move to target clamped to [0, 1]. All times are in seconds.
+   The ramps fit inside duration, with ramp-up first. Start at rest unless keep_velocity is set. */
 void __fastcall device_position_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity);
+
+/* The same motion for scripted power, always starting at rest. */
 void __fastcall device_power_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time);
-
-extern s_device_type_definition g_object_type_device;
 
 #endif

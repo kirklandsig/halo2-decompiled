@@ -31226,3 +31226,10 @@ field	s_contrail_object_marker.unknown00	tag_index
 field	s_contrail_object_marker.unknown14	second_function_name
 field	s_shape_material.unknown00	material_index
 field	c_contact_shape_view.unknown04	size_flags_and_reference_count
+field	s_filter_buffer_state.field_40	is_blur_pass
+field	s_ctf_constants.lc4	ring_material_index
+field	s_decal_datum.unknown24	rgb_bytes
+field	s_effect_source.unknown00	collision_type
+field	s_effect_source.unknown00	hit_fraction
+field	s_effect_source.unknown14	start_location
+field	s_effect_source.unknown14	end_leaf_index

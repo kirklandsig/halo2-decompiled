@@ -1,5 +1,4 @@
-/* The multiplayer globals tag and the tags of the objects that the game engines create from it: the flag, the
-   bomb and the ball (src/ctf_assault.cpp, src/hill_and_territories.cpp and src/team_ball_scoring.cpp). */
+/* Multiplayer rules look up the flag, bomb, ball and the material for objective rings in the globals tag. */
 
 #ifndef ENGINE_OBJECT_DEFINITION_H
 #define ENGINE_OBJECT_DEFINITION_H
@@ -7,15 +6,23 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the constants of the game engines in the multiplayer globals tag */
+enum e_engine_object
+{
+	_engine_object_flag,
+	_engine_object_bomb,
+	_engine_object_held_item /* the ball */
+};
+
+/* Hills and assault sites use the same material for their rings. Flags and bombs use the pickup radius. */
 struct s_ctf_constants
 {
 	byte unknown00[0xc4];
-	long lc4;
+	long ring_material_index;
 	byte unknownc8[0xd8 - 0xc8];
-	real pickup_radius;
+	real pickup_radius;  /* world units */
 };
 
+/* The runtime block of the multiplayer globals tag, as the objective games read it. */
 struct s_mp_globals_block
 {
 	byte unknown00[4];
@@ -28,13 +35,13 @@ struct s_mp_globals_block
 	s_ctf_constants *constants;
 };
 
+/* The main globals tag names this multiplayer tag by index. */
 struct s_mp_globals_tag
 {
 	byte unknown00[0xc];
 	s_mp_globals_block *block;
 };
 
-/* the block of the multiplayer globals tag */
 static inline s_mp_globals_block *mp_globals_block()
 {
 	long index = g_globals_tag->index;
@@ -42,15 +49,8 @@ static inline s_mp_globals_block *mp_globals_block()
 	return ((s_mp_globals_tag *)g_tag_instances[index & 0xffff].bytes)->block;
 }
 
-enum e_engine_object
-{
-	_engine_object_flag,
-	_engine_object_bomb,
-	_engine_object_held_item /* the ball */
-};
-
-/* the tag index of one of the engines' objects (e_engine_object), NONE while no game engine is active */
-static inline long engine_object_definition(long object)
+/* Returns the objective tag index, or NONE for an unknown choice or no active engine. */
+static inline long engine_object_definition(long object_type)
 {
 	long definition_index = NONE;
 
@@ -58,7 +58,7 @@ static inline long engine_object_definition(long object)
 	{
 		s_mp_globals_block *block = mp_globals_block();
 
-		switch (object)
+		switch (object_type)
 		{
 		case _engine_object_flag:
 			definition_index = block->flag_definition_index;

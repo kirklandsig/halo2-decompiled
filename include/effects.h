@@ -1,5 +1,5 @@
-/* The effects, their tag, their locations and the particle systems they start (src/effect_instances.cpp and
-   src/particle_simulation_and_rendering.cpp). */
+/* An effect plays a sequence of events at named markers. Events can push an object, create parts
+   such as lights and decals, draw beams and start particle systems that outlive the event. */
 
 #ifndef EFFECTS_H
 #define EFFECTS_H
@@ -15,27 +15,8 @@
 #include "particle_locations.h"
 #include "particle_records.h"
 
-/* The color of an effect or a particle system where nothing gives it another. It does not change the color of what it is
-   multiplied with. */
+/* Neutral packed color for effects and particle systems. */
 #define k_default_effect_color 0xff808080
-
-/* a marker an effect is placed at: a point, a direction and the marker's
-   name (a string id) */
-struct s_effect_marker
-{
-	point3f position;
-	vector3f forward;
-	dword name;
-};
-
-/* The source supplies the collision position and cluster index for the distance and visibility tests. */
-struct s_effect_source
-{
-	byte unknown00[8];
-	point3f position;
-	byte unknown14[0xc];
-	short cluster_index;
-};
 
 /* s_effect_parameters.flags */
 enum
@@ -47,10 +28,116 @@ enum
 	k_force_effect_creation = 1 << _effect_forces_creation_bit
 };
 
-/* What a new effect is made from (0x60 bytes). attached lets it follow the object, uses_object_functions
-   takes its scales and color from the object's functions. The forces_creation
-   flag skips the range test and permits deterministic tags. The colors_set flag means that color_a and
-   color_b hold the effect's colors. */
+/* The flags of a particle system's definition that are read as bytes */
+enum
+{
+	k_particle_system_stops_on_first_expiry_low_flag = 1,
+	_particle_system_is_disabled_bit = 3,
+	k_particle_system_recycles_while_visible_high_flag = 1,
+};
+
+/* Water test for a part or a particle system. */
+enum e_effect_placement
+{
+	_effect_placement_anywhere = 0,
+	_effect_placement_above_water = 1,
+	_effect_placement_under_water = 2,
+	_effect_placement_nowhere = 3,
+};
+
+/* A long-dead biped can use a different set of parts and particle systems. */
+enum e_effect_biped_mode
+{
+	_effect_on_any_biped = 0,
+	_effect_not_on_dead_biped = 1,
+	_effect_only_on_dead_biped = 2,
+};
+
+/* Modes 0 and 2 both skip first-person weapon nodes. With one local user, modes 1 and 2
+   also test whether that user is looking through the weapon's first-person view. */
+enum e_effect_location_mode
+{
+	_effect_location_third_person = 0,
+	_effect_location_first_person = 1,  /* first-person weapon nodes only */
+	_effect_location_third_person_only = 2,  /* skip in first-person view for a single user */
+	_effect_location_any = 3,
+};
+
+/* The same bits select what scale_a and scale_b multiply in a part. */
+enum
+{
+	_effect_scales_velocity_lower_bit = 0,
+	_effect_scales_velocity_range_bit = 1,  /* the width of the range */
+	_effect_scales_cone_angle_bit = 2,
+	_effect_scales_spin_lower_bit = 3,
+	_effect_scales_spin_range_bit = 4,
+	_effect_scales_part_bit = 5,
+
+	k_effect_scales_cone_angle_flag = 1 << _effect_scales_cone_angle_bit,
+	k_effect_scales_part_flag = 1 << _effect_scales_part_bit,
+};
+
+enum
+{
+	k_effect_location_limit = 32,  /* marker names in the tag */
+	k_effect_event_slot_limit = 16,  /* particle systems of an effect */
+	k_effect_markers_per_location_limit = 16,
+	k_particle_system_random_count = 2,  /* system random inputs 0 and 1 */
+};
+
+/* s_effect_datum.flags */
+enum
+{
+	_effect_is_hidden_bit = 3,
+
+	k_effect_event_is_active_flag = 1,
+	k_effect_is_stopped_flag = 4,
+	k_effect_is_hidden_flag = 1 << _effect_is_hidden_bit,
+	k_effect_finishes_on_resume_flag = 0x10,
+};
+
+/* s_effect_location_datum.node_index */
+enum
+{
+	k_effect_node_is_first_person_flag = 0x8000,
+	k_effect_node_index_mask = 0x7fff,
+};
+
+/* The flags of a particle system that are set together */
+enum
+{
+	k_particle_system_emitting_flag = 1,
+	k_particle_system_simulating_flag = 8,
+	k_particle_system_current_emission_flag = 0x100,
+	_particle_system_in_sky_bit = 10,
+};
+
+/* A caller-supplied marker takes precedence over an object marker of the same name. */
+struct s_effect_marker
+{
+	point3f position;
+	vector3f forward;
+	dword name;  /* string ID, _string_id_any for the fallback */
+};
+
+/* Projectile impacts pass the start of s_collision_test_result here. The range test uses the hit
+   point and end cluster. A decal placed by the effect can use the rest of the collision result. */
+struct s_effect_source
+{
+	long collision_type;  /* e_collision_hit */
+	real hit_fraction;  /* fraction along the trace */
+	point3f position;
+	s_location start_location;
+	long end_leaf_index;
+	short cluster_index;  /* end cluster, NONE bypasses the range test */
+};
+CHECK_OFFSET(s_effect_source, position, 0x8);
+CHECK_OFFSET(s_effect_source, end_leaf_index, 0x1c);
+CHECK_OFFSET(s_effect_source, cluster_index, 0x20);
+
+/* The caller supplies an effect tag and its starting conditions. An attached effect follows its object.
+   Object functions can drive the scales and tint. Forced creation skips the range test and permits
+   deterministic tags, but still needs an event and space in the pool. */
 struct s_effect_parameters
 {
 	union
@@ -61,18 +148,18 @@ struct s_effect_parameters
 			dword attached : 1;
 			dword uses_object_functions : 1;
 			dword forces_creation : 1;
-			dword colors_set : 1;
+			dword colors_set : 1;  /* The caller supplied color_a and color_b. */
 			dword : 28;
 		};
 	};
 	long tag_index;
-	long object_index;
+	long object_index;  /* NONE for a free effect */
 	s_effect_owner owner;
-	short node_index;
+	short node_index;  /* NONE selects node zero for markers supplied on an object. */
 	s_effect_marker *markers;
 	long marker_count;
 	vector3f velocity;
-	long marker_name;
+	long marker_name;  /* replaces _marker_effect_given_at_start in the tag */
 	long scale_a_function;
 	long scale_b_function;
 	short tint_color_index;
@@ -80,59 +167,24 @@ struct s_effect_parameters
 	real scale_b;
 	point3f const *tint_color;
 	vector3f const *direction;
-	long const *spawn_extents;
+	long const *spawn_extents;  /* optional bits of two reals, half-width then half-height */
 	dword color_a;
 	dword color_b;
-	s_effect_source *source;
+	s_effect_source *source;  /* optional collision for the initial update */
 };
 
-/* The flags of a particle system's definition that are read as bytes */
-enum
-{
-	k_particle_system_stops_on_first_expiry_low_flag = 1,
-	_particle_system_is_disabled_bit = 3,
-	k_particle_system_recycles_while_visible_high_flag = 1,
-};
-
-/* Where in the level something of an effect may appear: create_in and placement */
-enum e_effect_placement
-{
-	_effect_placement_anywhere = 0,
-	_effect_placement_above_water = 1,
-	_effect_placement_under_water = 2,
-	_effect_placement_nowhere = 3,
-};
-
-/* What a part of an effect asks of a biped that the effect is on: create_in_mode. An effect on a biped that is long dead
-   can use a set of parts of its own. */
-enum e_effect_biped_mode
-{
-	_effect_on_any_biped = 0,
-	_effect_not_on_dead_biped = 1,
-	_effect_only_on_dead_biped = 2,
-};
-
-/* Which locations of an effect a particle system uses */
-enum e_effect_location_mode
-{
-	_effect_location_third_person = 0,
-	_effect_location_first_person = 1,  /* the nodes of the first person weapon; a single player must look through it */
-	_effect_location_third_person_only = 2,  /* and a single player must not look through the first person view */
-	_effect_location_any = 3,
-};
-
-/* A particle system in the tag of an effect, a particle or a breakable surface. With coordinate_system 0 its
-   particles stay in the world, otherwise they move with the effect. The particles are seen between the near and the far distance. They fade in over the range after the near one
-   and out over the range before the far one, and a scale is one over its range. */
+/* An effect event, particle or breakable surface can own a particle system definition.
+   Particles fade in after near_distance and out before far_distance, in world units.
+   Each fade scale is the reciprocal of its range. */
 struct s_effect_particle_system_definition
 {
 	byte unknown00[4];
 	long tag_index;
-	long location_index;
-	short coordinate_system;
-	short placement;
-	short create_in_mode;
-	word location_mode;
+	long location_index;  /* index into the marker names, NONE skips creation on an effect */
+	short coordinate_system;  /* 0 keeps particles in world space, other values follow the emitter */
+	short placement;  /* e_effect_placement */
+	short create_in_mode;  /* e_effect_biped_mode */
+	word location_mode;  /* e_effect_location_mode */
 	short sort_depth_bias;  /* the particles are sorted as if they were this much farther away, in units of 0.05 */
 	union
 	{
@@ -140,13 +192,13 @@ struct s_effect_particle_system_definition
 		{
 			word stops_on_first_expiry : 1;
 			word persists_offscreen : 1;
-			word recycles_particles : 1;  /* a particle starts over at the end of its life, and none are added */
+			word recycles_particles : 1;  /* Restart expired particles without adding new ones. */
 			word is_disabled : 1;  /* never created */
 			word inherits_velocity : 1;
 			word is_hidden : 1;
 			word draws_when_zoomed : 1;
-			word spreads_births : 1;  /* new particles are spread over the step and along the way that the emitter moved */
-			word recycles_while_visible : 1;  /* as recycles_particles, unless the distance has faded the location out */
+			word spreads_births : 1;  /* Spread births over the step and along the emitter path. */
+			word recycles_while_visible : 1;  /* Recycle until distance fades the location out. */
 			word ignores_cluster_visibility : 1;
 			word : 6;
 		};
@@ -165,31 +217,18 @@ struct s_effect_particle_system_definition
 	long emitter_count;
 	s_particle_emitter_definition *emitters;
 
+	/* Advances the emitters at one location by dt seconds and updates the bounds of their particles. */
 	void particle_location_update_particles(
 		struct s_particle_system_datum *system, real dt, s_particle_location_datum *location);
 };
 
-/* What the scales of an effect multiply in a part: the bits of a_scales for scale_a and of b_scales for scale_b */
-enum
-{
-	_effect_scales_velocity_lower_bit = 0,
-	_effect_scales_velocity_range_bit = 1,  /* the width of the range */
-	_effect_scales_cone_angle_bit = 2,
-	_effect_scales_spin_lower_bit = 3,
-	_effect_scales_spin_range_bit = 4,
-	_effect_scales_part_bit = 5,
-
-	k_effect_scales_cone_angle_flag = 1 << _effect_scales_cone_angle_bit,
-	k_effect_scales_part_flag = 1 << _effect_scales_part_bit,
-};
-
-/* A part of an effect event: most kinds are created once, when the event becomes active. create_in is an
-   e_effect_placement and create_in_mode an e_effect_biped_mode. */
+/* An event creates most parts once, at each matching third-person marker. The renderer submits
+   flares and beams each frame while the event is active. */
 struct s_effect_part
 {
-	short create_in;
-	short create_in_mode;
-	short location;
+	short create_in;  /* e_effect_placement */
+	short create_in_mode;  /* e_effect_biped_mode */
+	short location;  /* marker name index, NONE skips the part */
 	word faces_down : 1;
 	word seeks_free_space : 1;
 	word is_detached : 1;
@@ -199,34 +238,37 @@ struct s_effect_part
 	dword base_group_tag;
 	dword group_tag;
 	long tag_index;
-	real velocity_lower;
+	real velocity_lower;  /* launch speed limits for a swarm or object */
 	real velocity_upper;
-	real velocity_cone_angle;
-	real angular_velocity_lower;
+	real velocity_cone_angle;  /* radians */
+	real angular_velocity_lower;  /* spin limits for an object launched about a random axis */
 	real angular_velocity_upper;
+	/* World units for a free-space test. For a decal a random value from this range multiplies
+	   the tag radius, with zero treated as one. */
 	real radius_lower;
 	real radius_upper;
-	dword a_scales;
+	dword a_scales;  /* _effect_scales_* bits for scale_a and scale_b */
 	dword b_scales;
 };
 
-/* an acceleration an effect event applies to its object (0x14 bytes) */
+/* An event pushes its object at each matching third-person marker. The impulse direction
+   lies between the inner and outer cone angles in radians. */
 struct s_effect_acceleration
 {
-	short create_in;
-	short create_in_mode;
-	short location;
+	short create_in;  /* e_effect_placement */
+	short create_in_mode;  /* e_effect_biped_mode */
+	short location;  /* marker name index, NONE skips the impulse */
 	byte unknown06[2];
-	real acceleration;
+	real acceleration;  /* multiplied by the object definition's acceleration scale */
 	real inner_cone_angle;
 	real outer_cone_angle;
 };
 
-/* an event of an effect; it waits for the delay and then runs for the duration, both random and in seconds */
+/* One step in an effect tag. Delay and duration are drawn from their ranges in seconds. */
 struct s_effect_event
 {
 	byte unknown00[4];
-	real skip_chance;
+	real skip_chance;  /* probability of skipping this event when advancing from the previous one */
 	real delay_lower;
 	real delay_upper;
 	real duration_lower;
@@ -255,16 +297,16 @@ struct s_effect_definition
 	dword takes_light_color_second : 1;
 	dword has_liquid_parts : 1;
 	dword : 26;
-	short restart_event_index;
+	short restart_event_index;  /* sustained and function-driven effects loop here, or at event 0 for NONE */
 	short location_flags_low;
-	real danger_radius;
+	real danger_radius;  /* world units, 0 disables the checkpoint test */
 	long location_count;
 	dword *locations;
 	long event_count;
 	s_effect_event *events;
 	byte unknown1c[4];
-	long looping_sound_tag_index;
-	short looping_sound_location;
+	long looping_sound_tag_index;  /* NONE for silence */
+	short looping_sound_location;  /* marker name index */
 	short location_flags_high;
 	/* With both limits set, the nearest local camera must be within distance_upper. At or beyond
 	   distance_lower the source cluster must also be visible. Forced creation, cutscenes and sources
@@ -273,34 +315,15 @@ struct s_effect_definition
 	real distance_upper;
 };
 
-enum
-{
-	k_effect_location_limit = 32,  /* marker names in the tag */
-	k_effect_event_slot_limit = 16,  /* particle systems of an effect */
-	k_effect_markers_per_location_limit = 16,
-};
-
-/* a particle system of an effect and the address of the definition it was made from */
+/* An effect finds an existing particle system by its definition address. A free slot holds 0 and NONE. */
 struct s_effect_event_slot
 {
 	long source_block;
 	long particle_system_index;
 };
 
-/* s_effect_datum.flags */
-enum
-{
-	_effect_is_hidden_bit = 3,
-
-	k_effect_event_is_active_flag = 1,
-	k_effect_is_stopped_flag = 4,
-	k_effect_is_hidden_flag = 1 << _effect_is_hidden_bit,
-	k_effect_finishes_on_resume_flag = 0x10,
-};
-
-/* The effects (g_effects, 0x190 bytes each). event_delay is the length of the
-   current event's delay and, once is_event_active is set, that of its duration. location_indices holds the
-   first location for each marker name of the tag. */
+/* One live effect in g_effects. Its timer measures the delay first and the duration once the
+   event is active. Its marker lists and particle systems can survive a change of event. */
 struct s_effect_datum
 {
 	short salt;
@@ -318,15 +341,15 @@ struct s_effect_datum
 			word uses_dead_biped_parts : 1;
 			word is_finishing : 1;
 			word is_attached : 1;
-			word has_no_owner : 1;
-			word is_sustained : 1;
+			word has_no_owner : 1;  /* Creation clears all flags after setting this bit. */
+			word is_sustained : 1;  /* renewed for one update at a time */
 			word suppresses_object_parts : 1;
 			word : 5;
 		};
 	};
 	long tag_index;
-	long looping_sound_index;
-	long marker_name;
+	long looping_sound_index;  /* NONE while no loop is playing */
+	long marker_name;  /* replaces _marker_effect_given_at_start in the tag */
 	long scale_a_function;
 	long scale_b_function;
 	short tint_color_index;
@@ -344,32 +367,25 @@ struct s_effect_datum
 			long direction_k_bits;
 		};
 	};
-	long object_index;
+	long object_index;  /* NONE for a free effect */
 	s_effect_owner owner;
-	long weapon_view_index;
+	long weapon_view_index;  /* local user, NONE without a first-person weapon view */
 	short event_index;
-	short previous_event_index;
-	real event_elapsed_time;
-	real event_delay;
-	real unknown68;
+	short previous_event_index;  /* NONE at creation */
+	real event_elapsed_time;  /* seconds into the delay or duration */
+	real event_delay;  /* total seconds in that phase */
+	real unknown68;  /* Set to -1 when the event becomes active. */
 	real scale_a;
 	real scale_b;
 	real spawn_half_width;
 	real spawn_half_height;
-	long location_indices[k_effect_location_limit];
-	long first_particle_system_index;
+	long location_indices[k_effect_location_limit];  /* head for each marker name, NONE for an empty list */
+	long first_particle_system_index;  /* NONE when there are no systems */
 	long last_particle_system_index;
 	dword color_a;
 	dword color_b;
 	byte unknown10c[4];
 	s_effect_event_slot event_slots[k_effect_event_slot_limit];
-};
-
-/* s_effect_location_datum.node_index */
-enum
-{
-	k_effect_node_is_first_person_flag = 0x8000,
-	k_effect_node_index_mask = 0x7fff,
 };
 
 /* The effect locations (g_effect_locations, 0x3c bytes each), in a list for each marker name of an effect.
@@ -383,22 +399,14 @@ struct s_effect_location_datum
 	transform4x3f matrix;
 };
 
-/* The flags of a particle system that are set together */
-enum
-{
-	k_particle_system_emitting_flag = 1,
-	k_particle_system_simulating_flag = 8,
-	k_particle_system_current_emission_flag = 0x100,
-	_particle_system_in_sky_bit = 10,
-};
-
-/* A particle system of g_particle_system_pool. A normalized_age of 1 marks one lifetime. */
+/* A live system in g_particle_system_pool owns a list of emitter locations and a list of child
+   systems attached to its particles. NONE marks the ends of both lists. */
 struct s_particle_system_datum
 {
 	short salt;
 	short unknown02;
-	real normalized_age;
-	real inverse_lifetime;
+	real normalized_age;  /* 1 marks one lifetime */
+	real inverse_lifetime;  /* reciprocal seconds */
 	union
 	{
 		word flags;
@@ -418,27 +426,82 @@ struct s_particle_system_datum
 			word : 5;
 		};
 	};
-	word definition_index;
-	long tag_index;
-	long event_index;
-	long effect_index;
+	word definition_index;  /* system within the source event, particle or breakable surface */
+	long tag_index;  /* tag containing the definition */
+	long event_index;  /* used for effect tags */
+	long effect_index;  /* NONE for an independent system */
 	s_location location;
-	long source_location_index;
-	real random[2];
+	long source_location_index;  /* marker name index in the source */
+	real random[k_particle_system_random_count];  /* shader inputs in [0, 1], chosen at creation */
 	long location_index;
 	long last_location_index;
 	long next_index;
 	long previous_index;
 	long first_child_index;
 	long last_child_index;
-	s_particle_system_datum *parent;
+	s_particle_system_datum *parent;  /* null for a root system */
 	long parent_particle_index;
 	dword color;
 
+	/* Copies the map location to this system and all its descendants. */
 	void set_location(s_location const *location);
+
+	/* Returns the original system definition, or null for an unsupported source tag. */
 	struct s_effect_particle_system_definition *particle_system_lookup_source_block();
+
+	/* Both flags multiply the packed colors. Multiplied alone uses color_a, tinted alone uses
+	   half of color_b and neither leaves the system color unchanged. */
 	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
 };
+
+/* For one step of effect_emit_particle_system, elapsed_seconds gives the time since the event began at the start
+   of the step and step_seconds gives the step length, both in seconds. location_index selects the next particle
+   location to use. */
+struct s_particle_system_spawn
+{
+	real elapsed_seconds;
+	real step_seconds;
+	long location_index;
+};
+
+/* The sprite and model tag interfaces share these queries. Each group has one interface object.
+   Initializing it for a new tag replaces the previous selection. The names locate child systems
+   on a particle. An effect index of NONE means no effect for that impact, death or birth. */
+class c_particle_tag_interface
+{
+public:
+	virtual dword impact_effect_group() { return 0; }
+	virtual long impact_effect_index() { return 0; }
+	virtual dword death_effect_group() { return 0; }
+	virtual long death_effect_index() { return 0; }
+	virtual dword birth_effect_group() { return 0; }
+	virtual long birth_effect_index() { return 0; }
+	virtual long particle_system_count() { return 0; }
+	virtual struct s_effect_particle_system_definition *particle_system_at(word index) { return 0; }
+	virtual long name_count() { return 0; }
+	virtual long const *names() { return 0; }
+	virtual long const *shader_reference() { return 0; }
+	virtual void render(s_particle_system_datum *particle_system, s_particle_location_datum *particle_location,
+		long stage, long pass) {}
+	/* Selects the first response variant of the material hit by the particle. */
+	virtual bool uses_first_material_variant() { return false; }
+	virtual bool dies_at_rest() { return false; }
+	virtual bool dies_on_surface() { return false; }
+	/* Particle motion tests this flag for a fog plane hit. */
+	virtual bool dies_on_object() { return false; }
+	/* Reads flag12 of the particle or particle model tag. */
+	virtual bool v16() { return false; }
+	virtual bool multiplied() { return false; }
+	virtual bool tinted() { return false; }
+	virtual real maximum_size() { return 0.0f; }
+	virtual void initialize(long tag_index) {}
+};
+
+class c_particle_interface;
+class c_particle_model_interface;
+
+extern c_particle_interface g_particle_tag_interface;
+extern c_particle_model_interface g_particle_model_tag_interface;
 
 extern s_record_pool *g_effects;
 extern s_record_pool *g_effect_locations;
@@ -447,15 +510,16 @@ extern s_record_pool *g_particle_pool;
 extern s_record_pool *g_particle_emitter_pool;
 extern s_record_pool *g_particle_location_pool;
 
-// The low 16 bits select a record of the given type in the pool.
+/* The low 16 bits select a record of the given type in the pool. */
 #define DATUM(array, type, index) ((type *)((array)->data) + ((index) & 0xffff))
 
 /* The low 16 bits select the tag whose definition is read as type. */
 #define TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
-// Read the group word at the start of the tag entry.
+
+/* Read the group word at the start of the tag entry. */
 #define TAG_GROUP(index) (*(dword *)&g_tag_instances[(short)(index)])
 
-/* the datum of an index, or null if it is gone; the high 16 bits of the index must equal its salt */
+/* Returns the live record if the high 16 bits match its salt, or null for NONE or a stale index. */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
@@ -475,7 +539,7 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 	return result;
 }
 
-/* record_pool_activate, inline to match the original's code */
+/* Marks the pool valid and releases all records. Kept inline to match the original's code. */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
 	data->valid = true;
@@ -499,44 +563,8 @@ static inline void particle_pools_invalidate(void)
 	g_particle_system_pool->valid = false;
 }
 
-/* What a particle tag answers about itself. There is one object for the particles ('prt3') and one for the
-   particle models ('PRTM'); particle_get_tag_interface picks one by the group of a tag and points it at that
-   tag. The effects are those that a particle starts: the group and the index of a tag, or NONE. The particle systems
-   are those that go along with each particle, and the names tell where each of them is on it. */
-class c_particle_tag_interface
-{
-public:
-	virtual dword impact_effect_group() { return 0; }
-	virtual long impact_effect_index() { return 0; }
-	virtual dword death_effect_group() { return 0; }
-	virtual long death_effect_index() { return 0; }
-	virtual dword birth_effect_group() { return 0; }
-	virtual long birth_effect_index() { return 0; }
-	virtual long particle_system_count() { return 0; }
-	virtual struct s_effect_particle_system_definition *particle_system_at(word index) { return 0; }
-	virtual long name_count() { return 0; }
-	virtual long const *names() { return 0; }
-	virtual long const *shader_reference() { return 0; }
-	virtual void render(s_particle_system_datum *system, s_particle_location_datum *location, long stage, long pass) {}
-	virtual bool uses_first_material_variant() { return false; }  /* of the response of the material that it hits */
-	virtual bool dies_at_rest() { return false; }
-	virtual bool dies_on_surface() { return false; }
-	virtual bool dies_on_object() { return false; }
-	virtual bool v16() { return false; }
-	virtual bool multiplied() { return false; }
-	virtual bool tinted() { return false; }
-	virtual real maximum_size() { return 0.0f; }
-	virtual void initialize(long tag_index) {}
-};
-
-class c_particle_interface;
-class c_particle_model_interface;
-
-extern c_particle_interface g_particle_tag_interface;
-extern c_particle_model_interface g_particle_model_tag_interface;
-
-/* the interface object for a tag's group, pointed at the tag, or null for other groups;
-   particle_get_tag_interface (biped_airborne.cpp) is the same out of line */
+/* Selects the shared sprite or model interface and points it at this tag. Returns null for other groups.
+   particle_get_tag_interface makes the same choice out of line. */
 inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 {
 	c_particle_tag_interface *result = 0;
@@ -555,31 +583,40 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 	return result;
 }
 
-/* For one step of effect_emit_particle_system, elapsed_seconds gives the time since the event began at the start
-   of the step and step_seconds gives the step length, both in seconds. location_index selects the next particle
-   location to use. */
-struct s_particle_system_spawn
-{
-	real elapsed_seconds;
-	real step_seconds;
-	long location_index;
-};
-
-/* particles (src/particle_simulation_and_rendering.cpp) */
+/* Allocates the system, location, emitter and particle pools in game state memory. */
 void particle_allocate_pools(void);
+
+/* When the structure changes, use each system's first location to find its new leaf and cluster. */
 void particle_systems_update_locations(void);
+
+/* Releases the system, its locations and all descendants. Clears its slot on the owning effect. */
 void __stdcall particle_system_destroy_tree(long particle_system_index);
+
+/* Remove from or append to the list whose first and last indices the caller supplies. */
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
-long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index);
-void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool for_first_person);
 
-/* effects (src/effect_instances.cpp) */
+/* Returns a new emitting system or NONE for a disabled definition, missing particle tag or emitters,
+   a full effect table or exhausted pool. An effect records the system by its definition address. */
+long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index,
+	long tag_index, short definition_index, long event_index);
+
+/* Emits at the next location and advances spawn. NONE requests a new location. If allocation fails,
+   no particles are emitted. A first-person matrix is relative to the view. */
+void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn,
+	transform4x3f const *matrix, bool for_first_person);
+
+/* Immediately detaches and deletes a live effect, including its locations and particle systems. */
 void effect_release(long effect_index);
-/* Starts an effect on an object with the supplied tint and direction. */
-long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction);
-/* the same with the object first */
-inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *tint_color, vector3f const *direction)
+
+/* Attaches an effect at the object's world position. Owner, tint and direction are optional.
+   Returns the new index or NONE if creation or the first update leaves no effect. */
+long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index,
+	real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction);
+
+/* The same call with the object first. */
+inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a,
+	long tag_index, real scale_b, point3f const *tint_color, vector3f const *direction)
 {
 	return effect_start_at_object_position(tag_index, owner, object_index, scale_a, scale_b, tint_color, direction);
 }

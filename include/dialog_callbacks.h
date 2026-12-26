@@ -1,6 +1,5 @@
-/* Choice dialogs can send the player to the dashboard, the main menu or the sign-in screen for up to
-   four players. Each choice callback receives the controller index. Dashboard launches never return.
-   The other callbacks return true to close the dialog. */
+/* Dialog choices can leave a game, sign players out, reopen sign-in or launch the dashboard.
+   These callbacks ignore the controller index. Those that return close the dialog. */
 
 #ifndef DIALOG_CALLBACKS_H
 #define DIALOG_CALLBACKS_H
@@ -18,17 +17,30 @@ enum e_dashboard_page
 	_dashboard_page_online_menu
 };
 
+/* Request the main menu without signing out. */
 bool __stdcall dialog_callback_return_to_main_menu(long controller);
-bool __stdcall dialog_callback_dashboard_network_configuration(long controller);
+
+/* Yield, then sign out through the window manager and request the main menu. */
 bool __stdcall dialog_callback_leave_sessions(long controller);
-bool __stdcall dialog_callback_dashboard_online_menu(long controller);
+
+/* Sign out through the window manager without yielding first. */
 void dialog_callback_leave_sessions_to_main_menu();
+
+/* Sign out every player slot and request the main menu. */
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller);
+
+/* End online logon. Open sign-in for the signed-in controllers, or the initial screen if no slot is active. */
+bool __stdcall dialog_callback_split_screen_sign_in(long controller);
+bool __stdcall dialog_callback_system_link_sign_in(long controller);
+
+/* Launch the selected dashboard page. */
+bool __stdcall dialog_callback_dashboard_network_configuration(long controller);
+bool __stdcall dialog_callback_dashboard_online_menu(long controller);
 bool __stdcall dialog_callback_dashboard_memory(long controller);
+
+/* Tell the memory page how many blocks the profile, variant or minimum save space requires. */
 bool __stdcall dialog_callback_dashboard_memory_for_profile(long controller);
 bool __stdcall dialog_callback_dashboard_memory_for_game_variant(long controller);
 bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long controller);
-bool __stdcall dialog_callback_split_screen_sign_in(long controller);
-bool __stdcall dialog_callback_system_link_sign_in(long controller);
 
 #endif
