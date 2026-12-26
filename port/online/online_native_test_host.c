@@ -1,19 +1,14 @@
 /* port: the host side of the native networking test
    (online_native_test.cpp): what the test needs and the game never does
-   itself, on the host's sockets. It finds free loopback ports, plays the
-   far end of a TCP connection (listen, accept, echo, close), since the
-   game only ever connects out, and sends a datagram that is not the
-   port's, or comes from another loopback address. It also sets the
-   port's settings in the environment and starts
-   and waits for the second process the peer checks need, and makes and
-   compares the sound headset's files. Host code, built like
-   online_host.c.
+   itself. Here is what every host shares: a base whose ports are free, the
+   check of the voice decoder, and the sound headset's files, made and
+   compared. Host code, built like online_host.c.
 
-   Each kind of host has a part of its own: online_native_test_host_posix.h,
-   and online_native_test_host_windows.h, where the socket library is loaded
-   at run time (the name rule of online_host_windows.c holds for a test too)
-   and the second process is this program started again, since that host
-   cannot split a process in two. What is here is shared. */
+   What differs is in online_native_test_host_posix.h and
+   online_native_test_host_windows.h: free ports, the far end of a TCP
+   connection (the game only ever connects out), datagrams that are not the
+   port's or come from another loopback address, the settings in the
+   environment, and the second process that the checks of a peer need. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -44,19 +39,29 @@ int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port);
 #include "online_native_test_host_posix.h"
 #endif
 
-/* a port base under which the game's ports 1000 and 1002 (the port's QoS
-   port) are both free; 0 when found */
+/* a port base under which the game's ports, 1000 to 1006, are all free, and
+   none of them one of the last base's: a check that takes two gives each to
+   a copy of its own. 0 when found */
+#define PORT_TEST_PORTS 7
+
 int PORT_TEST_CALL port_test_free_base(unsigned int *base)
 {
+	static unsigned int last;
 	int tries;
 	for (tries = 0; tries < 100; tries++)
 	{
 		unsigned short port = 0;
+		unsigned int found, i;
 		if (port_test_free_udp_port(&port) || port <= 1000)
 			continue;
-		if (port_test_udp_free(port) && port_test_udp_free(port + 2u))
+		found = port - 1000u;
+		if (found < last + PORT_TEST_PORTS && last < found + PORT_TEST_PORTS)
+			continue;
+		for (i = 0; i < PORT_TEST_PORTS && port_test_udp_free(port + i); i++)
+			;
+		if (i == PORT_TEST_PORTS)
 		{
-			*base = port - 1000u;
+			*base = last = found;
 			return 0;
 		}
 	}
@@ -191,6 +196,8 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	return fclose(file) ? -1 : 0;
 }
 
+/* the samples of a sound file after its first skip bytes, at most room of
+   them: how many, or -1 without the file */
 static int port_test_sound(const char *name, int skip, short *samples, int room)
 {
 	FILE *file = fopen(name, "rb");
@@ -293,7 +300,7 @@ int PORT_TEST_CALL port_test_sound_size(const char *name, int skip, int *soundin
 	return count;
 }
 
-/* a name for a file of the test's, in the folder it runs in */
+/* deletes a file of the test's, in the folder it runs in */
 void PORT_TEST_CALL port_test_remove(const char *name)
 {
 	remove(name);
@@ -313,6 +320,8 @@ void PORT_TEST_CALL port_test_remove(const char *name)
 #include "../runtime/host_faults.h"
 #endif
 
+/* the game's unsigned long: 4 bytes on every host, where a 64-bit ARM
+   host's own has 8 */
 #ifdef __aarch64__
 typedef unsigned int port_test_size;
 #else

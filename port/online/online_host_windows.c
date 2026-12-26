@@ -1,24 +1,20 @@
-/* port: the host's part of the native networking for a Windows host
+/* port: the host side of the native networking on Windows
    (online_host_system.h; online_host.c has the part that every host shares,
-   online_host_posix.c is this file's twin): the game's socket calls on the
-   system's socket library, its error numbers, the host's interfaces and its
-   random source.
+   and online_host_posix.c is this file's twin): the game's socket calls on
+   the system's socket library, its error numbers, the network cards and the
+   random source. Host code. Built only with PORT_ONLINE_NATIVE, and empty on
+   every other host.
 
-   Names. The game's objects define five socket calls with C linkage that
-   the system's socket library exports too (the sockets' start-up,
-   clean-up and last error, a socket's close and its control call;
-   online_host.h and README.md, "On Windows"). A file that imported one of
-   them would bring the system's function into the link beside the port's.
-   So this file imports nothing of that library: it loads the library at
-   run time and finds every call by its name (dlopen and dlsym, which the
-   runtime's host layer gives over the system's loader), and calls through
-   pointers. The library is started once, at the first call, and stays.
+   The file imports nothing of the socket library (online_host.h says why).
+   It loads the library at the first call, finds every call by its name and
+   calls through pointers (dlopen and dlsym are the runtime's host layer's,
+   over the system's loader). The library is started once and stays.
 
-   Everything is declared here from the host's documented calls. No
-   Windows header is used (they would clash with the platform layer's
-   console types): only the compiler's own and the runtime's stand-in
-   headers (port/runtime/windows), which give C's library, POSIX's threads
-   and clock, and one value for each thread.
+   No Windows header is used, since they would clash with the platform
+   layer's console types. What the file calls is declared here, from the
+   system's documented calls. The headers it includes are the compiler's own
+   and the runtime's stand-ins (port/runtime/windows): C's library, POSIX's
+   threads and clock, and one value for each thread.
 
    Where Windows's sockets differ from a POSIX host's, and what is done:
    - a socket cannot be asked whether it waits, so the answer is kept here
@@ -28,15 +24,14 @@
      something is there;
    - a datagram longer than the room for it is an error (with the room
      filled); here it is cut off, as on a POSIX host;
-   - a datagram socket fails its next read, or its next send, when a
-     datagram it sent could not be delivered (nothing held the far port, or
-     it was passed on too often). That is not what the game asked for: both
-     notices are turned off for every datagram socket, one that comes all
-     the same at a read is passed over, and a send that got one in place
-     of its own answer is made again. Anyone on the network can cause such
-     notices, so they never count as a failure of the socket: after 64 in
-     a row a read says that nothing is there now, and a send that it would
-     have to wait (a socket that waits goes on reading);
+   - a datagram that could not be delivered (nothing held the far port, or
+     it was passed on too often) fails the next read or send of the socket
+     that sent it. Anyone on the network can cause such notices, so they
+     never count as a failure of the socket. Both kinds are turned off for
+     every datagram socket. One that comes all the same at a read is passed
+     over, and a send that got one in place of its own answer is made again.
+     After 64 in a row a read says that nothing is there now (a socket that
+     waits goes on reading), and a send that it would have to wait;
    - a send for which the system has no room for the moment has an error of
      its own; here it is a call that would have to wait, as on a POSIX
      host. A cable pulled out, a network adapter that is off after a sleep
@@ -53,10 +48,7 @@
    - the interface list has no word for "running", and its first entry is
      often not the network the player means (online_host_system.h says how
      one is chosen). The broadcast address the list gives is all ones, so
-     it is worked out from the mask.
-
-   Built only for Windows, and only when PORT_ONLINE_NATIVE is defined;
-   otherwise the object is empty. */
+     it is worked out from the mask. */
 
 #if defined(PORT_ONLINE_NATIVE) && defined(_WIN32)
 
@@ -206,8 +198,8 @@ static void ws_start(void)
 		return;
 	for (i = 0; i < sizeof(ws_calls) / sizeof(ws_calls[0]); i++)
 	{
-		/* bytes, since C has no conversion from an object's pointer to a
-		   function's */
+		/* copied as bytes: C has no conversion from an object's pointer to
+		   a function's */
 		void *found = dlsym(library, ws_calls[i].name);
 		if (!found)
 		{
@@ -856,7 +848,7 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
    given the one it would send from */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
-	static const unsigned char far_port[2] = { 0, 9 };
+	static const unsigned char far_port[2] = { 0, 9 };        /* any port does */
 	const unsigned short family = PORT_WS_IPV4;
 	union ws_address host;
 	int length = (int)sizeof(host.bytes), result = -1;
@@ -898,10 +890,11 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 	return found;
 }
 
-/* The system's list of adapters with an IPv4 address, from a library of
-   its own, loaded at run time: records that each begin with a pointer to
-   the next; the hardware address's length is 400 bytes in, and the
-   address follows it. A call with too little room says how much it takes. */
+/* The system's list of its adapters for IPv4, also those without an address
+   now, from a library of its own, loaded at run time: records that each begin
+   with a pointer to the next. The hardware address's length is 400 bytes in,
+   and the address follows it. A call with too little room says how much it
+   takes. */
 #define WS_ADAPTER_LENGTH 400
 #define WS_ADAPTER_ADDRESS 404
 #define WS_ADAPTER_MORE 111                       /* too little room */
@@ -929,7 +922,7 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	}
 	for (entry = result == 0 ? (const unsigned char *)list : NULL; entry && count < room;)
 	{
-		const unsigned char *next;        /* a row begins with the next one's address */
+		const unsigned char *next;
 		unsigned int length;
 		memcpy(&length, entry + WS_ADAPTER_LENGTH, 4);
 		if (length == 6)

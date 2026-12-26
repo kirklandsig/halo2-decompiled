@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""port/online/online_host_test.py: two to four copies on one PC, each
-stopped between choosing its ports and binding them; a copy that tries
-for its ports again and again, which has to say so once and not at every
-try; the highest base a setting may name; and what a copy says of a list with
-parts it cannot use, and of a headset that lacks its microphone or its
-earpiece. Nothing is sent. It runs in a network of its own (user namespaces),
-where no other program of this PC has a port.
+"""port/online/online_host_test.py: check how copies on one PC choose and
+reserve ports. Also check the highest allowed port base, the warnings for busy
+ports, for a list with parts that cannot be used and for missing headset
+devices, and the bases that the checks of online_native_test.cpp take.
+
+The test sends no packets. It runs in a private Linux network namespace
+so other programs on the PC cannot occupy its ports.
 
     python3 port/online/online_host_test.py
 """
@@ -174,11 +174,29 @@ def headset_ends():
     return good
 
 
+def free_bases():
+    """The bases for online_native_test.cpp's checks, where few ports are free and
+    another program holds one: none of them has that port, and two in a row,
+    which are for two copies, share none."""
+    subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+    with open("/proc/sys/net/ipv4/ip_local_port_range", "w") as ports:
+        ports.write("40000 40030")
+    with holds(40015):
+        output = subprocess.run([PROGRAM, "bases"], cwd=OUT, capture_output=True, text=True).stdout
+    bases = [int(line) for line in output.split()]
+    good = [len(bases) == 40 and not any(base + 1000 <= 40015 <= base + 1006 for base in bases),
+            all(abs(one - other) > 6 for one, other in zip(bases, bases[1:]))]
+    for name, passed in zip(("a port that another program holds", "two that share a port"), good):
+        if not passed:
+            print("FAIL: the bases for a test: %s: %s" % (name, bases))
+    return good
+
+
 def main():
     if sys.argv[1:] != ["--alone"]:
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode
     test_settings.own(os.path.join(OUT, "root"))
-    sources = build_test.PORT_HOST_SOURCES + ("online_host_test.c",)
+    sources = build_test.HOST_SOURCES + ("online_host_test.c",)
     subprocess.run(build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-pthread"] +
                    [os.path.join(HERE, name) for name in sources] +
                    [build_test.RUNTIME_FAULTS, "-o", PROGRAM, "-lm", "-ldl"], cwd=ROOT, check=True)
@@ -193,6 +211,7 @@ def main():
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
     passed += refused_once() + last_base() + lists_read() + headset_ends()
+    passed += free_bases()      # the last: it changes which ports are free
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1
 

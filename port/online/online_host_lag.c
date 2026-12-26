@@ -40,7 +40,9 @@ static unsigned int port_net_lag_seed;
 static struct port_net_lag port_net_lag_seen;
 static int port_net_lag_active;
 
-/* A reader on the ordinary link needs no lock and never inspects the queue. */
+/* gives the lock back, and notes for port_net_lag_on whether the link is a
+   worse one, or something still waits in the list: a reader on the ordinary
+   link takes no lock */
 static void port_net_lag_unlock(void)
 {
 	int active = port_net_lag_delay || port_net_lag_jitter || port_net_lag_loss || port_net_lag_first;
@@ -48,7 +50,8 @@ static void port_net_lag_unlock(void)
 	pthread_mutex_unlock(&port_net_lag_lock);
 }
 
-/* "DELAY,JITTER,LOSS"; a value that does not read whole leaves the link as it is */
+/* "DELAY,JITTER,LOSS"; with a value that does not read whole, or is more than
+   most, nothing is kept back */
 void port_net_lag_read_settings(void)
 {
 	static const unsigned int most[3] = { 10000, 10000, 1000 };
@@ -138,7 +141,8 @@ static void port_net_lag_take(int s, unsigned int now)
 	}
 }
 
-/* the place in the list of a socket's first datagram, if its time has come */
+/* the place in the list of a socket's first datagram, or NULL when its time
+   has not come */
 static struct port_net_lag_item **port_net_lag_due(int s, unsigned int now)
 {
 	struct port_net_lag_item **at;

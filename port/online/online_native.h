@@ -35,7 +35,7 @@ struct port_key
 
 const int port_key_room = 8;               /* at most 8: port_association keeps a bit for each */
 port_key *port_find_key(const XNKID *kid);
-bool port_key_in_use(void);
+bool port_key_in_use(void);                /* any at all: the game has a session */
 
 /* how many keys and peers the game asks for, 0 for the usual number; and
    everything forgotten */
