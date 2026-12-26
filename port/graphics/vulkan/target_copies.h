@@ -1,11 +1,13 @@
-/* port/graphics/vulkan/target_copies.h: a target read as a texture through a copy made on the card: the target drawn into, a depth buffer's words */
+/* port/graphics/vulkan/target_copies.h: a target read as a texture through a copy that the card makes. Three kinds need one:
+   the target that the draw itself draws into, which no shader can read meanwhile; a picture drawn a level at a time, each
+   level of which is a target of its own; and a depth buffer, whose words are read as colours or as depths. The copy lies
+   in the texture table like any texture and is kept for the next time. At the end is the same work for a depth buffer's
+   image that is parked: its words go to the carry buffer. */
 
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout);
 
-/* what is read: PORT_VK_COPY_TARGET, a colour target as it was before the
-   draw (below); PORT_VK_COPY_LEVELS, a texture each of whose levels is a
-   target; PORT_VK_COPY_DEPTH, a depth buffer's words as colours;
-   PORT_VK_COPY_RAW, its depths as floats */
+/* what the copy holds: a colour target as it was before the draw; the targets that are a texture's levels; a depth
+   buffer's words as colours; its depths as floats */
 enum { PORT_VK_COPY_TARGET, PORT_VK_COPY_LEVELS, PORT_VK_COPY_DEPTH, PORT_VK_COPY_RAW };
 
 /* a copy kept for a target of this size read in this format, or NULL. A
@@ -123,11 +125,10 @@ static void port_vk_copy_level(struct port_vulkan_image *image, struct port_vulk
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
-/* a render target read as a texture by a draw into that same target: once a frame in the menus the
-   game draws over the back buffer with the back buffer's own pixels on a stage. The draw cannot
-   read the image it writes, so the card copies the target's image, as it is before the draw, into
-   an image kept for it (one for each size and format), and the draw reads that. NULL when it could
-   not be made (the caller then goes through the memory) */
+/* a render target read as a texture by a draw into that same target, as once a frame in the menus: the
+   game draws over the back buffer with the back buffer's own pixels on a stage. The card copies the
+   image, as it is before the draw, into one kept for each size and format, and the draw reads that.
+   NULL when it could not be made (the caller then goes through the memory) */
 static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {
@@ -137,8 +138,7 @@ static struct port_vulkan_texture *port_vk_target_snapshot(struct port_sampler c
 	/* another stage of this draw already has the copy */
 	if (texture && texture->snapshot_of == held && texture->snapshot_at == draw && texture->used_at == draw)
 		return texture;
-	/* what the game wrote into the target's memory goes to its image
-	   first; then the image as it is goes to the copy */
+	/* what the game wrote into the target's memory goes to its image first */
 	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
 		return NULL;
 	port_vk_copy_level(held, texture, 0);
@@ -201,18 +201,18 @@ static struct port_vulkan_texture *port_vk_target_levels(struct port_sampler con
 	return texture;
 }
 
-/* for the notes (port_vulkan_depth_colour_counts, port_vulkan_shadow_raw_counts) */
+/* reads of a depth buffer's words, and of a shadow map's raw depths, for the notes
+   (port_vulkan_depth_colour_counts, port_vulkan_shadow_raw_counts) */
 static struct
 {
 	unsigned long made, left, again;   /* made on the card, left to the way through the memory, made at an earlier draw */
-} port_vk_depth_reads_of[2];           /* a depth buffer's words, a shadow map's raw depths */
+} port_vk_depth_reads_of[2];
 
-/* the depth buffer read as a 32-bit colour texture, as a draw of the menus does once a frame: each
-   texel is the depth buffer's word there, the 24-bit depth above the 8-bit stencil
-   (PORT_DEPTH_WORD), read as blue (the stencil), green, red and alpha (the depth's high byte). The
-   card makes the words itself (card_words.h) and they are copied into a colour image kept for it,
-   one for each depth buffer and format; a shadow map's raw depths likewise. NULL when it cannot be
-   done here (the caller then takes the way through the memory) */
+/* A depth buffer read as a 32-bit colour texture, as a draw of the menus does once a frame. Each texel
+   is the depth buffer's word there (PORT_DEPTH_WORD): the stencil is its blue, the depth's three bytes
+   are its green, red and alpha. The card makes the words itself (card_words.h) and copies them into an
+   image kept for each depth buffer and format. A shadow map's raw depths are made the same way. NULL
+   when it cannot be done here (the caller then takes the way through the memory) */
 static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler const *s,
 	struct port_vulkan_image *held, uint64_t draw, DWORD format)
 {
@@ -234,8 +234,8 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	   image first */
 	if (!texture || !port_vk_bring_memory(held) || !port_vk_begin())
 		return NULL;
-	/* made from the image as it is now, at an earlier draw (a shadow map is
-	   read by every draw of a light pass) */
+	/* the copy of an earlier draw, and the image has not changed since (every
+	   draw of a light pass reads the one shadow map) */
 	if (texture->snapshot_of == held && texture->snapshot_changes == held->changes)
 	{
 		texture->snapshot_at = draw;
@@ -268,10 +268,11 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	return texture;
 }
 
-/* a parked depth image's words carried: what it drew goes into the carry buffer where the memory
-   has it, as the depth buffer's words, all recorded with no wait. Not with the check (the memory
-   keeps its own copy) or for an image whose rows do not lie as the memory's. 1 when carried */
-static unsigned long port_vk_depth_carried;
+static unsigned long port_vk_depth_carried;      /* depth images carried, for the notes */
+
+/* a depth image that is parked: its words go into the carry buffer, to where the memory has them,
+   recorded with no wait. Not with the check (the memory keeps its own copy), nor for an image whose
+   rows do not lie as the memory's. 1 when carried */
 
 static int port_vk_depth_carry(struct port_vulkan_image *image)
 {

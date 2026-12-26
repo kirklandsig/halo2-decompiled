@@ -41,7 +41,7 @@ enum
 	STAGE_TOP = 0x1, STAGE_TRANSFER = 0x1000, STAGE_HOST = 0x4000, STAGE_COLOUR = 0x400,
 	ACCESS_TRANSFER_READ = 0x800, ACCESS_TRANSFER_WRITE = 0x1000, ACCESS_HOST_READ = 0x2000, ACCESS_COLOUR_WRITE = 0x100,
 	USE_FROM = 0x1, USE_INTO = 0x2, USE_SAMPLED = 0x4,
-	SEEN = 0x2, COHERENT = 0x4, CACHED = 0x8,
+	SEEN = 0x2, COHERENT = 0x4, CACHED = 0x8, PROTECTED = 0x20,
 	RANGE_OF_MEMORY = 6, BARRIER_OF_BUFFER = 44,      /* two structure types */
 	SIDE = 64, BYTES = SIDE * SIDE * 4                /* every image here, and the buffers for its pixels */
 };
@@ -968,6 +968,15 @@ static void rule_kind_wrong(int variant)
 	vkBindImageMemory(device, image, memory, 0);
 }
 
+/* an image in the memory a phone keeps for protected films */
+static void rule_kind_protected(int variant)
+{
+	VkImage const image = image_of(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO);
+	VkMemoryRequirements needs;
+	vkGetImageMemoryRequirements(device, image, &needs);
+	vkBindImageMemory(device, image, memory_of(needs.size, kind_of(needs.memoryTypeBits, PROTECTED, 0)), 0);
+}
+
 /* an image and a buffer side by side in one piece */
 static void rule_one_piece(int variant)
 {
@@ -1719,6 +1728,7 @@ static struct
 	{ "put_short", rule_put_short, 0, GIVEN_BACK },
 	{ "put_below", rule_put_short, 1, GIVEN_BACK },
 	{ "kind_wrong", rule_kind_wrong, 0, GIVEN_BACK },
+	{ "kind_protected", rule_kind_protected, 0, GIVEN_BACK },
 	{ "one_piece", rule_one_piece, 0, GIVEN_BACK },
 	{ "stale_unflushed", rule_stale, 0, GIVEN_BACK },
 	{ "stale_unseen", rule_stale, 1, GIVEN_BACK },

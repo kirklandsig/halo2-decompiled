@@ -1,23 +1,22 @@
-/* port/graphics/vulkan/textures.h: the textures' images: made, compared with the game's memory, found again */
+/* port/graphics/vulkan/textures.h: the textures' images. One is made from the game's memory when a draw first reads the
+   texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
+   bytes it was made from, and is filled again when the memory has others (README.md, "Textures"). */
 
-/* the image of a sampler's texture: four floats a texel, six layers for a
-   cube map (the faces in the order the software path reads them, +x, -x,
-   +y, -y, +z, -z; the view is of six flat layers, and the fragment shader
-   chooses the layer and the place on it as the software path chooses the
-   face: graphics_lod.h), with every level the sampler found (each half
-   the one before, down to one texel at most: Vulkan's rule for an
-   image's levels too). A volume has its level 0's slices as
-   layers, and each later level fills as many of them as it is deep (the
-   shader reads no layer past the level's depth): a layered flat image,
-   whose eight texels a read weighs the shader fetches and weighs itself,
-   as the software path does */
+/* An image has every level the sampler found, each half the one before, and
+   these layers: one for a flat texture; six for a cube map (+x, -x, +y, -y, +z,
+   -z, as the software path reads them); for a volume the slices of its level 0,
+   of which a later level fills as many as it is deep. The shader chooses the
+   face or the slices, fetches the texels and weighs them itself, as the
+   software path does (graphics_lod.h) */
 static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 {
 	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
 }
 
-/* texel_bytes 4 an image of bytes, with its channels'
-   divisors (port_vk_texture_divisors), 16 one of four floats; PORT_VK_FOURS one of fours, with the divisors */
+/* the image and its view, with nothing in it yet; 0 when the card does not take
+   it (the caller destroys what was made). texel_bytes: 4 an image of bytes,
+   PORT_VK_FOURS one of fours, both with their channels' divisors
+   (port_vk_texture_divisors); 16 one of four floats */
 static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
 	DWORD texel_bytes, float const divisors[4])
 {
@@ -73,8 +72,6 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	}
 	else if (port_vk_light && s->cube)
 		image_info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-	/* (one with more layers than the card takes, or larger, is the software
-	   path's, which reads the game's memory) */
 	if (!port_vk_image_make(&image_info, &texture->image))
 	{
 		port_graphics_note("graphics: a texture has more layers, or is larger, than the card takes: its draws are the software "
@@ -145,42 +142,44 @@ static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_
 	texture->layout = layout;
 }
 
-/* the bytes a texture's image is made from: level 0 of each face (hashed: the faces, or 1 for a
-   volume, whose slices are its bytes in one run), then each later level of each face, then the
-   palette. op 0 counts them; 1 compares them with kept (1 at the first difference, else 0); 2
-   copies them into kept */
-static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, DWORD hashed, unsigned char *kept,
+/* The bytes a texture's image is made from: level 0 of each face, then each later level of each face,
+   then the palette. runs: how many runs of bytes a level has in the memory, one for each face, and one
+   for all the slices of a volume. Counted: how many bytes. Compared with kept: 1 at the first
+   difference, else 0. Copied into kept: how many bytes */
+enum { PORT_VK_SPANS_COUNT, PORT_VK_SPANS_COMPARE, PORT_VK_SPANS_COPY };
+static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, DWORD runs, unsigned char *kept,
 	int op)
 {
 	size_t at = 0;
 	DWORD level, face;
 	for (level = 0; level < levels; level++)
-		for (face = 0; face < hashed; face++)
+		for (face = 0; face < runs; face++)
 		{
 			unsigned char const *from = s->bits + (size_t)face * s->face_bytes + (level ? s->mips[level].offset : 0);
 			size_t size = level ? s->mips[level].size : s->size;
-			if (op == 1)
-				port_vk_memory_compares[1] += size;
-			if (op == 1 && memcmp(kept + at, from, size))
+			if (op == PORT_VK_SPANS_COMPARE)
+				port_vk_memory_compares[PORT_COMPARED_TEXTURE_BYTES] += size;
+			if (op == PORT_VK_SPANS_COMPARE && memcmp(kept + at, from, size))
 				return 1;
-			if (op == 2)
+			if (op == PORT_VK_SPANS_COPY)
 				memcpy(kept + at, from, size);
 			at += size;
 		}
 	if (s->palette)
 	{
-		if (op == 1)
-			port_vk_memory_compares[1] += 256 * sizeof(DWORD);
-		if (op == 1 && memcmp(kept + at, s->palette, 256 * sizeof(DWORD)))
+		if (op == PORT_VK_SPANS_COMPARE)
+			port_vk_memory_compares[PORT_COMPARED_TEXTURE_BYTES] += 256 * sizeof(DWORD);
+		if (op == PORT_VK_SPANS_COMPARE && memcmp(kept + at, s->palette, 256 * sizeof(DWORD)))
 			return 1;
-		if (op == 2)
+		if (op == PORT_VK_SPANS_COPY)
 			memcpy(kept + at, s->palette, 256 * sizeof(DWORD));
 		at += 256 * sizeof(DWORD);
 	}
-	return op == 1 ? 0 : at;
+	return op == PORT_VK_SPANS_COMPARE ? 0 : at;
 }
 
-/* a texture's kept copy found the memory's bytes in this epoch: its epoch, and its pages' bits */
+/* the kept copy is the memory's bytes in this epoch, which is noted, and so are the pages they lie in
+   (compared_pages.h) */
 static void port_vk_texture_compared(struct port_vulkan_texture *texture)
 {
 	texture->compared_epoch = port_memory_epoch;
@@ -192,16 +191,15 @@ static void port_vk_texture_compared(struct port_vulkan_texture *texture)
 /* a texture just filled keeps a copy of its bytes for the next draw's compare; with no room for one
    it is filled again at its next draw */
 static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
-	DWORD hashed)
+	DWORD runs)
 {
-	size_t total = port_vk_texture_spans(s, levels, hashed, NULL, 0);
-	/* the memory port_vk_texture_spans takes them from (level 0
-	   of each face, then each later level of each face) */
-	size_t end = s->size + (size_t)(hashed ? hashed - 1 : 0) * s->face_bytes;
+	size_t total = port_vk_texture_spans(s, levels, runs, NULL, PORT_VK_SPANS_COUNT);
+	/* where the last of those bytes lies in the memory */
+	size_t end = s->size + (size_t)(runs ? runs - 1 : 0) * s->face_bytes;
 	DWORD level;
 	for (level = 1; level < levels; level++)
 	{
-		size_t last = (size_t)(hashed ? hashed - 1 : 0) * s->face_bytes + s->mips[level].offset + s->mips[level].size;
+		size_t last = (size_t)(runs ? runs - 1 : 0) * s->face_bytes + s->mips[level].offset + s->mips[level].size;
 		if (last > end)
 			end = last;
 	}
@@ -214,26 +212,26 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 		texture->kept_size = texture->kept ? total : 0;
 	}
 	if (texture->kept)
-		port_vk_texture_spans(s, levels, hashed, texture->kept, 2);
-	/* the copy is the memory's bytes in this epoch */
+		port_vk_texture_spans(s, levels, runs, texture->kept, PORT_VK_SPANS_COPY);
 	port_vk_texture_compared(texture);
 }
 
-/* the copies back to the memory that a texture read of a render target's memory and a clear of some
-   channels asked for, by kind, for the notes (port_vulkan_back_kinds_text): the first eight kinds
-   seen, each with its count, and the copies of any later kind together */
+/* ---- the copies back to the memory, by kind, for the notes ----
+
+   A texture read of a render target's memory, a clear of some channels, or another target over the
+   memory may ask for one (port_vulkan_back_kinds_text). The first eight kinds seen are kept, each with
+   its count, and the copies of any later kind are counted together */
 struct port_vk_back_kind
 {
-	int what;                            /* PORT_DOWNLOAD_TEXTURE or PORT_DOWNLOAD_CLEAR */
+	int what;                            /* PORT_DOWNLOAD_TEXTURE, PORT_DOWNLOAD_CLEAR or PORT_DOWNLOAD_RETIRED */
 	DWORD target_width, target_height, target_pitch;
 	int target_depth, target_swizzled;
 	/* a texture read: the texture's place within the target's memory and
 	   its shape; a clear: the channels' mask in format */
 	DWORD offset, format, width, height, pitch, levels;
 	int linear, swizzled, cube, volume, palette;
-	/* an image parked or retired with its pixels newer for another target
-	   over its memory: that target's place (offset, from the image's
-	   start), shape (width, height, pitch) and kind */
+	/* an image parked for another target: that target's place (offset, from
+	   the image's start), shape (width, height, pitch) and kind */
 	int other_depth, other_swizzled;
 	unsigned long count;
 };
@@ -273,8 +271,7 @@ static void port_vk_back_kind_count(int what, struct port_vulkan_image const *he
 	port_vk_back_kind_add(&kind);
 }
 
-/* an image parked or retired with its pixels newer, for another target
-   over its memory: its pixels come to the memory (a copy back) */
+/* an image that is copied back as another target comes over its memory */
 static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target)
 {
 	struct port_vk_back_kind kind;
@@ -317,13 +314,13 @@ static void port_vk_back_kind_add(struct port_vk_back_kind *added)
 	port_vk_back_kinds_other++;
 }
 
-/* An entry of the texture table is looked for at every stage of every draw,
-   so a hint is looked at first: one of PORT_VK_TEXTURE_HINTS slots by the
-   texture's address, which names the entry the last search found. A texture
-   the game reads (not a target's image, not a snapshot) has one entry at most
-   for its key: an entry is made only after the search found none, and its key
-   stays until the entry is destroyed. So the entry the hint names, where it
-   is used and has the key, is the one the search finds */
+/* ---- a texture found again ----
+
+   Every stage of every draw looks for its entry in the table. So a hint is
+   looked at first: a slot chosen by the texture's address, which names the
+   entry that the last search found. A key has one entry at most, as one is made
+   only after the search found none, and it keeps its key until it is destroyed.
+   So where the hint's entry has the key, it is the one the search would find */
 #define PORT_VK_TEXTURE_HINTS 2048
 static unsigned short port_vk_texture_hints[PORT_VK_TEXTURE_HINTS];   /* an entry's index plus 1; 0 none */
 
@@ -340,7 +337,7 @@ static inline int port_vk_texture_has_key(struct port_vulkan_texture const *entr
 		entry->depth == s->depth && entry->texel_bytes == texel_bytes;
 }
 
-/* the texture's entry; NULL for none */
+/* the entry with the sampler's key; NULL for none */
 static struct port_vulkan_texture *port_vk_texture_find(struct port_sampler const *s, DWORD levels, DWORD texel_bytes)
 {
 	uintptr_t const address = (uintptr_t)s->bits;
@@ -358,12 +355,12 @@ static struct port_vulkan_texture *port_vk_texture_find(struct port_sampler cons
 	return NULL;
 }
 
-/* whether a filled texture's image still holds what the memory has. The
-   bytes are compared with the copy it keeps, once in each of the memory's
-   epochs (graphics_target.h's port_memory_epoch): within one the game changes no
-   texture */
+/* whether a filled texture's image still holds what the memory has: the bytes
+   are compared with the copy it keeps, once in each of the memory's epochs
+   (graphics_target.h's port_memory_epoch), as the game changes no texture
+   within one */
 static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
-	DWORD hashed)
+	DWORD runs)
 {
 	int same;
 	if (!texture->kept)
@@ -373,10 +370,10 @@ static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct
 		port_vk_compare_count[2]++;
 		return 1;
 	}
-	same = texture->kept_size == port_vk_texture_spans(s, levels, hashed, NULL, 0) &&
-		!port_vk_texture_spans(s, levels, hashed, texture->kept, 1);
+	same = texture->kept_size == port_vk_texture_spans(s, levels, runs, NULL, PORT_VK_SPANS_COUNT) &&
+		!port_vk_texture_spans(s, levels, runs, texture->kept, PORT_VK_SPANS_COMPARE);
 	port_vk_compare_count[0]++;
-	port_vk_memory_compares[0]++;
+	port_vk_memory_compares[PORT_COMPARED_TEXTURES]++;
 	port_slow_count(PORT_SLOW_COMPARES, 1);
 	port_slow_count(PORT_SLOW_COMPARE_BYTES, (unsigned long)texture->kept_size);
 	if (same)
@@ -430,11 +427,11 @@ static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture,
 	return 1;
 }
 
-/* the commands to fill a texture in; NULL when there are none. A fill cannot
-   be made inside a pass, and a frame that many textures come in would end and
-   begin its pass at each. So it goes ahead of all that is recorded, unless
-   that may read the texture as it was: read is the last draw that did
-   (port_vk_texture_settle) */
+/* The commands to fill a texture in; NULL when they could not be begun. A fill
+   cannot be made inside a pass, and in a frame with many new textures each
+   would end the pass. So it goes into the commands that run before the frame's
+   (port_vk_ahead), unless the frame's may read the texture as it was. read: the
+   last draw that did */
 static VkCommandBuffer port_vk_fill_commands(uint64_t read)
 {
 	if (read < port_vk_draws_given_last)
@@ -443,12 +440,12 @@ static VkCommandBuffer port_vk_fill_commands(uint64_t read)
 	return port_vk_commands;
 }
 
-/* the texture made where there is none yet (TEXTURE NULL), and filled from
-   the memory; NULL when the backend cannot take it. need: its texels' bytes.
-   draw: this draw's number (a texture it reads is not let go for another of
-   its stages) */
+/* a texture filled from the memory, and made first where there is none yet
+   (TEXTURE NULL); NULL when the backend cannot take it. need: the bytes of its
+   texels in the staging. draw: this draw's number, so that no texture it reads
+   goes for another of its stages */
 static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
-	struct port_vulkan_texture *texture, size_t need, uint64_t draw, DWORD hashed, DWORD faces, DWORD levels,
+	struct port_vulkan_texture *texture, size_t need, uint64_t draw, DWORD runs, DWORD faces, DWORD levels,
 	DWORD texel_bytes, float const divisors[4])
 {
 	VkBufferImageCopy regions[PORT_SAMPLER_LEVELS];
@@ -458,7 +455,6 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	size_t offset;
 	if (!texture)
 	{
-		/* room: the textures unread for longest go first */
 		texture = port_vk_texture_room(need, draw);
 		if (!texture)
 			return NULL;
@@ -476,7 +472,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	texture->used_at = draw;
 	for (;;)
 	{
-		/* the staging's part is used up: the other part */
+		/* the texels into the staging; with its part used up, into the other */
 		if (port_vk_texture_staging_used + need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
 			return NULL;
 		if (!port_vk_begin())
@@ -484,9 +480,9 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + 15) & ~(size_t)15);
 		if (port_vk_texture_to_staging(texture, s, faces, levels, offset, regions))
 			break;
-		/* a channel that is no whole number over its divisor: the texture is
-		   made again of four floats in its place, and its format never of
-		   bytes again (nothing was recorded for it yet) */
+		/* A channel is no whole number over its divisor. The texture is made
+		   again of four floats, in the same place, and its format never of
+		   bytes again. (Nothing was recorded for it yet) */
 		port_vk_byte_counts[3]++;
 		if (s->format < 256)
 			port_vk_bytes_refused[s->format] = 1;
@@ -523,9 +519,8 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		levels, regions);
 	port_vk_texture_layout(commands, texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	port_vk_texture_staging_used = offset - PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + need;
-	/* the copy for the next draw's compare */
 	port_time_enter(PORT_TIME_HASH);
-	port_vk_texture_keep(texture, s, levels, hashed);
+	port_vk_texture_keep(texture, s, levels, runs);
 	port_time_leave();
 	texture->filled = 1;
 	port_vk_pixel_count[PORT_VKP_UPLOADS]++;
@@ -537,10 +532,8 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, uint64_t draw,
 	DWORD drawing)
 {
-	/* a volume's layers: its slices, as many at each level as it is deep;
-	   its bytes are taken whole (one face of every slice) */
 	DWORD faces = port_vk_texture_layers(s), levels = s->mip_levels ? s->mip_levels : 1, level;
-	DWORD hashed = s->volume ? 1 : faces, texel_bytes;
+	DWORD runs = s->volume ? 1 : faces, texel_bytes;
 	size_t need, span;
 	float divisors[4] = {255.0f, 255.0f, 255.0f, 255.0f};
 	struct port_vulkan_texture *texture;
@@ -548,24 +541,22 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	int same;
 	if (!s->on || !s->bits || !s->width || !s->height)
 		return NULL;
-	/* the texture's bytes with every queued software draw in
-	   them (a render target read as a texture) */
+	/* (a software draw still queued may write the texture: a render target) */
 	port_raster_wait(PORT_STEP_BACKEND);
-	/* a depth texture read through the shadow compare: its image holds each
-	   texel's depth itself (PORT_SHADOW_RAW), which the shaders compare before
-	   the filter weighs the texels (graphics_shader_texture.c's
-	   port_shader_sample_shadow) */
+	/* a shadow map: its image holds the depths themselves, as the shaders
+	   compare each texel's before the filter weighs them
+	   (graphics_shader_texture.c's port_shader_sample_shadow) */
 	if (s->format == PORT_SHADOW_FORMAT)
 	{
 		memcpy(&raw, s, sizeof(raw));
 		raw.shadow_function = PORT_SHADOW_RAW;
 		s = &raw;
 	}
-	/* a render target read from its own image, also under a colour sign (the
-	   shader has it: the key's signs) */
+	/* a render target, read from its own image or a copy on the card */
 	texture = port_vk_target_texture(s, draw, drawing);
 	if (texture)
 		return texture;
+	/* the bytes it needs in the staging, and those it spans in the memory */
 	texel_bytes = port_vk_texture_divisors(s, divisors);
 	need = (size_t)s->width * s->height * port_vk_texel_size(texel_bytes) * faces;
 	span = s->size;
@@ -576,30 +567,27 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		if (s->mips[level].offset + s->mips[level].size > span)
 			span = s->mips[level].offset + s->mips[level].size;
 	}
-	span += (size_t)(hashed - 1) * s->face_bytes;
+	span += (size_t)(runs - 1) * s->face_bytes;
 	if (need > PORT_VULKAN_STAGING_BYTES)
 		return NULL;
-	/* any other texture within a render target's memory: what the image
-	   holds, and what is carried there, comes to the memory first (a read:
-	   the image stays as new) */
+	/* any other texture within a render target's memory: what the target's
+	   image holds, and what is carried there, comes to the memory first */
 	if (!port_vk_images_to_memory(s->physical, (DWORD)span, PORT_DOWNLOAD_TEXTURE, 0, s) ||
 		!port_vk_carry_access(s->physical, (DWORD)span))
 		return NULL;
 	texture = port_vk_texture_find(s, levels, texel_bytes);
 	port_time_enter(PORT_TIME_HASH);
-	same = texture && texture->filled && port_vk_texture_unchanged(texture, s, levels, hashed);
+	same = texture && texture->filled && port_vk_texture_unchanged(texture, s, levels, runs);
 	port_time_leave();
 	if (same)
 	{
 		texture->used_at = draw;
 		return texture;
 	}
-	/* a texture's making and filling: the textures' time
-	   (graphics_time.c; a wait for room is the wait's) */
 	port_slow_count(texture ? PORT_SLOW_TEXTURES_AGAIN : PORT_SLOW_TEXTURES, 1);
 	port_slow_count(PORT_SLOW_TEXTURE_BYTES, (unsigned long)need);
 	port_time_enter(PORT_TIME_TEXTURE);
-	texture = port_vk_texture_filled(s, texture, need, draw, hashed, faces, levels, texel_bytes, divisors);
+	texture = port_vk_texture_filled(s, texture, need, draw, runs, faces, levels, texel_bytes, divisors);
 	port_time_leave();
 	return texture;
 }

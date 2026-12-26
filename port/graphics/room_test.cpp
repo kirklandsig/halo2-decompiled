@@ -34,8 +34,11 @@
      bound   past a number of megabytes the textures go that no draw reads,
              and those that a view does read all stay
      between a level left for another one and come back to, as the menus are
-             after every game: what was made ahead of it is still there, and
-             with a small room no more is kept than the room has place for
+             after every game: what was made ahead of it is still there, also
+             where every pipeline is kept (a room of 0), and with a small room
+             no more is kept than the room has place for
+     emptied a new target that the card has no room for while a block of its
+             memory lies empty: the block goes, and no texture that is read
      corners the buffer the corners are written to lies in the card's own
              memory where the processor sees it and there is room, else in
              the host's: the same picture
@@ -213,18 +216,18 @@ static void small_part(int processor)
 		(made <= 4 || processor));
 }
 
-/* a new target, whose image the device has no room for */
-static void new_target(void)
+/* a new target of SIDE by SIDE pixels, cleared: its image is made */
+static void new_target(DWORD side)
 {
 	static D3DTexture surface;
-	DWORD const data = port_video_physical(port_video_alloc(64 * 1024, 4096));
+	DWORD const data = port_video_physical(port_video_alloc(side * side * 4, 4096));
 	memset(&surface, 0, sizeof(surface));
 	surface.Common = 0x50001;
 	surface.Data = data;
 	surface.Format = 0x10029 | 0x12 << 8;
-	surface.Size = (64 * 4 / 64 - 1) << 24 | 63 << 12 | 63;
+	surface.Size = (side * 4 / 64 - 1) << 24 | (side - 1) << 12 | (side - 1);
 	D3DDevice_SetRenderTarget((D3DSurface *)&surface, NULL);
-	D3DVIEWPORT8 v = { 0, 0, 64, 64, 0.0f, 1.0f };
+	D3DVIEWPORT8 v = { 0, 0, side, side, 0.0f, 1.0f };
 	D3DDevice_SetViewport(&v);
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff102030, 1.0f, 0);
 	D3DDevice_SetRenderTarget(back, depth);
@@ -235,7 +238,7 @@ static void off_part(int exit_at_once)
 	load_level(0);
 	some_frames(0, 0, 1, 0, 1);
 	test_fail("vkCreateImage", 100000, -2);
-	new_target();
+	new_target(64);
 	long const at_once = test_ask("asked");
 	printf("note the backend is %s, a level's shapes not all made: %ld asked for so far\n", port_vulkan_on() ? "on" : "off", at_once);
 	if (exit_at_once)
@@ -270,7 +273,7 @@ static void once_part(char const *part, char const *call, int target)
 			test_fail(call, target ? 100000 : 1, -2);
 			if (target)
 			{
-				new_target();
+				new_target(64);
 				test_fail(call, 0, -2);
 			}
 		}
@@ -694,6 +697,48 @@ static void blocks_part(int in_blocks)
 		counts[0] - counts[1] == counts[3]);
 }
 
+/* a texture of a byte a texel for each of plain[]; the card has four */
+static void grey_textures(int count, int width, int height)
+{
+	for (int i = 0; i < count; i++)
+	{
+		D3DLOCKED_RECT r;
+		plain[i] = D3DDevice_CreateTexture2(width, height, 1, 1, 0, (D3DFORMAT)0, D3DRTYPE_TEXTURE);
+		D3DTexture_LockRect(plain[i], 0, &r, NULL, 0);
+		memset(r.pBits, 0x30 + 0x18 * i, width * height);
+		D3DTexture_UnlockRect(plain[i], 0);
+	}
+}
+
+/* Run with room for eight textures, in blocks of 4 MB. Eight of 1 MB lie in
+   three blocks, the first of which has the one texel of a stage without a
+   texture too. Eight of 2 MB, each a piece of its own, take their places in
+   the table and leave an empty block behind them. Then a target comes whose
+   image and buffer take 4 MB each */
+static void emptied_part(void)
+{
+	enum { TEXTURES = 8, SIDE = 1024 };
+	unsigned long counts[4];
+	unsigned long long before[4], after[4];
+	grey_textures(TEXTURES, SIDE / 2, SIDE / 2);
+	plain_frame(0, TEXTURES);
+	for (int i = 0; i < TEXTURES; i++)
+		D3DResource_Release(plain[i]);
+	grey_textures(TEXTURES, SIDE, SIDE / 2);
+	DWORD const hash = plain_frame(0, TEXTURES);
+	port_vulkan_block_counts(counts);
+	TEST_CHECK("emptied", "one block is left besides the first", counts[0] == 3 && counts[3] == 2);
+	port_vulkan_texture_byte_counts(before);
+	new_target(SIDE);
+	int const same = plain_frame(0, TEXTURES) == hash;
+	port_vulkan_texture_byte_counts(after);
+	port_vulkan_block_counts(counts);
+	unsigned long const again = (unsigned long)(after[0] - before[0]);
+	printf("note %lu blocks left after the new target, %lu of %d textures made again\nhash emptied %08lx\n", counts[3], again, TEXTURES,
+		hash);
+	TEST_CHECK("emptied", "no texture that a view reads goes while a block lies empty", again == 0 && same && port_vulkan_on());
+}
+
 /* a level's shapes on a card, with addresses to spare and with FEW */
 static void addresses_part(int few)
 {
@@ -846,6 +891,8 @@ int main(int count, char **words)
 		many_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "blocks"))
 		blocks_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "emptied"))
+		emptied_part();
 	else if (!strcmp(part, "addresses"))
 		addresses_part(count > 2);
 	else if (!strcmp(part, "told"))

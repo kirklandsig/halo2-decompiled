@@ -5,10 +5,11 @@
 #include "vulkan_watch.h"
 
 /* a kind of memory's properties: the card's own; the processor sees it; what it writes there is the card's at once; it
-   reads it quickly; it is for targets that are never kept, which alone may lie there */
+   reads it quickly; it is for targets that are never kept, which alone may lie there; it is for protected films, and a
+   driver may list it for every image all the same */
 enum { OWN = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
 	COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
-	NEVER_KEPT = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT };
+	NEVER_KEPT = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, PROTECTED = VK_MEMORY_PROPERTY_PROTECTED_BIT };
 /* what vulkan_api.h has no names for: answers of the loader's and the drivers', kinds of device, formats */
 enum { NOT_STARTED = -3, NO_EXTENSION = -7, NO_FEATURE = -8, NO_DRIVER = -9, NO_FORMAT = -11 };
 enum { DEVICE_OTHER = 0, DEVICE_VIRTUAL = 3 };
@@ -87,6 +88,7 @@ void kinds_set(void)
 	}
 	else if (card_played == ADRENO)
 	{
+		kind_add(OWN | PROTECTED, 0);
 		kind_add(OWN, 0);
 		kind_add(OWN | SEEN | COHERENT, 0);
 		kind_add(OWN | SEEN | CACHED, 0);

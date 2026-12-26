@@ -121,6 +121,8 @@ static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 	o->bound_at = at;
 	if (o->kinds_allowed && !(o->kinds_allowed & 1u << k->memory_kind))
 		report("%s %s in a kind of memory its requirements do not allow", A_KIND(o->kind), what);
+	if (kind_flags(k->memory_kind) & VK_MEMORY_PROPERTY_PROTECTED_BIT)
+		report("%s %s that is not protected in memory for protected ones", A_KIND(o->kind), what);
 	if (o->alignment && at % o->alignment)
 		report("%s %s at a place in its memory that its alignment does not allow", A_KIND(o->kind), what);
 	if (o->needed > k->size || at > k->size - o->needed)

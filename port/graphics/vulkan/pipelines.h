@@ -1,4 +1,7 @@
-/* port/graphics/vulkan/pipelines.h: the table of pipelines: found, made, refused, given back */
+/* port/graphics/vulkan/pipelines.h: the table of pipelines. A draw finds the one for its shape and state here. One that is
+   missing is taken from those made ahead (shapes_ahead.h) or made at the draw; while a thread makes it, the draw uses the
+   pipeline of its open shape. One that the driver refused is asked for again later, and those unused for long are given
+   back. */
 
 /* ---- pipelines given back ----
 
@@ -14,10 +17,10 @@
    its own. One the card may still be drawing with stays until its submission is finished. What is
    given back is made again if a draw comes for it.
 
-   The room (HALO2_PORT_VULKAN_PIPELINES) is 2,048 on a card: a level's list, the game's own passes
-   and what the draws of a long game settle have to be there together, or what the level has not
-   drawn yet goes after twenty seconds and is made at its first draw in the middle of a fight. It is
-   240 where the processor draws: 120 made ahead for the menus and 120 for a level. */
+   The room (HALO2_PORT_VULKAN_PIPELINES; 0: all are kept) is 2,048 on a card: a level's list, the
+   game's own passes and what the draws of a long game settle have to be there together, or what the
+   level has not drawn yet goes after twenty seconds and is made at its first draw in the middle of a
+   fight. It is 240 where the processor draws: 120 made ahead for the menus and 120 for a level. */
 #define PORT_VK_PIPELINES_PROCESSOR 240
 #define PORT_VK_PIPELINES_CARD 2048
 #define PORT_VK_PIPELINES_SECONDS 20
@@ -37,6 +40,7 @@ static uint64_t port_vk_nanoseconds(void)
 	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
 }
 
+/* the setting: how many, and after a comma the seconds unused */
 static void port_vk_pipeline_room_read(void)
 {
 	char const *v = getenv("HALO2_PORT_VULKAN_PIPELINES");
@@ -52,6 +56,7 @@ static void port_vk_pipeline_room_read(void)
 	}
 }
 
+/* the most pipelines kept: the room, or as many as the table has */
 static int port_vk_pipelines_most(void)
 {
 	return port_vk_pipeline_room > 0 ? port_vk_pipeline_room : PORT_VULKAN_PIPELINES;
@@ -158,7 +163,8 @@ static void port_vk_refusals_forget(void)
 	}
 }
 
-/* one of those made ahead: the list's lock is taken here */
+/* one made ahead that no draw took goes: its place on the list. 1 when it was
+   there */
 static int port_vk_shapes_give(int index)
 {
 	VkPipeline pipeline = VK_NULL_HANDLE;
@@ -188,7 +194,7 @@ static void port_vk_memory_back(void)
 }
 
 /* the seconds' and the presents' numbers of draws, which the kept textures'
-   ages are counted by (port_vk_texture_room) */
+   ages are counted by (port_vk_texture_over) */
 static void port_vk_present_counted(uint64_t second)
 {
 	if (second != port_vk_second)
@@ -218,12 +224,11 @@ static int port_vk_pipelines_held(void)
 		if (port_vk_shapes[i].state != PORT_VK_SHAPE_MADE)
 			continue;
 		held++;
-		/* One that a draw asked for is as new as its pipeline, not as the
-		   asking. On a busy computer the thread comes to it more than
-		   PORT_VK_PIPELINES_SHOWN presents later: it would be given back
-		   before the draw's next frame could take it, and that draw would
-		   make it itself, in the frame. (Not a level's own: those go by
-		   their turn) */
+		/* One that a draw asked for is as old as its pipeline, not as the
+		   asking. On a busy computer the thread may come to it more than
+		   PORT_VK_PIPELINES_SHOWN presents later. By the asking it would be
+		   given back before the draw's next frame could take it. (Not a
+		   level's own: those go by their turn) */
 		if (port_vk_shapes[i].asked)
 		{
 			port_vk_shapes[i].asked = 0;
@@ -235,16 +240,17 @@ static int port_vk_pipelines_held(void)
 	return held;
 }
 
-/* The one longest unused: of those drawn with, and of those made ahead that
-   no draw took (ahead: 1), from when they came on the list. A
-   level's came at once, and the least likely of them goes first. Of equally
-   old ones none that has drawn goes before those: when a level comes, what
-   it may draw with counts as used in the second its list is made, and what
-   drew once is the surest to be drawn again. With room for them all (roomy)
-   age alone is a reason only on the processor, whose driver keeps much of
-   each, and there not for what was made ahead of the level that is played:
-   its next room's shapes are wanted ten minutes into it too. Its place, -1
-   with none, and the second it was last used */
+/* The one longest unused, of those drawn with and of those made ahead that no
+   draw took (*ahead 1), whose time counts from when they came on the list. Its
+   place, -1 with none, and in *second when it was last used.
+
+   Of equally old ones those made ahead go first, the least likely before the
+   others: when a level comes, all it may draw with counts as used in that
+   second, and what has drawn once is the surest to be drawn again.
+
+   roomy: there is room for them all. Then only the processor's driver, which
+   keeps much of each, is a reason to give one back, and never what was made
+   ahead of the level that is played: its later rooms want those too */
 static int port_vk_pipelines_oldest(int roomy, int *ahead, uint64_t *second)
 {
 	uint64_t oldest = ~(uint64_t)0;
@@ -292,7 +298,8 @@ static void port_vk_pipeline_give(int index)
 	port_vk_pipeline_hashes[index] = port_vk_pipeline_hashes[port_vk_pipeline_count];
 }
 
-/* at a present, the backend's lock held */
+/* those that are too many or too old go, at every sixteenth present (the
+   backend's lock held) */
 static void port_vk_pipelines_give_back(void)
 {
 	int held, given = 0;
@@ -328,7 +335,8 @@ static void port_vk_pipelines_give_back(void)
 }
 
 /* the driver has no room for a piece that the window's watch asks for
-   (port_vulkan_room): what can be made again goes. 1 where something went */
+   (port_vulkan_room): the textures that no draw has read lately go. 0 when
+   nothing went */
 static int port_vk_room_make(void)
 {
 	int any = 0;
@@ -410,18 +418,18 @@ static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 	port_shapes_add(record);
 }
 
-/* An open shape. A shape's key settles how each stage's levels of
-   detail are read, for a shorter shader: whether there is one level alone,
-   a bias, a filter between two. What the game has of a bitmap says it, and
-   that changes while a level is played: a bitmap is drawn from its
-   smallest level, one alone, until the whole of it has been read from the
-   disk. So one material comes in several shapes, more than can be told
-   ahead. The shapes made ahead of a level leave those numbers open
-   (PORT_FIXED_LEVELS_OPEN): the shader takes them from the uniform buffer,
-   where every draw has them, and the pixels are the same. A draw whose own
-   shape is not made yet uses the open one, and the thread makes its own
-   meanwhile. 1 where the shape reads a texture, so that its open one is
-   another */
+/* Turns a shape into its open one; 1 where that is another, as it is where the
+   shape reads a texture.
+
+   A shape's key settles how each stage's levels of detail are read, for a
+   shorter shader: whether there is one level alone, a bias, a filter between
+   two. That changes while a level is played, as the game draws a bitmap from
+   its smallest level alone until it has read the whole from the disk. So one
+   material comes in several shapes, more than can be told ahead. An open shape
+   leaves those numbers open (PORT_FIXED_LEVELS_OPEN): its shader takes them
+   from the uniform buffer, where every draw has them, and the pixels are the
+   same. Those made ahead of a level are open, and a draw uses one until a
+   thread has made its own */
 static int port_vk_open_shape(struct port_shader_key *shape)
 {
 	int stage, open = 0;
@@ -467,8 +475,9 @@ static int port_vk_pipeline_entry(struct port_vulkan_pipeline_key const *key, ui
 	return i;
 }
 
-/* the place in the table of the open shape's pipeline for a record, where
-   it is made (or in a thread's hand: waited for); else -1 */
+/* the place in the table of the pipeline of a record's open shape: one that has
+   drawn, or one made ahead, which is taken (in a thread's hand: waited for);
+   else -1 */
 static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 {
 	struct port_vk_shape_record open = *record;
@@ -579,7 +588,7 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 			"the level's" : "not the level's", port_vk_shapes[listed].turn);
 		return;
 	}
-	/* (the records and the turns are the drawing thread's alone) */
+	/* the nearest on the list: the fewest words that differ (the records are the drawing thread's alone) */
 	for (i = 0; i < port_vk_shapes_count; i++)
 	{
 		int differ = 0;
@@ -602,6 +611,7 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 		fprintf(stderr, "open form %s, ", at < 0 ? "not listed" : its == PORT_VK_SHAPE_WAITS ? "not begun" :
 			its == PORT_VK_SHAPE_IN_HAND ? "in a thread's hand" : its == PORT_VK_SHAPE_MADE ? "made" : "gone");
 	}
+	/* the first twelve of those words, each by the last field that begins at or before it */
 	fprintf(stderr, "not on the list of %d; the nearest differs in %d words:", port_vk_shapes_count, fewest);
 	for (w = 0; nearest >= 0 && w < words && printed < 12; w++)
 	{
@@ -649,9 +659,10 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	record.pipeline.shader = 0;
 	listed = port_vk_shapes_find(&record);
 	state = port_vk_shapes_state(listed);
-	/* not made: with its open shape's meanwhile. (One asked for that the host device refused the
-	   thread is made here, or refused once more. One off the list, as another level has come, is
-	   asked for again, and so is one that was made and given back before this draw came to it) */
+	/* not made yet: the draw takes its open shape's, and a thread is asked for its own. So it is again
+	   for one that fell off the list as another level came, or that was given back before this draw
+	   came to it. But one that was asked for and that the driver refused the thread is made here, or
+	   refused once more */
 	if (state != PORT_VK_SHAPE_MADE && !(stood && state == PORT_VK_SHAPE_REFUSED) &&
 		(open = port_vk_pipeline_open(&record)) >= 0 &&
 		((stood && state < PORT_VK_SHAPE_GONE) || port_vk_shapes_ask(&record, listed)))

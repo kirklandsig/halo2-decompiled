@@ -138,6 +138,7 @@ ROOM_CARD = {"WATCH_CARDS": "discrete"}
 ROOM_SLOW = dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:150", HALO2_PORT_LEVEL_SHAPES="0.02")
 ROOM_KINDS = {"WATCH_KINDS": "1", "WATCH_IMAGES_ANY": "1"}
 ROOM_BLOCKS = dict(ROOM_KINDS, HALO2_PORT_VULKAN_TEXTURE_BLOCKS="4")
+ROOM_EMPTIED = dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="8", HALO2_PORT_VULKAN_TEXTURE_BLOCKS="4")
 ROOM_HANGS = {"WATCH_HANG": "12", "HALO2_PORT_VULKAN_WAIT": "1"}
 ROOM_PLAIN = {"HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_OWN_SHAPES": "0"}       # no shape made ahead
 ROOM_GOES = dict(ROOM_HANGS, HALO2_PORT_VULKAN_WAIT="3", WATCH_CARDS="discrete", **ROOM_PLAIN)
@@ -166,6 +167,7 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("bound", "bound", {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "1024,8"}),
              ("between", "between", ROOM_CARD), ("between-software", "between", {}),
              ("between-little", "between 86", {"HALO2_PORT_VULKAN_PIPELINES": "86"}),
+             ("between-all", "between", dict(ROOM_CARD, HALO2_PORT_VULKAN_PIPELINES="0")),
              ("corners", "corners 1", dict(ROOM_CARD, WATCH_KINDS="1", WATCH_SEEN="80")),
              ("corners-full", "corners 0", dict(ROOM_CARD, WATCH_KINDS="1", WATCH_SEEN="20")),
              ("corners-none", "corners 0", dict(ROOM_CARD, WATCH_KINDS="1")),
@@ -181,6 +183,7 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("blocks-little", "blocks 1", dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="40,8", HALO2_PORT_VULKAN_TEXTURE_BLOCKS="1")),
              ("blocks-off", "blocks 0", dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="40,8", HALO2_PORT_VULKAN_TEXTURE_BLOCKS="0")),
              ("blocks-enough", "small", ROOM_BLOCKS), ("blocks-short", "small", ROOM_BLOCKS),
+             ("emptied-enough", "emptied", ROOM_EMPTIED), ("emptied", "emptied", ROOM_EMPTIED),
              ("addresses", "addresses", ROOM_CARD),
              ("addresses-few", "addresses few", dict(ROOM_CARD, HALO2_PORT_VULKAN_ADDRESSES="4000")),
              ("told", "told", dict(ROOM_CARD, WATCH_SLOW="vkCreateGraphicsPipelines:%d" % ROOM_TOLD, HALO2_PORT_LEVEL_SHAPES="0",
@@ -193,7 +196,8 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("goes-texture", "goes 1", dict(ROOM_GOES, HALO2_PORT_VULKAN_TEXTURE_ROOM="8")),
              ("beside", "beside", {}))
 # the runs that have room for all but WATCH_SHORT of the megabytes another took, and must draw that one's picture
-ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"))
+ROOM_SMALL = (("small", "small-enough"), ("hollow", "hollow-enough"), ("blocks-short", "blocks-enough"),
+              ("emptied", "emptied-enough"))
 WATCH_STOPPED = 3.0              # the seconds the slept part's program is stopped for
 WATCH_AT_ONCE = 4
 # other tests' programs, run under the watch too (their own checks pass and it reports nothing)
@@ -372,9 +376,9 @@ def run_watched(folder, programs, job):
             "failed": int(numbers[5]) if len(numbers) > 5 else 0}
 
 
-def watch_jobs(listed, waited):
-    """every run whose settings are known before the first: (name, words, settings). LISTED, WAITED: files for the shapes
-    of the game's own passes, in the runs "own" and "again-waited" each"""
+def watch_jobs(listed, waited, lost):
+    """every run whose settings are known before the first: (name, words, settings). LISTED, WAITED, LOST: files for the
+    shapes of the game's own passes, in the runs "own", "again-waited" and "listed-lost" each"""
     jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
             ("days", ["days", WATCH_BLANKS], {}), ("days-headless", ["days", WATCH_BLANKS], None),
             ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),
@@ -422,6 +426,10 @@ def watch_jobs(listed, waited):
     # and made again when a level comes
     jobs += [("own", [OWN_TEST, 1], {"WATCH_LAZY": "1", "HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES,
                                      "HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_SHAPES": str(listed)})]
+    # the driver says that the card is lost while the first draw waits for the whole list: the wait ends
+    jobs += [("listed-lost", [LEVELS_TEST, "part", 1],
+              {"WATCH_FAIL": "vkCreateGraphicsPipelines:5:1:-4", "HALO2_PORT_SHAPES_WAIT": "1", "HALO2_PORT_OWN_SHAPES": "1",
+               "HALO2_PORT_SHAPES": str(lost)})]
     return jobs
 
 
@@ -549,7 +557,7 @@ def run_watch_test(objs, log, report):
     def runs(jobs):
         with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
             return dict(zip([job[0] for job in jobs], pool.map(lambda job: run_watched(folder, programs, job), jobs)))
-    listed = (OUT / "watch-own.shapes", OUT / "watch-waited.shapes")
+    listed = tuple(OUT / ("watch-%s.shapes" % name) for name in ("own", "waited", "lost"))
     for path in listed:
         path.unlink(missing_ok=True)
     got = runs(watch_jobs(*listed))
@@ -569,6 +577,8 @@ def run_watch_test(objs, log, report):
         wrong.extend("%s: %s" % (name, line) for line in result["lines"] if line.startswith("FAIL "))
         check(result["status"] == 0, "%s: ended with %s" % (name, result["status"]))
         wrong.extend("%s: %s" % (name, line) for line in result["faults"])
+    check(got["listed-lost"]["failed"] > 0 and any("is open again" in line for line in got["listed-lost"]["lines"]),
+          "listed-lost: the card was not lost while the list was waited for, or did not come back")
     check_watch_room(got, check)
     check_watch_levels(got, check)
     check_watch_lost(got, check)

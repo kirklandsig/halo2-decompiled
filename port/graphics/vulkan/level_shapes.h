@@ -175,9 +175,7 @@ static void port_vk_own_begin(void)
 #endif
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	pthread_cond_broadcast(&port_vk_shapes_signal);
-	/* (a thread that hears that the device is lost ends them all, and the rest
-	   stays unmade) */
-	while (wait && *wait == '1' && !port_vk_shapes_end && port_vk_shapes_open(0))
+	while (wait && *wait == '1' && port_vk_shapes_to_come(0))
 		pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
@@ -609,7 +607,7 @@ static void port_vk_level_wait(uint64_t from, int any)
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	port_vk_shapes_hurry = 1;
 	pthread_cond_broadcast(&port_vk_shapes_signal);
-	while (any && !port_vk_shapes_end && port_vk_shapes_open(1) && port_vk_nanoseconds() < end)
+	while (any && port_vk_shapes_to_come(1) && port_vk_nanoseconds() < end)
 	{
 		/* (no wait on the signal by the wall clock, which may be
 		   set back meanwhile) */

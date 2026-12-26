@@ -1,4 +1,5 @@
-/* port/graphics/vulkan/reads.h: a target's image read back, compared, forgotten */
+/* port/graphics/vulkan/reads.h: a target's image read back, compared with the memory, or dropped with it. Each call takes
+   the backend's lock. graphics_vulkan.h says what the callers rely on. */
 
 int port_vulkan_sync(struct port_target const *target)
 {
@@ -24,10 +25,9 @@ int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 	return read;
 }
 
-/* with the check, each image of a swizzled target against the
-   memory (unswizzled), at a presented frame: what the game wrote goes to
-   the image first, as for the frame's own image; counted (graphics_test_calls.h),
-   and the first few differences noted */
+/* what the game wrote goes to each image first, as for the frame's own. The
+   images compared, those a step apart and those further off are counted
+   (port_target_counts), and the first eight of the last named in the log */
 void port_vulkan_check_swizzled(void)
 {
 	int i;
@@ -82,8 +82,8 @@ void port_vulkan_forget(DWORD physical)
 			port_vk_ranges_remove(&port_vk_carried, image->physical, image->physical + image->pitch * image->height);
 			port_vk_image_destroy(image);
 		}
-		/* and the parked images over that address, with what
-		   was carried for their memory */
+		/* and the parked images over that address, with what is
+		   carried for their memory */
 		for (i = 0; i < PORT_VULKAN_IMAGES; i++)
 		{
 			image = &port_vulkan_images[i];

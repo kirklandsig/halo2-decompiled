@@ -143,6 +143,7 @@ RULES = (
      ("put_short", {}, "a buffer that does not fit in its memory"),
      ("put_below", {}, "a buffer that does not fit in its memory"),
      ("kind_wrong", {"WATCH_CARD": "green"}, "an image in a kind of memory its requirements do not allow"),
+     ("kind_protected", {"WATCH_CARD": "adreno"}, "an image that is not protected in memory for protected ones"),
      ("one_piece", {"WATCH_CARD": "green"}, "an image and a buffer in one piece of memory"),
      ("stale_unflushed", {"WATCH_STALE": "1"}, "what the processor wrote there was not flushed"),
      ("stale_unseen", {"WATCH_STALE": "1"}, "the processor never asked to see what was written"),

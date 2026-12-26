@@ -1,17 +1,19 @@
-/* port/graphics/vulkan/pixel_order.h: a swizzled target's pixels put in the memory's order and back, by a compute shader */
+/* port/graphics/vulkan/pixel_order.h: a swizzled target's pixels put in the memory's order and back, by a compute shader.
 
-/* A swizzled target's pixels carried: its image holds them in rows, the memory in the order in
-   which a column's bits and a row's take turns (port_swizzle). The sky as water mirrors it
-   (render_sky_reflection's target 21, 512 by 256) is such a target, and lies over the memory of the
-   shadow map and of several small pictures, so on some levels it is parked and taken up again in
-   every frame. A compute shader changes the order in the buffer the depth words use: the image's
-   rows are copied there, each word goes to its place in the other order, and the result into the
-   carry buffer; and the same backwards for the image when it is taken up again. A card whose
-   drawing queue runs no compute shaders takes the way through the memory. */
+   Such a target's image holds its pixels in rows. The memory has them in the order in which a column's bits and a row's
+   take turns (port_swizzle), and so has the carry buffer. On some levels an image is parked and taken up again in every
+   frame: the sky as water mirrors it (render_sky_reflection's target 21, 512 by 256) lies over the shadow map's memory.
+   So the card changes the order itself, in the buffer that the depth words use (card_words.h): the image's rows are
+   copied there, the shader puts each word in its place in the other order, and the result goes to the carry buffer. An
+   image taken up again is filled the same way backwards. A card whose drawing queue runs no compute shaders takes the way
+   through the memory. */
+
 static VkShaderModule port_vk_order_module;
 static VkPipeline port_vk_order_pipeline;
 static int port_vk_order_state;          /* 0 not made yet, 1 ready, -1 none */
 
+/* whether an image can go this way: sides that are powers of two and that the
+   shader takes, whole groups of it, and a place within the carry buffer */
 static int port_vk_swizzled_carriable(struct port_vulkan_image const *image)
 {
 	DWORD const pixels = image->width * image->height;
@@ -23,8 +25,8 @@ static int port_vk_swizzled_carriable(struct port_vulkan_image const *image)
 		(uint64_t)image->pitch * image->height <= PORT_VULKAN_CARRY_BYTES - image->physical;
 }
 
-/* the shader's pipeline, made the first time, and room for an image's words
-   twice */
+/* the shader's pipeline, made the first time, and room in the buffer for the
+   image's words in both orders */
 static int port_vk_order_ready(struct port_vulkan_image const *image)
 {
 	if (!port_vk_order_state)
@@ -53,16 +55,20 @@ static int port_vk_order_ready(struct port_vulkan_image const *image)
 	return port_vk_order_state > 0 && port_vk_words_room((VkDeviceSize)image->width * image->height * 8);
 }
 
-/* the words at the buffer's start into the other order, behind them */
+/* the words at the buffer's start put in the other order, right behind them.
+   back: from the memory's order into rows */
 static void port_vk_order_run(struct port_vulkan_image const *image, int back)
 {
 	uint32_t const pixels = image->width * image->height;
 	uint32_t const wide = (uint32_t)__builtin_ctz(image->width), high = (uint32_t)__builtin_ctz(image->height);
+	/* (where the result starts, where the input does, the sides and the way:
+	   port_shader_pixel_order) */
 	uint32_t const numbers[3] = { pixels, 0, wide | (wide < high ? wide : high) << 8 | (back ? 0x10000u : 0) };
 	port_vk_words_run(port_vk_order_pipeline, numbers, pixels / PORT_SHADER_WORDS_GROUP);
 }
 
-/* a swizzled target's image into the carry buffer, recorded: no wait */
+/* a swizzled target's image into the carry buffer: recorded, with no wait. 1
+   when it was, 0 where it has to go through the memory */
 static int port_vk_swizzled_carry(struct port_vulkan_image *image)
 {
 	VkBufferImageCopy region;
@@ -79,8 +85,8 @@ static int port_vk_swizzled_carry(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* a swizzled target's image filled over carried bytes (port_vk_upload; what
-   is not carried goes from the memory into the buffer first) */
+/* a swizzled target's image filled over carried bytes. What is not carried goes
+   from the memory into the carry buffer first */
 static int port_vk_swizzled_fill(struct port_vulkan_image *image)
 {
 	DWORD const start = image->physical, end = start + image->pitch * image->height;

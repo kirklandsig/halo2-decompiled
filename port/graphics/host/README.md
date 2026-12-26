@@ -68,8 +68,8 @@ Each is the public specification's, and each is reported once a kind:
   its uses do not allow, an access its stages never make, copies past an edge;
 - **formats, features and extensions**: a use the card says a format has not, a shader's capability
   or a state the device was not opened with;
-- **memory**: mapped twice or past its end, bound where the requirements do not allow, an image and a
-  buffer nearer than the card's granularity, a resource used with none;
+- **memory**: mapped twice or past its end, bound where the requirements do not allow or in memory for
+  protected films, an image and a buffer nearer than the card's granularity, a resource used with none;
 - **counts**: samplers, allocations, sets, push constants, bindings, a compute group, a pool's room;
 - **command buffers**: given while their last commands are out, or never ended.
 
