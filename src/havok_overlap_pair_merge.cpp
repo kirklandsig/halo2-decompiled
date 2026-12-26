@@ -3,6 +3,7 @@
 // wake an island, queue an island merge and acquire a collision agent.
 
 #include "havok_components.h"
+#include "havok_simulation_island.h"
 #include "havok_motion_kinds.h"
 #include "havok_island_membership.h"
 
@@ -15,14 +16,6 @@ enum
 };
 
 #define k_island_merger_offset 0x1c
-
-struct s_havok_pending_island_pair;
-
-class c_havok_island_membership
-{
-public:
-	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
-};
 
 class c_havok_pair_dispatch_shape
 {
@@ -180,22 +173,6 @@ inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_
 {
 	return tables->handlers[first][second];
 }
-
-class c_havok_overlap_pair_merger
-{
-public:
-	long field_0;
-	s_havok_pair_filter_world *world;
-	char unknown8[0x50 - 8];
-	long skip_existing;
-	char unknown54[0x7c - 0x54];
-	s_havok_pair_dispatcher *dispatcher;
-	s_havok_sorted_pair_record *cursor;
-	s_havok_sorted_pair_record *end;
-	s_havok_sorted_pair_record *out;
-
-	void havok_island_add_pair(s_havok_overlap_key_pair const *pair);
-};
 
 // Merge into a temporary array in order of the two IDs. Leave a matching record at the cursor
 // so a later callback or the caller's final copy preserves its agent.

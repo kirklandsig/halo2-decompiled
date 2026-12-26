@@ -5,6 +5,7 @@
 #define HAVOK_SIMULATION_ISLAND_H
 
 #include "havok_overlap_pair.h"
+#include "havok_growable_array.h"
 #include "pair_island_recorder.h"
 #include "havok_constraint_info.h"
 #include "layout_checks.h"
@@ -230,5 +231,196 @@ CHECK_OFFSET(c_havok_simulation_island, pending_pair_removals, 0x8c);
 CHECK_OFFSET(c_havok_simulation_island, cluster_change_time, 0xa8);
 CHECK_OFFSET(c_havok_simulation_island, needs_overflow_recovery, 0xae);
 CHECK_SIZE(c_havok_simulation_island, 0xb0);
+
+// Both pair callbacks receive the listener at offset 0x1c in the island.
+struct s_havok_overlap_key_pair;
+struct s_havok_pair_filter_world;
+struct s_havok_pair_dispatcher;
+struct s_havok_sorted_pair_record;
+
+class c_havok_overlap_pair_merger
+{
+public:
+	long field_0;
+	s_havok_pair_filter_world *world;
+	char unknown8[0x50 - 8];
+	long skip_existing;
+	char unknown54[0x7c - 0x54];
+	s_havok_pair_dispatcher *dispatcher;
+	s_havok_sorted_pair_record *cursor;
+	s_havok_sorted_pair_record *end;
+	s_havok_sorted_pair_record *out;
+
+	void havok_island_add_pair(s_havok_overlap_key_pair const *pair);
+};
+
+struct s_havok_cached_pair_key;
+struct s_havok_pair_agent_record;
+
+struct s_havok_pending_pair_list
+{
+	s_havok_cached_pair_key *data;
+	int size;
+};
+
+struct s_havok_pair_agent_list
+{
+	s_havok_pair_agent_record *data;
+	int size;
+};
+
+// During a merge, next points to the first unread record and written to the next output slot.
+class c_havok_island_pair_cache
+{
+public:
+	char unknown0[0xc];
+	bool merging;
+	char unknownd[0x4c - 0xd];
+	s_havok_pair_agent_list records;
+	char unknown54[0x58 - 0x54];
+	s_havok_pending_pair_list pairs;
+	char unknown60[0x80 - 0x60];
+	s_havok_pair_agent_record *next;
+	s_havok_pair_agent_record *end;
+	s_havok_pair_agent_record *written;
+
+	void havok_island_remove_pair(s_havok_cached_pair_key const *pair);
+};
+
+CHECK_OFFSET(c_havok_overlap_pair_merger, cursor, 0x80);
+CHECK_OFFSET(c_havok_island_pair_cache, next, 0x80);
+
+class c_havok_indexed_island_entity_view;
+
+// The world uses index to remove an empty island from its active or inactive list.
+class c_havok_entity_island
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3(c_havok_indexed_island_entity_view *entity, s_havok_constraint_info *amount) {}
+	virtual void slot_4(long change) {}
+
+	char unknown4[0x24 - 4];
+	long index;
+	bool dirty;
+	bool active;
+	char unknown2a[0x3c - 0x2a];
+	c_havok_indexed_island_entity_view **entities;
+	int entity_count;
+	char unknown44[0x14];
+
+	void havok_island_remove_entity(c_havok_indexed_island_entity_view *entity);
+};
+
+CHECK_OFFSET(c_havok_entity_island, index, 0x24);
+CHECK_OFFSET(c_havok_entity_island, dirty, 0x28);
+CHECK_OFFSET(c_havok_entity_island, active, 0x29);
+CHECK_OFFSET(c_havok_entity_island, entities, 0x3c);
+CHECK_OFFSET(c_havok_entity_island, entity_count, 0x40);
+
+// The result indicates whether the world detached the entity immediately.
+struct s_havok_entity_removal_result
+{
+	bool value;
+
+	s_havok_entity_removal_result(bool value_)
+	{
+		value = value_;
+	}
+};
+
+struct s_havok_indexed_island_body;
+struct s_havok_owned_island_action;
+class c_havok_owned_island_constraint;
+
+struct s_havok_pending_island_pair
+{
+	long first;
+	long second;
+};
+
+HAVOK_GROWABLE_ARRAY(s_havok_island_entity_array, s_havok_indexed_island_body *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_action_array, s_havok_owned_island_action *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
+HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_pending_island_pair);
+
+// The island takes ownership of each new member and queues pairs for its next sweep.
+class c_havok_island_membership
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2(c_havok_owned_island_constraint *member, s_havok_constraint_info *description) {}
+	virtual void slot_3() {}
+	virtual void slot_4(long motion_state_bytes) {}
+
+	char unknown4[0x29 - 4];
+	bool active;
+	char unknown2a[0x3c - 0x2a];
+	s_havok_island_entity_array bodies;
+	char unknown48[0x4c - 0x48];
+	s_havok_island_action_array actions;
+	s_havok_island_constraint_array constraints;
+	char unknown64[0x74 - 0x64];
+	s_havok_island_pair_array pairs;
+
+	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
+	void havok_island_add_entity(s_havok_indexed_island_body *member);
+	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
+	void havok_island_add_action(s_havok_owned_island_action *member);
+};
+
+CHECK_OFFSET(c_havok_island_membership, active, 0x29);
+CHECK_OFFSET(c_havok_island_membership, bodies, 0x3c);
+CHECK_OFFSET(c_havok_island_membership, actions, 0x4c);
+CHECK_OFFSET(c_havok_island_membership, constraints, 0x58);
+CHECK_OFFSET(c_havok_island_membership, pairs, 0x74);
+
+struct s_havok_detachable_island_action;
+
+// Removing an action shifts later entries down to preserve their order.
+struct s_havok_ordered_island_actions
+{
+	s_havok_detachable_island_action **data;
+	long size;
+	long capacity;
+
+	int index_of(s_havok_detachable_island_action const *entry) const
+	{
+		for (int i = 0; i < size; i++)
+		{
+			if (data[i] == entry)
+			{
+				return i;
+			}
+		}
+		return NONE;
+	}
+
+	void erase_slot(int index)
+	{
+		size--;
+		for (int i = index; i < size; i++)
+		{
+			data[i] = data[i + 1];
+		}
+	}
+};
+
+class c_havok_island_action_remover
+{
+public:
+	char pad_0[0x28];
+	bool changed;
+	char pad_29[0x23];
+	s_havok_ordered_island_actions entries;
+
+	void havok_island_remove_action(s_havok_detachable_island_action *entry);
+};
+
+CHECK_OFFSET(c_havok_island_action_remover, changed, 0x28);
+CHECK_OFFSET(c_havok_island_action_remover, entries, 0x4c);
 
 #endif

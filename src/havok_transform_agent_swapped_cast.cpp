@@ -4,21 +4,7 @@
 // by the hit fraction and the optional start collector by the signed separation.
 // Neither collector inherits the caller's initial limit.
 #include "havok_reversed_cast.h"
-
-struct s_havok_transform_query_side;
-class c_havok_typed_shape_view;
-
-class c_havok_transform_agent_view
-{
-public:
-	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start);
-};
-
-class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
-{
-public:
-	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *start_collector);
-};
+#include "havok_agent_queries.h"
 
 // @retail 0x2ed4e0
 void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)

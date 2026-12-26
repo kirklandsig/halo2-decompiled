@@ -19,6 +19,15 @@ struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
 
+class c_havok_hull_first_vertex
+{
+public:
+	char unknown0[0x30];
+	s_havok_hull_coordinate_rows *source;
+
+	void get(s_havok_first_shape_vertex *out) const;
+};
+
 /* A hull ray cast returns a one-byte hit flag. */
 class c_havok_hull_ray_result
 {

@@ -2,14 +2,7 @@
 // The island records bodies, constraints and actions but takes a reference only to constraints. Only bodies and constraints
 // contribute to its solver storage totals. An overlap with another island can wait here
 // until this island runs its broad phase.
-#include "havok_growable_array.h"
-#include "havok_constraint_info.h"
-
-struct s_havok_pending_island_pair
-{
-	long first;
-	long second;
-};
+#include "havok_simulation_island.h"
 
 class c_havok_member_size_source
 {
@@ -21,8 +14,6 @@ public:
 	virtual void slot_4() {}
 	virtual long slot_5() { return 0; }
 };
-
-class c_havok_island_membership;
 
 struct s_havok_indexed_island_body
 {
@@ -59,34 +50,6 @@ struct s_havok_owned_island_action
 {
 	char unknown0[0x10];
 	c_havok_island_membership *owner;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_island_entity_array, s_havok_indexed_island_body *);
-HAVOK_GROWABLE_ARRAY(s_havok_island_action_array, s_havok_owned_island_action *);
-HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
-HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_pending_island_pair);
-
-class c_havok_island_membership
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2(c_havok_owned_island_constraint *member, s_havok_constraint_info *description) {}
-	virtual void slot_3() {}
-	virtual void slot_4(long motion_state_bytes) {}
-
-	char unknown4[0x3c - 4];
-	s_havok_island_entity_array bodies;
-	char unknown48[0x4c - 0x48];
-	s_havok_island_action_array actions;
-	s_havok_island_constraint_array constraints;
-	char unknown64[0x74 - 0x64];
-	s_havok_island_pair_array pairs;
-
-	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
-	void havok_island_add_entity(s_havok_indexed_island_body *member);
-	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
-	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
 // @retail 0x316c50

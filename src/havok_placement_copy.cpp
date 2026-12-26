@@ -1,14 +1,8 @@
 // @flags /O2 /GL-
 // A linear cast copies the body's previous and current positions and its transform so it can
 // move the copy along the cast without changing the body's placement.
-#include <xmmintrin.h>
 
-struct s_havok_placement_vectors
-{
-	__m128 rows[6];
-
-	s_havok_placement_vectors(const s_havok_placement_vectors &other);
-};
+#include "havok_pair_linear_cast.h"
 
 // @retail 0x2e7d80
 s_havok_placement_vectors::s_havok_placement_vectors(const s_havok_placement_vectors &other)

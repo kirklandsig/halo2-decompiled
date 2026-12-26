@@ -3,37 +3,18 @@
 // its island, while adding an action can connect entities from several islands.
 #include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 #include "havok_reference.h"
 #include "havok_world_membership_events.h"
 #include "havok_island_membership.h"
 #include "havok_components.h"
 
-struct s_havok_owned_island_action;
 struct s_havok_event_listener_groups;
 
 class c_havok_island_cleanup_target
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
-};
-
-class c_havok_entity_island
-{
-public:
-	char unknown0[0x24];
-	long index;
-	char unknown28;
-	bool active;
-	char unknown2a[0x40 - 0x2a];
-	long entity_count;
-
-	void havok_island_remove_entity(c_havok_indexed_island_entity *entity);
-};
-
-class c_havok_island_membership
-{
-public:
-	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
 // The entity stores its simulation island at offset 0x44.
@@ -96,7 +77,7 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 {
 	c_havok_entity_island *island = ((s_havok_island_member_entity *)entity)->island;
 	((s_havok_island_member_entity *)entity)->world = 0;
-	island->havok_island_remove_entity(entity);
+	island->havok_island_remove_entity((c_havok_indexed_island_entity_view *)entity);
 	if (island->index != NONE && island->entity_count == 0)
 	{
 		if (!island->active)

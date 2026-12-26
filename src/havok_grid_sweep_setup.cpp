@@ -47,12 +47,6 @@ inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 	return sum;
 }
 
-class c_havok_grid_sweep_traversal
-{
-public:
-	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment);
-};
-
 // The root uses one coordinate unit per 65536 fixed-point units for the endpoints and axis-aligned
 // half extents. The three-axis reach uses the input half extents before this conversion.
 // The optional second collector receives starting contacts whose separation is below the query tolerance.

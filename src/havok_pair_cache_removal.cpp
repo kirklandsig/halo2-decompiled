@@ -2,8 +2,9 @@
 // A simulation island removes collision pairs as it merges its sorted agent records.
 // A pair may still be waiting for an agent on either body's island.
 
+#include "havok_simulation_island.h"
+
 class c_havok_collision_cache_island;
-class c_havok_island_pair_cache;
 
 class c_havok_pair_collidable
 {
@@ -68,36 +69,6 @@ struct s_havok_pair_agent_record
 	c_havok_pair_collidable *second;
 	c_havok_cached_pair_agent *agent;
 	long search_step;
-};
-
-struct s_havok_pending_pair_list
-{
-	s_havok_cached_pair_key *data;
-	int size;
-};
-
-struct s_havok_pair_agent_list
-{
-	s_havok_pair_agent_record *data;
-	int size;
-};
-
-// During a merge, next points to the first unread record and written to the next output slot.
-class c_havok_island_pair_cache
-{
-public:
-	char unknown0[0xc];
-	bool merging;
-	char unknownd[0x4c - 0xd];
-	s_havok_pair_agent_list records;
-	char unknown54[0x58 - 0x54];
-	s_havok_pending_pair_list pairs;
-	char unknown60[0x80 - 0x60];
-	s_havok_pair_agent_record *next;
-	s_havok_pair_agent_record *end;
-	s_havok_pair_agent_record *written;
-
-	void havok_island_remove_pair(s_havok_cached_pair_key const *pair);
 };
 
 class c_havok_pair_island_prefix

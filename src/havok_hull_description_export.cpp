@@ -2,6 +2,7 @@
 // A hull description stores the user value, radius and face planes alongside one vector per vertex.
 
 #include "havok_shape_export.h"
+#include "havok_hull_export.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -70,19 +71,6 @@ union s_havok_hull_export_point
 		xyz[2] = z;
 		xyz[3] = 0;
 	}
-};
-
-class c_havok_hull_description_source
-{
-public:
-	char unknown0[0x30];
-	s_havok_hull_export_block *blocks;
-	char unknown34[0xd0 - 0x34];
-	int vertex_count;
-	__m128 *planes;
-	int plane_count;
-
-	void havok_hull_export_description(s_havok_convex_hull_description *out) const;
 };
 
 // Copy the planes directly. The vertex count excludes unused lanes in the last block.

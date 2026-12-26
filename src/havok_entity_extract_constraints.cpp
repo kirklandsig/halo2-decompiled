@@ -3,20 +3,10 @@
 // so it can restore them on the body's new island.
 
 #include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 #include "havok_constraint_info.h"
 
 class c_havok_indexed_island_entity;
-
-// The result indicates whether the world detached the entity immediately.
-struct s_havok_entity_removal_result
-{
-	bool value;
-
-	s_havok_entity_removal_result(bool value_)
-	{
-		value = value_;
-	}
-};
 
 class c_havok_removable_constraint
 {

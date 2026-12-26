@@ -24,15 +24,6 @@ struct s_havok_first_shape_vertex
 	long w;
 };
 
-class c_havok_hull_first_vertex
-{
-public:
-	char unknown0[0x30];
-	s_havok_hull_coordinate_rows *source;
-
-	void get(s_havok_first_shape_vertex *out) const;
-};
-
 // Fetching vertex zero by index would put the bits of 0.5 in the fourth component.
 // @retail 0x2fd230
 void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const

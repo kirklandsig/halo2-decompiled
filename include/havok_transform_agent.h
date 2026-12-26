@@ -6,6 +6,7 @@
 
 #include "pair_agent_base.h"
 #include "havok_shape_extents.h"
+#include "layout_checks.h"
 
 /* The dispatcher asks each shape for its type to select a pair handler. */
 class c_havok_transform_type_view
@@ -163,5 +164,23 @@ public:
 c_havok_transform_agent *__cdecl havok_transform_agent_create(
 	s_havok_transform_agent_side const *description, c_havok_transform_type_view **other,
 	s_havok_transform_factory_table **dispatcher, long pair_manager);
+
+class c_havok_releasable_child;
+
+// Both body orders release the stored child before destroying the transform agent.
+class c_havok_single_child_owner
+{
+public:
+	virtual void slot0(int flags) = 0;
+
+	long field_4;
+	long field_8;
+	c_havok_releasable_child *object;
+
+	void havok_transform_agent_cleanup();
+};
+
+CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, child_agent) ==
+	offsetof(c_havok_single_child_owner, object));
 
 #endif

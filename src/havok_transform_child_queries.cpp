@@ -63,15 +63,7 @@ public:
 	virtual void slot7(s_havok_transform_query_side const *description, long a, long b) = 0;
 };
 
-class c_havok_transform_agent_view : public c_havok_transform_child_view
-{
-public:
-	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits);
-	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start);
-};
-
 CHECK_SIZE(s_havok_transform_query_side, 0x10);
-CHECK_OFFSET(c_havok_transform_agent_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_distance_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_overlap_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_filter_view, child_agent, 0xc);

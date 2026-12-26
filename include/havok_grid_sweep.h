@@ -73,4 +73,28 @@ struct s_havok_grid_sweep_segment
 	__m128 end;
 };
 
+struct s_havok_sweep_grid_basis;
+struct s_havok_sweep_hit_limit;
+struct s_havok_tree_cast_input;
+
+// The filter can reject a leaf before the cast. A hit can shorten the remaining path.
+class c_havok_grid_sweep_traversal
+{
+public:
+	char unknown0[0x10];
+	s_havok_sweep_grid_basis const *grid;
+	float inverse_cell_size;
+	long swept_type;
+	float fraction;
+	float last_fraction;
+	s_havok_sweep_hit_limit *collector;
+	long start_collector;
+	s_havok_tree_cast_input const *input;
+
+	float cell_scale() const { return inverse_cell_size; }
+	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment);
+};
+
+CHECK_SIZE(c_havok_grid_sweep_traversal, 0x30);
+
 #endif

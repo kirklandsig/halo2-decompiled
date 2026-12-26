@@ -6,18 +6,9 @@
 #include "havok_world_object_dispatch.h"
 #include "havok_island_membership.h"
 #include "havok_components.h"
+#include "havok_simulation_island.h"
 
-class c_havok_owned_island_constraint;
 struct s_havok_event_listener_groups;
-
-class c_havok_island_membership
-{
-public:
-	char unknown0[0x29];
-	bool active;
-
-	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
-};
 
 struct s_havok_constraint_body_island
 {

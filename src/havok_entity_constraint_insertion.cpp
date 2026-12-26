@@ -3,6 +3,7 @@
 // constraints or actions may require their simulation islands to merge.
 
 #include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 #include "havok_constraint_info.h"
 #include "havok_stack_arrays.h"
 
@@ -85,21 +86,6 @@ struct s_havok_world_entity
 	char unknown90[0x94 - 0x90];
 	c_havok_entity_action **actions;
 	long action_count;
-};
-
-struct s_havok_owned_island_action;
-struct s_havok_detachable_island_action;
-
-class c_havok_island_membership
-{
-public:
-	void havok_island_add_action(s_havok_owned_island_action *member);
-};
-
-class c_havok_island_action_remover
-{
-public:
-	void havok_island_remove_action(s_havok_detachable_island_action *entry);
 };
 
 struct s_havok_entity_connection

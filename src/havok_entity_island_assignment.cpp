@@ -4,14 +4,6 @@
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
 
-struct s_havok_indexed_island_body;
-
-class c_havok_island_membership
-{
-public:
-	void havok_island_add_entity(s_havok_indexed_island_body *member);
-};
-
 HAVOK_GROWABLE_ARRAY(s_havok_active_island_array, c_havok_simulation_island *);
 
 class c_havok_entity_inserter;
