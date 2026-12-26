@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
 /* Peers request changes to session settings, and the host sends the resulting settings back.
    The messages also carry the party's join destination, the start countdown and acknowledgements of mode changes.
-   Start at network_message_types_register_session_parameters, near the end. */
+   Start at network_message_types_register_session_parameters, near the end. It pairs each message's encoder,
+   which writes the message to a bit stream, with its decoder. A decoder returns false if the stream ends early
+   or a value it checks is out of range. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -16,9 +18,12 @@
 #include "network_session_messages.h"
 #include "session_states.h"
 #include "matchmaking_hopper.h"
+#include "game_loop.h"
 
-// A full update uses NONE for the baseline. For a change, the host sets a bit for each group
-// that differs from the baseline. A second bit lets the host clear a summary, roster or destination.
+// Writes the host's session settings, either all of them or the changes since a baseline. The baseline is the
+// version of the settings that the receiver needs before it can apply the changes. A full update has NONE.
+// The host sets a bit for each group that differs from the baseline. A second bit lets the host clear a
+// summary, roster or destination.
 // @retail 0x000af890
 void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, s_message_parameters_update *message)
 {
@@ -129,7 +134,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 			bitstream_write_buffer(stream, message->round_id, k_session_id_bits);
 	}
 
-	// The game to play: the map, the number and the start of its random numbers, the rules and the roster.
+	// The game to play: its map, game ID, random seed, kind of simulation, rules, name and roster.
 	stream_write_bit(stream, message->has_map_update);
 	if (message->has_map_update)
 	{
@@ -245,6 +250,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, message->voice_relay_member_index + 1, k_session_count_bits);
 }
 
+// Reads the host's session settings and returns whether they are valid.
 // The decoder checks the settings and roster and requires the update to follow its baseline.
 // network_session_merge_parameters_update checks the baseline against the receiver's current version.
 // @retail 0xb0900
@@ -334,7 +340,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 			bitstream_read_buffer(stream, message->round_id, k_session_id_bits);
 	}
 
-	// The game to play: the map, the number and the start of its random numbers, the rules and the roster.
+	// The game to play: its map, game ID, random seed, kind of simulation, rules, name and roster.
 	message->has_map_update = bitstream_read_flag(stream);
 	if (message->has_map_update)
 	{
@@ -441,7 +447,8 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	if (message->has_difficulty_update)
 	{
 		message->difficulty_index = (short)(bitstream_read_number(stream, k_difficulty_bits) - 1);
-		if (valid && (message->difficulty_index == NONE || (message->difficulty_index >= 0 && message->difficulty_index < 4)))
+		if (valid && (message->difficulty_index == NONE ||
+			(message->difficulty_index >= 0 && message->difficulty_index < k_game_difficulty_count)))
 			valid = true;
 		else
 			valid = false;
@@ -517,6 +524,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	return valid;
 }
 
+// Writes the changes to the session settings that a peer asks of the host.
 // The summary and destination each have two flags. The first requests a change, and the second
 // distinguishes a replacement from a request to clear the old value.
 // @retail 0xb14a0
@@ -605,6 +613,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 	}
 }
 
+// Reads the changes a peer asks for. Returns true if the stream did not end early and every setting is in range.
 // The request uses zero on the wire for an unset playlist or difficulty. The decoder accepts
 // playlist indices 0 through 15 and difficulty levels 0 through 3 in addition to NONE.
 // @retail 0xb1c80
@@ -674,7 +683,8 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	if (message->change_difficulty)
 	{
 		message->difficulty = (short)(bitstream_read_number(stream, k_difficulty_bits) - 1);
-		valid = valid && (message->difficulty == NONE || (message->difficulty >= 0 && message->difficulty < 4));
+		valid = valid && (message->difficulty == NONE ||
+			(message->difficulty >= 0 && message->difficulty < k_game_difficulty_count));
 	}
 	message->change_destination = bitstream_read_flag(stream);
 	if (message->change_destination)
@@ -707,7 +717,8 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	return result;
 }
 
-// Only a delay by a player says who the player is.
+// Writes a peer's request to start, stop or delay the countdown to the game: the flag that starts or stops it,
+// the seconds remaining and the reason for a delay. Only a delay by a player includes the player's ID.
 // @retail 0xb1fd0
 void __stdcall message_countdown_timer_encode(s_bitstream *stream, long size, s_network_message_countdown_timer *message)
 {
@@ -733,6 +744,7 @@ bool __stdcall message_countdown_timer_decode(s_bitstream *stream, long size, s_
 	return false;
 }
 
+// Writes a peer's confirmation of the session mode and of the particular change to it that the peer has seen.
 // @retail 0xb2140
 void __stdcall message_mode_acknowledge_encode(s_bitstream *stream, long size, s_network_message_mode_acknowledge *message)
 {
@@ -765,7 +777,8 @@ void network_message_types_register_session_parameters(c_network_message_type_ta
 		message_mode_acknowledge_encode, message_mode_acknowledge_decode);
 }
 
-// Requests and updates share the target session's connection details so the whole party can join it.
+// Writes the connection details of the session that the whole party is to join next.
+// Requests and updates share this part.
 // @retail 0xb2330
 void session_destination_encode(s_session_join_destination *destination, s_bitstream *stream)
 {

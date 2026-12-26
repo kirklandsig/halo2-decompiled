@@ -17,7 +17,8 @@ PRIVATE s_record_pool **qos_handle_array(void)
 	return &g_transport_and_bandwidth_globals.qos_attempts;
 }
 
-// The caller has already rejected NONE. Check the salt to reject a handle to a reused slot.
+// Finds the lookup of a handle, or null if the handle is stale. The caller has already rejected NONE.
+// The salt is checked to reject a handle to a reused slot.
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
 	s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
@@ -92,7 +93,8 @@ long qos_lookup(long kind, long target_count, long bits_per_second, s_qos_target
 	return handle;
 }
 
-/* The service probe uses the same handle pool as machine lookups and returns NONE on failure. */
+/* Starts probing the online service and returns a lookup handle or NONE on failure.
+   The service probe uses the same handle pool as machine lookups. */
 // @retail 0x7b5e0
 long qos_service_lookup(void)
 {
@@ -124,7 +126,8 @@ long qos_service_lookup(void)
 	return handle;
 }
 
-/* The slot returns to the pool even if the transport fails to release the probe. */
+/* Ends a lookup and frees its handle. The slot returns to the pool even if the transport fails to
+   release the probe. */
 // @retail 0x7b650
 void qos_release(long handle)
 {
@@ -144,7 +147,8 @@ void qos_release(long handle)
 	}
 }
 
-/* The lookup finishes when no targets are pending. A missing or stale handle also counts as complete. */
+/* Tells whether a lookup has finished, which it has when no targets are pending.
+   A missing or stale handle also counts as complete. */
 // @retail 0x7b6c0
 inline bool qos_is_complete(long handle)
 {
@@ -203,8 +207,10 @@ long qos_target_status(long handle, long target_index)
 	return result;
 }
 
-/* A reply can supply measurements before the lookup finishes. Only the reply data belongs to the
-   probe, so callers such as online_search_update read it before calling qos_release. */
+/* Copies the measurements for one target and returns true if the target answered and its results are at least
+   partial, which can happen before the lookup finishes. Otherwise it returns false and leaves result alone.
+   Only the reply data belongs to the probe, so callers such as online_search_update read it before calling
+   qos_release. */
 // @retail 0x7b7b0
 bool qos_target_result(long handle, long target_index, s_qos_result *result)
 {

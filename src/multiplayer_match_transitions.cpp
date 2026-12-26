@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Multiplayer rules run before physics each tick. After physics, the host applies round
-// changes and records the final standings when the match ends.
+// Multiplayer rules run before physics each tick, in game_engine_tick_gameplay. After physics the host
+// applies round changes and records the final standings when the match ends, in
+// game_engine_update_round_transitions.
 
 #include "data_array.h"
 #include "base_definitions.h"
@@ -61,7 +62,7 @@ void game_engine_tick_gameplay()
 		game_engine_update_round_clock();
 		game_event_sound_queue_update();
 		game_engine_remove_abandoned_objects();
-		game_engine_update_map_items(((s_game_engine_globals *)g_multiplayer_match_state)->netgame_entries);
+		game_engine_update_map_items(g_multiplayer_match_state->netgame_entries);
 		voice_update_talking_ticks();
 		if (g_current_game->simulation_mode != _simulation_distributed_client)
 			teleporters_update();
@@ -173,6 +174,7 @@ void game_engine_tick_gameplay()
 	}
 }
 
+// Sets the start of the round and gives back the same match state.
 PRIVATE __forceinline s_multiplayer_match_state *transition_start_time_set(s_multiplayer_match_state *globals, long time)
 {
 	globals->round_start_time = time;
@@ -259,6 +261,7 @@ void game_engine_update_round_transitions()
 				if (--globals->round_transition_ticks <= 0)
 				{
 					game_engine_request_round_state(_match_round_active);
+					// Only s_game_engine_globals, the rules' view of the match state, has the flags as a field.
 					((s_game_engine_globals *)globals)->flags |= k_scores_changed;
 				}
 				break;
@@ -319,7 +322,11 @@ PRIVATE __forceinline s_statborg *transition_statistics(s_multiplayer_match_stat
 	return result;
 }
 
-// Records final player and team scores, standings, completions and wins. Ranking adds the last round's score again.
+// Records final player and team scores, standings, completions and wins.
+// A rank is twice the number of competitors ahead, plus one for a tie. Half of it is the standing, zero for first
+// place and the same for all who tie. Once the finish countdown starts, use_totals ranks by the whole game
+// (_rank_whole_game). That ranking adds the last round's score to totals that already include it. The scores
+// recorded here are the totals alone.
 // Players who left keep their scores but get no credit for completion or a win.
 // A tie for first counts as a win unless everyone ties. A lone free-for-all player counts as a winner.
 // @retail 0x15c6f0

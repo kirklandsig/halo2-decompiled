@@ -21,14 +21,18 @@ public:
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
 	virtual bool prepare_round();
-	virtual bool can_use_team(long team) { return true; }
+
+	/* Tell whether the map has what the mode needs at a base before teams are assigned to bases. */
+	virtual bool can_use_base(long base_index) { return true; }
 	virtual void on_player_joined(long player_index) {}
 	virtual void on_player_ready(long player_index) {}
 	virtual void on_player_left(long player_index) {}
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	virtual void p11() {}
+
+	/* No mode overrides this method and nothing calls it, so its purpose is unknown. */
+	virtual void callback_11() {}
 	virtual void on_game_started() {}
 
 	/* Draw for one view. The game updates each player before calling update for the whole match. */
@@ -50,7 +54,8 @@ public:
 	/* The default leaves the clock alone. A mode can extend play into overtime. */
 	virtual long get_round_ticks_remaining(long ticks_remaining, bool updates_overtime, bool allows_overtime);
 
-	/* Give this team the first designator, or NONE for no preference. */
+	/* Return the team that comes first when the bases of the map (its team designators) are handed out,
+	   or NONE for no preference. */
 	virtual long get_first_team() { return NONE; }
 	virtual bool teams_are_hostile(short team, short other_team);
 	virtual void format_score_column_label(long buffer);
@@ -61,9 +66,12 @@ public:
 	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
+
+	/* Slayer and Juggernaut accept selector 1, Capture the Flag and Assault selector 0 and the other modes none.
+	   Nothing calls the method, so what a selector stands for is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }
 
-	/* Bonus types 1, 2 and 3 check camouflage, extra damage and damage resistance respectively.
+	/* bonus_type is an e_player_bonus: camouflage, extra damage or damage resistance.
 	   The default reads the same variant rules for every player. */
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual void on_round_state_changed(long round_state);
@@ -127,7 +135,7 @@ public:
 	/* The kill award and the bonus for killing a leader can both score. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 
-	/* Return true only for selector 1. */
+	/* Return true only for selector 1, as Juggernaut does. */
 	virtual bool accepts_selector(long selector);
 };
 

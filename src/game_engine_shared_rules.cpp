@@ -538,7 +538,7 @@ void game_engine_find_supported_teams(void)
 		{
 			c_game_engine_interface *engine = game_engine_get();
 
-			if (!engine || engine->can_use_team(team))
+			if (!engine || engine->can_use_base(team))
 			{
 				if (!(teams & (1 << team)))
 				{

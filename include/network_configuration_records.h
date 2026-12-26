@@ -1,4 +1,6 @@
 /* The network settings govern matchmaking, sessions, simulation updates, bandwidth and voice chat.
+   s_network_configuration holds them all. The smaller records before it are its parts, except that
+   s_creation_weight and s_update_weight give other names to the bytes of s_simulation_entity_settings.
    The game starts with built-in defaults. Xbox Live can replace them with network_configuration.dat. */
 
 #ifndef NETWORK_CONFIGURATION_RECORDS_H

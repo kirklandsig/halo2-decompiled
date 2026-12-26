@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /Gr
 /* The window manager opens the multiplayer pause menu in the window of the player who presses Start.
-   The session rules and party leadership determine which actions the menu offers.
-   Without a suitable window, mp_pause_game_open returns a freed pointer. */
+   The constructor of c_mp_pause_game_list adds a row for each action that the session rules and party
+   leadership allow. Its handle_item runs the chosen action through one of the mp_pause_game_list_choose_
+   functions. Without a suitable window, mp_pause_game_open returns a freed pointer. */
 
 #include "base_definitions.h"
 #include "globals.h"

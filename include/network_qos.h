@@ -1,5 +1,5 @@
-/* The game probes other machines and the online service to measure connection quality.
-   A host can send its session description along with the reply. */
+/* The game probes other machines and the online service to measure connection quality (quality of service, or
+   QoS). A host can send its session description along with the reply. */
 
 #ifndef NETWORK_QOS_H
 #define NETWORK_QOS_H
@@ -62,9 +62,9 @@ struct s_qos_result
 	byte *data;                     /* NULL if absent. Read before qos_release. */
 };
 
-/* Supply a target index from zero through the number of targets probed minus one. Neither lookup
-   function checks the index. Copy measurements and return true only if the target was contacted and
-   the results are partial or complete. Otherwise return false and leave result alone. */
+/* Copy measurements and return true only if the target answered and the results are partial or complete.
+   Otherwise return false and leave result alone. Supply a target index from zero through the number of targets
+   probed minus one. Neither this function nor qos_target_status checks it. */
 bool qos_target_result(long handle, long target_index, s_qos_result *result);
 
 /* Probe up to k_qos_maximum_targets machines. Ignore extra targets. Return a handle or NONE on failure.
