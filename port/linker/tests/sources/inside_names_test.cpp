@@ -1,3 +1,11 @@
+/* One of the files of a made-up game for the check of names that lie inside another
+   object (../records.py). By the addresses in the names, g_60xxyy here lies yy bytes into
+   the record g_60xx00 of INSIDE_RECORDS there; g_600c0c lies in g_port_test_storage. The
+   link has to put most of them at those bytes (INSIDE_WANTED says which), so that this
+   file sees what the other one writes.
+
+   Each PORT_TEST_ macro makes one name or table another; records.py says what the link has
+   to make of it. */
 long g_600c0c;
 long g_600004;
 float g_600008[4];
@@ -41,6 +49,8 @@ void port_test_inside_whole() { __asm__("movaps %%xmm0, %0" : "=m"(g_600304)); }
 void port_test_inside_through(long *p) { __asm__("movaps %%xmm0, (%0)" : : "a"(p) : "memory"); }
 #endif
 void *port_test_inside_table();
+/* whether a name has what the other file wrote or its own start value; which: the bit it
+   gets in what the program prints (8 is INSIDE_MAIN's own) */
 long port_test_inside_read(long which)
 {
 	switch (which)

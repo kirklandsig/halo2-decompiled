@@ -495,7 +495,7 @@ def check_game_reach(link, probe, args, out):
     return passed("gamereach: %s" % names_said)
 
 
-LOOPS_SOURCE = source("loops_test.c")
+LOOPS_SOURCE = source("loops_test.cpp")
 
 
 def check_loops(link, compile_cmd, out, compiler):
