@@ -23,6 +23,7 @@
 #include "actor_behavior_hold_position.h"
 #include "actor_behavior_follow_leader.h"
 #include "actor_behavior_flee_projectile.h"
+#include "actor_behavior_smash_obstacle.h"
 #include "actor_behavior_shoot_object.h"
 #include "actor_behavior_cover_wait.h"
 #include "actor_behavior_combat.h"

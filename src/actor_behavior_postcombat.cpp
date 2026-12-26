@@ -26,7 +26,7 @@
 #include "ai_visibility_probes.h"
 #include "ai_clumps.h"
 #include "actor_behavior_command_script.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "ai.h"
 #include "unit_animation_control.h"
 

@@ -9,7 +9,7 @@
 #include "object_list_storage.h"
 #include "script_object_list.h"
 #include "record_pool.h"
-#include "ai_assault_and_references.h"
+#include "reference_lists.h"
 
 enum
 {

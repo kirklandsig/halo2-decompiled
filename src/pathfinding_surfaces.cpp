@@ -19,7 +19,7 @@
 #include "structure_cluster_portals.h"
 #include "vector_dominant_axis.h"
 #include "polygon_clip_and_projection.h"
-#include "ai_assault_and_references.h"
+#include "pathfinding_object_owners.h"
 #include "vector_magnitudes.h"
 #include "unit_object_type.h"
 #include "character_physics_records.h"

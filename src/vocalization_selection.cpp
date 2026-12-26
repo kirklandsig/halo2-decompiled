@@ -36,7 +36,7 @@
 #include "ai.h"
 #include "unit_weapon_queries.h"
 #include "quaternion_and_segment_math.h"
-#include "ai_assault_and_references.h"
+#include "pathfinding_object_owners.h"
 #include "simulation_entity_create.h"
 #include "actor_props.h"
 #include "actor_path_following.h"

@@ -38079,3 +38079,11 @@ file	include/contrail_rendering.h	include/light_projection_constants.h
 file	src/frustum_projection.cpp	src/scoreboard_cells.cpp
 file	src/frustum_projection.cpp	src/visible_item_list.cpp
 file	include/text_drawing_buffer.h	include/scoreboard_cells.h
+file	src/ai_assault_and_references.cpp	src/pathfinding_object_owners.cpp
+file	src/ai_assault_and_references.cpp	src/reference_lists.cpp
+file	src/ai_assault_and_references.cpp	src/ai_assault.cpp
+file	include/ai_assault_and_references.h	include/pathfinding_object_owners.h
+file	include/ai_assault_and_references.h	include/reference_lists.h
+file	include/ai_assault_and_references.h	include/ai_assault.h
+file	src/actor_behavior_flee_projectile.cpp	src/actor_behavior_smash_obstacle.cpp
+file	include/actor_behavior_flee_projectile.h	include/actor_behavior_smash_obstacle.h

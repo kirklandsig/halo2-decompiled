@@ -1410,3 +1410,118 @@ c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, 
 	}
 	return result;
 }
+
+enum
+{
+	k_any_weapon_type_flag = 1,
+	k_any_weapon_class_flag = 2,
+	k_any_animation_mode_flag = 4,
+	k_weapon_lookup_step_count = 8
+};
+
+// Returns the next matching weapon type in the animation graph, or NULL at the end.
+// Tries exact names before wildcards. The caller keeps the output names between calls because
+// the iterator reuses cached matches for the mode and weapon class.
+// @retail 0x2963f0
+s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
+	long *found_weapon_class, long *found_weapon_type)
+{
+	s_graph_weapon_type *result = NULL;
+
+	while (!result)
+	{
+		if (iterator->step >= k_weapon_lookup_step_count)
+		{
+			break;
+		}
+
+		// A new mode invalidates the cached weapon class.
+		if (!iterator->mode_entry)
+		{
+			if (iterator->step & k_any_animation_mode_flag)
+			{
+				if (iterator->mode == _string_id_any)
+				{
+					goto mode_found;
+				}
+				*found_mode = _string_id_any;
+			}
+			else
+			{
+				*found_mode = iterator->mode;
+			}
+			iterator->mode_entry = (s_graph_mode_entry *)sorted_array_find_by_key((s_sorted_array *)&iterator->graph->mode_count,
+				*found_mode, (long)sizeof(s_graph_mode_entry));
+			iterator->class_entry = NULL;
+		}
+
+	mode_found:
+		// Skip a wildcard lookup if the requested name was already "any".
+		if (iterator->mode_entry)
+		{
+			if (!iterator->class_entry)
+			{
+				if (iterator->step & k_any_weapon_class_flag)
+				{
+					if (iterator->weapon_class == _string_id_any)
+					{
+						goto class_found;
+					}
+					*found_weapon_class = _string_id_any;
+				}
+				else
+				{
+					*found_weapon_class = iterator->weapon_class;
+				}
+				iterator->class_entry = (s_graph_mode_entry *)sorted_array_find_by_key(
+					(s_sorted_array *)&iterator->mode_entry->child_count, *found_weapon_class, (long)sizeof(s_graph_mode_entry));
+			}
+		class_found:
+			if (iterator->class_entry)
+			{
+				if (iterator->step & k_any_weapon_type_flag)
+				{
+					if (iterator->weapon_type == _string_id_any)
+					{
+						goto type_found;
+					}
+					*found_weapon_type = _string_id_any;
+				}
+				else
+				{
+					*found_weapon_type = iterator->weapon_type;
+				}
+				result = (s_graph_weapon_type *)sorted_array_find_by_key((s_sorted_array *)&iterator->class_entry->child_count,
+					*found_weapon_type, (long)sizeof(s_graph_weapon_type));
+
+			type_found:
+				// Advance past this type, dropping cached entries when their names change.
+				iterator->step++;
+				if (!(iterator->step & k_any_weapon_type_flag))
+				{
+					iterator->class_entry = NULL;
+					if (!(iterator->step & k_any_weapon_class_flag))
+					{
+						iterator->mode_entry = NULL;
+					}
+				}
+			}
+			else
+			{
+				// Skip the exact and wildcard types for a missing class.
+				iterator->step = (iterator->step + 2) & ~k_any_weapon_type_flag;
+				if (!(iterator->step & k_any_weapon_class_flag))
+				{
+					iterator->mode_entry = NULL;
+				}
+			}
+		}
+		else
+		{
+			// A missing mode rules out every class and type below it.
+			iterator->step = (iterator->step + 4) & ~(k_any_weapon_type_flag | k_any_weapon_class_flag);
+			iterator->class_entry = NULL;
+		}
+	}
+	return result;
+}

@@ -11,7 +11,7 @@
 #include "actor_location_and_unit_state.h"
 #include "actor_unit_management.h"
 #include "actor_state_and_controls.h"
-#include "ai_assault_and_references.h"
+#include "pathfinding_object_owners.h"
 #include "vocalization_selection.h"
 #include "scenario_flocks.h"
 

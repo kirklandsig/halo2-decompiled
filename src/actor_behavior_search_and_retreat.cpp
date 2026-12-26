@@ -21,7 +21,7 @@
 #include "actor_object_knowledge.h"
 #include "vector_magnitudes.h"
 #include "random_fraction.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "layout_checks.h"
 
 enum

@@ -37,7 +37,7 @@
 #include "actor_firing_patterns.h"
 #include "actor_state_and_controls.h"
 #include "character_animation_tracking.h"
-#include "actor_behavior_flee_projectile.h"
+#include "actor_grenade_preparation.h"
 #include "unit_object_type.h"
 #include "ai_clumps.h"
 #include "unit_animation_control.h"

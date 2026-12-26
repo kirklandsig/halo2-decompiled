@@ -6121,7 +6121,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001a8320,73,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
 001a8370,7,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
 001a8380,39,game,speed,a16 pad,,,,src/actor_behavior.cpp,matched
-001a83b0,37,game,speed,a16 pad,,,001a79e0,src/actor_behavior_evasion.cpp,matched
+001a83b0,37,game,speed,a16 pad,,,001a79e0,src/actor_behavior_rally.cpp,matched
 001a83e0,1578,game,speed,a16 pad,,,0002b400 001f5110,src/actor_dive_direction.cpp,matched
 001a8a10,532,game,speed,a16 pad,,,001f5390 001f57a0 001f57f0,src/actor_behavior_evasion.cpp,matched
 001a8c30,868,game,speed,a16 pad,,,000259a0 0011e000 0011e6f0 001a83e0 001a8a10 001a8fa0 001e4c70 001f50e0 001fb7e0,src/actor_behavior_dive_trigger.cpp,matched
@@ -6311,7 +6311,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 001b5700,132,game,speed,a16 pad,,,001fb7e0,src/actor_behavior_retreat_group.cpp,matched
 001b5790,38,game,speed,a16 pad,,,,src/actor_behavior_retreat_group.cpp,matched
 001b57c0,46,game,speed,a16 pad,,,001a79e0,src/actor_behavior_retreat_group.cpp,matched
-001b57f0,559,game,speed,a16 pad,,,0003ea30 001a6fe0 001a8220 0025d740,src/actor_behavior_retreat_group.cpp,matched
+001b57f0,559,game,speed,a16 pad,,,0003ea30 001a6fe0 001a8220 0025d740,src/actor_behavior_target_search.cpp,matched
 001b5a20,119,game,speed,a16 pad,,,,src/actor_behavior_target_search.cpp,matched
 001b5aa0,349,game,speed,a16 pad,,,001fb7e0 0025d420 0026ba60,src/actor_behavior_target_search.cpp,matched
 001b5c00,458,game,speed,a16 pad,,,001e4db0 0026ba60,src/actor_behavior_target_search.cpp,matched
@@ -9122,11 +9122,11 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00255520,71,game,speed,a16 pad,,,,src/actor_behavior_flee_projectile.cpp,matched
 00255570,231,game,speed,a16 pad,,,,src/actor_behavior_flee_projectile.cpp,matched
 00255660,77,game,speed,a16 pad,,,,src/actor_behavior_flee_projectile.cpp,matched
-002556b0,136,game,speed,a16 pad,,,0026c590,src/actor_behavior_flee_projectile.cpp,matched
-00255740,963,game,speed,a16 pad,,,00030bf0 000e6900 0010fa80 00110ab0 001e4a50 002556b0 0026bfa0,src/actor_behavior_flee_projectile.cpp,matched
-00255b10,456,game,speed,a16 pad,,,0002b400 0010f340 001dbc80 001e5380 001ff6c0 001ffa30 002104b0 00255d60,src/actor_behavior_flee_projectile.cpp,matched
-00255ce0,125,game,speed,a16 pad,,,00110ab0 00255b10,src/actor_behavior_flee_projectile.cpp,matched
-00255d60,776,game,speed,a16 pad,,,000b9dd0 000bfe60 0015e020 0016bc00 001df560,src/actor_behavior_flee_projectile.cpp,matched
+002556b0,136,game,speed,a16 pad,,,0026c590,src/actor_behavior_smash_obstacle.cpp,matched
+00255740,963,game,speed,a16 pad,,,00030bf0 000e6900 0010fa80 00110ab0 001e4a50 002556b0 0026bfa0,src/actor_behavior_smash_obstacle.cpp,matched
+00255b10,456,game,speed,a16 pad,,,0002b400 0010f340 001dbc80 001e5380 001ff6c0 001ffa30 002104b0 00255d60,src/actor_grenade_preparation.cpp,matched
+00255ce0,125,game,speed,a16 pad,,,00110ab0 00255b10,src/actor_grenade_preparation.cpp,matched
+00255d60,776,game,speed,a16 pad,,,000b9dd0 000bfe60 0015e020 0016bc00 001df560,src/actor_grenade_preparation.cpp,matched
 00256070,211,game,speed,a16 pad,,,001a6fe0,src/actor_behavior_group_pause.cpp,matched
 00256150,191,game,speed,a16 pad,,,001a6fe0,src/actor_behavior_group_pause.cpp,matched
 00256210,68,game,speed,a16 pad,,,,src/actor_behavior_group_pause.cpp,matched
@@ -9786,18 +9786,18 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00295600,598,game,speed,a16 pad,,,,src/scenario_flocks.cpp,matched
 00295860,64,game,speed,a16 pad,,,,src/scenario_flocks.cpp,matched
 002958a0,193,game,unknown,a16,,,,src/scenario_flocks.cpp,matched
-00295970,69,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
-002959c0,521,game,speed,a16 pad,,,00114b60 00295bd0,src/ai_assault_and_references.cpp,matched
-00295bd0,644,game,speed,a16 pad,,,001e46c0,src/ai_assault_and_references.cpp,matched
-00295e60,626,game,speed,a16 pad,,,000b7a40 000b88e0 000baeb0 0010a040 001cadf0,src/ai_assault_and_references.cpp,matched
-002960e0,327,game,speed,a16 pad,,,000b7a40 000baeb0,src/ai_assault_and_references.cpp,matched
-00296230,57,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
-00296270,102,game,speed,a16 pad,,,0011c9c0 0016b570,src/ai_assault_and_references.cpp,matched
-002962e0,78,game,speed,a16 pad,,,,src/ai_assault_and_references.cpp,matched
-00296330,64,game,speed,a16 pad,,,0016ba40,src/ai_assault_and_references.cpp,matched
-00296370,54,game,unknown,a16,,,,src/ai_assault_and_references.cpp,matched
-002963b0,49,game,speed,a16 pad,,,0016ba40,src/ai_assault_and_references.cpp,matched
-002963f0,295,game,speed,a16 pad,,,001dd560,src/ai_assault_and_references.cpp,matched
+00295970,69,game,speed,a16 pad,,,,src/ai_assault.cpp,matched
+002959c0,521,game,speed,a16 pad,,,00114b60 00295bd0,src/ai_assault.cpp,matched
+00295bd0,644,game,speed,a16 pad,,,001e46c0,src/ai_assault.cpp,matched
+00295e60,626,game,speed,a16 pad,,,000b7a40 000b88e0 000baeb0 0010a040 001cadf0,src/pathfinding_object_owners.cpp,matched
+002960e0,327,game,speed,a16 pad,,,000b7a40 000baeb0,src/pathfinding_object_owners.cpp,matched
+00296230,57,game,speed,a16 pad,,,,src/pathfinding_object_owners.cpp,matched
+00296270,102,game,speed,a16 pad,,,0011c9c0 0016b570,src/reference_lists.cpp,matched
+002962e0,78,game,speed,a16 pad,,,,src/reference_lists.cpp,matched
+00296330,64,game,speed,a16 pad,,,0016ba40,src/reference_lists.cpp,matched
+00296370,54,game,unknown,a16,,,,src/reference_lists.cpp,matched
+002963b0,49,game,speed,a16 pad,,,0016ba40,src/reference_lists.cpp,matched
+002963f0,295,game,speed,a16 pad,,,001dd560,src/animation_graph_lookups.cpp,matched
 00296520,94,game,speed,a16 pad,,,,src/collision_bsp2d.cpp,matched
 00296580,114,game,speed,a16 pad,,,002967b0,src/actor_aim_and_gaze.cpp,matched
 00296600,421,game,speed,a16 pad,,,0025d690,src/actor_aim_and_gaze.cpp,matched

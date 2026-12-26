@@ -58,7 +58,7 @@
 #include "character_tag_accessors.h"
 #include "swarm_spawn_request.h"
 #include "fixed_hash_table.h"
-#include "ai_assault_and_references.h"
+#include "ai_assault.h"
 #include "ai_object_iterators.h"
 #include "actor_behavior.h"
 #include "quaternion_and_segment_math.h"

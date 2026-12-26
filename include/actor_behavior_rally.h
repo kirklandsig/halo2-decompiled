@@ -18,4 +18,6 @@ extern s_slot_handler_0 g_actor_behavior_crouch_trigger;
 extern s_slot_handler_0 g_actor_behavior_infantry_grenade;
 extern s_slot_handler_0 g_actor_behavior_vehicle_grenade;
 
+extern s_slot_handler_1 g_actor_behavior_rally_group;
+
 #endif

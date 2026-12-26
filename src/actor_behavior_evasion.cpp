@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* How an actor avoids a hazard on foot or as a driver, dives, or evades a target to the side. The dive's trigger is
-   in actor_behavior_dive_trigger.cpp. Also holds the rally group's choice of behavior. Start at
-   actor_behavior_avoid_threat_priority for hazards and actor_behavior_evade_trigger for a sideways evade. */
+   in actor_behavior_dive_trigger.cpp. Start at actor_behavior_avoid_threat_priority for hazards and actor_behavior_evade_trigger for a sideways evade. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -163,17 +162,6 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 		*near_actor = threatens_actor;
 	if (near_segment)
 		*near_segment = crosses_route;
-}
-
-// Chooses a child for the rally group and returns to combat if no child can continue.
-// @retail 0x1a83b0
-short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
-{
-	short result = actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
-
-	if (result == g_actor_behavior_result_none)
-		result = _behavior_combat;
-	return result;
 }
 
 // Rates the priority of avoiding a nearby hazard on foot outside aggressive pursuit if the hazard
@@ -359,25 +347,6 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 	}
 	return result;
 }
-
-s_slot_child g_actor_behavior_rally_child_table[] =
-{
-	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
-};
-
-// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_rally_mask = k_alert_states_2_to_9;
-
-s_slot_handler_1 g_actor_behavior_rally_group =
-{
-	{
-		_behavior_rally, _slot_group, 0, k_initial_decision_stamp, 0,
-		0, actor_behavior_evaluate_finish, slot_start_true, slot_proc_nothing, _behavior_top, {0},
-		0, 0, 0, 0, 0, 0, 0
-	},
-	actor_behavior_rally_choose, (long)NUMBEROF(g_actor_behavior_rally_child_table), g_actor_behavior_rally_child_table
-};
-static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
 
 // Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_dive_trigger_mask = k_alert_on_foot_mask;

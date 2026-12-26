@@ -72,7 +72,7 @@
 #include "actor_movement.h"
 #include "actor_aim_and_gaze.h"
 #include "actor_firing_update.h"
-#include "ai_assault_and_references.h"
+#include "ai_assault.h"
 #include "biped_platform_contact.h"
 #include "moving_platform_velocity.h"
 #include "actor_location_and_unit_state.h"

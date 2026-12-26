@@ -1048,6 +1048,7 @@ signin_screen.cpp
 widget_buttons_and_text.cpp
 radar_blip_rendering.cpp
 actor_behavior_flee_projectile.cpp
+actor_behavior_smash_obstacle.cpp
 actor_behavior_group_pause.cpp
 swarm_behaviors.cpp
 actor_behavior_release_creature.cpp
@@ -1113,7 +1114,9 @@ flock_iteration.cpp
 flock_update.cpp
 flock_avoidance.cpp
 flock_steering.cpp
-ai_assault_and_references.cpp
+ai_assault.cpp
+reference_lists.cpp
+pathfinding_object_owners.cpp
 collision_bsp2d.cpp
 actor_vehicle_turns.cpp
 actor_forward_flight.cpp
