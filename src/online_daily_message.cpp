@@ -150,6 +150,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 			{
 				if (mode == _daily_message_random_line)
 				{
+					// The list of lines follows the full message.
 					s_name_list list;
 					name_list_clear(&list);
 					message_of_the_day_seek(&file, sizeof(s_name_buffer), true);
@@ -157,6 +158,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 					{
 						if (list.count <= k_name_list_capacity)
 						{
+							// Even an empty list advances the random seed.
 							short choice_count = (short)list.count;
 							g_random_seeds->seed = g_random_seeds->seed * (int)k_random_multiplier +
 								(int)k_random_increment;

@@ -297,6 +297,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 	{
 		if (g_online_logon_task_index == NONE)
 		{
+			// The first controller signs in alone and requests the services.
 			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			memset(users, 0, sizeof(users));
 			users[controller] = *user;
@@ -324,6 +325,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 		}
 		else
 		{
+			// The other controllers keep their signed-in users.
 			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			memset(users, 0, sizeof(users));
 			users[controller] = *user;
@@ -333,6 +335,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 					users[i] =
 						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
 			}
+			// A separate task tracks the change for this controller.
 			long index = online_task_new_if_logged_on();
 			s_online_operation_record *task = online_task_try_get(index);
 			if (task)

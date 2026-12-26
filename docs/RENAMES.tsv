@@ -35692,3 +35692,4 @@ identifier	g_468ca8	g_hs_external_boolean_1047
 identifier	function_12b691	main_loop_unused_noop
 field	s_network_message_ping.unknown08	ignored_flag
 field	s_loop_allocator.field3e	is_voice_pool
+field	s_online_friend.unknown1c	unused_flag

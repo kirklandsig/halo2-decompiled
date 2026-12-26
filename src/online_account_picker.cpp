@@ -125,11 +125,13 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 
 		if (datum->type == _gamertag_entry_new_account)
 		{
+			// The player confirms before leaving for the console menu.
 			dialog_choice_show(_window_channel_submenu, _dialog_create_account, k_window_channel_shared_window,
 				1 << (*controller)->controller_index, dialog_callback_dashboard_account_signup, 0, 0);
 		}
 		else if (datum->type == _gamertag_entry_play_offline)
 		{
+			// When online play is required, the picker stays open.
 			if (g_window_manager.requires_online_play)
 			{
 				ui_play_sound(_ui_sound_error);
@@ -149,6 +151,7 @@ void c_gamertag_select_list::handle_item(s_controller_reference **controller, lo
 		{
 			s_player_slot_profile *profile = player_slot_profile_get((*controller)->controller_index);
 
+			// The slot keeps the chosen account through the passcode check.
 			profile->user = datum->user;
 			if (online_user_requires_passcode(&datum->user))
 			{

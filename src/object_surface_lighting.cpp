@@ -80,6 +80,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 			real strength = 0.0f;
 			if (sky->light_count > 0)
 			{
+				// Power affects the color but never scales a light's direction.
 				for (long i = 0; i < sky->light_count; ++i)
 				{
 					s_sky_light *light = TABLE_ENTRY(s_sky_light, sky->lights, i);
@@ -105,6 +106,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 						}
 					}
 				}
+				// The ray tests whether the sky lights reach this point.
 				vector3f_normalize_get_length(&direction);
 				vector3f ray;
 				vector3f_scale(&direction, 100.0f, &ray);
@@ -120,6 +122,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 				direction.i = direction.j = direction.k = -1.0f;
 				vector3f_normalize_get_length(&direction);
 			}
+			// The sky lights a gray surface in the sample.
 			sample->surface_color = 0xff555555;
 			sample->direction = direction;
 			if (color.red < 0.0f)
@@ -249,6 +252,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 {
 	bool result = false;
 
+	// The root's own riders come first.
 	if (iterator->root == iterator->current)
 	{
 		while (iterator->next != NONE)
@@ -267,6 +271,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		}
 		if (!result)
 		{
+			// A second pass finds units supplied by the model variant.
 			long index = OBJECT_FROM_INDEX(iterator->root)->first_child_index;
 			while (index != NONE)
 			{
@@ -284,6 +289,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		}
 	}
 
+	// Each of those units can carry riders of its own.
 	if (iterator->root != iterator->current)
 	{
 		while (iterator->current != NONE)
@@ -565,6 +571,7 @@ void lightmap_interpolate_uv(s_draw_geometry *geometry, long triangle_index, rea
 		s_geometry_stream const *stream = geometry->streams + i;
 		s_geometry_stream const *found;
 
+		// The first matching stream determines how coordinates are stored.
 		do
 		{
 			found = stream;
@@ -580,6 +587,7 @@ void lightmap_interpolate_uv(s_draw_geometry *geometry, long triangle_index, rea
 		}
 		while (i < geometry->stream_count);
 
+		// The weights u and v belong to corners B and C.
 		s_triangle *triangle = (s_triangle *)geometry->indices + triangle_index;
 
 		if (!is_packed)
@@ -599,6 +607,7 @@ void lightmap_interpolate_uv(s_draw_geometry *geometry, long triangle_index, rea
 			byte *data = found->description.data;
 			point2f a, b, c;
 
+			// Packed coordinates expand to the range from -1 to 1.
 			unpack_point(data, triangle->a, &a);
 			unpack_point(data, triangle->b, &b);
 			unpack_point(data, triangle->c, &c);
@@ -724,6 +733,7 @@ bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_ind
 		s_geometry_stream const *found;
 		color3f a, b, c;
 
+		// Each corner's color occupies four bytes or three when packed.
 		do
 		{
 			found = stream;
@@ -767,6 +777,7 @@ bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_ind
 			c.blue = (real)pc.b * (1.0f / 255.0f);
 		}
 
+		// The point's position sets each corner's share of the color.
 		out->red = (c.red - a.red) * v + (b.red - a.red) * u + a.red;
 		out->green = (c.green - a.green) * v + (b.green - a.green) * u + a.green;
 		out->blue = (c.blue - a.blue) * v + (b.blue - a.blue) * u + a.blue;
@@ -1320,6 +1331,7 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 				bitmap_get_full_texture((s_bitmap_view *)bitmap);
 			if (bitmap)
 			{
+				// Without a texture, the bitmap's own pixels can still supply color.
 				if (!bitmap_get_texture_at_bias(bitmap, 0.0f))
 				{
 					if (!((s_bitmap_element *)bitmap)->base_address)
@@ -1334,6 +1346,7 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 					result = _light_sample_taken;
 				else
 				{
+					// A smaller texture can stand in while full resolution loads.
 					bitmap_request_full_texture(bitmap);
 					if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias(bitmap, 0.0f), temporary))
 					{
@@ -1344,6 +1357,7 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 						bitmap = NULL;
 				}
 			}
+			// Some lightmaps store a palette index at each pixel.
 			if (result != _light_sample_not_loaded && bitmap)
 			{
 				point2f uv = { u, v };

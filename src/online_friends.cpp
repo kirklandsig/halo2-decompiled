@@ -177,7 +177,7 @@ void online_friend_copy(const XONLINE_FRIEND *friend_record, s_online_friend *re
 	result->flags = online_friend_get_flags(friend_record);
 	result->session_id = friend_record->sessionID;
 	result->title_id = friend_record->dwTitleID;
-	result->unknown1c = false;
+	result->unused_flag = false;
 }
 
 /* Turns a friend's state into the game's friend flags (e_friend_flag_bit). An invite that this player sent counts

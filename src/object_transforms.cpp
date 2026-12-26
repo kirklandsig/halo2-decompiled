@@ -451,12 +451,14 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 	rotation.position.x = 0.0f;
 	rotation.position.y = 0.0f;
 	rotation.position.z = 0.0f;
+	// Mirroring reverses only the object's left axis.
 	if (mirrored)
 	{
 		rotation.left.i = 0.0f - rotation.left.i;
 		rotation.left.j = 0.0f - rotation.left.j;
 		rotation.left.k = 0.0f - rotation.left.k;
 	}
+	// The object's scale leaves its offset unchanged.
 	if (scale != 1.0f)
 	{
 		temporary.scale = scale;
@@ -474,6 +476,7 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 		temporary.position.z = 0.0f;
 		matrix4x3_concatenate(&rotation, &temporary, &rotation);
 	}
+	// Only the offset inherits the parent's scale.
 	if (parent)
 	{
 		if (parent->scale != 1.0f || parent_mirrored)
@@ -556,6 +559,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp)
 					continue;
 				g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
+				// An object's center can lie outside the search sphere.
 				real combined = record->radius + radius;
 				real dx = record->center.x - position->x;
 				real dy = record->center.y - position->y;
@@ -572,6 +576,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				}
 			}
 		}
+		// Objects that cannot collide still count when their spheres touch.
 		if (mask & k_search_noncollidable_objects_flag)
 		{
 			s_object_cluster_reference *record = 0;
@@ -875,6 +880,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 					final_matrices = input_matrices;
 				}
 			}
+			// Speech and other overlays add their nodes to the mask.
 			if (((1 << header->type) & k_object_unit_mask) &&
 				(unit_animation_periodic_layer_active(object_index) || unit_animation_channel_blend_active(object_index)))
 			{
@@ -888,6 +894,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				final_matrices = g_matrices_storage.matrices;
 				orientations = g_orientations_storage.orientations;
 			}
+			// Each marked child takes its place relative to its parent.
 			if (matrices && orientations)
 			{
 				for (long node = 1; node < node_count; ++node)
@@ -901,6 +908,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				}
 				result = matrices;
 			}
+			// Eye movement uses the original deferred node mask.
 			if (final_matrices && ((1 << header->type) & k_object_unit_mask))
 				unit_eyes_look_at_target(object_index, model->deferred_node_mask, node_count, (transform4x3f *)final_matrices);
 		}

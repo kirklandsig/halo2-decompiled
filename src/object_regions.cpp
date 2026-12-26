@@ -443,6 +443,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 		long next;
 		long object;
 
+		// Each cluster contributes its collidable objects first.
 		if (mask & k_search_collidable_objects_flag)
 		{
 			next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[cluster];
@@ -463,6 +464,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 				object = cluster_link_next_object((s_record_pool *)g_partition_colliding_storage.data_references, &next);
 			}
 		}
+		// Both lists share the same marks and count.
 		if (mask & k_search_noncollidable_objects_flag)
 		{
 			next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[cluster];
