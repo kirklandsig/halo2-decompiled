@@ -19,6 +19,11 @@
 
 /* the player's copy of the game, and the folders the game writes in */
 #define LOG_DATA "port link: game data: "
+/* (the first line of the map packs has all of them in numbers, the others one with a fault each, in the player's words up
+   to the folder's name) */
+#define LOG_PACKS "port runtime: map packs: "
+#define LOG_PACK_FAULT LOG_PACKS "fault: "
+#define LOG_PACK_FOLDER " The folder: "
 #define LOG_COPY "port link: disc image: "
 #define LOG_COPY_WHOLE LOG_COPY "all files are copied"
 #define LOG_DRIVES "port runtime: drives: "

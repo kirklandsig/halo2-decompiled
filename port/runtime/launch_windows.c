@@ -72,6 +72,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
 #define OUTPUT "output.txt" /* what the program prints */
 #define WRONG_FILES "What is wrong with the folder of the game's files:\n"
+#define WRONG_PACKS "What is wrong with your map packs:\n"
 
 #ifdef PORT_BUILD_NAME
 #define BUILD ": " PORT_BUILD_NAME
@@ -519,6 +520,8 @@ static enum told say_game(void)
 	say(opened ? line : "nothing: the game ended before its first frame.\n");
 	if (say_lines(WRONG_FILES, LOG_DATA))
 		told = TOLD_ADVICE;
+	if (say_lines(WRONG_PACKS, LOG_PACK_FAULT))
+		told = TOLD_ADVICE;
 	if (!say_lines("What drew the game:\n", LOG_DRAWN) && opened)
 		say("The port's own drawing, on the processor, drew the game.\n");
 	if (log_lines(LOG_BY_PROCESSOR, 0))
@@ -615,6 +618,7 @@ static int look(void)
 	}
 	if (copying)
 		return 0;
+	say_lines(WRONG_PACKS, LOG_PACK_FAULT); /* (the game plays without them) */
 	if (say_lines(WRONG_FILES, LOG_DATA))
 		let_read("\nThe game starts all the same when you press Enter, but it stays black or stops\n"
 			"where it needs what is missing. To put it right first, close this window.\n");

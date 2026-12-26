@@ -87,6 +87,7 @@ def pads(shows, mode, **more):
 RUNS = {
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
+    "map_packs_test.cpp": output_checks.PACK_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "log_test.cpp": output_checks.LOG_RUNS_WINDOWS,
     "places_test.cpp": output_checks.PLACES_RUNS_WINDOWS,
@@ -525,6 +526,8 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
+        if mode == "look":
+            output_checks.make_pack_folder(root, self.stem)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")

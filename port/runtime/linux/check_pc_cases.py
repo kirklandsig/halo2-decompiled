@@ -73,6 +73,11 @@ WRONG_COPY = "there is no maps folder in /made/up folder. Start the game with pl
 NO_EXECUTABLE = "the game's executable, default.xbe, is not beside the maps folder. The menus work"
 BAD_EXECUTABLE = "the game's executable, default.xbe, is not one this program can read"
 SHUT_EXECUTABLE = "the game's executable, default.xbe, cannot be opened"
+# what the program says of two map packs, one of them not whole (map_packs.c); the folder is for the screen alone
+PACK_FOLDER = "The folder: /made/up/content/a pack"
+PACKS = "x\nport runtime: map packs: 2 found with 4 maps, 3 of them good.\n" \
+    "port runtime: map packs: fault: pack 2: the file of one of its maps is missing. Copy the pack again. " + PACK_FOLDER + "\n" \
+    "port runtime: map packs: pack 1: patch.lvl has 185340 bytes; 1 map file. The folder: /made/up/content/one"
 FIXED = "\nThis system keeps its own part read-only, so it may refuse that, and its next update may take\n" \
     "the packages away again. Its own guide says how it takes packages."
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
@@ -292,6 +297,9 @@ CASES = [
                                                          "music, the music is silent. Install your system's newest one\n" + END_LINE}, [
         ("passed", "The last game opened its window."),
         ("DID NOT PASS", "The last game had no music.")], None),
+    # (nothing is said of the films' decoder where there is no libavcodec at all, also after a game)
+    ("a game on a PC without libavcodec", {"log": SHORT_LOG + END_LINE, "lacks": ("libavcodec.so.60",)}, [
+        ("passed", "The last game opened its window."), ("DID NOT PASS", NO_MUSIC)], "    sudo apt install libavcodec60:i386"),
     ("a game that was ended from outside", {"log": SHORT_LOG}, [
         ("passed", "The last game opened its window."),
         ("to know", "The last game was gone all at once, without a word of its own.")], None),
@@ -306,6 +314,9 @@ CASES = [
         ("to know", "The C library is version 2.39."), ("DID NOT PASS", "The game's program could not be opened.")], None),
     ("the wrong folder of files", {"program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
+    ("two map packs, one of them not whole", {"program": "packs"}, [
+        ("to know", "Map packs: 2 found with 4 maps, 3 of them good."),
+        ("DID NOT PASS", "Map packs: pack 2: the file of one of its maps is missing. Copy the pack again.")], None),
     ("no executable beside the maps", {"program": "no executable", "copy": ("maps",)}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
     ("an executable beside the maps that is not the game's", {"program": "other executable"}, [
@@ -332,6 +343,9 @@ CASES = [
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on an older desktop", {"window": "file", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
+    ("a double click on KDE", {"window": "KDE", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
+    ("the wrong folder of files, in a window on KDE", {"window": "KDE", "program": "data", "copy": ()}, [
+        ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
 ]
 # the lines of the PC in order a case's line stands in place of: by the
 # case's line's beginning, the beginnings of those that go

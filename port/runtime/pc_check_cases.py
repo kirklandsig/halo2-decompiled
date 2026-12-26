@@ -194,6 +194,11 @@ CASES = [
      ["(default.xbe) is not beside the maps folder. The menus work without it"], ["executable"]),
     ("a copy with a map cut short", {"PORT_PC_CHECK_PC": "game-map", "aloud": ["the file @DATA@\\maps\\one.map is cut short: 5 of its 9"]},
      ["Something is wrong with your copy of the game's files. What it is stands at the end of this window"], []),
+    ("a copy in order with two map packs, one of them not whole", {
+        "PORT_PC_CHECK_PC": "game-packs", "aloud": ["Map packs: pack 2: the file of one of its maps is missing. Copy the pack again. "
+                                                    "The folder: @DATA@\\content\\a pack"]},
+     ["to know:Map packs: 2 found with 4 maps, 3 of them good.",
+      "Map packs: pack 2: the file of one of its maps is missing. Copy the pack again."], []),
     ("a copy with another program's default.xbe", {"PORT_PC_CHECK_PC": "game-xbe"},
      ["(default.xbe) is not one that the game can use: it must be the console game's own"], ["executable"]),
     ("a copy with a default.xbe that may not be opened", {"PORT_PC_CHECK_PC": "game-shut"},

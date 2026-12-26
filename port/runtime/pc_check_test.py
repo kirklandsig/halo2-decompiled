@@ -386,7 +386,7 @@ class CaseRun:
         if not screen.startswith(text):
             self.problems.append("the screen and the text file differ")
         # what the program itself says of the copy: at the end of the window alone, with the folders' names whole
-        screen, _, aloud = screen.partition("What is wrong with your copy of the game's files (this part is not in pc-check.txt):\n")
+        screen, _, aloud = screen.partition("What is wrong with your game's files (this part is not in pc-check.txt):\n")
         wanted = [words.replace("@DATA@", windows_path(self.made.data)) for words in self.changes.get("aloud", ())]
         if bool(aloud) != bool(wanted) or not all(words in " ".join(aloud.split()) for words in wanted) or \
                 any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line):

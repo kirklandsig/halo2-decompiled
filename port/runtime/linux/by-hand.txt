@@ -106,6 +106,6 @@ system and desktop you have, and whether you log in to Wayland or X11.
      content beside the maps folder, one folder with all its files for each,
      and start a custom game. Every map of each pack is in the list with its
      name and its picture, and a match on it goes to its end. If one is missing
-     or its match does not begin, make report.txt with make-report.sh and send
-     it: it says what is wrong with which pack.
+     or its match does not begin, a message says after the game what is wrong
+     with which pack. Make report.txt with make-report.sh and send it.
      Seen:

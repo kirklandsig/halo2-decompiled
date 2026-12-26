@@ -18,6 +18,16 @@ from winplay.tests.support import HERE, Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
+def start_up_text():
+    """The source of the Windows start-up: start.c's parts and itself; none where it is not there."""
+    paths = sorted(glob.glob(os.path.join(ROOT, "port", "runtime", "windows", "start_*.h")))
+    text = ""
+    for path in paths + glob.glob(os.path.join(ROOT, "port", "runtime", "windows", "start.c")):
+        with open(path) as f:
+            text += f.read()
+    return text
+
+
 @check
 def names_for_others():
     """The modules here have every name that another folder's program imports from them."""
@@ -59,10 +69,8 @@ def program_threads():
         assert status == 0, err + o
         assert wine.NEW_THREADS_SETTING not in stage.seen_runs()[-1]["env"]
         assert "threads" not in stage.report("plain")["summary"]
-    path = os.path.join(ROOT, "port", "runtime", "windows", "start.c")
-    if os.path.isfile(path):
-        with open(path) as f:
-            text = f.read()
+    text = start_up_text()
+    if text:
         for piece in ("port windows: new thread ", " (the main thread)", "; stack ", " to ",
                       "port windows: ended thread ", wine.NEW_THREADS_SETTING):
             assert piece in text, "the start-up no longer writes %r" % piece
@@ -72,11 +80,9 @@ def program_threads():
 @check
 def start_up_lines():
     """The harness's copies of the Windows start-up's lines and statuses are what port/runtime/windows/start.c writes."""
-    path = os.path.join(ROOT, "port", "runtime", "windows", "start.c")
-    if not os.path.isfile(path):
+    text = start_up_text()
+    if not text:
         raise Skip("port/runtime/windows/start.c is not there")
-    with open(path) as f:
-        text = f.read()
     assert '"%s\\n"' % faults.STARTED_TEXT in text, "the start-up no longer says: %s" % faults.STARTED_TEXT
     pieces = ["port windows: crash: exception ", " at ", " (image base ", "; writing ", "; reading ", "; stack: ",
               "port windows: still running after "]
@@ -99,9 +105,9 @@ def start_up_lines():
         # the next section, is not part of it
         body = text[text.index(name):text.index(end)]
         return body[:body.index("\n}\n") + 2] if "\n}\n" in body else body
-    crash_body = own_body("port_crashed(", "/* ---- exit and on_exit")
+    crash_body = own_body("port_crashed(", "/* ---- room for a stack overflow")
     assert ends_with_status(crash_body, faults.CRASH_STATUS), "the crash report's exit status changed"
-    watchdog = own_body("port_watchdog(", "/* ---- the entry point")
+    watchdog = own_body("port_watchdog(", "/* ---- the threads on request")
     assert ends_with_status(watchdog, faults.TIME_STATUS), "the time limit's exit status changed"
     assert "HALO2_PORT_WINDOWS_SECONDS" in text
     return "the start-up's line before main, its crash line's pieces, the time limit's line and both statuses"

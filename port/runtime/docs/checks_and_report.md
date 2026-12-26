@@ -32,5 +32,5 @@ add a case there.
 **`linux/check-pc.sh`** is a script, since a program of the port's own would not start just where it is needed. It looks
 at 32-bit programs and each 32-bit library the game needs, the graphics driver, the sound, the decoders, the gamepads,
 the folder of the saves and its room, how the last game went, the lines of the settings file that are of no use, and the
-player's copy of the game. It leaves the same words in `pc-check.txt`. When it can name the packages to install,
-the command comes at the end.
+player's copy of the game with its map packs. It leaves the same words in `pc-check.txt`. When it can name the packages
+to install, the command comes at the end.

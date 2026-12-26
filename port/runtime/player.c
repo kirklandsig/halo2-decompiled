@@ -74,7 +74,7 @@ static const char port_player_script[] =
 	"case $program in\n"
 	"zenity) exec zenity --error --no-markup --width=520 --title=\"$1\" --text=\"$2\";;\n"
 	"kdialog) exec kdialog --title \"$1\" --error \"$2\";;\n"
-	"xmessage) [ \"$DISPLAY\" ] && exec xmessage -center \"$(printf '%s\\n' \"$2\" | fold -s -w 72)\";;\n"
+	"xmessage) [ \"$DISPLAY\" ] && exec xmessage -center -title \"$1\" \"$(printf '%s\\n' \"$2\" | fold -s -w 72)\";;\n"
 	"esac\n"
 	"done\n"
 	"exec notify-send -u critical -- \"$1\" \"$2\") &";

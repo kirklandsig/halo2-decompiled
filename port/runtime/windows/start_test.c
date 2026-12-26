@@ -654,16 +654,21 @@ static int mode_play_fine(void)
 	return 0;
 }
 
-/* one with something to say on each thing that a player can have better */
+/* one with something to say on each thing that a player can have better; the look before it finds a map pack */
 static int mode_play_advice(void)
 {
+	static const char look[] = "port runtime: map packs: fault: pack 1: a stand-in's, by the look\n";
 	static const char lines[] = "port link: game data: a stand-in's shared.map is cut short\n"
+		"port runtime: map packs: 2 found with 3 maps, 2 of them good.\n"
+		"port runtime: map packs: fault: pack 1: a stand-in's, by the game\n"
 		"port runtime: drives: the disk of a stand-in's folder is full: the profile could not be written.\n"
 		"port runtime: settings: a stand-in's settings.txt, line 3: no setting has this name\n"
 		"port window: map: \"keybord\" is left out: it has no colon.\n"
 		"port window: map: no key is left for white, since other buttons were given theirs\n"
 		"port window: map: the file a stand-in's keys.txt cannot be read, so its keys do not count.\n"
 		"sound: windows output: no sound device now, silence until one opens.\n";
+	if (getenv("HALO2_PORT_DATA_CHECK"))
+		_write(2, look, sizeof(look) - 1);
 	port_play_lines(lines, sizeof(lines) - 1);
 	return 0;
 }

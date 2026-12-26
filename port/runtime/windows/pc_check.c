@@ -71,9 +71,9 @@
    libraries and programs are in pc_check_stand_ins.c.
 
    Its files. This one has the program, the list of the parts and the text;
-   pc_check_base.c what every part needs; pc_check_pc.c, pc_check_devices.c,
-   pc_check_network.c and pc_check_music.c the parts; pc_check.h what they
-   share. */
+   pc_check_base.c what every part needs; pc_check_pc.c, pc_check_game.c,
+   pc_check_devices.c, pc_check_network.c and pc_check_music.c the parts;
+   pc_check.h what they share. */
 
 #include "pc_check.h"
 #include "../host_memory.h"
@@ -621,7 +621,7 @@ static void say_what_comes_next(void)
 		/* (the names in it are in the program's own letters, UTF-8) */
 		if (GetACP() == 65001)
 			SetConsoleOutputCP(65001);
-		printf("\nWhat is wrong with your copy of the game's files (this part is not in pc-check.txt):\n%s", aloud);
+		printf("\nWhat is wrong with your game's files (this part is not in pc-check.txt):\n%s", aloud);
 		fflush(stdout);
 	}
 }

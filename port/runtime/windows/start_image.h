@@ -1,0 +1,121 @@
+/* port/runtime/windows/start_image.h: what the image itself holds for its start (start.c), with no code of its own: the
+   marks around the C++ initializers, the directory of the thread-local variables, the manifest and a build's details. */
+#ifndef PORT_WINDOWS_START_IMAGE_H
+#define PORT_WINDOWS_START_IMAGE_H
+
+/* ---- the C++ initializers: the two markers ---- */
+
+typedef void (__cdecl *port_initializer)(void);
+#pragma section(".CRT$XCA", read)
+#pragma section(".CRT$XCZ", read)
+__declspec(allocate(".CRT$XCA")) __attribute__((used))
+static const port_initializer port_first_initializer = 0;
+__declspec(allocate(".CRT$XCZ")) __attribute__((used))
+static const port_initializer port_last_initializer = 0;
+
+/* ---- thread-local variables: what the static part of
+   Microsoft's C library defines for them. The compiler puts the
+   variables' initial values in .tls$; the linker sorts the .tls sections
+   by the text after the $, so the two bytes below stand before and after
+   them ---- */
+
+/* the index the system gives the image's thread-local block; the
+   compiler's code reads it at every access */
+unsigned long _tls_index = 0;
+
+#pragma section(".tls", read, write)
+#pragma section(".tls$ZZZ", read, write)
+__declspec(allocate(".tls")) char _tls_start = 0;
+__declspec(allocate(".tls$ZZZ")) char _tls_end = 0;
+
+/* the thread-local callbacks: none of the start-up's own, between two
+   null markers (the list the directory gives starts after the first and
+   ends at the second) */
+typedef void (__stdcall *port_tls_callback)(void *image, unsigned long reason, void *reserved);
+#pragma section(".CRT$XLA", read)
+#pragma section(".CRT$XLZ", read)
+__declspec(allocate(".CRT$XLA")) __attribute__((used))
+const port_tls_callback __xl_a = 0;
+__declspec(allocate(".CRT$XLZ")) __attribute__((used))
+const port_tls_callback __xl_z = 0;
+
+/* the image's thread-local directory (IMAGE_TLS_DIRECTORY32), which the
+   linker finds by this name: the initial values' first and last
+   addresses, the index's, the callbacks', the zero fill's size (none: the
+   values' section holds every byte) and the alignment (the linker's to
+   fill in) */
+#pragma section(".rdata$T", read)
+__declspec(allocate(".rdata$T")) __attribute__((used))
+const struct
+{
+	const char *start, *end;
+	unsigned long *index;
+	const port_tls_callback *callbacks;
+	unsigned long zero_fill, characteristics;
+} _tls_used = { &_tls_start, &_tls_end, &_tls_index, &__xl_a + 1, 0, 0 };
+
+/* where a thread's information block holds its array of thread-local
+   blocks: a number, not a variable (the compiler's code reads %fs at it) */
+__asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
+
+/* ---- the program's manifest: a resource of type 24 with the
+   name 1, which is a program's own. The resource tree has three levels
+   (type, name, language 1033), each a directory of 16 bytes and one entry
+   of 8 (a number, and the next level's place from the tree's start with
+   the top bit set, or the data's); then the data's own entry: its address
+   from the image's base, its bytes, its code page and a zero. The linker
+   puts .rsrc$01 before .rsrc$02 and gives the image's header the tree's
+   place. A build with a name (port/link.py) has its details before it, a
+   resource of type 16, from the file PORT_VERSION_FILE
+   (port/link/version_resource.py): the linker takes the resources of one
+   object only, so they are here too ---- */
+
+#ifdef PORT_VERSION_FILE
+__asm__(
+	".section .rsrc$01,\"dr\"\n"
+	".p2align 2\n"
+	".long 0, 0, 0\n.short 0, 2\n.long 16, 0x80000020, 24, 0x80000060\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000038\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x50\n"
+	".rva port_version_details\n"
+	".long port_version_end - port_version_details, 0, 0\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000078\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x90\n"
+	".rva port_manifest_text\n"
+	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".section .rsrc$02,\"dr\"\n"
+	".p2align 2\n"
+	"port_version_details:\n"
+	".incbin \"" PORT_VERSION_FILE "\"\n"
+	"port_version_end:\n"
+	".p2align 2\n"
+	".text\n");
+#else
+__asm__(
+	".section .rsrc$01,\"dr\"\n"
+	".p2align 2\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 24, 0x80000018\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000030\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
+	".rva port_manifest_text\n"
+	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".text\n");
+#endif
+__asm__(
+	".section .rsrc$02,\"dr\"\n"
+	".p2align 2\n"
+	"port_manifest_text:\n"
+	".ascii \"<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\\n\"\n"
+	".ascii \"<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>\\n\"\n"
+	".ascii \"<trustInfo xmlns='urn:schemas-microsoft-com:asm.v3'><security><requestedPrivileges>\"\n"
+	".ascii \"<requestedExecutionLevel level='asInvoker' uiAccess='false'/>\"\n"
+	".ascii \"</requestedPrivileges></security></trustInfo>\\n\"\n"
+	".ascii \"<application xmlns='urn:schemas-microsoft-com:asm.v3'><windowsSettings>\"\n"
+	".ascii \"<activeCodePage xmlns='http://schemas.microsoft.com/SMI/2019/WindowsSettings'>UTF-8</activeCodePage>\"\n"
+	".ascii \"<longPathAware xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>true</longPathAware>\"\n"
+	".ascii \"</windowsSettings></application>\\n</assembly>\\n\"\n"
+	"port_manifest_end:\n"
+	".p2align 2\n"
+	".text\n");
+
+#endif

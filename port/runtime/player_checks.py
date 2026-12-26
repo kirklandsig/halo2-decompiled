@@ -252,7 +252,7 @@ class Ways:
                        run.last() == MESSAGE, run)
         run = self.new("window-xmessage", desktop=["xmessage"], name="").start("say").end()
         text = run.message() or ""
-        yield said("port_host_player_say", "the message is shown by xmessage, in lines", text.startswith("xmessage\n-center\n") and
+        yield said("port_host_player_say", "the message is shown by xmessage, in lines", text.startswith("xmessage\n-center\n-title\n%s\n" % title) and
                    whole.replace(" ", "") in text.replace("\n", "").replace(" ", "") and
                    max(map(len, text.replace(str(run.root), "").splitlines())) <= 72, run)
 

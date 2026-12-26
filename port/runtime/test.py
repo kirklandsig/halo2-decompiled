@@ -171,6 +171,7 @@ LINUX_TEST_RUNS = {
         ("a step that never comes", {"HALO2_PORT_TEST_MODE": "never"}),
     ],
     "drives_test.cpp": output_checks.DRIVES_RUNS,
+    "map_packs_test.cpp": output_checks.PACK_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
     "log_test.cpp": output_checks.LOG_RUNS_LINUX,
@@ -285,6 +286,8 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     (data / "input").mkdir(parents=True)   # an empty one, so that no test sees the PC's own gamepads
     tools.make_kept_times(data, program.name)
     output_checks.make_drives_folders(data, program.name)
+    if mode == "look":
+        output_checks.make_pack_folder(data, program.name)
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
     before = (lambda: tools.stack_limit(room)) if room else settings_run.limit if settings_run else None
@@ -414,10 +417,11 @@ def log_words_faults():
                                                          (folder / script).read_text())]
         # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
         words[script] = [word for pattern in patterns
-                         for word in re.split(r"\.\*|\[0-9\]\*|\\+\||\$\w+|(?<=settings: )|(?<=drives: )|(?<=window: )", pattern) if word]
+                         for word in re.split(r"\.\*|\[0-9\]\*|\\+\||\$\w+|(?<=settings: )|(?<=drives: )|(?<=packs: )|(?<=window: )", pattern) if word]
     readers = ("launch_windows.c", "pc_check.c", "report.c")
     # (a long line may be cut into pieces in its source)
-    sources = [path for path in (tools.ROOT / "port").rglob("*.c") if path.name not in readers and "_test" not in path.name]
+    sources = [path for path in [*(tools.ROOT / "port").rglob("*.c"), *(folder / "windows").glob("start_*.h")]
+               if path.name not in readers and "_test" not in path.name]
     said = "".join(re.sub(r'"\s*\n\s*"', "", path.read_text())
                    for path in sources + [tools.ROOT / "port/link/start.cpp"]).replace('\\"', '"')
     lacking = [name for name, looked_for in words.items() if len(looked_for) < 9]

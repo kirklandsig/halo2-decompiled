@@ -539,7 +539,7 @@ def python_faults():
 def shell_part(name):
     """the reader in one of the two scripts"""
     text = (PORT / "runtime" / "linux" / name).read_text()
-    return re.search(r"^# ---- the player's settings file.*?^\[ \"\$settings\" = 0 \] && settings=\n", text, re.M | re.S).group(0)
+    return re.search(r"^# ---- the player's settings file.*?^find_settings\(\)\n.*?^\}\n", text, re.M | re.S).group(0)
 
 
 def shell_faults():
@@ -547,7 +547,7 @@ def shell_faults():
     parts, found = {shell_part("play.sh"), shell_part("check-pc.sh")}, []
     if len(parts) != 1:
         return ["play.sh and check-pc.sh read the settings file in two ways"]
-    script = "home=$HOME\nshares=$HOME\n%s\nfor name in $NAMES\ndo\n\tprintf '%%s=%%s\\n' \"$name\" \"$(%s \"$name\")\"\ndone\n"
+    script = "home=$HOME\nshares=$HOME\n%s\nfind_settings\nfor name in $NAMES\ndo\n\tprintf '%%s=%%s\\n' \"$name\" \"$(%s \"$name\")\"\ndone\n"
     known = settings.known()
     for shell in [shell for shell in ("dash", "bash") if shutil.which(shell)]:
         for case in cases():

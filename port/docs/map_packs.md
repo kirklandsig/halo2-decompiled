@@ -17,9 +17,10 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
 1. Make a folder named `content` beside your copy's `maps` folder. If you gave the game a disc image,
    start it once to let it copy the files. Then make `content` inside `d` in
    [the folder of your saves](saves.md). You can also use `t/content` there.
-2. Put each pack into `content` as a folder of its own, with all its files. Rename no file in it.
-   You can keep the console's folder names or choose your own. Names beginning with a dot are
-   skipped. You can group packs one folder deeper, as in this example.
+2. Put each pack into `content` as a folder of its own, with all its files, and not packed
+   into one file. Rename no file in it. You can keep the console's folder names or choose
+   your own. Names beginning with a dot are skipped. A pack may lie up to four folders deep,
+   as in this example.
 
        maps/
        content/
@@ -33,20 +34,20 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
              (its map files)
 
 3. Start the game and open the map list of a custom game. Look for each map in the pack.
-   If one is missing, check the log as described below.
+   If one is missing, see below.
 
 - **In a system link match everybody needs the same pack** and a build that reads map packs.
   The folders' names may differ. While one PC lacks the pack, no match on its maps starts, and that PC's lobby
   says "You failed to load the map".
 - **The menu says that downloaded content is damaged** when something in one of the folders cannot be used. The
-  other maps can still be played. Look for `port runtime: map packs:` in
-  [the log](trouble.md). The lines give the pack number, its folder and what went wrong.
-  Take that folder out, or copy the pack again.
+  other maps can still be played. After the game the text window on Windows and a message on Linux
+  say which pack it is, what is wrong with it and what to do. [The PC check](trouble.md) says the
+  same before the first game.
 - **A map is missing from the list** though the log calls it good. Check whether the log says
   the menu has no place left or hides the map until one of the players signed in has reached
   the campaign's last level. A second copy of the same map is also left out.
 - **The match does not begin, or ends at once:** the map may be made for another version of the game. This is the
-  disc's version, and it loads only maps made for it. The log says so. Please tell [the testers'
+  disc's version, and it loads only maps made for it. The same words say so. Please tell [the testers'
   issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it went, with
   [`report.txt`](trouble.md). The report leaves out the names of your packs and maps.
 
@@ -59,8 +60,9 @@ The search downloads nothing and leaves the packs untouched.
 - **A package**, for the game, is one map: a folder with a `patch.lvl` and the map's file. `patch.lvl` has 185,340
   bytes (0x2d3fc): its type (2), its sum, its kind (1), the map's path and number, its words, its flags and a picture.
 - **A pack** is a folder with `patch.lvl`, `patch_v3.lvl` or both. The runtime searches
-  `d:\content` first, then `t:\content`, in name order in each. It looks one folder deeper
-  only where the outer folder has neither file.
+  `d:\content` first, then `t:\content`, in name order in each. The files of a single
+  pack may lie in `content` itself. In a folder with neither file it looks deeper, down
+  to four folders.
 - **With `patch_v3.lvl`**, the runtime ignores any `patch.lvl` beside it. This version of the
   game cannot read `patch_v3.lvl` itself. The runtime searches the first 64 records' worth
   of bytes for records of 185,340 bytes with the right type, kind and checksum. A record
@@ -79,10 +81,14 @@ The search downloads nothing and leaves the packs untouched.
   numbers. A package with a disc map's number replaces that entry and needs no free place.
 - **The flag that hides a map** in the list until a player has reached the campaign's last level is in the record, as
   for one of the disc's own maps. It does not say that a map was downloaded.
-- **The log** has a line for all, one for each pack, and one for each record and for whatever else is in the pack's
-  file, again only when something has changed:
+- **The log** has a line for all packs. Then comes a line with the word `fault` for each pack with a
+  map that cannot be played, in words for the player: the text window on Windows, the message on
+  Linux and both PC checks show these lines. The checks have them from the program's look at the
+  player's files (`HALO2_PORT_DATA_CHECK`). Last come the details, a line for each pack, for each
+  record and for whatever else is in the pack's file, again only when something has changed:
 
       port runtime: map packs: 1 found with 2 maps, 1 of them good.
+      port runtime: map packs: fault: pack 1: one of its maps goes with other shared map files than the ones in your maps folder, and no match on it can begin. Take the pack out, or play its other maps. The folder: ...
       port runtime: map packs: pack 1: patch_v3.lvl has 370680 bytes (2 records and 0 bytes), patch.lvl has 185340 and is passed over; 2 map files. The folder: ...
       port runtime: map packs: pack 1, byte 0: type 2, kind 1, sum right, map 70001. Its file has 52428800 bytes, version 8, this game's build, goes with the shared files here. The menu lists it.
       port runtime: map packs: pack 1, byte 185340: type 2, kind 1, sum right, map 70002. Its file has 44040192 bytes, version 8, this game's build, needs a shared.map 204 days newer than the one here. The menu lists it. No match on it can begin.

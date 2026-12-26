@@ -124,6 +124,8 @@ int on_the_net(unsigned long marks);
 enum { SAVES_NAMED, SAVES_BESIDE, SAVES_USERS };
 int saves_folder(char *folder, size_t size);
 const char *saves_words(int kind);
+/* the copy of the game's files that the last start used: 1, or 0 when there is none */
+int remembered_copy(char *folder, size_t size);
 
 /* the player's settings file (port/runtime/settings.c) */
 const char *__cdecl port_settings_file(void);
@@ -134,7 +136,7 @@ unsigned __cdecl port_settings_unusable(void);
 #define SETTING_ROOM 2048
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size);
 
-/* ---- the parts: pc_check_pc.c, pc_check_devices.c, pc_check_network.c ---- */
+/* ---- the parts: pc_check_pc.c, pc_check_game.c, pc_check_devices.c, pc_check_network.c, pc_check_music.c ---- */
 
 void part_system(void);
 void part_memory(void);

@@ -199,6 +199,12 @@ AFTER = (
      ["The game had no sound as it ended:", "pulse output: no sound device now, silence until one opens. Plug one in"]),
     ("no decoder for the music", ["sound: music: the game's music is silent: the 32-bit libavcodec is not installed. Install it"],
      ["The game had no music:", "the game's music is silent: the 32-bit libavcodec is not installed. Install it"]),
+    ("map packs that are not whole", ["port runtime: map packs: 3 found with 4 maps, 2 of them good.",
+                                      "port runtime: map packs: fault: pack 1: the file of one of its maps is missing. The folder: /a b/one",
+                                      "port runtime: map packs: fault: pack 3: there is no patch.lvl in it. The folder: /a b/three",
+                                      "port runtime: map packs: pack 1: patch.lvl has 185340 bytes"],
+     ["What is wrong with your map packs:", "pack 1: the file of one of its maps is missing. The folder: /a b/one",
+      "pack 3: there is no patch.lvl in it. The folder: /a b/three"]),
     ("lines of the settings file", ["port runtime: settings: /a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 8)],
      ["What the game could not use of your settings file:"] +
      ["/a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 6)]),
@@ -209,6 +215,7 @@ AFTER = (
      ["What was wrong with your file of keys:", "the file /a b/keys.txt cannot be read, so its keys do not count."]),
 )
 GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "graphics: Vulkan backend on (a card)",
+             "port runtime: map packs: 1 found with 1 map, 1 of them good.",
              "sound: pulse output: no sound device now, silence until one opens. Plug one in",
              "sound: pulse output: a sound device opened, playing on it",
              "port window: map: no key is left for white, since other buttons were given theirs"]
@@ -258,6 +265,9 @@ def no_program_checks(shell):
     check("no program beside it", play.start().refused("is not beside play.sh"), play)
     check("that is a message window with no terminal",
           play.start(errors=subprocess.DEVNULL).refused("--text=The game's program, halo2-port, is not"), play)
+    script(play.tools / "kdialog", "printf '%s\\n' \"$@\" > \"$PORT_TEST_SHOWN\"\n")
+    check("on KDE by its own program", play.start(errors=subprocess.DEVNULL, XDG_CURRENT_DESKTOP="KDE").refused(
+        "--title\nHalo 2 (native port)\n--error\nThe game's program, halo2-port, is not"), play)
     with open(str(play.base / ".xsession-errors"), "w") as file:
         check("and where a desktop collects every program's words", play.start(errors=file).refused("--text=The game's program"), play)
     with open(str(play.base / "words.txt"), "w") as file:

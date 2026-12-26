@@ -41,6 +41,9 @@
 # port/runtime/report_cases.py has the lines both are held to. Large and small
 # letters are taken for the same in plain letters only.
 #
+# Each step is a function that adds its lines to the text; the last part of
+# this file calls them in their order.
+#
 # Started with no terminal (a double click in a file manager), it shows its
 # words in a message window. It ends with 0 when all passed, 1 when
 # something did not.
@@ -55,7 +58,7 @@ program=${1:-}
 data=${2:-}
 report=
 # for the screen alone, since it names folders: what the game's program says of
-# the player's copy
+# the player's copy and map packs
 said=
 failures=0
 packages=
@@ -65,6 +68,8 @@ started=
 LC_ALL=C
 export LC_ALL
 PATH=$PATH:/usr/sbin:/sbin
+newline='
+'
 # a double click gives no words: the program is the one beside this file
 # (port/runtime/linux/folder.py puts it there)
 own=$(dirname "$(readlink -f "$0")")
@@ -85,8 +90,7 @@ fi
 
 put()
 {
-	report="$report$1
-"
+	report=$report$1$newline
 }
 
 part()
@@ -136,37 +140,7 @@ want()
 	esac
 }
 
-# ---- the system ----
-
-# the family of the system's packages
-family=
-release=
-system="this system"
-if [ -r "$root/etc/os-release" ]
-then
-	kind=$(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$root/etc/os-release" | tr -d "\"'" | tr '\n' ' ')
-	# its own name first, then its release's number, or its name in the
-	# system it was built on
-	release=$(sed -n 's/^ID=/1/p; s/^VERSION_ID=/2/p; s/^UBUNTU_CODENAME=/3/p; s/^DEBIAN_CODENAME=/3/p; s/^VERSION_CODENAME=/4/p' \
-		"$root/etc/os-release" | tr -d "\"'" | sort | cut -c 2- | tr '\n' ' ')
-	system=$(sed -n 's/^PRETTY_NAME=//p' "$root/etc/os-release" | tr -d "\"'" | tr -cd 'A-Za-z0-9 ./()+-' | cut -c 1-60)
-	case " $kind " in
-	*" debian "* | *" ubuntu "*) family=debian ;;
-	*" fedora "* | *" rhel "*) family=fedora ;;
-	*" arch "*) family=arch ;;
-	*suse*) family=suse ;;
-	esac
-fi
-# The releases that have given up most 32-bit libraries, or all of them: Red
-# Hat's 10 and its like, and openSUSE Leap 16. No command brings them there
-gone=
-unmet=
-case "$family $release" in
-"fedora fedora "*) ;;
-"fedora "[a-z]*" "1[0-9]* | "suse opensuse-leap 16"*) gone=1 ;;
-esac
-# the packages that Arch's own lists do not have, but its users' (the AUR)
-aur=
+# ---- what every step uses ----
 
 # a library's kind stands in its first twenty bytes: 01 for a 32-bit one, and
 # 03 for this processor's. (The x32 ones of a developer's PC have the 01 too)
@@ -196,65 +170,6 @@ find_32()
 	done
 }
 
-put "What check-pc.sh found on this PC, for the game's port (text form 1)"
-put ""
-put "This file holds no name of a user or of this PC, no network address, no folder's name and"
-put "nothing out of the game's files, so it can be sent as it is."
-[ "$root" ] && put "" && put "A test of the check itself: parts of this PC were replaced by stand-ins."
-
-part "The system"
-machine=$(uname -m)
-case $machine in
-x86_64) passed "A 64-bit system for x86 processors: $system." ;;
-i?86) failed "This is a 32-bit system. The game's graphics memory lies above the addresses it gives a program: the game needs a 64-bit one." ;;
-*) failed "This PC's processor is no x86 one ($machine), and the game's program is for those: it cannot run here." ;;
-esac
-library=$(getconf GNU_LIBC_VERSION 2> /dev/null | sed -n 's/^glibc //p')
-if [ -z "$library" ]
-then
-	failed "This system's C library is not the GNU one, which the game's program needs. The game cannot run here; it runs on the usual desktop systems (Debian, Ubuntu, Fedora, Arch and their like)."
-elif [ "$program" ] && [ -r "$program" ]
-then
-	needed=$(grep -a -o 'GLIBC_2\.[0-9]*' "$program" | sed 's/^GLIBC_2\.//' | sort -n | tail -n 1)
-	have=$(printf '%s\n' "$library" | sed 's/^2\.\([0-9]*\).*/\1/')
-	if [ "${needed:-0}" -gt "${have:-0}" ] 2> /dev/null
-	then
-		failed "The game's program was made for a newer system: it needs version 2.$needed of the C library, and this system has $library. No package changes that: install a newer release of the system, or ask for a program made on an older one."
-	else
-		passed "The C library is new enough ($library; the game's program needs 2.${needed:-0})."
-	fi
-else
-	to_know "The C library is version $library."
-fi
-
-part "32-bit programs"
-loader=/lib/ld-linux.so.2
-runs=
-if [ ! -e "$root$loader" ]
-then
-	failed "This system has no 32-bit programs' C library, so the game's program does not start: a terminal says that the file is not there, although it is, and a file manager says nothing."
-	want "the 32-bit C library" libc6:i386 glibc.i686 lib32-glibc glibc-32bit
-else
-	# a kernel that starts none makes this shell try the file as a script of
-	# its own, so any status but 0 says so
-	if "$root$loader" --version > /dev/null 2>&1
-	then
-		passed "32-bit programs start here."
-		runs=1
-	else
-		failed "This system's kernel starts no 32-bit programs. Some systems ship with that switched off: start the PC with ia32_emulation=1 added to the kernel's command line."
-	fi
-fi
-# the C++ library and the compiler's support library are in the program itself
-# (port/link.py), so the C library's mathematical part is left
-if [ "$(find_32 libm.so.6)" ]
-then
-	passed "The library the game's program is linked with is here in its 32-bit form."
-else
-	want libm.so.6 libc6:i386 glibc.i686 lib32-glibc glibc-32bit
-	failed "The game's program does not start without this library in its 32-bit form: libm.so.6."
-fi
-
 # a library the game opens as it runs: 0 when it is here with everything it
 # needs in turn
 opens()
@@ -268,101 +183,189 @@ opens()
 	[ -z "$lacks" ]
 }
 
-part "The window"
-# On newer systems SDL 2 is a thin layer over SDL 3. It opens that by its name,
-# so the loader's list of what it needs does not have it, and where it is
-# missing the layer ends the whole program
-if opens libSDL2-2.0.so.0 && { ! grep -q 'libSDL3\.so' "$root$place" || opens libSDL3.so.0; }
-then
-	passed "The window library (SDL 2) is here in its 32-bit form."
-elif [ "$(find_32 libSDL2-2.0.so.0)" ] && [ -z "$lacks" ]
-then
-	failed "The window library (SDL 2) is here in its 32-bit form, but not SDL 3, which this system's SDL 2 is made on: the game ends as it starts (\"Failed loading SDL3 library\"). The end of this text says what to install."
-	want libSDL3.so.0 libsdl3-0:i386 SDL3.i686 lib32-sdl3 libSDL3-0-32bit
-else
-	if [ "$lacks" ]
-	then
-		failed "The 32-bit window library (SDL 2) is here, but not what it needs in turn: $lacks. Without it the game runs with no window: nothing is seen of it."
-	else
-		failed "The window library (SDL 2) is not here in its 32-bit form. Without it the game runs with no window: nothing is seen of it."
-	fi
-	want libSDL2-2.0.so.0 libsdl2-2.0-0:i386 libSDL2-2.0.so.0 "" libSDL2-2_0-0-32bit
-	case "$family $release" in
-	"arch "*) aur="$aur lib32-sdl2-compat" ;;
-	# (its package does not ask for the SDL 3 it is made on)
-	"suse opensuse-tumbleweed "*) want "" "" "" "" libSDL3-0-32bit ;;
-	esac
-fi
-if [ "$DISPLAY$WAYLAND_DISPLAY" ]
-then
-	passed "There is a desktop to open a window on."
-else
-	failed "This was not started from a desktop: there is no display to open a window on. Start it from the desktop: by a double click, or in a terminal opened there."
-fi
+# ---- the steps, each a part of the text ----
 
-part "The graphics card"
-# the makers of the cards the kernel lists
-nvidia=
-mesa=
-for card in "$root"/sys/bus/pci/devices/*
-do
-	[ -r "$card/class" ] || continue
-	case $(cat "$card/class") in
-	0x03*) ;;
-	*) continue ;;
-	esac
-	case $(cat "$card/vendor" 2> /dev/null) in
-	0x10de) if [ -r "$root/proc/driver/nvidia/version" ]; then nvidia=1; else mesa="$mesa nouveau"; fi ;;
-	0x1002) mesa="$mesa radeon" ;;
-	0x8086) mesa="$mesa intel" ;;
-	esac
-done
-if opens libvulkan.so.1
-then
-	passed "The graphics drivers' loader (Vulkan) is here in its 32-bit form."
-else
-	failed "The graphics drivers' loader (Vulkan) is not here in its 32-bit form: the processor would draw the game, far too slowly to play."
-	want libvulkan.so.1 libvulkan1:i386 vulkan-loader.i686 lib32-vulkan-icd-loader libvulkan1-32bit
-fi
-# the drivers, by the lists they leave for the loader; the software driver
-# is no card's
-drivers=0
-software=0
-others=0
-for list in "$root"/usr/share/vulkan/icd.d/*.json "$root"/etc/vulkan/icd.d/*.json "$root"/usr/local/share/vulkan/icd.d/*.json \
-	"$root${XDG_DATA_HOME:-$HOME/.local/share}"/vulkan/icd.d/*.json
-do
-	[ -r "$list" ] || continue
-	driver=$(tr -d '\n' < "$list" | sed -n 's/.*"library_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
-	case $driver in
-	"") continue ;;
-	/*) if is_32 "$root$driver"; then found=1; else found=; fi ;;
-	*/*) if is_32 "$(dirname "$list")/$driver"; then found=1; else found=; fi ;;
-	*) found=$(find_32 "$driver") ;;
-	esac
-	if [ -z "$found" ]
+# the family of the system's packages, its name and its release
+know_system()
+{
+	family=
+	release=
+	system="this system"
+	if [ -r "$root/etc/os-release" ]
 	then
-		others=$((others + 1))
-	else
-		case $driver in
-		*lvp*) software=$((software + 1)) ;;
-		*nvidia*) [ "$nvidia" ] && drivers=$((drivers + 1)) ;;
-		*) drivers=$((drivers + 1)) ;;
+		kind=$(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$root/etc/os-release" | tr -d "\"'" | tr '\n' ' ')
+		# its own name first, then its release's number, or its name in the
+		# system it was built on
+		release=$(sed -n 's/^ID=/1/p; s/^VERSION_ID=/2/p; s/^UBUNTU_CODENAME=/3/p; s/^DEBIAN_CODENAME=/3/p; s/^VERSION_CODENAME=/4/p' \
+			"$root/etc/os-release" | tr -d "\"'" | sort | cut -c 2- | tr '\n' ' ')
+		system=$(sed -n 's/^PRETTY_NAME=//p' "$root/etc/os-release" | tr -d "\"'" | tr -cd 'A-Za-z0-9 ./()+-' | cut -c 1-60)
+		case " $kind " in
+		*" debian "* | *" ubuntu "*) family=debian ;;
+		*" fedora "* | *" rhel "*) family=fedora ;;
+		*" arch "*) family=arch ;;
+		*suse*) family=suse ;;
 		esac
 	fi
-done
-if [ $drivers -gt 0 ]
-then
-	passed "A graphics card's driver is here in its 32-bit form."
-else
-	words="No graphics card's driver is here in its 32-bit form"
-	[ $others -gt 0 ] && words="$words ($others in the 64-bit form alone)"
-	if [ $software -gt 0 ]
+	# The releases that have given up most 32-bit libraries, or all of them: Red
+	# Hat's 10 and its like, and openSUSE Leap 16. No command brings them there
+	gone=
+	unmet=
+	case "$family $release" in
+	"fedora fedora "*) ;;
+	"fedora "[a-z]*" "1[0-9]* | "suse opensuse-leap 16"*) gone=1 ;;
+	esac
+	# the packages that Arch's own lists do not have, but its users' (the AUR)
+	aur=
+}
+
+look_at_system()
+{
+	part "The system"
+	machine=$(uname -m)
+	case $machine in
+	x86_64) passed "A 64-bit system for x86 processors: $system." ;;
+	i?86) failed "This is a 32-bit system. The game's graphics memory lies above the addresses it gives a program: the game needs a 64-bit one." ;;
+	*) failed "This PC's processor is no x86 one ($machine), and the game's program is for those: it cannot run here." ;;
+	esac
+	library=$(getconf GNU_LIBC_VERSION 2> /dev/null | sed -n 's/^glibc //p')
+	if [ -z "$library" ]
 	then
-		failed "$words, only the one with which the processor draws, far too slowly to play."
+		failed "This system's C library is not the GNU one, which the game's program needs. The game cannot run here; it runs on the usual desktop systems (Debian, Ubuntu, Fedora, Arch and their like)."
+	elif [ "$program" ] && [ -r "$program" ]
+	then
+		needed=$(grep -a -o 'GLIBC_2\.[0-9]*' "$program" | sed 's/^GLIBC_2\.//' | sort -n | tail -n 1)
+		have=$(printf '%s\n' "$library" | sed 's/^2\.\([0-9]*\).*/\1/')
+		if [ "${needed:-0}" -gt "${have:-0}" ] 2> /dev/null
+		then
+			failed "The game's program was made for a newer system: it needs version 2.$needed of the C library, and this system has $library. No package changes that: install a newer release of the system, or ask for a program made on an older one."
+		else
+			passed "The C library is new enough ($library; the game's program needs 2.${needed:-0})."
+		fi
 	else
-		failed "$words: the processor would draw the game, far too slowly to play."
+		to_know "The C library is version $library."
 	fi
+}
+
+look_at_32_bit()
+{
+	part "32-bit programs"
+	loader=/lib/ld-linux.so.2
+	runs=
+	if [ ! -e "$root$loader" ]
+	then
+		failed "This system has no 32-bit programs' C library, so the game's program does not start: a terminal says that the file is not there, although it is, and a file manager says nothing."
+		want "the 32-bit C library" libc6:i386 glibc.i686 lib32-glibc glibc-32bit
+	else
+		# a kernel that starts none makes this shell try the file as a script of
+		# its own, so any status but 0 says so
+		if "$root$loader" --version > /dev/null 2>&1
+		then
+			passed "32-bit programs start here."
+			runs=1
+		else
+			failed "This system's kernel starts no 32-bit programs. Some systems ship with that switched off: start the PC with ia32_emulation=1 added to the kernel's command line."
+		fi
+	fi
+	# the C++ library and the compiler's support library are in the program itself
+	# (port/link.py), so the C library's mathematical part is left
+	if [ "$(find_32 libm.so.6)" ]
+	then
+		passed "The library the game's program is linked with is here in its 32-bit form."
+	else
+		want libm.so.6 libc6:i386 glibc.i686 lib32-glibc glibc-32bit
+		failed "The game's program does not start without this library in its 32-bit form: libm.so.6."
+	fi
+}
+
+look_at_window()
+{
+	part "The window"
+	# On newer systems SDL 2 is a thin layer over SDL 3. It opens that by its name,
+	# so the loader's list of what it needs does not have it, and where it is
+	# missing the layer ends the whole program
+	if opens libSDL2-2.0.so.0 && { ! grep -q 'libSDL3\.so' "$root$place" || opens libSDL3.so.0; }
+	then
+		passed "The window library (SDL 2) is here in its 32-bit form."
+	elif [ "$(find_32 libSDL2-2.0.so.0)" ] && [ -z "$lacks" ]
+	then
+		failed "The window library (SDL 2) is here in its 32-bit form, but not SDL 3, which this system's SDL 2 is made on: the game ends as it starts (\"Failed loading SDL3 library\"). The end of this text says what to install."
+		want libSDL3.so.0 libsdl3-0:i386 SDL3.i686 lib32-sdl3 libSDL3-0-32bit
+	else
+		if [ "$lacks" ]
+		then
+			failed "The 32-bit window library (SDL 2) is here, but not what it needs in turn: $lacks. Without it the game runs with no window: nothing is seen of it."
+		else
+			failed "The window library (SDL 2) is not here in its 32-bit form. Without it the game runs with no window: nothing is seen of it."
+		fi
+		want libSDL2-2.0.so.0 libsdl2-2.0-0:i386 libSDL2-2.0.so.0 "" libSDL2-2_0-0-32bit
+		case "$family $release" in
+		"arch "*) aur="$aur lib32-sdl2-compat" ;;
+		# (its package does not ask for the SDL 3 it is made on)
+		"suse opensuse-tumbleweed "*) want "" "" "" "" libSDL3-0-32bit ;;
+		esac
+	fi
+	if [ "$DISPLAY$WAYLAND_DISPLAY" ]
+	then
+		passed "There is a desktop to open a window on."
+	else
+		failed "This was not started from a desktop: there is no display to open a window on. Start it from the desktop: by a double click, or in a terminal opened there."
+	fi
+}
+
+# the makers of the cards the kernel lists
+know_cards()
+{
+	nvidia=
+	mesa=
+	for card in "$root"/sys/bus/pci/devices/*
+	do
+		[ -r "$card/class" ] || continue
+		case $(cat "$card/class") in
+		0x03*) ;;
+		*) continue ;;
+		esac
+		case $(cat "$card/vendor" 2> /dev/null) in
+		0x10de) if [ -r "$root/proc/driver/nvidia/version" ]; then nvidia=1; else mesa="$mesa nouveau"; fi ;;
+		0x1002) mesa="$mesa radeon" ;;
+		0x8086) mesa="$mesa intel" ;;
+		esac
+	done
+}
+
+# the drivers, by the lists they leave for the loader; the software driver
+# is no card's
+count_drivers()
+{
+	drivers=0
+	software=0
+	others=0
+	for list in "$root"/usr/share/vulkan/icd.d/*.json "$root"/etc/vulkan/icd.d/*.json "$root"/usr/local/share/vulkan/icd.d/*.json \
+		"$root${XDG_DATA_HOME:-$HOME/.local/share}"/vulkan/icd.d/*.json
+	do
+		[ -r "$list" ] || continue
+		driver=$(tr -d '\n' < "$list" | sed -n 's/.*"library_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+		case $driver in
+		"") continue ;;
+		/*) if is_32 "$root$driver"; then found=1; else found=; fi ;;
+		*/*) if is_32 "$(dirname "$list")/$driver"; then found=1; else found=; fi ;;
+		*) found=$(find_32 "$driver") ;;
+		esac
+		if [ -z "$found" ]
+		then
+			others=$((others + 1))
+		else
+			case $driver in
+			*lvp*) software=$((software + 1)) ;;
+			*nvidia*) [ "$nvidia" ] && drivers=$((drivers + 1)) ;;
+			*) drivers=$((drivers + 1)) ;;
+			esac
+		fi
+	done
+}
+
+# the package with the driver of each card
+want_driver()
+{
 	if [ "$nvidia" ]
 	then
 		version=$(sed -n 's/.*Kernel Module[^0-9]*\([0-9][0-9]*\)\..*/\1/p' "$root/proc/driver/nvidia/version" | head -n 1)
@@ -384,31 +387,57 @@ else
 			;;
 		esac
 	done
-fi
-for node in "$root"/dev/dri/renderD*
-do
-	[ -e "$node" ] || continue
-	if [ -r "$node" ] && [ -w "$node" ]
-	then
-		passed "Your account may use the graphics card."
-	else
-		failed "Your account may not use the graphics card: it is not in the group the card's device belongs to (render or video on most systems). Add it with sudo usermod -aG render,video \"\$USER\" in a terminal, then log out and in again."
-	fi
-	break
-done
+}
 
-part "The sound"
-if opens libpulse-simple.so.0
-then
-	passed "The sound library is here in its 32-bit form."
-elif opens libasound.so.2
-then
-	passed "The sound card's library (ALSA) is here in its 32-bit form; the desktop's own is not, so the game may find the card taken by another program."
-	want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
-else
-	failed "No sound library is here in its 32-bit form: the game runs without a sound."
-	want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
-fi
+look_at_drivers()
+{
+	if [ $drivers -gt 0 ]
+	then
+		passed "A graphics card's driver is here in its 32-bit form."
+	else
+		words="No graphics card's driver is here in its 32-bit form"
+		[ $others -gt 0 ] && words="$words ($others in the 64-bit form alone)"
+		if [ $software -gt 0 ]
+		then
+			failed "$words, only the one with which the processor draws, far too slowly to play."
+		else
+			failed "$words: the processor would draw the game, far too slowly to play."
+		fi
+		want_driver
+	fi
+}
+
+# whether this account may use the card
+look_at_card_right()
+{
+	for node in "$root"/dev/dri/renderD*
+	do
+		[ -e "$node" ] || continue
+		if [ -r "$node" ] && [ -w "$node" ]
+		then
+			passed "Your account may use the graphics card."
+		else
+			failed "Your account may not use the graphics card: it is not in the group the card's device belongs to (render or video on most systems). Add it with sudo usermod -aG render,video \"\$USER\" in a terminal, then log out and in again."
+		fi
+		break
+	done
+}
+
+look_at_graphics()
+{
+	part "The graphics card"
+	know_cards
+	if opens libvulkan.so.1
+	then
+		passed "The graphics drivers' loader (Vulkan) is here in its 32-bit form."
+	else
+		failed "The graphics drivers' loader (Vulkan) is not here in its 32-bit form: the processor would draw the game, far too slowly to play."
+		want libvulkan.so.1 libvulkan1:i386 vulkan-loader.i686 lib32-vulkan-icd-loader libvulkan1-32bit
+	fi
+	count_drivers
+	look_at_drivers
+	look_at_card_right
+}
 
 # the game's music and its films are packed; the system's libavcodec unpacks
 # them, any version from 58 to 63 (one system names 58's file by its second
@@ -416,41 +445,34 @@ fi
 # systems build it without one of the decoders. The names of all codecs are in
 # every build, so a name says nothing; these words are messages of the two
 # decoders themselves. The game takes the first version that has what it needs
-film_words='Too many block type values'
-music=
-half=
-found=
-film_decoder=
-for number in 63 62 61 60 59 58 58.134
-do
-	if opens libavcodec.so.$number
-	then
-		found=1
-		grep -a -q -F 'prev_block_len_bits %d out of range' "$root$place" && music=1
-		if grep -a -q -F "$film_words" "$root$place"
+find_decoder()
+{
+	film_words='Too many block type values'
+	music=
+	half=
+	codec=
+	film_decoder=
+	for number in 63 62 61 60 59 58 58.134
+	do
+		if opens libavcodec.so.$number
 		then
-			[ $number = 58.134 ] && film_decoder=${film_decoder:-unasked} || film_decoder=1
+			codec=1
+			grep -a -q -F 'prev_block_len_bits %d out of range' "$root$place" && music=1
+			if grep -a -q -F "$film_words" "$root$place"
+			then
+				[ $number = 58.134 ] && film_decoder=${film_decoder:-unasked} || film_decoder=1
+			fi
+		elif [ "$lacks" ]
+		then
+			half=$lacks
 		fi
-	elif [ "$lacks" ]
-	then
-		half=$lacks
-	fi
-done
-if [ "$music" ]
-then
-	passed "The music's decoder (libavcodec) is here in its 32-bit form."
-elif [ "$found" ]
-then
-	failed "The game's music will be silent: the 32-bit libavcodec here was built without the decoder for it. On Fedora install libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one."
-else
-	if [ "$half" ]
-	then
-		failed "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in turn: $half. The game's films need it too."
-	else
-		failed "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form (any version from 58 to 63 does). The game's films need it too."
-	fi
-	# one name a system does not know stops the whole command, so a name goes
-	# into it only where it is known
+	done
+}
+
+# one name a system does not know stops the whole command, so a name goes
+# into it only where it is known
+want_decoder()
+{
 	package=
 	case $family in
 	debian)
@@ -486,15 +508,41 @@ else
 	then
 		to_know "This check does not know the decoder's package on this release: look for a 32-bit libavcodec in the system's list of packages."
 	fi
-fi
+}
 
-part "Gamepads"
-pads=0
-closed=0
-own_way=0
-none=0
-left=0
-right=0
+look_at_sound()
+{
+	part "The sound"
+	if opens libpulse-simple.so.0
+	then
+		passed "The sound library is here in its 32-bit form."
+	elif opens libasound.so.2
+	then
+		passed "The sound card's library (ALSA) is here in its 32-bit form; the desktop's own is not, so the game may find the card taken by another program."
+		want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
+	else
+		failed "No sound library is here in its 32-bit form: the game runs without a sound."
+		want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
+	fi
+
+	find_decoder
+	if [ "$music" ]
+	then
+		passed "The music's decoder (libavcodec) is here in its 32-bit form."
+	elif [ "$codec" ]
+	then
+		failed "The game's music will be silent: the 32-bit libavcodec here was built without the decoder for it. On Fedora install libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one."
+	else
+		if [ "$half" ]
+		then
+			failed "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in turn: $half. The game's films need it too."
+		else
+			failed "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form (any version from 58 to 63 does). The game's films need it too."
+		fi
+		want_decoder
+	fi
+}
+
 # each with its event device, and "own" behind it where the kernel gives its
 # buttons plain numbers (from 0x120) and no A button (0x130), so that only a
 # line says which is which, with the first 24 digits of that line; "none" where
@@ -562,8 +610,16 @@ has_line()
 	return 1
 }
 
-if [ -r "$root/proc/bus/input/devices" ]
-then
+# how many there are, which of them this account may not read, and how many more
+# a program shows
+count_gamepads()
+{
+	pads=0
+	closed=0
+	own_way=0
+	none=0
+	left=0
+	right=0
 	for pad in $(pad_list)
 	do
 		case $pad in
@@ -583,52 +639,47 @@ then
 	pairs=$((left < right ? left : right))
 	alone=$((left + right - 2 * pairs))
 	playable=$((pads - pairs - alone))
-	if [ $closed -gt 0 ] && [ $shown -gt 0 ]
-	then
-		to_know "$closed of $pads gamepads may not be read by your account, and a program shows $shown. Such a program can close a gamepad to put its own in its place, and then the game takes that one. If yours does nothing in the game, install the package with the rules for gamepads (steam-devices on most systems) and plug the gamepad in again."
-	elif [ $closed -gt 0 ]
-	then
-		failed "$closed of $pads gamepads may not be read by your account. The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it."
-	elif [ $own_way -gt 0 ]
-	then
-		to_know "Gamepads that number their buttons in a way of their own: $own_way of $pads. The game can use such a one only with a line for it in settings.txt, HALO2_PORT_GAMEPAD_MAP. If you have given it none, play once: the game's log says which line it needs."
-	elif [ $playable -gt 0 ]
-	then
-		passed "Gamepads that can be read: $playable."
-	elif [ $alone -gt 0 ]
-	then
-		: # (said below)
-	elif [ $shown -gt 0 ]
-	then
-		passed "Gamepads that a program shows: $shown."
-	else
-		to_know "No gamepad is plugged in. The keyboard and the mouse play the game too."
-	fi
-	if [ $alone -gt 0 ]
-	then
-		to_know "Halves of a gamepad without their other half: $alone. The left and the right half play as one gamepad, so connect both."
-	fi
-	if [ $playable -gt $closed ] && [ $shown -gt 0 ]
-	then
-		to_know "A program shows $shown more, as Steam can do with a pad it looks after. The game leaves the copies out; another player's pad plays from its first button on."
-	fi
-else
-	not_checked "The system does not say which gamepads are plugged in."
-fi
+}
 
-part "The folder for saves and settings"
-# the runtime's own rule (port/runtime/paths.c, port_root_folder): in the
-# user's home, or beside the program for a user with none
-home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
-[ "$home" ] || home=$(dirname "$(readlink -f "${program:-$0}")")
-case ${XDG_DATA_HOME:-} in
-/*) shares=$XDG_DATA_HOME ;;
-*) shares=$home/.local/share ;;
-esac
-# With a folder named drives beside this file and play.sh they are in that one: two
-# copies of the game that run at once on one PC need one each
-drives=$shares/halo2-port
-[ -d "$own/drives" ] && drives=$own/drives
+look_at_gamepads()
+{
+	part "Gamepads"
+	if [ -r "$root/proc/bus/input/devices" ]
+	then
+		count_gamepads
+		if [ $closed -gt 0 ] && [ $shown -gt 0 ]
+		then
+			to_know "$closed of $pads gamepads may not be read by your account, and a program shows $shown. Such a program can close a gamepad to put its own in its place, and then the game takes that one. If yours does nothing in the game, install the package with the rules for gamepads (steam-devices on most systems) and plug the gamepad in again."
+		elif [ $closed -gt 0 ]
+		then
+			failed "$closed of $pads gamepads may not be read by your account. The package with the rules for gamepads mends that (steam-devices on most systems); plug the gamepad in again after it."
+		elif [ $own_way -gt 0 ]
+		then
+			to_know "Gamepads that number their buttons in a way of their own: $own_way of $pads. The game can use such a one only with a line for it in settings.txt, HALO2_PORT_GAMEPAD_MAP. If you have given it none, play once: the game's log says which line it needs."
+		elif [ $playable -gt 0 ]
+		then
+			passed "Gamepads that can be read: $playable."
+		elif [ $alone -gt 0 ]
+		then
+			: # (said below)
+		elif [ $shown -gt 0 ]
+		then
+			passed "Gamepads that a program shows: $shown."
+		else
+			to_know "No gamepad is plugged in. The keyboard and the mouse play the game too."
+		fi
+		if [ $alone -gt 0 ]
+		then
+			to_know "Halves of a gamepad without their other half: $alone. The left and the right half play as one gamepad, so connect both."
+		fi
+		if [ $playable -gt $closed ] && [ $shown -gt 0 ]
+		then
+			to_know "A program shows $shown more, as Steam can do with a pad it looks after. The game leaves the copies out; another player's pad plays from its first button on."
+		fi
+	else
+		not_checked "The system does not say which gamepads are plugged in."
+	fi
+}
 
 # ---- the player's settings file, by the game's own rules
 # (port/runtime/settings.c; settings_test.py holds the two against each
@@ -678,69 +729,96 @@ place()
 }
 
 # the file is where the saves are when nothing in it says otherwise
-settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
-[ "$settings" = 0 ] && settings=
-folder=$(place HALO2_PORT_ROOT)
-[ "$folder" ] || folder=$drives
-# (the program is started below as play.sh would: with the same folder)
-if [ -d "$own/drives" ] && [ -z "${HALO2_PORT_ROOT:-}" ]
-then
-	HALO2_PORT_ROOT=$drives
-	HALO2_PORT_FILE_FIRST="${HALO2_PORT_FILE_FIRST:+$HALO2_PORT_FILE_FIRST }HALO2_PORT_ROOT"
-	export HALO2_PORT_ROOT HALO2_PORT_FILE_FIRST
-fi
-# the player's copy of the game: as a setting names it, or as the program
-# wrote it down
-[ "$data" ] || data=$(place HALO2_PORT_DRIVE_D)
-[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(cat "$folder/data-folder.txt")
-nearest=$folder
-while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
-do
-	nearest=$(dirname "$nearest")
-done
-if [ -w "$nearest" ]
-then
-	passed "The folder can be written to."
-else
-	failed "The folder cannot be written to: the game can keep no profile and no saved game. Give your account the right to write there, or name another folder with HALO2_PORT_ROOT."
-fi
-room=$(df -Pk "$nearest" 2> /dev/null | awk 'NR == 2 { print int($4 / 1024) }')
-if [ -z "$room" ]
-then
-	not_checked "The system does not say how much room the folder's disk has."
-elif [ "$room" -lt 1700 ]
-then
-	# the copies that earlier games left there have their room already (and the
-	# disc's files in d, where an image was given, are no copies of that kind)
-	kept=$(du -skc "$folder"/[zn]/cache*.map 2> /dev/null | awk 'END { print int($1 / 1024) }')
-	if [ $((room + ${kept:-0})) -lt 1700 ]
-	then
-		failed "The folder's disk has $room MB free. The game keeps copies of its maps there, up to 1500 MB, and says that the disc is dirty or damaged when the disk is full. Make room first."
-	else
-		passed "The folder's disk has $room MB free beside the copies of the maps that are there."
-	fi
-else
-	passed "The folder's disk has room for the game's copies of its maps ($room MB free)."
-	[ -z "$data" ] && [ "$room" -lt 6700 ] &&
-		to_know "If you play from the image of your disc, its files are copied there too, once: that takes about 5 GB more. A folder with the disc's files is used where it is."
-fi
-for name in log.txt log-before.txt
-do
-	[ -r "$folder/$name" ] || continue
-	fault=$(sed -n 's/^port runtime: the game crashed: \([a-z ]* (signal [0-9]*)\).*/\1/p' "$folder/$name" | head -n 1)
-	when="The last game"
-	[ $name = log-before.txt ] && when="The game before the last"
-	[ "$fault" ] && to_know "$when started with no terminal ended in a crash: $fault. Its lines are in $name, in the folder for saves."
-done
+find_settings()
+{
+	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
+	[ "$settings" = 0 ] && settings=
+}
 
-# how the last game went, by the words of its log: the same as check-pc.exe's
-# (port/runtime/windows/pc_check.c). They may name folders, so only their
+# where the game keeps its saves, and the player's copy of the game
+find_saves()
+{
+	# the runtime's own rule (port/runtime/paths.c, port_root_folder): in the
+	# user's home, or beside the program for a user with none
+	home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
+	[ "$home" ] || home=$(dirname "$(readlink -f "${program:-$0}")")
+	case ${XDG_DATA_HOME:-} in
+	/*) shares=$XDG_DATA_HOME ;;
+	*) shares=$home/.local/share ;;
+	esac
+	# With a folder named drives beside this file and play.sh they are in that one: two
+	# copies of the game that run at once on one PC need one each
+	drives=$shares/halo2-port
+	[ -d "$own/drives" ] && drives=$own/drives
+
+	find_settings
+	folder=$(place HALO2_PORT_ROOT)
+	[ "$folder" ] || folder=$drives
+	# (the program is started below as play.sh would: with the same folder)
+	if [ -d "$own/drives" ] && [ -z "${HALO2_PORT_ROOT:-}" ]
+	then
+		HALO2_PORT_ROOT=$drives
+		HALO2_PORT_FILE_FIRST="${HALO2_PORT_FILE_FIRST:+$HALO2_PORT_FILE_FIRST }HALO2_PORT_ROOT"
+		export HALO2_PORT_ROOT HALO2_PORT_FILE_FIRST
+	fi
+	# the player's copy of the game: as a setting names it, or as the program
+	# wrote it down
+	[ "$data" ] || data=$(place HALO2_PORT_DRIVE_D)
+	[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(cat "$folder/data-folder.txt")
+	nearest=$folder
+	while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
+	do
+		nearest=$(dirname "$nearest")
+	done
+}
+
+look_at_saves()
+{
+	part "The folder for saves and settings"
+	if [ -w "$nearest" ]
+	then
+		passed "The folder can be written to."
+	else
+		failed "The folder cannot be written to: the game can keep no profile and no saved game. Give your account the right to write there, or name another folder with HALO2_PORT_ROOT."
+	fi
+	room=$(df -Pk "$nearest" 2> /dev/null | awk 'NR == 2 { print int($4 / 1024) }')
+	if [ -z "$room" ]
+	then
+		not_checked "The system does not say how much room the folder's disk has."
+	elif [ "$room" -lt 1700 ]
+	then
+		# the copies that earlier games left there have their room already (and the
+		# disc's files in d, where an image was given, are no copies of that kind)
+		kept=$(du -skc "$folder"/[zn]/cache*.map 2> /dev/null | awk 'END { print int($1 / 1024) }')
+		if [ $((room + ${kept:-0})) -lt 1700 ]
+		then
+			failed "The folder's disk has $room MB free. The game keeps copies of its maps there, up to 1500 MB, and says that the disc is dirty or damaged when the disk is full. Make room first."
+		else
+			passed "The folder's disk has $room MB free beside the copies of the maps that are there."
+		fi
+	else
+		passed "The folder's disk has room for the game's copies of its maps ($room MB free)."
+		[ -z "$data" ] && [ "$room" -lt 6700 ] &&
+			to_know "If you play from the image of your disc, its files are copied there too, once: that takes about 5 GB more. A folder with the disc's files is used where it is."
+	fi
+	for name in log.txt log-before.txt
+	do
+		[ -r "$folder/$name" ] || continue
+		fault=$(sed -n 's/^port runtime: the game crashed: \([a-z ]* (signal [0-9]*)\).*/\1/p' "$folder/$name" | head -n 1)
+		when="The last game"
+		[ $name = log-before.txt ] && when="The game before the last"
+		[ "$fault" ] && to_know "$when started with no terminal ended in a crash: $fault. Its lines are in $name, in the folder for saves."
+	done
+}
+
+# How the last game went, by the words of its log: the same as check-pc.exe's
+# (port/runtime/windows/pc_check_game.c). They may name folders, so only their
 # kinds are told
-log=$folder/log.txt
 told() { grep -a -q "$1" "$log"; }
-if [ -r "$log" ] && told "^port runtime: this game's settings: "
-then
-	part "The last game"
+
+# whether its window opened, what drew it and how fast
+tell_last_picture()
+{
 	if told " frames shown (" || told "^port window: [0-9]* x [0-9]* ("
 	then
 		passed "The last game opened its window."
@@ -766,37 +844,130 @@ then
 		awk '{ rate[NR] = $1 } END { if (NR >= 5) print rate[int((NR + 1) / 2)], rate[1] }')
 	[ "$rates" ] &&
 		to_know "The last game showed ${rates% *} pictures a second as a rule and ${rates#* } at the slowest (the menus and the loading count too)."
+}
+
+tell_last_disk()
+{
 	told "port runtime: drives: .* is full: the " &&
 		failed "The disk ran full in the last game. The game's own words for that are a dirty or damaged disc, or a profile that cannot be saved. Make room, 1500 MB and more, on the disk of the folder for saves."
 	told "port runtime: drives: the game may not write in " &&
 		failed "The last game could not write in the folder it keeps its saves and its copies of the maps in. Give your account the right to write there."
 	{ told " is no longer there: its drive was unplugged" || told "The drive was unplugged, its network is down, or it is failing"; } &&
 		failed "In the last game a disk went away or failed: its stick was pulled out, or its network was down. Copy the game's files to a disk inside the PC."
+}
+
+tell_last_sound()
+{
 	lost=$(grep -a -c "output: no sound device now" "$log")
-	found=$(grep -a -c "output: a sound device opened" "$log")
+	back=$(grep -a -c "output: a sound device opened" "$log")
 	if told ", using silence" || told "silence, as no way to the speakers opened"
 	then
 		failed "The last game had no sound: no way to the speakers opened. Look above, under \"The sound\". If nothing is missing there, restart the PC and start the game again."
-	elif [ "$lost" -gt "$found" ]
+	elif [ "$lost" -gt "$back" ]
 	then
-		failed "The last game had no sound device at its end (without one, or without the desktop's sound server: $lost; found again: $found). See whether another program is heard now. If none is, plug in or switch on speakers or headphones, or restart the PC."
+		failed "The last game had no sound device at its end (without one, or without the desktop's sound server: $lost; found again: $back). See whether another program is heard now. If none is, plug in or switch on speakers or headphones, or restart the PC."
 	elif [ "$lost" -gt 0 ]
 	then
 		to_know "The last game was without a sound device for a while ($lost) and found one again each time."
 	fi
 	told "music is silent" &&
 		failed "The last game had no music. Look above, under \"The sound\". If nothing is missing there, the libavcodec here does not take the game's music: install your system's newest one, in its 32-bit form."
+}
+
+tell_last_settings()
+{
 	keys=$(grep -a -c '^port window: map: "' "$log")
 	[ "$keys" = 0 ] ||
 		to_know "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of the line: $keys). log.txt in the folder for saves names it and what would be right: look there for \"is left out\"."
 	told "^port window: map: the file " &&
 		to_know "The last game could use nothing of your file of keys, HALO2_PORT_WINDOW_MAP_FILE in settings.txt. See whether it is there under just that name."
+}
+
+look_at_last_game()
+{
+	log=$folder/log.txt
+	[ -r "$log" ] && told "^port runtime: this game's settings: " || return
+	part "The last game"
+	tell_last_picture
+	tell_last_disk
+	tell_last_sound
+	tell_last_settings
 	told "^port online: another program on this PC has the ports " &&
 		to_know "The last game took other network ports than the usual ones, which another program or a second copy of the game had. That is no fault."
-fi
+}
 
-if [ "$program" ]
-then
+# the map packs, by the program's look at them ($words): how many there are, and
+# what is wrong with one. The other lines on them are for the log
+tell_packs()
+{
+	while IFS= read -r at
+	do
+		case $at in
+		'' | "pack "*) ;;
+		"fault: "*)
+			at=${at#fault: }
+			failed "Map packs: ${at%% The folder: *}"
+			said="$said${said:+$newline}Map packs: $at"
+			;;
+		*) to_know "Map packs: $at" ;;
+		esac
+	done << END
+$(printf '%s\n' "$words" | sed -n 's/^port runtime: map packs: //p')
+END
+}
+
+# what the program said in its look ($words, $status): of the settings file, the
+# player's copy and the map packs
+tell_look()
+{
+	started=1
+	passed "The game's program starts here."
+	# (the lines of the settings file it has no use for, as it says them; they may name folders)
+	unusable=$(printf '%s\n' "$words" | awk '/^port runtime: settings: .*, line [0-9]+: / { n++ }
+		/^port runtime: settings: [0-9]+ more lines / { n += $4 } END { print n + 0 }')
+	[ "$unusable" = 0 ] ||
+		to_know "The settings file, settings.txt, has lines that the game cannot use ($unusable of them): its own values count there. The game's log, log.txt, says of each what is wrong with it."
+	if [ -z "$data" ]
+	then
+		:
+	elif [ $status = 0 ]
+	then
+		passed "The folder of your copy of the game's files is in order."
+	else
+		# Give the player the details, which can name folders,
+		# apart from the fault the check below already explains.
+		said=$(printf '%s\n' "$words" | sed -n 's/^port link: game data: //p' | grep -v "^the game's executable, default.xbe, ")
+		if [ "$said" ] || ! printf '%s\n' "$words" | grep -q '^port link: game data: '
+		then
+			failed "Something is wrong with the folder of your copy of the game's files. Start the game: it says at once which file it is and what to do. Mostly the copy stopped half way: copy the whole maps folder again."
+		fi
+	fi
+	tell_packs
+}
+
+# its look at the player's data, which ends before the game begins,
+# and for the file to send the settings that are not its own too.
+# With no folder named the program becomes play.sh, which asks the
+# player for one: so it gets one, though no copy of the game is there
+start_program()
+{
+	look=1
+	[ "$whole" ] && look=settings
+	words=$(HALO2_PORT_DATA_CHECK=$look HALO2_PORT_DRIVE_D="${data:-$folder}" timeout 60 "$program" 2>&1 < /dev/null)
+	status=$?
+	case $status in
+	0 | 1) tell_look ;;
+	2) failed "The game's program starts and cannot have the memory it needs at its fixed places. A program that adds itself to every other one takes them (an overlay, LD_PRELOAD): start the game without it." ;;
+	*)
+		lacks=$(printf '%s\n' "$words" | sed -n 's/.*error while loading shared libraries: \([A-Za-z0-9_.+-]*\):.*/\1/p' | head -n 1)
+		failed "The game's program does not start here (status $status${lacks:+: the library $lacks is not here in its 32-bit form}). Unpack the whole folder again and start it there. If it comes again, start make-report.sh and send report.txt when you ask for help."
+		;;
+	esac
+}
+
+look_at_program()
+{
+	[ "$program" ] || return
 	part "The game's program"
 	if [ "$start_build" ] && [ "$build" != "$start_build" ]
 	then
@@ -818,78 +989,50 @@ then
 	then
 		failed "The game's program does not start here: no 32-bit program does. What to do is said above, where the system is looked at."
 	else
-		# its look at the player's data, which ends before the game begins,
-		# and for the file to send the settings that are not its own too.
-		# With no folder named the program becomes play.sh, which asks the
-		# player for one: so it gets one, though no copy of the game is there
-		look=1
-		[ "$whole" ] && look=settings
-		words=$(HALO2_PORT_DATA_CHECK=$look HALO2_PORT_DRIVE_D="${data:-$folder}" timeout 60 "$program" 2>&1 < /dev/null)
-		status=$?
-		case $status in
-		0 | 1)
-			started=1
-			passed "The game's program starts here."
-			# (the lines of the settings file it has no use for, as it says them; they may name folders)
-			unusable=$(printf '%s\n' "$words" | awk '/^port runtime: settings: .*, line [0-9]+: / { n++ }
-				/^port runtime: settings: [0-9]+ more lines / { n += $4 } END { print n + 0 }')
-			[ "$unusable" = 0 ] ||
-				to_know "The settings file, settings.txt, has lines that the game cannot use ($unusable of them): its own values count there. The game's log, log.txt, says of each what is wrong with it."
-			if [ -z "$data" ]
-			then
-				:
-			elif [ $status = 0 ]
-			then
-				passed "The folder of your copy of the game's files is in order."
-			else
-				# Give the player the details, which can name folders,
-				# apart from the fault the check below already explains.
-				said=$(printf '%s\n' "$words" | sed -n 's/^port link: game data: //p' | grep -v "^the game's executable, default.xbe, ")
-				if [ "$said" ] || ! printf '%s\n' "$words" | grep -q '^port link: game data: '
-				then
-					failed "Something is wrong with the folder of your copy of the game's files. Start the game: it says at once which file it is and what to do. Mostly the copy stopped half way: copy the whole maps folder again."
-				fi
-			fi
-			;;
-		2) failed "The game's program starts and cannot have the memory it needs at its fixed places. A program that adds itself to every other one takes them (an overlay, LD_PRELOAD): start the game without it." ;;
-		*)
-			lacks=$(printf '%s\n' "$words" | sed -n 's/.*error while loading shared libraries: \([A-Za-z0-9_.+-]*\):.*/\1/p' | head -n 1)
-			failed "The game's program does not start here (status $status${lacks:+: the library $lacks is not here in its 32-bit form}). Unpack the whole folder again and start it there. If it comes again, start make-report.sh and send report.txt when you ask for help."
-			;;
-		esac
+		start_program
 	fi
-fi
+}
 
-# the game's executable: the port reads the first level's own data in it, so
+# what the player's copy has: its maps folder, its executable, its films
+find_copy()
+{
+	maps=
+	executable=
+	films=
+	for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee] "$data"/[Bb][Ii][Nn][Kk]/*.[Bb][Ii][Kk]
+	do
+		[ -d "$name" ] && maps=$name
+		case $name in *.[Bb][Ii][Kk]) [ -f "$name" ] && films=1 && continue ;; esac
+		[ -f "$name" ] && executable=$name
+	done
+}
+
+# The game's executable: the port reads the first level's own data in it, so
 # without it the menus work and a level does not begin. (A folder with no maps
 # folder is the wrong one, and the program has said so)
-maps=
-executable=
-films=
-for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee] "$data"/[Bb][Ii][Nn][Kk]/*.[Bb][Ii][Kk]
-do
-	[ -d "$name" ] && maps=$name
-	case $name in *.[Bb][Ii][Kk]) [ -f "$name" ] && films=1 && continue ;; esac
-	[ -f "$name" ] && executable=$name
-done
-if [ "$data" ] && [ "$maps" ] && [ -z "$(place HALO2_PORT_XBE)" ]
-then
-	if [ "$executable" ]
+look_at_executable()
+{
+	if [ "$data" ] && [ "$maps" ] && [ -z "$(place HALO2_PORT_XBE)" ]
 	then
-		# (what the program has against it: the file may be cut short or another program's)
-		case ${words:-} in
-		*"game data: the game's executable, default.xbe, is not one this program can read"*)
-			failed "Your copy of the game's executable (default.xbe) is not one that the game can use: it must be the console game's own, whole and unchanged. The menus work without it, and the game stops as a level or a match begins. Copy it again from your own copy of the game." ;;
-		*"game data: the game's executable, default.xbe, cannot be opened"*)
-			failed "Your copy of the game's executable (default.xbe) may not be opened by your account. The menus work without it, and the game stops as a level or a match begins. Give your account the right to read it, or copy it again." ;;
-		*) passed "Your copy of the game's executable is beside the maps folder, for the first level." ;;
-		esac
-	else
-		failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
+		if [ "$executable" ]
+		then
+			# (what the program has against it: the file may be cut short or another program's)
+			case ${words:-} in
+			*"game data: the game's executable, default.xbe, is not one this program can read"*)
+				failed "Your copy of the game's executable (default.xbe) is not one that the game can use: it must be the console game's own, whole and unchanged. The menus work without it, and the game stops as a level or a match begins. Copy it again from your own copy of the game." ;;
+			*"game data: the game's executable, default.xbe, cannot be opened"*)
+				failed "Your copy of the game's executable (default.xbe) may not be opened by your account. The menus work without it, and the game stops as a level or a match begins. Give your account the right to read it, or copy it again." ;;
+			*) passed "Your copy of the game's executable is beside the maps folder, for the first level." ;;
+			esac
+		else
+			failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
+		fi
 	fi
-fi
-if [ "$data" ] && [ "$maps" ]
-then
+}
+
+look_at_films()
+{
+	[ "$data" ] && [ "$maps" ] || return
 	# (the game takes a decoder that lies beside its program first)
 	for number in 63 62 61 60 59 58
 	do
@@ -905,78 +1048,79 @@ then
 	elif [ "$film_decoder" ]
 	then
 		to_know "Your copy has the game's films, and the game finds this system's libavcodec for its music alone: it passes the films over."
-	elif [ "$found" ]
+	elif [ "$codec" ]
 	then
 		to_know "Your copy has the game's films, and the 32-bit libavcodec here was built without the decoder for them: the game passes them over. On Fedora install libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one."
 	fi
-fi
+}
 
-# ---- what to do ----
-
-put ""
-if [ $failures = 0 ]
-then
-	put "All passed."
-else
-	put "What did not pass: $failures."
-fi
-if [ "$packages" ]
-then
+say_what_to_do()
+{
 	put ""
-	case $family in
-	debian)
-		put "What is missing, in a terminal:"
-		put "    sudo dpkg --add-architecture i386"
-		put "    sudo apt update"
-		put "    sudo apt install $packages"
-		;;
-	fedora)
-		if [ -e "$root/run/ostree-booted" ]
-		then
-			put "What is missing, in a terminal. Restart the PC after it:"
-			put "    sudo rpm-ostree install $packages"
-		else
-			put "What is missing, in a terminal (a library's file name alone names its 32-bit package):"
-			put "    sudo dnf install $packages"
-		fi
-		;;
-	arch)
-		put "What is missing, in a terminal, once the multilib part of /etc/pacman.conf is on:"
-		put "    sudo pacman -Syu $packages"
-		;;
-	suse)
-		put "What is missing, in a terminal:"
-		put "    sudo zypper install $packages"
-		;;
-	*)
-		put "What is missing: the 32-bit (i386 or i686) packages of your system for"
-		put "    $packages"
-		;;
-	esac
-fi
-if [ "$aur" ]
-then
-	put ""
-	put "Missing too, and not in pacman's lists: these are in the AUR, the packages of Arch's users"
-	put "(https://aur.archlinux.org), which a helper such as yay or paru installs:"
-	put "   $aur"
-fi
-# a system whose own part nobody writes to, as on a handheld (Fedora's kind has
-# its own command, above)
-if [ "$packages$aur" ] && [ ! -e "$root/run/ostree-booted" ] &&
-	grep -q '^[^ ]* / [^ ]* ro[, ]' "$root/proc/mounts" 2> /dev/null
-then
-	put ""
-	put "This system keeps its own part read-only, so it may refuse that, and its next update may take"
-	put "the packages away again. Its own guide says how it takes packages."
-fi
-if [ "$unmet" ]
-then
-	put ""
-	put "This release of the system has given up most libraries for 32-bit programs, and no package of"
-	put "its own brings what is missing here. Current releases of Debian, Ubuntu, Fedora, openSUSE"
-	put "Tumbleweed and Arch have them."
-fi
+	if [ $failures = 0 ]
+	then
+		put "All passed."
+	else
+		put "What did not pass: $failures."
+	fi
+	if [ "$packages" ]
+	then
+		put ""
+		case $family in
+		debian)
+			put "What is missing, in a terminal:"
+			put "    sudo dpkg --add-architecture i386"
+			put "    sudo apt update"
+			put "    sudo apt install $packages"
+			;;
+		fedora)
+			if [ -e "$root/run/ostree-booted" ]
+			then
+				put "What is missing, in a terminal. Restart the PC after it:"
+				put "    sudo rpm-ostree install $packages"
+			else
+				put "What is missing, in a terminal (a library's file name alone names its 32-bit package):"
+				put "    sudo dnf install $packages"
+			fi
+			;;
+		arch)
+			put "What is missing, in a terminal, once the multilib part of /etc/pacman.conf is on:"
+			put "    sudo pacman -Syu $packages"
+			;;
+		suse)
+			put "What is missing, in a terminal:"
+			put "    sudo zypper install $packages"
+			;;
+		*)
+			put "What is missing: the 32-bit (i386 or i686) packages of your system for"
+			put "    $packages"
+			;;
+		esac
+	fi
+	if [ "$aur" ]
+	then
+		put ""
+		put "Missing too, and not in pacman's lists: these are in the AUR, the packages of Arch's users"
+		put "(https://aur.archlinux.org), which a helper such as yay or paru installs:"
+		put "   $aur"
+	fi
+	# a system whose own part nobody writes to, as on a handheld (Fedora's kind has
+	# its own command, above)
+	if [ "$packages$aur" ] && [ ! -e "$root/run/ostree-booted" ] &&
+		grep -q '^[^ ]* / [^ ]* ro[, ]' "$root/proc/mounts" 2> /dev/null
+	then
+		put ""
+		put "This system keeps its own part read-only, so it may refuse that, and its next update may take"
+		put "the packages away again. Its own guide says how it takes packages."
+	fi
+	if [ "$unmet" ]
+	then
+		put ""
+		put "This release of the system has given up most libraries for 32-bit programs, and no package of"
+		put "its own brings what is missing here. Current releases of Debian, Ubuntu, Fedora, openSUSE"
+		put "Tumbleweed and Arch have them."
+	fi
+}
 
 # ---- the file to send ----
 
@@ -1514,81 +1658,120 @@ Made on $(date '+%Y-%m-%d at %H:%M') by make-report.sh.
 	} | names_out
 }
 
-printf '%s' "$report"
-here=$(dirname "$0")
-name=pc-check.txt
-if [ "$whole" ]
-then
-	name=report.txt
-	learn_names
-	text=$(whole_report)
-else
+# leaves the text beside this file, or in the folder of the saves where this one
+# takes no file. $here is where it lies, and empty where neither took it
+write_text()
+{
+	here=$(dirname "$0")
+	name=pc-check.txt
 	text=$report
-fi
-if ! printf '%s\n' "${text%
-}" 2> /dev/null > "$here/$name"
-then
+	if [ "$whole" ]
+	then
+		name=report.txt
+		learn_names
+		text=$(whole_report)
+	fi
+	text=${text%"$newline"}
+	printf '%s\n' "$text" 2> /dev/null > "$here/$name" && return
 	here=$nearest
-	printf '%s\n' "${text%
-}" 2> /dev/null > "$here/$name" || here=
-fi
-if [ "$whole" ] && [ "$here" ]
-then
-	printf '\nThese words, the last games'"'"' logs, your settings and the build are in %s:\n' "$here/$name"
-	printf 'that is the file to send. Your name, your folders, network addresses and serial numbers were left out of it.\n'
-	printf 'Open it and read it first, if you like.\n'
-elif [ "$here" ]
-then
-	printf '\nThe same words are in %s: that is the file to send.\n' "$here/$name"
-fi
+	printf '%s\n' "$text" 2> /dev/null > "$here/$name" || here=
+}
 
-[ -r "$own/by-hand.txt" ] && printf 'What only a person can see is listed in by-hand.txt, a line for each.\n'
-if [ "$said" ] && [ -z "$whole" ]
-then
+say_where_it_is()
+{
+	if [ "$whole" ] && [ "$here" ]
+	then
+		printf '\nThese words, the last games'"'"' logs, your settings and the build are in %s:\n' "$here/$name"
+		printf 'that is the file to send. Your name, your folders, network addresses and serial numbers were left out of it.\n'
+		printf 'Open it and read it first, if you like.\n'
+	elif [ "$here" ]
+	then
+		printf '\nThe same words are in %s: that is the file to send.\n' "$here/$name"
+	fi
+	[ -r "$own/by-hand.txt" ] && printf 'What only a person can see is listed in by-hand.txt, a line for each.\n'
+}
+
+# what names folders, for the screen alone
+say_aloud()
+{
+	[ "$said" ] && [ -z "$whole" ] || return
 	said="
-What is wrong with your copy of the game's files (this part is not in the file):
+What is wrong with your game's files (this part is not in the file):
 
 $(printf '%s\n' "$said" | fold -s -w 90 | sed 's/ *$//; s/^/  /')
 "
 	printf '%s' "$said"
-	text="$text$said"
-fi
+	text=$text$newline${said%"$newline"}
+}
 
 # started with no terminal: a message window. (Older desktops collect every
 # program's words in one file, which nobody reads)
-read_by_somebody=
-{ [ -t 1 ] || [ -p /dev/stdout ] || [ -f /dev/stdout ]; } && read_by_somebody=1
-case $(readlink "/proc/$$/fd/1") in
-*/.xsession-errors*) read_by_somebody= ;;
-esac
-if [ -z "$read_by_somebody" ] && [ "$DISPLAY$WAYLAND_DISPLAY" ]
-then
-	if command -v zenity > /dev/null
-	then
-		{
-			[ "$whole" ] && [ "$here" ] && printf 'The file to send is %s. This is what it holds:\n\n' "$here/$name"
-			printf '%s\n' "${text%
-}"
-		} | zenity --text-info --title "Halo 2 (native port)" --width 860 --height 640 > /dev/null 2>&1
-	elif command -v kdialog > /dev/null && [ "$here" ]
-	then
-		window=
-		if [ "$said" ] && [ -z "$whole" ]
-		then
-			window=$(mktemp 2> /dev/null) && printf '%s' "$text" > "$window"
-		fi
-		kdialog --title "Halo 2 (native port)" --textbox "${window:-$here/$name}" 860 640 > /dev/null 2>&1
-		[ "$window" ] && rm -f "$window"
-	elif command -v xmessage > /dev/null
-	then
-		if [ "$whole" ]
-		then
-			xmessage -center "The file to send is ${here:+$here/}$name. Open it and read it first, if you like." > /dev/null 2>&1
-		else
-			xmessage -center "$text" > /dev/null 2>&1
-		fi
-	fi
-fi
+show_window()
+{
+	read_by_somebody=
+	{ [ -t 1 ] || [ -p /dev/stdout ] || [ -f /dev/stdout ]; } && read_by_somebody=1
+	case $(readlink "/proc/$$/fd/1") in
+	*/.xsession-errors*) read_by_somebody= ;;
+	esac
+	[ -z "$read_by_somebody" ] && [ "$DISPLAY$WAYLAND_DISPLAY" ] || return
+	title="Halo 2 (native port)"
+	# the desktop's own kind first, as for the game's messages (port/runtime/player.c)
+	case ${XDG_CURRENT_DESKTOP:-} in *KDE*) viewers='kdialog zenity' ;; *) viewers='zenity kdialog' ;; esac
+	for viewer in $viewers xmessage
+	do
+		command -v $viewer > /dev/null || continue
+		case $viewer in
+		zenity)
+			{
+				[ "$whole" ] && [ "$here" ] && printf 'The file to send is %s. This is what it holds:\n\n' "$here/$name"
+				printf '%s\n' "$text"
+			} | zenity --text-info --title "$title" --width 860 --height 640
+			;;
+		kdialog)
+			# (it shows a file)
+			[ "$here" ] || continue
+			window=
+			[ "$said" ] && [ -z "$whole" ] && window=$(mktemp 2> /dev/null) && printf '%s' "$text" > "$window"
+			kdialog --title "$title" --textbox "${window:-$here/$name}" 860 640
+			[ "$window" ] && rm -f "$window"
+			;;
+		xmessage)
+			[ "$whole" ] && text="The file to send is ${here:+$here/}$name. Open it and read it first, if you like."
+			xmessage -center -title "$title" "$text"
+			;;
+		esac > /dev/null 2>&1
+		break
+	done
+}
+
+# ---- the check, step by step ----
+
+know_system
+put "What check-pc.sh found on this PC, for the game's port (text form 1)"
+put ""
+put "This file holds no name of a user or of this PC, no network address, no folder's name and"
+put "nothing out of the game's files, so it can be sent as it is."
+[ "$root" ] && put "" && put "A test of the check itself: parts of this PC were replaced by stand-ins."
+look_at_system
+look_at_32_bit
+look_at_window
+look_at_graphics
+look_at_sound
+look_at_gamepads
+find_saves
+look_at_saves
+look_at_last_game
+look_at_program
+find_copy
+look_at_executable
+look_at_films
+say_what_to_do
+
+printf '%s' "$report"
+write_text
+say_where_it_is
+say_aloud
+show_window
 # (for the file to send, that it is there is what counts)
 [ "$whole" ] && { [ "$here" ]; exit; }
 [ $failures = 0 ]

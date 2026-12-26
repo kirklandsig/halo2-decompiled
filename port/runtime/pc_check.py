@@ -35,7 +35,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "pc-check"
 PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
 # the program, what all its parts need, and the parts
-SOURCES = ["port/runtime/windows/pc_check%s.c" % part for part in ("", "_base", "_pc", "_devices", "_network")]
+SOURCES = ["port/runtime/windows/pc_check%s.c" % part for part in ("", "_base", "_pc", "_game", "_devices", "_network")]
 REPORT_SOURCE = "port/runtime/windows/report.c"
 # the network's host part, the port's own (its shared part needs the voice's
 # files too, and pc_check_network.c has the few calls this check needs of it)

@@ -31,7 +31,8 @@ intptr_t __cdecl _get_osfhandle(int file);
      game-stuck   it does not end
      game-map     it finds a map that is cut short
      game-xbe     it finds an executable that is not the game's
-     game-shut    it finds one that it may not open */
+     game-shut    it finds one that it may not open
+     game-packs   it finds map packs, one with a fault, and nothing else is wrong */
 int __cdecl main(int count, char **words)
 {
 	const char *how = port_setting("PORT_PC_CHECK_PC"), *look = port_setting("HALO2_PORT_DATA_CHECK"), *window = port_setting("HALO2_PORT_WINDOW");
@@ -65,6 +66,15 @@ int __cdecl main(int count, char **words)
 			"again.\n");
 	if (how && strstr(how, "game-shut"))
 		fprintf(stderr, "port link: game data: the game's executable, default.xbe, cannot be opened. Copy it again.\n");
+	if (how && strstr(how, "game-packs"))
+	{
+		fprintf(stderr, "port runtime: map packs: 2 found with 4 maps, 3 of them good.\n"
+			"port runtime: map packs: fault: pack 2: the file of one of its maps is missing. Copy the pack again. The folder: "
+			"%s\\content\\a pack\n"
+			"port runtime: map packs: pack 1: patch.lvl has 185340 bytes; 1 map file. The folder: %s\\content\\one\n",
+			getenv("HALO2_PORT_DRIVE_D"), getenv("HALO2_PORT_DRIVE_D"));
+		return 0;
+	}
 	return 1;
 }
 

@@ -4,7 +4,10 @@
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
    file beside them are made up: a record with the game's own sum, alone in a
    patch.lvl or with others in a patch_v3.lvl, and a map that is a header with
-   nothing behind it. What the log says of them is output_checks.py's to check. */
+   nothing behind it. What the log says of them is output_checks.py's to check.
+
+   In a second run (HALO2_PORT_TEST_MODE look, with HALO2_PORT_DATA_CHECK) the
+   program only looks at the player's files: its lines come before main. */
 
 #include "test.h"
 #include "test_root.h"
@@ -147,6 +150,7 @@ static void test_no_packs()
 	TEST_CHECK("XFindFirstContent", "none without a content folder, with ERROR_FILE_NOT_FOUND",
 		XFindFirstContent("t:\\", 0, &g_content) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 	CreateDirectoryA("t:\\content", NULL);
+	XFindFirstContent("t:\\", 0, &g_content); /* (for the line on an empty folder) */
 	add_to_file("t:\\content", "readme.txt", "note", 4);
 	SetLastError(0);
 	TEST_CHECK("XFindFirstContent", "none in an empty one (a file is not a pack), ERROR_FILE_NOT_FOUND",
@@ -341,6 +345,21 @@ static void make_later_packs()
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 
+/* a pack below folders that are none: as deep as one is looked for, and one deeper; and one whose files lie in the
+   folder content itself */
+static void make_misplaced_packs()
+{
+	static const char *const folders[] = {"d:\\content\\z8 a drive", "d:\\content\\z8 a drive\\a", "d:\\content\\z8 a drive\\a\\b",
+		"d:\\content\\z9 too deep", "d:\\content\\z9 too deep\\a", "d:\\content\\z9 too deep\\a\\b", "d:\\content\\z9 too deep\\a\\b\\c"};
+	for (int i = 0; i < (int)(sizeof(folders) / sizeof(folders[0])); i++)
+		CreateDirectoryA(folders[i], NULL);
+	make_patch("d:\\content\\z8 a drive\\a\\b\\pack", map_of('s'));
+	make_map("d:\\content\\z8 a drive\\a\\b\\pack", "map_s.map", usual_map(), 1);
+	make_patch("d:\\content\\z9 too deep\\a\\b\\c\\pack", map_of('t'));
+	make_patch("t:\\content", map_of('u'));
+	make_map("t:\\content", "map_u.map", usual_map(), 1);
+}
+
 /* what the game does with a package: it reads one patch.lvl's length and closes the file (level_load_map_patch) */
 static bool gives_record(const char *directory, const made_patch &made)
 {
@@ -390,9 +409,10 @@ static void test_later_packs()
 		}
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	/* the 12 from before; 5, 2, 2, 1, 1, 0 and 1 maps, and a refusal for four of the seven packs */
-	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4);
-	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4);
+	/* the 12 from before; 5, 2, 2, 1, 1, 0 and 1 maps, and a refusal for four of the seven packs; of the misplaced
+	   ones two maps and a refusal */
+	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4 + 2 + 1);
+	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4 + 1);
 	TEST_CHECK("CreateFileA", "a package to refuse has no patch.lvl", !opened);
 	TEST_CHECK("XFindNextContent", "passes over the patch.lvl beside a patch_v3.lvl", nobodys == 0);
 
@@ -404,6 +424,8 @@ static void test_later_packs()
 	TEST_CHECK("ReadFile", "and one behind bytes that are no record", gives_record("t:\\content\\000115c1", map_of('i')));
 	TEST_CHECK("CreateFileA", "the fifth map opens", opens("t:\\content\\000115bd\\map_e.map"));
 	TEST_CHECK("CreateFileA", "no map whose record is bad does", !opens("t:\\content\\000115bf\\map_g.map"));
+	TEST_CHECK("CreateFileA", "the map of a pack below three folders opens", opens("t:\\content\\000115cb\\map_s.map"));
+	TEST_CHECK("CreateFileA", "and that of one whose files lie in the folder content", opens("t:\\content\\000115cd\\map_u.map"));
 }
 
 /* the same again says nothing new; more packs than the menu has places for do */
@@ -425,16 +447,22 @@ static void test_many_packs()
 			packs++;
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 68);
+	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 71);
 }
 
 int main()
 {
 	test_own_root();
+	if (getenv("HALO2_PORT_TEST_MODE"))
+	{
+		printf("done ok\n");
+		return 0;
+	}
 	test_no_packs();
 	make_packs();
 	test_packs();
 	make_later_packs();
+	make_misplaced_packs();
 	test_later_packs();
 	test_many_packs();
 	printf("done %s\n", test_failures ? "with failures" : "ok");

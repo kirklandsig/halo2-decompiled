@@ -236,6 +236,29 @@ const char *saves_words(int kind)
 		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
 }
 
+/* the copy the last start used, as the program wrote it down beside the
+   saves (port/link/first_start.c): 1, or 0 when there is none */
+int remembered_copy(char *folder, size_t size)
+{
+	char saves[PATH_ROOM], path[PATH_ROOM + 32];
+	FILE *file;
+	size_t length;
+	*folder = 0;
+	if (saves_folder(saves, sizeof(saves)) < 0)
+		return 0;
+	snprintf(path, sizeof(path), "%s\\data-folder.txt", saves);
+	file = fopen(path, "rb");
+	if (!file)
+		return 0;
+	if (!fgets(folder, (int)size, file))
+		*folder = 0;
+	fclose(file);
+	for (length = strlen(folder); length && (folder[length - 1] == '\n' || folder[length - 1] == '\r'); length--)
+		;
+	folder[length] = 0;
+	return length != 0;
+}
+
 unsigned long attributes(const char *path)
 {
 	port_wide wide[PORT_HOST_WIDE_SIZE];
