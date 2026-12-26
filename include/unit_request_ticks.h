@@ -55,7 +55,7 @@ enum e_grenade_throw_state
 struct s_unit_actions
 {
 	long flags; /* hurried exit and death on ejection */
-	dword active[(k_unit_request_count + 31) / 32]; /* a bit for each request type under way */
+	dword active[(k_unit_request_count + k_unit_request_bit_mask) / k_unit_requests_per_word];
 	union
 	{
 		byte grenade_state;

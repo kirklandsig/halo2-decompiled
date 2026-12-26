@@ -24223,6 +24223,7 @@ field	s_z_weapon_update_object.flag2	has_started_overheat_recovery
 field	s_z_weapon_update_object.flag6	is_registered_objective
 field	s_zoom_unit.field_240	current_zoom_level
 field	s_zoom_weapon_definition.flags12e	zoom_flags
+identifier	s_zoom_globals	s_unit_player_settings
 field	u_real_bits.field_0	bits
 field	u_real_bits.field_00	decoded_number
 file	src/actor_character_variants.cpp	src/actor_styles.cpp
@@ -29256,3 +29257,16 @@ identifier	online_result_get_error_string	online_result_get_error_dialog
 identifier	s_online_error_string	s_online_error_dialog
 field	s_online_error_dialog.string	dialog
 identifier	s_session_map_view	s_multiplayer_level_entry
+identifier	s_flag_pair	s_hint_progress_bits
+identifier	entry_420_get	player_hint_definition_at
+identifier	player_is_driving_vehicle_type	player_drives_vehicle_for_hint
+field	s_hint_interaction_state.count	release_count
+field	s_hint_interaction_state.value	target_value
+field	s_player_hint_state.initialized	goal_initialized
+field	s_player_hint_definition.value	string_id
+field	s_player_hint_definition.limit	completion_limit
+field	s_player_hint_definition.duration	pause_seconds
+field	s_vehicle_tag_definition.unknown21a	hint_type
+field	s_player_profile.unknown128	hint_progress
+identifier	k_biped_checkpoint_blocked	k_biped_airborne_flag
+field	s_unit_seat_definition.unknown3c	squad_seat_type

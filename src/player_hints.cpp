@@ -1,32 +1,53 @@
 // @flags /O2 /Gr
-/* The control hints shown to local players: records what each player does, chooses the hint to show, and
-   keeps in the player's profile how often each hint was followed. */
-
-#include "object_kinds.h"
-#include "base_definitions.h"
-#include "object_datum.h"
-#include "player_datum.h"
-#include "globals.h"
-#include "game_loop.h"
-#include <string.h>
-#include <xmmintrin.h>
+// Record local actions, choose a control hint and save progress with the player's profile.
 
 #include "player_hints.h"
 #include "player_hint_state.h"
-#include "character_motion_and_contacts.h"
 #include "player_hint_conditions.h"
+#include "character_motion_and_contacts.h"
+#include "damage.h"
 #include "game_allegiances.h"
-#include "weapons.h"
-#include "simulation_entity_create.h"
-#include "unit_object_type.h"
-#include "unit_weapon_queries.h"
-#include "vehicles.h"
-#include "game_engine_state_queries.h"
-#include "cutscene_state.h"
-#include "radar_blips.h"
-#include "game_engine_scoreboard.h"
-#include "object_queries.h"
+#include "game_loop.h"
 #include "game_time_conversion.h"
+#include "object_kinds.h"
+#include "player_control_gamepad_input.h"
+#include "player_datum.h"
+#include "player_interaction.h"
+#include "player_slots.h"
+#include "unit_record.h"
+#include "units.h"
+#include "vehicle_tag_definition.h"
+#include <string.h>
+
+void __stdcall player_slot_change_profile(long index, s_player_profile *settings, long profile_index);
+void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
+
+// The HUD can draw the selected hint during the active and grace periods.
+enum e_player_hint_state
+{
+	_hint_waiting = 0,
+	_hint_display_delay = 1,
+	_hint_active = 2,
+	_hint_grace_period = 3,
+	_hint_pause = 4,
+	_hint_complete = 5
+};
+
+enum
+{
+	k_hint_switch_window_seconds = 2,
+	k_hint_default_pause_seconds = 5,
+	k_hint_no_weapon_slot = 0xff,
+
+	// Damage reporting kinds that count towards the three kill goals.
+	_hint_damage_melee = 3,
+	_hint_damage_weapon_first = 5,
+	_hint_damage_weapon_last = 0x13,
+	_hint_damage_grenade_0 = 0x15,
+	_hint_damage_grenade_1 = 0x16,
+	_hint_damage_other_weapon_first = 0x27,
+	_hint_damage_other_weapon_last = 0x28
+};
 
 // Notes for one second that a player used a device, which fulfils the hint for it.
 // @retail 0x1e8f60
@@ -48,28 +69,7 @@ void player_hint_on_grenade_pickup(long player_index)
 		g_player_hint_globals->signed_in_players[index].grenade_pickup_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
-/* the next local player slot in use after the given one, from the first for -1; -1 at the end */
-PRIVATE inline long player_hint_next_player(long current)
-{
-	long result = NONE;
-	long start;
-	if (current == NONE)
-		start = 0;
-	else
-		start = current + 1;
-	for (long index = start; index < 4; index++)
-	{
-		if (g_local_player_assignments->entries[index] != NONE)
-		{
-			result = index;
-			break;
-		}
-	}
-	return result;
-}
-
-/* Mask 1 requests the light or camouflage hint, 2 requests crouch and 4 gives the first hint priority. */
-PRIVATE inline void player_hint_set_request_flag(long local_index, byte flag)
+PRIVATE inline void player_hint_set_request_flag(long local_index, byte request_flag)
 {
 	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
 	if (player_index != NONE)
@@ -80,7 +80,7 @@ PRIVATE inline void player_hint_set_request_flag(long local_index, byte flag)
 		{
 			s_player_hint_state *state = &g_player_hint_globals->signed_in_players[index];
 			byte flags = state->pending_hint_flags;
-			state->pending_hint_flags = flags | flag;
+			state->pending_hint_flags = flags | request_flag;
 		}
 	}
 }
@@ -89,27 +89,27 @@ PRIVATE inline void player_hint_set_request_flag(long local_index, byte flag)
 // @retail 0x1e7800
 void player_hint_request_toggle_button(void)
 {
-	for (long index = player_hint_next_player(NONE); index != NONE; index = player_hint_next_player(index))
-		player_hint_set_request_flag(index, 1);
+	for (long index = local_player_next_inline(NONE); index != NONE; index = local_player_next_inline(index))
+		player_hint_set_request_flag(index, k_hint_request_toggle);
 }
 
 // Requests the crouch hint for every local player.
 // @retail 0x1e78b0
 void player_hint_request_crouch(void)
 {
-	for (long index = player_hint_next_player(NONE); index != NONE; index = player_hint_next_player(index))
-		player_hint_set_request_flag(index, 2);
+	for (long index = local_player_next_inline(NONE); index != NONE; index = local_player_next_inline(index))
+		player_hint_set_request_flag(index, k_hint_request_crouch);
 }
 
 // Requests the light or camouflage hint that takes priority when it first qualifies.
 // @retail 0x1e7960
 void player_hint_prioritize_toggle_button(void)
 {
-	for (long index = player_hint_next_player(NONE); index != NONE; index = player_hint_next_player(index))
-		player_hint_set_request_flag(index, 4);
+	for (long index = local_player_next_inline(NONE); index != NONE; index = local_player_next_inline(index))
+		player_hint_set_request_flag(index, k_hint_request_priority_toggle);
 }
 
-inline s_player_hint_definition *entry_420_get(long index)
+inline s_player_hint_definition *player_hint_definition_at(long index)
 {
 	s_player_hint_definition *result = NULL;
 	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
@@ -132,7 +132,7 @@ long player_hint_get_string_id(long index)
 		entry = &entry_table->entries[index];
 	}
 	if (entry)
-		result = entry->value;
+		result = entry->string_id;
 	return result;
 }
 
@@ -161,7 +161,7 @@ void player_request_record_unit_action(long player_index, long type, byte result
 		player_request_history_record(g_player_hint_globals->signed_in_players[player->user_index].requests, (short)type, result);
 }
 
-// Tells whether one of the four recorded requests has the given type and is younger than the limit in ticks.
+// Even a rejected request counts if it was made within the last age_limit ticks.
 // @retail 0x1e69d0
 bool player_request_is_recent(s_player_request_history_entry *entries, long type, long age_limit)
 {
@@ -176,16 +176,16 @@ bool player_request_is_recent(s_player_request_history_entry *entries, long type
 			break;
 		}
 		i++;
-	} while (i < 4);
+	} while (i < k_player_request_history_count);
 	return result;
 }
 
-// Stores the progress of a hint, from 0 to 3; 3 means complete.
+// Store the two bits separately so the same mask selects the hint in both words.
 // @retail 0x1e6a00
-void player_hint_set_progress(long value, s_flag_pair *flags, long index)
+void player_hint_set_progress(long progress, s_hint_progress_bits *flags, long index)
 {
-	bool high = (bool)(((dword)value >> 1) & 1);
-	if (value & 1)
+	bool high = (bool)(((dword)progress >> 1) & 1);
+	if (progress & 1)
 		flags->low |= 1 << index;
 	else
 		flags->low &= ~(1 << index);
@@ -195,16 +195,17 @@ void player_hint_set_progress(long value, s_flag_pair *flags, long index)
 		flags->high &= ~(1 << index);
 }
 
-// Tells whether a local player has completed a hint, so that it is not shown again.
+// Both progress queries keep byte addressing so inlining them preserves the caller's loads.
 // @retail 0x1e7a10
 bool player_hint_is_complete(long player, long index)
 {
 	bool result = false;
 	if (player != NONE)
 	{
-		s_flag_pair *flags = (s_flag_pair *)((byte *)g_player_hint_globals + player * 0x1b0 + 0x170);
-		long value = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
-		result = value == 3;
+		s_hint_progress_bits *flags = (s_hint_progress_bits *)((byte *)g_player_hint_globals +
+			player * (long)sizeof(s_player_hint_state) + (long)offsetof(s_player_hint_state, hint_progress));
+		long progress = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
+		result = progress == k_hint_progress_complete;
 	}
 	return result;
 }
@@ -216,55 +217,40 @@ long player_hint_get_progress(long player, long index)
 	long result = 0;
 	if (player != NONE)
 	{
-		s_flag_pair *flags = (s_flag_pair *)((byte *)g_player_hint_globals + player * 0x1b0 + 0x170);
+		s_hint_progress_bits *flags = (s_hint_progress_bits *)((byte *)g_player_hint_globals +
+			player * (long)sizeof(s_player_hint_state) + (long)offsetof(s_player_hint_state, hint_progress));
 		result = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
 	}
 	return result;
 }
 
-// Counts how often the player lets go of the interaction button at one target; another target starts at 0.
-// Only weapons (1), controls (3) and seats that can be entered (4 to 6) count.
+// Changing the seat or hand on the same target leaves the release count intact.
 // @retail 0x1e8ce0
 void player_hint_track_interaction(s_hint_interaction_state *state, s_player_action *source)
 {
 	short type = source->target.reference.kind;
 	long stored_type = state->type;
+	// Keep the reference so the compiler widens the incoming kind before comparing it.
 	long const &incoming_type = (long)type;
 	if (incoming_type != stored_type || source->target.reference.index != state->object_index)
 	{
 		state->type = type;
 		state->object_index = source->target.reference.index;
-		state->value = source->target.reference.value;
-		state->count = 0;
+		state->target_value = source->target.reference.value;
+		state->release_count = 0;
 		state->unknown0a = 0;
 	}
-	if (state->type == 1 || state->type == 3 || state->type == 4 || state->type == 5 || state->type == 6)
+	if (state->type == _interaction_weapon || state->type == _interaction_control ||
+		state->type == _interaction_friendly_occupied_seat || state->type == _interaction_available_seat ||
+		state->type == _interaction_boarding_seat)
 	{
-		if (source->interaction_bits & 8)
-			state->count++;
+		if (source->interaction_bits & (1 << (long)_interaction_use_released_bit))
+			state->release_count++;
 	}
 }
 
-struct s_hint_object
-{
-	byte field_000[0xaa];
-	byte type;
-	byte field_0ab[0x138 - 0xab];
-	short team;
-	byte field_13a[0x1fc - 0x13a];
-	short seat_index;
-	byte field_1fe[0x216 - 0x1fe];
-	byte main_hand_slot;
-};
-
-struct s_hint_object_header
-{
-	byte field_00[8];
-	s_hint_object *object;
-};
-
-// Saves the last two actions and tracks interaction attempts. Outside a seat, each action requesting
-// a different main hand slot counts as a switch. Two seconds without another request reset the count.
+// Outside a seat, count each request for a different primary slot until two seconds pass
+// without another switch. Compare with the desired slot even while a switch is underway.
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_player_action *source)
 {
@@ -277,52 +263,57 @@ void player_hint_record_action(long player_index, s_player_action *source)
 		*current = *source;
 		if (player->unit_index != NONE)
 		{
-			s_hint_object *unit = ((s_hint_object_header *)g_object_headers->data)[player->unit_index & 0xffff].object;
-			if (unit->seat_index == NONE && source->main_hand_slot != 0xff && source->main_hand_slot != unit->main_hand_slot)
+			s_unit_record *unit = UNIT_RECORD_AT(player->unit_index);
+			if (unit->parent_seat_index == NONE && source->main_hand_slot != k_hint_no_weapon_slot &&
+				source->main_hand_slot != (byte)unit->desired_primary_slot)
 			{
 				g_player_hint_globals->signed_in_players[index].weapon_switch_count++;
-				g_player_hint_globals->signed_in_players[index].weapon_switch_reset_ticks = (byte)(g_game_time_globals->ticks_per_second * 2);
+				g_player_hint_globals->signed_in_players[index].weapon_switch_reset_ticks =
+					(byte)(g_game_time_globals->ticks_per_second * k_hint_switch_window_seconds);
 			}
 		}
-		player_hint_track_interaction((s_hint_interaction_state *)&g_player_hint_globals->signed_in_players[index].interaction, source);
+		player_hint_track_interaction(&g_player_hint_globals->signed_in_players[index].interaction, source);
 	}
 }
 
-// Counts that the player followed a hint: it is complete, or it pauses before it can be shown again. A hint
-// whose limit is not 1 to 3 never completes. Hint 21 counts for hint 22 too. Returns whether it is complete.
+// A goal below the completion limit pauses the hint. A limit outside the two-bit range
+// lets the hint repeat indefinitely.
 // @retail 0x1e8d80
-bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *state, s_player_hint_definition *entry, s_player_hint_transition *output)
+bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *state,
+	s_player_hint_definition *entry, s_player_hint_transition *output)
 {
 	bool completed = false;
-	s_flag_pair *flags = (s_flag_pair *)((byte *)state + 0x170);
-	long value = ((flags->high & (1 << index)) ? 2 : 0) + ((state->hint_progress[0] & (1 << index)) ? 1 : 0);
-	if (index == 21)
-		player_hint_advance_progress(22, state, entry_420_get(22), (s_player_hint_transition *)((byte *)state + 0x58));
+	s_hint_progress_bits *flags = (s_hint_progress_bits *)state->hint_progress;
+	long progress = ((flags->high & (1 << index)) ? 2 : 0) + ((state->hint_progress[0] & (1 << index)) ? 1 : 0);
+	// Waiting through a recharge also satisfies the general low-shield hint.
+	if (index == _hint_shield_recharging)
+		player_hint_advance_progress(_hint_low_shield, state, player_hint_definition_at(_hint_low_shield),
+			&state->transitions[_hint_low_shield]);
 	if (!entry)
 	{
-		output->state = 4;
-		output->ticks = g_game_time_globals->ticks_per_second * 5;
+		output->state = _hint_pause;
+		output->ticks = g_game_time_globals->ticks_per_second * k_hint_default_pause_seconds;
 	}
-	else if (entry->limit != 0 && entry->limit <= 3)
+	else if (entry->completion_limit != 0 && entry->completion_limit <= k_hint_progress_complete)
 	{
-		if (value + 1 >= entry->limit)
+		if (progress + 1 >= entry->completion_limit)
 		{
 			completed = true;
-			output->state = 5;
+			output->state = _hint_complete;
 			output->ticks = 0;
-			player_hint_set_progress(3, flags, index);
+			player_hint_set_progress(k_hint_progress_complete, flags, index);
 		}
 		else
 		{
-			output->state = 4;
-			output->ticks = g_game_time_globals->ticks_per_second * entry->duration;
-			player_hint_set_progress(value + 1, flags, index);
+			output->state = _hint_pause;
+			output->ticks = g_game_time_globals->ticks_per_second * entry->pause_seconds;
+			player_hint_set_progress(progress + 1, flags, index);
 		}
 	}
 	else
 	{
-		output->state = 4;
-		output->ticks = g_game_time_globals->ticks_per_second * entry->duration;
+		output->state = _hint_pause;
+		output->ticks = g_game_time_globals->ticks_per_second * entry->pause_seconds;
 	}
 	return completed;
 }
@@ -333,76 +324,44 @@ bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *sta
 void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
-	s_hint_object *object = ((s_hint_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_unit_record *object = UNIT_RECORD_AT(object_index);
 	long local_index = player->user_index;
-	if (local_index != NONE && ((1 << object->type) & k_object_unit_mask) && game_is_team_hostile(player->team, object->team))
+	if (local_index != NONE && ((1 << object->object_type) & k_object_unit_mask) && game_is_team_hostile(player->team, object->team))
 	{
 		s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
-		byte type = kind & 0x3f;
-		if (type == 0x15 || type == 0x16)
+		byte type = kind & k_damage_reporting_mask;
+		if (type == _hint_damage_grenade_0 || type == _hint_damage_grenade_1)
 			state->grenade_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
-		else if (type == 3)
+		else if (type == _hint_damage_melee)
 			state->melee_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
-		else if ((type >= 5 && type <= 0x13) || (type >= 0x27 && type <= 0x28))
+		else if ((type >= _hint_damage_weapon_first && type <= _hint_damage_weapon_last) ||
+			(type >= _hint_damage_other_weapon_first && type <= _hint_damage_other_weapon_last))
 			state->weapon_kill_ticks = (byte)g_game_time_globals->ticks_per_second;
 	}
 }
 
-struct s_parent_seat_object
-{
-	long definition_index;
-	byte field_4[0x14 - 4];
-	long parent_index;
-	byte field_18[0x1fc - 0x18];
-	short seat_index;
-};
-
-struct s_parent_seat_header
-{
-	short salt;
-	byte flags;
-	byte type;
-	byte field_4[4];
-	s_parent_seat_object *object;
-};
-
-/* a seat of a unit's tag; enabled marks the driver's seat */
-struct s_parent_seat
-{
-	dword : 2;
-	dword enabled : 1;
-	dword : 29;
-	byte field_4[0xb0 - 4];
-};
-
-struct s_parent_seat_definition
-{
-	byte field_0[0x1cc];
-	s_parent_seat *seats;
-	byte field_1d0[0x21a - 0x1d0];
-	short type;
-};
-
-// Tells whether a unit sits in the driver's seat of a vehicle of the given type or, with any_nonzero, of any
-// type but 0.
+// A driver can qualify for a specific group of hints or for any nonzero group.
 // @retail 0x1e8eb0
-bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonzero)
+bool player_drives_vehicle_for_hint(long object_index, long type, bool any_nonzero)
 {
-	s_parent_seat_header *headers = (s_parent_seat_header *)g_object_headers->data;
-	s_parent_seat_object *object = headers[object_index & 0xffff].object;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	s_unit_record *object = (s_unit_record *)headers[object_index & 0xffff].object;
 	bool result = false;
+	// Taking these addresses keeps both arguments on the stack.
 	const long *type_reference = &type;
 	const bool *any_reference = &any_nonzero;
-	if (object->parent_index != NONE && object->seat_index != NONE)
+	if (object->parent_index != NONE && object->parent_seat_index != NONE)
 	{
-		short seat_index = object->seat_index;
-		s_parent_seat_header *parent = &headers[object->parent_index & 0xffff];
+		short seat_index = object->parent_seat_index;
+		s_object_header_datum *parent = &headers[object->parent_index & 0xffff];
 		if ((1 << parent->type) & k_object_vehicle_flag)
 		{
-			s_parent_seat_definition *definition = (s_parent_seat_definition *)g_tag_instances[parent->object->definition_index & 0xffff].bytes;
-			if (TEST_FIELD_BIT(definition->seats[seat_index].enabled))
+			s_vehicle_tag_definition *definition =
+				(s_vehicle_tag_definition *)g_tag_instances[parent->object->definition_index & 0xffff].bytes;
+			if (TEST_FIELD_BIT(((s_unit_seat_definition *)definition->unit.seats.address)[seat_index].flags.can_steer))
 			{
-				if (definition->type == *type_reference || (*any_reference && definition->type != 0))
+				if (definition->hint_type == *type_reference ||
+					(*any_reference && definition->hint_type != _vehicle_hint_none))
 					result = true;
 			}
 		}
@@ -410,21 +369,12 @@ bool player_is_driving_vehicle_type(long object_index, long type, bool any_nonze
 	return result;
 }
 
-/* the settings of a player's profile; flags is the progress of the hints */
-struct s_hint_profile
-{
-	__int64 field_0[0x128 / 8];
-	dword flags[8];
-	byte field_148[0x1e0 - 0x148];
-};
-
-// Skips players without a controller. For each remaining player, load hint progress from the profile
-// or clear it if no profile is available. Completed hints start in state 5 and the rest in state 0.
+// Restore progress for players with controllers. Signed-out players start with a blank profile.
 // @retail 0x1e73b0
 void player_hint_state_load_profiles()
 {
-	for (long local_index = player_hint_next_player(NONE); local_index != NONE;
-		local_index = player_hint_next_player(local_index))
+	for (long local_index = local_player_next_inline(NONE); local_index != NONE;
+		local_index = local_player_next_inline(local_index))
 	{
 		long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
 		if (player_index != NONE)
@@ -432,274 +382,232 @@ void player_hint_state_load_profiles()
 			s_player_datum *player = PLAYER_DATUM_AT(player_index);
 			if (player->controller_index != NONE)
 			{
-				s_hint_profile profile;
+				s_player_profile profile;
 				long profile_index;
-				s_player_slot *slot = &g_player_slots[player->controller_index];
-				if (slot && (*(byte *)slot & 0x10))
+				s_player_slot_view *slot = (s_player_slot_view *)&g_player_slots[player->controller_index];
+				if (slot && (*(byte *)slot & _player_slot_flag_signed_in))
 				{
-					profile = *(s_hint_profile *)((byte *)slot + 0x18);
-					profile_index = *(long *)((byte *)slot + 0x1f8);
+					profile = slot->profile;
+					profile_index = slot->profile_index;
 				}
 				else
 				{
 					memset(&profile, 0, sizeof(profile));
 					profile_index = NONE;
 				}
-				memcpy(((s_player_hint_state *)g_player_hint_globals)[local_index].hint_progress, profile.flags, sizeof(profile.flags));
-				((s_player_hint_state *)g_player_hint_globals)[local_index].profile_index = profile_index;
-				for (long i = 0; i < 32; i += 4)
+				memcpy(g_player_hint_globals->signed_in_players[local_index].hint_progress,
+					profile.hint_progress, sizeof(profile.hint_progress));
+				g_player_hint_globals->signed_in_players[local_index].profile_index = profile_index;
+
+				// Restore four transitions at a time, keeping the original unrolled loop.
+				for (long i = 0; i < k_player_hint_count; i += 4)
 				{
-					((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i].ticks = 0;
+					g_player_hint_globals->signed_in_players[local_index].transitions[i].ticks = 0;
 					if (player_hint_is_complete(local_index, i))
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i].state = 5;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i].state = _hint_complete;
 					else
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i].state = 0;
-					((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 1].ticks = 0;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i].state = _hint_waiting;
+					g_player_hint_globals->signed_in_players[local_index].transitions[i + 1].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 1))
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 1].state = 5;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i + 1].state = _hint_complete;
 					else
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 1].state = 0;
-					((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 2].ticks = 0;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i + 1].state = _hint_waiting;
+					g_player_hint_globals->signed_in_players[local_index].transitions[i + 2].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 2))
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 2].state = 5;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i + 2].state = _hint_complete;
 					else
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 2].state = 0;
-					((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 3].ticks = 0;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i + 2].state = _hint_waiting;
+					g_player_hint_globals->signed_in_players[local_index].transitions[i + 3].ticks = 0;
 					if (player_hint_is_complete(local_index, i + 3))
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 3].state = 5;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i + 3].state = _hint_complete;
 					else
-						((s_player_hint_state *)g_player_hint_globals)[local_index].transitions[i + 3].state = 0;
+						g_player_hint_globals->signed_in_players[local_index].transitions[i + 3].state = _hint_waiting;
 				}
 			}
 		}
 	}
 }
 
-#include "input_gamepads.h"
-#include <math.h>
-
-struct s_weapon_status_magazine
-{
- bool active;
- bool idle;
- short loaded_round_count;
- short magazine_capacity;
- short reserve_round_count;
- short reserve_capacity;
-};
-
-struct s_weapon_status
-{
- real heat;
- real battery_used_fraction;
- bool flag8;
- bool flag9;
- byte unknown0a[2];
- real fraction;
- bool charging;
- bool target_available;
- bool target_charging;
- bool target_ready;
- real target_fraction;
- point3f target_position;
- short magazine_count;
- s_weapon_status_magazine magazines[2];
-};
-
-/* the angle turned from the previous one, within half a turn either way */
-PRIVATE inline real player_hint_angle_delta(real angle, real previous)
-{
- real delta = angle - previous;
- if (delta > 3.1415927410125732f) delta -= 6.2831854820251465f;
- if (delta < -3.1415927410125732f) delta += 6.2831854820251465f;
- return delta;
-}
-
-bool voice_port_can_talk(long port);
-
-struct s_unit_child_iterator
-{
- long object_index;
- long unit_index;
- short seat_index;
- long next_index;
-};
-
-PRIVATE inline byte *player_hint_get_unit(long object_index)
-{
- return (byte *)OBJECT_DATUM_AT(object_index);
-}
-
-PRIVATE inline long player_hint_get_weapon(s_player_datum *player, bool secondary)
-{
- long unit_index = player->unit_index;
- byte *unit = player_hint_get_unit(unit_index);
- return unit_inventory_weapon_index(unit_index, *(signed char *)(unit + (secondary ? 0x213 : 0x212)));
-}
-
-// Updates enabled hints except on campaign difficulties 2 and 3. A lower-numbered waiting hint can
-// replace the current hint. Hint 31 wins the tick it starts but can itself be replaced next tick.
-// States are waiting (0), display delay (1), active (2), grace period (3), pause (4) and complete (5).
+// An eligible hint with a lower index can interrupt the current hint.
+// A priority toggle request wins the tick it starts, then competes normally.
 // @retail 0x1e6bd0
 void player_hint_update(long player_index)
 {
- long local_index = PLAYER_DATUM_AT(player_index)->user_index;
- s_current_game *options = g_current_game;
- bool restricted = options->game_type == _game_state_campaign &&
-  (game_options_difficulty(options) == 3 || game_options_difficulty(options) == 2);
- if (local_index != NONE && *((byte *)g_player_hint_globals + 0x6c5) && !restricted)
- {
-  s_player_hint_state *state = &((s_player_hint_state *)g_player_hint_globals)[local_index];
-  long selected = state->current_hint_index;
-  if (state->device_use_ticks > 0) --state->device_use_ticks;
-  if (state->weapon_switch_reset_ticks > 0 && --state->weapon_switch_reset_ticks == 0) state->weapon_switch_count = 0;
-  if (state->grenade_kill_ticks > 0) --state->grenade_kill_ticks;
-  if (state->melee_kill_ticks > 0) --state->melee_kill_ticks;
-  if (state->weapon_kill_ticks > 0) --state->weapon_kill_ticks;
-  if (state->grenade_pickup_ticks > 0) --state->grenade_pickup_ticks;
-  for (long i = 0; i < 32; ++i)
-  {
-   s_player_hint_transition *transition = &state->transitions[i];
-   switch ((word)transition->state)
-   {
-   case 0:
-   {
-    if (selected == NONE || selected > i || i == 31)
-     if (player_hint_can_start(local_index, i)) selected = i;
-    break;
-   }
-   case 4:
-   {
-    if (--transition->ticks <= 0) { transition->ticks = 0; transition->state = 0; }
-    break;
-   }
-   }
-  }
-  if (selected != NONE)
-  {
-   s_player_hint_definition *entry = entry_420_get(selected);
-   long old_current = state->current_hint_index;
-   s_player_hint_transition *transition = &state->transitions[selected];
-   if (selected != old_current)
-   {
-    if (old_current != NONE)
-    {
-     state->transitions[old_current].ticks = 0;
-     state->transitions[old_current].state = 0;
-    }
-    state->current_hint_index = selected;
-    state->elapsed_ticks = 0;
-   }
-   switch ((word)transition->state)
-   {
-   case 0:
-    transition->state = 1;
-    transition->ticks = entry ? game_time_seconds_to_ticks(entry->display_delay_time) : 0;
-    break;
-   case 1:
-    if (player_hint_has_met_goal(local_index, selected))
-    {
-     player_hint_advance_progress(selected, state, entry, transition);
-     state->current_hint_index = NONE;
-    }
-    else if (player_hint_can_start(local_index, selected))
-    {
-     if (--transition->ticks <= 0) { transition->state = 2; transition->ticks = 0; }
-    }
-    else
-    {
-     transition->state = 0;
-     transition->ticks = 0;
-     state->current_hint_index = NONE;
-    }
-    break;
-   case 2:
-    ++state->elapsed_ticks;
-    if (player_hint_has_met_goal(local_index, selected))
-    {
-     player_hint_advance_progress(selected, state, entry, transition);
-     state->current_hint_index = NONE;
-     state->elapsed_ticks = 0;
-    }
-    else if (!player_hint_can_start(local_index, selected))
-    {
-     transition->state = 3;
-     transition->ticks = entry ? g_game_time_globals->ticks_per_second * entry->grace_period_time : 0;
-    }
-    break;
-   case 3:
-    ++state->elapsed_ticks;
-    if (player_hint_has_met_goal(local_index, selected))
-    {
-     player_hint_advance_progress(selected, state, entry, transition);
-     state->current_hint_index = NONE;
-     state->elapsed_ticks = 0;
-    }
-    else if (player_hint_can_start(local_index, selected))
-    {
-     transition->state = 2;
-     transition->ticks = 0;
-    }
-    else if (--transition->ticks <= 0)
-    {
-     transition->ticks = 0;
-     transition->state = 0;
-     state->current_hint_index = NONE;
-     state->elapsed_ticks = 0;
-    }
-    break;
-   case 4:
-    if (--transition->ticks <= 0) { transition->ticks = 0; transition->state = 0; }
-    break;
-   }
-  }
-  /* Kill, reload and team chat goals also count when their hints are not selected, even in a pause. */
-  for (long i = 0; i < 32; ++i)
-  {
-   if (i != state->current_hint_index)
-   {
-    if (!player_hint_is_complete(local_index, i))
-    {
-     switch (i)
-     {
-     case 15: case 17: case 18: case 23: case 30:
-      if (player_hint_has_met_goal(local_index, i))
-       player_hint_advance_progress(i, state, entry_420_get(i), &state->transitions[i]);
-      break;
-     }
-    }
-   }
-  }
- }
+	long local_index = PLAYER_DATUM_AT(player_index)->user_index;
+	s_current_game *options = g_current_game;
+	bool restricted = options->game_type == _game_state_campaign &&
+		(game_options_difficulty(options) == _game_difficulty_legendary ||
+		 game_options_difficulty(options) == _game_difficulty_heroic);
+	if (local_index != NONE && g_player_hint_globals->hints_enabled && !restricted)
+	{
+		s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
+		long selected = state->current_hint_index;
+
+		// Expire recent events before choosing a hint.
+		if (state->device_use_ticks > 0)
+			--state->device_use_ticks;
+		if (state->weapon_switch_reset_ticks > 0 && --state->weapon_switch_reset_ticks == 0)
+			state->weapon_switch_count = 0;
+		if (state->grenade_kill_ticks > 0)
+			--state->grenade_kill_ticks;
+		if (state->melee_kill_ticks > 0)
+			--state->melee_kill_ticks;
+		if (state->weapon_kill_ticks > 0)
+			--state->weapon_kill_ticks;
+		if (state->grenade_pickup_ticks > 0)
+			--state->grenade_pickup_ticks;
+
+		// A pause that ends this tick makes the hint eligible next tick.
+		for (long i = 0; i < k_player_hint_count; ++i)
+		{
+			s_player_hint_transition *transition = &state->transitions[i];
+			switch ((word)transition->state)
+			{
+			case _hint_waiting:
+			{
+				if (selected == NONE || selected > i || i == _hint_priority_toggle)
+					if (player_hint_can_start(local_index, i))
+						selected = i;
+				break;
+			}
+			case _hint_pause:
+			{
+				if (--transition->ticks <= 0)
+				{
+					transition->ticks = 0;
+					transition->state = _hint_waiting;
+				}
+				break;
+			}
+			}
+		}
+
+		// An interrupted hint must qualify and wait through its display delay again.
+		if (selected != NONE)
+		{
+			s_player_hint_definition *entry = player_hint_definition_at(selected);
+			long old_current = state->current_hint_index;
+			s_player_hint_transition *transition = &state->transitions[selected];
+			if (selected != old_current)
+			{
+				if (old_current != NONE)
+				{
+					state->transitions[old_current].ticks = 0;
+					state->transitions[old_current].state = _hint_waiting;
+				}
+				state->current_hint_index = selected;
+				state->elapsed_ticks = 0;
+			}
+			switch ((word)transition->state)
+			{
+			case _hint_waiting:
+				transition->state = _hint_display_delay;
+				transition->ticks = entry ? game_time_seconds_to_ticks(entry->display_delay_time) : 0;
+				break;
+
+			// Give credit during the delay, even if the player never sees the hint.
+			case _hint_display_delay:
+				if (player_hint_has_met_goal(local_index, selected))
+				{
+					player_hint_advance_progress(selected, state, entry, transition);
+					state->current_hint_index = NONE;
+				}
+				else if (player_hint_can_start(local_index, selected))
+				{
+					if (--transition->ticks <= 0)
+					{
+						transition->state = _hint_active;
+						transition->ticks = 0;
+					}
+				}
+				else
+				{
+					transition->state = _hint_waiting;
+					transition->ticks = 0;
+					state->current_hint_index = NONE;
+				}
+				break;
+
+			// Count visible time through the grace period if the start condition lapses.
+			case _hint_active:
+				++state->elapsed_ticks;
+				if (player_hint_has_met_goal(local_index, selected))
+				{
+					player_hint_advance_progress(selected, state, entry, transition);
+					state->current_hint_index = NONE;
+					state->elapsed_ticks = 0;
+				}
+				else if (!player_hint_can_start(local_index, selected))
+				{
+					transition->state = _hint_grace_period;
+					transition->ticks = entry ? g_game_time_globals->ticks_per_second * entry->grace_period_time : 0;
+				}
+				break;
+
+			// Resume without another delay if the condition returns in time.
+			case _hint_grace_period:
+				++state->elapsed_ticks;
+				if (player_hint_has_met_goal(local_index, selected))
+				{
+					player_hint_advance_progress(selected, state, entry, transition);
+					state->current_hint_index = NONE;
+					state->elapsed_ticks = 0;
+				}
+				else if (player_hint_can_start(local_index, selected))
+				{
+					transition->state = _hint_active;
+					transition->ticks = 0;
+				}
+				else if (--transition->ticks <= 0)
+				{
+					transition->ticks = 0;
+					transition->state = _hint_waiting;
+					state->current_hint_index = NONE;
+					state->elapsed_ticks = 0;
+				}
+				break;
+			case _hint_pause:
+				if (--transition->ticks <= 0)
+				{
+					transition->ticks = 0;
+					transition->state = _hint_waiting;
+				}
+				break;
+			}
+		}
+
+		/* Kill, reload and team chat goals also count when their hints are not selected, even in a pause. */
+		for (long i = 0; i < k_player_hint_count; ++i)
+		{
+			if (i != state->current_hint_index)
+			{
+				if (!player_hint_is_complete(local_index, i))
+				{
+					switch (i)
+					{
+					case _hint_weapon_kill:
+					case _hint_grenade_kill:
+					case _hint_melee_kill:
+					case _hint_reload:
+					case _hint_team_chat:
+						if (player_hint_has_met_goal(local_index, i))
+							player_hint_advance_progress(i, state, player_hint_definition_at(i), &state->transitions[i]);
+						break;
+					}
+				}
+			}
+		}
+	}
 }
 
-struct s_player_profile;
-struct s_player_profile_settings;
-void __stdcall player_slot_change_profile(long index, s_player_profile *settings, long profile_index);
-void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
-
-struct __declspec(align(8)) s_hint_profile_settings
-{
-	byte values[0x1e0];
-};
-
-struct s_hint_profile_slot
-{
-	dword flags;
-	byte field_4[0x18 - 4];
-	s_hint_profile_settings settings;
-	long profile_index;
-	byte field_1fc[0xc70 - 0x1fc];
-};
-
-// Saves hint progress only if the same profile is still in the slot. Without flush, changes update
-// the slot and set the local hint state's unsaved flag at +0x19d. A flush stores any pending changes.
+// Save only to the profile we loaded. A deferred save updates the slot immediately
+// and leaves a pending write for the next flush, even if no more progress is made.
 // The local settings are aligned this way to match the original's code.
 // @retail 0x1e75d0 standard
 void __stdcall player_hint_state_save_profiles(dword flush)
 {
-	__declspec(align(8)) s_hint_profile_settings settings;
-	for (long index = player_hint_next_player(NONE); index != NONE; index = player_hint_next_player(index))
+	__declspec(align(8)) s_player_profile settings;
+	for (long index = local_player_next_inline(NONE); index != NONE; index = local_player_next_inline(index))
 	{
 		long player_index = index == NONE ? NONE : g_local_player_assignments->entries[index];
 		if (player_index != NONE)
@@ -708,11 +616,11 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 			long slot_index = player->controller_index;
 			if (slot_index != NONE)
 			{
-				s_hint_profile_slot *slot = (s_hint_profile_slot *)g_player_slots + slot_index;
+				s_player_slot_view *slot = (s_player_slot_view *)g_player_slots + slot_index;
 				long profile_index;
-				if (slot && (slot->flags & 0x10))
+				if (slot && (slot->flags & _player_slot_flag_signed_in))
 				{
-					settings = slot->settings;
+					settings = slot->profile;
 					profile_index = slot->profile_index;
 				}
 				else
@@ -722,26 +630,28 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 				}
 				if (profile_index != NONE)
 				{
-					s_player_hint_state *state = &((s_player_hint_state *)g_player_hint_globals)[index];
+					s_player_hint_state *state = &g_player_hint_globals->signed_in_players[index];
 					if (state->profile_index == profile_index)
 					{
 						bool changed = false;
-						int comparison = memcmp(settings.values + 0x128, state->hint_progress, sizeof(state->hint_progress));
+						int comparison = memcmp(settings.hint_progress, state->hint_progress, sizeof(state->hint_progress));
+						// Use byte addresses for the pending write to preserve the order of the profile accesses.
 						if (comparison != 0)
 						{
-							memcpy(settings.values + 0x128, state->hint_progress, sizeof(state->hint_progress));
-							*((byte *)state + 0x19d) = 1;
+							memcpy(settings.hint_progress, state->hint_progress, sizeof(state->hint_progress));
+							*((byte *)state + (long)offsetof(s_player_hint_state, progress_unsaved)) = 1;
 							changed = true;
 						}
 						if (!flush)
 						{
 							if (changed)
-								player_slot_change_profile(player->controller_index, (s_player_profile *)&settings, profile_index);
+								player_slot_change_profile(player->controller_index, &settings, profile_index);
 						}
-						else if (*((byte *)state + 0x19d))
+						else if (*((byte *)state + (long)offsetof(s_player_hint_state, progress_unsaved)))
 						{
 							player_slot_store_profile(player->controller_index, (s_player_profile_settings *)&settings, profile_index);
-							*((byte *)g_player_hint_globals + index * 0x1b0 + 0x19d) = 0;
+							*((byte *)g_player_hint_globals + index * (long)sizeof(s_player_hint_state) +
+								(long)offsetof(s_player_hint_state, progress_unsaved)) = 0;
 						}
 					}
 				}

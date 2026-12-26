@@ -88,7 +88,6 @@ enum
 	k_player_vehicle_ban_flag = 0x800,
 	k_vitality_player_left_flag = 0x400,
 	k_unit_motion_sensor_active = 0x40000000,
-	_select_most_recent_weapon = 0,
 	k_interaction_object_limit = 64,
 	k_touch_object_limit = 16,
 	k_interaction_skip_mask = k_object_garbage_flag | k_object_projectile_flag |
@@ -103,17 +102,6 @@ enum
 #define k_interaction_search_margin 3.0f
 #define k_charge_to_percent 100.0f
 #define k_percent_to_charge 0.01f
-
-enum
-{
-	_equipment_none = 0,
-	_equipment_no_effect = 1,
-	_equipment_shield_overcharge = 2,
-	_equipment_camouflage = 3,
-	_equipment_second_timed_effect = 4,
-	_equipment_healing = 5,
-	_equipment_grenade = 6
-};
 
 struct s_player_census
 {

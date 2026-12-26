@@ -4,7 +4,59 @@
 #define PLAYER_HINT_STATE_H
 
 #include "player_action.h"
+#include "player_profile_storage.h"
+#include "local_players.h"
 #include "layout_checks.h"
+
+// Indices into the HUD hint table. Lower indices normally take precedence.
+enum e_player_hint
+{
+	_hint_toggle = 0,
+	_hint_crouch = 1,
+	_hint_look_both_ways = 2,
+	_hint_unused_3 = 3,
+	_hint_leave_seat = 4,
+	_hint_use_device = 5,
+	_hint_enter_vehicle = 6,
+	_hint_take_weapon = 7,
+	_hint_take_second_weapon = 8,
+	_hint_fire_second_weapon = 9,
+	_hint_look_while_driving = 10,
+	_hint_drive = 11,
+	_hint_look_on_foot = 12,
+	_hint_walk = 13,
+	_hint_end_zoom = 14,
+	_hint_weapon_kill = 15,
+	_hint_zoom = 16,
+	_hint_grenade_kill = 17,
+	_hint_melee_kill = 18,
+	_hint_unused_19 = 19,
+	_hint_board_vehicle = 20,
+	_hint_shield_recharging = 21,
+	_hint_low_shield = 22,
+	_hint_reload = 23,
+	_hint_vehicle_1_offhand_trigger = 24,
+	_hint_vehicle_3_fire = 25,
+	_hint_vehicle_4_boost = 26,
+	_hint_vehicle_4_b_button = 27,
+	_hint_vehicle_3_boost = 28,
+	_hint_vehicle_4_trick = 29,
+	_hint_team_chat = 30,
+	_hint_priority_toggle = 31,
+	k_player_hint_count
+};
+
+enum
+{
+	k_player_request_history_count = 4,
+	k_hint_progress_complete = 3,
+	_hint_request_toggle_bit = 0,
+	_hint_request_crouch_bit = 1,
+	_hint_request_priority_toggle_bit = 2,
+	k_hint_request_toggle = 1 << _hint_request_toggle_bit,
+	k_hint_request_crouch = 1 << _hint_request_crouch_bit,
+	k_hint_request_priority_toggle = 1 << _hint_request_priority_toggle_bit
+};
 
 struct s_hint_screen_bounds
 {
@@ -33,40 +85,38 @@ CHECK_SIZE(s_player_hint_transition, 0x4);
 CHECK_OFFSET(s_player_hint_transition, state, 0x0);
 CHECK_OFFSET(s_player_hint_transition, ticks, 0x2);
 
-struct s_flag_pair
+// Bit i of each word holds one bit of the progress of hint i.
+struct s_hint_progress_bits
 {
 	dword low;
 	dword high;
 };
-CHECK_SIZE(s_flag_pair, 0x8);
-CHECK_OFFSET(s_flag_pair, low, 0x0);
-CHECK_OFFSET(s_flag_pair, high, 0x4);
+CHECK_SIZE(s_hint_progress_bits, 0x8);
+CHECK_OFFSET(s_hint_progress_bits, low, 0x0);
+CHECK_OFFSET(s_hint_progress_bits, high, 0x4);
 
-/* The interaction target of a local player and the number of button releases at that target.
-   The value selects the hands for a weapon or the seat for a vehicle. */
+// Count use-button releases until the interaction kind or target object changes.
 struct s_hint_interaction_state
 {
 	word type;
 	byte unknown02[0x2];
 	long object_index;
-	short count;
+	short release_count;
 	short unknown0a;
-	short value;
+	short target_value;  // Weapon flags or the low byte of the seat index.
 	byte unknown0e[0x2];
 };
 CHECK_SIZE(s_hint_interaction_state, 0x10);
 CHECK_OFFSET(s_hint_interaction_state, type, 0x0);
 CHECK_OFFSET(s_hint_interaction_state, object_index, 0x4);
-CHECK_OFFSET(s_hint_interaction_state, count, 0x8);
+CHECK_OFFSET(s_hint_interaction_state, release_count, 0x8);
 CHECK_OFFSET(s_hint_interaction_state, unknown0a, 0xa);
-CHECK_OFFSET(s_hint_interaction_state, value, 0xc);
+CHECK_OFFSET(s_hint_interaction_state, target_value, 0xc);
 
-/* One local player's hints. The conditions compare the current and previous actions and read
-   interaction bits at +0xa4. Once initialized, the data at +0x1a4 holds starting angles, a starting
-   position or the number of consecutive zoom ticks for the active hint. */
+// The selected hint shares storage for its starting view, position or consecutive zoom ticks.
 struct s_player_hint_state
 {
-	s_player_hint_transition transitions[32];
+	s_player_hint_transition transitions[k_player_hint_count];
 	long current_hint_index;
 	long elapsed_ticks;
 	s_player_action action;
@@ -76,10 +126,10 @@ struct s_player_hint_state
 	union
 	{
 		s_hint_interaction_state interaction;
-		byte interaction_bytes[0x10];
+		byte interaction_bytes[sizeof(s_hint_interaction_state)];
 	};
-	s_player_request_history_entry requests[4];
-	dword hint_progress[8];
+	s_player_request_history_entry requests[k_player_request_history_count];
+	dword hint_progress[k_hint_progress_word_count];
 	long profile_index;
 	byte pending_hint_flags;
 	byte device_use_ticks;
@@ -89,16 +139,20 @@ struct s_player_hint_state
 	byte melee_kill_ticks;
 	byte weapon_kill_ticks;
 	byte grenade_pickup_ticks;
-	byte unknown19c[4];
-	byte initialized;
+	byte unknown19c;
+	byte progress_unsaved;
+	byte unknown19e[2];
+	byte goal_initialized;
 	byte unknown1a1[0x3];
 	union
 	{
 		point3f start_position;
+		point2f start_angles;
 		long zoom_ticks;
 		struct
 		{
-			byte unknown1a4[8];
+			real start_yaw;
+			real start_pitch;
 			byte turned_negative;
 			byte turned_positive;
 		};
@@ -123,7 +177,11 @@ CHECK_OFFSET(s_player_hint_state, grenade_kill_ticks, 0x198);
 CHECK_OFFSET(s_player_hint_state, melee_kill_ticks, 0x199);
 CHECK_OFFSET(s_player_hint_state, weapon_kill_ticks, 0x19a);
 CHECK_OFFSET(s_player_hint_state, grenade_pickup_ticks, 0x19b);
-CHECK_OFFSET(s_player_hint_state, initialized, 0x1a0);
+CHECK_OFFSET(s_player_hint_state, progress_unsaved, 0x19d);
+CHECK_OFFSET(s_player_hint_state, start_angles, 0x1a4);
+CHECK_OFFSET(s_player_hint_state, start_yaw, 0x1a4);
+CHECK_OFFSET(s_player_hint_state, start_pitch, 0x1a8);
+CHECK_OFFSET(s_player_hint_state, goal_initialized, 0x1a0);
 CHECK_OFFSET(s_player_hint_state, start_position, 0x1a4);
 CHECK_OFFSET(s_player_hint_state, zoom_ticks, 0x1a4);
 CHECK_OFFSET(s_player_hint_state, turned_negative, 0x1ac);
@@ -132,7 +190,7 @@ CHECK_OFFSET(s_player_hint_state, turned_positive, 0x1ad);
 /* The states of the four local players and what the scripts set for all of them. */
 struct s_player_hint_globals
 {
-	s_player_hint_state signed_in_players[4];
+	s_player_hint_state signed_in_players[k_local_player_limit];
 	long scripted_hint_string_id;
 	union
 	{
@@ -157,21 +215,21 @@ CHECK_OFFSET(s_player_hint_globals, show_hints, 0x6c5);
 /* A hint in the HUD settings tag. Times are in seconds. */
 struct s_player_hint_definition
 {
-	long value; /* its text */
+	long string_id;
 	word display_limit_seconds; /* Zero removes the time limit on display. */
-	word limit; /* how often the player must follow it to complete it, 1 to 3 */
+	word completion_limit; /* how often the player must follow it to complete it, 1 to 3 */
 	word grace_period_time; /* how long it stays after its conditions end */
-	short duration; /* the pause after the player followed it */
+	short pause_seconds; /* the pause after the player followed it */
 	real display_delay_time;
 	byte flags; /* Bit 0 excludes multiplayer. */
 	byte unknown11[0x3];
 };
 CHECK_SIZE(s_player_hint_definition, 0x14);
-CHECK_OFFSET(s_player_hint_definition, value, 0x0);
+CHECK_OFFSET(s_player_hint_definition, string_id, 0x0);
 CHECK_OFFSET(s_player_hint_definition, display_limit_seconds, 0x4);
-CHECK_OFFSET(s_player_hint_definition, limit, 0x6);
+CHECK_OFFSET(s_player_hint_definition, completion_limit, 0x6);
 CHECK_OFFSET(s_player_hint_definition, grace_period_time, 0x8);
-CHECK_OFFSET(s_player_hint_definition, duration, 0xa);
+CHECK_OFFSET(s_player_hint_definition, pause_seconds, 0xa);
 CHECK_OFFSET(s_player_hint_definition, display_delay_time, 0xc);
 CHECK_OFFSET(s_player_hint_definition, flags, 0x10);
 

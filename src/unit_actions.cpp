@@ -90,6 +90,7 @@
 #include "ai_vehicle_events.h"
 #include "player_control_view.h"
 #include "biped_interactions.h"
+#include "biped_platform_contact.h"
 #include "damage.h"
 #include "game_allegiances.h"
 #include "vehicle_overturn_test.h"
@@ -161,7 +162,6 @@ enum
 enum
 {
 	_object_delete_on_deactivation_bit = 17,
-	k_was_carried_by_platform = 2,
 	_body_depleted_bit = 2,
 	k_placement_allow_no_cluster = 4,
 	_projectile_seat_grenade_bit = 10,
@@ -177,6 +177,7 @@ enum
 
 #define k_failed_landing_blend 8.0f
 #define k_deployment_probe_height 0.2f
+// Each seat update reads the elapsed byte as char before applying another impulse.
 #define k_seat_impulse_seconds 0.2f
 #define k_fire_blend_seconds 0.3f
 #define k_action_blend_seconds 0.267f
@@ -218,7 +219,8 @@ struct s_unit_action_header
 CHECK_SIZE(s_unit_action_header, 0xc);
 
 #define UNIT_ACTION_HEADER_GET(index) (&((s_unit_action_header *)g_object_headers->data)[(index) & 0xffff])
-#define UNIT_ACTION_ACTIVE(actions, type) (((actions)->active[(type) >> 5] >> ((type) & 0x1f)) & 1)
+#define UNIT_ACTION_ACTIVE(actions, type) \
+	(((actions)->active[(type) >> (long)k_unit_request_word_shift] >> ((type) & k_unit_request_bit_mask)) & 1)
 
 void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, long action_name);
 
@@ -241,7 +243,7 @@ void unit_action_finish(long unit_index, long request_type)
 
 	if (definition->finished)
 		definition->finished(unit_index, request_type);
-	actions->active[request_type >> 5] &= ~(1 << (request_type & 0x1f));
+	actions->active[request_type >> (long)k_unit_request_word_shift] &= ~(1 << (request_type & k_unit_request_bit_mask));
 }
 
 // Calls the interruption handler even for an inactive action, then clears its bit.
@@ -253,7 +255,7 @@ void unit_action_interrupt(long unit_index, long request_type)
 
 	if (definition->interrupted)
 		definition->interrupted(unit_index, request_type);
-	actions->active[request_type >> 5] &= ~(1 << (request_type & 0x1f));
+	actions->active[request_type >> (long)k_unit_request_word_shift] &= ~(1 << (request_type & k_unit_request_bit_mask));
 }
 
 // An actor melee attack ends on its last blow.
@@ -322,7 +324,7 @@ void unit_action_on_animation_end(long unit_index, long animation_name, long *st
 	// Cover, climbing and perching share the seat entry path. The mode identifies the request.
 	if (unit_animation_is_seat_entry(unit_index))
 	{
-		long current = ((s_animation_state *)((byte *)unit + unit->animation_state_offset))->active_stance;
+		long current = UNIT_ANIMATION_STATE(unit)->active_stance;
 
 		if (current == _animation_cover_1 || current == _animation_cover_2 || current == _animation_cover_3)
 		{
@@ -617,7 +619,7 @@ bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *reques
 	}
 	if (unit_action_start_magazine_reload(unit_index, secondary, magazine_index))
 	{
-		actions->active[request->type >> 5] |= 1 << (request->type & 0x1f);
+		actions->active[request->type >> (long)k_unit_request_word_shift] |= 1 << (request->type & k_unit_request_bit_mask);
 		result = true;
 	}
 	return result;
@@ -881,7 +883,7 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 	actions->grenade_type = NONE;
 	delete_on_deactivation = TEST_FIELD_BIT((projectile->object_flags >> _object_delete_on_deactivation_bit) & 1);
 	bit_vector_set(&projectile->object_flags, _object_delete_on_deactivation_bit, false);
-	projectile->rigid_body_flags &= ~k_was_carried_by_platform;
+	projectile->rigid_body_flags &= ~(long)k_was_carried_by_platform;
 	object_detach_from_parent(projectile_index);
 	bit_vector_set(&projectile->object_flags, _object_delete_on_deactivation_bit, delete_on_deactivation);
 
@@ -1408,7 +1410,7 @@ bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *reques
 			{
 				long request_type = primary ? _unit_request_weapon_switch : _unit_request_offhand_weapon_switch;
 
-				actions->active[request_type >> 5] |= 1 << (request_type & 0x1f);
+				actions->active[request_type >> (long)k_unit_request_word_shift] |= 1 << (request_type & k_unit_request_bit_mask);
 			}
 			result = true;
 		}
@@ -2246,13 +2248,14 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			if (UNIT_ACTIONS_GET(unit_ref)->pose_mode != _unit_pose_none)
 				unit_action_reset(unit_index);
 
-			s_unit_action_header *header = (s_unit_action_header *)(g_object_headers->data + (unit_index & 0xffff) * sizeof(s_unit_action_header));
+			s_unit_action_header *header = (s_unit_action_header *)(g_object_headers->data +
+				(unit_index & 0xffff) * sizeof(s_unit_action_header));
 
 			if ((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & k_object_biped_flag)
 			{
-				long state = ((s_biped_record *)header->unit)->physics_mode;
+				long physics_mode = ((s_biped_record *)header->unit)->physics_mode;
 
-				if (state == _biped_physics_animation || state == _biped_physics_vertical_animation)
+				if (physics_mode == _biped_physics_animation || physics_mode == _biped_physics_vertical_animation)
 					biped_restore_default_physics(unit_index);
 			}
 			unit_action_interrupt(unit_index, _unit_request_vehicle_exit);
@@ -2262,10 +2265,10 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 
 			// Choose the entry clip before changing the parent.
-			long state_name = NONE;
+			long entry_animation = NONE;
 
 			if (!keep_animation)
-				state_name = unit_choose_seat_entry_animation(unit_index, seat_index, vehicle_index, 0, 0);
+				entry_animation = unit_choose_seat_entry_animation(unit_index, seat_index, vehicle_index, 0, 0);
 
 			bool is_vehicle = TEST_FIELD_BIT(((1u << UNIT_ACTION_HEADER_GET(unit_index)->type) >> _object_kind_vehicle) & 1);
 			s_unit_record *vehicle = UNIT_RECORD_AT(vehicle_index);
@@ -2310,7 +2313,8 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				}
 				else if (!unit_can_ready_weapon(unit_index, NONE, weapon_index))
 				{
-					if (weapon_cannot_be_put_away(weapon_index) && !(g_current_game->game_type == _game_state_multiplayer && game_engine_carrier_can_use_vehicles()))
+					if (weapon_cannot_be_put_away(weapon_index) &&
+						!(g_current_game->game_type == _game_state_multiplayer && game_engine_carrier_can_use_vehicles()))
 					{
 						s_unit_request drop;
 
@@ -2327,7 +2331,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				long seat_name = seat->label;
 
 				unit_animation_base_change(unit_index, seat_name, _string_id_current, _string_id_current,
-					state_name == NONE ? _animation_idle : state_name, 0.0f, 0, k_animation_try_default_set);
+					entry_animation == NONE ? _animation_idle : entry_animation, 0.0f, 0, k_animation_try_default_set);
 			}
 
 			// Keep the body in place at the start of the seat blend.
@@ -2337,7 +2341,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			quaternion_from_matrix3x3(&relative.rotation, &orientation);
 			root_pose->translation = relative.position;
 			*(quaternionf *)root_pose->quaternion = orientation;
-			if (state_name == NONE)
+			if (entry_animation == NONE)
 			{
 				object_cancel_pose_blend(unit_index);
 				vector3f *smoothed_acceleration = &unit->smoothed_ride_acceleration;
@@ -2355,7 +2359,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			// Refresh the rider and notify the game, the actor and the player.
 			object_refresh_nodes_and_bounds(unit_index);
 			game_engine_on_vehicle_boarded(unit_index, vehicle_index);
-			unit_zoom_cancel(unit_index, 0);
+			unit_zoom_cancel(unit_index, false);
 			unit_reset_ride_acceleration(unit_index);
 			unit->seat_impulse_ticks = 0;
 			if (unit->actor_index != NONE)
@@ -2415,17 +2419,18 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long type)
 		object_hide_or_show(unit_index, (bool)(seat->flags_low & k_seat_hide_rider));
 		if ((TEST_FIELD_BIT((seat->flag_bits >> _seat_hide_by_region_bit) & 1)) && seat->affected_part_index != NONE)
 		{
-			unsigned char *states;
-			long state_count;
-			long choices;
+			unsigned char *permutations;
+			long region_count;
+			long region_choices;
 			bool hidden = false;
 
-			object_get_region_arrays(unit->parent_index, &state_count, &states, NULL, &choices);
-			if (seat->affected_part_index < state_count)
-				hidden = ((s_seat_region_choice *)choices)[seat->affected_part_index].damage_state < k_seat_visible_damage_state;
+			object_get_region_arrays(unit->parent_index, &region_count, &permutations, NULL, &region_choices);
+			if (seat->affected_part_index < region_count)
+				hidden = ((s_seat_region_choice *)region_choices)[seat->affected_part_index].damage_state <
+					k_seat_visible_damage_state;
 			object_hide_or_show(unit_index, hidden);
 		}
-		vehicle_seat_request_closing(unit->parent_index, unit->parent_seat_index, 0, 0);
+		vehicle_seat_request_closing(unit->parent_index, unit->parent_seat_index, false, false);
 	}
 }
 
@@ -2436,9 +2441,10 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long type)
 	s_unit_action_header *header = UNIT_ACTION_HEADER_GET(unit_index);
 	s_unit_record *unit = header->unit;
 
-	if (((1 << header->type) & k_object_biped_flag) && k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
+	if (((1 << header->type) & k_object_biped_flag) &&
+		k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
 	{
-		biped_apply_vehicle_seat_impulse(unit_index, 1);
+		biped_apply_vehicle_seat_impulse(unit_index, _seat_impulse_enter);
 		(*(char *)&unit->seat_impulse_ticks)++;
 	}
 	return true;
@@ -2454,8 +2460,8 @@ bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *reques
 	bool result = false;
 	bool reset = false;
 
-	if (unit_action_attach_to_seat(unit_index, request->vehicle_entry.object_index, request->vehicle_entry.seat_index, request->vehicle_entry.skips_entry_animation, request->type,
-		&reset, request->vehicle_entry.forces_seat_entry))
+	if (unit_action_attach_to_seat(unit_index, request->vehicle_entry.object_index, request->vehicle_entry.seat_index,
+		request->vehicle_entry.skips_entry_animation, request->type, &reset, request->vehicle_entry.forces_seat_entry))
 	{
 		if (reset)
 		{
@@ -2464,7 +2470,7 @@ bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *reques
 		else
 		{
 			actions->active[0] |= k_unit_request_vehicle_entry_flag;
-			vehicle_seat_request_closing(unit->parent_index, unit->parent_seat_index, 0, 1);
+			vehicle_seat_request_closing(unit->parent_index, unit->parent_seat_index, false, true);
 		}
 		result = true;
 	}
@@ -2493,7 +2499,9 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 		state_name = unit_animation_mode_from_stance(unit_index, false, true);
 		action_name = hurried ? _animation_idle : _animation_airborne;
 	}
-	vehicle_seat_request_opening(vehicle_index, seat_index, 0, 0);
+
+	// Remember the last vehicle before clearing the parent and making the rider visible.
+	vehicle_seat_request_opening(vehicle_index, seat_index, false, false);
 	unit->last_vehicle_index = vehicle_index;
 	unit->last_vehicle_interaction_time = g_game_time_globals->game_time;
 	unit->parent_seat_index = NONE;
@@ -2505,15 +2513,20 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 
 	if (current->replication_entity_index != NONE)
 		simulation_entity_mark_changed(current->replication_entity_index, k_unit_vehicle_flag);
+
+	// Restore the rider's weapon and stance before placing the biped outside.
 	if (!is_vehicle)
 	{
 		if (unit_inventory_weapon_index(unit_index, UNIT_RECORD_AT(unit_index)->current_weapon_index) == NONE)
 		{
-			unit->desired_slots[_unit_hand_primary] = (char)unit_find_next_weapon_slot(unit_index, state_name, NONE, 0);
+			unit->desired_slots[_unit_hand_primary] =
+				(char)unit_find_next_weapon_slot(unit_index, state_name, NONE, _select_most_recent_weapon);
 			unit_action_draw_weapon(unit_index, state_name, false, false, true);
 		}
 		unit_action_align_to_root(unit_index, state_name, action_name);
 	}
+
+	// Reassign controls before notifying the actor and player of the exit.
 	vehicle_update_driver_and_gunner(vehicle_index);
 	if (!is_vehicle && unit->object_type == _object_kind_biped)
 		biped_place_after_vehicle_exit(unit_index, vehicle_index);
@@ -2551,7 +2564,7 @@ bool unit_action_start_dismount(long unit_index)
 			simulation_event_send_vehicle_exit(unit_index);
 		}
 		result = true;
-		vehicle_seat_request_opening(vehicle_index, seat_index, 0, 0);
+		vehicle_seat_request_opening(vehicle_index, seat_index, false, false);
 	}
 done:
 	return result;
@@ -2596,7 +2609,7 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 	s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[model->render_model_index & 0xffff].bytes;
-	s_animation_state *state = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
+	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	vector3f velocity;
 	transform4x3f matrix_storage;
 
@@ -2605,8 +2618,9 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 	state->animation_velocity_get(animation_id, state->channels[_unit_channel_base].frame_position * k_animation_frame_seconds,
 		state->channels[_unit_channel_base].rate, (long)render_model, &velocity);
 
+	// Rotate the velocity into world space while the rider is still attached.
 	transform4x3f *matrix = object_compute_world_transform(unit_index, &matrix_storage);
-	vector3f world;
+	vector3f world_velocity;
 
 	real scale = matrix->scale;
 	real velocity_x = velocity.i;
@@ -2619,13 +2633,15 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 		velocity_y *= scale;
 		velocity_z *= scale;
 	}
-	world.i = matrix->up.i * velocity_z + matrix->left.i * velocity_y + matrix->forward.i * velocity_x;
-	world.j = matrix->up.j * velocity_z + matrix->left.j * velocity_y + matrix->forward.j * velocity_x;
-	world.k = matrix->up.k * velocity_z + matrix->left.k * velocity_y + matrix->forward.k * velocity_x;
+	world_velocity.i = matrix->up.i * velocity_z + matrix->left.i * velocity_y + matrix->forward.i * velocity_x;
+	world_velocity.j = matrix->up.j * velocity_z + matrix->left.j * velocity_y + matrix->forward.j * velocity_x;
+	world_velocity.k = matrix->up.k * velocity_z + matrix->left.k * velocity_y + matrix->forward.k * velocity_x;
+
+	// Add the exit motion to the velocity left by detachment.
 	unit_action_leave_vehicle_seat(unit_index, hurried);
-	unit->linear_velocity.i += world.i;
-	unit->linear_velocity.j += world.j;
-	unit->linear_velocity.k += world.k;
+	unit->linear_velocity.i += world_velocity.i;
+	unit->linear_velocity.j += world_velocity.j;
+	unit->linear_velocity.k += world_velocity.k;
 	if (request_death && unit_index != NONE)
 	{
 		word_flags_set(&UNIT_RECORD_AT(unit_index)->vitality_flags_word, _vitality_request_death_bit, true);
@@ -2662,15 +2678,16 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long type)
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
 	if (action_name != _animation_exit)
 		unit_action_start_dismount(unit_index);
-	if (((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & k_object_biped_flag) && k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
+	if (((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & k_object_biped_flag) &&
+		k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
 	{
-		biped_apply_vehicle_seat_impulse(unit_index, 0);
+		biped_apply_vehicle_seat_impulse(unit_index, _seat_impulse_exit);
 		(*(char *)&unit->seat_impulse_ticks)++;
 	}
 	return true;
 }
 
-/* goes through the units in a vehicle's seats, with attached_unit_iterator_next */
+// attached_unit_iterator_next also returns unseated children with seat_index set to NONE.
 struct s_unit_child_iterator
 {
 	long object_index;
@@ -2701,15 +2718,16 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 		iterator.unit_index = NONE;
 		iterator.seat_index = NONE;
 		iterator.next_index = vehicle->first_child_index;
-		for (occupant = (s_unit_record *)attached_unit_iterator_next(&iterator); occupant; occupant = (s_unit_record *)attached_unit_iterator_next(&iterator))
+		for (occupant = (s_unit_record *)attached_unit_iterator_next(&iterator); occupant;
+			occupant = (s_unit_record *)attached_unit_iterator_next(&iterator))
 		{
 			if (iterator.seat_index == seat_index)
 			{
-				s_unit_record *other = (s_unit_record *)object_try_get(iterator.unit_index, k_object_unit_mask);
+				s_unit_record *target_rider = (s_unit_record *)object_try_get(iterator.unit_index, k_object_unit_mask);
 				short other_team = NONE;
 
-				if (other)
-					other_team = other->team;
+				if (target_rider)
+					other_team = target_rider->team;
 
 				if (!game_is_team_hostile(team, other_team))
 				{
@@ -2752,27 +2770,32 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 			byte *parent_unit_tag = g_tag_instances[vehicle->definition_index & 0xffff].bytes;
 			s_unit_seat_definition *seat = VEHICLE_SEAT_AT(parent_unit_tag, unit->parent_seat_index);
 
-			if (!TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, _unit_request_vehicle_board)) && TEST_FIELD_BIT((seat->flag_bits >> _seat_boarding_bit) & 1))
+			if (!TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(actions, _unit_request_vehicle_board)) &&
+				TEST_FIELD_BIT((seat->flag_bits >> _seat_boarding_bit) & 1))
 			{
-				short board_seat_index = seat->boarding_target_seat;
+				short target_seat_index = seat->boarding_target_seat;
 
-				if (board_seat_index != NONE)
+				if (target_seat_index != NONE)
 				{
-					if (unit_action_can_board_seat(unit_index, vehicle_index, board_seat_index))
+					if (unit_action_can_board_seat(unit_index, vehicle_index, target_seat_index))
 					{
 						unit_action_interrupt(unit_index, _unit_request_vehicle_exit);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_entry);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_ejection);
+
+						// Begin the transfer only if the boarding animation can play.
 						if (unit_animation_play_name(unit_index, _animation_board, 0.0f, NULL, _action_channel_default))
 						{
 							actions->active[0] |= k_unit_request_vehicle_board_flag;
 							unit->seat_impulse_ticks = 0;
 							simulation_event_send_vehicle_board(unit_index);
+
+							// Prepare the driving view before the transfer finishes.
 							if ((TEST_FIELD_BIT((seat->flag_bits >> _seat_take_target_bit) & 1)) &&
 								(TEST_FIELD_BIT((VEHICLE_SEAT_AT(parent_unit_tag, seat->boarding_target_seat)->flag_bits >> _seat_steer_bit) & 1)))
 							{
-								vehicle_seat_request_opening(vehicle_index, seat->boarding_target_seat, 0, 0);
+								vehicle_seat_request_opening(vehicle_index, seat->boarding_target_seat, false, false);
 								if (unit->controlling_player != NONE)
 								{
 									s_event_player *player = event_player_get(unit->controlling_player);
@@ -2792,8 +2815,8 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 	return result;
 }
 
-// A boarding seat can transfer the rider to the target seat after ejecting its occupant.
-// Otherwise the rider simply leaves the boarding seat.
+// With a target seat, either take it after ejecting its occupant or leave the vehicle.
+// Without a target, keep the rider in the boarding seat.
 // @retail 0xeb270
 void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type)
 {
@@ -2809,7 +2832,7 @@ void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type
 		return;
 	if (TEST_FIELD_BIT((seat->flag_bits >> _seat_take_target_bit) & 1))
 	{
-		unit_eject_boarded_occupant(unit_index, 0, 1);
+		unit_eject_boarded_occupant(unit_index, false, true);
 		unit_action_leave_vehicle_seat(unit_index, true);
 		unit_action_attach_to_seat(unit_index, vehicle_index, seat->boarding_target_seat, true, type, NULL, false);
 		unit_action_finalize_seat_occupancy(unit_index, type);
@@ -2828,13 +2851,14 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long type)
 	s_unit_action_header *header = UNIT_ACTION_HEADER_GET(unit_index);
 	s_unit_record *unit = header->unit;
 
-	if (((1 << header->type) & k_object_biped_flag) && k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
+	if (((1 << header->type) & k_object_biped_flag) &&
+		k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
 	{
-		biped_apply_vehicle_seat_impulse(unit_index, 1);
+		biped_apply_vehicle_seat_impulse(unit_index, _seat_impulse_enter);
 		(*(char *)&unit->seat_impulse_ticks)++;
 	}
 	if (unit_animation_get_event_phase(unit_index, true) != _before_animation_event)
-		unit_eject_boarded_occupant(unit_index, 0, 0);
+		unit_eject_boarded_occupant(unit_index, false, false);
 	return true;
 }
 
@@ -2879,8 +2903,8 @@ done:
 	return result;
 }
 
-// Ejects the rider and forces a hard landing for a biped. Except on network clients,
-// players must wait two seconds before entering another vehicle.
+// Force a hard landing for an ejected biped. The two-second ban on vehicle entry
+// applies to players except on distributed clients.
 // @retail 0xeb520
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long type)
 {
@@ -2894,7 +2918,7 @@ void __stdcall unit_action_finish_forced_dismount(long unit_index, long type)
 	{
 		word *flags = &((s_biped_record *)UNIT_RECORD_AT(unit_index))->biped_flags;
 
-		*flags |= k_biped_force_hard_landing;
+		*flags |= (long)k_biped_force_hard_landing;
 	}
 }
 
@@ -3077,11 +3101,11 @@ bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_reques
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
 	bool result = false;
 
-	if (!(actions->active[request->type >> 5] & (1 << (request->type & 0x1f))) &&
+	if (!(actions->active[request->type >> (long)k_unit_request_word_shift] & (1 << (request->type & k_unit_request_bit_mask))) &&
 		unit_action_start_positioned_pose(unit_index, _animation_mode_vertical, _unit_pose_climb, _animation_exit_vertical,
 			&request->exit_vertical.point, &request->exit_vertical.facing))
 	{
-		actions->active[request->type >> 5] |= 1 << (request->type & 0x1f);
+		actions->active[request->type >> (long)k_unit_request_word_shift] |= 1 << (request->type & k_unit_request_bit_mask);
 		result = true;
 	}
 	return result;

@@ -18,12 +18,6 @@
 #include "creature_object_type.h"
 #include "render_light_setup.h"
 
-enum
-{
-	_seat_impulse_exit = 0,
-	_seat_impulse_enter = 1
-};
-
 #define k_weapon_trade_distance 1.0f
 #define k_weapon_trade_aim_cosine 0.8f
 
@@ -33,7 +27,7 @@ enum
 // Only a vehicle attached to another object takes the downward push at the rider's position.
 // Boarding uses the same scale as entry. The rider's mass is relative to the body under the seat.
 // @retail 0xe5300
-void biped_apply_vehicle_seat_impulse(long biped_index, long entering)
+void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 {
 	s_unit_record *biped = BIPED_INTERACTION_OBJECT_GET(biped_index);
 
@@ -54,8 +48,9 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long entering)
 				real impulse_scale;
 
 				object_get_world_position(biped_index, &position);
+
 				// Select the offset before loading the scale. Direct field reads split the load.
-				switch (entering)
+				switch (impulse_type)
 				{
 				case _seat_impulse_exit:
 					impulse_scale = *(real *)(vehicle_definition +
@@ -68,6 +63,8 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long entering)
 				default:
 					__assume(0);
 				}
+
+				// The rider pushes on the body associated with the attachment node.
 				if (impulse_scale > 0.0f && vehicle->havok_component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(vehicle->havok_component_index);
@@ -151,12 +148,12 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 					object_get_facing_vector(unit_index, &forward);
 					if (dot3f(&forward, &direction) < 0.0f)
 					{
-						bool modes[k_weapon_pickup_option_count];
+						bool pickup_options[k_weapon_pickup_option_count];
 
-						if (unit_get_weapon_pickup_options(unit_index, player_weapon_index, modes) &&
-							modes[_pickup_replace_primary] &&
-							unit_get_weapon_pickup_options(player->unit_index, unit_weapon_index, modes) &&
-							modes[_pickup_replace_primary])
+						if (unit_get_weapon_pickup_options(unit_index, player_weapon_index, pickup_options) &&
+							pickup_options[_pickup_replace_primary] &&
+							unit_get_weapon_pickup_options(player->unit_index, unit_weapon_index, pickup_options) &&
+							pickup_options[_pickup_replace_primary])
 						{
 							result = true;
 						}

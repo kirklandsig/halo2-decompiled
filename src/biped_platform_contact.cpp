@@ -6,12 +6,6 @@
 #include "globals.h"
 #include "biped_platform_contact.h"
 
-enum
-{
-	_was_carried_by_platform_bit = 1,
-	_carried_by_platform_bit = 2
-};
-
 // The biped must already have a settled carrier. A ride this tick or last
 // keeps that support valid while the current contact changes.
 // @retail 0xe58e0
@@ -25,8 +19,8 @@ bool biped_has_stable_support(long unit_index)
 	{
 		word rigid_body_flags = biped->rigid_body_flags;
 
-		byte was_carried = (byte)(rigid_body_flags >> _was_carried_by_platform_bit);
-		byte carried_this_tick = (byte)(rigid_body_flags >> _carried_by_platform_bit);
+		byte was_carried = (byte)(rigid_body_flags >> (long)_was_carried_by_platform_bit);
+		byte carried_this_tick = (byte)(rigid_body_flags >> (long)_carried_by_platform_bit);
 
 		if (was_carried & 1)
 			result = true;

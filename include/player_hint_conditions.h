@@ -8,7 +8,7 @@
 bool __fastcall player_hint_can_start(long local_index, long type);
 
 /* Tests the player's action or recent events against the hint goal. A successful kill test clears its
-   timer. A successful test for hint 0, 1 or 31 clears only that hint's pending script request. */
+   timer. Meeting a scripted goal clears only its own pending request. */
 bool __fastcall player_hint_has_met_goal(long local_index, long type);
 
 #endif

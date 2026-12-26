@@ -1,9 +1,11 @@
 // @flags /O2 /Gr
-/* Finds seats in vehicles: by kind when a squad is placed, and through the seat filters of the scenario for
-   scripts. The last two functions pass a creature's events on to its swarm. */
+// Squads choose seats by type. Scripts filter them by control and occupancy.
 
 #include "base_definitions.h"
 #include "unit_record.h"
+#include "creature_datum.h"
+#include "scenario_object_placement.h"
+#include "unit_object_type.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "units.h"
@@ -11,29 +13,63 @@
 #include "swarm.h"
 #include "swarm_update.h"
 
-/* a seat filter of the scenario: an object definition and a bit for each of its seats that is allowed */
+// Squad placement modes select a seat type in the unit tag. The two orders differ.
+enum
+{
+	k_actor_seat = 0,
+	k_mode_for_seat_type_1 = 1,
+	k_mode_for_seat_type_2 = 2,
+	k_mode_for_seat_type_5 = 3,
+	k_vehicle_seat_type_3 = 4,
+	k_vehicle_seat_type_4 = 5,
+	k_spawn_vehicle_only = 6,
+	k_spawn_actor_only = 7
+};
+
+enum e_squad_seat_type
+{
+	_squad_seat_none = 0,
+	_squad_seat_type_1 = 1,
+	_squad_seat_type_2 = 2,
+	_squad_seat_vehicle_3 = 3,
+	_squad_seat_vehicle_4 = 4,
+	_squad_seat_type_5 = 5
+};
+
+// Script filters test the seat's controls independently of its squad type.
+enum
+{
+	_seat_filter_no_steering = 0,
+	_seat_filter_weapon = 1,
+	_seat_filter_passenger = 2,
+	_seat_filter_steering = 3,
+	_seat_filter_occupied = 1,
+	_seat_filter_empty = 2,
+	_creature_controller_swarm = 0,
+	k_seat_filter_first_mask = 0xffff,
+	k_seat_filter_count_shift = 16,
+	k_seat_filter_word_shift = 5,
+	k_seat_filter_bit_mask = 0x1f,
+	k_initial_occupancy_limit = 0x7fff
+};
+
+// The first matching object definition supplies the allowed seat bits.
 struct s_seat_filter
 {
 	long definition_index;
 	dword seats[1];
 };
+CHECK_SIZE(s_seat_filter, 0x8);
 
 struct s_scenario_seat_filters_view
 {
 	byte unknown000[0x22c];
 	s_seat_filter *seat_filters;
 };
+CHECK_OFFSET(s_scenario_seat_filters_view, seat_filters, 0x22c);
 
-/* the type of a seat definition, 0 for none */
-struct s_seat_definition_type_view
-{
-	byte unknown000[0x3c];
-	short type;
-};
-
-// Searches up to 64 seats on the unit and its variant children. Mode 0 excludes types 0, 3 and 4.
-// Modes 1 through 5 require types 1, 2, 5, 3 and 4 respectively. Other modes find nothing.
-// Returns the first free seat index or NONE. If supplied, selected_object gets the owner on success.
+// The first free match wins. When asked for occupancy, keep counting all seated units
+// on the vehicle and its variant children even after finding a match.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
@@ -41,10 +77,10 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 	(void)&mode;
 	(void)&selected_object;
 	(void)&occupied_count;
-	s_object_seat seats[64];
+	s_object_seat seats[k_unit_seat_search_limit];
 	short selected_seat = NONE;
 	short count = 0;
-	unit_collect_seats(object_index, seats, &count, 64);
+	unit_collect_seats(object_index, seats, &count, k_unit_seat_search_limit);
 	for (short i = 0; i < count; i++)
 	{
 		s_object_seat *seat = &seats[i];
@@ -52,44 +88,55 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 		word seat_index = seat->seat_index;
 		if (unit_seat_find_seated_child(unit_index, (short)seat_index) != NONE)
 		{
-			// Count all occupied seats, even those of other types or after the first match.
 			if (occupied_count)
 				(*occupied_count)++;
 		}
 		else if (selected_seat == NONE)
 		{
-			s_seat_definition_type_view *seat_definition = (s_seat_definition_type_view *)seat->definition;
-			if (!seat_definition->type)
+			s_unit_seat_definition *seat_definition = seat->definition;
+			if (seat_definition->squad_seat_type == _squad_seat_none)
 				continue;
+
+			// Transport seats are reserved for vehicles when actors board.
 			switch (mode)
 			{
-			case 0:
-				if (seat_definition->type == 3) continue;
-				if (seat_definition->type == 4) continue;
+			case k_actor_seat:
+				if (seat_definition->squad_seat_type == _squad_seat_vehicle_3)
+					continue;
+				if (seat_definition->squad_seat_type == _squad_seat_vehicle_4)
+					continue;
 				break;
-			case 1:
-				if (seat_definition->type != 1) continue;
+			case k_mode_for_seat_type_1:
+				if (seat_definition->squad_seat_type != _squad_seat_type_1)
+					continue;
 				break;
-			case 2:
-				if (seat_definition->type != 2) continue;
+			case k_mode_for_seat_type_2:
+				if (seat_definition->squad_seat_type != _squad_seat_type_2)
+					continue;
 				break;
-			case 3:
-				if (seat_definition->type != 5) continue;
+			case k_mode_for_seat_type_5:
+				if (seat_definition->squad_seat_type != _squad_seat_type_5)
+					continue;
 				break;
-			case 4:
-				if (seat_definition->type != 3) continue;
+			case k_vehicle_seat_type_3:
+				if (seat_definition->squad_seat_type != _squad_seat_vehicle_3)
+					continue;
 				break;
-			case 5:
-				if (seat_definition->type != 4) continue;
+			case k_vehicle_seat_type_4:
+				if (seat_definition->squad_seat_type != _squad_seat_vehicle_4)
+					continue;
 				break;
-			case 6:
-			case 7:
-				/* only typeless seats, which the test above already skipped */
-				if (seat_definition->type != 0) continue;
+			case k_spawn_vehicle_only:
+			case k_spawn_actor_only:
+				// These modes cannot match. The test above already skipped every typeless seat.
+				if (seat_definition->squad_seat_type != _squad_seat_none)
+					continue;
 				break;
 			default:
 				continue;
 			}
+
+			// A variant child can own the seat instead of the root.
 			selected_seat = seat_index;
 			if (selected_object)
 				*selected_object = unit_index;
@@ -101,41 +148,42 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 }
 
 // Searches the squad's vehicle chain for the requested definition and a free seat for mode.
-// The fewest occupied seats wins, with ties going to the first vehicle. Returns the seat owner or NONE.
-// Modes 3 and 6 skip the search. Mode 7 also returns NONE because typeless seats are skipped.
+// Return the seat owner on the least occupied vehicle. The first vehicle wins ties.
 // @retail 0x201010
-long squad_choose_vehicle_for_seat(long object_index, short type_index, short mode, short *seat_index)
+long squad_choose_vehicle_for_seat(long object_index, short palette_index, short mode, short *seat_index)
 {
 	// These addresses are taken to match the original's code.
-	(void)&type_index;
+	(void)&palette_index;
 	(void)&mode;
 	(void)&seat_index;
 	long result = NONE;
 	long selected = NONE;
-	short const *type_reference = &type_index;
-	short minimum = 0x7fff;
+	short const *palette_reference = &palette_index;
+	short fewest_occupied = k_initial_occupancy_limit;
 	short best_seat;
-	if (mode != 3 && mode != 6 && object_index != NONE)
+	if (mode != k_mode_for_seat_type_5 && mode != k_spawn_vehicle_only && object_index != NONE)
 	{
-		byte *definition = g_scenario->vehicle_palette + *type_reference * 0x28;
+		// Keep the byte stride. Indexing a typed palette changes the generated loop.
+		byte *palette_entry = g_scenario->vehicle_palette + *palette_reference * (long)sizeof(s_scenario_palette_entry);
 		do
 		{
-			s_vehicle_record *object = (s_vehicle_record *)((byte *)OBJECT_DATUM_AT(object_index));
-			if (*(long *)(definition + 4) == object->definition_index)
+			s_vehicle_record *vehicle = (s_vehicle_record *)((byte *)OBJECT_DATUM_AT(object_index));
+			if (*(long *)(palette_entry + (long)offsetof(s_scenario_palette_entry, tag_index)) == vehicle->definition_index)
 			{
+				// The counter occupies a long slot, but the seat search writes only its low short.
 				long occupied = 0;
 				long selected_object = NONE;
 				short seat = squad_find_available_seat(object_index, mode, &selected_object, (short *)&occupied);
-				if (seat != NONE && (short)occupied < minimum)
+				if (seat != NONE && (short)occupied < fewest_occupied)
 				{
 					selected = selected_object;
-					minimum = (short)occupied;
+					fewest_occupied = (short)occupied;
 					best_seat = seat;
 					if (!(short)occupied)
 						break;
 				}
 			}
-			object_index = object->next_squad_vehicle_index;
+			object_index = vehicle->next_squad_vehicle_index;
 		} while (object_index != NONE);
 		if (selected != NONE)
 		{
@@ -146,13 +194,12 @@ long squad_choose_vehicle_for_seat(long object_index, short type_index, short mo
 	return result;
 }
 
-// Tells whether a seat filter allows a seat of an object. filter_range has the index of the first filter in
-// its low word and their number in its high word; NONE allows every seat. The first filter for the object's
-// definition decides, and without one the seat is not allowed.
+// NONE allows every seat. Otherwise only the first matching filter can grant access.
 // @retail 0x211830
 bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 {
 	bool result = false;
+	// Keep the seat index on the stack for the bit test.
 	long const *seat_reference = &seat_index;
 	long definition_index = object_get(object_index)->tag_index;
 
@@ -162,15 +209,16 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	}
 	else
 	{
-		long first = filter_range & 0xffff;
-		long count = (dword)filter_range >> 16;
+		long first = filter_range & k_seat_filter_first_mask;
+		long count = (dword)filter_range >> k_seat_filter_count_shift;
 		for (long i = 0; i < count; i++)
 		{
 			s_seat_filter *filter = &((s_scenario_seat_filters_view *)g_scenario)->seat_filters[first + i];
 
 			if (filter->definition_index == definition_index)
 			{
-				result = (filter->seats[*seat_reference >> 5] & (1 << (*seat_reference & 0x1f))) != 0;
+				result = (filter->seats[*seat_reference >> k_seat_filter_word_shift] &
+					(1 << (*seat_reference & k_seat_filter_bit_mask))) != 0;
 				break;
 			}
 		}
@@ -178,17 +226,16 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
-// Returns the number of allowed seats copied from up to 64 seats on the unit and its variant children.
-// seat_type 0 excludes steering seats, 1 requires weapon control, 2 excludes both and 3 requires steering.
-// occupancy 1 requires a rider and 2 requires an empty seat. Other values leave each test unrestricted.
+// Apply the scenario, control and occupancy tests in order. Stop when the caller's buffer fills.
 // @retail 0x2116f0
-long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count)
+long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy,
+	s_object_seat *results, long maximum_count)
 {
 	long result_count = 0;
-	s_object_seat seats[64];
+	s_object_seat seats[k_unit_seat_search_limit];
 	short seat_count = 0;
 
-	unit_collect_seats(unit_index, seats, &seat_count, 64);
+	unit_collect_seats(unit_index, seats, &seat_count, k_unit_seat_search_limit);
 	for (long i = 0; i < seat_count && result_count < maximum_count; i++)
 	{
 		s_object_seat *seat = &seats[i];
@@ -199,16 +246,16 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 
 		switch (seat_type)
 		{
-		case 0:
+		case _seat_filter_no_steering:
 			valid = !TEST_FIELD_BIT(seat->definition->flags.can_steer);
 			break;
-		case 1:
+		case _seat_filter_weapon:
 			valid = TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
 			break;
-		case 2:
+		case _seat_filter_passenger:
 			valid = !TEST_FIELD_BIT(seat->definition->flags.can_steer) && !TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
 			break;
-		case 3:
+		case _seat_filter_steering:
 			valid = TEST_FIELD_BIT(seat->definition->flags.can_steer);
 			break;
 		default:
@@ -220,10 +267,10 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 
 		switch (occupancy)
 		{
-		case 1:
+		case _seat_filter_occupied:
 			valid = unit_seat_find_seated_child(seat->object_index, seat->seat_index) != NONE;
 			break;
-		case 2:
+		case _seat_filter_empty:
 			valid = unit_seat_find_seated_child(seat->object_index, seat->seat_index) == NONE;
 			break;
 		default:
@@ -240,30 +287,27 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 	return result_count;
 }
 
-
-// For control type 0 at +0x134, copies the swarm's pending launch velocity to position and clears
-// the pending flag. Returns false for other control types or if no velocity is waiting.
+// A swarm launch is consumed the first time the creature asks for its velocity.
 // @retail 0x211680
-bool creature_get_pending_launch_velocity(long object_index, point3f *position)
+bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 {
-    point3f *const *position_reference = &position;
-    byte *object = (byte *)OBJECT_DATUM_AT(object_index);
-    bool result = false;
-    if (!*(long *)(object + 0x134))
-        result = swarm_creature_get_pending_velocity(object_index, *position_reference);
-    return result;
+	// Keep the output argument on the stack.
+	point3f *const *velocity_reference = &velocity;
+	s_creature_datum *creature = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
+	bool result = false;
+	if (creature->controller_type == _creature_controller_swarm)
+		result = swarm_creature_get_pending_velocity(object_index, *velocity_reference);
+	return result;
 }
 
-/* Called when an animation that was asked of a creature has ended. If a swarm controls the creature, the
-   unit that it rides may now become an actor (swarm_creature_convert_parent_unit). The stance and the set of
-   the animation are not used. */
+// At the end of a requested animation the swarm may turn the creature's parent into an actor.
 // @retail 0x2116c0
 void creature_on_animation_end(long object_index, long active_stance, long current_set)
 {
-    /* The addresses of the two unused parameters are taken to match the original's code. */
-    long const *arg_1_reference = &active_stance;
-    long const *arg_2_reference = &current_set;
-    byte *object = (byte *)OBJECT_DATUM_AT(object_index);
-    if (!*(long *)(object + 0x134))
-        swarm_creature_convert_parent_unit(object_index);
+	/* The addresses of the two unused parameters are taken to match the original's code. */
+	long const *stance_reference = &active_stance;
+	long const *set_reference = &current_set;
+	s_creature_datum *creature = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
+	if (creature->controller_type == _creature_controller_swarm)
+		swarm_creature_convert_parent_unit(object_index);
 }

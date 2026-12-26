@@ -229,7 +229,6 @@ enum e_damage_object_flag
 	_damage_object_flag_kill_requested_bit = 5,
 	_damage_object_flag_reactionless_kill_requested_bit = 6,
 	_damage_object_flag_body_recharging_bit = 8,
-	_damage_object_flag_shield_recharging_bit = 9,
 	_damage_object_flag_unscored_kill_requested_bit = 10,
 	_damage_object_flag_last_rider_died_bit = 13
 };

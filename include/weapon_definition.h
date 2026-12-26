@@ -128,6 +128,13 @@ struct s_unit_melee_box
 CHECK_SIZE(s_unit_melee_entry, 0x10);
 CHECK_OFFSET(s_unit_melee_box, damage_reporting_type, 0x4c);
 
+// The unit reads blocks_unit_zoom from the low bit of the third flag byte.
+enum
+{
+	k_weapon_blocks_unit_zoom_byte = 2,
+	k_weapon_blocks_unit_zoom_byte_mask = 1
+};
+
 struct s_weapon_definition
 {
 	byte object_type;
@@ -137,6 +144,7 @@ struct s_weapon_definition
 	union
 	{
 		dword flags;
+		byte flag_bytes[sizeof(dword)];
 		struct
 		{
 			dword flag0 : 1;

@@ -108,8 +108,8 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long type);
 // Starts boarding the target seat. If the rider will take control, open the seat and turn the view.
 bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *request);
 
-// A boarding seat can transfer the rider to the target seat after ejecting its occupant.
-// Otherwise the rider simply leaves the boarding seat.
+// With a target seat, either take it after ejecting its occupant or leave the vehicle.
+// Without a target, keep the rider in the boarding seat.
 void __stdcall unit_action_complete_boarding_transfer(long unit_index, long type);
 
 /* For the first 0.2 seconds a boarding biped pushes down on a vehicle attached to another object. Requests
@@ -119,8 +119,8 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long type);
 // Immediate ejection keeps the stored death request. Animated ejection records a new one.
 bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *request);
 
-// Ejects the rider and forces a hard landing for a biped. Except on network clients,
-// players must wait two seconds before entering another vehicle.
+// Force a hard landing for an ejected biped. The two-second ban on vehicle entry
+// applies to players except on distributed clients.
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long type);
 
 /* Ends the ejection when its animation no longer plays. */

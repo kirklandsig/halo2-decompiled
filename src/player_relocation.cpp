@@ -4,6 +4,9 @@
 
 #include <math.h>
 #include "game_loop.h"
+#include "biped_platform_contact.h"
+#include "local_players.h"
+#include "object_function_lookup.h"
 #include "object_tag_definitions.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -36,12 +39,11 @@
 
 enum
 {
-	k_campaign_start_slots = 2,
 	k_teleport_direction_count = 9,
 	k_teleport_random_attempts = 8,
 	k_sensor_sample_count = 10,
-	k_sensor_user_count = 4,
 	k_sensor_object_count = 16,
+	k_sensor_blip_bytes = 4,
 	k_random_direction_count = sizeof(g_random_unit_vector_table) / sizeof(vector3f)
 };
 
@@ -50,15 +52,6 @@ enum e_teleport_pass
 	_teleport_ignore_root = 0,
 	_teleport_include_root,
 	k_teleport_pass_count
-};
-
-enum
-{
-	_was_carried_by_platform_bit = 1,
-	_carried_by_platform_bit = 2,
-	k_was_carried_by_platform = 1 << _was_carried_by_platform_bit,
-	k_carried_by_platform = 1 << _carried_by_platform_bit,
-	k_player_teleport_effect = 0x2000
 };
 
 #define k_teleport_lift 0.03280000016093254f
@@ -71,12 +64,13 @@ enum
 #define k_full_yaw_turn 6.2831854820251465f
 #define k_wake_speed_squared 0.0001f
 
-// Only the counts and the search timer are cleared by motion_sensor_reset in radar_blips.cpp.
+// As in motion_sensor_reset, discard counts and restart the search. The old blips stay in memory.
 struct s_relocation_sensor_sample
 {
-	byte blips[0x40];
+	byte blips[k_sensor_object_count][k_sensor_blip_bytes];
 	long count;
 };
+CHECK_OFFSET(s_relocation_sensor_sample, count, 0x40);
 CHECK_SIZE(s_relocation_sensor_sample, 0x44);
 
 struct s_relocation_sensor
@@ -87,11 +81,12 @@ struct s_relocation_sensor
 	long other_count;
 };
 CHECK_OFFSET(s_relocation_sensor, nearby_count, 0x2e8);
+CHECK_OFFSET(s_relocation_sensor, other_count, 0x2ec);
 CHECK_SIZE(s_relocation_sensor, 0x2f0);
 
 struct s_relocation_sensor_globals
 {
-	s_relocation_sensor players[k_sensor_user_count];
+	s_relocation_sensor players[k_local_player_limit];
 	long sample_index;
 	long update_ticks;
 };
@@ -134,8 +129,8 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	{
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 		s_object_common_datum *unit = headers[unit_index & 0xffff].object;
-		long parent = unit->parent_index;
-		if (parent != NONE && object_get_root(parent) != object_get_root(target_index))
+		long parent_index = unit->parent_index;
+		if (parent_index != NONE && object_get_root(parent_index) != object_get_root(target_index))
 		{
 			long root = object_get_root(unit_index);
 			bool moved = false;
@@ -248,9 +243,8 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 	point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-/* If the target is riding, search around its carrier. For a free target or
-   no target, try the supplied position directly. Keep a failed move for respawn
-   unless another teammate can still be tried at the start of a campaign. */
+// Search around an attached target's root. Otherwise try the supplied position directly.
+// A failed move reserves the unit for respawn unless the port can retry with it.
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
 {
@@ -259,7 +253,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long unit_index = player->unit_index;
 	s_unit_record *unit = (s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & 0xffff].object;
-	real horizontal;
+	real horizontal_length_squared;
 	bool result = false;
 	if (target_index != NONE && object_get_root(target_index) != target_index)
 	{
@@ -273,9 +267,9 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		// Search opposite the direction of travel. At rest use the target's own axes.
 		vector3f direction = target->linear_velocity;
 		target_index = target_root;
-		horizontal = direction.j * direction.j;
-		horizontal += direction.i * direction.i;
-		if (!(horizontal > 0.0f))
+		horizontal_length_squared = direction.j * direction.j;
+		horizontal_length_squared += direction.i * direction.i;
+		if (!(horizontal_length_squared > 0.0f))
 		{
 			if (target->forward.k < k_diagonal_component)
 				direction = target->forward;
@@ -294,33 +288,36 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		vector3f_normalize_get_length(&direction);
 		transform4x3f frame;
 		matrix4x3_from_position_and_axes(&frame, &target->bounds_center, &direction, g_real_math_up3d);
+
 		/* Try nine offsets around the target's root, each with up to eight random alternatives.
 		   The first pass ignores the root for collisions. The second includes it. */
 		long pass = target_root == NONE ? _teleport_include_root : _teleport_ignore_root;
 		while (!result && pass < k_teleport_pass_count)
 		{
-			long ignore = pass == _teleport_ignore_root ? target_root : NONE;
+			long ignore_index = pass == _teleport_ignore_root ? target_root : NONE;
 			for (unsigned short offset_index = 0; offset_index < k_teleport_direction_count && !result; ++offset_index)
 			{
 				point3f placed;
 
 				transform_offset_point(&frame, offset_scale, &g_player_teleport_offset_table[(short)offset_index], &placed);
-				result = object_move_to_clear_spot(root, ignore, &placed, NULL,
-					placement_radius, k_teleport_search_radius, 0);
+				result = object_move_to_clear_spot(root, ignore_index, &placed, NULL,
+					placement_radius, k_teleport_search_radius, false);
 				if (!result)
 				{
+					// Vary the candidate by one biped radius before trying the next direction.
 					for (short attempt = 0; attempt < k_teleport_random_attempts && !result; ++attempt)
 					{
 						g_random_seeds->deterministic_seed =
-							g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
+							g_random_seeds->deterministic_seed * k_object_random_multiplier + k_object_random_increment;
 						vector3f random_offset = g_random_unit_vector_table[
-							(short)(((g_random_seeds->deterministic_seed >> 16) * k_random_direction_count) >> 16)];
+							(short)(((g_random_seeds->deterministic_seed >> k_object_random_shift) *
+							 k_random_direction_count) >> k_object_random_shift)];
 						point3f candidate;
 						candidate.x = random_offset.i * search_radius + placed.x;
 						candidate.y = random_offset.j * search_radius + placed.y;
 						candidate.z = random_offset.k * search_radius + placed.z;
-						result = object_move_to_clear_spot(root, ignore, &candidate, NULL,
-							placement_radius, k_teleport_search_radius, 0);
+						result = object_move_to_clear_spot(root, ignore_index, &candidate, NULL,
+							placement_radius, k_teleport_search_radius, false);
 					}
 				}
 			}
@@ -330,7 +327,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 	else
 	{
 		long root = object_get_root(unit_index);
-		result = object_move_to_clear_spot(root, target_index, position, NULL, 0, k_teleport_search_radius, 0);
+		result = object_move_to_clear_spot(root, target_index, position, NULL, 0, k_teleport_search_radius, false);
 	}
 
 	// Reject a spot that would send the player straight into another BSP switch.
@@ -372,7 +369,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		}
 		if (target_index != NONE)
 		{
-			/* Match the facing of the target's root. Two bipeds can also share platform motion. */
+			// Turn the unit and the local player's view to face the same way as the target.
 			s_object_common_datum *target = relocation_object(target_index);
 			vector3f direction = target->forward;
 			unit->facing_goal = direction;
@@ -383,12 +380,14 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 				s_player_control_view *view = &g_player_control_globals->entries[player->user_index];
 				s_view_angles *angles = &view->angles;
 				angles->yaw = (real)atan2(direction.j, direction.i);
-				horizontal = direction.i * direction.i;
-				horizontal += direction.j * direction.j;
-				angles->pitch = (real)atan2(direction.k, sqrt(horizontal));
+				horizontal_length_squared = direction.i * direction.i;
+				horizontal_length_squared += direction.j * direction.j;
+				angles->pitch = (real)atan2(direction.k, sqrt(horizontal_length_squared));
 				if (view->yaw < 0.0f)
 					view->yaw += k_full_yaw_turn;
 			}
+
+			// Copy platform motion only when both the target and the arriving unit are bipeds.
 			if (((1 << relocation_header(target_index)->type) & k_object_biped_flag) &&
 				((1 << relocation_header(player->unit_index)->type) & k_object_biped_flag))
 			{
@@ -396,36 +395,36 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 				if (object_get_platform_velocity(target_index, &velocity, false))
 				{
 					// Carry both ticks of contact history over to the arriving biped.
-					s_biped_record *current = (s_biped_record *)relocation_object(player->unit_index);
+					s_biped_record *arriving = (s_biped_record *)relocation_object(player->unit_index);
 					target = relocation_object(target_index);
-					if ((bool)((target->rigid_body_flags >> _was_carried_by_platform_bit) & 1))
-						PLATFORM_FLAGS(current) |= k_was_carried_by_platform;
+					if ((bool)((target->rigid_body_flags >> (long)_was_carried_by_platform_bit) & 1))
+						PLATFORM_FLAGS(arriving) |= (long)k_was_carried_by_platform;
 					else
-						PLATFORM_FLAGS(current) &= ~k_was_carried_by_platform;
-					if ((bool)((target->rigid_body_flags >> _carried_by_platform_bit) & 1))
-						PLATFORM_FLAGS(current) |= k_carried_by_platform;
+						PLATFORM_FLAGS(arriving) &= ~(long)k_was_carried_by_platform;
+					if ((bool)((target->rigid_body_flags >> (long)_carried_by_platform_bit) & 1))
+						PLATFORM_FLAGS(arriving) |= (long)k_carried_by_platform;
 					else
-						PLATFORM_FLAGS(current) &= ~k_carried_by_platform;
-					current->platform_index = target->platform_index;
-					current->carrier_object_index = ((s_biped_record *)target)->carrier_object_index;
-					current->settled_carrier_index = ((s_biped_record *)target)->settled_carrier_index;
+						PLATFORM_FLAGS(arriving) &= ~(long)k_carried_by_platform;
+					arriving->platform_index = target->platform_index;
+					arriving->carrier_object_index = ((s_biped_record *)target)->carrier_object_index;
+					arriving->settled_carrier_index = ((s_biped_record *)target)->settled_carrier_index;
 
 					// Moving platforms must wake the biped for the next physics update.
-					long current_index = player->unit_index;
-					object_store_velocities(current_index, &velocity, NULL, false);
-					havok_object_set_velocity(current_index, &velocity, NULL, 1);
+					long arriving_index = player->unit_index;
+					object_store_velocities(arriving_index, &velocity, NULL, false);
+					havok_object_set_velocity(arriving_index, &velocity, NULL, true);
 					if (velocity.j * velocity.j + velocity.k * velocity.k + velocity.i * velocity.i > k_wake_speed_squared)
 					{
-						object_set_physics_at_rest(current_index, false);
-						object_wake_with_parents(current_index);
-						object_request_late_update(current_index);
+						object_set_physics_at_rest(arriving_index, false);
+						object_wake_with_parents(arriving_index);
+						object_request_late_update(arriving_index);
 					}
 				}
 			}
 		}
 		// players_late_update plays the effect at the new position.
 		if (play_effect)
-			player->flags_word |= k_player_teleport_effect;
+			player->flags_word |= (long)k_player_teleport_effect;
 	}
 	else
 	{
@@ -433,8 +432,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		// At the start of a level another teammate may still have room.
 		if (target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players())
 			return false;
-		// A vehicle without room after a BSP switch: the rider gets out and tries on foot, for which the unit is needed.
-		// The original gives the unit up here and then goes on without one.
+		// Keep the rider available for the on-foot attempt after a failed vehicle move.
 		if (play_effect && ((s_object_common_datum *)unit)->parent_index != NONE)
 			return false;
 #endif

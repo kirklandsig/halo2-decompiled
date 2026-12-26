@@ -61,7 +61,7 @@ struct s_unit_seat_definition
 	real inverted_exit_delay;
 	s_unit_seat_acceleration acceleration;
 	real combat_strength;
-	byte unknown3c[2];
+	short squad_seat_type;  // Matched against the squad placement mode.
 	short boarding_target_seat;
 	byte unknown40[4];
 	/* These rates are in degrees per second at full stick deflection. The seated unit's parent
@@ -98,6 +98,7 @@ CHECK_OFFSET(s_unit_seat_definition, flinch_weight, 0x1c);
 CHECK_OFFSET(s_unit_seat_definition, inverted_exit_delay, 0x20);
 CHECK_OFFSET(s_unit_seat_definition, acceleration, 0x24);
 CHECK_OFFSET(s_unit_seat_definition, combat_strength, 0x38);
+CHECK_OFFSET(s_unit_seat_definition, squad_seat_type, 0x3c);
 CHECK_OFFSET(s_unit_seat_definition, boarding_target_seat, 0x3e);
 CHECK_OFFSET(s_unit_seat_definition, camera_settings, 0x60);
 CHECK_OFFSET(s_unit_seat_definition, entry_message, 0x84);

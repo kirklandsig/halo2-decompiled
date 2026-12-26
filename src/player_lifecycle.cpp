@@ -119,7 +119,6 @@ enum
 	k_boot_requested = 0x200,
 	k_clear_boot_requested = 0xfdff,
 	k_can_request_boot = 0x400,
-	k_player_teleport_effect = 0x2000,
 	k_can_request_boot_high = k_can_request_boot >> 8,
 	k_vehicle_ban_high = 8,
 	k_teleport_effect_high = k_player_teleport_effect >> 8
@@ -143,7 +142,6 @@ enum
 	k_healing_flash_curve = 1,
 	k_player_shield_limit = 2,
 	k_object_hidden_flag = 1,
-	k_biped_checkpoint_blocked = 1,
 	k_unit_active_flag = 1,
 	_initial_profile = 0,
 	_respawn_profile = 1,
@@ -797,6 +795,9 @@ struct s_unit_vehicle_view
 	byte airborne_ticks;
 };
 
+CHECK_OFFSET(s_unit_vehicle_view, biped_flags, offsetof(s_biped_record, biped_flags_low));
+CHECK_OFFSET(s_unit_vehicle_view, airborne_ticks, offsetof(s_vehicle_record, airborne_ticks));
+
 struct s_vehicle_definition_view
 {
 	byte unknown000[0x1ec];
@@ -852,7 +853,8 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 		{
 			if (unit_object->object_kind == _object_kind_biped)
 			{
-				if (biped_is_airborne(player->unit_index) || (unit_object->biped_flags & k_biped_checkpoint_blocked))
+				// Block a checkpoint even during the delay before biped_is_airborne becomes true.
+				if (biped_is_airborne(player->unit_index) || (unit_object->biped_flags & k_biped_airborne_flag))
 				{
 					*unit_index = player->unit_index;
 					return true;

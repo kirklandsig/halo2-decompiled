@@ -16,8 +16,8 @@ bool __stdcall unit_action_advance_active_requests(long unit_index)
 	bool still_updating = false;
 	for (long type = 0; type < k_unit_request_count; type++)
 	{
-		dword mask = 1UL << (type & 31);
-		if (actions->active[type >> 5] & mask)
+		dword mask = 1UL << (type & k_unit_request_bit_mask);
+		if (actions->active[type >> k_unit_request_word_shift] & mask)
 		{
 			t_unit_request_update_proc update = g_unit_request_definition_table[type]->update;
 			if (update)
@@ -27,7 +27,7 @@ bool __stdcall unit_action_advance_active_requests(long unit_index)
 				else
 				{
 					// Keep the byte offset in a local across the update of the active word.
-					long byte_offset = (type >> 5) * sizeof(dword);
+					long byte_offset = (type >> k_unit_request_word_shift) * sizeof(dword);
 					*(dword *)(byte_offset + (byte *)actions->active) &= ~mask;
 				}
 			}

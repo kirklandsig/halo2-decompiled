@@ -776,7 +776,7 @@ struct s_tag_header
 struct s_damage_table;
 struct s_view_path_tag;
 struct s_player_control_settings;
-struct s_zoom_globals;
+struct s_unit_player_settings;
 struct s_unit_action_grenade_throw;
 struct s_campaign_path_table;
 struct s_campaign_level_table;
@@ -805,7 +805,7 @@ struct s_tag_header_globals
 	long render_globals_count;
 	byte *render_globals;
 	byte unknown110[0x134 - 0x110];
-	union { byte *player_information; s_zoom_globals *zoom_settings; s_unit_action_grenade_throw *grenade_throw_settings; };
+	union { byte *player_information; s_unit_player_settings *zoom_settings; s_unit_action_grenade_throw *grenade_throw_settings; };
 	byte unknown138[0x144 - 0x138];
 	byte *falling_damage;
 	byte unknown148[0x150 - 0x148];

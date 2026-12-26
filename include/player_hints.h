@@ -39,15 +39,15 @@ long __fastcall player_hint_get_progress(long player, long index);
    different main hand slot counts as a switch. Two seconds without another request reset the count. */
 void __fastcall player_hint_record_action(long player_index, s_player_action *source);
 
-/* Tells whether a unit sits in the driver's seat of a vehicle of the given type or, with any_nonzero, of
-   any type but 0. */
-bool __fastcall player_is_driving_vehicle_type(long object_index, long type, bool any_nonzero);
+/* Tells whether a unit sits in the driver's seat of a vehicle in the given hint group.
+   With any_nonzero, any nonzero group also qualifies. */
+bool __fastcall player_drives_vehicle_for_hint(long object_index, long type, bool any_nonzero);
 
 /* Skips players without a controller. For each remaining player, load hint progress from the profile or
-   clear it if no profile is available. Completed hints start in state 5 and the rest in state 0. */
+   clear it if no profile is available. Only incomplete hints can start again. */
 void __fastcall player_hint_state_load_profiles();
 
-/* Updates enabled hints except on campaign difficulties 2 and 3. */
+/* Updates enabled hints except on Heroic and Legendary in campaign. */
 void __fastcall player_hint_update(long player_index);
 
 /* Saves hint progress only if the same profile is still in the slot. */

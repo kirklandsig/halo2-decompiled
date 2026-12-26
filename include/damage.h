@@ -26,6 +26,9 @@ struct s_object_region_state
 };
 CHECK_SIZE(s_object_region_state, 8);
 
+// In the object vitality flags. The low-shield hint also checks this bit.
+enum { _damage_object_flag_shield_recharging_bit = 9 };
+
 // Event flags travel with the hit. An unscored kill also skips notification of the parent.
 enum
 {

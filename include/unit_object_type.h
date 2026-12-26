@@ -13,6 +13,8 @@
 enum
 {
 	k_unit_boost_button = 0x800,
+	k_unit_reload_button = 0x10000000,
+	k_unit_seat_search_limit = 0x40,
 	k_unit_placement_closed = 2,
 	_vehicle_flipping_bit = 6,
 	k_vehicle_flipping = 1 << _vehicle_flipping_bit,
@@ -264,8 +266,13 @@ bool __stdcall unit_pick_up_grenade(long unit_index, long grenade_index);
    on the ground or in the air. Returns the first such unit through unit_index_out. */
 bool __stdcall units_find_attacking_or_dying(long *unit_index_out);
 
-/* The slot of the next weapon the unit may use, up or down from the given one, except the one in its
-   second hand. */
+enum
+{
+	_select_most_recent_weapon = 0
+};
+
+// Skip the offhand weapon. A weapon that cannot be stowed takes priority.
+// Otherwise use the direction to cycle slots or pick the last weapon readied.
 short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, short slot, short direction);
 
 /* Clears references to the removed object in the crew, inventory, replicated seat and action data. If the

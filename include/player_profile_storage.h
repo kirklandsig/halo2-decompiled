@@ -19,6 +19,8 @@ struct s_player_profile_appearance
 };
 CHECK_SIZE(s_player_profile_appearance, 0x10);
 
+enum { k_hint_progress_word_count = 8 };
+
 /* A player profile (0x1e0 bytes). */
 struct s_player_profile
 {
@@ -47,7 +49,8 @@ struct s_player_profile
 			byte look_sensitivity;           /* 3 by default */
 			byte unknown103[0x118 - 0x103];
 			union { s_player_profile_appearance appearance; dword appearance_words[4]; };
-			byte unknown128[0x150 - 0x128];
+			dword hint_progress[k_hint_progress_word_count];
+			byte unknown148[0x150 - 0x148];
 			bool appear_offline;
 			byte subtitles;           /* 0 to 2; a larger value read from a file becomes 0 */
 			byte unknown152[0x1e0 - 0x152];
@@ -58,6 +61,7 @@ CHECK_OFFSET(s_player_profile, name, 0x8);
 CHECK_OFFSET(s_player_profile, keys, 0xec);
 CHECK_OFFSET(s_player_profile, type_flags, 0xfc);
 CHECK_OFFSET(s_player_profile, appearance, 0x118);
+CHECK_OFFSET(s_player_profile, hint_progress, 0x128);
 CHECK_OFFSET(s_player_profile, subtitles, 0x151);
 CHECK_SIZE(s_player_profile, 0x1e0);
 

@@ -8,7 +8,6 @@
 #include <string.h>
 #include "player_hint_state.h"
 #include "player_hints.h"
-#include "layout_checks.h"
 
 s_player_hint_globals *g_player_hint_globals;
 
@@ -27,7 +26,7 @@ void player_hint_state_initialize_for_new_map(void)
 
 	memset(state, 0, sizeof(*state));
 	state->hints_enabled = 1;
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < k_local_player_limit; i++)
 	{
 		state->signed_in_players[i].current_hint_index = NONE;
 		state->signed_in_players[i].profile_index = NONE;

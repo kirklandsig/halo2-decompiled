@@ -6,83 +6,53 @@
 #include "globals.h"
 #include "unit_view_scaling.h"
 #include "weapons.h"
+#include "unit_record.h"
+#include "weapon_definition.h"
 
-/* the unit fields that this file reads; for a weapon only the definition is used */
-struct s_zoom_unit
-{
-	long definition_index;
-	byte unknown04[0x212 - 4];
-	char current_weapon_index;
-	byte unknown213[0x218 - 0x213];
-	long weapon_indices[4];
-};
-
-struct s_zoom_object_header
-{
-	byte unknown00[8];
-	s_zoom_unit *object;
-};
-
-/* the zoom flags of a weapon's tag; bit 0 forbids zooming with the levels of the globals */
-struct s_zoom_weapon_definition
-{
-	byte unknown00[0x12e];
-	byte zoom_flags;
-};
-
-/* the zoom levels for units whose weapon has none, in the block that the globals tag holds at +0x134 */
-struct s_zoom_globals
-{
-	byte unknown00[0xb8];
-	long zoom_level_count;
-	real magnification_minimum;
-	real magnification_maximum;
-};
-
-#define ZOOM_UNIT(index) (((s_zoom_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-// Returns the magnification of a zoom level (field_240, NONE for no zoom). It comes from the current weapon
-// if that can zoom now; else from the globals, whose levels are spaced evenly from the least to the greatest
-// magnification; a single level has the greatest. It is 1 without zoom or when the weapon forbids it.
+// Use the weapon's sight when available. Some weapons also block the unit's own zoom.
+// The unit spaces levels evenly in magnification. A single level uses the maximum.
 // @retail 0xc8880
-real unit_zoom_level_scale(long unit_index, short field_240)
+real unit_zoom_level_scale(long unit_index, short zoom_level)
 {
-	s_zoom_unit *unit = ZOOM_UNIT(unit_index);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	real fraction = 1.0f;
 	real result = fraction;
 	short equipped_slot_index = unit->current_weapon_index;
 
 	if (equipped_slot_index != NONE)
 	{
-		long weapon_index = unit->weapon_indices[equipped_slot_index];
+		long weapon_index = unit->weapon_object_indices[equipped_slot_index];
 
 		if (weapon_index != NONE)
 		{
 			if (weapon_can_zoom(weapon_index))
 			{
-				result = weapon_zoom_level_to_scale(weapon_index, field_240);
+				result = weapon_zoom_level_to_scale(weapon_index, zoom_level);
 				goto done;
 			}
 
-			bool unzoomed = (((s_zoom_weapon_definition *)g_tag_instances[ZOOM_UNIT(weapon_index)->definition_index & 0xffff].data)->zoom_flags & 1) != 0;
+			bool blocks_unit_zoom = (((s_weapon_definition *)g_tag_instances[
+				OBJECT_DATUM_AT(weapon_index)->definition_index & 0xffff].bytes)->flag_bytes[k_weapon_blocks_unit_zoom_byte] &
+				k_weapon_blocks_unit_zoom_byte_mask) != 0;
 			/* Written this way to match the original's code. */
-			bool const *unzoomed_reference = &unzoomed;
+			bool const *block_reference = &blocks_unit_zoom;
 
-			if (unzoomed)
+			if (blocks_unit_zoom)
 			{
 				goto done;
 			}
 		}
 	}
 
-	s_zoom_globals *globals = g_globals_tag->zoom_settings;
-	if (field_240 != NONE)
+	s_unit_player_settings *settings = g_globals_tag->zoom_settings;
+	if (zoom_level != NONE)
 	{
-		if (globals->zoom_level_count != 1)
+		if (settings->zoom_level_count != 1)
 		{
-			fraction = (real)field_240 / (real)(globals->zoom_level_count - 1);
+			fraction = (real)zoom_level / (real)(settings->zoom_level_count - 1);
 		}
-		result = (globals->magnification_maximum - globals->magnification_minimum) * fraction + globals->magnification_minimum;
+		result = (settings->magnification_maximum - settings->magnification_minimum) * fraction +
+			settings->magnification_minimum;
 	}
 done:
 	return result;

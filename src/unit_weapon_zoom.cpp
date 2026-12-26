@@ -7,69 +7,23 @@
 #include "globals.h"
 #include "unit_weapon_views.h"
 #include "unit_weapon_zoom.h"
-#include "object_queries.h"
+#include "unit_record.h"
+#include "weapon_definition.h"
+#include "unit_view_scaling.h"
+#include "player_datum.h"
+#include "player_control_gamepad_input.h"
 #include "weapons.h"
 #include "sound_play_requests.h"
 #include "player_lifecycle.h"
-
-/* A zoom level of NONE means the unit is not zoomed in. */
-struct s_zoom_unit
-{
-	byte unknown000[0x13c];
-	long player_index;
-	byte unknown140[0x212 - 0x140];
-	char current_weapon_index;
-	byte unknown213[0x218 - 0x213];
-	long weapon_indices[4];
-	byte unknown228[0x240 - 0x228];
-	char current_zoom_level;
-	char desired_zoom_level;
-	byte unknown242[0x26c - 0x242];
-	real zoom_transition;
-};
-
-struct s_zoom_object_header
-{
-	byte unknown00[8];
-	s_zoom_unit *unit;
-};
-
-struct s_zoom_weapon_definition
-{
-	byte unknown000[0x278];
-	long zoom_out_sound_index;
-};
-
-/* Player records are 0x21c bytes apart. A player without a local user has user_index set to NONE. */
-struct s_zoom_player
-{
-	byte unknown00[0x28];
-	short user_index;
-};
-
-/* The globals tag supplies the sound when the current weapon cannot zoom. */
-struct s_zoom_sounds
-{
-	byte unknown00[0xd0];
-	long zoom_out_sound_index;
-};
-
-struct s_zoom_globals
-{
-	byte unknown000[0x134];
-	s_zoom_sounds *sounds;
-};
-
-#define ZOOM_UNIT_GET(index) (((s_zoom_object_header *)g_object_headers->data)[(index) & 0xffff].unit)
 
 static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 {
 	if (weapon_index == NONE)
 		return NONE;
 
-	s_zoom_unit *weapon = ZOOM_UNIT_GET(weapon_index);
+	s_object_common_datum *weapon = OBJECT_DATUM_AT(weapon_index);
 
-	return ((s_zoom_weapon_definition *)g_tag_instances[((s_object_common_datum *)weapon)->definition_index & 0xffff].bytes)->zoom_out_sound_index;
+	return ((s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes)->zoom_out_sound;
 }
 
 // With keep_weapon_zoom set, zoom stays in effect only if the current weapon can zoom now.
@@ -78,23 +32,26 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 // @retail 0xc86e0
 void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 {
-	s_zoom_unit *unit = ZOOM_UNIT_GET(unit_index);
+	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long user_index;
+
 	if (unit_get_player_index(unit_index) == NONE)
 		user_index = NONE;
 	else
-		user_index = ((s_zoom_player *)(g_player_records->data + (unit_get_player_index(unit_index) & 0xffff) * 0x21c))->user_index;
+		user_index = ((s_player_datum *)(g_player_records->data +
+			(unit_get_player_index(unit_index) & 0xffff) * (long)sizeof(s_player_datum)))->user_index;
+
 	// The unit is looked up twice to match the original's code.
 	s_record_pool *objects = g_object_headers;
 	s_record_pool *&pool = objects;
-	s_unit_weapon_view *weapon_unit = (s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & 0xffff].object;
+	s_unit_weapon_view *weapon_unit =
+		(s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & 0xffff].object;
 	short slot_index = weapon_unit->current_weapon_index;
 	long weapon_index = unit_weapon_in_slot(weapon_unit, slot_index);
-	// weapon_zoomed tests whether zoom is available. A busy magazine prevents it.
-	bool weapon_zoomed = weapon_index == NONE ? false : weapon_can_zoom(weapon_index);
+	bool weapon_can_zoom_now = weapon_index == NONE ? false : weapon_can_zoom(weapon_index);
 	bool was_zoomed = false;
 
-	if (!keep_weapon_zoom || !weapon_zoomed)
+	if (!keep_weapon_zoom || !weapon_can_zoom_now)
 	{
 		was_zoomed = unit->current_zoom_level != NONE;
 		unit->current_zoom_level = NONE;
@@ -102,20 +59,22 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		unit->zoom_transition = 0.0f;
 		if (user_index != NONE)
 		{
-			s_player_control_view *entry = &g_player_control_globals->entries[user_index];
+			s_player_control_action_state *controls =
+				(s_player_control_action_state *)&g_player_control_globals->entries[user_index];
 
-			entry->index = NONE;
-			entry->flag = false;
+			controls->desired_zoom_level = NONE;
+			controls->is_zoom_held = false;
 		}
 	}
+
 	if (user_index != NONE && was_zoomed)
 	{
 		long sound_index;
 
-		if (weapon_zoomed && !keep_weapon_zoom)
+		if (weapon_can_zoom_now && !keep_weapon_zoom)
 			sound_index = weapon_get_zoom_out_sound(weapon_index);
 		else
-			sound_index = ((s_zoom_globals *)g_globals_tag)->sounds->zoom_out_sound_index;
+			sound_index = g_globals_tag->zoom_settings->zoom_out_sound;
 		if (sound_index != NONE)
 			sound_play_nonspatial(1.0f, sound_index);
 	}
