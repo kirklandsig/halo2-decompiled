@@ -231,7 +231,7 @@ void window_manager_online_menu_open(long user_index)
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
 	if (event->type == _widget_event_button && event->param == _gamepad_button_y && online_is_logged_on() &&
-		TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
+		TEST_FIELD_BIT(g_player_slots[event->controller_index].live) &&
 		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(_window_channel_online_menu) &&
 			!window_manager_channel_in_use(_window_channel_keyboard) &&
 		!window_manager_channel_in_use(_window_channel_priority_dialog) &&
@@ -309,7 +309,7 @@ void window_manager_send_pending_join(void)
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
-	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].is_live_user) &&
+	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].live) &&
 		!player_slot_is_guest(user_index) &&
 		!window_manager_channel_in_use(_window_channel_online_menu) &&
 			!window_manager_channel_in_use(_window_channel_keyboard) &&

@@ -62,23 +62,24 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 	return player;
 }
 
-/* The common part of both impact events. The first scale comes from the angle of impact or
+/* The sender builds s_projectile_impact_payload in two parts with separate constructors.
+   The common part uses a point and a signed material index. The first scale comes from the angle of impact or
    damage, the second from the target's remaining vitality. Both are clamped to 0 to 1. */
 struct s_collision_event_data
 {
 	long definition_index;
-	real first_effect_scale;
-	real second_effect_scale;
+	real first_scale;
+	real second_scale;
 	vector3f direction;
-	point3f point;
+	point3f position;
 	vector3f normal;
-	short material;
+	short material_index;
 	short unknown32;
 
 	s_collision_event_data()
 	{
-		memset(&first_effect_scale, 0,
-			offsetof(s_collision_event_data, material) - offsetof(s_collision_event_data, first_effect_scale));
+		memset(&first_scale, 0,
+			offsetof(s_collision_event_data, material_index) - offsetof(s_collision_event_data, first_scale));
 	}
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
@@ -247,11 +248,11 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				packet.target_index = target_index;
 				impact.definition_index = projectile->definition_index;
 				impact.direction = *direction;
-				impact.first_effect_scale = first_effect_scale;
-				impact.second_effect_scale = second_effect_scale;
+				impact.first_scale = first_effect_scale;
+				impact.second_scale = second_effect_scale;
 				impact.normal = collision->plane.n;
-				impact.point = collision->point;
-				impact.material = collision->material_type;
+				impact.position = collision->point;
+				impact.material_index = collision->material_type;
 				impact.node_index = collision->node_index;
 				impact.has_stopped = has_stopped;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact,
@@ -267,12 +268,12 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				} packet;
 				s_collision_event_data &impact = packet.impact;
 				impact.definition_index = projectile->definition_index;
-				impact.first_effect_scale = first_effect_scale;
-				impact.second_effect_scale = second_effect_scale;
+				impact.first_scale = first_effect_scale;
+				impact.second_scale = second_effect_scale;
 				impact.direction = *direction;
 				impact.normal = collision->plane.n;
-				impact.point = collision->point;
-				impact.material = collision->material_type;
+				impact.position = collision->point;
+				impact.material_index = collision->material_type;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_impact,
 					0, 0, sizeof(impact), &impact,
 					g_network_configuration.simulation_event_settings[_simulation_event_projectile_impact].send_timeout);

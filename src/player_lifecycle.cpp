@@ -464,7 +464,6 @@ enum
 
 enum
 {
-	k_reload_button = 1 << 28,
 	k_grenade_button = 1 << _input_throw_grenade_bit,
 	k_fire_button = 1 << _input_fire_bit,
 	k_equipment_button = 1 << _input_equipment_bit,
@@ -473,7 +472,7 @@ enum
 	k_lean_right_button = 1 << _input_lean_right_bit,
 	k_drop_unstowable_weapon_buttons = (1 << _input_primary_fire_held_bit) | k_grenade_button,
 	k_latched_buttons = (1 << _input_light_bit) | k_equipment_button | k_melee_button | k_fire_button |
-		(1 << _input_light_20_bit) | (1 << _input_light_25_bit) | k_grenade_button | k_reload_button,
+		(1 << _input_light_20_bit) | (1 << _input_light_25_bit) | k_grenade_button | k_unit_reload_button,
 	_melee_normal = 1,
 	_melee_lunge = 2
 };
@@ -1770,7 +1769,7 @@ void game_engine_on_player_handicap_changed(short old_value, short new_value, lo
 
 // Keeps the original settings and checks the new team before replacing the active settings. The name comparison has
 // no effect on the result and stays to match the original's code. Both team calls receive the verified team, but only
-// the first sees the old team in the player record. The unused name comparison must stay.
+// the first sees the old team in the player record.
 static __forceinline void player_configuration_apply(long player_index, dword const *configuration)
 {
 	s_player_datum *player = player_get(player_index);
@@ -2086,7 +2085,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		(unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) != NONE ||
 		 unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index) != NONE))
 	{
-		action->buttons |= (long)k_reload_button;
+		action->buttons |= (long)k_unit_reload_button;
 		simulation_event_send_weapon_reload(unit_index);
 		action->flags &= ~(long)k_use_pressed;
 	}
@@ -2819,7 +2818,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		s_object_common_datum *root_object = (s_object_common_datum *)object_get_unchecked(root);
 		// A direct cluster field store removes a later reload of the player pool.
 		if (root_object->location.cluster_index != NONE)
-			*(short *)((byte *)player + 0x2a) = root_object->location.cluster_index;
+			*(short *)((byte *)player + (long)offsetof(s_player_datum, cluster_index)) = root_object->location.cluster_index;
 	}
 
 	// Only a submitted and valid action can control a unit or answer a prompt.

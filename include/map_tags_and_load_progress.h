@@ -38,7 +38,11 @@ struct s_tag_iterator
 	long unknown04;
 	long datum_index;
 	long next_index;
-	long group_tag;
+	union
+	{
+		long group_tag;
+		dword unsigned_group_tag;
+	};
 };
 CHECK_SIZE(s_tag_iterator, 0x14);
 

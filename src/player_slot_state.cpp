@@ -345,8 +345,8 @@ void player_slot_remember_gamertag(long index, char const *name)
 		player_slot_get_profile(index, &profile, &profile_index);
 		if (profile_index != NONE)
 		{
-			strncpy(profile.short_name, name, (long)sizeof(profile.short_name));
-			profile.short_name[(long)sizeof(profile.short_name) - 1] = 0;
+			strncpy(profile.gamertag, name, (long)sizeof(profile.gamertag));
+			profile.gamertag[(long)sizeof(profile.gamertag) - 1] = 0;
 			player_slot_change_profile(index, &profile, profile_index);
 		}
 	}
@@ -737,6 +737,7 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	else
 		select_account = false;
 	slot = player_slot_profile_get(controller);
+	// As in the original, a failed read leaves the name passed to preferences uninitialized.
 	player_profile_load(profile_index, &settings);
 	slot->initialize(controller);
 	slot->set_profile_index(profile_index);

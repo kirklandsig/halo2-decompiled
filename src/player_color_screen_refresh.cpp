@@ -5,7 +5,6 @@
 #include "base_definitions.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
-#include "player_color_screen.h"
 #include "window_channels.h"
 #include "settings_and_options_screens.h"
 #include "player_team_colors.h"

@@ -10,12 +10,6 @@
 // All three emblem lookups use the foreground limit, including the shorter background table.
 enum { k_last_emblem_index = k_player_emblem_foreground_count - 1 };
 
-/* Player colors run from 0 to 17, with NONE for no color. */
-struct s_player_color
-{
-	char index;
-};
-
 // @retail 0x14986f
 long player_color_get_string_id(s_player_color color)
 {

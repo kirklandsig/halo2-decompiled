@@ -5,6 +5,7 @@
    clock. */
 
 #include "saved_game_variant_types.h"
+#include "game_time_conversion.h"
 #include "base_definitions.h"
 #include "player_update_fields.h"
 #include "player_datum.h"
@@ -14,6 +15,7 @@
 #include "game_engine_interface.h"
 #include <string.h>
 #include "game_engine_scoreboard.h"
+#include "player_spawn_influences.h"
 #include "render_device.h"
 #include "ctf_assault.h"
 #include "localized_string_tables.h"
@@ -57,7 +59,6 @@ enum
 	k_session_simulation_synchronous = 1,
 	k_session_simulation_distributed = 2,
 	k_bomb_objective = 1,
-	k_seconds_per_minute = 60,
 	k_last_single_digit = 9,
 	k_no_marker_activity = 0,
 	k_marker_activity_changed = 4,
@@ -705,38 +706,24 @@ void game_engine_boot_player(long player_index)
 	}
 }
 
-/* a kill plane of the scenario: what falls below its height is lost */
-struct s_scenario_kill_plane_height
-{
-	byte unknown00[8];
-	real height;
-};
-
-struct s_scenario_kill_planes_view
-{
-	byte unknown000[0x318];
-	long kill_plane_count;
-	s_scenario_kill_plane_height *kill_planes;
-};
-
 /* Tests the item's carried position against the first kill plane. A zero height disables the test.
    The item index check rejects zero, not NONE. */
 // @retail 0x162b90
 bool item_is_below_kill_plane(long item_index)
 {
 	bool result = false;
-	s_scenario_kill_planes_view *scenario = (s_scenario_kill_planes_view *)g_scenario;
+	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 
-	if (scenario->kill_plane_count > 0)
+	if (scenario->count > 0)
 	{
-		s_scenario_kill_plane_height *kill_plane = scenario->kill_planes;
+		s_spawn_influence_settings *kill_plane = scenario->settings;
 
-		if (kill_plane->height != 0.0f && item_index)
+		if (kill_plane->kill_plane_height != 0.0f && item_index)
 		{
 			point3f position;
 
 			item_get_carried_position(item_index, &position);
-			if (kill_plane->height > position.z)
+			if (kill_plane->kill_plane_height > position.z)
 			{
 				result = true;
 			}
@@ -1032,12 +1019,6 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		}
 	}
 }
-
-struct s_event_name_buffer
-{
-	word text[k_engine_text_capacity];
-	void game_engine_event_team_name(long team);
-};
 
 /* a player's row; selected marks the player whose view the scoreboard is drawn in */
 struct s_scoreboard_player_entry

@@ -104,7 +104,7 @@ void __stdcall simulation_event_send_melee_start(long unit_index, long target_in
 void __stdcall simulation_event_send_grenade_start(long unit_index);
 
 /* For a replicated projectile, the host sends its world position and facing. Flags select a
-   detonation (1), attached detonation (2), material effects (4) and detonation sound (8).
+   single detonation (1), combined detonation (2), material effects (4) and detonation sound (8).
    Only k_material_effect_flag requires and sends both material and surface_normal. */
 void __stdcall simulation_event_send_projectile_effect(
 	long projectile_index, short *material, vector3f const *surface_normal, dword flags);

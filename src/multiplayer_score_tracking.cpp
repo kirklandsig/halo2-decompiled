@@ -84,8 +84,6 @@ enum
 	_category_betrayals = 2,
 	_category_suicides = 3,
 	_category_headshots = 6,
-	_versus_kills = 0,
-	_versus_deaths = 1,
 	k_damage_modifier_mask = 0xc0,
 	k_headshot_modifier = 0x40,
 	k_assist_capacity = k_unit_damage_source_count + 1

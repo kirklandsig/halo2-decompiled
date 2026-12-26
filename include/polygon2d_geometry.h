@@ -8,7 +8,7 @@
 
 union point3f;
 struct point2f;
-struct plane2f;
+struct plane2f;  /* vector_magnitudes.h */
 
 /* Writes the convex hull of the first 48 points in the xy plane. Returns the number of corners,
    or zero if fewer than three form a hull. */
@@ -28,7 +28,7 @@ bool __fastcall polygon2d_is_point_inside(
    limit is 512 vertices. Overflow restores the input and returns NONE. Otherwise the result is zero
    if no vertex is beyond epsilon on the retained side. If none is beyond epsilon on the discarded
    side, the original polygon is restored. A split leaving fewer than three vertices gives zero.
-   Allow room for the original points. Optional point_mask has 32 bits, one per vertex.
+   The output must hold the original points. Only 32 vertices fit in point_mask.
    It carries old bits forward and marks new intersections.
    Optional clipped records a crossing even if the intersection merges with a neighbor within epsilon.
    Restoring the original vertices does not restore the mask. */

@@ -13,15 +13,18 @@ struct s_player_clan_roster_entry
 	byte data[k_clan_roster_entry_size];
 };
 
-/* The menus read the ID and rank of the packed s_online_player in friends_and_clan_lists.cpp.
-   Four-byte alignment rounds this view up to 0x94 bytes. Only the roster entry itself is copied. */
+/* The menus read the ID and rank of the packed s_online_player in friends_and_clan_lists.cpp, which fits
+   the same fields in the 0x92 bytes copied from the service. Four-byte alignment rounds this view up
+   to 0x94 bytes. */
 #pragma pack(push, 4)
 struct s_clan_membership
 {
 	unsigned __int64 member_id; /* Online user ID, zero when the entry is empty. */
 	byte user_flags_and_gamertag[0x1c - 0x8];
 	long rank; /* an e_clan_rank */
-	byte unknown20[0x94 - 0x20];
+	byte unknown20[0x86 - 0x20];
+	byte service_flags[sizeof(dword)];  /* Unaligned. Bits 0 and 2 mark incoming and outgoing clan invites. */
+	byte unknown8a[0x92 - 0x8a];
 };
 #pragma pack(pop)
 

@@ -138,7 +138,7 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {
 	bool result = false;
 	long count = g_online_mutelist_globals.user_counts[controller_index];
-	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].is_live_user))
+	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].live))
 	{
 		for (long i = 0; i < count; i++)
 		{

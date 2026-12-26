@@ -161,7 +161,6 @@ enum
 enum
 {
 	_body_depleted_bit = 2,
-	_projectile_seat_grenade_bit = 10,
 	k_grenade_creation_tick = 2,
 	_cover_from_pose = 0,
 	_cover_variant_1 = 1,

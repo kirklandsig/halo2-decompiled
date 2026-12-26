@@ -227,7 +227,6 @@ enum { k_decal_clip_vertex_limit = 12 };
 point2f g_decal_clip_polygons[2][k_decal_clip_vertex_limit];
 
 struct s_bsp3d;
-struct plane2f { vector2f n; real d; };
 
 /* How many faces a decal can reach */
 enum { k_decal_face_limit = 1024 };

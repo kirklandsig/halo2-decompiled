@@ -5,6 +5,7 @@
    emitters and an emitter has particles. A particle can have systems of its own, the child systems. */
 
 #include "tag_groups.h"
+#include "game_time_conversion.h"
 #include "shader_pass_records.h"
 #include "cluster_mask_storage.h"
 #include "render_view_storage.h"
@@ -66,7 +67,6 @@ enum
 	k_particle_emitter_limit = 0x100,
 	k_particle_location_limit = 0x100,
 	k_particle_initial_exhaustion_time = -1000,
-	k_seconds_per_minute = 60,
 	k_shader_constant_components = 4,
 	k_particle_first_pass = 0,
 	k_particle_first_material_variant = 0

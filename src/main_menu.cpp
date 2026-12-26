@@ -435,7 +435,7 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 
 /* Called when the sign-out dialog finishes. The players who are left get the main menu, not the Xbox Live menu. */
 // @retail 0x230c7d
-void __stdcall main_menu_screen_sign_out_done(long player, bool signed_in)
+void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immediately)
 {
 	window_manager_open_initial_screen(_menu_open_reason_back_to_main_menu);
 }
@@ -517,7 +517,8 @@ bool c_main_menu_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.show_dialog(main_menu_screen_sign_out_done, _dialog_sign_out);
+			((s_player_slot_sign_in_view *)g_player_slots)[controller_index].sign_in_profile.show_dialog(
+				main_menu_screen_sign_out_done, _dialog_sign_out);
 			return true;
 		}
 	}

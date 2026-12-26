@@ -112,9 +112,9 @@ void player_hint_prioritize_toggle_button(void)
 inline s_player_hint_definition *player_hint_definition_at(long index)
 {
 	s_player_hint_definition *result = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
-	if (table && index >= 0 && index < table->count)
-		result = &table->entries[index];
+	s_hud_globals_definition *table = g_hud_tag_settings;
+	if (table && index >= 0 && index < table->hint_count)
+		result = &table->hints[index];
 	return result;
 }
 
@@ -124,12 +124,12 @@ long player_hint_get_string_id(long index)
 {
 	long result = 0;
 	s_player_hint_definition *entry = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
-	if (table && index >= 0 && index < table->count)
+	s_hud_globals_definition *table = g_hud_tag_settings;
+	if (table && index >= 0 && index < table->hint_count)
 	{
 		/* The table is read a second time; written this way to match the original's code. */
-		s_player_hint_table *entry_table = (s_player_hint_table *)g_hud_tag_settings;
-		entry = &entry_table->entries[index];
+		s_hud_globals_definition *entry_table = g_hud_tag_settings;
+		entry = &entry_table->hints[index];
 	}
 	if (entry)
 		result = entry->string_id;
@@ -141,12 +141,12 @@ long player_hint_get_string_id(long index)
 s_player_hint_definition *player_hint_get_definition(long index)
 {
 	s_player_hint_definition *result = NULL;
-	s_player_hint_table *table = (s_player_hint_table *)g_hud_tag_settings;
-	if (table && index >= 0 && index < table->count)
+	s_hud_globals_definition *table = g_hud_tag_settings;
+	if (table && index >= 0 && index < table->hint_count)
 	{
 		/* The table is read a second time; written this way to match the original's code. */
-		s_player_hint_table *entry_table = (s_player_hint_table *)g_hud_tag_settings;
-		result = &entry_table->entries[index];
+		s_hud_globals_definition *entry_table = g_hud_tag_settings;
+		result = &entry_table->hints[index];
 	}
 	return result;
 }
@@ -229,8 +229,8 @@ long player_hint_get_progress(long local_index, long hint_index)
 	return result;
 }
 
-// Count use-button releases until the interaction kind or target object changes;
-// changes to target_value alone (another seat of the same kind or different weapon flags) leave the count intact.
+// Only a new interaction kind or target object resets the release count and updates target_value.
+// As in the original, a change of hand on the same weapon can leave the previous pickup flags in use.
 // @retail 0x1e8ce0
 void player_hint_track_interaction(s_hint_interaction_state *state, s_player_action *source)
 {
@@ -584,8 +584,8 @@ void player_hint_update(long player_index)
 			}
 		}
 
-		/* Check these goals even during a pause. A hint that just earned credit and cleared
-		   current_hint_index can be checked again here. Only the kill tests consume their events. */
+		/* Clearing current_hint_index lets this pass recheck an incomplete hint even during a pause.
+		   As in the original, reload and team chat can count twice in one tick. Kill tests consume their events. */
 		for (long i = 0; i < k_player_hint_count; ++i)
 		{
 			if (i != state->current_hint_index)

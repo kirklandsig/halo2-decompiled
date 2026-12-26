@@ -7,6 +7,7 @@
 #include "location_queries.h"
 #include "player_slot_state.h"
 #include "object_kinds.h"
+#include "game_time_conversion.h"
 #include "object_datum.h"
 #include "scenario_named_objects.h"
 #include "object_tag_definitions.h"
@@ -174,7 +175,6 @@ enum
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
-	k_seconds_per_minute = 60,
 	k_last_timer_corner = 4,
 	k_animation_end_margin_ticks = 2,
 	k_breakable_surface_state_size = 0x4201,

@@ -14,7 +14,6 @@
 #include "screen_widgets.h"
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
-#include "player_color_screen.h"
 #include "ui_widget_base.h"
 #include "window_channels.h"
 #include "saved_preferences.h"
@@ -66,6 +65,7 @@
 #include "screen_text_entry.h"
 #include "variant_selection_screens.h"
 #include "player_appearance_names.h"
+#include "player_team_colors.h"
 #include "player_model_names.h"
 #include "render_lights_shadows_sky.h"
 #include "party_and_match_sessions.h"
@@ -161,26 +161,20 @@ void bit_vector_fill_ones(long count, dword *bits)
 	memset(bits, 0xff, ((count + 31) >> 5) * (long)sizeof(dword));
 }
 
-enum
-{
-	k_emblem_foreground_count = 64,
-	k_emblem_background_count = 32
-};
-
 // Sets the bits of the images that can be chosen for one part of the emblem: all of them.
 // @retail 0x2cb200
 void player_emblem_get_available_mask(dword *bits, long part)
 {
 	long count;
 
-	memset(bits, 0, k_emblem_foreground_count / 8);
+	memset(bits, 0, k_player_emblem_foreground_count / 8);
 	switch (part)
 	{
 	case _emblem_foreground:
-		count = k_emblem_foreground_count;
+		count = k_player_emblem_foreground_count;
 		break;
 	case _emblem_background:
-		count = k_emblem_background_count;
+		count = k_player_emblem_background_count;
 		break;
 	default:
 		__assume(0);
@@ -1743,7 +1737,7 @@ screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags,
 	void *list) :
 	c_screen_with_menu(screen_id, channel, window_slot, user_flags, list),
-	changed(true)
+	restore_on_back(true)
 {
 	memcpy(settings, &g_window_manager.profile_edit.settings, sizeof(settings));
 }
@@ -1757,7 +1751,7 @@ bool c_profile_setting_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			if (changed)
+			if (restore_on_back)
 				memcpy(&g_window_manager.profile_edit.settings, settings,
 					sizeof(g_window_manager.profile_edit.settings));
 			break;
@@ -1946,7 +1940,6 @@ enum e_player_color_slot
 	_player_color_third,
 	_player_color_fourth
 };
-enum { k_player_color_choice_count = 18 };
 
 // Returns the load procedure of the screen for one of the four player colors, or null.
 // @retail 0x2c89db
@@ -2035,7 +2028,7 @@ void c_player_color_screen::on_loaded()
 {
 	char color = (char)g_window_manager.profile_edit.settings.colors[_player_color_first];
 
-	if (color >= NONE && color < k_player_color_choice_count)
+	if (color >= NONE && color < k_player_palette_count)
 	{
 		list.select_item((char)g_window_manager.profile_edit.settings.colors[index]);
 	}
@@ -3073,9 +3066,9 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 	handler(this, (list_item_method)&c_choose_emblem_list::handle_item),
 	mode(mode)
 {
-	dword available[k_emblem_foreground_count / 32];
+	dword available[k_player_emblem_foreground_count / 32];
 
-	data = user_interface_data_new("choose emblem list", k_emblem_foreground_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose emblem list", k_player_emblem_foreground_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	player_emblem_get_available_mask(available, this->mode);
 	for (long i = 0; i < data->maximum_count; i++)
@@ -3182,6 +3175,7 @@ void c_custom_game_maps_list::select_last_map()
 void c_custom_game_maps_list::initialize()
 {
 	((c_widget *)this)->c_widget::initialize();
+	// Both paths try the last map here. The screen sets follows_variant_choice later in on_loaded.
 	if (!follows_variant_choice)
 	{
 		select_last_map();
@@ -3338,7 +3332,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 	handler(this, (list_item_method)&c_choose_player_color_list::handle_item)
 {
 	color_slot_index = _player_color_first;
-	data = user_interface_data_new("choose player color list", k_player_color_choice_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose player color list", k_player_palette_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3353,7 +3347,7 @@ void c_choose_player_color_list::handle_item(s_controller_reference **controller
 	short chosen_color = *(short *)item;
 	long color = 0;
 
-	if (chosen_color >= NONE && chosen_color < k_player_color_choice_count)
+	if (chosen_color >= NONE && chosen_color < k_player_palette_count)
 	{
 		color = chosen_color;
 	}
@@ -3752,6 +3746,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			{
 				g_window_manager.edited_variant_file_index = file_index;
 				memcpy(&g_window_manager.edited_variant, &variant, sizeof(g_window_manager.edited_variant));
+				// As in the original, a changed name is checked with save_type still set to NONE.
 				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_new_variant_name,
 					g_window_manager.edited_variant.name, k_variant_name_capacity);
 			}
@@ -3962,12 +3957,6 @@ void c_clan_member_privileges_list::handle_item(s_controller_reference **control
 		}
 	}
 }
-
-/* a player color, passed by value */
-struct s_player_color
-{
-	char index;
-};
 
 /* shows the color's name */
 // @retail 0x2cb2d5

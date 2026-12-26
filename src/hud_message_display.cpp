@@ -4,6 +4,7 @@
    widget events to registered delegates. */
 
 #include "hud_status.h"
+#include "game_time_conversion.h"
 #include "hud_widgets.h"
 #include <limits.h>
 #include <math.h>
@@ -109,7 +110,6 @@ enum
 
 enum
 {
-	k_seconds_per_minute = 60,
 	k_last_timer_corner = 4,
 	k_hud_has_alternate_tutorial_color_flag = 1, /* s_hud_globals_definition::tutorial_color_flags */
 	k_prompt_quiet_fraction = 4 /* a quarter of a second */

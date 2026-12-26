@@ -51,8 +51,6 @@ enum
 	k_object_pending_deletion_flag = 0x10,
 	k_placed_during_game = 2,
 	k_motion_at_rest_flag = 1,
-	k_projectile_tracer_bit = 1,
-	k_projectile_speed_override_bit = 8,
 	k_firing_player_count = 16,
 	k_device_fraction_bits = 14,
 	k_device_fraction_maximum = 16383,
@@ -1587,7 +1585,7 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 		if (fields->projectile.has_speed_override)
 		{
 			object = *(byte **)(g_object_headers->data + offset + offsetof(s_object_header, object));
-			dword_flag_set(&((s_projectile *)object)->projectile.flags, k_projectile_speed_override_bit, true);
+			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_speed_override_bit, true);
 		}
 		// Resolve the target entity locally. projectile_get_target_point uses the marker index
 		// to select a target on its model, or the body marker for NONE.
@@ -1608,7 +1606,7 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 		if (!fields->projectile.is_tracer)
 		{
 			object = *(byte **)(g_object_headers->data + offset + offsetof(s_object_header, object));
-			dword_flag_set(&((s_projectile *)object)->projectile.flags, k_projectile_tracer_bit, false);
+			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_tracer_bit, false);
 		}
 	}
 	return projectile_index;

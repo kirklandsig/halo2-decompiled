@@ -3049,6 +3049,7 @@ void game_engine_on_player_team_changed(long player_index, short new_team)
 		if (g_game_time_globals->game_time > k_silent_team_change_through_tick)
 		{
 			s_engine_player *player = engine_player_get(player_index);
+			// As in the original, the caller passes the new team, so both fields can name it.
 			long effect_team = *new_team_reference;
 			s_event event;
 			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_changed_team);

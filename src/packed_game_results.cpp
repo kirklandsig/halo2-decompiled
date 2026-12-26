@@ -71,9 +71,9 @@ struct s_con_source
 	byte look_sensitivity;
 };
 
-struct s_result_short_name
+struct s_result_gamertag
 {
-	dword words[sizeof(((s_player_profile *)0)->short_name) / sizeof(dword)];
+	dword words[sizeof(((s_player_profile *)0)->gamertag) / sizeof(dword)];
 };
 
 struct s_result_campaign_levels
@@ -125,13 +125,14 @@ struct s_pgd_source
 	short score;
 };
 
+// The upload copies these blocks of s_player_profile whole, including the 16-byte gamertag.
 struct s_ppr_source
 {
 	byte unknown00[8];
-	s_result_name display_name;
-	s_result_short_name short_name;
+	s_result_name name;
+	s_result_gamertag gamertag;
 	byte unknown58[0xec - 0x58];
-	s_result_campaign_levels levels_by_difficulty;
+	s_result_campaign_levels furthest_levels;
 	s_con_source controller_settings;
 	byte unknown104[0x118 - 0x104];
 	s_pap_source appearance;
@@ -231,9 +232,9 @@ struct s_packed_pgd
 struct s_packed_ppr
 {
 	dword begin;
-	s_result_name display_name;
-	s_result_short_name short_name;
-	s_result_campaign_levels levels_by_difficulty;
+	s_result_name name;
+	s_result_gamertag gamertag;
+	s_result_campaign_levels furthest_levels;
 	s_packed_con controller_settings;
 	s_packed_pap appearance;
 	dword end;
@@ -385,9 +386,9 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	}
 	else
 	{
-		packed->display_name = source->display_name;
-		packed->short_name = source->short_name;
-		packed->levels_by_difficulty = source->levels_by_difficulty;
+		packed->name = source->name;
+		packed->gamertag = source->gamertag;
+		packed->furthest_levels = source->furthest_levels;
 		packed_con_write(&source->controller_settings, &packed->controller_settings);
 		packed_pap_write(&source->appearance, &packed->appearance);
 	}

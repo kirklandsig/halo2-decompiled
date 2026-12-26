@@ -7,6 +7,7 @@
 #include "saved_game_progress.h"
 #include "saved_game_storage.h"
 #include "screen_widgets.h"
+#include "progress_screen.h"
 #include "async.h"
 #include "saved_game_request_release.h"
 #include "ui_heap_release_block.h"
@@ -105,13 +106,6 @@ long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
 extern dword g_window_manager_time_ms;
 #endif
 
-class c_campaign_options_list;
-// The progress screen passes the save request in place of its usual menu context.
-typedef bool (__stdcall *storage_progress_callback)(c_campaign_options_list *context, long description_address,
-	real *fraction, long *error);
-void __stdcall progress_screen_show(long window_slot, long user_flags, long title, storage_progress_callback progress,
-	long cleanup, c_campaign_options_list *context);
-
 // A successful write overrides the error code the request started with.
 // @retail 0x215593
 long __stdcall saved_game_request_on_poll(void *context, long *description, real *fraction, long *error)
@@ -152,8 +146,8 @@ void saved_game_show_progress(long controller, s_storage_request *request, long 
 		window_slot = k_window_channel_shared_window;
 	else
 		window_slot = controller_get_window_index(controller);
-	progress_screen_show(window_slot, 1 << controller, title, (storage_progress_callback)saved_game_request_on_poll,
-		(long)saved_game_request_on_cleanup, (c_campaign_options_list *)request);
+	progress_screen_show(window_slot, 1 << controller, title, saved_game_request_on_poll,
+		saved_game_request_on_cleanup, request);
 }
 
 // Only a running game loop can allocate a request. A single save's display delay starts here.

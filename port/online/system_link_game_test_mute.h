@@ -68,7 +68,7 @@ static bool voice_is_off(long player)
 static void mute_list(long player, long controller = 0)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
-	g_player_slots[controller].is_live_user = true;
+	g_player_slots[controller].live = true;
 	memset(g_online_mutelist_globals.users[controller], 0, sizeof(g_online_mutelist_globals.users[0]));
 	g_online_mutelist_globals.user_counts[controller] = 0;
 	if (player != NONE && players)
@@ -84,7 +84,7 @@ static void mute_list(long player, long controller = 0)
    account may talk, and there is none */
 static void mute_list_read(long controller = 0)
 {
-	g_player_slots[controller].is_live_user = false;
+	g_player_slots[controller].live = false;
 }
 
 /* the number of a mask's only bit; NONE when it has none, or more */

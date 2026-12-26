@@ -194,13 +194,19 @@ struct s_screen_layout;
 struct short_rectangle2d;
 
 /* The settings screens edit this copy of s_player_profile in g_window_manager.profile_edit.
-   The name includes its terminator. The profile picker reads the gamertag at the start of the next block. */
+   The menus use individual appearance bytes and controller bits. The file holds these in larger blocks. */
 struct s_player_profile_settings
 {
 	dword flags;
 	dword profile_flags; /* Default profile and saved campaign flags in s_player_profile. */
 	word name[k_profile_name_capacity];
-	byte gamertag[0xfc - 0x48];
+	byte gamertag[k_saved_gamertag_capacity];
+	byte unknown058[0x5c - 0x58];
+	long last_campaign_level;
+	byte unknown060[0xe4 - 0x60];
+	long last_playlist_index;
+	byte unknown0e8[0xec - 0xe8];
+	long furthest_levels[k_game_difficulty_count];
 	struct
 	{
 		dword invert_look : 1;
@@ -225,8 +231,9 @@ struct s_player_profile_settings
 	long voice_through_tv;
 	byte appear_offline;
 	byte subtitles; /* Saved choices range from 0 to 2. */
-	byte unknown152[0x1e0 - 0x152];
+	byte unknown152[k_saved_profile_size - 0x152];
 };
+CHECK_SIZE(s_player_profile_settings, k_saved_profile_size);
 
 /* The player and profile index determine whether the changes go through the player's
    slot or directly to the saved profile. */

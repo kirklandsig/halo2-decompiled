@@ -53,6 +53,7 @@
 #include "record_pool.h"
 #include "items.h"
 #include "game_engine_scoreboard.h"
+#include "player_spawn_influences.h"
 #include "player_lifecycle.h"
 #include "new_hud_warning_pulses.h"
 #include "multiplayer_starting_weapons.h"
@@ -315,13 +316,6 @@ bool player_iterator_next(long *iterator);
 bool object_change_color_store(long object_index, long index, point3f const *point);
 bool game_decides_own_outcomes();
 bool game_is_distributed_client();
-
-/* The flags tell c_game_engine_markers::meets_objective_conditions which home or away conditions to test. */
-struct s_ctf_query
-{
-	byte unknown00[0xc];
-	dword flags;
-};
 
 /* The engine. Its messages are events of type 3 in Capture the Flag and 10 in Assault, with the subtypes 0 a
    player joined, 1 item taken, 2 dropped, 3 returned by a player, 4 returned by itself, 5 score, 6 the
@@ -812,13 +806,14 @@ void collision_add_vertical_capsule(real height, real radius, s_collision_shape_
 	}
 }
 
-/* Matches the layout expected by player_iterator_next and player_iterator_next_with_unit. */
+/* Like s_player_iterator in player_queries.h, but the flag and bomb rules use s_player_view.
+   Matches the layout expected by player_iterator_next and player_iterator_next_with_unit. */
 struct s_player_iterator
 {
 	s_player_view *player;
 	s_record_pool *data;
+	long datum_index;
 	long index;
-	long absolute_index;
 };
 
 bool player_iterator_next_with_unit(long *iterator);
@@ -1231,9 +1226,9 @@ long c_game_engine_markers::get_first_team()
 // @retail 0x2413f0
 bool c_game_engine_markers::meets_objective_conditions(long player_index, long query_address)
 {
-	s_ctf_query const *query = (s_ctf_query const *)query_address;
+	s_spawn_zone const *query = (s_spawn_zone const *)query_address;
 	bool result = true;
-	dword flags = query->flags;
+	dword flags = query->objective_conditions;
 
 	if ((flags & k_spawn_condition_flag_away) || (flags & k_spawn_condition_flag_home) && ctf_options()->engine_type != _match_engine_assault)
 	{
@@ -1951,8 +1946,8 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;
-		iterator.absolute_index = NONE;
 		iterator.index = NONE;
+		iterator.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
 		{
 			s_player_view *player = iterator.player;
@@ -1972,7 +1967,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 				{
 					result = true;
 					if (player_index)
-						*player_index = iterator.index;
+						*player_index = iterator.datum_index;
 					break;
 				}
 			}
@@ -2126,16 +2121,16 @@ void ctf_slot_select_top_scorer(long object_index)
 	s_player_iterator iterator;
 
 	iterator.data = g_player_records;
-	iterator.absolute_index = NONE;
 	iterator.index = NONE;
+	iterator.datum_index = NONE;
 	while (player_iterator_next((long *)&iterator) != 0)
 	{
 		if (slot == 8 || iterator.player->team == slot)
 		{
-			long kills = ctf_engine_player_kills(iterator.index, g_multiplayer_match_state);
+			long kills = ctf_engine_player_kills(iterator.datum_index, g_multiplayer_match_state);
 			if (kills > most_kills)
 			{
-				best_player_index = iterator.index;
+				best_player_index = iterator.datum_index;
 				most_kills = kills;
 			}
 		}
@@ -2386,13 +2381,13 @@ bool ctf_is_riding_with_carrier(long player_index)
 			s_player_iterator iterator;
 
 			iterator.data = g_player_records;
-			iterator.absolute_index = NONE;
 			iterator.index = NONE;
+			iterator.datum_index = NONE;
 			while (player_iterator_next_with_unit((long *)&iterator))
 			{
-				if (iterator.index != player_index &&
+				if (iterator.datum_index != player_index &&
 					iterator.player->team == player->team &&
-					player_find_unit_item_of_type(iterator.index, _weapon_objective_flag_or_bomb) != NONE &&
+					player_find_unit_item_of_type(iterator.datum_index, _weapon_objective_flag_or_bomb) != NONE &&
 					iterator.player->unit_index != NONE &&
 					object_get_root(iterator.player->unit_index) == vehicle_index)
 				{
@@ -2932,17 +2927,18 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 		{
 			s_player_iterator iterator;
 			iterator.data = g_player_records;
-			iterator.absolute_index = NONE;
 			iterator.index = NONE;
+			iterator.datum_index = NONE;
 			while (player_iterator_next((long *)&iterator))
 			{
-				if (iterator.index != player_index)
+				if (iterator.datum_index != player_index)
 				{
 					if (!ctf_team_is_enemy(iterator.player->team, player->team))
 					{
-						if (player_marker_build(iterator.index, &marker_list))
+						if (player_marker_build(iterator.datum_index, &marker_list))
 						{
-							long carried_item_index = player_find_unit_item_of_type(iterator.index, _weapon_objective_flag_or_bomb);
+							long carried_item_index = player_find_unit_item_of_type(
+								iterator.datum_index, _weapon_objective_flag_or_bomb);
 							if (carried_item_index != NONE)
 							{
 								long item_slot = slot_object_get(carried_item_index)->slot;

@@ -4321,8 +4321,8 @@ union u_weapon_mark_code
 	};
 };
 
-// The projectile takes only the low short of the model target index in s_weapon_target_reference. A named filler or a
-// union in its place would change the original's code.
+// This form of s_projectile_target takes only the low short of the model target index in s_weapon_target_reference.
+// A named filler or a union in its place would change the original's code.
 struct s_shot_target
 {
 	long object_index;

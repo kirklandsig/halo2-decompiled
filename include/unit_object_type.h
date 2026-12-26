@@ -182,7 +182,8 @@ struct s_object_seat;
 union point3f;
 union vector3f;
 
-/* Walks directly attached units. An unseated child has seat_index set to NONE. */
+/* Walks directly attached units. Holds the last unit returned and the next child to inspect.
+   An unseated child has seat_index set to NONE. */
 struct s_unit_child_iterator
 {
 	long object_index;

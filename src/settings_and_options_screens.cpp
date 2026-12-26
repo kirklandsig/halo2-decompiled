@@ -23,6 +23,7 @@
 #include <xtl.h>
 #include "globals.h"
 #include "screen_widgets.h"
+#include "progress_screen.h"
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
 #include "ui_widget_base.h"
@@ -720,11 +721,7 @@ screen_load_proc c_campaign_loading_screen::get_load_proc()
 
 long player_slot_get_single_profile(void);
 long player_slot_get_single_profile_index(void);
-void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
-	bool (__stdcall *progress)(c_campaign_options_list *context, long description_address, real *fraction, long *error),
-	long cleanup, c_campaign_options_list *context);
-long __stdcall campaign_options_read_progress(c_campaign_options_list *list, long description_address, real *fraction,
-	long *error);
+long __stdcall campaign_options_read_progress(void *context, long *description, real *fraction, long *error);
 
 /* The rows of the campaign options. A player without a recorded level gets the last two, which do the same as the
    two before them under other texts. */
@@ -816,8 +813,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 					{
 						progress_screen_show(k_window_channel_shared_window, 1 << (*controller)->controller_index,
 							_text_reading_saved_campaign,
-							(bool (__stdcall *)(c_campaign_options_list *, long, real *,
-							long *))campaign_options_read_progress, 0, this);
+							campaign_options_read_progress, 0, this);
 					}
 				}
 				if (!reading)
@@ -905,21 +901,20 @@ void c_campaign_options_list::update_tree()
 
 /* The dialog polls the read progress as a fraction. The error code is valid only when the read ends. */
 // @retail 0x2b186e
-long __stdcall campaign_options_read_progress(c_campaign_options_list *list, long description_address, real *fraction,
-	long *error)
+long __stdcall campaign_options_read_progress(void *context, long *description, real *fraction, long *error)
 {
-	long done = list->read.done != 0;
+	long done = ((c_campaign_options_list *)context)->read.done != 0;
 
-	*fraction = list->read.progress;
-	if (list->read.done)
+	*fraction = ((c_campaign_options_list *)context)->read.progress;
+	if (((c_campaign_options_list *)context)->read.done)
 	{
-		if (list->read.succeeded)
+		if (((c_campaign_options_list *)context)->read.succeeded)
 		{
 			*error = 0;
 		}
 		else
 		{
-			*error = list->read.state;
+			*error = ((c_campaign_options_list *)context)->read.state;
 		}
 	}
 	return done;
@@ -5774,6 +5769,7 @@ c_profile_select_screen::c_profile_select_screen(long channel, long window_slot,
 {
 	is_new_entry_focused = false;
 	profile_choices.is_edit_mode = true;
+	// As in the original, this overwrites the inline constructor's NONE profile index with zero.
 	memset(&selected, 0, sizeof(selected));
 }
 

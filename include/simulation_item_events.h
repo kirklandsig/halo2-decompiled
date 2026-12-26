@@ -7,8 +7,14 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* A projectile effect carries the material index and surface normal only when this flag is set. */
-enum { k_material_effect_flag = 4 };
+/* Only the material effect carries a material index and surface normal. */
+enum e_projectile_effect_flags
+{
+	k_detonation_effect_flag = 1,
+	k_combined_detonation_effect_flag = 2,
+	k_material_effect_flag = 4,
+	k_detonation_sound_flag = 8
+};
 
 /* The host checks the revision and both inventory slots before allowing a pickup. */
 struct s_weapon_pickup_payload

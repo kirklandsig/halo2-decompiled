@@ -310,7 +310,7 @@ DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's f
 LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (c_profile_selection_list_base::v24)
 LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
 LIST_ENTRY_COUNT = 4              # c_profile_mode_list::get_items: always four
-ENTRY_INDEX = 0                   # s_profile_list_cached_entry::index: the profile's file index, or NONE
+ENTRY_INDEX = 0                   # s_profile_list_cached_entry::profile_index: the profile's file index, or NONE
 ENTRY_NAME = 0xc                  # the profile's name, 32 wide characters (settings +0x8)
 ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: player_slot_remember_gamertag
                                   # writes the gamertag there when a sign-in ends connected, task_succeeded)

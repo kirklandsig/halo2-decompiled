@@ -647,7 +647,7 @@ struct s_projectile_effect_message
 };
 
 // The host sends the projectile's position and direction for detonation effects. Flag 1 selects an
-// unattached detonation and 2 an attached one. Flag 4 adds the material effect with the material and
+// ordinary detonation and 2 a combined one. Flag 4 adds the material effect with the material and
 // surface normal. Flag 8 requests the detonation sound.
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long projectile_index, short *material, vector3f const *surface_normal, dword flags)

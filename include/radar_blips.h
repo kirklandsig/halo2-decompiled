@@ -5,7 +5,54 @@
 #ifndef RADAR_BLIPS_H
 #define RADAR_BLIPS_H
 
-struct s_motion_sensor_globals;
+#include "globals.h"
+
+enum
+{
+	k_sensor_object_count = 16,
+	k_sensor_sample_count = 10
+};
+
+struct s_motion_sensor_blip
+{
+	char x;
+	char y;
+	char type;
+	char size_class;
+};
+
+struct s_motion_sensor_sample
+{
+	s_motion_sensor_blip blips[k_sensor_object_count];
+	long count;
+};
+
+// Player units occupy the front of the list. Other units and creatures share the remaining slots.
+struct s_motion_sensor_player
+{
+	__declspec(noinline) void motion_sensor_add_other_object(long object_index);
+	s_motion_sensor_sample samples[k_sensor_sample_count];
+	long objects[k_sensor_object_count];
+	long nearby_count;
+	long other_count;
+};
+
+// The ring runs from the newest sample to the oldest. update_ticks times the search for nonplayer objects.
+struct s_motion_sensor_globals
+{
+	s_motion_sensor_player players[k_local_player_limit];
+	long sample_index;
+	long update_ticks;
+};
+
+CHECK_SIZE(s_motion_sensor_blip, 4);
+CHECK_OFFSET(s_motion_sensor_sample, count, 0x40);
+CHECK_SIZE(s_motion_sensor_sample, 0x44);
+CHECK_OFFSET(s_motion_sensor_player, nearby_count, 0x2e8);
+CHECK_OFFSET(s_motion_sensor_player, other_count, 0x2ec);
+CHECK_SIZE(s_motion_sensor_player, 0x2f0);
+CHECK_OFFSET(s_motion_sensor_globals, update_ticks, 0xbc4);
+CHECK_SIZE(s_motion_sensor_globals, 0xbc8);
 
 extern s_motion_sensor_globals *g_motion_sensor_globals;
 

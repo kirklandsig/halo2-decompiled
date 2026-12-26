@@ -223,6 +223,7 @@ struct s_player_control_action_state
 	};
 	short previous_zoom_level; /* restored on release if zoom_hold_frame_count exceeds 15 */
 	short zoom_hold_frame_count;
+	/* s_weapon_selection_view and s_player_view_entry read these two bytes as bools. */
 	byte is_weapon_switch_held;
 	byte is_switch_blocked;
 	byte is_dual_fire_held;

@@ -22,7 +22,7 @@ static inline s_unit_record *effect_unit_get(long object_index)
 }
 
 // A camouflaged unit cannot pick up more camouflage. Outside multiplayer, another
-// pickup can restore camouflage that wore off before the player's timer ran out.
+// pickup can restore the unit's camouflage while the player's timer is still running.
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {

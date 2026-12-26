@@ -325,14 +325,6 @@ void player_list_item_hide_voice_icon(c_ui_widget *item)
 	}
 }
 
-/* The frames of the icon that tells about a player's voice. */
-enum e_voice_icon_frame
-{
-	_voice_icon_speaking = 0,
-	_voice_icon_silent,
-	_voice_icon_cannot_speak
-};
-
 /* Shows whether the player speaks, can speak or cannot. */
 // @retail 0x251977
 void player_list_item_show_voice_icon(c_ui_widget *item, long player)
@@ -1002,9 +994,9 @@ void session_lobby_stop_countdown(long controller)
 	session_lobby_interrupt_countdown(controller, k_countdown_restart_seconds);
 }
 
-// The sign-out callback interrupts the countdown regardless of the reported sign-in state.
+// The sign-out callback interrupts the countdown whether sign-out finished immediately or later.
 // @retail 0x2512ec
-void __stdcall session_lobby_sign_out_done(long player, bool signed_in)
+void __stdcall session_lobby_sign_out_done(long player, bool succeeded_immediately)
 {
 	session_lobby_stop_countdown(player);
 }
@@ -2005,7 +1997,7 @@ void c_session_lobby_screen::update_countdown(bool leads_party)
 		{
 			for (long controller = 0; controller != NONE; controller = player_slot_iterate_next(controller))
 			{
-				if (((s_player_slot_view_04 *)g_player_slots)[controller].session_user_index != NONE)
+				if (((s_player_slot_sign_in_view *)g_player_slots)[controller].session_user_index != NONE)
 				{
 					session_lobby_stop_countdown(controller);
 					break;

@@ -70,7 +70,7 @@ struct s_friend_player : s_friend
 	dword service_flags;
 };
 
-/* s_online_player::flags */
+/* s_online_player::service_flags */
 enum { k_clan_member_has_incoming_invite_flag = 1 << 0 };
 
 /* online_team_member_get_details replaces privileges with rank. The list reads the packed
@@ -84,7 +84,7 @@ struct s_online_player
 	byte unknown20[0x86 - 0x20];
 	union
 	{
-		dword flags;
+		dword service_flags;
 		struct
 		{
 			dword has_incoming_clan_invite : 1;
@@ -697,13 +697,13 @@ void clan_list_entry_set(s_friend_player *player, s_online_player const *source,
 		player->has_outgoing_clan_invite = true;
 	else
 		player->has_outgoing_clan_invite = false;
-	player->service_flags = source->flags;
+	player->service_flags = source->service_flags;
 	memset(&player->session_id, 0, sizeof(player->session_id));
 	player->title_id = 0;
 	if (!player_clan_map_find(&player->xuid, &player->clan_id))
 		memset(&player->clan_id, 0, sizeof(s_friend_clan_id));
 	player->rank = source->rank;
-	player->service_flags = source->flags;
+	player->service_flags = source->service_flags;
 }
 
 /* Gets the name of an e_clan_rank. */
@@ -979,7 +979,7 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 				memset(&message_sender, 0, sizeof(message_sender));
 				message_sender.xuid = *message_entry_get_xuid(message);
 				string_copy(message_sender.gamertag, online_message_get_sender(message), XONLINE_GAMERTAG_SIZE);
-				message_sender.flags = k_clan_member_has_incoming_invite_flag;
+				message_sender.service_flags = k_clan_member_has_incoming_invite_flag;
 				clan_list_entry_set(player, &message_sender, added_count);
 				if (clan_display_name_find((XUID const *)&player->clan_id, name))
 				{
@@ -1618,7 +1618,7 @@ void friends_lists_update()
 	long controller_index = g_online_player_data.controller_index;
 
 	if (controller_index >= 0 && controller_index < k_player_slot_count &&
-		TEST_FIELD_BIT(g_player_slots[controller_index].is_live_user))
+		TEST_FIELD_BIT(g_player_slots[controller_index].live))
 	{
 		friends_list_update();
 		clan_members_update();

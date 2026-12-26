@@ -1432,7 +1432,9 @@ struct s_hud_globals_definition
 	long image_count;
 	s_hud_marker_icon_definition *images;
 	s_interface_sound_block sounds;
-	byte unknown420[0xc];
+	long hint_count;
+	struct s_player_hint_definition *hints;  /* Indexed by e_player_hint. */
+	byte unknown428[4];
 	long prompt_sound;
 	byte unknown430[4];
 	long alternate_prompt_sound;
@@ -1455,6 +1457,8 @@ CHECK_OFFSET(s_hud_globals_definition, labels, 0x40c);
 CHECK_OFFSET(s_hud_globals_definition, image_count, 0x410);
 CHECK_OFFSET(s_hud_globals_definition, images, 0x414);
 CHECK_OFFSET(s_hud_globals_definition, sounds, 0x418);
+CHECK_OFFSET(s_hud_globals_definition, hint_count, 0x420);
+CHECK_OFFSET(s_hud_globals_definition, hints, 0x424);
 CHECK_OFFSET(s_hud_globals_definition, prompt_sound, 0x42c);
 CHECK_OFFSET(s_hud_globals_definition, alternate_prompt_sound, 0x434);
 CHECK_OFFSET(s_hud_globals_definition, boot_betrayer_prompt, 0x438);
@@ -1704,7 +1708,7 @@ struct s_player_slot_head
 	dword second_memory_unit : 1;
 	dword can_talk : 1;
 	dword signed_in : 1;
-	dword is_live_user : 1;
+	dword live : 1;
 	dword profile_unsaved : 1;
 	dword flag7 : 1;
 	byte session_user_index[0x114 - 0x4];  /* Starts with the user index or NONE, then profile data. */
@@ -1723,7 +1727,8 @@ struct s_player_slot_flags
 	byte flags;
 };
 
-/* The menu keeps one slot per controller, including account and clan data after the profile. */
+/* The menu keeps one slot per controller. s_player_slot_view in player_slots.h names the
+   account and clan records that follow the profile without exposing their types here. */
 struct s_player_slot : s_player_slot_head, s_player_slot_flags
 {
 	byte unknown479[0xc70 - 0x479];

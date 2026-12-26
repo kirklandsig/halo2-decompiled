@@ -41,11 +41,11 @@ void __fastcall projectile_apply_impulse(long projectile_index, vector3f const *
 void __fastcall projectile_play_detonation_sound(
 	long definition_index, point3f const *point, vector3f const *forward);
 
-/* Combined shots use attached_detonation_effect_index even for an airburst. Other shots use the
-   airburst or ordinary detonation effect. All four markers share point and face along normal,
-   down, up and against normal. The caller passes the shot's forward direction as normal. Owner is optional. */
+/* Combined shots use combined_detonation_effect_index even for an airburst. Other shots use the
+   airburst or ordinary detonation effect. Two markers face along and against the shot. The other
+   two point straight down and up. Owner is optional. */
 void __fastcall projectile_spawn_detonation_effect(
-	long definition_index, point3f const *point, vector3f const *normal, s_effect_owner const *owner,
+	long definition_index, point3f const *point, vector3f const *forward, s_effect_owner const *owner,
 	bool combined, bool airburst);
 
 /* Stops the shot at point and sticks it to a node or to the world for object_index NONE. The hit

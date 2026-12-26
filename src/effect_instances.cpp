@@ -91,7 +91,6 @@ enum
 	k_initial_location_exhausted_time = -1000,
 	k_effect_step_limit = 8,  /* delays and durations that an effect goes through in one update */
 	k_effect_flare_limit = 64,  /* lens flares of one effect */
-	k_seconds_per_minute = 60,
 	k_location_flags_per_word = 16,
 	k_effect_default_node = 0,
 	k_first_effect_event = 0,

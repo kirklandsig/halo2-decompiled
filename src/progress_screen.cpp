@@ -24,21 +24,17 @@ screen_load_proc c_progress_screen::get_load_proc()
 	return progress_screen_load;
 }
 
-class c_campaign_options_list;
-typedef bool (__stdcall *campaign_progress_poll)(c_campaign_options_list *context,
-	long description_address, real *fraction, long *error);
-
 // The progress screen passes the same context to the poll and optional cleanup callbacks.
 // @retail 0x2acab4
 void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
-	campaign_progress_poll progress, long cleanup, c_campaign_options_list *context)
+	progress_screen_poll progress, progress_screen_cleanup cleanup, void *context)
 {
 	s_screen_parameters parameters;
 	parameters.unused0c = 0;
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, NULL, (word)user_flags,
 		_window_channel_dialog, window_slot, (long)progress_screen_load);
 	c_progress_screen *screen = (c_progress_screen *)parameters.load(&parameters);
-	screen->configure(string_handle, (progress_screen_poll)progress, (progress_screen_cleanup)cleanup, context);
+	screen->configure(string_handle, progress, cleanup, context);
 }
 
 // The first nonnegative progress report makes the bar visible.
@@ -61,6 +57,7 @@ c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters)
 {
 	c_progress_screen *screen = new c_progress_screen(parameters->channel, parameters->window_slot,
 		parameters->user_flags);
+	// As in the original, allocation failure leaves a null screen for this write.
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;

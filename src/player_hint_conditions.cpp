@@ -251,9 +251,11 @@ bool player_hint_can_start(long local_index, long type)
 				{
 					s_weapon_status status;
 					weapon_get_status(player_hint_get_weapon(player, false, g_object_headers->data), &status);
-					if (status.magazine_count > 0 && status.magazines[0].magazine_capacity != 0 &&
-						status.magazines[0].loaded_round_count * 2 <= status.magazines[0].magazine_capacity &&
-						status.magazines[0].reserve_capacity != 0 && status.magazines[0].reserve_round_count > 0)
+					if (status.magazine_count > 0 && status.magazines[_first_magazine].magazine_capacity != 0 &&
+						status.magazines[_first_magazine].loaded_round_count * 2 <=
+							status.magazines[_first_magazine].magazine_capacity &&
+						status.magazines[_first_magazine].reserve_capacity != 0 &&
+						status.magazines[_first_magazine].reserve_round_count > 0)
 						result = true;
 				}
 				break;
@@ -561,13 +563,16 @@ bool player_hint_has_met_goal(long local_index, long type)
 
 			// A reload press counts while the main magazine has room.
 			case _hint_reload:
-				if (unit_inventory_weapon_index(player->unit_index, UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]) != NONE)
+				if (unit_inventory_weapon_index(player->unit_index,
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]) != NONE)
 				{
 					s_weapon_status status;
 					s_unit_record *current_unit = UNIT_RECORD_AT(player->unit_index);
-					weapon_get_status(unit_inventory_weapon_index(player->unit_index, current_unit->weapon_slots[0]), &status);
-					if (status.magazine_count > 0 && status.magazines[0].magazine_capacity != 0 &&
-						status.magazines[0].loaded_round_count < status.magazines[0].magazine_capacity &&
+					weapon_get_status(unit_inventory_weapon_index(player->unit_index,
+						current_unit->weapon_slots[_unit_hand_primary]), &status);
+					if (status.magazine_count > 0 && status.magazines[_first_magazine].magazine_capacity != 0 &&
+						status.magazines[_first_magazine].loaded_round_count <
+							status.magazines[_first_magazine].magazine_capacity &&
 						(unit->input_button_bits & k_unit_reload_button))
 						result = true;
 				}

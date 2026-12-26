@@ -1020,14 +1020,14 @@ extern dword g_spawn_influence_definitions[sizeof(s_territory_spawn_settings) / 
 // original order of its instructions. They are the inner and outer radius, the upper and lower height and the weight.
 struct s_territory_spawn_influence
 {
-	point3f position;
+	point3f point;
 	real values[5];
 };
 
 struct s_territory_spawn_influence_list
 {
 	long count;
-	s_territory_spawn_influence items[k_maximum_spawn_influences];
+	s_territory_spawn_influence influences[k_maximum_spawn_influences];
 };
 
 static __forceinline void territory_spawn_influence_add(s_territory_spawn_influence_list *list, point3f position,
@@ -1035,9 +1035,9 @@ static __forceinline void territory_spawn_influence_add(s_territory_spawn_influe
 {
 	if (list->count < k_maximum_spawn_influences)
 	{
-		s_territory_spawn_influence *item = &list->items[list->count++];
+		s_territory_spawn_influence *item = &list->influences[list->count++];
 
-		item->position = position;
+		item->point = position;
 		item->values[0] = inner_radius;
 		item->values[1] = outer_radius;
 		item->values[2] = upper_height;

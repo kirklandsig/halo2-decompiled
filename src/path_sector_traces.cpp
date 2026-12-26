@@ -45,12 +45,6 @@ enum
 #define k_ground_probe_start_height 0.5f
 #define k_ground_probe_displacement -4.0f
 
-struct plane2f
-{
-	vector2f n;
-	real d;
-};
-
 static inline real dot_product2d(point3f const *point, vector2f const *vector)
 {
 	return point->x * vector->i + point->y * vector->j;

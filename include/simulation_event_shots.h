@@ -17,7 +17,9 @@ enum
 	k_impact_position_bits = 12
 };
 
-/* A world impact ends after the material. An object impact adds the stop flag and hit node. */
+/* A world impact ends after the material. An object impact adds the stop flag and hit node.
+   The codec reads an unsigned node and a vector. s_collision_target_event_data builds the two
+   parts separately. Playback uses a point and a signed node in s_projectile_object_hit. */
 struct s_projectile_impact_payload
 {
 	long definition_index;

@@ -7,6 +7,7 @@
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
 #include "localized_string_tables.h"
+#include "tag_links.h"
 
 #include "base_definitions.h"
 #include <stddef.h>

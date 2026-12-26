@@ -47,6 +47,7 @@
 #include "game_time_and_random.h"
 #include "actor_lifecycle.h"
 #include "simulation_event_senders.h"
+#include "simulation_item_events.h"
 #include "render_light_setup.h"
 #include "collision_queries.h"
 #include "curve_tables.h"
@@ -117,14 +118,6 @@ enum e_projectile_effect_slot
 	_effect_slot_bounce_without_damage
 };
 
-enum e_projectile_effect_flags
-{
-	k_send_detonation_effect = 1,
-	k_send_attached_detonation_effect = 2,
-	k_send_material_effects = 4,
-	k_send_detonation_sound = 8
-};
-
 enum e_projectile_model_function
 {
 	_projectile_function_lifetime = 0xe000562,
@@ -148,7 +141,7 @@ enum
 	_player_target_guidance_modifier = 19,
 
 	k_aim_marker_capacity = 2,
-	_detonation_marker_normal = 0,
+	_detonation_marker_forward = 0,
 	_detonation_marker_down = 1,
 	_detonation_marker_up = 2,
 	_detonation_marker_reverse = 3,
@@ -703,7 +696,7 @@ void projectile_play_detonation_sound(long definition_index, point3f const *poin
 
 // Choose the combined, airburst or surface effect and give it four directions at the same point.
 // @retail 0xfcbc0
-void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *normal,
+void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *forward,
 	s_effect_owner const *owner, bool combined, bool airburst)
 {
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(definition_index);
@@ -714,19 +707,19 @@ void projectile_spawn_detonation_effect(long definition_index, point3f const *po
 	markers[_detonation_marker_reverse].position = *point;
 	markers[_detonation_marker_up].position = *point;
 	markers[_detonation_marker_down].position = *point;
-	markers[_detonation_marker_normal].position = *point;
-	markers[_detonation_marker_normal].forward = *normal;
+	markers[_detonation_marker_forward].position = *point;
+	markers[_detonation_marker_forward].forward = *forward;
 	markers[_detonation_marker_down].forward = *g_real_math_down3d;
 	markers[_detonation_marker_up].forward = *g_real_math_up3d;
-	markers[_detonation_marker_reverse].forward.i = 0.0f - normal->i;
-	markers[_detonation_marker_reverse].forward.j = 0.0f - normal->j;
-	markers[_detonation_marker_reverse].forward.k = 0.0f - normal->k;
-	markers[_detonation_marker_normal].name = _marker_effect_direction;
+	markers[_detonation_marker_reverse].forward.i = 0.0f - forward->i;
+	markers[_detonation_marker_reverse].forward.j = 0.0f - forward->j;
+	markers[_detonation_marker_reverse].forward.k = 0.0f - forward->k;
+	markers[_detonation_marker_forward].name = _marker_effect_direction;
 	markers[_detonation_marker_down].name = _marker_effect_down;
 	markers[_detonation_marker_up].name = _marker_effect_up;
 	markers[_detonation_marker_reverse].name = _marker_effect_reverse;
 	if (combined)
-		effect_index = PROJECTILE_TAG_FIELD(long, definition, attached_detonation_effect_index);
+		effect_index = PROJECTILE_TAG_FIELD(long, definition, combined_detonation_effect_index);
 	else if (airburst)
 		effect_index = PROJECTILE_TAG_FIELD(long, definition, airburst_effect_index);
 	else
@@ -1094,8 +1087,8 @@ struct s_collision_test_result
 		vector3f normal;
 		struct
 		{
-			vector3f normal;
-			real distance;
+			vector3f n;
+			real d;
 		} plane;
 	};
 	byte unknown38[0x3c - 0x38];
@@ -1838,7 +1831,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	long effect_index;
 
 	if (combined)
-		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, attached_detonation_effect_index);
+		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, combined_detonation_effect_index);
 	else if (airburst)
 		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, airburst_effect_index);
 	else
@@ -1854,7 +1847,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		!(TEST_FIELD_BIT(projectile->flags.has_played_material_effects)))
 	{
 		bit_vector_set((dword *)&projectile->flags, _projectile_played_material_effects_bit, true);
-		effect_flags = k_send_material_effects;
+		effect_flags = k_material_effect_flag;
 		projectile_play_material_effects(projectile->tag_index, &position, &forward, &owner, material_index.m_index,
 			&projectile->surface_normal);
 	}
@@ -1863,13 +1856,13 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	if (effect_index != NONE)
 	{
 		if (combined)
-			effect_flags |= k_send_attached_detonation_effect;
+			effect_flags |= k_combined_detonation_effect_flag;
 		else
-			effect_flags |= k_send_detonation_effect;
+			effect_flags |= k_detonation_effect_flag;
 		projectile_spawn_detonation_effect(projectile->tag_index, &position, &forward, &owner, combined, airburst);
 	}
 	if (definition->detonation_sound_index != NONE)
-		effect_flags |= k_send_detonation_sound;
+		effect_flags |= k_detonation_sound_flag;
 	switch (g_current_game->simulation_mode)
 	{
 	case k_first_network_simulation_mode:
@@ -2412,7 +2405,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			vector3f_normalize_get_length(&damage.direction);
 			damage_apply_to_object(&damage, collision->struck_object_index, collision->node_index, collision->region_index,
 				collision->bsp_material_index,
-				&collision->plane.normal);
+				&collision->plane.n);
 			if (global_material_get_by_index(damage.material_index))
 				material_index = damage.material_index;
 			second_effect_scale = damage.remaining_vitality;
@@ -2420,17 +2413,17 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	}
 
 	projectile->projectile.material_index = material_index.m_index;
-	projectile->projectile.surface_normal = collision->plane.normal;
+	projectile->projectile.surface_normal = collision->plane.n;
 
 	s_projectile_material_response *response = projectile_get_material_response(definition, material_index);
 	// The speed into the surface controls playback. The angle is measured from the surface.
-	real normal_speed = 0.0f - dot3f(velocity, &collision->plane.normal);
+	real normal_speed = 0.0f - dot3f(velocity, &collision->plane.n);
 
 	if (response->effects.velocity_noise > 0.0f)
 		normal_speed -= random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 0.0f,
 			response->effects.velocity_noise);
 
-	real angle = vector3f_angle_between(&direction, &collision->plane.normal) - k_projectile_right_angle;
+	real angle = vector3f_angle_between(&direction, &collision->plane.n) - k_projectile_right_angle;
 
 	if (response->effects.angular_noise > 0.0f)
 		angle += random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -response->effects.angular_noise,
@@ -2528,9 +2521,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			else
 				bit_vector_set(&projectile->object.flags, _object_underwater_bit, false);
 			projectile_update_range_for_medium(projectile_index);
-			end_point->x -= collision->plane.normal.i * k_fog_plane_clearance;
-			end_point->y -= collision->plane.normal.j * k_fog_plane_clearance;
-			end_point->z -= collision->plane.normal.k * k_fog_plane_clearance;
+			end_point->x -= collision->plane.n.i * k_fog_plane_clearance;
+			end_point->y -= collision->plane.n.j * k_fog_plane_clearance;
+			end_point->z -= collision->plane.n.k * k_fog_plane_clearance;
 		}
 		else if (collision->type == _collision_hit_object)
 		{
@@ -2559,7 +2552,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		vector3f parallel;
 		vector3f reflected;
 
-		vector3f_split_by_normal(bounce_velocity, &collision->plane.normal, &parallel, &perpendicular);
+		vector3f_split_by_normal(bounce_velocity, &collision->plane.n, &parallel, &perpendicular);
 		real parallel_scale = 1.0f - response->reflection.parallel_friction;
 		real perpendicular_scale = 1.0f - response->reflection.perpendicular_friction;
 		reflected.i = parallel.i * parallel_scale - perpendicular.i * perpendicular_scale;
@@ -2594,7 +2587,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (speed_squared < k_stop_speed_squared)
 	{
 		bit_vector_set(&projectile->projectile.flags, _projectile_near_rest_bit, true);
-		if (collision->plane.normal.k > k_floor_normal_threshold && (collision->struck_object_index == NONE ||
+		if (collision->plane.n.k > k_floor_normal_threshold && (collision->struck_object_index == NONE ||
 			collision->struck_object_index == projectile->object.platform_index))
 		{
 			vector3f_assign(velocity, 0.0f, 0.0f, 0.0f);
@@ -2630,7 +2623,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		(field_bit_test(projectile->projectile.flags, _projectile_near_rest_bit) || response_type == _response_attach);
 
 	vector3f_normalize_or_default(&forward, g_real_math_down3d);
-	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.normal);
+	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.n);
 	first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
 	second_effect_scale = PIN(second_effect_scale, 0.0f, 1.0f);
 

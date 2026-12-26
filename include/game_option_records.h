@@ -56,8 +56,9 @@ CHECK_OFFSET(s_player_loadout, grenades, 0x1a);
 
 /* s_game_options_player in globals.h copies the key and settings as bytes for the results.
    One slot in the game's roster. The fields from name through hopper_rating hold the player's
-   s_player_properties, copied together when the session builds the roster. The packed
-   s_player_creation_record in simulation_player_updates.cpp copies them as one block on the stack. */
+   s_player_properties, copied together when the session builds the roster.
+   s_game_options_player copies them as bytes. The packed s_player_creation_record in
+   simulation_player_updates.cpp copies them as one block on the stack. */
 struct s_session_player
 {
 	byte active; /* occupied even if the player has left */

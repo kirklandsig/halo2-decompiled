@@ -19,6 +19,13 @@ union vector2f
 	point2f xy; /* Both components as a point. */
 };
 
+/* The line through all points p with dot(n, p) == d. */
+struct plane2f
+{
+	vector2f n;
+	real d;
+};
+
 inline real magnitude2d(vector2f const *vector)
 {
 	return (real)sqrt(vector->i * vector->i + vector->j * vector->j);

@@ -272,6 +272,7 @@ void s_player_slot_profile::task_succeeded()
 {
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 
+	// As in the original, the logon users are copied here and the copy goes unused.
 	online_get_logon_users(users);
 	if (task_type == _player_slot_task_sign_in)
 	{

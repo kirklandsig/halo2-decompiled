@@ -132,14 +132,6 @@ CHECK_OFFSET(s_event_globals, blocks, 0x98);
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count);
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event);
 
-/* a text buffer, with functions that fill it with the name of a player or a team */
-struct s_event_name_buffer
-{
-	word text[k_engine_text_capacity];
-	void game_engine_event_player_name(long player_index);
-	void game_engine_event_team_name(long team);
-};
-
 /* converts seconds to game ticks, rounded to the nearest one */
 inline long game_seconds_to_ticks_round(real seconds)
 {

@@ -104,13 +104,13 @@ struct s_weapon_selection_view
 	byte unknown00[0x28];
 	short weapon_set_identifier;
 	byte unknown2a[0x8e - 0x2a];
-	bool is_switch_held;
+	bool is_weapon_switch_held;
 	bool is_switch_blocked;
 	byte unknown90[0x94 - 0x90];
 
 	__forceinline void clear_flags()
 	{
-		if (is_switch_held)
+		if (is_weapon_switch_held)
 			is_switch_blocked = true;
 		weapon_set_identifier = NONE;
 	}
@@ -384,20 +384,6 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 	return result;
 }
 
-// A loadout checks the first barrel before falling back to the melee damage type.
-struct s_loadout_barrel
-{
-	byte unknown00[0x88];
-	byte damage_reporting_type;
-	byte unknown89[0x90 - 0x89];
-	long projectile_definition_index;
-	byte unknown94[4];
-	long area_damage_index;
-};
-CHECK_OFFSET(s_loadout_barrel, damage_reporting_type, 0x88);
-CHECK_OFFSET(s_loadout_barrel, projectile_definition_index, 0x90);
-CHECK_OFFSET(s_loadout_barrel, area_damage_index, 0x98);
-
 // Save the first magazine and the remaining charge as a whole percentage.
 // The first barrel's projectile supplies the damage kind, or the barrel does if it has only a damage
 // effect. A missing or zero kind falls back to melee damage for weapon_create_from_loadout.
@@ -410,7 +396,7 @@ void weapon_save_loadout_state(long weapon_index, s_saved_weapon_state *state)
 
 	if (definition->barrel_count > 0)
 	{
-		s_loadout_barrel *barrel = (s_loadout_barrel *)definition->barrels;
+		s_weapon_barrel_definition *barrel = definition->barrels;
 
 		if (barrel->projectile_definition_index != NONE)
 		{
@@ -1419,7 +1405,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon_tag_index & 0xffff].bytes;
 			if (definition->barrel_count > 0)
 			{
-				s_loadout_barrel *barrel = (s_loadout_barrel *)definition->barrels;
+				s_weapon_barrel_definition *barrel = definition->barrels;
 				long projectile_index = barrel->projectile_definition_index;
 				if (projectile_index != NONE)
 				{

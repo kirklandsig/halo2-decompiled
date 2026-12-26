@@ -12,7 +12,7 @@
 #include "object_nodes_access.h"
 #endif
 
-// The object impact adds the stop flag and hit node to the world impact payload.
+// Playback reads the position and node in s_projectile_impact_payload as a point and a signed index.
 // The first scale can come from the angle or damage, the second from the target's vitality.
 struct s_projectile_object_hit
 {
@@ -20,21 +20,21 @@ struct s_projectile_object_hit
 	real first_scale;
 	real second_scale;
 	vector3f direction;
-	point3f point;
+	point3f position;
 	vector3f normal;
 	word material_index;
 	byte unknown32[2];
-	bool stopped;
+	bool has_stopped;
 	byte unknown35[3];
 	long node_index;
 };
 CHECK_OFFSET(s_projectile_object_hit, first_scale, 4);
 CHECK_OFFSET(s_projectile_object_hit, second_scale, 8);
 CHECK_OFFSET(s_projectile_object_hit, direction, 0xc);
-CHECK_OFFSET(s_projectile_object_hit, point, 0x18);
+CHECK_OFFSET(s_projectile_object_hit, position, 0x18);
 CHECK_OFFSET(s_projectile_object_hit, normal, 0x24);
 CHECK_OFFSET(s_projectile_object_hit, material_index, 0x30);
-CHECK_OFFSET(s_projectile_object_hit, stopped, 0x34);
+CHECK_OFFSET(s_projectile_object_hit, has_stopped, 0x34);
 CHECK_OFFSET(s_projectile_object_hit, node_index, 0x38);
 CHECK_SIZE(s_projectile_object_hit, 0x3c);
 
@@ -56,12 +56,12 @@ bool c_projectile_object_impact_effect_event::v11(
 			0.0f > event->second_scale || event->second_scale > 1.0f))
 		{
 			projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale,
-				&event->direction, &event->point, &event->normal, event->material_index, true,
+				&event->direction, &event->position, &event->normal, event->material_index, true,
 #if GAME_BUILD /* Without such a node (a hit without one arrives as 255) the effect follows the object's first. */
 				object_index, object_has_node(object_index, event->node_index) ? event->node_index : NONE,
-				event->stopped);
+				event->has_stopped);
 #else
-				object_index, event->node_index, event->stopped);
+				object_index, event->node_index, event->has_stopped);
 #endif
 		}
 	}

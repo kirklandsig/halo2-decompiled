@@ -4,6 +4,13 @@
 #ifndef GAME_RESULTS_QUERIES_H
 #define GAME_RESULTS_QUERIES_H
 
+/* Statistics for one player against another. */
+enum e_versus_statistic
+{
+	_versus_kills = 0,
+	_versus_deaths = 1
+};
+
 /* What the results count for each category of damage. */
 enum e_game_category_statistic
 {

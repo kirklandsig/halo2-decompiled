@@ -1059,7 +1059,7 @@ bool voice_port_can_talk(long port)
 	{
 		present = g_voice_xhv.communicator_present[port];
 		not_muted = g_voice_globals.port_states[port] != _voice_output_off;
-		if (TEST_FIELD_BIT(g_player_slots[port].is_live_user))
+		if (TEST_FIELD_BIT(g_player_slots[port].live))
 			allowed = player_slot_can_use_voice(port);
 	}
 	return present && not_muted && allowed;
@@ -2987,7 +2987,7 @@ void __stdcall voice_update_local_talker(long player)
 		bool voice_off = g_voice_globals.port_states[port] == _voice_output_off;
 		bool account_allows_voice = true;
 		long mode = g_voice_xhv.initialized ? g_voice_xhv.port_modes[port] : (long)_voice_port_off;
-		if (TEST_FIELD_BIT(g_player_slots[port].is_live_user))
+		if (TEST_FIELD_BIT(g_player_slots[port].live))
 			account_allows_voice = player_slot_can_use_voice(port);
 		can_talk = voice_port_can_talk(port) && !voice_off && account_allows_voice;
 
@@ -3015,7 +3015,7 @@ void __stdcall voice_update_local_talker(long player)
 			g_voice_globals.player_voice_flags[player] &= ~_voice_player_restricted_flag;
 
 		// Match online identities to remote slots once the mute list has arrived.
-		if (TEST_FIELD_BIT(g_player_slots[port].is_live_user))
+		if (TEST_FIELD_BIT(g_player_slots[port].live))
 		{
 			XONLINE_MUTELISTUSER *users = NULL;
 			long count = g_online_mutelist_globals.user_counts[port];

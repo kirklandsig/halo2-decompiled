@@ -38,8 +38,6 @@ enum
 	_sensor_blip_small,
 	_sensor_blip_large,
 	k_sensor_blip_size_count,
-	k_sensor_object_count = 16,
-	k_sensor_sample_count = 10,
 	k_sensor_speaking_offset = _sensor_blip_speaking_enemy - _sensor_blip_enemy,
 	// Only the first seat of a vehicle with several seats is tested for this label.
 	k_sensor_hostile_seat_label = 0xa000082,
@@ -67,38 +65,6 @@ enum
 #define k_boarding_distance_squared 16.0f
 #define k_boarding_speed_limit 1.5f
 #define k_boarding_cone_half_angle 0.5235987715423107
-
-struct s_motion_sensor_blip
-{
-	char x;
-	char y;
-	char type;
-	char size_class;
-};
-
-struct s_motion_sensor_sample
-{
-	s_motion_sensor_blip blips[k_sensor_object_count];
-	long count;
-};
-
-// Player units occupy the front of the list. Other units and creatures share the remaining slots.
-struct s_motion_sensor_player
-{
-	__declspec(noinline) void motion_sensor_add_other_object(long object_index);
-	s_motion_sensor_sample samples[k_sensor_sample_count];
-	long objects[k_sensor_object_count];
-	long nearby_count;
-	long other_count;
-};
-
-// The ring runs from the newest sample to the oldest. update_ticks times the search for nonplayer objects.
-struct s_motion_sensor_globals
-{
-	s_motion_sensor_player players[k_local_player_limit];
-	long sample_index;
-	long update_ticks;
-};
 
 /* Here position is the object's bounds center at 0x30. The object's own position is at 0x64.
    A creature's team occupies the upper half of a unit's actor index. */
@@ -174,8 +140,6 @@ struct s_sensor_tag_globals
 	} *player_settings;
 };
 
-CHECK_SIZE(s_motion_sensor_blip, 4);
-CHECK_SIZE(s_motion_sensor_globals, 0xbc8);
 CHECK_OFFSET(s_sensor_object, motion_state_flags, 0xc1);
 CHECK_OFFSET(s_sensor_object, creature_team, 0x12e);
 CHECK_OFFSET(s_sensor_object, weapon_control_flags, 0x14a);

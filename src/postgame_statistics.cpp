@@ -5,6 +5,7 @@
    the results of the game when it ends. */
 
 #include "base_definitions.h"
+#include "game_time_conversion.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -653,14 +654,6 @@ s_postgame_team::s_postgame_team()
 	place[0] = 0;
 }
 
-/* The name of a player or a team, as the match's events write it. */
-struct s_event_name_buffer
-{
-	word text[k_report_text_capacity];
-	void game_engine_event_player_name(long player_index);
-	void game_engine_event_team_name(long team);
-};
-
 // Copies the final results of a multiplayer game into the rows of the statistics screen.
 // @retail 0x232d77
 void postgame_statistics_build_rows()
@@ -708,7 +701,7 @@ void postgame_statistics_build_rows()
 			team_score_or_player_standing[0] = 0;
 			for (long column = 0; column < g_postgame_player_count; column++)
 				g_postgame_players[row].kills_against_player[column] =
-					game_results_get_player_versus_statistic(player, players[column], 0);
+					game_results_get_player_versus_statistic(player, players[column], (long)_versus_kills);
 			g_postgame_players[row].medal_count = 0;
 			g_postgame_players[row].medals = 0;
 			/* Count every medal, but show only the highest medal earned in each of two groups,
@@ -896,7 +889,7 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 			}
 			else
 			{
-				frame = 2;
+				frame = _voice_icon_cannot_speak;
 			}
 			bitmap_widget_set_frame((c_ui_image *)bitmap, frame);
 			bitmap->is_visible = true;
@@ -1175,7 +1168,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 		if (g_postgame_statistics_game_type == _match_engine_slayer)
 		{
 			format.load((c_widget *)get_screen(), _text_report_minutes_and_seconds);
-			unicode_string_format(primary_text, format.text, primary / 60, primary % 60);
+			unicode_string_format(primary_text, format.text, primary / k_seconds_per_minute, primary % k_seconds_per_minute);
 		}
 		else
 		{

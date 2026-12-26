@@ -242,23 +242,12 @@ CHECK_OFFSET(s_player_hint_definition, pause_seconds, 0xa);
 CHECK_OFFSET(s_player_hint_definition, display_delay_time, 0xc);
 CHECK_OFFSET(s_player_hint_definition, flags, 0x10);
 
-/* The hint list in g_hud_tag_settings, indexed by e_player_hint. */
-struct s_player_hint_table
-{
-	byte unknown00[0x420];
-	long count;
-	s_player_hint_definition *entries;
-};
-CHECK_SIZE(s_player_hint_table, 0x428);
-CHECK_OFFSET(s_player_hint_table, count, 0x420);
-CHECK_OFFSET(s_player_hint_table, entries, 0x424);
-
 extern s_player_hint_globals *g_player_hint_globals;
 
 /* Allocates the state in the game state, so that it is saved with the game. */
 void player_hint_state_initialize(void);
 
-/* Clears the state for a new map, with the hints on. No player has a hint or a profile yet. */
+/* Enables hints for the new map and clears each player's current hint and link to a profile. */
 void player_hint_state_initialize_for_new_map(void);
 
 /* Saves the changed hint progress of the players to their profile files. */

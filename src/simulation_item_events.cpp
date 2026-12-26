@@ -112,10 +112,7 @@ enum
 	_projectile_delete_action = 2,
 	_game_event_territories = 9,
 	_bomb_return_effect = 1,
-	k_weapon_pickup_mode_count = 8,
-	k_detonation_effect_flag = 1,
-	k_attached_detonation_effect_flag = 2,
-	k_detonation_sound_flag = 8
+	k_weapon_pickup_mode_count = 8
 };
 
 #define k_boot_request_relevance 0.8f
@@ -1009,9 +1006,9 @@ bool c_projectile_effect_event::v11(long entity_count, long const *entities, lon
 	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
 	if (event->flags && event->definition_index != NONE && cache_tag_get_in_group(_tag_code_projectile, event->definition_index))
 	{
-		if (event->flags & (k_detonation_effect_flag | k_attached_detonation_effect_flag))
+		if (event->flags & (k_detonation_effect_flag | k_combined_detonation_effect_flag))
 			projectile_spawn_detonation_effect(event->definition_index, (point3f const *)event->position,
-				(vector3f const *)event->direction, 0, (event->flags & k_attached_detonation_effect_flag) != 0, false);
+				(vector3f const *)event->direction, 0, (event->flags & k_combined_detonation_effect_flag) != 0, false);
 		if (event->flags & k_detonation_sound_flag)
 			projectile_play_detonation_sound(event->definition_index, (point3f const *)event->position,
 				(vector3f const *)event->direction);

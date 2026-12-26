@@ -86,8 +86,8 @@ void __fastcall player_slot_get_furthest_level(long index, long *best_map_id, lo
 long __fastcall player_slots_get_furthest_level(void);
 
 /* Opens the screen where the player chooses a profile, or a dialog when online play is required and the
-   network is not running. With online set, choosing a saved profile starts online sign-in, which
-   may ask the player to choose an account or enter a passcode. */
+   network is not running. An online choice can lead to account selection or a passcode prompt.
+   If transport has stopped by then, the screen closes without signing in. */
 void __fastcall player_slot_open_profile_screen(long controller, bool online);
 
 /* Loads the saved profile and opens the account picker if already logged on or if the network is running

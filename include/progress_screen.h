@@ -38,6 +38,10 @@ public:
 };
 CHECK_SIZE(c_progress_screen, 0x62c);
 
+/* Opens a dialog that passes context to both callbacks. */
+void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
+	progress_screen_poll progress, progress_screen_cleanup cleanup, void *context);
+
 /* Queues the screen in the requested window and returns it for the caller to configure. */
 c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters);
 
