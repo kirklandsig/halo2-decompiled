@@ -1,12 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The stack of behaviors that decides what an actor does, and the callbacks of several behavior types. An
-   actor runs up to four behaviors, one per level, each in a slot (s_slot, slot_owner.h). A behavior type has
-   a handler in g_actor_behavior_handler_table: a group chooses among its children, and the deepest level
-   acts. */
+// An actor runs a stack of up to four behaviors. Each group chooses a child
+// for the next level. The deepest behavior directs movement and sets the controls.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
-#include "ai_clumps.h"
 #include "globals.h"
 #include "slot_owner.h"
 #include "slot_handler.h"
@@ -67,55 +64,83 @@
 #include "character_tag_accessors.h"
 #include "ai.h"
 #include "actor_path_planning.h"
+#include "actor_threat_assessment.h"
+#include "ai_team_sides.h"
+#include "props.h"
+#include "object_script_values.h"
+
+enum
+{
+	_default_child_timer = 0,
+	_vehicle_exit_timer = 5,
+	_vehicle_collect_timer = 6,
+	_dialogue_visit_ally_body = 0x37,
+	_flight_steering_reset = 0,
+	_firing_position_search_combat = 0,
+	k_retreat_path_exclusion_limit = 4,
+	_ignore_firing_direction = 1,
+	_request_retreat_animation = 0
+};
+
+#define k_vehicle_exit_delay_seconds 1.0f
+#define k_player_vehicle_delay_seconds 0.5f
+#define k_vehicle_collect_delay_seconds 2.5f
+#define k_body_visit_distance_squared 4.0f
+#define k_flight_goal_tolerance 0.1f
+#define k_approach_distance 5.0f
+#define k_approach_radius 2.5f
+#define k_reposition_distance 1.75f
+#define k_resume_approach_distance 3.75f
+#define k_enemy_exclusion_radius 3.75f
+#define k_settle_distance 1.25f
 
 extern s_slot_handler_1 g_actor_behavior_wait;
 extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_2 g_actor_behavior_point_circuit;
 
-/* The PC version supplies the root's children in the order they are tried. Without this table the root has
-   no children to choose from. */
+// The port supplies the root choices in the order the actor tries them.
 #if GAME_BUILD
-s_slot_child g_actor_behavior_root_child_table[26] =
+s_slot_child g_actor_behavior_root_child_table[] =
 {
-	{0x80, 1, NONE, {0}, 0, 0, 0},
-	{0x4, 1, NONE, {0}, 0, 0, 0},
-	{0x2f, 1, NONE, {0}, 0, 0, 0},
-	{0x8, 1, NONE, {0}, 0, 0, 0},
-	{0x38, 1, NONE, {0}, 0, 0, 0},
-	{0x44, 1, NONE, {0}, 0, 0, 0},
-	{0x3c, 1, NONE, {0}, 0, 0, 0},
-	{0x3d, 1, NONE, {0}, 0, 0, 0},
-	{0x40, 1, NONE, {0}, 0, 0, 0},
-	{0x41, 1, NONE, {0}, 0, 0, 0},
-	{0x2d, 1, NONE, {0}, 0, 0, 0},
-	{0x5c, 1, NONE, {0}, 0, 0, 0},
-	{0x5a, 1, NONE, {0}, 0, 0, 0},
-	{0x5e, 1, NONE, {0}, 0, 0, 0},
-	{0x5b, 1, 5, {0}, 1.0f, 0, 0},
-	{0x2a, 1, NONE, {0}, 0, 0, 0},
-	{0x4d, 1, 0, {0}, 0.5f, 0, 0},
-	{0x4c, 1, NONE, {0}, 0, 0, 0},
-	{0x4e, 1, NONE, {0}, 0, 0, 0},
-	{0x5d, 1, NONE, {0}, 0, 0, 0},
-	{0x59, 1, 6, {0}, 2.5f, 0, 0},
-	{0xe, 1, NONE, {0}, 0, 0, 0},
-	{0x58, 1, NONE, {0}, 0, 0, 0},
-	{0x62, 1, NONE, {0}, 0, 0, 0},
-	{0x68, 1, NONE, {0}, 0, 0, 0},
-	{0x6a, 0, NONE, {0}, 0, 0, 0},
+	{_behavior_impulse_reaction, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_command_script, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_dive_trigger, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_smash_obstacle, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_group, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_overheat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_shield, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_outmatched, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_pressure, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_retreat_proximity, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_avoid_threat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_escape, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_halt, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_crouch, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_exit, k_reconsider_child_flag, _vehicle_exit_timer, {0}, k_vehicle_exit_delay_seconds, 0, 0},
+	{_behavior_cover_group, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_player_vehicle, k_reconsider_child_flag, _default_child_timer, {0}, k_player_vehicle_delay_seconds, 0, 0},
+	{_behavior_vehicle_enter, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_reentry, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_flip, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_collect, k_reconsider_child_flag, _vehicle_collect_timer, {0}, k_vehicle_collect_delay_seconds, 0, 0},
+	{_behavior_combat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_driver_evasion, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_after_combat, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_default, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_standby, 0, NONE, {0}, 0, 0, 0},
 };
 #endif
 
 s_slot_handler_1 g_actor_behavior_root =
 {
 	{
-		1, 1, NONE, -2, 0,
+		_behavior_top, _slot_group, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-#if GAME_BUILD // the list above
-	actor_behavior_choose_prioritized, 26, g_actor_behavior_root_child_table
+#if GAME_BUILD
+	actor_behavior_choose_prioritized, (long)NUMBEROF(g_actor_behavior_root_child_table), g_actor_behavior_root_child_table
 #else
 	0, 0, 0
 #endif
@@ -124,85 +149,183 @@ s_slot_handler_1 g_actor_behavior_root =
 s_slot_handler_2 g_actor_behavior_idle =
 {
 	{
-		2, 2, NONE, -2, 0,
+		_behavior_at_rest, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, 0
 };
 
+// Behavior numbers index this table directly. Keep the empty entries in place.
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 {
-	/* 0x00 */ NULL, &g_actor_behavior_root.head, &g_actor_behavior_idle.head, &g_actor_behavior_immediate_finish.head,
-	/* 0x04 */ &g_actor_behavior_command_script.head, &g_actor_behavior_hold_position.head, &g_actor_behavior_follow_leader.head, &g_actor_behavior_wait.head,
-	/* 0x08 */ (s_slot_handler *)&g_actor_behavior_smash_obstacle, &g_actor_behavior_shoot_obstacle.head, &g_actor_behavior_cover_wait.head, &g_actor_behavior_support_ally.head,
-	/* 0x0c */ &g_actor_behavior_flee_projectile.head, NULL, &g_actor_behavior_combat.head, &g_actor_behavior_ranged_attack.head,
-	/* 0x10 */ &g_actor_behavior_melee.head, &g_actor_behavior_leap_melee.head, &g_actor_behavior_stalk.base.head, (s_slot_handler *)&g_actor_behavior_infantry_grenade,
-	/* 0x14 */ (s_slot_handler *)&g_actor_behavior_vehicle_grenade, &g_actor_behavior_keep_distance.head, (s_slot_handler *)&g_actor_behavior_squad_area_trigger, NULL,
-	/* 0x18 */ (s_slot_handler *)&g_actor_behavior_lone_aggression, (s_slot_handler *)&g_actor_behavior_threat_aggression, NULL, &g_actor_behavior_joint_search.base.head,
-	/* 0x1c */ (s_slot_handler *)&g_actor_behavior_inspect_trigger, &g_actor_behavior_shoot_blocker.head, &g_actor_behavior_suppressive_fire.head, (s_slot_handler *)&g_actor_behavior_grenade_probe,
-	/* 0x20 */ &g_actor_behavior_blocker_leap.head, NULL, &g_actor_behavior_target_search.head, &g_actor_behavior_inspect.head,
-	/* 0x24 */ &g_actor_behavior_track_target.head, &g_actor_behavior_share_sightings.base.head, &g_actor_behavior_search_area.head, &g_actor_behavior_after_search.head,
-	/* 0x28 */ (s_slot_handler *)&g_actor_behavior_request_support, NULL, &g_actor_behavior_cover_group.head, &g_actor_behavior_cover.head,
-	/* 0x2c */ &g_actor_behavior_peek.head, &g_actor_behavior_avoid_threat.head, (s_slot_handler *)&g_actor_behavior_evade_trigger, (s_slot_handler *)&g_actor_behavior_dive_trigger,
-	/* 0x30 */ (s_slot_handler *)&g_actor_behavior_cover_pressure, (s_slot_handler *)&g_actor_behavior_crouch_trigger, (s_slot_handler *)&g_actor_behavior_cover_melee, (s_slot_handler *)&g_actor_behavior_cover_proximity,
-	/* 0x34 */ (s_slot_handler *)&g_actor_behavior_cover_unreachable, (s_slot_handler *)&g_actor_behavior_cover_outmatched, &g_actor_behavior_cover_regroup.base.head, NULL,
-	/* 0x38 */ &g_actor_behavior_retreat_group.head, (s_slot_handler *)&g_actor_behavior_retreat_grenade, &g_actor_behavior_retreat.head, &g_actor_behavior_retreat_wait.head,
-	/* 0x3c */ (s_slot_handler *)&g_actor_behavior_retreat_shield, (s_slot_handler *)&g_actor_behavior_retreat_outmatched, (s_slot_handler *)&g_actor_behavior_retreat_leader, (s_slot_handler *)&g_actor_behavior_retreat_casualty,
-	/* 0x40 */ (s_slot_handler *)&g_actor_behavior_retreat_pressure, (s_slot_handler *)&g_actor_behavior_retreat_proximity, (s_slot_handler *)&g_actor_behavior_aggression, (s_slot_handler *)&g_actor_behavior_retreat_surprise,
-	/* 0x44 */ (s_slot_handler *)&g_actor_behavior_retreat_overheat, NULL, &g_actor_behavior_rally_group.head, &g_actor_behavior_joint_rally.base.head,
-	/* 0x48 */ (s_slot_handler *)&g_actor_behavior_rally_range, (s_slot_handler *)&g_actor_behavior_rally_attention, (s_slot_handler *)&g_actor_behavior_retreat_rally, NULL,
-	/* 0x4c */ &g_actor_behavior_vehicle_enter.base.head, (s_slot_handler *)&g_actor_behavior_player_vehicle, (s_slot_handler *)&g_actor_behavior_vehicle_reentry, (s_slot_handler *)&g_actor_behavior_vehicle_seek,
-	/* 0x50 */ &g_actor_behavior_vehicle_board.head, &g_actor_behavior_vehicle_combat.head, &g_actor_behavior_vehicle_charging.head, &g_actor_behavior_vehicle_ram.head,
-	/* 0x54 */ &g_actor_behavior_vehicle_reposition.head, (s_slot_handler *)&g_actor_behavior_cover_vehicle, (s_slot_handler *)&g_actor_behavior_cover_rear, (s_slot_handler *)&g_actor_behavior_cover_passenger,
-	/* 0x58 */ &g_actor_behavior_driver_evasion.head, &g_actor_behavior_vehicle_collect.head, &g_actor_behavior_vehicle_halt.head, (s_slot_handler *)&g_actor_behavior_vehicle_exit,
-	/* 0x5c */ (s_slot_handler *)&g_actor_behavior_vehicle_escape, &g_actor_behavior_vehicle_flip.base.head, (s_slot_handler *)&g_actor_behavior_vehicle_crouch, (s_slot_handler *)&g_actor_behavior_vehicle_patrol,
-	/* 0x60 */ (s_slot_handler *)&g_actor_behavior_vehicle_area, NULL, &g_actor_behavior_postcombat.head, &g_actor_behavior_postcombat_allies.head,
-	/* 0x64 */ &g_actor_behavior_ally_body.head, &g_actor_behavior_enemy_body.head, &g_actor_behavior_regroup.head, NULL,
-	/* 0x68 */ &g_actor_behavior_default.head, NULL, &g_actor_behavior_standby.head, &g_actor_behavior_squad_area.head,
-	/* 0x6c */ &g_actor_behavior_point_circuit.head, &g_actor_behavior_patrol.head, (s_slot_handler *)&g_actor_behavior_never_trigger, NULL,
-	/* 0x70 */ &g_actor_behavior_group_pause.head, NULL, &g_actor_behavior_swarm_root.head, &g_actor_behavior_swarm_attack.head,
-	/* 0x74 */ &g_actor_behavior_swarm_hold_distance.head, (s_slot_handler *)&g_actor_behavior_swarm_claim_body, &g_actor_behavior_swarm_scatter.head, &g_actor_behavior_release_creature.head,
-	/* 0x78 */ &g_actor_behavior_group_assault.head, &g_actor_behavior_taunt.head, NULL, (s_slot_handler *)&g_actor_behavior_choose_weapon,
-	/* 0x7c */ &g_actor_behavior_vehicle_melee.head, NULL, &g_actor_behavior_formation.base.head, &g_actor_behavior_provoke_ally.base.head,
-	/* 0x80 */ &g_actor_behavior_impulse_reaction.head, &g_actor_behavior_path_recovery.head, &g_actor_behavior_deploy_weapon.head
+	/* 0x00 */ NULL,
+	/* 0x01 */ &g_actor_behavior_root.head,
+	/* 0x02 */ &g_actor_behavior_idle.head,
+	/* 0x03 */ &g_actor_behavior_immediate_finish.head,
+	/* 0x04 */ &g_actor_behavior_command_script.head,
+	/* 0x05 */ &g_actor_behavior_hold_position.head,
+	/* 0x06 */ &g_actor_behavior_follow_leader.head,
+	/* 0x07 */ &g_actor_behavior_wait.head,
+	/* 0x08 */ (s_slot_handler *)&g_actor_behavior_smash_obstacle,
+	/* 0x09 */ &g_actor_behavior_shoot_obstacle.head,
+	/* 0x0a */ &g_actor_behavior_cover_wait.head,
+	/* 0x0b */ &g_actor_behavior_support_ally.head,
+	/* 0x0c */ &g_actor_behavior_flee_projectile.head,
+	/* 0x0d */ NULL,
+	/* 0x0e */ &g_actor_behavior_combat.head,
+	/* 0x0f */ &g_actor_behavior_ranged_attack.head,
+	/* 0x10 */ &g_actor_behavior_melee.head,
+	/* 0x11 */ &g_actor_behavior_leap_melee.head,
+	/* 0x12 */ &g_actor_behavior_stalk.base.head,
+	/* 0x13 */ (s_slot_handler *)&g_actor_behavior_infantry_grenade,
+	/* 0x14 */ (s_slot_handler *)&g_actor_behavior_vehicle_grenade,
+	/* 0x15 */ &g_actor_behavior_keep_distance.head,
+	/* 0x16 */ (s_slot_handler *)&g_actor_behavior_squad_area_trigger,
+	/* 0x17 */ NULL,
+	/* 0x18 */ (s_slot_handler *)&g_actor_behavior_lone_aggression,
+	/* 0x19 */ (s_slot_handler *)&g_actor_behavior_threat_aggression,
+	/* 0x1a */ NULL,
+	/* 0x1b */ &g_actor_behavior_joint_search.base.head,
+	/* 0x1c */ (s_slot_handler *)&g_actor_behavior_inspect_trigger,
+	/* 0x1d */ &g_actor_behavior_shoot_blocker.head,
+	/* 0x1e */ &g_actor_behavior_suppressive_fire.head,
+	/* 0x1f */ (s_slot_handler *)&g_actor_behavior_grenade_probe,
+	/* 0x20 */ &g_actor_behavior_blocker_leap.head,
+	/* 0x21 */ NULL,
+	/* 0x22 */ &g_actor_behavior_target_search.head,
+	/* 0x23 */ &g_actor_behavior_inspect.head,
+	/* 0x24 */ &g_actor_behavior_track_target.head,
+	/* 0x25 */ &g_actor_behavior_share_sightings.base.head,
+	/* 0x26 */ &g_actor_behavior_search_area.head,
+	/* 0x27 */ &g_actor_behavior_after_search.head,
+	/* 0x28 */ (s_slot_handler *)&g_actor_behavior_request_support,
+	/* 0x29 */ NULL,
+	/* 0x2a */ &g_actor_behavior_cover_group.head,
+	/* 0x2b */ &g_actor_behavior_cover.head,
+	/* 0x2c */ &g_actor_behavior_peek.head,
+	/* 0x2d */ &g_actor_behavior_avoid_threat.head,
+	/* 0x2e */ (s_slot_handler *)&g_actor_behavior_evade_trigger,
+	/* 0x2f */ (s_slot_handler *)&g_actor_behavior_dive_trigger,
+	/* 0x30 */ (s_slot_handler *)&g_actor_behavior_cover_pressure,
+	/* 0x31 */ (s_slot_handler *)&g_actor_behavior_crouch_trigger,
+	/* 0x32 */ (s_slot_handler *)&g_actor_behavior_cover_melee,
+	/* 0x33 */ (s_slot_handler *)&g_actor_behavior_cover_proximity,
+	/* 0x34 */ (s_slot_handler *)&g_actor_behavior_cover_unreachable,
+	/* 0x35 */ (s_slot_handler *)&g_actor_behavior_cover_outmatched,
+	/* 0x36 */ &g_actor_behavior_cover_regroup.base.head,
+	/* 0x37 */ NULL,
+	/* 0x38 */ &g_actor_behavior_retreat_group.head,
+	/* 0x39 */ (s_slot_handler *)&g_actor_behavior_retreat_grenade,
+	/* 0x3a */ &g_actor_behavior_retreat.head,
+	/* 0x3b */ &g_actor_behavior_retreat_wait.head,
+	/* 0x3c */ (s_slot_handler *)&g_actor_behavior_retreat_shield,
+	/* 0x3d */ (s_slot_handler *)&g_actor_behavior_retreat_outmatched,
+	/* 0x3e */ (s_slot_handler *)&g_actor_behavior_retreat_leader,
+	/* 0x3f */ (s_slot_handler *)&g_actor_behavior_retreat_casualty,
+	/* 0x40 */ (s_slot_handler *)&g_actor_behavior_retreat_pressure,
+	/* 0x41 */ (s_slot_handler *)&g_actor_behavior_retreat_proximity,
+	/* 0x42 */ (s_slot_handler *)&g_actor_behavior_aggression,
+	/* 0x43 */ (s_slot_handler *)&g_actor_behavior_retreat_surprise,
+	/* 0x44 */ (s_slot_handler *)&g_actor_behavior_retreat_overheat,
+	/* 0x45 */ NULL,
+	/* 0x46 */ &g_actor_behavior_rally_group.head,
+	/* 0x47 */ &g_actor_behavior_joint_rally.base.head,
+	/* 0x48 */ (s_slot_handler *)&g_actor_behavior_rally_range,
+	/* 0x49 */ (s_slot_handler *)&g_actor_behavior_rally_attention,
+	/* 0x4a */ (s_slot_handler *)&g_actor_behavior_retreat_rally,
+	/* 0x4b */ NULL,
+	/* 0x4c */ &g_actor_behavior_vehicle_enter.base.head,
+	/* 0x4d */ (s_slot_handler *)&g_actor_behavior_player_vehicle,
+	/* 0x4e */ (s_slot_handler *)&g_actor_behavior_vehicle_reentry,
+	/* 0x4f */ (s_slot_handler *)&g_actor_behavior_vehicle_seek,
+	/* 0x50 */ &g_actor_behavior_vehicle_board.head,
+	/* 0x51 */ &g_actor_behavior_vehicle_combat.head,
+	/* 0x52 */ &g_actor_behavior_vehicle_charging.head,
+	/* 0x53 */ &g_actor_behavior_vehicle_ram.head,
+	/* 0x54 */ &g_actor_behavior_vehicle_reposition.head,
+	/* 0x55 */ (s_slot_handler *)&g_actor_behavior_cover_vehicle,
+	/* 0x56 */ (s_slot_handler *)&g_actor_behavior_cover_rear,
+	/* 0x57 */ (s_slot_handler *)&g_actor_behavior_cover_passenger,
+	/* 0x58 */ &g_actor_behavior_driver_evasion.head,
+	/* 0x59 */ &g_actor_behavior_vehicle_collect.head,
+	/* 0x5a */ &g_actor_behavior_vehicle_halt.head,
+	/* 0x5b */ (s_slot_handler *)&g_actor_behavior_vehicle_exit,
+	/* 0x5c */ (s_slot_handler *)&g_actor_behavior_vehicle_escape,
+	/* 0x5d */ &g_actor_behavior_vehicle_flip.base.head,
+	/* 0x5e */ (s_slot_handler *)&g_actor_behavior_vehicle_crouch,
+	/* 0x5f */ (s_slot_handler *)&g_actor_behavior_vehicle_patrol,
+	/* 0x60 */ (s_slot_handler *)&g_actor_behavior_vehicle_area,
+	/* 0x61 */ NULL,
+	/* 0x62 */ &g_actor_behavior_postcombat.head,
+	/* 0x63 */ &g_actor_behavior_postcombat_allies.head,
+	/* 0x64 */ &g_actor_behavior_ally_body.head,
+	/* 0x65 */ &g_actor_behavior_enemy_body.head,
+	/* 0x66 */ &g_actor_behavior_regroup.head,
+	/* 0x67 */ NULL,
+	/* 0x68 */ &g_actor_behavior_default.head,
+	/* 0x69 */ NULL,
+	/* 0x6a */ &g_actor_behavior_standby.head,
+	/* 0x6b */ &g_actor_behavior_squad_area.head,
+	/* 0x6c */ &g_actor_behavior_point_circuit.head,
+	/* 0x6d */ &g_actor_behavior_patrol.head,
+	/* 0x6e */ (s_slot_handler *)&g_actor_behavior_never_trigger,
+	/* 0x6f */ NULL,
+	/* 0x70 */ &g_actor_behavior_group_pause.head,
+	/* 0x71 */ NULL,
+	/* 0x72 */ &g_actor_behavior_swarm_root.head,
+	/* 0x73 */ &g_actor_behavior_swarm_attack.head,
+	/* 0x74 */ &g_actor_behavior_swarm_hold_distance.head,
+	/* 0x75 */ (s_slot_handler *)&g_actor_behavior_swarm_claim_body,
+	/* 0x76 */ &g_actor_behavior_swarm_scatter.head,
+	/* 0x77 */ &g_actor_behavior_release_creature.head,
+	/* 0x78 */ &g_actor_behavior_group_assault.head,
+	/* 0x79 */ &g_actor_behavior_taunt.head,
+	/* 0x7a */ NULL,
+	/* 0x7b */ (s_slot_handler *)&g_actor_behavior_choose_weapon,
+	/* 0x7c */ &g_actor_behavior_vehicle_melee.head,
+	/* 0x7d */ NULL,
+	/* 0x7e */ &g_actor_behavior_formation.base.head,
+	/* 0x7f */ &g_actor_behavior_provoke_ally.base.head,
+	/* 0x80 */ &g_actor_behavior_impulse_reaction.head,
+	/* 0x81 */ &g_actor_behavior_path_recovery.head,
+	/* 0x82 */ &g_actor_behavior_deploy_weapon.head
 };
 
 #define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
-/* Searches up from the given level and inserts below the nearest parent or command script (type 4).
+/* Searches up from the given level and inserts below the nearest parent or command script.
    A missing parent puts the child at level 1. A type that needs no parent goes below the given level.
    Returns NONE past level 3. The loop is written this way to match the original's code. */
 // @retail 0x1a8080
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level)
 {
-	short result = -1;
+	short result = NONE;
 	short parent_type = g_actor_behavior_handler_table[type]->wanted_type;
 
-	if (parent_type != -1)
+	if (parent_type != NONE)
 	{
 		while (level >= 0)
 		{
 			short level_type = owner->slots[level].type;
-			if (level_type == parent_type || level_type == 4)
+			if (level_type == parent_type || level_type == _behavior_command_script)
 				goto found;
 			level--;
 		}
 		level = 0;
 		goto done;
 	found:
-		if (level == -1)
+		if (level == NONE)
 			level = 0;
 	}
 done:
-	if (level < 3)
+	if (level < k_actor_behavior_depth - 1)
 		result = level + 1;
 	return result;
 }
 
 /* Tries the new behavior's start callback before stopping anything on the stack. On success it stops
-   the old behaviors from the deepest level up through the requested one and installs the new state there.
-   Slot state 0 means running and 1 means stopped. */
+   the old behaviors from the deepest level up through the requested one and installs the new state there. */
 // @retail 0x1a80e0
 bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level)
 {
@@ -218,33 +341,36 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 		started = true;
 	if (started)
 	{
+		// Let each displaced behavior release its claims before reusing its slot.
 		short i;
 		for (i = owner->current; i >= level; i--)
 		{
 			s_slot *slot = &owner->slots[i];
 			t_slot_proc stop = g_actor_behavior_handler_table[slot->type]->stop;
 			if (stop)
-				stop(actor_index, i < 4 ? slot : 0);
-			slot->type = -1;
-			slot->state = 1;
+				stop(actor_index, i < k_actor_behavior_depth ? slot : 0);
+			slot->type = NONE;
+			slot->state = _slot_stopped;
 		}
+
+		// Start a new group with no child selected.
 		owner->current = level;
-		if (level < 4)
+		if (level < k_actor_behavior_depth)
 		{
 			s_slot *slot = &owner->slots[level];
 			if (slot)
 			{
 				if (state)
 				{
-					if (handler->kind == 1)
-						state->child_index = -1;
+					if (handler->kind == _slot_group)
+						state->child_index = NONE;
 					*slot = *state;
 				}
 				else
 				{
 					slot->type = type;
 				}
-				slot->state = 0;
+				slot->state = _slot_running;
 				slot->time = g_game_time_globals->game_time;
 			}
 		}
@@ -255,9 +381,10 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 /* Offers a child to a behavior group for a limited time. A full queue replaces its lowest
    priority entry only when the new request has higher priority. */
 // @retail 0x1a8220
-bool actor_behavior_queue_request(long actor_index, short type, short duration_ticks, long priority, short group_type, short reference_type, short insertion_mode)
+bool actor_behavior_queue_request(long actor_index, short type, short duration_ticks, long priority,
+	short group_type, short reference_type, short insertion_mode)
 {
-	short chosen = -1;
+	short chosen = NONE;
 	bool result = false;
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
 	short lowest_priority = (short)priority;
@@ -266,7 +393,7 @@ bool actor_behavior_queue_request(long actor_index, short type, short duration_t
 	do
 	{
 		s_slot_entry *entry = &owner->entries[i];
-		if (entry->type == -1)
+		if (entry->type == NONE)
 		{
 			chosen = i;
 			break;
@@ -278,9 +405,9 @@ bool actor_behavior_queue_request(long actor_index, short type, short duration_t
 		}
 		i++;
 	}
-	while (i < 3);
+	while (i < (long)NUMBEROF(owner->entries));
 
-	if (chosen != -1)
+	if (chosen != NONE)
 	{
 		s_slot_entry *entry = &owner->entries[chosen];
 		entry->type = type;
@@ -294,7 +421,6 @@ bool actor_behavior_queue_request(long actor_index, short type, short duration_t
 	return result;
 }
 
-/* Runs the callback that the current behavior has for every tick, if any. */
 // @retail 0x1a82d0
 void actor_behavior_current_tick(long actor_index)
 {
@@ -302,11 +428,10 @@ void actor_behavior_current_tick(long actor_index)
 	s_slot *slot = &owner->slots[owner->current];
 	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
 
-	if (handler->head.kind == 2 && handler->on_behavior_tick)
+	if (handler->head.kind == _slot_with_callbacks && handler->on_behavior_tick)
 		handler->on_behavior_tick(actor_index, slot);
 }
 
-/* Runs the callback with which the current behavior sets the actor's controls, if any. */
 // @retail 0x1a8320
 void actor_behavior_current_update_controls(long actor_index)
 {
@@ -314,57 +439,54 @@ void actor_behavior_current_update_controls(long actor_index)
 	s_slot *slot = &owner->slots[owner->current];
 	s_slot_handler_2 *handler = (s_slot_handler_2 *)g_actor_behavior_handler_table[slot->type];
 
-	if (handler->head.kind == 2 && handler->on_control_update)
+	if (handler->head.kind == _slot_with_callbacks && handler->on_control_update)
 		handler->on_control_update(actor_index, slot);
 }
 
-/* The priority of behaviors that may always run. */
 // @retail 0x1a8370
 short __stdcall actor_behavior_priority_minimum(long)
 {
-	return 1;
+	return k_actor_priority_minimum;
 }
 
-/* Starts the default behavior at readiness 4, the same mode that combat sets (activity_mode in
-   s_actor_view). */
+// Use the same alert stance as combat.
 // @retail 0x1a8380
 bool __stdcall actor_behavior_default_start(long actor_index, s_slot *)
 {
-	ACTOR_BEHAVIOR_OWNER(actor_index)->readiness_mode = 4;
+	ACTOR_BEHAVIOR_OWNER(actor_index)->readiness_mode = _activity_alert;
 	return true;
 }
 
-/* the default behavior (type 0x68) and its children */
-s_slot_child g_actor_behavior_default_child_table[3] =
+s_slot_child g_actor_behavior_default_child_table[] =
 {
-	{0x5f, 0, NONE, {0}, 0, 0, 0},
-	{0x60, 1, NONE, {0}, 0, 0, 0},
-	{5, 0, 0, {0}, 0, 0, 0},
+	{_behavior_vehicle_patrol, 0, NONE, {0}, 0, 0, 0},
+	{_behavior_vehicle_area, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
+	{_behavior_hold_position, 0, _default_child_timer, {0}, 0, 0, 0},
 };
 
 s_slot_handler_1 g_actor_behavior_default =
 {
 	{
-		0x68, 1, 0, -2, 0,
-		actor_behavior_priority_minimum, actor_behavior_evaluate_continue, actor_behavior_default_start, 0, NONE, {0},
+		_behavior_default, _slot_group, 0, k_initial_decision_stamp, 0,
+		actor_behavior_priority_minimum, actor_behavior_evaluate_continue,
+		actor_behavior_default_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_choose_prioritized, 3, g_actor_behavior_default_child_table
+	actor_behavior_choose_prioritized, (long)NUMBEROF(g_actor_behavior_default_child_table), g_actor_behavior_default_child_table
 };
 
-/* Sets the controls of the retreat behavior (type 0x3a, handler in actor_behavior_retreat.cpp). The actor
-   goes to the slot's firing position, or stays in place without one. When it cannot set out, it gives the
-   position up if its path_exclusion_mask is above 4 or it is an enemy of team 1. */
+// Hold still without a retreat destination. If the route fails, the actor may
+// give up its claim and ask for a different firing position.
 // @retail 0x1b0110
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 
-	actor->aiming_mode = 4;
-	actor->aiming_direction_type = 0;
-	actor->firing_override_flags[1] = true;
-	actor->animation_mode_flags[0] = true;
+	actor->aiming_mode = _actor_aim_to_fire;
+	actor->aiming_direction_type = _actor_direction_path;
+	actor->firing_override_flags[_ignore_firing_direction] = true;
+	actor->animation_mode_flags[_request_retreat_animation] = true;
 	actor->should_crouch_at_rest = true;
 	actor->unknown446[2] = true;
 	actor->should_weave = true;
@@ -381,7 +503,7 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 			actor_claim_firing_position(actor_index, state->route.destination_reference);
 			actor->can_reuse_firing_position = state->route.can_reuse_position;
 		}
-		else if (actor->path_exclusion_mask > 4 || team_is_enemy(actor->team, 1))
+		else if (actor->path_exclusion_mask > k_retreat_path_exclusion_limit || team_is_enemy(actor->team, k_ai_player_team))
 		{
 			if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 			{
@@ -395,18 +517,16 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	}
 }
 
-static inline real actor_behavior_distance_squared3d(point3f const *a, point3f const *b)
+static inline real actor_behavior_distance_squared3d(point3f const *from, point3f const *to)
 {
-	real dx = a->x - b->x;
-	real dy = a->y - b->y;
-	real dz = a->z - b->z;
+	real dx = from->x - to->x;
+	real dy = from->y - to->y;
+	real dz = from->z - to->z;
 
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* Sets the controls of the visit to a fallen ally (type 0x64, handler in actor_behavior_postcombat.cpp). The
-   actor stops within the slot's radius of its point. Within 2 of the point it faces its prop and asks once
-   for dialogue line 0x37 about it. */
+// Stop inside the visit radius. Close to the body, face it and speak once.
 // @retail 0x1b3c60
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
@@ -415,6 +535,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 	s_path_node_position *destination = &state->destination;
 	real distance_squared;
 
+	// A point attached to an object must first be brought into world space.
 	if (destination->output_index == NONE)
 	{
 		vector3f offset;
@@ -439,19 +560,19 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		actor_hold_position(actor_index);
 	if (state->prop_ref_index != NONE)
 	{
-		if (distance_squared < 4.0f)
+		if (distance_squared < k_body_visit_distance_squared)
 		{
 			if (!state->vocalized)
 			{
-				ai_dialogue_request_actor_line(0x37, actor_index, NULL, prop_node_get(state->prop_ref_index)->object_index, NONE);
+				ai_dialogue_request_actor_line(_dialogue_visit_ally_body, actor_index, NULL, prop_node_get(state->prop_ref_index)->object_index, NONE);
 				state->vocalized = true;
 			}
 			state->arrived = true;
-			actor->aiming_mode = 3;
-			actor->aiming_direction_type = 1;
+			actor->aiming_mode = _actor_aim_while_moving;
+			actor->aiming_direction_type = _actor_direction_prop;
 			actor->aiming_target.object_index = state->prop_ref_index;
-			actor->looking_mode = 2;
-			actor->looking_direction_type = 1;
+			actor->looking_mode = k_behavior_look_requested;
+			actor->looking_direction_type = _actor_direction_prop;
 			actor->looking_target.object_index = state->prop_ref_index;
 			actor->unknown444 = NONE;
 			actor->should_crouch_at_rest = true;
@@ -460,19 +581,17 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		}
 		else
 		{
-			actor->aiming_mode = 2;
-			actor->aiming_direction_type = 2;
+			actor->aiming_mode = _actor_aim_requested;
+			actor->aiming_direction_type = _actor_direction_target;
 			actor->wants_to_fire = false;
 		}
 	}
 }
 
-bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-/* Requests takeoff (0x2c) for the point circuit (type 0x6c) and resets the point counter and movement. */
+// Take off and start at the first point of the circuit.
 // @retail 0x1bcee0
 bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot)
 {
@@ -491,7 +610,7 @@ bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot
 // @retail 0x1bcf90
 short __stdcall actor_behavior_point_circuit_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	if (actor_get(actor_index)->route_status == 2)
+	if (actor_get(actor_index)->route_status == k_route_arrived)
 	{
 		s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 
@@ -507,12 +626,12 @@ void __stdcall actor_behavior_point_circuit_control(long actor_index, s_slot *sl
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	actor->aiming_mode = 4;
-	actor->aiming_direction_type = 4;
+	actor->aiming_mode = _actor_aim_to_fire;
+	actor->aiming_direction_type = _actor_direction_vector;
 	actor->aiming_target.vector = *g_real_math_forward3d;
 }
 
-/* Ends the wait behavior (type 7) when its ticks run out. */
+/* Ends the wait when its ticks run out. */
 // @retail 0x1bd330
 short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -535,8 +654,8 @@ short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot
 	actor_hold_position(actor_index);
 	if (actor->prop_ref_index != NONE)
 	{
-		actor->aiming_mode = 4;
-		actor->aiming_direction_type = 2;
+		actor->aiming_mode = _actor_aim_to_fire;
+		actor->aiming_direction_type = _actor_direction_target;
 	}
 	return result;
 }
@@ -544,32 +663,32 @@ short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot
 s_slot_handler_2 g_actor_behavior_point_circuit =
 {
 	{
-		0x6c, 2, NONE, -2, 0,
-		actor_behavior_priority_high, actor_behavior_point_circuit_evaluate, actor_behavior_point_circuit_start, 0, NONE, {0},
+		_behavior_point_circuit, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
+		actor_behavior_priority_high, actor_behavior_point_circuit_evaluate,
+		actor_behavior_point_circuit_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_point_circuit_move, 0, actor_behavior_point_circuit_control
 };
 
-/* the only child of the wait behavior: idle */
-s_slot_child g_actor_behavior_wait_child_table[1] =
+s_slot_child g_actor_behavior_wait_child_table[] =
 {
-	{2, 0, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
 s_slot_handler_1 g_actor_behavior_wait =
 {
 	{
-		7, 1, 0, -2, 0,
-		actor_behavior_priority_high, actor_behavior_wait_evaluate, actor_behavior_wait_start, slot_proc_nothing, NONE, {0},
+		_behavior_wait, _slot_group, 0, k_initial_decision_stamp, 0,
+		actor_behavior_priority_high, actor_behavior_wait_evaluate,
+		actor_behavior_wait_start, slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	actor_behavior_wait_choose, 1, g_actor_behavior_wait_child_table
 };
 
-/* Draws a wait from the character's range. The wait cannot start at threat level 12 or above or if
-   the rounded duration is less than one tick. Levels 10 and 11 halve the count after that check, so
-   a one-tick draw can start with zero ticks. */
+// A recent hit rules out waiting. Under fire the actor halves the wait after
+// checking the duration, so a one-tick draw can start with zero ticks.
 // @retail 0x1bd230
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 {
@@ -577,16 +696,17 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 
-	if (actor->threat_level < 12)
+	if (actor->threat_level < _threat_recent_hit)
 	{
 		s_character_wait_range *range = (s_character_wait_range *)actor_get_character_wait_range(actor_index);
 
 		if (range && range->upper > 0.0f)
 		{
-			state->counter = (short)real_to_long(random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, range->lower, range->upper) * g_game_time_globals->ticks_per_second);
+			state->counter = (short)real_to_long(random_real_between(
+				&g_random_seeds->deterministic_seed, __FILE__, __LINE__, range->lower, range->upper) * g_game_time_globals->ticks_per_second);
 			if (state->counter > 0)
 			{
-				if (actor->threat_level >= 10)
+				if (actor->threat_level >= _threat_aimed_fire)
 					state->counter /= 2;
 				result = true;
 			}
@@ -596,11 +716,10 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-
 /* Clears movement settings but preserves the destination and goal sector. */
 PRIVATE __forceinline void actor_move_command_clear(s_actor_movement_goal *command)
 {
-	command->goal_type = 0;
+	command->goal_type = _goal_none;
 	command->can_pass_through = false;
 	command->pass_through_speed = 0.0f;
 	command->speed_scale = 0.0f;
@@ -622,8 +741,8 @@ PRIVATE __forceinline void actor_fly_toward_point(long actor_index, s_path_node_
 	else
 	{
 		actor_claim_firing_position(actor_index, g_firing_position_none);
-		if (actor->goal_type == 2 && actor->goal_sector_index == NONE &&
-			!(path_point_distance_squared(destination, &actor->goal_target) > 0.1f * 0.1f))
+		if (actor->goal_type == _goal_point && actor->goal_sector_index == NONE &&
+			!(path_point_distance_squared(destination, &actor->goal_target) > k_flight_goal_tolerance * k_flight_goal_tolerance))
 		{
 			if (actor->can_update_path && !actor->has_attempted_path_search)
 				actor_plan_path(actor_index, 0);
@@ -633,30 +752,29 @@ PRIVATE __forceinline void actor_fly_toward_point(long actor_index, s_path_node_
 			actor_reset_movement_goal(actor_index);
 			actor_move_command_clear((s_actor_movement_goal *)&actor->goal_type);
 			actor->goal_target = *destination;
-			actor->goal_type = 2;
+			actor->goal_type = _goal_point;
 			actor->can_pass_through = true;
 			actor->goal_sector_index = NONE;
 			actor->target_object_index = NONE;
 			if (actor->is_flying)
-				actor->flight_steering_mode = 0;
+				actor->flight_steering_mode = _flight_steering_reset;
 			actor_plan_path(actor_index, 0);
 		}
 	}
 }
 
-/* Unless the actor is on its way, sends it to the next of the firing positions that
-   firing_position_collect_candidates lists for it on flight paths. After the last it begins again. */
+// Visit the flight path candidates in order, wrapping around after the last point.
 // @retail 0x1bcfd0
 bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (!actor->has_valid_path || actor->route_status != 1)
+	if (!actor->has_valid_path || actor->route_status != k_route_following)
 	{
 		s_firing_position_request request;
-		s_firing_position_candidate_view points[512];
+		s_firing_position_candidate_view points[k_behavior_candidate_limit];
 		memset(&request, 0, sizeof(request));
 		request.uses_flight_paths = true;
-		short point_count = firing_position_collect_candidates(actor_index, points, 512, &request);
+		short point_count = firing_position_collect_candidates(actor_index, points, (long)NUMBEROF(points), &request);
 		if (point_count > 0)
 		{
 			s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
@@ -664,7 +782,7 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 				state->counter = 0;
 			point3f position;
 			s_path_node_position destination;
-			path_point_get_world_position(*(s_path_node_position const **)points[state->counter].location, &position);
+			path_point_get_world_position(points[state->counter].path_position, &position);
 			destination.point = position;
 			destination.output_index = NONE;
 			actor_fly_toward_point(actor_index, &destination);
@@ -673,8 +791,7 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-/* Sets the controls of vehicle boarding (type 0x50, handler in actor_behavior_vehicle_board.cpp):
-   the actor aims in the stored aim direction, when there is one. */
+// Keep aiming in the direction saved when boarding the vehicle.
 // @retail 0x1c0230
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot)
 {
@@ -684,19 +801,19 @@ void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *sl
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
-		actor->aiming_mode = 4;
-		actor->aiming_direction_type = 4;
+		actor->aiming_mode = _actor_aim_to_fire;
+		actor->aiming_direction_type = _actor_direction_vector;
 		actor->aiming_target.point = state->aim_direction;
 	}
 }
 
-/* Stores the deployed weapon in the deploy behavior (type 0x82) if it is running. Always clears
+/* Stores the deployed weapon in the deploy behavior if it is running. Always clears
    the flag that says the actor has a weapon to deploy. */
 // @retail 0x1c1540
 void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapon_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	long level = actor_behavior_find_level(actor_index, 0x82);
+	long level = actor_behavior_find_level(actor_index, _behavior_deploy_weapon);
 
 	if (level != NONE)
 	{
@@ -705,25 +822,24 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 	actor->has_deployable_weapon = false;
 }
 
-/* Wants to keep the actor's distance from its target (type 0x15) while close approach is enabled for it. */
+// Close approach lets the actor move in and then seek room to fight.
 // @retail 0x1c1590
 short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 {
 #if GAME_BUILD
 	if (actor_get(actor_index)->prop_ref_index == NONE)
-		return 0;
+		return k_actor_priority_none;
 #endif
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor_get(actor_index)->is_close_approach_enabled)
 	{
-		result = 3;
+		result = k_actor_priority_high;
 	}
 	return result;
 }
 
-/* Starts the actor's movement over and takes its target. Until the behavior stops, the actor's targets are
-   scored with a reduced bonus. */
+// Remember the initial target and reduce the targeting bonus for the duration of the approach.
 // @retail 0x1c15c0
 bool __stdcall actor_behavior_keep_distance_start(long actor_index, s_slot *slot)
 {
@@ -744,9 +860,8 @@ void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
-/* Ends the behavior when close approach is disabled. A target change clears the goal and search flags.
-   Before a search the actor drops its goal below 2.5 units. After a search it drops the goal and clears
-   both flags above 3.75 units. */
+// A target change starts the approach over. After a position search the actor
+// lets the target move farther away before giving chase again.
 // @retail 0x1c1670
 short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -765,35 +880,35 @@ short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *
 	}
 	else
 	{
-	prop = prop_node_get(actor->prop_ref_index);
-	if (actor->prop_ref_index != state->prop_ref_index)
-	{
-		state->prop_ref_index = actor->prop_ref_index;
-		state->repositioned = false;
-		state->settled = false;
-		actor_reset_movement_goal(actor_index);
-	}
-	if (state->repositioned)
-	{
-		if (prop->distance > 3.75f)
+		prop = prop_node_get(actor->prop_ref_index);
+		if (actor->prop_ref_index != state->prop_ref_index)
 		{
-			actor_reset_movement_goal(actor_index);
+			state->prop_ref_index = actor->prop_ref_index;
 			state->repositioned = false;
 			state->settled = false;
+			actor_reset_movement_goal(actor_index);
 		}
-	}
-	else if (2.5f > prop->distance)
-	{
-		actor_reset_movement_goal(actor_index);
-	}
+		if (state->repositioned)
+		{
+			if (prop->distance > k_resume_approach_distance)
+			{
+				actor_reset_movement_goal(actor_index);
+				state->repositioned = false;
+				state->settled = false;
+			}
+		}
+		else if (k_approach_radius > prop->distance)
+		{
+			actor_reset_movement_goal(actor_index);
+		}
 	}
 	return result;
 }
 
-/* Gives the prop at an index and moves the index on to the actor's next one; NULL at the end of the list. */
+// Return the current prop and advance the caller to the next one.
 static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 {
-	s_prop_node_view *prop = 0;
+	s_prop_node_view *prop = NULL;
 
 	if (*prop_ref_index != NONE)
 	{
@@ -803,9 +918,8 @@ static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 	return prop;
 }
 
-/* Past 5 from its target the actor moves toward it, to within 2.5. Within 1.75 of it, or once it has searched
-   before, the actor searches for a firing position and moves there; the search gets the positions of up to 32
-   enemies (props of type 1), each with weight 3.75. */
+// Approach a distant target directly. At close range choose a firing position
+// that keeps the actor clear of nearby enemies.
 // @retail 0x1c1730
 bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 {
@@ -820,43 +934,47 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
-		if (prop->distance > 5.0f)
+		if (prop->distance > k_approach_distance)
 		{
-			if (actor_set_prop_goal(actor_index, actor->prop_ref_index, 0.0f, 0))
+			if (actor_set_prop_goal(actor_index, actor->prop_ref_index, 0.0f, false))
 			{
-				actor->arrival_radius_override = 2.5f;
+				actor->arrival_radius_override = k_approach_radius;
 			}
 		}
-		else if (state->repositioned || 1.75f > prop->distance)
+		else if (state->repositioned || k_reposition_distance > prop->distance)
 		{
 			byte *buffer = ai_scratch_buffer_get();
 			s_firing_position_search search;
 			long prop_ref_index;
-			long other_actor_index;
-			bool flag;
+			long displaced_actor_index;
+			bool has_valid_search_path;
 			s_firing_position_candidate_view entry;
 			s_reference reference;
 
 			memset(&search, 0, sizeof(search));
-			search.type = 0;
+			search.type = _firing_position_search_combat;
 			s_prop_node_view *other;
 
+			// Penalize positions near any enemy the actor knows about.
 			prop_ref_index = actor_get(actor_index)->first_prop_ref_index;
-			while ((other = actor_behavior_prop_next(&prop_ref_index)) != 0 && search.sphere_count < 32)
+			while ((other = actor_behavior_prop_next(&prop_ref_index)) != NULL &&
+				search.sphere_count < (long)NUMBEROF(search.spheres))
 			{
-				if (other->type == 1)
+				if (other->type == _prop_enemy)
 				{
-					s_prop_position_state *other_state = (s_prop_position_state *)prop_node_state(other);
+					s_prop_state_view *other_state = prop_node_state(other);
 
 					search.spheres[search.sphere_count].center = other_state->position;
-					search.spheres[search.sphere_count].radius = 3.75f;
+					search.spheres[search.sphere_count].radius = k_enemy_exclusion_radius;
 					search.sphere_count++;
 				}
 			}
-			reference = firing_position_search_with_fallback(&search, actor_index, &entry, &other_actor_index, buffer, &flag);
+
+			reference = firing_position_search_with_fallback(&search, actor_index, &entry,
+				&displaced_actor_index, buffer, &has_valid_search_path);
 			if (!REFERENCE_EQUAL(reference, g_firing_position_none))
 			{
-				actor_adopt_firing_position(actor_index, reference, other_actor_index, buffer, flag, true);
+				actor_adopt_firing_position(actor_index, reference, displaced_actor_index, buffer, has_valid_search_path, true);
 			}
 			state->repositioned = true;
 			ai_scratch_buffer_release(buffer);
@@ -878,11 +996,11 @@ void __stdcall actor_behavior_keep_distance_control(long actor_index, s_slot *sl
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
-	actor->aiming_mode = 4;
-	actor->aiming_direction_type = 2;
-	if (!state->settled && (!state->repositioned || !(1.25f > prop->distance)))
+	actor->aiming_mode = _actor_aim_to_fire;
+	actor->aiming_direction_type = _actor_direction_target;
+	if (!state->settled && (!state->repositioned || !(k_settle_distance > prop->distance)))
 	{
-		if (2.5f > prop->distance)
+		if (k_approach_radius > prop->distance)
 		{
 			actor->should_crouch_while_moving = true;
 		}
@@ -897,7 +1015,7 @@ void __stdcall actor_behavior_keep_distance_control(long actor_index, s_slot *sl
 }
 
 /* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
-   after the slot header, such as 0x15, 0x50 and 0x64. */
+   after the slot header, including body visits and close approach. */
 // @retail 0x1c1990
 void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index)
 {
@@ -912,8 +1030,9 @@ void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long 
 s_slot_handler_2 g_actor_behavior_keep_distance =
 {
 	{
-		0x15, 2, 0, -2, 0,
-		actor_behavior_keep_distance_priority, actor_behavior_keep_distance_evaluate, actor_behavior_keep_distance_start, actor_behavior_keep_distance_stop, NONE, {0},
+		_behavior_keep_distance, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		actor_behavior_keep_distance_priority, actor_behavior_keep_distance_evaluate,
+		actor_behavior_keep_distance_start, actor_behavior_keep_distance_stop, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_keep_distance_move, slot_proc_nothing, actor_behavior_keep_distance_control

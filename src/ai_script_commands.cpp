@@ -93,17 +93,6 @@ enum
 	_population_swarm_creatures = 1
 };
 
-// Order types and target kinds read by command_scripts.cpp.
-enum
-{
-	_script_order_wait = 0,
-	_script_order_move_to = 1,
-	_script_order_follow = 0x14,
-	_script_order_select_joint_role = 0x16,
-	_script_order_end = 0x17,
-	_script_target_object = 1
-};
-
 enum
 {
 	k_script_gaze_priority = 1,

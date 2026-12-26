@@ -1,14 +1,16 @@
 // @flags /O2 /arch:SSE /Gr
-/* The behavior that keeps the actors of a squad near the object that leads it (6). The actor takes firing
+/* The behavior that keeps the actors of a squad near the object that leads it. The actor takes firing
    positions near the leader whenever it has fallen too far behind. */
 
 #include "base_definitions.h"
 #include "game_loop.h"
 #include "firing_position_scoring.h"
-#include "slot_handler.h"
 #include "firing_position_ownership.h"
 #include "actor_firing_position_request.h"
 #include "actor_shared_records.h"
+#include "actor_behavior.h"
+#include "actor_path_movement.h"
+#include "object_script_values.h"
 #include "actor_behavior_follow_leader.h"
 #include "squads.h"
 #include "simulation_entity_create.h"
@@ -16,8 +18,18 @@
 #include "render_light_setup.h"
 #include "ai.h"
 
-short __stdcall actor_behavior_follow_priority(long actor_index);
-bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot);
+enum
+{
+	k_order_target_player_flag = 0x10,
+	k_order_use_linked_squad_flag = 0x20,
+	_firing_position_search_search = 5,
+	_steering_mode_forward_flight = 4,
+	k_follow_on_foot_or_driving_mask = 0xfff
+};
+
+#define k_follow_vehicle_distance_squared 100.0f
+#define k_follow_on_foot_distance_squared 16.0f
+#define k_fall_behind_distance_scale_squared 2.25f
 
 // Chooses a firing position near the squad's leader, preferring those in its direction of travel, and sends
 // the actor there. The volatile accesses are written this way to match the original's code.
@@ -27,41 +39,45 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->can_update_path && actor->squad_index != NONE)
 	{
-		s_squad_datum *element = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
-		if (element->target_object_index != NONE)
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		if (squad->target_object_index != NONE)
 		{
-			s_slot_object_view *object = object_get(element->target_object_index);
+			s_slot_object_view *leader = object_get(squad->target_object_index);
 			s_firing_position_request request;
 			s_firing_position_search_context *context = (s_firing_position_search_context *)&request;
 			memset(&request, 0, sizeof(request));
-			*(short volatile *)&request.type = 5;
+			*(short volatile *)&request.type = _firing_position_search_search;
 			*(bool volatile *)&request.has_explicit_point = true;
-			object_get_world_position(((volatile s_squad_datum *)element)->target_object_index, &request.explicit_point);
+			object_get_world_position(((volatile s_squad_datum *)squad)->target_object_index, &request.explicit_point);
 			s_location_view *location = &request.explicit_location;
 			location->sector_index = NONE;
-			request.explicit_cluster_index = ((s_object_location_view *)object)->location.cluster_index;
+			request.explicit_cluster_index = ((s_object_location_view *)leader)->location.cluster_index;
 			context->is_following_leader = true;
-			request.allows_perches = 1;
+			request.allows_perches = true;
 			context->has_preferred_direction = true;
-			context->preferred_direction = object->velocity;
+			context->preferred_direction = leader->velocity;
 			vector3f_normalize_get_length(&context->preferred_direction);
-			if (object->actor_index != NONE)
+
+			// Use the leader's path sector when available, otherwise find the ground below it.
+			if (leader->actor_index != NONE)
 			{
-				s_actor_view *other = actor_get(object->actor_index);
-				actor_update_path_location(object->actor_index);
-				location->sector_index = other->path_location.sector_index;
-				location->point = other->path_location.point;
+				s_actor_view *leader_actor = actor_get(leader->actor_index);
+				actor_update_path_location(leader->actor_index);
+				location->sector_index = leader_actor->path_location.sector_index;
+				location->point = leader_actor->path_location.point;
 			}
 			else
 			{
-				path_find_root_ground_point(((volatile s_squad_datum *)element)->target_object_index, &location->sector_index, location);
+				path_find_root_ground_point(((volatile s_squad_datum *)squad)->target_object_index, &location->sector_index, location);
 			}
+
 			byte *scratch = ai_scratch_buffer_get();
-			long other_index;
-			bool unknown;
-			s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index, NULL, &other_index, scratch, &unknown);
+			long displaced_actor_index;
+			bool has_valid_search_path;
+			s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request,
+				actor_index, NULL, &displaced_actor_index, scratch, &has_valid_search_path);
 			if (!REFERENCE_EQUAL(reference, g_firing_position_none))
-				actor_adopt_firing_position(actor_index, reference, other_index, scratch, unknown, true);
+				actor_adopt_firing_position(actor_index, reference, displaced_actor_index, scratch, has_valid_search_path, true);
 			ai_scratch_buffer_release(scratch);
 		}
 	}
@@ -73,48 +89,49 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 // @retail 0x1b0710
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {
-	real result = 100.0f;
+	real result = k_follow_vehicle_distance_squared;
 
 	if (object_get(object_index)->seat_index == NONE && actor_get(actor_index)->vehicle_index == NONE)
-		result = 16.0f;
+		result = k_follow_on_foot_distance_squared;
 	if (distance_squared)
 		*distance_squared = result;
 	if (maximum_distance_squared)
-		*maximum_distance_squared = result * 2.25f;
+		*maximum_distance_squared = result * k_fall_behind_distance_scale_squared;
 }
 
-// Returns priority three if the actor is too far from a nonhostile leader and a candidate lies within
+// Try to catch up if the actor is too far from a nonhostile leader and a candidate lies within
 // the limit of the leader. A moving actor skips this behavior if its claimed position is within the
 // same distance of the actor itself.
 // @retail 0x1b0780
 short __stdcall actor_behavior_follow_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor->squad_index != NONE)
 	{
-		s_squad_datum *element = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
 
-		s_scenario_order_follow_view *order = element->order_index != NONE ? &((s_scenario_follow_orders_view *)g_scenario)->orders[element->order_index] : NULL;
+		s_scenario_order_follow_view *order = squad->order_index != NONE ? &((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
 
-		if (order && ((order->flags & 0x10) || (order->flags & 0x20) && order->linked_squad_index != NONE) &&
-			element->target_object_index != NONE &&
-			!game_is_team_hostile(actor->team, object_get(element->target_object_index)->team))
+		if (order && ((order->flags & k_order_target_player_flag) ||
+			((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+			squad->target_object_index != NONE &&
+			!game_is_team_hostile(actor->team, object_get(squad->target_object_index)->team))
 		{
 			real maximum_distance_squared;
 			point3f position;
 
-			actor_follow_squared_distances(actor_index, element->target_object_index, NULL, &maximum_distance_squared);
-			object_get_world_position(element->target_object_index, &position);
+			actor_follow_squared_distances(actor_index, squad->target_object_index, NULL, &maximum_distance_squared);
+			object_get_world_position(squad->target_object_index, &position);
 			vector3f offset;
 			vector3d_from_points3d(&position, &actor->position, &offset);
 			if (length_sq3f(&offset) > maximum_distance_squared &&
-				(*(long *)&actor->claimed_firing_position == *(long *)&g_firing_position_none || !actor->is_moving ||
+				(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor->is_moving ||
 				path_point_world_distance_squared((s_path_node_position *)firing_position_resolve_reference(actor->claimed_firing_position), &actor->position) > maximum_distance_squared))
 			{
-				s_firing_position_candidate_view entries[0x200];
-				short count = firing_position_collect_candidates(actor_index, entries, 0x200, NULL);
+				s_firing_position_candidate_view entries[k_behavior_candidate_limit];
+				short count = firing_position_collect_candidates(actor_index, entries, (long)NUMBEROF(entries), NULL);
 
 				for (short i = 0; i < count; i++)
 				{
@@ -122,7 +139,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 					vector3d_from_points3d(&position, &entries[i].point, &entry_offset);
 					if (maximum_distance_squared > length_sq3f(&entry_offset))
 					{
-						result = 3;
+						result = k_actor_priority_high;
 						break;
 					}
 				}
@@ -146,16 +163,17 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 {
 	short result = g_actor_behavior_result_none;
 
-	if (actor_get(actor_index)->route_status != 2 && actor_get(actor_index)->squad_index != NONE)
+	if (actor_get(actor_index)->route_status != k_route_arrived && actor_get(actor_index)->squad_index != NONE)
 	{
-		s_squad_datum *element = (s_squad_datum *)(g_squads->data + (actor_get(actor_index)->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor_get(actor_index)->squad_index & 0xffff) * sizeof(s_squad_datum));
 
-		if (element->order_index != NONE)
+		if (squad->order_index != NONE)
 		{
-			s_scenario_order_follow_view *order = &((s_scenario_follow_orders_view *)g_scenario)->orders[element->order_index];
+			s_scenario_order_follow_view *order = &((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index];
 
-			if (order && ((order->flags & 0x10) || (order->flags & 0x20) && order->linked_squad_index != NONE) &&
-				element->target_object_index != NONE)
+			if (order && ((order->flags & k_order_target_player_flag) ||
+				((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+				squad->target_object_index != NONE)
 			{
 				result = g_actor_behavior_result_continue;
 			}
@@ -164,38 +182,36 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 	return result;
 }
 
-// Aims the actor at its target, and from alert state 7 on allows it to fire. An actor with steering mode 4 is
-// left alone.
+// In combat, fire while catching up. Forward flight handles its own aiming.
 // @retail 0x1b0c70
 void __stdcall actor_behavior_follow_update_controls(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->steering_mode != 4)
+	if (actor->steering_mode != _steering_mode_forward_flight)
 	{
-		if (actor->alert_state >= 7)
+		if (actor->alert_state >= k_actor_combat_alertness)
 		{
 			actor->wants_to_fire = true;
-			actor->aiming_mode = 3;
-			actor->aiming_direction_type = 2;
+			actor->aiming_mode = _actor_aim_while_moving;
+			actor->aiming_direction_type = _actor_direction_target;
 		}
 		else
 		{
-			actor->aiming_mode = 2;
-			actor->aiming_direction_type = 2;
+			actor->aiming_mode = _actor_aim_requested;
+			actor->aiming_direction_type = _actor_direction_target;
 		}
 	}
 }
 
-// Any alert state (bits 0 to 9), on foot (bit 10) or driving (bit 11). The handler gets this mask at startup,
-// as in the original.
-long g_actor_behavior_follow_mask = 0xfff;
+long g_actor_behavior_follow_mask = k_follow_on_foot_or_driving_mask;
 
 s_slot_handler_2 g_actor_behavior_follow_leader =
 {
 	{
-		6, 2, 0, -2, 0,
-		actor_behavior_follow_priority, actor_behavior_follow_evaluate, actor_behavior_start_reset_movement, 0, NONE, {0},
+		_behavior_follow_leader, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		actor_behavior_follow_priority, actor_behavior_follow_evaluate,
+		actor_behavior_start_reset_movement, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_follow_move, slot_proc_nothing, actor_behavior_follow_update_controls

@@ -1,19 +1,23 @@
 // @flags /O2 /arch:SSE /Gr
-/* The search of the area where a target was lost (behavior 0x26), the cover group (0x2a) with its children,
-   and the triggers that send an actor into cover or into a melee attack. A trigger returns the number of the
-   behavior to start, 0x2a for the cover group. In a handler's mask, bits 0 to 9 stand for the alert states
-   and bits 10 to 12 for an actor on foot, driving or riding along. */
+// Choose where to search after losing a target and when to break off for cover.
+// A trigger returns the behavior to start, or NONE.
 
 #include "base_definitions.h"
-#include "slot_handler.h"
 #include "ai_dialogue_requests.h"
-#include "ai_clumps.h"
 #include "object_surface_lighting.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_scoring.h"
 #include "firing_position_ownership.h"
 
+#include "actor_behavior.h"
 #include "actor_behavior_cover_triggers.h"
+#include "actor_shared_records.h"
+#include "actor_threat_assessment.h"
+#include "ai_team_sides.h"
+#include "game_loop.h"
+#include "props.h"
+#include "layout_checks.h"
+#include "object_script_values.h"
 #include "vocalization_selection.h"
 #include "actor_behavior_take_cover.h"
 #include "actor_behavior_command_script.h"
@@ -26,8 +30,35 @@
 #include "structure_point_cluster.h"
 #include "unit_animation_control.h"
 
-/* The state of the cover group (0x2a). */
-struct s_slot_2a
+enum
+{
+	_behavior_cover_melee = 0x32,
+	_dialogue_search_area = 0x4c,
+	_firing_position_search_search = 5,
+	_search_exhausted = 2,
+	_vehicle_board_timer = 13,
+	k_cover_pressure_timer = 9,
+	k_melee_timer = 3,
+	_difficulty_melee_cooldown = 0x15
+};
+
+// Each mask combines alert states with the movement modes that allow the trigger.
+enum
+{
+	k_cover_on_foot_or_driver_mask = 0xffc,
+	k_cover_melee_states = 0x780,
+	k_cover_driver_states = 0xbe0,
+	k_cover_pressure_states = 0x7e0
+};
+
+#define k_search_maximum_distance 20.0f
+#define k_outmatched_attention_threshold 0.8f
+#define k_rear_threat_distance 20.0f
+#define k_rear_threat_forward_dot_limit -0.1f
+#define k_board_retry_seconds 1.0f
+#define k_passenger_shield_threshold 0.25f
+
+struct s_cover_group_slot
 {
 	s_slot_header header;
 	bool unknown0c;
@@ -35,55 +66,31 @@ struct s_slot_2a
 	byte unknown0e[0x40 - 0xe];
 };
 
-short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *slot, bool active);
-bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot);
+CHECK_SIZE(s_cover_group_slot, sizeof(s_slot));
+CHECK_OFFSET(s_cover_group_slot, is_ready_to_regroup, 0xd);
 
-/* The cover settings of the actor's character, as actor_get_character_cover_settings returns them. */
-struct s_character_cover_thresholds
+// Taking cover and peeking share the same timer.
+struct s_actor_cover_timer
 {
-	byte unknown00[0xc];
-	real health_limit;
-	real shield_limit;
-	real cooldown_time;
-	byte unknown18[4];
-	real minimum_pressure;
-	real upper_pressure_limit;
-	real low_pressure_chance;
-	real high_pressure_chance;
-	real proximity_distance;
-	real minimum_visible_distance;
-	real melee_range;
-	real unreachable_pressure_limit;
-	real enemy_strength_advantage;
+	bool is_initialized;
+	bool needs_position;
+	short remaining_ticks;
 };
 
-/* The melee settings of the actor's character, as actor_get_character_melee_settings returns them. */
-struct s_character_melee_timing
-{
-	byte unknown00[0x18];
-	real cooldown_time;
-};
-
-/* The state of the cover (0x2b) and peek (0x2c) behaviors. */
-struct s_slot_2b
+struct s_cover_timer_slot
 {
 	s_slot_header header;
-	bool unknown0c;
-	byte unknown0d;
-	short ticks;
-	byte unknown10[0x40 - 0x10];
+	s_actor_cover_timer timer;
 };
+CHECK_OFFSET(s_cover_timer_slot, timer, 0xc);
+CHECK_OFFSET(s_cover_timer_slot, timer.remaining_ticks, 0xe);
 
-// Records the previous search area in the target's history. In search mode zero the actor may request
-// a line announcing the search for its group. Without a target the behavior does not start.
+void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot);
+short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
+
+// Remember the area already searched. Before choosing a point, one actor can
+// announce the search for the group.
 // @retail 0x1b6930
 bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 {
@@ -96,82 +103,90 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 		s_prop_view_fields *view = prop_node_view(node);
 
 		prop_search_record_area(node->prop_index);
-		if (view && view->search_mode == 0 && clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
-			ai_dialogue_request_actor_line(0x4c, actor_index, NULL, node->object_index, NONE);
+		if (view && view->search_mode == _search_inactive && clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
+			ai_dialogue_request_actor_line(_dialogue_search_area, actor_index, NULL, node->object_index, NONE);
 	}
 	else
 		result = false;
 	return result;
 }
 
-// Uses the last sighting and direction to select another search point, at most 20 units away, or ends the
-// search if none is found. A temporary position (bit 0x8000 of its reference) does not count as found.
+// Look for an unvisited area along the remembered direction. Only a fixed
+// firing position can supply the next area.
 // @retail 0x1b69e0
 bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_index)
 {
-    s_firing_position_request request;
-    bool result = false;
-    s_actor_view *actor = actor_get(actor_index);
-    s_prop_node_view *node = prop_node_get(prop_ref_index);
-    s_prop_view_fields *view = prop_node_view(node);
-    if (view)
-    {
-        memset(&request, 0, sizeof(request));
-        request.type = 5;
-        request.search_prop_ref_index = actor->prop_ref_index;
-        request.checks_visited_areas = true;
-        request.last_detection_time = view->last_detection_time;
-        request.allows_visible_points = false;
-        vector3f *direction = (vector3f *)((byte *)view + 0x94);
-        if (direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f)
-        {
-            request.has_preferred_direction = true;
-            request.preferred_direction = *direction;
-            request.needs_target_path_direction = true;
-            request.needs_direct_target_direction = true;
-            if (view->search_mode == 1)
-            {
-                s_path_node_position *point = &view->investigation_destination;
-                path_point_get_world_position(point, &request.explicit_point);
-                short cluster = view->investigation_destination.output_index == NONE ?
-                    view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
-                request.has_explicit_point = true;
-                request.explicit_location.point = *point;
-                request.explicit_location.sector_index = view->investigation_sector_index;
-                request.explicit_cluster_index = cluster;
-            }
-        }
-        s_firing_position_candidate entry;
-        request.maximum_distance = 20.0f;
-        bool unknown;
-        byte *scratch = ai_scratch_buffer_get();
-        /* The owner index that the call reports is written into reference itself, and the result then
-           overwrites it. The original does the same. */
-        s_reference reference = actor_find_firing_position(actor_index, &request, (s_firing_position_candidate_view *)&entry, (long *)&reference, scratch, &unknown);
-        if (!REFERENCE_EQUAL(reference, g_firing_position_none) && !(reference.block_or_type & 0x8000))
-        {
-            s_firing_position_source_record const *definition = entry.definition;
-            view->search_mode = 1;
-            view->investigation_destination = *(s_path_node_position const *)definition;
-            view->investigation_cluster_index = definition->cluster_index;
-            view->investigation_sector_index = definition->sector_index;
-            short type = NONE;
-            s_firing_position_definition_view *target = firing_position_resolve_reference(reference);
+	s_firing_position_request request;
+	bool result = false;
+	s_actor_view *actor = actor_get(actor_index);
+	s_prop_node_view *node = prop_node_get(prop_ref_index);
+	s_prop_view_fields *view = prop_node_view(node);
+	if (view)
+	{
+		// Ignore areas already searched and points the actor can see.
+		memset(&request, 0, sizeof(request));
+		request.type = _firing_position_search_search;
+		request.search_prop_ref_index = actor->prop_ref_index;
+		request.checks_visited_areas = true;
+		request.last_detection_time = view->last_detection_time;
+		request.allows_visible_points = false;
 
-            if (target)
-                type = target->area_index;
-            prop_search_set_new_area(node->prop_index, reference.block_or_type, type);
-            result = true;
-        }
-        else
-        {
-            prop_search_finish(prop_ref_index, 2, actor_index);
-            view->has_search_failed = true;
-            result = false;
-        }
-        ai_scratch_buffer_release(scratch);
-    }
-    return result;
+		// Keep the byte address so the compiler evaluates the components separately.
+		vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
+		if (direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f)
+		{
+			request.has_preferred_direction = true;
+			request.preferred_direction = *direction;
+			request.needs_target_path_direction = true;
+			request.needs_direct_target_direction = true;
+
+			// Continue from the last investigation point, even if its object has moved.
+			if (view->search_mode == _search_investigation_point)
+			{
+				s_path_node_position *point = &view->investigation_destination;
+				path_point_get_world_position(point, &request.explicit_point);
+				short cluster_index = view->investigation_destination.output_index == NONE ?
+					view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
+				request.has_explicit_point = true;
+				request.explicit_location.point = *point;
+				request.explicit_location.sector_index = view->investigation_sector_index;
+				request.explicit_cluster_index = cluster_index;
+			}
+		}
+
+		// A dynamic position has no scenario area to remember.
+		s_firing_position_candidate entry;
+		request.maximum_distance = k_search_maximum_distance;
+		bool has_valid_search_path;
+		byte *scratch = ai_scratch_buffer_get();
+		/* The owner index that the call reports is written into reference itself, and the result then
+		   overwrites it. The original does the same. */
+		s_reference reference = actor_find_firing_position(actor_index, &request,
+			(s_firing_position_candidate_view *)&entry, (long *)&reference, scratch, &has_valid_search_path);
+		if (!REFERENCE_EQUAL(reference, g_firing_position_none) && !(reference.block_or_type & k_dynamic_firing_position_flag))
+		{
+			s_firing_position_source_record const *definition = entry.definition;
+			view->search_mode = _search_investigation_point;
+			view->investigation_destination = *(s_path_node_position const *)definition;
+			view->investigation_cluster_index = definition->cluster_index;
+			view->investigation_sector_index = definition->sector_index;
+			short area_index = NONE;
+			s_firing_position_definition_view *target = firing_position_resolve_reference(reference);
+
+			if (target)
+				area_index = target->area_index;
+			prop_search_set_new_area(node->prop_index, reference.block_or_type, area_index);
+			result = true;
+		}
+		else
+		{
+			prop_search_finish(prop_ref_index, _search_exhausted, actor_index);
+			view->has_search_failed = true;
+			result = false;
+		}
+		ai_scratch_buffer_release(scratch);
+	}
+	return result;
 }
 
 // Waits for the next movement update to pick a new search point and finishes after one attempt. It also
@@ -186,7 +201,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
-		if (node->state >= 3 && prop_node_view(node))
+		if (node->state >= _prop_remembered && prop_node_view(node))
 		{
 			if (!actor->can_update_path)
 				result = g_actor_behavior_result_continue;
@@ -200,6 +215,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
+// Keep the local in the inline helper for the original compiler.
 PRIVATE __forceinline long actor_cover_finished_ticks(void)
 {
 	long remaining_ticks = 0;
@@ -211,25 +227,24 @@ PRIVATE __forceinline long actor_cover_finished_ticks(void)
 // @retail 0x1b6e50
 short actor_cover_get_remaining_ticks(long actor_index)
 {
-	short result = 0x7fff;
-	short level = actor_behavior_find_level(actor_index, 0x2a);
+	short result = k_cover_no_timer;
+	short level = actor_behavior_find_level(actor_index, _behavior_cover_group);
 
 	if (level != NONE)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
-		if (((s_slot_2a *)&actor->slots[level])->is_ready_to_regroup)
+		if (((s_cover_group_slot *)&actor->slots[level])->is_ready_to_regroup)
 		{
 			result = (short)actor_cover_finished_ticks();
 			goto done;
 		}
-		level = actor_behavior_find_level(actor_index, 0x2b);
+		level = actor_behavior_find_level(actor_index, _behavior_take_cover);
 		if (level == NONE)
-			level = actor_behavior_find_level(actor_index, 0x2c);
+			level = actor_behavior_find_level(actor_index, _behavior_peek);
 		if (level != NONE)
 		{
-			struct s_actor_cover_timer { bool is_initialized; byte field_1; short remaining_ticks; };
-			s_actor_cover_timer const *timer = (s_actor_cover_timer const *)((byte *)&actor->slots[level] + 0xc);
+			s_actor_cover_timer const *timer = &((s_cover_timer_slot const *)&actor->slots[level])->timer;
 
 			if (timer->is_initialized)
 				result = timer->remaining_ticks;
@@ -250,12 +265,12 @@ short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot
 	{
 		s_prop_view_fields *view = prop_view_fields_get(actor->prop_ref_index);
 
-		if (view && view->enemy_attention >= 0.8f)
+		if (view && view->enemy_attention >= k_outmatched_attention_threshold)
 		{
 			s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
 			if (character && character->enemy_strength_advantage > g_math_real_zero && view->strength_advantage >= character->enemy_strength_advantage)
-				result = 0x2a;
+				result = _behavior_cover_group;
 		}
 	}
 	return result;
@@ -273,13 +288,12 @@ short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slo
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 
 		if (character && prop_is_marked_unreachable(actor->prop_ref_index) && actor->smoothed_threat >= character->unreachable_pressure_limit)
-			result = 0x2a;
+			result = _behavior_cover_group;
 	}
 	return result;
 }
 
-// Selects cover for a target inside the character's proximity distance in state 1 or 2 (seen or just
-// lost). Close approach and aggressive pursuit both suppress this trigger.
+// A nearby enemy can drive the actor into cover unless it is closing in or pursuing.
 // @retail 0x1b70f0
 short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot)
 {
@@ -294,8 +308,8 @@ short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot 
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
-			if (node->state >= 1 && node->state <= 2 && character->proximity_distance > node->distance)
-				result = 0x2a;
+			if (node->state >= _prop_perceived && node->state <= _prop_just_lost && character->proximity_distance > node->distance)
+				result = _behavior_cover_group;
 		}
 	}
 	return result;
@@ -306,18 +320,19 @@ short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot 
 short __stdcall actor_behavior_cover_vehicle_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_object_view *object = object_get(actor->vehicle_index);
+	s_slot_object_view *vehicle = object_get(actor->vehicle_index);
 	short result = g_actor_behavior_result_none;
-	s_tag_element *element = (s_tag_element *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	s_tag_element *vehicle_settings = (s_tag_element *)actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 
-	if (element && element->cover_damage_threshold > 0.0f && object->recent_body_damage > element->cover_damage_threshold)
-		result = 0x2a;
+	if (vehicle_settings && vehicle_settings->cover_damage_threshold > 0.0f &&
+		vehicle->recent_body_damage > vehicle_settings->cover_damage_threshold)
+		result = _behavior_cover_group;
 	return result;
 }
 
 PRIVATE __forceinline byte actor_cover_is_enabled(long behavior_type)
 {
-	return (g_actor_behavior_allowed_types[behavior_type >> 5] >> (behavior_type & 31)) & 1;
+	return (g_actor_behavior_allowed_types[behavior_type >> k_behavior_type_word_shift] >> (behavior_type & k_behavior_type_bit_mask)) & 1;
 }
 
 // Outside aggressive pursuit, rolls for cover after cooldown if pressure reaches the minimum, health and
@@ -334,36 +349,42 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 		s_game_time_globals *time_globals = g_game_time_globals;
 
-		if ((actor->times[9] == NONE || (real)(time_globals->game_time - actor->times[9]) * time_globals->seconds_per_tick > character->cooldown_time) &&
+		if ((actor->times[k_cover_pressure_timer] == NONE ||
+			(real)(time_globals->game_time - actor->times[k_cover_pressure_timer]) * time_globals->seconds_per_tick > character->cooldown_time) &&
 			actor->smoothed_threat >= character->minimum_pressure &&
 			character->health_limit >= actor->body_vitality &&
 			character->shield_limit >= actor->shield_vitality)
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
-			if (!(character->minimum_visible_distance > node->distance) || node->visibility < 1)
+			if (!(character->minimum_visible_distance > node->distance) || node->visibility < _detection_faint)
 			{
-				s_slot_handler *cover_handler = g_actor_behavior_handler_table[0x2a];
-				if (cover_handler->disabled_decision_stamp != g_actor_behavior_decision_stamp && (cover_handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask && actor_cover_is_enabled(0x2a) != 0)
+				s_slot_handler *cover_handler = g_actor_behavior_handler_table[_behavior_cover_group];
+				if (cover_handler->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
+					(cover_handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+					actor_cover_is_enabled(_behavior_cover_group) != 0)
 				{
-					real t;
+					// Interpolate the chance per tick between the two pressure thresholds.
+					real pressure_fraction;
 
 					if (actor->smoothed_threat > character->upper_pressure_limit)
 					{
-						t = 1.0f;
+						pressure_fraction = 1.0f;
 					}
 					else
 					{
 						real range = character->upper_pressure_limit - character->minimum_pressure;
 
-						t = 0.0f;
+						pressure_fraction = 0.0f;
 						if (!(0.0f >= range))
-							t = (actor->smoothed_threat - character->minimum_pressure) / range;
+							pressure_fraction = (actor->smoothed_threat - character->minimum_pressure) / range;
 					}
-					if (ai_probability_per_tick(character->low_pressure_chance + (character->high_pressure_chance - character->low_pressure_chance) * t) > random_draw_fraction(&g_random_seeds->deterministic_seed))
+					if (ai_probability_per_tick(character->low_pressure_chance +
+						(character->high_pressure_chance - character->low_pressure_chance) * pressure_fraction) >
+						random_draw_fraction(&g_random_seeds->deterministic_seed))
 					{
-						actor->times[9] = time_globals->game_time;
-						result = 0x2a;
+						actor->times[k_cover_pressure_timer] = time_globals->game_time;
+						result = _behavior_cover_group;
 					}
 				}
 			}
@@ -374,7 +395,9 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 
 PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *first_direction, vector3f const *second_direction)
 {
-	return *(real const volatile *)&first_direction->i * second_direction->i + first_direction->j * second_direction->j + first_direction->k * second_direction->k;
+	// Keep the volatile first load for the original order of products.
+	return *(real const volatile *)&first_direction->i * second_direction->i +
+		first_direction->j * second_direction->j + first_direction->k * second_direction->k;
 }
 
 PRIVATE __forceinline bool actor_cover_unit_is_busy(long unit_index)
@@ -396,10 +419,10 @@ short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && node->distance < 20.0f && view->threat_level >= 9 &&
-			actor_cover_direction_dot_product(&view->direction_to_prop, &actor->forward) < -0.1f)
+		if (view && node->distance < k_rear_threat_distance && view->threat_level >= _threat_off_axis_fire &&
+			actor_cover_direction_dot_product(&view->direction_to_prop, &actor->forward) < k_rear_threat_forward_dot_limit)
 		{
-			result = 0x2a;
+			result = _behavior_cover_group;
 		}
 	}
 	return result;
@@ -409,16 +432,10 @@ short __stdcall actor_behavior_cover_rear_trigger(long actor_index, s_slot *slot
 // @retail 0x1b75a0
 short __stdcall actor_behavior_priority_zero(long actor_index)
 {
-	return 0;
+	return k_actor_priority_none;
 }
 
-PRIVATE __forceinline byte actor_cover_regroup_is_enabled(long behavior_type)
-{
-	return (g_actor_behavior_allowed_types[behavior_type >> 5] >> (behavior_type & 31)) & 1;
-}
-
-// Losing the target or pursuing aggressively ends cover. Until ready to regroup, the group requires a
-// type 1 target. Once ready, it switches to regroup (0x36) if allowed and otherwise ends.
+// Stay in cover while facing an enemy. When the children finish, try to regroup.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -427,19 +444,20 @@ short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *sl
 
 	if (actor->prop_ref_index != NONE && !actor->is_pursuing_aggressively)
 	{
-		s_slot_2a *state = (s_slot_2a *)slot;
+		s_cover_group_slot *state = (s_cover_group_slot *)slot;
 
 		if (state->is_ready_to_regroup)
 		{
-			s_slot_handler *handler = g_actor_behavior_handler_table[0x36];
+			s_slot_handler *handler = g_actor_behavior_handler_table[_behavior_cover_regroup];
 
-			if (handler->disabled_decision_stamp != g_actor_behavior_decision_stamp && (handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-				actor_cover_regroup_is_enabled(0x36) != 0)
+			if (handler->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
+				(handler->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+				actor_cover_is_enabled(_behavior_cover_regroup) != 0)
 			{
-				result = 0x36;
+				result = _behavior_cover_regroup;
 			}
 		}
-		else if (prop_node_get(actor->prop_ref_index)->type == 1)
+		else if (prop_node_get(actor->prop_ref_index)->type == _prop_enemy)
 		{
 			result = g_actor_behavior_result_continue;
 		}
@@ -456,24 +474,25 @@ bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 
 	if (!actor->is_pursuing_aggressively)
 	{
-		s_slot_2a *state = (s_slot_2a *)slot;
+		s_cover_group_slot *state = (s_cover_group_slot *)slot;
 
 		actor->is_searching = false;
-		actor->activity_mode = 4;
+		actor->activity_mode = _activity_alert;
 		state->unknown0c = true;
 
-		s_actor_view *actor_again = actor_get(actor_index);
+		// Keep a second actor lookup for the original compiler.
+		s_actor_view *history_owner = actor_get(actor_index);
 		short i;
 
-		actor_again->position_history_index = 3;
-		for (i = 0; i < 4; i++)
-			actor_again->firing_position_history[i].reference = g_firing_position_none;
+		history_owner->position_history_index = k_firing_position_history_count - 1;
+		for (i = 0; i < k_firing_position_history_count; i++)
+			history_owner->firing_position_history[i].reference = g_firing_position_none;
 		result = true;
 	}
 	return result;
 }
 
-// Chooses a child behavior. When none can run, marks the group ready to regroup and idles (behavior 2).
+// Chooses a child behavior. When none can run, marks the group ready to regroup and idles.
 // @retail 0x1b76d0
 short __stdcall actor_behavior_cover_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -486,20 +505,20 @@ short __stdcall actor_behavior_cover_group_choose(long actor_index, short level,
 
 	if (result == g_actor_behavior_result_none)
 	{
-		((s_slot_2a *)&actor->slots[level])->is_ready_to_regroup = true;
-		result = 2;
+		((s_cover_group_slot *)&actor->slots[level])->is_ready_to_regroup = true;
+		result = _behavior_at_rest;
 	}
 	return result;
 }
 
-// Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_search_area_mask = 0xffc;
+long g_actor_behavior_search_area_mask = k_cover_on_foot_or_driver_mask;
 
 s_slot_handler_2 g_actor_behavior_search_area =
 {
 	{
-		0x26, 2, 0, -2, 0,
-		actor_behavior_target_priority, actor_behavior_search_area_evaluate, actor_behavior_search_area_start, 0, NONE, {0},
+		_behavior_search_area, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		actor_behavior_target_priority, actor_behavior_search_area_evaluate,
+		actor_behavior_search_area_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, actor_behavior_search_area_control
@@ -508,89 +527,84 @@ static c_slot_mask_initializer actor_search_area_initialize_mask(g_actor_behavio
 
 s_slot_handler_0 g_actor_behavior_cover_outmatched =
 {
-	0x35, 0, 0x7ff, -2, 0, actor_behavior_cover_outmatched_trigger
+	_behavior_cover_outmatched, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_cover_outmatched_trigger
 };
 
 s_slot_handler_0 g_actor_behavior_cover_unreachable =
 {
-	0x34, 0, NONE, -2, 0, actor_behavior_cover_unreachable_trigger
+	_behavior_cover_unreachable, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_cover_unreachable_trigger
 };
 
-// Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_melee_trigger_mask = 0x780;
+long g_actor_behavior_cover_melee_trigger_mask = k_cover_melee_states;
 
 s_slot_handler_0 g_actor_behavior_cover_melee =
 {
-	0x32, 0, 0, -2, 0, actor_behavior_cover_melee_trigger
+	_behavior_cover_melee, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_melee_trigger
 };
 static c_slot_mask_initializer actor_cover_melee_initialize_mask(g_actor_behavior_cover_melee.mask, g_actor_behavior_cover_melee_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_cover_proximity =
 {
-	0x33, 0, 0x7ff, -2, 0, actor_behavior_cover_proximity_trigger
+	_behavior_cover_proximity, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_cover_proximity_trigger
 };
 
-// Alert states 5 to 9, driving. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_vehicle_trigger_mask = 0xbe0;
+long g_actor_behavior_cover_vehicle_trigger_mask = k_cover_driver_states;
 
 s_slot_handler_0 g_actor_behavior_cover_vehicle =
 {
-	0x55, 0, 0, -2, 0, actor_behavior_cover_vehicle_trigger
+	_behavior_cover_vehicle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_vehicle_trigger
 };
 static c_slot_mask_initializer actor_cover_vehicle_initialize_mask(g_actor_behavior_cover_vehicle.mask, g_actor_behavior_cover_vehicle_trigger_mask);
 
-// Alert states 5 to 9, on foot. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_pressure_trigger_mask = 0x7e0;
+long g_actor_behavior_cover_pressure_trigger_mask = k_cover_pressure_states;
 
 s_slot_handler_0 g_actor_behavior_cover_pressure =
 {
-	0x30, 0, 0, -2, 0, actor_behavior_cover_pressure_trigger
+	_behavior_cover_pressure, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_pressure_trigger
 };
 static c_slot_mask_initializer actor_cover_pressure_initialize_mask(g_actor_behavior_cover_pressure.mask, g_actor_behavior_cover_pressure_trigger_mask);
 
 s_slot_handler_0 g_actor_behavior_cover_passenger =
 {
-	0x57, 0, 0xbff, -2, 0, actor_behavior_cover_passenger_trigger
+	_behavior_cover_passenger, _slot_trigger, k_any_alert_driver_mask, k_initial_decision_stamp, 0, actor_behavior_cover_passenger_trigger
 };
 
-// Alert states 5 to 9, driving. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_rear_trigger_mask = 0xbe0;
+long g_actor_behavior_cover_rear_trigger_mask = k_cover_driver_states;
 
 s_slot_handler_0 g_actor_behavior_cover_rear =
 {
-	0x56, 0, 0, -2, 0, actor_behavior_cover_rear_trigger
+	_behavior_cover_rear, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_cover_rear_trigger
 };
 static c_slot_mask_initializer actor_cover_rear_initialize_mask(g_actor_behavior_cover_rear.mask, g_actor_behavior_cover_rear_trigger_mask);
 
-/* The children of the cover group: board a vehicle, attack in melee, throw a grenade from a vehicle, crouch,
-   evade as a driver, evade sideways, move the vehicle, take cover. */
-s_slot_child g_actor_behavior_cover_group_child_table[8] =
+s_slot_child g_actor_behavior_cover_group_child_table[] =
 {
-	{0x50, 1, 13, {0}, 1.0f, 0, 0},
-	{0x32, 1, NONE, {0}, 0.0f, 0, 0},
-	{0x14, 1, NONE, {0}, 0.0f, 0, 0},
-	{0x31, 1, NONE, {0}, 0.0f, 0, 0},
-	{0x58, 1, NONE, {0}, 0.0f, 0, 0},
-	{0x2e, 1, NONE, {0}, 0.0f, 0, 0},
-	{0x54, 1, NONE, {0}, 0.0f, 0, 0},
-	{0x2b, 0, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_take_vehicle, k_reconsider_child_flag, _vehicle_board_timer, {0}, k_board_retry_seconds, 0, 0},
+	{_behavior_cover_melee, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_grenade, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_crouch_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_driver_evasion, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_evade_trigger, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_vehicle_reposition, k_reconsider_child_flag, NONE, {0}, 0.0f, 0, 0},
+	{_behavior_take_cover, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_group_mask = 0x1ffc;
+long g_actor_behavior_cover_group_mask = k_retreat_wait_states;
 
 s_slot_handler_1 g_actor_behavior_cover_group =
 {
 	{
-		0x2a, 1, 0, -2, 0,
-		actor_behavior_priority_zero, actor_behavior_cover_group_evaluate, actor_behavior_cover_group_start, 0, 1, {0},
+		_behavior_cover_group, _slot_group, 0, k_initial_decision_stamp, 0,
+		actor_behavior_priority_zero, actor_behavior_cover_group_evaluate,
+		actor_behavior_cover_group_start, 0, _behavior_top, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	actor_behavior_cover_group_choose, 8, g_actor_behavior_cover_group_child_table
+	actor_behavior_cover_group_choose, (long)NUMBEROF(g_actor_behavior_cover_group_child_table),
+	g_actor_behavior_cover_group_child_table
 };
 static c_slot_mask_initializer actor_cover_group_initialize_mask(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
 
-// Selects melee (0x10) for a target in range with visibility at least 2 and no vehicle. The first attack
+// Choose melee for a clearly detected target in range and outside a vehicle. The first attack
 // needs no cooldown. Later attacks must wait longer than the delay scaled by difficulty.
 // @retail 0x1b7000
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot)
@@ -601,26 +615,29 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 	if (actor->prop_ref_index != NONE)
 	{
 		s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
-		s_character_melee_timing *timing = (s_character_melee_timing *)actor_get_character_melee_settings(actor_index);
+		s_character_melee_settings *timing = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 		real delay = 0.0f;
 
 		if (timing)
 		{
-			delay = game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : 1, 0x15) * timing->cooldown_time;
+			delay = game_lookup_difficulty_modifier(
+				g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal,
+				_difficulty_melee_cooldown) * timing->cooldown_time;
 		}
 
 		if (character)
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
-			if (node->visibility >= 2 && character->melee_range > node->distance &&
+			if (node->visibility >= _detection_clear && character->melee_range > node->distance &&
 				prop_node_state(node)->vehicle_index == NONE)
 			{
-				long time = actor->times[3];
+				long last_melee_time = actor->times[k_melee_timer];
 
-				if (time == NONE || (g_game_time_globals->game_time - time) * g_game_time_globals->seconds_per_tick > delay)
+				if (last_melee_time == NONE ||
+					(g_game_time_globals->game_time - last_melee_time) * g_game_time_globals->seconds_per_tick > delay)
 				{
-					result = 0x10;
+					result = _behavior_melee;
 				}
 			}
 		}
@@ -635,7 +652,7 @@ short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot 
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
 
-	if (!team_is_enemy(actor->team, 1))
+	if (!team_is_enemy(actor->team, k_ai_player_team))
 	{
 		s_object_child_iterator iterator;
 
@@ -644,9 +661,9 @@ short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot 
 		{
 			s_slot_object_view *object = object_get(iterator.child_index);
 
-			if (object->player_index != NONE && object->shield_vitality < 0.25f)
+			if (object->player_index != NONE && object->shield_vitality < k_passenger_shield_threshold)
 			{
-				result = 0x2a;
+				result = _behavior_cover_group;
 				break;
 			}
 		}
@@ -668,26 +685,26 @@ void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot
 
 		if (view)
 		{
-			if (view->search_mode == 0)
+			if (view->search_mode == _search_inactive)
 			{
-				actor->aiming_mode = 3;
-				actor->aiming_direction_type = 2;
+				actor->aiming_mode = _actor_aim_while_moving;
+				actor->aiming_direction_type = _actor_direction_target;
 			}
 			else
 			{
 				point3f point;
 
 				path_point_get_world_position(&view->investigation_destination, &point);
-				actor->aiming_mode = 3;
-				actor->aiming_direction_type = 3;
+				actor->aiming_mode = _actor_aim_while_moving;
+				actor->aiming_direction_type = _actor_direction_point;
 				actor->aiming_target.point = point;
 			}
 		}
 	}
 	else
 	{
-		actor->aiming_mode = 2;
-		actor->aiming_direction_type = 4;
+		actor->aiming_mode = _actor_aim_requested;
+		actor->aiming_direction_type = _actor_direction_vector;
 		actor->aiming_target.vector = actor->forward;
 	}
 }

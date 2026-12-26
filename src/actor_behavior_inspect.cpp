@@ -22,7 +22,6 @@ enum
 {
 	k_tracking_half_throttle_flag = 2,
 	k_allow_perches_flag = 1,
-	_sight_blocked_near_source = 2,
 	_firing_position_search_inspect = 3,
 	k_default_inspection_distance = 100,
 	_cover_pose_none = 0,

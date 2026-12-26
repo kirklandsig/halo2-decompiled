@@ -199,7 +199,7 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	}
 	if (closest_index != NONE)
 	{
-		s_prop_position_state *prop = (s_prop_position_state *)prop_node_state(prop_node_get(closest_index));
+		s_prop_state_view *prop = (s_prop_state_view *)prop_node_state(prop_node_get(closest_index));
 		vector3f direction;
 
 		vector2d_from_points2d((point2f const *)&actor->position, (point2f const *)&prop->position, (point2f *)&direction);

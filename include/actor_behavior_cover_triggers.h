@@ -4,6 +4,33 @@
 #ifndef ACTOR_BEHAVIOR_COVER_TRIGGERS_H
 #define ACTOR_BEHAVIOR_COVER_TRIGGERS_H
 
+#include "base_definitions.h"
+#include "layout_checks.h"
+
+enum { k_cover_no_timer = 0x7fff };
+
+/* The cover settings of the actor's character, as actor_get_character_cover_settings returns them. */
+struct s_character_cover_thresholds
+{
+	byte unknown00[0xc];
+	real health_limit;
+	real shield_limit;
+	real cooldown_time;
+	byte unknown18[4];
+	real minimum_pressure;
+	real upper_pressure_limit;
+	real low_pressure_chance;
+	real high_pressure_chance;
+	real proximity_distance;
+	real minimum_visible_distance;
+	real melee_range;
+	real unreachable_pressure_limit;
+	real enemy_strength_advantage;
+};
+
+CHECK_OFFSET(s_character_cover_thresholds, proximity_distance, 0x2c);
+CHECK_OFFSET(s_character_cover_thresholds, enemy_strength_advantage, 0x3c);
+
 struct s_slot_handler_2;
 struct s_slot_handler_0;
 struct s_slot_handler_1;

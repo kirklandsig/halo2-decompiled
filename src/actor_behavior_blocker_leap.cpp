@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* The blocker leap behavior (type 0x20): the actor goes to the object that hides its target and leaps onto
-   it. */
+// Leap onto the object blocking the actor's view of its target.
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "unit_record.h"
-#include "slot_handler.h"
 #include "actor_movement_goals.h"
 #include "props.h"
+#include "actor_behavior.h"
 #include "actor_behavior_blocker_leap.h"
+#include "object_markers.h"
 #include "actor_behavior_deploy_weapon.h"
 #include "ai_path_locations.h"
 #include "actor_path_movement.h"
@@ -20,8 +20,11 @@
 #include "actor_path_maneuvers.h"
 #include "simulation_entity_create.h"
 
-/* what the behavior keeps in its slot */
-struct s_slot_20
+#define k_blocker_range_squared 16.0f
+#define k_blocker_speed_limit 0.1f
+#define k_default_leap_margin 0.2f
+
+struct s_blocker_leap_slot
 {
 	s_slot_header header;
 	bool has_leapt;
@@ -33,30 +36,25 @@ struct s_slot_20
 	byte unknown2c[0x40 - 0x2c];
 };
 
-short __stdcall actor_behavior_blocker_leap_priority(long actor_index);
-short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active);
-bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot);
-bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot);
-
-/* the start of a character's movement settings */
-struct s_character_a50
-{
-	byte unknown00[4];
-	real radius;
-};
+CHECK_SIZE(s_blocker_leap_slot, sizeof(s_slot));
+CHECK_OFFSET(s_blocker_leap_slot, blocker_index, 0x10);
 
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index);
+void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot);
 
-// Gives priority 3 if a biped is less than 4 units from the blocker and a test jump can reach the
-// landing point. The test starts at the actor's height, one bounding radius in the negative x direction
+// A nearby biped tests whether it can reach the landing point.
+// The test starts at the actor's height, one bounding radius in the negative x direction
 // from the landing point. It does not use the actor's actual horizontal position.
 // @retail 0x1be4b0
 short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 {
-	struct { point3f origin; point3f point; } geometry;
+	struct
+	{
+		point3f origin;
+		point3f point;
+	} geometry;
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		if (object_get(actor->unit_index)->type == _object_kind_biped)
@@ -65,17 +63,17 @@ short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 			real x = actor->position.x - geometry.point.x;
 			real y = actor->position.y - geometry.point.y;
 			real z = actor->position.z - geometry.point.z;
-			real distance = z * z;
-			distance += x * x;
-			distance += y * y;
-			if (distance < 16.0f && actor_find_leap_point(&geometry.point, actor_index, actor->sight_blocker_index))
+			real distance_squared = z * z;
+			distance_squared += x * x;
+			distance_squared += y * y;
+			if (distance_squared < k_blocker_range_squared && actor_find_leap_point(&geometry.point, actor_index, actor->sight_blocker_index))
 			{
 				geometry.origin = geometry.point;
 				geometry.origin.x -= object_get(actor->sight_blocker_index)->bounds_radius;
 				geometry.origin.z = actor->position.z;
 				if (actor_can_jump_to_point(actor_index, &geometry.origin, &geometry.point))
 				{
-					result = 3;
+					result = k_actor_priority_high;
 					goto done;
 				}
 			}
@@ -91,14 +89,14 @@ done:
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_20 *state = (s_slot_20 *)slot_state_get(slot);
+	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot_state_get(slot);
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->prop_ref_index != NONE && state->blocker_index != NONE &&
 		(actor->sight_blocker_index == state->blocker_index || state->was_airborne))
 	{
 		vector3f const *velocity = &object_get(state->blocker_index)->velocity;
-		if (state->has_leapt || velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k < 0.1f * 0.1f)
+		if (state->has_leapt || velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k < k_blocker_speed_limit * k_blocker_speed_limit)
 		{
 			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unit_index);
@@ -124,13 +122,13 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {
 	s_slot_object_view *object = object_get(object_index);
-	real distance = 0.2f;
-	s_character_a50 *character = (s_character_a50 *)character_movement_settings_get(actor_get(actor_index)->character_index);
-	byte path[0x70];
+	real margin = k_default_leap_margin;
+	s_character_movement_view *character = (s_character_movement_view *)character_movement_settings_get(actor_get(actor_index)->character_index);
+	byte marker[sizeof(s_object_marker)];
 
 	if (character)
-		distance = character->radius;
-	if (!path_choose_leap_marker(actor_index, object_index, distance, path, point))
+		margin = character->radius;
+	if (!path_choose_leap_marker(actor_index, object_index, margin, marker, point))
 	{
 		*point = object->bounds_center;
 		point->z += object->bounds_radius;
@@ -148,7 +146,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 
 	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
-		s_slot_20 *state = (s_slot_20 *)slot;
+		s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot;
 
 		path_find_root_ground_point(actor->sight_blocker_index, &state->sector_index, &state->ground_location);
 		if (state->sector_index != NONE)
@@ -168,14 +166,13 @@ void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->is_blind = false;
 }
 
-// Moves the actor toward the object until it leaps, then notes when it is in the air. Returns false to give
-// up.
+// Moves the actor toward the object until it leaps, then notes when it is in the air. Returns false to give up.
 // @retail 0x1be840
 bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_20 *state = (s_slot_20 *)slot;
+	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot;
 
 	if (state->blocker_index == NONE)
 		result = false;
@@ -198,20 +195,19 @@ bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 // @retail 0x1be9d0
 void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 {
-	s_slot_20 *state = (s_slot_20 *)slot;
+	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot;
 
 	state->blocker_index = NONE;
 }
 
-/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
-   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
-long g_actor_behavior_blocker_leap_mask = 0x1ff8;
+long g_actor_behavior_blocker_leap_mask = k_behavior_alert_states;
 
 s_slot_handler_2 g_actor_behavior_blocker_leap =
 {
 	{
-		0x20, 2, 0, -2, 0,
-		actor_behavior_blocker_leap_priority, actor_behavior_blocker_leap_evaluate, actor_behavior_blocker_leap_start, actor_behavior_blocker_leap_stop, NONE, {0},
+		_behavior_blocker_leap, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		actor_behavior_blocker_leap_priority, actor_behavior_blocker_leap_evaluate,
+		actor_behavior_blocker_leap_start, actor_behavior_blocker_leap_stop, NONE, {0},
 		0, 0, actor_behavior_clear_matching_slot_index, actor_behavior_blocker_leap_reset, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
@@ -223,25 +219,25 @@ static c_slot_mask_initializer actor_blocker_leap_initialize_mask(g_actor_behavi
 // @retail 0x1be8f0
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    s_slot_object_view *unit = object_get(actor->unit_index);
-    s_slot_20 *state = (s_slot_20 *)slot;
-    if ((actor->sight_blocker_index == state->blocker_index || state->was_airborne) && !state->has_leapt &&
-        unit->type == _object_kind_biped && state->blocker_index != NONE)
-    {
-        actor->aiming_mode = 3;
-        actor->aiming_direction_type = 6;
-        *(long *)&actor->aiming_target = state->blocker_index;
-        point3f point;
-        if (actor_find_leap_point(&point, actor_index, state->blocker_index) && actor_try_jump_to_point(actor_index, NULL, &point, false))
-        {
-            actor->is_blind = true;
-            state->has_leapt = true;
-        }
-    }
-    else
-    {
-        actor->aiming_mode = 3;
-        actor->aiming_direction_type = 2;
-    }
+	s_actor_view *actor = actor_get(actor_index);
+	s_slot_object_view *unit = object_get(actor->unit_index);
+	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot;
+	if ((actor->sight_blocker_index == state->blocker_index || state->was_airborne) && !state->has_leapt &&
+		unit->type == _object_kind_biped && state->blocker_index != NONE)
+	{
+		actor->aiming_mode = _actor_aim_while_moving;
+		actor->aiming_direction_type = _actor_direction_object;
+		actor->aiming_target.object_index = state->blocker_index;
+		point3f point;
+		if (actor_find_leap_point(&point, actor_index, state->blocker_index) && actor_try_jump_to_point(actor_index, NULL, &point, false))
+		{
+			actor->is_blind = true;
+			state->has_leapt = true;
+		}
+	}
+	else
+	{
+		actor->aiming_mode = _actor_aim_while_moving;
+		actor->aiming_direction_type = _actor_direction_target;
+	}
 }

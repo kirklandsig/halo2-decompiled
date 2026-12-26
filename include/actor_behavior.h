@@ -1,6 +1,4 @@
-/* What the actor behaviors of actor_behavior.cpp and actor_behavior_command_script.cpp keep in their slots. An actor
-   runs a stack of up to four behaviors, each in a slot of 0x40 bytes (s_slot). A slot starts with
-   s_slot_header; the rest belongs to the behavior type that runs in it. */
+// Behavior types, priorities and the state each behavior keeps after its slot header.
 
 #ifndef ACTOR_BEHAVIOR_H
 #define ACTOR_BEHAVIOR_H
@@ -36,12 +34,17 @@ enum
 
 enum
 {
+	_slot_running = 0,
+	_slot_stopped = 1,
+	k_behavior_candidate_limit = 0x200,
+	k_behavior_is_joint = 1,
 	k_behavior_type_word_shift = 5,
 	k_behavior_type_bit_mask = 31
 };
 
 enum
 {
+	k_behavior_look_requested = 2,
 	_actor_aim_requested = 2,
 	_actor_aim_while_moving = 3,
 	_actor_aim_to_fire = 4
@@ -62,6 +65,7 @@ enum
 	k_any_alert_driver_mask = 0xbff,
 	k_any_alert_on_foot_mask = 0x7ff,
 	k_retreat_wait_states = 0x1ffc,
+	k_behavior_alert_states = 0x1ff8, // Alert states 3 through 9 in any movement mode.
 	k_alert_on_foot_mask = 0x7fe,
 	k_vehicle_seat_capacity = 0x40
 };
@@ -74,6 +78,7 @@ enum
 	_behavior_immediate_finish = 0x3,
 	_behavior_command_script = 0x4,
 	_behavior_hold_position = 0x5,
+	_behavior_follow_leader = 0x6,
 	_behavior_wait = 0x7,
 	_behavior_smash_obstacle = 0x8,
 	_behavior_cover_wait = 0xa,
@@ -346,13 +351,6 @@ struct s_deploy_weapon_slot_state
 	long deployed_weapon_index;
 };
 
-/* the start of a prop's state (s_actor_object_observation, props.h) */
-struct s_prop_position_state
-{
-	long unknown00;
-	point3f position;
-};
-
 /* the range of seconds a character waits, which actor_get_character_wait_range returns */
 struct s_character_wait_range
 {
@@ -380,7 +378,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot);
 
 /* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right
-   after the slot header, such as 0x15, 0x50 and 0x64. */
+   after the slot header, including body visits and close approach. */
 void __stdcall actor_behavior_release_prop(long actor_index, s_slot *slot, long prop_ref_index);
 
 #endif

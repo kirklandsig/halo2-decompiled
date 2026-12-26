@@ -13,7 +13,6 @@
 
 enum
 {
-	k_bits_per_byte_shift = 3,
 	k_bits_per_byte = 1 << k_bits_per_byte_shift,
 	k_team_index_bits = 4,
 	k_round_state_bits = 2,
@@ -61,7 +60,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 {
 	bool update_space_available = false;
 	s_flags_writer writer;
-	flags_writer_initialize(&writer, stream, _match_teams_bit, k_match_update_bit_count, requested, reserve_bits);
+	flags_writer_initialize(&writer, stream, _match_teams_bit, k_match_update_field_count, requested, reserve_bits);
 	if (writer.space)
 	{
 		if (flags_writer_begin(&writer, _match_teams_bit, "team-mapping-exists"))
