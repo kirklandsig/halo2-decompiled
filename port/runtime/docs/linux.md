@@ -2,21 +2,34 @@
 
 ## The start file
 
-`linux/play.sh` passes on its argument, else `HALO2_PORT_DRIVE_D`, else its own folder if it contains `maps`.
-Otherwise the program uses the last copy or asks. The script sets defaults for window, graphics and sound and uses a
-neighbouring `drives` folder when present. `sh play.sh --menu` adds a desktop entry, and a start from a new location
-repairs one whose file has gone. A start that failed, a missing window or a missing SDL 3 behind SDL 2 brings up
-`check-pc.sh`. A double click on the program itself runs the neighbouring `play.sh` (`start_beside.c`).
-`linux/folder.py FOLDER PROGRAM` makes a test folder, not [the one that is handed on](../../link/docs/player_folder.md).
+From the player's folder run `sh play.sh` with the path of a game folder or disc image. With no argument the
+program looks for `HALO2_PORT_DRIVE_D` in the environment, then `settings.txt`, then a `maps` folder beside
+`play.sh`. Otherwise it uses the last copy or asks. The script sets defaults for window, graphics and sound and
+uses a neighbouring `drives` folder when present.
+
+`sh play.sh --menu` adds an entry under Games and exits. It prints where to find the entry. Starting the game
+after moving its folder repairs an entry whose old file has gone. Starting the program directly runs a readable
+`play.sh` beside it if `HALO2_PORT_DRIVE_D` is unset or empty (`start_beside.c`).
+
+`play.sh` calls `check-pc.sh` for a missing window (status 4), a program that could not start (126 or 127), or
+status 99 with `Failed loading SDL3 library` in the log.
+
+To make a test folder from an existing build, run this from the repository's root, replacing `TAG` with the build's
+tag and `FOLDER` with the destination.
+
+    python3 port/runtime/linux/folder.py FOLDER build/port/TAG/image-run.elf
+
+Look for `halo2-port` and `play.sh` in `FOLDER`. For a folder to hand on use
+[the player folder command](../../link/README.md#building-and-running-the-port).
 
 ## After a game
 
-`play.sh` shows one message, in the log's own words, when the next game could be better: no sound, no
-music, a line of the settings file or a key in it that is of no use. A game that the system killed, as when the PC has
-no memory left, gets one too. systemd may then ask all that was started with the game to end, so the script outlasts
-that request and starts the message in a group of its own; `systemd-oomd` ends it at once, and `check-pc.sh` says it
-later. No message comes in a terminal, where the lines are read already, nor where `HALO2_PORT_WINDOW` was set for
-`play.sh`.
+After status 0 or 130 `play.sh` checks the new log for missing sound or music and settings or keys the game
+could not use. It shows the lines in one message. It skips this message in a terminal or if the caller set
+`HALO2_PORT_WINDOW`.
+
+Status 137 gets a separate warning, even in a terminal. The system killed the game, possibly for lack of memory.
+The script tries to show the warning in a separate systemd group so it can outlast the game.
 
 ## The log
 
@@ -28,22 +41,25 @@ folder keeps a terminal run's log too, and links the last two beside itself.
 
 One of its first lines, on both systems, says which settings the game was started with, and which of them are from
 `settings.txt`; of a value that could name a folder, a file, a device, an account or an address it says `(given)`.
-Past 8 MB (`HALO2_PORT_LOG_MB`) the middle is taken out in the file, and one line says how much; the first and the last
-256 KB stay. A crash waits for a cut to end, two seconds at most.
+When the runtime's log grows past 8 MB it keeps the first and last 256 KB and says how much it left out.
+`HALO2_PORT_LOG_MB` changes the limit. Set it to 0 for no limit. A crash waits up to two seconds for a cut to end.
+The player's `play.sh` makes its own copy of terminal output. That copy has a separate limit and keeps the beginning.
 
 ## The messages
 
-They go through the program the desktop has for them (zenity, kdialog, xmessage or a notification), on
-Windows in the system's own message window. The game waits for none. Each says what is wrong and what to do next, and so
-does each failing line of the two checks: their tests refuse one that does not.
+Linux uses zenity, kdialog, xmessage or a desktop notification. The game does not wait for the player to close it.
+Windows uses the system's message window. For a message shown just before the program ends, Windows waits up to
+ten minutes (`port_player_say` in `player.c`). Each message says what is wrong and what to do next.
 
 ## No window to open
 
-Where nobody reads the lines, or with `HALO2_PORT_WINDOW_NEEDED=1`, the player
-gets the reason in a message and the program ends with status 4. Otherwise it goes on without one.
+If the window cannot open, `HALO2_PORT_WINDOW_NEEDED=1` makes the program report the reason and end with status 4.
+This is the default in `play.sh`. Set it to 0 to continue without a window. If the setting is absent the program
+ends only when nobody reads standard error.
 
 ## Older Linux systems
 
 The headers of glibc 2.38 and later give the calls that read numbers (`strtol`, `sscanf` and
-their like) names of 2.38. `older_linux.c` supplies all but those for wide text. `linux/test.py` holds the program to
-2.34, the folder maker to 2.35.
+their like) names of 2.38. `older_linux.c` supplies all but those for wide text. `linux/older_linux_checks.py`
+checks that a test program linked with the runtime needs at most glibc 2.34. `port/link/player_folder.py`
+checks the game it packages against glibc 2.35.

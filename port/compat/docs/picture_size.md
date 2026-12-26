@@ -7,8 +7,8 @@ is the page beside this one.
 ## The game's own wide setting
 
 It is bit 0 (value 1) of the console's video flags. In the port `HALO2_PORT_WIDESCREEN=1` turns it on and has the window
-show the picture as 16:9 ([window/README.md](../../window/docs/picture.md#the-wide-picture)); the default is off.
-`video_settings_read` reads the flags once at start-up into `g_video_widescreen_enabled`. (Value 8 is the progressive
+[show the picture as 16:9](../../window/docs/picture.md#the-wide-picture). The default is off.
+`video_settings_read` copies bit 0 into `g_video_widescreen_enabled` at start-up. (Value 8 is the progressive
 picture, `g_video_480p_enabled` and `g_video_progressive_enabled`; value 0x10 goes into `g_video_letterbox_enabled`,
 which nothing reads; value 0x40 makes the 50 Hz standard 60 Hz.) The game goes on drawing 640 by 480 dots and expects
 the television to stretch them to 16:9. **These six places are all it changes:**
@@ -22,27 +22,37 @@ the television to stretch them to 16:9. **These six places are all it changes:**
 | `new_hud_get_layout_size` | new_hud_state_and_layouts.cpp | the HUD of a small window takes the smallest of its three sizes where it would take the middle one (mode 3) |
 | `water_update_transform` | render_queue.cpp | the sheet of water reaches half as far again to the sides, where the level's own sheet is narrower than that (in the port, with either setting, to the view's edges: below) |
 
-What is left out of the drawing follows the projection (`view_compute_projection_matrices`, `planar_camera_from_view`,
-`frustum_build_from_camera`), so the wide setting covers it. **HUD, menus, text, screen effects and films are not
-covered**: they are placed in dots of the 640 by 480 picture and come out a third wider than they are high.
+The game uses the same projection to decide what lies outside the view (`view_compute_projection_matrices`,
+`planar_camera_from_view`, `frustum_build_from_camera`). With three players the first gets the left half
+of the wide picture. The HUD size change above applies only to widgets anchored at the bottom right
+of a half screen.
 
-**The sheet of water is the one place where the port asks for more than the console.** `water_update_transform` widens a
-level's sheet by the shape of the view, without the safe area's margins, and the view shows them. Where the level's own
-sheet lies between the two, the sea ended short of the view's sides: with the wide setting up to 7 of the 640 dots, and
-29 of the 320 in a quarter window; in the 4:3 picture 25 dots in a window as wide as the screen and half as high (two
-players, and the first of three). A television cut that off; a PC's display shows it. So the port takes the projection's
-own edges as well (`GAME_BUILD` in the source), whatever the setting. No level's sheet is too narrow for the 4:3 picture
-of one player or for a quarter of it, so these are as they were (`console_results/water_sheet.cpp`).
+**The HUD, menus, text, screen effects and films** still use the 640 by 480 grid. Stretching the picture
+makes them a third wider than before, at the same height.
 
-A picture that is itself wide (more dots across, square dots) is another thing: `render_camera_get_projection_terms`
-takes the shape from the window already, so with the setting on the view would be 4/3 too wide. It needs the setting's
-other effects (bars, split, the cutscene's tangent) without the factors there and in `water_update_transform`.
+**The sheet of water.** The safe area is the part of the picture a television was expected to show.
+The projection includes the margins outside it. The console's calculation of the water's width leaves
+them out, so on a PC the water can end short of the sides of the view.
+
+With either setting, `water_update_transform` under `GAME_BUILD` takes the projection's left and right
+edges into account too. `console_results/water_sheet.cpp` checks the reach of the water in each
+window for one to four players.
+
+**For a wide picture with square dots**, `render_camera_get_projection_terms` already gets the wider
+shape from the window. Applying the wide setting as well would multiply the width by another 4/3.
+Keep the changes to the bars, split screen and cutscene tangent. Leave out the extra width factors
+of 4/3 in the projection and 1.5 in `water_update_transform`.
 
 ## How to read the rows
 
-*16:9*: a picture with more dots across, say 854 by 480. *Three times*: 1920 by 1440. *Wider view*: a larger angle in
-the same picture. Each column says what goes wrong if the place stays as it is, a dash that nothing does. No row below
-is covered by the wide setting unless it says so.
+The last columns describe three separate changes to what the game draws.
+
+- *16:9* adds dots across the picture, say 854 by 480.
+- *Three times* triples both dimensions to 1920 by 1440.
+- *Wider view* increases the angle of view at the same picture size.
+
+Each entry says what happens if that part of the code stays as it is. A dash means no change is needed
+there. The wide setting covers only the rows that say so.
 
 ## The picture and the other images drawn into
 
@@ -112,10 +122,13 @@ picture.
 
 ## Angle of view
 
-The maps and `g_camera_default_fov` give the angle across a 4:3 picture. `camera_view_update_projection` turns it into
-the height's angle with 4:3 as a number, and the projection (`render_camera_get_projection_terms`) goes by the height,
-so a wider picture shows more at the sides by itself. **Leave that 4:3 as it is**: with the picture's own shape there,
-the view would lose height in place of gaining width.
+The maps and `g_camera_default_fov` give the horizontal angle for a 4:3 picture.
+`camera_view_build_from_axes` and `camera_observer_build_view` set the aspect ratio to 4:3.
+`camera_view_update_projection` uses that ratio to find the vertical angle.
+
+**Keep the 4:3 ratio in that calculation.** `render_camera_get_projection_terms` uses the vertical
+angle and the window's actual shape, so a wider window shows more at the sides. Using the wider
+ratio in both calculations would cut off the top and bottom.
 
 | Function | File | What it does | Wider view |
 |---|---|---|---|

@@ -6,12 +6,23 @@ The menus and some levels use WMA v2 (format tag `0x161`).
 - Android uses the [app's optional libavcodec](../../android/docs/building.md#music-and-films)
   through `music_linux.c`. The films use the same library.
 - Linux: the 32-bit libavcodec, versions 58 to 63 (`music_linux.c`).
-- Windows: `wmadmod.dll`, which every Windows since Vista has but the N editions
-  (`music_windows.c`). There it comes with the Media Feature Pack (Settings,
-  Optional features).
+- Mac: `music_linux.c` uses libavcodec too. The app includes it. For a build
+  without the library, install it with `brew install ffmpeg`.
+- Windows: `wmadmod.dll` (`music_windows.c`). On an N edition, add the Media
+  Feature Pack in Settings under Optional features, then restart the PC.
 
-Without a decoder, the port reports it and each piece lasts its own length in
-silence. The Linux packages, by the distributions' lists of December 2026:
+Without a decoder the log says `sound: music: the game's music is silent` and
+gives the reason. The game plays silence for the length of the piece.
+
+On Ubuntu, Mint and Debian, enable 32-bit packages before installing the
+package in the table. Run these commands once:
+
+    sudo dpkg --add-architecture i386
+    sudo apt update
+
+Then install the package for your release. For example, on Ubuntu 24.04:
+
+    sudo apt install libavcodec60:i386
 
 | System | Package |
 | --- | --- |
@@ -21,15 +32,17 @@ silence. The Linux packages, by the distributions' lists of December 2026:
 | openSUSE Tumbleweed; Leap 15.6 | `libavcodec62-32bit`; `libavcodec58_134-32bit` |
 | Arch | `lib32-ffmpeg` from the AUR |
 
-On Ubuntu, Mint and Debian allow the 32-bit packages once first: `sudo dpkg
---add-architecture i386`, then `sudo apt update`.
+**Where the game switches music off.** The list of system link games and the
+lobby ask for silence (`main_menu_music_check_screen`). The game normally
+waits six seconds between changes, so a brief visit can leave the music playing.
 
-**Where there is none.** The list of system link games and the lobby have no music: the game ends its
-menu music there (`main_menu_music_check_screen`), at the soonest six seconds after it began.
+**When the music stops for a moment.** The game can queue two packets of decoded
+music. At 44,100 stereo frames a second, four bytes a frame, a full packet lasts
+about 0.37 s in the main menu (64 KiB) and 0.093 s during play (16 KiB).
+[The game](../../../src/sound_playback.cpp) chooses the size.
+[The decoder](../../../src/sound_stream_codecs.cpp) hands over at most one
+packet per stream update.
 
-**When the music stops for a moment.** The game feeds its music piece by piece, two
-pieces of 64 KiB at a time, 0.37 s each, and hands on the next one when the device
-says that one is over. So the game must come by within 0.74 s. That is the
-console's own reserve: the port neither adds to it nor takes from it. It outlasts a
-level's loading. So a gap in the music means that the program was held up for longer: by
-other programs, or by pictures the processor has to draw beside them.
+If both packets run out before the next update, the music stops until more
+arrives. [The device's clock](output.md#the-devices-clock) explains how the
+port keeps the music going while the graphics driver works.

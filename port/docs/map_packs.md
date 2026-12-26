@@ -12,11 +12,14 @@ On the console each pack is a folder. It holds:
 | `patch_v3.lvl`, in a pack with several maps | the same for each of its maps, as far as its size tells |
 | `ContentImage.xbx`, `contentmeta.xbx` | for the console's own pages. The game does not need them |
 
+On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On a PC follow these steps.
+
 1. Make a folder named `content` beside your copy's `maps` folder. If you gave the game a disc image,
-   both lie in the folder `d` in [the folder of your saves](saves.md).
-2. Put each pack into `content` as a folder of its own, with all its files. Rename no file in it. The
-   folders may have any names, also the letters and digits that a console gives them. A folder that
-   holds several packs is good too:
+   start it once to let it copy the files. Then make `content` inside `d` in
+   [the folder of your saves](saves.md). You can also use `t/content` there.
+2. Put each pack into `content` as a folder of its own, with all its files. Rename no file in it.
+   You can keep the console's folder names or choose your own. Names beginning with a dot are
+   skipped. You can group packs one folder deeper, as in this example.
 
        maps/
        content/
@@ -29,46 +32,51 @@ On the console each pack is a folder. It holds:
              patch_v3.lvl
              (its map files)
 
-3. Start the game. The maps are in the list of a custom game, on one screen and in system link. A pack
-   with several maps shows them all.
+3. Start the game and open the map list of a custom game. Look for each map in the pack.
+   If one is missing, check the log as described below.
 
-- **In a system link match everybody needs the same pack,** and a version of the port that has this page. The
-  folders' names may differ. While one PC lacks the pack, no match on its maps starts, and that PC's lobby
+- **In a system link match everybody needs the same pack** and a build that reads map packs.
+  The folders' names may differ. While one PC lacks the pack, no match on its maps starts, and that PC's lobby
   says "You failed to load the map".
 - **The menu says that downloaded content is damaged** when something in one of the folders cannot be used. The
-  other maps can be played all the same. The log says which pack it is and why, in the lines that begin with
-  "port runtime: map packs:". Take that folder out, or copy the pack again.
-- **A map is missing in the list** though the log calls it good: some maps stay hidden until your profile
-  has reached the campaign's last level, as one of the disc's own does.
+  other maps can still be played. Look for `port runtime: map packs:` in
+  [the log](trouble.md). The lines give the pack number, its folder and what went wrong.
+  Take that folder out, or copy the pack again.
+- **A map is missing from the list** though the log calls it good. Check whether the log says
+  the menu has no place left or hides the map until one of the players signed in has reached
+  the campaign's last level. A second copy of the same map is also left out.
 - **The match does not begin, or ends at once:** the map may be made for another version of the game. This is the
   disc's version, and it loads only maps made for it. The log says so. Please tell [the testers'
-  issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it went, with `report.txt`. Of your
-  packs it has numbers alone, no names.
+  issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) how it went, with
+  [`report.txt`](trouble.md). The report leaves out the names of your packs and maps.
 
 ## How the port reads them
 
-The game reads downloaded map packs by itself: at each start of its menu it asks for the packages on `t:`, reads
-`patch.lvl` from each, and puts the package's map into a free place of the menu's list. `map_packs.c` answers that
-search with what a player already has. Nothing is downloaded, and nothing is written.
+Each time the main menu loads, the game asks for the packages on `t:` and reads `patch.lvl`
+from each. `port/runtime/map_packs.c` answers the search with the player's own files.
+The search downloads nothing and leaves the packs untouched.
 
 - **A package**, for the game, is one map: a folder with a `patch.lvl` and the map's file. `patch.lvl` has 185,340
   bytes (0x2d3fc): its type (2), its sum, its kind (1), the map's path and number, its words, its flags and a picture.
-- **A pack**, for a player, is a folder with a `patch.lvl` or a `patch_v3.lvl` in it, or both. It lies in a folder
-  `content`, beside the player's `maps` folder or in the folder of `t:`, or one folder deeper.
-- **A pack with several maps** has a `patch_v3.lvl`, which this version of the game does not know. In the four such
-  packs that a player told us of, its size, as a phone rounds it, is that of a `patch.lvl` for each map of the pack, and
-  the `patch.lvl` beside it names one and the same map, which is in none of them. Nobody here has seen inside one. So
-  the runtime takes nothing for granted: it looks for records, 185,340 bytes with the type, the kind and the sum that
-  the game asks for, wherever in the file they begin. For each one whose map file is in the folder the game gets a
-  package. Its `patch.lvl` is that part of the file (`port_map_pack_start`). The `patch.lvl` beside such a file is
-  passed over.
+- **A pack** is a folder with `patch.lvl`, `patch_v3.lvl` or both. The runtime searches
+  `d:\content` first, then `t:\content`, in name order in each. It looks one folder deeper
+  only where the outer folder has neither file.
+- **With `patch_v3.lvl`**, the runtime ignores any `patch.lvl` beside it. This version of the
+  game cannot read `patch_v3.lvl` itself. The runtime searches the first 64 records' worth
+  of bytes for records of 185,340 bytes with the right type, kind and checksum. A record
+  can begin at any byte. For each record with a matching map file the game gets a package.
+  Its `patch.lvl` is that part of the file (`port_map_pack_start`).
+- **With `patch.lvl` alone**, the runtime reads only the first record's worth of bytes.
+  A valid record goes to the game even if its map file is missing. The menu can list
+  the map, but no match on it can start.
 - **A package's name for the game** is made of its map's number, as in `t:\content\0001117d`, whatever the folder is
   called. The game ends a map's path at the first dot, and in a system link match the host sends that path to the
-  others, so the same map must have the same path on every machine. Two packs with one map: the first counts.
-- **What cannot be used** is told in the game's own way: for a pack with such a fault the game gets one more package,
-  with nothing in it, and its main menu says that something is wrong.
-- **The game's list** has 50 places, of which the disc's maps take 12. A map beyond the 38 left is refused. One with the
-  number of a map that is there takes that one's place.
+  others, so the same map must have the same path on every machine. If two packs supply
+  the same map number, the runtime keeps the first.
+- **A faulty pack** gives the game one extra, empty package. The main menu reports the
+  fault and goes on reading the other packages.
+- **The game's list** has 50 places. The disc's maps take 12, leaving 38 for new map
+  numbers. A package with a disc map's number replaces that entry and needs no free place.
 - **The flag that hides a map** in the list until a player has reached the campaign's last level is in the record, as
   for one of the disc's own maps. It does not say that a map was downloaded.
 - **The log** has a line for all, one for each pack, and one for each record and for whatever else is in the pack's
@@ -81,11 +89,15 @@ search with what a player already has. Nothing is downloaded, and nothing is wri
 
   A file that holds something else says so: `byte 0: 371320 bytes are no record: type 2, kind 1, sum right for 185660
   bytes` would be one with longer records. The menu lists a map with a fault of its own all the same, as on the console.
-  Its lobby then says that the map could not be loaded, or the match ends as it begins. A sum of the whole map takes
-  long, so a damaged one is named only once the game has given it up (`port/link/data_folder.c`). There is room for some
-  70 lines; the first says how many are left out. The Android app keeps them apart from its short log (`port_app_keep`).
-- **A report** has all of these lines without the folders' names, which stand at the ends of their lines for that. It
-  has numbers of a pack and none of its words: neither a map's name nor which other build a map is of.
+  Its lobby then says that the map could not be loaded, or the match ends as it begins.
+  The search checks the map's header and file size. It does not check the whole map's
+  checksum, so a map called good can still be damaged.
+
+  The details have 16,384 bytes of log space. The first line says how many lines were
+  left out. The Android app keeps the pack lines apart from its short log (`port_app_keep`).
+- **A report** keeps the pack numbers and diagnostics. It drops the folder name from the
+  end of each pack's line. The log itself gives neither the map's name nor the name of
+  another build it was made for.
 - Nobody has tried yet whether the packs that came with the game's later updates run on the disc's version.
 
 `python3 port/menus/packs.py` plays packs made from the player's own maps, good and bad ones, from the menu to a match

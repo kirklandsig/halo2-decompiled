@@ -1,8 +1,9 @@
 # Playing the port (`port/play/`)
 
-This folder plays the port the way a player would: from start-up through the menus into the campaign, level by level. It
-works from outside. It starts the port through `port/link.py`, presses the buttons of a scripted gamepad, reads the
-running game's memory, and writes down what happened. It adds no code to the port and changes no game file.
+These programs test the Linux port by playing it from start-up through the menus into the campaign. They start the
+game through `port/link.py`, press the buttons of a scripted gamepad and write down what happened. The driver reads
+the running game's memory. The tests add no code to the port and change no game file.
+For the Windows program under Wine see [port/winplay](../winplay/README.md).
 
 There are three layers, and each can be used without the next:
 
@@ -18,7 +19,9 @@ There are three layers, and each can be used without the next:
 
 ## Running it
 
-From the root of the repository, with Python 3 and clang:
+On Linux install [the build tools and 32-bit libraries](../docs/building.md#the-tools).
+Run the examples from the repository's root. `FOLDER` is the folder containing `maps`, and `FILE` is your
+`default.xbe` beside `maps`. Both are only read. If you have a disc image, [unpack it first](../docs/building.md#what-each-command-makes).
 
     # the menus and the first level's opening, a picture every 10 s
     python3 port/play/run.py --script campaign --seconds 480 --every 10 --png \
@@ -27,33 +30,37 @@ From the root of the repository, with Python 3 and clang:
     # the campaign played by the driver, on easy, from start-up
     python3 port/play/run.py --script tutorial --drive --difficulty easy \
         --seconds 7200 --no-trace --data FOLDER --xbe FILE --cache camp --name walk \
-        --env HALO2_PORT_DRAW_FRAMES=10s --env MESA_SHADER_CACHE_DIR=/some/folder
+        --env HALO2_PORT_DRAW_FRAMES=10s
 
-    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo   # until Ctrl-C
+    # stay at the main menu until Ctrl-C
+    python3 port/play/run.py --script main-menu --seconds 0 --no-trace --name demo --data FOLDER
     python3 port/play/run.py --no-data --seconds 20      # start-up and the frame loop, no data
     python3 port/play/run.py --script campaign --dry-run # the command and settings, no run
-    python3 port/play/run.py --clean                     # delete what runs kept of the data
-    python3 port/play/test.py                            # the checks
 
-**What the player has to bring.** `FOLDER` holds the player's own copy of the disc's
-`maps` folder; it is only read. `FILE` is the player's own executable of the game: the
-physics library takes start-up values from it ([more](../library/README.md#physics-start-up)), and without them
-every level stops in its first tick. `run.py` never opens that file, and nothing it writes
-names it or holds a value from it: the report says "(the player's executable)", and the
+The physics library takes [start-up values](../docs/playing.md#your-copy-of-the-game) from `default.xbe`.
+Without them the menus work but a level stops as it begins. `run.py` never opens that file.
+The report says "(the player's executable)", and the
 raw register and stack words that `link.py` writes at a fault are taken out of the logs.
 
-**What a run leaves.** All of it is under `build/`, which git ignores: `build/play/NAME/`
-has the report, the logs and the kept frames, and `build/port/TAG/` has the build. Frames,
-saves and cache drives come from the player's data. Look at them, describe them in words,
-and delete them with `--clean`.
+**What a run leaves.** The first example prints its report and writes `build/play/first/report.txt` and
+`report.json`. The logs are beside them and the pictures are in `frames/`. `--name` gives the run's folder
+its name. The build is in `build/port/TAG/`, where the tag defaults to `play-NAME`.
+
+The second example keeps the game's map copies in `build/play/cache/camp/` for the next run with `--cache camp`.
+To keep saved games too, give `--keep-saves NAME`. See [Runs from a kept save](docs/driver.md#runs-from-a-kept-save).
+
+**Cleaning up.** Frames, saves and caches come from the player's data. Describe them in words.
+`python3 port/play/run.py --clean` removes kept saves and floor grids for all runs, unused caches, and the frames
+and scratch folders of finished runs. It keeps reports, traces and logs.
 
 **No window opens.** The graphics device draws off screen, and `run.py` takes the display
-settings out of the run's environment. `--keep-display` leaves them in for a run someone
-wants to watch.
+settings out of the run's environment. `--keep-display` keeps `DISPLAY` and `WAYLAND_DISPLAY`.
+To see the frames without a window, use `--every 10 --png` as in the first example.
 
 **Ending a run early.** Ctrl-C or SIGTERM on `run.py` stops the game and `link.py` with
-it, deletes the scratch root and writes no report. To end a run early and still get its
-report and saves, interrupt `link.py` instead (`kill -INT` on `run.py`'s child).
+it, deletes the run's temporary `root` folder and writes no report. For a report, send
+`kill -INT PID` to the `link.py` process that `run.py` started. To keep saves, give
+`--keep-saves NAME` when starting the run.
 
 ## The files
 
@@ -80,37 +87,35 @@ report and saves, interrupt `link.py` instead (`kill -INT` on `run.py`'s child).
 
 ## How far a player gets today
 
-`--drive` plays the game from its start-up to the end of the seventh level, on easy, with no help. The eighth to the
-fifteenth level it has gone through with test settings: nothing harmed the unit, and the enemies near it were weak. With
-the rules that [`port/winplay`](../winplay/README.md) puts into the same driver, an ordinary unit has won seven of those
-eight on the Windows program, all but the twelfth. No run stops at a fault of the game: what ends a try is a life lost,
-a fall, or a wait that the driver does not understand. [Level by level](docs/levels.md) has what each level's scripts
-wait for and where lives go.
+On easy the driver has reached the end of the seventh level without help, playing the seventh in parts from
+kept saves. The later levels needed test settings or extra rules from [port/winplay](../winplay/README.md).
+[How far each level was played](docs/levels.md#how-far-each-level-was-played) says what each run showed and
+where the driver still gets stuck.
 
 ## What is surprising here
 
-- **Each sample stops the whole game** for some 0.03 s, and the sound with it. Judge the sound, and the pace, in a run
-  without samples.
-- **In a level the unit moves by the game's ticks**, so a walk timed in ticks goes the same way at any pace. One timed
-  in seconds does not.
-- **A copy of the driver can be changed while a run goes.** It is loaded again when one of its files changes and keeps
-  what it knows.
+- **A sample** is a look at the running game's memory. Each one stops the game and its sound for a moment.
+  Judge sound and speed without `--sample` or `--drive`.
+- **Time a walk in game ticks.** The number of ticks in a second of real time can change.
+  [How the scripts keep time](docs/scripts.md).
+- **You can edit the driver during a run.** [The driver](docs/driver.md) explains what it loads again and what
+  happens if an edit fails to load.
 
 ## Tests
 
-    python3 port/play/test.py            # all checks, a quarter of a minute
+    python3 port/play/test.py            # all checks
     python3 port/play/test.py -k seventh # those whose name has the word
 
 Python 3 only, and clang for one check, skipped without it. They need no game data, and
-clear every data setting first. Each check has a process of its own; `-j N` says how many
-run side by side (4).
+clear the game's data settings first. Each check has a process of its own. `-j N` sets how many
+run side by side, four by default. The last line counts passes, failures and skips. Look for `0 failed`.
 
 | File of `tests/` | What its checks hold |
 | --- | --- |
-| `pad_scripts.py`, `tutorial_script.py` | every kept script reads with no problem and in time order, presses only what its screens need, with the holds and gaps given above, and ends with both sticks let go; `run.py` reads the forms of `port/runtime` and refuses what it refuses, and the runtime's own reader, built for the check, makes the same number of steps |
+| `pad_scripts.py`, `tutorial_script.py` | each script's presses, order, holds, gaps and release of the sticks. The harness and the runtime's script reader must agree on what they accept and how many steps they read. See [The scripts](docs/scripts.md) |
 | `runs.py` | the command and environment of a dry run; a whole run against a stand-in for `link.py` (`stand_in_links.py`); a stop from outside; two runs on one name or tag; a build that makes no run; that no file names the player's executable; the port bases, and this file's table of them |
 | `kept.py`, `difficulty.py` | the kept cache drives, the preferences and the saved games: what is kept, put back, refused and deleted; and how a run comes to its difficulty |
-| `reports.py` | the report's numbers from made-up samples, the map letters under eight processes at once, and this file: 900 lines at most, with no diary in it |
+| `reports.py` | the report's numbers from made-up samples, the map letters under eight processes at once, and the guides' links, file names and length limits (200 lines for this README and 400 per page in `docs/`) |
 | `maps.py`, `planner_ways.py` | `ways.py` on a made-up map file; the planner's process there; ways on made-up floors, round falls, shut doors and up a column; how much of a level is laid out |
 | `driver_beside.py` | the driver as `link.py` calls it: its words, its files loaded again when they change, its failures kept out of the run, and lines of its script that the runtime left out told |
 | `driver_menus.py` | the menu presses on made-up screens (`menu_worlds.py`), each of them lost once, for one to four players, and the films |
@@ -128,7 +133,7 @@ used it.
 
 | Page | What it has |
 | --- | --- |
-| [A run, its options and its report](docs/running.md) | several runs at once, port bases, what a run leaves; [Several runs at once](docs/running.md#several-runs-at-once), [Settings](docs/running.md#settings), [The report](docs/running.md#the-report), [Watching the game from outside](docs/running.md#watching-the-game-from-outside) |
+| [A run's options](harness/arguments.py) | [The report](harness/report.py), [the folders and their locks](harness/folders.py), [port bases](harness/network.py) and [how `link.py` follows a run](../link/docs/running.md) |
 | [The scripts](docs/scripts.md) | screens, seconds, reads or ticks; the menus by their screens; [The other menu paths](docs/scripts.md#the-other-menu-paths), [The campaign for two and more players on one copy](docs/scripts.md#the-campaign-for-two-and-more-players-on-one-copy), [System link with two copies](docs/scripts.md#system-link-with-two-copies), [The lobby's wait for the map copies](docs/scripts.md#the-lobbys-wait-for-the-map-copies) |
 | [The driver](docs/driver.md) | [The driver's files](docs/driver.md#the-drivers-files), [The driver's rules](docs/driver.md#the-drivers-rules), [The driver's options](docs/driver.md#the-drivers-options), [Runs from a kept save](docs/driver.md#runs-from-a-kept-save) and [From a level's start by the level list](docs/driver.md#runs-from-a-kept-save), [Planning a way (`ways.py`)](docs/driver.md#planning-a-way-wayspy) |
 | [The campaign, level by level](docs/levels.md) | [The first and the second level](docs/levels.md#the-first-and-the-second-level), [The third level](docs/levels.md#the-third-level), [The fourth level](docs/levels.md#the-fourth-level), [The fifth level](docs/levels.md#the-fifth-level), [The sixth level](docs/levels.md#the-sixth-level), [The seventh level](docs/levels.md#the-seventh-level), [The eighth to the fifteenth level](docs/levels.md#the-eighth-to-the-fifteenth-level), [How far each level was played](docs/levels.md#how-far-each-level-was-played) |

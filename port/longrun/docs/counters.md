@@ -1,24 +1,31 @@
 # Counters of a long session
 
-What counts up while the game plays, when each counter's 32 bits are full, and what happens then.
+Use `test.py` to check what happens when the graphics counters pass 2^32 without waiting days for a game
+to get there. The test needs clang and no game data.
 
 ## Counters that come round
 
     python3 port/longrun/test.py            # every edge
     python3 port/longrun/test.py --list     # the counters it starts late
 
-A counter of 32 bits may come round when everything that compares two of its values takes their
-difference: `(long)(a - b) >= 0`, never `a >= b`. A table indexed by a counter needs a size that is a
-power of two. Picking the oldest entry of a table by the smallest number is a comparison as well; the
-counters used for that have 64 bits.
+A 32-bit unsigned counter comes round to zero after 2^32 steps. To tell whether `a` has reached `b`,
+the queue and the display use `(long)(a - b) >= 0`. That works while the two counts are less than
+2^31 steps apart. A circular table indexed by the count modulo its size needs a power-of-two size
+to keep its place across zero.
 
-The test copies `port/` to `build/port/longrun/`, gives each counter there a start value from the
-environment, and compares the device's own test programs with a run from zero: the same pictures and
-counts, no longer wait, no run that never ends. The port's own files are only read. An edge that does
-not hold fails the test.
+The Vulkan counters `draws`, `images` and `given` already have 64 bits. For those rows the table gives
+the time to pass 2^32, well before the counter itself comes round.
 
-The times are for play without a break: a level gives about 570 draws a frame and shows 30 frames a
-second at most.
+The test works on a copy of `port/` in `build/port/longrun/`. It starts each counter just below 2^32.
+For `merge_test` it compares the checks and picture sums with a run from zero. For `pace_test` it checks
+that no hand-over takes more than four blanks. A run that times out fails.
+
+Look for `holds` beside each counter and `0 edges failed` at the end. If the Vulkan run cannot start
+its backend, `draws`, `images`, `given` and `epoch` say `NOT RUN`. They do not count as failures.
+The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`.
+
+The estimates assume continuous play at about 570 draws a frame and 30 frames a second.
+The figure for `blanks` assumes a 60 Hz display.
 
 | Name in the test | What it counts | Its 32 bits are full after | What a fault there would do |
 | --- | --- | --- | --- |

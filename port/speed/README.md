@@ -11,11 +11,11 @@ is off unless asked for.
 
 ## In short
 
-- **On the processor** the scene the first level settles in takes 182 ms of processor time a frame. For 30 frames a
-  second that is about 5.5 free processors of a 2020 server; eight should hold most places of the levels.
-  `HALO2_PORT_RASTER_HALF` helps a PC with four.
-- **With a graphics card** what is left is the game's main thread: 12 to 21 ms a frame in the first level, of the 33.3
-  there are.
+- **Drawing on the processor** took 182 ms of work per frame across all threads in one steady scene.
+  At 30 frames a second that would keep about 5.5 processors of the test machine busy. On a PC with four,
+  try [drawing fewer pixels](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked).
+- **With a stand-in graphics card** that takes no time to draw, the main thread took 12 to 21 ms per frame
+  in the first level. At 30 frames a second it has 33.3 ms.
 - [How fast it is today](docs/numbers.md) has the tables, by screen, by level, by number of processors and for split
   screen.
 
@@ -66,27 +66,23 @@ The drawing's own files, in the order a draw goes through them:
 
 ## The tests
 
+Run these from the repository's root on Linux. The speed tests need `clang`, `nm` and `addr2line`.
+For `--arm` you also need `ld.lld`, `qemu-aarch64`, `taskset` and the headers in `/usr/aarch64-linux-gnu/include`.
+
     python3 port/speed/test.py          # this folder's tests: no game data, no graphics device
     python3 port/speed/test.py -k reads # those whose name has "reads"
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/graphics/test.py       # the graphics tests: frames against known checksums
 
-Both print a line a check and end with the count; both exit with 1 when one
-fails. `port/graphics/test.py` needs the host's Vulkan device (its `--help`
-says how to go without), and draws 11 kinds of frame whose checksums are
-written in it. Any change to the drawing's files has to leave those checksums
-as they are, by default and with each of these in turn:
+The speed tests end with a count. Look for `0 fail`. The graphics tests write
+`build/port/graphics/summary.txt`. Without a Vulkan device the report marks
+the checks it could not run `NOT RUN`. Use `python3 port/graphics/test.py --require-vulkan`
+to make a missing Vulkan device fail the frame test. Both suites exit with 1
+when a check fails.
 
-    HALO2_PORT_PIXEL_WIDE=check      HALO2_PORT_RASTER_BAND=check
-    HALO2_PORT_PIXEL_WIDE=halves     HALO2_PORT_RASTER_CULL=check
-drawing's files whose inner parts it needs and links the others. It draws random
-things two ways on the same memory, compares every byte and counts how often the
-way it tests was really taken; `tests/drawing_*.py` ask for those counts too, as
-a test that never meets its case proves nothing.
-
-`port/graphics/test.py` needs a Vulkan device (its `--help` says how to go without) and draws frames whose checksums are
-written in it. A change to the drawing has to leave them as they are, by default and with each check in turn. That suite
-takes your settings away; this hands one on to the programs it runs:
+After a change to the drawing, check that the frame checksums stay the same
+by default and with each setting in the list below. The graphics suite clears
+your settings. Pass each one through `--graphics` like this:
 
     python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check
 
@@ -109,17 +105,18 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
 
 - *Walls and floors.* The draw that gives a surface its colour reads up to
   four textures: 110 to 190 ns a pixel, and it is the largest item of most
-  frames. A read is texels loaded, weighed, and their places worked out, about
-  a third each. The places cannot be shared between textures: of those read
-  once a pixel, 2 to 3 in a hundred lie on their wall just as an earlier one of
-  the draw does. Stepping a place along the row would round otherwise.
+  frames. Finding the texels, loading them and weighting them each take about
+  a third of a read. Only 2 to 3 in a hundred textures read once per pixel
+  use the same coordinates as an earlier texture in the draw. Adding a step
+  to the previous pixel's coordinates would change the rounding.
 - *Light through fog and glass.* Draws that read several slanted textures cost
   80 to 170 ns a pixel, and the slowest places of the levels lay many of them
   over each other. Groups that add exactly nothing are left out; those that
   are only too faint to change a byte (an eighth of the pass that lights
   walls) are still worked out.
-- *One kind of draw still goes through the interpreter*: one whose last sum
-  may pass 1. The levels looked at have none.
+- *Draws that still go a pixel at a time.* `port_plan_begin_in` in
+  `graphics_plan.c` lists the cases. One is a final colour calculation
+  that reads `V1 + R0` without limiting the sum to 1.
 - *The game's main thread.* It puts triangles together and copies draws into the
   queue, 16 to 20 ms a frame in the levels with the game's own work, and nothing
   else can share it. The queue keeps whole triangles; keeping vertices, each

@@ -1,36 +1,38 @@
 # Names, in two compilers' ways
 
-The game's names are Microsoft's, and the linkers read some of them wrongly or find two bodies for one. Neither the
-source nor the objects change for it: the links work on copies of the objects, and this page says what is changed there.
+If a name is missing, defined twice or points at the wrong place, this page explains how `port/link.py` decides
+what the linker should see. It changes copies of the object files. The source and the original objects stay as they are.
 
 ## Microsoft names and the linkers
 
-A Microsoft name such as `?v3@c_main_menu_screen@@UAEXXZ` carries `@`, and both Linux linkers read `name@rest` as a
-version of `name`: GNU ld takes every class's function `v3` for one symbol, and ld.lld cannot leave such a name
-open at all. So link.py links from copies of the objects (`link-objects/`) in which `@` is `~`, a character no name
-uses, and turns every name it reads back into the real one. The game's objects and every list keep the real names.
+A Microsoft name such as `?bink_close_decoder@@YGXPAX@Z` contains `@`. Both Linux linkers read `name@rest` as a
+version of `name`. GNU ld can then take functions of different classes for one symbol, and ld.lld cannot leave
+such a name undefined. In `link-objects/`, `link.py` replaces `@` with the first of `.`, `~` and `#` that no
+name uses. It puts `@` back in the lists.
 
-**A file's own copy of another file's function.** One file may write `static` before a copy of a function that a header
-declares for every file. The console's compiler kept such a copy to its file. clang lets the others see it: Linux's
-linkers then drop it for the full definition, and Windows' linker stops at the two. So `own_copies.py` makes it its
-file's own again on both systems, and that file calls it, as on the console. The summary names each.
+**A file's own copy of another file's function.** A header declares a function for all files. One file also
+defines a `static` copy for its own use. clang can make that copy visible to other files as a weak definition.
+The Linux linkers then discard it in favour of the strong definition in another file. The Windows linker rejects
+the pair. On both systems `port/linker/own_copies.py` makes the weak copy private again. The summary names each.
 
-Where a strong and a weak definition of one variable meet, the linkers keep the strong one. `duplicates.tsv` lists each
-such pair with what the program holds.
+Where a strong and a weak definition of one variable meet, the linkers keep the strong one. If the sizes differ,
+`duplicates.tsv` lists the pair and the size the program kept.
 
 ## A name the port and the game both have
 
-Some names exist twice: one of the port's files defines it, and the game's source does too. **One rule holds for both
-systems: the game's own is kept, except where the program would come through it to a function nobody has written, and
-with the port's would not.** There the port's stays until the game's is whole, and the change back needs no edit. A
-definition the port's file marks as weak is a placeholder for a program without the game and always gives way.
-`doubled_known.tsv` can also give a name to the port on purpose. Before either linker starts, the definition that is
-not kept is turned into a reference to the other one, so no linker chooses, whatever the order of the files; the
-Windows link takes the Linux link's answers.
+When the game and the port both define a name, `whole.py` chooses which definition to keep on both systems.
 
-The summary prints every such name with the side that is kept and why, `doubled.tsv` lists them, and after the link
-both programs are asked whose they hold. A name `doubled_known.tsv` lacks is marked `NEW`, one it says something
-else of `CHANGED`: read both definitions, then set the row right. There are 16:
+1. A weak definition in the port is a placeholder for tests without the game. It always gives way.
+2. A row marked `port` in `doubled_known.tsv` gives the name to the port.
+3. Otherwise the game's definition wins unless it makes another missing function or variable reachable.
+   In that case the port's wins until the missing definition is supplied.
+
+The linker itself drops the weak placeholders. For the other pairs `link.py` turns the losing definition into
+a reference to the winner before linking. The Windows link follows the Linux link's choices.
+
+The summary and `doubled.tsv` give each choice and its reason. After linking, `link.py` checks what each
+program kept. `NEW` means the name has no row in `doubled_known.tsv`. `CHANGED` means the choice differs
+from the row. Read both definitions before adding or correcting a row.
 
 | Name | Kept | Is it right |
 | --- | --- | --- |
@@ -40,35 +42,40 @@ else of `CHANGED`: read both definitions, then set the row right. There are 16:
 | `session_lobby_leave_both`, `session_party_machine_count`, `session_party_player_count`, the session's end and its counts | the game's | yes: the port's do nothing and answer 0 |
 | ten globals: `g_window_manager`, `g_render_globals_definition`, `g_level_baked_lighting`, `g_loaded_level_section`, `g_scenario`, `g_tag_instances`, `g_current_game`, `g_game_time_globals`, `g_session_lifecycle_state`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
 
-**A name the port looks for under an old type.** The linker's name of a variable holds its type. Once the game's source
-gives one another type, a port file that names the old one reads its own empty placeholder. The summary's last line then
-says `THE PORT READS AN EMPTY PLACEHOLDER`, with the file and the name to write there. The link goes on.
+**A name the port looks for under an old type.** A variable's Microsoft name includes its type. If the game
+changes the type and a port file still uses the old name, both definitions survive. The port then reads its
+own empty placeholder. Look for `THE PORT READS AN EMPTY PLACEHOLDER` in the summary. It gives the file
+and the new name to write there. The link goes on.
 
 ## A program with a function missing
 
-**A link that lacks a function the game can come to fails, on both systems** (status 4). `whole.py` cuts the objects
-at their functions and variables and follows what each one names from the program's start: calls, addresses, tables of
-functions. A missing name that is reached is an error. The last line of the output names each one with who calls it,
-and no program that lacks it is left in the tag's folder; without a Linux program no Windows one is made. Where the
-name is missing because a game file does not compile, that line begins with the file, the compiler and its first error.
-A missing name the game never comes to is only listed. `missing.tsv` has them all, with the way there.
+**A full build with Microsoft names fails with status 4 if it can reach an unaccepted missing function or
+variable.** `whole.py` follows calls, addresses and tables of functions from the program's entry points.
+`missing.tsv` lists the missing names and, for each one reached, the path back towards the start.
 
-The walk finds too much rather than too little: a table counts whole when one entry may be used, and a call that a
-test in front of it never lets through counts too. So `missing_known.tsv` holds the ones a person has read and
-accepts, with why, as `reached` or `not reached`; the second kind fails again as soon as something calls it. It has
-two, both `not reached`: the packing library's functions above. `--allow-missing` goes on, and `--run-through` implies
-it; the last line then says `NOT A WHOLE GAME` and names them. A link of some files alone (`--files`) or with Linux
-names cannot be whole and only lists.
+The summary names the callers. If game files failed to compile, it gives the compiler and the first errors too.
+The link removes the program that failed this check. If the Linux link fails it, the Windows link is skipped.
+
+The check counts a whole table even when only one entry is used. It can also count a call that a test always
+prevents. `missing_known.tsv` records the names a person has reviewed and why each is safe to leave out.
+`reached` accepts a name even if the program can reach it. `not reached` accepts it only while it stays out
+of reach. Both packing functions above are in the second group.
+
+`--allow-missing` lets the build go on with a warning, `NOT A WHOLE GAME`. To run past missing functions
+as well, see [Stand-ins and missing names](program.md#stand-ins-and-missing-names). A build of only some
+game files or with Linux names reports what it can reach without failing this check.
 
 ## The game's C runtime calls
 
-The console linked its C library into the game. The port's compiler layer (`port/compat/`) gives the names whose
-host meaning differs in a way the game relies on. The other 36 that the game's objects call (`memset`, `sqrt`,
-`strncpy` and `fgets` among them) have definitions of the port's in `game_runtime.c`, `port_game_<name>`, and the link
-points the game's copies at them. Each hands the call
-to the host's function after it has realigned the stack, since the game's code keeps 4 bytes and the host's library
-is built for 16, and reads its arguments one by one first, since the compiler would otherwise move two doubles in
-one aligned step that faults on the game's stack. The port's own code keeps the host's names.
+The console linked its C library into the game. `port/compat/` supplies the functions whose behaviour on the
+host differs in a way the game relies on.
+
+On Linux, `link.py` redirects calls such as `memset`, `sqrt`, `strncpy` and `fgets` in the game's objects to
+`port_game_<name>` in `game_runtime.c`. Each function realigns the stack before calling the host's library.
+The game guarantees 4-byte alignment and the library may need 16. Where the arguments take 16 bytes or more,
+the function reads them separately. A single aligned load of two doubles could fault on the game's stack.
+
+The port's own calls keep the host's names. On Windows `game_runtime.c` supplies no functions.
 
 `runtime-calls.tsv` lists every such name with the file that answers it. A compiler may write a call of its own for a
 loop of the game's. When no file of the port answers it, the output ends with `THE GAME CALLS THE PC'S OWN` and the
@@ -76,11 +83,10 @@ name: read what it does with the game's stack and its 2-byte characters, and kee
 
 ## Inline-only functions
 
-A function that is inline in its own file and called from other files gets no copy a linker could take. For each file
-that defines one, link.py compiles a generated unit (`keep/<file>.cpp`) that includes the game file and uses each
-such function; the unit's object takes the file's place. `keep.tsv` says which form kept each. In the port's link
-these are 71 functions of 51 files, and 111 of 76 with `--game-opt 2`, where more functions are expanded in place
-and lose their copy. No compiler flag does the same.
+The compiler may leave out the callable copy of an inline function that another file needs. `link.py` then
+generates `keep/<file>.cpp`. It includes the game file and takes the address of each missing function or calls
+it. The generated file's object takes the original's place if it keeps the original definitions.
+`keep.tsv` says which functions were kept and how. Optimisation can leave more functions without a callable copy.
 
 ## Names inside another object
 
@@ -90,15 +96,16 @@ writes one, the reader of the name reads the other. link.py finds such names by 
 in the objects (`inside.py`), and makes each one a place in the record, in the link's copies of the objects for Linux
 and for Windows. After each link it asks the program whether every joined name is where it belongs.
 
-An object is taken as one record that holds a name when no other object begins inside it and ends past it, and when
-the game's code uses it at that place or further on; otherwise it is an array declared too long, and is left alone.
-Constants are left alone too, since two copies serve as well as one. Start values must agree.
+`inside.py` leaves constants apart. It also leaves a record apart if another object begins inside it and ends
+past it. Otherwise it looks for code that uses the record at the inner name's offset or beyond it. For an array
+the use must go beyond the offset. The record's initial contents can also show that it extends that far.
 
-34 names lie in 4 records, 31 of them in the drawing's state. `inside_known.tsv` has them and the three objects that
-are declared longer than they are, with why. A name that has to be joined and cannot be (a start value that
-contradicts the record's, a table that may need its alignment) gets a line `CANNOT BE JOINED`, no program is linked,
-and link.py ends with status 6. `--allow-apart` goes on all the same, and `--no-join` leaves every name apart, for a
-comparison.
+`inside.tsv` gives each decision and its reason. A matching decision in `inside_known.tsv`, when present,
+takes precedence over the rule. An inner variable can supply an initial value where the record has zeros.
+
+If a required join would put two different nonzero numbers in the same place or break a required alignment,
+look for `CANNOT BE JOINED`. No program is linked and `link.py` ends with status 6. `--allow-apart` goes on
+past a failed join. `--no-join` leaves every name apart for comparison.
 
 ## Linux names (the bridge)
 
@@ -107,18 +114,16 @@ are for measuring: they show what the source takes from Microsoft's compiler. Th
 player's build does not use them.
 
 In such a link the game asks for `_Z18bink_close_decoderPv` and the port defines `?bink_close_decoder@@YGXPAX@Z`.
-link.py writes a jump from one name to the other when a unit compiled with the link's own compiler shows that both sides
-agree on the calling convention and the bytes of the arguments (`linux-names.tsv` has every name, with what was found).
-It bridges members, constructors, data and tables of virtual functions the same way, and the other way round for the
-names the port's own code uses. `member_tables.cpp` takes the place of two objects whose tables the game builds by hand.
+`link.py` writes a jump between matching function names. Where the names alone do not settle the match,
+it asks the compiler to check the calling convention and the size of the arguments. It can also make a jump
+from a port name to a game name. For data it changes the name in the object copy. For virtual functions it
+builds a table whose entries jump through the port's table. `linux-names.tsv` records the decisions.
+`member_tables.cpp` replaces two allocators whose tables the game builds by hand.
 `game_runtime.c` has 11 more functions for these links (`operator new` and `delete`, the guards of static objects,
 64-bit division).
 
-Where such a link ends:
+The bridge cannot fix a different class layout. A pointer to a member function takes 8 bytes here and 4 in
+Microsoft's layout. A virtual destructor takes an extra slot, and some classes refer to slots by number.
+GCC also cannot read Microsoft's inline assembly. See [what each compiler can build](../../compat/docs/compiler.md#current-numbers).
 
-- clang's Linux target compiles 1,853 of the 1,872 files. Twelve compile-time size checks fail in the others (a pointer
-  to a member function is 8 bytes there and 4 in Microsoft's layout), whose names are then missing.
-- Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has classes
-  that name such slots by number. A build that plays the game would need these declarations changed, class by class.
-- GCC reads 312 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
-  -fno-exceptions -fno-stack-protector`.
+GCC's objects get `-fcheck-new -fno-rtti -fno-exceptions -fno-stack-protector`.

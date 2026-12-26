@@ -7,8 +7,8 @@ The tests in `port/graphics` are written as the game calls the device: C++ in th
 conventions. The files here are plain C for the host. They call the port's own functions, or stand
 between the port and the host's Vulkan loader. `python3 port/graphics/test.py` builds and runs them all.
 
-They lie one folder further down because `port/link.py` takes every C file that stands directly in a
-folder of `port/` into the game. Nothing here is a part of the port.
+`port/link.py` looks for C and C++ files one folder below `port/` and skips names containing
+`_test.` or `_test_`. Keeping the other helpers here keeps them out of the game too.
 
 ## The files
 
@@ -23,6 +23,7 @@ folder of `port/` into the game. Nothing here is a part of the port.
 | `wide_test.c` | the backend's record of a triangle, written four numbers at a time and one at a time, and the lighter corners against their full rule |
 | `shapes_test.c`, `code_test.c` | the two files kept from run to run, the shapes and the driver's finished code: whole, damaged, cut off, another card's |
 | `slow_test.c` | the log's lines about slow frames |
+| `blank_test.c` | the wait for a vertical blank ends at the requested count and the thread sleeps meanwhile |
 | `host_test.h` | what these share: random numbers, a line for each check, the last line `test.py` reads |
 | **The stand-in for the Vulkan loader** | |
 | `vulkan_watch.c`, `vulkan_watch.h` | its settings, its report, the faults asked for, its start and end; what its files share |
@@ -42,7 +43,8 @@ folder of `port/` into the game. Nothing here is a part of the port.
 
 The backend opens the Vulkan loader by its name, `libvulkan.so.1`. `test.py` builds `vulkan_watch*.c`
 as a library of that name in a folder of its own and puts the folder first in the program's library
-path. Every call then goes through the stand-in and on to the host's own loader.
+path. The stand-in checks calls and normally passes them to the host's loader.
+It can also answer a call itself, delay it or make it fail.
 
 It ends as a layer or a driver does: a part of its data is made at the first pipeline, and a function
 registered there destroys it, before every exit-time function registered earlier. A call after that is
@@ -75,25 +77,28 @@ Each is the public specification's, and each is reported once a kind:
 
 Four rules are the port's own:
 
-- a shader's sum, product or quotient of floats must be marked as a step of its own, or a driver may
-  join it with the next (a shader of the lighter way, with marks of half precision, leaves that to it);
-- a shader takes no signed remainder and no plain bound of a float (`FMin`, `FMax`, `FClamp`): their
-  answers below 0 and for no number are left open, and phones' drivers give others than PCs' do;
-- every texture's place in a set bound for drawing holds one, as an older driver looks at them all.
+- Mark each floating-point addition, subtraction, multiplication, division, vector scale and dot
+  product as a separate step. The watch skips this check for shaders marked for half precision.
+- Avoid signed remainders. Drivers can disagree on negative operands.
+- Avoid `FMin`, `FMax` and `FClamp`. Drivers can disagree when an operand is not a number.
+- Fill every texture slot in a set bound for drawing. Some drivers inspect them all.
 
 ## Its settings
 
-Environment variables, set by `test.py` for the runs that want them.
+`test.py` sets these environment variables for individual runs. For examples see
+[`card_tests.py`](../card_tests.py) and [`watch_tests.py`](../watch_tests.py).
+For switches such as `WATCH_LAZY`, the watch tests whether the variable exists.
+Unset it to turn it off. Setting it to `0` still turns it on.
 
 | Setting | What it does |
 | --- | --- |
 | `WATCH_LOG` | the report's file |
 | **A slow, failing or lost card** | |
-| `WATCH_LAZY=1` | every submission is held back until something waits for it |
+| `WATCH_LAZY=1` | hold submissions until a wait, a full queue or more than 40 fence status checks across all fences |
 | `WATCH_LOCK=1` | the driver has one lock, held while it draws, as the software driver's: a view made meanwhile is reported |
-| `WATCH_SLOW=call:ms` | a wait for a fence, the making of a pipeline or a request for memory takes that much longer |
+| `WATCH_SLOW=call:ms` | delay the named call by that many milliseconds. The calls are `vkCreateInstance`, `vkAllocateMemory`, `vkCreateGraphicsPipelines`, `vkWaitForFences` and, with `WATCH_CODE`, `vkGetPipelineCacheData` |
 | `WATCH_CODE=ms` | the driver compiles: a pipeline takes that long unless its code is in the cache object given; bytes that are not this device's, and bytes asked for on the thread that draws, are reported; a line `CODE` counts them |
-| `WATCH_FAIL=call:first:count:result[,...]` | those calls fail so |
+| `WATCH_FAIL=call:first:count:result[,...]` | starting at call number `first`, counting from 1, return `result` for `count` calls. The last two fields default to 1 and -2. For example, `vkCreateImage:1:1:-4` loses the device at the first image |
 | `WATCH_LOST=n[,n...]` | the first device is lost at its n-th submission, the next one opened at its own n-th, and so on |
 | `WATCH_GONE=k` | after each loss no device can be opened k times |
 | `WATCH_HANG=n[,n...]`, `WATCH_HANG_MS=n` | as `WATCH_LOST`, but the device says nothing: what it is given never ends, and a wait without a limit is reported; it answers again after so many milliseconds |

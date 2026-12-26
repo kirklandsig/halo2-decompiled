@@ -1,35 +1,47 @@
 # The port's link
 
-`port/link.py` compiles every game source file and the port's own code, links them into one 32-bit program for Linux
-and, when asked, one for Windows, says what the program lacks, and runs it. Its steps are in `port/linker/`. This folder
+`port/link.py` builds a 32-bit Linux program from the game and the port. `--windows` also builds Windows
+programs, one for each of two C libraries by default. The link reports missing names. `--run` runs the Linux
+program and `--windows-run` runs a Windows program under Wine. The steps are in `port/linker/`. This folder
 has the parts of the program that belong to neither the game nor a device (its start, its end, the search for the
 player's copy of the game), the maker of the folder a player gets, the checks the link makes, and their tests. Nothing
 here changes the game's source or is part of the console build.
 
 ## Building and running the port
 
-    python3 port/link.py --check-tools                                     # lists every tool, builds nothing
+Run from the repository's root on Linux. The commands are separate choices.
+Add `--windows` to the tool check if you want a Windows build.
+
+    python3 port/link.py --check-tools                                     # checks the tools for this link
     python3 port/link.py --tag play --game-opt 2 --port-opt 3              # the Linux program
     python3 port/link.py --tag play --game-opt 2 --port-opt 3 --windows    # and the Windows programs
     python3 port/link/player_folder.py --windows DIR --linux OTHER         # folders for players
-    python3 port/window/demo.py --data /path/to/copy                       # the program built and played
+    HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
+        HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf          # play the Linux build above
 
-[Building it](../docs/building.md) names the tools, the packages and what each step takes. `--help` explains every
-option.
+The tool check should end with `every tool this link needs is installed`. Look in `build/port/play/`
+for `image-run.elf` and `summary.txt`, and in `windows/` below it for `image-msvcrt.exe` and
+`image-ucrtbase.exe`. For the last command give the folder containing `maps`.
+
+`player_folder.py` needs a Git clone. It makes `DIR` and `DIR.zip` for Windows, `OTHER` and
+`OTHER.tar.gz` for Linux. [Building it](../docs/building.md) lists the tools and packages.
+Each command has `--help`.
 
 ## How it works
 
 1. **Compile.** Each file of `src/` goes through the port's compiler, clang with Microsoft's C++ conventions: names,
-   member calls, class layouts, 4-byte stacks. The port's own files are built by the commands that their folders' tests
-   name.
+   member calls, class layouts, 4-byte stack alignment. The port's C++ files use the game's command.
+   For a C file the link looks for `RUNTIME_CC` in the folder's Python files. If it finds none it uses
+   the default C command in `port/linker/port_files.py`.
 2. **Mend copies of the objects.** Linkers read some Microsoft names wrongly, some names exist in the game and in the
    port, and some lie inside another file's record. The links work on copies in which that is [set
    right](docs/names.md).
-3. **List what is wrong.** Every missing name, every name defined twice, every variable shorter than its use goes into
-   [a list](docs/program.md#how-the-link-program-is-laid-out). What a person has read and accepted is in a
-   `*_known.tsv`; a new row is named in the summary.
-4. **Link.** The game's objects first, then the port's, the libraries last. A program that lacks a function the game can
-   come to is not made.
+3. **Find missing names.** Link the objects first without the host libraries, then with them. Check which
+   missing names the program can reach. The [lists](docs/program.md#how-the-link-program-is-laid-out)
+   also show duplicate definitions. Add `--reach` to check for accesses outside variables.
+4. **Link the program.** The game's objects come first, then the port's, the libraries last. By default
+   a full build with the port's compiler refuses an unlisted missing name the game can reach.
+   See [the checks](docs/checks.md) and [the rules for missing names](docs/names.md#a-program-with-a-function-missing).
 5. **Run it,** if asked: for so many seconds, with a scripted gamepad, with pictures and samples taken
    ([more](docs/running.md)).
 
@@ -41,7 +53,9 @@ option.
 | `port/linker/` | the steps themselves, a file each ([How the link program is laid out](docs/program.md#how-the-link-program-is-laid-out)) |
 | `start.cpp` | the program's `main`: it calls the game's own, has the maps looked at that the game gives up, and ends the process so that the port's exit functions run and the game's static destructors do not |
 | `time_limit.c` | the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
-| `thread_start.c` | gives every thread, the port's own and those of the host's libraries, a stack for signals, so a stack overflow there is reported |
+| `thread_start.c` | gives Linux threads, including those started by host libraries, a separate stack for reporting faults |
+| `first_start.c` | finds the player's copy of the game, remembers the choice and arranges the copy from a disc image |
+| `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c` | the look at the game's data at the start, and at each map the game gives up |
 | `game_runtime.c` | the C library calls of the game's code |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
@@ -55,9 +69,9 @@ option.
 
 ## What is surprising here
 
-- **A definition of the port's may lose to the game's.** Where both have a body for a name, the game's is kept, except
-  where it would come to a function nobody has written ([the
-  rule](docs/names.md#a-name-the-port-and-the-game-both-have)).
+- **A definition of the port's may lose to the game's.** The link normally keeps the game's definition.
+  [The rule](docs/names.md#a-name-the-port-and-the-game-both-have) covers missing functions and the
+  exceptions in `doubled_known.tsv`.
 - **Plain `-O2` hangs before the title.** The game waits for memory that another thread writes, and a compiler may read
   it once. `link.py` adds [flags against that](docs/program.md#an-optimised-game-build).
 - **The program ends itself** before the game's own destructors run. The console never ran them, and some fault.
@@ -66,18 +80,22 @@ option.
 
 | Exit status of link.py | What it means |
 | --- | --- |
-| 0 | the link was made |
+| 0 | the tool check passed, or none of the link failures below was reported |
 | 1 | a needed tool is missing, an option cannot be used so, or another link.py is at work in the tag's folder; it stopped before building |
 | 2 | an option link.py does not know |
 | 3 | a port file does not compile and is left out of a link |
-| 4 | a program lacks a function or variable that the game can come to, or that one of the port's files uses |
+| 4 | a required name is missing, or the link kept the wrong definition of a name in `doubled_known.tsv` |
 | 6 | a name inside a record cannot be joined to it |
 | 7 | a Windows program was asked for and is not made |
 | 130 | ended with Ctrl+C, after the report |
 
-Where two of these meet, the first in the order 130, 3, 4, 6 counts. `--allow-left-out` goes on past 3,
-`--allow-missing` past 4 and `--allow-apart` past 6. The program itself ends with 5 at a time limit and 99 when a
-stand-in or a fault stopped it; on Windows a crash ends with 3, after its report.
+When several failures meet, the first in the order 130, 3, 4, 6, 7 counts.
+`--allow-left-out` permits omitted files except those every Windows image needs.
+`--allow-missing` permits missing names but cannot excuse a wrong definition.
+`--allow-apart` permits names left outside their records.
+
+The program has its own exit status. A time limit normally gives 5. On Linux a fault or a stand-in
+that stops the program gives 99. On Windows a crash gives 3 after its report.
 
 ## The tests
 
@@ -98,15 +116,22 @@ image and every game file in the others is made up by the test itself.
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
 | `python3 port/link/saved_state_test.py` | the look at a saved campaign, on made-up saves of made-up programs for both systems | a second |
 | `python3 port/link/name_report_test.py` | the functions in a player's report, on made-up reports of a small program for both systems | seconds |
-| `python3 port/link/two_programs_test.py --tag TAG` | that the Linux and the Windows program ask the same functions, in the same order: what every link with `--windows` asks by itself, for a link that is there already (`--plant-only` needs none) | seconds |
+| `python3 port/link/two_programs_test.py --tag TAG` | compare the calls and instructions in the Linux and Windows objects of an existing `--windows` build. Only unoptimised builds compare call order. `--plant-only` checks the test itself without a build | seconds |
 
 `link_test.py --list` names its checks with what each holds, and `--only NAME ...` runs some, by file or by name.
 Several may run at once, each with a `--folder` of its own. `--no-game-reach` leaves out the one that reads every game
 file. The Windows parts need [Wine in a prefix that is up to date](docs/running.md#running-under-wine).
 
-A change of the link is held to more than the tests: the link with `--windows --reach --loops` must end with status 0
-and no new row in a list, a run with the game's data must light every pixel of frame 200 (`--run 150 --frame 200`), and
-`--compare TAG` holds the numbers against the link before the change.
+To check a change to the link, keep the earlier build under a separate tag. For example, from the
+repository's root, with `HALO2_PORT_DRIVE_D` set to the folder containing `maps`:
+
+    python3 port/link.py --tag before --windows --reach --loops
+    # Make the change.
+    python3 port/link.py --tag after --windows --reach --loops --compare before --run 150 --frame 200
+
+Look for status 0 and no new findings in `build/port/after/summary.txt`. Check the comparison of the
+two systems there too. `compare.txt` compares the files built, missing names and loops with the earlier
+link. For the picture, look in `run.txt` for the number of pixels not black in frame 200. All should be lit.
 
 ## Where the rest is
 
@@ -125,10 +150,7 @@ and no new row in a list, a run with the game's data must light every pixel of f
    A build under Windows Subsystem for Linux with `--windows-dlls` is still untried.
 2. **Speed** is in the port's graphics: with the processor drawing, the game's own code is a small part of a frame. What
    the link can give is in place (the optimised build, SSE2, code at a fixed address).
-3. **`g_light_definition_storage`** (`src/render_lights_shadows_sky.cpp`), the light an object's own shadow is drawn
-   with, is declared as 0xb8 bytes and read to 0xe4. The words read there today never matter, so nothing shows.
-4. **Twelve size checks** in the game's source stop the Linux-named link: four in `include/online_y_menu.h`, eight in
-   `progress_screen.h`, `session_lobby_screen.h` and `xbox_live_message_send_screen.h` there and in
-   `src/online_y_menu_selected_player.cpp` and `src/window_manager_events.cpp`. The player's build needs no change.
-5. **The Windows program's crash report** lists the return addresses on the stack and not the frames, so
+3. **The Linux-named link** still fails checks of class sizes and member offsets.
+   [Linux names](docs/names.md#linux-names-the-bridge) explains why. The player's build needs no change.
+4. **The Windows program's crash report** lists the return addresses on the stack and not the frames, so
    `name_report.py` has to tell the callers from what older calls left there.

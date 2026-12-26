@@ -4,10 +4,10 @@ What may arrive that no copy of the game sent, and what a copy does when its por
 
 ## What a stranger on the network can send
 
-Every datagram comes from outside, and a session's key is announced to the whole
-network, so any machine there can send datagrams that look like a member's.
-Every size and index in a datagram is checked before it is used. What else could
-be sent, and what stops it:
+A System Link game announces its session key on the network. Any machine
+there can send datagrams that look like a member's. The port checks incoming
+datagrams, but the key alone cannot tell it who sent one.
+[How the port knows a peer](how_it_works.md#machines-and-datagrams).
 
 | What could be sent | What stops it |
 | --- | --- |
@@ -17,66 +17,70 @@ be sent, and what stops it:
 | A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
 | A member's datagram under another registered key | the member stays while any key it was used under is registered |
 | This machine's address, a group's, everybody's on a network or 0.x.y.z, as a sender's or as the address of a session's host | dropped, and nothing is sent there |
-| The port's header with nothing after it, which the game reads as the end of the socket | dropped, and the next one is read |
-| Datagrams faster than the game reads them | the socket reads as empty after 8 ms |
+| The port's header with nothing after it | dropped and the next datagram read, since a read of zero bytes would end the game's look at that socket for the frame |
+| Datagrams faster than the game reads them | after at least 64 datagrams and 8 ms without a pause, the socket reads as empty until the next frame or 40 ms, whichever comes first |
 | Many searches in one datagram (99 fit), each answered with a broadcast | at most 32 broadcasts at once, then 20 a second |
-| Probes for a session's data with a made-up sender | a machine gets the data 16 times at once and then 10 times a second, all together 256 and 250; past that the answer says "later" |
+| Probes for a session's data with a made-up sender | per address, 16 replies with data at once and then 10 a second. For all addresses together, 256 at once and then 250 a second. Beyond either limit the reply says "later" |
 | Answers to a lookup's probes | the lookup's number is random, and the key has to be the one asked under |
-| Voice frames made to upset the decoder | the decoder starts again when its sound grows past every number |
+| Voice frames made to upset the decoder | the decoder starts again if the sound grows far louder than speech or its level is no longer a number |
 | Voice frames faster than talk, or with gaps between their numbers | a frame or a missing one for each 20 ms, with up to 512 saved up |
 
 Nothing in a datagram is signed or encrypted. So:
 
-- Whoever has a session's key can join it or spoil a join, and everybody on the
-  network has the key of a system link session, since the game announces it.
+- A stranger can use the announced key to interfere with a join.
 - A machine that can send from a member's own host address can speak for that
   member, and so end the session.
 - Whoever can read the network's traffic can read the game's.
 
-None of these stops a copy. Play with people on a network you trust.
+Play with people on a network you trust.
 
 ## When the network fails
 
 ### A port the copy cannot bind
 
-The game reads no reason from a failed bind. When another program, or another
-copy with the same base, holds one of the game's ports, the port writes a line
-on the standard error:
+Each copy adds its [port base](how_it_works.md#machines-and-datagrams) to the
+game's port numbers. If the game cannot bind a port, it gets no reason for
+the failure. The port writes the reason on standard error, for example:
 
     port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): ...
 
 Without `PORT_ONLINE_PORT_BASE` a copy tries the bases 30000, 30100, 30200 and
 30300 in turn and says when it passes over the first. It takes port 1003 plus
 the base before trying the others and keeps it, so even four copies started
-together take different ports. With the base the settings name taken, or none of
-the four free, the link reads as down, so the main menu's system link item says
-that there is no network. The ports are tried again once a second. When another
-program takes one while the copy has them closed, the copy chooses another base.
-That line comes once, and again only for another reason or another set of ports;
-a line that begins with `port online: a set of ports came free` or `the port
-came free` says when the copy has them, and System Link opens at once.
+together take different ports. If another program later takes one of the
+ports while the game has it closed, the copy can choose another base.
+
+With `PORT_ONLINE_PORT_BASE` set to a valid base, the copy sticks to it.
+If a port the game needs there is taken, or all four automatic choices are
+taken, System Link reports no network. The port tries again once a second.
+
+The error is printed once, then only if the reason or set of ports changes.
+Look for `port online: a set of ports came free` or `port online: the port
+came free` when the next try succeeds.
 
 ### When the network goes away
 
 The game asks every frame whether the link is up. When it is not, it stops its
-transport, which ends its session. The port looks at the interfaces once a
-second and keeps the address it has for as long as it can:
+transport, which ends its session. With `PORT_ONLINE_ADDRESS` set, the port
+uses the address given. Otherwise it checks the network cards at most once
+a second.
 
-- While an interface that is up holds the address, it stays. With no session, a
-  better interface takes its place; with one, nothing does.
-- With a session it also stays while any other card is up: the game goes on by
-  that one (a cable pulled out of a notebook that has wireless too).
-- When no interface holds it, it stays for 3 seconds longer, and for 10 while
-  there is a session: from a lobby made or joined until the main menu.
-- After that the link is down for one look, so that the game stops its
-  transport, and then comes up with whatever address there is.
+- Outside a session, a better card or a new address can make the port choose
+  again. If the old address disappears, the port waits 3 seconds.
+- From the time a copy makes or joins a lobby until it returns to the main
+  menu, it keeps its address while any card is up. A notebook can go on by
+  wireless when its cable comes out. If all cards go down, the wait is
+  10 seconds from the first check that finds them down.
+- When the port gives up an address, the link goes down for one check.
+  At the next check the port looks for a new address.
 
 While the address is kept with no network under it, what is sent counts as lost:
 the game would close the connection at the first "no route".
 
-**A PC that is on for weeks.** Its clock comes round after 49.7 days, and past
-half of that after 24.9. A game over either moment goes on as any other.
+**A PC that is on for weeks.** The network's 32-bit millisecond counter
+returns to zero after 49.7 days. The game can go on across that change.
 
-**A PC that sleeps** goes without a word. After a few seconds it plays on. After
-22 the others play on without it, and awake again it stands in the game as it
-was for 22 seconds. Its player can join the same game again.
+**A PC that sleeps.** In the [test](../full_house_test.cpp) the program was
+stopped and its network taken away. After a short pause it could play on.
+After a longer one the others played on without it. On waking, its player
+could leave the old game and join again.

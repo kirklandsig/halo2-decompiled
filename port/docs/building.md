@@ -1,18 +1,20 @@
 # Building it
 
-Linux, Windows and [Android](../android/README.md#build) programs are built on 64-bit Linux, the
-[Mac's](../macos/README.md) on a Mac with Apple Silicon.
+Build the Linux and Windows programs on a 64-bit x86 Linux PC. The
+[Android build](../android/README.md#build) starts with the same PC build.
+For [the Mac](../macos/README.md) use a Mac with Apple Silicon.
 
 ## The tools
 
-On Debian and Ubuntu:
+On Debian and Ubuntu, choose the lines you need below. The last line is for Ubuntu 24.04.
 
     sudo dpkg --add-architecture i386 && sudo apt update
     sudo apt install python3 git clang lld llvm binutils g++-multilib
     sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
     sudo apt install libavcodec60:i386
 
-- **For a build alone** the first two lines suffice. To play, install the 32-bit libraries too.
+- **To build the Linux program** the first two lines suffice. To play on Linux, install the
+  32-bit libraries too. You need the game's files only to play.
 - **For NVIDIA** use your driver's 32-bit package in the place of `mesa-vulkan-drivers:i386`.
 - **The last line** adds music and films on Ubuntu 24.04. See
   [the packages of other releases](../sound/docs/music.md).
@@ -25,7 +27,9 @@ another Clang fails:
     sudo apt install clang-18 lld-18 llvm-18
     export PATH=/usr/lib/llvm-18/bin:$PATH
 
-`python3 port/link.py --check-tools` names what is missing and builds nothing.
+From the repository's root run `python3 port/link.py --check-tools`. Add `--windows`
+to check the Windows tools and DLLs too. It builds nothing. Look for
+`every tool this link needs is installed` or a list of what is missing.
 
 ## What each command makes
 
@@ -34,14 +38,17 @@ another Clang fails:
 | `python3 port/window/demo.py --data copy` | the game, and starts it in a window ([its options](../window/docs/demo.md)) |
 | `python3 port/link/player_folder.py --linux DIR --windows OTHER` | a folder and an archive for a player, for one system or both ([more](../link/docs/player_folder.md)). Needs a Git clone |
 | `python3 port/link.py --tag play --game-opt 2 --port-opt 3` | the Linux program alone, `build/port/play/image-run.elf` |
-| the same with `--windows` | the Windows programs too, one for each of Windows's two C libraries |
-| `python3 port/android/build_app.py OUT` | the Android app ([the steps before it](../android/README.md#build)) |
+| the same with `--windows` | also `image-msvcrt.exe` and `image-ucrtbase.exe` in `build/port/play/windows/`, one for each C library |
+| `python3 port/android/build_app.py OUT` | packages the library built in [the Android steps](../android/README.md#build) as `OUT/halo2.apk`. Choose `OUT` outside the repository |
 
-A disc image has to be unpacked for `demo.py`: `python3 tools/xiso_extract.py "Halo 2.iso" copy`. Each file prints with
-its SHA-256. Give `--data`, or `HALO2_PORT_DRIVE_D`, the folder that contains `maps`. A player's folder takes the image
-itself.
+**Before running `demo.py`**, unpack a disc image with
+`python3 tools/xiso_extract.py "Halo 2.iso" copy`. It prints each file's path and SHA-256.
+If you already have the files, use their folder in place of `copy`. It should contain
+`maps` and `default.xbe` side by side, and `bink` for the films. A player's folder
+can take the disc image itself.
 
-To start a linked program by hand:
+To start the Linux program made with `--tag play` by hand, give `HALO2_PORT_DRIVE_D`
+that same folder. The game should open in a window.
 
     HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
         HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf
@@ -58,6 +65,9 @@ To start a linked program by hand:
 
 Allow about 2.5 GB beside the tools and the disc files, and another 4 to 5 GB for the files of an extracted image.
 
-`--jobs N` compiles N files at once; allow about 150 MB for each. A source ZIP works for a local build. `git pull`
-updates a clone, and the next start builds what changed. Remove a build whenever you like, but keep [your
-saves](saves.md).
+`--jobs N` compiles N files at once. Allow about 150 MB for each. A source ZIP works for
+a local build. After `git pull` in a clone, run the build command again. With `link.py`
+use the same tag and add `--reuse` to keep unchanged objects.
+
+You can remove a build's own folder, such as `build/port/play`. Keep
+`build/port/window-drives` if you play with `demo.py`. It holds [your saves](saves.md).

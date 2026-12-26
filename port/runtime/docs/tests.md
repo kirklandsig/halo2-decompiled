@@ -1,29 +1,42 @@
 # More on the runtime's tests
 
-They need Python 3 and clang and run from the repository's root; the Windows forms also need `lld-link` and Wine. Run
-`pc_check_test.py` with no other Wine program beside it: three of its cases need the game's own network ports, and it
-waits ten minutes for them. Beside other copies of the game it needs a Wine folder (`WINEPREFIX`) and a network of its
-own: `unshare --map-current-user --net --keep-caps`, a dummy card with an address and a default route, and then
-`setpriv` to give up all rights, as some cases need a folder that may not be written to.
+Run the [test commands](../README.md#building-and-testing) from the repository's root. This page explains what
+they check, where the results go and how to run a single test safely. `test.py --windows` builds the Windows
+programs and checks their links. It needs `lld-link` and the 32-bit Windows DLLs. Add `--wine` to run them.
 
-`test.py`:
+Run `pc_check_test.py` with no other Wine program running. Some cases need ports 31000 to 31006. They wait until
+ten minutes after the suite began. If a case says `NOT CHECKED`, close the program using the ports and run the
+case again, replacing `WORDS` with words from its name.
+
+    python3 port/runtime/pc_check_test.py --case "WORDS"
+
+On Linux `test.py` does the following.
 
 1. builds the runtime as `port/link.py` does. Linux needs `-mstackrealign` because the game
    aligns the stack to 4 bytes and host code can expect 16. See [The compiler](../../compat/docs/compiler.md).
 2. checks each exported `_Name@N` against the source and the game's object references.
 3. builds each family's test (`*_test.cpp`) the way a game object is built, links it with the runtime and runs it with
    a fresh folder of its own under `build/port/runtime/root/`, eight families at a time;
-4. counts, for each call, the checks that pass (`build/port/runtime/summary.txt`). A run that ends with the wrong
-   status, or before its last line, fails.
+4. lists the calls that pass in each family. A run that ends with the wrong status or before its last line fails.
+
+In `build/port/runtime/summary.txt` look for `all calls:` with the counts of exported and passing calls and the
+names of untested ones. The Windows summaries are under `build/port/runtime/windows/` or
+`build/port/runtime/windows-ucrtbase/`, according to the C library chosen.
 
 `settings_test.py` checks settings throughout `port/` against the table and folder READMEs. Names beginning with
-`HALO2_PORT_TEST_` are exempt. The words by which the port's other programs know a line of the game's log
-(`windows/log_words.h`, `linux/check-pc.sh`) are held against the sources.
+`HALO2_PORT_TEST_` are exempt. `log_words_faults` in `test.py` checks the words that `windows/log_words.h`,
+`linux/check-pc.sh` and `linux/play.sh` look for in the log against the sources that write them.
 
-**No test writes into a folder of the user's.** `test.py` starts each test with none of the port's settings and none
-of the variables that name the user's own folders. The first call of every test (`test_root.h`) ends it with status 9
-where the root, or a drive that a setting maps, is not the test's own. To start a test by hand, put a file named `a
-test may write here.txt` into its root.
+**Running a test by hand.** The tests create, shorten and delete files. `test.py` gives them fresh folders and
+clears the port's settings and the variables that name the user's folders. To run a test program yourself:
+
+1. Make an empty scratch folder and set `HALO2_PORT_ROOT` to its full path.
+2. Put an empty file named `a test may write here.txt` in that folder. Never put this marker in a folder you use
+   for the game or its saves.
+3. Unset any `HALO2_PORT_DRIVE_X` settings. If a test needs a drive of its own, use a folder below the scratch
+   folder or a separate scratch folder with its own marker.
+4. Start the test. `REFUSED:` and status 9 mean `test_root.h` rejected the setting named on that line before the
+   test could write its files.
 
 **Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's own layers.
 
@@ -40,6 +53,10 @@ stop a Wine process.
 
 `windows/run_program.py` starts one of the port's Windows programs under Wine with a time limit that reaches it. At
 the limit it asks the window to close, then sends Ctrl+C, and it names what still runs; it kills nothing. The program
-is looked for in the folder it is to run in, too:
+is looked for in the folder it is to run in, too. Give `GAME` as the folder containing `play.cmd` and
+`halo2-port.exe`. Use a fresh output folder for `OUT`, since the script writes its own `start.cmd` there.
 
-    python3 port/runtime/windows/run_program.py --seconds 300 --out DIR --folder DIR -- play.cmd
+    python3 port/runtime/windows/run_program.py --seconds 300 --out OUT --folder GAME -- play.cmd
+
+Read `OUT/output.txt` for the program's output and `OUT/status.txt` for its status when available.
+The runner returns 124 if it had to ask the program to exit, or 125 if processes remain.

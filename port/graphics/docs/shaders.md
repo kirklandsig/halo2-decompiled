@@ -2,33 +2,36 @@
 
 A **shape** is everything that settles a draw's shader and pipeline: the
 texture modes and kinds, the combiner words, the alpha test, the blend, the
-depth and stencil tests, the write mask. `graphics_shader_*.c` write the SPIR-V
-for a shape; one shader and one pipeline serve every draw of it. What differs
+depth and stencil tests, the write mask. `graphics_shader_*.c` write the Vulkan
+shaders as SPIR-V instructions. Each path shares one vertex shader across all
+shapes. Draws of one shape share a pixel shader and a pipeline. What differs
 from draw to draw (constants, fog colour, texture sizes, clip planes) lies in
 a uniform slot of 1,024 bytes.
 
-- **The shader does the software path's arithmetic**: it weighs the pixel from
-  the triangle's corners, fetches texels whole and filters them, runs the
-  combiners, and blends with the pixel under it. A card's own units round in
-  their own ways, and a texel or a blended byte a step off can turn an alpha
-  test, and with it a depth. Every sum and product is marked to be done as it
-  is written, or the driver's compiler puts two together and changes a last bit.
+- **The exact shader follows the software path.** It weighs the pixel from
+  the triangle's corners, fetches texels whole and filters them, and runs the
+  game's colour program. It blends with the pixel underneath where the card
+  allows [reads in drawing order](vulkan.md). Else the card blends.
+  A difference of one step can change an alpha test and hence the depth written.
+  Each sum and product is marked as a separate step so the driver's compiler
+  cannot combine two and change the last bit.
 - **A depth word is the same number on every card.** The game draws a surface
   with its depth and lights it again where the depth is *equal*, with another
   pixel program. A card may round a division up to two and a half last steps
-  off, and the light would miss in stripes. So a floating-point depth buffer
-  holds the word times 2 to the power -24, which is exact; a 24-bit one is given
-  the nearest float to the word over the largest, by two products and a sum
-  (`PORT_DEPTH_STEP`); a depth on w needs one exact quotient.
-- **Nothing hangs on how a card divides**, as a place on the line between two
-  texels is a last step away from the other one. Both paths multiply with one
-  over the divisor, worked out once for all that share it: w for the depth and
-  every stage's level, the sum of the weighing, each stage's q. `port_inverse` puts
-  the card's own quotient right in whole numbers, which every card has, and
-  `port_root` a square root; `llvmpipe` takes both from the processor and is
-  spared that. A whole number over a constant is two products and a sum
-  (`port_over_constant`), one over a triangle's plane comes with the triangle, and
-  the logarithm of a level is a polynomial.
+  off, and the light would miss in stripes. Let `p` be the 24-bit depth word
+  times `PORT_DEPTH_STEP` (2 to the power -24). A floating-point depth buffer
+  holds `p` exactly. A 24-bit buffer gets `p + p * PORT_DEPTH_REST`, the nearest
+  float to the word divided by 16,777,215. [Depth on w](picture_rules.md)
+  needs one exact quotient.
+- **Division must round the same way on both paths.** A difference in the last
+  bit can put a texture read on the other side of a texel boundary. Both paths
+  work out a reciprocal once and multiply by it wherever the divisor is the
+  same. `port_inverse` uses integer arithmetic to correct the card's reciprocal.
+  `port_root` does the same for a square root. On `llvmpipe` the processor
+  gives both results directly. `port_over_constant` divides a whole number by
+  a known constant with two products and a sum. The triangle carries the
+  reciprocal of its area. A polynomial gives the logarithm used to choose a
+  texture level.
 - **No remainder of a number below 0.** A wrap or a mirror takes the remainder of a
   place by the size, and texels lie on both sides of 0 (the noise of the characters'
   shields does). Vulkan leaves a signed remainder's answer open there, and a phone's
@@ -37,35 +40,40 @@ a uniform slot of 1,024 bytes.
 - **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of its own numbers. The vertex shader
   finds its corner by the vertex's number; the pixel shader reads them again.
-- **An early depth test in the shader.** A shader that works out its own depth
-  would run whole before the card's test, so it reads the stored depth first and
-  ends for a pixel that fails within two steps of it. The card's test follows.
-- **A shader must be right:** `llvmpipe` ends the program at a malformed one.
-- **Reads along a slant are branches, not a loop.** With two such loops in one valid
-  shader `llvmpipe` now and then gives blocks of eight pixels a wrong place. Written
-  out, one read inside the other, every pixel is right, for twice the compiling.
+- **An early depth test in the shader.** Where the shader can read the stored
+  depth, it discards a pixel early only if the test must fail even allowing
+  two steps for rounding (`PORT_DEPTH_READ_MARGIN`). The card makes the final
+  test.
+- **[Reads along a slant](picture_rules.md) use nested branches.** Each read
+  after the first is made only if the pixel needs it. Keep the branches in
+  `port_shader_sample_spread`. With loops on two texture stages, `llvmpipe`
+  can read the wrong texels (`spread_test.cpp`).
 - **Texture reads: open and settled shapes.** How a stage's levels are read
   hangs on the bitmap's state: the game draws with a small copy, one level alone,
   until it has read the whole. A *settled* shape has it written into the shader,
   which is cheaper to draw with; an *open* one takes it from the uniforms and
-  serves every state. A card gets both, the open one standing in until the
-  settled one is there; where the processor draws the open ones alone are made,
-  as each costs megabytes of addresses (`HALO2_PORT_VULKAN_OPEN_SHAPES`).
+  serves every state of those levels. A card gets both. The open form can
+  stand in until the settled one is ready. A Vulkan driver on the processor
+  gets open forms alone, as each pipeline takes megabytes of address space.
+  `HALO2_PORT_VULKAN_OPEN_SHAPES=1` selects open forms alone on either device,
+  `0` allows both. [Which are made first](shapes.md).
 
 ## The lighter way
 
-The software path's arithmetic costs a card some 1,300 instructions a pixel, nearly half
-for the filter worked out by hand and a quarter for weighing the corners, and a level's
-picture covers the screen 8 to 30 times over: 390 ms a frame on a phone's small chip.
-With `HALO2_PORT_VULKAN_LIGHT` the card's own units do all but the game's colour program
-(`graphics_shader_light.c`): some 100 instructions, and a driver makes the shader in a
-seventh of the time. A channel lies a quarter of a step of 255 beside the exact one in
-the mean of 28 frames; only single pixels at edges are further off.
+`HALO2_PORT_VULKAN_LIGHT=1` selects the lighter shaders for small graphics chips.
+`0` selects the exact shaders. The lighter way lets the card interpolate colours
+and coordinates, blend pixels and usually filter textures. Both ways use the same
+code for the game's colour program. The card's rounding can change the picture
+([what the tests allow](tests.md)).
 
-A shader that writes its depth, as the exact way's does on w, hides it from the card until
-its end. One over the word goes evenly across the screen, so here the depth buffer holds
-that, from the first draw that tests on w to the next clear, and the card tests first.
+When the shader writes the depth, the card must wait for it to finish before
+testing the pixel. For depth on w, the lighter way can store the reciprocal in
+a floating-point depth buffer and let the card test first. The buffer can change
+between the two ways of storing depth only when a full depth clear or a copy
+from memory replaces all its depths (`port_vk_depth_kind`).
 
-Unset, a card takes this way that says three things of itself: it has memory in its tiles
-alone, as a phone's chip has; its shaders have no 64-bit integers; and they work on fewer
-than 64 pixels at once.
+With the setting unset, the backend chooses the lighter way when all three hold:
+
+- the card offers lazily allocated memory for its tiles;
+- its shaders have no 64-bit integers;
+- its subgroup size is below 64 or the driver cannot report it.

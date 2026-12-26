@@ -4,11 +4,13 @@
 frame. The device answers each call as the console's would, as far as the game can tell, and the game's source is not
 changed for it.
 
-There are two ways to draw, and both give the same picture:
+There are two ways to draw.
 
-- **the software path**, on the PC's processor, into the memory the game sees. It is the default, the reference the
-  other one is held against, and what draws whenever the other one cannot;
-- **the Vulkan backend** (`HALO2_PORT_GRAPHICS=vulkan`), on the graphics card. The players' start files ask for it.
+- **The software path** draws on the processor into the memory the game sees. It is the reference for the tests
+  and takes over when Vulkan cannot draw.
+- **The Vulkan backend** (`HALO2_PORT_GRAPHICS=vulkan`) uses a graphics card or a driver that draws on the
+  processor, such as `llvmpipe`. The players' start files ask for Vulkan. With the setting unset the device
+  uses the software path, except on Android, where it tries Vulkan first.
 
 The device opens no window. A finished frame goes to `port/window`, to a picture file when one is asked for, or nowhere.
 
@@ -31,21 +33,18 @@ To read the code, follow a frame through these files, in this order:
    `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`;
 7. `graphics_present.c`: the finished frame goes to the window.
 
-1. **The game sets states and makes textures.** Nothing is drawn. Textures lie in the game's own memory: it writes them
-   whenever it likes, and asks first whether they are busy.
-2. **A draw comes in** one of three ways: immediate vertices, vertex streams, or words that the game writes into the
-   push buffer itself. Its vertices go through the game's vertex program, on the processor for both paths.
-3. **The triangles go to a path.** The software path copies the draw into a queue, and its threads work through it, band
-   by band of rows. The backend writes the corners into a buffer, finds or makes a pipeline for the draw's *shape* and
-   records the draw. What the backend does not take goes to the software path.
-4. **The present** gives the frame to the window and waits until its time, by which the game keeps its pace.
+Both paths run the game's vertex program on the processor. The software path queues the triangles for its
+drawing threads. Vulkan finds or makes a pipeline for the draw's *shape*, the set of states that determines
+its shaders and pipeline. The game's call to present the frame also keeps the game at its chosen pace.
 
-A rule of drawing is therefore in both paths, and the tests compare the two pixel for pixel.
+[A frame's way to the screen](docs/device.md#a-frames-way-to-the-screen) follows the calls in detail.
+The tests compare the two paths pixel for pixel.
 
 ## What is surprising here
 
-- **The shaders do the software path's arithmetic step for step**, even where a card has its own unit for it. A last bit
-  that differs can turn an alpha test, and with it a depth ([why](docs/shaders.md)).
+- **The exact shaders follow the software path's arithmetic.** A difference in the last bit can change whether a
+  pixel passes the alpha test and writes its depth. [The lighter way](docs/shaders.md#the-lighter-way) uses more
+  of the card's own arithmetic and can give slightly different pixels.
 - **The longest stops a player sees are shaders being made.** So [they are made ahead](docs/shapes.md), from a file of
   what was drawn before, from the game's own passes, and from a level's materials while its loading screen is up.
 - **Several targets lie over one block of memory**, as the console's 64 MB asked for. The backend keeps an image for
@@ -104,10 +103,13 @@ A rule of drawing is therefore in both paths, and the tests compare the two pixe
     python3 port/graphics/test.py --require-vulkan   # fail where there is no Vulkan device
     python3 port/graphics/test.py --compat DIR       # with another compiler layer
 
-It needs Python 3, clang and, for the backend, any Vulkan driver (`llvmpipe` is taken unless `HALO2_PORT_VULKAN_DEVICE`
-names another), takes six to twelve minutes on a busy computer and exits 0 when everything passed.
-`build/port/graphics/summary.txt` has the lines it prints. [The tests, step by step](docs/tests.md) says what each part
-runs and shows. After a change in the software path run `python3 port/speed/test.py` too.
+Use the [Linux build tools](../docs/building.md#the-tools). The tests build 32-bit programs. For the Vulkan tests
+install a 32-bit Vulkan driver. They look for `llvmpipe` unless `HALO2_PORT_VULKAN_DEVICE` names another device.
+Without `--require-vulkan`, a run can exit 0 with Vulkan tests marked `NOT RUN`.
+
+Read `build/port/graphics/summary.txt` for the results and `test.log` beside it for the commands and their output.
+[The tests, step by step](docs/tests.md) says what each part runs and shows. After a change in the software path
+run `python3 port/speed/test.py` too.
 
 ## Where the rest is
 
@@ -129,9 +131,10 @@ runs and shows. After a change in the software path run `python3 port/speed/test
 **Little measured on a real graphics card.** Players run the game on cards under
 Windows and on two phones; the lighter way was never seen on a real chip. The tests run
 on `llvmpipe` alone, and the stand-in for the loader plays other cards. A card's
-arithmetic, its driver's time for a pipeline or a piece of memory, and the numbers a
-card gets unset (2,048 pipelines, all of a level's shapes, 32 MB a block, images of
-bytes, 20 seconds of waiting) are judged, not measured.
+arithmetic and the time its driver takes to make a pipeline or allocate memory still
+need measuring. The defaults for [pipelines and shapes](docs/shapes.md),
+[texture storage](docs/vulkan.md#memory-on-the-card) and [how long to wait](docs/lost_card.md)
+are estimates.
 
 **Known gaps:**
 
@@ -142,8 +145,8 @@ bytes, 20 seconds of waiting) are judged, not measured.
 - the floating-point depth format (0x2b) is counted and not cleared; the game
   asks for it only by a setting of its own;
 - a driver that never returns from a call on the game's own thread stops the game;
-- where the processor draws, a shape past a level's likeliest 120 that this
-  computer has not drawn before is made at its first draw;
+- a Vulkan driver that draws on the processor prepares only the 120 likeliest
+  shapes of a new level by default. Other shapes may hold up their first draw;
 - a level's materials do not say everything the game may do with them, so a card
   may still make a shape at its first draw;
 - textures are decoded on the game's thread;

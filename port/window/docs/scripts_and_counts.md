@@ -4,22 +4,24 @@ For runs with nobody at the keyboard, and for measuring what the window costs.
 
 ## A gamepad script beside the window
 
-The runtime's scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`; `port/link.py --press` writes one)
-plugs into the first port. When one is set and its file can be read, the window leaves that
-port to it and takes the lowest free one after it; the opening line says so.
+The runtime's [gamepad script](../../runtime/docs/gamepad_script.md)
+(`HALO2_PORT_GAMEPAD_SCRIPT`, or one written by `port/link.py --press`) reserves the first
+port and any others its lines name. If the file opens, the keyboard and mouse take the
+lowest free port even with `HALO2_PORT_WINDOW_PLAYER=first`. The opening line gives the
+port or says that all four are taken.
 
 ## A scripted keyboard and mouse
 
-For a run with nobody at the keyboard, `HALO2_PORT_WINDOW_KEY_SCRIPT` names a text file of
-timed steps. They go through the calls a real key, button, motion or notch makes, so the map,
-the taps, the mouse's speed and the port are all in the path, with every backend. One step a
-line; `#` starts a comment:
+With the window on (`HALO2_PORT_WINDOW=1`), set `HALO2_PORT_WINDOW_KEY_SCRIPT` to the
+path of a text file of timed steps. They go through the same calls as real keys, mouse
+buttons, motion and wheel notches, including the [key map](controls.md#your-own-keys).
+Write one step per line. `#` starts a comment.
 
     30    press escape 8        # down at 30 s after the window opened, up 8 s later (default 0.5)
     +25   press enter           # 25 s after the step before
     100   down w                # held from 100 s
     105   up w
-    110   tap down              # down and up at once: one read of the game's
+    110   tap down              # press and release the down arrow at once
     +2r   tap down              # 2 of the game's reads after the step before
     600r  press space 4r        # after the 600th read, down for exactly 4 reads
     120   mouse 400 0           # moving right at 400 pixels a second (x right, y down), until told again
@@ -28,21 +30,22 @@ line; `#` starts a comment:
     140   release               # every key and button up, the mouse still
     150   close                 # the window closed, as by its title bar
 
-- Names are the map's keys and mouse buttons. Times are seconds, or with an `r` the game's
-  reads of the window's port.
-- The steps are made in the file's order, each when its time has come and the one before it is
-  made. A tap waits until the tap before it was read and let go.
+- Times count from the opening of the window, or with `+` from when the previous step
+  was made. Use seconds or a whole number of reads of the window's port followed by `r`.
+- Steps run in file order. In the example, if the 600th read comes after 120 s, the
+  mouse waits for the space press to begin. A tap waits at least two reads after the
+  previous tap. In a level the [usual rules for taps](controls.md#the-map) still apply.
 - A line is written for the file, for each line that cannot be read, with the reason, and for
   each step as it is made.
 - With `HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW=1` the file stays open and new lines are looked for
-  twenty times a second, so a program that watches the game can press the next key when the
-  screen it waits for is there. A line counts once its end is written. A file holds at most
-  2,048 steps still to come.
+  at most twenty times a second. End each new line with a newline. The reader has room
+  for 2,048 steps. It reuses those places only once it has made all the steps read so far.
+  The log names any lines left out.
 
 ## The window's own cost
 
-`HALO2_PORT_WINDOW_COUNTS=N` prints lines every N frames, so that a measurement of the game can
-leave the window out:
+`HALO2_PORT_WINDOW_COUNTS=N` writes to standard error every N frames shown. Frames the window
+could not draw appear in the counts but do not bring the next lines any nearer.
 
 | Line | What it gives |
 | --- | --- |
@@ -53,17 +56,17 @@ leave the window out:
 | unanswered | [Answered within a long frame](desktops.md#answered-within-a-long-frame) |
 | the window's own thread | the messages it took and their time, and how often and how long the window was held |
 
-At 640 x 480 the showing is about 0.3 ms a frame alone and 0.5 to 2 ms inside the game, and the
-events are a hundredth of a millisecond on Linux. What the graphics device does to have the
-frame ready for the window counts as the device's. On the Vulkan path it copies each picture
-into memory the host can read, and the window gets it one frame later.
+The graphics device's time includes getting the frame ready for the window. This includes
+copying a Vulkan picture into memory the host can read. The window's counts start with the
+frame it receives.
 
 ## Where the events' time goes
 
-The events' line gives, for the frames, the reads and the answers apart, the time in *the queue
-asked* (each ask that gave a message) and *found empty*; *messages handled*; *the window kept*
-(full screen kept over its display, a cut size asked again); *the gamepad state* (the mouse's
-speed and the map); and *the title*.
+The events' line gives milliseconds per frame and microseconds per gamepad read separately.
+It times checks of the queue that found a message or found none, handling the messages,
+keeping the window in place and updating the gamepad state. The frame figures also include
+the title. The `unanswered` line gives the number and total time of calls that took events
+within a frame.
 
 Under Wine each ask of the queue is a round trip to its server, some milliseconds a frame on a
 busy machine. With the game's thread taking the messages, a frame that finds nothing waiting

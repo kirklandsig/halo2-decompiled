@@ -10,12 +10,13 @@ writes nothing into the game's memory. What it needs to know (where the player s
 door is shut) it reads from the running process.
 
 **All runs here are under Wine. None has been made on a real Windows PC.** A person on Windows needs nothing of this
-folder: [A folder for a player](../link/docs/player_folder.md) has the program for them.
+folder. [Play it](../../README.md#play-it) lists the Windows download.
 
 ## Running it
 
-You need Linux, Python 3, the port's compilers (clang and lld-link), Wine with 32-bit programs, and your own copy of the
-game. From the checkout's root:
+On Linux install the [Windows build tools](../docs/building.md#the-tools) and Wine with support for 32-bit
+programs. The harness uses its own Wine prefix. The runs through the menus also need your copy of the game.
+Run these commands from the checkout's root.
 
     # start-up and the frame loop only, with no data
     python3 port/winplay/run.py --no-data --seconds 20
@@ -31,13 +32,22 @@ game. From the checkout's root:
     # the commands and settings, with no run
     python3 port/winplay/run.py --script campaign --dry-run
 
-`DATA` is the folder with `maps` in it, `FILE` your own copy of the game's executable, without which no level loads.
-Both are only read. [Running it](docs/running.md) has the whole campaign, runs from a save, games of two people, the
-campaign by `port/play`'s driver, and every option.
+`DATA` is the folder containing `maps`. `FILE` is your copy of `default.xbe`, needed for the physics library's
+start-up values. Both are only read. If the opening film takes the first press, use a copy without the films or
+set `--script-delay` long enough for the film to finish.
+
+Look for `run.py: report in` and read the `stopped` line in `build/winplay/NAME/report.txt`. The default name is
+`play`. The two-library example writes `both-msvcrt` and `both-ucrtbase`, with `compare.txt` in the first folder.
+Use a new name to keep an earlier run's frames and logs. After changing the source, add `--rebuild`. Otherwise
+the harness can reuse an image made with the same build options.
+
+The menu script stops at the first level. To play on, see [the player's options](docs/player_rules.md#the-first-two-levels).
+`python3 port/winplay/run.py --help` lists the options.
 
 ## How it plays
 
-1. **The menus** go by a script of `port/play`, with presses that wait or are held long enough for a slow machine.
+1. **The menus** go by a timed script of `port/play`. For `--script campaign` the harness uses
+   `campaign-timed.txt` because `campaign.txt` waits for screens instead of giving times.
 2. **The first two levels** have an answer for each thing they ask: the look tests, the control, the lift.
 3. **From the third level on** one answer plays every level. It reads which trigger volume the level's scripts wait for
    and takes the unit there, by a way from a *way file*, by one planned over the level's floors, or by a search.
@@ -49,8 +59,7 @@ format.
 
 ## The files
 
-Four of them are commands: `run.py`, `games.py`, `driven.py` and `test.py`; `plan.py` is one too, for its `--check`. The
-others are parts of these, each with a first line that says what it is for.
+The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. The other files are parts of them.
 
 | Files | What they are for |
 | --- | --- |
@@ -73,31 +82,34 @@ It reads other folders of the port and never changes them: `port/link.py` builds
 program; `port/play` has the gamepad scripts for the menus, the script reader, the frame keeper, the copying of saves,
 the letters maps are called by, the game's rule for the look stick and the driver of `driven.py`;
 `port/online/menu_fight.py` has the classes that read a level's mesh and the players of `games.py`,
-`port/online/menu_run.py` its walk through the menus, and `port/menus/run.py` the readers of the lists. Maps are named
-by letters everywhere, in the reports too: map A is the menus' map, map B the common resources, map C the first
-campaign level, map D the campaign's common resources. The key to the letters stays under `build/`.
+`port/online/menu_run.py` its walk through the menus, and `port/menus/run.py` the readers of the lists.
+Reports give each new map the next free letter when they first need it. The key is shared with `port/play`
+in `build/play/map-letters.tsv`. The same letter can mean different things in two checkouts.
 
 ## What the player reaches
 
-**Both C libraries play alike:** no difference between the two images has been seen, and no run ended in a crash or a
-hang. On easy `run.py` wins the campaign up to the sixth level by its own rules, and most of the seventh. The driver of
-`port/play`, with the rules it gets here, has won the seventh to the eleventh and the thirteenth to the fifteenth level,
-each from the level's own start or a save in it. The twelfth it has won only with help through its last hall. [Level by
-level](docs/reached.md) has the table, and where lives go.
+On easy `run.py` has finished the first six levels and most of the seventh. With the extra rules here,
+`port/play`'s driver has finished the rest, with help on the twelfth. [Level by level](docs/reached.md)
+gives the results for both players, what help was given and where they get stuck.
 
 ## What is surprising here
 
 - **A save is the game's newest checkpoint,** not the place the unit stands at. A save too early can cost a won room.
 - **Doors are machines and no part of a level's floors,** and so are lifts, ships and loose crates. A planned way does
   not know them; the harness reads their state.
-- **An end by signal 11 right at the time limit** is Wine losing the exit status, and no fault.
+- **An end by signal 11** needs a look at the report. If the runtime first printed `still running after`,
+  the report says the game reached its time limit and gives the signal that ended the process. The time
+  alone does not tell you why it ended.
 
 ## Tests
 
-    python3 port/winplay/test.py                  # all: eight minutes one after the other
+    python3 port/winplay/test.py                  # all, one after the other
     python3 port/winplay/test.py -k level_door    # one, or a few, by a part of the name
 
-They need no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of yours is cleared first.
+Look for `PASS`, `SKIP` or `FAIL` beside each check. With `-k`, make sure the checks you wanted appear.
+The last line can say `every check passed` even when no name matched.
+
+The checks need no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of yours is cleared first.
 They keep real time, since the harness does. `tests/` has a file for each part of the harness, `support.py` what they
 share, `stage.py` the stand-in for the link and for Wine, and `worlds.py`, `level_worlds.py` and `fight_worlds.py` the
 small levels that the player is let loose in, each with the thing its rule is about. Most checks play a world once with

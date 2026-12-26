@@ -7,9 +7,10 @@ The game keeps four-byte addresses in its records and maps. It runs as 64-bit
 code with everything it can point to below 4 GB. As in alosec's Apple Silicon
 port, the C that talks to the system still uses native addresses.
 
-`probe.py --target arm64-32 --objects` starts with clang's intermediate form for
-Windows on ARM to keep Microsoft's layout. `arm64.py` adapts it for AArch64.
-The ILP32 code writer in `llc` produces assembly and clang's 64-bit Linux
+`python3 port/probe.py --compiler clang --target arm64-32 --objects` starts
+with clang's intermediate code for 32-bit Windows on ARM to keep Microsoft's
+layout. `arm64.py` adapts it for AArch64. The ILP32 layout keeps `int`, `long`
+and pointers at four bytes each. `llc` writes assembly and clang's 64-bit Linux
 assembler makes ordinary ELF64 objects. Going straight to objects gives ELF32,
 which the linker cannot mix with ELF64. In data a `.word NAME` relocation
 makes the linker check that an address fits.
@@ -40,13 +41,13 @@ keeps very small numbers.
 (it hands out addresses of its own variables), and texts of the C library that the port
 passes on, including the environment. `low_memory.c` serves the tests and the full link.
 
-**Volatile values** keep their order by a plain access and a fence. The processor's own
-instructions for that stop at an address that is not a multiple of the value's size, and
-the game has such ones. The emulator shows nothing of the order of memory, on either kind
-of ARM, and QEMU 8.2 breaks one rule: a read can pass the strict write before it
-(`stlr`, then `ldar`). A thread can then miss its call, and one start of the game in five
-stood still. A real processor keeps that order. The tests give each emulator that runs the
-game's threads one processor of the PC, where the order holds.
+**Volatile values.** The game keeps some values at addresses that are not multiples
+of their size. ARM's `ldar` and `stlr` instructions can fault there. `arm64.py` puts
+a fence after a plain volatile read or before a plain volatile write to keep the order.
+
+In QEMU 8.2 a read can pass the preceding write (`stlr` then `ldar`). A thread can
+miss its wake-up and the game can hang at start-up. `family_test.py` uses
+`one_processor()` in `same_answers.py` to run each emulator on one CPU of the host.
 
 ## Where the two meet
 
@@ -76,32 +77,43 @@ New anonymous allocations try below 2 GB first, then between 0x84000000 and
 
 ## Build and run on Linux
 
-From the root, use an existing PC link folder for TAG or make one with the first
-line. It supplies the object order, the units kept for inline functions and the
-names to join. No PC program needs to run for the ARM link.
+Start with the [PC build tools](../../../docs/building.md#the-tools). The tests
+also use `qemu-aarch64`, `taskset`, the ARM64 headers and libraries under
+`/usr/aarch64-linux-gnu` and the GCC libraries under
+`/usr/lib/gcc-cross/aarch64-linux-gnu/13` (`KINDS` in `same_answers.py`).
+
+Run these commands from the repository's root. Choose a name for `TAG` and use
+it in both commands that take one. Skip the first command if you already have
+a PC link in `build/port/TAG`. It supplies the object order, the extra files for
+inline functions and the names to join. No PC program needs to run for the ARM link.
 
     python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG
     python3 port/compat/not_x86/arm64_test.py
     python3 port/runtime/arm_test.py --arm64 --no-small-disk
     python3 port/compat/not_x86/link_arm.py --arm64 --pc TAG
-    python3 port/compat/not_x86/family_test.py window library graphics sound link online
+    python3 port/compat/not_x86/family_test.py
 
 `--keep-game` on a later link reuses `arm64-game` after a change to host code
 alone. Rebuild the game after a change to a shared header. `--no-small-disk` skips
-three cases that use a separate file system. The last command uses the link's
-own objects, with logs in `build/port/arm64/tests`. It returns failure if a
-fixture fails. The native online fixture needs permission to open and bind
-loopback sockets. Use `family_test.py --no-sockets` to skip it and keep
-the offline checks. The graphics tests include the random vertex
-programs from `host/program_test.c`. They use `HALO2_PORT_VERTEX_CODE=check`
+three cases that use a separate file system. `arm64_test.py` prints the checks
+passed at `-O0` and `-O2`. `arm_test.py` gives a count for the runtime.
+
+The last command tests all families on the link's own objects. Each test prints
+`passes` or `FAILS` and leaves a log in `build/port/arm64/tests`. A failure
+gives exit status 1. Add `--no-sockets` to skip the native online test if
+you cannot open and bind loopback sockets. The other tests still run.
+
+The graphics tests include the random vertex programs from
+`port/graphics/host/program_test.c`. They use `HALO2_PORT_VERTEX_CODE=check`
 to compare each block with the loops and check that generated code ran.
-The drawing tests use four raster threads as in `port/graphics/test.py`. One repeat with the
-host's full processor count stalled while another emulator was running.
+The drawing tests use four raster threads as in `port/graphics/test.py`.
 The `link` check starts the game for a minute on a fresh empty drive and saves the frame
 and its notes beside the log as `link-start.bmp` and `link-start.bmp.txt`.
 
-For a start without game files or devices, use an empty directory for the drive,
-no sound settings, the software drawing loops and no window.
+To try the plain program without game files or devices, leave the drive empty
+and run without sound or a window. Expect messages about missing files and the
+disc error picture in `build/port/arm64/run/frame.bmp`. The game keeps drawing
+it until `timeout` ends the run after 60 seconds. Status 124 is expected.
 
     root="$PWD/build/port/arm64/run"
     mkdir -p "$root/d" "$root/input"
@@ -125,8 +137,9 @@ and its tests stay in their own folder.
 
 Linux places the small program and its libraries anywhere. In its read-only
 data is another ELF, the link of the game and the port, with its relocations.
-`loader.c` tries to reserve its whole range at 0x200000, then a megabyte
-higher each time, stopping before the runtime's allocations at 0x10000000.
+`loader.c` first tries to reserve the whole image at the address of its first
+loadable segment. It tries a megabyte higher each time until the image would
+extend above 0x10000000, where the runtime's allocations begin.
 It never replaces a mapping. Both links allow 16 KB pages.
 
 The loader copies the segments into zeroed memory, moves the four- and
@@ -135,9 +148,10 @@ the running program and its libraries. A page is never writable and runnable
 at once. It flushes the instruction cache, sets the protections, runs the
 host constructors and calls the low entry. The heap belongs to the outer
 program from the start. The inner one uses thread keys for thread variables
-and starts the game on its low stack as before. For a crash, subtract the
-logged `slide` from the instruction address and use `arm64-loader/image.elf`
-with the symbolizer.
+and starts the game on its low stack as before. For a crash inside the embedded
+image, subtract the `slide` in the `port loader:` line from the instruction
+address. Use the result as `ADDRESS` in
+`llvm-symbolizer --obj=build/port/arm64-loader/image.elf ADDRESS`.
 
 The test starts twice on empty drives. The second time it holds the first
 page (`HALO2_PORT_TEST_OCCUPY=1`) and asks the emulator for 16 KB host pages
@@ -153,14 +167,19 @@ A real kernel of that kind remains to be tried.
 Both standalone links reach the disc error picture. The same two unused
 compression stream calls as on 32-bit ARM still stop the game if called.
 
-`family_test.py qos` takes the native probe checks through the host's packet
-code without sockets. It tries both a host that allows port 1002 and one
-that refuses it. A new base needs the last transport closed first.
-`arm_test.py --arm64 gamepad` uses unreadable files and the host's 64-bit
-key lists for the pad and keyboard.
+Two of the checks above can be run alone.
 
-With a player's own copy of the game both programs go through the menus by the
-script `port/play/scripts/campaign.txt`: title, a new profile, main menu, the
-campaign's options, level and difficulty. They then play the opening scene of the
-first level, frame 810 after nine minutes in the emulator, with the software
-picture and no sound. The scene looks as on a PC; no frame was compared yet.
+- `python3 port/compat/not_x86/family_test.py qos` tests the network probes
+  with simulated sockets. The host accepts port 1002 on the first run and
+  refuses it on the second. Each run closes the transport before starting
+  it again with port base 30000.
+- `python3 port/runtime/arm_test.py --arm64 gamepad` uses unreadable files
+  and the host's 64-bit key lists for the pad and keyboard.
+
+With your own copy of the game, set `HALO2_PORT_DRIVE_D` in the command above
+to the folder containing `maps` and `default.xbe`. Add
+`HALO2_PORT_GAMEPAD_SCRIPT="$PWD/port/play/scripts/campaign.txt"` among the
+settings after `env -i`. Allow more than the 60 seconds of the empty-drive test.
+The [script](../../../runtime/docs/gamepad_script.md) creates a profile and
+takes both programs through the menus to the opening scene. The pictures
+of that scene have yet to be compared frame by frame with a PC's.

@@ -17,7 +17,8 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 | a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |
 | an empty path | nothing: a path that is not found |
 
-- `linux/play.sh` and `linux/check-pc.sh` have the same rule for the root; change all three.
+- `port_host_path` in `paths.c` translates the paths above. If you change how `port_root_folder` chooses the root,
+  change the same rule in `linux/play.sh` and `linux/check-pc.sh`.
 - A folder that cannot be listed (no right to read it, no room for another open file) fails with that error, and not
   as a missing file.
 - A drive's folder is made the first time a path on it is used, but for two: one that `HALO2_PORT_DRIVE_D` names,
@@ -26,43 +27,39 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 
 ## The copies of the maps
 
-The game copies the maps it needs from `d:` to its cache drives `z:` and `n:` before it plays them, as on the console:
-six maps at its start, and a level's or a match's before it begins. The copies take 1.5 GB in all, and a lobby waits for
-them.
+At startup the game opens six files on `z:` and `n:`. Each is a slot for one map copied from `d:` as needed.
+Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 and 5 campaign maps
+(`include/cache_file_slots.h`). A lobby waits for the copies it needs.
 
-- **The copies of the maps stay from start to start**, but for two kinds, which lose their header (with another length
-  the game would delete the copies after it too). The menu's (`port_menu_copy_empty`), as a real console's opening
-  shows: with no copy, menu and music fade in after the film; with one, unseen behind it. And one whose header is not
-  that of the player's own map (`port_copies_compare`): the game knows a copy by its path alone, and after a change to
-  another language's files would call the disc dirty. Whether a console keeps any is not known.
+- **Which copies stay.** At startup `port_menu_copy_empty` clears the menu copy's header so the menu and music
+  fade in after the film. `HALO2_PORT_KEEP_COPIES=1` skips this step for test runs.
+  `port_copies_compare` still clears a copy's header if it can read both headers and they differ, apart from the
+  path and time of last use that the game fills in. This catches a map replaced at the same path. Clearing the
+  header keeps the file's length, since a change of length makes the game delete later slots too.
 - **The copies' full length**, 1.5 GB in all, is given before the first picture. A FAT stick writes it out as zeros,
   and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps the
   length itself (`map_copies.c`): each file is as long as what was written to it.
 - **A copy that another program holds** as the game starts (Windows) is waited for, 10 seconds at most for all six:
   without it the game calls the disc dirty. A mark against writing on a file of `z:` or `n:`, as from a backup, is taken
   off.
-- **The game copies its maps ahead by itself** while the menus and the levels are shown, one step for each picture.
-  That kept a console's disc busy; a PC's disk stands idle most of that time. So in the menus the port asks for the
-  next piece of a map, 1 MB, as soon as the last one is there, and the loading screen holds the copy up no longer
-  between two pictures (`map_copy_advance_for_picture` in `src/loading.cpp`). The loading screen sleeps until the
-  file thread finishes a piece or the next picture is due. In a level, and for each step that is no piece of a map,
-  the pace is the original's, so a copy that failed is tried again no sooner than there.
-- **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
-  `map_copies.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
-  textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too
-  short: another program keeps the disk busy. It waits no longer either once the game stands and waits for it, as at a
-  return to a checkpoint: the flush goes on beside it. It waits for the disk at a copy's end and from 32 MB behind. A
-  flush that fails is a later write's failure, so no copy with a lost piece gets the header that calls it whole, and one
-  cut off, also by the power, is made again.
-- **The order.** One step a picture, the most urgent first: the main menu's map, the first shared map, the campaign's
-  first level when one is begun, the second shared map, and only then the lobby's. So the first game waits for both
-  shared maps, as on a console. A run that begins with another one's cache needs its slots 0 to 3 and
-  `z/preferences.dat`.
-- **With the copies go the game's preferences** (`z/preferences.dat`): the last game type, the last profile of each
-  gamepad, the main menu's last choice, and which maps the slots hold. The game writes them once a row of the main menu
-  has been chosen (`global_preferences_write_if_changed`), so a run that ends before that copies the maps again, and so
-  does one whose preferences were deleted. `HALO2_PORT_KEEP_COPIES=1` keeps the copy of the menu's map too, for test
-  runs.
+- **How fast a copy goes.** The game normally advances a copy one step per picture. In the menus
+  `map_copy_advance_for_picture` in `src/loading.cpp` asks for the next piece as soon as the last one finishes.
+  The loading screen can copy several pieces between pictures. It sleeps until the file thread finishes a piece
+  or the next picture is due. Pieces are up to 1 MB, or 256 KB at the lowest priority
+  (`src/cache_copy_state_machine.cpp`). During play and for steps such as retries the pace stays one step per picture.
+- **Writing to disk.** After at least 4 MB the file thread asks `port_flusher` in `map_copies.c` to flush the
+  copy in the background. It waits up to 150 ms. After a timeout it skips that initial wait for the next four
+  flushes. If it writes another 16 MB while a flush runs, it waits up to 50 ms for that flush. At 32 MB it waits
+  without a time limit. These waits end early if the game needs the file thread for other work.
+  At the end of a copy the file thread waits for the flush to finish. A failed flush makes a later write fail,
+  so the game cannot mark the copy complete in its header.
+- **The order.** The menu comes first, then the first shared map, the start of the campaign when selected, the
+  second shared map and the map the game is waiting for. A request of equal or higher priority can interrupt a
+  copy (`include/map_types.h`).
+- **Keeping a cache between runs.** Keep `z/preferences.dat` with the slot files. Each slot's header identifies
+  its map. The preferences hold the cache's language and game build number. If either differs at startup,
+  `src/map_cache_startup.cpp` deletes all six copies. `global_preferences_write_if_changed` queues a write when
+  the preferences have changed and the previous write has finished.
 
 ## When a drive fails
 
@@ -84,12 +81,14 @@ and once for the rest, with what to do. A missing file is no fault. Reporting a 
 unchanged.
 
 **Room for the checkpoints.** The two files for a level's checkpoints have their room (4.2 MB each) from the game's
-start, as on the console, so a disk that fills up later costs none. The copies of the maps take theirs as they are
-written.
+start if there is room. A disk that fills up later still has room for those checkpoints.
 
 **One copy per folder.** To protect maps and saves the game locks `z:`, `n:` and `u:` until exit. Linux locks the
 folder, Windows a hidden `port~saves.lock` file. A second copy waits three seconds for the first to finish, then ends.
-Give each copy its own `HALO2_PORT_ROOT`. A disk without folder locking cannot keep a second copy out.
+Give each copy its own `HALO2_PORT_ROOT`. If you set `HALO2_PORT_DRIVE_Z`, `HALO2_PORT_DRIVE_N` or
+`HALO2_PORT_DRIVE_U`, give each copy a separate folder for that drive too. These settings override the root.
+A disk without folder locking cannot keep a second copy out.
 
-At the start `port_drives_start` also writes a small file in each of the three and takes it away again. With
-`HALO2_PORT_DATA_CHECK` set the look is made before the one at the player's files, and makes no folder.
+At startup `port_drives_start` writes a small file in each of the three folders and removes it.
+With `HALO2_PORT_DATA_CHECK` set, `port_drives_check` checks the drives before the player's game files are checked.
+It creates no folders. For a missing folder it checks the nearest parent that exists.

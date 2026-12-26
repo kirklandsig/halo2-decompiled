@@ -1,8 +1,11 @@
 # The compiler
 
-The port is built by **clang with Microsoft's object layout**: `i686-pc-windows-msvc` for Windows,
-`i686-pc-windows-msvc-elf` (the same layout in ELF objects) for Linux. `probe.py` holds the
-command shared with `link.py`, including `compat/float_unit.py` for optimised game files.
+The Windows and Linux PC builds use **clang with Microsoft's C++ layout** for the game's files.
+The targets are `i686-pc-windows-msvc` for Windows and `i686-pc-windows-msvc-elf` for Linux.
+The latter keeps the same layout in ELF objects. For other processors see [ARM](arm.md).
+
+`port/probe.py` supplies the compiler command used by `port/link.py`. Optimised game files also
+go through [the float rounding step](float_rounding.md). The table explains the main flags.
 
 | Flag | Why |
 | --- | --- |
@@ -15,17 +18,29 @@ command shared with `link.py`, including `compat/float_unit.py` for optimised ga
 | `-fcheck-new` | a new object is made only if there was memory for it, as in the console's code |
 | `-fno-builtin-exp2` | clang writes `pow(2.0, x)` as a call of `exp2` where it takes the target's C library to have one: for the Linux objects it does, for the Windows objects it does not. With the flag both programs call `pow`, and nothing else in an object changes |
 | `-fno-builtin-wcslen` | clang 21 makes a call of `wcslen` out of a loop that looks for the end of a text. The game's characters have 2 bytes and those of Linux's function 4, so it would find another end. Clang 18 writes no such call |
-| `-fno-strict-aliasing -fno-strict-overflow -fno-delete-null-pointer-checks -fno-strict-return -fno-finite-loops` | things clang takes for impossible and the game does: a value read as another type, a sum that wraps, a test of `this` for null, a function that ends with no value |
-| `-fmax-type-align=4` | a vector read through a pointer may lie anywhere. The game builds some in stack buffers that only the console's frames happened to align |
+| `-fno-strict-aliasing -fno-strict-overflow -fno-delete-null-pointer-checks -fno-strict-return -fno-finite-loops` | the game reads a value as another type, lets a sum wrap, tests `this` for null, reaches the end of a function without returning a value and has loops that can run forever |
+| `-fmax-type-align=4` | a vector read through a pointer may be aligned to only 4 bytes. Some lie in stack buffers that happened to be aligned to 16 bytes on the console |
 | `-Wno-error=address-of-temporary`, `-Wno-c++11-narrowing` | two forms Microsoft's compiler takes |
-| `-no-pie` at the link | code for Microsoft's targets has fixed addresses |
+| `-no-pie` at the Linux link | the program uses fixed addresses |
 | `-DGAME_BUILD=1` | the whole game, as `tools/game_build.py` builds it, and not the checker's single functions |
+
+`link.py` adds [further flags when optimising](../../link/docs/program.md#an-optimised-game-build).
+In particular, `-mllvm -enable-load-in-loop-pre=false` keeps a loop waiting for another thread
+from reading its flag just once.
+
+`link.py` adds [further flags when optimising](../../link/docs/program.md#an-optimised-game-build).
+In particular, `-mllvm -enable-load-in-loop-pre=false` keeps a loop waiting for another thread
+from reading its flag just once.
 
 The port's own C files are code of the host, built for `i686-linux-gnu` or `i686-pc-windows-msvc`
 with `-msse2 -mfpmath=sse`. On Linux they also need `-mstackrealign`: the game keeps its stack
 aligned to 4 bytes, the host's code expects 16.
 
 ## Running the probe
+
+From the repository's root, choose one command below. The probe checks syntax unless you give
+`--objects`. It neither links nor runs the game. GCC is the default. For the port's Linux build
+choose `msvc-elf`. The target named `linux` tries the host's own layout for comparison.
 
     python3 port/probe.py                                   # GCC
     python3 port/probe.py --strip-asm                       # GCC, the __asm blocks taken out first
@@ -34,35 +49,36 @@ aligned to 4 bytes, the host's code expects 16.
     python3 port/probe.py --compiler clang --target arm     # 32-bit ARM ("Another processor")
     python3 port/probe.py --compiler clang --target msvc-elf --objects  # the port's compiler, for Linux, to objects
 
-It needs GCC and clang, builds no program and takes under a minute on a free PC. It prints how many files compile,
-and the others by the kind of their first error. Each file has a log in `build/port/TAG/`, which begins with the
-compiler's whole command. `--help` has every option; these are the usual ones:
+The probe prints how many files compile and groups the failures by their first error. Look in
+`build/port/probe/` for `summary.txt`, `results.json` and a log for each file. Use `--tag TAG`
+to keep a run in `build/port/TAG/` before making another comparison. `--help` lists every option.
 
 | Option | What it does |
 | --- | --- |
 | `--tag TAG`, `--jobs N`, `--files FILE ...` | the log folder, files at once (8), only these files |
 | `--compare TAG` | which files pass or fail otherwise than in that earlier run |
 | `--list` | every failing file with its first error |
-| `--objects`, `--opt 0\|1\|2` | makes objects, and lists each outside name they need, by who has it; and names a function that only a stub in `src/stubs/` has, where the program would stop |
+| `--objects`, `--opt 0\|1\|2` | writes objects to `obj/` at the chosen optimisation level (default 1). `undefined.txt` groups the names no compiled game file defines. The summary flags functions found only in `src/stubs/`. `--objects` cannot be combined with `--strip-asm` |
 | `--compat DIR`, `--platform DIR` | another compiler layer, another platform layer, to try a changed copy |
 
 ### Current numbers
 
-Of the 1,872 game files:
+The probe counts `src/*.cpp`. Its first line gives the number that compile and the total for
+your checkout. For a build with clang and Microsoft's layout, every file should compile.
+To check both PC targets all the way to objects and keep both reports, run:
 
-| Compiler | Files that compile | What stops the others |
-| --- | --- | --- |
-| clang 18, Microsoft's layout, for Windows and for Linux | 1,872, all to objects | |
-| clang 18, the host's layout | 1,853 | size checks in nineteen files: a pointer to a member function takes 8 bytes |
-| GCC 13, `__asm` blocks taken out | 1,850 | the same nineteen; three explicit constructor calls |
-| GCC 13 | 312 | `__asm` blocks |
-| clang 18, 32-bit ARM | 1,872 | with C calls in the place of the `__asm` blocks ([Another processor: ARM](arm.md)); 1,486 without (`--as-written`) |
-| clang 18, 64-bit ARM with addresses of 4 bytes | 1,872 | `--target arm64-32`, the same C calls |
+    python3 port/probe.py --compiler clang --objects --tag probe-windows
+    python3 port/probe.py --compiler clang --target msvc-elf --objects --tag probe-linux
+
+With the host's layout, expect size checks to fail. GCC also rejects Microsoft's assembly
+and some explicit constructor calls. On [ARM](arm.md), use `--as-written` to see which files
+need the assembly replacements.
 
 ## What each compiler does with Microsoft's rules
 
-The game's source relies on these. clang with Microsoft's layout and the flags above has them all. GCC cannot
-be the port's compiler for want of the first three; it stays as a second reader: what both take is plain C++.
+The port needs Microsoft's assembly syntax, fastcall by default and 4-byte pointers to member
+functions. GCC lacks these three, so the probe uses it for comparison. Even with Microsoft's
+layout, clang needs a source change for some narrow parameters.
 
 | Rule | GCC 13 | clang 18, the host's layout |
 | --- | --- | --- |
@@ -73,5 +89,5 @@ be the port's compiler for want of the first three; it stays as a second reader:
 | a byte after `dword` bit fields starts a new `dword` (6 structures) | it shares theirs, and no size check sees it; `-mms-bitfields` gives Microsoft's rule | the same |
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |
 | `wchar_t` is `unsigned short` | a type of its own, as large with `-fshort-wchar` | `-fno-wchar` |
-| a parameter that carries more than its type | see below | see below; clang with Microsoft's layout has this one too |
+| a parameter read through its address as a wider type | [check the parameter's width](source_checks.md#parameters-that-carry-more-than-their-type) | clang can keep only the declared bytes, even with Microsoft's layout. See [the source changes](source_checks.md#parameters-that-carry-more-than-their-type) |
 | `p->T::T()`; the `ui64` ending; `new (place) T[n]` | an error; an error before C++11; `compat/new` gives it | taken |

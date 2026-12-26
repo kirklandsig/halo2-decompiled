@@ -1,20 +1,26 @@
 # The Vulkan backend
 
-`graphics_vulkan.c`, on with `HALO2_PORT_GRAPHICS=vulkan`. The loader is opened
-by name when the first device is created; if it, a card or a later call is not
-to be had, the standard error says so and why, and the software path draws.
+`graphics_vulkan.c` sends the game's draws to a Vulkan device.
+`HALO2_PORT_GRAPHICS=vulkan` selects this backend. It is the default on Android.
+At the first device creation the backend opens the loader by name. Look for
+`graphics: Vulkan backend on` and the device name on standard error. If startup
+fails, the log gives the reason and the software path draws.
 
-**Which card.** The one whose name contains `HALO2_PORT_VULKAN_DEVICE`; else a
-card of its own before one in the processor, and the next one where the first
-cannot be opened. A driver that draws on the processor itself (`llvmpipe`) is
-taken last. The source calls that case "where the processor draws", and several
-rules differ there, because such a driver takes its memory and its time from
-the game's own: a 32-bit program has 4 GB of addresses for both.
+**Which card.** `HALO2_PORT_VULKAN_DEVICE` selects the first device whose
+name contains the given text, matching case. If none matches or that device
+cannot open, the software path draws.
+
+With no name given, the backend prefers a discrete card, then an integrated
+one, then other graphics devices. It tries another card if the first fails.
+If only a processor driver such as `llvmpipe` is available, it can run Vulkan
+too. Here "where the processor draws" means that Vulkan driver. It shares
+the game's processor time and, in a 32-bit build, its 4 GB of address space.
 
 **Layers** are libraries that other programs have the loader put between the game and
-the card's driver, such as an overlay. The log names them before the first call one
-could fail in. The port presents nothing through Vulkan (`port/window` shows the
-frames), so a player who has trouble with a layer loses nothing by turning it off.
+the card's driver, such as an overlay. Before creating the instance the backend
+logs the layers the loader lists, skipping known vendor and Khronos prefixes.
+A listed layer may be inactive. If startup fails, try turning off the overlay.
+`port/window` shows the frames.
 
 **What it asks of the card.** Vulkan 1.0 is enough, and of that nothing is taken
 for granted that the specification's tables do not promise. A call past them is
@@ -23,31 +29,28 @@ for, and has a second way (a subgroup's first lane is used on `llvmpipe` alone):
 
 | Used | Promised | A card without it |
 | --- | --- | --- |
-| 92 parts from the vertex shader to the pixel shader | 64 | passes 28 and the triangle's number; the pixel shader reads the rest from the corners' buffer. The same pixels |
+| 96 components of vertex output, including 4 for position | 64 | passes 28 components and the index of the triangle's record to the pixel shader. It reads the rest from the corners' buffer |
 | the colour and the depth read in the order pixels are drawn | no (an extension with two names, one of ARM's; it needs Vulkan 1.1) | blends by its own unit: a blended byte may be a step off, and more under many layers of smoke |
 | an exact count in queries | no | the visibility tests' draws are the software path's: the game reads how many pixels passed |
 | 24-bit depth with a stencil | that, or floats with a stencil | takes the other. The same depths |
 | the depth buffer read in a shader | no | no early test in the shaders: slower |
 | compute shaders on the drawing queue | by one family of queues at least | another family is taken where one has both; else depth words go through the memory |
-| an image of a format, for its uses and in its size | the driver is asked for each | leaves the texture to the software path; without a format to draw on, the next card |
+| an image of the requested format, size and uses | the backend asks the driver where the query is available | leaves an unsupported texture to the software path. If there is no format to draw on, tries the next card where possible |
 | memory the processor reads quickly, for what comes back | no | reads slowly; where that memory is not coherent, it is told by hand what was written and before what is read |
 | places in 256 steps of a pixel | 16 steps | an edge may take or leave a pixel that it only touches |
 
-**Phones** have older drivers (Vulkan 1.0 to 1.3) with limits nearer the least:
-most rows above are for them. They draw a tile at a time in a small memory of
-its own, so a pass that ends costs a store of the whole target and a load when
-it begins again: only a copy or a change of target ends one, 15 to 25 times a
-frame in a level. Memory that lies in the tiles alone, or is protected, is never
-taken, as every image here outlives its pass. The tests' stand-in for the loader
-plays three phones among its made-up cards ([host/README.md](../host/README.md)).
+**Phones.** On a chip that draws a tile at a time, ending a pass can cost a
+store of the whole target and a load when the next pass begins. The backend
+keeps passes open where it can. It avoids tile-only and protected memory
+because its images outlive a pass. The [watch](../host/README.md) simulates
+three phone chips. Some chips also get [the lighter shaders](shaders.md#the-lighter-way).
 
 ## The backend's parts
 
-`graphics_vulkan.c` finds the loader and chooses the card; the files in `vulkan/`
-are its body, one subject each, included at its end in an order in which each
-uses what stands before it. Together they are one unit for the compiler: what
-one file says of a name (`static`) holds for all, and a call from a draw into
-another subject costs nothing.
+`graphics_vulkan.c` finds the loader and chooses the card. It includes the
+headers in `vulkan/` to make one translation unit. A `static` function in one
+header can therefore be called from another included later. Follow the
+`#include` lines in `graphics_vulkan.c` for the order.
 
 | Subject | Files in `vulkan/` |
 | --- | --- |
@@ -71,7 +74,9 @@ another subject costs nothing.
   begins. **A texture that comes in the middle of a frame** is filled in a
   second command buffer that runs before the frame's, unless a draw recorded
   already reads it.
-- Draws next to each other with the same state become one command.
+- Two draws can become one command when their vertices are consecutive in
+  the buffer and their pass, state, textures, samplers and uniforms match
+  (`port_vk_held_takes`).
 - A draw that writes no colour goes into a pass of the depth buffer alone; the
   game's shadow casters do, with a colour target over the same memory.
 - State the command buffer already holds is not recorded again. It is forgotten
@@ -82,19 +87,25 @@ another subject costs nothing.
   Each submission has a number (64 bits, so it does not come round), each
   texture, pipeline and query keeps the last that used it, and only that one is
   waited for.
-- **Every wait has an end** ("A card that is lost"), and goes through a fence
-  in pieces of a tenth of a second.
-- Corners (32 MB), uniform slots (4,096) and texels on their way to an image
-  (32 MB) are rings, on a card one of each for either command buffer. One that
-  is full before the frame ends gives the buffer and goes on in the other's,
-  once the frame before is drawn. A frame with more corners than a ring holds
-  is cut into even pieces, judged by the frame before. Where the processor
-  draws there is one for both, and everything given is waited for.
+- **Fence waits** take a tenth of a second at a time. The default limit is
+  20 seconds on a card and 120 on a processor driver. `HALO2_PORT_VULKAN_WAIT=0`
+  removes the limit. See [what happens at the limit](lost_card.md). A driver
+  call that never returns cannot be timed out here.
+- Corners, uniforms and texels on their way to an image use buffers that
+  wrap back to the start. On a card each command buffer gets its own part,
+  with 4,096 uniform slots and 32 MB for texels. The corners take 32 MB on
+  Linux and Windows, 8 MB on Android and 256 MB on a Mac.
+- When a part fills, the backend submits its commands and switches to the
+  other part once its previous commands finish. It uses the previous frame's
+  corner count to divide a large frame into roughly equal pieces. A processor
+  driver uses one part for both command buffers and waits for all outstanding
+  commands before reusing it.
 
 ## Textures
 
-A texture's image is made from the game's memory through the same texel reader
-the software path has, so a texel's value is the same.
+The exact path uses the software path's texel reader and preserves its values.
+The [lighter way](shaders.md#the-lighter-way) can round them to bytes for
+the card's filter.
 
 - **When it is made again.** The game writes textures without saying so. Each
   image keeps a copy of the bytes it came from, and a draw compares the memory
@@ -117,8 +128,8 @@ the software path has, so a texel's value is the same.
   small moving picture, drawn anew for each such light of each view, once for each of
   its three levels; some materials have one too. Each level is a target with an image
   of its own, and the texture is made of them on the card, again when one has changed.
-  Nothing of it comes back to the memory: that would be a wait for the card a level,
-  21 in one picture of three views, and every texture compared again after each.
+  Keeping the copies on the card saves a wait for each texture level and
+  avoids comparing all the textures again after each copy.
 - **How many.** 1,024 images and 768 MB; past that the one unread for longest goes.
   Where the processor draws, past 384 MB those go that no draw has read for ten
   seconds, never what a view reads in every frame.
@@ -144,19 +155,28 @@ the real memory only when the game or the software path is about to touch it.
 - **Memory the game hands on.** The game lends its texture cache's memory to
   render surfaces and takes it back, with a call of its page protection each
   time, which the runtime passes on (`port_host_physical_protect_call`): the
-  backend then drops every image over that memory *without* writing it back, or
-  an old picture lands on the next level's data and the game stops.
+  backend drops the render targets over that memory *without* writing them
+  back. An old picture could otherwise overwrite the next user's data.
+  Cached textures stay because the backend compares them with memory before
+  reading them again (`handed_on.h`).
 
 ## Memory on the card
 
-The corners are written once by the processor and read at every pixel the
-card's cache has lost, so they go into the card's own memory where the
-processor can write to it, else into the PC's (`HALO2_PORT_VULKAN_CARD_WRITES`).
-The textures' images lie in blocks of 32 MB (`HALO2_PORT_VULKAN_TEXTURE_BLOCKS`):
-a driver takes its time over each piece it is asked for, and a view that turns
-may bring ninety new textures at once.
+The processor writes the corners once and the card reads them many times.
+The backend first tries the card's own memory if the processor can write
+there coherently. Otherwise it uses the PC's memory.
+`HALO2_PORT_VULKAN_CARD_WRITES=0` skips the first try.
 
-Where the processor draws, the driver looks for a piece's addresses only when it is first
-mapped, and with none left gives the system's word for failure as one. So each piece is
-mapped at once, and one without addresses counts as a shortage. Making an image's view
-waits for the driver's one lock: `port_vk_create_view` waits first, answering the window.
+To reduce calls to the driver, a card gets texture memory in blocks of 32 MB
+by default. A processor driver gets separate allocations.
+`HALO2_PORT_VULKAN_TEXTURE_BLOCKS` sets the block size in MB from 1 to 64.
+Zero turns blocks off.
+
+A processor driver can report success at allocation and run out of addresses
+when the memory is first mapped. `port_vk_reached` immediately maps and
+unmaps each host-visible allocation. A failed mapping, a null address or an
+address with all bits set counts as a shortage.
+
+The driver can hold its lock while it draws. Before asking it for an image
+view, `port_vk_create_view` waits for outstanding work to finish where the
+port can still answer the window.

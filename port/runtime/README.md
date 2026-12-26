@@ -7,7 +7,8 @@ call is written from what the game's own callers pass and test; the opening comm
 
 ## How it works
 
-**The game finds a call by its name.** Its objects ask for Microsoft's spelling, `_GetTickCount@0`. `PORT_EXPORT` in
+**The game finds a call by its name.** For example, the x86 objects ask for `_GetTickCount@0`
+and the ARM objects for `GetTickCount` (see `../compat/symbol_names.h`). `PORT_EXPORT` in
 `runtime.h` gives the port's function that name and the type of the platform header, so a definition that disagrees does
 not compile.
 
@@ -15,11 +16,15 @@ not compile.
 `z:` and `n:` hold the copies of the maps. A path such as `d:\maps\x.map` is worked out anew at each call, letters in
 the wrong case too ([files](docs/files.md)).
 
-**Three places in memory are fixed,** since the game's own code has their addresses. The runtime takes them before
-anything else runs, and starts the program again where a library already sits there ([memory](docs/memory.md)).
+**Three places in memory are fixed.** The game's code contains their addresses.
+At start-up the runtime tries to reserve all three. If a library occupies one,
+the program can start itself again up to 20 times. On Linux these retries are
+silent ([memory](docs/memory.md)).
 
-**A save is whole or not made.** Each file is written beside the old one, flushed, and then takes its name
-([saves](docs/saves.md)).
+**Saving a game.** Normally the runtime writes a file beside the old one, flushes
+it and renames it. If the disk is full and the reserve is gone, it can gather
+the save in memory and write it over the old file in one go. An interruption
+during that write can cost the save ([saves](docs/saves.md#saved-games)).
 
 **The same C code serves both systems.** For Windows a small layer gives the port's host code the POSIX calls it is
 written against ([Windows](docs/windows.md)).
@@ -47,6 +52,15 @@ written against ([Windows](docs/windows.md)).
 
 ## Building and testing
 
+Run these from the repository's root on 64-bit Linux. For the PC tests install
+Python 3, clang and the 32-bit build tools in [The tools](../docs/building.md#the-tools).
+
+- For Windows add `lld-link`, Wine with 32-bit support and an existing, up-to-date
+  Wine prefix (`WINEPREFIX`, by default `~/.wine`). Run `pc_check_test.py` with
+  the game's network ports free and no other Wine program running.
+- For 32-bit ARM on a PC use `lld`, `qemu-arm` or `qemu-arm-static` and the ARM
+  C library under `/usr/arm-linux-gnueabihf`.
+
     python3 port/runtime/test.py                 # every family
     python3 port/runtime/test.py --family files  # one family (its name or its file), with --windows too
     python3 port/runtime/test.py --windows --wine                              # as Windows programs (--family too)
@@ -56,9 +70,12 @@ written against ([Windows](docs/windows.md)).
     python3 port/runtime/linux/test.py           # play.sh, check-pc.sh and make-report.sh on made-up PCs
     python3 port/runtime/pc_check_test.py        # check-pc.exe and make-report.cmd with faults put in
 
-They need Python 3 and clang and run from the repository's root; the Windows forms also need `lld-link` and Wine. **No
-test writes into a folder of yours:** each gets a fresh folder under `build/port/runtime/root/` and none of your
-settings.
+The tests use their own folders and settings. The Linux families run under
+`build/port/runtime/root/`. For `test.py` read the count of checks passed in
+`build/port/runtime/summary.txt`. The Windows summaries are in `windows/`
+and `windows-ucrtbase/` under `build/port/runtime/`. Look for the line beginning
+`on Windows (`. A command can finish successfully with `built, not run` if it
+could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 
 | Test | What it tries |
 | --- | --- |
@@ -71,7 +88,7 @@ settings.
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
 | `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |
-| `power_cut.py` | works out each disk that a power cut can leave after every call of a save made, changed, renamed and deleted, about 900 in all; `saves_test.py` starts the program on each. Under Wine on one in four (`--every-cut`: all) |
+| `power_cut.py` | works out the possible states of the disk after a power cut at each call of a save, change, rename or delete. `saves_test.py` tries both `journal` and `strict` on Linux. Under Wine it tries every fourth `journal` state, or every `journal` state with `--every-cut` |
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
@@ -86,7 +103,7 @@ settings.
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
 | `host_review_test.cpp` | edges: a handle closed during a call on it, an empty path |
 | `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`) |
-| `windows/start_test.c` | the Windows start in some thirty modes, the ways a player starts the program, and `play.cmd`, for each C library |
+| `windows/start_test.c` | the Windows start, the ways a player starts the program and `play.cmd`, for each C library |
 | `linux/test.py` | in each shell the host has: `check-pc.sh` on made-up PCs (`linux/check_pc_checks.py`, its PCs in `check_pc_cases.py`), `play.sh` with a stand-in game (`play_checks.py`), `make-report.sh` (`report_checks.py`); the C library of an older Linux (`older_linux_checks.py`) |
 | `pc_check_test.py` | `check-pc.exe` and `make-report.cmd` with faults put in, over both C libraries (its cases: `pc_check_cases.py`) |
 | `report_cases.py` | what the file for a helper must leave out, and what it must keep, for both systems' tests |
@@ -97,14 +114,17 @@ settings.
 
 - **41 of these calls have the names of Windows's own.** The port's must win at the link, so host code never imports one
   of them ([the rule](docs/windows.md#on-windows-the-runtimes-own-names)).
-- **The program may start itself again**, up to 20 times, to get its fixed places. Nothing is said of it on Linux.
-- **A thread that host code starts calls `port_host_fault_stack()` first,** or a stack overflow in it is not reported.
+- **On Linux a thread started by host code with `pthread_create` must call
+  `port_host_fault_stack()` first** so it has a separate stack on which to
+  report a stack overflow. See `host_faults.h`.
 
 ## Rules
 
 - A setting has its line in `settings_table.h` and is read with `port_setting`.
-- `test.py` (with `settings_test.py` in it), `linux/test.py` and `pc_check_test.py` pass before a change is handed on:
-  on Linux, and as Windows programs with both C libraries.
+- Before handing on a change, run all families of `test.py` on Linux and under
+  Wine with each C library. The full Linux run includes `settings_test.py`.
+  Also run `linux/test.py` on Linux and `pc_check_test.py` once. The latter
+  tries both Windows C libraries.
 - A line for the player goes through `host_player.h`, in words a player can act on.
 
 ## Where the rest is

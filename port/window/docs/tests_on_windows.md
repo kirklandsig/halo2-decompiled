@@ -1,7 +1,12 @@
 # The window's tests with Wine
 
-**With Wine** the Windows program runs on a desktop of Wine's own with no display driver, which
-gives pixels back and shows nothing. Beside the modes above in their Windows form there are:
+On Linux, [prepare a Wine prefix](../../link/docs/running.md#running-under-wine).
+From the checkout's root run `python3 port/window/test.py --wine`. Check
+`build/port/window/summary.txt` for `0 failing` and make sure the Windows tests were
+not skipped.
+
+The Windows tests that open a window use a Wine desktop that gives pixels back and shows
+nothing. Alongside the [shared modes](../README.md#tests) there are these Windows checks.
 
 | Mode | What it checks |
 | --- | --- |
@@ -14,11 +19,19 @@ gives pixels back and shows nothing. Beside the modes above in their Windows for
 Most run twice, with the window's thread (`+own`), whose messages the test lets it handle at each
 frame and read, and without. While a program starts, Wine cuts the pointer's room to nothing and
 does not give it back, so the tests ask for the window's last call on the pointer. Two such runs in
-one Wine prefix disturb each other, so give each a prefix of its own that needs no update. A mode
-whose log shows such a moment is run again, three times at most. Nothing of Wine is ever stopped.
+one Wine prefix disturb each other, so give concurrent runs separate prefixes. If a check
+fails and the same run logged `MOMENT display` because the display reported no size, the
+test retries that mode. It makes at most three attempts in all. It never stops Wine.
 
 ## A walk repeated by hand
 
-A walk is repeated by hand with its program: `build/port/window/made_up_walk SEED STEPS v` prints each
-step (`HALO2_PORT_WINDOW_THREAD` chooses the thread), and `made_up_library_walk SEED STEPS surface|renderer v`
-the library's.
+These walks use stand-ins for Windows and SDL. Build them from the checkout's root, then
+repeat a walk with the seed, step count and thread or drawing method of the failed run.
+
+    python3 port/window/test.py --only made-up-walk,made-up-library-walk
+    HALO2_PORT_WINDOW_THREAD=1 build/port/window/made_up_walk 1 1500 v
+    build/port/window/made_up_library_walk 1 1500 surface v
+
+Use `0` to try the Windows calls without the window's own thread, or `renderer` to try
+SDL's renderer. `v` prints each step. A successful walk ends with `no rule broken`
+and `done 0`.

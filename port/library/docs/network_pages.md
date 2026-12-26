@@ -1,10 +1,16 @@
 # Network pages
 
-The holder placement-constructs the game page heap in its reservation. It then constructs a network allocator
-separately. Its derived constructor writes a virtual table pointer after the library constructor returns. The game
-object emits a weak one-slot table for that write, while the interface in the other units calls slots up to 13. The
-native object supplies a strong definition of the same derived table with the five used entries. This works through
-ordinary game construction. [Construction and table data](../../../src/network_memory_initialize.cpp), [calling
+[pages.c](../pages.c) allocates the game's network records. It divides a run of 4 KiB pages, called a
+*span*, into equal-sized slots. Releasing a record frees its slot. Compacting returns empty spans to the
+game's page heap without moving live records.
+
+The game builds the page heap in the first page of its reserved memory. `s_allocator_holder` owns a
+separate `c_network_page_allocator`. Its constructor installs the derived class's virtual table after
+the base constructor returns. The game's table has one entry, but callers use five slots up to slot 13.
+[The link](../../link/docs/names.md#a-name-the-port-and-the-game-both-have) keeps the table from `pages.c`
+as directed by `port/link/doubled_known.tsv`.
+
+[Construction and table data](../../../src/network_memory_initialize.cpp), [calling
 interface and holder destruction](../../../include/globals.h), [page provider
 interface](../../../include/ring_buffer_and_page_heap.h).
 
@@ -18,15 +24,19 @@ value without assigning it an inferred setting.
 | 2 | Large size table | Borrow rows of the same shape. Search these for larger requests and when the small table has no fit. A request above the last row gets its own page run. The second and fourth words of either table have no separate effect on this allocation path. |
 | 3 | 0x800 | Accepted as supplied. The game shows one value. |
 | 4 | 0 | Accepted as supplied. |
-| 5 | 0x400 | Use as the boundary for consulting the large table first. Its first row starts at this size. |
+| 5 | 0x400 | At this size and above, search only the large table. Below it, try the small table first. |
 | 6 | 0x100000 | Accepted as supplied. The backing heap determines available capacity. |
-| 7 | Pointer to the four values 1, 4, 16 and 64 | Borrowed input. The game's allocation requests always pass two zero options. Slots on that path use word alignment or better. |
+| 7 | Pointer to the four values 1, 4, 16 and 64 | Accepted as supplied. The allocator rounds the slot size up to a multiple of four bytes. |
 | 8 | Placement-constructed page heap | Use its virtual page-size, allocation and release calls. The caller owns the heap and reservation. A null provider gives an empty allocator. |
 | 9 | 1 | Accepted as supplied. |
 | 10 | 0 | Accepted as supplied. |
 | 11 | 4 | Accepted as supplied. The source passes four table values at position 7. |
 | 12 | 0x400 | Accepted as supplied. |
 | 13 | 0 | Accepted as supplied. |
+
+For a new span the allocator rounds the preferred size up to whole pages. If that fails, it tries
+the fewest pages that hold one slot. The slot numbers below are positions in the virtual table,
+counting from zero.
 
 | Interface call | Argument and result rules | Caller evidence |
 | --- | --- | --- |

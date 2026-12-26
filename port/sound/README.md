@@ -1,13 +1,13 @@
 # The sound device
 
-The game hands the console's sound hardware its voices, streams and rooms, and the hardware plays them. In the port this
-folder is that hardware: it takes the same calls, mixes the voices itself into 48,000 frames a second of 16 bits, for
-two or six speakers, and brings them to the PC's sound card. The game's own sound code is unchanged and decides what
-plays, how loud and where.
+This folder takes the calls the game made to the console's sound hardware. The game decides which sounds play,
+how loud and where. The port mixes them and sends 48,000 frames a second to the PC's sound card. A frame holds
+one 16-bit sample for each of two or six speakers.
 
 ## How it works
 
-**The mix.** One counter of output frames follows the PC's clock. A thread wakes every 10 ms, takes the device's lock
+**The mix.** One counter of output frames follows the PC's clock. With sound going to the speakers, a thread
+wakes every 10 ms, takes the device's lock
 and renders what is due: each voice's samples at its pitch, through its filters and levels, into the speakers and [the
 two rooms](docs/mixing.md#rooms). A call of the game that changes a sound first renders everything due before it.
 
@@ -15,8 +15,9 @@ two rooms](docs/mixing.md#rooms). A call of the game that changes a sound first 
 system's sound library in pieces of 10 ms. A sound is heard about 0.1 s after it was mixed, and the mixer or the card
 can be held up that long with no gap ([more](docs/output.md)).
 
-**Told on its own thread.** The game hears that a sound is over at its next work call, as it expects, never from a
-thread of the device's.
+**When a packet ends.** The mixer records its completion. The game's next call to `DirectSoundDoWork` normally
+delivers the callback. [The device's clock](docs/output.md#the-devices-clock) explains who makes that call
+while the game waits for the graphics driver.
 
 ## The files
 
@@ -41,24 +42,27 @@ here but the tests'.
 
 ## What is surprising here
 
-- **A mix that is too loud is cut flat**, as the console's hardware did it. That is heard as a rasp where several
-  explosions come together, and it is no fault ([what is known](docs/mixing.md#what-the-port-knows-and-what-it-chose)).
+- **A mix that is too loud is cut flat.** You may hear a rasp where several explosions come together.
+  [What is known](docs/mixing.md#what-the-port-knows-and-what-it-chose) explains why the port does this.
 - **While the graphics driver holds the game up, the clock's thread calls the game's own sound routine in its place**,
   or the music would stop for the seconds that a shader takes ([how](docs/output.md#the-devices-clock)).
 - **A change of the PC's speakers counts from the next start on.** The game asks for them once.
 
 ## Build and test
 
-    python3 -P port/sound/test.py
+From the repository's root on Linux:
+
+    python3 port/sound/test.py
 
 It needs clang for both 32-bit targets, LLVM's symbol reader, GNU objcopy and the 32-bit C library. The Windows part
 also needs Wine and the Windows build's [tools](../docs/building.md); without them it is left out, and a line says so.
-No sound card is needed: every output plays into a stand-in of the system's library, which keeps a card's pace, runs
-fast or slow, stalls, fails and goes away as it is told. The whole test takes two to thirteen minutes, by the load of
-the machine. Its log, its summary and its wave files are in `build/port/sound/`.
+No sound card is needed. Stand-ins for the Linux and Windows libraries can play fast or slow, stall, fail or go away.
+Look for `0 failed` on the `Total` line and check which parts say `not run`. The log, summary and wave files are
+in `build/port/sound/`.
 
-`--only WORD...` runs the parts with one of the words in their name (`--only music`,
-`--only Windows`), and `--baseline` only lists the game's calls.
+`--only WORD...` selects parts whose names contain any of the words, with capitals as shown. For example,
+`--only music` tests the music. Use `--only mixer Windows` for the Windows parts. The mixer makes the two wave
+files the Windows output test reads. `--baseline` counts the game's calls without building the device.
 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |
@@ -93,6 +97,6 @@ The device's settings begin with `HALO2_PORT_SOUND_` and are in [Settings](../do
 
 - Nobody has compared the port with a console, by ear or by a recording. A recording of the opening scene from a console
   would settle the cut at full scale, the lowest tones, the rooms, the rear speakers and what two speakers get of them.
-- The console ran a program of the game's file for the rooms. The port does not run it: the echo is the port's own.
+- The port supplies [its own echo](docs/mixing.md#rooms).
 - The outputs were tried with a real sound server and made-up speakers, six too, and the Windows output through Wine. No
   test here has had a real sound card, a wireless headset or a Windows PC.

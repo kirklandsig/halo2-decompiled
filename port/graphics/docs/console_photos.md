@@ -1,12 +1,11 @@
 # What an owner of a console could settle
 
-**Never compared with a console.** What the game's code does not settle is a
-[choice](picture_rules.md#choices-the-games-code-does-not-settle). The stipple's leftmost bit, the water's texture mode,
-what a fog factor of no number draws and the levels of detail are the ones a player could see. Where this text names
-public tests on the console's hardware, their published pictures were read; the game's own picture was not beside them.
+If you have a console, these photographs would help check the port's
+[choices where the game's code leaves the answer open](picture_rules.md#choices-the-games-code-does-not-settle).
+Nobody here has compared the game's picture on a console with the port's.
 
-*What an owner of a console could settle with photographs*: one player on a split
-screen, the camera straight before the television, each view twice.
+Put the camera straight in front of the television and photograph each view twice.
+Use two players on a split screen where the table asks for two. For those tests keep both views in the picture.
 
 | Where, and what to do | What this device draws | What would show that it is wrong |
 | --- | --- | --- |

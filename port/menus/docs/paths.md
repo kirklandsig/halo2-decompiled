@@ -1,28 +1,34 @@
 # The paths
 
-Every script with what it plays, how the whole set is played, and what is asked of a path.
+A path is one gamepad script in `port/menus/scripts/`. Use [the list](#the-scripts) to find
+a path that visits the menu you are working on. To try `settings.txt` from the project root on Linux,
+
+    python3 port/menus/run.py settings --data copy --ready 90
+
+Replace `copy` with [your data folder](../../README.md#run-it). Look in `build/menus/settings.txt`
+for `as the script is written: yes`. For a NO, see [what the runner checks](#when-a-path-is-called-good).
+To add a script, see [Writing a path](writing_a_path.md).
 
 ## The whole set
 
-`suite.py` plays the copies of one system link game together and the groups one after another, never
-more than three copies of the game at once. Only one set can go at a time, for either program. The
-largest groups go first and smaller ones fill the free places. A path that needs the saves of
-another is played after it, and brings it when only the one is asked for.
+`suite.py` runs up to three copies of the game at once. The copies in one system link game
+run together as a group. The largest groups go first and smaller ones fill the free places.
+Only one set can run at a time for each program.
+
+If a path needs saves made by another path, the suite runs that other path first, even when
+you ask for the second path alone.
 
 - **One map cache.** The first path that starts a game (`game-split-screen-statistics`) fills a
   cache with the game's map copies; the set copies it for the other two places (about 690 MB each)
-  and deletes them at the end unless `--keep-cache` is given. Every run after it begins on the
-  preferences that path left.
+  and deletes them at the end unless `--keep-cache` is given. A script can ask for fresh
+  preferences with `--preferences reset` even when it uses a kept cache.
 - **A path that goes wrong is played once more**, after all the others and at a pace of 0.25: on a
   machine full of other work a run can go wrong through no fault of the port's. The table says so
   (`good, run 2`), and the tables of the run that went wrong stay in `build/menus/set/wrong/`.
 - **The table at the end** has the paths that went wrong first, with the first step that went wrong in
   the script's own words. The status is 0 when all went as written, 1 when one did not, 2 when
   nothing could be played (three runs one after another without a table).
-- **How long:** two and a half hours to three on 32 processors that others use too. `menus` takes
-  about 20 minutes, `lobbies` 15, `games` 15, `link-games` 65, and the paths that measure settings 4
-  to 27 minutes each. Windows takes as long.
-- The Linux and the Windows set each keep their state and a log for each group under
+- The Linux and Windows sets each keep their state and a log for each group under
   `build/menus/set/`. A set that was stopped ends with status 130.
 
 ## When a path is called good
@@ -30,23 +36,26 @@ another is played after it, and brings it when only the one is asked for.
 The table has the line "as the script is written: yes", or NO with every reason. A path is good when
 all of this is true:
 
-- the run left its report, and ended at its time limit or because the runner ended it after the last
-  step, not by a fault, a missing function or the guard;
-- every press of the script came, and the game read it on the screen its comment names, with the
-  focus on the row it names when it names one;
-- every d-pad press moved the focus once;
-- the newest picture before the next press is not black (one pixel in 300 is lit); a level fades in
-  from black, so a press that began one is held to the picture after the next press instead;
-- the run ended on the screen the path ends on;
-- every measurement in it says yes.
+- The run left a report and the guard did not stop it. It reached its time limit or the runner
+  ended it after the last step. A script can also ask for a particular dashboard exit with
+  `--ends dashboard:REASON` or stop the program itself with `{program stops}`.
+- The game read every press on the screen named in the comment. Where the comment gives a row
+  or a list length, each must agree with the game.
+- No d-pad press lasted enough reads for the runner to count more than one move.
+- Where a picture was kept, at least one pixel in 300 is lit in the last picture before the
+  next press. If the last menu screen went away, the runner also accepts a black picture
+  followed by a lit one after the next press.
+- The last screen agrees with `--ends`, by default the main menu (0x6). `--ends any` and
+  `{program stops}` skip this check.
+- Every measurement finished and passed.
 
 The tables are in `build/menus/` (`build/menus/windows/` for the Windows program): `NAME.txt` to
 read, `NAME.tsv` and `NAME.json` for programs, and `summary.txt` with one line for each path. A
 table has the run's settings, each press (the second it came, the second the game read it, the
 screens before and after, the row, the frames the game counted it down), the screens in order, the
 saves counted on the drives, the session's states, the teams, and where the run stopped. With
-`--ready` a press's second is the moment the runner made it (the runtime's own time for it, set to
-the runner's clock); the harness's note of it comes up to 0.4 s later. When the game asks for the
+`--ready` the runner uses the runtime's press times on the runner's clock when it can match at
+least three times between the two. When the game asks for the
 console's dashboard, which the port does not have, the program ends with status 0 and the table
 names the reason.
 
@@ -126,6 +135,11 @@ names the reason.
 
 ### The campaign's menus (`--part campaign`)
 
+`campaign-later` needs a solo save from a later level on the first difficulty. On Linux,
+use `port/play/run.py` with `--keep-saves NAME` for that game. Copy the `u` and `t` folders
+from `build/play/saves/NAME/` into `build/menus/saves/later/`. The script's `--saves-given later`
+makes a fresh copy for the run.
+
 | Script | What it plays |
 | --- | --- |
 | `campaign-one` | a new campaign, its difficulty, the pause screen's five entries, save and quit, the saved game, the list of levels |
@@ -169,8 +183,9 @@ names the reason.
 
 ## The screens no path opens
 
-The source gives 77 screen ids a name; the scripts name 55 of them (test.py holds the list below to
-that). Of the rest:
+The scripts name 55 screen ids in their step comments. `runner/screen_names.py` looks up
+the screen classes in the source. A screen can appear in a run without a press aimed at it.
+The following screens have no press aimed at them.
 
 - 0x5 is the empty screen behind every menu; 0xb6, 0xcc, 0xd1, 0xe7 and 0xee come and go by themselves
   (a task; the games list's search; a saved game that loads; the joining screen; an edited save's
@@ -187,10 +202,10 @@ that). Of the rest:
     python3 port/menus/packs.py whole faults    # some of them
     python3 port/menus/packs.py --windows       # on the Windows program
 
-`packs.py` plays the game's own map packs ([port/runtime/README.md](../../runtime/README.md), [Map packs](#map-packs)).
-It makes them with `made_packs.py` in a folder of its own in `build/menus/packs`: copies of your own maps under made-up
-names, and files `patch.lvl` and `patch_v3.lvl` that are made up as a whole. The folder goes at the end, with every copy
-of a map in it. The logs stay. The scripted gamepad waits for each screen, so a case takes one to four minutes.
+`packs.py` checks how the game handles [map packs](../../docs/map_packs.md)
+([the runtime](../../runtime/README.md)). `made_packs.py` copies your maps under made-up names
+and makes `patch.lvl` and `patch_v3.lvl` from scratch. `packs.py` removes the temporary folder
+under `build/menus/packs` and all the copies in it at the end. It keeps the logs.
 
 | Case | What it plays |
 | --- | --- |
@@ -209,11 +224,14 @@ of a map in it. The logs stay. The scripted gamepad waits for each screen, so a 
     python3 port/menus/run.py settings --windows --ready 90 --draw-frames 1s --pace 0.1
     python3 port/menus/run.py settings --windows --ready 90 --relink   # link the image again after a change, and end
 
-The same scripts are judged by the same rules. port/winplay starts the program under Wine, in a Wine
-folder of its own and with no display. A path that plays alone is kept off the network, as on Linux. A
-run takes the image that is there; it cannot tell that a source file changed, so link again after a
-change (`suite.py --windows` does at its start). A kept map cache is the Linux runs' own: the two
-programs read each other's copies. A run ends as with Ctrl+C, by the program's own handler.
+`--windows` needs `--ready SECONDS`. `port/winplay` starts the Windows program under Wine,
+in a Wine folder of its own and with no display. The scripts and checks are the same as on Linux.
+The network is off unless the script asks for it. Even a single copy can ask for loopback.
+
+The runner can reuse an image after its source has changed. After a change run the `--relink`
+command above, then the first command to play the path. `suite.py --windows` links at its start.
+Both programs can read the same kept map copies. The program handles the end of a run as it
+handles Ctrl+C.
 
 ## A picture of each screen
 
@@ -221,11 +239,14 @@ programs read each other's copies. A run ends as with Ctrl+C, by the program's o
     python3 port/menus/suite.py --windows --pictures build/menus/pictures/windows settings
     python3 port/menus/pictures.py build/menus/pictures/linux build/menus/pictures/windows --sheets build/menus/pictures/sheets
 
-`--pictures` keeps the newest picture before each press, drawn 1.2 s after its screen came or later,
-as `PATH-LINE-SCREEN.bmp`. `pictures.py` compares the writing on each pair line by line, since the
-backdrop moves: a line that is missing, cut or moved in one of the two shows as a high number and
-the screen is called DIFFERENT. It compares up to three pairs of each screen; what is really missing
-is missing in all, and only then is the command's status 1. A line that blinks (the title's, of
-which most paths keep one picture only) and what the game draws by lot (a new player's name, colours
-and emblem) differ in some. `--sheets` puts the pairs side by side. The pictures show your own game:
-they stay under `build/`; delete them once you have looked.
+`--pictures` waits for the screen to settle and keeps a picture before each press as
+`PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
+It compares the writing line by line, since the backdrop moves. It checks up to three pairs
+per screen. A missing, cut or moved line can give a high score.
+
+The status is 1 if **any** pair is DIFFERENT. Pictures found on one side alone are reported
+separately and do not fail the check. Check that there were pairs to compare even on status 0.
+
+`--sheets` puts the pairs side by side. Look for blinking text and for differences the game
+picks at random, such as a new player's name, colours and emblem. The pictures show your own
+game. Keep them under `build/` and delete them once you have looked.

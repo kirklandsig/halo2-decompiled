@@ -1,6 +1,7 @@
 # What a desktop does, and what the window does about it
 
-How the window behaves on Windows and on Linux desktops, and which habits of theirs it works round.
+How the window behaves on Windows and on Linux desktops. On Linux the window uses the SDL 2 library.
+On Windows it calls the system directly.
 
 ## What it does
 
@@ -30,23 +31,24 @@ system's calls, and no player has reported yet on most of the cases below.
   virtual key. Pause and Num Lock share a code and are told apart. The left control key that
   many layouts make up before the right Alt key is left out. Of two Shift keys held at once,
   the release of the first is noticed though no message tells it.
-- *Shortcuts.* Five presses of Shift in a row bring the system's question about sticky keys,
-  and control with escape its start menu. While the window has the focus the three keyboard
-  helps' shortcuts are off, for a player who uses none of them, and put back as the focus goes
-  or the program ends. Escape with control held opens the system's menu, and the game gets start
-  with it, so it pauses. The system's own key and Alt+Tab do what they always do.
+- *Shortcuts.* While the window has the focus it turns off the shortcuts for Sticky Keys,
+  Toggle Keys and Filter Keys, leaving each one the player uses alone. It puts them back when
+  it loses focus or the program ends. Ctrl+Escape opens the Start menu. The window infers
+  the shortcut from losing focus with Ctrl held and gives the game a press of Escape.
+  With the usual keys that pauses the game. The Windows key and Alt+Tab work as usual.
 - *The mouse.* One that reports places and not motion (a remote desktop, a virtual machine)
   turns the view by the way between them. A button let go outside the window is not lost.
-- *The pointer.* When another program takes its hold off, or taking it failed, it is taken
-  again within about a second. A window made active by its title bar leaves it to the player
-  until the button is up.
+- *The pointer.* If another program frees the pointer, or the window failed to hold it
+  inside, the window tries again within about a second. A click on the title bar that makes
+  the window active leaves the pointer free until the button is up.
 - *The program's text window* can come up after the game's on a busy PC and take the front, and
-  with it the keys and gamepads. In its first 30 seconds, and until a key or button is pressed in
-  it, the game's window takes the front back from that one, three times at most.
+  with it the keys and gamepads. For its first 30 seconds the game's window takes the front
+  back from the text window, three times at most. It stops trying at the first key or mouse
+  button pressed in the game's window.
 - *Answering.* The queue is asked at least once a second even when it says it is empty, and the
   system puts no "not responding" picture over the window. The input method editor is off.
-- *The end of the session* closes the window as the player does, and the answer to the system
-  waits up to 4 s for the program's exit-time functions.
+- *Signing out or shutting down Windows* [ends the game at once](closing.md#closed-in-a-campaign-level).
+  The window allows up to 4 s for the program's exit-time functions before answering Windows.
 - *Another program's hook* may hold the window's thread for good. No call of the game's waits for
   that thread longer than 2 s, so the game still comes to its end.
 
@@ -82,13 +84,11 @@ calls `port_window_answer()` at each of the game's draws. It takes the waiting e
 every 50 ms, draws nothing, and keeps the title up to date. With no window open it reads one
 flag and returns.
 
-With `HALO2_PORT_WINDOW_COUNTS` a line gives the longest stretch between two takings and the
-stretches of half a second or more. In play the longest here was about 0.4 s. On a first start
-on Linux, with the processor drawing and the game's programs still to be compiled, the host's
-graphics driver can hold a call for up to 17 s, until it has drawn what it was given. The
-graphics device waits for that itself first, and answers meanwhile. What is left is the making
-of one pipeline, which took up to 1.4 s. On Windows the window's own thread takes its messages
-meanwhile.
+When the game's thread takes the events, the [counts](scripts_and_counts.md#the-windows-own-cost)
+give the longest gap between checks for events and the number of gaps of half a second or more.
+The Vulkan code checks for events while it waits for drawing to finish. A single call to the
+driver, such as making a pipeline, can still hold up the game's thread. On Windows the window's
+own thread takes its messages meanwhile.
 
 ## Full screen and the display's size
 
@@ -97,13 +97,13 @@ library that is the library's own full-screen mode. Windows's own calls read the
 place from the first that gives one: the display the system names for the window, the desktop
 window's rectangle, the screen's width and height, the last reading that gave a size.
 
-After each frame's events the window is compared with the display, read again. When the two
-differ and the display has read the same for 250 ms, or at once when the system tells of a
-change of its settings, the window is put over the display again. So a new resolution is
-followed and a reading that is wrong for a moment is not. Under Wine such moments are common:
-while another program of the same prefix starts, the display reads no size for 30 to 150 ms. A
-window placed in that moment is cut to nothing; it asks for its size again, three times at
-most, once the display reads one.
+On Windows the window's thread checks the bounds of the display every 50 ms outside the
+system's move, resize and menu loops. Without that thread the checks follow the events.
+If the full-screen window no longer fits, it is fitted again once the bounds have held for
+250 ms, or at the next check after a display change message. Under Wine the display can
+report no size while another program starts in the same prefix. If the system cuts the
+window's size then, the window asks for its size again up to three times once the display
+reports a size.
 
 ## A player's first hour
 
@@ -116,7 +116,7 @@ What a desktop does to a player of keyboard and mouse, and what the window does 
 | a Wayland desktop holds the pointer only for a mouse that was there when it was taken | the first motion after a second without one takes the mouse again | `late-mouse` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
 | a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
-| a display goes away on a Wayland desktop, unplugged or by its own sleep: library 2.30.0 uses the display's record after giving it back, and the program crashed | what the library gives back from that event to the next frame is kept for a while, and a second giving back is left out | `display-gone` |
+| a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | from that event until the next check for events, the window delays freeing memory on that thread and ignores a second request to free the same block | `display-gone` |
 | after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
 
 Known and left: with the library's Wayland driver a mouse taken out and put in a second time is

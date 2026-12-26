@@ -1,13 +1,18 @@
 # Every key, in a real game
 
+`keys.py` checks the default keyboard and mouse controls against what the running game does.
+Use an existing build and your own game files. [The build and paths](trouble.md) are the same for both scripts.
+
     python3 port/longrun/keys.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
     python3 port/longrun/keys.py --image build/port/TAG/windows/image-ucrtbase.exe \
         --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
 
-The window's own tests show that a key moves the right part of a gamepad. This one shows that the game then
-does what [The controls](../../window/docs/controls.md) tells the player. No gamepad is there, but in `keys-own`: the
-window's scripted keyboard and mouse do everything, from the title on. One key after another is pressed, and the
-player's own records are read from the game's memory before, during and after it.
+The window's tests check the mapping from keys to gamepad buttons. This test checks the actions in
+[The controls](../../window/docs/controls.md) by reading the player's records before, during and after a
+press. The scripted keyboard and mouse play from the title onwards. Only `keys-own` on Linux adds a gamepad.
+
+`--list` names the cases. To repeat one, add `--only keys-switch`, for example. Each case reports how
+many presses it tried and how many were wrong.
 
 | Case | Where | Keys and what must come of them |
 | --- | --- | --- |
@@ -25,17 +30,15 @@ the physics library's body a push upwards and a spin, as a blast does, while the
 the game's own. The vehicle can come down on the player, who dies of it; the script then walks back to it from where the
 next body stands.
 
-For each press in play the script waits up to 40 s for the window to report it, then allows up to
-40 s for 75 game ticks (2.5 s), stopping the tick wait when paused. A failed check ends the script
-with status 1. The options and start are those of `trouble.py`.
+For a press in play the script waits up to 40 seconds for the window to report it, then up to 40 more
+for 75 game ticks (2.5 seconds of play). While paused it waits up to 12 seconds for the screen or the
+selected row to change. It records failed checks as it goes. A run with a failed check exits with status 1.
 
-Two of the game's own rules make a press that is a little too long do something else, on a slow machine
-sooner than on a fast one, so the script taps where they apply:
+Two of the game's rules make the length of a press matter.
 
-- E and R are one button to the game, and it counts that button as held from about a fifth of a second
-  on. R pressed longer than that beside a weapon takes the weapon, as E does. For the same reason the
-  script presses E only once the game's own search has found the weapon, or a seat, in reach. "Held" is
-  0.7 s of the game's own time, however long a slow machine takes for them.
+- E and R both press X. After about a fifth of a second a reload beside a weapon can become a pickup.
+  So the script taps R there. To take a weapon or a seat it waits until the game offers it, then holds
+  E for 21 game ticks (0.7 seconds of play), with a limit of 30 seconds on the PC's clock.
 - A direction held for a quarter of a second counts again in every menu. The lobby's two buttons stand in
   a ring, so there the second step leads back to the first, as if the press had been lost.
 

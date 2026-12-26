@@ -1,11 +1,13 @@
 # On Windows
 
-The rule for names, the program's start, and the layer that lets the port's host code be written once for both systems.
+How the Windows program starts, how it keeps the game's calls apart from Windows's, and how the same host code
+can run on Linux and Windows.
 
 ## On Windows: the runtime's own names
 
-41 of the calls the runtime gives the game, and 5 of `port/online/`'s, are exported by Windows's own libraries under
-the same names, and do something else there: they would open a real drive for `d:\`. How the port's own are bound:
+Windows's libraries export 41 of the runtime's calls and 5 of `port/online/`'s under the same names. Some do
+different things. For instance, Windows would look for `d:\` on a real drive. Three rules make sure the game
+gets the port's calls.
 
 1. **Link order.** The port's objects go on the link line as objects, before any import library. A linker takes an
    import library's member only for a name still undefined.
@@ -14,8 +16,9 @@ the same names, and do something else there: they would open a real drive for `d
    calls the game does not use, the wide forms for files, or `GetProcAddress`.
 3. **The platform headers never mark these calls `dllimport`.**
 
-`test.py --windows` makes import libraries from DLL export lists. It checks the link map for all 46 names and that an
-object which imports `Sleep` stops the link. Host code outside the runtime follows the same rule.
+From the repository's root run `python3 port/runtime/test.py --windows`. It makes import libraries from DLL export
+lists. Look for `46 of 46 namesakes defined by the port's objects`, `imported: none` and a line saying that an
+object importing `Sleep` stops the link. Host code outside the runtime follows the same rule.
 
 ## The program's start on Windows
 
@@ -24,9 +27,10 @@ Microsoft's C library, so a Windows build needs the C library DLL and the system
 libraries. In order it:
 
 1. sets the crash report, and keeps room on the main thread's stack for one after a stack overflow;
-2. gets the program its fixed places, with a new start where one is needed;
-3. asks for the 1 ms timer, also with the window hidden, and for no window when a drive is not ready;
-4. has the C library make the arguments and the environment, and handles the text window's events;
+2. asks for the 1 ms timer even with the window hidden, and for no window when a drive is not ready;
+3. has the C library make the arguments and the environment, handles the text window's events and checks for a player's start;
+4. if it is to run the game itself, reads the settings and reserves the [fixed addresses](memory.md#the-fixed-places),
+   starting a new process if necessary;
 5. runs the constructors, by their priorities, calls `main`, and `exit` with its result.
 
 - **The manifest** is in `start.c`'s own assembler lines, so no resource compiler is needed: UTF-8 for the plain calls,
@@ -38,8 +42,8 @@ libraries. In order it:
   `port/link/start.cpp` ends a run with it. Nothing may import the DLL's `exit`. One thread ends
   the program; another that calls `exit` waits, and the graphics backend ends before the exit-time functions.
 - **The link:** `port/probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first (with `start_msvcrt.c` or
-  `start_ucrtbase.c`, by the C library), then the C library's import library, then `kernel32`, `ntdll`, `winmm` and
-  `ws2_32`.
+  `start_ucrtbase.c`, by the C library), then the C library's import library, then the system libraries in
+  `WINDOWS_DECORATED_LIBRARIES` in `port/probe.py`.
 
 ### Started by a player
 
@@ -47,10 +51,12 @@ libraries. In order it:
 or through `play.cmd`, which says so in `HALO2_PORT_START_FILE`. Every tool here sets `HALO2_PORT_WINDOW` or gives the
 program no text window of its own, and starts the game itself.
 
-This process is not the game. It starts the program twice more, for the look at the player's copy, which prints its
-folder, and for the game with that folder, and waits in the text window. So an end that the game cannot report itself, a
-graphics driver's or Windows's, is still told in plain words. (That Windows did not let the program begin, or that it is
-of another build, only `play.cmd` can say.) The status is 0, or 1 when it has said what went wrong. It also
+The launcher stays in the text window. It starts a second process to find and check the player's copy and print
+the folder's name. If the check succeeds, it starts the game with that folder. If Windows or the graphics driver
+ends the game, the launcher can still read the log and say what happened.
+
+The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd` belongs to another build.
+`play.cmd` reports that last error and can also say when Windows did not let the launcher start. The launcher also
 
 - takes a copy that is dropped on the program (`play.cmd` hands on the whole line it was started with, since the command
   interpreter breaks a name with `&` in it), and chooses the window, the graphics card, the sound and, with a folder
@@ -76,8 +82,9 @@ header for each such header they include, and each includes `host_windows.h`. A 
   (`sysconf`);
 - prints to any stream (`snprintf` by C99's rule), the float forms of the maths calls, and the ones the 32-bit DLLs
   lack (`log2`, `exp2`, `lrint` and their like);
-- `dlopen`, `dlsym`, `dlclose` over the system's loader. A Windows library's calls are standard calls, so the
-  pointer's type must say `__stdcall`. There is no `dlerror`, no `openat`, no new process and no `mmap` (use
+- `dlopen`, `dlsym`, `dlclose` over the system's loader. The function pointer you give the result of `dlsym`
+  must use the library's calling convention, usually `__stdcall` for Windows system calls.
+  The host layer has no `dlerror`, no `openat`, no call to start a process and no `mmap` (use
   `host_memory.h`).
 
 ### What a Windows PC does and Wine does not show
@@ -100,5 +107,5 @@ Windows in the host layer's test:
 | a disk that fills up may take a part of a write, which under Wine the C library calls a failure, for an older call's reason | the part counts as written, and the next write fails for want of room |
 | the C library may end the program for an `fopen` mode it does not know | the mode is read here; an unknown one fails |
 
-It needs a 64-bit Windows, and version 1903 of Windows 10 or later for letters outside the code page. An older one has
-every call the port imports, but nobody has started the game there.
+The game needs [64-bit Windows](memory.md#the-fixed-places). For file names with letters outside the system's
+code page it needs Windows 10 version 1903 or later, which honours the manifest's request for UTF-8.

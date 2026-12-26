@@ -1,68 +1,75 @@
 # What was tried
 
-With whole games of up to 16 copies, Linux and Windows programs, in private
-networks on one machine.
+These tests check how System Link finds games, how closely the copies agree
+and what happens when datagrams arrive late or go missing. Up to 16 copies
+ran on private networks on one Linux machine. Windows programs ran under Wine.
 
 ## The networks people have at home
 
-`home_network_test.py` puts two copies on made-up networks of these kinds, with
-no setting but where the table says so. The client has to find the host's game
-with the game's own search, keep it on its list, and join it:
+[home_network_test.py](../home_network_test.py) puts two copies on the
+networks below. The host makes a game. A "yes" means the client found it
+with the game's own search, kept it on the list and joined it. No map loads.
+Where one PC names the other, the setting is
+[`PORT_ONLINE_BROADCAST`](playing_together.md).
 
 | The network | They meet |
 | --- | --- |
 | One card each; or each PC twice on one network, by cable and wireless | yes |
 | A virtual machine's card on both PCs, with the same address, and no router | yes |
-| A VPN that looks like any card and that the system sends everything through, on both, on the host or on the client | yes, past it |
-| One PC on two networks, whose way out is the network the other is not on | yes |
+| A VPN is the default route on both PCs or on either one. The VPN itself gives no way to the other PC | yes, over the shared local network |
+| One PC has two networks. Its default route goes through the one the other PC is off | yes |
 | One cable from PC to PC and no router, each card with an address of its own choice | yes |
 | Two homes that a VPN joins PC by PC, with no broadcast and datagrams of 1,280 bytes at most | no; yes once a setting of one names the other |
 | No broadcast reaches one of the two | yes |
 | No broadcast reaches either | no; yes once a setting of one names the other |
-| A firewall told no, on the client | no; yes once its setting names the host |
-| A firewall told no, on the host | no: its game is on nobody's list, which holds "Create New Game" alone |
+| The client's firewall lets in replies only | no, until the client's setting names the host |
+| The host's firewall lets in replies only | no. The client sees only "Create New Game" |
 | Two copies on one PC, also with a virtual card and a VPN | yes |
 
-All of it holds with either of the two a Windows program.
+The results were the same with the Windows program as host or as client.
 
 ## A full house
 
-`full_house_test.py` fills a session: 16 copies with a player each, eight with
-two, or four with four (split screen). Everybody runs, jumps, shoots and throws
-grenades, so players die and come back.
+[The full house test](../full_house_test.cpp) fills a session with 16 players.
+It uses 16 copies with one player each, eight with two or four with four.
+Everybody runs, jumps, shoots and throws grenades, so players die and come back.
 
-- **All copies agree.** In the middle a copy has each player 0.02 to 0.04 from
-  where the host has it, and 1.1 at most but for the tenth of a second in which
-  a player is set down at a new place. Every copy's results screen shows the
-  same. So it is with every kind of game and each of the menu's 39 ready-made
-  ones, on every map of the disc, by radio and headset, with players in
-  vehicles, with a Windows host, and in four homes on a VPN.
-- **What lies about** (vehicles, crates, weapons, a flag) does so within 0.4 on
-  every copy. The differences are the game's own: of a new round's crates one
-  that stands on another can come first and sink, and one in 160 dropped weapons
-  falls through the floor on every client.
-- **What it sends.** The host 49 KB a second in all with four copies, 385 KB
-  with 16 (at most 532, which is 4 Mbit); each client 5 KB.
+Distances here and below are in the game's own units. A player on foot covers
+up to 2.3 units a second.
+
+- **Players and scores.** The median distance between a player's position on
+  a client and on the host was 0.02 to 0.04 units. The most was 1.1, except
+  in the tenth of a second after a player was put in a new place. Every copy
+  showed the same results. The tests covered every kind of game, the menu's
+  39 presets, every map on the disc, radio, headsets, vehicles, a Windows
+  host and four homes joined by a VPN.
+- **Objects at rest.** Positions of vehicles, crates, weapons and a flag
+  agreed within 0.4 units. A crate can sink if it appears before the one
+  under it. Some dropped weapons fell through the floor on every client.
+- **Traffic.** The host sent 49 KB a second in all with four copies and
+  385 KB a second with 16. The peak was 532 KB a second. Each client sent
+  about 5 KB a second.
 - **Somebody leaves.** A member that leaves in the game can join it again, with
   no points, as on a console. When the host leaves, another copy leads within
   0.6 seconds, and the players left keep their places, points and flags.
-- **A slow PC.** The game runs two ticks a frame at most (0x146660), so a copy
-  that shows fewer than 15 frames a second falls behind the clock. A slow client
-  is slower itself, and the others notice nothing. With a host at 13 the others'
-  vehicles hop once a second on everybody's screen, since the clients' game runs
-  ahead of the host's; with a host at 5 a game of one minute takes three.
+- **A slow PC.** At normal speed the game needs 30 ticks a second and runs
+  at most two per ordinary frame (`game_time_compute_frame_ticks`). Below
+  15 frames a second it falls behind. A slow client affected only its own
+  players. With the host at 13 frames a second, other players' vehicles
+  hopped about once a second on every screen. With the host at 5 frames
+  a second, a minute of play took three minutes.
 
-The guests of a machine sign in at the lobby: START on another gamepad opens a
-list of the saved profiles nobody on that machine plays, and "Default", which
-serves any number of players (`profile_list_rebuild`, 0x24a190). Of players with
-the same name the later ones get other names.
+[How to join on another gamepad](playing_together.md). The lobby leaves out
+the new-profile row and saved profiles already in use (`profile_list_rebuild`).
+Built-in profiles never count as in use (`player_slot_profile_in_use`).
 
 ## A network that is not perfect
 
-`poor_network_test.py` puts a relay between the copies. Distances are in the
-game's own units, of which a player covers up to 2.3 a second:
+A relay between the copies delayed or dropped datagrams. The last column
+compares the position of a remote player on a client with the position on
+the host, in [game units](#a-full-house).
 
-| One way | Lost | Joins that held | Others' players from where the host has them (middle / 95 of 100 / most) |
+| Delay each way | Datagrams lost | Successful joins | Distance from the host's position (median / 95th percentile / maximum) |
 | --- | --- | --- | --- |
 | 0 ms | none | all | 0.03 / 0.07 / 0.08 |
 | 20 ms | 1 to 10 in 100 | all | 0.03 / 0.10 / 0.19 |
@@ -70,20 +77,22 @@ game's own units, of which a player covers up to 2.3 a second:
 | 150 ms | 3 in 100 | 12 of 13 | 0.25 / 0.38 / 0.61 |
 | 150 ms | 10 in 100 | 4 of 5 | 0.26 / 0.38 / 0.52 |
 
-- **A join is what a bad network spoils.** It takes several datagrams in turn
-  within [the game's own limits](system_link_game.md#the-games-own-limits). The player tries again.
-  Once in, nobody was thrown out. A machine that leaves can join again at once,
-  but when the leaver's last word is lost, the host's game may keep the old
-  connection for some seconds and give it to that machine's next join, which
-  then ends without an answer after 8 seconds.
+- **Joining was the hard part.** The game allows 8 seconds to open a channel
+  to the host and another 8 to join the session
+  ([the limits](../../../src/network_tuning_defaults.cpp)). Once in, nobody
+  was thrown out in these tests. If the host misses word that a player left,
+  it may still have the old connection when the player tries to rejoin.
+  If the join times out, wait a few seconds and try again.
 - **When a hit counts.** A client's shot goes to the host, which alone finds
-  what it hit. With 90 ms one way a hit counts 0.09 seconds later than near each
-  other, and who fired sees the shield fall 0.2 later, whatever the weapon, a
-  vehicle's gun too. The host's own player waits for nothing.
+  what it hit. With 90 ms of delay each way, the host counted the hit about
+  90 ms later than on a local network. The shooter saw the shield fall about
+  200 ms later. This held for vehicle guns too. The host's own player had
+  no network delay.
 - **Who aims with the mouse itself** ([`HALO2_PORT_WINDOW_MOUSE_AIM`](../../window/docs/mouse_aim.md)) gets no help with
   the aim from any copy, near or far. Shots that fly after their target do so for the mouse too.
-- **Nobody on foot jumps,** but others' vehicles hop when the delay is uneven.
-  The game puts a vehicle right at once when it is more than 0.2 off
-  (`simulation_object_move_at_once`, which draws the way smoothly for players
-  alone), and one that goes 6 a second is that much off when a datagram comes a
-  tick late. One's own hardly ever hops.
+- **Uneven delay makes other players' vehicles hop.** A client corrects a
+  remote vehicle's position at once when it is more than 0.2 units off
+  (`simulation_object_choose_correction`). At 6 units a second a vehicle
+  travels that far in one tick. The game smooths small corrections to other
+  players on foot (`simulation_object_move_at_once`). In these tests they
+  showed no sudden shifts. A player's own vehicle hardly ever hopped.

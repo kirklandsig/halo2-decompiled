@@ -1,25 +1,37 @@
 # A campaign, held against the game's own rules
 
-`campaign.py` starts `port/play/run.py`, whose level driver plays, and looks
-on between the run and the driver. It reads the game's record of its last
-save beside the game's time and writes a line to `progress.tsv` for each
-step that touches the progress, with the word `FAULT` where the game did not
-do what its code says:
+Use `campaign.py` to check that a campaign returns to the right place after a death, a restart or a save.
+It starts `port/play/run.py` and compares the game's clock with its last checkpoint while the driver plays.
+
+Run from the repository's root. `FOLDER` contains `maps`, `FILE` is your `default.xbe`, `OUT` is a fresh
+folder for the reports and `NAME` names the saves to keep under `build/play/saves/`. Put `campaign.py`'s
+own options before the first option for `run.py`.
 
     python3 port/longrun/campaign.py --leave 4600 --out OUT --script campaign --drive \
         --difficulty easy --seconds 5000 --xbe FILE --data FOLDER --keep-saves NAME
+
+Read `OUT/progress.tsv` for `FAULT` and the final `END` count. The script appends to this file.
+It compares samples, so a few ticks can pass before it sees a restored game. `BEGAN` marks a fresh
+start or a return on a different map.
 
 | line | the game's rule |
 | --- | --- |
 | `SAVED` | a checkpoint keeps the game time it is made at (`game_state_write_next_copy`) |
 | `SET BACK` | a death, and going back to the last save, come back to exactly that time on the same map (`main_perform_revert`, `game_state_restore_last_save`); so does the end of a level's opening scene, to the save made at its first tick |
 | `BEGUN AGAIN` | with no save yet in the level, it begins again |
-| `LEFT` | save and quit goes back to the last save first and keeps that (`game_state_save_to_profile`) |
+| `LEFT` | save and quit restores the last checkpoint and writes it to the profile. With no checkpoint yet it keeps the current place (`game_state_save_to_profile`) |
 | `WENT ON` | going on comes back to the time the profile has, on the same map, and makes a save of its own there (`game_state_load_from_profile`) |
 | `NEW LEVEL` | a new level has no save of the level before |
 
-`DIED` stands before a `SET BACK` that a death made: the player's unit is
-gone then. `--leave SECONDS` saves, leaves and closes the game
-from the menu. `OUT/kept.tsv` then says what the profile must hold; a second
-run on the same saves (`--saves-from NAME`) with `--kept` of that file holds it
-against what the game goes on with.
+`DIED` means the player's unit disappeared. It helps tell a death from a return the game script requested.
+
+At `--leave SECONDS` the driver asks to save and quit, then closes the game from the menu.
+`OUT/kept.tsv` records the expected map and tick. To check the saved game, use the same `NAME`,
+give the second run a fresh report folder and choose the `resume` script.
+
+    python3 port/longrun/campaign.py --kept OUT/kept.tsv --out OUT2 --script resume --drive \
+        --seconds 500 --xbe FILE --data FOLDER --saves-from NAME
+
+Look for `WENT ON` in `OUT2/progress.tsv`. If you see `BEGAN` instead, the run did not compare the
+resume tick. See [Runs from a kept save](../../play/docs/driver.md#runs-from-a-kept-save) to have the
+driver continue towards a particular goal.

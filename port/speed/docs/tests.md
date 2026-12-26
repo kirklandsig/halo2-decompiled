@@ -1,6 +1,22 @@
 # The tests of the drawing
 
-After a change to the drawing's files run `port/graphics/test.py` by default and with each of these in turn:
+After a change to the software drawing, run these from the repository's root.
+Neither suite needs the game's files.
+
+    python3 port/speed/test.py
+    python3 port/graphics/test.py
+
+The first should end with `0 fail`. The second should exit with status 0.
+Its report is `build/port/graphics/summary.txt`. Check which tests ran.
+A missing Vulkan device can leave some out.
+
+The graphics suite clears the caller's settings. To pass one through, use
+`--graphics` on the speed suite. For example,
+
+    python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check
+
+Repeat that command with each of the other settings below, one setting
+per run. The frame checksums must stay the same in every run.
 
     HALO2_PORT_PIXEL_WIDE=check      HALO2_PORT_RASTER_BAND=check
     HALO2_PORT_PIXEL_WIDE=halves     HALO2_PORT_RASTER_CULL=check
@@ -8,11 +24,12 @@ After a change to the drawing's files run `port/graphics/test.py` by default and
     HALO2_PORT_RASTER_COARSE=check   HALO2_PORT_PIXEL_KEPT=check
     HALO2_PORT_RASTER_JOIN=0
 
-**The host tests** are small C programs in `host/`. Each takes in whole the
-drawing's files whose inner parts it needs and links the others. It draws random
-things two ways on the same memory, compares every byte and counts how often the
-way it tests was really taken; `tests/drawing_*.py` ask for those counts too, as
-a test that never meets its case proves nothing.
+**The host tests** are small C programs in `port/speed/host/`. A test
+includes the drawing's `.c` files whose private functions it needs and
+links the others. Many draw the same random scene twice from the same
+starting bytes and compare the results. `port/speed/tests/drawing_*.py`
+also check how often the shortcut ran. A test that never takes the
+shortcut proves nothing.
 
 | Test | What it proves |
 | --- | --- |
@@ -42,16 +59,28 @@ finished until its test has caught several wrong forms of it.
 **The tools' own checks** are in `tests/` too: the sampler against a program
 whose work is known, and every table against made-up run files.
 
-Most of the host tests run in each of the three forms, whatever the processor
-has. Their bands' registers hold no numbers when a draw begins, so a part
-that is read and was never filled shows in the picture. The emulator does not
-keep the order in which one processor's stores and loads are seen by another,
-as a real one does, so `--arm` holds each test to one processor.
+Many tests ask for the default form, four pixels at once and eight by
+halves. [Which form runs](how_a_frame_is_drawn.md#a-triangle-in-a-band)
+depends on the processor. Tests that use `host/test_twice.h` fill the
+bands' registers with NaNs before each draw, so an unwritten value can
+show up in the picture.
 
-**In the whole game** the same checks are switched on for a run, which goes
-through draws no made-up test thinks of:
+    python3 port/speed/test.py --arm
+
+This builds the drawing tests for 64-bit ARM and runs them under
+`qemu-aarch64`. It needs clang, `ld.lld`, `taskset` and the ARM headers
+under `/usr/aarch64-linux-gnu/include`. Each emulated program runs on
+one host processor because the emulator can give threads on different
+processors a different order of memory accesses. The PC-only tests
+and the tools' checks are left out.
+
+**In the whole game** a scripted player reaches draws the host tests
+may miss. This run needs [your own game files](../../docs/playing.md#your-copy-of-the-game).
+Here `copy` is the folder containing `maps` and `default.xbe`.
 
     python3 port/speed/run.py --script campaign --seconds 620 --graphics software \
-        --name wide --env HALO2_PORT_PIXEL_WIDE=check
+        --data copy --name wide --env HALO2_PORT_PIXEL_WIDE=check
 
-The table then has the check's last counts; what differed has to be 0.
+In `build/speed/wide/table.md`, find **The drawing's checks**. The
+`raster wide check` should show bands drawn both ways, `0 different`
+and `0` under **Differences described**. A missing row gives no result.

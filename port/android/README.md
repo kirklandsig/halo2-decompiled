@@ -1,8 +1,7 @@
 # Android on 64-bit ARM
 
-**Halo 2 (native port)** as an app for Android 11 or later. It needs a compatible graphics driver and your own copy of
-the game: the package contains the program and no game data. The app and its automated checks are built and run on
-Linux.
+This page is for building and testing **Halo 2 (native port)** on Linux. The app runs on Android 11 or later
+on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK contains no game data.
 
 **To play**, see [the player's guide](docs/playing.md).
 
@@ -10,8 +9,9 @@ Linux.
 
 The game, a 32-bit program, is built as 64-bit ARM code whose addresses have 4 bytes
 ([how](../compat/not_x86/docs/arm64.md)), and linked with the port into one library, `libgame.so`. The app loads that
-library in a process of its own and steers it by [six calls](docs/app_calls.md): start, pause, resume, stop, status, the
-last lines. The library finds room below 4 GB for the game's memory by itself.
+library in a separate process. Six [calls](docs/app_calls.md) start, pause, resume and stop the game, read its
+status and fetch the last lines of its log. Android adds four more for the window, gamepads, rumble and films.
+The library finds room below 4 GB for the game's memory.
 
 Around it the app does what a phone needs: it copies the player's files, draws the touch controls over the picture,
 reads gamepads, hands over the surface that Vulkan draws on, pauses when the app goes to the background, and keeps a
@@ -19,7 +19,9 @@ report of the last run that a player can share.
 
 ## Build
 
-From the repository's root on Linux, with the paths of your SDK and JDK:
+On x86-64 Linux install [the PC build tools](../docs/building.md#the-tools), a JDK and the Android SDK with
+platform 35, Build Tools 35.0.1, Platform Tools and NDK 27.3.13750724. Choose an output folder outside the
+repository. From the repository's root, with the paths of your SDK and JDK:
 
     export ANDROID_HOME=/path/to/sdk JAVA_HOME=/path/to/jdk-21
     export NDK="$ANDROID_HOME/ndk/27.3.13750724" out="$HOME/halo2-android"
@@ -28,7 +30,10 @@ From the repository's root on Linux, with the paths of your SDK and JDK:
     python3 port/android/build_app.py "$out"                                   # halo2.apk
     "$ANDROID_HOME/platform-tools/adb" install -r "$out/halo2.apk"
 
-[Building the app](docs/building.md) has the prerequisites, the decoder for music and films, signing and debugging.
+`build_app.py` prints the path of the signed APK. The last command installs it on a connected phone.
+This build uses a test key in `$out/test.p12` and leaves out music and films. To include them, give
+`build_app.py` the [decoder folder](docs/building.md#music-and-films) with `--decoder FOLDER`.
+See [Building the app](docs/building.md) for signing and debugging.
 
 ## The files
 
@@ -42,31 +47,38 @@ From the repository's root on Linux, with the paths of your SDK and JDK:
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
 | `host/window.c`, `surface.c`, `screen.c`, `pads.c` | the port's window, picture and gamepads on Android |
-| `link.py` | the link against Android's C library, used by `link_arm.py` |
+| `link.py` | checks library dependencies against Android API 30 and writes the game's import table for `link_arm.py` |
 | `test.py`, `app/test/`, `host/*_test.c` | the checks |
 
 ## What is surprising here
 
-- **The game borrows memory from the Java runtime.** Android keeps a range below 4 GB for large Java objects, and on
-  many phones it covers the game's fixed addresses. So files and reports are handled in another process.
-- **Pause has to be waited for.** It ends at a frame's boundary, with the sound written and up to three seconds for a
-  save.
-- **The renderer asks for its own limits,** so one that the report calls missing need not stop it.
+- **The game can borrow unused pages from the Java heap.** On many phones the heap covers addresses the game
+  needs below 4 GB. The launcher copies files and shares reports in a separate process. The game's Java runtime
+  can still [allocate those pages later](../compat/not_x86/docs/app_library.md).
+- **Pause waits for the end of a frame.** The game finishes drawing, allows up to three seconds for saves and
+  waits for sound writes to finish. `Play.java` makes the call on a separate thread.
+- **A limit marked `MISSING` in the report need not stop the game.** The renderer checks the formats and
+  sizes it actually uses.
 
 ## Checks without a phone
 
-With `JAVA_HOME` exported, run the plain Java tests, the bridge against a
-stand-in game and the renderer checks against a simulated driver.
+With Python 3 and clang installed and `JAVA_HOME` exported, run the Java tests,
+the bridge against a stand-in game and the drawing checks against a simulated
+driver. Look for `PASS` lines.
 
     sh port/android/app/test/run.sh
 
-With `ANDROID_HOME` exported, the same suite tests pausing with controllers.
-When platform 35 includes `data/api-versions.xml`, it also asks the Java
+With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed,
+the same suite tests pausing with controllers. When platform 35 includes
+`data/api-versions.xml`, it also uses Build Tools 35.0.1 and asks the Java
 compiler to resolve the app's methods and constants. It checks them against
 the manifest minimum and direct SDK version guards, including constants
 that disappear from compiled code.
 
-After the Android build, make the Linux comparisons with the same PC link.
+After the Android build, keep `NDK` set and use the same PC build in `build/port/link`.
+The comparisons need `qemu-aarch64` and the AArch64 Linux cross libraries
+under `/usr/aarch64-linux-gnu`. Run these commands in order. The last test
+uses the pictures saved by `family_test.py`.
 
     arm=port/compat/not_x86
     python3 "$arm/link_arm.py" --arm64 --pc link
@@ -74,13 +86,17 @@ After the Android build, make the Linux comparisons with the same PC link.
     python3 "$arm/family_test.py" --app
     python3 port/android/test.py "$NDK"
 
-The last command runs the device stand-ins under AArch64 Linux and
-links a static test with Bionic, the real embedded game, its generated
-import table and the outer loader. It starts on an empty drive under
-`qemu-aarch64` with 4 KB and 16 KB pages, compares both disc pictures
-byte for byte with the Linux library, then tests a restart with only the
-folders. Logs and pictures are in `build/port/arm64-android/tests`.
-Use `--devices` to run the stand-ins alone. The surface test compares
+The last command runs the device stand-ins under AArch64 Linux and checks
+the ten exports of `libgame.so`. It links a static test with Android's C
+library (Bionic), the game, its import table and the loader. Under
+`qemu-aarch64` it starts with an empty drive and tests a restart with only
+the game and save folders set. For each page size, 4 KB and 16 KB, it
+compares the disc error picture byte for byte with the Linux library's.
+Look for `PASS same BMP sha256` twice. Logs and pictures are in
+`build/port/arm64-android/tests`.
+
+Add `--devices` to the last command to skip the export and Bionic checks.
+The surface test compares
 the swapchain with the CPU filters. It needs `vulkaninfo`, llvmpipe's
 headless surface and the 64-bit host development package (`libvulkan-dev`
 on Debian and Ubuntu). It uses Khronos validation when available and

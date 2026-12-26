@@ -1,6 +1,7 @@
 # What the game's menus do
 
-What the scripts rest on, as the source says it and the runs showed it on both programs.
+Use these screen ids and menu rules to [write a path](writing_a_path.md) or read a run's table.
+For the campaign screens and saves, see [How a game ends](measuring.md#how-a-game-ends).
 
 ## The screens and their ids
 
@@ -28,8 +29,9 @@ What the scripts rest on, as the source says it and the runs showed it on both p
   offered name. Its editing screen (0xb2) opens six categories (0xdd), each a list of settings, each
   setting a list of values (0xdf). A lobby's game options (0xde) are a shorter list for the
   session's own variant.
-- The types list's order is the engines 2, 4, 3, 7, 1, 9, 8. The numbers are the settings' own
-  places in the game's table:
+- The game types appear in engine order 2, 4, 3, 7, 1, 9, 8. In each cell below the number
+  before the colon is the page's category id. The numbers after it are setting ids in menu
+  order (`src/game_variant_fields.cpp`).
 
 | Engine | Its own page | Third page | Fourth page | The lobby's options |
 | --- | --- | --- | --- | --- |
@@ -41,23 +43,26 @@ What the scripts rest on, as the source says it and the runs showed it on both p
 | 9 | 0x8: 0x0 0x9 0xa 0xb 0xc | 0x27: 0x16 0x18 0x19 0x1a 0x6f | 0x15: 0x3b 0x43 0x3c 0x5c 0x3d 0x3f 0x61 0x40 0x41 0x6d 0x6e 0x42 | 0x1e: 0x0 0xa 0x3f 0x43 0x5c 0x61 0x42 0x54 0x55 0x6f 0x4e |
 | 8 | 0x7: 0x0 0x8 0xa 0xb 0xc | 0x26: 0x16 0x18 0x19 0x1a 0x6f | 0x14: 0x4a 0x62 0x63 | 0x1d: 0x0 0x8 0x4a 0x62 0x63 0x6f 0x59 0x5e 0x53 0x15 0x58 |
 
-- Every type shares three pages: 0x9 (0x5a 0x10 to 0x15 0x68 0x69), 0xb (vehicles: 0x4b to 0x4f 0x51
-  0x52) and 0xc (weapons and equipment: 0x59 0x5e 0x58 0x53 0x57 0x56 0x54 0x55). That is 92
+- The three pages left out of the table are the same for every type. The second is the player
+  page 0x9 (0x5a 0x10 to 0x15 0x68 0x69), the fifth is vehicles 0xb (0x4b to 0x4f 0x51 0x52)
+  and the sixth is weapons and equipment 0xc (0x59 0x5e 0x58 0x53 0x57 0x56 0x54 0x55). That is 92
   settings; ten more in the table are on no page. One of them is 0xd, a team game's "no team"
   choice, so no menu can turn that on.
-- A variant saved without a name of its own gets the default one, the same for every type. The game
-  remembers the last variant by its name and takes the first that has it, so with several of them
-  the types list opens on the first one's type. The one that is picked is the one that plays.
+- The game offers the first free name from `Halo0001` to `Halo4096` for that save type
+  (`src/saved_game_file_names.cpp`). Variants of different types can have the same name.
+  The game remembers the last variant by name. If several match, the types list opens on the
+  first match's type. The variant you pick is the one that plays.
 
 ## More than one player
 
 - A on the split screen sign-in (0x1e) opens that gamepad's own profile choice. In a lobby the A of
   a gamepad not signed in opens it too, without a new-profile entry. The list leaves out the
   profiles others play with and opens on the one the gamepad used last. The built-in profile is
-  never left out: any number of guests can play.
-- B in a lobby signs that player out while more than one is signed in; the last one's B leaves the
-  lobby. A player who quits a game leaves the others in it, the first player too, and can sign in
-  again in the lobby.
+  always available. Up to four local players can share it.
+- B in a lobby signs out one player while another is signed in on the same machine. For the
+  last local player, B can leave the lobby, ask for confirmation or
+  [hand on the lead](#the-host-the-leader-and-who-takes-over). A player who quits a game
+  can sign in again in the lobby.
 - A gamepad that comes out opens a dialog for its port (0x1c to 0x1f), in the menus, in a lobby and in
   the game, over that player's own pause screen too. A cannot close it while the gamepad of a
   signed-in player is out (`controller_reconnect_dialog_accepted`); with two out it names the last of
@@ -66,19 +71,19 @@ What the scripts rest on, as the source says it and the runs showed it on both p
 
 ## A game
 
-- **The start** is a countdown of 10 s, the map copies, and the level's load. A system link level
-  opens behind the joining screen (0xe7).
+- **The start** includes a countdown, the map copies and the level's load. The countdown
+  starts at 10 s. The leader can shorten it a second at a time down to 3 s. A system link
+  level opens behind the joining screen (0xe7).
 - **The pause screen** (0xc3) opens in the window of the player who pressed start. Its list: quit,
   the player's settings (0xc4, or 0xc8 on split screen), the handicap (0x2d, 0 to 3), change teams
-  (0xc6; only when the variant has teams that players may change), squad privacy (a host on system
-  link), end game (the leader only). It wraps, so end game is one up from quit. Both dialogs open on
-  their second choice.
+  (0xc6, see [Teams](#teams)), squad privacy (the leader on system link), end game (the
+  leader only). The list wraps, so the leader can move up once from quit to end game.
+  The quit and end game dialogs open on their second choice.
 - **Quit** asks with dialog 0xb0 in a session of one player, 0xa1 on the copy that leads, 0x37 on
   every other. On a copy with two players it takes out only the one who asked.
-- **A game ends by itself** when too few are left: with teams, when fewer than two teams have a
-  player, once two have had one; without teams, when fewer than two players are left. The finish
-  countdown is 7 s of the game's own ticks, which is 15 to 20 s at 6 to 12 frames a second. A game
-  whose players were all on one team throughout is not ended by a leave.
+- **A game ends by itself** if it had at least two sides and now has fewer than two.
+  Count teams with players in a team game and players otherwise. A game played on one side
+  throughout can go on. The finish countdown takes 7 seconds on the game's clock.
 - **The statistics** (0x10): the leader's B takes every copy still in the session back to the lobby;
   another copy's B asks (0x98) whether to leave. In the lobby, white opens the last game's
   statistics again (0xb9).
@@ -88,12 +93,12 @@ What the scripts rest on, as the source says it and the runs showed it on both p
 ## Teams
 
 Engines 1 and 9 always have teams, engine 7 never, the others as the variant says
-(`game_variant_validate_or_reset`). Change teams is in the pause list only when the variant has teams
-and lets players change them (setting 0x16). The handicap page opens on the player's own value.
+(`game_variant_validate_or_reset`). Change teams needs setting 0x16 and either teams or the
+"no team" choice (0xd). See `mp_pause_game_can_change_teams`.
 
-Every player starts on team 0, from however many copies, until it picks another: the game balances
-teams in matchmaking only, which needs the online service. The host keeps the team a player asks for
-when the variant has teams, and gives each player its own when it has none.
+Players start on team 0 unless they choose another. The game balances teams only in online
+matchmaking. The host keeps a request for no team. For other requests it keeps the requested
+team in a team game and uses the player's own index otherwise.
 
 ## The host, the leader, and who takes over
 
@@ -108,17 +113,18 @@ take everybody back to the lobby and hand the lead on. At first they are the sam
   over.
 - **A leader that does not host** starts and ends the game, and has dialog 0xa1; the host then has
   0x37 and no end game.
-- **The leader quits a game:** the lead goes to the session's first machine. **The host quits:**
-  another machine takes the session over within 3 s, and the lead stays where it was. The host picks
-  the machine that reaches the most others, then the one with fewer players, then the better
-  connection. The game goes on: at its own tick on the new host, and again from tick 0 on the other
-  guest. The joining screen shows for 1 to 3 s and closes a guest's open pause screen.
-- **One guest alone:** when the host quits, its player is the last one, and the game ends by itself.
+- **The leader leaves.** When the last player on the leader's machine quits, the first
+  remaining machine in the session gets the lead.
+- **The host leaves.** The host chooses a machine that reaches the most others. Ties go first
+  by fewer players, then by the connection's bandwidth and latency. The leader keeps the lead
+  if still in the session. The joining screen can close a guest's open pause screen.
+- **One guest machine left.** Its players can keep playing if enough sides remain. See
+  [when a game ends](#a-game).
 - **A machine that vanishes** (its program ended) is missed after about 22 s, in the lobby, in a game
   and at the results alike. If it hosted, another takes the session over, which is settled some 20 s
   later, and the lobby, the results or the game goes on there. The round's clock stands still while
-  nobody hosts, so that round lasts longer than its limit (10 and 23 s in two runs).
-- **With two or more others left**, each of them asks to be the host, and the others follow the one
-  that reaches the most machines; of those that reach as many, the one with the better line, and then
-  the one that joined first (`network_session_handle_election`).
+  nobody hosts, so the round can take longer than its limit in real seconds.
+- **With two or more machines left after the host vanishes**, each asks to be the host.
+  The one that reaches the most machines wins. Ties go to the higher estimated bandwidth,
+  then the lower member index (`network_session_handle_election`).
 - **The first host can come back** as a guest: it finds the new host's lobby in its games list.

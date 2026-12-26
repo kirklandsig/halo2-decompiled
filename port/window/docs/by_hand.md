@@ -1,26 +1,37 @@
 # Ten minutes at a real PC
 
-What no test here can show: a real Windows PC, a real display, a graphics card. Make the folder
-with `demo.py --windows-folder DIR`, copy it to the PC, start `check-pc.exe` once and then
-`halo2-port.exe`. Where something else happens than the table says, write down the number and what came
-instead, and make `report.txt` with `make-report.cmd`.
+Use this list to check the window, picture and controls on a Windows PC with a graphics card.
+
+Unpack the whole Windows ZIP, or [build the Windows folder](../../README.md#on-windows-from-the-source)
+on Linux and copy it to the PC. Run `check-pc.exe` once and read `pc-check.txt`.
+Have [your copy of the game](../../docs/playing.md#your-copy-of-the-game) ready.
+Use the default keys and window settings. Alt+Tab frees the pointer when you need the title bar.
+
+If a check fails, write down its number and what happened. Run `make-report.cmd` to make `report.txt`.
 
 | | Press | What should happen |
 | --- | --- | --- |
-| 1 | A double click on `halo2-port.exe` | The text window names the graphics card that draws. Then the game's picture is there: right colours, no stripes, sharp, as large as the display allows, the title bar in reach |
-| 2 | Escape at the title, then the arrow keys and Enter to the main menu and into the campaign (space skips the opening scene) | One press is one step, and its sound comes with it. No window for entering text opens |
+| 1 | Double-click `halo2-port.exe`. If asked, choose the disc image or `default.xbe` | The text window names the graphics card. The picture is sharp, with the right colours and no stripes. The window fits the display and the title bar is in reach |
+| 2 | Escape at the title. [Choose or make a profile](../../docs/playing.md#the-first-start). Use the arrow keys and Enter to start a solo campaign. Space skips the opening scene | Each tap moves one step and its sound comes with it. No Windows text entry window opens |
 | 3 | In the level: turn steadily with the mouse; tap W shortly; hold W and left Shift | The view turns evenly, with no line across the picture. The tap is a step, Shift makes it a walk. The pointer never leaves the window |
 | 4 | F11, then Alt+Enter, then F11 twice | Full screen at the display's own resolution, and back to the same size and place each time. Enter does nothing in the game |
-| 5 | Hold the title bar with the mouse for ten seconds, W held as you begin | Picture and sound go on meanwhile. Afterwards no key is held |
-| 6 | Shift five times; control with Escape; Alt alone; F10 | No question of Windows's; control with Escape opens the start menu and the game pauses behind it; the picture does not freeze |
+| 5 | Hold the title bar with the mouse for ten seconds. Have W down as you begin and release it during the hold | Picture and sound go on. Afterwards the player has stopped moving |
+| 6 | With the game in front, press Shift five times, then Ctrl+Escape. Return to the game and resume play. Try Alt alone, then F10 | With Sticky Keys off, Windows does not ask to turn it on. Ctrl+Escape opens the Start menu and the game pauses behind it. Alt and F10 leave the picture moving |
 | 7 | Alt+Tab to another program, then click back into the game | The pointer is free there and the sound goes on. The click fires nothing, and the mouse turns the view again |
 | 8 | Minimise the window for half a minute, bring it back | The sound went on, and the picture is whole at once |
 | 9 | Put the PC to sleep in the level, wake it | The level goes on where it was, at its own pace, with picture, sound and mouse |
 | 10 | With two displays: drag the window to the other one, F11 there, pull that display's cable, F11 | The size to the eye stays and the picture is sharp. The window comes back on the display that is left, in reach |
-| 11 | Close the window by its cross in the level; start again and take the campaign's first row | The title says that it saves; the window is gone after some seconds, and so is the game in the task manager. The campaign goes on at the last checkpoint |
-| 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows does not say that a program does not answer. The question about sticky keys comes, as before the game |
+| 11 | After a checkpoint, click the game window's cross once. Wait for the game to end. Start again with the same profile and choose the saved campaign | The title says that it saves. After some seconds the window and the game in Task Manager are gone. The campaign resumes at the last checkpoint |
+| 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows reports no unresponsive program. The Sticky Keys shortcut works as it did before the game |
 
-On a Linux desktop the same table holds for `demo.py` with the log on the terminal; 6 and 12 are Windows's alone. For a
-slow or uneven picture, run it once more with `HALO2_PORT_WINDOW_COUNTS=100` set and keep the lines: they give the
-frames a second and the longest stretch without an answer. Gamepads, headsets, networks and longer sessions are in [What
+On Linux [start with `demo.py`](../README.md) and read the log on the terminal.
+Skip 6 and 12. On X11 a line across the picture in 3 can depend on
+[the wait for the display's refresh](picture.md#waiting-for-the-displays-refresh).
+
+For a slow or uneven picture keep the [window's counts](scripts_and_counts.md#the-windows-own-cost).
+The Windows player's program asks for them every 100 frames by default.
+If they are missing, set `HALO2_PORT_WINDOW_COUNTS=100` in the environment and run again.
+Keep the frame rate and the longest gap between readings of the window's events.
+
+Gamepads, headsets, networks and longer sessions are in [What
 a person looks at](../../docs/windows_by_hand.md#what-a-person-looks-at).

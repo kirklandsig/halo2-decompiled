@@ -11,8 +11,10 @@ game sends to the speakers. The voice engine in `port/online` feeds it:
 | `sound_voice_held(talker)` | how many samples have not been played |
 | `sound_voice_left(talker)` | in how many milliseconds the talk runs dry; 0 when it just did in the middle of a word, -1 with no talk there. An engine that holds later pieces back for a missing one should give that one up when this gets low |
 
-Talkers 0 to 15 are the game's, 16 to 19 its voice mail. Each is mixed like any voice
-of the game's.
+Talkers 0 to 15 are players. They start disabled and ignore samples until
+`sound_voice_enable` turns them on. Talkers 16 to 19 are voice mail, one per
+controller port. They start enabled. Each talker is mixed like a mono game
+sound through [its bins](mixing.md#levels-and-the-way-to-the-speakers).
 
 **Keeping a talk whole.** The game sends speech 12 times a second, several pieces of
 20 ms at a time, and it comes later than that when the network or one of the two
@@ -20,18 +22,21 @@ programs was held up. So each talker has a queue:
 
 - A talk starts with 120 ms in hand, or when its first sample has waited that long.
   The first send of a talk holds only 60 ms, and the next comes 83 ms after it.
-- When the queue runs dry in the middle of a word, the word fades over 10 ms. It goes
-  on as soon as 60 ms are there, and comes up over 5 ms. The next talk (what comes
-  more than half a second later) waits 20 ms longer, up to 400 ms. After each talk
-  without a break, and each six seconds of one, the wait is 20 ms shorter again.
-- Sound that came late would stay late for as long as the talker makes no long pause.
-  So the least that was in hand in six seconds is looked at. What that is over 80 ms
-  (one send of the game's, so that a lost one is covered), and over what the breaks
-  have added to the wait, was not needed: as much is left out of the pauses that
-  follow, 20 ms at a time. Past 600 ms every fifth piece goes, whatever it holds.
+- If the queue runs dry in the middle of a word, the sound fades over 10 ms.
+  If more speech arrives within half a second, playback resumes when the queue
+  holds 60 ms or the first new sample has waited 60 ms. It fades in over 5 ms.
+- Each such break adds 20 ms to the next talk's starting wait, up to 400 ms.
+  A quiet end takes 20 ms off, down to 120 ms. Each six seconds of live
+  speech also takes 20 ms off.
+- To catch up after a delay, the mixer checks the least sound it had queued
+  during the last six seconds. It keeps 80 ms plus the extra wait for past
+  breaks. It cuts the excess from later pauses, 20 ms at a time. With more
+  than 600 ms queued it can even cut 20 ms of speech, then plays at least
+  80 ms before cutting speech again.
 - A queue holds a second at most; then the oldest samples give way.
 
-Voice mail comes from this PC, so nothing of it is ever left out.
+Voice mail comes from this PC. The mixer skips the cuts used to catch up,
+but the one-second queue limit still applies.
 
 The numbers were tried on talks of 57 s with hardly a pause, sent as the game sends
 them over made-up networks:
@@ -43,18 +48,13 @@ them over made-up networks:
 | up to 200 ms late | 3.3 | 0.15 s |
 | good, but nothing comes for 0.7 s once | that one | 0.18 s |
 
-**Where the line is.** `port/online` has everything from the microphone to these
-five calls: the headset, the voice mask, the packing for the network, the order in
-which the pieces come, and who may be heard. This folder has everything from the
-calls on: the queue, the way to the speakers by the bins, and the mix. So a
-voice that is wrong before the calls is `port/online`'s, one that is wrong after
-them is this folder's.
+**Where to look for a fault.** For the microphone, headset, voice mask,
+network packets, missing pieces or who may be heard, see
+[the voice engine](../../online/docs/how_it_works.md#voice). For the samples
+already handed to `sound_voice_feed`, look here at the queue, the bins and
+the mix.
 
 From one player's microphone to the other's mix a voice takes about 0.15 s, on one PC.
-On the team's radio the game gives the voice the front pair and the centre at full
-level, near and far, for 10 s at most.
-
-The engine holds the pieces after a lost one back for 0.2 s, but gives the lost one up
-when `sound_voice_left` says that the talk is about to run dry. That takes most of the
-silence out of a talk with losses: 0.05 to 0.1 s in place of 0.2 to 0.35 s in each
-minute, with 1 to 5 pieces in 100 lost.
+The team's radio has a default limit of 10 s per transmission. When the game
+routes it to the speakers, it uses [the same levels](mixing.md#placed-sounds)
+at any distance.

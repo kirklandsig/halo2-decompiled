@@ -1,10 +1,22 @@
 # The campaign, level by level
 
-Levels go by their order, and by the number of their trigger volumes, which is
-how the driver tells them apart. Scripts, devices, globals and volumes go by
-their numbers in the level. Places are in the frame the driver's log uses.
-What the level's scripts wait for was read from the scripts themselves
-(`link.py`'s `--script-body all`).
+Use this page to follow a goal in `drive.log` or change the way the driver
+gets there. The driver tells levels apart by their counts of trigger volumes.
+A volume is a box in which a level's script looks for a player. A global is
+a value the scripts share. A device can be a door, lift or control. A structure
+is a part of the level the game loads together.
+
+Scripts, devices, globals and volumes are numbered within each level. The table
+gives the number added to a volume to make a goal. Goal 4013 is volume 13 of
+the seventh level. For `resume=4013` read `--drive-opt resume=4013` and see
+[Runs from a kept save](driver.md#runs-from-a-kept-save).
+
+For places see [the driver's log](driver.md). Heights given here for the sixth
+and seventh levels are world heights, 1.57 above those in the log.
+
+To read the level's own scripts, add `--link-arg=--script-body=all` to a driven
+run and look in `build/play/NAME/script-bodies.txt`. With `link.py` directly,
+give both `--sample SECONDS` and `--script-body all`.
 
 | Level | Volumes | Goals in `driver/levels/` | Begin it with |
 | --- | --- | --- | --- |
@@ -19,9 +31,10 @@ What the level's scripts wait for was read from the scripts themselves
 
 ## The first and the second level
 
-The first level is one scene, 5,732 ticks long, which the driver skips with the
-A button. The second begins by itself and teaches the player. Its start-up
-thread, script 76, goes through these tests:
+`campaign.txt` makes its last press at the choice of difficulty. Use
+`--script tutorial --drive` to play on. The driver normally skips the first
+level's scene with A. The second begins by itself. Its first script (76)
+takes the player through these tests:
 
 1. **Four look tests** (scripts 61 and 62): up, down, up, down. A push has to
    begin after its test began and end before the next one does, 12 to 29 ticks
@@ -36,14 +49,19 @@ thread, script 76, goes through these tests:
 4. **The lift** (volume 0) and, on the level above, **volume 3**. A car then
    takes the unit to the level's end.
 
-Box, lift and volume 3 are the driver's parts, since a script timed in ticks
-ends its legs a few tenths off, and volume 5 leaves no room for that.
+The driver answers the look tests. `tutorial.txt` also hands it the walks
+into volumes 5, 0 and 3. A walk timed in ticks can end a few tenths off,
+enough to miss volume 5.
+
+The next `level5 mark` in `tutorial.txt` begins play in the **third** level.
+The runtime has counted the menus, the first and second levels, the third
+level's opening scene and the start of play after that scene.
 
 ## The third level
 
 | Goal | What it waits for, and what is known of the way |
 | --- | --- |
-| 27, 28, 12 | the first rooms. The unit stands in 28 while a device comes down, then on a ramp in 12 until the first waves are over (global 19), 3,000 ticks at most |
+| 27, 28, 12 | the first rooms. The goal `"device"` between 28 and 12 waits in 28 for a device to come down. On the ramp in 12 the driver waits for global 21, then until global 19 is set, global 37 is clear or 3,000 more ticks pass |
 | 13, 7, 8, 9, 10 | rooms and a stair with an open west side. 9 and 10 belong to script 338 |
 | 0, 15 | the structure switch 0 to 2. Script 341 begins in 15, inside 0's box and a little smaller, not at the switch |
 | 45, 16 | script 341's waves, behind device 418, a door above the floor; then the game saves |
@@ -51,7 +69,7 @@ ends its legs a few tenths off, and volume 5 leaves no room for that.
 | 2 | the switch 2 to 0, down a ramp through device 416, which shuts behind the unit |
 | 43, 42 | two squads that cannot die until device 445 or 446 is 0.3 open: walked past, not fought |
 | 17 | a floor up a stair; its doorway is held against the eleven or twelve that come. Two rows of weapon racks stand there (`ARMS_17`) |
-| 41, 40, 39 | 39 is on a platform 1.5 up: a jump to a stair's landing, from x 31.9 and with the view within 5 degrees. Three quarters of the misses began the run-up too far back |
+| 41, 40, 39 | 39 is on a platform 1.5 up. For the jump to the stair's landing, `WAYS[39]` gives the run-up at (31.9, -58.5) and the jump toward (31.9, -60.4) |
 | 18, 24, 19, 20, 32, 34 | the lower floor to a lock (devices 440 and 439) |
 | 35 | outside, over an edge at half a stick onto a ledge 1.5 wide with nothing beside it, by the door's middle |
 | 4 | the switch 0 to 3, reached at a run |
@@ -62,17 +80,18 @@ ends its legs a few tenths off, and volume 5 leaves no room for that.
 
 ## The fourth level
 
-- **The yard.** The level begins with waves in a yard before a gate, without a place to
-  go to. The driver stands in the yard's middle and goes to those that do not come
-  (`HUNTS` has the ways up to them). Four weapons are kept there (`ARMS_YARD`).
+- **The yard.** The driver stands at `YARD`, inside both 79 and 67. Script 377
+  looks for the player in 67. `HUNTS` gives routes to enemies that stay back.
+  `ARMS_YARD` gives one route to weapons on the floor and two up the west ramp.
 - **The gate** opens once the waves are over and the player has it in view, within 30
   degrees of cutscene flag 3. Two strong enemies come out of it whom bullets do next to
   nothing to; no script waits for them, and the unit runs past.
 - **On foot** to volume 43, section by section; each has a script that waits in one of
   its volumes and sets a global (`TOLD`).
-- **By vehicle** from there to the end, some 1,660 of road (`ROAD`). The level's own
-  script ends it in volume 65 and asks for nothing on the way. The road's bad places are
-  known: containers before volume 50, a machine at 52, crates at 57, 58 and past 98,
+- **By vehicle** from volume 43 to the end (`ROAD`). At 84 script 180 wakes
+  the last section's script (178), which waits for 63, 69, 62 and 64 in turn.
+  Script 412 ends the level at 65. Watch for containers before volume 50,
+  a machine at 52, crates at 57, 58 and past 98,
   lips in the floor (`SLOW`), and a big vehicle at the last tunnel's end, where the unit
   gets out and walks round it (`LAST_GAP`).
 
@@ -86,18 +105,17 @@ ends its legs a few tenths off, and volume 5 leaves no room for that.
 - **The hall before volume 29** is run, and the unit then waits in a niche out of sight
   for global 26 (`SHELTER`), 9,000 ticks at most. There is no way back through it. The
   doors on the deck open on global 33.
-- **The bridge** to the end is open on one side; its way has a place every 3.5.
-- **The end is on board of something that walks**: script object 102, 25 across. Volumes
-  84, 85, 86 and 116 hang on it. The unit waits out of its sight until it has come to
-  its last place (global 18), jumps from the rim of the ledge onto its deck (y 637.0;
-  from farther back it falls short), beats the six on board from the slope's middle and
-  the front stand (`level5_platform.py`), and goes down into 85. Global 3 then ends the
-  level. A bursting weapon or a grenade used on board kills the one who uses it. Once
-  85's wait has passed, script 263 places a second crew of five on the lower floor, and
-  the game makes no checkpoint between the two: a life lost there is the whole platform
-  again.
-- **Two empty vehicles** (type 6771) stand on the shore before volume 90, at (226.6,
-  174.0) and (214.2, 175.3). The driver does not use them.
+- **The bridge** is open on one side. After volume 66 the unit goes back to
+  `PASSAGE` and waits for global 18. The walking platform has then stopped.
+- **The jump onto the platform** starts at `LEDGE` (1077.3, 637.4, -7.17).
+  `at_rim` brings the unit within 0.35 of the rim before the jump. From farther
+  back it falls short.
+- **The platform** is script object 102. Volumes 84, 85, 86 and 116 move with it.
+  The unit fights the upper crew, goes down into 85, then returns to the front.
+  Script 263 places a second crew below. `call_up` in `level5_platform.py`
+  draws them up with a shot or a grenade down the slope. The driver avoids
+  firing a bursting weapon on deck. There is no checkpoint between crews.
+  Global 3 marks the end of the fight.
 
 ## The sixth level
 
@@ -126,9 +144,10 @@ the other side here, so other teams are its friends (`FRIENDS`).
 The same tower, from the landing's door in.
 
 - **A corridor** to volume 13 with two walls across it, each open at one end.
-- **The first room** (volume 14): its far door (370) stays shut until a group of thirty
-  is beaten, or for 8,000 ticks (script 171). Weapons with a whole charge lie there; the
-  unit has a blade and one gun.
+- **The first room** (volume 14). The driver goes on when script 171 ends,
+  script 168 is running or the far door (370) is at least half open
+  (`in_first_room`). Weapons with a whole charge lie there. The unit has
+  a blade and one gun.
 - **The passage** to the shaft: of its three aisles the middle one is half shut. A
   gangway 1.9 wide goes on from it over the shaft to the lift: a fight's steps stay in
   its middle, and no weapon is fetched there or beyond it.
@@ -194,107 +213,118 @@ The same tower, from the landing's door in.
   flies low along a line (`FLIGHT`) to the hall of the building the sixth level ends in
   (`fly7`, to volume 54), at full speed: flown slowly the vehicle climbs, and comes to
   rest on a beam. A scene takes the unit out there.
-- **Up through that building** (volumes 57 to 83, `UP`), the sixth level's way turned
-  round, to the room of the last fight (`boss7`), which ends the level. The more come
-  the longer a fight lasts, so the unit runs through. Only at the foot of the ramp
-  before volume 67 does it wait, behind a corner that no shot reaches, until three have
-  gone up it (`RAMP_LEE`).
+- **Up through that building** from volume 57 to 83 (`UP`), along the sixth
+  level's way in reverse, to the last fight (`boss7`). More enemies come as
+  a fight goes on, so the unit runs through. Before 67 it waits behind the
+  corner at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave
+  if neither squad 109 nor 110 is in sight and the shield has recovered.
 - **The last room**: three as strong as the unit's own kind, and only squad 135 counts
   (`ONLY`). The others have their shields back a moment after the fire has gone over to
   another.
 
 ## The eighth to the fifteenth level
 
-These have no ways written down. `levels/later.py` has only what each level's scripts
-wait for, in their order, and plans the way from one to the next while the
-game runs:
+`driver/levels/later.py` gives the goals in order and the special steps each
+level needs. `planner/floors.py` finds routes between them during play.
 
-- **A goal that is a number** is a trigger volume. It counts as passed once
-  the unit has stood in it for 45 ticks, more than the 30 between two looks of
-  a script.
-- **A goal with a name** has steps: `wait` for something, `use` a control,
-  `stand` in a place, `hold` still on a ship or a lift, `board` the car an
-  enemy sits in, `leap` crouched from one place to another, or `fall` into a
-  shaft or walk straight on where the floors know no way. A step ends by what a
-  script or a device says, by presses, ticks or the unit's height; some send it
-  back to the goal's first step.
+- **A numbered goal** is a trigger volume. The driver normally stays inside
+  for 45 ticks. Goals marked `at once` and a volume immediately before the
+  closing scene can pass sooner. `volume not read` in the log means the driver
+  passed the goal without checking that the unit reached it.
+- **A named goal** has steps. `wait` waits for a condition, `use` works a
+  control and `stand` goes to a place. `hold` keeps still and `aboard` keeps
+  near the middle of a moving vehicle. `board` gets onto an enemy's vehicle.
+  `leap` jumps crouched and `spring` takes a running jump. `fall` goes down
+  a shaft or straight on where the planner finds no floor.
+  A step can end on a script or device change, a count of presses or ticks,
+  or a height. Some steps send the driver back to the first step.
 - **A flight** has three: `take` a parked vehicle once the game offers its seat,
   `fly` along a line, to and fro at its end until what is waited for has come,
   and `land`. The fifteenth level's (`fly15`) goes from the platform round to
   the gate, which the great car shoots open.
 - **A shaft of the tenth level** is gone down again when its piston has carried
   the unit back up.
-- **Boarding**: the action button beside the car, then blows; a tank wants a
-  grenade put into it, every second press. With nobody left in it, off again.
+- **Boarding.** Press the action button beside the vehicle. Once aboard,
+  `on_car` in `later_rides.py` strikes at intervals of 40 ticks. On a tank
+  it can alternate blows with grenades after 100 ticks. The unit gets off
+  when nobody is left inside.
 - **The last goal of each** (`over8` to `over15`) presses nothing: the level's
   own last script runs its scene and begins the next level. A button would skip
   the scene, so the walk presses none while any scene plays.
 
-The way is planned by a process of its own, over the floors of the map file,
-from where the unit stands. A place that held the unit costs more in the next
-plan, and so do comrades in the way (but not in every third plan for a goal that
-held it) and the edge of a deep drop. A door that nothing in the level ever
-opens (with red lights) is a wall in the structures it stands in. Where a level
-goes over to another structure in several places, the nearest that leads on is
-taken, and not the one the unit has just come back through.
+A separate process plans from where the unit stands. A place that blocked
+the unit costs more in the next plan. So do nearby people on either side and
+the edge of a deep drop. On every third try after a block the planner ignores
+people and rules out jumps. Permanently shut doors count as walls.
 
-Laying a large structure's floors out takes a minute or two, so they are kept in
-`build/play/grids` (from the player's data: `--clean` deletes them), and those of
-the next structures are laid out ahead. By hand, from a place to a trigger volume:
+Where several passages lead to another structure, the driver weighs the
+distance to each passage and from there to the goal. Going back through
+the same passage costs extra.
+
+The planner keeps the grids made from the player's data in `build/play/grids`
+and begins the next structures ahead of time. `run.py --clean` deletes the
+grids **and all kept saves, caches and runs**.
+
+To try a route by hand, give the folder containing `maps/`, the count of
+volumes, a start in world coordinates and the volume's own number. This
+example uses structure 0, the default.
 
     python3 port/play/ways.py --data FOLDER --volumes 107 -- -441.8,31.1,15.7 5
 
-What is not among the floors has to be told: a bridge, a car or a ship that
-comes to rest (`machines`: where it was placed, or so far from there; before one
-that still moves a goal of its own waits), a column that carries whoever stands
-in it upwards (`carried`), and carriers, ramps, gangways that move and tubes that
-carry along them (a `fall` step straight over or through them).
+`there` means the route reaches volume 5. `near` gives a partial route.
+`no floor` means the planner could not place the start. `no way` means
+the search failed.
+
+For floors missing from the mesh, `machines` in `later.py` gives script object
+numbers and any shift from the original places. A separate goal can wait
+for a bridge or ship to stop. `carried` marks a column that lifts the unit.
+A `fall` step can take it straight across a moving gangway or through a tube.
 
 **Beside a shaft** the walk is careful: it stands still while the view makes a
 wide turn, and a unit pushed off its line goes back onto it before it goes on.
-No fight step, side step or jump goes where the floor round the unit ends in a
-fall. Where the planner knows no floor any step will do, but in the goals a
-level names under `edges`: there only one back to where the unit has walked.
-Where the floors end short of a goal the unit hops once toward it, crouched,
-from the second time on.
+The driver checks the floor before a fight step, side step or jump. If it has
+no floor data, it normally allows the step. At goals listed under `edges`
+it then allows only a step back toward the unit's own trail.
+If the floor ends short of the goal, the unit tries a hop toward it. It adds
+a crouch from the second try and can change direction from the fourth.
 
-**A control answers** when the line of sight goes through it, from 0.95 away or less, and
-most only from their front (`src/player_interaction.cpp`, `src/devices.cpp`). So the
-driver steps up to it, aims on both axes before it holds the button, and goes round it
-when three presses did nothing. One that rides on a lift is looked for from the lift's
-foot: from farther off the game's own record can still have it where it began.
+**Using a control.** The driver aims to stand 0.95 away horizontally
+(`step_before` in `later_steps.py`). The game checks the unit's and control's
+bounds, the line of sight from the eye, the side of approach and whether the
+control can be used (`src/player_interaction.cpp`, `src/devices.cpp`).
+The driver aims on both axes before holding the button. It tries another
+place after three unsuccessful presses or a blocked approach. For a control
+on a lift it first goes to the lift's foot. From farther off the game can
+still report the control's starting place.
 
 ## How far each level was played
 
-`--drive` plays the game from its start-up to the end of the seventh level.
-These are the furthest points it has won its way to, on easy, headless; a person
-at a pad goes the same way.
+These are the furthest points reached with `--script tutorial --drive` and
+runs from kept saves, on easy, with no window. The seventh level was finished
+in parts.
 
 | Level | Played to | How surely |
 | --- | --- | --- |
 | first, second | their ends | every run |
 | third | its end | most lives go at volumes 31 and 26, and at the group round the last lift's foot |
 | fourth | its end | some four lives, most in the vehicle or on the way to it |
-| fifth | its end | at its best in 27 minutes; several tries at the walking platform |
-| sixth | its end | without a life lost, at its best in 27 minutes |
-| seventh | its end | in parts, each from the save the one before it made. In one piece from its start to volume 74, in 44 minutes and with fourteen lives lost: 25 minutes to the top floor of its core, 12 from there to the end of the flight. Most lives go on that floor and on the ramp before volume 67 |
+| fifth | its end | several tries at the walking platform |
+| sixth | its end | without a life lost |
+| seventh | its end | each part from the preceding save. In one run from the start to volume 74. Most lives go on the core's top floor and on the ramp before volume 67 |
 
 **Every level of the campaign has been played.** The eighth to the fifteenth were gone
 through goal by goal from their starts, with test settings that are not part of the
 driver: nothing harmed the unit, the enemies near it were weak, and in a few places the
 unit was put on past a long way or back after a fall. All else came by the levels' own
-scripts, the end of each and the start of the next too. That shows what the port runs
-there, not that anybody can win it. By this driver alone a unit without those settings
-dies too often in all eight; with the rules for weapons, checkpoints and boarding that
-`port/winplay` puts into it, one has won seven of them on the Windows program, all but the
-twelfth.
+scripts, including the end of each level and the start of the next. Without
+those settings the driver alone dies too often in all eight. For runs with
+the extra rules for weapons, checkpoints and boarding see
+[the Windows results](../../winplay/docs/reached.md).
 
-**One level after another in one program**: all fifteen begin and run by the level list,
-in the Linux and the Windows program. Of the 4 GB of addresses the port's own drawing
-takes 0.8 GB on Linux and 1.2 GB on Windows, on every level. A graphics driver that
-draws on the processor needs more with each: 2.7 GB on the fifteenth when each is only
-looked at for a minute, 3.4 GB on the ninth when they are played through. A new start
-gives the room back.
+**One level after another in one program.** All fifteen start from the level
+list on Linux and Windows. With software drawing, the graphics driver can
+hold more address space after each level. Restarting the program frees it.
+See [What holds the addresses](../../longrun/docs/addresses.md).
 
 **The campaign for two on one copy** begins on all thirteen levels that two can choose.
 Without any aid a pair has played the third level to its end. With the test settings
@@ -305,32 +335,27 @@ have gone through the sixth and the seventh level from start to end. Two copies 
 computer play the first ticks of a match over the system link; split screen starts a
 match on one copy.
 
-**No run stops at a fault of the game.** What ends a try is a life lost, a fall or a
-wait the driver does not understand.
+**What stopped these runs.** The unit died or fell, or the driver waited for
+a condition it did not understand. No game fault ended these runs.
 
 ### Open places
 
 - **The third level before volumes 31 and 26.** The game may make its checkpoint in view
   of two that shoot from 11 away; set back there again and again, the driver fights
   before the first hit (`early`, `restored`).
-- **The fifth level's platform** is won about one time in four: six on its upper floor
-  against one unit, and after volume 85 a second crew of five.
-- **Bad saves on the seventh level.** The game makes checkpoints in the middle of two
-  fights there, with few rounds or a low shield left: at *the lift* and in *the hall
-  under the ledge*. A run loses no life there, or up to fourteen.
-- **Somebody on the plate of the core's lift.** The driver fights nobody on its way
-  there, and two of squads 60 to 63 on the plate ended a unit in 150 ticks.
-- **The top floor of the seventh level's core** (`cut7`) has no cover to wait for the
-  shield in: it costs four to fourteen lives.
-- **From volume 63 to 76** of the seventh level the unit passes between two sides that
-  fight along a corridor and a narrow ramp: some seven lives.
+- **The fifth level's platform.** Both crews have to be beaten on one life.
+- **Bad saves on the seventh level.** At the lift and in the hall under the
+  ledge the game can make a checkpoint in a fight with few rounds or a low shield.
+- **The plate of the core's lift.** The driver avoids fighting on the way there.
+  Enemies from squads 60 to 63 can reach the plate first.
+- **The top floor of the seventh level's core** (`cut7`) has no cover in which
+  to wait for the shield.
+- **From volume 63 to 76** of the seventh level the unit passes between two
+  sides fighting along a corridor and a narrow ramp.
 - **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
   rules: the driver knows no cover and no weapons there.
-- **Harder settings.** The driver's rules were made on easy. On normal it came to the
-  third level's volume 39 in 90 minutes, 29 lives lost. On heroic it has played with the
-  test settings above alone: the first two levels, the eighth, thirteenth and fourteenth
-  whole, most of the ninth, part of the third, the twelfth to its last fight and the
-  fifteenth to its flight.
+- **Harder settings.** The driver's rules were made on easy. On normal it
+  reached volume 39 of the third level. The heroic runs used the test settings above.
 - **Two copies past the first seconds of a match**: no driver plays it.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is rough
   and fights go worse ("held still by the sampler" in the report).

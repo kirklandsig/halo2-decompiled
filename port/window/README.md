@@ -1,12 +1,17 @@
 # The port's window
 
-`port/window/` puts the game's frames in a window on your display and takes the keyboard and the mouse as a gamepad. It
-is off by default: without `HALO2_PORT_WINDOW=1` no window opens and no window library is loaded. The players' start
-files and `demo.py` turn it on.
+`port/window/` shows the game's frames and takes the keyboard and mouse as a gamepad.
+On Linux and Windows a linked program opens no window unless `HALO2_PORT_WINDOW=1`.
+The players' start files and `demo.py` set it for you. On Android the window is on
+by default and the app supplies its own controls.
+
+On Linux, install [the tools and libraries](../docs/building.md#the-tools) first.
+From the repository's root, give `--data` the folder containing `maps` and `default.xbe`.
 
     python3 port/window/demo.py --data /path/to/copy
 
-builds the game and plays it in a window ([its options](docs/demo.md)). `demo.py --controls` prints the keys.
+This builds the game and opens its window. Press Escape at the title.
+`python3 port/window/demo.py --controls` prints the [keys](docs/controls.md).
 
 ## How it works
 
@@ -18,8 +23,9 @@ library, loaded as the program runs, on Windows the system's own window calls.
 it reads a real one. So every control of the game works, and the game does not know about keys. Mouse motion pushes the
 right stick, unless the player asks for [aiming with the mouse itself](docs/mouse_aim.md).
 
-**The end.** Closing the window in a campaign level first leaves the level, which saves it, and in a network game first
-leaves the session ([the rules](docs/closing.md)).
+**The end.** Close the game's window once and wait. In a solo campaign the game first saves the last
+checkpoint. In a system link session with other machines it first tells them it is leaving
+([the rules](docs/closing.md)).
 
 ## The files
 
@@ -48,12 +54,16 @@ leaves the session ([the rules](docs/closing.md)).
 | `window_test_map.c`, `window_test_aim.cpp` | a player's lines under `window_map.c` alone; one player's made-up records under `mouse_look.cpp` |
 | `window_test_calls.c` | counts the clock reads and lock takings of a call |
 
-`port/link.py` takes every `.c` and `.cpp` file of the folder except the tests'. Every name the window defines begins
-with `port_window_`, in the files of the window on Windows with `port_system`, and in `window_room.c` with `port_room_`.
+`port/link.py` takes the `.c` and `.cpp` files directly in this folder except `*_test.*` and `*_test_*.*`.
+The window's C calls begin with `port_window_`. The Windows backend also uses `port_system`.
+`mouse_look.cpp` defines `port_mouse_aims` and `port_mouse_look`.
 
 ## The calls
 
-`window.h`; C calling convention, no platform type, so that host code and a game object can both include it.
+`window.h` uses the C calling convention and no platform types. Both host code and game code can include it.
+Call `port_window_present` on the presenting thread. Its `pitch` is the distance in bytes between the
+starts of two rows. On a long wait the same thread can call `port_window_answer`. It takes events at
+most once every 50 ms and returns 0 on other threads.
 
 | Call | What it does |
 | --- | --- |
@@ -69,25 +79,35 @@ with `port_window_`, in the files of the window on Windows with `port_system`, a
 
 ## What is surprising here
 
-- **A read is not enough in a level.** The game reads its gamepads once a picture and acts on them 30 times a second, so
-  a tap is held until one of the game's updates has seen it.
+- **A picture can pass without a game update.** The window [keeps short presses for an update](docs/controls.md#the-map).
 - **On Windows the window has a thread of its own**, since the system keeps a thread in a loop while its title bar is
   held ([more](docs/desktops.md#held-by-its-title-bar)).
-- **No call is looked up that could be imported,** no key is asked for of the whole desktop, and no other program's
-  window is touched. A virus scanner that does not know a program guesses by what it could do, so the window keeps to
-  what any window does.
+- **On Windows** the backend imports the system's window calls except for four display scaling calls
+  that older systems may lack. It looks those up by name. `screen_checks` in `test.py` checks the
+  list and checks that the window never asks for keys from the whole desktop.
 
 ## Tests
+
+Run from the repository's root with [the Linux build tools](../docs/building.md#the-tools).
+For `--wine`, [prepare the prefix](../link/docs/running.md#running-under-wine) first.
+Keep other Wine programs out of that prefix while the test runs.
 
     python3 port/window/test.py                              # Linux
     python3 port/window/test.py --wine                       # Windows too
     python3 port/window/test.py --only keys,made-up-room     # these alone, with what they need
-    python3 port/window/test.py --frame-file run/frame.bmp --scale 2
 
-For `--wine`, [prepare the prefix](../link/docs/running.md#running-under-wine) first.
+Look for `0 failing` in the last count and check what was skipped.
+`build/port/window/summary.txt` keeps the counts and `build.log` keeps the commands and their output.
 
-They need Python 3 and clang. **No window ever reaches a display:** each run has the library's off-screen or dummy
-driver, no display named in its environment and an empty runtime folder. No file of the game's data is needed. `--only`
+To check a frame of your own, first keep one from a [run of `link.py`](../link/docs/running.md)
+with `--tag try --frame 200 --keep-run-files`. Once that run has reached frame 200, use
+
+    python3 port/window/test.py --frame-file build/port/try/run/frame.bmp --scale 2
+
+The test reads the picture back at twice its size and prints its dimensions and checksum.
+
+**No window reaches the display.** The tests use off-screen or dummy drivers, or a desktop
+with no display. The ordinary tests need no game data. `--only`
 takes the names below, the start of a name before `-` or `+`, and the parts `screen`, `made-up`, `demo`, `windows-room`
 and `windows-map`. Without the 32-bit window library the modes that need it are reported as skipped.
 

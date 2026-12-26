@@ -1,10 +1,15 @@
 # Gamepads
 
-On Linux the port reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever window
+The game has four controller ports, numbered 1 to 4. This page explains how the runtime assigns them, reads the
+controls and sends rumble. For [Windows](#gamepads-on-windows) the device reader differs. For a run without a
+device see [A scripted gamepad](gamepad_script.md). `HALO2_PORT_GAMEPADS=0` turns off the search for real pads
+on both systems.
+
+On Linux the runtime reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever window
 has the focus. It looks for a new pad as soon as the folder changes, and every second in any case. A device that reports
 `BTN_A` and a stick or a direction pad, or has a map's line (below), is a gamepad; some keyboards claim the button
 alone. The user needs the right to read it (the group `input`, or the desktop's access list); the log names a pad
-without it. `HALO2_PORT_GAMEPADS=0` disables both backends. Until a device first tells of its sticks the kernel says 0
+without it. Until a device first tells of its sticks the kernel says 0
 for them, on many pads the far left and up: such a pad counts as at rest.
 
 **Which port a pad gets.** The first one connected gets the lowest free port. A returning pad gets its old port if free:
@@ -21,7 +26,8 @@ and a right half play as one gamepad: new ones in the order they come, and two t
 other again. One alone waits without a port, and the log says so. To join two that played with others, hold L and R on
 them at once. When one half goes, the gamepad is gone for the game. The small buttons on each half's edge do nothing.
 
-**A pad shown twice.** On Linux a program's pad beside a real one waits for a press that the real one does not share,
+**A pad shown twice.** On Linux a program such as Steam can present a second, virtual copy of a real pad.
+A virtual pad beside a real one waits for a press that the real one does not share,
 and the log says so. It can take a silent pad's port. With no real pad it plays at once, until one shares twelve presses
 in a row with it at a nearly constant delay: that one gets its port. A real pad that the program has closed is no fault.
 
@@ -40,11 +46,14 @@ answer for its player with the next key. When three pads have the other ports, a
 | left, right thumb | bits 0x40, 0x80 | `BTN_THUMBL`, `BTN_THUMBR` | the stick presses |
 | the sticks | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY`; or `ABS_Z`, `ABS_RZ` for the right one, where the triggers are elsewhere or at rest on `ABS_RX`, `ABS_RY` | as they are |
 
-`HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y on every pad, `0` on none.
+`HALO2_PORT_GAMEPAD_SWAP_XY=1` swaps X and Y. `0` leaves them alone. On Linux a map supplied by the player or
+a launcher takes precedence over this setting.
 
-**What the game gets.** The dead zone (9000 of 32767, so the push begins at 27 % of the way), the stick's shaping, the
-look speeds, the slowing near a target, the shots drawn to it, the climb of the look in fire and the trigger limits
-are the game's own code. The port adds none, takes none away:
+**What the game gets.** The game sets the stick's dead zone (9000 of 32767, about 27 % of the travel), shapes
+the stick's response and handles aim and recoil. The runtime treats a trigger reading of 30 out of 255 or less
+as zero (`input.c`). Some pads rest a little above zero, which the game can take for a pull when play begins.
+
+The table shows how the runtime scales the controls before that trigger cutoff.
 
 | On the pad | The number the game gets, against the console's pad at the same place |
 | --- | --- |
@@ -56,9 +65,10 @@ are the game's own code. The port adds none, takes none away:
 
 ## Rumble
 
-The game's two motor speeds are sent when they change: on Linux as one effect of the device (left is the strong motor),
-again every 30 seconds, on Windows through the gamepad library or a pad's own reports. The motors stop when the program
-ends: by the runtime at `exit`, by the start-up at any other end on Windows, and by the kernel on Linux.
+The runtime sends the two motor speeds when they change. On Linux the device must be writable and support
+`FF_RUMBLE`. The left motor is the strong one. The runtime refreshes the effect every 30 seconds and the kernel
+removes it when the device closes. On Windows the runtime uses the gamepad library or the pad's own reports.
+The runtime stops the motors at `exit`. The Windows crash and time limit handlers also ask them to stop.
 
 ## A quick tap between two reads
 
@@ -73,15 +83,14 @@ have:
 | a tap shorter than a picture that begins and ends between two looks | nothing |
 | let a button go and pressed it again between two looks | down at each |
 | two taps in one long picture, each down at a look | down, up, down, up at the next reads; of more taps two are kept |
-| pressed and let go while the game read nothing for a second or more, as when a level loads | nothing |
+| pressed and let go while the game read nothing for more than a second, as when a level loads | nothing |
 
-For scripts and the window's keyboard two presses between reads are kept, and one across a gap of a second.
+For scripts and the window's keyboard the runtime keeps up to two presses per button between reads.
+After a gap of more than a second it keeps one per button.
 
 While another program is in front of the game's window (`port_gamepad_away`, for the window to call) a pad reads as
-plugged in with nothing held, and its motors stand still. Back in the game a stick counts at once, and a button held
-since then when it is next pressed. A film forgets what was pressed and let go before it (`port_gamepad_film`).
-A trigger that reads 30 of 255 or less is let go: after each map's start the game takes any value above 0 for a pull
-until the trigger was well down once, and a PC's gamepad may rest a little above 0.
+plugged in with nothing held, and its motors stand still. When focus returns, the sticks work at once. Release and
+press a held button again before it counts. Starting a film clears queued presses (`port_gamepad_film`).
 
 ## Maps for pads with another layout
 
@@ -90,20 +99,23 @@ them: from `BTN_A` on, or from `BTN_JOYSTICK` on where the pad calls itself a jo
 port on Linux finds out which is which, in this order:
 
 1. **The player's own line** for the pad, or a launcher's (below).
-2. **The maker's habit,** for two pads by radio: Nintendo's Switch Pro Controller on a kernel before 5.16, and an Xbox
-   One pad with its first program.
-3. **The window library's list.** SDL, which opens the game's window, has lines for some 250 kinds of pad among the
-   constants of its file. The port reads them there, since SDL itself would open every gamepad a second time. Of a pad
-   with Nintendo's letters the line that goes by the places counts.
-4. **The likely order,** on Windows too: 13 or 14 buttons from `BTN_A` on and two sticks are read as a PlayStation
-   pad's. In SDL's list all 25 models of that kind with six axes have this order, and 22 of the 32 with four axes.
+2. **The maker's layout.** `port_evdev_maker_map` recognises two wireless layouts by the maker and the controls
+   reported, one for the Switch Pro Controller and one for the Xbox One pad.
+3. **The window library's list.** The port reads controller maps from SDL's file so SDL need not open every pad
+   a second time. For a pad with Nintendo's letters it uses the line that goes by button position.
+4. **A guess.** `port_evdev_likely_map` tries the PlayStation layout for 13 or 14 consecutive buttons starting
+   at `BTN_A` and one of two arrangements of four or six axes. The Windows rule is below.
 
 None of these pads was tried: the tests answer as the kernel would. One that is still unknown needs a line in the form
 of SDL's game controller mappings:
 
     GUID,name,a:b2,b:b1,x:b3,y:b0,leftx:a0,lefty:a1,dpup:h0.1,...,platform:Linux,
 
-The backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONFIG`, `HALO2_PORT_GAMEPAD_MAP_FILE` and
+`GUID` stands for the pad's 32 hex digits. Replace `name` with the pad's name and `...` with the remaining
+controls. Button, axis and hat numbers start at 0. Put the whole line after `HALO2_PORT_GAMEPAD_MAP = ` in
+`settings.txt` and restart. On Linux look for `follows the map for` in the log.
+
+The Linux backend reads `SDL_GAMECONTROLLERCONFIG_FILE`, `SDL_GAMECONTROLLERCONFIG`, `HALO2_PORT_GAMEPAD_MAP_FILE` and
 `HALO2_PORT_GAMEPAD_MAP` once, in that order; of equal lines the last wins, also over the kernel's names.
 `SDL_GAMECONTROLLER_IGNORE_DEVICES` (`0x045e/0x028e,...`) leaves devices out, and
 `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` all others, on Windows too. While no gamepad plays, the log names one that
@@ -129,8 +141,9 @@ speeds even on a change of focus. At exit the runtime sends the stop itself befo
 **Pads read by their own reports.** The library leaves out PlayStation 4 and 5 pads, the Switch Pro Controller and the
 Joy-Con. `gamepad_reports.c` reads them, wired or wireless, and drives their motors; `gamepad_playstation.c` and
 `gamepad_nintendo.c` know each kind's reports, in the forms of open drivers. No real pad was tried on Windows. A pad
-takes a port with its first readable report. No report to a pad is waited for, so one out of reach does not hold up the
-others. After three refusals the motors are left alone until the pad wakes. A pad sending steady reports (Nintendo's
+takes a port with its first readable report. During play the runtime sends reports without waiting for them to
+finish. At shutdown it waits up to 100 ms for the last reports. After three refusals the motors are left alone
+until the pad wakes. A pad sending steady reports (Nintendo's
 full reports or a PlayStation pad's long ones) leaves its port after two silent seconds even if the runtime cannot write
 to it. A Nintendo pad that wakes with short reports is asked for its measures and full reports again.
 
@@ -148,9 +161,15 @@ to it. A Nintendo pad that wakes with short reports is asked for its measures an
   and the Xbox pad stayed while it was away. If the Xbox pad comes later, press times and sticks are compared: after
   twelve matching presses at nearly the same delay, at least four with a stick pushed, the Xbox copy takes the port.
 
-**Other pads and custom maps.** `gamepad_windows_maps.c` reads the others, and one of those above that has a line in the
-port's two settings, by a map. It takes `platform:Windows` lines with a GUID ending in `0000`: from the port's map
-setting first, then its file, then SDL's lines and file. For a pad with no line the port has maps of its own: 48 models
+**Other pads and custom maps.** `gamepad_windows_maps.c` reads numbered controls through the Windows joystick
+calls. A map must match the maker and product. If it names a platform it must say `platform:Windows`.
+Digits 29 and 30 of the 32-digit GUID must be `00` (`gamepad_maps.h`).
+
+The reader takes the last matching line in the first source that has one. It tries `HALO2_PORT_GAMEPAD_MAP`,
+`HALO2_PORT_GAMEPAD_MAP_FILE`, `SDL_GAMECONTROLLERCONFIG` and `SDL_GAMECONTROLLERCONFIG_FILE` in that order.
+Only the first two can replace a pad's own report reader. Doing so loses rumble.
+
+For a pad with no line the port has maps of its own for 48 models
 in `gamepad_windows_known.h` (for the PlayStation 3, with a cable for the Switch, Logitech's with their switch at D,
 adapters for the PlayStation 2's pads), and the likely order of Gamepads once the sticks rest in the middle, which a
 flight stick's throttle and a wheel's pedals do not; the log says that this is a guess. This reader drives no motors. A

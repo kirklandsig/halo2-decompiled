@@ -1,10 +1,10 @@
 # The native port
 
-This folder makes Halo 2 a program of your own PC. It builds the game's decompiled source with a compiler of today and
-puts native code in the place of the console's libraries. It needs no emulator, no console firmware and no BIOS. To play
-you need your own copy of the game.
+This folder builds Halo 2 for Windows, Linux, Android and the Mac. It compiles the game's decompiled source and
+replaces the console's libraries with native code. You need your own copy of the game to play. You need no emulator,
+console firmware or BIOS.
 
-**It is the original game as it was.** The port shows and plays what the console did: the console's picture, enlarged to
+**The aim is to play as on the console.** By default you get the console's picture, enlarged to
 your window, 30 pictures a second, the console's rules and menus. Others are welcome to build on it and to add what it
 leaves out, under the terms of the [LICENSE](../LICENSE).
 
@@ -21,10 +21,10 @@ leaves out, under the terms of the [LICENSE](../LICENSE).
 | --- | --- |
 | The menus | all of them, with profiles, settings, game types and lobbies |
 | The campaign | fifteen levels with scenes and saves, alone or in split screen for two. Two testers have played it from the first level to its end |
-| Split screen | up to four players on one PC, a gamepad each, or the keyboard for one of them |
+| Split screen | up to four players on one PC, a gamepad each, or the keyboard for one of them. A shared campaign keeps [progress between levels](docs/saves.md), but no checkpoint within a level |
 | System link | up to 16 players on PCs of one network, Linux and Windows mixed ([how](online/docs/playing_together.md)) |
 | Map packs you own | the game's own feature for downloaded maps ([how](docs/map_packs.md)) |
-| Sound, music, films | stereo or six speakers. Music and films need a decoder that your system has or can install |
+| Sound, music, films | stereo or six speakers. [Music](sound/docs/music.md) and films need decoders. The Windows and Android downloads include the film decoder |
 | Linux and Windows | both programs are built on Linux from the same source |
 | [Mac](macos/README.md) | Apple Silicon, built on a Mac. Early, no network play yet |
 | [Android](android/README.md) | 64-bit ARM, touch or gamepads. Early, no network play |
@@ -37,32 +37,39 @@ how it went on yours.
 
 ## Run it
 
-**Your copy of the game**, in one of two forms: the image of the disc, one file; or a folder with the disc's `maps`
-folder, `default.xbe` beside it and, for the films, `bink`. The port only reads it. Its own copies of the maps and your
-saves take about 2 GB more, the files out of an image another 4 to 5 GB.
+You need **your own copy of the game**. The Windows and Mac downloads take a disc image or a folder. Android and
+the Linux build below need a folder. It must contain `default.xbe`, the whole `maps` folder including `fonts`, and
+optionally `bink` for the films.
+
+The port only reads your copy. Allow about 2 GB for working copies of the maps and your saves, and another 4 to 5 GB
+to unpack a disc image.
 
 ### A ready build
 
 [Play it](../README.md#play-it) in the project's README lists the downloads for Windows, Android and the Mac.
 
-1. **Windows:** unpack the whole ZIP file, open `READ ME FIRST.txt`, then double-click `halo2-port.exe`. It needs a
-   64-bit Windows and the graphics card's current driver.
-2. **Android:** install the APK and follow [the app's guide](android/docs/playing.md).
-3. **Mac:** see [macos/README.md](macos/README.md).
-
-At the first start the game asks for the disc image or for `default.xbe`, and remembers it.
+- **Windows** needs 64-bit Windows and the graphics card's current driver. Unpack the whole ZIP file, open
+  `READ ME FIRST.txt` and run `check-pc.exe`. Then double-click `halo2-port.exe`. Choose your disc image or
+  `default.xbe` when asked. The game remembers your choice.
+- **Android** needs 64-bit ARM and Android 11 or later. Install the APK and follow [the app's guide](android/docs/playing.md).
+- **Mac** needs Apple Silicon. Open `READ ME FIRST.txt` on the disk image and drag `Halo 2 Port` to Applications.
+  When the app asks, choose your disc image or game folder. See [macos/README.md](macos/README.md).
 
 ### On Linux
 
-Build it yourself, on a 64-bit Debian, Ubuntu or the like:
+These commands are for 64-bit Ubuntu 24.04 on x86. For another release or an NVIDIA card, check
+[the packages](docs/building.md#the-tools) before installing them.
 
     sudo dpkg --add-architecture i386 && sudo apt update
     sudo apt install python3 git clang lld llvm binutils g++-multilib
     sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 libavcodec60:i386
     git clone https://github.com/kirklandsig/halo2-decompiled.git
     cd halo2-decompiled
-    python3 tools/xiso_extract.py "Halo 2.iso" copy          # only if you have an image of the disc
+    python3 tools/xiso_extract.py "/path/to/Halo 2.iso" copy
     python3 port/window/demo.py --data copy
+
+Give the first of these two commands the path to your disc image. It lists the files as it unpacks them into `copy`.
+If you already have a folder, skip that command and replace `copy` after `--data` with the path to your folder.
 
 The last command builds the game, some minutes the first time, and starts it in a window. Press Escape at the title.
 [Building it](docs/building.md) has the tested compilers, the packages of other releases and of NVIDIA's driver, and the
@@ -70,18 +77,21 @@ builds for [Android](android/docs/building.md) and the [Mac](macos/README.md#the
 
 ### On Windows, from the source
 
-The Windows program is built on Linux. This makes a folder and a ZIP file of it:
+Build on Linux. Follow [On Linux](#on-linux) through `cd halo2-decompiled`, leaving out the line that installs
+the `:i386` libraries. You need a Git clone. Then make the Windows folder and ZIP file:
 
     sudo apt install libwine:i386
     python3 port/link/player_folder.py --windows ~/halo2-windows
 
-`--linux ~/halo2` makes the same for Linux: a folder that starts with a double click and needs no source.
+The result is `~/halo2-windows` and `~/halo2-windows.zip`. This build leaves out the film decoder.
+Use `--linux ~/halo2` in place of `--windows ~/halo2-windows` for a Linux folder and `~/halo2.tar.gz`.
 [A folder for a player](link/docs/player_folder.md) has the rest.
 
 ## How the pieces fit together
 
-The game's source does not change for the port. It calls the console's libraries by their names, and each folder here
-answers one family of those calls.
+The port builds the same `src/` and `include/` as the console build. Where the two need different code, the source
+uses `GAME_BUILD`. The game still calls the console's libraries by their names. Each folder here answers one family
+of those calls.
 
     src/, include/                       the game, as it was written for the console
         |   compat/                      lets today's compiler read it and gives the console's numbers
@@ -115,7 +125,7 @@ answers one family of those calls.
 | [online/](online/README.md) | the network, the headset, and the answers of an online service that is not there |
 | [library/](library/README.md) | the other library calls: films, packed blocks, the network's memory, the physics' start-up values |
 | [`link.py`, link/](link/README.md) | builds the game and the port into one program, runs it, and lists what it lacks |
-| `probe.py` | compiles each game file with each compiler and groups what fails ([the compiler](compat/docs/compiler.md#running-the-probe)) |
+| `probe.py` | checks each game file with the compiler you choose and groups the errors ([running the probe](compat/docs/compiler.md#running-the-probe)) |
 | [android/](android/README.md), [macos/](macos/README.md) | the app for phones; the game on Apple Silicon |
 | [play/](play/README.md), [winplay/](winplay/README.md) | programs that play the campaign by themselves, on Linux and under Wine |
 | [menus/](menus/README.md) | a program that goes every way through the menus |
@@ -123,8 +133,8 @@ answers one family of those calls.
 | [longrun/](longrun/README.md) | what wears out in days of play, and what a player or a PC may do to the game |
 | [checks/](checks/README.md) | the game under the compiler's run-time checkers, and two builds compared tick by tick |
 
-`link.py` takes every C and C++ file that lies directly in one of these folders into the program, but for the tests
-(`*_test.*` and their helpers). What must stay out lies one folder further down.
+`link.py` takes `port/*/*.c` and `port/*/*.cpp`, except `*_test.*` and `*_test_*.*`. Put other files that must
+stay out of the program one folder deeper.
 
 ## Where to look for what
 
@@ -138,7 +148,7 @@ Each folder's README is short and lists its pages by subject. These concern the 
 | [Where the saves are](docs/saves.md) | the folders, what to copy, older versions |
 | [Map packs](docs/map_packs.md) | how to add your own, and what the log says of them |
 | [When something fails](docs/trouble.md) | what you see and what it is, exit statuses, virus scanners |
-| [The tests](docs/tests.md) | every test command |
+| [The tests](docs/tests.md) | the main test commands for each folder |
 | [What only a Windows PC can show](docs/windows_by_hand.md) | what `check-pc.exe` looks at, and [what a person looks at](docs/windows_by_hand.md#what-a-person-looks-at) |
 | [The compiler](compat/docs/compiler.md) | which compiler, each flag and why, what other compilers do |
 | [The C library](compat/docs/c_library.md) | [the host's C library](compat/docs/c_library.md#the-hosts-c-library), [host differences](compat/docs/c_library.md#host-differences), the clock |
@@ -149,18 +159,21 @@ Each folder's README is short and lists its pages by subject. These concern the 
 Do the steps under [On Linux](#on-linux) up to `cd halo2-decompiled`; a build alone needs neither the `:i386` packages
 nor the game's files. Then, from the repository's root:
 
-    python3 port/link.py --check-tools
+    python3 port/link.py --check-tools --game-opt 2 --reach --game-opt 2 --reach
     python3 port/link.py --tag work --game-opt 2 --port-opt 3 --reuse --reach --loops
 
-The first prints `every tool this link needs is installed`. The second builds `build/port/work/image-run.elf` and writes
-`summary.txt` beside it. After an edit:
+The first lists missing tools or prints `every tool this link needs is installed`. The second builds
+`build/port/work/image-run.elf` and writes `summary.txt` beside it. `--tag work` names the build folder.
+`--reach` looks for accesses past the ends of variables. `--loops` lists loops that may wait for another thread.
+After an edit:
 
 1. Run the second command again. It compiles what changed. Look for new names in the lists of its summary.
-2. Run the test of the folder you changed, such as `python3 port/sound/test.py`. [The tests](docs/tests.md) has every
-   command. None opens a window on your display, and none needs the game's files.
+2. Run the test of the folder you changed, such as `python3 port/sound/test.py`. [The tests](docs/tests.md) lists
+   the usual commands. See the folder's README for further tests and what they need.
 3. For a change that should leave the game's own code alone, run `python3 port/link/same_objects_test.py` before you
    commit ([what it shows](link/docs/checks.md#a-change-that-must-change-nothing)).
-4. To see it, play the same build: `python3 port/window/demo.py --tag work --data copy`.
+4. To play the same build, install the 32-bit libraries and prepare your game folder as in [On Linux](#on-linux).
+   Run `python3 port/window/demo.py --tag work --data copy`, replacing `copy` with your folder's path.
 
 Only the [console checker](../README.md#build-and-check) can say that a change of `src/` still gives the console's
 bytes.
@@ -169,21 +182,23 @@ bytes.
 
 | What | Why |
 | --- | --- |
-| The picture is enlarged, 4:3 with black bars at the sides | a PC's display is no television. [How it is shown](window/docs/picture.md) can be set, what is drawn cannot |
+| The picture keeps its shape as the window changes size | by default the picture is 4:3, with black bars where the window has room left over. [How it is shown](window/docs/picture.md) and [the wide picture](window/docs/picture.md#the-wide-picture) can be set |
 | Keyboard and mouse play | a PC has them. They stand for a gamepad, so the game itself does not know them |
 | A picture may stand still for a moment the first time something is drawn | the graphics driver makes its shaders then. The port makes [most of them ahead](graphics/docs/shapes.md) and keeps them |
 | A save is whole or not made at all | a PC can lose its power or fill its disk in the middle of one ([how](runtime/docs/saves.md)) |
-| Closing the window in a campaign level saves it first | on the console nobody closes a window ([how](window/docs/closing.md)) |
-| Places where the source says "never reached" are reported, not run | the console runs one of the cases there; where it matters the source has the console's answer ([more](compat/docs/source_checks.md)) |
+| Closing the window once in a solo campaign level saves the last checkpoint first | on the console nobody closes a window ([how](window/docs/closing.md)) |
+| The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
 | Four settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; and, as an experiment, a campaign for three or four on one screen |
 
-Numbers come out as on the console: the build [rounds a float where the console did](compat/docs/float_rounding.md).
+The optimised x86 build has an extra step to [round floats as on the console](compat/docs/float_rounding.md).
+[ARM builds](compat/not_x86/docs/same_answers.md) leave it out, so the last digits can differ.
 
 ## Settings
 
-None is needed to play. What a PC may have to be told is in one text file, `settings.txt`, in [the folder of the
-saves](docs/saves.md): the game writes it at its first start, with every line switched off. Everything else that can be
-set, for tests and for finding faults, is a variable of the environment. [Settings](docs/settings.md) lists all of them.
+You need no settings to play. On Linux and Windows the first start writes `settings.txt` in [the folder of the
+saves](docs/saves.md). To change a setting, remove the `#` before its name, change the value after `=`, save the
+file and restart the game. A value you set in the environment takes precedence. [Settings](docs/settings.md)
+also lists the environment variables for tests and finding faults.
 
 ## What is not done
 
@@ -191,7 +206,8 @@ set, for tests and for finding faults, is a variable of the environment. [Settin
 - **Hardware** still to try: most gamepads, headsets, a PC that sleeps, Linux graphics cards.
 - **Nobody has compared the port with a console** side by side, in picture or in sound. The folders' READMEs name the
   choices that such a comparison could settle ([the picture's](graphics/docs/console_photos.md)).
-- **No Linux program for a system without 32-bit x86 libraries.** The Linux and Windows programs are 32-bit ones.
+- **The Linux PC build needs 32-bit x86 libraries.** The Windows program is also 32-bit. There are separate
+  [ARM Linux builds](compat/not_x86/docs/arm64.md) for development and tests.
 
 ## How to help
 

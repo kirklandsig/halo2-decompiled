@@ -1,54 +1,65 @@
 # How the network works
 
-The port's own network, family by family: machines and datagrams, probes and broadcasts, accounts, voice; then the build
-without a network, and what is different on Windows.
+How the port answers the game's network and voice calls. The C++ files answer
+the game. The C files talk to the PC's system. [online_host.h](../online_host.h)
+says what passes between them. To play, see [Playing together](playing_together.md).
 
 ## Machines and datagrams
 
-**Start-up and the link.** The link is up whenever the port has a host address
-([Settings](../../docs/settings.md)) and holds the game's ports. The three start-up calls then succeed
-and the game starts its transport. The secure layer takes the number of keys and
-peers the game asks for, 8 and 40. Clean-up drops them all.
+**Start-up and the link.** The link is up when the port has an IPv4 address
+and the game's ports are free. The game calls `XNetStartup`, `WSAStartup` and
+`XOnlineStartup` in that order. When all three succeed it starts its network
+transport. The port keeps room for 8 session keys and 40 peers (other copies
+of the game), as the game asks. Clean-up drops them all.
+
+**The port base.** Each copy adds a number to the game's UDP ports 1000 to
+1006. The usual base is 30000, so the PC uses ports 31000 to 31006.
+[How a copy chooses its ports](strangers_and_failures.md#a-port-the-copy-cannot-bind).
 
 **The machine's address.** The game's address of a machine holds its host
 address, its port base and six bytes that the game takes as the machine's name.
 A PC with a virtual machine's network or a VPN has several cards, and another
-PC's virtual card can have the very same address. So the name is made from the
-hardware addresses of all the PC's cards and the port base (from the host
-address and the base when a setting gives the address), and the machine's
-address also carries the addresses of up to four other cards. Those go to a
-session's members, and in the host's answer to who looks for games, which the
-game writes; the port's other datagrams leave them out. When a card comes with a
-new address, as a VPN's does, the link goes down for a second and comes up with
-it, but never in a session.
+PC's virtual card can have the very same address. So the port makes the name
+from the cards' hardware addresses and the port base. With `PORT_ONLINE_ADDRESS`
+it uses the given address and the base instead.
 
-**The ways to a machine.** While a machine is heard under a session's key, what
-is for it goes to the address its datagrams come from. Before that, and once it
-has been silent for 3 seconds, it goes to each address it may have: the last
-one; those it names that are near, on a network of this PC's cards, or one the
-system has a way of its own to, as in a VPN that joins PCs one by one; and those
-a search or a hello in its name came from. An address that is everybody's on a
-network, or this PC's own, is no other machine's. Each datagram carries a mark
-of the machine it is for, so another PC with the same address drops it, and one
-that goes two ways a random number, so it is read once.
+The machine's address also holds up to four other cards' addresses. The port
+includes them in the headers of secure datagrams only. The game itself puts
+the host's whole address in its answer to a search for games.
+[What happens when a card comes or goes](strangers_and_failures.md#when-the-network-goes-away).
 
-**Secure addresses.** The game takes only 0.x.y.z as a peer's address, and
-127.0.0.1 as its own. Turning a machine's address into one to send to gives an
-address of that form, one for each peer (an association: the peer's machine
-address and the key it was last used under). The key must be registered, and the
-address must be one that a machine can have. Turning it back gives the peer's
-address and key, whole. A peer goes when the last key it was used under is
-released. For two seconds more it takes what the game sends to it: a copy that
-leaves a session releases the key first, and tells the others a frame later that
-its connections are closed.
+**The ways to a machine.** For 3 seconds after a secure datagram arrives,
+the port sends to its sender at the address it came from. Before the first
+one arrives, or after 3 seconds of silence, it tries up to eight addresses:
 
-**Datagrams.** Each carries a header of 60 bytes in front: a marker, the kind,
-the number and the mark, the sender's machine address and, for a secure one, the
-key. The far end drops what has no header, nothing after it, another machine's
-mark, a key not registered there, or a sender it cannot come from. The marker
-has the header's version: a copy with another one is named on the standard
-error. The game's datagram ports are the host's less the port base, at both
-ends.
+- the last one it heard from under a session's key,
+- addresses the peer gives on a local network, on a route such as a VPN or
+  in `PORT_ONLINE_BROADCAST`,
+- addresses that searches or hellos in the peer's name came from.
+
+If none fits, the port tries the peer's main address on a distant network.
+Another copy on this PC can use this PC's address with a different port base.
+
+A datagram meant for one machine carries its mark. Another machine with the
+same address drops it. When a datagram goes several ways, the copies carry
+the same random number so the receiver reads it once.
+
+**Secure addresses.** The game knows itself as 127.0.0.1 and each peer by an
+address of the form 0.x.y.z. The port gives each peer one such address and
+keeps its full machine address and the session keys used with it. The game
+calls this an association. A key must be registered before use. Looking up a
+secure address gives back the machine address and the last key used with it.
+
+The association goes when none of its keys is registered any more. The port
+can still send to the old address for 2 seconds. A copy leaving a session
+releases its key first and sends word of the closed connections a frame later.
+
+**Datagrams.** The 60-byte header (`port_net_frame` in `online_host.h`) holds
+a version marker, the kind, a flag for repeated sends, the number, the mark,
+the sender's machine address and space for an 8-byte key identifier.
+[What the receiver drops](strangers_and_failures.md#what-a-stranger-on-the-network-can-send)
+includes a datagram with no header or nothing after it. A different header
+version brings a line on standard error naming the sender.
 
 **Reading.** The game reads a socket until it is empty. Nothing outside may keep
 it there: after 8 ms without a pause, and at least 64 datagrams, the socket
@@ -60,11 +71,11 @@ IPv6. Streams carry no header. A call that has nothing to do yet says "try
 again", a missing route "host unreachable", and anything else the host's own
 error number.
 
-**The socket set.** The game waits on sockets in one place, for a connection
-being made, and gives the wait 0 for the number of sockets, where the host's
-would look at none. So `xtl_net.h` declares the console's own set, or sends the
-wait to a function of the port's. A failed connection shows in the error set and
-a made one in the write set.
+**The socket set.** Only `transport_endpoint_test_connection` calls `select`.
+It passes 0 as the first argument, which the console ignores. Each socket set
+in `xtl_net.h` holds its own count and up to 64 sockets. The port's `select`
+in `online_sockets.cpp` reads those counts. A failed connection shows in the
+error set and a successful one in the write set.
 
 **Keys** come from the host's random source; one registered twice counts twice.
 **Connections:** a known peer and 127.0.0.1 are connected at once, any other
@@ -72,42 +83,51 @@ address is not. There is no handshake of the port's own.
 
 ## Probes, broadcasts and accounts
 
-**Quality-of-service probes.** Each copy answers probes itself, on game port
-1002 plus the base, for the keys the game listens under. The game asks for 8
-probes where it wants a round trip, and for none where it wants only the
-session's data. The 8 go out over 0.8 seconds, and each asks for the data until
-it has come; for none, the question is repeated every quarter of a second until
-it is answered. A target is complete when all are answered or after 2 seconds,
-so a lookup always ends. An answer counts only with its lookup's random number
-and under the key it was asked under. Round trips count from a probe's sending
+**Quality-of-service probes.** A probe is a small datagram that asks another
+copy for its session's description or measures the round trip. Each copy
+answers on game port 1002 plus the base, for the keys it listens under.
+
+For a round trip the game asks for 8 probes. The port sends them 100 ms apart,
+each asking for the description until it arrives. For the description alone
+the game asks for 0 probes. The port then asks every 250 ms until the other
+copy sends the data or says it has none. Either way the lookup ends after
+2 seconds at most. An answer must carry the lookup's random number and the
+key identifier of the request. Round trips count from a probe's sending
 to the frame its answer is read in. No bandwidth is measured: the result gives
 the rates the two games asked for.
 
 **Broadcasts.** The game broadcasts on its port 1001: the search for games, and
-a host's answer. The port sends each to the broadcast address of every network
-the PC has a card on, and to each copy of the port it heard in the last ten
-minutes, at the address it was heard from. A router that hands broadcasts on one
-way only is no hindrance so, and a second copy on the PC is reached at its own
-ports. A copy in a session, or on other ports than the usual ones, also says
-every 5 seconds that it is there.
+a host's answer. By default the port sends both on every card that can
+broadcast. `PORT_ONLINE_ADDRESS` selects one card. `PORT_ONLINE_BROADCAST`
+gives a list of destinations in place of the broadcast addresses.
+
+The port also sends directly to copies heard in the last ten minutes, each
+at its own address and ports. So a search can work even when broadcasts go
+only one way. A copy in a session, or one that chose a different base because
+the usual ports were taken, sends a hello every 5 seconds on game port 1002.
 
 **The online service.** Its start-up and clean-up succeed. Its probe
 (`qos_service_lookup`, 0x7b5e0) ends at once with a target that nobody reached:
 a failure would make the game start it again every frame without end. Every
 other call answers as offline, except the accounts.
 
-**Accounts and sign-in.** `PORT_ONLINE_ACCOUNTS` gives the machine accounts. The
-game's list of accounts shows them. Signing in with one gives a task that runs
-for a second and ends as an attempt to reach a service that does not answer; the
-game shows its network problems dialog. An account's id is made from its name,
+**Accounts and sign-in.** `PORT_ONLINE_ACCOUNTS` gives the game a list of
+names separated by commas. Each takes 1 to 15 letters, digits or spaces.
+Without the setting the list is empty. A sign-in attempt lasts a second,
+then the game shows its network problems dialog. Nobody signs in. An account's id is made from its name,
 so it is the same in every run.
 
 ## Voice
 
-`PORT_ONLINE_HEADSET` names the controllers that have a headset; without it the
-answers are the offline ones. The engine hands the game a frame of 10 bytes for
-each 20 ms of talk, at most 8 a port in a call, and the game sends them with its
-own datagrams about 12 times a second.
+`PORT_ONLINE_HEADSET` lists controller ports 0 to 3, separated by commas.
+Setting either the microphone or the earpiece gives the first of those ports
+a sound headset, or port 0 if none is listed. With no headset settings the
+game hears others on the speakers and has no microphone.
+[How to use a headset](playing_together.md).
+
+The engine gives the game one 10-byte frame for each 20 ms of talk, up to
+8 frames per controller in one call. The game sends them in its own datagrams
+about 12 times a second.
 
 - *Order.* The first byte of a frame is a running number. With three machines or
   more the game relays some frames through the host, so they come out of order.
@@ -121,21 +141,20 @@ own datagrams about 12 times a second.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's own
   format, and plays it back. Another format does not play.
 - *The voice mask* of the player's profile changes what the microphone sends, in
-  talk and in voice mail: the pitch is halved and a third of the voice is
-  breath, by the numbers of the game's own table (`g_voice_port_mask_table`).
-  How the console's library did it is not in the game's source, so it will not
-  sound the same.
+  talk and in voice mail. The anonymous mask halves the pitch and mixes in
+  35% breath (`g_voice_port_mask_table`). The game's source gives the numbers
+  but leaves out how the console's library used them. The sound may differ.
 - *Muting.* The game mutes a player by the list of an online account, and its
   command does nothing without the service. So nobody can be muted from a menu
   in a system link game, nor could they on the console. A player can turn the
   profile's voice output off: it hears nobody then, and nobody hears it. The
   rule for a muted pair, that neither hears the other, is in the game's own
-  network code and holds between copies (`--mute` of [the game test](tests.md#the-game-test)).
-- *Headset or speakers.* The game says for each talker which headsets are to
-  play it and whether the speakers are (`voice_talker_apply_routes`), and the
-  port goes by it. In the lobby and by radio it is the headset, in a map the
-  speakers, from the talker's place. Where several people share a PC, its guests
-  hear by the speakers, and whom one of them has muted these leave out.
+  network code and holds between copies ([the test](../system_link_game_test_mute.h)).
+- *Headset or speakers.* `voice_talker_apply_routes` tells the port where to
+  play each voice. By default the lobby and radio use the headset where there
+  is one, and the speakers otherwise. Nearby voices come from the talker's
+  place on the speakers. A player's voice setting can change the output.
+  The shared speakers leave out anyone muted by a player on this PC.
 
 **The scripted headset** makes numbered frames and no sound, so a test can count
 what came, what is missing and what is out of order. **The sound headset** is
@@ -153,9 +172,9 @@ earpiece is silent, and the microphone gives a quiet room.
 fed to the sound device's voice source (`port/sound/voice_source.h`) with the
 game's priority and mix bins.
 
-**The codec** packs 160 samples into 72 bits: a ten-step predictor (30 bits),
-and for each half the pitch period, its gain and five pulses. Coding one takes
-half a millisecond at most.
+**The codec** (`voice_codec.c`) packs 160 samples into the nine bytes after
+the frame number. A ten-step predictor takes 30 bits. Each half of the frame
+has a pitch period, a pitch gain and a choice of pulse pattern, sign and gain.
 
 ## How much the tables hold
 
@@ -183,9 +202,8 @@ half a millisecond at most.
   up, so the transport, sign-in and every online task never start.
 - The calls that start the three services fail if they are reached.
 - The game asks for random bytes even offline, for session ids. They come from a
-  generator of the stand-ins' own, so the game's random sequence is left alone,
-  and are never all zero, since `transport_get_random_identifier` asks again
-  while they are.
+  generator of the stand-ins' own, so the game's random sequence is left alone.
+  If all eight bytes are zero, `transport_get_random_identifier` asks again.
 - No socket is opened and every socket call fails, as "host unreachable" and
   never as "try again". The byte-order calls really swap the bytes.
 - The machine has no accounts and nobody is signed in. A call that would start a
@@ -211,19 +229,22 @@ functions, and the port's objects define them. A host object that imported one
 would bring the system's into the link beside the port's, and the link would
 stop. So the host side imports none: it loads the socket library at run time and
 calls through pointers, and takes everything else from the runtime's host layer.
-`build_test.py` checks it on every build.
+`python3 port/online/build_test.py --windows` checks the Windows test programs
+for these imports. `python3 port/runtime/test.py --windows` checks the runtime's
+names.
 
 **Where Windows's sockets differ** from a POSIX host's, the game sees none of
 it:
 
-- A socket cannot be asked whether it waits, so the host part keeps the answer,
-  for 256 sockets.
-- A read has no flag for not waiting, so the socket is asked first.
+- Windows cannot report whether a socket is in blocking mode. The port keeps
+  that setting for up to 256 sockets.
+- For a read that must return at once, the port first checks whether there
+  is anything to read.
 - A datagram longer than its room is an error there; it is cut off here.
 - A datagram that could not be delivered fails the next read or send of the
-  socket that sent it, and anyone on the network can cause that. Both notices
-  are turned off; one that comes all the same is passed over, and after 64 in a
-  row the read says that nothing is there now.
+  socket that sent it. The port turns off these notices. If one still comes,
+  it retries the call. After repeated notices a nonblocking read or a send
+  says "try again". A blocking read pauses and goes on waiting.
 - A send without room for the moment is one that would wait. A network that is
   off and a host known to be down are no route.
 - Two programs may hold one port, so a port is asked for alone.
@@ -232,6 +253,7 @@ it:
   would send from to a far host is found by pointing a datagram socket at one,
   which sends nothing. The broadcast address is worked out from the mask.
 
-**Threads.** The microphone's, the earpiece's and the menu pad's each ask the
-runtime first for a stack for a fault's report (`port_host_fault_stack`), so who
-links `voice_sound.c` or `menu_pad.c` links `port/runtime/sse_fixup.c` too.
+**Threads.** The microphone, earpiece and menu gamepad threads each call
+`port_host_fault_stack` first. On Windows `port/runtime/host_windows_threads.c`
+reserves room for a fault report before the thread's routine starts. On Linux
+`port/runtime/sse_fixup.c` supplies the call and sets up a separate stack.

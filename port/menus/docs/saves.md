@@ -1,8 +1,11 @@
 # The player's saves
 
-The port keeps each profile and each variant in a folder of its own on the saves' drive: a file with
-the save's name, which makes the folder a save, and the game's file, which ends in a signature over
-the rest. The game lists every save that has a name and takes only one whose signature is right.
+These checks show what the player sees when a save is damaged or the disk fills up, and
+whether a save survives a stop in the middle of a write.
+
+Each profile or variant has a folder on the `u` drive. `savename.port` holds its name.
+The game also needs the data file to list the save. It checks the signature at the end of
+that file when it loads the save.
 
     python3 port/menus/suite.py 'saves-*'
 
@@ -14,18 +17,39 @@ beside a save it takes `NAME.port-whole` as the save, passes over `NAME.port-new
 `port~saves.room`, and counts a save whose name was put away for another (`savename.old-FOLDER`)
 until that other one is whole.
 
-    python3 port/menus/saves.py library          # builds the library and says how to use it
-    python3 port/menus/saves.py steps KEEP LOG   # every step, and what a program ended before it leaves
-    python3 port/menus/saves.py judge FOLDER     # the saves of a folder
-    python3 port/menus/saves.py watch FOLDER PID # the same while the Windows program PID runs
-    python3 port/menus/saves.py many FROM TO 4096    # a folder with so many copies of FROM's first save
-    python3 port/menus/saves.py harm FROM TO cut    # a copy whose newest save is damaged (the kinds of --saves-harm)
+To check each write on Linux, first build the library.
 
-The game renames a save by making a new one, deleting the old one and only then writing the new
-one's file, and it edits one by writing over its file, the signature last. On the console a program
-that ends in those few milliseconds loses that save. The port's runtime keeps the old one until the
-new one is whole ([Saved games](../../runtime/docs/saves.md#saved-games): none of the 565 steps these paths make on
-the saves' drive loses a save to a program that ends there.
+    python3 port/menus/saves.py library
+
+Append the `--play-arg` options it prints to the following command before running it.
+
+    python3 port/menus/run.py saves-profiles --data copy --ready 90
+
+Use [your data folder](../../README.md#run-it) for `copy`. In the printed options replace
+`SAVES` with the absolute path of `build/menus/saves/files`. The script clears that folder
+at the start. Use absolute paths outside it for `FILE`, a new log, and `FOLDER`, an empty
+folder for the copies before each write.
+
+    python3 port/menus/saves.py steps FOLDER FILE --end SAVES
+    python3 port/menus/saves.py judge SAVES
+
+Use the same three paths here. `--end` supplies the state after the last write. Look for
+`LOST` and the count of steps that would lose a save. A loss gives status 1. `judge` checks
+the final saves and gives status 1 for an incomplete save.
+
+    python3 port/menus/saves.py watch FOLDER PID
+    python3 port/menus/saves.py many FROM TO 4096
+    python3 port/menus/saves.py harm FROM TO cut
+
+For `watch`, give the saves folder and the Linux process id of the Windows game under Wine.
+For `many` and `harm`, give the source folder and a new destination. `many` copies the first
+whole save. `harm` damages the save whose folder sorts last by name. The kinds are `cut`,
+`empty`, `zero`, `bit`, `gone` and `unnamed`. A script can use `--saves-harm KIND` with
+`--saves NAME` to play on a damaged copy.
+
+During a rename or edit the runtime keeps the old save until the new one is whole.
+See [Saved games](../../runtime/docs/saves.md#saved-games) for how it recovers after a stop.
+The checks above cover a program that ends during a write. They do not simulate a loss of power.
 
 | Case | What the player sees | The saves |
 | --- | --- | --- |

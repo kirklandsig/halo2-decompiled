@@ -1,7 +1,12 @@
 # What a step can measure
 
-A step of a script can ask for a measurement in braces in its comment. The runner then plays the gamepad by itself or
-waits, reads what came of it from the running game, and says yes or WRONG in the table.
+To check what a gamepad press or a setting does, put one measurement in the
+[step's comment](writing_a_path.md), for example `{probe default}`. Run the script with
+`--ready 90`. Before making that step the runner plays the gamepad or waits, reads the game
+and gives the result in the [path's table](paths.md#when-a-path-is-called-good).
+
+Use lower-case letters, digits and hyphens for `NAME`. The runner takes only the first
+measurement it recognises in a comment.
 
 ## How the runner reads the game
 
@@ -21,24 +26,27 @@ source with clang.
 | the variants | at each change | the session's variant, the one being edited, and the built-in ones: engine, teams on, team changes allowed |
 | the saves | every second | the folders with a save's name on the run's drives; only their number is kept |
 
-In a table a player's record reads `RECORD MACHINE.SLOT TEAM/HANDICAP`, with `*` for this copy's own
-player, `h` for the host's and `l` for the leader's, and `ASKED>SET` where the host set another
-value than was asked for: `0 0.0 1/3 *hl | 1 1.0 0/0`.
+A player's record reads `RECORD MACHINE.SLOT TEAM/HANDICAP`. The record, machine and slot
+numbers start at 0. `*` marks a player on this copy, `h` one on the host and `l` one on the
+leader. In `0 0.0 1/3 *hl | 1 1.0 1>0/0` the second player asked for team 1 and the host
+gave it team 0. `none` means no team.
 
-**The guard** stops a run the moment a campaign screen opens (0xda, 0xd1, 0xb, 0xc), the moment a
-lobby is asked to start a game (the session's countdown, which comes 10 s or more before any level),
-and when the screens cannot be read for 20 s. With `--game-start` only the first and the last hold.
+**The guard** stops a run if a campaign screen opens (0xda, 0xd1, 0xb, 0xc), a countdown begins,
+the session starts or runs a game, or the screens cannot be read for 20 s.
+
+On the script's `# menus:` line, `--game-start` allows a game to start. The campaign and
+unreadable-screen checks still apply. `--game-start --campaign` switches the guard off.
+So does `--no-guard` on the `run.py` command line.
 
 ## A player's settings
 
-Two pages of the settings hold everything a player can set: the profiles and the game variants.
-(There is no page for the display or the volume.) The `settings-*` and `variant-*` paths change
-them, start a level, and start the program again on the saves they left.
+The settings menu has two entries, profiles and game variants. To check that a change survives
+a restart, play `settings-changed` then `settings-kept` for a profile, or `variant-every-a`
+then `variant-kept-a` for variants. The other group of variants has the same pair ending in `-b`.
 
-**A measurement** is asked for in a step's comment. Before the step with `{probe NAME}` the runner
-plays that step's gamepad by itself for some twenty seconds and reads what came of it. The table
-says of each setting what the profile asks, what the level showed, and yes or WRONG. What a setting
-should do comes from the game's own code:
+For `{probe NAME}` the runner uses the step's gamepad for about twenty seconds. The table gives
+the profile's setting, what the runner saw in the level and a verdict of yes or WRONG.
+The game's own code supplies the expected values.
 
 | Setting | Read by | What is measured |
 | --- | --- | --- |
@@ -53,25 +61,33 @@ should do comes from the game's own code:
 | subtitles | `cutscene_subtitles_are_wanted` | the answer the game's own rule gives; the game asks it in the campaign's scenes only |
 | voice mask, appearing offline | `voice_apply_player_voice_mask`, `player_slot_update_friends_status` | that they are kept; what they change needs a microphone, or friends online |
 
-With several players on one screen the measured player is the one whose gamepad makes the step, and
-nobody else's view, walk or buttons may stir meanwhile. The view turns by real seconds, not by ticks.
+The button test tries ten buttons against the sixteen actions. It leaves out the d-pad, start
+and back. The voice output check can pass before voice starts. To check whether the game draws
+subtitles, use `{campaign subtitles}`.
 
-**A variant** is read three times: `{variant begins NAME}` as its editing screen opens, `{variant
-kept NAME}` as it is saved (every setting of the pages played must have another value), and
-`{variant plays NAME}` in the game, where the running variant must be the saved one, value for
-value.
+On split screen the runner checks the player whose gamepad makes the step. The other players'
+views, movement and buttons must stay still. The runner measures turning in real seconds.
 
-**The places for vehicles** are watched with `{variant places NAME}`. A map says what stands at each
-place and how many seconds an empty one waits. Settings 0x4c to 0x52 choose instead of the map for the
-places of kinds 1 to 7 (`c_engine_equipment::choose`), and 0x4b changes the wait
-(`game_engine_update_map_items`): never, half as long, twice as long. The menu lists three values, the
-map's own, twice as long and never; half as long is in no menu and in none of the 39 built-in
-variants, so no player can choose it. The table says for each kind whether what stands there is what
-was asked for, and in the line `respawn` whether every empty place's wait is, and after how many
-seconds of the game each wait ran out. A place is empty from the start where neither the map nor the
-variant names a vehicle for it: when its wait runs out the game places nothing and begins the wait
-again (`game_engine_create_map_item`), so there the setting shows in the seconds only. The watch lasts
-until every wait has run out, 220 s at most; a wait longer than 150 s is judged by what is left of it.
+**A variant** needs the same `NAME` at each reading.
+
+- Put `{variant begins NAME}` before the first edit.
+- Put `{variant kept NAME}` on the B that saves it. The runner reads the variant before B.
+  Every setting must have changed, except that the three shared pages may be left untouched together.
+- Put `{variant plays NAME}` in the game. The runner compares every value with the earlier
+  reading, using `settings.json` in the kept saves if the reading came from another run.
+
+**Vehicles and weapon stations.** `{variant places NAME}` checks the places a map sets aside
+for vehicles (kinds 1 to 5) and weapon stations (6 and 7). Settings 0x4c to 0x52 can override
+the map's choice for each kind (`c_engine_equipment::choose`). The runner checks the overrides.
+Where the variant leaves the choice to the map, the runner reports what it found.
+
+Setting 0x4b controls how long an empty place waits (`game_engine_update_map_items`).
+0 keeps the map's wait, 1 means never, 2 halves the wait and 3 doubles it. The menu omits 2.
+
+The `respawn` line gives the longest countdowns seen and the game seconds at which something
+appeared. Where there is nothing to put there, the countdown starts again. The runner records
+that too. It watches for at most 220 real seconds. For long countdowns it samples up to 150
+real seconds and checks the time left (`watch_map_places`).
 
 **A value that no menu offers** is put in with `{variant puts SETTING-VALUE}`, both in hexadecimal:
 `{variant puts 4b-2}` in the comment of the B that saves a variant writes 2 into setting 0x4b of the
@@ -79,10 +95,14 @@ variant under edit, right before that press. The game then saves, signs and play
 One value outside its setting's range (`game_variant_validate_or_reset`), and the whole variant is
 saved with the game's defaults; the tests hold every script to those ranges.
 
-**Kept saves.** `--saves-new NAME` keeps the two drives the game saves on in `build/menus/saves/NAME`,
-empty at first; `--saves NAME` starts a run on them. suite.py deletes them at the end.
+**Kept saves.** On the script's `# menus:` line, `--saves-new NAME` deletes the named folder
+and starts with empty `u` and `t` drives. On Linux the folder is `build/menus/saves/NAME`.
+Use `--saves NAME` in the next script to use what the first one left. The runner keeps its
+readings in `settings.json` there. `suite.py` deletes the kept saves at the end.
 
 ## How a game ends
+
+Before running the campaign paths, [supply the saves for `campaign-later`](paths.md#the-campaigns-menus---part-campaign).
 
     python3 port/menus/suite.py 'end-*' 'rules-*' 'campaign-*'
 
@@ -152,49 +172,32 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 
 - **The results** (0x10) have six pages in a ring; the first, the teams', only in a game with teams.
 - **Rounds** (setting 0x0): one, two, four or six, or as many as it takes until a side has won two,
-  three or four of them, 31 at most (`game_engine_win_round`). A round that ends with nobody ahead is
+  three or four of them, 32 rounds at most (`game_engine_win_round`). A round that ends with nobody ahead is
   nobody's (`game_engine_get_sole_leader`).
-- **Ties.** Players with the same points share a place, unless setting 0xc is on (above).
-- **The campaign.** The main menu's first entry opens 0xda. Without a saved game it lists a new
-  campaign and the cooperative game, with one the saved game first. A new campaign goes through the
-  list of levels (0xb, only those reached so far) and the difficulty (0xc, which opens on the one
-  chosen there last, whatever the saved game's is) to the level. The cooperative game goes through the
-  sign-in (0x1e) to a lobby whose squad settings are the level, the difficulty and the way back to a
-  multiplayer lobby. The pause screen (0x12) has five entries: resume, back to the last save, restart,
-  the settings, save and quit; the third and the last ask first. The game's ticks stand still under
-  it. A level keeps its first save at a place its script names; until then "back to the last save"
-  begins the level again (`game_state_restore_last_save`), and "save and quit" keeps the moment the
-  pause was asked for (`game_state_save_to_profile`), from which the saved game goes on. Its way out
-  leads to the main menu, and to the title after a cooperative game (`main_perform_quit` gives the
-  menus another reason then).
-- **A cooperative game is never saved** (`main_perform_quit`, `game_state_save_to_profile`): the pause
-  screen's last entry is quit, its dialog says that the level's progress is lost, and the saved game
-  of the player who started it stays the one it was.
+- **The campaign.** The main menu's first entry opens 0xda. It offers a new campaign and
+  cooperative play. If there is a saved game, it comes first. A new campaign goes through the
+  levels reached so far (0xb) and the difficulty (0xc). The difficulty list opens on the last
+  choice made there, even if the saved game has another difficulty.
+- **Pause** (0x12) stops the game's ticks. Its five entries are resume, back to the last save,
+  restart, settings, and save and quit. Restart and save and quit ask for confirmation.
+  Back to the last save restores the last checkpoint or starts the level again if there is none.
+  Save and quit keeps that checkpoint or, before the first checkpoint, the moment of the pause
+  (`game_state_restore_last_save`, `game_state_save_to_profile`). It returns to the main menu.
+- **Cooperative play** goes through sign-in (0x1e) to a lobby. Its squad settings let you choose
+  the level and difficulty or return to a multiplayer lobby. The last pause entry is quit.
+  The game keeps the levels reached but saves no position within the level. The first player's
+  solo save stays as it was. `campaign-two-saves` expects the title screen after quitting.
 
 ## From a press to its screen
 
     python3 port/menus/run.py lobby-settings --ready 90 --pace 0.15 --times
 
-The seconds from a press to its picture depend on what else the machine does. `--times` counts what
-goes by in between: the frames the game draws until the new screen stands still, how many of them
-come before the game reads the press, in how many a screen moves, the processor time of a frame, and
-where the frames' time goes (the device's own times of each frame). The table sums all presses up
-and has a line for each of the ten slowest; `NAME.frames.tsv` and `NAME.parts.tsv` beside it have
-every frame. A press counts from the moment the runner makes it, on both programs.
+`--times` needs `--ready SECONDS` and every frame drawn. Leave out `--draw-frames`.
 
-What it shows:
+Look for `press to finished screen` in the table. The runner counts from button down to the
+first frame presented after the new screen stands still. It needs enough readings before the
+next press to time the change. The summary gives the median and the slowest presses, up to ten.
 
-- **The game's own part is a fixed time.** One screen goes and the next one comes, 250 or 320 ms
-  each (some only come, or only go), by the menus' clock and not by frames. A press is read at the
-  next frame, and the screen it asks for opens in the update after it. So a change of screen takes
-  0.3 to 0.7 s however fast the machine is.
-- **No press waits for the disk.** The game's code, its waits for files included, is 4 to 6 % of the
-  time. The files a run reads meanwhile are the maps the game copies in the background.
-- **The rest is the software renderer.** A frame of the menus takes 260 to 290 ms of processor time,
-  nearly all of it on the renderer's threads: the game's own thread has 6 to 15 ms of it. The game
-  waits for the renderer for two thirds to four fifths of the time, and decodes the new screen's
-  textures itself for 12 to 17 % of it, also those of a screen it had drawn before
-  (`port_vk_texture_filled` in port/graphics). A graphics card would take the wait away and not the
-  decoding; no path has been played on one.
-- **Linux and Windows are alike.** On a quiet machine a press that opens another screen takes 0.8 s at the median, 0.5 s
-  of it the animation itself, and a move in a list 0.1 s.
+For a slow press, see how many frames went by before the game read it and how many the screen
+spent moving. `NAME.frames.tsv` beside the table has the frame readings. `NAME.parts.tsv` has
+the graphics device's timings for the parts of a frame.

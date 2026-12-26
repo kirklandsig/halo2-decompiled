@@ -13,18 +13,17 @@ Everything else goes where the host puts it.
 | the graphics memory | 0x83145000 to 0x84000000 | 0x83140000 to 0x84000000, with the game's last 0x5000 bytes |
 | the graphics memory's second view | 0xf3145000 to 0xf4000000 | 0xf3140000 to 0xf4000000 |
 
-The runtime holds them, with nothing behind them, before the program runs. A library may sit in one already (about 1
-start in 14 on Linux and 1 in 11 under Wine). Nothing can move it, so **the program starts again by itself**, 20 times
-at most:
+Before `main` the runtime reserves these address ranges without allocating memory for their contents.
+If a library already occupies a range, **the program starts again by itself**, up to 20 times.
 
-- **Linux** (`places_linux.c`): the same process runs the program anew, first with the address randomisation off, then
-  with a new layout each time. Nothing is said.
+- **Linux** (`places_linux.c`). The same process runs the program again. It first tries to turn off address
+  randomisation. If the system refuses or the range is still taken, it tries other layouts. The retries are silent.
 - **Windows** (`places_windows.c`): a new process of the same program is made stopped, its places are reserved from
   outside, and only then it goes on. The first process waits and ends with the second one's status; to Ctrl+C, the
   text window's close and whoever started them the two are one program. One line says what sat there.
 
 **When no start helps** the program goes on, since a test may not need the place; the game's first call for its memory
-then says what sits there and ends with status 2. In 5,000 starts on Linux and 1,200 under Wine that never happened.
+then says what sits there and ends with status 2.
 A 32-bit Windows has no such addresses, and the runtime says so. `check-pc.exe` makes ten of these starts.
 
 ## Memory the game asks for without an address
@@ -36,9 +35,12 @@ animation ahead. Windows gives low addresses by itself. On Linux `port_pages_low
 
 ## One block at two addresses (the graphics memory)
 
-The game reads a graphics resource at its physical address | 0x80000000 and locked bits at | 0xf0000000, so one block
-must be seen at 0x83145000 and at 0xf3145000. The graphics folder calls `port_host_map_twin` from a start-up function,
-after the runtime has the places (constructor priority 101) and before the game's constructors (102).
+For a physical address `p` the game reads a graphics resource at `p | 0x80000000` and its locked bits at
+`p | 0xf0000000`. A write through either address must be visible through the other. The two views of the graphics
+data start at `0x83145000` and `0xf3145000`.
+
+The runtime reserves the ranges at constructor priority 101. Then `port_video_map` in
+`port/graphics/graphics_memory.c` calls `port_host_map_twin` at priority 102, before the game's constructors.
 
 - **Linux:** an in-memory file, mapped shared at each address.
 - **Windows:** a section of the page file's memory and two views. A view starts at a multiple of 64 KB, so the block
@@ -50,11 +52,13 @@ after the runtime has the places (constructor priority 101) and before the game'
 The graphics folder writes some of its work as the processor's own instructions while the game runs. Two calls give it
 memory for them, at an address the host picks, 32 blocks at most:
 
-- `port_host_code_pages`: written first, then made runnable by `port_host_code_pages_run`, never both at once, which a
-  virus scanner may take for a bad sign. For code written once and run often.
-- `port_host_code_memory`: read, written and run at once, for code the drawing on the processor writes anew for each
-  draw.
+- `port_host_code_pages` gives writable pages for code written once and run often. Call
+  `port_host_code_pages_run(at, length, 1)` to allow execution and stop writes. Pass 0 to allow writes again.
+  The change covers every page the range touches. Stop all threads running code on those pages before making
+  them writable.
+- `port_host_code_memory` allows reads, writes and execution at once. The software renderer uses it for code
+  it writes anew for each draw. Some systems refuse these permissions.
 
-Both give NULL with `errno` where the host has none or forbids it, and the callers go on without. A crash's report
-names the block the address was in. On Linux the port's C code calls with the stack on a 16-byte boundary, on Windows
+Both allocation calls return NULL and set `errno` on failure. Their callers can go on without the block.
+The Windows crash report names the block containing the fault address. On Linux the port's C code calls with the stack on a 16-byte boundary, on Windows
 on a 4-byte one: written code aligns it itself where it must.

@@ -1,21 +1,23 @@
 # Playing on a phone
 
-For a player: the files the app needs, the controls, and the report to send when something goes wrong.
+You need Android 11 or later on a 64-bit ARM device, a Vulkan driver and your own copy of the game.
+Install the APK from [Play it](../../../README.md#play-it). The app takes unpacked files only.
+If you have a disc image, [unpack it on a PC](../../README.md#on-linux) first.
 
 ## Put the files on the phone
 
-* Open the app and tap **Choose game folder**. In Android's picker choose
+Choose one way to put the files on the phone.
+
+* **With Android's picker**, open the app and tap **Choose game folder**. Choose
   the folder containing `default.xbe`, the whole `maps` folder including
   `fonts`, and optionally `bink` for the films. Use unpacked local files.
   The picker has to provide file sizes and allow continued read access.
-* The game needs files it can seek in. The app checks for the executable,
-  the three shared and menu maps, a level and the font table, then copies
-  the files. It checks names and sizes only. Allow about 4 GB for the
-  copy and another 2 GiB for working maps and saves. **Stop copying**
-  keeps the work so far. The screen stays on while it copies. After
-  leaving the app, use **Continue copying**.
-  Keep the source in place until it finishes.
-* By cable, open the app once, then put the same files straight into
+  Allow about 4 GB for the copy and another 2 GiB for working maps and saves.
+  The app checks names and sizes, then shows how much is left to copy.
+  The screen stays on. **Stop copying** or leaving the app keeps the work
+  so far. Keep the source files in place and unchanged. Tap **Continue copying**
+  to carry on.
+* **By cable**, open the app once, then put the same files straight into
   `Android/data/io.github.kirklandsig.halo2port/files/game/` on the
   phone's shared storage. For example, the file at the top is
   `game/default.xbe`. Return to the app to have it check the folder.
@@ -34,29 +36,42 @@ holds](../../docs/map_packs.md).
 
 * If `content` lies beside `maps` when you choose the game folder, the app
   copies the packs with the game's files.
-* Later, tap **Add map packs** and choose the folder that holds the packs.
-  The app copies only them, every file of each. A pack in a folder of the same
-  name is replaced. Packs that you added with an earlier version of the app
-  are whole, so there is no need to add them again.
+* To add packs later, tap **Add map packs** and choose `content` or the
+  folder containing it. The app replaces each folder of the same name
+  directly under `content`. If that folder holds several packs, include
+  all the ones you want to keep.
 * By cable, put the folder `content` into
   `Android/data/io.github.kirklandsig.halo2port/files/game/`, beside `maps`.
 
-The first page says how many packs are there. All their maps are in the list
-of a custom game. Nobody knows yet whether the packs that came with the
-game's later updates run on the disc's version. If a map is missing or does
-not start, use **Share report**. It says what is wrong with which pack, in
-numbers alone, and leaves out the names of your folders and of the maps.
+The first page shows how many packs it found. Start a custom game to see
+the maps. Some stay hidden until your profile has reached the last campaign
+level. A map made for a later version may appear but fail to start.
+See [Map packs](../../docs/map_packs.md) for other causes.
+
+If a map is missing or does not start, return to the first page and tap
+**Share report**. The report identifies packs by number and leaves out
+folder and map names.
 
 ## Play
 
 Tap **Play** and hold the phone either way in landscape. A gamepad takes
 over from touch for player one. Unplug it to bring the buttons back.
-Up to four gamepads can play.
+Up to four gamepads can play. There are no keyboard controls or network play.
+
+With the decoder included, the game plays music and the films in `bink`.
+To skip a film, tap anywhere or press **A** on a gamepad. The opening film
+can only be skipped once the menu has loaded. There are no keyboard controls or network play.
+
+With the decoder included, the game plays music and the films in `bink`.
+To skip a film, tap anywhere or press **A** on a gamepad. The opening film
+can only be skipped once the menu has loaded.
 
 * Press **Start** at the title or to pause in a level. Use the arrows in
   menus, **A** to choose and **B** to go back. For a profile name, use
   the arrows and **A** on the game's keyboard. **X** erases, **Light**
-  inserts a space and **Start** finishes.
+  inserts a space and **Start** finishes. To take the suggested name,
+  press **Start** straight away. Choose **Don't Sign In** to reach the main menu. To take the suggested name,
+  press **Start** straight away. Choose **Don't Sign In** to reach the main menu.
 * Drag on the left to move. Lift and start anywhere free to centre the
   stick there. Drag on the right to look. You can also drag while holding
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
@@ -73,26 +88,37 @@ the first visible picture reaches the screen. Films have no such message.
 The app saves the work the driver makes available, including on pause,
 so the next start can reuse it.
 
-Home pauses and returning resumes. The phone's Back action pauses too
-and asks before it ends the game.
-The **Back** button on the picture belongs to the gamepad. After losing
-sound to another app for good or unplugging headphones, check the volume
-and tap **Resume**.
+Home pauses the game. Returning resumes it if Android has kept it running.
+If Android has stopped it, you start again from the game's own saves.
 
-The only manifest permission is vibration for gamepads. There is no
-runtime permission prompt. The picker gives read access to the selected
-tree for the copy, released on completion or deletion. There is no
-network permission or analytics. **Share report** opens Android's share
+To quit, use the phone's Back action and choose **End game**. You return
+to the last save. The **Back** button on the picture belongs to the gamepad.
+If another app takes over the sound or you unplug headphones, check the
+volume and tap **Resume** when asked.
+
+## Share a report
+
+On the first page, tap **Share report** before starting another game.
+The app opens Android's share
 sheet with the build, phone model, Android version, page size, graphics
 details and filtered diagnostics from the last run. A memory placement
 failure can include low address ranges without file names. Nothing is
 sent automatically.
 
+The app asks for no network access and collects no analytics. Its only
+declared permission is vibration for gamepads. The picker gives it read
+access to the selected folder for copying. It gives up that access when
+the copy finishes or you delete it.
+
+The app asks for no network access and collects no analytics. Its only
+declared permission is vibration for gamepads. The picker gives it read
+access to the selected folder for copying. It gives up that access when
+the copy finishes or you delete it.
+
 The app keeps one report in its private folder. A separate thread saves
 the filtered lines at launch, then every ten seconds. A final save says
 whether the player or the game ended the run. If Android stops the process,
-the last complete snapshot says the run was cut off. Share it before
-starting another game. The report includes
+the last complete snapshot says the run was cut off. The report includes
 
 * total pictures and the mean time per picture in menus and levels.
   Loading and films are outside those two averages.
@@ -108,8 +134,4 @@ starting another game. The report includes
 * active time from launch to the first visible menu or level picture and
   the number of drawing programs made by then. Pauses stop the clock.
 
-With the decoder included, the game plays music and
-any films in `bink`. Tap anywhere or press a gamepad button to skip a film.
-There are no keyboard controls, network play or disc image import.
-The app can pause a live game. If Android kills its process, play starts
-again from the game's own saves.
+

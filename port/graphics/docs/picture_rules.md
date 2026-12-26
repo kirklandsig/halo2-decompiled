@@ -1,25 +1,23 @@
 # The rules of the picture
 
-The two paths are compared pixel for pixel, so every rule below is one rule, and where
-it is work a card would do in its own way (weighing, filtering, blending), the backend's
-shaders do it step for step as the software path does.
+These are the rules for drawing a pixel in software and in the exact Vulkan shaders.
+The tests compare their results pixel for pixel. See [The lighter way](shaders.md#the-lighter-way)
+for the shaders that leave more of this work to the card.
 
-**The vertex programs.** 136 instructions and 192 constants, as the game loads them.
-Temporary 12 and the position output are one place. A scalar result goes to temporary 1
-when the instruction has a vector operation too. Nothing times anything is nothing, an
-infinity too. A fog factor that is no finite number becomes 1 for plus infinity and 0
-else, because the two paths would draw it differently.
+**The vertex programs.** The device has room for 136 instructions and 192 constant
+registers. Temporary register 12 is also the position output. When both a scalar and
+a vector result go to temporary registers, the scalar goes to register 1.
+Multiplication by zero gives zero even if the other operand is infinite.
+A fog factor of positive infinity becomes 1. Negative infinity and NaN become 0.
 
-Of a power of two or a logarithm the programs mostly take the exponent alone, and that
-is in the number's own bits: four corners at once, with no call of the C library. The
-game's invisible figures have three of them at every corner, mostly the logarithm of 0
-and two to that power. By the library they made a corner seven times as dear, as the
-part nobody takes, minus infinity less itself, had the block run a second time
-(`port_row_exponent`; the notes count the blocks run again).
+When a program needs only the exponent parts of a power of two or a logarithm,
+`port_row_exponent` can work them out from the bits of four numbers at once.
+It falls back to the C library where that would give a different result.
 
-**Coverage.** Corners are taken to 1/256 of a pixel; a pixel is drawn when its centre
-lies inside, an edge's own by the top-left rule. The card is given each corner on that
-same step.
+**Coverage.** Both paths round each corner to the nearest 1/256 of a pixel.
+A triangle covers a pixel if its centre lies inside. A centre exactly on an edge
+counts only if that edge is the triangle's top or left edge. Two triangles sharing
+an edge therefore draw each pixel along it once.
 
 **Cuts.** Each is made once, before either path draws, with the new corner always worked
 from the same end of an edge, so that triangles that share an edge still meet along it:
@@ -34,15 +32,17 @@ from the same end of an edge, so that triangles that share an edge still meet al
 - *the guard lines*, 2,047 pixels out: a card cuts there in its own way, and the
   software path's steps cannot hold corners much further out.
 
-**Weighing.** Colours, coordinates and fog go through 1/w where a triangle's corners
-differ in w, and evenly on the screen where they do not. The level of detail is one
-number a triangle and stage in the second case, one at each pixel in the first.
+**Weighing.** When the three corners have different values of w, the device uses
+1/w to correct colours, texture coordinates and fog for perspective. With equal w
+it interpolates them evenly across the screen. For ordinary flat texture reads,
+the first case needs a level of detail at each pixel and the second needs only
+one per triangle and stage. Cube maps and dot-product reads use a level at each pixel.
 
 **Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D draws test
 w itself (it scales its projection so that w is in depth steps); its light passes test
-z. Either way the depth comes from one plane a triangle, worked in the same order by
-both paths, with the depth bias in it; the depth offset is in the plane on z and moves
-each pixel's w on w (marks on surfaces).
+z. Both paths work out one depth plane per triangle in the same order, including
+the depth bias. For a z test the device adds the depth offset to the plane.
+For a w test it adds the offset to each pixel's w, as for a mark on a wall.
 
 **Textures.** The formats of the game's own table, swizzled and in rows, palettes and
 compressed blocks, cube maps, volumes, the depth buffer and the shadow maps read as
@@ -51,19 +51,19 @@ format but a depth: each part it names is its byte as a signed number, twice the
 over 255, also a part the format does not hold (which is 255, so -1 over 127.5;
 `port_sampler_signs`), as public tests on the console's hardware read it. The game sets
 it for the water's ripples, a pair, and for the compressed texture in their place while
-a level is new and its picture still black. A texture coordinate that is no number is a
-place far off the texture (the vertex program of the objects' shadows can give such
-numbers, `object_shadow_render`). A texture of the wrong kind for a stage's mode is
+a level is new and its picture still black. A texture of the wrong kind for a stage's mode is
 still read: a cube map where a flat texture is asked for gives its first face, a flat
 one on a cube stage is every face, a volume gives its first slice.
 
 **Several reads along a slant.** A floor seen at a low angle shrinks much more along one
 way of the screen than along the other, and one read, from the level that suits the
-greater shrink, blurs it. For flat textures with its smoothest filter the game allows up
-to four reads a pixel: as many as the longer change of the place is times the shorter
-one, rounded up, laid evenly along the longer, each from the level that suits the
-shorter, and the pixel gets their mean. Both paths take the same number
-(`port_sampler_spread`).
+greater shrink, blurs it. For flat textures with its smoothest filter the game allows
+up to four reads per pixel. Measure how far the texture coordinates move across one
+pixel horizontally and vertically. If neither distance exceeds one texel, one read
+suffices. Otherwise divide the longer distance by the shorter and round up, stopping
+at the allowed number of reads. Space them evenly along the longer direction and
+average the results. The level of detail uses the shorter distance or the longer
+divided by the allowed number of reads, whichever is greater (`port_spread_of`).
 
 **The pixel programs** are the game's register combiner words: up to eight stages and a
 final one. Constants come from the program's own record or from render states set after
@@ -92,8 +92,10 @@ put the leftmost column at the highest bit.
 
 The game asks how many pixels of a small draw pass their tests, for the brightness
 of its lens flares and for whether its water is drawn at all, and reads the answer
-two frames later. The software path counts as it draws; the backend puts a query
-round the draw, and a read waits for the commands that hold it alone.
+two frames later. The software path counts as it draws. Vulkan puts a query
+round the draw if the card can give an exact count. Otherwise the software path
+draws it. A read normally waits only for that test's work to finish.
+[When frames are skipped](measuring.md#one-frame-in-n-drawn) the answer may be an earlier count.
 
 ## Choices the game's code does not settle
 
@@ -120,7 +122,7 @@ Both paths follow the same choice.
   size is made again, as the game keeps views of them.
 - Nothing is ever busy for the game, fences are a growing number, and a
   callback runs at once.
-- A visibility test's index above the table's 2,048 is refused.
+- Visibility test indices run from 0 to 2,047. The device refuses 2,048 and above.
 - A shadow map's compare gives 1, lit, where nothing stands before the place.
 - The vector a dot-product mode reads from an earlier stage's texel is taken as
   the same at the pixel's neighbours when the texture's size is chosen
@@ -139,8 +141,8 @@ Both paths follow the same choice.
 - The depth clip control's lowest bit cuts at the depth range. Its value 0x10 holds a depth
   outside the range at the range's end; 0 and 1 leave such a pixel out. The sky needs the first: its
   model lies far past the far plane.
-- A coordinate that is no number is a place far before the texture's
-  first texel, for the whole triangle, and its divisor is 1. So the address
-  mode answers as for any place out there: with the border's colour, or the
-  edge's texel. A light without a distance gives such coordinates, and the
-  floor under an object would be black without the rule.
+- If a texture coordinate is infinite or NaN at any corner, `port_target_place`
+  replaces that component at all three corners. It uses a position far before
+  the first texel, or 1 if the bad component is the divisor. The texture's
+  address mode then applies as usual. For an object's shadow the white border
+  keeps the floor underneath from turning black.

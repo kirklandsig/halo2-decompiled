@@ -1,18 +1,19 @@
 # The device: how its parts meet
 
-**The game's objects.** The game calls the device through plain functions with the
-console's names and calling conventions. Each is defined here with the symbol a game
-object refers to (`PORT_GFX_EXPORT`), declared with the very types of the platform
-headers the game is compiled with (`port/platform`), so a definition that disagrees
-does not compile. The data the game reads and writes by name are plain C data.
+**Calls from the game.** The game calls plain functions with the console's names and
+calling conventions. `PORT_GFX_EXPORT` gives each function the symbol the compiled
+game expects and checks its type against the declaration in `port/platform`.
+A definition that disagrees does not compile. The data the game reads and writes
+by name are plain C data.
 
 **The device object.** The device pointer names one block of 0x2000 bytes.
-The game reads and writes three words of it itself: the push pointer (+0), the
-push limit (+4) and a flag word (+8); the depth clip planes lie at +0x1c10 to
-+0x1c18, where the game stores them.
+The game reads and writes the push pointer at +0, the push limit at +4 and a
+flag word at +8. It stores the near and far depth clip planes at +0x1c10 and
++0x1c14 and their flags at +0x1c18.
 
-**The push buffer.** Host memory of the size the game asked for, with room
-past the limit, since one of the game's functions writes up to 0x80 words
+**The push buffer** holds commands the game writes directly for the graphics
+device. The port allocates the size the game asks for, with room past the
+limit because one of the game's functions can write up to 0x80 words
 beyond it. A request that does not fit in the rest starts again from the
 top; a larger one gets a larger buffer. The game writes some words there
 itself ([What the game writes into the push buffer itself](#what-the-game-writes-into-the-push-buffer-itself)).
@@ -28,8 +29,9 @@ there [the runtime starts the program again](../../runtime/docs/memory.md#the-fi
 Windows a view starts on a 64 KB boundary, so the block starts 0x5000 lower.
 
 **Formats and sizes** come from the game's own tables: `g_texture_hardware_format_table` (its bitmap
-formats to the device's, swizzled and in rows) and `g_bitmap_bits_per_pixel_table` (bits a pixel; a
-format no table names has 32). A texture the device makes has its levels one
+formats to the device's) and `g_bitmap_bits_per_pixel_table` (bits per pixel, 32 for an unlisted format).
+A linear texture stores pixels in rows. A swizzled texture interleaves the bits of the column and
+row numbers to find each pixel in memory (`port_swizzle`). A texture the device makes has its levels one
 after the other, each on a 128-byte step, and a cube map its six faces.
 
 **Between the folders.** `port/link.py` builds every C file here with
@@ -64,7 +66,8 @@ one's size for both hosts as it is compiled.
    - *Vulkan:* the draw's corners are written into a buffer the shaders read,
      its shape finds or makes a pipeline, and the draw is recorded.
 6. **The present**, the game's call that ends a frame. The backend gives its
-   commands to the card and does not wait for them. The frame goes to the
+   commands to the card. Normally it goes on at once. The [comparison with
+   the software path](measuring.md#pictures-and-measurements-of-a-run) waits for the result. The frame goes to the
    window and to the frame file where they are wanted, through the brightness
    curve the game last sent (the memory itself never goes through it). The back
    and the front buffer then change memory, as the game's own views of "the
@@ -76,8 +79,9 @@ one's size for both hosts as it is compiled.
 memory at any lock. The backend keeps one image for each target and notes which
 of the two is newer: the image's pixels come to the memory before the game gets
 to it, and the memory's go to the image before the backend works on it again.
-Bringing an image back means a wait for the card, so what can be done on the card
-is ([Targets that share memory](vulkan.md#targets-that-share-memory)).
+Bringing an image back makes the game wait for the card. Where two targets share
+memory, the backend [copies pixels between their images on the card](vulkan.md#targets-that-share-memory)
+when it can.
 
 **Waits.** The device must not touch memory that a queued software draw may
 still write or read. Each such place waits first (`port_raster_wait`, or
@@ -88,10 +92,10 @@ release, callbacks, the frame file. The notes name each step's waits.
 callback at the display's rate (60 Hz, or 50 where the settings say so). The
 game's clock comes from those counts. Two rules keep it sane:
 
-- at most a quarter of a second of blanks is given while the game stands in
-  one call of the device (`PORT_STOP_NANOSECONDS`): the game takes a frame's
-  length from them, and a stop of ten seconds would turn the player's view by
-  ten seconds of stick;
+- between two presents, the device gives the game at most a quarter of a second
+  of blanks while it draws, presents or waits for the host (`PORT_STOP_NANOSECONDS`).
+  All those calls share the limit. Otherwise a ten-second stop with the stick
+  held would turn the view by ten seconds' worth at once;
 - a PC that slept does not make up for the night: a blank more than a quarter
   of a second late is forgotten with all those before it.
 
@@ -99,8 +103,9 @@ game's clock comes from those counts. Two rules keep it sane:
 
 Five of the game's functions write words directly, so the device never sees a
 call for them. `port_push_run` reads them in order with the calls around them.
-A block is a header (bits 2 to 12 the method, 18 to 28 the number of words, 30
-that all go to the same method) and its words:
+Each header gives the method address in bits 2 to 12 and the number of data
+words that follow in bits 18 to 28. With bit 30 set, all words go to the same
+method. Otherwise the address goes up by 4 after each word.
 
 | Writer | Method | What it does |
 | --- | --- | --- |

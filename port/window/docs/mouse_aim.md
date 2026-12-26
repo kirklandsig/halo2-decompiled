@@ -1,18 +1,20 @@
 # Aiming with the mouse itself
 
-As a stick the mouse gives the game a speed, and the game's own turning speed, its ramp
-and its help with the aim lie between the hand and the view. With
-`HALO2_PORT_WINDOW_MOUSE_AIM=1` the view turns by an angle for each pixel of motion,
-the same for a slow and a quick hand and at any number of pictures a second: a twentieth
-of a degree times `HALO2_PORT_WINDOW_MOUSE`, so a full turn is 7,200 pixels. It is off by
-itself, and then nothing of this section happens.
+By default the mouse moves the right stick. The game decides how fast the view turns,
+how it speeds up and how much help the player gets with the aim.
+
+Set `HALO2_PORT_WINDOW_MOUSE_AIM=1` in `settings.txt` to turn the view directly. Each
+pixel of motion turns it 0.05 degrees times `HALO2_PORT_WINDOW_MOUSE`, whatever the
+mouse's speed or the frame rate. At the default sensitivity of 1, a full turn takes
+7,200 pixels before zoom or stun slows it down.
 
 **The way of the motion.** `window_player.c` adds the motion up. Each of the game's reads of the
 window's port takes what came since the read before, and `mouse_look.cpp` adds that,
 once, to the turn the game has made of the sticks for that picture
 (`player_control_build_action`). What no picture took, in a menu or behind a loading
-screen, is gone at the next read, so the view does not jump. Only motion that the map
-puts on the right stick turns the view, and `mousey~` turns it round there.
+screen, is gone at the next read, so the view does not jump. Only motion assigned to the
+right stick in the [key map](controls.md#your-own-keys) turns the view. `mousey~`
+reverses the mouse's up and down motion.
 
 **The game's own rules stay.** The limits up and down and those of a seat hold. In a
 pause, a scene or a menu, and for a dead player, the mouse turns nothing. A script that
@@ -33,8 +35,7 @@ players on the same screen keep their help; a gamepad that is one player with th
 
 **In a game with other PCs** each PC draws every shot, and the host decides what it hits, so
 both would bend it anew towards the target that is sent along. For a player who aims with the
-mouse the target is sent only with a shot whose projectiles track it. Every other shot goes
-without one, and flies on all PCs where the player aimed. Both hands share a target in a
-control packet. A target with two zero strengths lets a tracking weapon follow it without
-helping the other hand. Older versions can read the packet but ignore such a target, so
-use the same version on all PCs for tracking shots.
+mouse only a tracking weapon needs the target. Both hands share one target in a control
+packet. The sender sets both aim strengths to zero. The receiver takes that to mean
+that a projectile may track the target but neither hand gets help with the shot.
+Use the same version on all PCs so they agree on what the two zeros mean.
