@@ -1196,7 +1196,6 @@ void c_session_listing::update()
 	session_listing_update_probe_reply(this);
 }
 
-#include "language.h"
 /* A field of an s_matchmaking_ratings that is kept as an array of longs. */
 #define RATINGS_LONG(ratings, field) ((ratings)[offsetof(s_matchmaking_ratings, field) / sizeof(long)])
 

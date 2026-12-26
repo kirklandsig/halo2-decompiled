@@ -942,7 +942,6 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 	return result;
 }
 
-#include <math.h>
 PRIVATE __forceinline void vector3f_negate(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;

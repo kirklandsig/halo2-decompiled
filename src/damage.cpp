@@ -50,7 +50,6 @@
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"
-#include "collision_result.h"
 
 #define DAMAGE_OBJECT(index) ((s_damage_object *)OBJECT_DATUM_AT(index))
 

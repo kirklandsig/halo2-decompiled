@@ -2698,7 +2698,6 @@ void havok_body_relative_node_transform(s_havok_component *component, long body_
 }
 
 #include "physics_globals.h"
-#include "vector_products.h"
 
 /* Returns true if the vector had to be shortened. */
 PRIVATE __forceinline bool velocity_limit_length(vector3f *velocity, real maximum)

@@ -573,8 +573,6 @@ void shader_inputs_set_context(void *state)
 	}
 }
 
-#include <math.h>
-
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // The context supplies the input and, for curves with two ranges, the blend between them.

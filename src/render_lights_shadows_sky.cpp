@@ -1327,7 +1327,6 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 	}
 }
 
-#include <math.h>
 #include "vector_angles.h"
 
 // Turns, scales and shifts matrices into the current sky's space, which partly follows the camera.
