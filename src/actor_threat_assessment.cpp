@@ -2014,7 +2014,7 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
 	return true;
 }
 
-// Keep the origin lookup separate from the tracking update.
+// The pragma keeps the origin lookup and tracking update out of line to match the original's code.
 #pragma inline_depth(0)
 // Updates one prop at once, as perceived from the place that suits its last known position.
 // @retail 0x264210

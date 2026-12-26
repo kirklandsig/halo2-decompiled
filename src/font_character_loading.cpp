@@ -416,7 +416,7 @@ PRIVATE long font_cache_new_character(long file_index, long character)
 		{
 			s_font_character *cached_glyph = font_character_at_index(datum_index);
 
-			// Keep the salt assigned by the pool and clear the rest of the record.
+			// Clearing starts after the salt because a zero salt marks a free slot.
 			memset(&cached_glyph->unknown02, 0, sizeof(s_font_character) - offsetof(s_font_character, unknown02));
 			cached_glyph->key.character = character;
 			cached_glyph->header_offset_ready = false;

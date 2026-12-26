@@ -136,7 +136,7 @@ s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_bo
 	return lists;
 }
 
-// Keep the pointer and count as direct members. They are the data and size of
+// The rigid body pointer and count are direct members to match the original's code. They are the data and size of
 // s_havok_component::rigid_bodies.
 struct s_model_havok_component
 {

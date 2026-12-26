@@ -43,7 +43,7 @@ struct s_sound_portal_angles
 void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index,
 	point3f const *point, real environment_radius, bool reverse, s_sound_portal_angles *angles)
 {
-	/* Keep the extra indirection through the listener's position. */
+	/* point_reference holds the address of the listener's position pointer to match the original's code. */
 	point3f const *const *point_reference = &point;
 	if (portal_index != NONE)
 	{

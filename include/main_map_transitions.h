@@ -14,7 +14,7 @@ void __fastcall main_recover_from_map_failure(void);
    only if the requested map loads and starts, even if recovery opens the menu. */
 bool __stdcall main_change_map(s_game_options const *requested_options);
 
-/* Restart with the same options, players and simulation. Keep the starting BSP in memory if it
+/* Restart with the same options, players and simulation. The starting BSP stays in memory if it
    is still loaded. If startup fails, try to return to the menu. */
 void __fastcall main_restart_current_map(void);
 

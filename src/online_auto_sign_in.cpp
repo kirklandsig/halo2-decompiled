@@ -15,7 +15,8 @@
 // @retail 0x24ab0c
 bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *gamertag)
 {
-	// All controllers share the one attempt. Keep the address of the unused controller argument.
+	// All controllers share the one attempt.
+	// The address of the unused controller argument is taken to match the original's code.
 	long const *controller_reference = &controller;
 	bool found = false;
 	if (online_can_sign_in_automatically())

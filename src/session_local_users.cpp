@@ -539,7 +539,7 @@ long network_session_interface_find_delaying_player(void)
 }
 
 // This lookup accepts any open session with a key.
-// Keep it separate for the layout of the port's jump tables.
+// The lookup stays separate to match the original's code and preserve the layout of the port's jump tables.
 bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key)
 {
 	bool result = false;

@@ -165,7 +165,7 @@ struct s_network_observer_channel
 	long probe_delay;               /* Smoothed round trip before the trial. */
 	long probe_received_rate;       /* Delivery before the trial, in bits per second. */
 
-	/* Keep each constraint across cycles until a new trial starts. */
+	/* Each flag stays set until the next trial so later cycles still count as constrained. */
 	bool probe_budget_limited;
 	bool probe_rate_limited;
 	bool probe_burst_limited;

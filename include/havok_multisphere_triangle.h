@@ -46,7 +46,7 @@ public:
 	virtual void get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input,
 		void *collector);
 
-	/* Keep points on the sphere surfaces only for IDs the owner accepts. */
+	/* Keeps points on the sphere surfaces only for IDs the owner accepts. */
 	virtual void process_contacts(void const *multisphere_body, void const *triangle_body, void const *input,
 		s_havok_collision_output *collector)
 	{

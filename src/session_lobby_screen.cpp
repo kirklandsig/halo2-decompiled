@@ -268,7 +268,7 @@ void c_session_lobby_screen::dispose()
 // @retail 0x24fd41
 int __cdecl session_lobby_player_compare_team(void const *left, void const *right)
 {
-	/* Keep the first argument on the stack. */
+	/* Taking the address of the left slot pointer keeps it on the stack to match the original's code. */
 	void const *const *left_slot_ref = &left;
 	s_player_properties *left_player =
 		(s_player_properties *)session_party_get_player_properties(*(long const *)*left_slot_ref);
@@ -285,7 +285,7 @@ int __cdecl session_lobby_player_compare_team(void const *left, void const *righ
 // @retail 0x24ffc9
 void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, bool leads_party)
 {
-	/* Keep the screen pointer on the stack and the separate cases for the three panes.
+	/* The screen pointer stays on the stack and each pane has its own case to match the original's code.
 	   All three use the same status label. */
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;

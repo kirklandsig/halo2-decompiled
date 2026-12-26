@@ -57,7 +57,7 @@ c_havok_temporary_capsule::~c_havok_temporary_capsule()
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
 
-// Keep the inline declaration for the transform used in the contact test.
+// The world transform used in the contact test is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 class c_part;
@@ -117,7 +117,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 			large_limit = is_vehicle ? k_vehicle_large_error : k_large_error;
 		}
 
-		// Keep both difference calculations. An error exactly at either limit is within it.
+		// The position difference is computed twice to match the original's code.
+		// An error exactly at either limit is within it.
 		vector3f delta;
 		vector3d_from_points3d(&current, position, &delta);
 		above_large_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > large_limit * large_limit;

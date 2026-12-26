@@ -390,7 +390,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	command->screen_shift_x = screen_shift.x;
 	command->screen_shift_y = screen_shift.y;
 
-	// Field of view changes blend independently of the rest of the view. Keep the separate command local.
+	// Field of view changes blend independently of the rest of the view.
+	// The field of view uses a separate local pointer to the command to match the original's code.
 	s_observer_command *camera = command;
 	camera->field_of_view = player_control_zoomed_view_angle(((s_camera_update_input *)input)->local_player_index) *
 		g_camera_first_person_fov_scale;
@@ -400,7 +401,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	{
 		command->channel_timers[_camera_channel_field_of_view] = k_camera_fov_blend_seconds;
 		command->channel_flags[_camera_channel_field_of_view] = k_camera_channel_has_own_timer_flag;
-		// Preserve the word copy of the angle.
+		// The field of view is copied as a dword to match the original's code.
 		*(dword *)previous_fov = *(dword *)&camera->field_of_view;
 	}
 }

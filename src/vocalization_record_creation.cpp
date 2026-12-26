@@ -40,7 +40,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 		// A reply on the same side must immediately follow its parent in that side's queue.
 		s_vocalization_table *dialogue = vocalization_get_definitions();
 		s_vocalization_record *record = vocalization_record_get(record_index);
-		// Keep the signed byte stride when indexing the tag block.
+		// The definition lookup uses a signed byte offset into the tag block to match the original's code.
 		s_vocalization_definition *definition =
 			(s_vocalization_definition *)((byte *)dialogue->entries + type * (int)sizeof(s_vocalization_definition));
 		s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(speaker_index);

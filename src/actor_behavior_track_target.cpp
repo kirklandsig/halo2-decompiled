@@ -343,7 +343,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 // @retail 0x1b23c0
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 {
-	// Keep the success result on the stack across the failure exits.
+	// The success result is volatile so it stays on the stack to match the original's code.
 	volatile bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 	s_tracking_state *state = (s_tracking_state *)slot->local_variables;

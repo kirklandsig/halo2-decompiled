@@ -14,7 +14,7 @@ struct s_qos_result;
    and leave at least one after trimming. */
 long __fastcall samples_trimmed_mean(const long *samples, long count);
 
-/* Keep the observer and settings, clear the in-memory samples and return true. The first calculation
+/* Stores pointers to the observer and settings, clears the in-memory samples and returns true. The first calculation
    reloads saved samples from preferences. Online logon enables estimation. */
 bool __fastcall bandwidth_estimate_initialize(
 	s_network_observer *observer, s_estimate_configuration *configuration);

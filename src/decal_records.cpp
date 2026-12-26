@@ -45,7 +45,7 @@ enum
 D3DResource *g_decal_vertex_buffer;
 s_decal_globals *g_decal_globals;
 
-// Keep the cache update out of line in the frame loop.
+// The frame loop calls the decal vertex cache update separately to match the original's code.
 __declspec(noinline) void decal_vertex_cache_new_frame(void);
 void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);

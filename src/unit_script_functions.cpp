@@ -233,7 +233,7 @@ void unit_set_motion_stopped(long unit_index, bool stopped)
 		unit->linear_velocity = *g_real_math_zero_vector3d;
 		if (unit->object_type == _object_kind_biped)
 		{
-			// Keep the second lookup after clearing the velocity.
+			// The biped is looked up again after its velocity is cleared to match the original's code.
 			s_biped_motion_flags *flags = &((s_biped_record *)UNIT_RECORD_AT(unit_index))->motion_flags;
 			flags->is_airborne = false;
 		}
@@ -337,7 +337,7 @@ inline s_unit_definition *scripted_unit_get_definition(s_unit_record *unit)
 	return (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 }
 
-// Keep the current unit alongside the cursor over the object table.
+// The iterator stores the unit pointer alongside the cursor that holds its index to match the original's code.
 struct s_scripted_unit_iterator
 {
 	s_unit_record *unit;
@@ -529,7 +529,7 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 
 /* Tries compatible free seats on the vehicle and its variant children until entry succeeds for each
    unit. A unit with a parent requests immediate exit before each attempt. Returns the number accepted.
-   Keep the call to script_list_head_object out of line. */
+   The pragmas prevent inlining of script_list_head_object to match the original's code. */
 // @retail 0x11b0c0
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
 {
@@ -730,7 +730,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			{
 				// Remove the old parent and physics transform before starting relative motion.
 				object_detach_by_type(unit_index);
-				// Keep the bit-field test of _unit_physics_active_bit.
+				// The test for _unit_physics_active_bit uses a bit field to match the original's code.
 				struct s_physics_world_flags
 				{
 					byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
@@ -814,7 +814,8 @@ struct s_unit_placement_flags_view
 	word blocks_physics_reentry : 1;
 };
 
-/* Keep the unit pointer type in this view of s_object_header_datum. The weapon lookups below
+/* This view of s_object_header_datum uses an s_unit_record pointer to match the original's code.
+   The compiler then loads the pointer once for both uses. The weapon lookups below
    use only definition_index, which all objects share. */
 struct s_unit_object_header
 {
@@ -834,7 +835,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = scripted_unit_get(unit_index);
-		// Keep a separate lookup for the physics flag cleared on release.
+		// A separate unit lookup supplies the physics flag cleared on release to match the original's code.
 		s_unit_placement_flags_view *object = (s_unit_placement_flags_view *)scripted_unit_get(unit_index);
 		s_unit_scripted_animation *animation =
 			(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);

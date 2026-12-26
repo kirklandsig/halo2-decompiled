@@ -31,7 +31,7 @@ bool unit_weapon_is_awaiting_recovery(long unit_index, long hand)
 
 		if (weapon_object_index != NONE)
 		{
-			// Keep the second load of the object array when looking up the weapon.
+			// The weapon lookup reloads the object array pointer to match the original's code.
 			s_weapon_firing_view *weapon = (s_weapon_firing_view *)
 				((s_object_header_datum *)((s_record_pool volatile *)g_object_headers)->data)
 				[weapon_object_index & 0xffff].object;

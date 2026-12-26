@@ -145,7 +145,8 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			(state.flags &= ~_sound_play_state_has_object_flag);
 		request->platform_playback != NONE ? (state.flags |= _sound_play_state_has_platform_playback_flag) :
 			(state.flags &= ~_sound_play_state_has_platform_playback_flag);
-		// Keep the four-byte store. It also clears the two padding bytes after sound_flags.
+		// A four-byte store writes sound_flags to match the original's code.
+		// It also clears the two padding bytes after sound_flags.
 		*(long *)&state.sound_flags = sound_flags;
 		state.location = request->location;
 		state.object_index = request->object_index;
@@ -174,7 +175,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 		if (variant && variant->permutation_index != NONE && variant->pitch_range_index != NONE)
 		{
 			state.flags |= _sound_play_state_has_permutation_flag;
-			// Keep the reads through the request after testing the local pointer.
+			// Both indices are reread through request->variant to match the original's code.
 			state.pitch_range_index = ((s_sound_permutation_choice const *)request->variant)->pitch_range_index;
 			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
 		}
@@ -276,7 +277,7 @@ long sound_play_nonspatial(real scale, long tag_index)
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	// Keep the volatile read of the tag index here.
+	// The tag index is read through a volatile pointer to match the original's code.
 	long requested_tag_index = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.object_index = NONE;
@@ -302,7 +303,7 @@ long sound_play_queued_event(real scale, long tag_index)
 	request.location.gain = 0;
 	request.marker = NULL;
 	request.variant = NULL;
-	// Keep the volatile read of the tag index here.
+	// The tag index is read through a volatile pointer to match the original's code.
 	long requested_tag_index = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.object_index = NONE;
@@ -340,7 +341,8 @@ long sound_play_from_object(long object_index, long tag_index, long spatializati
 {
 	s_sound_request request;
 
-	// Keep both flag clears. The adjusted mode also becomes the requested mode for later source updates.
+	// The location flags are cleared before and after the spatialization call to match the original's code.
+	// The adjusted mode also becomes the requested mode for later source updates.
 	request.location.flags = 0;
 	char local_spatialization = (char)spatialization;
 	sound_adjust_local_player_spatialization(object_index, &local_spatialization, NULL);
@@ -551,7 +553,7 @@ bool sound_play_projectile_flyby(long local_player_index, long firing_player_ind
 {
 	bool requested = false;
 	{
-		// Keep the camera lookup here while inlining is disabled.
+		// With inlining disabled, the camera lookup is written out here to match the original's code.
 		s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_index];
 
 		if (!camera->active)

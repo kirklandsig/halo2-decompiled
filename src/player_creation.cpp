@@ -125,7 +125,7 @@ void players_prepare_for_map_reset()
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 
-	// Keep the iterator address in the caller when the rejoin loop is inlined.
+	// The caller takes the iterator's address for the inlined rejoin loop to match the original's code.
 	s_record_pool_iterator *iterator_reference = &iterator;
 	players_pending_creation_process(iterator_reference);
 }

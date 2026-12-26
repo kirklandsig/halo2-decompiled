@@ -61,7 +61,7 @@ word const g_bitmap_swizzle_bits_table[k_swizzle_table_size] =
 	0x540, 0x541, 0x544, 0x545, 0x550, 0x551, 0x554, 0x555,
 };
 
-// Keep this loop inline for swizzling. Mipmap counts call log2_floor in bitset.cpp.
+// The swizzle log2 loop is inlined to match the original's code. Mipmap counts call log2_floor in bitset.cpp.
 PRIVATE inline long swizzle_log2(dword dimension)
 {
 	long result = 0;

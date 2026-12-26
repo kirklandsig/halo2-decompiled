@@ -146,7 +146,7 @@ PRIVATE __forceinline void creature_flags_set(s_creature_flags *flags, word mask
 		flags->value &= ~mask;
 }
 
-// Keep the control, movement and default request helpers out of line in their callers.
+// The control, movement and default request helpers are separate calls to match the original's code.
 __declspec(noinline) void creature_set_controlled(long object_index, bool enabled);
 
 // A dead creature cannot be put under control.
@@ -813,7 +813,7 @@ static __inline real squared_length_jk(vector3f const *vector)
 	return length_squared;
 }
 
-// Keep this subtraction inline in the strike, including the sign of zero.
+// The strike subtracts each hit normal component from zero inline to match the original's code. +0.0f stays positive.
 static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;

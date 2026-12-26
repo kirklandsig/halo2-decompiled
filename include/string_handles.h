@@ -17,7 +17,7 @@ enum string_handle
 	_marker_effect_up = 0x20000ca,
 
 	/* Special marker names in effect_create_locations. */
-	_marker_effect_node_zero_fallback = 0x400054f,  /* Keep node zero if the object has no such marker. */
+	_marker_effect_node_zero_fallback = 0x400054f,  /* Uses node zero if the object has no such marker. */
 	_marker_effect_given_at_start = 0x700054e,  /* Use s_effect_parameters.marker_name. */
 
 	/* Particle systems supply all three inputs. Beams supply only age, the progress of the effect event. */

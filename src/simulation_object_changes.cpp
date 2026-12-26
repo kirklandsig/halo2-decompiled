@@ -50,7 +50,7 @@ struct s_position_bounds
 CHECK_OFFSET(s_position_bounds, x_min, 0x34);
 CHECK_OFFSET(s_region_permutation_choice, damage_state, 1);
 
-// Keep the byte stride here. Indexing a header array changes the address calculation.
+// The object headers are indexed by byte offset to match the original's code.
 #define REPLICATED_OBJECT(index) \
 	(*(s_object_common_datum **)((byte *)g_object_headers->data + (long)offsetof(s_object_header_datum, object) + \
 	((index) & 0xffff) * (long)sizeof(s_object_header_datum)))

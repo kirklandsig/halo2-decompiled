@@ -207,7 +207,8 @@ void avoidance_mark_path(s_avoidance_search *search, short index, short blocking
 	}
 }
 
-// Keep the products in this order. The shared vector helpers multiply the components in a different order.
+// The inverse length comes first for x and last for y to match the original's code.
+// The shared vector helpers multiply the components in a different order.
 // Leave a very short direction alone and report zero length.
 static __forceinline real avoidance_normalize2d(point2f *direction)
 {
@@ -318,7 +319,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 		node->dead_end = false;
 		memset(node->children, NONE, sizeof(node->children));
 
-		// Keep the closest approach in case no branch reaches the goal.
+		// The search saves the closest approach in case no branch reaches the goal.
 		if (reaches_goal_group && search->fallback_distance > node->distance)
 		{
 			search->fallback_distance = node->distance;

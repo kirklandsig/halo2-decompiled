@@ -262,7 +262,7 @@ void ascii_string_to_unicode(const char *source, word *destination, long maximum
 }
 
 /* Binary search of sorted, inclusive ranges using the low 16 bits of the character.
-   Keep the extra indirection through ranges_reference. */
+   The ranges pointer is read through ranges_reference to match the original's code. */
 // @retail 0x13fcd0
 bool unicode_ranges_contain(long range_count, utf32 character, const s_unicode_range *ranges)
 {

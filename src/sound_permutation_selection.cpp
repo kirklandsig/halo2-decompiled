@@ -118,7 +118,7 @@ struct s_sound_history_class_table
 };
 
 // header and header_alt are the count and address of the sound globals block.
-// Its datum_index names the sound classes tag. Keep the two lookups in this order.
+// Its datum_index names the sound classes tag. The count is read before the address to match the original's code.
 PRIVATE s_sound_class_settings *sound_get_class_history_view(s_sound_definition *definition)
 {
 	s_tag_header_globals *globals = g_globals_tag;

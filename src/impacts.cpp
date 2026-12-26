@@ -606,7 +606,7 @@ matched:
 	return true;
 }
 
-// Keep the separate additions and forced inlining for the contact distance test.
+// The squared distance helper is forced inline and adds each square separately to match the original's code.
 PRIVATE __forceinline real vector3d_length_squared(vector3f const *vector)
 {
 	real length_squared = vector->i * vector->i;

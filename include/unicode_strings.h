@@ -49,7 +49,7 @@ bool __fastcall unicode_line_break_allowed(utf32 previous, utf32 character);
 bool __fastcall unicode_character_is_private_use(word character);
 
 /* Skip invalid lead bytes and retry after a bad sequence one byte at a time. Overlong sequences pass.
-   Keep only the low word of each character. A full buffer loses its last word to the terminator. */
+   Only the low word of each character is stored. A full buffer loses its last word to the terminator. */
 void __fastcall utf8_string_to_utf16_string(const char *source, word *destination, long destination_count);
 
 /* Return the full byte count even if only a prefix fits, or zero for values above 0x1fffff.

@@ -172,7 +172,7 @@ CHECK_SIZE(s_object_marker, 0x70);
 CHECK_OFFSET(s_object_marker, node_matrix, 4);
 CHECK_OFFSET(s_object_marker, matrix, 0x38);
 
-// Keep these queries out of line in the update and visibility tests.
+// Visibility, match size, weapon ownership and camera view are queried out of line to match the original's code.
 __declspec(noinline) bool location_is_locally_visible(s_location const *location);
 __declspec(noinline) bool location_is_visible_to_players(s_location const *location);
 __declspec(noinline) bool game_engine_is_large_match(void);
@@ -213,7 +213,7 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 	return result;
 }
 
-// Keep the leaf lookup inline here, including the case when no structure is loaded.
+// The leaf lookup is inline to match the original's code. With no structure loaded, both leaf and cluster are NONE.
 static inline void effect_location_from_point(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
@@ -809,7 +809,7 @@ bool effect_finish(long effect_index)
 	return result;
 }
 
-// Keep this call separate where the game draws event delays and durations.
+// A separate call selects the random stream for event delays and durations to match the original's code.
 __declspec(noinline) dword *effect_choose_random_stream(long tag_index);
 
 // Deterministic tags draw from the seed shared across machines.
@@ -1151,7 +1151,7 @@ done:
 	return location;
 }
 
-// Keep world conversion out of line for the marker and rendering paths.
+// Marker and rendering code get the node's world matrix in a separate call to match the original's code.
 __declspec(noinline) void effect_node_to_world(short node_index, s_effect_datum *effect, transform4x3f *matrix);
 
 // Gets the world matrix of a node of the effect's object or of a user's first person weapon.
@@ -1187,7 +1187,7 @@ void effect_node_matrix_for_drawing(
 		effect_node_to_world(node_index, effect, matrix);
 }
 
-// Keep unlinking out of line when a particle system expires.
+// A separate call unlinks an expired particle system from its effect to match the original's code.
 __declspec(noinline) void effect_remove_particle_system(long effect_index, long particle_system_index);
 
 // Takes a particle system off an effect's list and out of its table.
@@ -2007,7 +2007,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 	return particle_system;
 }
 
-// Keep the typed test inline in the event loop. Creation reads the same fields as shorts.
+// The event loop tests the typed fields inline to match the original's code. Creation reads the same fields as shorts.
 PRIVATE __forceinline bool effect_event_placement_allowed(
 	s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *in_first_person)
 {
@@ -2080,7 +2080,7 @@ long effect_choose_next_event(s_effect_datum *effect)
 		if (!(skip_chance > 0.0f))
 			break;
 
-		// Keep the seed selection inline here. Only a positive skip chance consumes a draw.
+		// Seed selection is inline to match the original's code. Only a positive skip chance consumes a draw.
 		dword *seed = TEST_FIELD_BIT(TAG_GET(s_effect_definition, effect->tag_index)->is_deterministic) ?
 			&g_random_seeds->deterministic_seed : &g_random_seeds->seed;
 		real skip_roll = random_next_real(seed, __FILE__, __LINE__);
@@ -3446,7 +3446,7 @@ void effects_submit_for_menu(void)
 		g_current_game->game_type == _game_loop_state_main_menu &&
 		g_window_manager.menu_windows[k_window_channel_shared_window].focus)
 	{
-		// Walk up from the focused widget as in get_screen. Keep the lookup inline here.
+		// Walk up from the focused widget as in get_screen. The lookup is inline to match the original's code.
 		c_ui_widget *root = g_window_manager.menu_windows[k_window_channel_shared_window].focus->parent;
 		for (;;)
 		{

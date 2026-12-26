@@ -189,7 +189,8 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 	s_prop_datum *node = (s_prop_datum *)(g_prop_references->data +
 		(prop_ref_index & 0xffff) * (long)sizeof(s_prop_datum));
 	s_actor_object_observation *observation = prop_state_get_from_ref(node);
-	// Keep the state read at two bytes. A direct field read also loads the detection levels.
+	// The prop's perception state is read with a two-byte load to match the original's code.
+	// A direct field read also loads the detection levels.
 	short perception_state = *(short *)((byte *)node + (long)offsetof(s_prop_datum, state));
 
 	if (perception_state >= _prop_perceived && perception_state <= _prop_just_lost)

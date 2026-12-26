@@ -157,7 +157,7 @@ void __stdcall actor_unlink_from_unit(long actor_index)
 // @retail 0x1e0d50
 void actor_take_control(long actor_index, long unit_index)
 {
-	// Keep the unit argument on the stack.
+	// The unit index stays on the stack to match the original's code.
 	long const *unit_reference = &unit_index;
 	s_actor_view *actor = actor_get(actor_index);
 	s_ai_object *unit = ai_object_get(*unit_reference);
@@ -222,7 +222,7 @@ struct s_actor_object_sample
 // @retail 0x1e3a00
 void actor_sample_object_motion(long object_index, s_actor_object_sample *sample)
 {
-	// Keep the sample pointer on the stack.
+	// The sample pointer stays on the stack to match the original's code.
 	s_actor_object_sample *const *sample_reference = &sample;
 	point3f *point_output = &(*sample_reference)->point;
 	s_object_common_datum *object = actor_query_object(object_index);
@@ -524,7 +524,7 @@ void actor_reassign_squad_membership(long actor_index, short squad_index)
 // @retail 0x1e17d0
 void actor_on_object_deleted(long actor_index, long object_index)
 {
-	// Keep the deleted index on the stack across callbacks.
+	// The deleted object's index stays on the stack across callbacks to match the original's code.
 	const long *object_reference = &object_index;
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->vehicle_index == *object_reference)
@@ -705,7 +705,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 {
 	long actor_index = NONE;
 	long resolved_squad = squad_index;
-	// Keep the arguments on the stack across calls.
+	// The unit index and start_inactive stay on the stack across calls to match the original's code.
 	long const *unit_reference = &unit_index;
 	bool const *inactive_reference = &start_inactive;
 	s_squad_datum *squad = NULL;
@@ -738,7 +738,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				if (entry)
 					entry_team = entry->team;
 			}
-			// Keep the team load at 16 bits.
+			// The unit's team is read as a 16-bit value to match the original's code.
 			short unit_team;
 			if (entry_team != k_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);
@@ -771,7 +771,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 long __stdcall actor_create_with_swarm_support(long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive)
 {
 	long actor_index = NONE;
-	// Keep the arguments on the stack across calls.
+	// The unit and swarm indices and start_inactive stay on the stack across calls to match the original's code.
 	long const *unit_reference = &unit_index;
 	long const *swarm_reference = &swarm_index;
 	bool const *inactive_reference = &start_inactive;
@@ -808,7 +808,7 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				if (entry)
 					entry_team = entry->team;
 			}
-			// Keep the team load at 16 bits.
+			// The unit's team is read as a 16-bit value to match the original's code.
 			short unit_team;
 			if (entry_team != k_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);

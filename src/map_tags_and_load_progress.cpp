@@ -251,7 +251,7 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 
 static inline void cache_files_unload_tag(long const &tag_index)
 {
-	// Keep the slot calculation separate from the tag reference passed to the cache.
+	// A copy of the tag index selects the slot to match the original's code. The cache gets the full index.
 	long index = tag_index;
 	s_cache_tag_instance *instance = &CACHE_TAG_INSTANCES[(short)index];
 

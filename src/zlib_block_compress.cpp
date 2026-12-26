@@ -44,7 +44,7 @@ bool zlib_block_compress(byte const *source, dword source_size, byte *destinatio
 			pool->disables_compaction = true;
 			pool->reuses_gaps = true;
 
-			// Leave the size prefix outside the compressed stream.
+			// The decompressor reads the size prefix before unpacking to get the destination capacity.
 			*(dword *)destination = BYTE_SWAP_LONG(source_size);
 			// The callbacks take the address of the pool pointer.
 			s_loop_allocator *allocator = pool;

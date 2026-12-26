@@ -175,7 +175,7 @@ static inline s_player_datum *player_try_get(long slot)
 	return player;
 }
 
-// Keep this inline check separate from the out-of-line opposing-team query.
+// The ball HUD checks hostility inline instead of calling game_engine_is_opposing_team to match the original's code.
 static inline bool game_engine_teams_are_hostile(short team, short other_team)
 {
 	bool result = false;

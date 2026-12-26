@@ -144,7 +144,7 @@ long screen_definition_get_block_value(s_screen_definition *definition, long blo
 
 	if (block_index >= 0 && block_index < definition->value_block_count)
 	{
-		// Keep the separate address checks for the block and its entry.
+		// The block and entry addresses are checked separately from the array bounds to match the original's code.
 		s_screen_value_block *block = &definition->value_blocks[block_index];
 		if (block && index >= 0 && index < block->count)
 		{
@@ -391,7 +391,7 @@ c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window
 // @retail 0x23047e
 void c_screen_with_menu::load(void *parameters)
 {
-	/* Keep the lookup even though its result is unused. It records the last missing screen ID. */
+	/* The lookup has a side effect even though its result is unused. It records the last missing screen ID. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{

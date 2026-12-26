@@ -16,7 +16,8 @@ enum
 // @retail 0x28fc50
 void swarm_on_creature_death(long object_index, word damage_type, long attacker_index)
 {
-	// Keep the indirect read. Driver-credit damage bypasses the gunner when resolving the attacker.
+	// The damage type is read through a pointer to match the original's code.
+	// Driver-credit damage bypasses the gunner when resolving the attacker.
 	word const *damage_type_reference = &damage_type;
 	s_handler_object_view *object = handler_object_get(object_index);
 	s_object_ai_data *creature = object->unit_flags ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);

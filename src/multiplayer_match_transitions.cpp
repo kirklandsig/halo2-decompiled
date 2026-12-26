@@ -341,7 +341,7 @@ void game_engine_record_final_scores()
 				char team = player->team;
 				if (salt && team != NONE)
 				{
-					// Keep standings for departed players too.
+					// Departed players still get a score and standing.
 					long player_index = (salt << k_datum_salt_shift) | slot;
 					s_statborg *statistics = transition_statistics(globals);
 					short score = statistics->players[player_index & k_datum_index_mask].total_score;
@@ -361,7 +361,7 @@ void game_engine_record_final_scores()
 					// Record each team's score only once, at its first player.
 					if (player->team != NONE && !((word)recorded_teams & (1 << player->team)))
 					{
-						// Keep the team field by address across the score and rank lookups.
+						// Score and rank use a pointer to the player's team field to match the original's code.
 						char const *team_index = &player->team;
 						globals = g_multiplayer_match_state;
 						statistics = transition_statistics(globals);

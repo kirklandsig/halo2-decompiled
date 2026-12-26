@@ -40,7 +40,8 @@ bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object
 	bool result = false;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	// Keep the definition addressable for the second model lookup after the transform call.
+	// The address of the definition pointer is taken to match the original's code.
+	// The model index is read again after the world transform is computed.
 	(void)&definition;
 	long model_index = definition->model_tag_index;
 	if (model_index != NONE)

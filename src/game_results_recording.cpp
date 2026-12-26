@@ -213,7 +213,7 @@ long game_results_category_from_damage_type(byte damage_code)
 		category = 19;
 		break;
 
-	// Leave categories 20 and 21 for the last two codes.
+	// Codes 39 and 40 use categories 20 and 21, so codes 20 through 24 map to categories 22 through 26.
 	case _damage_melee_14:
 		category = 22;
 		break;

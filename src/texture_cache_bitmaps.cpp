@@ -634,7 +634,7 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 		g_texture_cache_first_lock = lock;
 		XPhysicalProtect(lock->address, lock->size, PAGE_READWRITE);
 
-		// Keep the record salt when clearing the entry for a loan.
+		// Clearing starts at flags because a zero salt would mark the loan's slot as free.
 		memset(&entry->flags, 0, sizeof(s_texture_cache_entry) - offsetof(s_texture_cache_entry, flags));
 		entry->flags |= k_texture_entry_is_lent_flag;
 		result = (long)address;

@@ -214,7 +214,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	if (actor_can_fire(actor_index) && actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-		// Keep the two short reads of state separate from the visibility test.
+		// The two bounds use separate short reads of the target's state to match the original's code.
 		if (*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
 			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
 			prop->visibility >= _detection_faint)
@@ -484,7 +484,7 @@ s_slot_handler_2 g_actor_behavior_ranged_attack =
 };
 static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
 
-// Keep the full stack buffer even though the motion sampler fills only the first part.
+// The target motion buffer takes 0x5c bytes on the stack to match the original's code. The sample uses 0x38.
 struct s_firing_target_motion
 {
 	s_prop_motion_sample sample;

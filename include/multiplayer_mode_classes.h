@@ -121,7 +121,7 @@ public:
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long player_index);
 
-	/* Keep the same target when a player changes slots. */
+	/* Updates each matching target index so players keep the same target when that player changes slots. */
 	virtual void on_player_index_changed(long old_player_index, long new_player_index);
 	virtual void draw_player_hud(long local_user_index);
 

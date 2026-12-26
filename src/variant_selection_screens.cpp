@@ -838,7 +838,7 @@ void c_saved_variant_menu::fill()
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
-	/* Keep the unused controller index on the stack. */
+	/* Taking the address of the unused controller index keeps it on the stack to match the original's code. */
 	long const *unused_reference = &unused;
 	(void)unused_reference;
 	saved_game_delete_and_reindex(g_saved_variant_delete_index);

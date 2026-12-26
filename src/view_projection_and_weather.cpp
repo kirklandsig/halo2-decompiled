@@ -636,7 +636,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view_compute_projection_matrices((s_view_camera_fields *)&view, &clip, projection);
 	s_planar_camera camera;
 	long cluster_index = ((s_view_setup *)setup)->location.cluster_index;
-	// Keep the cluster in a local across the camera conversion.
+	// A local reference holds the starting cluster index across the camera conversion to match the original's code.
 	long const &start_cluster = cluster_index;
 	planar_camera_from_view((s_planar_camera_source const *)&view, &camera, projection);
 	visibility_find_clusters_through_portals(1, &camera, start_cluster, collection);
@@ -880,7 +880,8 @@ void layered_fog_update(void)
 	if (g_frame_storage.scaled)
 		g_layered_fog_view_index = k_layered_fog_scaled_view;
 
-	// The blend is 1 looking level and 0 looking straight up or down. Keep the product inside cosf.
+	// The blend is 1 looking level and 0 looking straight up or down.
+	// The call to cosf uses the unrounded product to match the original's code.
 	real blend = (cosf(g_frame_storage.camera.forward.k * k_layered_fog_half_turn) + 1.0f) * 0.5f;
 	g_filter_kernel_storage.render_target_index = _render_target_fog_sheets;
 	g_filter_kernel_storage.scale = 0.5f;

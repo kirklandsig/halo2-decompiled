@@ -929,7 +929,7 @@ void *voice_allocate(long size, long attributes)
 // @retail 0x532e0
 void voice_free(void *pointer, long attributes)
 {
-	// Keep the same stack argument as voice_allocate.
+	// The unused attributes argument stays on the stack as in voice_allocate to match the original's code.
 	long const *unused = &attributes;
 	if (pointer)
 	{
@@ -1621,7 +1621,7 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 							memcpy(cursor, entry + k_voice_entry_data_offset, k_voice_data_size);
 							cursor += k_voice_data_size;
 
-							// Keep the entry until every direct destination has taken it.
+							// The entry stays queued while any direct destination remains.
 							*(word *)(entry + k_voice_entry_members_offset) &= ~(1 << member_index);
 							queue->member_counts[member_index]--;
 							if (!*(word *)(entry + k_voice_entry_members_offset))
@@ -2002,7 +2002,7 @@ void voice_update_remote_talker(long player)
 	g_voice_globals.mute_masks[player] = ((s_voice_player_state *)&players[player].voice_flags)->mute_mask;
 	g_voice_globals.player_voice_flags[player] = ((s_voice_player_state *)&players[player].voice_flags)->flags;
 	bool desired = voice_player_can_talk(player);
-	// Keep the registration request on the stack across the engine query.
+	// The requested talker state stays on the stack across the engine query to match the original's code.
 	bool const *desired_reference = &desired;
 	bool registered = false;
 	if (voice_available())

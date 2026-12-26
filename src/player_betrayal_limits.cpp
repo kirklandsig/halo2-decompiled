@@ -36,7 +36,7 @@ PRIVATE inline s_player_betrayal_timers *player_betrayal_get_timers(long player_
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 
-		// Keep the controller read even when the caller already has the player.
+		// The controller index is read through a volatile pointer to match the original's code.
 		if (((volatile s_player_datum *)player)->controller_index != NONE)
 			result = &g_player_betrayal_timers;
 	}

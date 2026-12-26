@@ -26,7 +26,7 @@
 // @retail 0x1a9760
 void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *slot)
 {
-	// Keep the actor lookup here while inlining is off.
+	// With inlining disabled, the actor lookup is written out here to match the original's code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	if (actor->prop_ref_index != NONE)
 	{

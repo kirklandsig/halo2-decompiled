@@ -20,7 +20,7 @@
 #define cache_file_map_name(index) \
 	((char const *)&g_cache_file_table.files[index] + (offsetof(s_cache_file, header) + offsetof(s_copy_header_view, path)))
 
-// Keep the transition to cleanup out of line in map_copy_request.
+// map_copy_request calls cache_copy_abort out of line to match the original's code.
 __declspec(noinline) void cache_copy_abort(void);
 
 // Copies a path in lower case and without its extension, which starts at the first dot after any leading

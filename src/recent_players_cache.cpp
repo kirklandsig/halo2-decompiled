@@ -222,7 +222,7 @@ struct s_cached_player_source
 	byte emblem_foreground;
 	byte emblem_background;
 	byte emblem_flags;
-	unsigned __int64 unknown48; // Keep the alignment of this view of the appearance.
+	unsigned __int64 unknown48; // This 64-bit field aligns the appearance view to match the original's code.
 	byte unknown50[0x7f - 0x50];
 	byte highest_level;
 	byte unknown80[0x10];

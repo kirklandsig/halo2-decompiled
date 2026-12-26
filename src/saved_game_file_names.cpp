@@ -81,7 +81,7 @@ bool saved_game_name_is_available(word *display_name, long type)
 	return result;
 }
 
-// Keep the size lookup out of line when the file task truncates a save.
+// The file task calls the size lookup out of line when truncating a save to match the original's code.
 __declspec(noinline) long saved_game_type_size_bytes(long type);
 
 // @retail 0x217480

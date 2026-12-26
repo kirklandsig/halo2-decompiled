@@ -104,7 +104,8 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	{
 		long region_count;
 		object_get_region_arrays(object_index, &region_count, NULL, NULL, NULL);
-		// Keep the reference and the order of reads. The received count is a byte.
+		// The local region count is read first and the received count taken by reference
+		// to match the original's code. The received count is a byte.
 		long const &expected = state->region_count;
 		if (region_count == expected)
 			object_set_region_states(object_index, state->region_states);

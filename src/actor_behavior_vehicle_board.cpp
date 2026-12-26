@@ -73,7 +73,7 @@ inline s_unit_definition *vehicle_board_unit_tag_get(s_slot_object_view *unit)
 	return (s_unit_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes;
 }
 
-// Keep the null test on the record address before advancing to the view.
+// The null test uses the tracking record's address because its view starts 0x70 bytes into the record.
 inline s_prop_view_fields *vehicle_board_prop_view_get(long tracking_index)
 {
 	s_prop_view_fields *view = NULL;
@@ -152,7 +152,7 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 	}
 }
 
-// Keep pursuing the same rider while the target is perceived, just lost, or a recent threat.
+// The actor keeps pursuing the same rider while the target is perceived, just lost, or a recent threat.
 // On approach the abort speed is higher than the speed allowed at the start.
 PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool active)
 {

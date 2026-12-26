@@ -16,7 +16,7 @@ void __cdecl havok_world_settings_initialize(void *block);
 void __cdecl havok_body_export_description(
 	c_havok_body_motion_view const *object, s_havok_body_motion_description *description);
 
-/* Keep the body's shape, broad phase type, position and rotation. Apply the properties and request
+/* The body's shape, broad phase type, position and rotation stay the same. Apply the properties and request
    the motion type. The resulting type determines which settings apply. Fixed bodies skip velocity,
    damping and deactivator changes. Only dynamic bodies take the new inertia, center of mass and mass. */
 void __cdecl havok_body_import_description(

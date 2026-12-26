@@ -330,12 +330,12 @@ done:
 
 // The actor must be running the combat behavior and have a firing target.
 // Its current prop must also rate above the perceived threat level.
-// Keep the behavior and tracking lookups out of line.
+// The behavior and tracking lookups stay out of line to match the original's code.
 #pragma inline_depth(0)
 // @retail 0x1e1e50
 bool actor_get_firing_direction(long actor_index, vector3f *direction)
 {
-	// Keep the actor index on the stack across the lookups.
+	// The actor index stays on the stack across the lookups to match the original's code.
 	const long *index_reference = &actor_index;
 	s_actor_moving *actor = (s_actor_moving *)(g_actors->data + (*index_reference & 0xffff) * sizeof(s_actor_moving));
 	bool result = false;
@@ -629,7 +629,7 @@ void actor_refresh_movement_state(long actor_index)
 		vector3f_normalize_get_length(left);
 		cross3f_staged(&motion->look_direction, left, upward);
 
-		// Keep the damage readings for the next assessment of combat strength.
+		// Cover checks use the unit's vitality, and threat assessment uses its recent damage.
 		motion->body_vitality_bits = object->body_vitality_bits;
 		motion->shield_vitality_bits = object->shield_vitality_bits;
 		motion->recent_body_damage_bits = object->lingering_body_damage_bits;
@@ -775,7 +775,7 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 // @retail 0x1e18f0
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
-	// Keep both indices on the stack across the tag lookups.
+	// The player and new weapon indices stay on the stack across tag lookups to match the original's code.
 	long const *player_reference = &player_index;
 	long const *weapon_reference = &new_weapon;
 	s_player_datum *player = PLAYER_DATUM_AT(*player_reference);

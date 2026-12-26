@@ -72,7 +72,7 @@ public:
 		long observers, s_bitstream *stream) {}
 	virtual bool read_creation_data(long creation_size, void *creation_data, s_bitstream *stream) { return false; }
 
-	/* Leave reserved_bits for the rest of the packet. Both directions report the fields actually transferred. */
+	/* The rest of the packet needs reserved_bits. Both directions report the fields actually transferred. */
 	virtual bool write_update(bool is_creation, dword mask, dword *written_mask, long state_size, void *state,
 		long observers, s_bitstream *stream, long reserved_bits) { return false; }
 	virtual bool read_update(bool is_creation, dword *read_mask, long state_size, void *state,

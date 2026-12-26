@@ -511,7 +511,7 @@ void game_launch_file_wake_script(void)
 // Each visibility row occupies a whole number of 32-bit dwords.
 #define CLUSTER_MASK_WORDS(count) (((count) + 31) >> 5)
 
-// Keep cluster mask updates out of line in the tick loop.
+// The pragma disables inlining from here on to match the original's code.
 #pragma inline_depth(0)
 
 // The main menu needs a local camera and a loaded structure. In play, combine the players' views.

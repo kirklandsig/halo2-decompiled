@@ -19,7 +19,7 @@
 CHECK_OFFSET(s_unit_definition, unit.distance_of_dive_anim, 0x124);
 
 /* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start.
-   Keep the local order of the products. */
+   The dot product and squared lengths sum terms in i, j, k order to match the original's code. */
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
 	real result;
@@ -42,7 +42,7 @@ PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, 
 	return result;
 }
 
-// Preserve the y-first sum here. A short heading stays unchanged and counts as zero.
+// The sum starts with y * y to match the original's code. A short heading stays unchanged and counts as zero.
 PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 {
 	real length = (real)sqrt(heading->y * heading->y + heading->x * heading->x);

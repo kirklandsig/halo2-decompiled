@@ -62,7 +62,7 @@ struct s_unit_object_header
 	s_unit_object *object;
 };
 
-// A view of s_unit_definition::unit.seats. Keep the typed pointer to the seat definitions.
+// A view of s_unit_definition::unit.seats. The seats member is a typed pointer to match the original's code.
 struct s_unit_seats
 {
 	byte unknown000[0x1c8];

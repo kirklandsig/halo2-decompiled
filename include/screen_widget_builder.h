@@ -11,7 +11,7 @@ class c_ui_screen;
 /* Append a heap-allocated image to parent. Return NULL if allocation fails. */
 c_ui_widget *__fastcall widget_add_bitmap(c_ui_widget *parent, s_bitmap_block *definition);
 
-/* Dispose of the old pane, including shared images and models. Keep the controls, tab bar,
+/* Dispose of the old pane, including shared images and models. The screen retains the controls, tab bar,
    title and subtitle. */
 void __fastcall screen_remove_pane_widgets(c_ui_screen *screen);
 

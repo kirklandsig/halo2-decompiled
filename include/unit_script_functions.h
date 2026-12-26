@@ -73,7 +73,7 @@ void vehicle_set_player_entry_allowed(long unit_index, bool allowed);
    attacking vehicle's team for this test. Damage without a unit owner still gets through. */
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 
-/* Return true if the graph starts playback. Keep the unit active and optionally blend from its old pose.
+/* Return true if the graph starts playback. The unit stays active and can blend from its old pose.
    With an attached object other than NONE, detach the unit and play in that object's frame. */
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);

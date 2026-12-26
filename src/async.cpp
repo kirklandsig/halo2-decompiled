@@ -283,7 +283,7 @@ static __forceinline bool async_done_flag_read(bool volatile *done)
 // @retail 0x120d50
 inline void async_wait_until_done(bool volatile *done, bool keeps_sound_running)
 {
-	// Keep the initial volatile read separate from the loop test.
+	// The volatile done flag is read once before the loop test to match the original's code.
 	if (!async_done_flag_read(done))
 	{
 		while (!*done)

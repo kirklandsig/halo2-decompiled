@@ -28,7 +28,8 @@ struct s_visibility_tree_header
 CHECK_OFFSET(s_visibility_tree_header, size, 0x20);
 
 /* place is a position in clusters. The first short there is the level's cluster index,
-   followed by the number of view volumes for each camera. Keep the byte and short addressing. */
+   followed by the number of view volumes for each camera. The macros locate the cluster by byte offset
+   and read the counts as shorts to match the original's code. */
 #define VISIBLE_CLUSTER_AT(collection, place) ((s_visible_cluster_volumes *)((byte *)(collection) + \
 	(place) * sizeof(s_visible_cluster_volumes) + offsetof(s_visible_cluster_collection, clusters)))
 #define VISIBLE_CLUSTER_VOLUME_COUNT(cluster, camera) (((short *)(cluster))[(camera) + 1])
@@ -62,7 +63,8 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 		__declspec(align(16)) plane3f planes[k_visibility_plane_count];
 		s_visibility_plane_query query;
 		s_visibility_plane_storage<k_visibility_plane_result_capacity> enclosed_ranges, leaf_indices;
-		// Keep both scratch lists and their releases. Neither list is passed to the collector.
+		// Both empty scratch lists are initialized and released to match the original's code.
+		// Neither list is passed to the collector.
 		s_visibility_plane_storage<k_visibility_plane_scratch_capacity> scratch_b, scratch_a;
 		enclosed_ranges.list.indices = enclosed_ranges.indices;
 		enclosed_ranges.list.capacity = (long)(k_visibility_plane_result_capacity | k_visibility_list_is_callers_flag);

@@ -217,7 +217,7 @@ void hud_update_action_prompt(long user_index)
 	long const &player_index = player_get_index(user_index);
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	short respawn_block_reason = ((s_players_globals *)g_local_player_assignments)->respawn_block_reason;
-	// Keep the byte address here. Indexing a typed control array changes the stack layout.
+	// The user's interaction target is located by byte offset in the player controls to match the original's code.
 	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
 		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
 

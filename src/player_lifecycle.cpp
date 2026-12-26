@@ -1648,7 +1648,7 @@ void players_swap_slots(long first, long second)
 		record_pool_release(g_player_records, second_old);
 	}
 
-	// Keep the identifier issued for each new allocation.
+	// Copying the player overwrites the new identifier, so each slot gets it back from the new index.
 	if (first_old != NONE)
 	{
 		first_new = record_pool_allocate_at_index(g_player_records, *second_reference);
@@ -1897,7 +1897,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	{
 	}
 
-	// Keep the identity and remote bindings. Clear the state of the last life.
+	// The session record supplies the player's identity and remote bindings. Clear the state of the last life.
 	player->flags_word = 0;
 	player->leave_time = NONE;
 	if (initial_spawn)
@@ -2017,7 +2017,7 @@ struct s_player_view_globals
 	s_player_view_entry entries[k_local_player_limit];
 };
 
-// Keep the switch flags as bools here. The gamepad reads the same storage as bytes.
+// The switch flags use bool here to match the original's code. The gamepad reads the same storage as bytes.
 CHECK_SIZE(s_player_view_entry, sizeof(s_player_control_action_state));
 CHECK_OFFSET(s_player_view_entry, weapon_set_identifier, offsetof(s_player_control_action_state, weapon_set_identifier));
 CHECK_OFFSET(s_player_view_entry, is_switch_blocked, offsetof(s_player_control_action_state, is_switch_blocked));
@@ -2223,7 +2223,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		unit_request_dispatch(unit_index, &request);
 	}
 
-	// Keep both hands selected when dual wielding. A weapon that cannot be
+	// Both hands stay selected when dual wielding. A weapon that cannot be
 	// stowed has to be dropped to free the hand.
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_unit_record *holder = (s_unit_record *)headers[unit_index & 0xffff].object;
@@ -2416,7 +2416,7 @@ void players_update_respawn_countdown(void)
 	if (globals->respawn_block_reason != _respawn_clear)
 		return;
 
-	// Keep the last grounded teammate. An airborne player can set the HUD reason
+	// The last grounded teammate supplies the respawn position. An airborne player can set the HUD reason
 	// without disqualifying a different teammate.
 	long last_unit = NONE;
 	point3f last_position;

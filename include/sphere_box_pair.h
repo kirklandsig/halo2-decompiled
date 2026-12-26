@@ -46,7 +46,7 @@ public:
 			collector);
 	}
 
-	/* Keep the contact if the owner accepts it. Release its ID on a miss. */
+	/* Keeps the contact if the owner accepts it. Releases its ID on a miss. */
 	virtual void process_contacts(void const *sphere_body, void const *box_body, void const *input,
 		s_havok_collision_output *collector)
 	{

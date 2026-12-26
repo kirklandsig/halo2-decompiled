@@ -68,7 +68,7 @@ bool actor_update_bsp_locations(long actor_index)
 		point.z = actor->position.z + g_real_math_up3d->k * k_location_sample_height;
 		location_find_for_position(&actor->object_location, &point);
 
-		// Keep the lookup inline as the cursor advances through the actor's prop references.
+		// The lookup is inlined in the loop over the actor's prop references to match the original's code.
 		long prop_ref_index = actor_get(*index_reference)->first_prop_ref_index;
 		struct s_prop_step
 		{

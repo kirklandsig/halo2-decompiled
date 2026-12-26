@@ -45,7 +45,7 @@ CHECK_OFFSET(s_hs_external_global, address, 4);
    The remaining bytes retain their previous contents. */
 long __fastcall hs_global_get_value(short global_index);
 
-/* Leave scenario globals alone. Read only the bytes used by the external type, substituting
+/* Scenario globals stay unchanged. Read only the bytes used by the external type, substituting
    zero, an empty string or NONE when the engine address is null. */
 void __fastcall hs_global_refresh_external(short global_index);
 

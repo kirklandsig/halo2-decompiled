@@ -184,7 +184,7 @@ __forceinline FILETIME cache_file_current_time(void)
 	return result;
 }
 
-// Keep the replacement test out of line in the slot search.
+// The slot search calls the replacement test separately to match the original's code.
 __declspec(noinline) bool cache_file_slot_is_worse_than(long current_best, long candidate);
 
 // Prefers the second slot for replacement if it has an older timestamp, a higher size limit or a future

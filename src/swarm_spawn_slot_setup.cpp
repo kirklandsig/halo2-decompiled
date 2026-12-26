@@ -24,7 +24,7 @@ enum
 #define k_spawn_interval_minimum_seconds 0.1f
 #define k_spawn_interval_maximum_seconds 0.5f
 
-// Keep this storage free of constructors. swarm_build_spawn_placement constructs the
+// This storage has no constructor. swarm_build_spawn_placement constructs the
 // placement only after it validates the source node.
 struct s_swarm_effect_placement
 {

@@ -70,7 +70,8 @@ void c_object_type_definition::v21(s_simulation_entity *link)
 // @retail 0xa0700
 void c_object_type_definition::v26(long object_index, long data_size, s_entity_state *state)
 {
-	// Keep the model lookup separate from the object read after the state is cleared.
+	// The object pointer for the model variant is saved before the state is cleared.
+	// The object pointer is read again after the clear to match the original's code.
 	s_object_common_datum *variant_source = OBJECT_DATUM_AT(object_index);
 	s_object_common_datum *object;
 	s_object_definition *definition;

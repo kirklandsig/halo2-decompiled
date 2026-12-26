@@ -70,8 +70,8 @@ void __fastcall sound_driver_apply_channel_effects(
 void __fastcall sound_driver_end_frame(void);
 
 /* Use the listener in sound_driver_listener.h. Send its position only at startup and both direction
-   vectors whenever any component changes by at least 0.05. Keep the first two environments and silence
-   unused slots. sound_driver_end_frame sends the changed reverb settings. */
+   vectors whenever any component changes by at least 0.05. The driver uses its two reverb slots for the first
+   two environments and silences unused slots. sound_driver_end_frame sends the changed reverb settings. */
 void __fastcall sound_driver_set_listener(s_sound_listener const *listener);
 
 /* Reload effects after a device reset, service the device and flush stopped streams with no chunks. */

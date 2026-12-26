@@ -13,12 +13,12 @@
 #include "saved_game_profile_references.h"
 #include "game_memory_stage_callbacks.h"
 
-// Keep the explicit stores even though c_physical_memory_source sets the same value in its constructor.
+// The c_physical_memory_source constructor sets unknown04 to 2. Both callers set it again to match the original's code.
 enum { k_physical_memory_source_default = 2 };
 
 void *g_saved_game_storage_cache;
 
-// Leave the device bits clear for the hard disk.
+// Zero in the device bits identifies the hard disk.
 static inline long saved_game_pack_file_index(long generation, short slot, bool is_builtin, long type)
 {
 	long handle =

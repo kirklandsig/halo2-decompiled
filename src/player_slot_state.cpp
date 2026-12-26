@@ -1253,7 +1253,7 @@ void player_slot_apply_gamepad_settings(long index)
 	short horizontal_index;
 
 	input_preferences_set_defaults(&preferences);
-	// Both tables start at sensitivity one. Keep the two index calculations separate.
+	// Both tables start at sensitivity one. Each index is calculated separately to match the original's code.
 	vertical_index = PIN(settings->sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
 		(long)k_lowest_look_sensitivity;
 	horizontal_index = PIN(settings->sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -

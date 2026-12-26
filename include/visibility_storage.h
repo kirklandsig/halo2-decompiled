@@ -35,7 +35,7 @@ enum
 	k_visibility_query_skips_geometry_flag = 0x20,  /* clusters and instances */
 	k_visibility_query_skips_objects_flag = 0x40,
 	_visibility_query_keeps_all_bit = 7,
-	/* Keep items that fail the distance or frustum test. Camera queries use the level's visibility bits. */
+	/* Keeps items that fail the distance or frustum test. Camera queries use the level's visibility bits. */
 	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,
 	k_visibility_query_always_uses_portals_flag = 0x100,  /* even for a reach of less than 3 units */
 	k_visibility_query_has_plane_flag = 0x200,

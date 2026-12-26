@@ -18,7 +18,7 @@ void __fastcall ai_player_vehicle_exited(long player_index, long vehicle_index, 
    stay with the vehicle's squad or wait ten seconds for reassignment. */
 void __fastcall ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index);
 
-/* Keep the actors of mounted turrets on the driver's team. Release them when there is no driver. */
+/* Keeps the actors of mounted turrets on the driver's team. Releases them when there is no driver. */
 void __fastcall ai_vehicle_driver_changed(long object_index);
 
 #endif

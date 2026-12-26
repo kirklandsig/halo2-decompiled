@@ -103,7 +103,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 {
 	dword mask = 0;
 	bool valid = true;
-	// Keep the result on the stack while reading the remaining fields.
+	// Taking the address of valid keeps it on the stack through the remaining reads to match the original's code.
 	bool *valid_reference = &valid;
 
 	// Check that playing_teams fits in participating_teams, that in selectable_teams, and that in teams_in_play.

@@ -116,8 +116,9 @@ void async_wait_until_done(bool volatile *done, bool keeps_sound_running);
 /* Runs the worker loop on the queue thread. */
 unsigned long __stdcall async_thread_proc(void *unused);
 
-/* Queued file operations return a task number. Sizes and offsets are in bytes. Keep paths, buffers and
-   outputs alive until done. The open options are in async_file_tasks.h. Failure leaves INVALID_HANDLE_VALUE. */
+/* Queued file operations return a task number. Sizes and offsets are in bytes.
+   The worker uses the caller's pointers, so paths, buffers and outputs must remain valid until done.
+   The open options are in async_file_tasks.h. Failure leaves INVALID_HANDLE_VALUE. */
 long async_open_queue_task(char const *path, dword access_flags, long disposition,
 	dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 

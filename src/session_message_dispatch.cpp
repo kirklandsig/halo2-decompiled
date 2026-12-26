@@ -28,7 +28,7 @@
 #include "network_session_messages.h"
 #include "simulation_world_and_updates.h"
 
-// Keep the address lookup out of line in the dispatcher.
+// The dispatcher calls the connection address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 
 /* While a system link search is active, session_id holds the random ID of this machine's search. */
@@ -151,7 +151,7 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 		c_network_game_session *hosted_session;
 		if (!own_query && network_session_manager_get_hosted_session(&hosted_session))
 		{
-			// Keep the summary on the stack in whole 64-bit words.
+			// The browser summary uses whole 64-bit words on the stack to match the original's code.
 			__int64 summary[(sizeof(s_session_description) + sizeof(__int64) - 1) / sizeof(__int64)];
 			if (network_session_build_browser_summary((s_session_description *)summary))
 			{

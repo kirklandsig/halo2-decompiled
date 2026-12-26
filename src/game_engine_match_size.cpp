@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-// Keep this query out of line in effect creation.
+// Effect creation checks for a large match in a separate call to match the original's code.
 __declspec(noinline) bool game_engine_is_large_match(void);
 
 // Returns whether the match had more than eight players in its last tick.

@@ -91,7 +91,8 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 				if (!*uses_first_person_models)
 				{
 					bool fixed_level = TEST_FIELD_BIT((object->object_flags >> _object_never_fades_bit) & 1);
-					// Keep the second tag lookup after the cache call.
+					// The object and model tags are looked up again after the cache call
+					// to match the original's code.
 					s_object_definition *object_definition =
 						(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 					byte *model_data = g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;

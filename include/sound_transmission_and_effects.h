@@ -47,14 +47,14 @@ void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_
 void __fastcall sound_playback_build_effects(
 	long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 
-/* Build a standalone track's effect from its platform playback handle. Leave the buffer untouched
+/* Build a standalone track's effect from its platform playback handle. The buffer stays untouched
    if the settings are missing or their first effect lacks a definition tag or overrides. */
 void __fastcall sound_platform_build_effect_buffer(
 	long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
 
 /* For this listener's entries outside the camera's leaf, add wall obstruction and measure portal
-   attenuation and door occlusion between clusters. Keep the greatest door occlusion for each far
-   cluster. Leave the batch alone without a camera in a known cluster. */
+   attenuation and door occlusion between clusters. Each far cluster gets the greatest door occlusion
+   among its doors. The batch stays unchanged without a camera in a known cluster. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
 #endif

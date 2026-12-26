@@ -37,7 +37,7 @@ public:
 	virtual void get_closest_points(void const *sphere_body, void const *capsule_body, void const *input,
 		void *collector);
 
-	/* Keep the contact if the owner accepts it. Release its ID on a miss. */
+	/* Keeps the contact if the owner accepts it. Releases its ID on a miss. */
 	virtual void process_contacts(void const *sphere_body, void const *capsule_body, void const *query,
 		s_havok_collision_output *collector);
 	void havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *sphere_body,

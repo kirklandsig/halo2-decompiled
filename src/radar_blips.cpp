@@ -424,7 +424,7 @@ static inline short motion_sensor_clamp_size_class(short size_class)
 }
 
 /* The object's tag sets the blip size unless a speaking player gets a large blip in multiplayer.
-   Keep the volatile read of the blip pointer. */
+   The read of the blip pointer is volatile to match the original's code. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
@@ -493,7 +493,7 @@ done:
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
-	// Keep the pointer for the volatile read of the object index in the movement test.
+	// The movement test reads the object index through a volatile pointer to match the original's code.
 	long const *object_index_reference = &object_index;
 	s_sensor_object *object = SENSOR_OBJECT(*object_index_reference);
 	bool using_weapon = false;

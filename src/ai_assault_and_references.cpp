@@ -282,7 +282,7 @@ s_record_pool *reference_list_create_pool(char const *name, long record_size, lo
 	s_record_pool *result = NULL;
 	char label[k_reference_label_capacity];
 	string_format_bounded(label, sizeof(label), "%s reference", name);
-	// Keep the stack read of the payload size before adding the header.
+	// Before the header size is added, the payload size is read from the stack to match the original's code.
 	long *size_reference = &record_size;
 	record_size = *(volatile long *)size_reference + (long)sizeof(s_reference_list_entry);
 	if (record_size == k_aligned_reference_size)

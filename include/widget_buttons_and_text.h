@@ -41,7 +41,7 @@ void __fastcall widget_text_set_subtitle(c_long_label_widget *widget, long subti
    k_button_blocks_left_and_right_flag in navigation_block_flags to its parent. */
 void __fastcall widget_button_apply_definition(c_menu_push_button *button);
 
-/* Keep the old text while characters are missing. An unavailable font skips the character check. */
+/* Keeps the old text while characters are missing. An unavailable font skips the character check. */
 void __fastcall widget_text_set_cached_string(c_ui_widget *widget, word *string);
 
 /* Return the label definition from the current pane, or NULL if the pane or entry is missing. */

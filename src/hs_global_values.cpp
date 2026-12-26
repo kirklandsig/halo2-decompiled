@@ -212,7 +212,7 @@ done:
 	}
 }
 
-// The typed header lookup changes the loads in the list walk. Keep both displacements in bytes.
+// The list walk uses byte offsets for both the object pointer and the object flags to match the original's code.
 #define HS_OBJECT_FLAGS(index) \
 	((dword *)(*(byte **)(g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)) + (long)offsetof(s_object_common_datum, object_flags)))
@@ -233,7 +233,7 @@ void hs_global_commit_value(short global_index)
 	if (external)
 	{
 		s_hs_external_global *global = g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask];
-		// Preserve the width of the engine variable, including short indices and enums.
+		// Each store uses the engine variable's width so a short index or enum cannot overwrite adjacent bytes.
 		switch (type)
 		{
 		case _hs_type_boolean:

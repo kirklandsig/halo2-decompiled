@@ -88,8 +88,8 @@ bool recorded_animation_playing(long object_index)
 	return result;
 }
 
-/* Keep the two pool references separate. The iterator supplies the occupancy bitmap and the
-   pool argument supplies the record storage. */
+/* The two pool references are separate to match the original's code. The iterator supplies the
+   occupancy bitmap and the pool argument supplies the record storage. */
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool)
 {
 	long slot_index = slot_walk_find_used(iterator->data, iterator->index + 1);
@@ -250,7 +250,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					unit_set_active(unit_index, true);
 					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
 
-					// Keep the second header lookup between clearing active and blocking crew controls.
+					// The unit header is read again between the two flag writes to match the original's code.
 					long object_offset = (unit_index & 0xffff) * sizeof(s_object_header_datum);
 					dword *object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
 					*object_flags &= ~k_unit_active_flag;

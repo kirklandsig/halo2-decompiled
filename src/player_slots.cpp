@@ -52,7 +52,7 @@ s_player_slot_view *__stdcall player_slots_construct(s_player_slot_view *slots)
 // @retail 0x18f8b8
 bool controller_is_connected(short index)
 {
-	// Keep the indirect read of the controller index.
+	// The controller index is read through a pointer to match the original's code.
 	short const *index_reference = &index;
 	return g_input_globals.gamepads[*index_reference] != 0;
 }

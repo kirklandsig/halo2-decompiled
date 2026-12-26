@@ -812,7 +812,8 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 					{
 						real door_occlusion = sound_portal_get_obstruction(machine_index);
 						dword side_masks[k_door_side_count][k_maximum_clusters / k_sound_mask_bits_per_word];
-						// Keep the empty construction. sound_door_get_cluster_masks fills both sides.
+						// Both masks use an empty constructor to match the original's code.
+						// sound_door_get_cluster_masks fills both sides.
 						vector_constructor_iterator(side_masks, sizeof(side_masks[0]), k_door_side_count,
 							havok_noop_constructor);
 						sound_door_get_cluster_masks(bsp, side_masks[0], door_index, side_masks[1]);

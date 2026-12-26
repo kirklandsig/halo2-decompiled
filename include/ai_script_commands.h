@@ -163,7 +163,7 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 /* Ask selected riders in matching seats to leave. NONE matches all seats. */
 void ai_exit_vehicles(long ai_index, long filter_range);
 
-/* Keep selected squads active outside active clusters. Requires active AI. */
+/* Sets whether selected squads stay active outside active clusters. Requires active AI. */
 void ai_squads_set_always_active(long ai_index, bool always_active);
 
 /* Change pursuit for each selected actor. For a nonswarm actor, a change also updates the unit's

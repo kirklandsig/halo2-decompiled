@@ -77,7 +77,7 @@ public:
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Leave the vehicle out until the receiving machine knows its entity. */
+	/* Omits the vehicle and seat until the receiving machine knows the vehicle entity. */
 	virtual bool v14(long is_creation, long requested_flags, long written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	/* Set bits through read_flags. Reject invalid fields, conflicting controllers or a truncated update. */
@@ -197,7 +197,7 @@ public:
 
 	/* Start with every surface intact. */
 	virtual bool v19(long data_size, long creation, long state_size, long *state);
-	/* Rebuild the mask only when requested. Leave the update bit set even if nothing changed. */
+	/* Rebuild the mask only when requested. The update bit stays set even if nothing changed. */
 	virtual bool v20(s_entity_slot *entity, dword *flags, long state_size, dword *mask);
 
 	/* Refresh the stored identifier if the entity index still matches. */

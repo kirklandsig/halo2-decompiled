@@ -287,7 +287,7 @@ long c_physics_transform_shape::shape_kind() const
 	return ((c_havok_transform_shape_kind *)this)->havok_transform_shape_get_kind();
 }
 
-// The library takes the tolerance as the bits of a long. Preserve the float representation.
+// The library takes the tolerance as the bits of a long. The union preserves the float's bit pattern.
 void c_physics_transform_shape::get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds)
 {
 	union

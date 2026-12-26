@@ -623,7 +623,8 @@ short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_c
 		plane.n.i = clip[previous].y - clip[i].y;
 		plane.n.j = clip[i].x - clip[previous].x;
 		real length = (real)sqrt(plane.n.i * plane.n.i + plane.n.j * plane.n.j);
-		// Keep normalization here. normalize2d multiplies the first component in the opposite order.
+		// The clipping loop scales the edge normal to unit length here to match the original's code.
+		// normalize2d multiplies the first component in the opposite order.
 		if (!(fabs(length) < k_real_epsilon))
 		{
 			real inverse_length = 1.f / length;

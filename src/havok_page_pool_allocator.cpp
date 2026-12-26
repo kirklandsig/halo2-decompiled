@@ -136,7 +136,7 @@ static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_alloc
 	return result;
 }
 
-/* The large classes divide a full page evenly. Keep the first block and link all the others. */
+/* The large classes divide a full page evenly. The caller gets the first block and the rest go on the free list. */
 static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;

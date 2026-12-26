@@ -457,8 +457,9 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
 bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *options);
 
 /* Turn current toward desired for one tick. Limits are minimum and maximum yaw, then pitch, in
-   radians in the optional frame. A full yaw range wraps. Keep velocity between calls as the local
-   axis times radians per second. Acceleration is in radians per second squared. */
+   radians in the optional frame. A full yaw range wraps. The next call uses velocity to predict
+   the turn already in progress. velocity is the local axis times radians per second.
+   Acceleration is in radians per second squared. */
 void __fastcall unit_turn_direction_within_limits(
 	transform4x3f const *frame, vector3f *current, vector3f const *desired, real tick_seconds, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration);

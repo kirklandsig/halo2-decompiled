@@ -208,7 +208,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 
 				// Walk the current sector's surface and boundary edges to find the exit crossing.
 				edge_iterator_new(&iterator, pathfinding, current_sector_index, true);
-				// Keep separate pointer references for the first call and the calls inside the loop.
+				// The first edge lookup and the loop use separate references to the iterator pointer
+				// to match the original's code.
 				s_edge_iterator *first_iterator = &iterator;
 				s_edge_iterator *const &kept_first = first_iterator;
 				edge = pathfinding_edge_iterator_next(kept_first);
@@ -659,7 +660,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused)
 {
 	s_collision_test_result collision;
-	// Keep the address of the unused argument.
+	// The address of the unused third argument is taken to match the original's code.
 	long const *unused_reference = &unused;
 	(void)unused_reference;
 	collision.material_type = NONE;

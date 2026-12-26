@@ -291,7 +291,7 @@ void __stdcall parse_hopper_description(long string_handle, word *buffer)
 }
 
 /* Without a session variant the motion sensor and teams both show as disabled.
-   Keep the buffer parameter volatile in both functions. */
+   Both functions declare the buffer pointer volatile to match the original's code. */
 // @retail 0x22d62b
 void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile buffer)
 {

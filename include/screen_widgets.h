@@ -863,7 +863,7 @@ public:
 	/* Return frame 1 for focus in this subtree if the bitmap has a second frame, otherwise 0. */
 	virtual long get_image_frame();
 
-	/* Look up the label in the enclosing screen. Leave it unchanged without a screen. */
+	/* Look up the label in the enclosing screen. Without a screen the label stays unchanged. */
 	void widget_text_set_from_screen(long string_handle);
 
 	c_user_interface_text_buffer_32 text;

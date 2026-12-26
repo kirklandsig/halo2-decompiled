@@ -205,7 +205,7 @@ void __fastcall hs_scheduler_update(void);
 /* Return the first matching thread index, including sleeping and finished threads, or NONE if absent. */
 long __fastcall hs_thread_for_script(short script_index);
 
-/* Stop scheduling, invalidate threads and release scenario globals. Keep the engine slots. */
+/* Stop scheduling, invalidate threads and release scenario globals. Engine slots stay allocated across maps. */
 void hs_scheduler_map_end(void);
 
 /* The search ignores case and skips threads without a script. It returns NONE if no name matches. */

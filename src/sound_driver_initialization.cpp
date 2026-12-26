@@ -56,7 +56,8 @@ struct s_sound_effect_settings
 	byte unknown30[0x10];
 };
 
-// Keep the three array bases separate. Using one base changes when the driver pointer is reloaded.
+// The three effect arrays use separate bases to match the original's code.
+// Using one base changes when the driver pointer is reloaded.
 #define EFFECT_SETTING_BITS(field) \
 	((dword *)SOUND_DRIVER_GLOBALS->effect_settings)[(long)((offsetof(s_sound_effect_settings, field) - \
 		offsetof(s_sound_effect_settings, mono_send_level)) / sizeof(dword))]
@@ -157,7 +158,7 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				SOUND_WMA_CODEC->decoded_samples = NULL;
 				SOUND_WMA_CODEC->output_capacity = k_wma_packet_size;
 
-				// Keep each stream type in a contiguous range for channel selection.
+				// Channel selection scans one contiguous range of channels per stream type.
 				for (long type = 0; type < k_sound_channel_type_count; type++)
 				{
 					long first_channel = SOUND_DRIVER_GLOBALS->channel_count;

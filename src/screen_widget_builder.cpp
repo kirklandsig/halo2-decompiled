@@ -137,7 +137,7 @@ void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
 		long definition_index = 0;
 		bool animating = widget_is_transitioning((c_widget *)screen);
 
-		// Keep each image and emblem tied to its entry in the pane.
+		// Each image and emblem stores the index of its definition in the pane.
 		for (; definition_index < pane->bitmap_count; definition_index++)
 		{
 			c_ui_widget *bitmap = widget_add_bitmap(screen, &pane->bitmaps[definition_index]);
@@ -422,7 +422,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	color.red = k_screen_label_gray;
 	color.green = k_screen_label_gray;
 	color.blue = k_screen_label_gray;
-	// Keep the full buffer clear even when the subtitle has no text.
+	// The entire subtitle buffer is cleared even for an empty string to match the original's code.
 	wcsncpy((wchar_t *)subtitle_text, L"", k_localized_text_capacity - 1);
 	subtitle_text[k_localized_text_capacity - 1] = 0;
 	bounds.left = -k_screen_label_half_width;

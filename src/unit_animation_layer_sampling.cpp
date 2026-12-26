@@ -27,8 +27,9 @@ enum
 #define k_lipsync_default_attack 0.95f
 #define k_frames_per_blend_channel 2.0f
 
-// layer_start is periodic_layer in s_unit_animation_control. Keep it separate from the index and tag reads:
-// taking the address of the whole member moves the address calculation across the scripted animation test.
+// layer_start is periodic_layer in s_unit_animation_control.
+// The animation index and sound tag have separate fields to match the original's code.
+// This defers taking the layer's address until after the scripted animation test.
 struct s_sound_animation_view
 {
 	byte unknown00[0x30];

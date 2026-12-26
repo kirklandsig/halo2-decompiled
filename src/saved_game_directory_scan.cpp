@@ -164,7 +164,7 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 				goto next;
 found:
 				{
-					// Keep the entry even if its name has no recognized prefix. A later read requires a language.
+					// The scan keeps entries with no recognized prefix. A later read requires a language.
 					entry.type = type;
 					saved_game_parse_display_name(data.szSaveGameName, type, &entry.language, entry.display_name);
 					if (!appender.add(&entry))

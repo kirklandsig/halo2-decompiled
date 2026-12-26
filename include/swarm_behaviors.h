@@ -14,8 +14,8 @@ extern s_slot_handler_2 g_actor_behavior_swarm_scatter;
 /* Run at the target and leap while the actor has a target. */
 extern s_slot_handler_2 g_actor_behavior_swarm_attack;
 
-/* Hold back when a non-swarm ally in the clump fights the same target from less than 4 world units
-   away. Keep holding back while any such ally is less than 6 units away. */
+/* Holds back when a non-swarm ally in the clump fights the same target from less than 4 world units
+   away. Continues to hold back while any such ally is less than 6 units away. */
 extern s_slot_handler_2 g_actor_behavior_swarm_hold_distance;
 
 /* With AI active and at most 13 actors awake, choose the unclaimed ally body whose upward revival

@@ -535,7 +535,7 @@ void player_hint_update(long player_index)
 				}
 				break;
 
-			// The HUD checks its display limit against elapsed_ticks. Keep counting through
+			// The HUD checks its display limit against elapsed_ticks. The count continues through
 			// the grace period even if the HUD has already hidden the hint.
 			case _hint_active:
 				++state->elapsed_ticks;

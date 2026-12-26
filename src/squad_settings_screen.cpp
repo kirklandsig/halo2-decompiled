@@ -167,7 +167,7 @@ c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot,
 // @retail 0x2bbb58 destructor c_squad_settings_screen
 
 /* Builds the list and shows the privacy button hint only when online.
-   Keep the unused volatile screen definition lookup. */
+   The unused screen definition index is stored in a volatile variable to match the original's code. */
 // @retail 0x2bbb6d
 void c_squad_settings_screen::load(void *parameters)
 {

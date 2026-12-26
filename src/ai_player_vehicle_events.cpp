@@ -30,7 +30,7 @@ PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const 
 	return (real)sqrt(distance_squared);
 }
 
-// Keep byte accesses for the saved airborne count and the overturn request flag.
+// The saved airborne tick count and overturn request flag are accessed as bytes to match the original's code.
 #define AI_PLAYER_BYTE(member) ((byte *)ai_player)[(long)offsetof(s_ai_player, member)]
 
 // @retail 0x1c81c0

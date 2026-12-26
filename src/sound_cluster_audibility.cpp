@@ -183,7 +183,7 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cl
 
 /* Within a cluster the distance is zero. Table values 1 through 254 span the level's distance
    range. Zero gives zero and 255 means out of hearing. Without a table, use the packed distance
-   independently of the blocked bit. Keep both cluster comparisons. */
+   independently of the blocked bit. The cluster indices are compared twice to match the original's code. */
 // @retail 0x249d60
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {

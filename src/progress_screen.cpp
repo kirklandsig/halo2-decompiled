@@ -131,7 +131,8 @@ c_progress_screen::~c_progress_screen()
 		cleanup(context);
 }
 
-/* Builds one pane with neither buttons nor a list. Keep the volatile store of the definition index. */
+/* Builds one pane with neither buttons nor a list. The definition index is stored in an unused volatile local
+   to match the original's code. */
 void c_progress_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);

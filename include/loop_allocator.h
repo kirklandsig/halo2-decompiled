@@ -82,7 +82,8 @@ void loop_allocator_destroy(s_loop_allocator *loop);
 
 /* Allocate size bytes of data. By default only space at the end can be used. Pools that reuse
    gaps try interior gaps, then the start, then the end. Allocation never compacts the pool.
-   On success store the data address in *pointer. Keep that slot alive for movable blocks.
+   On success store the data address in *pointer. For movable blocks the slot must remain valid
+   because compaction writes the new address there.
    On failure return false and leave *pointer unchanged. Debug headers record file and line. */
 bool __fastcall loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 

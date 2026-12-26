@@ -2164,7 +2164,7 @@ void __stdcall vehicle_update_engine(long vehicle_index, real throttle_input, sh
 	{
 		real throttle = !vehicle->shift_ticks && !vehicle_is_braking(vehicle_index) ? throttle_input : 0.0f;
 
-		// Keep the old ratio for wheel feedback and normalize the engine speed for load.
+		// Wheel feedback uses the pre-shift ratio. Engine load compares throttle with normalized engine speed.
 		real gear_ratio = vehicle_get_gear_ratio(vehicle->gear, vehicle_index);
 		real engine;
 

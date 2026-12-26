@@ -149,7 +149,7 @@ void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *cre
 		vector3f_get_up_for_forward(&creature->forward, &creature->up);
 }
 
-// Keep the order of the factors for each component.
+// The scale comes first for i and j and last for k to match the original's code.
 __forceinline void swarm_scale_wander_vector(vector3f *vector, real scale)
 {
 	vector->i = scale * vector->i;

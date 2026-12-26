@@ -16,7 +16,7 @@ struct s_actor_iterator
 	long actor_index;
 };
 
-/* Leave the iterator untouched while AI is off. */
+/* Leaves the iterator untouched while AI is off. */
 static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool active_only)
 {
 	if (g_ai_shared_state->active)

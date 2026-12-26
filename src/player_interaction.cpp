@@ -98,7 +98,7 @@ enum
 #define k_percent_to_charge 0.01f
 
 // Changing the selection while the switch button is down consumes that press.
-// Keep the switch fields as bool here. The gamepad state stores them as bytes.
+// The switch fields use bool here to match the original's code. The gamepad state stores them as bytes.
 struct s_weapon_selection_view
 {
 	byte unknown00[0x28];
@@ -124,7 +124,7 @@ struct s_weapon_selection_globals
 CHECK_SIZE(s_weapon_selection_view, 0x94);
 CHECK_OFFSET(s_weapon_selection_globals, entries, 0x14);
 
-// Keep the typed player stride and the caller's choice of object pool in these lookups.
+// The lookups use s_player_datum pointer arithmetic and the caller's object pool to match the original's code.
 static inline s_player_datum *interaction_player_get(long player_index)
 {
 	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
@@ -681,7 +681,7 @@ void player_leave_game(long player_index)
 		controller_player->controller_index = NONE;
 	}
 
-	// Keep the record and departure time after disconnecting the player.
+	// The player's record stays in the pool with the time of departure.
 	player->flags_word |= (long)k_player_has_left_flag;
 	player->leave_time = g_game_time_globals->game_time;
 	player->flags_word &= ~(long)k_player_connected_flag;

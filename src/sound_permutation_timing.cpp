@@ -154,7 +154,7 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real pitch
 // @retail 0x218f50
 short sound_definition_choose_pitch_range(s_sound_definition *playback_definition, short previous, real pitch)
 {
-	// Keep the full argument-slot read. Only the low half holds the previous range index.
+	// A full argument slot is read to match the original's code. Only the low half holds the previous range index.
 	long previous_index = *(long const *)&previous;
 	s_sound_definition *definition = playback_definition;
 	long count = definition->pitch_range_count;

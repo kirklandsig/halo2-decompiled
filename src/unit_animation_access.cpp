@@ -134,7 +134,7 @@ bool unit_animation_seek(long unit_index, real time, bool from_end)
 	{
 		real seconds = from_end ? animation_channel_get_duration(channel) - time : time;
 
-		// Keep the second validity check after the duration lookup.
+		// The base channel is checked again after computing the seek time to match the original's code.
 		if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 			channel->set_frame_position(seconds * k_animation_frames_per_second);
 		result = true;

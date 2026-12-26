@@ -6,7 +6,7 @@
 struct transform4x3f;
 union point3f;
 
-/* Write the volume-to-world transform. Leave it untouched and return false if the named object
+/* Writes the volume-to-world transform. Leaves it untouched and returns false if the named object
    or its attachment node is missing. */
 bool __fastcall trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
 

@@ -99,7 +99,7 @@ long __fastcall session_summary_get_player_value(
    can also be NONE, which the encoder represents with a clear presence bit. */
 bool __fastcall session_summary_valid(const s_session_summary *summary);
 
-/* Append a party and timestamp its arrival. Leave the summary alone if it lacks room or already lists
+/* Append a party and timestamp its arrival. The summary stays unchanged if it lacks room or already lists
    the machine or any of these players. */
 bool __fastcall session_summary_add_machine(
 	s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count,

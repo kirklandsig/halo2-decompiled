@@ -225,7 +225,7 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 	{
 		g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index] = (byte)slot_index;
 	}
-	// Keep the reverse lookup for updates from the network.
+	// Network updates use the slot to find the breakable surface and its instance.
 	g_breakable_surface_slot_tables.slot_pairs[slot_index].breakable_index = breakable_index;
 	g_breakable_surface_slot_tables.slot_pairs[slot_index].instance_index = instance_index;
 	if (!group_used[group_index])

@@ -189,7 +189,8 @@ void c_ui_widget::update(dword time)
 		dispose = false;
 
 		// Advance one keyframe per elapsed interval. At either end, finish a screen transition
-		// or follow the widget's loop mode. Keep the separate exits for reverse playback.
+		// or follow the widget's loop mode. Reverse playback repeats the restart test and jumps
+		// in each case to match the original's code.
 		while (time >= next_time)
 		{
 			short frame = animation.keyframe_index + animation.direction;
@@ -958,7 +959,7 @@ bool c_ui_widget::can_render()
 // @retail 0x22f042
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count)
 {
-	/* Keep count on the stack for the second loop. */
+	/* Taking the address of count keeps it on the stack for the second loop to match the original's code. */
 	long const *count_reference = &count;
 	long i;
 

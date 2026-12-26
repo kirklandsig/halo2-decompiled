@@ -34,7 +34,7 @@ void saved_game_storage_initialize(void)
 {
 	saved_game_storage_ensure_directory("n:\\sgf");
 	memset(&g_saved_game_storage_globals, 0, sizeof(g_saved_game_storage_globals));
-	// Keep the explicit flag clears after the whole record has been zeroed.
+	// After memset, has_retained_locations and is_memory_active are cleared again to match the original's code.
 	g_saved_game_storage_globals.has_retained_locations = false;
 	g_saved_game_storage_globals.is_idle = true;
 	memset(&g_saved_game_storage_initialization, 0, sizeof(g_saved_game_storage_initialization));
@@ -62,7 +62,7 @@ void saved_game_storage_update(void)
 	}
 }
 
-/* Keep sound running while waiting for a queued write. Only a completed, unsuccessful task
+/* Keeps sound running while waiting for a queued write. Only a completed, unsuccessful task
    updates last_error. A failure to queue the write leaves the previous error in place. */
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)

@@ -144,7 +144,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 {
 	bool result = false;
 
-	// Keep a ready block safe from eviction this frame.
+	// Updating a ready block's timestamp protects it from eviction this frame.
 	if (block->runtime_linked)
 	{
 		physical_block_get(block->cache_block_index)->time = physical_object_get()->time;

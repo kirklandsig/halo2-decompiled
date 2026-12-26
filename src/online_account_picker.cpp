@@ -236,7 +236,7 @@ void c_gamertag_select_list::initialize()
 		}
 	}
 
-	// Keep the stored account intact when making a guest copy.
+	// Only the guest copy gets the guest number. The stored account stays intact.
 	for (account_index = 0; account_index < (word)user_count; account_index++)
 	{
 		XONLINE_USER *user = &users[account_index];
@@ -270,7 +270,7 @@ void c_gamertag_select_list::initialize()
 		row_count++;
 	}
 
-	// Keep account creation available even when no accounts are stored.
+	// The list offers account creation even when no accounts are stored.
 	unicode_string_copy(gamertags[row_count], create_account, k_gamertag_text_length);
 	datum_index = record_pool_allocate(data);
 	datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];

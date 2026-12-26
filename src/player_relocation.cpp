@@ -168,7 +168,7 @@ extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count]
 	{k_space_diagonal_component, -k_space_diagonal_component, -k_space_diagonal_component}
 };
 
-// Keep the frame construction out of line in the placement search.
+// The placement search builds its frame in a separate call to match the original's code.
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
 
@@ -195,7 +195,8 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
 	if (unit_index != NONE)
 	{
 		s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
-		// Keep the separate lookup used to save the old unit before changing ownership.
+		// The player is looked up again to match the original's code. The old unit index is saved
+		// before player_set_unit clears it.
 		s_player_datum *record = PLAYER_DATUM_AT(player_index);
 		record->previous_unit_index = record->unit_index;
 		player_set_unit(player_index, NONE);
@@ -249,7 +250,7 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
 {
-	// Keep the two reads of the header array separate across the root lookups.
+	// The object header array pointer is read before and after the root lookups to match the original's code.
 	s_record_pool volatile const *objects = g_object_headers;
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long unit_index = player->unit_index;

@@ -257,7 +257,8 @@ c_voice_message_record_screen::~c_voice_message_record_screen()
 // @retail 0x2c9285
 void c_voice_message_record_screen::load(void *parameters)
 {
-	// Keep the screen tag lookup and stack store even though build reads the layout separately.
+	// The screen tag index is looked up and stored on the stack to match the original's code.
+	// build reads the layout separately.
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[k_voice_button_count] =
 	{
@@ -626,7 +627,8 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 	}
 }
 
-// Either stop button ends whichever operation is active. Keep the two handlers separate.
+// Either stop button ends whichever operation is active.
+// The buttons bind separate handlers with identical bodies to match the original's code.
 void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
 {
 	switch (state)

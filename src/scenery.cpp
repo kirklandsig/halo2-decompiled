@@ -348,7 +348,7 @@ void __stdcall scenery_unregister(long scenery_index)
 	havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
 	if (!(scenery->flags & k_scenery_unregistered_flag))
 	{
-		// Keep the fresh lookup after changing tree agent reuse.
+		// The scenery is looked up again after disabling tree agent reuse to match the original's code.
 		s_scenery_object_datum *current = SCENERY_GET(scenery_index);
 		if (current->scenario_placement_index != NONE)
 		{

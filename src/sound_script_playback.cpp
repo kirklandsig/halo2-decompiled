@@ -32,7 +32,7 @@ struct s_sound_label_play
 	char const *variant;
 };
 
-/* Keep these inline copies of sound_play_on_marker and sound_play_nonspatial_with_label. */
+/* sound_play_on_marker and sound_play_nonspatial_with_label are copied inline to match the original's code. */
 static inline long sound_play_on_object_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
 	s_object_marker marker;
@@ -102,7 +102,7 @@ void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 			distance = sound_class_by_index(definition->sound_class_index)->minimum_distance;
 		else
 		{
-			// Keep the direct lookup of the sound's own playback bounds.
+			// The sound's own playback bounds are indexed directly to match the original's code.
 			distance = g_sound_globals_definition->playback_bounds[
 				definition->playback_bounds_index].minimum_distance;
 		}

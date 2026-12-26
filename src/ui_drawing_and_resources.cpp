@@ -82,7 +82,7 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	}
 }
 
-/* Keep this function out of line. */
+/* ui_preload_bitmap_group stays out of line to match the original's code. */
 __declspec(noinline) void ui_preload_bitmap_group(long tag_index);
 
 // Requests every image of the bitmap tag without waiting for the textures to load.
@@ -353,8 +353,8 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 }
 
 /* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
-   if there are more than one. Does nothing until the map is in the cache. Keep the volatile reads
-   of the map ID and difficulty. */
+   if there are more than one. Does nothing until the map is in the cache. The map ID and difficulty
+   are read through volatile variables to match the original's code. */
 // @retail 0x23643f
 void campaign_start_selected_map(void)
 {
@@ -623,7 +623,7 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
 void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color,
 	short mode)
 {
-	/* Keep both parameters on the stack by taking their addresses. */
+	/* Taking their addresses keeps color and mode on the stack to match the original's code. */
 	(void)&color;
 	(void)&mode;
 	s_float_rect bounds;

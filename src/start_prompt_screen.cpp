@@ -29,7 +29,8 @@
 #include "movie_player.h"
 #include "screen_ids.h"
 
-// Keep the requests inline here. ui_preload_bitmap_group makes an out-of-line call.
+// The texture request loop is inlined here to match the original's code.
+// ui_preload_bitmap_group makes an out-of-line call.
 static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)
@@ -197,7 +198,7 @@ void c_press_start_screen::update_tree()
 	definition = screen_get_definition(this);
 	for (bitmap_index = 0; bitmap_index < definition->bitmap_count; bitmap_index++)
 	{
-		// Keep the tag index read inside the preload loop.
+		// Each bitmap's tag index is read through a volatile pointer in the loop to match the original's code.
 		s_tag_reference volatile *bitmap = &definition->bitmaps[bitmap_index];
 
 		bitmap_tag_load(bitmap->tag_index);

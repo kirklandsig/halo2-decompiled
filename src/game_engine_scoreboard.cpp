@@ -1020,7 +1020,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	unicode_string_copy(parsed_name, name_text, k_engine_text_capacity);
 	parse_text_substitutions(parsed_name, k_engine_text_capacity);
 	unicode_string_copy(name_text, parsed_name, k_engine_text_capacity);
-	/* Keep the width as a long until the final coordinate is stored in these two cells. */
+	/* The name width stays a long when computing the name and rounds cell bounds to match the original's code. */
 	bounds.left = position[0] + k_player_name_offset;
 	bounds.top = position[1];
 	bounds.right = bounds.left + name_width;
@@ -1418,7 +1418,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 		DRAW_CELL_BACKGROUND(entry->row.score_value);
 		DRAW_CELL_BACKGROUND(entry->row.connection);
 		connection_widget_draw(&entry->row.connection);
-		// Keep the selection test as a byte load from the start of the entry.
+		// The row selection flag is read at a byte offset from the entry base to match the original's code.
 		if (((byte const *)entry)[offsetof(s_scoreboard_player_entry, selected)])
 			score_panel_draw_row_border((s_engine_border_state const *)entry);
 	}

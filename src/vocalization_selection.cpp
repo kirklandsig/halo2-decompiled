@@ -1086,7 +1086,7 @@ struct s_wind_noise_settings
 // @retail 0x211b70
 void level_wind_sample_cell(short cell_index, real const *position, byte flags, vector3f *out)
 {
-	// Keep the flags byte on the stack while sampling the noise.
+	// Taking the address of the wind flags keeps them on the stack to match the original's code.
 	byte const *flags_reference = &flags;
 	byte mode = *flags_reference;
 	if (cell_index >= 0 && cell_index < g_level_wind.cell_field.cell_count)

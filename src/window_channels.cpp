@@ -179,7 +179,7 @@ void c_window_channel::render(long window)
 
 	// During play, the current screen can tint the view even on its own. Skip the blur.
 	/* In campaign and multiplayer, a lone current screen can tint the view. Blur is disabled.
-	   Keep the indirect read of the widened mode. */
+	   The mode is widened once and read through a pointer to match the original's code. */
 	bool tint = blur;
 	long widened_mode = mode;
 	long const *mode_reference = &widened_mode;

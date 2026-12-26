@@ -22,8 +22,8 @@ enum
 #define k_linear_light_normalization 0.75f
 #define k_higher_order_light_normalization 1.0625f
 
-/* Always write the first four coefficients, even for a lower order. Orders 3 and 4 add five and
-   seven coefficients respectively. Keep the arithmetic in this order. */
+/* Always writes the first four coefficients, even for a lower order. Orders 3 and 4 add five and
+   seven coefficients respectively. The arithmetic is done in this order to match the original's code. */
 // @retail 0x143360
 void spherical_harmonics_evaluate_direction(vector3f const *direction, dword order, real *result)
 {
@@ -105,7 +105,7 @@ bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, d
 	{
 		normalization = k_higher_order_light_normalization;
 	}
-	/* Keep the distinct value of pi for light normalization, one ULP above k_spherical_harmonics_pi. */
+	/* Light normalization uses a pi value one ULP above k_spherical_harmonics_pi to match the original's code. */
 	normalization = k_directional_light_pi / normalization;
 	count = order * order;
 

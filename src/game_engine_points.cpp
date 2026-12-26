@@ -25,7 +25,7 @@ long game_engine_get_player_score(dword player_index)
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 		bool uses_teams = false;
 
-		// Keep the second engine test. Bit 0 of the variant selects team scoring.
+		// The engine is tested twice to match the original's code. Bit 0 of the variant selects team scoring.
 		if (engine)
 		{
 			uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);

@@ -17,8 +17,8 @@ extern real g_unit_animation_channel_weight_scale;
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
 /* Store time in seconds even for missing or unsupported curve data. Expect at most 24 curves.
-   blend is the fraction of the way from the previous weight to the new sample. Keep up to twelve
-   weights of greatest magnitude. filter_scripted_curves omits curves 18 through 20. */
+   blend is the fraction of the way from the previous weight to the new sample. The layer keeps up
+   to twelve weights of greatest magnitude. filter_scripted_curves omits curves 18 through 20. */
 void __fastcall unit_animation_sound_curves_blend(
 	s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer, real time, real blend,
 	bool filter_scripted_curves);

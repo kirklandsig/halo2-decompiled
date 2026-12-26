@@ -11,7 +11,7 @@
 
 struct s_saved_game_file;
 
-// Keep the inlining limit local to this function.
+// The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
 // A rename holds the file lock while the copy task uses the shared buffer in the save cache.
 // @retail 0x2173d0

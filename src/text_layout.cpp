@@ -547,7 +547,7 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 					iterator->character) * scale;
 				real bearing_x = header->bearing_x * scale;
 				real advance = (short)header->advance_width * scale;
-				// Keep a separate calculation for the right-edge test.
+				// The right-edge test repeats the glyph advance calculation to match the original's code.
 				real edge_advance = (short)header->advance_width * scale;
 
 				// Save the width before this glyph in case the next word does not fit.

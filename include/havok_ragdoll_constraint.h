@@ -6,7 +6,7 @@
 class c_havok_ragdoll;
 struct s_havok_ragdoll_description;
 
-/* Keep both bodies. Copy the priority, pivots, twist and plane axes, friction and limits.
+/* The constraint keeps both bodies. Copy the priority, pivots, twist and plane axes, friction and limits.
    The limits are the cone cosine, plane sines and twist angles in radians. */
 void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *description);
 

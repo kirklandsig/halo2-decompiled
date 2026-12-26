@@ -139,7 +139,8 @@ struct s_vehicle_tag_flags
 	dword unknown19 : 13;
 };
 
-// The yaw test reads only the low byte of the unit flags. Keep the vehicle flags as bitfields.
+// The yaw test reads only the low byte of the unit flags.
+// The vehicle flags are bitfields to match the original's code.
 struct s_vehicle_tag_view
 {
 	byte unknown000[0xbc];
@@ -1442,7 +1443,7 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 		bool driver = ((s_unit_record *)object_get(vehicle_index))->driver_index == actor->unit_index;
-		// Keep the return squad set before the actor started waiting for reassignment.
+		// An actor awaiting reassignment keeps the return squad it had when it began waiting.
 		if (actor->is_awaiting_squad)
 			actor->is_awaiting_squad = false;
 		else if (actor->squad_index != NONE)

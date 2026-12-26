@@ -439,7 +439,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 /* Return true when this host can start. With bandwidth estimates enabled, try a handoff once. */
 bool network_session_host_settle_hosting(c_network_game_session *session, byte *has_settled_host);
 
-/* Only the host succeeds. Keep an existing roster or build one from players with assigned controllers. */
+/* Only the host succeeds. It keeps an existing roster or builds one from players with assigned controllers. */
 bool network_session_build_game_roster(c_network_game_session *session);
 
 /* Queue an e_session_manager_state and copy data_size bytes from state_data for the next step.

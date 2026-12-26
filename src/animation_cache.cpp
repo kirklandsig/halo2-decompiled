@@ -513,7 +513,8 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	{
 		result = requests->data + requests->size * index;
 		iterator->index = index;
-		// Keep the short load relative to the slot. A typed request changes the load order.
+		// The request salt is read as a short from the slot's byte address to match the original's code.
+		// A typed request changes the load order.
 		iterator->datum_index =
 			(*(short *)(result + (long)offsetof(s_animation_cache_request, salt)) << k_datum_salt_shift) | index;
 	}

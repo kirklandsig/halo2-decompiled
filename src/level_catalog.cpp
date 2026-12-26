@@ -482,7 +482,7 @@ void level_load_content_maps(void)
 		{
 			do
 			{
-				// Preserve a separate status write for each failed package.
+				// Each failed package sets the menu error flag separately to match the original's code.
 				if (!level_load_map_patch(&item))
 					*(volatile bool *)&g_window_manager.music_and_content_status[k_content_failed_status] = true;
 			}

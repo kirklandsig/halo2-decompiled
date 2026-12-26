@@ -185,7 +185,7 @@ enum
 #define PROJECTILE_GET(index) ((s_projectile *)OBJECT_DATUM_AT(index))
 #define PROJECTILE_DEFINITION_GET(tag) ((s_projectile_definition *)g_tag_instances[(tag) & 0xffff].bytes)
 
-// Keep byte addressing where direct members change the generated instructions.
+// These macros access fields by byte offset to match the original's code.
 #define PROJECTILE_TAG_FIELD(type, base, member) (*(type *)((byte *)(base) + offsetof(s_projectile_definition, member)))
 #define PROJECTILE_FIELD(type, base, member) (*(type *)((byte *)(base) + offsetof(s_projectile, member)))
 #define PROJECTILE_PLACEMENT(type, base, member) (*(type const *)((base) + offsetof(s_object_placement_data, member)))
@@ -745,7 +745,8 @@ void projectile_spawn_detonation_effect(long definition_index, point3f const *po
 	effect_new_from_parameters(&parameters);
 }
 
-// Impact setup clears the flags last. Keep this store order separate from detonation setup.
+// Impact setup clears the flags last. It stores the same defaults as detonation setup in a different order
+// to match the original's code.
 PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
@@ -912,7 +913,8 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 
 /* Solves the high or low arc. If no arc works at the chosen speed, returns false with the minimum-speed
    arc. Only direction is required. Falls back to straight aim without positive gravity or for a target
-   directly below. Keep the order of the products near the minimum speed, where the roots meet. */
+   directly below. Near the minimum speed, where the roots meet, rounding in the products can change the sign
+   of the discriminant and trigger the fallback. */
 // @retail 0xfa1a0
 bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,

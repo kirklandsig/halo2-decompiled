@@ -287,7 +287,7 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {
 	bool result = false;
-	// Keep the indirect read of the pool after a move, as in the gap search.
+	// After a move, the pool pointer is read indirectly, as in the gap search, to match the original's code.
 	s_loop_allocator *const *loop_reference = &loop;
 	s_loop_block *block = (s_loop_block *)*pointer - 1;
 	long block_size = loop_block_header_size(loop) + size;

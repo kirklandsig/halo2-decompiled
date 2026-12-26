@@ -74,7 +74,7 @@ PRIVATE inline bool score_has_teams(void)
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	// Keep the byte base here and below. Taking the member address changes the generated team comparison.
+	// The team and player comparisons use the byte offset of statborg to match the original's code.
 	s_statborg *table = 0;
 	if (engine)
 		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
@@ -368,7 +368,7 @@ long scoreboard_get_player_rank(long mode, long player, const s_score_display *d
 	return (tied > 0) + 2 * better;
 }
 
-// Keep the pool slot as the cursor and combine it with the record salt for the player index.
+// The cursor holds the slot so the scan can resume at the next one. The player index also includes the record salt.
 PRIVATE __forceinline byte *score_next_entry(s_record_pool *pool, long *cursor, long *player_index)
 {
 	long slot = data_next_absolute_index_inlined(pool, *cursor + 1);

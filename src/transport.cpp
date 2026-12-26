@@ -35,7 +35,7 @@ void transport_address_cache_initialize(void);
 void transport_start_network_libraries(void);
 void transport_shutdown(void);
 
-/* Keep this inline form of record_pool_activate for the probe pool. */
+/* record_pool_activate is written out here for the probe pool to match the original's code. */
 static inline void transport_data_make_valid(s_record_pool *pool)
 {
 	pool->valid = true;
@@ -159,7 +159,7 @@ void transport_start_network_libraries(void)
 		{
 			if (WSAStartup(MAKEWORD(2, 0), &wsa_data) == 0)
 			{
-				/* Keep the online startup parameters in a single zeroed DWORD. */
+				/* XOnlineStartup gets the address of one zeroed DWORD to match the original's code. */
 				DWORD online_parameters = 0;
 				if (XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == 0)
 				{

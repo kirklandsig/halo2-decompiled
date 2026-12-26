@@ -200,7 +200,7 @@ __forceinline s_balance_team::s_balance_team()
 s_balance_team *__stdcall balance_team_construct(s_balance_team *team)
 {
 	__assume(team != 0);
-	// Keep the extra indirection in the placement-new call.
+	// Placement new reads the team pointer through team_slot to match the original's code.
 	s_balance_team *const *team_slot = &team;
 	return new (*team_slot) s_balance_team;
 }
@@ -318,7 +318,7 @@ PRIVATE __forceinline long balance_solution_smallest_count(s_balance_solution co
 // @retail 0x91860
 long s_balance_solution::count_spread() const
 {
-	/* Keep both team sizes in the same array. */
+	/* The largest and smallest team sizes share one array to match the original's code. */
 	long extremes[2];
 	long &maximum = extremes[1];
 	long &minimum = extremes[0];
@@ -403,7 +403,7 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 		s_balance_party party;
 		remaining.remove_largest_party(&party);
 		long target = solution->smallest_team();
-		_ReadWriteBarrier(); /* Keep the team update after the search. */
+		_ReadWriteBarrier(); /* The barrier keeps the update after the search to match the original's code. */
 		problem->solution.teams[target].add_party(&party);
 	}
 	long largest = solution->teams[0].roster.count;
@@ -494,7 +494,8 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 	return result;
 }
 
-// Keep these inline copies of s_balance_party::add_player and s_balance_team::add_party for balance_teams.
+// balance_teams inlines these copies of s_balance_party::add_player and s_balance_team::add_party
+// to match the original's code.
 static __forceinline void balance_party_insert_player(s_balance_party *party, s_balance_player const *player)
 {
 	long slot = party->count;

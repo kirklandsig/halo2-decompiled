@@ -343,7 +343,7 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength,
 	vector3f *direction, bool horizontal_only, bool *moved)
 {
-	// Keep the indirect read of horizontal_only when choosing how many volume axes to test.
+	// The axis count uses an indirect read of horizontal_only to match the original's code.
 	bool const *horizontal_reference = &horizontal_only;
 	real boundary_range = k_flock_default_boundary_distance;
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
@@ -519,7 +519,7 @@ void flock_on_nearby_event(point3f const *point)
 }
 
 /* Returns the live flock's pool index. Scripts get NONE if the AI is inactive or no live flock
-   has this name. Keep the iterator passed by pointer. */
+   has this name. The iterator is passed by pointer to match the original's code. */
 // @retail 0x2958a0
 long flock_find_by_name(long name)
 {
@@ -594,7 +594,7 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
-// Keep byte addressing for the spawn mask and the walk through the definition's sources.
+// The spawn loop uses byte offsets for the mask and the definition's sources to match the original's code.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
 // An active member or an enabled spawn point in an active cluster keeps the flock active.

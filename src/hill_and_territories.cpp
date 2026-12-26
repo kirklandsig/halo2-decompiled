@@ -643,7 +643,7 @@ void s_hill_polygon::hill_set(long hill_index)
 	}
 }
 
-// Keep the signed byte stride here and in the direct lookups above.
+// Player lookups here and above use the record size as a signed byte stride to match the original's code.
 static inline s_player_datum *player_get_unchecked(long player_index)
 {
 	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));

@@ -428,7 +428,7 @@ bool object_root_is_in_clusters(long object_index)
 // @retail 0xb9c60
 void object_hide_or_show(long object_index, bool hide)
 {
-	// Keep the flag addressable across the light and cluster calls.
+	// The hide flag is read through a pointer to match the original's code.
 	bool const *hide_reference = &hide;
 	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (*hide_reference)
@@ -1127,7 +1127,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	header->flags |= k_object_header_in_clusters;
 	object_relink_attached_lights(object_index, 0, k_add_attached_lights, 0, false);
 
-	// Leave deletion of a client copy to its host.
+	// The host decides when to delete an inactive client copy.
 	if (object_is_in_clusters(object_index, g_current_game->active_clusters))
 		object_make_active(object_index);
 	else if (TEST_FIELD_BIT(((s_object_delete_inactive_flag *)&object->object_flags)->delete_when_inactive) &&
@@ -1447,7 +1447,7 @@ void __stdcall object_copy_physics_motion(long object_index)
 	motion_done:
 		at_rest = !active;
 
-		// Leave collision damage pending on distributed clients.
+		// Collision damage stays pending on distributed clients.
 		if (g_current_game->simulation_mode != _simulation_distributed_client && TEST_FIELD_BIT(object->has_pending_collision_damage))
 		{
 			havok_component_apply_collision_damage(object->havok_component_index);
@@ -1533,7 +1533,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		// Insert the child at the head of the sibling list.
 		object->parent_index = parent_index;
 		short node_index = node;
-		// Keep the node store unsigned and one byte wide.
+		// The parent node index is stored as an unsigned byte to match the original's code.
 		((byte *)object)[offsetof(s_object_common_datum, attached_node_index)] = (byte)node_index;
 		((s_object_common_datum *)OBJECT_GET(child_index))->next_sibling_index = parent->first_child_index;
 		parent->first_child_index = child_index;
@@ -1630,7 +1630,7 @@ void __stdcall object_create_variant_objects(long object_index)
 		if (tag == NONE)
 			continue;
 
-		// Keep the owner reads separate when reloading the parent for each child.
+		// For each child, the parent's owner fields are read separately to match the original's code.
 		object = (s_object_common_datum *)OBJECT_GET(object_index);
 		s_effect_owner owner;
 		owner.object_index = *(long *)((byte *)object + (long)offsetof(s_object_common_datum, owner_object_index));

@@ -63,7 +63,7 @@ struct s_structure_geometry_resource
 CHECK_SIZE(s_structure_geometry_resource, sizeof(s_structure_section));
 CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structure_section, geometry));
 
-// Keep this cache check out of line in the surface lighting code.
+// Surface lighting calls the geometry cache check out of line to match the original's code.
 __declspec(noinline) long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
 // Returns the section's geometry address. With a cache, touches a resident block and returns
@@ -499,7 +499,7 @@ bool lightmap_request_cluster_bitmap(long cluster_index)
 	{
 		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 
-		// Keep the validity check and the later tag lookup as separate reads.
+		// The bitmap tag index is read separately for validation and lookup to match the original's code.
 		if (*(volatile long *)&lightmap->bitmap_tag_index != NONE &&
 			lightmap->checksum == g_loaded_level_section->checksum)
 		{
@@ -527,7 +527,7 @@ bool lightmap_request_instance_bitmap(long instance_index)
 	{
 		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 
-		// Keep the validity check and the later tag lookup as separate reads.
+		// The bitmap tag index is read separately for validation and lookup to match the original's code.
 		if (*(volatile long *)&lightmap->bitmap_tag_index != NONE &&
 			lightmap->checksum == g_loaded_level_section->checksum)
 		{
@@ -706,7 +706,8 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 
 		switch (resource->type)
 		{
-		// Leave the bitmap lookup inline here. Lightmap requests use bitmap_group_bitmap.
+		// The bitmap lookup is written out here to match the original's code.
+		// Lightmap requests use bitmap_group_bitmap.
 		// A texture can be predicted, requested immediately or skipped altogether.
 		case _predicted_resource_bitmap:
 			if (mode != _predicted_resources_without_bitmaps)
@@ -1107,7 +1108,7 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 	point->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Keep byte addressing here. Direct member access changes the code for these camera updates.
+// Camera updates use byte offsets to access observer fields to match the original's code.
 #define OBSERVER_ADDRESS(field) (observer + offsetof(s_camera_observer, field))
 #define OBSERVER_FIELD(type, field) (*(type *)OBSERVER_ADDRESS(field))
 #define OBSERVER_ROTATION(row) \
@@ -1157,7 +1158,7 @@ void __stdcall camera_observer_accept_command(long user_index)
 			{
 				// Map the old coordinates into the new object's space, or back into world space.
 				transform4x3f matrix;
-				// Preserve the separate low-byte read of the command flags.
+				// The low byte of the command flags is read again to match the original's code.
 				if (*(byte volatile *)&command->flags & k_camera_command_uses_object_matrix_flag)
 					matrix4x3_invert(&command->object_matrix, &matrix);
 				else
@@ -1338,7 +1339,8 @@ static inline bool local_user_exists(long user_index)
 	return g_local_player_assignments->entries[user_index] != NONE;
 }
 
-// Keep this lookup inline here. Entering a level part calls location_find_for_position out of line.
+// The camera update inlines the location lookup to match the original's code.
+// Entering a level part calls location_find_for_position out of line.
 static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)

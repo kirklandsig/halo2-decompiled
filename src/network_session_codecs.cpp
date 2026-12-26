@@ -1062,7 +1062,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			// matchmaking_assign_teams copies both levels into each player's assigned properties.
 			long open_slots = capacity - player_count;
 			bool needs_more_party_teams = false;
-			// Keep the initial NONE stores before setting the bounds for the scan.
+			// The average, minimum and maximum are first set to NONE to match the original's code.
 			out->average = out->minimum = out->maximum = NONE;
 			out->player_count = summary->player_count;
 			out->rated_count = 0;

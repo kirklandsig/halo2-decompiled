@@ -31,7 +31,7 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 	~s_havok_stack_byte_array();
 };
 
-// Keep cast coordinates below the upper sentinel even in a collected list, where it is 65532.
+// The ceiling of 65531 keeps cast coordinates below the upper sentinel even in a collected list, where it is 65532.
 static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[4] = {65531.0f, 65531.0f, 65531.0f, 65531.0f};
 
 // The segment runs between the two box centers. The extent gives the half size on each axis.

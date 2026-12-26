@@ -24,7 +24,8 @@ enum { k_visible_byte_max = 255 };
 
 extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
-// Keep this lookup out of line. With load set it also requests the geometry from the cache.
+// The section lookup stays out of line to match the original's code.
+// With load set it also requests the geometry from the cache.
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 // Adds a model section, cluster or geometry instance and returns its entry index or NONE.
@@ -113,7 +114,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		// The weight is a quarter of the projected diameter in pixels, rounded down and clamped to a byte.
 		real scaled_diameter = projected_diameter * k_visible_weight_per_pixel;
 		long weight;
-		// Keep the inline conversions for the two limits and the separate call for the value.
+		// The limit checks round down inline and the weight uses a separate call to match the original's code.
 		if (floor_to_long_inline(scaled_diameter) < 0)
 			weight = 0;
 		else if (floor_to_long_inline(scaled_diameter) > k_visible_byte_max)
@@ -123,7 +124,8 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		g_material_records_storage.positions.weights[index] = (byte)weight;
 
 		// The first pointer in draw_context is the object's shader input context. An override updates
-		// either its camouflage strength or its overlay opacity. Keep the byte accesses.
+		// either its camouflage strength or its overlay opacity.
+		// Both fields are addressed by byte offset to match the original's code.
 		byte *shader_inputs = *(byte **)entry->draw_context;
 		if (shader_inputs && override_material_index != NONE)
 		{

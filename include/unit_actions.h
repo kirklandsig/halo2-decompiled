@@ -58,7 +58,7 @@ bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_ty
 /* Releases a grenade that is already in the hand when the throw is broken off. */
 void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long request_type);
 
-/* Keep the switch active until the old weapon is put away. An immediate switch shortens
+/* Keeps the switch active until the old weapon is put away. An immediate switch shortens
    the holster. A silent switch also skips the draw delay. */
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request);
 
@@ -124,7 +124,7 @@ bool __stdcall unit_action_vehicle_exit(long unit_index, s_unit_request *request
 /* Finishes a vehicle exit with the stored hurry setting and the motion from the animation. */
 void __stdcall unit_action_complete_dismount(long unit_index, long request_type);
 
-/* Leave without an animation. Return true even if the unit has already left. */
+/* Leaves the vehicle without an animation. Returns true even if the unit has already left. */
 bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request);
 
 /* Restart a replaced exit animation. For the first 0.2 seconds a biped also pushes on the vehicle.

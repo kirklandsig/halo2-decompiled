@@ -141,7 +141,7 @@ static inline s_decibels decibels_interpolate(s_decibels start, s_decibels end, 
 	return (end.value - start.value) * fraction + start.value;
 }
 
-// Keep both terms of the interpolation from zero to half a turn.
+// The interpolation from zero to half a turn includes the zero term to match the original's code.
 static inline real real_decompress_angle(long encoded_angle)
 {
 	if (encoded_angle == 0)
@@ -1835,7 +1835,7 @@ short sound_voice_acquire(long sound_index, long *reason)
 			}
 		}
 
-		// Keep the old sound playing if there is no suitable voice.
+		// The old sound keeps playing if there is no suitable voice.
 		if (voice_index == NONE)
 			voice_index = sound_voice_find(sound_index, reason);
 		if (voice_index != NONE && taken_sound_index != NONE)
@@ -2777,7 +2777,7 @@ void sound_playbacks_update(void)
 		s_sound_rate_limit *limit = sound_rate_limit_get(definition->rate_limit_index);
 		short voice_index = sound->voice_index;
 
-		// Leave paused streams alone. A stop request waits for the last chunk to drain.
+		// The update skips paused streams. A stop request waits for the last chunk to drain.
 		if (voice_index != NONE && g_sound_voices[voice_index].stream_reset)
 			goto skip_to_next;
 		if (SOUND_FLAG(sound->flags, _sound_playback_channel_initialized_bit) &&

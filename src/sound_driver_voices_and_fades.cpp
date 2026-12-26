@@ -114,7 +114,7 @@ char const *g_sound_driver_category_labels_table[k_sound_class_count] =
 };
 
 // Starts a one-second mono loop of zero bytes at minimum volume on the mix bin for impulses. Each sample is
-// eight bits. Keep 1 and 0 as arguments.
+// eight bits. The numbers 1 and 0 come in as arguments to match the original's code.
 PRIVATE __forceinline void sound_driver_create_silent_loop(long one, long zero, LPDIRECTSOUNDBUFFER *buffer_reference)
 {
 	s_wave_format format;
@@ -251,7 +251,7 @@ set_all:
 }
 
 /* The same checks as set_on_stream, including the lookup of first_volume by list position.
-   Keep the set_all flag here. */
+   The loop sets the set_all flag instead of jumping to the final call, to match the original's code. */
 // @retail 0x2216f0
 void s_mixbin_settings::set_on_buffer(
 	s_mixbin_list *list,
@@ -410,7 +410,8 @@ void __stdcall sound_classes_fade_by_name(
 			strstr(g_sound_driver_category_labels_table[i], search_text))
 		{
 			s_sound_class_fade *fade = &g_sound_class_fades[i];
-			/* Keep the reuse of name for the level bits. search_text still holds the string for later classes. */
+			/* The target level's bits are stored in name to match the original's code.
+			   search_text still holds the string for later classes. */
 			*(long volatile *)&name = target_bits;
 			real target_db = *(real *)&name;
 			dword target;
@@ -601,7 +602,8 @@ short sound_driver_voice_new(
 			else
 			{
 				result = NONE;
-				// Release the reserved voice. Keep the second lookup after the device call.
+				// Release the reserved voice.
+				// The driver pointer is read again after the device call to match the original's code.
 				SOUND_DRIVER_GLOBALS->voice_count--;
 			}
 		}
@@ -713,7 +715,7 @@ struct s_sound_voice_listener_flags
 	byte unknown_1 : 7;
 };
 
-// rate is the largest change allowed in this frame. Keep this helper inline.
+// rate is the largest change allowed in this frame. The occlusion clamp is inlined to match the original's code.
 static __forceinline real sound_voice_limit_occlusion_change(real delta, real rate)
 {
 	return CLAMP_TO_RANGE(delta, -rate, rate);

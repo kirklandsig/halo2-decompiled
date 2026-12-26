@@ -505,7 +505,7 @@ c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_s
 		keys[key].button_index = key;
 		keys[key].user_flags = user_flags;
 	}
-	/* Keep this second clear after setting up the keys. */
+	/* The team is cleared again after the keys are set up to match the original's code. */
 	memset(&team, 0, sizeof(team));
 }
 

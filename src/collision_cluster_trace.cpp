@@ -90,7 +90,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 	dword flags, dword test_flags, s_collision_test_result *result)
 {
 	bool found = false;
-	// Keep the signed byte stride here. Array indexing changes the code for the trace.
+	// The cluster lookup uses a signed byte offset to match the original's code.
 	s_level_cluster *cluster = TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster_index);
 	if (cluster->instance_tree_count > 0)
 	{

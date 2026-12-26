@@ -45,7 +45,7 @@ CHECK_OFFSET(s_trigger_volume, kill_volume_index, 0x40);
 CHECK_SIZE(s_trigger_volume, 0x44);
 
 /* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
-   not exist or has no such node. Keep both reads of the object datum. */
+   not exist or has no such node. The object is looked up twice to match the original's code. */
 // @retail 0x11c380
 bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {
@@ -128,7 +128,7 @@ bool trigger_volume_contains_object(long object_index, long trigger_volume_index
 	return result;
 }
 
-/* Transforms a point from the box into world space. Keep the order of the additions for x here.
+/* Transforms a point from the box into world space. The sum for x uses this order to match the original's code.
    transform4x3f_apply_point adds the same terms in a different order. */
 static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {

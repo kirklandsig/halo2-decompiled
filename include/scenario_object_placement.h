@@ -26,7 +26,7 @@ struct s_object_placement_data;
    force bypasses the flag that prevents automatic creation. */
 bool __fastcall object_placement_can_spawn_here(s_scenario_object_placement const *record, bool force);
 
-/* Restore an object hidden by a BSP switch to the loaded BSP. Leave other hidden objects alone. */
+/* Restore an object hidden by a BSP switch to the loaded BSP. Other hidden objects are unchanged. */
 void __fastcall object_placement_restore_hidden(long object_index);
 
 /* On a change of BSP (NONE on unload), skip children and objects with no placement source.

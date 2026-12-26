@@ -160,7 +160,7 @@ long weapon_get_visible_object(long object_index)
 	byte flags = header->flags;
 	s_object *object = header->object;
 	s_object_tag *tag = OBJECT_TAG(object);
-	// Keep the separate reference to the weapon tag.
+	// The reference separates the weapon tag lookup from the model check to match the original's code.
 	s_object_tag *const &selected = tag;
 
 	if ((flags & k_object_header_pending_deletion) || (object->visibility_flags & (1 << _object_hidden_bit)) ||
@@ -250,7 +250,7 @@ long weapon_find_operating_unit(long object_index)
 	return result;
 }
 
-// Keep the unused header address alongside the object lookup.
+// The object lookup also computes the unused header address to match the original's code.
 PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
 	s_object *object = ((s_object_header *)
@@ -342,7 +342,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 			if (primary_slot != NONE)
 				primary_weapon_index = holding_unit->inventory.weapon_indices[primary_slot];
 
-			// Keep the separate holder lookup for the second hand.
+			// The holder is looked up again for the second hand to match the original's code.
 			holding_unit = weapon_holder_get_object(weapon->holder_unit_index);
 			short secondary_slot = holding_unit->inventory.secondary_weapon_index;
 			long secondary_weapon_index = NONE;

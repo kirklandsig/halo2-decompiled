@@ -132,7 +132,7 @@ void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release
 /* Feed packets while both codec and device are ready. Signal a discontinuity if any were submitted. */
 void sound_stream_update(s_sound_stream *stream);
 
-/* Unlock all remaining chunks from the tail and clear chunk_count. Leave started_count and state alone. */
+/* Unlock all remaining chunks from the tail and clear chunk_count. Neither started_count nor state changes. */
 void sound_stream_release_chunks(s_sound_stream *stream);
 
 #endif

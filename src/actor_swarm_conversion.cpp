@@ -38,7 +38,7 @@ PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks,
 long actor_initialize_parent(short creature_team, long unit_index, short animation_variant, short squad_index)
 {
 	long actor_index = NONE;
-	// Keep these arguments on the stack across the revival calls.
+	// The unit and squad indices and the animation variant stay on the stack to match the original's code.
 	const long *unit_reference = &unit_index;
 	const short *variant_reference = &animation_variant;
 	const short *squad_reference = &squad_index;

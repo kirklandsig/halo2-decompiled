@@ -218,7 +218,8 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 						{
 							long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
 							// Reuse the query center while successive bounds follow the same node.
-							// Keep the NONE test even though the unsigned byte cannot equal -1.
+							// The unsigned byte transform_index cannot equal -1.
+							// The test against NONE is here to match the original's code.
 							if (object_index != NONE && bound->transform_index != NONE && bound->transform_index != cached_node)
 							{
 								long node_count = 0;

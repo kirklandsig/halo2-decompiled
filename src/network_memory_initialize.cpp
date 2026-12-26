@@ -159,7 +159,8 @@ class c_event_dispatcher_storage : public c_simulation_event_dispatcher
 public:
 	__forceinline c_event_dispatcher_storage()
 	{
-		// Keep the stores relative to the binding. Casting the whole dispatcher changes the code.
+		// The first three stores use offsets from world_binding to match the original's code.
+		// Casting the whole dispatcher changes the code.
 		world_binding[WORLD_BINDING_OFFSET(initialized)] = 0;
 		*(long *)&world_binding[WORLD_BINDING_OFFSET(world)] = 0;
 		*(long *)&world_binding[WORLD_BINDING_OFFSET(owner)] = 0;

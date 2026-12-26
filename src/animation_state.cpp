@@ -385,7 +385,7 @@ s_graph_inheritance *s_animation_state::inheritance_get(c_animation_in_graph ani
 
 	if (animation_id.index != NONE && animation_id.graph_index != NONE)
 	{
-		// Keep the graph index load after both index checks.
+		// The graph tag index is read after both animation ID checks to match the original's code.
 		result = animation_graph_resolve_node_mapping(graph_tag_get(*(volatile long const *)&graph_tag_index), animation_id);
 	}
 	return result;

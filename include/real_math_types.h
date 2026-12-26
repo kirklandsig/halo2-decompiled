@@ -316,8 +316,9 @@ static __forceinline void quaternion_unit_or_identity(quaternionf *rotation)
 	}
 }
 
-/* These are the seed constants in globals.h, which includes this header. Keep both orders
-   of the product below. The two paths return the high half of the same new seed. */
+/* These are the seed constants in globals.h, which includes this header.
+   random_next and _random use opposite orders for the seed and multiplier to match the original's code.
+   The two paths return the high half of the same new seed. */
 #define k_random_multiplier 0x19660d
 #define k_random_increment 0x3c6ef35f
 #define k_random_result_shift 16

@@ -110,7 +110,8 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 	rotation = *orientation;
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
-	// Both names refer to the same translation in the motion's transform. Keep the store.
+	// Both names refer to the same translation in the motion's transform.
+	// The translation is stored back in place to match the original's code.
 	_mm_store_ps(transform->translation.m128_f32, transform_translation);
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
 	world_centre_and_fraction.m128_f32[3] = 0.0f;

@@ -148,7 +148,8 @@ public:
 	/* Read fragments only for a numbered packet. Return an e_packet_read_result. */
 	virtual long read_packet(long const *identifier, s_bitstream *stream);
 
-	/* Write queued fragments only for a numbered packet. Leave reserved_bits for the other streams.
+	/* Write queued fragments only for a numbered packet. The writer rolls back a fragment if it would
+	   leave too little room for the end marker and reserved_bits for the other streams.
 	   Return true if a fragment does not fit. Set has_error if even the first one fails to fit. */
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 

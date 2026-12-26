@@ -1982,7 +1982,7 @@ __forceinline void compute_orientations_component_count(long blend_method, long 
 		bit_flags, node_index, component_count, g_sampling_settings.inheritance);
 }
 
-// Keep __forceinline on this declaration for the two-frame writers below.
+// The inheritance mapping is declared __forceinline for the two-frame pose writers to match the original's code.
 __forceinline void compute_orientations_inheritance_mapping(long blend_method, long node_kind, bool destination_mask, bool interpolate);
 
 // Two-frame form of animation_write_masked_pose, with the limits described under "Two frames" above.

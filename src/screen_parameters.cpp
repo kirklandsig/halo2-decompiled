@@ -13,7 +13,7 @@
 void screen_parameters_initialize(s_screen_parameters *message, word type, dword *saved_focus_out, short user_flags,
 	long channel, long window_slot, long load_proc)
 {
-	// Keep the separate pointer for these stores.
+	// The screen parameters are written through a separate pointer to match the original's code.
 	s_screen_parameters *parameters = (s_screen_parameters *)message;
 
 	parameters->type = type;

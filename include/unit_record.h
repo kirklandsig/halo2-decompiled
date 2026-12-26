@@ -252,7 +252,7 @@ struct s_unit_record : s_object_common_datum
 	byte unknown2c0[0x2c4 - 0x2c0];
 	real crouch; /* 0 standing, 1 crouched. */
 
-	/* Delay the AI report after each hit. Keep the highest sum of lingering body and shield damage,
+	/* Each hit delays the AI report. The unit records the highest sum of lingering body and shield damage,
 	   the latest category and the last attacker whose object index was not NONE. */
 	word pending_damage_category;
 	short damage_report_delay_ticks;

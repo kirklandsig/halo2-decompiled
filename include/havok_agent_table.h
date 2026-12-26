@@ -155,7 +155,8 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	/* Enable or suppress warnings for subsequent registrations. */
 	void havok_agent_table_check_overrides(s_havok_agent_override_check override_check);
 
-	/* Install dependent types first. Keep the registered types and count each substitution in level. */
+	/* Install dependent types first. Each pair records the registered types for override warnings.
+	   The level counts substitutions so the dispatcher can detect a less specific override. */
 	void havok_agent_table_install_pair(
 		s_havok_agent_callbacks const *handlers, long first_type, long second_type, long registered_first_type,
 		long registered_second_type, long level);

@@ -72,7 +72,7 @@ struct s_game_state_chunk_message
 };
 CHECK_OFFSET(s_game_state_chunk_message, bytes, 8);
 
-// Keep the tick aligned both when it comes from the queue and when it goes straight to the channel.
+// The union gives both queued and directly sent ticks 8-byte alignment to match the original's code.
 union u_view_tick_message
 {
 	__int64 alignment;
@@ -145,7 +145,7 @@ void simulation_view_close_channel(c_simulation_view *view)
 	view->channel_index = NONE;
 }
 
-/* Keep this inline copy of network_clock_now. View timers use network time in milliseconds. */
+/* network_clock_now is written out here to match the original's code. View timers use network time in milliseconds. */
 static inline long view_time_get(void)
 {
 	if (g_network_time_is_fixed)
@@ -315,7 +315,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 		}
 		else
 		{
-			// Keep the sequence store through its own pointer across the snapshot clear.
+			// A pointer saved across the snapshot clear resets the sequence to match the original's code.
 			long *sequence = &baseline->sequence;
 			memset(&baseline->state, 0, sizeof(baseline->state));
 			*sequence = 0;
@@ -335,7 +335,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 	}
 }
 
-/* Keep the optimization setting around this inline copy of c_simulation_view::established. */
+/* Global optimization is off for this inline copy of c_simulation_view::established to match the original's code. */
 #pragma optimize("g", off)
 static __forceinline bool simulation_view_is_established(const c_simulation_view *view)
 {
@@ -975,9 +975,10 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 		k_join_cache_pumps, k_join_buffer_timeout_seconds);
 }
 
-/* The texture cache lends 512 KiB for the join queue and 256 KiB for compression. Return the
-   compression buffer here. Keep the queue until delivery, failure or a request from the cache.
-   Keep the ring setup and the first header write separate. */
+/* The texture cache lends 512 KiB for the join queue and 256 KiB for compression. The compression buffer
+   is returned here. The view keeps the queue until delivery, failure or a request from the cache.
+   The first header gives the next tick number before the compressed state. The ring setup and the first
+   header write are separate expressions to match the original's code. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
 {

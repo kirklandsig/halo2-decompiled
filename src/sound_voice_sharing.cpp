@@ -125,7 +125,7 @@ void sound_voices_update_locations(void)
 	}
 }
 
-/* Keep the class lookups out of line. */
+/* The pragma keeps calls to sound_class_by_index out of line to match the original's code. */
 #pragma inline_depth(0)
 // Reverb gains must match exactly. Allow a small difference in obstruction scales.
 // @retail 0x21e1d0

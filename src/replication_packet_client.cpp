@@ -100,7 +100,7 @@ void c_replication_packet_client::message_delivered(void *packet_key)
 // @retail 0x97f30
 void c_replication_packet_client::message_retired(long sequence, long was_delivered)
 {
-	// Keep the full argument load before walking the channels.
+	// The full sequence number is read before the channel loop to match the original's code.
 	long packet_key = *(volatile long *)&sequence;
 	for (long channel_index = 0; channel_index < k_packet_channel_count; channel_index++)
 	{

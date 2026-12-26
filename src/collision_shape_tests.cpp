@@ -152,7 +152,7 @@ struct s_shape_result
 	plane3f plane;
 };
 
-// Keep the order of the factors for each component in the sphere tests.
+// In the sphere tests, the scale factor comes first only for the j component to match the original's code.
 PRIVATE inline void shape_scale3d(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = vector->i * scale;

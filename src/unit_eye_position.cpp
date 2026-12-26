@@ -82,7 +82,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	long havok_component_index;
 
 	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
-	// Keep the root object pointer on the stack.
+	// The root object pointer is stored on the stack to match the original's code.
 	s_unit_eye_object *const *root_reference = &root_object;
 	havok_component_index = (*root_reference)->havok_component_index;
 	if (havok_component_index != NONE)
@@ -112,7 +112,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 {
 	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_object_headers->data;
 	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
-	// Keep the separate object lookup for the tag read before the branch.
+	// A second object lookup reads the unit tag before the branch to match the original's code.
 	s_unit_definition *definition =
 		EYE_DEFINITION(s_unit_definition, objects[unit_index & 0xffff].object->definition_index);
 

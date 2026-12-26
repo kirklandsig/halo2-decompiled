@@ -514,7 +514,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	bool complete = true;
 	short link_count = 0;
 	s_path_node_key_view *node = &lookup->nodes[node_index];
-	// Keep one variable for the number of steps to clear and the later scan over them.
+	// The number of steps to clear is reused as the scan index to match the original's code.
 	short index = MIN(node->depth + 1, maximum_steps);
 	for (short i = 0; i < index; i++)
 	{
@@ -1010,7 +1010,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	s_path_closest_view *closest = (s_path_closest_view *)state;
 	s_path_location_view *location = (s_path_location_view *)&state->location;
 	real radius = k_path_minimum_clearance_radius > input->radius ? k_path_minimum_clearance_radius : input->radius;
-	// Keep the no-goal return value in memory across the search loop.
+	// The no-goal return value stays in memory across the search loop to match the original's code.
 	bool volatile result = true;
 	real link_penalty = input->link_penalty;
 	s_path_link_view links[k_path_maximum_outgoing_links];
@@ -1512,7 +1512,7 @@ short path_find_search_node(s_path_search_state *state, long node_index)
 	return result;
 }
 
-// Keep the two orders of addition used by the sampling and cost calculations.
+// The sums of squares use i, j, k order for sampling and k, i, j order for cost to match the original's code.
 static inline real squared_length_ijk(vector3f const *vector)
 {
 	real sum = vector->i * vector->i;
